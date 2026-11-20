@@ -1,0 +1,1126 @@
+# 08 — Dashboard, public API surface, docs, operations
+
+Status: draft v2 · 2026-11-20 (owner answers of `10-decisions.md` Part 2 applied) · owner of this file: principal engineer (UI/docs/ops)
+Scope: the dashboard SPA (`apps/web`), the public API surface (REST/OpenAPI, versioning, outbound webhooks), the markdown docs in the repo (`docs/`), and everything operational (self-hosting with Docker, upgrades, backups, observability of Ket itself, instance admin, SSO/SAML/SCIM, testing strategy, releases, licensing).
+Out of scope (designed elsewhere, consumed here through the interfaces in §11): query language, ingest/wire, flags evaluation, AI proxy, scripting runtime, agent/MCP internals, crash grouping, messaging, compliance internals.
+
+Binding foundation: `01-architecture.md` (conventions §15, glossary §16, perf table §11) and the owner rulings R-1..R-6 / answers OD-01..OD-88 in `10-decisions.md` Part 2, which override this file. Deployment model (R-1): self-hosted only, one owner per install, every dashboard member and script author is a trusted admin; end users of the customer's app (public keys, share links) stay untrusted. Tiers (R-2): **v1** or **later**, nothing else. Markers: **[added]** = not in the owner's spec; **[verify]** = fact to re-check at kickoff; **[spike S-xx]** = time-boxed experiment with fallback; **[est.]** = number re-based to the 4 vCPU / 8 GB / NVMe reference (OD-39), to be confirmed by benchmark. New IDs, error codes, permissions and tables this file needs are listed in §11.2 and MUST be added to `01-architecture.md` first.
+
+---
+
+## 0. Decisions at a glance
+
+| # | Decision | Choice | Why (short) |
+|---|---|---|---|
+| U1 | Dashboard delivery | TanStack Start, `spa: { enabled: true }`, shell `/_shell.html`, served by Phoenix. No server functions. | Owner: server fully Elixir. SPA mode prerenders only the root shell; server functions would need a JS server ([TanStack SPA mode](https://tanstack.com/start/latest/docs/framework/react/guide/spa-mode)). |
+| U2 | Data loading | Browser calls `/api/v1` directly through `@ket/api` (generated from OpenAPI) + TanStack Query v5. Route loaders call `queryClient.ensureQueryData`. | One API for UI, SDKs, MCP, agent; parity by construction (01 D13). |
+| U3 | Realtime | One Phoenix Socket (`/socket`, npm `phoenix`), channels for invalidation, live tails, agent runs, deploys, jobs. | Already in the stack; multiplexed; presence for free. |
+| U4 | UI kit | coss ui via shadcn CLI (`pnpm dlx shadcn@latest init @coss/style`), Base UI, Tailwind v4 ([get started](https://coss.com/ui/docs/get-started)). | Owner choice. |
+| U5 | Charts | **uPlot** for all time-series (line/area/bar/stacked); hand-written SVG for funnels, retention, sparklines; **ECharts (modular, lazy)** only for sankey/paths, geo map, treemap. Server-side downsampling; client never receives 1M points. | uPlot is the fastest canvas time-series lib and ~22 kB gz; ECharts covers exotic charts but is ~157–177 kB gz ([TanStack Charts comparison](https://tanstack.com/charts/latest/docs/comparison)). Confirmed by **[spike S-UI1]**. |
+| U6 | Tables | TanStack Table v8 + TanStack Virtual v3, rendering coss `Table` markup. Server-side sort/filter/keyset pagination for anything > 5k rows. | Headless, tiny, already in the TanStack family. |
+| U7 | Code editor | Monaco (`monaco-editor` ESM, self-hosted, no CDN) via `@monaco-editor/react` with `loader.config({ monaco })`; Ket `.d.ts` injected with `addExtraLib`. Lazy chunk, only on script/SQL routes. | Only editor with full TS language service in a worker; matches what script authors expect. |
+| U8 | i18n | Paraglide JS 2 (compiled, tree-shakable messages); English only in v1, all strings externalized from day one. | Compiled messages cost ~0 runtime; lists TanStack Start support ([paraglide-js](https://github.com/opral/paraglide-js)). |
+| U9 | Viewport | **Desktop only** (OD-16): designed for ≥ 1280 × 720, no responsive layouts or mobile views; narrower windows scroll horizontally. | Removes breakpoint and touch work on ~120 screens. |
+| A1 | Public API | REST + OpenAPI 3 generated from the Ops registry with `open_api_spex` (3.22.x, MPL-2.0 [verify latest]). **Every Op is on `/api/v1`** (R-3): nothing is dashboard-only or script-only. **No GraphQL.** | §3.1. |
+| A2 | API versioning | URL major (`/api/v1`), additive-only within a major (`oasdiff` gate), `Deprecation` + `Sunset` headers, ≥ 12 months overlap of majors. | Boring, cache-friendly, matches SDK major pinning. |
+| A3 | Outbound webhooks | Per environment and per org (OD-84). Standard Webhooks signing (`webhook-id`, `webhook-timestamp`, `webhook-signature: v1,<b64>`) ([spec](https://raw.githubusercontent.com/standard-webhooks/standard-webhooks/main/spec/standard-webhooks.md)); delivery implemented by `Ket.Pipelines`. | Receivers can use off-the-shelf verifier libraries. |
+| D1 | Docs | **Markdown only, in the repo** (`docs/`, R-4). No docs site, no docs domain, no Fumadocs/Starlight. References (REST from OpenAPI, script API from `.d.ts`, MCP, registries) are generated to committed markdown. `llms.txt` + the docs MCP (OD-71) serve the files. Latest version only (OD-78). | Nothing to host; agents and GitHub read markdown directly. |
+| D2 | Docs-as-code | Every TS snippet type-checked; every recipe is a real script with a test run in the scripts runtime; every curl example run against compose in CI; generated references fail CI if stale. | Owner's examples become tested recipes. |
+| O1 | Self-host | **Docker only** (OD-85): docker-compose single node and Helm chart, both v1. Same image `ghcr.io/<org>/ket` (OD-83). | 01 §10. |
+| O2 | Metrics | `telemetry_metrics` definitions + **Peep** reporter (Prometheus exposition on admin port) ([peep](https://github.com/rkallos/peep)); Grafana dashboards + Prometheus alert rules shipped in `deploy/`. PromEx not used. | Peep uses histograms (no sampling), low overhead, current releases (4.x in 2026). PromEx latest dated release I found is 1.11.0 (2024) ([hex](https://www.hex.pm/packages/prom_ex)). |
+| O3 | Traces | OpenTelemetry Erlang SDK + OTLP exporter, opt-in (`KET_TELEMETRY_OTLP_ENDPOINT`), `traceparent` propagated into workerd invocations and outbound calls. | Standard; vendor-neutral. |
+| O4 | Backups | App DB: provider-native (AlloyDB/PG PITR), Litestream 0.5.x or `VACUUM INTO` for SQLite file; ClickHouse: native `BACKUP … TO Disk` (local disk default) or `TO S3` (documented) (OD-79), full + incremental, orchestrated by an Oban job; restore drill in CI weekly. | §7. |
+| O6 | SSO | OIDC via `oidcc` (v1); SAML via `ex_saml` **[verify maintenance]** or IdP broker fallback (later); SCIM 2.0 in-house (later). | No maintained Elixir SCIM library found; SCIM subset is small. |
+| O7 | Load testing | k6 only (no Tsung). | Binary bodies, thresholds in code, JS shared with SDK fixtures; one tool. |
+| O8 | Releases | SemVer server image + Helm chart; SDKs versioned independently with Changesets; cosign-signed multi-arch images with SBOM. One v1 release, no date (OD-88); no formal support window (OD-80). | §9.7. |
+| O9 | License | **AGPL-3.0** (R-6, OD-01). | §9.8. |
+
+---
+
+## 1. Feature table (this file's scope)
+
+Owner-listed items unmarked; everything else **[added]**. Tier: v1 / later (R-2).
+
+| Area | Feature | Tier |
+|---|---|---|
+| Dashboard | Full dashboard for every subsystem (page map §2.5) | v1 (v1 rows of 01 §1) |
+| | AI agent panel in the dashboard: chat, streamed steps, tool-call diffs, confirmations, audit links; read-only agent for viewers (OD-73) | v1 |
+| | Command palette (Cmd/Ctrl-K): navigate, search entities, run Ops ("toggle flag X in staging") **[added]** | v1 |
+| | Org / project / environment switcher, env-colored chrome (production = red accent) **[added]** | v1 |
+| | Live event tail with server-side filters **[added]** | v1 |
+| | Script editor: Monaco + Ket types, test runner, diff between versions, deploy/rollback, invocation logs | v1 |
+| | Light / dark / system theme | v1 |
+| | Keyboard shortcuts + shortcut sheet **[added]** | v1 |
+| | Onboarding checklist + SDK snippet generator per client/platform **[added]** | v1 |
+| | Sudo mode (re-auth before sensitive actions) **[added]** | v1 |
+| | Presence ("Ana is editing this flag") and edit-conflict warnings **[added]** | v1 |
+| | Public read-only links and embeds for dashboards/insights (signed, expiring, revocable; §2.14) (OD-15) **[added]** | v1 |
+| | Notifications center (alerts, deploy results, agent completions) **[added]** | v1 |
+| | Export any table/chart (CSV/PNG) **[added]** | v1 |
+| | i18n: additional locales (de, fr, es, ja, pt-BR) **[added]** | later |
+| | Responsive / mobile layouts | not planned (desktop only, OD-16) |
+| Public API | REST API + OpenAPI document; every Op callable with API credentials, app API parity with dashboard and scripts (R-3) | v1 |
+| | Generated TS client `@ket/api` | v1 |
+| | Outbound webhooks per environment and per org (resource changes, alerts, issues, members) (OD-84) **[added]** | v1 |
+| | API changelog generated from OpenAPI diffs **[added]** | v1 |
+| | Deprecation / Sunset headers, version policy **[added]** | v1 |
+| | Generated clients for Python/Go **[added]** | v1 |
+| | GraphQL | not planned (§3.1) |
+| Docs | Markdown docs in the repo (`docs/`), no site or domain (R-4) | v1 |
+| | Quickstarts per SDK, concepts, guides, recipes (owner's 4 examples as tested recipes) | v1 |
+| | Generated markdown references: REST (OpenAPI), script API (`.d.ts`), MCP tools, hooks, errors, permissions, env vars, metrics, webhook events | v1 |
+| | Self-hosting guide (compose, Helm, upgrades, backups, sizing, reverse proxy) | v1 |
+| | `llms.txt` / `llms-full.txt` and the docs MCP serving the markdown (OD-71) **[added]** | v1 |
+| | Migration guides from PostHog / Mixpanel / Sentry / LaunchDarkly **[added]** | v1 |
+| | Versioned docs | not planned (latest only, OD-78) |
+| Ops | docker-compose single node | v1 |
+| | Helm chart | v1 |
+| | Setup wizard with one-time setup token **[added]** | v1 |
+| | Upgrades: release-command migrations, rolling upgrades, N/N-1 skew | v1 |
+| | Backups + restore tooling + weekly CI restore drill | v1 |
+| | Prometheus metrics, Grafana dashboards, alert rules, OTel traces | v1 |
+| | Instance admin console (nodes, queues, runtime, CH health, settings, actions) **[added]** | v1 |
+| | OIDC SSO, enforced SSO, verified domains, JIT provisioning **[added]** | v1 |
+| | SAML SSO **[added]** | later |
+| | SCIM 2.0 provisioning, teams **[added]** | later |
+| | IP allowlist for dashboard/API per org **[added]** | v1 |
+| | Remote edge in another region (§9.1) **[added]** | later |
+
+Risks
+- The page map (§2.5) is ~120 screens, all v1 except rows marked later. Mitigation: no routes are created for `later` rows; v1 screens land behind dashboard feature flags while in progress so navigation stays stable. Desktop-only (OD-16) removes all breakpoint work.
+
+---
+
+## 2. Dashboard (`apps/web`)
+
+### 2.1 Stack and dependencies
+
+| Concern | Package | Version policy | Notes |
+|---|---|---|---|
+| Framework | `@tanstack/react-start`, `@tanstack/react-router` | 1.x, pinned exact | SPA mode, file-based routes in `apps/web/src/routes` |
+| React | `react`, `react-dom` | 19.x | |
+| Server state | `@tanstack/react-query` | 5.x | + `@tanstack/react-query-devtools` dev only |
+| API client | `@ket/api` = `openapi-typescript` (types) + `openapi-fetch` (runtime, few kB) | pinned | generated in `packages/api-client` from `/api/v1/openapi.json` |
+| UI | coss ui (`@coss/*` shadcn registry), Base UI, Tailwind v4 | copied into `packages/ui` | components are source-owned (shadcn model) |
+| Charts | `uplot` 1.6.x; `echarts` (modular imports, lazy) | pinned | §2.2 |
+| Tables | `@tanstack/react-table` 8.x, `@tanstack/react-virtual` 3.x | pinned | §2.3 |
+| Editor | `monaco-editor`, `@monaco-editor/react` | pinned | §2.4 |
+| Realtime | `phoenix` (npm, matches server Phoenix 1.8.x) | pinned to server | §2.7 |
+| Panels | `react-resizable-panels` | pinned | editor/test/log split views |
+| Dashboard grid | `react-grid-layout` **[verify React 19 support; fallback `@dnd-kit/core` + CSS grid]** | pinned | dashboards tile layout |
+| Journey canvas (v1) | `@xyflow/react` | pinned | messaging journeys builder |
+| Markdown | `react-markdown` + `rehype-sanitize` (lazy) | pinned | agent messages, feedback, release notes, help sheet rendering the bundled docs (§4.5) |
+| i18n | `@inlang/paraglide-js` 2.x | pinned | §2.11 |
+| Testing | Vitest, Testing Library, MSW, Playwright, `@axe-core/playwright` | pinned | §9.6 |
+
+coss ui coverage (56 components on [coss.com/ui](https://coss.com/ui/docs)): Accordion, Alert, Alert Dialog, Autocomplete, Avatar, Badge, Breadcrumb, Button, Calendar, Card, Checkbox, Checkbox Group, Collapsible, Combobox, Composer, Command, Context Menu, Date Picker, Dialog, Drawer, Empty, Field, Fieldset, Form, Frame, Group, Input, Input Group, Kbd, Label, Menu, Meter, Number Field, OTP Field, Pagination, Popover, Preview Card, Progress, Radio Group, Scroll Area, Select, Segmented Control, Separator, Sheet, Skeleton, Slider, Spinner, Switch, Table, Tabs, Textarea, Toast, Toggle, Toggle Group, Toolbar, Tooltip.
+
+Gaps and what fills them (all built in `packages/ui/ket/*` on coss tokens):
+
+| Missing | Fill | Tier |
+|---|---|---|
+| Charts | uPlot wrapper `<TimeSeries>`, SVG `<Funnel>`, `<RetentionGrid>`, `<Sparkline>`, lazy `<Sankey>`/`<GeoMap>` (ECharts) | v1 |
+| Data grid | `<DataGrid>` = TanStack Table + Virtual on coss `Table` | v1 |
+| App sidebar | `<AppSidebar>` from Collapsible + Scroll Area (desktop only, collapsible to icons); coss style ships sidebar CSS variables only | v1 |
+| Code editor / diff | `<CodeEditor>`, `<CodeDiff>` (Monaco, lazy) | v1 |
+| JSON viewer | `<JsonTree>` (virtualized, collapsible; ≤ 2 kB own code) | v1 |
+| Stack trace viewer | `<StackTrace>` (frames, in-app toggle, source context) | v1 |
+| Log viewer | `<LogStream>` (virtualized, ANSI-free, level colors) | v1 |
+| Filter builder | `<PropertyFilter>` (Combobox + Popover; property/operator/value) | v1 |
+| Date range | coss Date Picker + presets (`Last 24h`, `7d`, `30d`, custom) | v1 |
+| Rule builder (flags) | `<RuleEditor>` (conditions, rollout slider, variant weights) | v1 |
+| Agent chat | `<AgentPanel>` on coss Composer + Sheet | v1 |
+| Resizable split | `react-resizable-panels` | v1 |
+
+**Installation**: `pnpm dlx shadcn@latest init @coss/style` in `packages/ui`, then `shadcn add @coss/<component>` per component; `apps/web` imports from `@ket/ui`. coss docs examples assume Next.js; nothing is Next-specific beyond font loading, which we replace with self-hosted fonts via `@fontsource-variable/*` (no Google Fonts, CSP-clean).
+
+### 2.2 Charts: choice, data contract, downsampling
+
+**Pick: uPlot for time series.** Rationale: canvas, columnar input (`[xs, ys1, ys2…]` maps 1:1 to the query response), ~22 kB gz, the fastest line/area renderer in public benchmarks (its own claim: 166,650 points interactive in 25 ms ([uPlot](https://leeoniya.github.io/uPlot))); weak on scatter (a 2026 benchmark by a competitor measured uPlot slow at 50k scatter points ([ApexCharts benchmark](https://apexcharts.com/blog/javascript-chart-library-benchmark/))), so scatter is capped and sampled server-side (≤ 20k points) and drawn with uPlot `points` mode or ECharts if the spike says so. Tooltips/legends are our own React overlay (uPlot leaves these to the host).
+
+**Spike S-UI1 (week 2)**, harness `apps/web/bench/charts.spec.ts` (Playwright, Chrome stable, dedicated runner, 4× CPU throttle profile "mid-tier"):
+
+| Scenario | uPlot | ECharts 5/6 (canvas, `large: true`) | TanStack Charts canvas | Pass bar |
+|---|---|---|---|---|
+| 10 series × 2k points, first render | measure | measure | measure | ≤ 16 ms (unthrottled) |
+| 1 series × 100k points, first render | measure | measure | measure | ≤ 50 ms |
+| 100k points, drag-zoom frame time p95 | measure | measure | measure | ≤ 16.7 ms |
+| 20k scatter | measure | measure | measure | ≤ 100 ms |
+| 24 small multiples × 500 points | measure | measure | measure | ≤ 60 ms total |
+| JS gz added to route | measure | measure | measure | ≤ 60 kB |
+
+Decision rule: the lib that passes the most rows wins each chart class; ties go to the smaller bundle. Expected result: uPlot for time series, ECharts only for sankey/geo/treemap. Fallback if uPlot fails a bar: ECharts for everything (accept +150 kB lazy chunk on insight routes).
+
+**Data contract** (owned by the query plan; required shape in §11): `POST /api/v1/environments/:env_id/query` takes `resolution: {width_px, max_points}`; the client sends `width_px = container width × devicePixelRatio`. Server rules:
+1. Aggregated trends: pick the time bucket so `buckets ≤ width_px` (round up to a human interval: 1m, 5m, 15m, 1h, 1d, 1w); the query is a `GROUP BY toStartOfInterval(ts, …)`, never raw rows.
+2. Raw series (e.g., AI latency per request, script CPU per invocation): `largestTriangleThreeBuckets(n)(x, y)` (alias `lttb`, CH ≥ 23.10 ([docs](https://clickhouse.com/docs/sql-reference/aggregate-functions/reference/largestTriangleThreeBuckets))) with `n = min(max_points, 2 × width_px)`, plus a parallel `min/max` per bucket band for spike preservation.
+3. Response is columnar JSON: `{"columns":[{"name":"ts","type":"DateTime64"},{"name":"$pageview","type":"UInt64"}],"data":[[1763596800000,…],[12,…]],"meta":{"bucket":"1h","sampled":false,"rows_read":1.2e8,"query_ms":180}}`. Timestamps epoch-ms (UI only; REST elsewhere uses RFC 3339 — this endpoint documents the exception because it is a chart payload).
+4. Hard cap 50k points per series per response; above that the server returns `sampled: true`.
+
+Thus "1M points" never reaches the browser; the client budget is "2 × width points per series" and the server budget is the query plan's P15 + ≤ 150 ms for `lttb`.
+
+Chart theming: colors come from CSS variables (`--chart-1…--chart-10`, CVD-safe palette, light/dark variants), read once per theme change with `getComputedStyle` and passed to uPlot/ECharts (canvas cannot read CSS vars itself).
+
+### 2.3 Tables
+
+- `<DataGrid>`: TanStack Table (column defs typed from `@ket/api` schemas), TanStack Virtual row virtualizer (`estimateSize` fixed 36 px, `overscan: 10`), sticky header, column pinning/resizing/reordering, persisted per user in `localStorage` key `ket:grid:<route>:<grid>`.
+- Modes: **client** (≤ 5k rows fully loaded: sort/filter in memory) and **server** (keyset cursor from the API; `useInfiniteQuery`; sort/filter become API params). Events explorer, AI requests, invocations, crash occurrences, users are always server mode.
+- Markup: real `<table>` with top/bottom spacer rows for virtualization (keeps native table semantics for screen readers; `aria-rowcount`/`aria-rowindex` set to the full count).
+- Row detail: side `Sheet` with `<JsonTree>`; deep link via search param `?row=<id>`.
+
+### 2.4 Code editor (scripts, SQL, JSON)
+
+- Loading: `monaco-editor` imported as ESM from our own bundle (`loader.config({ monaco })`), workers via Vite `?worker` imports (`editor.worker`, `ts.worker`, `json.worker`); no CDN (CSP `script-src 'self'`). Chunk only loaded by `/…/scripts/$scriptId/*`, `/…/sql`, and JSON payload editors; prefetched on hover of the Scripts nav item.
+- Types: on editor mount fetch `GET /api/v1/projects/:project_id/script-types?version=<compat_date>` → `{files: [{path: "file:///node_modules/@ket/script-types/index.d.ts", content}], hooks: [...]}` and call `monaco.languages.typescript.typescriptDefaults.addExtraLib(content, path)`. The payload is the published `@ket/script-types` bundle plus a **project-specific generated overlay** (`ket-project.d.ts`): literal unions for `ctx.models("<alias>")`, `ctx.clients("<slug>")`, `ctx.config.<key>`, `events.event("<name>")`, `utils.app.db("<connector>")`, so typos in aliases are compile errors. Overlay is cached by `config_version`. npm imports (any package via esm.sh, pinned at deploy, OD-76): the same endpoint returns the `.d.ts` files of the script's pinned imports (the server fetches them from esm.sh's `X-TypeScript-Types` URL and caches by pin), so the browser never calls esm.sh and CSP stays `connect-src 'self'`.
+- Compiler options mirror the server build (esbuild target, `lib: ["es2023"]`, no DOM, `strict: true`).
+- Features: multi-file scripts (tabs), diff editor between any two `scv_` versions, inline diagnostics from the TS worker, server diagnostics from `scripts.validate` (bundle errors, forbidden imports) as markers, test runner panel (fixtures → `scripts.test` Op in the scripts runtime; streamed logs on channel `job:<id>`), deploy dialog (env, rollout %, confirm in production).
+- SQL editor (v1): Monaco SQL mode + schema completion from `GET /api/v1/environments/:env_id/schema`.
+- **One editor stack: Monaco.** CodeMirror is not used anywhere (05 aligned). The expanded KEX expression editor reuses the Monaco chunk with a small Monarch grammar and completions from the schema endpoint.
+- Small inputs (flag rule expressions, filters): plain coss `Input` with server-side validation (`flags.validate_expression` Op, debounced 300 ms) — Monaco is never loaded for these.
+
+### 2.5 Information architecture — page map
+
+URL scheme: `/:org/:project/:env/<area>/…` using slugs. Reserved first segments (cannot be org slugs): `login signup logout forgot reset invite verify sso oauth device setup account admin api i f c ai mcp socket assets s docs llms.txt llms-full.txt _shell.html _health .well-known`. Environment switch keeps the sub-path when the resource is project-level (flags, scripts), and goes to the area index otherwise. `P` = project-level definition, `E` = environment state.
+
+**Global / auth**
+
+| Route | Screen | Tier |
+|---|---|---|
+| `/login`, `/signup`, `/forgot`, `/reset/$token`, `/verify/$token` | email+password, magic link, OAuth buttons, passkey | v1 |
+| `/invite/$token` | accept org invitation | v1 |
+| `/sso/$orgSlug` | SSO start (OIDC v1, SAML later) | v1 |
+| `/oauth/consent` | MCP/OAuth client consent (scopes, projects) | v1 |
+| `/device` | CLI device-code approval (`ket login`) **[added]** | v1 |
+| `/setup` | first-run wizard (setup token, instance admin, SMTP test, first org/project, SDK snippet) **[added]** | v1 |
+| `/account/profile`, `/account/security` (password, 2FA, passkeys, sessions), `/account/tokens` (PATs), `/account/notifications`, `/account/appearance` (theme, locale, density) | member settings | v1 |
+| Command palette (overlay) | navigation, entity search, Op actions | v1 |
+| Agent panel (overlay, right sheet) | §2.9 | v1 |
+
+**Org** (`/:org`)
+
+| Route | Screen | Tier |
+|---|---|---|
+| `/:org` | projects list, org activity | v1 |
+| `/:org/settings/general` | name, slug | v1 |
+| `/:org/settings/members` | members, invitations, roles | v1 |
+| `/:org/settings/roles` | custom roles | v1 |
+| `/:org/settings/teams` | teams (SCIM groups map here) | later |
+| `/:org/settings/service-accounts` | `sat` tokens | v1 |
+| `/:org/settings/security` | enforce 2FA, session lifetime, IP allowlist | v1 |
+| `/:org/settings/sso` | OIDC/SAML connections, verified domains, enforcement, JIT | v1 / later |
+| `/:org/settings/scim` | SCIM tokens, group→role mappings | later |
+| `/:org/settings/audit` | audit log explorer (filter by actor/op/resource; agent runs linked) | v1 |
+| `/:org/settings/mcp` | connected MCP clients, revoke | v1 |
+| `/:org/settings/webhooks` | org-level webhook endpoints (`member.*`, `project.*`, `environment.*`), delivery log, replay (OD-84) | v1 |
+| `/:org/settings/shares` | all public links/embeds in the org: owner, target, expiry, last viewed, revoke (§2.14) | v1 |
+
+**Project/env home and settings** (`/:org/:project/:env`)
+
+| Route | Screen | Level | Tier |
+|---|---|---|---|
+| `/` | overview: events/day, active users, crash-free %, AI spend, flags changed, deploys, onboarding checklist | E | v1 |
+| `/settings/general` | name, timezone | P | v1 |
+| `/settings/environments` | list, create, kind, retention, protection (approvals), opt-in read-only link to another env's users (OD-31) | P | v1 |
+| `/settings/clients` | clients (`server`, `web`, `ios`…) + SDK snippets | P | v1 |
+| `/settings/keys` | `pk`/`sk` keys, allowed origins, rotation, "last deprecated API call" per key (§3.2) | E | v1 |
+| `/settings/danger` | transfer, delete project/env | P | v1 |
+
+**Analytics**
+
+| Route | Screen | Level | Tier |
+|---|---|---|---|
+| `/insights` | saved insights list | P/E | v1 |
+| `/insights/new?kind=trends\|funnel\|retention\|paths\|stickiness\|lifecycle` | insight builder | E | v1 |
+| `/insights/$insightId` | insight view/edit, annotations | E | v1 |
+| `/dashboards`, `/dashboards/$dashboardId` | dashboard grid, tile refresh, share link / embed (§2.14) | E | v1 |
+| `/events/live` | live tail (§2.7) | E | v1 |
+| `/events/explore` | raw event explorer (DataGrid server mode, filters, columns) | E | v1 |
+| `/events/definitions`, `/events/definitions/$name` | event registry, descriptions, PII tags, allow/deny | P | v1 |
+| `/properties` | property registry, types, PII | P | v1 |
+| `/users` | user list (filters, cohorts) | E | v1 |
+| `/users/$userId` | profile: properties, devices/OSes, sessions timeline, events, User Store entries, computed values, flag evaluations with per-user overrides (visible + editable, audit-logged, OD-53), AI conversations, feedback, crashes, consent; DSR actions. PII fields masked for members without `pii:read` (OD-26) | E | v1 |
+| `/cohorts`, `/cohorts/$cohortId` | static/dynamic cohorts | E | v1 |
+| `/groups`, `/groups/$groupId` | B2B group analytics | E | v1 |
+| `/web` | web analytics (pages, referrers, UTM, vitals) | E | v1 |
+| `/sql` | SQL editor over own data | E | v1 |
+| `/alerts`, `/alerts/$alertId` | insight alerts, digests | E | v1 |
+| `/attribution` | UTM / attribution reports | E | v1 |
+| `/replay`, `/replay/$sessionId` | session replay | E | later |
+
+**Reliability**
+
+| Route | Screen | Level | Tier |
+|---|---|---|---|
+| `/issues` | issue list (status, release, assignee, frequency sparkline) | E | v1 |
+| `/issues/$issueId` | stack trace, breadcrumbs, tags distribution, occurrences, releases, assign/resolve/ignore, linked feedback | E | v1 |
+| `/issues/$issueId/occurrences/$crashId` | single crash with full content, attachments | E | v1 |
+| `/releases`, `/releases/$releaseId` | release health, new issues, regressions | E | v1 |
+| `/debug-artifacts` | source maps, dSYM, ProGuard uploads | P | v1 |
+| `/performance` | traces/web vitals | E | v1 |
+| `/monitors` | uptime/cron monitors | E | later |
+| `/logs` | logs | E | later |
+
+**Feedback**
+
+| Route | Screen | Level | Tier |
+|---|---|---|---|
+| `/feedback`, `/feedback/$feedbackId` | inbox, triage, link to user/issue | E | v1 |
+| `/surveys`, `/surveys/$surveyId` | survey builder, targeting, results | E | v1 |
+| `/satisfaction` | satisfaction estimates vs actual feedback, by model/alias | E | v1 |
+
+**Flags & experiments**
+
+| Route | Screen | Level | Tier |
+|---|---|---|---|
+| `/flags` | flag list across envs (status per env matrix) | P+E | v1 |
+| `/flags/$flagKey` | variants, payloads (P); rules, rollout %, incremental schedule, expression rules, script toggles (E); exposure chart; code snippet | P+E | v1 |
+| `/flags/$flagKey/history` | change history (audit-backed), revert | E | v1 |
+| `/flags/$flagKey/approvals` | pending change requests | E | v1 |
+| `/experiments`, `/experiments/$experimentId` | setup, metrics, results (Bayesian/frequentist, CUPED) | E | v1 |
+
+**AI**
+
+| Route | Screen | Level | Tier |
+|---|---|---|---|
+| `/ai` | overview: spend, tokens, cache hit %, latency, errors by provider/model/alias | E | v1 |
+| `/ai/requests`, `/ai/requests/$requestId` | request log; detail with bodies (from object storage), routing decision trace, hook results | E | v1 |
+| `/ai/conversations`, `/ai/conversations/$conversationId` | conversation timeline, model switches, satisfaction | E | v1 |
+| `/ai/models` | model aliases (P) → mappings (E), usage descriptions for deciding, per-model raw-passthrough toggle (OD-57) | P+E | v1 |
+| `/ai/providers` | provider connections, health | E | v1 |
+| `/ai/routing` | decision model, fallbacks, retries, timeouts | E | v1 |
+| `/ai/keys` | virtual keys, budgets, model allowlist | E | v1 |
+| `/ai/prompts`, `/ai/prompts/$promptId` | prompt management | P | v1 |
+| `/ai/guardrails` | PII redaction, moderation | E | v1 |
+| `/ai/playground` | try a request through the proxy with routing trace **[added]** | E | v1 |
+| `/ai/evals` | evals | E | later |
+
+**Automation**
+
+| Route | Screen | Level | Tier |
+|---|---|---|---|
+| `/scripts` | scripts list, hooks registered, active deployment per env | P+E | v1 |
+| `/scripts/$scriptId` | editor (§2.4), test panel, deploy | P | v1 |
+| `/scripts/$scriptId/versions`, `/scripts/$scriptId/versions/$versionId` | versions, diff, rollback | P+E | v1 |
+| `/scripts/$scriptId/invocations` | invocations log, errors, CPU, durations | E | v1 |
+| `/hooks` | hook registry: which hooks have active code (sync and `.background` variants listed separately, R-5), class, deadline, breaker state | E | v1 |
+| `/jobs` | durable jobs + script cron schedules; retry/cancel | E | v1 |
+| `/configs` | config vars (`ctx.config`), per-env values | P+E | v1 |
+| `/secrets` | secrets (write-only after creation) | E | v1 |
+| `/connectors`, `/connectors/$connectorId` | app DB connectors (PG, Redis), test connection, scoping | E | v1 |
+| `/computed`, `/computed/$computedId` | computed value definitions + browser | P+E | v1 |
+| `/user-store` | User Store browser by user/key (OD-18; code name `UserKV`) | E | v1 |
+| `/webhooks`, `/webhooks/$webhookId` | env webhooks + event destinations, delivery log, replay | E | v1 |
+| `/exports` | warehouse exports | E | v1 |
+
+**Marketing** (v1 unless noted)
+
+| Route | Screen | Level |
+|---|---|---|
+| `/messaging/journeys`, `/messaging/journeys/$journeyId` | journey canvas (`@xyflow/react`), stats per node | E |
+| `/messaging/templates`, `/messaging/templates/$templateId` | email/in-app templates, preview | P |
+| `/messaging/broadcasts` | one-off sends | E |
+| `/messaging/channels` | SMTP/ESP, push (later), SMS (later) | E |
+| `/messaging/preferences` | subscription categories, frequency caps | E |
+
+**Compliance**
+
+| Route | Screen | Level | Tier |
+|---|---|---|---|
+| `/compliance/consent` | consent config, banner snippet | E | v1 |
+| `/compliance/requests` | DSR list, create delete/export, progress | E | v1 |
+| `/compliance/retention` | retention per data kind | E | v1 |
+| `/compliance/pii` | PII tags, hashing/dropping policy | E | v1 |
+
+**Agent**
+
+| Route | Screen | Level | Tier |
+|---|---|---|---|
+| `/:org/:project/agent/runs`, `/:org/:project/agent/runs/$runId` | run history, transcript, tool calls, approvals, audit entries | P | v1 |
+
+**Instance admin** (`/admin`, permission `instance:admin`)
+
+| Route | Screen | Tier |
+|---|---|---|
+| `/admin` | nodes (roles, version, uptime, memory), cluster membership, schema versions | v1 |
+| `/admin/health` | readiness per role, WAL depth, CH insert lag, backlog | v1 |
+| `/admin/queues` | Oban queues: depth, latency, failures, retry/discard | v1 |
+| `/admin/runtime` | workerd pool: processes (default 1, configurable, OD-74), restarts, cold loads, breaker states | v1 |
+| `/admin/clickhouse` | tables, parts, disk, slow queries (`system.query_log`), merges | v1 |
+| `/admin/storage` | object storage usage per org | v1 |
+| `/admin/backups` | last backup per component, age, restore instructions | v1 |
+| `/admin/settings` | signup policy, auth providers, SMTP, default retention, feature toggles (locked rows show "set by env var") | v1 |
+| `/admin/orgs` | org list, create, delete | v1 |
+| `/admin/upgrades` | current/available version, pending migrations | v1 |
+
+### 2.6 Data loading
+
+- **No TanStack Start server functions, no BFF.** All requests go to the Elixir API on the same origin (cookie auth, §2.8).
+- `@ket/api` exposes `api.op(name, input)` built on `openapi-fetch`, typed by OpenAPI `operationId` = Op name (`flags.update`). The Ops registry guarantees one `operationId` per Op.
+- **Query keys** = `[opName, input]` (e.g., `["flags.list", {project_id, env_id}]`). Helpers `useOpQuery(name, input, opts)`, `useOpMutation(name)`, generated in `packages/api-client/src/react.ts`. This makes invalidation mechanical:
+  - after a mutation succeeds, invalidate every query whose op shares the resource prefix (`flags.*`) and scope ids;
+  - when the `env:<env_id>` channel pushes `{"kinds":["flags"],"ids":["flg_…"],"config_version":42}` (change made elsewhere: another member, agent, MCP, API), the same invalidation runs.
+- Defaults: `staleTime` 30 s for definitions, 0 for live analytics, `gcTime` 5 min, `refetchOnWindowFocus` only for lists, retry 2 for GET on 5xx/network, never on 4xx.
+- Route loaders: `loader: ({context, params}) => context.queryClient.ensureQueryData(opQuery("flags.get", …))` so navigation shows data without waterfalls; `pendingComponent` = skeleton after 150 ms (`pendingMs`), avoiding flashes.
+- Analytics queries: `useInsightQuery` posts the query AST; `AbortController` cancels on unmount/param change; server kills the CH query on disconnect (01 §6.5). Long queries (> 2 s) show progress from channel `query:<query_id>` (rows read).
+- Optimistic updates for toggles (flag enable, issue resolve) with rollback on error toast.
+- Bootstrap: shell includes `<link rel="preload" href="/api/v1/me" as="fetch" crossorigin="use-credentials">` and `/api/v1/instance` (public: version, auth methods, enabled features, `source_url` for AGPL §13, §9.8). `GET /api/v1/me` returns member, memberships, effective permission sets per project/env, feature flags for the dashboard itself, and a `socket_token`.
+- Permission-aware UI: buttons for Ops the member cannot run are hidden or disabled with a tooltip, from the permission set; the server still enforces (§11).
+
+### 2.7 Realtime
+
+One `Socket("/socket", {params: {token: socket_token}})` per tab; token = `Phoenix.Token` (member session id, 1 h, refreshed from `/api/v1/me`). API parity (R-3): the Op `socket_tokens.create` exchanges any API credential (`sk`, `pat`, `sat`) for the same 1 h socket token, so app servers and scripts' callers can join every channel below with the same filters and limits; channel authorization uses the credential's permissions exactly as for a member. Channels (server-side they subscribe to internal PubSub topics of 01 §7.2):
+
+| Channel topic | Payload (server → client) | Purpose | Tier |
+|---|---|---|---|
+| `env:<env_id>` | `{"kinds":["flags"],"ids":[…],"config_version":n,"actor":"mem_…"}` | cache invalidation | v1 |
+| `tail:<env_id>:<stream>` (`events`, `crashes`, `ai_requests`, `invocations`, `feedback`) | `{"rows":[…],"dropped":n,"sample_rate":0.25,"seq":k}` every 100 ms | live tail | v1 |
+| `agent:<agr_id>` | step stream (owned by agent plan) | agent panel | v1 |
+| `deploy:<env_id>` | deployment progress, health of new version | deploy dialog | v1 |
+| `job:<job_id>` | progress/logs for exports, DSRs, script tests | progress UIs | v1 |
+| `query:<query_id>` | `{"rows_read":n,"elapsed_ms":t}` | long query progress | v1 |
+| `presence:<resource_id>` | Phoenix Presence diffs | "who is here/editing" | v1 |
+
+Live tail design (P22 target, tightened in §10):
+- Client joins `tail:<env>:events` with `{"filter":{"event":["checkout"],"props":[["$os","eq","iOS"]],"user":"usr_…"}}`; filters run **server-side** in the channel process before sampling.
+- Server: channel process subscribes to `tail:<env_id>:events` PubSub (published by ingest after WAL append, already sampled to ≤ 5k rows/s per env per node by the ingest plan), applies filter, token bucket 1k rows/s per viewer, batches every 100 ms, truncates each row to ≤ 2 kB (properties beyond that elided with a marker).
+- Limits: ≤ 20 tail subscribers per env per node **[est.]** (was 50 on the old 8 vCPU reference; the filter + JSON encode cost per subscriber is CPU-bound, so the cap scales with cores and is confirmed by `e2e/tail` on the 4 vCPU reference), ≤ 5 per member or API credential; excess → `{"error":"tail_limit"}`.
+- Client: ring buffer 10k rows (oldest dropped), render via `requestAnimationFrame`-coalesced state updates into the virtualized grid; "pause" freezes rendering, keeps buffering.
+- Reconnect: Phoenix auto-rejoin; gap shown as a divider "N rows missed".
+
+### 2.8 Auth and session (SPA side; mechanism owned by `Ket.Accounts`, 01 §4.4)
+
+- Cookie `ket_session` (`HttpOnly; Secure; SameSite=Lax`), same origin as the SPA. Mutations send `x-ket-csrf` (value returned by `/api/v1/me`, kept in memory only).
+- 401 from any call → clear query cache, redirect to `/login?next=<path>`. 403 → inline "no access" state, not a redirect.
+- **Sudo mode [added]**: Ops tagged `sensitive: true` (secrets reveal, key creation, member role change, SSO config, script/Elixir hook deploy to production, delete project/env) return `403 reauth_required` unless the session re-authenticated in the last 10 min; the SPA opens a re-auth dialog (password, passkey, or SSO round-trip) and retries. Sudo applies to browser sessions only; an API credential calling a sensitive Op needs that Op's permission on the credential, and credentials themselves can only be created in sudo mode.
+- Session list and revoke in `/account/security`.
+- Multi-tab: `BroadcastChannel("ket")` propagates logout and env switch.
+- No tokens in `localStorage`. Allowed `localStorage` keys: `ket:theme`, `ket:locale`, `ket:grid:*`, `ket:last-env`, `ket:panel:*`.
+
+### 2.9 Agent panel (UI only)
+
+- Right-side sheet, available on every page; current route + selected entity ids are attached as context (`{route, env_id, resource: {type, id}}`).
+- Renders the stream from `agent:<agr_id>`: text tokens, tool calls (`flags_update` with input JSON), tool results; mutation tool calls show a **diff** (before/after from the Op's `dry_run`).
+- `confirmation_required` steps render an approval card (Approve / Reject / Edit input) that calls the confirm Op with `confirmation_id`; production-env confirmations use the destructive-red style.
+- Script work: the agent's proposed script opens in the Monaco diff editor; "Run tests" and "Deploy" go through the same confirmation cards.
+- Every completed step links to its `audit_entries` row.
+- Viewers get a read-only agent (OD-73): only read tools are offered; mutation proposals render as copyable instructions, never as approval cards. Approval flow is the standard one (OD-67).
+
+### 2.10 Serving from Phoenix, caching, CSP
+
+- Build output `apps/web/dist/client` copied into `server/priv/static/app` at release build.
+- `Plug.Static` for `/assets/*` with `brotli: true, gzip: true` (precompressed `.br`/`.gz` produced by the Vite build) and `cache-control: public, max-age=31536000, immutable`.
+- Any `GET` with `accept: text/html` not matching an API prefix → `_shell.html` with `cache-control: no-cache` and ETag.
+- Headers: `content-security-policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' wss://<host>; worker-src 'self' blob:; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'` (embed routes `/s/*` override `frame-ancestors` per link, §2.14). `style-src 'self'` requires no runtime-injected `<style>` tags — **[verify]** Base UI / uPlot / Monaco do not inject styles; if any does, add a nonce-free hash or allow `'unsafe-inline'` for styles only (documented risk, styles only).
+- Theme without flash and without inline scripts: `<script src="/assets/theme.js">` (≤ 400 bytes, render-blocking, reads `ket:theme` and sets `class="dark"` on `<html>`).
+
+### 2.11 Theming, a11y, i18n
+
+- **Theming**: coss CSS variables (`@coss/style`), our additions `--env-accent` (production red, staging amber, dev neutral), `--chart-1…10`. Modes: light, dark, system (`prefers-color-scheme` listener). Density: comfortable/compact (row height 36/28 px).
+- **a11y**: target WCAG 2.2 AA. Base UI primitives handle focus/ARIA; our rules: every chart has a "View as table" toggle and a text summary (`aria-describedby`), keyboard crosshair (arrow keys step buckets), focus-visible rings, no color-only status (icons + text), `prefers-reduced-motion` disables animation, live tail is `aria-live="off"` with a "announce new errors" toggle. Gate: `@axe-core/playwright` on every route in e2e (zero serious/critical violations) + manual screen reader pass (NVDA + VoiceOver) each minor release.
+- **Layout**: desktop only (OD-16). Min supported viewport 1280 × 720; no breakpoint-specific layouts, no touch-specific UI; the page scrolls horizontally below that width.
+- **i18n**: Paraglide JS 2 messages in `apps/web/messages/<locale>.json`; Biome lint rule (custom GritQL plugin **[verify Biome plugin support]**, fallback eslint-plugin-i18next-style check in CI) forbids raw string literals in JSX. Numbers, dates, durations, currency (micro-USD → `Intl.NumberFormat`) via `Intl` with the member's locale; timezone = project timezone toggle vs local. Data keys (event names, properties) are never translated. RTL: later (logical CSS properties used from day one: `ms-*`/`me-*` in Tailwind).
+
+### 2.12 Dashboard performance budgets (tightens 01 P21/P22)
+
+| # | Metric | Budget | How measured / gate |
+|---|---|---|---|
+| UP1 | Shell JS (router, query, ui base, api client, socket) | ≤ 160 kB gz | `scripts/check-bundle-budgets.ts` reads Vite `manifest.json`, sums gz of static import graph per entry; PR fails over budget |
+| UP2 | Any route chunk (static imports beyond shell) | ≤ 70 kB gz; insight routes ≤ 95 kB gz (incl. uPlot) | same script |
+| UP3 | Lazy heavy chunks | Monaco + TS worker ≤ 1.4 MB gz **[verify first build]**; ECharts modular ≤ 180 kB gz; markdown ≤ 40 kB gz | same script (separate budget table) |
+| UP4 | Initial JS total on any first load | ≤ 250 kB gz (01 P21) | Lighthouse CI `total-byte-weight` assertion on 10 key routes |
+| UP5 | LCP cold (Lighthouse desktop preset, throttled to Fast 4G) | ≤ 2.5 s; cached ≤ 1.2 s | Lighthouse CI (`@lhci/cli`) against compose with fixture data, nightly + PR on `apps/web/**` |
+| UP6 | TTI / TBT cold, desktop preset with 4× CPU throttle (stands in for a weak laptop) | TTI ≤ 3.0 s, TBT ≤ 200 ms | Lighthouse CI |
+| UP7 | Route change, data cached | p75 ≤ 100 ms to paint | Playwright + `performance.mark` around router `onResolved`; 20 navigations sampled |
+| UP8 | Route change, data not cached | skeleton ≤ 150 ms; content = API p99 + ≤ 50 ms render | Playwright trace |
+| UP9 | Time-series render (10 series × 2k pts) | ≤ 16 ms; 100k raw ≤ 50 ms; zoom p95 frame ≤ 16.7 ms | `apps/web/bench/charts.spec.ts` (S-UI1 harness kept as regression bench, > 10 % median regression fails) |
+| UP10 | Server downsample overhead | `lttb` adds ≤ 250 ms p99 on 1M source points **[est.]** (was 150 ms on 8 vCPU; CH reads the source in parallel, so this scales roughly with cores when CH is co-located) | `server/bench/query_lttb.exs` against CH fixture |
+| UP11 | DataGrid 100k rows | scroll p95 frame ≤ 16.7 ms; ≤ 60 DOM rows mounted; JS heap ≤ 150 MB | `apps/web/bench/grid.spec.ts` (CDP `Performance.getMetrics`) |
+| UP12 | Live tail at 1k rows/s | main-thread busy ≤ 15 %; no long task > 50 ms | `apps/web/bench/tail.spec.ts` with synthetic channel feed |
+| UP13 | Monaco open | cold ≤ 1.5 s (chunk + types), warm ≤ 200 ms; diagnostics ≤ 500 ms after keystroke on 2k-line script | `apps/web/bench/editor.spec.ts` |
+| UP14 | Long session memory | ≤ 300 MB JS heap after 1 h with tail + 3 dashboards open | weekly soak (Playwright, heap snapshots at 0/30/60 min) |
+| UP15 | Bootstrap API (`/me`, `/instance`) | p99 ≤ 15 ms server (single-request latency from ETS, not core-bound; unchanged on 4 vCPU) | k6 `api_bootstrap` |
+
+Benchmark runner: dedicated machine matching the reference hardware (4 vCPU / 8 GB / NVMe, OD-39; 01 §11.3), Chrome stable pinned, results stored as JSON artifacts on `main` for baseline comparison. Browser-side budgets (UP1–UP9, UP11–UP14) measure the client and are not affected by the server re-base.
+
+### 2.13 Spikes for this section
+
+| Id | Question | Pass | Fallback |
+|---|---|---|---|
+| S-UI1 | Chart lib per chart class | table §2.2 | ECharts everywhere |
+| S-UI2 | TanStack Start SPA build served by Phoenix (shell fallback, hashed assets, precompressed, CSP with Monaco workers) | all routes deep-linkable, CSP clean, no inline script | plain Vite + TanStack Router SPA (same code, drop Start) |
+| S-UI3 | coss ui + Base UI under strict CSP and React 19 | no CSP violations, axe clean on component gallery | allow `style-src 'unsafe-inline'` |
+
+Answered
+- Desktop only, no responsive layouts (OD-16); §2.11.
+- End-user PII for members without `pii:read` is **masked** (e.g. `a•••@acme.com`), not hidden (OD-26); unmasking is an Op that needs `pii:read` and is audited.
+- Public links and iframe embeds are v1 (OD-15); §2.14.
+
+Risks
+- Monaco is large; if the TS worker plus types exceed UP3 the editor becomes slow on weak machines. Mitigation: lazy load, prefetch on hover; fallback CodeMirror 6 + `@valtown/codemirror-ts`-style TS integration **[verify exists]**.
+- TanStack Start SPA mode is newer than plain Vite SPAs; S-UI2 gives a no-rewrite fallback (Router without Start).
+- Op-name query keys depend on stable Op names; renaming an Op is a breaking change for the UI cache logic (but also for MCP), so renames go through deprecation like any API change.
+
+### 2.14 Public links and embeds (v1, OD-15) [added]
+
+Share a dashboard or a single insight read-only with people who have no Ket account, or iframe it into the customer's own admin panel. Viewers are untrusted (they are not members), so this path keeps full end-user protections.
+
+```sql
+CREATE TABLE share_links (
+  id               uuid PRIMARY KEY,               -- shl_
+  env_id           uuid NOT NULL REFERENCES environments(id),
+  target_type      text NOT NULL CHECK (target_type IN ('dashboard','insight')),
+  target_id        uuid NOT NULL,
+  mode             text NOT NULL CHECK (mode IN ('link','embed')),
+  token_hash       bytea NOT NULL UNIQUE,          -- sha256(token); token = ket_shr_<base62 32 bytes>, shown once
+  embed_secret_enc bytea,                          -- embed only: HMAC key for signed URLs (Ket.Vault envelope)
+  allowed_origins  jsonb NOT NULL DEFAULT '[]',    -- embed only: frame-ancestors list, exact origins
+  locked_filters   jsonb NOT NULL DEFAULT '{}',    -- filters always applied server-side
+  expires_at       timestamp(6) NOT NULL,          -- default now + 30 d, max 365 d
+  revoked_at       timestamp(6),
+  created_by       text NOT NULL,                  -- mem_… / sat_…
+  last_viewed_at   timestamp(6),                   -- updated at most once per minute
+  inserted_at      timestamp(6) NOT NULL
+);
+```
+
+- Ops: `shares.create`, `shares.list`, `shares.revoke` (audited, permission `dashboards:share`); `shares.view` is the only public Op and takes the token as its credential.
+- URLs: `/s/<token>` renders a stripped read-only shell (no nav, no agent, no command palette). Mode `link` is served with `frame-ancestors 'none'`; mode `embed` with `frame-ancestors <allowed_origins>`. Signed embeds: the customer's backend appends `exp=<unix>&filters=<base64url json>&sig=<base64url HMAC-SHA256(embed_secret, "<token>.<exp>.<filters>")>`; `exp` ≤ now + 24 h; `filters` merge into `locked_filters` (e.g. one tenant of the customer's app sees only its own group). Unsigned embed URLs are refused when the link has `embed_secret_enc`.
+- What a viewer can do: run the target's **stored** query definitions only (the viewer never submits a query AST), change the date range within the target's max range, refresh. Results go through the cached-insight path (01 P17). PII is masked as for a member without `pii:read` (OD-26); user lists, profiles, raw event explorers and SQL cannot be shared (target types are only `dashboard` and `insight`).
+- Limits: 60 req/min per token, 120 req/min per IP, ≤ 4 concurrent CH queries per token; over → `429 rate_limited`.
+- Unknown, expired and revoked tokens all return `404 not_found` (no oracle). Revoke takes effect on every node through config propagation (01 P8, p99 ≤ 1 s).
+
+---
+
+## 3. Public API surface
+
+### 3.1 REST + OpenAPI; GraphQL decision
+
+- **App API parity (R-3)**: every capability the dashboard or scripts use is an Op in the one registry (01 D13, ADR-31) and is callable on `/api/v1` with API credentials; there are no dashboard-only or script-only features. Environment/project-scoped Ops accept the env's secret key (`sk`); org- and instance-scoped Ops (members, SSO, org webhooks, `admin.*`) need a credential at that scope (`sat` or `pat`), because an env key cannot hold them. The dashboard is just another API client (§2.6); realtime channels are reachable with API credentials through `socket_tokens.create` (§2.7); share-link reads are the public `shares.view` Op (§2.14). CI test `Ket.Ops.ParityTest` fails if any route the SPA calls, or any bridge op the scripts runtime exposes, has no Op with an `operationId`.
+- Every action is an Op (01 §9.3); `KetWeb.OpsRouter` is generated from the registry; `open_api_spex` schemas on each Op produce `/api/v1/openapi.json` (built at compile time, served as a cached binary with ETag; ≤ 5 ms).
+- `operationId` = Op name; `tags` = context; `x-ket-permission`, `x-ket-confirm`, `x-ket-dry-run`, `x-ket-scope` vendor extensions carry Op metadata so docs, `@ket/api`, MCP and the agent see the same facts.
+- Each Op MUST have: summary, description, at least one request and response example, documented error codes. CI test `Ket.Ops.DocCoverageTest` fails otherwise.
+- OpenAPI version: whatever `open_api_spex` emits (3.0.x; 3.1 support **[verify]**). `openapi-typescript` and our markdown generator (§4.3) accept both.
+- Non-Op HTTP surfaces documented as separate OpenAPI documents (hand-maintained schemas, contract-tested): ingest `/i/v1`, flags `/f/v1`, computed `/c/v1`, AI proxy `/ai/v1` (OpenAI/Anthropic-shaped), SCIM `/scim/v2`.
+- **GraphQL: not planned.** Reasons: (1) the Ops registry already yields REST, MCP and agent tools from one definition; GraphQL would be a fourth surface with its own authz and cost model; (2) the heavy read use case (analytics) is already a query AST endpoint, and graph traversal over app entities is shallow (org → project → env → resources); (3) Absinthe adds dataloader/N+1 and query-cost work on a SQLite-capable app DB with ≤ 50 ms transaction rules. Revisit if customers ask; a GraphQL layer could be generated from the registry later.
+- Bulk ops: `POST /api/v1/batch` with ≤ 50 Op calls `{ops:[{name, input}]}`, each authorized and audited independently, non-atomic, results in order **[added]** (used by CLI imports and the agent).
+
+### 3.2 Versioning and deprecation
+
+- API major in the URL. Within `v1`: additive only (new endpoints, optional fields, new enum values documented as "open enums"). `oasdiff breaking` gate in CI (01 §3.4).
+- Deprecation: response headers `Deprecation: @<unix-ts>` ([RFC 9745](https://www.rfc-editor.org/rfc/rfc9745) **[verify]**) and `Sunset: <HTTP-date>` ([RFC 8594](https://www.rfc-editor.org/rfc/rfc8594)), `Link: </docs/reference/api/changelog.md>; rel="deprecation"` (relative to the instance, which serves the bundled markdown, §4.5). To show who is affected: each call to a deprecated Op increments `ket_api_deprecated_calls_total{op}` and sets `api_keys.last_deprecated_call_at` / `last_deprecated_op` on the calling credential (write coalesced to once per minute per credential), shown on `/settings/keys` and `/account/tokens`.
+- A new major (`v2`) runs alongside the old for ≥ 12 months; SDKs pin a major.
+- Server SemVer major ≠ API major; a server release MAY ship both `/api/v1` and `/api/v2`.
+- Ingest `/i/v1` and the packed format have their own version byte (ingest plan); the AI proxy follows upstream provider shapes.
+- Script API: versioned by `@ket/script-types` SemVer plus a per-script `compatibilityDate` (scripting plan owns semantics; the script API reference lists the members added or changed per date).
+
+### 3.3 Outbound webhooks (public contract)
+
+`Ket.Pipelines` owns delivery (queue, retries, destinations). This section fixes the public wire contract.
+
+- Scope: this signing scheme (D18 in 01) is used for **every** Ket-originated signed request: management webhooks, crash/insight alert webhooks (06 §2.10), pipeline destinations, the messaging webhook channel, and `utils.webhook({sign})` from scripts (03 §7). Every server SDK ships one verifier (`ket.webhooks.verify(headers, body, secret)`), and the script helper `utils.verifyHmac({scheme: "standard-webhooks"})` verifies the same scheme for incoming webhooks.
+- Endpoint scope (OD-84): **environment** endpoints (`webhooks.create {env_id, …}`) receive resource events of that env; **org** endpoints (`webhooks.create {org_id, …}`, managed in `/:org/settings/webhooks`) receive org events. Both are v1, same delivery pipeline and contract.
+- Endpoint registration: Op `webhooks.create {env_id | org_id, url, events:[…], description, secret?}`; secret format `whsec_<base64 32 bytes>` (Standard Webhooks format, deviating from `ket_<kind>_` so off-the-shelf verifiers work); shown once.
+- Request: `POST <url>`, `content-type: application/json`, headers:
+  - `webhook-id: wdl_<26>` (same across retries → receiver dedupe)
+  - `webhook-timestamp: <unix seconds>`
+  - `webhook-signature: v1,<base64(HMAC-SHA256(secret, "<id>.<timestamp>.<body>"))>` (space-separated list during rotation, both old and new for 24 h)
+  - `user-agent: Ket-Webhooks/1` (no docs domain, OD-75)
+- Body envelope:
+  ```json
+  {
+    "id": "wdl_01jdc…",
+    "type": "issue.created",
+    "api_version": "v1",
+    "created_at": "2026-11-20T10:00:00.000Z",
+    "org_id": "org_…", "project_id": "prj_…", "env_id": "env_…",
+    "actor": {"kind": "member", "id": "mem_…"},
+    "data": { "object": { …same schema as GET of that resource… }, "changes": {"status": ["unresolved","resolved"]} }
+  }
+  ```
+  On org events `project_id` and `env_id` are `null`.
+- Event types (v1). Environment: `flag.created|updated|deleted`, `script.deployed|rolled_back`, `deployment.failed`, `issue.created|regressed|resolved`, `feedback.created`, `alert.triggered`, `dsr.completed`, `export.completed`, `key.created|revoked`, `ai.budget_exceeded`, `share.created|revoked`. Org: `member.added|removed|role_changed`, `project.created|deleted`, `environment.created|deleted`, `sso.connection_changed`. Catalog generated from `Ket.Pipelines.EventTypes` into `docs/reference/webhook-events.md`.
+- Delivery: success = 2xx within 10 s. Retries at +5 s, +5 m, +30 m, +2 h, +5 h, +10 h, +10 h (≈ 27 h total); then the delivery is `failed`. Endpoint auto-disabled after 5 consecutive days of failures, with email to project admins (org admins for org endpoints). Manual replay of any delivery from the UI/API for 30 days.
+- Ordering: not guaranteed; receivers use `created_at` + resource `updated_at`.
+- Egress through `Ket.Egress` (SSRF guard, 01 §13).
+- Distinct from **event destinations** (streaming analytics events to Segment/S3/HTTP), which `Ket.Pipelines` designs; they share signing.
+
+### 3.4 Rate limits, errors, request ids (surface rules)
+
+- API: per actor 600 req/min burst 100 (default, instance-configurable; protects the server from runaway clients and scripts, not a quota); `ratelimit-*` headers (01 §9.4); `429 rate_limited` with `retry-after`.
+- Errors: RFC 9457 problem+json, `type: "urn:ket:error:<code>"` (stable, no domain needed, OD-75), plus `code` and `request_id`; each code has an anchor in `docs/reference/errors.md#<code>`, generated from the `Ket.Error` code registry (§4.3).
+
+### 3.5 API performance budgets
+
+| # | Path | Budget | Bench |
+|---|---|---|---|
+| AP1 | `/api/v1` CRUD | 01 P18 re-based: p99 50 ms at ~1k req/s **[est.]** (was 2k req/s on 8 vCPU; Phoenix + JSON encode + app DB tx are CPU-bound, so throughput halves, latency at that load holds) | `k6/api_crud` |
+| AP2 | `GET /api/v1/openapi.json` | p99 5 ms, served from `persistent_term` binary | `k6/api_openapi` |
+| AP3 | `POST /api/v1/batch` (50 small reads) | p99 150 ms (one request, ops run in sequence on one core; unchanged on 4 vCPU) | `k6/api_batch` |
+| AP4 | Webhook enqueue → first attempt | p99 2 s | `e2e/webhook_latency` (mock receiver) |
+| AP5 | Webhook throughput | ~1k deliveries/s per jobs node **[est.]** (was 2k on 8 vCPU; outbound TLS handshakes and JSON encode are CPU-bound), signing ≤ 20 µs (single-core, unchanged) | `bench/webhook_sign.exs`, `k6/webhook_fanout` with mock receivers |
+
+Answered
+- Webhooks are per environment **and** per org, both v1 (OD-84); org types listed above.
+- No docs domain (OD-75, R-4): error `type` is a URN, the webhook user-agent carries no URL, deprecation links are instance-relative.
+
+Risks
+- `open_api_spex` emitting 3.0 only would limit JSON Schema features (e.g., `const`, `prefixItems`). Mitigation: stay inside the 3.0 subset; post-process to 3.1 if needed.
+- Additive-only rules break on "open enums" if SDKs generate closed enums. Mitigation: generator config forces unknown-enum tolerance; contract tests feed unknown values.
+
+---
+
+## 4. Docs (markdown in the repo, R-4)
+
+### 4.1 Decision
+
+Docs are plain markdown files in the repo under `docs/`. There is no docs site, no docs domain (OD-75), no static-site generator (Fumadocs, Starlight, Docusaurus and Mintlify are all out), no hosted search and no versioned docs (OD-78). Readers are: people browsing the repo (GitHub renders markdown), the dashboard help sheet (§4.5), coding agents via `llms.txt`, and the docs MCP (OD-71). Generated references are markdown files committed next to the hand-written ones.
+
+Why: an in-house tool (R-1) does not need a marketing-grade site; markdown has zero hosting, renders everywhere, diffs cleanly in PRs, and is what agents read best.
+
+### 4.2 Layout
+
+```
+docs/
+├─ README.md                  index: one line per folder/file; source for llms.txt
+├─ get-started/
+│  ├─ what-is-ket.md          concepts in one page: org → project → environment (OD-87), client, events, flags, scripts, AI proxy
+│  ├─ self-host-quickstart.md docker compose in 5 min
+│  └─ sdk/                    js.md, react.md, node.md, workers.md, python.md, go.md, kotlin-android.md, swift-ios.md
+│                             (Android is the first native SDK, iOS after; Sentry-SDK compatibility for mobile crashes, OD-11)
+├─ concepts/
+│  ├─ tenancy-keys-rbac.md    org/project/env/client; keys pk/sk/vk/pat/sat; roles; trusted admins vs untrusted end users (R-1)
+│  ├─ events-identity.md      events & properties, identity (anonymous → identified, SDK reset() required, OD-41), users, sessions, devices; env user links (OD-31)
+│  ├─ packed-format.md        KPK overview + why
+│  ├─ insights.md             insights, cohorts, dashboards, SQL with HogQL-style sugar (OD-42), public links/embeds
+│  ├─ crashes.md              crashes, issues, releases, symbolication
+│  ├─ feedback.md             feedback & satisfaction estimates
+│  ├─ flags.md                flags, variants, rollouts, KEX expression rules (OD-45), local evaluation, experiments
+│  ├─ ai-proxy.md             providers, model aliases, decision model, routing, caching, conversations, budgets, log levels (OD-55)
+│  ├─ scripts.md              hooks: sync by default, `.background` variants (R-5); classes & deadlines; bridge; effects; esm.sh imports (OD-76); versions/deployments/rollback; durable jobs; cron; Elixir hook modules (OD-08)
+│  ├─ data-stores.md          User Store (OD-18), computed values, config vars, secrets, connectors
+│  ├─ messaging.md            messaging & journeys
+│  ├─ compliance.md           consent, DSR, retention, PII
+│  └─ ai-native.md            MCP server, dashboard agent, permissions & audit
+├─ guides/
+│  ├─ reverse-proxy.md        TLS and the single public hostname: path routing for /i, /f, /c, /ai (OD-86); nginx, Caddy
+│  ├─ source-maps.md          CLI, Vite/webpack/esbuild plugins
+│  ├─ server-side-flags.md    local evaluation
+│  ├─ ai-sdk-base-url.md      putting Ket in front of OpenAI/Anthropic/Gemini/OpenRouter SDKs
+│  ├─ scripts-workflow.md     writing, testing, deploying scripts (dashboard, CLI, CI with sat tokens)
+│  ├─ app-api.md              using the secret-key REST API for everything the dashboard does (R-3)
+│  ├─ connectors.md           connecting app databases safely (read-only users, scoping, private networks, OD-29)
+│  ├─ mcp-clients.md          using the MCP server from Claude/Cursor/etc.
+│  ├─ migrate-*.md            from PostHog / Mixpanel / Amplitude / Sentry / LaunchDarkly
+│  └─ gdpr-ccpa.md            setup checklist
+├─ recipes/<slug>/            README.md + script.ts + test.ts + fixtures.json (§4.4)
+│  ├─ smarter-model-for-new-users      owner example 1: users created within the last day (`>`, OD-02) get the smarter model
+│  ├─ discount-after-10-triggers       owner example 2: free users, cap with `Math.min` (OD-03), per-user data under `ctx.user` (OD-04)
+│  ├─ discord-alert-server-crash       owner example 3: priority 5 = most urgent (OD-06)
+│  ├─ downgrade-long-conversations     owner example 4: sync `ai.conversation.newMessage` (OD-05)
+│  └─ [added] rollout-by-cohort, kill-switch-on-error-spike, churn-risk-computed-value, weekly-digest-job, slack-alert-on-regression
+├─ reference/                 GENERATED, committed, never edited by hand (§4.3)
+├─ self-hosting/
+│  ├─ requirements-sizing.md  reference box 4 vCPU / 8 GB / NVMe (OD-39), table by events/day (§5.1)
+│  ├─ compose.md · helm.md    Docker only (OD-85); image ghcr.io/<org>/ket (OD-83)
+│  ├─ configuration.md        app DB (SQLite/Turso vs Postgres/AlloyDB); ClickHouse ≥ 25.8 LTS (OD-32), ClickHouse Cloud best-effort (OD-33); object storage (FS, S3, Garage); Valkey optional (OD-44); key management: env-var keyring default, KMS/Vault option (OD-25); GeoIP: DB-IP Lite bundled, MaxMind optional (OD-35)
+│  ├─ storage-durability.md   ingest WAL is not replicated (OD-40): put it on durable storage
+│  ├─ ports-tls.md            8080/8081/9090, reverse proxy
+│  ├─ upgrades.md             migrations, version skew, rollback
+│  ├─ backups.md              runbooks per component; CH to local disk by default, S3 documented (OD-79)
+│  ├─ observability.md        Prometheus, Grafana dashboards, alerts, OTel
+│  ├─ scaling.md              roles, multi-node, workerd process count (default 1, OD-74) and resource limits
+│  ├─ sso-scim.md             per IdP: Okta, Entra ID, Google, Keycloak
+│  ├─ license.md              what AGPL-3.0 means for you (§9.8)
+│  └─ troubleshooting.md      WAL full, CH down, workerd crash loop, stuck migrations
+├─ performance.md             published budget table, measured values per release on the reference box; 1-node headline, multi-node also shown (OD-38)
+├─ security.md                security model (trusted admins, untrusted end users, R-1), how to report a vulnerability
+├─ CHANGELOG.md               server releases, API changes (oasdiff), SDK releases (Changesets)
+└─ plan/                      this implementation plan; excluded from llms.txt, the docs MCP and the image
+```
+
+### 4.3 Generated references (markdown)
+
+Every generated file starts with `<!-- generated by scripts/docs/<gen>.ts from <source>; do not edit -->`.
+
+| Reference | Source of truth | Generator | Output |
+|---|---|---|---|
+| REST | `/api/v1/openapi.json` dumped by `mix ket.openapi.dump` | `scripts/docs/gen-rest.ts` (own, ~300 lines: one section per Op with method/path, permission, scope, confirm/dry-run flags, parameter table, request/response example, error codes; no third-party renderer) | `docs/reference/api/<tag>.md` + `docs/reference/api/README.md` index |
+| API changelog | `oasdiff changelog` between the last release and `main` | release job | `docs/reference/api/changelog.md` |
+| Edge/AI APIs | `server/priv/openapi/{ingest,flags,computed,ai}.yaml` | same `gen-rest.ts` | `docs/reference/{ingest,flags,computed,ai}.md` |
+| Script API | `packages/script-types/src/*.d.ts` (TSDoc on every member) | `scripts/docs/gen-script-ref.ts` (ts-morph: one file per global and per hook ctx type; signatures printed in full so no hover is needed); fallback TypeDoc + `typedoc-plugin-markdown` | `docs/reference/scripts/**.md` |
+| Hooks catalog | `packages/script-types/hooks.json` (scripting plan emits) | `scripts/docs/gen-hooks.ts` | `docs/reference/hooks.md` (id, sync / `.background` variant (R-5), class, deadline, ctx type, allowed bridge ops) |
+| MCP | `mix ket.mcp.dump` → `mcp.json` (tools with JSON Schemas, resources, prompts) | `scripts/docs/gen-mcp.ts` | `docs/reference/mcp.md` (one section per tool group) |
+| Errors / permissions / env vars / metrics / webhook events | Elixir registries dumped by `mix ket.docs.dump` → `registry.json` | `scripts/docs/gen-registries.ts` | `docs/reference/{errors,permissions,config,metrics,webhook-events}.md` (errors keyed by `#<code>` anchors, §3.4) |
+| CLI | `packages/cli` command definitions | `scripts/docs/gen-cli.ts` | `docs/reference/cli.md` |
+| SDK references | TSDoc in `packages/sdk-js`, `packages/sdk-react` | TypeDoc + `typedoc-plugin-markdown`; other languages: per-language markdown generators | `docs/reference/sdk/<lang>.md` |
+| Packed format | `packages/wire/SPEC.md` | copied | `docs/reference/packed-format.md` |
+| `llms.txt` | the `docs/` tree minus `plan/` | `scripts/docs/gen-llms.ts` (title + first sentence per file, grouped by folder) | `docs/llms.txt` (committed); `llms-full.txt` built into the image only |
+
+All generators run in `turbo run docs:gen`. Generated files **are committed** (R-4: references live in the repo). CI job `docs` runs `docs:gen` and then `git diff --exit-code docs/` — a PR that changes an Op, a `.d.ts`, a hook, an MCP tool or a registry without regenerating fails.
+
+### 4.4 Docs-as-code testing (CI job `docs`, 01 §3.4)
+
+1. **Type-checked snippets**: `scripts/docs/check-snippets.ts` extracts every ` ```ts ` / ` ```tsx ` block from `docs/**/*.md` into `.snippets/*.ts` with an implicit `import type {} from "@ket/script-types"` / `@ket/js` and runs `tsc --noEmit`. Blocks may opt out with ` ```ts nocheck ` (counted; budget ≤ 5 % of blocks).
+2. **Recipes are real code**: `docs/recipes/<slug>/{README.md,script.ts,test.ts,fixtures.json}`. `README.md` contains `<!-- include: script.ts -->` … `<!-- /include -->` markers; `docs:gen` copies the file between them, so GitHub shows the code and a stale copy fails the diff gate. `test.ts` is executed by `ket scripts test` against the scripts runtime in the e2e compose stack. The owner's four examples live here, normalized per 01 §15 and the owner answers: `utils`, `length`, `ctx.models(...)`, per-user data under `ctx.user` (OD-04; `ctx.spending` is the environment's), numeric priority with 5 = most urgent (OD-06), `utils.today()` in the project timezone (OD-07), epoch-ms.
+3. **Executable HTTP examples**: ` ```bash exec ` blocks (curl) run against the compose stack with a seeded env and an `sk` key; responses validated against the OpenAPI schema of the called operation.
+4. **Link check**: `lychee` over `docs/**/*.md` (relative links and `#anchors` on every PR; external links weekly, cached).
+5. **Coverage**: every Op has a reference section with an example; every hook in `hooks.json` has at least one recipe or snippet; every error code has an anchor. Fails CI.
+
+### 4.5 Serving: help sheet, llms.txt, docs MCP
+
+- The server image bundles `docs/` (without `plan/`) at `/app/docs` from the commit it was built from, so every install has docs matching its own version without maintaining versioned docs (latest only, OD-78; no archives).
+- Phoenix serves, unauthenticated (docs contain nothing secret): `GET /docs/<path>.md` as `text/markdown; charset=utf-8`, `GET /llms.txt`, `GET /llms-full.txt`. Files are loaded into `persistent_term` at boot; ETag per file. No HTML rendering.
+- **Dashboard help sheet**: `?` links in the dashboard point to `docs/<path>.md`; they open a right-side sheet that fetches the raw file and renders it with the lazy markdown chunk already used for agent messages (`react-markdown` + `rehype-sanitize`); relative links navigate inside the sheet. When `KET_DOCS_URL` is set (e.g. the repo's file browser), help links open `<KET_DOCS_URL>/<path>.md` in a new tab instead.
+- **Docs MCP (OD-71)**: the same bundled files are MCP resources `ket://docs/<path>` plus a `docs_search` tool (BM25 index in ETS, 07 A11); the dashboard agent answers "how do I…" from them.
+- Search for humans: none built; the repo's own search and the agent cover it.
+
+### 4.6 Docs budgets
+
+| # | Metric | Budget | How measured |
+|---|---|---|---|
+| DP1 | `docs:gen` + all §4.4 checks | ≤ 3 min in CI (excluding the shared compose boot) | CI timing gate (warn) |
+| DP2 | `GET /docs/<path>.md`, `GET /llms.txt` | p99 ≤ 5 ms (binary from `persistent_term`) | `k6/docs_raw` |
+
+Answered
+- No docs domain and no docs site (OD-75, R-4); docs are public in the repo and on each install's `/docs/*.md`.
+- Latest version only (OD-78); the image bundles the docs of its own commit.
+
+Risks
+- Generated reference quality depends on TSDoc/Op descriptions written by subsystem teams; the coverage gate forces their presence but not good prose.
+- Plain markdown has no type hovers or playground. Mitigation: references print full signatures and one example per member; recipes are runnable with `ket scripts test`.
+- Committed generated files make PR diffs larger. Mitigation: generated paths marked `linguist-generated` in `.gitattributes` so reviews collapse them.
+
+---
+
+## 5. Self-hosting
+
+Self-hosting is the only deployment model (R-1) and Docker is the only supported packaging (OD-85): docker-compose for one node, Helm for Kubernetes. No single binary, no bare-metal path. Image: `ghcr.io/<org>/ket` on GHCR only (OD-83; `<org>` is the GitHub org that hosts the repo, fixed when the repo is created; no Docker Hub mirror).
+
+### 5.1 docker-compose (v1)
+
+`deploy/compose/docker-compose.yml` (sketch; image tags pinned at release):
+
+```yaml
+name: ket
+services:
+  ket:
+    image: ghcr.io/<org>/ket:1.0.0
+    environment:
+      KET_ROLES: all
+      KET_PUBLIC_URL: https://ket.example.com   # one hostname for dashboard, API, ingest and AI proxy (OD-86)
+      KET_SECRET_KEY_BASE: ${KET_SECRET_KEY_BASE}
+      KET_ENCRYPTION_KEYS: ${KET_ENCRYPTION_KEYS}
+      KET_APP_DB_URL: file:/var/lib/ket/app.db
+      KET_CH_URL: http://ket:${KET_CH_PASSWORD}@clickhouse:8123/ket
+      KET_STORAGE_URL: file:///var/lib/ket/objects
+    ports: ["8080:8080", "8081:8081"]           # 9090 admin stays internal
+    volumes: ["ket-data:/var/lib/ket"]
+    depends_on: { clickhouse: { condition: service_healthy } }
+    healthcheck: { test: ["CMD", "/app/bin/ket", "rpc", "Ket.Health.ready!()"], interval: 10s }
+    stop_grace_period: 30s                      # WAL flush + drain
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.8    # LTS floor (OD-32)
+    volumes: ["ch-data:/var/lib/clickhouse", "./clickhouse/ket.xml:/etc/clickhouse-server/config.d/ket.xml:ro"]
+    ulimits: { nofile: { soft: 262144, hard: 262144 } }
+    healthcheck: { test: ["CMD", "wget", "-qO-", "http://localhost:8123/ping"], interval: 5s }
+volumes: { ket-data: {}, ch-data: {} }
+```
+
+- `deploy/compose/clickhouse/ket.xml`: small-node tuning (`max_server_memory_usage_to_ram_ratio` 0.5 when co-located, `mark_cache_size` 1 GiB, backups disk `backups` at `/var/lib/clickhouse/backups/`, `non_replicated_deduplication_window` per 01 §6.3).
+- One public hostname (OD-86): `KET_EDGE_PUBLIC_URL` defaults to `KET_PUBLIC_URL`; the reverse proxy routes by path: `/i/*`, `/f/*`, `/c/*` → edge listener 8081; everything else, including `/ai/*`, → 8080 (which listener serves `/ai/v1` is 01/04's call; the route table in `compose.caddy.yml` follows it). A separate first-party ingest hostname stays possible by setting `KET_EDGE_PUBLIC_URL`, but is not the default.
+- Optional overlays: `compose.postgres.yml` (Postgres 17), `compose.valkey.yml` (Valkey is optional, OD-44), `compose.garage.yml` (S3), `compose.caddy.yml` (TLS with automatic certificates and the path routes above), `compose.observability.yml` (Prometheus + Grafana with provisioned dashboards).
+- `install.sh`: generates secrets (`openssl rand`), writes `.env`, prints the setup URL with the one-time setup token.
+- Sizing table in `docs/self-hosting/requirements-sizing.md` (validated by k6 nightly on compose), Ket and CH on the same host: **4 vCPU / 8 GB / NVMe (reference hardware, OD-39) → 5k ev/s sustained, ~10M events/day** (01 §10.1; confirmed by benchmark before v1); 8 vCPU / 16 GB → ~12k ev/s **[est.]** (the earlier 30k figure was not measured; CH merges compete with ingest for the same cores, so scaling is below linear); above that, CH on its own host. The ingest WAL volume must be durable storage (no WAL replication, OD-40).
+
+### 5.2 Helm (v1)
+
+Chart `deploy/helm/ket` (workloads per 01 §10.2). `values.yaml` top-level keys:
+
+```yaml
+image: { repository, tag, pullPolicy }
+roles:                       # each becomes a workload; replicas, resources, hpa, pdb, nodeSelector, tolerations
+  edge:    { kind: StatefulSet, replicas: 2, wal: { size: 50Gi, storageClass: "" } }
+  api:     { replicas: 2 }   # api,query,ai
+  scripts: { replicas: 2, workerd: { mode: sidecar, processes: 1, resources: {} } }   # process count default 1 (OD-74); CPU/memory limits keep a buggy script from starving the node
+  jobs:    { replicas: 1 }
+  all:     { enabled: false }  # small clusters: one Deployment KET_ROLES=all + WAL PVC
+appDb:     { url: "", existingSecret: "" }
+clickhouse: { url: "", cluster: "", existingSecret: "" }   # external; Altinity or official operator documented; ClickHouse Cloud best-effort (OD-33)
+storage:   { url: "s3://…", existingSecret: "" }
+valkey:    { url: "" }
+secrets:   { existingSecret: ket-secrets }   # KET_SECRET_KEY_BASE, KET_ENCRYPTION_KEYS, KET_ERLANG_COOKIE
+ingress:   { host, tls, edgePaths: ["/i", "/f", "/c"] }   # one hostname, path-routed (OD-86)
+monitoring: { serviceMonitor: true, prometheusRule: true, grafanaDashboards: true }
+migrations: { hook: pre-upgrade }       # Job running `bin/ket eval Ket.Release.migrate()`
+networkPolicy: { enabled: true }        # scripts sidecar egress deny-all: script egress goes through the bridge (Ket.Egress logging, timeouts)
+```
+
+- ClickHouse is external in the chart; docs cover the Altinity operator (Apache-2.0, 0.25.x as of 2025-12) ([repo](https://github.com/altinity/clickhouse-operator)) and ClickHouse Inc.'s official operator ([blog](https://clickhouse.com/es/blog/clickhouse-kubernetes-operator)). We do not bundle a CH subchart (stateful DB lifecycles belong to operators).
+- CI: `helm lint`, kind install + smoke (01 §3.4), `kubeconform` on rendered manifests, chart-testing upgrade test from previous chart version.
+
+### 5.3 Instance setup, admin settings
+
+- First boot with empty app DB: Ket logs a one-time setup token (`ket_setup_…`, 24 h) and serves `/setup`; the first member created there gets `members.instance_role = 'admin'`. `bin/ket eval 'Ket.Release.create_admin("a@b.c")'` exists for headless installs.
+- Instance settings precedence: env var (locked, shown read-only) > `instance_settings` row > default.
+
+```sql
+CREATE TABLE instance_settings (
+  key         text PRIMARY KEY,          -- 'signup.policy', 'auth.oauth.github', 'smtp', 'retention.default_days'
+  value       jsonb NOT NULL,            -- secrets inside are envelope-encrypted fields (Ket.Vault)
+  updated_by  text,                      -- mem_…
+  updated_at  timestamp(6) NOT NULL
+);
+```
+
+Settings (v1): signup policy (`closed | invite_only | open | domain_allowlist`, default `invite_only`), OAuth providers (Google, GitHub client ids/secrets), SMTP, default retention, dashboard feature toggles, AI log level default (OD-55), agent Fast/Smart model mapping (OD-66), legal links (terms/privacy URLs for the login page).
+
+Answered
+- Image `ghcr.io/<org>/ket`, GHCR only (OD-83).
+- Docker only; no single binary or bare-metal path (OD-85).
+
+Risks
+- Compose users run CH and Ket on one host with default kernel settings; misconfigured `nofile`/memory leads to CH OOM. Mitigation: `bin/ket doctor` preflight (ulimits, disk, cgroup delegation, CH reachability, clock skew) printed at boot and on `/admin/health`.
+
+---
+
+## 6. Upgrades and migrations
+
+- **Release command**: `bin/ket eval "Ket.Release.migrate()"` runs (1) app DB migrations (`Ecto.Migrator` on `Ket.Repo.impl()`), (2) ClickHouse migrations (`Ket.CH.Migrator`), (3) data backfill registrations (Oban jobs, resumable). Idempotent; takes a migration lock row in `schema_migration_locks` (insert-unique, TTL 15 min — no advisory locks per 01 §5.3).
+- **Expand/contract**: schema changes that remove or rename columns span two minor releases: release N adds (expand) and writes both; release N+1 reads new only; release N+2 drops (contract). Migration files are tagged `@phase :expand | :contract`; CI test fails if a `:contract` migration ships in the same minor as code that still reads the old column (checked via `Ket.Migration.Contract` annotations + grep test).
+- **Version skew**: in a cluster, nodes on N and N-1 (minor) MUST interoperate: PubSub/`:erpc` payloads are versioned structs with tolerant decoding; Oban job args are additive; workerd host bundle ships with the image and is per node. Skew > 1 minor is refused at cluster join (`Ket.Cluster` compares `release_version` metadata).
+- **Boot guard**: a node refuses to start if the DB schema is at a version newer than its code knows and newer migrations are tagged `:contract` (rollback past a contract is unsafe); otherwise it starts with a warning.
+- **Rolling order** (Helm pre-upgrade Job then): jobs → scripts → api → edge (edge last because it holds WAL; each edge pod drains: stop accepting, flush WAL to CH, exit within `terminationGracePeriodSeconds` 60 s; SDKs retry on 503).
+- **Single node**: `docker compose pull && docker compose up -d`: container stops (WAL flushed or persisted on the volume, replayed on boot), migrates on boot (`KET_AUTO_MIGRATE=true` default for compose), ready ≤ 60 s typical. Ingest during downtime is buffered by SDKs (retry with backoff; browser SDK keeps ≤ 1k events in IndexedDB per ingest plan).
+- **Upgrade path**: any minor → any later minor in the same major directly (migrations are cumulative); majors require upgrading to the last minor of the previous major first. Documented per release with a "pre-flight" check: `bin/ket eval "Ket.Release.check_upgrade(\"2.0.0\")"`.
+- **Rollback**: image rollback is supported if no `:contract` migration ran since; otherwise restore from backup (§7). Every release notes "rollback-safe: yes/no".
+- **Upgrade tests in CI** (`upgrade` job, nightly + release): install previous release on compose with fixtures (events, flags, scripts, KV), upgrade to candidate, run assertions (row counts, flag eval results identical, script invocations succeed), then roll back image when rollback-safe and re-assert.
+
+Upgrade budgets (re-checked on the 4 vCPU reference; boot and migrations are I/O- and latency-bound, so unchanged): single-node downtime p95 ≤ 60 s (10 GB app DB SQLite, CH migrations metadata-only); rolling upgrade zero ingest errors beyond SDK retries (k6 during upgrade: < 0.1 % 5xx, all retried successfully). Measured by `e2e/upgrade_single` and `e2e/upgrade_rolling` (kind).
+
+Answered
+- No formal support window or LTS line (OD-80): fixes, security fixes included, land on `main` and ship in the next release; upgrading is the supported path, which is why every minor → later minor upgrade is tested.
+
+Risks
+- Long CH migrations (e.g., adding a materialized column to a 10 B row table) can take hours. Rule: CH migrations in releases must be metadata-only or run as background `ALTER … MATERIALIZE` jobs tracked in `/admin/upgrades`, never blocking boot.
+
+---
+
+## 7. Backups and restore
+
+| Component | Method | Default schedule | RPO | RTO (10 GB app DB / 1 TB CH) | Owner of tooling |
+|---|---|---|---|---|---|
+| App DB: AlloyDB | provider automated backups + PITR | provider | ≤ 5 min | provider | operator |
+| App DB: Postgres | pgBackRest or WAL-G (docs), or provider PITR | continuous WAL + daily full | ≤ 5 min | ≤ 30 min | operator; docs runbook |
+| App DB: SQLite file | Litestream 0.5.x sidecar to S3 (continuous) **[verify stability; early 0.5.0 had S3 endpoint bugs fixed in 0.5.1+ ([notes](https://mtlynch.io/notes/hold-off-on-litestream-0.5.0/))]**; built-in fallback: Oban job `Ket.Ops.Jobs.SqliteSnapshot` runs `VACUUM INTO` hourly → `Ket.Storage` | continuous / hourly | ≤ 1 s / ≤ 1 h | ≤ 10 min | Ket (fallback job), docs (Litestream) |
+| App DB: Turso remote | Turso point-in-time restore **[verify plan limits]** | provider | provider | provider | operator |
+| ClickHouse | native `BACKUP DATABASE ket TO Disk('backups', …)` by default (local disk, OD-79) or `TO S3(...)` (documented, recommended once data matters); weekly full + daily incremental (`SETTINGS base_backup = …`); orchestrated by `Ket.Ops.Jobs.ClickhouseBackup` (jobs role) with status in `/admin/backups`. k8s alternative: Altinity `clickhouse-backup` ([repo](https://www.github.com/Altinity/clickhouse-backup)) | daily 02:00 UTC | ≤ 24 h (analytics) | ≤ 4 h per TB (restore is disk/network-bound; re-check on the 4 vCPU reference) | Ket job + docs |
+| Object storage | S3 bucket versioning + lifecycle; FS backend: included in volume snapshots / `restic` (docs) | provider / daily | ≤ 24 h | proportional | operator |
+| Ingest WAL | not backed up (transient; flushed to CH within seconds) | — | — | — | — |
+| Encryption keys (`KET_ENCRYPTION_KEYS` env keyring by default, or KMS/Vault, OD-25) | **must be stored outside the backup set** (password manager / KMS); app DB backups are useless without them | on rotation | — | — | operator (docs warn loudly; `/admin/backups` shows key ids in use) |
+
+- Consistency: app DB and CH backups are not transactionally consistent with each other; restore tolerates it (CH rows referencing deleted app entities are filtered at query time; flags/scripts live only in app DB).
+- Restore runbooks per component in docs; `bin/ket eval "Ket.Release.restore_check()"` verifies schema versions, key ids present, CH tables readable after restore.
+- Optional lower analytics RPO **[added, later]**: archive sealed WAL segments to object storage (`kind: wal-archive`) before deletion; restore replays them into CH (dedup tokens make it idempotent). Gives minutes-level RPO for events without CH replication.
+- **Restore drill in CI** (`backup-drill`, weekly): compose stack with fixtures → run all backup jobs → destroy volumes → restore into fresh stack → assert row counts, checksums of `events` sample (`cityHash64` aggregates), flag evaluations identical, scripts deploy. Records RTO; regression > 20 % flags the run.
+- Backup budgets: CH backup must not raise ingest p99 above P1 (backup runs with `max_backup_bandwidth` **[verify setting name]** throttling); measured in the nightly k6 run that overlaps a backup window.
+
+Answered
+- CH backups default to local disk, S3 documented (OD-79). Because local disk shares the failure domain, `/admin/backups` and `bin/ket doctor` show a standing warning "backups on the same disk as data" until an S3 target (or a disk on another volume) is configured; `docs/self-hosting/backups.md` shows the S3 setup.
+
+Risks
+- Native CH incremental backups depend on the base backup; deleting a base breaks the chain. The backup job manages retention as chains (full + its incrementals), never single files.
+
+---
+
+## 8. Observability of Ket itself
+
+### 8.1 Metrics
+
+- Definitions in `Ket.Telemetry.Metrics` (`Telemetry.Metrics` structs), reporter **Peep** (`{:peep, "~> 4.0"}`), exposition at `:9090/metrics` (`Peep.Prometheus.export/1`), plus `telemetry_poller` for VM stats. Histograms use Peep distributions with explicit buckets aligned to budgets (e.g., ingest `[0.5, 1, 2, 5, 10, 20, 50, 100] ms`).
+- Cardinality rules: labels never include `env_id`, `user_id`, key ids, or event names; per-env numbers live in CH (`events`, `script_invocations`, `ai_requests`) and are shown in the dashboard, not Prometheus. Allowed labels: `node`, `role`, `route`, `op`, `status_class`, `queue`, `table`, `provider`, `pool`, `hook_class`.
+- Core metric families (names per 01 §15): `ket_ingest_events_total`, `ket_ingest_request_duration_ms`, `ket_ingest_wal_bytes`, `ket_ingest_batcher_flush_duration_ms`, `ket_ch_insert_errors_total`, `ket_query_duration_ms`, `ket_flags_eval_duration_ms`, `ket_ai_proxy_overhead_ms`, `ket_ai_streams_active`, `ket_scripts_invoke_duration_ms`, `ket_scripts_cold_loads_total`, `ket_scripts_process_restarts_total`, `ket_bridge_call_duration_ms`, `ket_shard_call_duration_ms`, `ket_oban_queue_depth`, `ket_oban_job_latency_ms`, `ket_api_request_duration_ms`, `ket_cfg_propagation_ms`, `ket_vm_memory_bytes`, `ket_vm_run_queue`, `ket_backup_last_success_timestamp_seconds`.
+- Overhead budget: telemetry handlers ≤ 1 µs per event on hot paths (`bench/telemetry_overhead.exs`, fails if the ingest micro-bench regresses > 2 % with handlers attached vs detached).
+
+### 8.2 Traces and logs
+
+- OpenTelemetry: `opentelemetry_api`, `opentelemetry`, `opentelemetry_exporter`, instrumentation for Phoenix, Bandit **[verify `opentelemetry_bandit`]**, Ecto, Oban, Finch **[verify]**. Off unless `KET_TELEMETRY_OTLP_ENDPOINT` is set.
+- Sampling: parent-based; default 1 % for `/api/v1`, 0.1 % for AI proxy; ingest and flag eval are **not** traced per request (batch-level spans only: batcher flush, CH insert). Errors always sampled (tail rule in collector config documented).
+- Propagation: `traceparent` into workerd `/invoke` (host worker attaches to bridge calls), outbound provider/webhook/connector calls, and CH `log_comment`.
+- Logs: JSON (01 §12) to stdout; docs show Loki/Vector/Fluent Bit configs.
+
+### 8.3 Shipped dashboards and alerts
+
+- `deploy/grafana/*.json` (provisioned by compose overlay and Helm `grafanaDashboards`): Overview (RED per role), Ingest (accept rate, p99, WAL depth, flush lag, CH errors), Query, Flags, AI proxy (streams, overhead, provider errors), Scripts (invocations, cold loads, kills, breaker opens, bridge latency), Jobs (Oban depth/latency/failures), BEAM (schedulers, memory by type, message queue max, binary memory), ClickHouse (from CH's own `/metrics` endpoint), App DB.
+- `deploy/prometheus/ket-rules.yaml` (PrometheusRule in Helm):
+
+| Alert | Condition | Severity |
+|---|---|---|
+| `KetIngestP99High` | `ingest_request_duration_ms` p99 > 10 ms for 10 m (01 P1 p99; re-based by 01) | warning |
+| `KetWalFilling` | `ingest_wal_bytes / max` > 0.6 for 5 m (0.8 → critical) | warning/critical |
+| `KetClickHouseInsertFailing` | insert errors > 0 for 5 m | critical |
+| `KetFlagEvalP99High` | > 3 ms for 10 m | warning |
+| `KetConfigPropagationSlow` | p99 > 1 s for 10 m | warning |
+| `KetObanBacklog` | queue latency > 60 s for 10 m | warning |
+| `KetWorkerdRestarts` | > 5 in 5 m per node | warning |
+| `KetNodeDown` | `up == 0` 2 m | critical |
+| `KetDiskLow` | < 15 % free on WAL/CH volumes | critical |
+| `KetBackupStale` | last success > 26 h | warning |
+| `KetCertExpiry` | < 14 d | warning |
+
+- Dogfooding (01 §12) optional: crashes/events of Ket itself into a designated env.
+
+- Built-in metrics view: `/admin/health` shows the last 1 h from the same Peep store (in memory) for compose users without Prometheus.
+
+Risks
+- Peep is a smaller project than the Prometheus client libs; fallback is `telemetry_metrics_prometheus_core` with the same metric definitions (swap is one module).
+
+---
+
+## 9. Platform operations
+
+### 9.1 Multi-region
+
+- One cluster per region; no cross-region Erlang mesh (01 §7). Running Ket in several regions = independent installs (separate orgs/data). Docs explain the trade-off. There is no hosted cloud, so no cells, data-region pinning or global control plane (R-1).
+- Remote edge **[added, later]**: an `edge`-only deployment in another region that WALs locally and ships RowBinary batches to the home region's CH over HTTPS, using the anti-entropy poll (01 §5.5 item 7) for config. Gives low-latency ingest/flag eval globally without a cross-region mesh.
+
+### 9.2 Usage metering, quotas, billing — removed
+
+Removed by R-1 (OD-81, OD-82): no meters, `usage_records` table, quota snapshots, quota enforcement (`429 quota_exceeded` on ingest/AI/scripts), Stripe export, `billing_accounts`, `org_entitlements` or plans. Operational volume (events/day, AI spend, script CPU) is already visible in the analytics, AI and scripts pages from their own CH tables; overload protection is rate limits and resource limits, not quotas. Feature gating by edition does not exist: every feature is in the AGPL build.
+
+### 9.3 SSO, SAML, SCIM [added]
+
+- **OIDC (v1)**: `oidcc` (Erlang Ecosystem Foundation OpenID library) **[verify current version/certification]**; per-org `sso_connections` (issuer, client id, encrypted client secret, claim mappings). Flow: `/sso/:orgSlug` → IdP → `/oauth/oidc/callback` → JIT member creation (if enabled) with default role → session.
+- **Verified domains**: `verified_domains` (org, domain, DNS TXT token `ket-verification=<token>`, verified_at); enables "users with @acme.com must use SSO" and SSO discovery from the login email.
+- **Enforced SSO**: org setting; password/magic-link logins for that org's members rejected with `403 sso_required` (instance admins and break-glass owner accounts exempt, audited).
+- **SAML (later)**: `ex_saml` (SP library derived from Samly, IdP list includes Okta, Entra ID, Google, Keycloak) ([repo](https://github.com/docJerem/ex_saml)) **[verify maintenance and XML signature handling]**. Fallback: document an IdP broker (Keycloak/Authentik/Zitadel) that speaks SAML to the customer IdP and OIDC to Ket — zero SAML code in Ket.
+- **SCIM 2.0 (later)**: in-house, RFC 7643/7644 subset: `/scim/v2/Users` (GET list with `filter=userName eq "…"`, GET, POST, PUT, PATCH `active`, DELETE), `/scim/v2/Groups` (GET, POST, PATCH members, DELETE), `/scim/v2/ServiceProviderConfig`, `/ResourceTypes`, `/Schemas`. Auth: `ket_sat_` token with scope `scim:write` bound to one org. Groups map to `teams`; `team_role_mappings` grant org/project roles. Deprovision = disable member + revoke sessions/PATs/MCP tokens in one transaction. Tested against the Okta and Entra SCIM validators in CI (recorded fixtures) **[verify validator availability]**.
+
+DDL (Postgres shown; SQLite mapping per 01 §5.3):
+
+```sql
+CREATE TABLE sso_connections (
+  id             uuid PRIMARY KEY,              -- sso_
+  org_id         uuid NOT NULL REFERENCES orgs(id),
+  protocol       text NOT NULL CHECK (protocol IN ('oidc','saml')),
+  config         jsonb NOT NULL,                -- issuer/metadata url, client_id, mappings
+  secret_enc     bytea,                         -- Ket.Vault envelope
+  jit_enabled    boolean NOT NULL DEFAULT true,
+  default_role   text NOT NULL DEFAULT 'member',
+  enforced       boolean NOT NULL DEFAULT false,
+  inserted_at    timestamp(6) NOT NULL,
+  updated_at     timestamp(6) NOT NULL
+);
+CREATE TABLE verified_domains (
+  id           uuid PRIMARY KEY,                -- dom_
+  org_id       uuid NOT NULL REFERENCES orgs(id),
+  domain       text NOT NULL UNIQUE,
+  token        text NOT NULL,
+  verified_at  timestamp(6),
+  inserted_at  timestamp(6) NOT NULL
+);
+CREATE TABLE teams (
+  id           uuid PRIMARY KEY,                -- tea_
+  org_id       uuid NOT NULL REFERENCES orgs(id),
+  name         text NOT NULL,
+  external_id  text,                            -- SCIM group id
+  inserted_at  timestamp(6) NOT NULL,
+  updated_at   timestamp(6) NOT NULL,
+  UNIQUE (org_id, name)
+);
+CREATE TABLE team_members (
+  team_id      uuid NOT NULL REFERENCES teams(id),
+  member_id    uuid NOT NULL REFERENCES members(id),
+  inserted_at  timestamp(6) NOT NULL,
+  PRIMARY KEY (team_id, member_id)
+);
+CREATE TABLE team_role_mappings (
+  id           uuid PRIMARY KEY,
+  team_id      uuid NOT NULL REFERENCES teams(id),
+  project_id   uuid REFERENCES projects(id),     -- null = org-level role
+  role         text NOT NULL,
+  inserted_at  timestamp(6) NOT NULL
+);
+-- one mapping per (team, scope); expression index works on PG and SQLite
+CREATE UNIQUE INDEX team_role_mappings_scope
+  ON team_role_mappings (team_id, coalesce(project_id, '00000000-0000-0000-0000-000000000000'));
+```
+
+On SQLite the coalesce literal is the 16-byte zero BLOB (`zeroblob(16)`); `Ket.Migration` emits the right literal per dialect.
+
+Auth budgets: SSO callback → session p99 ≤ 300 ms excluding IdP; SCIM request p99 ≤ 100 ms; deprovision → all sessions/tokens revoked on all nodes p99 ≤ 1 s (01 P8 key revocation path).
+
+### 9.4 Instance admin console
+
+Covered by `/admin/*` routes (§2.5). Backend Ops under `admin.*` (`admin.nodes.list`, `admin.queues.retry`, `admin.runtime.restart_process`, `admin.settings.update`, `admin.orgs.create`, `admin.orgs.delete`), callable over REST with an instance admin's `pat`/`sat` like every other Op (R-3), permission `instance:admin`, audited with `org_id = null` → requires `audit_entries.org_id` nullable or a reserved instance org id **[decide in 01; plan proposes reserved `org_00000000000000000000000000`]**.
+
+### 9.5 Phone-home — removed
+
+Dropped: Ket is an in-house tool (R-1) and has no domain to receive reports (OD-75). Ket makes no outbound calls of its own beyond those the owner configures (providers, webhooks, SMTP, esm.sh at script deploy, OD-76).
+
+### 9.6 Testing strategy
+
+| Layer | Tool | Scope | Where / when | Gate |
+|---|---|---|---|---|
+| Elixir unit/integration | ExUnit; `Ecto.Adapters.SQL.Sandbox` (PG), per-test DB file or sandbox for libSQL **[verify `ecto_libsql` sandbox support]**; `Ket.CHCase` with per-test CH database | contexts, Ops, plugs | PR, matrix per 01 §3.4 | fail |
+| Property-based | StreamData | wire codec round-trip, ID encode/decode, flag bucketing distribution (χ² within tolerance), query compiler env-isolation fuzz (generated ASTs never produce SQL without the env filter), webhook signature verify, rule compiler equivalence vs reference interpreter | PR | fail |
+| Contract: SDK ↔ server | golden vectors (`packages/wire`), shared JSON test suite `packages/contract-tests` (identify/alias/flags cases with expected results) executed by every SDK against a real Ket in compose | PR touching SDKs/ingest/flags | fail |
+| Contract: REST ↔ OpenAPI | `open_api_spex` response assertions in controller tests + Schemathesis fuzzing of `/api/v1` against `openapi.json` | PR (subset), nightly (full) | fail on 5xx / schema violations |
+| Contract: runtime ↔ bridge | vitest + real workerd + booted Elixir node (01 §3.4 `runtime`) | PR | fail |
+| Script types ↔ runtime | type tests (`expect-type`) for `@ket/script-types`; runtime conformance: every `.d.ts` member has an implementation test | PR | fail |
+| Frontend unit | Vitest + Testing Library; MSW handlers generated from OpenAPI examples | PR | fail |
+| E2E | Playwright against compose with seeded fixtures; critical journeys: signup → project → SDK snippet → first event visible in live tail; create flag → evaluate via `/f/v1`; write script → test → deploy → trigger → effect visible; crash with source map → symbolicated issue; AI request through mock provider → request log; agent run with confirmation; DSR delete; upgrade banner | PR (label) + nightly | fail |
+| Visual regression | Playwright `toHaveScreenshot` on 30 key screens × light/dark | nightly | review on diff |
+| a11y | `@axe-core/playwright` on every route | e2e | zero serious/critical |
+| Load | k6 scenarios per 01 §11 + §2.12/§3.5 of this file | nightly + release | thresholds |
+| Soak | 6 h at 70 % (01 §11.3) + SPA heap soak (UP14) | weekly | thresholds |
+| Chaos | Toxiproxy between Ket and CH/app DB/providers/S3 (latency, resets, blackhole); `kill -9` of nodes and workerd processes; `tc netem` partition between nodes; disk-full on WAL volume | v1, nightly on kind | invariants: no acked event lost, hooks degrade per class, anti-entropy ≤ 15 s |
+| Upgrade / rollback | §6 | nightly + release | fail |
+| Backup drill | §7 | weekly | fail |
+| Security | sobelow, `mix deps.audit`, `pnpm audit`, Trivy (01), OWASP ZAP baseline scan against compose | PR (static) / nightly (ZAP) | high findings fail |
+| Agent evals | recorded model fixtures / replayed responses only; no live-model calls in CI, $0/month (OD-72); live evals run by hand with a developer's own key | PR touching agent prompts/tools + nightly | fail on regression vs fixtures |
+| API parity | `Ket.Ops.ParityTest` (§3.1, R-3) | PR | fail |
+| Docs | §4.4 | PR | fail |
+
+Tsung is not used: k6 covers HTTP/WS/binary bodies with thresholds in code and shares fixtures with the JS SDK; one load tool keeps CI simple.
+
+### 9.7 Release process and versioning
+
+- Trunk-based; `main` always releasable; releases are tags on `main`. Toward v1 the work runs as parallel tracks into one v1 release with no date (OD-88). A `release/X.Y` branch is cut only when a hotfix must ship while `main` holds unreleasable work.
+- Server: SemVer `X.Y.Z` for image + Helm chart (chart `appVersion` = server version; chart `version` bumps independently for chart-only fixes). MAJOR = breaking upgrade path, config removal, or API major removal.
+- Artifacts: multi-arch (amd64, arm64) image `ghcr.io/<org>/ket` (OD-83), signed with cosign (keyless, GitHub OIDC) **[added]**, SBOM (syft, SPDX) attached, provenance attestation; Helm chart as OCI artifact on GHCR.
+- Channels: `stable` (tags), `edge` (nightly from `main`, `:edge` tag).
+- SDKs and npm packages: Changesets, independent SemVer, published from CI with npm provenance. `@ket/script-types` releases follow server minors (types for new hooks ship with the server that runs them).
+- Release checklist (automated in `release.yml`): all gates green on the release commit, upgrade test from previous 2 minors, backup drill within 7 d, perf report generated on the reference box (01 §11.3) and written into `docs/performance.md`, changelog assembled into `docs/CHANGELOG.md` (server + oasdiff + Changesets), "rollback-safe" flag computed from migration phases.
+- Support: no formal support window (OD-80). Fixes, security fixes included, ship in the next release from `main`; no backports by policy.
+
+### 9.8 Licensing (AGPL-3.0, R-6)
+
+Ket's own code (server, runtime host, dashboard, docs, deploy files) is licensed **AGPL-3.0-only** (OD-01). `LICENSE` at the repo root, SPDX headers (`SPDX-License-Identifier: AGPL-3.0-only`) in source files, checked by CI (`reuse lint`).
+
+What it means for a self-hoster (this is the plan's reading for `docs/self-hosting/license.md`, not legal advice; confirm with counsel before v1):
+
+| You… | Obligation |
+|---|---|
+| run Ket unmodified, for any purpose (internal or commercial) | none beyond keeping the license and notices; you do not have to publish anything |
+| modify Ket (server, runtime host, dashboard) and run it | AGPL §13: you must offer the **complete source of your modified version** to every user who interacts with it over the network: dashboard members, API/MCP clients, and share-link viewers. Ket makes this one setting: `KET_SOURCE_URL` (default: upstream repo at the running tag) is shown in the dashboard footer, the login page, `/s/*` pages and `GET /api/v1/instance` → `source_url`. A modified build must point it at its fork. |
+| distribute the image or a fork to someone else | GPL-style §6: ship or offer the corresponding source under AGPL-3.0 |
+| write TypeScript scripts, call the REST/MCP APIs, use the SDKs over HTTP | the plan treats these as separate programs talking to Ket over a defined interface, not modifications of Ket; their license is yours to choose |
+| load Elixir hook modules into the server (OD-08) | they run inside the same BEAM and call Ket internals: treat them as modifications covered by AGPL §13 (offer their source to the network users above) |
+
+Third-party components (all must be AGPL-3.0-compatible):
+
+| Item | License | Implication |
+|---|---|---|
+| workerd | Apache-2.0 | compatible (Apache-2.0 → GPLv3-family); vendored binary, keep NOTICE |
+| ClickHouse | Apache-2.0 | separate process; fine |
+| uPlot, Monaco, TanStack, Base UI, `react-markdown` | MIT | fine |
+| coss ui | **[verify license]** | source copied into `packages/ui`; keep its notice |
+| ECharts | Apache-2.0 | keep NOTICE |
+| `open_api_spex` | MPL-2.0 | compatible (MPL §3.3 allows combining with GPL-family); modifications to its own files stay MPL |
+| `anubis_mcp` | LGPL-3.0 | compatible with AGPL-3.0; the earlier linking question is moot because Ket itself is copyleft. Usable as a dependency (01 risk can close) |
+| GeoIP DB (DB-IP Lite, bundled, OD-35) | CC BY 4.0 **[verify]** | data, not code; attribution in UI footer and docs |
+| MaxMind GeoLite2 (optional, OD-35) | EULA forbids redistribution in the image **[verify]** | only as user-supplied file (`KET_GEOIP_DB`) |
+
+CI license check on dependencies (`pnpm licenses list` + a Mix task reading Hex metadata): allowlist = licenses compatible with AGPL-3.0 (MIT, BSD, ISC, Apache-2.0, MPL-2.0, LGPL-2.1+/3.0, GPL-3.0, AGPL-3.0, CC0/CC BY for data). Fails on GPL-2.0-only, SSPL, BUSL, other source-available or proprietary licenses, and unknown licenses.
+
+Open questions (§9 overall)
+- SDKs and other code embedded in the customer's apps (`packages/sdk-*`, `wire`, `script-types`, `api-client`, `cli`): R-6 says AGPL-3.0 for Ket. If the SDKs are AGPL too, every app that bundles one (browser JS, Android app) becomes a combined work and must be offered under AGPL to its users. Plan default until answered: the whole repo is AGPL-3.0 per R-6; recommendation: license the embeddable packages MIT so shipping an app is not affected. Owner to confirm.
+
+Answered (§9)
+- License: AGPL-3.0 (R-6, OD-01); `anubis_mcp` (LGPL-3.0) is usable.
+- Billing provider, hard-quota policy, billable meters: moot, no hosted offering (R-1, OD-81, OD-82).
+- SSO/SCIM paid-only vs free: moot; no editions, every feature is in the AGPL build.
+
+Risks (§9 overall)
+- SAML is security-critical XML signature code; if `ex_saml` is not actively maintained, the broker fallback is the safe path.
+- Chaos and upgrade suites on kind add CI cost/time; they run nightly, not per PR.
+- AGPL §13 compliance for modified installs relies on the owner setting `KET_SOURCE_URL`; Ket cannot detect a modified build. Mitigation: `bin/ket doctor` warns when the running build's git SHA is not an upstream tag and `KET_SOURCE_URL` is still the default.
+
+---
+
+## 10. Consolidated perf budget table (this file)
+
+All rows tighten or add to 01 §11.1; none loosen it. Server-side rows are on the reference hardware 4 vCPU / 8 GB / NVMe (OD-39); rows marked **[est.]** were re-based from the old 8 vCPU / 16 GB reference and are confirmed or corrected by the first benchmark run on the reference box. Browser rows measure the client and did not change.
+
+| Id | Path | Budget | Design lever | Bench id |
+|---|---|---|---|---|
+| UP1–UP4 | SPA bundle (shell / route / lazy / initial total) | 160 / 70 (95 insights) / Monaco ≤ 1.4 MB / ≤ 250 kB gz | route code-split, lazy heavy deps, uPlot over ECharts | `apps/web/scripts/check-bundle-budgets.ts`, Lighthouse CI |
+| UP5–UP6 | LCP / TTI / TBT (desktop preset) | 2.5 s cold Fast 4G, 1.2 s cached; TTI ≤ 3 s; TBT ≤ 200 ms | static shell, `/me` preload, precompressed assets | Lighthouse CI |
+| UP7–UP8 | Route change | cached ≤ 100 ms p75; skeleton ≤ 150 ms | loaders + `ensureQueryData` | Playwright traces |
+| UP9 | Chart render | 10×2k ≤ 16 ms; 100k ≤ 50 ms; zoom ≤ 16.7 ms/frame | uPlot canvas, columnar data | `apps/web/bench/charts.spec.ts` |
+| UP10 | Server downsample of 1M points | ≤ 250 ms added p99 **[est.]** | CH `lttb` + bucketed aggregation | `server/bench/query_lttb.exs` |
+| UP11 | Grid 100k rows | ≤ 16.7 ms/frame; ≤ 60 DOM rows; ≤ 150 MB heap | TanStack Virtual | `apps/web/bench/grid.spec.ts` |
+| UP12 | Live tail 1k rows/s | ≤ 15 % main thread; tail end-to-end p50 200 ms / p99 1 s (01 P22); ≤ 20 subscribers/env/node **[est.]** | server filter + sample + 100 ms batches, rAF render | `apps/web/bench/tail.spec.ts`, `e2e/tail` |
+| UP13 | Monaco open / diagnostics | cold ≤ 1.5 s, warm ≤ 200 ms; ≤ 500 ms diagnostics | lazy chunk, cached types overlay | `apps/web/bench/editor.spec.ts` |
+| UP14 | SPA memory | ≤ 300 MB heap after 1 h | ring buffers, `gcTime` | weekly SPA soak |
+| UP15 | Bootstrap API | p99 ≤ 15 ms | ETS session cache | `k6/api_bootstrap` |
+| AP2 | OpenAPI doc | p99 ≤ 5 ms | `persistent_term` binary | `k6/api_openapi` |
+| AP3 | Batch API | p99 ≤ 150 ms / 50 reads | per-op execution, no tx spanning | `k6/api_batch` |
+| AP1 | REST CRUD | p99 50 ms at ~1k req/s **[est.]** (01 P18 re-based) | ETS sessions, small tx | `k6/api_crud` |
+| AP4–AP5 | Webhooks | enqueue→attempt p99 2 s; ~1k/s/node **[est.]**; sign ≤ 20 µs | Oban `webhooks` queue, Finch pools | `e2e/webhook_latency`, `k6/webhook_fanout`, `bench/webhook_sign.exs` |
+| DP1–DP2 | Docs | `docs:gen` + checks ≤ 3 min in CI; raw `.md` / `llms.txt` p99 ≤ 5 ms | committed generated markdown, `persistent_term` | CI timing, `k6/docs_raw` |
+| SH1 | Share-link view (cached insight) | 01 P17 (p99 20 ms) + rate limits §2.14 | cached-insight path, stored queries only | `k6/share_view` |
+| OP3 | Telemetry overhead on ingest | ≤ 2 % micro-bench delta | Peep histograms, no labels with env/user/key ids | `bench/telemetry_overhead.exs` |
+| OP4 | Single-node upgrade downtime | p95 ≤ 60 s | boot migrate, WAL replay | `e2e/upgrade_single` |
+| OP5 | Rolling upgrade | < 0.1 % 5xx, all retried OK | drain order, N/N-1 skew | `e2e/upgrade_rolling` (kind) |
+| OP6 | Restore drill | RTO ≤ 30 min for fixture set (50 GB CH, 1 GB app DB) from local disk (NVMe-bound; re-checked on the reference box) | native CH backup, VACUUM INTO / Litestream | `backup-drill` weekly |
+| OP7 | Deprovision (SCIM/SSO) | p99 ≤ 1 s to revoke everywhere | key revocation broadcast | `e2e/deprovision` |
+| OP8 | Backup impact | ingest p99 stays ≤ 10 ms during CH backup | backup bandwidth throttle | nightly k6 overlapping backup window |
+
+CI wiring: micro (Benchee) and browser benches compare to the `main` baseline (> 10 % median regression fails, 01 §11.3); absolute thresholds above are enforced in k6 `thresholds`, Lighthouse CI `assertions`, and bench scripts' exit codes.
+
+---
+
+## 11. Cross-dependencies
+
+### 11.1 Interfaces this file needs from other subsystems
+
+| From | Interface needed |
+|---|---|
+| Ops registry (01 §9.3) | Every Op exposes `operationId` = op name, examples, error codes, `x-ket-*` extensions; flag `sensitive: true` for sudo-mode Ops; `GET /api/v1/ops` (name, permission, scope, confirm, dry_run) for UI gating and command palette; `POST /api/v1/batch`; every capability of the dashboard and scripts registered as an Op callable with API credentials (R-3), checked by `Ket.Ops.ParityTest`; `socket_tokens.create`. |
+| `Ket.Accounts` / `Ket.Authz` | `/api/v1/auth/*` endpoints (login, logout, magic link, OAuth, passkeys v1, re-auth), `GET /api/v1/me` (member, memberships, effective permission sets per project/env, `csrf_token`, `socket_token`), `GET /api/v1/instance` (public), session list/revoke Ops, `403 reauth_required`, `403 sso_required`, device-code flow for CLI. |
+| Query plan | `POST /api/v1/environments/:env_id/query` with `resolution {width_px, max_points}`, columnar JSON response (§2.2), `query_id` for cancel, progress on `query:<query_id>`, `lttb` for raw series, schema endpoint for SQL completion; executing a stored insight/dashboard definition by id with `locked_filters` for share links (§2.14). |
+| Ingest / Events | publish sampled rows (≤ 5k/s/env/node, ≤ 2 kB/row) to PubSub `tail:<env_id>:<stream>` after WAL append. |
+| Scripting plan | `@ket/script-types` with TSDoc on every member, single bundled `index.d.ts`; `hooks.json` (id, sync or `.background` variant (R-5), class, deadline default/max, ctx type name, allowed bridge ops, example); per-project type overlay generator (`script-types` endpoint, keyed by `config_version`); `scripts.validate`, `scripts.test` (streams to `job:<id>`), `scripts.deploy` progress on `deploy:<env_id>`; `compatibilityDate` semantics; `traceparent` passthrough in `/invoke`; `.d.ts` of pinned esm.sh imports in the `script-types` response (OD-76). |
+| Agent / MCP plan | step stream schema on `agent:<agr_id>`; confirm Op with `confirmation_id`; dry-run diff payload for mutation tool calls; `mix ket.mcp.dump` JSON for docs; OAuth consent data for `/oauth/consent`; docs MCP (OD-71) reading the bundled markdown at `/app/docs` (§4.5); read-only agent mode for viewers (OD-73). |
+| AI plan | Ops for request bodies (presigned object storage URL), routing decision trace per request, playground Op (`ai.playground_run`), an ordinary Op callable from the dashboard session or with an `sk` (R-3); per-model raw-passthrough toggle (OD-57). |
+| Crash plan | stack frame + source context API for `<StackTrace>`; CLI source map upload endpoint docs. |
+| Pipelines | delivery implementation conforming to §3.3 (headers, envelope, retry schedule, auto-disable, replay) for env **and org** endpoints (OD-84), event type registry `Ket.Pipelines.EventTypes` for docs. |
+| Compliance | DSR Ops with progress on `job:<id>`; consent snippet generator. |
+| Flags | `flags.validate_expression` Op; exposure chart query shape. |
+| Ingest SDK plan | browser SDK offline buffer behavior during upgrades (§6); explicit host required, no default domain (OD-75), pointing at the single public hostname (OD-86). |
+| Messaging (v1) | journey graph schema for `@xyflow/react` canvas. |
+| Accounts (keys) | `api_keys.last_deprecated_call_at`, `last_deprecated_op` columns (§3.2). |
+
+### 11.2 Additions this file requests in `01-architecture.md`
+
+- ID prefixes: `sso` (SSO connection), `dom` (verified domain), `tea` (team), `wdl` (webhook delivery / `webhook-id`), `shl` (share link); token kind `ket_shr_`.
+- Error codes: `reauth_required`, `sso_required`, `tail_limit`. Remove `quota_exceeded` (R-1). Error `type` becomes `urn:ket:error:<code>` (no domain, OD-75).
+- Permissions: `instance:admin` (instance role, outside org roles) and column `members.instance_role text NULL CHECK (instance_role IN ('admin'))`; `dashboards:share`.
+- Tables: `instance_settings`, `share_links`, `sso_connections`, `verified_domains`, `teams`, `team_members`, `team_role_mappings`, `schema_migration_locks`. No billing, entitlement or usage tables (R-1).
+- Audit for instance-level Ops: nullable `audit_entries.org_id` or a reserved instance org id.
+- Channel topics (§2.7), joinable by members and API credentials: `env:`, `tail:`, `agent:`, `deploy:`, `job:`, `query:`, `presence:`.
+- Env vars: `KET_DOCS_URL` (optional; external target for help links, default: bundled `/docs/*.md`), `KET_AUTO_MIGRATE`, `KET_SOURCE_URL` (AGPL §13 source link, default upstream repo at the running tag). `KET_EDGE_PUBLIC_URL` defaults to `KET_PUBLIC_URL` (OD-86).
+- Spikes: S-UI1, S-UI2, S-UI3.
+
+---
+
+## 12. Global open questions and risks (this file)
+
+Answered (owner, 2026-11-20)
+1. License: AGPL-3.0 (R-6, OD-01); §9.8.
+2. Dashboard: desktop only (OD-16); public links and embeds v1 (OD-15).
+3. No docs domain, no cloud domain (OD-75, R-1, R-4): error `type` is a URN, webhook UA has no URL, SDKs require an explicit host.
+4. CH backups: local disk default, S3 documented (OD-79).
+5. Quotas, meters, billing: moot, no hosted offering (R-1, OD-81, OD-82).
+6. Support window: none formal (OD-80).
+
+Open questions
+1. License of the embeddable packages (SDKs, `wire`, `script-types`, `api-client`, CLI): AGPL-3.0 per R-6, or MIT so apps that bundle an SDK are not covered (§9.8)?
+
+Risks
+1. Scope: ~120 screens, all v1 except `later` rows. Mitigation: `later` routes are not created; v1 routes land behind dashboard feature flags while in progress; desktop-only removes responsive work.
+2. Unproven integrations gate the stack: TanStack Start SPA under Phoenix + strict CSP (S-UI2/S-UI3). Each has a no-rewrite fallback.
+3. Generated everything (REST, docs, MCP, UI cache keys) amplifies Op naming mistakes; Op names are a public contract from day one and renames follow deprecation.
+4. Re-based server numbers (**[est.]**) are estimates until the first run on the 4 vCPU reference box; budgets that fail there are corrected in this file and 01 §11, not silently loosened in CI.
+5. Libraries flagged **[verify]**: `oidcc`, `ex_saml`, Peep longevity, `opentelemetry_bandit`, `react-grid-layout` on React 19, coss ui license, Litestream 0.5.x stability, `open_api_spex` 3.1 support, CH backup throttle setting name, `ecto_libsql` sandbox support.

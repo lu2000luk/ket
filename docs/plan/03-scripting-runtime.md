@@ -1,0 +1,2129 @@
+# 03 — Scripting runtime (workerd + Elixir)
+
+Status: draft v1 · 2026-11-20 · owner of this file: principal engineer (scripting)
+Scope: everything that runs script code. That covers the workerd process pool and how Elixir supervises it; how scripts are built (npm via esm.sh), versioned, deployed, canaried and rolled back; the invoke protocol and the bridge; the full hook catalog with its sync and `.background` variants and their failure semantics; the authoritative script API `.d.ts`; durable hooks on Oban; config vars and secrets; app-DB connectors; Elixir hooks; script observability, test and replay; the `ket dev` CLI; resource limits; and perf budgets.
+Builds on `01-architecture.md` (§8 contract, §11 budgets, §15 naming) and the owner answers in `10-decisions.md` Part 2 (R-1..R-6, OD-xx), which override anything here. Where this file adds terms, hook ids, env vars or spikes, they are listed in §19 for adding to 01 first.
+
+Trust model (R-1): Ket is self-hosted, one owner per install, and every script author and dashboard member is a trusted admin. The runtime therefore protects the **server** from buggy scripts (CPU, memory and time limits, watchdog, quarantine), keeps **staging and production** apart, and keeps **secrets out of logs**. It does not try to contain a malicious script author. End users of the customer's app stay untrusted: their data reaches scripts only as ctx, with `ctx.user.verified` telling claimed from proven identity.
+
+Normative words: MUST / SHOULD / MAY. **[verify]** = re-check before code depends on it. **[spike Sx]** = gated by a spike (§20).
+
+---
+
+## 0. Decisions at a glance
+
+| # | Decision | Choice | Why |
+|---|---|---|---|
+| R1 | Runtime | Stock open-source `workerd` (npm `workerd` 1.2026xxxx, pinned in `mise.toml`), OS processes per `scripts` node under `MuonTrap.Daemon` 2.x with cgroup v2 limits. **Default 1 process**, configurable (`KET_WORKERD_PROCS`, OD-74) | fixed stack. MuonTrap 2.0 is cgroup-v2-only, which is what we need |
+| R2 | Script code loading | `workerLoader` binding in our host worker. Key `scv_<id>:<sha12>:<env8>`. One V8 isolate per loaded version × env | dynamic loading with no config re-render and no process restart on deploy. The env in the key keeps module globals from carrying staging data into production |
+| R3 | Isolate lifecycle | OSS workerd **never evicts idle named workers** (§1). We bound memory ourselves: version-affinity routing + a per-process isolate cap + process recycling | measured from source, not assumed |
+| R4 | Elixir → workerd | HTTP/1.1 keep-alive over UDS (`Finch`, `unix_socket:`), JSON body | §4. Boring, debuggable, and fits within P11 |
+| R5 | workerd → Elixir (bridge) | HTTP/1.1 over UDS to a Bandit listener (`ip: {:local, path}, port: 0`), JSON, auto-batching in the script API. Each call names its invocation (`ket-invocation`); Elixir looks it up in the in-flight registry, which holds env, grants and limits (§5.3). No token | no maintained Cap'n Proto RPC for Elixir (§5.1). Under R-1 the socket's file permissions are the boundary; the registry catches the real failure mode, a handle used after its invocation ended |
+| R6 | Where checks live | Capabilities, per-invocation limits, env scoping and secret handling are enforced in Elixir, not in the script-API shim bundled into the isolate | a script bug (or a misbehaving npm package) can break the shim; it cannot break Elixir |
+| R7 | Network | Script `globalOutbound` → host `Egress` entrypoint → bridge `net.fetch` (SSRF guard for loopback/link-local/metadata, secret-ref substitution, limits, secret masking in logs). The host's own `globalOutbound` is a deny-all network | one egress path that can be logged and limited; end-user-supplied URLs cannot reach the metadata service or Ket itself |
+| R8 | Registration style | The owner's assignment style (`crash.report = async ctx => …`), optionally wrapped as `hook(opts, fn)`. Every hook is **sync** (awaited) by default; appending `.background` registers the async variant (`crash.report.background = …`, R-5). The manifest is extracted by loading the bundle in the sandbox pool at version creation | keeps the spec's ergonomics and makes hooks statically known for dispatch |
+| R9 | Build | `esbuild` binary (Go, no Node) in Elixir at version creation. Bare npm imports resolve through **esm.sh**, any package, pinned at version creation and vendored into the bundle (OD-76). Type-check with the TypeScript 7 native `tsc` binary (Go) as an advisory step | TS 7.0 is stable and native ([announcement](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/)). Keeps "no Node in production"; the runtime never fetches modules |
+| R10 | Deploy model | Immutable versions; per-env deployments with `stable` + optional `canary` (basis points, sticky by user). Rollback = a new deployment of an older version | glossary: "Deployment" |
+| R11 | Durability | Durable event hooks (`.background` + `durable: true`) are driven from a **hook WAL consumer on the edge node** (own checkpoint, own retention budget of 2 GiB / 1 h, spill to Oban `insert_all` when over budget, never blocks segment deletion for the batchers); invocations are forwarded to `scripts` nodes. Oban carries retries, spills, `jobs.enqueue`, cron and webhook-in | a 200k ev/s ingest cannot create an Oban row per event |
+| R12 | Elixir hooks | **Admin-authored Elixir modules, compiled on the server and loaded dynamically**, no sandbox (OD-08, R-1). Same versions, deployments and hook catalog as JS; each version gets its own module namespace, so stable/canary and staging/production can run different versions | §13 |
+| R13 | Secrets | `secrets.ref(name)` returns the valid URL `https://ket-secret.invalid/<name>`; Elixir substitutes it in outbound URL and header values, so the plaintext never sits in JS memory and cannot end up in a log line, error message or ctx capture. `secrets.get(name)` returns plaintext when a script needs it; the bridge then scrubs it from that invocation's logs | the one secret risk left under R-1 is leakage into logs |
+| R14 | Capabilities | Each script declares `capabilities({...})` (KV, users, events, connectors, computed, jobs, AI, flags, PII). A deploy that adds capabilities needs a member with `scripts:grant` (the agent gets `confirmation_required`) | least privilege against bugs and agent-written scripts, and a readable "what this script touches" diff at deploy. Not a tenant boundary |
+| R15 | App API parity | Every bridge op that is a product feature is also an Op in the registry, so the secret-key REST API, OpenAPI and MCP expose it (§5.4, R-3). Nothing is script-only | ADR-31; the app server can do anything a script can |
+
+---
+
+## 1. Facts (researched 2026-11-20)
+
+- **Config schema** ([workerd.capnp](https://raw.githubusercontent.com/cloudflare/workerd/main/src/workerd/server/workerd.capnp)):
+  - Socket and `ExternalServer` addresses accept `"unix:/path/to/socket"` and `"unix-abstract:name"`. This resolves the 01 §8.2 **[verify]**.
+  - `Network` takes `allow`/`deny` CIDR lists plus the specials `public`, `private`, `local` and `network`. The default is `["public"]`.
+  - `Worker.globalOutbound` defaults to `"internet"`.
+  - Workers can declare `tails` and `streamingTails`. The latter is marked "will be deleted, do not depend on this".
+  - `Config.tracing.otlp` exports spans per invocation and subrequest. It has no retries and is dropped when its 4096-request queue fills.
+  - `HttpOptions.capnpConnectHost` exposes Cap'n Proto RPC (JSRPC) over CONNECT.
+  - `workerLoader = (id = "…")` is a binding; bindings that share an id share a cache.
+  - There are **no CPU or memory limit fields** for a Worker. A `cluster` section exists but requires `--experimental`; we do not use it.
+- **Worker Loader API** ([API reference](https://developers.cloudflare.com/dynamic-workers/api-reference/), [limits](https://developers.cloudflare.com/dynamic-workers/usage/limits/)):
+  - `env.LOADER.get(id, cb)` caches by id. `load(code)` does not.
+  - `WorkerCode` fields: `{compatibilityDate, compatibilityFlags, mainModule, modules, env, globalOutbound, tails}`, plus `limits: {cpuMs, subRequests}`.
+  - `globalOutbound: null` blocks `fetch()` and `connect()`. `globalOutbound` may be a loopback `ctx.exports.X({props})`, and `env` may hold service or loopback bindings.
+  - `getEntrypoint(name, {props, limits})` returns an RPC-capable stub.
+  - Ids must map to identical content. The callback may run more than once.
+- **OSS workerd loader behaviour** (source [`server/server/loader.rs`](https://raw.githubusercontent.com/cloudflare/workerd/main/src/workerd/server/server/loader.rs)):
+  - Named dynamic workers live in a `HashMap` and leave it **only when their isolate aborts**. There is no idle or LRU eviction in the open-source server, so memory grows with the number of distinct ids loaded.
+  - Hard limits ([`worker-loader.c++`](https://raw.githubusercontent.com/cloudflare/workerd/main/src/workerd/api/worker-loader.c++), [limits test](https://raw.githubusercontent.com/cloudflare/workerd/main/src/workerd/api/tests/worker-loader-limits-test.js)): total module size ≤ 64 MiB, serialized `env` ≤ 1 MiB.
+  - `limits` is parsed by the C++ API. I found no use of it in the open-source Rust server (`server/server/*.rs`). Treat **`cpuMs`/`subRequests` as unenforced in self-hosted workerd [verify, spike S2]**.
+- **Startup cost**: Cloudflare states a dynamic isolate starts in a few ms with a few MB of memory ([Dynamic Workflows blog](https://blog.cloudflare.com/dynamic-workflows), [InfoWorld](https://www.infoworld.com/article/4149869/cloudflare-launches-dynamic-workers-for-ai-agent-execution.html)). We budget 15 ms p50 / 50 ms p99 including bundle fetch (P12) and measure it in S2.
+- **workerd CLI** has `--inspector-addr` ([`cli/args.rs`](https://raw.githubusercontent.com/cloudflare/workerd/main/src/workerd/server/cli/args.rs)), used by `ket dev --inspect`.
+- **workerd is not a hardened sandbox** (01 §8.1). In Workers, timers and clocks only advance on I/O, so JS cannot measure its own CPU time. We get CPU from tail events if OSS populates `cpuTime` **[verify S2]**, and otherwise from per-process cgroup `cpu.stat` deltas.
+- **MuonTrap 2.0.1** (Oct 2026) supports cgroup v2 only: `cgroup_base:` plus `cgroup: %{memory_max:, memory_oom_group:, cpu_max: {quota_us, period_us}, pids_max:}`, and `MuonTrap.Daemon.statistics/1` returns cgroup stats ([README](https://github.com/fhunleth/muontrap), [CHANGELOG](https://raw.githubusercontent.com/fhunleth/muontrap/main/CHANGELOG.md)).
+- **Finch 0.25** has `Finch.build(..., unix_socket: path)` and `http+unix://` pool keys ([docs](https://finch.hexdocs.pm/Finch.html)). **Bandit** binds UDS with `ip: {:local, path}, port: 0` ([docs](https://hexdocs.pm/bandit/1.2.1/Bandit.html)).
+- **Oban 2.24.2**:
+  - `timeout/1` and `backoff/1` callbacks; `max_attempts` default 20.
+  - `{:cancel, _}` and `{:snooze, _}` returns; jobs that exhaust attempts become `discarded`. `Oban.Plugins.Lifeline` is deprecated in favour of `Oban.Lifeline` ([Worker docs](https://oban.hexdocs.pm/Oban.Worker.html)).
+- **TypeScript 7.0** is stable (2026-07-08) and npm `typescript@7.0.2` ships per-platform native binaries (`@typescript/typescript-linux-x64` and others). It has **no stable programmatic API until 7.1**, so the browser editor uses the TS 6 JS language service ([InfoQ](https://infoq.com/news/2026/08/typescript-7-released/)).
+- **esbuild** 0.28.x is a static binary. The Hex `esbuild` installer is already in Phoenix projects.
+- **Turso HTTP**: `POST /v2/pipeline` with `{"requests":[{"type":"execute","stmt":{"sql":…}},{"type":"close"}]}` and a Bearer token ([reference](https://docs.turso.tech/sdk/http/reference)).
+- **Discord Execute Webhook**: `content` ≤ 2000 chars, `embeds` ≤ 10, `allowed_mentions`, files as `files[n]` with `payload_json` in multipart, `?wait=` and `?thread_id=` ([docs](https://docs.discord.com/developers/resources/webhook)).
+- **Elixir drivers** (all exist): `postgrex`, `myxql`, `redix`, `mongodb_driver` 1.6.4 (Apache-2.0, updated 2026-07) ([hex](https://hex.pm/packages/mongodb_driver)), `ch` (ClickHouse), and Finch for Turso HTTP and generic HTTP.
+- **esm.sh** serves any npm package as an ES module at `https://esm.sh/<pkg>@<range>`, redirecting a range to an exact version; `?target=es2024` picks the output syntax and `?bundle` inlines a package's own dependencies. Its output imports further modules by absolute path (`/<pkg>@<ver>/es2024/…`). The server is open source and self-hostable, which covers air-gapped installs ([esm.sh](https://esm.sh)) **[verify query flags and redirect headers against the pinned esm.sh version]**.
+- **Elixir releases include the compiler**: `Code.compile_string/2` returns `[{module, beam_binary}]` and `:code.load_binary/3` loads a module at runtime on any node; old code stays callable until purged (two generations per module).
+
+Open questions — none.
+Risks
+- The OSS loader and `limits` behaviour is read from `main` today. Pin the workerd version and re-verify on every bump (CI test `runtime/test/loader_semantics.test.ts` asserts no-eviction and limit behaviour so a change is noticed).
+
+---
+
+## 2. Feature table
+
+Owner-listed features are unmarked; **[added]** = added for parity (Segment Functions, PostHog CDP/Hog functions, LaunchDarkly/Statsig custom evaluation, Portkey guardrails/routing, Customer.io/Braze webhooks). Tiers are only **v1** and **later** (R-2).
+
+| Feature | Tier | Notes |
+|---|---|---|
+| JS hooks on self-hosted workerd, loaded dynamically | v1 | §3–4 |
+| Script versions, activation, rollback | v1 | §9 |
+| Sync (awaited) hooks by default; `.background` async variant on every hook path (R-5) | v1 | §6.2 |
+| Durable background hooks (retries, dead letters) | v1 | §10 |
+| Owner hooks: `events.event(n).trigger`, `crash.report`, `ai.onRequest.initialPickModel`, `ai.conversation.newMessage` (sync, OD-05) | v1 | §6 |
+| `ai.onResponse`, `flags.flag(k).evaluate`, `feedback.submitted` | v1 | the owner named these in the brief/spec features |
+| Ket User Store from scripts (`ctx.user.kv` with CAS updater; code name `UserKV`, OD-18) | v1 | owner |
+| App-DB connectors: Postgres, Redis/Valkey, MySQL, MongoDB, SQLite/Turso, ClickHouse, generic HTTP | v1 | owner said "Postgres, Redis, etc" |
+| Computed data: `computed.set` + app read API | v1 | owner |
+| On-demand computed (`computed.value(k).compute`, cached) **[added]** | v1 | read-through |
+| `utils.smartDecide` (pickModel / classify / boolean) | v1 | owner. Implemented by the AI plan |
+| Config vars (`ctx.config`) and model/client registries | v1 | owner |
+| Webhook utils: `discordWebhook` (owner), `slackWebhook`, generic signed `webhook` **[added]** | v1 | |
+| npm packages in every authoring path (dashboard, agent, CLI) via esm.sh, pinned per version (OD-76) | v1 | §9.2 |
+| Secrets + secret refs (plaintext kept out of JS and logs) **[added]** | v1 | §11 |
+| Capability manifest + approval on escalation **[added]** | v1 | §9.4 |
+| Typed API (`@ket/script-types`) + generated env types (events, config, models, KV…) **[added]** | v1 | §7, §15 |
+| Test harness with fixtures + "replay event `evt_…`" **[added]** | v1 | §14.4 |
+| Replay from captured ctx snapshot (exact) **[added]** | v1 | §14.4 |
+| Invocation logs, metrics, live tail | v1 | §14 |
+| Per-invocation traces (spans for bridge calls) **[added]** | v1 | |
+| `ket dev` local runtime with hot reload, typegen, `--remote` bridge | v1 | §15 |
+| Shadow mode: run local code against live dev-env traffic **[added]** | v1 | §15 |
+| Cron schedules (`schedules.cron`) **[added]** | v1 | |
+| `jobs.job(name).run` + `jobs.enqueue` **[added]** | v1 | bridge op exists in 01 |
+| User lifecycle hooks: created / identified / merged **[added]** | v1 | PostHog, Segment |
+| `users.deleted` (DSR) hook — propagate deletes to app DB **[added]** | v1 | compliance |
+| `ai.onRequest.beforeSend` (mutate/block, guardrails) **[added]** | v1 | Portkey guardrails |
+| `ai.onRequest.onError` (choose fallback model) **[added]** | v1 | Portkey fallbacks |
+| `ai.conversation.started/ended`, `ai.budgetExceeded` **[added]** | v1 | |
+| Per-request AI log level and client-abort behaviour from scripts (`ctx.logMode`, `ctx.setAbortBehavior`; OD-55, OD-61) | v1 | 04 §3.6, §12 |
+| `ai.satisfactionEstimated` (owner-listed satisfaction estimation) | v1 | |
+| `crash.issueCreated`, `crash.regressed` **[added]** | v1 | Sentry alert rules |
+| `crash.beforeGroup` (custom fingerprint) **[added]** | v1 | Sentry fingerprint rules |
+| `events.transform` (batch transform/drop/enrich before storage) **[added]** | v1 | Segment Functions, PostHog transformations |
+| Incoming webhooks `webhooks.incoming(n).receive` (+ Stripe/GitHub/HMAC verify presets) **[added]** | v1 | Segment source functions |
+| Custom HTTP endpoints `http.route(...)` under `/c/v1/fn` **[added]** | v1 | |
+| `cohorts.cohort(k).entered/left`, `sessions.ended`, `feedback.surveyResponse` **[added]** | v1 | Braze/Customer.io triggers |
+| Flags toggled by scripts: per-user override and env-level rollout/enable | v1 | owner ("toggle via scripts"). Env-level needs the flag's `allow_script_control` |
+| `ai.complete` from scripts (call a model alias through the proxy) **[added]** | v1 | LLM-in-the-loop automations |
+| `messaging.beforeSend`, `journeys.journey(k).step(n).run` hooks | v1 | messaging is v1 (OD-09) |
+| `hook({when})` prefilter expression evaluated in Elixir (no invoke if false) **[added]** | v1 | perf: cuts invocations |
+| `hook({prefetch})` (KV keys / counters loaded into ctx) **[added]** | v1 | perf: no bridge round trip |
+| Canary deployments, sticky by user **[added]** | v1 | |
+| Auto-rollback on error-rate/latency regression **[added]** | v1 | |
+| Poison-version quarantine (auto-pause after watchdog kills) **[added]** | v1 | protects the server from a looping script |
+| Circuit breakers per (deployment, hook) | v1 | 01 §8.3 |
+| Per-invocation limits (bridge calls, fetches, connector queries, bytes) and load shedding | v1 | §5.4, §6.3 |
+| Git/CI deploy (`ket scripts deploy` with `ket_sat_`) **[added]** | v1 | |
+| Script templates gallery (crash→Discord, engagement discount, cost guard) **[added]** | v1 | |
+| Elixir hooks, admin-authored, compiled and loaded dynamically (OD-08) | v1 | owner's "via elixir and loaded dynamically". §13 |
+| Elixir hooks exposing extra JS utils (`utils.ext.*`) **[added]** | v1 | |
+| Debugger (`ket dev --inspect`, Chrome DevTools) **[added]** | v1 | |
+| App API parity: every bridge feature op is a registry Op on the sk REST API (R-3) | v1 | §5.4 |
+| `ai.eval.score` hook | later | 04 §15.3 |
+
+Open questions — none.
+
+Risks
+- The hook catalog is wide. Every hook needs a call site in another subsystem (§19). The catalog is data-driven (§6.1), so a hook whose call site slips does not block the others.
+
+---
+
+## 3. Process model and supervision
+
+### 3.1 Supervision tree (role `scripts`)
+
+```
+Ket.Scripts.Runtime.Supervisor            (rest_for_one)
+├─ Ket.Scripts.Runtime.BundleCache        # local disk cache of bundles (sha256 → file), LRU 2 GiB
+├─ KetWeb.Bridge.Listener                 # Bandit on unix:/run/ket/bridge.sock (Plug: KetWeb.Bridge.Router)
+├─ Ket.Scripts.Runtime.Inflight           # ETS :ket_inflight  inv_id → {proc, deadline_mono, counters}
+├─ Ket.Scripts.Runtime.PoolSup            (one_for_one, one child per pool)
+│  ├─ Pool :default   → N × Ket.Scripts.Runtime.Proc   # N = KET_WORKERD_PROCS, default 1
+│  └─ Pool :sandbox   → 1 × Proc                       # tests, replay, manifest extraction (a buggy draft cannot stall production hooks)
+├─ Ket.Scripts.Runtime.Router             # rendezvous hash + least-loaded; ETS :ket_wd_procs
+├─ Ket.Scripts.Runtime.Watchdog           # 100 ms tick
+└─ Ket.Scripts.Runtime.Prewarmer          # on deploy:<env_id>, on proc ready
+```
+
+`Ket.Scripts.Runtime.Proc` is a GenServer per workerd process. It owns:
+- a `MuonTrap.Daemon` child started with `cgroup_base: "ket/wd"` and `cgroup: %{memory_max: KET_WORKERD_MEMORY_MAX, memory_oom_group: true, cpu_max: {200_000, 100_000}, pids_max: 64}`;
+- a Finch pool `http+unix:///run/ket/wd-<pool>-<n>.sock` (`size: 256, count: 1`);
+- state `{status: :starting | :ready | :draining | :dead, loaded: MapSet<version_key>, inflight: n, started_at, kills: n}`.
+
+| Knob | Default | Env var |
+|---|---|---|
+| Processes per pool | **1** (OD-74). Any value works; raise it for throughput or a smaller blast radius (§17 gives the per-process numbers) | `KET_WORKERD_PROCS` |
+| Memory per process | 1 GiB | `KET_WORKERD_MEMORY_MAX` |
+| Max in-flight per process | 256 | `KET_SCRIPTS_MAX_INFLIGHT` |
+| Isolate cap per process | 128 loaded versions | `KET_SCRIPTS_MAX_ISOLATES_PER_PROC` |
+| Sandbox pool processes | 1 | `KET_SCRIPTS_SANDBOX_PROCS` |
+| Mode | `process` (MuonTrap child), `sidecar` (k8s: workerd containers in the same pod, sockets on a shared `emptyDir`), `nocgroup` (fallback with a boot warning) | `KET_WORKERD_MODE` |
+
+Process count: workerd runs its isolates on a single event-loop thread per process **[verify S2]**, so one process uses about one core for JS. A CPU-bound handler blocks every invocation on its process, and the only preemption we have is killing the process. The default of 1 keeps an in-house install small (one process ≈ 60 MB idle, R14); operators who run many hooks or want a looping script to take out only part of the traffic raise `KET_WORKERD_PROCS`. Everything below (routing, recycling, prewarm) works with N = 1; with N = 1 a recycle briefly runs 2 processes.
+
+### 3.2 capnp config (rendered from `runtime/capnp/ket.capnp.eex`)
+
+```capnp
+using Workerd = import "/workerd/workerd.capnp";
+
+const config :Workerd.Config = (
+  services = [
+    ( name = "host",
+      worker = (
+        modules = [ (name = "host.js", esModule = embed "host.js") ],   # runtime/host build output
+        compatibilityDate = "<%= @compat_date %>",                     # pinned per Ket release
+        compatibilityFlags = ["nodejs_compat"],
+        bindings = [
+          (name = "LOADER",     workerLoader = (id = "tenants")),
+          (name = "KET_BRIDGE", service = "bridge"),
+          (name = "PROC",       json = "<%= @proc_json %>")            # {"pool":"default","n":3,"boot":"<nonce>"}
+        ],
+        globalOutbound = "deny-all",
+        tails = ["host"]                                               # host's own `tail()` entrypoint (per-version tails set in WorkerCode)
+      )
+    ),
+    ( name = "bridge",   external = ( address = "unix:/run/ket/bridge.sock", http = () ) ),
+    ( name = "deny-all", network  = ( allow = [], deny = ["0.0.0.0/0", "::/0"] ) )  # [verify] empty allow = deny all
+  ],
+  sockets = [
+    ( name = "invoke", address = "unix:/run/ket/wd-<%= @pool %>-<%= @n %>.sock", http = (), service = "host" )
+  ],
+  logging = ( structuredLogging = true )
+);
+```
+
+The process is started as `workerd serve /run/ket/wd-<pool>-<n>.capnp --experimental=false` as the unprivileged uid `ket-wd`, cwd `/var/empty`, with a read-only root FS. The config file is mode 0640 `ket:ket-wd`. There are no `disk` services and no `unsafeEval` binding.
+
+### 3.3 Routing: version affinity
+
+- `Ket.Scripts.Runtime.Router.pick(pool, version_key)`:
+  1. Rank the pool's `:ready` processes by rendezvous hash `:erlang.phash2({version_key, proc_id})`. Take the top two.
+  2. Choose the one with fewer in-flight invocations (power of two choices).
+  3. If both are at `max_inflight`, try the third. If that is also full, the call is **rejected** with `status: rejected`, and the hook class's fail mode applies.
+- Effect: a version loads on about 2 processes, not all N. Per-process isolate count ≈ `2 × active_versions / N`.
+- **Recycle** a process when `loaded > max_isolates`, or RSS > 80 % of `memory.max` (MuonTrap statistics), or its uptime exceeds 24 h:
+  1. Spawn the replacement first. Readiness = `GET /health` returns `{boot}` matching the rendered nonce.
+  2. Mark the old process `:draining` (no new picks).
+  3. Wait for in-flight work to finish or for the max deadline (30 s).
+  4. Stop it with SIGTERM, then SIGKILL after 2 s.
+- **Prewarm**:
+  - On `deploy:<env_id>`: for each new `version_key`, POST `/prewarm` to its top-2 processes. Deploy is "ready" when all are warm (bounded at 5 s).
+  - On process ready: prewarm the 32 hottest versions previously routed to it (rates tracked in ETS).
+
+### 3.4 Watchdog and kill/restart
+
+- Every 100 ms, scan `:ket_inflight` for invocations past `deadline + 100 ms`.
+- For each process with overdue invocations, `GET /health` with a 500 ms timeout. It is served on the host event loop, so a CPU-looping isolate blocks it.
+- If the health check fails:
+  1. `MuonTrap.Daemon` stop → cgroup kill.
+  2. All in-flight invocations on that process fail with `status: killed`.
+  3. Each in-flight `version_key` gets a suspicion point.
+  4. Restart with exponential backoff (0, 100 ms, 1 s, 5 s cap).
+- **Quarantine**: a version with ≥ 3 suspicion points in 10 min has its deployments auto-paused in that env, using actor `system`. This writes an audit row and an alert (`$script_quarantined` internal event). The canary/stable fallback then applies (§9.5). A suspicious version can be checked by replaying the suspects one by one in the sandbox pool (`Ket.Scripts.Jobs.Diagnose`).
+- Budget: kill → new process ready p99 300 ms (S5). The router stops picking the dead process within 1 ms of the kill.
+
+Open questions — none.
+
+Risks
+- One CPU-bound handler stalls up to `max_inflight` other invocations for ≤ deadline + 600 ms before the kill. With the default of 1 process that is every script invocation on the node for that window. Mitigations: quarantine after 3 kills, `cpu_max` limiting the damage to the rest of the node, and `KET_WORKERD_PROCS` > 1 for installs where that window matters.
+- If `deny = ["0.0.0.0/0","::/0"]` with `allow = []` is not accepted, use `globalOutbound = "bridge"` for the host (any stray fetch lands at Elixir and is rejected). The S2 test covers this.
+
+---
+
+## 4. Invoke protocol (Elixir → workerd) and the code inside the process
+
+### 4.1 Request and response
+
+`POST http://wd/invoke` over the process's UDS (Finch). This is additive to 01 §8.3.
+
+```
+Headers
+  ket-invocation:   inv_01jd…                     # TypeID
+  ket-deadline-ms:  50                            # relative; host converts to absolute on receipt
+  ket-version-key:  scv_01jd…:3fa9c0d2e1b4:9c1e22ab  # 12 hex of bundle sha256 : 8 hex of env id
+  ket-hook:         ai.onRequest.initialPickModel   # or e.g. crash.report.background, events.trigger.background:signup
+  x-request-id:     <propagated>
+Body (application/json, ≤ 256 KB; larger ctx fields are lazy via the bridge)
+{
+  "v": 1,
+  "env": "env_…",
+  "ctx": { … hook-specific snapshot, schema in packages/script-types/ctx/*.schema.json … },
+  "config": { "v": 42, "vars": {…}, "models": [ModelRef…], "clients": ["server","web"] }   // full form
+         |  { "v": 42 }                                                                    // ref form (§4.3)
+}
+Response 200
+{
+  "result":  <JSON | null>,                     # hook return value (validated by Elixir per hook)
+  "effects": [ {"t":"crash.set_priority","v":5}, … ],   # ≤ 100
+  "logs":    [ {"ts":…, "lvl":"info", "msg":"…", "attrs":{…}} ],  # ≤ 256 lines / 64 KB, then truncated marker
+  "cpu_ms":  1.4 | null,
+  "bridge":  { "calls": 3, "us": 610 },
+  "pending": 0                                  # floating bridge promises still running under waitUntil (§4.4)
+}
+Response 200 with error (handler threw): { "error": {"name","message","stack"}, "effects": [...applied-before-throw: discarded], "logs": [...] }
+Non-200: host failure (load error = 422 {"error":{"name":"LoadError"}}, overloaded = 503)
+```
+
+Effects are a closed set per hook (§6.2). Unknown or forbidden effects → invocation `error`, `effect_rejected`.
+
+### 4.2 Host worker (`runtime/host/src/index.ts`, ~300 LOC)
+
+```ts nocheck
+import { WorkerEntrypoint } from "cloudflare:workers";
+
+// inv → {scv, env}. Only used to attribute plain global fetch() calls to an invocation (Egress).
+const inflight = new Map<string, { env: string; scv: string; startedAt: number }>();
+
+/** Loopback given to script code as env.KET. The shim passes the invocation id it was invoked with; Elixir is the authority (§5.3). */
+export class Bridge extends WorkerEntrypoint<Env> {
+  call(inv: string, op: string, args: unknown) { return post(this.env, `/bridge/v1/${op}`, inv, args); }
+  batch(inv: string, ops: { op: string; args: unknown }[]) { return post(this.env, "/bridge/v1/batch", inv, { ops }); }
+}
+export class Egress extends WorkerEntrypoint<Env, { scv: string; envId: string }> {
+  // Script globalOutbound (plain-URL fetch, including fetches made by npm packages; utils.fetch goes through Bridge → net.fetch).
+  // Attributed to the oldest in-flight invocation of the same (scv, env); they all carry the same grants and limits class.
+  async fetch(req: Request) {
+    const inv = oldestInflight(this.ctx.props.scv, this.ctx.props.envId);
+    if (!inv) return new Response("no invocation in flight", { status: 403 });
+    const h = new Headers(req.headers); h.set("ket-target-url", req.url); h.set("ket-invocation", inv);
+    return this.env.KET_BRIDGE.fetch("http://bridge/bridge/v1/net.fetch", { method: req.method, headers: h, body: req.body });
+  }
+}
+export default {
+  async fetch(req: Request, env: Env, ctx: ExecutionContext) {
+    const url = new URL(req.url);
+    if (url.pathname === "/health") return Response.json({ boot: env.PROC.boot, isolates: loaded.size });
+    const key = req.headers.get("ket-version-key")!;           // scv_<id>:<sha12>:<env8> — one isolate per version × env
+    const worker = env.LOADER.get(key, () => loadCode(env, ctx, key));   // bundle via bridge GET /bridge/v1/bundle/<key>
+    loaded.add(key);
+    if (url.pathname === "/prewarm") { await worker.getEntrypoint().ping(); return new Response(null, { status: 204 }); }
+    if (url.pathname === "/manifest") return Response.json(await worker.getEntrypoint().manifest());
+    const inv = req.headers.get("ket-invocation")!, deadline = Date.now() + Number(req.headers.get("ket-deadline-ms"));
+    inflight.set(inv, { env: keyEnv(key), scv: keyScv(key), startedAt: Date.now() });
+    const body = await req.json();
+    try {
+      const out = await withDeadline(worker.getEntrypoint().invoke({ hook: req.headers.get("ket-hook"), inv, deadline, ...body }), deadline);
+      const tail = out.pendingPromise ? out.pendingPromise.then((t) => reportTail(env, t)) : Promise.resolve();
+      ctx.waitUntil(tail.finally(() => setTimeout(() => inflight.delete(inv), 0)));   // §4.4
+      return Response.json(out.response);
+    } catch (e) { inflight.delete(inv); throw e; }
+  },
+};
+// loadCode returns { compatibilityDate, compatibilityFlags:["nodejs_compat"], mainModule:"__ket_main.js", modules,
+//   env: { KET: ctx.exports.Bridge() },
+//   globalOutbound: ctx.exports.Egress({props: {scv, envId}}),
+//   tails: [ctx.exports.Tail({props})], limits: { cpuMs: 500, subRequests: 100 } /* advisory in OSS [verify] */ }
+```
+
+Invocation binding (what it protects against: bugs and env crossover, not a hostile author, R-1):
+- The shim gets the invocation id in the `invoke` arguments and sends it with every bridge call. Elixir resolves it in `:ket_inflight` (§5.3); the entry decides env, grants and limits. Nothing in the isolate can widen them.
+- A handle kept in a module global and used after its invocation ended fails with `forbidden_capability:invocation_ended`, because Elixir dropped `inv` from `:ket_inflight` (deadline + 5 s tail). That turns a whole class of "works in tests, writes to the wrong user later" bugs into a loud error.
+- The loader key includes the env (`:<env8>`), so module globals never carry staging state into production. Ops that act on a user always take the user explicitly; there is no implicit "current user" a stale handle could reuse.
+- **[spike S2]** verifies `ctx.exports` loopback bindings (with and without `props`) inside `workerLoader` isolates on OSS workerd. Fallback: a `service` binding to the external `bridge` service in the script's `env`, with the shim setting `ket-invocation` itself.
+- Test `runtime/test/bridge/stale_invocation_test.ts`: a script stores its invocation id in a global; a later invocation (same env, after the first completed) reuses it → `forbidden_capability:invocation_ended`.
+
+### 4.3 Config by reference
+
+- Elixir keeps ETS `:ket_wd_cfg_sent` with keys `{proc_id, env_id, config_v}`.
+- The first invocation per process/env/version sends the full `config`; later ones send `{"v":42}`.
+- The in-isolate shim caches by `(env, v)`. On a ref miss (isolate re-created), it calls bridge `config.get`.
+- A process restart clears that process's rows.
+- This keeps the invoke body ≈ ctx size (typically 1–4 KB).
+
+### 4.4 The script-API shim inside the script isolate
+
+- `__ket_main.js` is generated at build. It imports `@ket/script-runtime@<api_version>` (bundled, version-pinned), then the user's entry module. Module evaluation runs the assignments, which fill an in-isolate registry.
+- Hook properties are accessors. The setter registers the handler for the sync hook id; the getter returns a slot object whose `background` setter registers the `.background` id. So `crash.report = f` followed by `crash.report.background = g` registers both (typed in §7 as `HookPoint`).
+- It exports `default class extends WorkerEntrypoint { ping(); manifest(); invoke(req) }`.
+- `invoke`:
+  1. Build the `ctx` object from the snapshot. Lazy getters call the bridge (e.g. `ctx.crash.attachments[i].read()`, `ctx.conversation.messages()`).
+  2. Call the handler.
+  3. Collect effects recorded by `ctx.set*` calls.
+  4. Return.
+- **Floating promises**: every bridge call is tracked. The owner's examples do not `await` `kv.set`, `events.trigger` or `discordWebhook`, so un-awaited work must still happen.
+  - Sync hooks: the result returns as soon as the handler resolves. Pending bridge calls continue under the host's `ctx.waitUntil` for up to the background budget (5 s), and their logs/errors arrive via `invocation.complete`.
+  - `.background` and durable hooks: the shim awaits `Promise.allSettled(pending)` before responding, bounded by the deadline.
+- **Auto-batching**: bridge calls issued in the same microtask turn are coalesced into one `batch` call (DataLoader pattern, `queueMicrotask`). `Promise.all([kv.get(a), kv.get(b), db.query(q)])` = one UDS round trip.
+- **Globals persist** across invocations of the same version and env on the same process. The loader key is `scv_<id>:<sha12>:<env8>`, so state never crosses envs. Cost: isolates × envs that run the version (typically 2–3); the per-process isolate cap (R3) counts them. Documented as "cache only immutable data in globals".
+
+Open questions — none.
+
+Risks
+- A sync hook's floating writes can fail after the caller has moved on. They are logged with `status: ok, tail_error`. Authors who need certainty `await`.
+
+---
+
+## 5. The bridge (workerd → Elixir)
+
+### 5.1 Transport decision
+
+| Option | Latency (est.) | Cost | Verdict |
+|---|---|---|---|
+| HTTP/1.1 keep-alive over UDS, JSON | ~100–250 µs per call (S6 measures) | Bandit + Plug, zero new tech | **chosen** |
+| Cap'n Proto RPC (`capnpConnectHost`) | lower, multiplexed | no maintained Elixir capnp-rpc implementation, so we would write and maintain one | rejected |
+| One multiplexed WebSocket per process (frames `{id, op, args}`) | ~40–80 µs | custom framing, head-of-line on one socket | **fallback** if S6 misses P13 |
+
+Bridge requests are served on the node that invoked. Ops whose state lives elsewhere (user KV owner shard) use `Ket.Cluster.call` with the remaining deadline.
+
+### 5.2 Request format
+
+```
+POST /bridge/v1/<op>          (or /bridge/v1/batch)
+ket-invocation: inv_…   (from the shim via the host Bridge/Egress entrypoint)   x-request-id: …
+body: {"args": {...}}         batch: {"ops":[{"op":"user.kv.get","args":{...}}, …]}  (≤ 32 ops)
+200: {"ok":true,"data":…}     batch: {"results":[{"ok":true,"data":…} | {"ok":false,"error":{"code","message"}}]}
+4xx/5xx: application/problem+json with code ∈ {forbidden_capability, deadline_exceeded, rate_limited, invalid_input,
+         not_found, conflict, connector_error, upstream_error, quota_exceeded, unavailable}
+```
+
+`KetWeb.Bridge.Router` is a plain `Plug.Router`, with no Phoenix pipeline.
+
+### 5.3 In-flight registry (`:ket_inflight`) — the bridge's only authority
+
+Elixir inserts one entry per invocation before it calls `/invoke`, on the node that invokes:
+
+```
+inv_id → %{env_id, scv_id, dpl_id | nil (tests/replay), hook_index (Ket.Scripts.HookCatalog), variant: :sync | :background | :durable,
+           ops: bitmask over §5.4 "#" (deployment grants ∩ the hook variant's allowlist), grants: {:script_grants, dpl_id} ETS ref,
+           expires_at_mono (deadline + 5 s tail), depth (events.trigger chain, max 3), flags: [:dry_run, :sandbox, :pii_allowed],
+           counters: {bridge_calls, fetches, appdb_calls, bytes_in}}
+```
+
+- Check per bridge call (≈ 2 µs in total):
+  1. `ket-invocation` lookup; missing or past `expires_at_mono` → `forbidden_capability:invocation_ended`;
+  2. op bit check;
+  3. fine-grained grant check (connector name and mode) against `{:script_grants, dpl_id}` from the deployment snapshot;
+  4. per-invocation limits (table below), incremented in place with `:ets.update_counter`.
+- There is no HMAC token (R-1). The bridge socket is mode 0660 `ket:ket-wd`, so only Ket and its workerd processes reach it, and `inv_…` ids are UUIDv7 with 74 random bits. The registry exists to stop bugs: a stale handle, a sync hook calling an op it is not allowed to (§9.4), a runaway loop of bridge calls.
+- Bridge ops are served on the node that invoked, so the registry is node-local; ops whose state lives elsewhere use `Ket.Cluster.call` with the remaining deadline (§5.1).
+
+### 5.4 Ops
+
+"App API" is the registry Op (ADR-31) that gives a secret-key caller the same feature with the same validation, audit and implementation (R-3). Ops marked "—" are runtime plumbing, not features: the app has its own network, config, logs and bundles. Data that scripts get on ctx is also on the API: `ctx.spending` / `ctx.user.spending` via `ai.spend.current` (04 §10.1), `ctx.user` via `users.get`, `ctx.config` via `config_vars.list`, model aliases via the AI alias Ops (04 §18).
+
+| # | Op | Args → Data | Capability | Budget (Elixir side) | App API |
+|---|---|---|---|---|---|
+| 0 | `config.get` | `{v}` → `{v, vars, models, clients}` | always | ETS, 20 µs | — (`config_vars.list`) |
+| 1 | `user.kv.get` | `{user, keys[]}` → `{values:{k:{v,ver}}}` | `kv:read` | P14 2 ms | `users.kv_get` |
+| 2 | `user.kv.cas` | `{user, key, expect_ver|null, value|null(delete), ttl_ms?, idem?}` → `{ok, ver, current?, replayed?}`. `idem` = `<inv.idempotencyKey>:<call seq>`; the owner keeps the last 64 idem keys per user (24 h) and returns the original result for a repeat. Keys starting with `$` → `invalid_input:reserved_key` | `kv:write` | P14 | `users.kv_set` (`expect_ver`, `idempotency-key` header) |
+| 3 | `user.kv.incr` | `{user, key, by, idem?}` → `{value, ver}` (same idem and reserved-key rules) | `kv:write` | P14 | `users.kv_incr` |
+| 4 | `users.get` | `{ref}` → user snapshot or null | `users:read` | shard cache, 5 ms deadline | `users.get` |
+| 5 | `users.set_props` | `{user, set?, set_once?, unset?}` → `{}` | `users:write` | ingest append | `users.set_properties` |
+| 6 | `users.event_count` | `{user, name, since_ms?}` → `{count}` | `users:read` | shard counter, CH on miss | `users.event_count` |
+| 7 | `events.trigger` | `{name, user?, props?, data?, id, ts}` → `{id}` | `events:trigger` (+ names allowlist) | ingest `append_server/2` | server-key ingest (02 §11) |
+| 8 | `appdb.query` | `{connector, kind_op, payload, timeout_ms?, max_rows?, cache_ttl_ms?}` → kind result | `appdb:<name>:read|write` | §12 | `connectors.query` (MCP/agent off by default, OD-70) |
+| 9 | `net.fetch` | raw HTTP pass-through (§5.5) | always | `Ket.Egress` | — |
+| 10 | `computed.set/get/delete` | `{key, user?, value?, ttl_ms?, public?}` | `computed:write` / `computed:read` | `Ket.Computed` | `computed.set/get/delete` |
+| 11 | `jobs.enqueue` | `{name, args, delay_ms?, run_at?, unique_key?, max_attempts?}` → `{id: job_…}` | `jobs:enqueue` | Oban insert | `jobs.enqueue` |
+| 12 | `ai.smart_decide` | `{mode, candidates|labels|question, input?, instructions?, timeout_ms?, cache_ttl_ms?}` → `{choice|null, reason?}` (`null` on timeout) | `ai:decide` | `Ket.AI.Decide.run/2` (04 §7.5) | `ai.smart_decide` |
+| 13 | `ai.complete` | `{model_alias, messages, params}` → `{text, usage}` | `ai:complete` | AI proxy internal path | the AI proxy itself (`/ai/*` with sk) |
+| 14 | `secrets.get` | `{name}` → `{value}` | always; value scrubbed from the invocation's logs (§11) | Vault decrypt, cached 60 s | `secrets.reveal` (`secrets:reveal`, audited) |
+| 15 | `flags.evaluate` | `{key, user}` → `{value, reason}` | `flags:read` | `Ket.Flags.Eval` | flag evaluation API (05) |
+| 16 | `flags.override` | `{key, user, variant|null, ttl_ms?}` | `flags:override` | only writer of the reserved `$flags.` KV namespace | `flags.set_user_override` / `flags.clear_user_override` |
+| 17 | `flags.set_state` | `{key, enabled?, rollout?:{rule_id?, percent}, comment}` | `flags:write` | Op `flags.update` as actor `:script`, audited, confirm-gated in production; flag needs `allow_script_control` | `flags.update` |
+| 18 | `log.flush` | `{lines}` | always | async CH append | — |
+| 19 | `bundle.get` | host only: `GET /bridge/v1/bundle/<key>` | host only | BundleCache, disk read | — |
+| 20 | `invocation.complete` | host only: tail logs, late errors, cpu | host only | CH append | — |
+| 21 | `offers.grant` | `{user, key, value, ttl_ms?, replace?, idem?}` → `{status}` | `offers:write` | `Ket.Offers.grant/3` validates against the offer definition; only writer of `$offer.` | `offers.grant` |
+| 22 | `offers.revoke` | `{user, key}` | `offers:write` | same | `offers.revoke` |
+| 23 | `journeys.enroll` | `{journey, user, vars?}` → `{status}` | `journeys:enroll` | `Ket.Messaging.Journeys.enroll/3` | `journeys.enroll` |
+| 24 | `users.get_props` | `{user}` → `{props}` | `users:read` | late props load when prefetch missed | `users.get` |
+| 25 | `users.in_cohort` | `{user, cohort}` → `{member}` | `users:read` | cohort membership bitmap in the shard | `users.get` (`cohorts` field) |
+
+The `#` numbers are internal (they index the `ops` bitmask, §5.3) and can be renumbered freely between releases.
+
+Per-invocation limits, enforced in `:ket_inflight` counters. They exist so a buggy loop cannot flood the node or a customer DB:
+
+| | sync | `.background` | durable |
+|---|---|---|---|
+| bridge calls | 10 (request-path hooks) / 100 (other sync hooks) | 100 | 1000 |
+| `net.fetch` calls | 1 / 10 | 10 | 100 |
+| `appdb.query` calls | 2 / 20 | 20 | 200 |
+| response bytes in | 1 MB / 8 MB | 8 MB | 32 MB |
+
+"Request-path" = the hooks an app or end-user request waits on (`ai.onRequest.*`, `ai.conversation.newMessage`, `ai.conversation.started`, `ai.onResponse`, `flags.evaluate:*`, `computed.compute:*`, `http.route:*`, `crash.beforeGroup`, `events.transform`, `messaging.beforeSend`). Over the limit → `quota_exceeded`.
+
+### 5.5 `net.fetch` (egress)
+
+- Two entry paths reach `POST /bridge/v1/net.fetch`:
+  - `utils.fetch` and the webhook helpers send `{"url_ref": "<url or secret ref>", "method", "headers", "body_b64" | streamed body}` through the `Bridge` loopback (no global `fetch()`, so a secret-ref URL never has to be a reachable URL inside the isolate).
+  - Global `fetch(url)` (including fetches made inside npm packages) goes through the host `Egress` entrypoint, which forwards method, headers and the streamed body with `ket-target-url`. A secret ref is a valid URL (`https://ket-secret.invalid/<name>`), so `fetch(secrets.ref(…))` also parses and arrives here; `.invalid` never resolves, so the substitution below is the only way it can be sent.
+- `Ket.Scripts.Bridge.NetFetch` (order is normative):
+  1. **Secret-ref substitution**: replace every `https://ket-secret.invalid/<name>` token in the URL (prefix position: `ref + "/path"` → `<secret>/path`) and in header values with that env's current secret value. Unknown name → `not_found:secret`. Any project secret may be referenced; there is no per-secret grant (R-1). Staging gets staging values because values are per env (§11).
+  2. Parse the **final** URL. Allow `https`; `http` only when `KET_SCRIPTS_ALLOW_HTTP=true` (in-house installs that call internal plain-HTTP services set it).
+  3. Resolve DNS → address guard (`Ket.Egress`, 01 §13): always block loopback, link-local and cloud metadata IPs (169.254.169.254, fd00:ec2::254), so a URL taken from end-user data cannot reach Ket itself or the metadata service. Private ranges (RFC 1918, ULA, CGNAT) are **allowed by default**, like connectors (OD-29); the project setting `scripts.block_private_network` turns that off. Pin the resolved IP for the connection, so there is no DNS-rebinding window.
+  4. Send with Finch via the `Ket.Egress` pool. Timeout = min(remaining deadline, 10 s). Response cap 8 MB, streamed back.
+  5. Add `Idempotency-Key: <inv idempotency key>:<seq>` on non-GET requests from durable invocations, unless the script sets one.
+  6. Telemetry and per-env egress counters. Optionally write `$script_fetch` debug rows when tracing is on. Logs, traces and error messages record the URL and headers with every substituted secret re-masked (`https://ket-secret.invalid/<name>`).
+- There is no host allowlist: under R-1 a script may call any host. What remains is what protects the server and the logs.
+- Webhook helpers (`discordWebhook`, `slackWebhook`, `webhook`) are pure JS in the shim that build the request (multipart for `files`) and call the `net.fetch` bridge op with `url_ref`. `utils.webhook({sign})` adds Standard Webhooks headers, computed in Elixir from the named secret (the secret never enters JS).
+- Contract test: owner example 3 verbatim (§8) against real workerd and a mock Discord.
+
+### 5.6 Latency budget for one bridge call (target p50 200 µs / p99 1.5 ms)
+
+| Segment | p50 budget |
+|---|---|
+| shim: serialize + JS RPC to host `Bridge` | 20 µs |
+| host → UDS → Bandit (HTTP/1.1 parse) | 60 µs |
+| inflight lookup + op bit + grants + limit counters | 5 µs |
+| op work (ETS-backed, e.g. KV get on local owner) | 30 µs |
+| response encode (Jason) + UDS back + JS parse | 60 µs |
+| slack | 25 µs |
+
+Remote shard owner adds about 300 µs (P14). Connectors and `net.fetch` are dominated by the remote side and excluded.
+
+Open questions — none.
+
+Risks
+- Bandit per-connection process scheduling under 50k calls/s. S6 measures it; the fallback is the multiplexed WebSocket.
+
+---
+
+## 6. Hook catalog
+
+### 6.1 Catalog as data
+
+`Ket.Scripts.HookCatalog` (compile-time module) is the single source of truth. Each family entry has `id`, `index`, `request_path?`, `always_durable?`, `sync: {default_timeout_ms, max_timeout_ms, fail_mode, waits_before, result_schema, effects_allowed}`, `background: {effects_allowed}`, `ctx_schema`, `ops_allowed` (per variant), `max_handlers`, `tier` and the `call_site` subsystem. The `.background` entry of every family is derived, not hand-written. It is exported to `packages/script-types/hooks.json`. CI fails if that file is stale; docs and dts tests read it.
+
+Hook-id grammar: `<family>[.background][:<key>]`. Keyed families: `events.trigger:<event>`, `flags.evaluate:<flag>`, `schedules.cron:<name>`, `jobs.run:<name>`, `computed.compute:<key>`, `http.route:<METHOD> <path>`, `webhooks.receive:<name>`, `cohorts.entered:<key>`, `cohorts.left:<key>`, `journeys.step:<journey>:<node>`. Hook ids are always the dotted script-API path (01 §15): e.g. `feedback.surveyResponse`, `ai.conversation.newMessage.background`. For keyed families the suffix goes before the key (`events.event("signup").trigger.background` → `events.trigger.background:signup`), so a key that contains dots stays unambiguous. Every hook uses assignment-style registration (`x.y = fn`, `x.y.background = fn`, or either with `hook(opts, fn)`); there are no `onX(fn)` registration functions. The 01 entry `flags.evaluate` is the family name.
+
+### 6.2 Catalog
+
+Every hook path has two variants (R-5):
+- **Sync** — the plain path (`crash.report = …`, id `crash.report`). **Awaited**: the call site waits for the handler, bounded by the sync timeout, and uses its result and effects before the step named in the column "Sync: call site waits before". The handler may pull data (KV, connectors, `fetch`) within that budget. On request-path hooks (§5.4) that wait is on the app's request. Post-ack hooks never hold the SDK or app request (ingest acks at WAL fsync, ADR-06); they hold only the named next step.
+- **`.background`** — the path plus `.background` (`crash.report.background = …`; ids `crash.report.background`, `events.trigger.background:<name>`). **Never awaited.** At-most-once by default; `hook({durable: true}, fn)` makes it durable (at-least-once with retries, §10). Timeout 5 s / 30 s, durable 30 s / 15 min. The return value is ignored. Effects are applied to the stored object when they arrive. Effects that only mean something before the call site moves on are rejected with `effect_rejected`: `crash.skip_alerts`, `crash.set_fingerprint`, `ai.set_params`, `ai.set_messages`, `ai.add_fallback`, `ai.block`, `ai.tag`, `ai.set_log_mode`, `ai.set_abort_behavior`, `messaging.*`. `ai.conversation.*` effects from a background AI hook apply from the next request (04 §9.3). Background invocations are shed first under load (§6.3).
+- Families marked **always durable** already run inside a job, so there is nothing to wait for: the plain path is durable and `.background` is accepted as an alias with the same behaviour.
+- A script may register both variants of one path; they are separate hook ids with separate handlers.
+- "—" in the waits column means nothing downstream depends on the hook; sync and `.background` then differ only in shedding order and in the per-invocation limits (§5.4).
+
+```ts
+capabilities({ kv: "write" });
+
+crash.report.background = async (ctx) => {                        // id crash.report.background: never awaited
+  await utils.slackWebhook(secrets.ref("opsSlack"), { text: `${ctx.issue.shortId}: ${ctx.issue.title}` });
+};
+events.event("signup").trigger.background = hook({ durable: true }, async (ctx) => {   // id events.trigger.background:signup
+  await ctx.user?.kv.incr("signups_seen");
+});
+ai.conversation.newMessage.background = async (ctx) => {          // after the response, full usage; effects from the next request
+  if (ctx.user && ctx.user.spending.day.costMicros > 2_000_000) ctx.conversation.setModel(ctx.models("cheaper"));
+};
+ai.onRequest.beforeSend = (ctx) => { if (ctx.request.metadata["debug"] === "1") ctx.logMode("full"); };   // sync: this request only
+```
+
+Timeouts are default / max and apply to the sync variant.
+
+| Hook id (sync; `.background` is derived) | Script API | Fires when (call site) | Sync: call site waits before | Sync timeout | On error / timeout | Result → effects | Tier |
+|---|---|---|---|---|---|---|---|
+| `events.trigger:<name>` | `events.event(n).trigger` | after WAL ack, for each matching event, at the user's shard owner (ingest) | the user's next sync event or lifecycle hook (per-user order, §6.3) | 5 s / 30 s | logged; the user's lane moves on | effects: none. Writes via bridge | v1 |
+| `events.transform` | `events.transform` | per batch ≤ 1000 events between WAL and batcher (ingest) | the batch goes to the batcher | 200 ms / 1 s | **fail-open**: batch passes unchanged, counter | returns `{drop?: ids[], set?: {id: props}}` | v1 |
+| `users.created` / `users.identified` / `users.merged` | same | first User row / anonymous → identified / two users merged (users) | the user's next sync event or lifecycle hook (same lane) | 5 s / 30 s | logged | — | v1 |
+| `users.deleted` | `users.deleted` | DSR delete executed (compliance) | the DSR is marked complete (**always durable**) | 60 s / 15 min | retried. Then a DSR "partial" flag and alert | — | v1 |
+| `sessions.ended` | `sessions.ended` | session closes (30 min idle) (analytics) | — | 5 s / 30 s | logged | — | v1 |
+| `cohorts.entered:<k>` / `cohorts.left:<k>` | `cohorts.cohort(k).entered/left` | dynamic cohort recompute diff (cohorts) | the recompute job finishes (**always durable**) | 30 s / 15 min | retried | — | v1 |
+| `crash.report` | `crash.report` | after crash stored and grouped (crashes) | alert rules run for this occurrence | 5 s / 30 s | logged; defaults stand, alerts fire | effects `crash.set_priority`, `crash.add_tags`, `crash.assign`, `crash.ignore`, `crash.skip_alerts` | v1 |
+| `crash.beforeGroup` | `crash.beforeGroup` | before fingerprinting, sampled (crashes) | fingerprinting | 20 ms / 100 ms | **fail-open**: default fingerprint | effect `crash.set_fingerprint` | v1 |
+| `crash.issueCreated` / `crash.regressed` | same | new issue / resolved issue reappears (crashes) | issue alert rules | 5 s / 30 s | logged | same effects as report | v1 |
+| `feedback.submitted` | `feedback.submitted` | feedback stored (feedback) | feedback notifications and triage | 5 s / 30 s | logged | `feedback.set_category`, `feedback.add_tags`, `feedback.set_sentiment` | v1 |
+| `feedback.surveyResponse` | `feedback.surveyResponse` | survey answer stored (feedback) | survey-response notifications | 5 s / 30 s | logged | — | v1 |
+| `ai.conversation.newMessage` | `ai.conversation.newMessage` | request with a conversation accepted, stage 3 of the routing pipeline (04 §7.1) | the conversation override is read and the request is routed | 50 ms / 500 ms; **400 ms / 1000 ms when the script declares `ai:["decide"]`** | **fail-open**: no new overrides | effects `ai.conversation.set_model`, `ai.conversation.set_model_reasoning_effort`, `ai.conversation.set_metadata`, `ai.conversation.clear_overrides` apply to **this** request and stick; `ai.tag`, `ai.set_log_mode`, `ai.set_abort_behavior` | v1 |
+| `ai.conversation.started` | `ai.conversation.started` | first request of a conversation, stage 3 (AI) | same as `newMessage` (runs first) | same as `newMessage` | same | same | v1 |
+| `ai.conversation.ended` | `ai.conversation.ended` | conversation idle timeout (AI) | — | 5 s / 30 s | logged | `ai.conversation.*` (from the next request) | v1 |
+| `ai.onRequest.initialPickModel` | `ai.onRequest.initialPickModel` | stage 4 of the routing pipeline (AI proxy) | routing | 50 ms / 500 ms; **400 ms / 1000 ms when the script declares `ai:["decide"]`** | **fail-open**: the stage-3 choice stands | returns `ModelRef \| alias \| (ModelRef\|alias)[] \| undefined`; effects `ai.set_params`, `ai.tag`, `ai.set_log_mode`, `ai.set_abort_behavior`, `ai.conversation.*` | v1 |
+| `ai.onRequest.beforeSend` | `ai.onRequest.beforeSend` | after target pick, before provider call (AI) | the provider call | 30 ms / 500 ms | **fail-open** by default. `hook({onError:"closed"})` → 503 `hook_failed` (for guardrails) | effects `ai.set_params`, `ai.set_messages`, `ai.add_fallback`, `ai.block`, `ai.tag`, `ai.set_log_mode`, `ai.set_abort_behavior` | v1 |
+| `ai.onRequest.onError` | `ai.onRequest.onError` | provider error before first byte (AI) | the retry | 50 ms / 500 ms | fail-open: router's default fallback chain | returns `ModelRef \| undefined` (retry with) | v1 |
+| `ai.onResponse` | `ai.onResponse` | upstream finished, usage known (AI) | Ket sends the final bytes and emits the request row (04 §9.3) | 50 ms / 500 ms | **fail-open**: response completes unchanged | effects `ai.tag`, `ai.set_log_mode` (this row), `ai.conversation.*` (from the next request) | v1 |
+| `ai.satisfactionEstimated` | `ai.satisfactionEstimated` | satisfaction estimate written (AI) | — | 5 s / 30 s | logged | — | v1 |
+| `ai.budgetExceeded` | `ai.budgetExceeded` | budget threshold crossed (AI budgets); the budget's own action applies regardless | — | 5 s / 30 s | logged | — | v1 |
+| `ai.eval.score` | `ai.eval.score` | an evaluator scored a sampled request (AI evals) | — | 5 s / 30 s | logged | `ai.conversation.*` | later |
+| `flags.evaluate:<key>` | `flags.flag(k).evaluate` | server-side eval of a flag whose env rules contain a `script` rule (flags) | the evaluation result | 20 ms / 50 ms | **fail-open**: rule result without the script rule | returns variant key `\| undefined`. Cached per (user, flag, cfg_v) 60 s in shard | v1 |
+| `schedules.cron:<name>` | `schedules.cron(name, expr).run` | minute scheduler (Oban) | the job finishes (**always durable**) | 60 s / 15 min | retried; missed runs not backfilled (opt-in `catchUp: true`) | — | v1 |
+| `jobs.run:<name>` | `jobs.job(name).run` | `jobs.enqueue` (Oban) | the job finishes (**always durable**) | 30 s / 15 min | retried → discarded (dead letter) | — | v1 |
+| `computed.compute:<key>` | `computed.value(k).compute` | `/c/v1/compute/<key>` miss (computed) | the response | 200 ms / 2 s | serve stale if present, else 503 `compute_failed` (**fail-closed**) | returns value; cached `ttlMs` | v1 |
+| `http.route:<M> <path>` | `http.route("GET /x/:id").handle` | `/c/v1/fn/<script>/<path>` (computed edge) | the response | 1 s / 10 s | 500 problem+json `script_error` (**fail-closed**) | returns `Response \| JsonValue` | v1 |
+| `webhooks.receive:<name>` | `webhooks.incoming(n).receive` | `POST /i/v1/hooks/<whk_id>` after signature verified in Elixir; request persisted then 202 (pipelines) | the job finishes (**always durable**) | 30 s / 15 min | retried → dead letter | — | v1 |
+| `messaging.beforeSend` | `messaging.beforeSend` | before each message delivery (messaging send pipeline, 05 §11.3) | the delivery | 50 ms / 200 ms | **fail-open**: send unchanged | effects `messaging.cancel`, `messaging.set_var` | v1 |
+| `journeys.step:<jrn>:<node>` | `journeys.journey(k).step(n).run` | a journey reaches a `script` node (05 §11.2) | the journey advances (**always durable**) | 30 s / 15 min | retried → node error branch | effects `journeys.next`, `journeys.set_var` | v1 |
+
+Rules common to every hook:
+1. **Fan-out**: several scripts may register the same hook id in an env, at most `max_handlers` (request-path sync 3, everything else 20). Order is `priority` ascending, then script slug.
+   - Sync "pick" hooks (`initialPickModel`, `onError`, `flags.evaluate`, `computed.compute`): the first defined result wins and later handlers are skipped. All handlers share one deadline.
+   - Sync "effect" hooks (`beforeSend`, `beforeGroup`, `transform`, `newMessage`): handlers run sequentially, each seeing the previous handler's applied view. Effects are concatenated, and the later write wins on conflict.
+   - Other sync hooks: handlers run concurrently and the call site waits for all of them (one shared deadline).
+   - `.background` and durable hooks: independent invocations run concurrently.
+2. **Prefilter**: `hook({when: "<expr>"})` is a KEX expression (OD-45) compiled with the flags expression engine and evaluated in Elixir on the ctx snapshot. If false, there is no invocation and nothing is recorded except a counter.
+3. **Sampling**: `hook({sample: 0.1})` is a deterministic hash on the trigger id.
+4. **Loops**: `events.trigger` from a script carries `depth+1`. At depth > 3 → `forbidden_capability:depth`. A script's event never re-enters the same `(script, hook)` in its own chain.
+5. **Circuit breaker** per `(dpl, hook)`: 5 consecutive failures, or > 50 % failures over ≥ 20 calls in 10 s → open 30 s (`status: circuit_open`, fail mode applies) → half-open with 1 probe.
+6. **Deadline propagation**: the caller passes the remaining budget. Elixir never invokes when `remaining < 2 ms + p50(hook)`; that counts as `rejected`.
+7. **Results are validated** against `result_schema`. Invalid → treated as an error.
+
+### 6.3 Dispatch path (`Ket.Scripts.Dispatch`)
+
+```
+call site ──► Dispatch.run(env_id, hook_id, ctx_fun, opts)        # ctx_fun is lazy: no ctx built if no handlers
+  1. registry = :ets.lookup(:ket_cfg, {:scripts, env_id})          # compiled: hook_id → [handler]; sync and .background ids side by side
+     (events: MapSet of subscribed names; ingest checks membership per event, ≈ 0.1 µs)
+  2. for each handler: canary pick (bucket(user||trigger_id) < canary_bp ? canary : stable)
+  3. prefilter / sample / breaker
+  4. variant dispatch:
+       sync, request path → Runtime.invoke(proc, req, deadline) in the caller's process (no extra hop)
+       sync, post-ack     → Task under the call site's supervisor; the call site awaits it before its next step
+                            (event and user-lifecycle hooks: through the user's lane, below)
+       .background        → Task.Supervisor (bounded: 2 × procs × max_inflight); queue full → status shed. Shed first under load
+       durable            → see §10
+  5. Effects.apply(hook, effects, ctx)    # pure → returned to the call site for sync; applied via the owning context for .background
+  6. Observe.record(invocation)           # → CH batcher, never blocks
+```
+
+Load shedding order when the `:default` pool is saturated: `.background` first, then post-ack sync (recorded `shed`; the call site continues as if the hook failed), and request-path sync last (`rejected`, fail mode applies).
+
+**Event and user-lifecycle hooks go through the user's shard owner** (`events.trigger:<name>`, `users.*`, both variants). This makes example 2 correct under at-least-once delivery and gives sync event hooks a per-user order:
+
+```
+edge (post-WAL-ack) ──► Ket.Shard.dispatch_events(env_id, user_id, [{uuid, name, ts}], wal_pos)   # one cast per user per batch
+  at the owner partition (serialized per user):
+    a. seen?(uuid) in the per-user recent-uuid set (bounded LRU: 4,096 uuids or 24 h per user, ETS) → skip hooks AND counter
+    b. counter[{user, name}] += 1                      # the same counter that serves ctx.userTriggerCount
+    c. ctx = build_ctx(event, user_snapshot, userTriggerCount: counter value after b)
+    d. sync handlers  → append {hook, ctx} to the user's lane (a queue in the partition state, ≤ 64 per user; overflow → shed)
+                        the lane head runs as a Task (invoking on a scripts node via Ket.Cluster.call when needed);
+                        its completion message starts the next entry. The partition process itself never waits on an invocation
+       .background    → Dispatch.run(...) immediately, unordered
+  anonymous events (no user): no counter, no lane, dedupe by uuid in a per-env LRU (1M entries) on the receiving edge node
+```
+
+- The lane is what "sync" means for an event: a user's hooked events run one at a time in trigger order, so a handler sees the KV writes of that user's previous event. The lane is in memory; if the owner moves or crashes, queued entries are lost (sync event hooks are at-most-once, like `.background` without `durable`).
+- `Ket.Shard.record_activity/2` (02 §6.9) keeps updating last-seen for *all* events. For hooked names, the counter increment moves into `dispatch_events` so count and invocation are one serialized step.
+- KV writes from hooks carry `idem = <inv.idempotencyKey>:<seq>` and `idempotencyKey` is derived from `(dpl, hook, event uuid)`, so a replayed or re-delivered invocation's `kv.set`/`kv.incr` are no-ops even after the uuid LRU has rolled over or the owner moved.
+- Guarantee (documented in `docs/guides/scripts/delivery-semantics.md`): **sync and `.background` hooks are at-most-once per event uuid, durable hooks at-least-once; Ket User Store, flag-override and offer writes are effectively once per event uuid** either way. `net.fetch`, connectors and `events.trigger` side effects of durable hooks are at-least-once (non-GET `net.fetch` from durable invocations sends `Idempotency-Key`).
+- Chaos test `dup_batch_two_nodes_plus_replay` (§17).
+
+Open questions — none. Resolved: `ai.conversation.newMessage` is sync, effects apply to the current request; `.background` is the async variant (OD-05, R-5). Priority scale: 5 = most urgent (OD-06).
+
+Risks
+- Sync hooks add their full latency to AI TTFT and flag eval. A conversation request that runs `newMessage` and `initialPickModel` pays two invokes (04 §7.4). `smartDecide` costs a model round trip (100s of ms). Manifest extraction raises the default deadline of sync AI request hooks in scripts that declare `ai:["decide"]` to 400 ms (max 1000 ms) and the deploy diff shows the TTFT cost; `smartDecide` resolves `undefined` on timeout. The dashboard shows a per-hook p99.
+- A slow sync event hook delays that user's later sync event hooks (the lane), not other users. Authors who do not need order use `.background`; the deploy diff warns when a sync `events.trigger` handler's p99 exceeds 1 s.
+
+---
+
+## 7. Script API — `@ket/script-types` (authoritative `.d.ts`)
+
+API version `2026-11`. The file is `packages/script-types/index.d.ts`; generated per-project types go in `.ket/env.d.ts` (§15.2). Normalizations of the owner's examples (01 §15): only `utils`; `length`; `ctx.models(alias)` with `.forDeciding()`; `ctx.user` (nullable); `setPriority(1..5)`, 5 = most urgent (OD-06); epoch-ms times; `utils.today()` is a function in the project timezone (OD-07); Discord fields use Discord's names (`content`, `files`). Owner rulings built in: every hook property has a `.background` variant (R-5); `ctx.spending` is the environment and per-user data, including spending, is under `ctx.user` (OD-04); `ctx.logMode()` per AI request (OD-55).
+
+```ts
+// @ket/script-types — Ket script API, apiVersion "2026-11".
+// Ambient globals in every Ket script. Members camelCase; data keys verbatim; times epoch-ms.
+export {};
+
+declare global {
+  namespace Ket {
+    // ───────── JSON & helpers ─────────
+    type JsonPrimitive = string | number | boolean | null;
+    type JsonValue = JsonPrimitive | JsonValue[] | { [k: string]: JsonValue };
+    type JsonObject = { [k: string]: JsonValue };
+    type Awaitable<T> = T | Promise<T>;
+    type EpochMs = number;
+    /** Autocomplete known names but accept any string. */
+    type Open<T extends string> = T | (string & {});
+
+    // ───────── Generated registry (augmented by `ket types` in .ket/env.d.ts) ─────────
+    interface Register {}
+    type RegOf<K extends string, D> = Register extends { [P in K]: infer T } ? T : D;
+    type EventMap = RegOf<"events", Record<string, JsonObject>>;
+    type EventName = Open<Extract<keyof EventMap, string>>;
+    type EventProps<N extends string> = N extends keyof EventMap ? EventMap[N] : JsonObject;
+    /** Untyped projects get `any` so plain-JS scripts (the owner's examples) type-check; `ket types` narrows it. */
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    type ConfigShape = RegOf<"config", Record<string, any>>;
+    type SecretName = Open<RegOf<"secrets", string>>;
+    type ModelAlias = Open<RegOf<"models", string>>;
+    type ClientSlug = Open<RegOf<"clients", string>>;
+    type ConnectorKind = "postgres" | "mysql" | "redis" | "mongodb" | "sqlite" | "clickhouse" | "http";
+    /** "untyped" (no generated types) resolves to the intersection client, checked at runtime. */
+    type ConnectorMap = RegOf<"connectors", Record<string, "untyped">>;
+    type UserKvShape = RegOf<"userKv", Record<string, JsonValue>>;
+    type UserProps = RegOf<"userProps", Record<string, JsonValue>>;
+    type FlagMap = RegOf<"flags", Record<string, FlagValue>>;
+    /** Boolean, multivariate (string), number and JSON (remote config) flags; see 05 §4.3. */
+    type FlagValue = JsonValue;
+    type ComputedMap = RegOf<"computed", Record<string, JsonValue>>;
+    type CohortKey = Open<RegOf<"cohorts", string>>;
+
+    // ───────── Registration ─────────
+    // Every hook property below is an accessor pair: `get x(): HookPoint<C>; set x(h: HookSlot<C, R>)`. Assigning registers the
+    // sync variant; `x.background = …` registers the async one (R-5). Requires TypeScript ≥ 5.1 (unrelated get/set types).
+    type Handler<C, R = void> = (ctx: C) => Awaitable<R>;
+    interface HookDef<C, R> { readonly __ketHook: true; readonly handler: Handler<C, R>; readonly options: HookOptions<C>; }
+    /** What a hook property accepts: a function, a hook(...) definition, or undefined to unregister. */
+    type HookSlot<C, R = void> = Handler<C, R> | HookDef<C, R> | undefined;
+    /** Reading a hook property returns its HookPoint. Assigning to the property registers the sync (awaited) variant;
+     *  assigning to `.background` registers the async variant, which is never awaited and whose return value is ignored (R-5, §6.2). */
+    interface HookPoint<C> { background: HookSlot<C> }
+    interface HookOptions<C = unknown> {
+      timeoutMs?: number;
+      /** `.background` registrations only: run durably (retried, at-least-once, §10). Always-durable families ignore it. */
+      durable?: boolean;
+      /** durable only, 1..20, default 5 */
+      maxAttempts?: number;
+      /** lower runs first; default 100 */
+      priority?: number;
+      /** Prefilter evaluated server-side before invoking (KEX, 05 §3), e.g. "event.props.plan == 'free'" or "user.verified". */
+      when?: string;
+      /** 0..1 deterministic sampling on the trigger id */
+      sample?: number;
+      /** Loaded into ctx before invoking, so no bridge round trip is needed.
+       *  props: wait up to 5 ms for the cached profile (default true for ai.onRequest.* and flags.evaluate:*, false elsewhere);
+       *  if it is not ready, ctx.user.propsLoaded = false and ctx.user.props = {}. eventCounts fill ctx.user.counts. */
+      prefetch?: { kv?: ReadonlyArray<Extract<keyof UserKvShape, string>>; eventCounts?: ReadonlyArray<string>; props?: boolean };
+      /** Sync hooks that allow it (ai.onRequest.beforeSend): "closed" turns errors/timeouts into a blocked request. */
+      onError?: "open" | "closed";
+      /** cron only: run missed schedules after downtime */
+      catchUp?: boolean;
+      /** ai.* hooks only: include full request messages in ctx.request.messages (else []; lastUserMessage is always present). Keeps invoke bodies <= 16 KB. */
+      needs?: ReadonlyArray<"messages">;
+    }
+    interface Capabilities {
+      kv?: "read" | "write";
+      users?: "read" | "write";
+      events?: ReadonlyArray<EventName> | "*";               // names this script may trigger
+      connectors?: { [name: string]: "read" | "write" };
+      computed?: "read" | "write";
+      jobs?: boolean;
+      ai?: ReadonlyArray<"decide" | "complete">;
+      flags?: "read" | "override" | "write";
+      offers?: boolean;                                       // ctx.user.offers.grant / revoke
+      journeys?: boolean;                                     // journeys.enroll
+      pii?: boolean;                                          // receive raw PII-tagged props (else masked)
+      // No net or secrets entries: any host and any project secret are allowed (R-1, §5.5, §11).
+    }
+
+    // ───────── Common context ─────────
+    interface Invocation {
+      readonly id: string;                 // inv_…
+      readonly hook: string;               // e.g. "events.trigger:signup"
+      readonly attempt: number;            // 1-based; >1 only for durable retries
+      readonly idempotencyKey: string;     // stable across retries
+      readonly deadlineAt: EpochMs;
+      readonly scriptVersion: string;      // scv_…
+      readonly deployment: string | null;  // dpl_… (null in tests)
+      readonly depth: number;              // events.trigger chain depth
+      readonly dryRun: boolean;            // replay/test: writes are captured, not applied
+    }
+    interface Logger {
+      debug(msg: string, attrs?: JsonObject): void; info(msg: string, attrs?: JsonObject): void;
+      warn(msg: string, attrs?: JsonObject): void;  error(msg: string, attrs?: JsonObject): void;
+    }
+    interface BaseContext {
+      readonly invocation: Invocation;
+      readonly env: { readonly id: string; readonly slug: string; readonly kind: "production" | "staging" | "development" | "custom" };
+      readonly project: { readonly id: string; readonly slug: string; readonly timezone: string };
+      /** Dashboard config vars for this env (typed by `ket types`). */
+      readonly config: Readonly<ConfigShape>;
+      readonly models: ModelRegistry;
+      readonly clients: ClientRegistry;
+      /** The end user this invocation is about, or null. id/appId/verified are always present synchronously when a user is known. */
+      readonly user: HookUser | null;
+      /** Data passed by events.trigger(name, ctxOrOptions) from the invoking script, else {}. */
+      readonly data: Readonly<JsonObject>;
+      readonly log: Logger;
+      /** Keep work running after the handler returns (bounded by the async budget). */
+      waitUntil(p: Promise<unknown>): void;
+      /** Serializable snapshot (what events.trigger(name, ctx) forwards as data). Excludes config and secrets. */
+      toJSON(): JsonObject;
+    }
+
+    // ───────── Registries ─────────
+    type ProviderKind = "openrouter" | "anthropic" | "gemini" | "openai_compatible";
+    /** Interned per invocation: ctx.models("x") === ctx.models("x"). Identity does not hold across invocations. */
+    interface ModelRef {
+      readonly alias: ModelAlias | null;   // null for raw passthrough models
+      readonly id: string;                 // "mdl_…" or "raw:<provider>/<model>"
+      readonly provider: ProviderKind; readonly model: string;
+      /** Usage description set in the dashboard; what forDeciding() feeds the decision model. */
+      readonly usageDescription: string | null;
+      readonly tags: ReadonlyArray<string>; readonly contextWindow: number;
+      readonly pricing: { readonly inputPerMTokMicros: number; readonly outputPerMTokMicros: number };
+    }
+    /** Aliases that have a usageDescription, plus a prompt-ready rendering (alias, description, cost tier, latency tier, capabilities). */
+    interface DecidingSet { readonly models: ReadonlyArray<ModelRef>; format(): string }
+    /** Callable: ctx.models("cheaper"). Returns the same object for the same alias within an invocation (=== works). */
+    interface ModelRegistry {
+      (alias: ModelAlias): ModelRef;   // throws KetError("unknown_model")
+      forDeciding(filter?: { aliases?: ReadonlyArray<ModelAlias>; tags?: ReadonlyArray<string>; requires?: ReadonlyArray<"tools" | "vision" | "reasoning"> }): DecidingSet;
+      list(): ModelRef[];
+      has(alias: string): boolean;
+    }
+    /** Callable: ctx.clients("server") returns the slug (throws KetError("unknown_client") on typos), so === works. */
+    interface ClientRegistry { (slug: ClientSlug): ClientSlug; list(): ClientSlug[] }
+
+    // ───────── Users & KV ─────────
+    interface Device { readonly id: string; readonly os: string | null; readonly osVersion: string | null; readonly browser: string | null;
+                       readonly deviceType: "desktop" | "mobile" | "tablet" | "server" | "other"; readonly lastSeenAt: EpochMs }
+    type UserRef = User | { readonly id: string } | { readonly appId: string };
+    interface User {
+      readonly id: string;                       // usr_… (derivable, always synchronous)
+      readonly appId: string | null;             // customer's user id (always synchronous)
+      readonly anonymousId: string | null;
+      /** True when the triggering request carried a valid Ket user token (01 §4.7) or came from an sk key / server path.
+       *  False = the identity was only claimed by a public-key client and may be spoofed. */
+      readonly verified: boolean;
+      readonly createdAt: EpochMs;               // first seen by Ket (not the app's signup date; that is props.creation_date if the app sends it)
+      readonly identifiedAt: EpochMs | null;
+      readonly lastSeenAt: EpochMs;
+      readonly props: Readonly<UserProps>;       // customer properties, verbatim keys ({} when propsLoaded is false)
+      readonly propsLoaded: boolean;             // false when the profile was not ready within the prefetch wait (5 ms)
+      readonly devices: ReadonlyArray<Device>;   // most recent 10
+      readonly kv: UserKV;
+      inCohort(key: CohortKey): Promise<boolean>;
+      eventCount(name: EventName, opts?: { sinceMs?: EpochMs }): Promise<number>;
+      setProps(set: Partial<UserProps>, opts?: { once?: boolean }): Promise<void>;   // needs users:"write"
+      unsetProps(keys: ReadonlyArray<string>): Promise<void>;
+    }
+    /** The user as seen inside a hook: adds prefetched counts, spending and the flag/offer state helpers (05 §10).
+     *  All per-user data lives here, never on ctx itself (OD-04). */
+    interface HookUser extends User {
+      /** Event counts for the triggering event and every name in prefetch.eventCounts; other names are absent (use eventCount()). */
+      readonly counts: Readonly<Record<string, number>>;
+      /** This user's AI spending (04 §10.1), read from the user's shard counters with the snapshot; zeros when the user has none. */
+      readonly spending: UsageWindows;
+      readonly flags: UserFlags;
+      readonly offers: UserOffers;
+    }
+    type KvVal<K extends string> = K extends keyof UserKvShape ? UserKvShape[K] : JsonValue;
+    /** User Store (code name UserKV, OD-18): Ket-owned per-user KV. Writes are serialized at the user's shard owner; acked writes may be lost within a ≤50 ms flush window on node crash.
+     *  Keys starting with "$" are reserved for Ket ($flags. $offer. $exp. $iam. $inbox) and throw KetError("invalid_input", {reason:"reserved_key"}).
+     *  Every write carries an idempotency key (invocation.idempotencyKey + call sequence) so a replayed invocation's writes are no-ops:
+     *  KV writes are effectively once per triggering event uuid (§6.3). */
+    interface UserKV {
+      get<K extends string>(key: K): Promise<KvVal<K> | undefined>;
+      getMany<K extends string>(keys: ReadonlyArray<K>): Promise<{ [P in K]?: KvVal<P> }>;
+      /** Updater form runs a CAS loop (≤5 tries, then KetError "conflict"). Returns the stored value. */
+      set<K extends string>(key: K, value: KvVal<K> | ((old: KvVal<K> | undefined) => KvVal<K>), opts?: { ttlMs?: number }): Promise<KvVal<K>>;
+      incr(key: string, by?: number): Promise<number>;
+      delete(key: string): Promise<void>;
+    }
+
+    // ───────── Events ─────────
+    interface KetEvent<N extends string = string> {
+      readonly id: string; readonly name: N; readonly ts: EpochMs; readonly receivedAt: EpochMs;
+      readonly props: Readonly<EventProps<N>>;
+      readonly sessionId: string | null; readonly deviceId: string | null;
+      readonly source: "sdk" | "api" | "script" | "import" | "webhook";
+      readonly context: { readonly os?: string; readonly browser?: string; readonly deviceType?: string; readonly country?: string;
+                          readonly url?: string; readonly appVersion?: string; readonly locale?: string };
+    }
+    interface EventContext<N extends string = string> extends BaseContext {
+      readonly event: KetEvent<N>;
+      readonly client: ClientSlug | null;
+      /** Occurrences of this event by ctx.user including this one (0 when no user). Exact: the shard owner increments the
+       *  counter and builds ctx with the post-increment value; duplicate event uuids do not re-increment or re-invoke (§6.3). */
+      readonly userTriggerCount: number;
+    }
+    interface TriggerOptions<N extends string> { user?: UserRef | null; props?: EventProps<N>; data?: JsonObject; ts?: EpochMs }
+    interface TransformContext extends BaseContext { readonly events: ReadonlyArray<KetEvent> }
+    interface TransformResult { drop?: ReadonlyArray<string>; set?: { [eventId: string]: JsonObject } }
+    interface EventsApi {
+      event<N extends EventName>(name: N): { get trigger(): HookPoint<EventContext<N>>; set trigger(h: HookSlot<EventContext<N>>) };
+      /** Batch transform before storage. */
+      get transform(): HookPoint<TransformContext>; set transform(h: HookSlot<TransformContext, TransformResult | void>);
+      /** Record a server-side event and run its hooks. Passing a ctx copies ctx.user and forwards ctx.toJSON() as data. */
+      trigger<N extends EventName>(name: N, from?: BaseContext | TriggerOptions<N>): Promise<{ id: string }>;
+    }
+
+    interface UserLifecycleContext extends BaseContext { readonly user: HookUser }
+    interface MergeContext extends BaseContext { readonly user: HookUser; readonly mergedFrom: { readonly id: string; readonly anonymousId: string | null } }
+    interface UserDeletedContext extends BaseContext { readonly user: null; readonly deleted: { readonly id: string; readonly appId: string | null; readonly dsrId: string } }
+    interface UsersApi {
+      get created(): HookPoint<UserLifecycleContext>; set created(h: HookSlot<UserLifecycleContext>);
+      get identified(): HookPoint<UserLifecycleContext>; set identified(h: HookSlot<UserLifecycleContext>);
+      get merged(): HookPoint<MergeContext>; set merged(h: HookSlot<MergeContext>);
+      get deleted(): HookPoint<UserDeletedContext>; set deleted(h: HookSlot<UserDeletedContext>);
+      get(ref: UserRef): Promise<User | null>;
+    }
+    interface SessionContext extends BaseContext { readonly session: { readonly id: string; readonly startedAt: EpochMs; readonly endedAt: EpochMs; readonly events: number; readonly entryUrl: string | null } }
+    interface SessionsApi { get ended(): HookPoint<SessionContext>; set ended(h: HookSlot<SessionContext>) }
+    interface CohortContext extends BaseContext { readonly user: HookUser; readonly cohort: { readonly key: string; readonly id: string } }
+    interface CohortsApi {
+      cohort(key: CohortKey): {
+        get entered(): HookPoint<CohortContext>; set entered(h: HookSlot<CohortContext>);
+        get left(): HookPoint<CohortContext>; set left(h: HookSlot<CohortContext>);
+      };
+    }
+
+    // ───────── Crash ─────────
+    /** Field names follow the Sentry event schema (06 §2.2) so Sentry-SDK payloads map 1:1. */
+    interface StackFrame { readonly function: string | null; readonly filename: string | null; readonly module: string | null; readonly lineno: number | null; readonly colno: number | null; readonly inApp: boolean }
+    interface CrashException { readonly type: string; readonly value: string; readonly frames: ReadonlyArray<StackFrame> /* outermost last */ }
+    interface CrashContext extends BaseContext {
+      /** Slug of the client the crash came from (key-bound client wins; a pk cannot claim "server", 06 §2.11). */
+      readonly client: ClientSlug | null;
+      readonly crash: {
+        readonly id: string; readonly ts: EpochMs; readonly release: string | null; readonly platform: string;
+        readonly level: "debug" | "info" | "warning" | "error" | "fatal"; readonly handled: boolean;
+        readonly exceptions: ReadonlyArray<CrashException>;
+        readonly tags: Readonly<Record<string, string>>; readonly fingerprint: ReadonlyArray<string>;
+        readonly breadcrumbs: ReadonlyArray<{ readonly ts: EpochMs; readonly category: string; readonly message: string }>;
+        /** Human-readable rendering (format in 06 §2.9), PII-scrubbed, ≤ 256 KiB. */
+        readonly fullContent: string;
+        readonly symbolicated: "none" | "ok" | "partial" | "missing" | "failed";
+        readonly attachments: ReadonlyArray<{ readonly id: string; readonly name: string; readonly size: number; readonly contentType: string; read(): Promise<ArrayBuffer> }>;
+      };
+      readonly issue: { readonly id: string; readonly shortId: string /* "WEB-123" */; readonly title: string; readonly priority: Priority;
+                        readonly status: "unresolved" | "resolved" | "ignored";
+                        readonly isNew: boolean; readonly isRegression: boolean;
+                        /** First occurrence of this issue in ctx.crash.release. */
+                        readonly newInRelease: boolean;
+                        readonly occurrences24h: number; readonly users24h: number /* approximate, shard counters */; readonly firstSeenAt: EpochMs };
+      /** 1 = lowest, 5 = most urgent. Effect crash.set_priority. */
+      setPriority(p: Priority): void;
+      /** ≤ 10 tags per invocation. Effect crash.add_tags. */
+      addTags(tags: Record<string, string>): void;
+      /** mem_… or member email; unknown member → ignored + log line. Effect crash.assign. */
+      assign(member: string): void;
+      /** Mark the issue ignored. Effect crash.ignore. */
+      ignore(opts?: { untilMs?: EpochMs }): void;
+      /** Built-in alert rules skip this occurrence (the script alerts on its own). Effect crash.skip_alerts. */
+      skipAlerts(): void;
+    }
+    type Priority = 1 | 2 | 3 | 4 | 5;
+    interface BeforeGroupContext extends CrashContext { setFingerprint(parts: ReadonlyArray<string>): void }
+    interface CrashApi {
+      get report(): HookPoint<CrashContext>; set report(h: HookSlot<CrashContext>);
+      get issueCreated(): HookPoint<CrashContext>; set issueCreated(h: HookSlot<CrashContext>);
+      get regressed(): HookPoint<CrashContext>; set regressed(h: HookSlot<CrashContext>);
+      get beforeGroup(): HookPoint<BeforeGroupContext>; set beforeGroup(h: HookSlot<BeforeGroupContext>);
+    }
+
+    // ───────── Feedback ─────────
+    interface FeedbackContext extends BaseContext {
+      readonly client: ClientSlug | null;
+      readonly feedback: { readonly id: string; readonly text: string | null; readonly rating: number | null; readonly category: string | null;
+                           readonly source: "widget" | "api" | "survey" | "estimated"; readonly url: string | null; readonly aiConversationId: string | null };
+      setCategory(c: string): void; addTags(tags: ReadonlyArray<string>): void; setSentiment(s: "positive" | "neutral" | "negative"): void;
+    }
+    interface SurveyContext extends BaseContext { readonly survey: { readonly id: string; readonly key: string }; readonly answers: Readonly<JsonObject> }
+    interface FeedbackApi {
+      get submitted(): HookPoint<FeedbackContext>; set submitted(h: HookSlot<FeedbackContext>);
+      get surveyResponse(): HookPoint<SurveyContext>; set surveyResponse(h: HookSlot<SurveyContext>);
+    }
+
+    // ───────── AI ─────────
+    interface AiContentPart { readonly type: "text" | "image" | "file" | "tool_use" | "tool_result"; readonly text?: string; readonly [k: string]: JsonValue | undefined }
+    interface AiMessage { readonly role: "system" | "user" | "assistant" | "tool"; readonly content: string | ReadonlyArray<AiContentPart>; readonly name?: string }
+    /** Superset across providers. Each target clamps per 04 §5.3 "parameter support matrix" (e.g. Anthropic: none/minimal → low). */
+    type ReasoningEffort = "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+    interface Usage { readonly tokens: number; readonly inputTokens: number; readonly outputTokens: number;
+                      readonly cacheReadTokens: number; readonly cacheWriteTokens: number; readonly costMicros: number; readonly requests: number }
+    interface UsageWindows { readonly day: Usage; readonly month: Usage }
+    /** AI log level for one request (04 §12, OD-55): none = no row body, metadata = the admin default out of the box, full = bodies. */
+    type AiLogMode = "none" | "metadata" | "full";
+    interface Conversation {
+      readonly id: string;                   // cnv_… (Ket id)
+      readonly externalId: string;           // app-supplied conversation id (ket-conversation-id header / metadata)
+      /** Messages in the conversation as of this request: the request's messages[] length for stateless APIs,
+       *  the stored cumulative count for stateful ones (previous_response_id). */
+      readonly length: number;
+      readonly turns: number;                // proxied requests in this conversation, including this one
+      /** Cumulative: up to the previous request in sync hooks that run before routing, including this request in
+       *  ai.onResponse and every .background variant (04 §9.3). */
+      readonly usage: Usage;
+      readonly model: ModelRef | null;       // current sticky override (null = none)
+      readonly reasoningEffort: ReasoningEffort | null;   // current sticky override
+      readonly startedAt: EpochMs; readonly lastMessageAt: EpochMs;
+      messages(opts?: { last?: number }): Promise<AiMessage[]>;   // only if body logging is on
+      /** Sticky override. From a sync hook that runs before routing (newMessage, started, initialPickModel) it also applies to this
+       *  request; from any other hook it applies from the next request. Effect ai.conversation.set_model; changes prompt-cache key (provider+model). */
+      setModel(m: ModelRef | ModelAlias): void;
+      /** Owner's spelling kept. Effect ai.conversation.set_model_reasoning_effort. */
+      setModelReasoningEffort(e: ReasoningEffort | null): void;
+      /** Effect ai.conversation.set_metadata. */
+      setMetadata(key: string, value: string): void;
+      /** Drop model + effort overrides. Effect ai.conversation.clear_overrides. */
+      clearOverrides(): void;
+    }
+    interface AiRequest {
+      readonly id: string;                              // air_…
+      readonly api: "openai.chat" | "openai.responses" | "anthropic.messages" | "gemini.generate";
+      readonly rawModel: string;                        // as sent by the app
+      readonly messages: ReadonlyArray<AiMessage>;      // [] unless hook({needs:["messages"]}); then last 20 / 64 KB; full via conversation.messages()
+      readonly lastUserMessage: string | null;          // truncated to 4 KB; default smartDecide input
+      readonly params: { readonly temperature?: number; readonly maxTokens?: number; readonly reasoningEffort?: ReasoningEffort; readonly tools: number; readonly stream: boolean };
+      readonly hasImages: boolean;
+      readonly metadata: Readonly<Record<string, string>>;
+      readonly estimatedInputTokens: number;
+    }
+    interface AiRequestContext extends BaseContext {
+      readonly request: AiRequest;
+      /** The requested model resolved to an alias, or null if the app named a raw provider model. */
+      readonly requestedModel: ModelRef | null;
+      readonly conversation: Conversation | null;   // null when the request carries no conversation id
+      /** Spending of the whole environment (OD-04). This user's spending is ctx.user.spending; key and alias spend come from Op ai.spend.query. */
+      readonly spending: UsageWindows;
+      readonly virtualKey: { readonly id: string; readonly name: string } | null;
+      /** Effect ai.set_params. Params a target does not support are dropped and reported (04 §5.3). */
+      setParams(p: { temperature?: number; maxTokens?: number; reasoningEffort?: ReasoningEffort }): void;
+      /** Request tag (ai_requests.tags). Effect ai.tag. */
+      tag(key: string, value: string): void;
+      /** Log level for this request, over the admin-set env default (OD-55). Effect ai.set_log_mode. End-user opt-out still wins (04 §12.1). */
+      logMode(mode: AiLogMode): void;
+      /** What happens when the app's client disconnects mid-stream: "cancel" (default) or "drain" (OD-61, 04 §3.6). Effect ai.set_abort_behavior. */
+      setAbortBehavior(b: "cancel" | "drain"): void;
+    }
+    interface BeforeSendContext extends AiRequestContext {
+      readonly model: ModelRef;                         // chosen so far
+      setMessages(m: ReadonlyArray<AiMessage>): void;   // effect ai.set_messages
+      addFallback(m: ModelRef | ModelAlias): void;      // effect ai.add_fallback
+      block(opts: { status?: 400 | 403 | 429; message: string }): void;   // effect ai.block
+    }
+    interface AiErrorContext extends AiRequestContext { readonly model: ModelRef; readonly error: { readonly status: number; readonly code: string; readonly provider: ProviderKind; readonly attempt: number } }
+    interface AiResponseContext extends AiRequestContext {
+      readonly model: ModelRef;
+      readonly response: { readonly status: number; readonly finishReason: string | null; readonly usage: Usage; readonly latencyMs: number; readonly ttftMs: number | null;
+                           readonly cacheHit: boolean; text(): Promise<string | null> /* null when body logging off */ };
+    }
+    interface ConversationContext extends AiRequestContext { readonly conversation: Conversation }
+    interface SatisfactionContext extends BaseContext { readonly conversationId: string; readonly score: number; readonly signals: Readonly<JsonObject> }
+    interface BudgetContext extends BaseContext { readonly budget: { readonly scope: "user" | "env" | "virtual_key"; readonly limitMicros: number; readonly spentMicros: number; readonly window: "day" | "month" } }
+    /** undefined keeps ctx.requestedModel; an array is a fallback chain tried in order (04 §7.7). */
+    type ModelPick = ModelRef | ModelAlias | ReadonlyArray<ModelRef | ModelAlias> | undefined;
+    interface EvalScoreContext extends AiResponseContext { readonly evaluator: { readonly id: string; readonly name: string }; readonly score: number | null; readonly label: string | null }
+    interface AiApi {
+      onRequest: {
+        get initialPickModel(): HookPoint<AiRequestContext>; set initialPickModel(h: HookSlot<AiRequestContext, ModelPick>);
+        get beforeSend(): HookPoint<BeforeSendContext>; set beforeSend(h: HookSlot<BeforeSendContext>);
+        get onError(): HookPoint<AiErrorContext>; set onError(h: HookSlot<AiErrorContext, ModelPick>);
+      };
+      get onResponse(): HookPoint<AiResponseContext>; set onResponse(h: HookSlot<AiResponseContext>);
+      conversation: {
+        get newMessage(): HookPoint<ConversationContext>; set newMessage(h: HookSlot<ConversationContext>);
+        get started(): HookPoint<ConversationContext>; set started(h: HookSlot<ConversationContext>);
+        get ended(): HookPoint<ConversationContext>; set ended(h: HookSlot<ConversationContext>);
+      };
+      get satisfactionEstimated(): HookPoint<SatisfactionContext>; set satisfactionEstimated(h: HookSlot<SatisfactionContext>);
+      get budgetExceeded(): HookPoint<BudgetContext>; set budgetExceeded(h: HookSlot<BudgetContext>);
+      eval: { get score(): HookPoint<EvalScoreContext>; set score(h: HookSlot<EvalScoreContext>) };               // later (04 §15.3)
+      /** Call a model alias through the Ket proxy (logged, counted in spending). Unsupported params are dropped per 04 §5.3. */
+      complete(req: { model: ModelRef | ModelAlias; messages: ReadonlyArray<AiMessage>; maxTokens?: number; temperature?: number; reasoningEffort?: ReasoningEffort; timeoutMs?: number }): Promise<{ text: string; usage: Usage }>;
+    }
+
+    // ───────── Flags ─────────
+    type FlagVal<K extends string> = K extends keyof FlagMap ? FlagMap[K] : FlagValue;
+    type FlagKey = Open<Extract<keyof FlagMap, string>>;
+    /** Same shape as the SDK/OFREP result (05 §4.4). */
+    interface FlagResult<T = FlagValue> {
+      readonly key: string; readonly value: T; readonly variant: string;
+      readonly reason: "TARGETING_MATCH" | "SPLIT" | "DEFAULT" | "DISABLED" | "UNVERIFIED" | "ERROR";
+      readonly reasonDetail?: "PREREQUISITE_FAILED" | "OVERRIDE" | "TARGET" | "HOOK";
+      readonly ruleId?: string; readonly flagVersion: number;
+    }
+    interface FlagContext<K extends string = string> extends BaseContext {
+      readonly flag: { readonly key: K; readonly variants: ReadonlyArray<{ readonly key: string; readonly value: FlagVal<K> }> };
+      /** What the rules decided before this hook. */
+      readonly result: FlagResult<FlagVal<K>>;
+      /** Evaluation context sent with the request (merged over the profile). */
+      readonly props: Readonly<JsonObject>;
+      readonly client: ClientSlug | null;
+    }
+    /** ctx.user.flags: per-user overrides stored in the reserved "$flags." KV namespace (bridge op flags.override). */
+    interface UserFlags {
+      get(key: FlagKey): Promise<{ readonly variant: string; readonly expiresAt: EpochMs | null } | null>;
+      set(key: FlagKey, variant: string, opts?: { ttlMs?: number }): Promise<void>;
+      clear(key: FlagKey): Promise<void>;
+      evaluate<K extends FlagKey>(key: K): Promise<FlagResult<FlagVal<K>>>;
+    }
+    /** ctx.user.offers: validated grants in the reserved "$offer." namespace (bridge ops offers.grant / offers.revoke). */
+    interface UserOffers {
+      active(): Promise<Array<{ readonly key: string; readonly value: number | JsonObject; readonly grantedAt: EpochMs; readonly expiresAt: EpochMs | null }>>;
+      grant(key: string, opts: { value: number | JsonObject; ttlMs?: number; replace?: boolean }): Promise<"granted" | "exists" | "ineligible">;
+      revoke(key: string): Promise<void>;
+    }
+    interface FlagHandle<K extends string> {
+      /** Hook flags.evaluate:<key>: return a variant key to override, undefined to keep ctx.result. */
+      get evaluate(): HookPoint<FlagContext<K>>; set evaluate(h: HookSlot<FlagContext<K>, string | undefined>);
+      /** Env-level change (needs flags:"write" and allow_script_control on the flag); audited as the script actor;
+       *  production may require approval. Bridge op flags.set_state. */
+      setState(patch: { enabled?: boolean; rollout?: { ruleId?: string; percent: number }; comment: string }): Promise<void>;
+    }
+    interface FlagsApi {
+      flag<K extends FlagKey>(key: K): FlagHandle<K>;
+      /** Value read (server-side evaluation for a user). */
+      get<K extends FlagKey>(key: K, user?: UserRef): Promise<FlagVal<K>>;
+      /** Per-user override by variant key (null clears). Read by every evaluation path, including SDK local eval bootstrap. */
+      override<K extends FlagKey>(user: UserRef, key: K, variant: string | null, opts?: { ttlMs?: number }): Promise<void>;
+    }
+
+    // ───────── Journeys & messaging (05 §11) ─────────
+    interface JourneyStepContext extends BaseContext {
+      readonly user: HookUser;
+      readonly journey: { readonly key: string; readonly version: number; readonly node: string };
+      readonly vars: Readonly<JsonObject>;
+      next(nodeId: string): void;                // effect journeys.next
+      setVar(key: string, value: JsonValue): void;   // effect journeys.set_var
+    }
+    interface JourneysApi {
+      /** Hook id journeys.step:<journey>:<node> (durable). */
+      journey(key: string): { step(nodeId: string): { get run(): HookPoint<JourneyStepContext>; set run(h: HookSlot<JourneyStepContext>) } };
+      enroll(journeyKey: string, user: UserRef, vars?: JsonObject): Promise<"enrolled" | "already_enrolled" | "ineligible">;
+    }
+    interface MessageBeforeSendContext extends BaseContext {
+      readonly user: HookUser;
+      readonly channel: "email" | "in_app" | "push" | "sms" | "webhook";
+      readonly template: { readonly key: string; readonly version: number };
+      readonly vars: Readonly<JsonObject>;
+      cancel(reason: string): void;              // effect messaging.cancel
+      setVar(key: string, value: JsonValue): void;   // effect messaging.set_var
+    }
+    interface MessagingApi { get beforeSend(): HookPoint<MessageBeforeSendContext>; set beforeSend(h: HookSlot<MessageBeforeSendContext>) }
+
+    // ───────── Schedules, jobs, computed, http, webhooks ─────────
+    interface ScheduleContext extends BaseContext { readonly user: null; readonly schedule: { readonly name: string; readonly cron: string; readonly scheduledAt: EpochMs } }
+    interface SchedulesApi { cron(name: string, expr: string, opts?: { timezone?: string }): { get run(): HookPoint<ScheduleContext>; set run(h: HookSlot<ScheduleContext>) } }
+    interface JobContext<A extends JsonObject = JsonObject> extends BaseContext { readonly job: { readonly id: string; readonly name: string; readonly args: Readonly<A>; readonly enqueuedAt: EpochMs } }
+    interface JobsApi {
+      job<A extends JsonObject = JsonObject>(name: string): { get run(): HookPoint<JobContext<A>>; set run(h: HookSlot<JobContext<A>>) };
+      enqueue(name: string, args?: JsonObject, opts?: { delayMs?: number; runAt?: EpochMs; uniqueKey?: string; maxAttempts?: number; user?: UserRef }): Promise<{ id: string }>;
+    }
+    type CompVal<K extends string> = K extends keyof ComputedMap ? ComputedMap[K] : JsonValue;
+    interface ComputeContext<K extends string = string> extends BaseContext { readonly key: K; readonly params: Readonly<Record<string, string>> }
+    interface ComputedApi {
+      set<K extends string>(key: K, value: CompVal<K>, opts?: { user?: UserRef; ttlMs?: number; public?: boolean }): Promise<void>;
+      get<K extends string>(key: K, opts?: { user?: UserRef }): Promise<CompVal<K> | undefined>;
+      delete(key: string, opts?: { user?: UserRef }): Promise<void>;
+      /** Read-through compute on /c/v1/compute/<key> miss; result cached ttlMs (default 60 s). */
+      value<K extends string>(key: K, opts?: { ttlMs?: number }): { get compute(): HookPoint<ComputeContext<K>>; set compute(h: HookSlot<ComputeContext<K>, CompVal<K>>) };
+    }
+    type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+    interface HttpContext extends BaseContext {
+      readonly request: Request; readonly params: Readonly<Record<string, string>>; readonly query: URLSearchParams;
+      readonly auth: { readonly kind: "pk" | "sk"; readonly keyId: string };
+    }
+    interface HttpApi { route(spec: `${HttpMethod} /${string}`): { get handle(): HookPoint<HttpContext>; set handle(h: HookSlot<HttpContext, Response | JsonValue>) } }
+    interface IncomingWebhookContext extends BaseContext {
+      readonly webhook: { readonly id: string; readonly name: string; readonly receivedAt: EpochMs; readonly headers: Readonly<Record<string, string>>;
+                          readonly body: string; json<T = JsonValue>(): T; readonly verified: "stripe" | "github" | "hmac" | "none" };
+    }
+    interface WebhooksApi { incoming(name: string): { get receive(): HookPoint<IncomingWebhookContext>; set receive(h: HookSlot<IncomingWebhookContext>) } }
+
+    // ───────── Connectors (utils.app.db) ─────────
+    interface QueryOptions { timeoutMs?: number; maxRows?: number; cacheTtlMs?: number }
+    interface SqlResult<R> { readonly rows: R[]; readonly rowCount: number; readonly columns: string[]; readonly truncated: boolean }
+    interface SqlClient { query<R extends JsonObject = JsonObject>(sql: string, params?: ReadonlyArray<JsonValue>, opts?: QueryOptions): Promise<SqlResult<R>> }
+    interface RedisClient {
+      get(key: string): Promise<string | null>; mget(keys: ReadonlyArray<string>): Promise<(string | null)[]>;
+      hget(key: string, field: string): Promise<string | null>; hgetall(key: string): Promise<Record<string, string>>;
+      exists(...keys: string[]): Promise<number>; ttl(key: string): Promise<number>;
+      smembers(key: string): Promise<string[]>; sismember(key: string, member: string): Promise<boolean>;
+      zscore(key: string, member: string): Promise<number | null>; zrange(key: string, start: number, stop: number): Promise<string[]>;
+      /** write mode only */
+      set(key: string, value: string, opts?: { pxMs?: number; nx?: boolean }): Promise<"OK" | null>;
+      del(...keys: string[]): Promise<number>; incrby(key: string, by: number): Promise<number>;
+      hset(key: string, fields: Record<string, string>): Promise<number>; expire(key: string, seconds: number): Promise<boolean>;
+      /** Raw command, checked against the connector's read/write command allowlist. */
+      command(args: ReadonlyArray<string | number>): Promise<JsonValue>;
+    }
+    interface MongoCollection<T extends JsonObject> {
+      findOne(filter: JsonObject, opts?: { projection?: JsonObject }): Promise<T | null>;
+      find(filter: JsonObject, opts?: { limit?: number; skip?: number; sort?: JsonObject; projection?: JsonObject }): Promise<T[]>;
+      countDocuments(filter: JsonObject): Promise<number>;
+      aggregate(pipeline: ReadonlyArray<JsonObject>, opts?: { maxRows?: number }): Promise<JsonObject[]>;   // $out/$merge rejected
+      insertOne(doc: T): Promise<{ insertedId: string }>;                                                    // write mode only
+      updateOne(filter: JsonObject, update: JsonObject, opts?: { upsert?: boolean }): Promise<{ matched: number; modified: number }>;
+      deleteOne(filter: JsonObject): Promise<{ deleted: number }>;
+    }
+    interface MongoClient { collection<T extends JsonObject = JsonObject>(name: string): MongoCollection<T> }
+    interface HttpResult { readonly status: number; readonly headers: Readonly<Record<string, string>>; json<T = JsonValue>(): T; text(): string }
+    interface HttpConnectorClient {
+      request(method: HttpMethod, path: string, opts?: { query?: Record<string, string>; headers?: Record<string, string>; json?: JsonValue; timeoutMs?: number }): Promise<HttpResult>;
+      get(path: string, opts?: { query?: Record<string, string>; headers?: Record<string, string> }): Promise<HttpResult>;
+      post(path: string, json?: JsonValue, opts?: { headers?: Record<string, string> }): Promise<HttpResult>;
+    }
+    type ConnectorClient<K> =
+      K extends "postgres" | "mysql" | "sqlite" | "clickhouse" ? SqlClient :
+      K extends "redis" ? RedisClient : K extends "mongodb" ? MongoClient : K extends "http" ? HttpConnectorClient :
+      SqlClient & RedisClient & MongoClient & HttpConnectorClient;   // untyped project: everything, checked at runtime
+
+    // ───────── Secrets & files ─────────
+    /** Placeholder string "https://ket-secret.invalid/<name>": a syntactically valid URL (`.invalid` is reserved, RFC 6761), so
+     *  `new URL(ref)` and `ref + "/path"` work inside the isolate. Ket substitutes it in outbound URL and header values only
+     *  (§5.5); the plaintext never enters JS, so it cannot reach a log line, error or ctx capture. Values are per env. */
+    type SecretRef = string & { readonly __ketSecretRef: unique symbol };
+    interface SecretsApi {
+      ref(name: SecretName): SecretRef;
+      /** Plaintext, for SDKs that need the raw value. Any project secret; the bridge scrubs the value from this invocation's logs (§11). */
+      get(name: SecretName): Promise<string>;
+    }
+    interface KetFile { readonly name: string; readonly contentType: string; readonly data: Uint8Array }
+
+    // ───────── Webhook helper payloads ─────────
+    interface DiscordMessage {
+      content?: string;                 // ≤ 2000 chars (throws "invalid_input" above)
+      username?: string; avatarUrl?: string;
+      embeds?: ReadonlyArray<JsonObject>;   // ≤ 10
+      files?: ReadonlyArray<KetFile>;
+      allowedMentions?: { parse?: ReadonlyArray<"everyone" | "users" | "roles">; users?: string[]; roles?: string[] };
+      threadId?: string;
+    }
+    interface SlackMessage { text?: string; blocks?: ReadonlyArray<JsonObject>; attachments?: ReadonlyArray<JsonObject>; threadTs?: string }
+    interface WebhookResult { readonly ok: boolean; readonly status: number; readonly body: string }
+
+    // ───────── smartDecide ─────────
+    interface DecideBase { input?: string | ReadonlyArray<AiMessage> /* default: current AI request's last user message */; instructions?: string; timeoutMs?: number; cacheTtlMs?: number }
+
+    // ───────── utils ─────────
+    interface Utils {
+      now(): EpochMs;                    // coarse: advances on I/O
+      /** Start of today in the project timezone. */
+      today(): EpochMs;
+      days(n: number): number; hours(n: number): number; minutes(n: number): number; seconds(n: number): number;
+      /** Parse epoch-s, epoch-ms or ISO-8601 into epoch ms; null when unparseable (for app-sent dates like props.creation_date). */
+      time(v: unknown): EpochMs | null;
+      int(v: unknown, fallback?: number): number;          // parseInt-like, NaN → fallback (default 0)
+      float(v: unknown, fallback?: number): number;
+      bool(v: unknown): boolean;
+      clamp(n: number, min: number, max: number): number;
+      hash(input: string, algo?: "sha256" | "murmur3"): string;
+      /** Same bucketing as flags: 0..9999 */
+      bucket(key: string, salt?: string): number;
+      uuid(): string;
+      app: { db<N extends Open<Extract<keyof ConnectorMap, string>>>(name: N): ConnectorClient<N extends keyof ConnectorMap ? ConnectorMap[N] : unknown> };
+      /** fetch with secret refs, timeout and JSON helpers. Sent as {url_ref, …} straight to bridge op net.fetch (no global fetch);
+       *  global fetch() also works for plain URLs via the Egress entrypoint. */
+      fetch(url: string | SecretRef, init?: Omit<RequestInit, "headers"> & { headers?: Record<string, string | SecretRef>; timeoutMs?: number; json?: JsonValue }): Promise<Response>;
+      /** Built on utils.fetch; multipart when files are present. */
+      discordWebhook(url: string | SecretRef, msg: DiscordMessage): Promise<WebhookResult>;
+      slackWebhook(url: string | SecretRef, msg: SlackMessage): Promise<WebhookResult>;
+      /** sign: Standard Webhooks (webhook-id / webhook-timestamp / webhook-signature "v1,<base64 HMAC-SHA256>"), same as every Ket-originated webhook (08 §3.3). */
+      webhook(url: string | SecretRef, body: JsonValue, opts?: { method?: "POST" | "PUT"; headers?: Record<string, string | SecretRef>;
+              sign?: { secret: SecretName } }): Promise<WebhookResult>;
+      file(name: string, content: string | ArrayBuffer | Uint8Array, contentType?: string): KetFile;
+      /** scheme "standard-webhooks" checks webhook-id/timestamp/signature headers (5 min tolerance); "raw" checks one HMAC over payload. */
+      verifyHmac(opts: { secret: SecretName; payload: string; scheme?: "standard-webhooks" | "raw"; headers?: Record<string, string>;
+                         signature?: string; algo?: "sha256" | "sha1"; encoding?: "hex" | "base64" }): Promise<boolean>;
+      /** Resolves undefined on timeout or failure (= keep the requested model / no decision). Never throws for deadline. */
+      smartDecide(req: DecideBase & { mode: "pickModel"; models: DecidingSet | ReadonlyArray<ModelRef> }): Promise<ModelRef | undefined>;
+      smartDecide<T extends string>(req: DecideBase & { mode: "classify"; labels: ReadonlyArray<T> | Readonly<Record<T, string>> }): Promise<T | undefined>;
+      smartDecide(req: DecideBase & { mode: "boolean"; question: string }): Promise<boolean | undefined>;
+      /** Functions exposed by Elixir hook modules via ext_functions/0 (§13). */
+      ext: { readonly [name: string]: (args: JsonObject) => Promise<JsonValue> };
+    }
+
+    interface KetError extends Error { readonly code: "deadline_exceeded" | "forbidden_capability" | "unknown_model" | "unknown_client" | "conflict"
+      | "rate_limited" | "quota_exceeded" | "connector_error" | "upstream_error" | "invalid_input" | "not_found" | "unavailable"; readonly details?: JsonObject }
+  }
+
+  // ───────── Globals ─────────
+  function hook<C, R>(options: Ket.HookOptions<C>, handler: Ket.Handler<C, R>): Ket.HookDef<C, R>;
+  /** Declare what this script may do. Evaluated at manifest extraction; new capabilities need approval on deploy. */
+  function capabilities(caps: Ket.Capabilities): void;
+  const events: Ket.EventsApi;
+  const users: Ket.UsersApi;
+  const sessions: Ket.SessionsApi;
+  const cohorts: Ket.CohortsApi;
+  const crash: Ket.CrashApi;
+  const feedback: Ket.FeedbackApi;
+  const ai: Ket.AiApi;
+  const flags: Ket.FlagsApi;
+  const journeys: Ket.JourneysApi;
+  const messaging: Ket.MessagingApi;
+  const schedules: Ket.SchedulesApi;
+  const jobs: Ket.JobsApi;
+  const computed: Ket.ComputedApi;
+  const http: Ket.HttpApi;
+  const webhooks: Ket.WebhooksApi;
+  const secrets: Ket.SecretsApi;
+  const utils: Ket.Utils;
+}
+```
+
+Generated `.ket/env.d.ts` (example output of `ket types`):
+
+```ts
+declare global { namespace Ket { interface Register {
+  events: { "eventId": { plan?: string }; "long_conversation": Ket.JsonObject; "$pageview": { $current_url: string } };
+  config: { maxFreeUserDiscount: number; tokenSpendingWarn: number };
+  secrets: "alertsWebhook";
+  models: "default" | "cheaper" | "getUserHookedIntoProduct__smarterModel";
+  clients: "server" | "web" | "ios";
+  connectors: { kv: "redis"; main: "postgres" };
+  userKv: { suggestedDiscount: number };
+  userProps: { plan?: string; email?: string; creation_date?: string };
+  flags: { "new-checkout": boolean; "pricing-page": "control" | "a" | "b" };
+  computed: { "pricing:discount": number };
+  cohorts: "power-users";
+} } } export {};
+```
+
+CI for the types: `packages/script-types/test/*.test-d.ts` (expect-type assertions). The owner's rewritten examples (§8) and the variant example in §6.2 compile under `tsc --strict` (TypeScript ≥ 5.1, `lib: es2024, dom`) with and without generated types; this was checked against the `.d.ts` above with tsc 5.9. A JSON-schema contract test checks that every ctx field in the `.d.ts` exists in `ctx/*.schema.json`, which is what Elixir builds.
+
+**Single source rule.** This `.d.ts` is the only script-API declaration in the plan set. Other plans (04 §16, 05 §10.3, 06 §2.9.1) list *requested additions*, never TypeScript of their own. CI job `plan-types` (01 §3.4) extracts every fenced ```` ```ts ```` block from `docs/**/*.md` (plans, guides and the generated references, R-4) that starts with a Ket global (`ai.`, `events.`, `crash.`, `flags.`, `capabilities(`, …) and type-checks it with `tsc --strict --noEmit` against `@ket/script-types` plus a fixture `.ket/env.d.ts`; blocks marked ```` ```ts nocheck ```` are skipped (used only for host/runtime internals such as §4.2).
+
+**Effect wire format (closed set; also listed per hook in `hooks.json`).** Every effect is `{"t":"<family>.<snake_verb>","v":<value>}`; the hook's *return value* travels in `result`, never as an effect. Last write wins per `t` unless noted.
+
+| `t` | `v` | Method | Hooks |
+|---|---|---|---|
+| `crash.set_priority` | `1..5` | `ctx.setPriority` | crash.report, issueCreated, regressed |
+| `crash.add_tags` | `{k:v}` (merged, ≤ 10) | `ctx.addTags` | same |
+| `crash.assign` | `"mem_…"` or email | `ctx.assign` | same |
+| `crash.ignore` | `{"until_ms":n\|null}` | `ctx.ignore` | same |
+| `crash.skip_alerts` | `true` | `ctx.skipAlerts` | same |
+| `crash.set_fingerprint` | `["…"]` | `ctx.setFingerprint` | crash.beforeGroup |
+| `feedback.set_category` / `feedback.add_tags` / `feedback.set_sentiment` | string / `["…"]` (merged) / enum | `ctx.set*`, `addTags` | feedback.submitted |
+| `ai.set_params` | `{"reasoning_effort"?,"max_tokens"?,"temperature"?}` (merged) | `ctx.setParams` | ai.onRequest.initialPickModel, beforeSend |
+| `ai.tag` | `{"k","v"}` (accumulated) | `ctx.tag` | sync AI hooks: `ai.onRequest.*`, `ai.conversation.newMessage`/`started`, `ai.onResponse` |
+| `ai.set_log_mode` | `"none" \| "metadata" \| "full"` | `ctx.logMode` | same sync AI hooks (04 §12, OD-55) |
+| `ai.set_abort_behavior` | `"cancel" \| "drain"` | `ctx.setAbortBehavior` | sync AI hooks before the provider call: `initialPickModel`, `newMessage`/`started`, `beforeSend` (04 §3.6, OD-61) |
+| `ai.set_messages` | `[AiMessage]` | `ctx.setMessages` | beforeSend |
+| `ai.add_fallback` | `"mdl_…"` (accumulated) | `ctx.addFallback` | beforeSend |
+| `ai.block` | `{"status","message"}` | `ctx.block` | beforeSend |
+| `ai.conversation.set_model` | `"mdl_…"` | `conversation.setModel` | any hook with `ctx.conversation`; applies to the current request from sync `newMessage`/`started`/`initialPickModel`, else from the next |
+| `ai.conversation.set_model_reasoning_effort` | effort \| `null` | `conversation.setModelReasoningEffort` | same |
+| `ai.conversation.set_metadata` | `{"k","v"}` (accumulated) | `conversation.setMetadata` | same |
+| `ai.conversation.clear_overrides` | `true` | `conversation.clearOverrides` | same |
+| `journeys.next` / `journeys.set_var` | `"node"` / `{"k","v"}` | `ctx.next`, `ctx.setVar` | journeys.step |
+| `messaging.cancel` / `messaging.set_var` | `{"reason"}` / `{"k","v"}` | `ctx.cancel`, `ctx.setVar` | messaging.beforeSend |
+
+`result` shapes: `initialPickModel`/`onError` → `{"model":"mdl_…"}` or `{"chain":["mdl_…",…]}` or `null`; `flags.evaluate:*` → `{"variant":"…"}` or `null`; `computed.compute:*` → JSON value; `http.route:*` → `{"status","headers","body"}`.
+
+Open questions — none. Resolved: `ctx.spending` is always the environment; per-user spending is `ctx.user.spending` (OD-04). `utils.today()` uses the project timezone (OD-07).
+
+Risks
+- The API surface is large. Every addition must land in the `.d.ts`, the ctx schema, the shim and `hooks.json` together. The contract test enforces this.
+
+---
+
+## 8. The owner's examples in the final API
+
+These four blocks are also CI fixtures (`runtime/test/contract/owner_examples_test.exs`): each runs in real workerd against a mock AI provider, a mock Redis connector and a mock Discord server, and must produce the routing / KV state / HTTP request documented in its comments.
+
+```ts
+// 1. Smart model pick — the owner's plain assignment form works as-is.
+// Because this script declares ai:["decide"], manifest extraction raises the sync deadline of its
+// AI request hooks to 400 ms default / 1000 ms max (§6.2); the deploy diff shows the TTFT cost.
+capabilities({ ai: ["decide"] });
+
+ai.onRequest.initialPickModel = async (ctx) => {
+  // creation_date mapping (normative): the app-sent property if present, else Ket's first-seen time.
+  // ctx.user.id/appId are synchronous; props are prefetched by default for ai.onRequest.* (≤ 5 ms wait).
+  const created = utils.time(ctx.user?.props.creation_date) ?? ctx.user?.createdAt;
+  if (created !== undefined && created > utils.today() - utils.days(1)) {   // created since the start of yesterday (project timezone)
+    return ctx.models("getUserHookedIntoProduct__smarterModel");           // alias from the dashboard
+  } else if (ctx.requestedModel === ctx.models("default")) {
+    return await utils.smartDecide({ mode: "pickModel", models: ctx.models.forDeciding() });
+    // smartDecide resolves undefined on timeout/failure → the requested model is kept
+  }
+  // returning undefined keeps ctx.requestedModel
+};
+// Fixture: user with props.creation_date = now-2h → smarterModel; user created 3 d ago + model "default" + decider mock picks "cheaper" → cheaper;
+// decider mock sleeps 2 s → requested model, invocation status "ok" (smartDecide undefined), hook p99 ≤ 400 ms.
+```
+
+```ts
+// 2. Engagement discount. Prefetch avoids a bridge round trip for the KV read.
+capabilities({ kv: "write", connectors: { kv: "read" } });
+
+events.event("eventId").trigger = hook({ prefetch: { kv: ["suggestedDiscount"] } }, async (ctx) => {
+  // verified: a public-key client can claim any appId; only a Ket user token (01 §4.7) or a server key proves it.
+  if (ctx.user?.appId && ctx.user.verified && ctx.userTriggerCount > 10) {   // triggered more than 10 times
+    if ((await utils.app.db("kv").get(`plan:${ctx.user.appId}`)) === "free") {   // the customer's own Redis
+      await ctx.user.kv.set("suggestedDiscount", (old) =>                         // Ket User Store, CAS updater (idempotent per event uuid)
+        Math.min(utils.int(old) + 5, ctx.config.maxFreeUserDiscount));            // capped at the config value (OD-03)
+    }
+  }
+}); // sync (default): this user's later hooked events wait for it, so each sees the previous write (§6.3)
+// the app reads suggestedDiscount via GET /c/v1/users/{app_user_id}/kv?keys=suggestedDiscount (sk) or the server SDK
+// Fixture: 11 verified events → suggestedDiscount = 5; the same batch replayed to a second node + WAL replay → still 5;
+// 11 unverified (pk, no token) events → no write.
+```
+
+```ts
+// 3. Server crash alert. The webhook URL is a secret; plaintext never enters JS. Sync (default): alert rules wait for it (≤ 5 s).
+crash.report = async (ctx) => {
+  if (ctx.client === ctx.clients("server")) {
+    ctx.setPriority(5);                                                // 1–5, 5 = most urgent (OD-06)
+    await utils.discordWebhook(secrets.ref("alertsWebhook"), {         // ref = "https://ket-secret.invalid/alertsWebhook"
+      content: "@everyone SERVER CRASHED!",
+      allowedMentions: { parse: ["everyone"] },
+      files: [utils.file("crash.txt", ctx.crash.fullContent)],
+    });
+  }
+};
+// Fixture: secret = "https://discord.com/api/webhooks/1/abc"; mock Discord (DNS-pinned in test) receives one multipart POST
+// with payload_json.content and files[0]=crash.txt; effect crash.set_priority=5; a pk-reported crash claiming "server" → no call.
+```
+
+```ts
+// 4. Long conversations → cheaper model. Sync hook: effects apply to this request and stick for the rest of the conversation.
+capabilities({ events: ["long_conversation"] });
+
+ai.conversation.newMessage = async (ctx) => {
+  const c = ctx.conversation;
+  if (c.length > 10 || c.usage.tokens > 50_000) {
+    events.trigger("long_conversation", ctx);   // user detected from ctx; ctx.toJSON() becomes ctx.data in that event's hooks
+    c.setModel(ctx.models("cheaper"));          // prompt-cache keys are per provider+model: switching resets cache
+    if (ctx.spending.month.tokens > ctx.config.tokenSpendingWarn) {   // environment-wide spending (OD-04)
+      c.setModelReasoningEffort("low");
+    }
+  }
+};
+// Fixture: request carrying 11 messages → that request and request 12 route to "cheaper" (sync, OD-05); event long_conversation
+// stored with data.conversation; env month tokens above tokenSpendingWarn → effort "low" on the same request.
+```
+
+Changes against the owner's spec text:
+- `util` becomes `utils`.
+- `ctx.getUser()` becomes `ctx.user`.
+- `.data.creation_date` becomes `utils.time(ctx.user.props.creation_date) ?? ctx.user.createdAt` (app-sent property first, Ket first-seen as fallback); custom user properties are `ctx.user.props.<key>`.
+- `utils.today` becomes `utils.today()`.
+- `ctx.model(...)` becomes `ctx.models(...)`.
+- `"5"` becomes `5`.
+- `lenght` becomes `length`.
+- `setModelReasoningEffort` is kept (owner's name is canonical).
+- Discord `message`/`attachments` become `content`/`files`; `toDiscordWebhookFile` becomes `utils.file`.
+- `ctx.config.alertsWebhook` (plain config) becomes `secrets.ref(...)`, so the webhook URL stays out of logs; a config var still works if the owner prefers it. No capability line is needed (R-1: any host, any project secret).
+- Example 1: `created < today − 1 day` becomes `created > today − 1 day`: **newer** users get the smarter model (OD-02, owner typo).
+- Example 2: `Math.max` becomes `Math.min`, so `maxFreeUserDiscount` is a cap (OD-03). It adds `ctx.user.verified` (end-user identity, 01 §4.7).
+- Example 4: `newMessage` is sync, so the switch applies to the message that crosses the threshold (OD-05). `ctx.spending` is the environment (OD-04); a per-user guard would read `ctx.user?.spending.month.tokens`.
+- Un-awaited calls in the originals are still completed (§4.4).
+
+Open questions — none (OD-02, OD-03, OD-04, OD-05 answered).
+
+Risks — none beyond §7.
+
+---
+
+## 9. Build, versioning, deployment, canary, rollback
+
+### 9.1 App-DB DDL (Postgres shown; SQLite per 01 §5.3)
+
+```sql
+CREATE TABLE scripts (
+  id            uuid PRIMARY KEY,                 -- scr_
+  project_id    uuid NOT NULL REFERENCES projects(id),
+  slug          text NOT NULL,
+  name          text NOT NULL,
+  description   text,
+  runtime       text NOT NULL CHECK (runtime IN ('js','elixir')),
+  origin        text NOT NULL CHECK (origin IN ('dashboard','cli','agent','template')),
+  created_by    text NOT NULL,                    -- actor id
+  inserted_at   timestamp(6) NOT NULL,
+  updated_at    timestamp(6) NOT NULL,
+  deleted_at    timestamp(6),
+  UNIQUE (project_id, slug)
+);
+
+CREATE TABLE script_versions (
+  id              uuid PRIMARY KEY,               -- scv_
+  script_id       uuid NOT NULL REFERENCES scripts(id),
+  project_id      uuid NOT NULL,
+  number          integer NOT NULL,               -- 1,2,3… per script
+  status          text NOT NULL CHECK (status IN ('building','ready','failed')),
+  api_version     text NOT NULL,                  -- '2026-11'
+  compat_date     text NOT NULL,                  -- workerd compatibilityDate baked into WorkerCode
+  bundle_sha256   bytea,                          -- 32 bytes; storage key script-bundles/<hex> (js: bundle; elixir: archive of compiled .beam files)
+  bundle_bytes    integer,
+  source_sha256   bytea,                          -- source archive (zstd tar) in storage
+  sourcemap_sha256 bytea,
+  manifest        jsonb NOT NULL DEFAULT '{}',    -- {hooks:[…], capabilities:{…}, schedules:[…]}
+  deps            jsonb NOT NULL DEFAULT '{}',    -- js: npm lock {"<pkg>": {"version":"x.y.z","files":{"<esm.sh path>":"<sha256>"}}} (§9.2)
+  diagnostics     jsonb NOT NULL DEFAULT '[]',    -- tsc/esbuild messages
+  message         text,                           -- commit-style message
+  git_sha         text,
+  elixir_module   text,                           -- elixir only: generated namespace 'Elixir.KetHooks.V<scv hex>' (§13)
+  created_by      text NOT NULL,
+  inserted_at     timestamp(6) NOT NULL,
+  UNIQUE (script_id, number)
+);
+
+CREATE TABLE script_hooks (                       -- denormalized manifest, for dispatch snapshots and UI
+  script_version_id uuid NOT NULL REFERENCES script_versions(id),
+  hook_id           text NOT NULL,                -- 'events.trigger:signup', 'events.trigger.background:signup'
+  durable           boolean NOT NULL DEFAULT false, -- .background ids with durable:true, and always-durable families
+  timeout_ms        integer NOT NULL,
+  priority          integer NOT NULL DEFAULT 100,
+  options           jsonb NOT NULL DEFAULT '{}',  -- when, sample, prefetch, maxAttempts, onError, catchUp, needs
+  PRIMARY KEY (script_version_id, hook_id)
+);
+
+CREATE TABLE script_deployments (
+  id                 uuid PRIMARY KEY,            -- dpl_
+  env_id             uuid NOT NULL REFERENCES environments(id),
+  script_id          uuid NOT NULL REFERENCES scripts(id),
+  script_version_id  uuid NOT NULL REFERENCES script_versions(id),
+  track              text NOT NULL CHECK (track IN ('stable','canary')),
+  rollout_bp         integer NOT NULL DEFAULT 10000 CHECK (rollout_bp BETWEEN 0 AND 10000),  -- canary share (basis points)
+  status             text NOT NULL CHECK (status IN ('active','paused','superseded','rolled_back','quarantined')),
+  granted_caps       jsonb NOT NULL,              -- capabilities approved for this deployment
+  auto_rollback      jsonb NOT NULL DEFAULT '{}', -- {max_error_rate_x:2, min_invocations:200, p99_x:2, steps:[5,25,50,100], step_every_s:600}
+  previous_id        uuid,                        -- deployment it replaced (rollback target)
+  reason             text,
+  created_by         text NOT NULL,
+  approved_by        text,                        -- member who approved capability escalation / prod gate
+  inserted_at        timestamp(6) NOT NULL,
+  ended_at           timestamp(6)
+);
+CREATE UNIQUE INDEX script_deployments_one_active
+  ON script_deployments (env_id, script_id, track) WHERE status IN ('active','paused');   -- partial index: PG + SQLite ok
+
+CREATE TABLE script_schedules (                   -- materialized from manifest on deploy
+  env_id        uuid NOT NULL,
+  script_id     uuid NOT NULL,
+  name          text NOT NULL,
+  cron          text NOT NULL,
+  timezone      text NOT NULL,
+  enabled       boolean NOT NULL DEFAULT true,    -- per-env toggle from dashboard
+  catch_up      boolean NOT NULL DEFAULT false,
+  next_run_at   timestamp(6) NOT NULL,
+  last_run_at   timestamp(6),
+  PRIMARY KEY (env_id, script_id, name)
+);
+CREATE INDEX script_schedules_due ON script_schedules (next_run_at) WHERE enabled;
+```
+
+### 9.2 Build pipeline (`Ket.Scripts.Build`, Op `script_versions.create`)
+
+Every authoring path (dashboard editor, agent, `ket scripts push`, templates) sends the same input: source files (entry `index.ts`, ≤ 1 MB of own source) plus an optional `package.json` whose `dependencies` give version ranges. There is no prebuilt-bundle upload; the server always builds, so every version has one reproducible recipe. Elixir scripts (`runtime='elixir'`) take the path in §13 instead of steps 2–6.
+
+1. Insert `script_versions(status='building')`. Return `202` with the id. Dashboard, agent and CLI wait on PubSub `scv:<id>`.
+2. **Resolve npm imports** (`Ket.Scripts.Deps`, OD-76). Any package is allowed:
+   1. List bare specifiers with a first esbuild pass (`--bundle --packages=external --metafile`). `node:*` built-ins are left to workerd's `nodejs_compat`; `cloudflare:*` stays external.
+   2. Range per package: `package.json` if declared, else `latest`. If the upload carries a lock (`ket dev` writes one, §15.2) or the script's previous version locked the package, and the lock still satisfies the range, the lock is reused, so a rebuild never upgrades silently; "Update dependencies" in the editor and `ket scripts push --update-deps` re-resolve.
+   3. `GET $KET_ESM_URL/<pkg>@<range>?target=es2024` (default `https://esm.sh`) follows the redirect to the exact version. The resolver then fetches every module that file imports by absolute esm.sh path, recursively, and writes them under `<tmp>/deps/` with those imports rewritten to relative paths. Each file's sha256 is recorded in `script_versions.deps`.
+   4. Fetched files are cached content-addressed in `Ket.Storage` (`script-deps/<sha256>`, index by URL), so other scripts and rebuilds do not refetch. Limits: 500 files, 20 MB fetched, 30 s total. esm.sh unreachable and not cached → `failed` with a diagnostic naming the package. Air-gapped installs point `KET_ESM_URL` at a self-hosted esm.sh.
+   5. Pinned at version creation: a version's deps never change after it is `ready`, and replay/rollback reuse its bundle. The runtime never fetches modules.
+3. Bundle: `esbuild index.ts --bundle --format=esm --platform=neutral --target=es2024 --sourcemap=external --metafile --define:KET_API_VERSION=… --external:cloudflare:* --alias:<pkg>=./deps/<entry>…`, then wrap with `__ket_main.js` (imports `@ket/script-runtime@<api_version>`, vendored in the release under `priv/runtime/script-runtime/<api_version>.js`). This runs under `MuonTrap.cmd` with a 10 s timeout and 512 MB memory.
+4. Type-check (advisory) with the TS 7 native binary: `tsc --noEmit -p <tmp>/tsconfig.json` against `@ket/script-types`, generated env types and the `.d.ts` files esm.sh serves for each package (`X-TypeScript-Types` header) **[verify header name]**. Timeout 10 s. Diagnostics are stored, and type errors are warnings unless the project setting `scripts.require_typecheck=true`. The binary is extracted from `@typescript/typescript-linux-<arch>` into the image (`KET_TSC_BIN`) **[verify binary path in package]**.
+5. Size check: bundle ≤ 10 MB (workerd hard limit 64 MiB). Source map ≤ 20 MB.
+6. Store the content-addressed bundle (`Ket.Storage`, `script-bundles/<sha256>`, immutable) and prime `BundleCache` on this node.
+7. **Manifest extraction**: on a sandbox-pool process, call `/manifest` with key `scv_<id>:<sha12>`. Module evaluation runs the registrations and the `capabilities()` call. It returns `{hooks:[{id, options}], capabilities, schedules:[{name, cron, tz}]}`. Each hook id (sync or `.background`) must exist in `HookCatalog`, the options must be in range (`durable` only on `.background` ids), and keyed names must be valid. The load has a 2 s limit; top-level `await` and any I/O at module scope (bridge disabled) are rejected.
+8. `status='ready'` with manifest, deps and diagnostics, write `script_hooks`, audit. On any failure: `status='failed'` + diagnostics.
+
+Budget: steps 3+6+7 p99 ≤ 1.5 s for a 1 MB bundle; step 2 adds ≤ 50 ms when every dep is cached, and the esm.sh fetch time otherwise. Type-check runs in parallel and does not block `ready` (diagnostics are attached when done).
+
+### 9.3 Deploy sequence (`scripts.deploy`)
+
+```
+member/agent/CI ─► Ops.run("scripts.deploy", actor, {env_id, script_id, version_id, track: stable|canary, rollout_bp?})
+ 1. authz scripts:deploy; Op confirm: :production (agent/MCP → confirmation_required)
+ 2. cap diff = manifest.capabilities − currently granted_caps(env, script)
+      non-empty → requires scripts:grant (member) → else 403 / confirmation_required{diff}
+ 3. tx (≤ 50 ms):
+      supersede current active row (same track) → status 'superseded', ended_at
+      insert script_deployments(active, granted_caps = manifest caps, previous_id)
+      upsert script_schedules from manifest (remove stale names)
+      environments.config_version += 1 ; audit_entries
+ 4. after commit: PubSub cfg:<env_id> {:cfg_changed, :scripts, v}  +  deploy:<env_id> {dpl_id, version_key}
+ 5. every node: Ket.Scripts.Registry reloads {:scripts, env_id} snapshot (≤ 10 ms debounce)
+    scripts nodes: Prewarmer loads version_key on its top-2 procs
+ 6. Op returns {deployment, ready: true} when local prewarm done; `ket scripts deploy --wait` polls status
+```
+
+In-flight invocations finish on the version they started on. New invocations use the new snapshot. There is no mixed state within one invocation.
+
+### 9.4 Capability model
+
+- `capabilities({...})` in code is the request. `granted_caps` on the deployment is the approval.
+- Bridge op bits and fine-grained grants come from `granted_caps` ∩ the hook variant's allowlist. For example, `flags.set_state` is denied in request-path sync hooks.
+- Escalation requires `scripts:grant`. Holders by default: `project_admin`, org `owner` and `admin`.
+- Removing capabilities needs no approval.
+- The dashboard shows the diff ("+ connectors.main: write, + ai: decide").
+- Capabilities are least privilege for a trusted team (R-1): they catch a script that touches more than its author meant, and make agent-written deploys reviewable. Hosts and secrets are not capabilities (§5.5, §11).
+
+### 9.5 Canary and auto-rollback
+
+- **Selection**: with an active canary at `rollout_bp`, the invocation goes to the canary if `murmur3(env_id ‖ script_id ‖ (user_id ‖ anonymous_id ‖ trigger_id)) mod 10000 < rollout_bp`. This is sticky per user, so a user never flips between versions mid-session.
+- **`Ket.Scripts.Jobs.CanaryMonitor`** (Oban, unique per deployment, every 30 s) queries CH:
+
+  ```sql
+  SELECT version_id, count() n, countIf(status != 'ok') / n AS err, quantile(0.99)(wall_us) AS p99
+  FROM ket.script_invocations
+  WHERE env_id = {env:UUID} AND script_id = {scr:UUID} AND ts > now() - INTERVAL 10 MINUTE
+  GROUP BY version_id
+  ```
+
+  - If canary `n ≥ min_invocations` and (`err > max(stable_err × 2, stable_err + 0.01)` or `p99 > stable_p99 × 2`), then **auto-rollback**: canary → `rolled_back`, actor `system`, audit, alert, PubSub.
+  - Otherwise, if `steps` are configured and `step_every_s` has elapsed, advance `rollout_bp`.
+  - At 100 %: **promote** = the canary becomes stable (one tx: old stable `superseded`, canary row `track='stable'`).
+- **Manual rollback** (`scripts.rollback {env, script, to_version?}`): a new stable deployment of `to_version` (default: `previous_id`'s version). The current one becomes `rolled_back`. Same path as deploy. Budget p99 ≤ 2 s until all nodes run it (P8 + prewarm).
+- **Pause** (`scripts.pause`): status `paused`; the dispatch snapshot skips it. Used by quarantine (§3.4).
+
+### 9.6 API-version compatibility
+
+`@ket/script-runtime` versions are vendored per `api_version`. The release supports the 4 most recent (≈ 1 year). Versions built on an expiring `api_version` show a deprecation banner 90 days before removal. The workerd `compat_date` is stored per version so a runtime upgrade does not change old versions' semantics.
+
+Open questions — none. Resolved: npm imports in every authoring path, through esm.sh, any package, pinned at version creation (OD-76).
+
+Risks
+- The manifest is extracted by executing module scope in the sandbox. A module-scope infinite loop (a bug, or an npm package doing work at import) is killed by the sandbox watchdog, and the version is marked `failed`; production processes are not affected.
+- esm.sh is a build-time dependency. A public esm.sh outage blocks new versions that need uncached packages (deploys of existing versions are unaffected). Mitigation: the content-addressed cache and `KET_ESM_URL` for a self-hosted mirror.
+
+---
+
+## 10. Durable execution (Oban + WAL)
+
+### 10.1 Paths
+
+| Trigger | Durable mechanism | Volume |
+|---|---|---|
+| `events.trigger.background:<n>` with `durable: true` | `Ket.Scripts.Dispatch.WalConsumer` runs **on each edge node, over that node's local WAL** (the WAL is node-local disk; the `scripts` role cannot read it in the Helm split, 01 §10.2). It reads events with durable subscriptions, forwards each invocation to the user's shard owner / a `scripts` node with `Ket.Cluster.call(:scripts, …)`, and advances its own checkpoint after completion or after a failure has been handed to Oban. Restart → resumes at checkpoint (at-least-once; KV writes stay effectively-once via `idem`, §6.3) | up to the ingest rate, with no DB row per event |
+| Hook consumer over budget | **Separate retention budget**: the WAL keeps a per-segment ref-count for the batchers and the hook consumer independently. The hook consumer may pin at most `KET_SCRIPTS_WAL_HOOK_MAX_BYTES` (2 GiB) or `KET_SCRIPTS_WAL_HOOK_MAX_LAG_S` (3600 s). Over budget, it reads the pinned range and **spills** unprocessed durable invocations to Oban (`Oban.insert_all`, 500 per insert, queue `scripts_spill`), then releases the segments. If Oban insert also fails (app DB down), it drops with `ket_scripts_hook_dropped_total{env}` and an alert. It never blocks segment deletion for the batchers and never pushes the WAL toward the 80 % ingest-503 threshold (02 §6.6) | spill only under backlog |
+| Failed durable invocation (any trigger) | Oban job `Ket.Scripts.Jobs.Invoke`, queue `scripts` | failures only |
+| `jobs.enqueue` | Oban `Ket.Scripts.Jobs.Invoke` (`hook: jobs.run:<name>`) | script-driven |
+| Cron | `Ket.Scripts.Jobs.Scheduler` (Oban cron every minute, 01 §7.5) selects due `script_schedules` with keyset pagination, inserts `Invoke` jobs with `unique: [keys: [:schedule_key], period: 120]` where `schedule_key = env:script:name:<minute>`, and advances `next_run_at` | ≤ 1/min per schedule |
+| `webhooks.receive` | request body ≤ 1 MB persisted (≤ 48 KB inline, else `Ket.Storage`) as an Oban job before the 202 | external rate, rate-limited per endpoint |
+| Other `.background` hooks with `durable: true` (AI, crash, feedback, users, sessions) | Oban insert at the call site (`Oban.insert_all` batched every 50 ms by `Ket.Scripts.Dispatch.DurableBuffer`) | bounded by the Oban insert rate (R6, 01 P25); over it, the buffer sheds with `ket_scripts_hook_dropped_total` |
+
+### 10.2 Job shape
+
+```elixir
+defmodule Ket.Scripts.Jobs.Invoke do
+  use Oban.Worker, queue: :scripts, max_attempts: 5,
+      unique: [keys: [:key], period: 86_400, states: [:available, :scheduled, :executing, :retryable, :completed]]
+
+  # args (≤ 64 KB; ctx > 48 KB → "ctx_ref" into Ket.Storage kind script-ctx, 7 d lifecycle):
+  # %{"inv" => "inv_…", "key" => "<idempotency key>", "env" => "env_…", "scr" => "scr_…", "dpl" => "dpl_…",
+  #   "scv" => "scv_…", "hook" => "jobs.run:sendDigest", "ctx" => %{…} | nil, "ctx_ref" => nil | "…",
+  #   "depth" => 0, "t0" => 1763600000000}
+
+  @impl true
+  def timeout(%Oban.Job{args: a}), do: Ket.Scripts.HookCatalog.timeout_ms(a) + 5_000
+  @impl true
+  def backoff(%Oban.Job{attempt: n}), do: min(trunc(:math.pow(2, n) * 5), 3_600) + :rand.uniform(5)
+  @impl true
+  def perform(%Oban.Job{} = job), do: Ket.Scripts.Dispatch.run_durable(job)
+  # returns :ok | {:error, reason} (retry) | {:cancel, :deployment_gone | :quarantined_no_fallback} | {:snooze, s} (rate-limited)
+end
+```
+
+- **Version on retry**: retries use `scv` from the args (deterministic) unless that deployment is now `rolled_back` or `quarantined`. In that case they use the env's current active version for the script, and `{:cancel, …}` if there is none.
+- **Dead letters**: jobs that exhaust `max_attempts` are `discarded` and kept 30 days (Pruner, 01 §7.5). No extra table. Ops: `scripts.dead_letters.list` (Oban jobs in `scripts` queue with `state = 'discarded'`, keyset by id), `.retry` (`Oban.retry_job/2`), `.discard`. Each discard emits telemetry `[:ket, :scripts, :dead_letter]`, which the alerts subsystem can subscribe to (`$script_dead_letter` internal event).
+- **Idempotency**:
+  - `ctx.invocation.idempotencyKey` is stable across retries: `sha256(hook ‖ trigger_id ‖ dpl)` for triggered hooks, the job id for enqueued jobs, `schedule_key` for cron.
+  - Bridge writes dedupe as follows:
+
+| Write | Dedupe mechanism |
+|---|---|
+| `events.trigger` | The event id is UUIDv7 with timestamp `t0` and random bits from `HMAC(key, seq)`, so it is stable across retries. Ingest dedupes by event id (cross-dep). |
+| `net.fetch` | The automatic `Idempotency-Key` header (§5.5). |
+| `computed.set`, `flags.override` | Last-write-wins; idempotent by nature. |
+| `user.kv.cas` with an updater | **Not** idempotent. Documented. Authors check `ctx.invocation.attempt` or store markers. |
+| `jobs.enqueue` | Takes `uniqueKey`. |
+
+Open questions — none.
+
+Risks
+- WAL-driven durable event hooks hold back WAL truncation for slow scripts. Bound: if the consumer lags more than 10 minutes or 1 GB, events past the bound are converted to Oban jobs (spill), or shed with an alert when Oban is over quota. The ingest plan must expose consumer lag.
+
+---
+
+## 11. Config vars and secrets
+
+```sql
+CREATE TABLE config_vars (
+  id            uuid PRIMARY KEY,                -- cfg_
+  project_id    uuid NOT NULL REFERENCES projects(id),
+  key           text NOT NULL,                   -- verbatim, [A-Za-z_][A-Za-z0-9_]{0,63}
+  type          text NOT NULL CHECK (type IN ('string','number','boolean','json')),
+  description   text,
+  default_value jsonb,
+  inserted_at   timestamp(6) NOT NULL, updated_at timestamp(6) NOT NULL, deleted_at timestamp(6),
+  UNIQUE (project_id, key)
+);
+CREATE TABLE config_values (
+  config_var_id uuid NOT NULL REFERENCES config_vars(id),
+  env_id        uuid NOT NULL REFERENCES environments(id),
+  value         jsonb NOT NULL,                  -- validated against type; ≤ 16 KB
+  updated_by    text NOT NULL, updated_at timestamp(6) NOT NULL,
+  PRIMARY KEY (config_var_id, env_id)
+);
+CREATE TABLE secrets (
+  id            uuid PRIMARY KEY,                -- sec_
+  project_id    uuid NOT NULL REFERENCES projects(id),
+  name          text NOT NULL,
+  description   text,
+  inserted_at   timestamp(6) NOT NULL, updated_at timestamp(6) NOT NULL, deleted_at timestamp(6),
+  UNIQUE (project_id, name)
+);
+CREATE TABLE secret_values (
+  secret_id     uuid NOT NULL REFERENCES secrets(id),
+  env_id        uuid NOT NULL REFERENCES environments(id),
+  version       integer NOT NULL,
+  ciphertext    bytea NOT NULL,                  -- Ket.Vault envelope: AES-256-GCM, per-record DEK
+  kid           text NOT NULL,                   -- KEK id
+  fingerprint   text NOT NULL,                   -- first 8 hex of sha256(plaintext) for "changed?" UI, never the value
+  created_by    text NOT NULL, inserted_at timestamp(6) NOT NULL, revoked_at timestamp(6),
+  PRIMARY KEY (secret_id, env_id, version)
+);
+```
+
+- Config: `Ket.ConfigVars` builds part of the scripts snapshot: `{v, vars}` = defaults overlaid by env values. It is delivered by reference (§4.3). Mutations bump `config_version`.
+- Secrets: `Ket.Secrets` with `Ket.Vault`.
+  - Plaintext is decrypted only in the bridge (`secrets.get`, or ref substitution in `net.fetch` and connector credentials), cached in process memory for 60 s, and never written to ETS tables visible to other processes.
+  - `secrets.reveal` requires `secrets:reveal` and is audited.
+  - Rotation (`secrets.rotate`) adds a version; the old one is kept for 24 h for in-flight work, then revoked.
+- Any script in the project may use any project secret (R-1: no per-secret grant). Values are per env, so a staging deployment only ever sees staging values.
+- Log redaction: the bridge records every plaintext it returned (`secrets.get`) or substituted (`net.fetch`, connector credentials) within an invocation. That invocation's logs, error messages, `would_do` replay output and ctx captures are scrubbed of those strings (exact match, length ≥ 6) before storage.
+- Ops: `config_vars.create/update/delete/set_value`, `secrets.create/rotate/delete/reveal`. Agent and MCP never receive plaintext; `reveal` is excluded from agent tools.
+
+Open questions — none. Resolved: `Ket.Vault` uses the env-var keyring (`KET_ENCRYPTION_KEYS`) by default, with KMS/Vault as an option; both ship in v1 (OD-25).
+
+Risks
+- A value fetched with `secrets.get` sits in isolate memory, and a script can still put a transformed copy (base64, a substring) into a log line that the exact-match scrub misses. Mitigation: `secrets.ref` is the default in templates and docs, and `get` is only needed for SDKs that want the raw value.
+
+---
+
+## 12. App-DB connectors (`Ket.Connectors`)
+
+### 12.1 Schema
+
+```sql
+CREATE TABLE connectors (
+  id            uuid PRIMARY KEY,                -- cnn_
+  project_id    uuid NOT NULL REFERENCES projects(id),
+  name          text NOT NULL,                   -- utils.app.db("<name>")
+  kind          text NOT NULL CHECK (kind IN ('postgres','mysql','redis','mongodb','sqlite','clickhouse','http')),
+  inserted_at   timestamp(6) NOT NULL, updated_at timestamp(6) NOT NULL, deleted_at timestamp(6),
+  UNIQUE (project_id, name)
+);
+CREATE TABLE connector_env_configs (
+  connector_id      uuid NOT NULL REFERENCES connectors(id),
+  env_id            uuid NOT NULL REFERENCES environments(id),
+  settings          jsonb NOT NULL,              -- non-secret: host, port, database, tls{mode,ca_pem?}, base_url, headers(non-secret)
+  credentials_enc   bytea,                       -- Ket.Vault: password / URL with token / client cert key
+  kid               text,
+  mode              text NOT NULL DEFAULT 'read_only' CHECK (mode IN ('read_only','read_write')),
+  private_network   boolean NOT NULL DEFAULT true,    -- OD-29: private ranges allowed by default; project admin can turn off
+  pool_size         integer NOT NULL DEFAULT 3 CHECK (pool_size BETWEEN 1 AND 10),
+  max_concurrency   integer NOT NULL DEFAULT 20,       -- queued callers per node before connector_busy
+  statement_timeout_ms integer NOT NULL DEFAULT 2000,
+  status            text NOT NULL DEFAULT 'untested' CHECK (status IN ('untested','ok','failing','disabled')),
+  last_tested_at    timestamp(6), last_error text,
+  updated_by        text NOT NULL, updated_at timestamp(6) NOT NULL,
+  PRIMARY KEY (connector_id, env_id)
+);
+```
+
+Connectors are defined at the project level (name and kind). Credentials and targets are per environment, so staging points at the staging DB. The `utils.app.db("main")` name is the same in every env.
+
+### 12.2 Pooling and execution
+
+- `Ket.Connectors.Supervisor` (DynamicSupervisor) runs one pool per `{connector_id, env_id, cred_version}` per node. Pools start lazily on first use and stop after 10 min idle (01 §13).
+- Registry `Ket.Connectors.Registry`. A credential change bumps `cred_version`; the old pool drains.
+- Each pool fronts a bounded queue (`max_concurrency`). Above it → `connector_busy` (`rate_limited`) immediately; scripts never pile up behind a slow customer DB.
+- Per-connector circuit breaker: 5 consecutive connect failures → open 30 s → `status='failing'` + alert.
+- Result caps: `max_rows` default 1000 (max 10k), response ≤ 4 MB (truncated flag).
+- `cacheTtlMs` option → Cachex keyed by `sha256(connector, env, op, payload)` per node. Max TTL 5 min; read-only ops only.
+
+| Kind | Driver | Read-only enforcement | Timeouts | Notes |
+|---|---|---|---|---|
+| postgres (AlloyDB, Supabase, Neon) | `postgrex` | on connect: `SET default_transaction_read_only = on` (read_only mode) + each query in `BEGIN READ ONLY` | `statement_timeout` session setting = min(deadline, setting) | TLS `verify_full` default for public hosts. Prepared statements off (`prepare: :unnamed`) for PgBouncer compatibility |
+| mysql / MariaDB | `myxql` | `SET SESSION TRANSACTION READ ONLY` | `max_execution_time` (MySQL) / `max_statement_time` (MariaDB) | |
+| redis / valkey | `redix` (`Redix` connections ×pool) | command allowlist per mode. Read: GET MGET HGET HGETALL HMGET EXISTS TTL PTTL TYPE SMEMBERS SISMEMBER SCARD ZSCORE ZRANGE ZRANGEBYSCORE ZCARD LRANGE LLEN STRLEN SCAN(COUNT ≤ 1000). Write adds SET DEL INCRBY HSET HDEL EXPIRE ZADD SADD SREM LPUSH RPUSH. Never: EVAL*, FUNCTION, CONFIG, FLUSH*, KEYS, MONITOR, SUBSCRIBE, CLIENT, DEBUG, MODULE | socket timeout = remaining deadline | TLS + ACL user recommended |
+| mongodb | `mongodb_driver` 1.6.x | read_only: only find, findOne, countDocuments, aggregate (rejects `$out`, `$merge`) | `maxTimeMS` | single maintainer risk (Risks) |
+| sqlite / Turso | Finch → `POST <url>/v2/pipeline` | read_only: require a Turso read-only token (documented) + reject statements not starting with SELECT/WITH/EXPLAIN (best effort) | HTTP timeout | local `file:` connectors only behind `KET_CONNECTORS_ALLOW_LOCAL_FILES` (off by default: in Docker the path rarely exists, and it would let a typo open Ket's own files) |
+| clickhouse | `ch` | `readonly=1` setting per query | `max_execution_time` | customer's own CH, not Ket's |
+| http | Finch via `Ket.Egress` | read_only = GET/HEAD only | request timeout | base URL + secret headers. Path must stay under base URL (no `..`, no absolute URLs) |
+
+Later (not designed here): MSSQL (`tds`), DynamoDB, Firestore, Elasticsearch/OpenSearch, Snowflake/BigQuery (read).
+
+### 12.3 Network egress for connectors
+
+- Hostnames are resolved by `Ket.Egress` with the same address guard as `net.fetch` (§5.5).
+- Private ranges are allowed by default (`private_network = true`, OD-29), because the customer's DBs are usually on the same private network as Ket. A project admin can turn it off per connector and env.
+- Loopback and metadata IPs are always blocked (a connector pointed at Ket's own host is a misconfiguration, never intended).
+
+### 12.4 Credentials
+
+- Stored in `credentials_enc` (Vault) and never returned by the API (the field is write-only; `fingerprint` shown).
+- `connectors.test` Op: connect + `SELECT 1` / `PING` / `{ping:1}`. Records status. Its latency is shown in the UI.
+- Docs recommend a dedicated read-only DB user for every connector.
+
+### 12.5 Grant model
+
+- Script `capabilities({connectors: {main: "read"}})` → granted on deploy.
+- A `write` grant requires both (a) the connector's `mode = 'read_write'` in that env and (b) `scripts:grant` approval. This is what keeps a staging script's write grant from mattering in production: production's connector config can stay `read_only`.
+- App API parity (R-3): the same queries run through Op `connectors.query` with a secret key, under the same mode, caps and audit. For MCP and the agent it is off by default, per-project opt-in, read-only (OD-70, 07).
+
+Open questions — none. Resolved: private networks allowed by default for connectors (OD-29).
+
+Risks
+- Event-triggered hooks can turn ingest volume into customer-DB load (e.g. 5k events/s × 1 query). Mitigations: `max_concurrency` + `connector_busy`, `cacheTtlMs`, the `when` prefilter, and a dashboard warning showing the projected QPS from the event rate at deploy time.
+- `mongodb_driver` has one active maintainer. Fallback: an HTTP connector to MongoDB Atlas Data API-like gateways, or drop Mongo to "later".
+
+---
+
+## 13. "Or via Elixir and loaded dynamically": Elixir hooks
+
+**Decision (OD-08, R-1): admins write Elixir hook modules, Ket compiles them on the server and loads them into the running BEAM. No sandbox: all code is trusted. Elixir hooks use the same hook catalog, versions, deployments, canary, rollback and observability as JS.**
+
+Why this is acceptable: every author is a trusted admin of a single-owner install (R-1). What still matters is that a buggy module cannot take the node down and that staging and production can run different versions; both are handled below.
+
+```elixir
+defmodule Ket.Hooks do
+  @moduledoc "Behaviour for Elixir hook modules. `use Ket.Hooks` in the script's entry module `Hooks`."
+  @type ctx :: map()            # same JSON-shaped ctx snapshot the JS hooks receive (string keys)
+  @type effect :: %{required(String.t()) => term()}   # same wire effects as JS: %{"t" => "crash.set_priority", "v" => 5}
+  @callback hooks() :: [{hook_id :: String.t(), opts :: keyword()}]          # same ids (incl. ".background") and options as JS
+  @callback handle(hook_id :: String.t(), ctx(), Ket.Hooks.API.t()) ::
+              {:ok, result :: term(), [effect()]} | {:error, term()}
+  @callback ext_functions() :: [{name :: String.t(), (map() -> {:ok, term()} | {:error, term()})}]   # exposed to JS as utils.ext.<name>
+  @optional_callbacks ext_functions: 0
+end
+```
+
+- **Authoring**: a script with `runtime='elixir'` is one or more `.ex` source files with an entry module `Hooks`, created through the same Op `script_versions.create` from the dashboard (Monaco, Elixir syntax mode), the agent or `ket scripts push`. Allowed dependencies: the modules in the Ket release (`Ket.Hooks.API`, Elixir/OTP stdlib, `Jason`, `Finch`); there is no Hex install.
+- **Build** (`Ket.Scripts.Build.Elixir`, replaces §9.2 steps 2–7):
+  1. Wrap the source in a per-version namespace: `defmodule KetHooks.V<scv hex> do <source> end`. The script's modules become `KetHooks.V<hex>.Hooks`, `KetHooks.V<hex>.Helpers`, and references between them resolve inside the wrapper **[verify alias resolution for multi-segment nested names in the build test]**. This is what lets stable and canary, or staging and production, run different versions at once.
+  2. `Code.with_diagnostics(fn -> Code.compile_string(wrapped, "<slug>.ex") end)` in a Task with a 10 s timeout and `max_heap_size` 512 MB. Diagnostics are stored like tsc output; any error → `failed`.
+  3. Store the `[{module, beam}]` list as one archive in `Ket.Storage` (`bundle_sha256`), set `elixir_module`, and read the manifest from `Hooks.hooks/0` (each id checked against `HookCatalog`). Then purge the modules on the build node.
+- **Loading**: on deploy (and at boot, for every active or paused deployment) each node fetches the archive and calls `:code.load_binary/3` for every module. Elixir hooks run on whichever node dispatches the hook (a sync AI hook runs on the AI node), so every node loads them. A version's modules are purged (`:code.purge` + `:code.delete`) 10 min after its last deployment ends and no invocation of it is in flight.
+- **Execution**:
+  - In `Task.Supervisor.async_nolink` under `Ket.Scripts.Elixir.TaskSup`, with `Process.flag(:max_heap_size, %{size: 8_000_000, kill: true})` (≈ 64 MB) and the hook deadline via `Task.yield/2` + `Task.shutdown(:brutal_kill)`. These limits are for bugs (an accidental infinite list), not containment.
+  - Same variants, fail modes, effects validation and observability rows (`runtime = 'elixir'`).
+  - `Ket.Hooks.API` offers the same operations as the bridge (KV, events, connectors, …) as direct function calls, bound to the invocation's env, with the same per-invocation limits. Declared capabilities are shown in the deploy diff, but the BEAM cannot enforce them; the module could call any Ket function. That is accepted under R-1 and stated in the docs.
+- **Compiled plugins** with NIFs or Hex dependencies cannot be built from source on the server. They go in `KET_PLUGINS_DIR` as compiled OTP apps (same OTP/Elixir as the release, checked via the `.app` `ket_plugin_api` key), load at boot with `:code.add_patha` + `Application.load`, implement the same `Ket.Hooks` behaviour, and are reloaded by Op `plugins.reload` (org owner, audited). They run one version at a time, so they deploy on the `stable` track only.
+- **Use cases**: on-prem integrations (LDAP, internal services), logic that wants in-BEAM speed (R13: 20 µs invoke), and custom `utils.ext.*` functions for JS scripts.
+- **Testing**: `scripts.test` runs Elixir hooks in a Task with a dry-run `Ket.Hooks.API` (writes captured as `would_do`). `ket dev` runs JS only.
+
+Options not taken: Lua via Luerl (a second language for no gain once authors are trusted) and a sandboxed BEAM (not possible).
+
+Open questions — none. Resolved: Elixir hooks are trusted admin modules loaded dynamically, no sandbox (OD-08).
+
+Risks
+- A buggy Elixir hook can still slow a node (a busy loop inside the heap limit until the deadline kill, or a call into a slow Ket function). It is the owner's own code; heap and time limits catch the common mistakes, and quarantine (§3.4) pauses a version that keeps timing out.
+- Each version adds its module atoms to the atom table (never reclaimed). At ~50 atoms per version, 10k versions use 0.05 % of the default 1M table; a gauge `ket_scripts_elixir_atoms` warns at 50 %.
+
+---
+
+## 14. Observability, test harness, replay
+
+### 14.1 ClickHouse tables (`priv/ch/migrations/00NN_scripts.sql`)
+
+```sql
+CREATE TABLE ket.script_invocations
+(
+  env_id        UUID,
+  ts            DateTime64(3, 'UTC'),
+  inv_id        UUID,
+  script_id     UUID,
+  version_id    UUID,
+  deployment_id Nullable(UUID),
+  hook          LowCardinality(String),
+  hook_class    Enum8('sync' = 1, 'background' = 2, 'durable' = 3),
+  runtime       Enum8('js' = 1, 'elixir' = 2),
+  trigger_id    String,                          -- evt_/air_/crs_/fbk_/job_/whk_ id or ''
+  user_id       Nullable(UUID),
+  status        Enum8('ok' = 1, 'error' = 2, 'timeout' = 3, 'rejected' = 4, 'shed' = 5,
+                      'circuit_open' = 6, 'killed' = 7, 'filtered' = 8, 'effect_rejected' = 9),
+  error_name    LowCardinality(String),
+  error_message String,                          -- ≤ 1 KB, secrets scrubbed
+  error_frame   String,                          -- top frame after source-map resolution
+  wall_us       UInt32,
+  queue_us      UInt32,
+  cpu_us        Nullable(UInt32),
+  bridge_calls  UInt16,
+  bridge_us     UInt32,
+  effects       UInt16,
+  attempt       UInt8,
+  cold          Bool,
+  node          LowCardinality(String),
+  proc          UInt8,
+  log_lines     UInt16,
+  ctx_ref       String,                          -- object key of captured ctx snapshot or ''
+  request_id    String
+)
+ENGINE = MergeTree
+PARTITION BY toYYYYMM(ts)
+ORDER BY (env_id, script_id, hook, ts)
+TTL toDateTime(ts) + INTERVAL 30 DAY;
+
+CREATE TABLE ket.script_logs
+(
+  env_id      UUID,
+  ts          DateTime64(3, 'UTC'),
+  inv_id      UUID,
+  script_id   UUID,
+  version_id  UUID,
+  seq         UInt16,
+  level       Enum8('debug' = 1, 'info' = 2, 'warn' = 3, 'error' = 4),
+  message     String,                            -- ≤ 4 KB per line
+  attrs       String                             -- JSON
+)
+ENGINE = MergeTree
+PARTITION BY toYYYYMMDD(ts)
+ORDER BY (env_id, script_id, ts, inv_id, seq)
+TTL toDateTime(ts) + INTERVAL 7 DAY;
+```
+
+Both are written through the standard batchers (01 §6.3), never synchronously. `filtered` rows (prefilter false) are aggregated per minute, not stored per invocation: `script_invocations` stores one row with `trigger_id=''` and the count in `effects`. **shortcut: the count lives in `effects` to avoid a column; add `filtered_count` if the UI needs more.**
+
+### 14.2 Metrics, traces, tail
+
+- Telemetry: `[:ket, :scripts, :invoke, :start|:stop|:exception]` with metadata `{env, hook, class, status, cold}`, plus `[:ket, :scripts, :bridge, …]`, `[:ket, :scripts, :runtime, :kill]` and `[:ket, :scripts, :build, …]`.
+- Prometheus metrics:
+  - `ket_scripts_invocations_total{class,status}`
+  - `ket_scripts_invoke_duration_seconds` (histogram)
+  - `ket_scripts_bridge_duration_seconds{op}`
+  - `ket_scripts_shed_total`
+  - `ket_scripts_proc_restarts_total`
+  - `ket_scripts_isolates_loaded`
+  - `ket_scripts_queue_depth`
+  - `ket_connectors_query_duration_seconds{kind}`
+  - `ket_connectors_busy_total`
+- **Traces (v1)**: the shim records a span per bridge call `{op, start_offset_us, dur_us, status}` and returns it in the response. Elixir attaches the spans to the caller's OTel span when `KET_TELEMETRY_OTLP_ENDPOINT` is set, and stores the span summary in `script_logs` (`level=debug`, `attrs.spans`) for the dashboard waterfall. workerd's own `tracing.otlp` stays off by default (no retries, drop on full queue); operators may enable it for deep debugging.
+- **Live tail**: PubSub `tail:<env_id>:scripts`, sampled to ≤ 200 msgs/s per viewer. Dashboard and `ket scripts logs --follow` read it via `/socket`.
+- **Script errors** are source-mapped in Elixir (stored source map; same parser as crash symbolication) before storage. Optional: also report script errors as crashes in a system project (`$script_error`).
+
+### 14.3 ctx capture (for replay)
+
+- Captured ctx snapshots (the exact invoke body minus config) go to `Ket.Storage` kind `script-ctx` (7-day lifecycle).
+- Always captured on `error`, `timeout` and `killed`, in every env. `ok` invocations are captured at 1 % in non-production envs and not at all in production (OD-30; env setting `scripts.capture_ok_rate`, default 0.01 / 0).
+- PII-tagged props are masked unless the script has `pii` granted; members without `pii:read` see them masked in the replay UI (OD-26).
+- DSR deletion deletes snapshots for the user (cross-dep compliance).
+
+### 14.4 Test harness and replay
+
+- **Op `scripts.test`** (sandbox pool, `dry_run` token flag) takes `{version_id | source, hook_id, fixture | from: {event_id | inv_id | air_id | crs_id}, bridge: "mock" | "live_read"}`.
+  - `mock`: the bridge answers from fixture mocks (`kv`, `connectors`, `fetch`), declared in the request.
+  - `live_read`: reads hit real data (KV, connectors in read-only mode, `config`). Every write op returns success without side effects and is recorded as a "would-do" effect: `kv.set → {key, from, to}`, `net.fetch → {method, url (secrets masked), body preview}`, `events.trigger → {name, props}`.
+- **Replay `from: {event_id}`**: rebuild the ctx from CH (`events` row + profile as of now + KV as of now). Approximate, but the profile time-travel is documented.
+- **Replay `from: {inv_id}`**: use the captured ctx snapshot (exact).
+- Output: `{result, effects, would_do[], logs, spans, status, wall_us}`. The dashboard renders a diff against what the deployed version did for that invocation (if captured).
+- The agent's workflow (cross-dep agent plan): write → `script_versions.create` → `scripts.test` (fixture) → `scripts.test from:{event_id}` → `scripts.deploy` (canary, confirm-gated).
+
+Open questions — none. Resolved: ctx capture is 1 % in non-production, off in production, failures always (OD-30).
+
+Risks
+- `live_read` replay against customer DBs puts load on them. Same pools and `max_concurrency` apply, and the sandbox pool is limited to 1 process.
+
+---
+
+## 15. Local development CLI (`@ket/cli`, `ket`)
+
+### 15.1 Commands
+
+| Command | What |
+|---|---|
+| `ket login` | OAuth device flow → `ket_pat_` stored in OS keychain |
+| `ket init` | scaffold `ket/` (`ket.config.ts` with project/env ids, `scripts/*.ts`, `tsconfig.json` extending `@ket/script-types/tsconfig`) |
+| `ket types` | GET `/api/v1/projects/:prj/script-types?env=` (Op `scripts.types.generate`) → `.ket/env.d.ts` (§7). Re-run automatically by `ket dev` on `cfg:` changes |
+| `ket dev [--remote|--local] [--inspect] [--shadow]` | local workerd + host + bridge emulator, esbuild watch, hot reload |
+| `ket scripts test [pattern]` | runs `*.test.ts` in local workerd with `@ket/script-test` |
+| `ket scripts push [--message] [--update-deps]` | upload source + `package.json` (JS or Elixir) → server builds (§9.2) → prints `scv_`, pinned deps and diagnostics |
+| `ket scripts deploy <script> --env <slug> [--version] [--canary <pct>] [--wait]` | Op `scripts.deploy`. `--wait` blocks until ready/healthy. Works with `ket_sat_` in CI |
+| `ket scripts rollback <script> --env <slug> [--to <version>]` | Op `scripts.rollback` |
+| `ket scripts logs <script> --env <slug> [--follow] [--status error]` | tail / query |
+| `ket scripts replay <inv_…|evt_…> [--local]` | replay against the deployed version, or the local working copy |
+| `ket scripts dead-letters [--retry <job_…>]` | DLQ |
+
+### 15.2 `ket dev` internals
+
+- The runtime is the npm `workerd` binary at the **same version** as the server (the CLI reads `GET /api/v1/runtime` → `{workerd_version, compat_date, api_versions}` and warns on mismatch). The host worker comes from `@ket/runtime-host`, the same build as `runtime/host`. The capnp config uses TCP localhost sockets on Windows (UDS is used on macOS/Linux).
+- Bridge emulator (Node, in the CLI process):
+  - `--local` (default): in-memory KV/computed, fixture connectors from `ket/fixtures/connectors/*.json` or a real local DB URL from `.env.local`, `fetch` passthrough with the same loopback/metadata address guard, secrets from `.env.local`, `smartDecide` returns the first candidate unless `KET_DEV_AI=remote`.
+  - `--remote`: bridge ops proxied to `POST /api/v1/environments/:env/scripts/dev-bridge` (Op `scripts.dev_bridge`, permission `scripts:write`). Production envs are **read-only** (writes rejected); dev and staging envs allow writes. Capabilities are checked against the local manifest.
+- Triggers: a local HTTP UI at `localhost:8787` lists hooks. "Invoke with fixture" and "invoke with recent real event" (fetched via the API) use the same `scripts.test` shapes.
+- `--shadow` (v1): subscribes to `tail:<env_id>:events` (dev/staging only) and invokes the local handler for matching hooks in dry-run mode. It prints effects/would-do and does not apply them.
+- `--inspect`: passes `--inspector-addr=127.0.0.1:9229` to workerd; attach Chrome DevTools to debug tenant code with source maps.
+- npm imports: the CLI runs the same esm.sh resolver as the server (§9.2) against `KET_ESM_URL`, caches files in `.ket/deps/` and writes `.ket/deps.lock.json`; `ket scripts push` sends the lock, so the server pins the same versions the author tested.
+- Hot reload: esbuild watch → new content hash → new loader key. The old isolate is left to the process (dev only; it restarts every 200 reloads).
+
+### 15.3 `@ket/script-test`
+
+```ts
+import { invoke, mockKv, mockConnector, mockFetch, fixtures } from "@ket/script-test";
+test("server crash pages discord", async () => {
+  const fetches = mockFetch({ "https://discord.com/api/webhooks/*": { status: 204 } });
+  const r = await invoke("crash.report", fixtures.crash({ client: "server" }), { secrets: { alertsWebhook: "https://discord.com/api/webhooks/1/x" } });
+  expect(r.effects).toContainEqual({ t: "crash.set_priority", v: 5 });
+  expect(fetches.calls[0].body).toContain("SERVER CRASHED");
+});
+```
+
+The test runner uses the CLI's workerd and Node's built-in `node:test` (no vitest dependency for users). `expect` is a small built-in. Fixtures are generated from ctx JSON schemas.
+
+Open questions — none.
+
+Risks
+- Windows workerd support exists (01 §8.1), but UDS on Windows is avoided in dev. CI covers macOS/Linux/Windows for `ket dev` smoke tests.
+
+---
+
+## 16. Security and resource limits
+
+Under R-1 this section protects the server, the environments and the logs from **bugs** in trusted code, and the customer's app from its **untrusted end users**. It does not defend against a malicious script author.
+
+| Layer | Control | Protects against |
+|---|---|---|
+| V8 isolate per version × env | memory separation inside a process; module globals never cross envs | staging state leaking into production |
+| Process | `:default` pool (default 1 process, OD-74) + 1 sandbox process for tests, replay, agent drafts and manifest extraction | a broken draft stalling production hooks |
+| OS | uid `ket-wd`, read-only root, no capabilities, `no_new_privs`, seccomp default, cwd `/var/empty` | a script (or npm package) writing to Ket's files by accident |
+| cgroup v2 (MuonTrap) | `memory.max` 1 GiB, `memory.oom.group`, `cpu.max` 2 cores, `pids.max` 64 (or `nocgroup` + boot warning) | a runaway script starving the node |
+| CPU time | no per-isolate CPU limit in OSS workerd. Deadline + watchdog kill + quarantine; `limits.cpuMs` passed anyway (advisory) **[verify S2]** | infinite loops |
+| Network | script `globalOutbound` = host Egress → bridge `net.fetch`; host outbound deny-all; no `connect()`; no `disk` services; loopback/link-local/metadata blocked, private ranges allowed (§5.5) | end-user-supplied URLs reaching Ket or the metadata service |
+| In-flight registry | per-invocation env, op set, deadline and limits (§5.3); bridge socket 0660 `ket:ket-wd` | stale handles, ops a hook variant must not call, runaway bridge loops |
+| Capability grants | manifest + `scripts:grant` approval on escalation | a script touching more than its author meant; unreviewed agent deploys |
+| Limits | per-invocation bridge/fetch/connector/byte limits (§5.4), connector `max_concurrency`, shedding order (§6.3), `events.trigger` depth ≤ 3 | one hook flooding the node or a customer DB |
+| Size limits | bundle ≤ 10 MB, env ≤ 1 MiB (workerd), ctx ≤ 256 KB, result ≤ 256 KB, logs ≤ 64 KB/inv | memory blow-ups |
+| Secrets | refs by default, plaintext only via `secrets.get`; every returned or substituted value scrubbed from logs, errors and captures (§11) | secrets in logs |
+| End-user identity | `ctx.user.verified` (Ket user token or server key, 01 §4.7); verified-only per-user state by default (OD-19) | end users spoofing an `appId` from a public key |
+| PII | PII-tagged props masked in ctx unless the script has `pii`; masked in the UI without `pii:read` (OD-26) | end-user PII in logs and replays |
+| Supply chain | pinned workerd (sha256 checked at image build), esbuild, tsc, script-runtime vendored; npm deps pinned per version with per-file sha256 (§9.2); Trivy on the image | a changed upstream package altering a deployed version |
+| Audit | every deploy, rollback, grant, secret reveal and plugin reload; script-actor writes (`flags.set_state`, `users.set_props`) audited as `actor_kind=script, on_behalf_of=<deployer>` | "who changed this" |
+
+Docs statement: script authors and dashboard members are trusted admins (R-1). Scripts and Elixir hooks can do anything Ket's own code can do on that server; the limits above stop accidents, not intent. Protect admin accounts with SSO/2FA; every deploy is audited.
+
+Open questions — none. (Cloud free tier and per-tier pools are moot, R-1, OD-77.)
+
+Risks
+- Trusted code means a compromised admin account can run arbitrary code on the server (10-decisions risk). Mitigations: SSO/2FA for admins, the audit log of every deploy, and production deploys confirm-gated for the agent.
+- workerd is not a hardened sandbox. That is fine under R-1, but it rules out ever hosting other people's scripts on the same install without a new design.
+
+---
+
+## 17. Performance budgets
+
+Reference node (OD-39): **4 vCPU / 8 GB / NVMe**, `KET_ROLES=all`, 1 node (the headline topology, OD-38), default `KET_WORKERD_PROCS=1`. All rows are at the server, excluding customer network.
+
+How the numbers were re-based from the earlier 8 vCPU / 16 GB / 4-process drafts (all re-based rows are **estimates until the S2/S6 benchmarks run on the reference runner**):
+- workerd runs JS on one event-loop thread per process, so invoke throughput scales with **processes**, not vCPUs: ~2.5k trivial inv/s per process (the old 10k at 4 processes). A second process roughly doubles it until the Elixir side (ctx encode, Finch, bridge) saturates, which on 4 vCPU we put near 5k inv/s.
+- Elixir-side throughput (bridge, connectors, Elixir hooks) is CPU-bound on the BEAM: halved with the cores.
+- Single-request latencies (p50/p99 of one invoke, cold load, restart, build) do not depend on core count at these loads and are unchanged.
+- Rows bound by disk (SQLite Oban), network (deploy propagation) or per-core work (dispatch check) keep their numbers.
+
+| # | Path | Throughput | p50 | p99 | Memory | Design lever | Bench (CI) |
+|---|---|---|---|---|---|---|---|
+| P11 | Warm invoke, trivial hook (incl. Elixir ctx encode + UDS + host + RPC) | 2.5k inv/s per workerd process; 2.5k/node at the default, ≈ 5k/node with 2 processes (est.) | 0.8 ms | 5 ms | ≤ 1 GiB per proc | UDS keep-alive, ctx by value + config by ref, affinity routing | `runtime/bench/invoke` (Elixir driver + real workerd, Benchee) |
+| P12 | Cold load (version not loaded) | — | 15 ms | 50 ms | ≤ 8 MB/isolate avg | local disk BundleCache, prewarm on deploy | `runtime/bench/cold` (1 MB bundle, cache primed) |
+| P13 | Bridge round trip (ETS-backed op) | 25k calls/s/node (est.; ≈ 12k/s from one workerd process) | 0.2 ms | 1.5 ms | — | Bandit UDS, registry lookup in 2 µs, auto-batching | `runtime/bench/bridge` |
+| R1 | Bridge batch of 10 ops | 5k batches/s (est.) | 0.4 ms | 2 ms | — | one round trip | `runtime/bench/bridge --batch 10` |
+| R2 | Sync hook in AI path (`initialPickModel`, 1 KV read via prefetch) added to request | 2.5k req/s (est.; = P11 at the default) | 1 ms | 6 ms | — | prefetch → 0 bridge calls | `k6/ai_proxy_mock_hook` |
+| R3 | Dispatch check on ingest per event (no subscription) | ≥ 10M checks/s/core | 0.05 µs | — | MapSet in ETS snapshot | membership test only | `bench/scripts_dispatch_check` |
+| R4 | Event hooks sustained (trivial handler, sync lanes + `.background`) | 2.5k inv/s/node at the default, ≈ 5k with 2 processes (est.) | 2 ms end-to-end queue→done | 20 ms | queue ≤ 64 MB | bounded Task.Supervisor, per-user lanes, shed on full | `k6/ingest_with_hooks` |
+| R5 | Durable via WAL consumer | 2.5k inv/s/node at the default (est.) | — | lag ≤ 2 s | — | no DB row per event | `bench/scripts_wal_consumer` |
+| R6 | Durable via Oban (retries/jobs/cron) | PG 1.5k/s (est.; PG shares the 4 cores), SQLite 300/s (fsync-bound, unchanged) | — | pickup ≤ 1 s | — | Oban Basic/Lite | `bench/oban` (P25 subset) |
+| R7 | Process kill → replacement ready | — | 120 ms | 300 ms | — | pre-rendered config, MuonTrap | `runtime/bench/restart` (S5) |
+| R8 | Deploy/rollback → active on all nodes (3-node cluster) | — | 300 ms | 2 s | — | PubSub + prewarm | `e2e/script_deploy` |
+| R9 | Version build (1 MB bundle, esbuild + manifest, deps cached) | — | 400 ms | 1.5 s | ≤ 512 MB transient | esbuild Go binary, content-addressed dep cache | `bench/script_build` |
+| R10 | Type-check (TS 7 native, 5k-line script + types) | — | 1.5 s (est.) | 6 s (est.) | ≤ 512 MB | async, advisory; fewer cores for tsc's parallel checker | `bench/script_typecheck` |
+| R11 | Connector overhead (Elixir side, PG local, pooled) | 2.5k q/s/node (est.) | 0.3 ms | 2 ms | ≤ 3 conns/pool | lazy pools, prepared off | `bench/connector_pg` with local PG |
+| R12 | `net.fetch` overhead vs direct Finch | — | +0.3 ms | +2 ms | ≤ 64 KB buffer/stream | streaming pass-through | `runtime/bench/egress` against local mock |
+| R13 | Elixir hook invoke | 25k inv/s (est.) | 20 µs | 100 µs | — | in-BEAM Task | `bench/elixir_hook_invoke` |
+| R14 | workerd idle process RSS | — | — | ≤ 60 MB **[verify S2]** | — | — | `e2e/footprint` |
+| R15 | Per-loaded isolate memory (1 MB bundle) | — | 4 MB | 10 MB | cap 128/proc | affinity, recycle | S2 + nightly `runtime/bench/isolates` |
+
+Hooks/s per node (summary): ≈ 2.5k trivial invocations/s per workerd process, so 2.5k/s at the default of 1 and ≈ 5k/s with `KET_WORKERD_PROCS=2` on the reference node. Realistic handlers with 2 bridge calls are budgeted at ≈ 1.5k/s per process; plan capacity at 50 % of this. Memory on the 8 GB node: 1 workerd process ≤ 1 GiB + sandbox ≤ 1 GiB, inside the node budget (01 P23 excludes workerd).
+
+Benchmark method:
+- `runtime/bench/*` are Benchee suites in `server/bench/` that start a real `Ket.Scripts.Runtime` with the pinned workerd binary and fixture bundles from `bench/fixtures/scripts/` (trivial, kv-2, cpu-1ms, 1 MB bundle). They are part of the PR gate (01 §11.3: median > 10 % regression fails). Each P11/R4 run reports both 1 and 2 processes.
+- k6 scenarios (`bench/k6/ai_proxy_mock_hook.js`, `ingest_with_hooks.js`) run nightly on the reference runner (4 vCPU / 8 GB / NVMe) with thresholds mirrored from this table.
+- Chaos (nightly): a job deploys `fixtures/scripts/infinite_loop.ts` under load. It asserts the watchdog kill ≤ 1 s, quarantine after 3 kills, no invocations lost beyond that process's in-flight set, and that P11 recovers within 5 s.
+- Chaos `hook_sleeps_15min` (v1 gate, nightly): a durable `events.trigger.background` handler sleeps 15 min under P1 load. Asserts ingest p99 unchanged (≤ 10 ms), WAL size bounded by the hook budget (2 GiB), spill to Oban observed, zero batcher lag.
+- Chaos `slow_sync_lane` (v1 gate): a sync `events.trigger` handler sleeps 4 s for one user under load. Asserts other users' hooks keep R4 p99 and that user's lane caps at 64 with `shed` recorded.
+- Chaos `dup_batch_two_nodes_plus_replay` (v1 gate): the same KPK batch is posted to two edge nodes and one node is killed before checkpoint (WAL replay). Asserts each event uuid invoked its `events.trigger` hook at most once per (user owner, 24 h) window, `userTriggerCount` exact, and owner example 2 leaves `suggestedDiscount = 5`, not 10.
+- Topology bench (v1 gate, secondary to the 1-node headline, OD-38): P11/P14/R2 re-run on the 3-pod Helm topology (edge, api, scripts separate; `state` role on edge+scripts) with remote shard owners.
+- Soak (weekly): 6 h at 70 % of R4 with 1,000 distinct versions rotating. Gates: workerd RSS bounded by the cap/recycle policy, no `:ket_inflight` leak, BundleCache within its LRU limit.
+
+Open questions — none. Resolved: default 1 workerd process, configurable (OD-74); reference hardware 4 vCPU / 8 GB / NVMe (OD-39).
+
+Risks
+- Every number above is pre-spike, and the rows marked (est.) were scaled, not measured. S2 and S6 can move P11, P12, P13, R14 and R15. If they miss, the fallbacks are named in §20.
+- At the default of one process the node's whole script capacity is one event loop. An install that outgrows ≈ 2.5k inv/s raises `KET_WORKERD_PROCS`; the dashboard shows process utilisation and suggests it at 70 %.
+
+---
+
+## 18. Ops and permissions owned by this subsystem
+
+| Op | Permission | Confirm | Notes |
+|---|---|---|---|
+| `scripts.list/get` | `scripts:read` | never | |
+| `scripts.create/update/delete` | `scripts:write` | delete: destructive | |
+| `script_versions.create/list/get/diff` | `scripts:write` / `scripts:read` | never | create is async (202) |
+| `scripts.test` | `scripts:write` | never | sandbox pool (JS) or dry-run Task (Elixir) |
+| `scripts.deploy` / `scripts.rollback` / `scripts.promote` / `scripts.pause` / `scripts.resume` | `scripts:deploy` (+ `scripts:grant` on escalation) | `:production` | agent/MCP must confirm |
+| `scripts.invocations.list/get`, `scripts.logs.query` | `scripts:read` | never | `pii:read` for unredacted ctx |
+| `scripts.dead_letters.list/retry/discard` | `scripts:deploy` | discard: destructive | |
+| `scripts.types.generate` | `scripts:read` | never | |
+| `scripts.dev_bridge` | `scripts:write` | never | prod = read-only |
+| `config_vars.*` | `config:write` / `config:read` | `:production` for set_value | |
+| `secrets.create/rotate/delete` | `secrets:write` | `:production` | |
+| `secrets.reveal` | `secrets:reveal` | always | excluded from agent tools |
+| `connectors.create/update/test/delete` | `connectors:write` | update creds: `:production` | |
+| `plugins.list/reload` | org `owner` | always | compiled plugins in `KET_PLUGINS_DIR` (§13) |
+| `jobs.enqueue` | `scripts:deploy` | never | app-API form of the bridge op (R-3); runs `jobs.run:<name>` of the active deployment |
+
+New permissions for 01 §4.5: `scripts:grant`, `config:read`, `config:write`, `secrets:write`, `connectors:write`.
+
+Every Op here is in the registry (ADR-31), so it is on the secret-key REST API, in OpenAPI and (subject to its confirm rule) in MCP and the agent: scripts can be created, built, tested, deployed and rolled back from the app or CI exactly as from the dashboard (R-3). The bridge ops' app-API equivalents are listed in §5.4.
+
+---
+
+## 19. Cross-dependencies (interfaces this plan needs)
+
+| From | Interface needed |
+|---|---|
+| **01 Architecture** | Add terms: Capability manifest, Grant, Secret ref, Version affinity, Quarantine, Prefilter. Add hook-id families from §6.1 (`flags.evaluate:<key>` refines `flags.evaluate`). Add CH tables `script_invocations`, `script_logs`. Add env vars `KET_SCRIPTS_MAX_INFLIGHT`, `KET_SCRIPTS_MAX_ISOLATES_PER_PROC`, `KET_SCRIPTS_SANDBOX_PROCS`, `KET_SCRIPTS_ALLOW_HTTP`, `KET_PLUGINS_ENABLED`, `KET_PLUGINS_DIR`, `KET_TSC_BIN`, `KET_ESBUILD_BIN`, `KET_CONNECTORS_ALLOW_LOCAL_FILES`. Add `KET_WORKERD_MODE=nocgroup`. Add permissions (§18). Add spikes S6, S7 (§20). Add storage kind `script-ctx`. Resolve the unix-socket **[verify]** (done, §1). Add PubSub topic `scv:<id>`. |
+| **Ingest** | (a) `Ket.Ingest.subscribed?(env_id, name)` fed from the scripts snapshot (MapSet), called after WAL ack. (b) A WAL consumer API with an independent checkpoint, a lag metric and an independent retention budget (`Ket.Ingest.WAL.consumer(:scripts_durable, filter_fun, max_bytes: 2 GiB, max_lag_s: 3600, on_over_budget: :spill)`), running on the edge node that owns the WAL (§10.1). (c) `Ket.Ingest.append_server(env_id, event, opts)` for `events.trigger` / `users.set_props`, accepting a caller-supplied event id and deduping by id ≥ 24 h. (d) Batch hook point for `events.transform` (v1) between WAL and batcher. |
+| **Users / Shard / UserKV** | `Ket.Shard.user_snapshot(env_id, user_id, prefetch: [kv: keys, counts: names])` ≤ 2 ms. `Ket.UserKV.get_many/3`, `cas/5` (expect_ver), `incr/4`, `delete/3` returning versions. Per-user event counters for names with hooks, incremented inside `Ket.Shard.dispatch_events/4` together with the per-user recent-uuid dedupe set (§6.3; bootstrap from CH on miss). `cas`/`incr` accept `idem`. Reserved `$`-prefixed keys rejected for script/API writers. Shard ring over the `state` role (01 §7.3). Lifecycle notifications `users.created/identified/merged`. |
+| **AI** | Call sites for every `ai.*` hook with remaining deadline. `Ket.AI.Decide.run(request, opts)` (bridge op `ai.smart_decide`) for `smartDecide` (modes pickModel/classify/boolean, cache, own timeout). Apply effects `ai.set_params/ai.tag` (initialPickModel and beforeSend), `ai.set_messages/add_fallback/block` (beforeSend) and `ai.conversation.set_model/set_model_reasoning_effort/set_metadata/clear_overrides` (sticky conversation state); fallback-chain results from initialPickModel. `Ket.AI.Budgets.usage(env, user)` for `ctx.spending`. Model alias snapshot (`ModelRef` fields). Internal completion path for `ai.complete` (v1). |
+| **Flags** | A rule type `script` that delegates to `flags.evaluate:<key>` with fail-open to the remaining rules. Per-user overrides read from user-KV namespace `$flags` (and included in local-eval bootstrap). `Ket.Flags.Eval.evaluate/3` for `flags.get`. Op `flags.update` callable by `:script` actor (v1). Expression compiler reusable for `hook({when})` on ctx JSON. |
+| **Crashes** | Call sites `crash.report/issueCreated/regressed/beforeGroup`. Effects application (priority 1–5 where 5 = most urgent, tags, assign, ignore, skip_alerts, fingerprint). `fullContent` renderer (≤ 256 KiB). `issue.shortId`, `issue.newInRelease`. Source-map resolver reusable for script stack traces. |
+| **Feedback** | Call sites `feedback.submitted`, `feedback.surveyResponse`. Effects `set_category/add_tags/set_sentiment`. |
+| **Computed** | `Ket.Computed.put/get/delete(env, key, user?, value, ttl, public?)`. Edge routes `/c/v1/compute/:key` → compute hook and `/c/v1/fn/:script/*` → `http.route` (v1). App reads of user KV use the single route `GET /c/v1/users/:app_user_id/kv?keys=…` (02 §11.2). |
+| **Pipelines** | Incoming webhook endpoint `/i/v1/hooks/:whk_id` with verification presets (Stripe, GitHub, HMAC) executed in Elixir, persisting to Oban before 202. `Ket.Egress` (SSRF guard, pinned-IP Finch pools) shared with outbound webhooks. |
+| **Cohorts / Analytics** | `cohorts.entered/left` diffs on recompute, `sessions.ended` (v1). |
+| **Compliance** | DSR delete purges user KV, `$flags` overrides, ctx snapshots (`script-ctx`), and `script_logs`/`script_invocations` rows for the user (`ALTER TABLE … DELETE` or TTL-based). Calls the `users.deleted` hook. PII tags available to redact ctx. |
+| **Ops / Authz / Audit** | `%Ket.Actor{kind: :script, id: dpl_…, on_behalf_of: deployer}`. Ops in §18 registered with `confirm`. Audit rows for script-actor writes. |
+| **Agent / MCP** | Tools generated from §18 Ops. MCP resources `ket://script-types` (the `.d.ts` + `hooks.json`), `ket://scripts/<scr>/source`, `ket://scripts/<scr>/versions/<n>/diagnostics`. Agent policy: deploy only after a passing `scripts.test`. Agent runs never get `secrets.reveal`. |
+| **UI** | Monaco editor (lazy chunk, TS 6 JS language service in a worker, loads `@ket/script-types` + generated types), diagnostics, capability-diff approval dialog, deployments/canary view, invocations/logs table, live tail, replay diff, dead-letter list. |
+| **Docs** | Script API reference generated from `@ket/script-types` + `hooks.json` (hook catalog page with class, timeouts, fail mode); guides for `ket dev`, connectors, secrets, examples (§8); a performance page with §17 numbers. |
+| **Usage** | `script_invocations` (count, wall ms) and egress bytes per env from CH rollups, shown on the scripts page (no billing, R-1). |
+
+---
+
+## 20. Spikes and build order
+
+### 20.1 Spikes (week 1–2)
+
+| Id | Question | Pass | Fallback |
+|---|---|---|---|
+| S2 (extended) | `workerLoader` in OSS workerd: 10k distinct versions; memory per isolate; cold p99; `ctx.exports` loopback with `props`; `tails` delivery and `cpuTime` presence; `limits.cpuMs` enforcement; single-threaded event loop; empty-`allow` network; behaviour under gVisor | cold p99 ≤ 50 ms; ≤ 10 MB/isolate; props work | no props → identity via token only. No cpuTime → cgroup attribution. No eviction (expected) → recycle policy (already designed) |
+| S5 | MuonTrap cgroup v2 in Docker/k8s, kill → ready | restart p99 ≤ 300 ms, OOM kills group | k8s sidecar limits; `nocgroup` mode |
+| **S6** (new) | Bridge latency: Bandit UDS HTTP/1.1 vs a multiplexed WebSocket, 50k calls/s | P13 met with HTTP | switch to WebSocket framing (host keeps one socket per process) |
+| **S7** (new) | Watchdog: a CPU-looping isolate is detected and killed ≤ 1 s, with collateral loss limited to that process's in-flight work | pass | lower `max_inflight`, more processes |
+
+### 20.2 Build order
+
+1. **M1 (weeks 1–3)**: capnp template + `Runtime.Proc`/`Pool`/`Router`/`Watchdog`; host worker; invoke + bridge skeleton (`config.get`, `user.kv.*`, `events.trigger`, `net.fetch`); build pipeline (esbuild, manifest); `script_versions`/deployments DDL; deploy/rollback Ops; `events.trigger:<n>`, `crash.report`; logs + `script_invocations`. Gate: P11/P12/P13 benches green.
+2. **M2 (weeks 4–6)**: AI hooks (`initialPickModel`, `beforeSend`, `onResponse`, `conversation.newMessage`), `smartDecide`, `flags.evaluate`, `feedback.submitted`, user lifecycle hooks, secrets + refs, config vars, connectors PG + Redis, capabilities + grants, `ket dev --local`, `ket types`, `@ket/script-test`, `scripts.test` + replay from event, durable via WAL consumer + Oban retries, cron, `jobs.*`, dead letters, quarantine.
+3. **M3 (v1)**: canary + auto-rollback, remaining connectors, `events.transform`, `http.route`, `computed.compute`, webhooks-in, `ai.onRequest.onError`, `ai.complete`, traces, ctx-snapshot replay, shadow mode, Elixir plugins, `--inspect`, templates.
+4. **Later**: cloud tier pools + gVisor, dedicated pools, messaging hook, Luerl only if demanded.
+
+Open questions — see each section. The ones with the most consequences:
+1. Elixir-hooks meaning (§13).
+2. Math.max/min and the `createdAt` direction in the examples (§8).
+3. The `ctx.spending` scope (§7).
+4. newMessage async vs sync (§6).
+5. The default process count (§17).
+
+Risks — the main ones:
+1. No CPU limits per isolate in OSS workerd (§3.4, §16).
+2. No isolate eviction in OSS workerd (§1, R3).
+3. Cloud multi-tenancy depends on gVisor (§16).
+4. Customer-DB load from event hooks (§12).

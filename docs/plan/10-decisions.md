@@ -1,0 +1,169 @@
+# 10 — Decisions
+
+Status: draft v1 · 2026-11-20. Part 1 records decisions already made, in ADR style. Part 2 lists every open question from plans 01–09 that needs the owner, deduplicated, with a recommended default. Until the owner answers, the default is what the plans implement.
+
+## Part 1 — Decision log
+
+Fixed stack decisions (owner, not revisited): Elixir/Phoenix/OTP server; React + TanStack Start with coss ui; ClickHouse for analytics; Turso/libSQL or AlloyDB/Postgres for app data; self-hosted workerd for JS hooks with an Elixir bridge; Elixir owns script versions, activation, rollback and durable jobs.
+
+| ID | Decision | Alternatives considered | Rationale | Where |
+|---|---|---|---|---|
+| ADR-01 | One Mix project / OTP app / release; `boundary` for contexts; `KET_ROLES` selects subtrees | umbrella; multiple releases | one artifact to self-host; compile-time boundaries without umbrella overhead | 01 D1–D2 |
+| ADR-02 | IDs: UUIDv7, TypeID-style `prefix_` + base32 | ULID; bigint; UUIDv4 | time-ordered, 16 bytes in every store, typo-safe prefixes | 01 §4.2 |
+| ADR-03 | UUIDv8 name-based ids for `usr_` and `iss_` only | UUIDv7 + lookup map in shard | zero-lookup identity at 200k ev/s, and grouping that converges | 01 §4.2, 02 §8.1, 06 §2.6 |
+| ADR-04 | App DB through a `Ket.Repo` facade with two dialect families | Postgres only | fixed stack requires both; adapter-neutral schema rules keep it cheap | 01 D4, §5 |
+| ADR-05 | ClickHouse via `ch` (HTTP RowBinary); `ecto_ch` only for low-volume reads | native-protocol client (none maintained); Ecto everywhere | proven in Plausible; the HTTP overhead is irrelevant at batch sizes | 01 D5 |
+| ADR-06 | Ack after local WAL fsync; Ket batcher; no CH async inserts | CH async inserts; Kafka/Redpanda | p99 independent of CH; survives CH outages; no extra service | 01 D10, 02 §6.8 |
+| ADR-07 | KPK v1 custom binary format; deflate-raw (browser), zstd (server), brotli reserved as codec 4 | JSON+gzip, MessagePack, Protobuf, CBOR | ~2.5× smaller than gzip JSON, no JSON parse, ≤ 2 KB encoder; brotli lacks Chromium support and an OTP decoder | 02 §4 |
+| ADR-08 | Per-event `consent:u16` and `0x81 IDENTITY` section in KPK before the freeze | consent per batch; version bump later | mid-batch consent changes are exact; avoids a v2 for every SDK | 02 §4.4, §4.7 |
+| ADR-09 | Events `ReplacingMergeTree` keyed `(env_id, event, date, cityHash64(distinct_id), uuid)`, Distributed sharding key `cityHash64(env_id, distinct_id)` | `user_id` in key; random sharding | exact dedup of retries after merge, shard-local per-user aggregation, squash can update `user_id` | 02 §7.2 |
+| ADR-10 | Identity: override rows + query-time dictionary + daily literal-mapping squash, one mutation per partition per day | `dictGet` in mutations; per-env mutations; person table rewrites | deterministic on replicas; bounded write amplification | 02 §8.4 |
+| ADR-11 | Identity owners partitioned by `phash2(anonymous_id, 32)` within an env | one owner per env | conflicts are per anonymous id; ≥ 20k identify/s per env | 02 §8.3 |
+| ADR-12 | Config in per-node ETS snapshots invalidated over PubSub, with anti-entropy | DB reads with caches; Redis | no DB round trip on hot paths | 01 D6 |
+| ADR-13 | `Ket.Shard` owner-routed user state on a dedicated `state` role (default: edge + scripts nodes) | ring over scripts nodes only; Redis | most hot callers are local or one hop away; serialized writes make CAS and counters exact | 01 D19, §7.3 |
+| ADR-14 | **Ket user token** (HS256, customer-minted, ≤ 7 d) as the single end-user identity proof for all pk traffic, MVP; `identity_verified` on every row; verified-only per-user state by default | HMAC user hash (no expiry); JWT only for AI; no verification | public keys cannot prove identity; without this the owner's discount example could be exploited | 01 §4.7 |
+| ADR-15 | Durable jobs on Oban OSS (Basic/Lite), PG notifier, in-house per-minute cron for scripts | Oban Pro; Quantum | no Pro dependency; dynamic cron is simple to own | 01 D8, §7.5 |
+| ADR-16 | Durable event hooks via an **edge-local hook WAL consumer** with its own budget (2 GiB / 1 h) and Oban spill | Oban row per event; scripts nodes reading the WAL | 200k ev/s cannot write Oban rows; the WAL is node-local; a broken hook must never stall ingest | 01 D16, 03 §10.1 |
+| ADR-17 | Event hooks dispatched through the user's shard owner: uuid dedupe → counter increment → ctx → invoke; KV writes carry idem keys | dispatch on the edge in parallel with the counter cast | exact `userTriggerCount`; effectively-once KV writes under at-least-once delivery | 03 §6.3 |
+| ADR-18 | workerd OS processes under MuonTrap + cgroup v2; tenant code via `workerLoader`; watchdog kill/restart | V8 isolates in a NIF; Deno; Node vm | owner-fixed runtime; process boundary for runaway scripts | 01 D11, 03 R1–R3 |
+| ADR-19 | Loader key `scv:<sha12>:<env8>` — one isolate per version × env | per version only | module globals and stashed handles can never cross staging ↔ production; costs 2–3× isolates | 03 §4.4 |
+| ADR-20 | Capability tokens stay in the host worker; tenant code gets a per-invocation `InvocationBridge` RPC stub, revoked on completion | token passed into tenant JS | tenant code is untrusted; replay of another invocation's token is impossible | 03 §4.2 |
+| ADR-21 | Bridge: HTTP/1.1 over UDS, JSON, auto-batching (fallback: one multiplexed WebSocket per process) | Cap'n Proto RPC | no maintained Elixir capnp-rpc; within the P13 budget | 03 §5.1 |
+| ADR-22 | Secret refs are valid URLs `https://ket-secret.invalid/<name>`; `net.fetch` substitutes, then parses, then checks host against net grants and `allowed_hosts`, then SSRF-pins | `{{ket.secret:x}}` placeholders; plaintext secrets in JS | owner example 3 works; the host check sees the real host; plaintext never enters JS | 03 §5.5 |
+| ADR-23 | Single script-API `.d.ts` in 03 §7; other plans list requested additions; CI `plan-types` type-checks every `ts` block in plans and docs | per-plan proposals | the four drafts conflicted in 20+ places | 01 D20, 03 §7 |
+| ADR-24 | Wire vocabulary: effects `{"t":"<family>.<snake_verb>","v":…}`; bridge ops `<family>.<snake_verb>` (`ai.smart_decide`, `flags.set_state`); hook ids = dotted script-API paths; assignment-style registration only | camelCase effects; `onX(fn)` registration | one vocabulary for shim, Elixir, docs | 01 §15, 03 §7 |
+| ADR-25 | Owner-name normalizations: `utils` only, `length`, `ctx.models(alias)`, `ctx.user` (nullable, `props`, `verified`), `setPriority(1..5)` (5 = most urgent), **`setModelReasoningEffort` kept**, `creation_date` → `props.creation_date` ?? `createdAt`, Discord `content`/`files`, `utils.file` | keep every owner spelling; rename `setReasoningEffort` | follows the owner's intent while staying consistent | 01 §15, 03 §8 |
+| ADR-26 | Sync AI hooks in scripts that declare `ai:["decide"]` default to 400 ms / max 1000 ms; `smartDecide` resolves `undefined` on timeout | 50 ms everywhere; wrap in `hook({timeoutMs})` | owner example 1 works as written; the TTFT cost is shown at deploy | 03 §6.2, 04 §7.3 |
+| ADR-27 | `FlagValue = JsonValue`; `flags.get` = value read; env-level change is `flags.flag(k).setState()` | `flags.get(k).setState()` | JSON flags and remote config; no name collision | 03 §7, 05 §10.3 |
+| ADR-28 | Reserved user-KV namespace `$…` writable only by owning ops; reserved alias namespace `ket.*` | convention only | scripts cannot bypass `flags:override`/`offers:write` and validation | 01 §15, 02 §9.5 |
+| ADR-29 | One KV read route `GET /c/v1/users/{id}/kv?keys=`; compute and fn routes in 02 §11.2 with an auth matrix | per-key path route | one route, one auth matrix, contract-tested | 02 §11.2 |
+| ADR-30 | SQL editor: per-env CH users with `CONST` setting, `SQL SECURITY DEFINER` views, row policies TO the definer, no `dictGet`; CI row-policy check | single `ket_reader` with per-query setting; INVOKER views | INVOKER views would need base-table grants; dictionaries ignore row policies | 02 §10.7, 01 §6.5 |
+| ADR-31 | Every Op in one registry → REST, OpenAPI, MCP tools, agent tools | hand-written API + separate MCP | parity by construction; one authz/audit path | 01 D13 |
+| ADR-32 | In-house MCP server and OAuth 2.1 AS (CIMD + DCR) | `anubis_mcp` (LGPL-3.0); `boruta` (3.x beta) | license-clean, spec-current, bounded work because tools are generated | 01 D17, 07 §4 |
+| ADR-33 | Agent models through Ket's own AI proxy (`ket.agent.main|quick|small`), traffic tagged `origin='ket_agent'` | direct provider SDK calls | one cost/audit/caching path; customer dashboards filter internal traffic | 07 §5.2, 04 §17.2 |
+| ADR-34 | AI parameter support matrix: unsupported sampling params are dropped (header `x-ket-dropped-params`), efforts clamped, forced `tool_choice` → `auto` + strict tools in lenient mode, `400 unsupported_feature` in strict | pass through and let providers 400 | current Anthropic models reject non-default sampling params ([Opus 5.5 migration guide](https://platform.claude.com/docs/en/models/opus-5-5/migration-guide)); scripts must not break per target | 04 §5.3 |
+| ADR-35 | `ReasoningEffort` superset `none|minimal|low|medium|high|xhigh|max` with per-target clamping | per-provider enums in scripts | one script works on every target | 03 §7, 04 §5.3 |
+| ADR-36 | Prompt caching = OpenRouter semantics (cache_control passthrough, sticky provider routing, OpenRouter-shaped usage); cache key per provider+model | Ket-side response cache only | owner requirement | 04 §8 |
+| ADR-37 | Crash transport = Sentry envelope; **Sentry-SDK compatibility at MVP** | Ket-only SDKs first | mobile and other platforms at launch for about 2 weeks of work | 06 §2.2, 01 §1 |
+| ADR-38 | Symbolication in a Rust sidecar (`ket-symbolizer`, `symbolic`) over UDS | Elixir source-map parser; Sentry's symbolicator | `symbolic` covers every format; process isolation | 06 §2.5 |
+| ADR-39 | Satisfaction estimation MVP slice (capture, heuristic v0, prefilled widget); learned model + judge v1 | all v1 | owner-listed feature | 01 §1, 04 §13 |
+| ADR-40 | Standard Webhooks for every Ket-originated signature | Stripe-style `t=,v1=`; custom header | customers need one verifier; off-the-shelf libraries | 01 D18, 08 §3.3 |
+| ADR-41 | Dashboard = TanStack Start SPA served by Phoenix; shell `_shell.html` | SSR with a Node server | the server stays 100 % Elixir | 01 D12, 08 U1 |
+| ADR-42 | Monaco is the only code editor (scripts, SQL, JSON, expanded KEX) | CodeMirror for KEX | one bundle, theme and language-service path | 08 §2.4, 05 |
+| ADR-43 | KEX: CEL-syntax subset compiled to KIR, the same interpreter in Elixir and every SDK | full CEL; JSONLogic | small, fast, portable, conformance-tested | 05 §3 |
+| ADR-44 | Object storage: FS default, any S3-compatible; MinIO not bundled | bundled MinIO | MinIO community edition entered maintenance in Dec 2025 | 01 §7.6 |
+| ADR-45 | Competitive additions with tiers: revenue analytics v1, funnel correlation v1, CRM sync v1, mobile push v1, web replay v1, notebooks/product tours/warehouse sources later | ship all at v1; skip | rationale per row in 01 §1 | 01 §1 |
+| ADR-46 | Elixir hooks ("or via elixir and loaded dynamically") = operator-only trusted plugins | tenant Elixir; Luerl | the BEAM cannot sandbox tenant code | 03 §13 |
+
+---
+
+## Part 2 — Owner answers (2026-11-20)
+
+All 88 open questions were answered by the owner on 2026-11-20. These answers are binding and override any earlier default in plans 00–09. "Moot" means another answer made the question irrelevant.
+
+### Cross-cutting rulings (override everything)
+
+| # | Ruling |
+|---|---|
+| R-1 | **Self-host only, trusted.** Ket is mainly an in-house tool. Every install has one owner; every script author and dashboard member is a trusted admin. There is no hosted multi-tenant Ket Cloud: drop cloud billing, metering, Stripe, cloud cells/jurisdictions, free tiers, per-tenant quotas and tenant-isolation sandboxing. Keep resource limits (CPU, memory, timeouts) so a buggy script cannot take the server down, and keep end-user (public-key) security: end users of the customer's app are still untrusted. |
+| R-2 | **No MVP tier.** Tiers are only **v1** and **later**. Everything previously MVP or v1 is v1. |
+| R-3 | **App API parity.** Every feature that scripts or the dashboard can use is also available through the app API (secret-key REST), generated from the same Op registry (ADR-31). |
+| R-4 | **Docs are markdown only.** No docs site and no domain. Docs live as markdown in the repo; references (script API, REST/OpenAPI, MCP) are generated to markdown. llms.txt and the docs MCP serve these files. |
+| R-5 | **`.background` convention.** Hooks run synchronously (awaited; they may pull data). Appending `.background` to any hook path (e.g. `ai.conversation.newMessage.background`) registers an async variant that never blocks the request. |
+| R-6 | **License: AGPL-3.0.** |
+
+### Answers
+
+| # | Question | Answer |
+|---|---|---|
+| OD-01 | License | AGPL-3.0 (R-6) |
+| OD-02 | Example 1 direction | Owner typo: meant `>`. **Newer** users (created within the last day) get the smarter model. Fix the recipe. |
+| OD-03 | Example 2 cap | `Math.min` |
+| OD-04 | `ctx.spending` scope | Always the **environment**. All user data, including per-user spending, lives under `ctx.user` (e.g. `ctx.user.spending`). |
+| OD-05 | `ai.conversation.newMessage` | **Sync always** (awaited; may pull data). Async via `ai.conversation.newMessage.background` (R-5). |
+| OD-06 | Priority scale | 5 = most urgent |
+| OD-07 | `utils.today()` timezone | Project timezone |
+| OD-08 | Elixir hooks | All code is trusted (R-1). Admins load Elixir hook modules dynamically, no sandbox. |
+| OD-09 | Marketing messaging | v1 |
+| OD-10 | Session replay | Later (web and mobile) |
+| OD-11 | Mobile | Sentry-SDK compatibility in v1; **Android (Kotlin) first** native SDK, then iOS |
+| OD-12 | Satisfaction estimation | Capture, heuristic, prefilled widget and learned model, all v1 (R-2) |
+| OD-13 | Autocapture | Pageviews, clicks and heatmaps all v1 |
+| OD-14 | Prompts/playground | v1 (R-2) |
+| OD-15 | Public links and embeds | v1 (R-2) |
+| OD-16 | Responsive dashboard | **Desktop only** |
+| OD-17 | MCP vs agent order | In parallel |
+| OD-18 | User KV product name | "User Store" (code name `UserKV`) |
+| OD-19 | Verified identity default | On |
+| OD-20 | Consent default | Auto by region |
+| OD-21 | Cookieless EU default | No; auto opt-in for EEA |
+| OD-22 | Consent proof after erasure | Keep pseudonymized 5 years |
+| OD-23 | Per-subject backup crypto-shred (cloud) | Moot (R-1) |
+| OD-24 | Cloud jurisdictions / HIPAA | Moot (R-1) |
+| OD-25 | Key management | Env-var keyring default, KMS/Vault option, both v1 |
+| OD-26 | No `pii:read` | Mask |
+| OD-27 | Agent transcripts | 90 days, DSR-covered |
+| OD-28 | AI feedback triage default | Off |
+| OD-29 | Connectors to private networks | Allowed by default |
+| OD-30 | Ctx capture rate | 1 % non-production, off in production (failures always captured) |
+| OD-31 | Envs sharing end-user identity | **Opt-in link**: an env can be linked read-only to another env's users |
+| OD-32 | ClickHouse floor | 25.8 LTS |
+| OD-33 | ClickHouse Cloud | Best-effort |
+| OD-34 | Packed-format decoder | **Rust NIF from the start** |
+| OD-35 | Geo-IP | DB-IP Lite bundled, MaxMind optional |
+| OD-36 | `user_set` column | Keep |
+| OD-37 | User KV in insights | v1 (R-2) |
+| OD-38 | Benchmark topology | Both; 1 node headline |
+| OD-39 | Reference hardware | **4 vCPU / 8 GB / NVMe**; all published perf numbers re-based on it |
+| OD-40 | WAL replication | No; document durable storage |
+| OD-41 | Server auto-reset | No; SDK `reset()` required |
+| OD-42 | HogQL-style SQL sugar | **Yes** |
+| OD-43 | Computed value updates | **All four**: SSE, WebSocket, ETag polling and outbound webhooks |
+| OD-44 | Valkey | Optional |
+| OD-45 | Expression language | KEX subset |
+| OD-46 | Default `bucket_by` | User |
+| OD-47 | Rule type error | Rule does not match |
+| OD-48 | Stats engine | Frequentist + sequential + CUPED; Bayesian available |
+| OD-49 | Archived flags | Last value for 30 days |
+| OD-50 | SDK local-eval p99 | 10 µs/flag (40 µs Python/Ruby) |
+| OD-51 | Preference center | Ket-hosted |
+| OD-52 | Ad audience sync / ROAS | Later |
+| OD-53 | Per-user overrides on user page | Visible + editable, audit-logged |
+| OD-54 | Flags build order | Stats module first, guards on top |
+| OD-55 | AI log level | **Admin-configurable default** (metadata out of the box) and **per-request from scripts**, e.g. `ctx.logMode("full")` |
+| OD-56 | Budget enforcement timing | v1 (R-2) |
+| OD-57 | Raw provider/model passthrough | **Per-model setting**: a dashboard toggle allows direct access per model |
+| OD-58 | Managed-key pricing on cloud | Moot (R-1) |
+| OD-59 | 10k streams/node claim | Yes, LB TLS termination stated; re-measured on the 4 vCPU reference |
+| OD-60 | LLM judge / estimate access | Opt-in; secret key only |
+| OD-61 | Client abort | **Configurable per model and per request** (scripts or a KEX expression); default cancel |
+| OD-62 | Bedrock | Mantle first, Converse later |
+| OD-63 | `ket.auto` sticky pin | **Configurable TTL** (default 60 min) |
+| OD-64 | Lenient translation | Lenient for `ket.auto` only; not the project default |
+| OD-65 | Null keys in CH sort keys | Zero-UUID sentinel in sort keys |
+| OD-66 | Agent model | Admin always picks **Fast** or **Smart** mode; settings define what each maps to. Defaults by available provider: Anthropic Smart `claude-opus-5-5` / Fast `claude-sonnet-5-5`; OpenAI Smart `sol 6.2` / Fast `terra 6.1`; Gemini Smart `gemini 4 neon` / Fast `gemini 3.8 flash`; OpenRouter Smart `gemini 4 neon` / Fast `terra 6.1`. Non-Anthropic names as given by the owner; confirm exact API ids at implementation. |
+| OD-67 | MCP/agent confirmation | Standard |
+| OD-68 | Agent provider on cloud | Moot (R-1) |
+| OD-69 | Anomaly detection | On for production, findings only, no notifications until enabled |
+| OD-70 | `connectors.query` via MCP/agent | Off, per-project opt-in, read-only |
+| OD-71 | Docs MCP | Yes, v1; serves the markdown docs (R-4) |
+| OD-72 | Agent eval budget | **$0/month**: CI evals run on recorded model fixtures / replayed responses; live-model evals only when a developer runs them by hand with their own key |
+| OD-73 | Viewer read-only agent | Yes |
+| OD-74 | workerd process count | **Very flexible; default 1** process, configurable |
+| OD-75 | Domains | None for now; docs are markdown only (R-4); SDKs require an explicit host |
+| OD-76 | npm imports in scripts | **Imports via esm.sh, any package allowed** (resolved and pinned at deploy) |
+| OD-77 | Cloud free tier / dedicated pools | Moot (R-1) |
+| OD-78 | Docs versions | Latest only |
+| OD-79 | CH backup target | Local disk, S3 documented |
+| OD-80 | Support window | No formal policy; in-house tool, security fixes ship when they ship |
+| OD-81 | Cloud quota policy / meters | Moot (R-1) |
+| OD-82 | Billing provider | Moot (R-1) |
+| OD-83 | Image registry | `ghcr.io/<org>/ket` |
+| OD-84 | Org-level outbound webhooks | v1 |
+| OD-85 | Single binary | No, Docker only |
+| OD-86 | One hostname for ingest + AI proxy | **Yes**, routed by path |
+| OD-87 | Workspace above org | No |
+| OD-88 | Roadmap shape | Parallel tracks toward one v1 release, no date |
+
+## Risks
+- Trusted-code mode (R-1) means a compromised admin account can run arbitrary code on the server. Mitigation: SSO/2FA for admins and an audit log of every script deploy.

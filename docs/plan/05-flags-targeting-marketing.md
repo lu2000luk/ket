@@ -1,0 +1,1753 @@
+# 05 — Flags, targeting, experiments, marketing
+
+Status: draft v1 · 2026-11-20 · owner of this file: principal engineer (flags/growth) · updated for the owner answers in [10-decisions.md](10-decisions.md) Part 2 (binding; R-n / OD-nn below cite them)
+Scope: feature flags, remote config, the targeting expression language, rollouts, flag delivery to SDKs (streaming, local eval, SSR bootstrap), user-targeted automation via scripts, experiments and their stats engine, and the marketing suite (journeys, campaigns, channels, in-app messages, offers, attribution, referrals, audience sync, frequency caps, quiet hours, consent-aware sending).
+Conventions: [01-architecture.md](01-architecture.md) §15–§16 are binding. **[verify]** = fact to re-check at kickoff. **[added]** = feature not in the owner's spec. Out of scope here and only referenced: ingest/WAL internals, cohort computation, user profiles and identity, script runtime internals, the UI kit, consent records (Compliance), surveys storage (Feedback).
+
+Owning contexts: `Ket.Flags`, `Ket.Experiments`, `Ket.Messaging` (marketing lives here, per 01 §3.2). New sub-modules are listed in §17.
+
+---
+
+## 0. Decisions at a glance
+
+| # | Decision | Choice | Why (short) |
+|---|---|---|---|
+| F1 | Targeting language | **KEX** ("Ket expressions", confirmed OD-45): a strict, typed **subset of CEL syntax**, parsed and type-checked only on the server (and in the dashboard editor), compiled to a small JSON IR (**KIR**) that every SDK interprets. | CEL syntax is well known to people and LLMs; shipping a full CEL parser/checker in every SDK is too heavy (browser budget 4 KB for flags) and CEL's int/uint/double split does not map to JS. JSONLogic has no shared semantics between implementations. One IR + golden vectors = identical results everywhere. |
+| F2 | Bucketing hash | **MurmurHash3 x86_32, seed 0**, over UTF-8 of `"ket1." + salt + "." + purpose + "." + unit`, bucket = `floor(h × 100000 / 2³²)` → 0..99 999 (0.001 % resolution). | Synchronous in every runtime (SHA-1 in browsers/edge workers is async-only via SubtleCrypto); ~40 LOC per language; good avalanche (FNV-1a needs GrowthBook's double-hash workaround). |
+| F3 | Who evaluates | Server SDKs: **local eval** of `local`-locality flags from a downloaded rule payload. Client SDKs (browser/mobile): **never receive rules**; they get **evaluated values** for their context. Flags that need server data (KV, behavioral cohorts, geo, hooks, user overrides) are `server`-locality and are evaluated by Ket. | Rules leak business logic and PII lists; local eval is only safe on trusted servers. |
+| F4 | Update delivery | **SSE** (`text/event-stream`) for both SDK kinds. Server SDKs get rule `patch` events; client SDKs hold a context-bound stream where **Ket re-evaluates per connection on change and pushes only changed values**. Polling with ETag as fallback. | SSE passes through proxies/CDNs, resumes with `Last-Event-ID`, cheap on BEAM (one process per connection). Pushing values avoids a thundering herd of re-evaluate requests. |
+| F5 | Exposure logging | `$flag_exposure` events, deduped in SDK per (unit, flag, variant) per 1 h, routed by ingest to CH `flag_exposures`. Evaluation *counts* (not exposures) aggregated per minute into `flag_eval_counts` for lifecycle. | Experiments need exposures; stale detection needs cheap counts. |
+| F6 | Experiments | Assignment is a flag rule. Stats engine in pure Elixir (`Ket.Experiments.Stats`): frequentist (Welch z, delta method), **CUPED**, **sequential** (asymptotic confidence sequences), **Bayesian** (Gaussian on relative lift), SRM check. Sufficient statistics computed in ClickHouse. | Closed-form math, no Nx; CH does the heavy aggregation. |
+| F7 | Journeys/campaigns | One engine for triggered journeys and broadcasts: a versioned JSON graph interpreted by Elixir, each step an Oban job; script steps are durable hooks. Visual builder in the dashboard. | Durable, observable, restartable; no codegen. |
+| F8 | Channels | Ket is not an MTA/push gateway: email via Swoosh adapters (SES, Postmark, Resend, SendGrid, Mailgun, SMTP), mobile push via `pigeon` 2.x (APNs, FCM v1), later Web Push (RFC 8291/8292) and SMS via thin HTTP adapters (Twilio, Vonage), webhook via `Ket.Pipelines`, in-app native over the flag stream. | Boring, provider-backed. |
+| F9 | Send-time policy | Every send passes one pipeline: consent → subscription → suppression → frequency cap → quiet hours → `messaging.beforeSend` hook → render → provider. | One place to enforce law and taste. |
+| F10 | API parity (R-3) | Every capability in this plan is an Op (§16) and is therefore reachable through the secret-key app REST API (`/api/v1`, generated from the same Op registry, ADR-31), the dashboard, scripts (bridge ops) and MCP. Nothing is script-only or dashboard-only. | One registry, one permission check, one audit path. |
+
+Open questions — none. F1 is signed off (OD-45); F3 stands with the local-eval budget the owner set (OD-50).
+
+Risks
+- F1 means Ket owns a language spec and its conformance suite (§3 Risks).
+
+---
+
+## 1. Feature table
+
+Tier = **v1** or **later** (R-2; there is no MVP tier). Unmarked = owner-listed; **[added]** = added for competitive parity. Every row is an Op or a set of Ops (§16), so each feature is usable from the secret-key app REST API as well as from the dashboard, scripts and MCP (R-3).
+
+| Area | Feature | Tier | Reference |
+|---|---|---|---|
+| Flags | Boolean flags | v1 | all |
+| | Multivariate (string/number) flags **[added]** | v1 | LaunchDarkly, GrowthBook |
+| | JSON flags = remote config (with optional JSON Schema validation) **[added]** | v1 | Firebase RC, Statsig dynamic configs |
+| | Percentage rollouts with stable hashing | v1 | all |
+| | Incremental rollouts (step plans, linear +x %/period) | v1 | LaunchDarkly progressive rollouts |
+| | Auto-halt / auto-rollback on guard-metric regression **[added]** | v1 | LaunchDarkly guarded rollouts, Statsig |
+| | Targeting by expression (KEX, OD-45) | v1 | — |
+| | Individual targets (id lists per variant) **[added]** | v1 | LaunchDarkly |
+| | Segments = cohorts in rules (property cohorts local; behavioral cohorts server) **[added]** | v1 | all |
+| | Per-user overrides: from scripts (`ctx.user.flags`), from the dashboard user page (visible + editable, audited, OD-53) and from the app API | v1 | Statsig |
+| | Global state changes from scripts (`flags.flag(k).setState`) and the app API (`flags.update` / `flags.toggle`) | v1 | — |
+| | `flags.evaluate` sync hook (script decides variant) | v1 | — |
+| | Kill switch (one-click / API / script / per-flag fast path) | v1 | all |
+| | Prerequisite flags **[added]** | v1 | LaunchDarkly |
+| | Per-environment state, copy/compare between envs **[added]** | v1 | LaunchDarkly |
+| | Flag revisions, diff, restore **[added]** | v1 | LaunchDarkly |
+| | Scheduled changes **[added]** | v1 | LaunchDarkly |
+| | Approvals on protected envs **[added]** | v1 | LaunchDarkly |
+| | Lifecycle: temporary/permanent, owner, expiry, stale detection; archived flags serve their last value for 30 d (OD-49) **[added]** | v1 | LaunchDarkly, Unleash |
+| | Code references (`ket flags scan` in CI) **[added]** | v1 | LaunchDarkly code refs |
+| | Exposure logging | v1 | all |
+| | Evaluation reasons + `flags.explain` (trace for a context) **[added]** | v1 | LaunchDarkly |
+| | SSE streaming to SDKs | v1 | LaunchDarkly |
+| | Server SDK local evaluation (JS/Node, Go, Python, JVM) | v1 | all |
+| | SSR/edge bootstrap (no flicker) **[added]** | v1 | LaunchDarkly, PostHog |
+| | Edge runtimes (Workers/Vercel/Deno) entrypoint **[added]** | v1 | GrowthBook |
+| | Rules webhook (push payload to customer's edge KV on change) **[added]** | v1 | Vercel Edge Config integrations |
+| | OpenFeature providers + OFREP endpoints **[added]** | v1 | OpenFeature |
+| | Flag-aware crash reports (active variants on `$crash`, issue ↔ flag correlation, one-click kill) **[added]** | v1 | Sentry + LD integration |
+| Experiments **[added]** | A/B/n experiments on flags | v1 | Statsig, GrowthBook, Eppo |
+| | Metric library: conversion, count/sum (mean), ratio, funnel-step; AI metrics (cost, satisfaction) | v1 | — |
+| | Frequentist + CUPED + sequential testing (default engine, OD-48) | v1 | Statsig, GrowthBook |
+| | Bayesian engine (chance to win, risk), selectable per experiment (OD-48) | v1 | GrowthBook |
+| | Guardrail metrics, SRM check, multiple-testing correction | v1 | Statsig |
+| | Winsorization (cap at percentile) | v1 | Statsig |
+| | Mutually exclusive layers, global holdouts | v1 | Statsig layers, Eppo |
+| | Power / MDE / duration calculator | v1 | all |
+| | Sticky assignment (persist first assignment server-side) | v1 | GrowthBook sticky bucketing |
+| | Quantile metrics, dimension slicing beyond 1 level, bandits (Thompson), arbitrary CUPED covariates | later | Statsig, Eppo |
+| Automation | Events → script → User Store → app reads pattern (documented, typed) | v1 | — |
+| | Offers (structured discounts: grant/expire/redeem, the `suggestedDiscount` pattern as a first-class object) **[added]** | v1 | Braze promo codes |
+| Marketing **[added]** (v1, OD-09) | Journeys (triggered: event, cohort enter/exit, API) with wait/branch/split/send/action/script/exit nodes | v1 | Customer.io, Braze Canvas |
+| | Broadcast campaigns (one-off/recurring to a cohort) | v1 | Customer.io |
+| | Visual journey builder | v1 | all |
+| | Journey goals, conversion attribution, A/B split nodes with stats | v1 | Customer.io |
+| | Channels: email, in-app, webhook, Slack/Discord | v1 | — |
+| | Channel: mobile push (APNs/FCM via `pigeon`) | v1 | Braze, Customer.io (01 §1) |
+| | Channels: web push, SMS | later | Braze |
+| | Templates (Liquid + MJML), locales, preview, test send | v1 | all |
+| | In-app messages (banner, modal, slide-in, tooltip, full-screen, custom JSON) | v1 | Braze, Intercom |
+| | In-app surveys / NPS / CSAT rendering (storage owned by Feedback) | v1 | PostHog surveys |
+| | Subscription topics, Ket-hosted preference center (OD-51), one-click unsubscribe (RFC 8058) | v1 | Customer.io |
+| | Suppression list (bounces, complaints, unsubscribes) | v1 | all |
+| | Frequency capping (per user/channel/category, per journey) | v1 | Braze |
+| | Quiet hours (user time zone) | v1 | Braze |
+| | Consent-aware sending (purpose + channel) | v1 | — |
+| | Lifecycle segments (new/activated/engaged/at-risk/dormant/resurrected/churned) | v1 | Amplitude, Braze |
+| | UTM capture, channel classification, first/last-touch attribution | v1 | Amplitude, GA |
+| | Multi-touch attribution (linear, position-based, time-decay) | later | Amplitude |
+| | Referral programs (codes, links, attribution, reward hook) | v1 | — |
+| | Tracked short links | v1 | Bitly-style |
+| | Landing-page / campaign analytics (UTM × goal dashboards) | v1 (on web analytics) | PostHog web |
+| | Send-time optimization (learned best hour per user) | later | Braze |
+| | Cohort → ad platform audience sync (Meta, Google) | later (OD-52) | Amplitude Audiences, Hightouch |
+| | Conversion APIs (Meta CAPI, Google Data Manager events) | later (OD-52) | — |
+| | Ad spend import, ROAS | later (OD-52) | — |
+| | Landing-page builder / CMS | not planned | — |
+
+Open questions — none (messaging tier: OD-09; ad sync and ROAS: OD-52).
+
+Risks
+- The marketing suite is a product on its own (Customer.io scale). Mitigation: one journey engine for everything, providers for delivery, strict v1/later tiering.
+
+---
+
+## 2. Data model (app DB)
+
+Postgres shown; SQLite mapping per 01 §5.3 (uuid → BLOB, jsonb → TEXT). All tables follow 01 conventions (plural, `inserted_at/updated_at/deleted_at`). Every mutation writes `audit_entries` in the same transaction and bumps `environments.config_version` when it changes anything the snapshot contains.
+
+### 2.1 Flags
+
+```sql
+-- Definition: project level (key, type, variants, lifecycle metadata).
+CREATE TABLE flags (
+  id              uuid PRIMARY KEY,                 -- flg_
+  project_id      uuid NOT NULL REFERENCES projects(id),
+  key             text NOT NULL,                    -- [a-z0-9][a-z0-9_.-]{0,99}; what SDKs use
+  name            text NOT NULL,
+  description     text,
+  value_type      text NOT NULL CHECK (value_type IN ('boolean','string','number','json')),
+  variants        jsonb NOT NULL,                   -- [{"key":"off","value":false,"name":..,"description":..}, ...] max 20
+  value_schema    jsonb,                            -- optional JSON Schema (json flags)
+  salt            text NOT NULL,                    -- 8 random base62 chars, fixed at create; survives key rename
+  lifecycle       text NOT NULL DEFAULT 'temporary' CHECK (lifecycle IN ('temporary','permanent')),
+  owner_member_id uuid REFERENCES members(id),
+  tags            jsonb NOT NULL DEFAULT '[]',
+  expires_on      date,                             -- temporary flags: when it should be removed
+  client_visible  boolean NOT NULL DEFAULT true,    -- may be returned to pk (client) SDKs
+  archived_at     timestamp(6),                     -- last value served for 30 d after this (§7.2, OD-49)
+  inserted_at     timestamp(6) NOT NULL,
+  updated_at      timestamp(6) NOT NULL,
+  deleted_at      timestamp(6),
+  UNIQUE (project_id, key)
+);
+
+-- State: environment level (enabled, rules, targets, rollout). One row per (flag, env).
+CREATE TABLE flag_env_states (
+  flag_id         uuid NOT NULL REFERENCES flags(id),
+  env_id          uuid NOT NULL REFERENCES environments(id),
+  version         integer NOT NULL DEFAULT 1,       -- bumped on every change; in payload + exposures
+  enabled         boolean NOT NULL DEFAULT false,   -- false = kill switch: serve off_variant
+  off_variant     text NOT NULL,                    -- variant key served when disabled / prereq failed
+  default_serve   jsonb NOT NULL,                   -- {"variant":"off"} | {"rollout":100000,"split":[["on",100000]]}
+  rules           jsonb NOT NULL DEFAULT '[]',      -- §4.4 rule objects incl. KEX source + compiled KIR
+  targets         jsonb NOT NULL DEFAULT '{}',      -- {"on": ["user-1", ...]}; > 1000 ids moved to flag_target_sets
+  prerequisites   jsonb NOT NULL DEFAULT '[]',      -- [{"flag":"other","variants":["on"]}]
+  bucket_by       text NOT NULL DEFAULT 'user',     -- 'user' (default, OD-46) | 'anonymous' | 'usr' | 'attr:<path>'
+  track_exposures boolean NOT NULL DEFAULT true,
+  hook_enabled    boolean NOT NULL DEFAULT false,   -- run flags.evaluate:<key> hook (forces server locality)
+  allow_user_overrides boolean NOT NULL DEFAULT false, -- honor $flags.<key> in the User Store (forces server locality)
+  allow_script_control boolean NOT NULL DEFAULT false, -- scripts may call setState
+  locality        text NOT NULL,                    -- derived by compiler: 'local' | 'server'
+  updated_by      text,                             -- actor id
+  inserted_at     timestamp(6) NOT NULL,
+  updated_at      timestamp(6) NOT NULL,
+  PRIMARY KEY (flag_id, env_id)
+);
+
+-- Large id lists (individual targets or `in` sets > 1000 items). One row per item; loaded into ETS sets.
+CREATE TABLE flag_target_sets (
+  set_id      uuid NOT NULL,                        -- referenced from rules/targets
+  env_id      uuid NOT NULL,
+  value       text NOT NULL,
+  PRIMARY KEY (set_id, value)
+);
+
+-- Immutable revision log for diff/restore (full state JSON, not a diff).
+CREATE TABLE flag_revisions (
+  id           uuid PRIMARY KEY,                    -- UUIDv7, internal (no public prefix needed; exposed as flag+version)
+  flag_id      uuid NOT NULL,
+  env_id       uuid,                                -- null = definition revision
+  version      integer NOT NULL,
+  state        jsonb NOT NULL,
+  actor_kind   text NOT NULL,
+  actor_id     text NOT NULL,
+  comment      text,
+  inserted_at  timestamp(6) NOT NULL,
+  UNIQUE (flag_id, env_id, version)
+);
+
+-- Scheduled changes and incremental rollout plans (steps and guards), all v1.
+CREATE TABLE flag_scheduled_changes (
+  id           uuid PRIMARY KEY,                    -- fsc_
+  flag_id      uuid NOT NULL, env_id uuid NOT NULL,
+  run_at       timestamp(6) NOT NULL,
+  patch        jsonb NOT NULL,                      -- same shape as flags.update input
+  status       text NOT NULL CHECK (status IN ('pending','applied','failed','cancelled')),
+  created_by   text NOT NULL,
+  applied_at   timestamp(6),
+  error        text,
+  inserted_at  timestamp(6) NOT NULL, updated_at timestamp(6) NOT NULL
+);
+CREATE INDEX flag_scheduled_changes_due ON flag_scheduled_changes (status, run_at);
+
+CREATE TABLE flag_rollout_plans (
+  id           uuid PRIMARY KEY,                    -- frp_
+  flag_id      uuid NOT NULL, env_id uuid NOT NULL,
+  rule_id      text NOT NULL,                       -- which rule's rollout (or '$default')
+  plan         jsonb NOT NULL,                      -- §5.1
+  guards       jsonb NOT NULL DEFAULT '[]',         -- §5.2
+  status       text NOT NULL CHECK (status IN ('active','paused','halted','completed','cancelled')),
+  current_step integer NOT NULL DEFAULT 0,
+  next_at      timestamp(6),
+  halt_reason  jsonb,
+  inserted_at  timestamp(6) NOT NULL, updated_at timestamp(6) NOT NULL,
+  UNIQUE (flag_id, env_id, rule_id)
+);
+CREATE INDEX flag_rollout_plans_due ON flag_rollout_plans (status, next_at);
+
+CREATE TABLE flag_code_refs (                       -- uploaded by `ket flags scan`
+  project_id uuid NOT NULL, repo text NOT NULL, branch text NOT NULL,
+  flag_key text NOT NULL, path text NOT NULL, line integer NOT NULL,
+  commit_sha text NOT NULL, inserted_at timestamp(6) NOT NULL,
+  PRIMARY KEY (project_id, repo, branch, flag_key, path, line)
+);
+```
+
+Rules for writes: a flag state change is one transaction: update `flag_env_states` (`version += 1`), insert `flag_revisions`, insert `audit_entries`, bump `environments.config_version`; after commit broadcast `cfg:<env_id>` with `{:cfg_changed, :flags, version}`. Transaction touches ≤ 5 rows plus target-set diffs (≤ 1000 per tx; larger uploads chunk across tx with a staging `set_id` swap).
+
+### 2.2 Experiments
+
+```sql
+CREATE TABLE metrics (                              -- met_, project level
+  id          uuid PRIMARY KEY,
+  project_id  uuid NOT NULL,
+  key         text NOT NULL,
+  name        text NOT NULL,
+  kind        text NOT NULL CHECK (kind IN ('conversion','mean','ratio','funnel','quantile')),
+  definition  jsonb NOT NULL,                       -- §8.2
+  direction   text NOT NULL DEFAULT 'increase' CHECK (direction IN ('increase','decrease')),
+  winsorize_pct numeric,                            -- e.g. 0.99
+  inserted_at timestamp(6) NOT NULL, updated_at timestamp(6) NOT NULL, deleted_at timestamp(6),
+  UNIQUE (project_id, key)
+);
+
+CREATE TABLE experiments (                          -- exp_
+  id            uuid PRIMARY KEY,
+  project_id    uuid NOT NULL,
+  env_id        uuid NOT NULL,                      -- experiments run in one env
+  key           text NOT NULL,
+  name          text NOT NULL,
+  hypothesis    text,
+  flag_id       uuid NOT NULL REFERENCES flags(id),
+  rule_id       text NOT NULL,                      -- the flag rule that assigns
+  layer_id      uuid,                               -- lyr_
+  layer_range   jsonb,                              -- [start,end) in 0..100000
+  unit          text NOT NULL DEFAULT 'user',       -- = flag bucket_by
+  control_variant text NOT NULL,
+  primary_metric_id uuid NOT NULL,
+  secondary_metric_ids jsonb NOT NULL DEFAULT '[]',
+  guardrail_metric_ids jsonb NOT NULL DEFAULT '[]',
+  analysis      jsonb NOT NULL,                     -- default engine frequentist+sequential+CUPED (OD-48): {"engine":"frequentist|bayesian","alpha":0.05,"sequential":true,"n_star":5000,"cuped":true,"cuped_days":14,"window_hours":null,"prior_sd":0.3,"correction":"holm"}
+  status        text NOT NULL CHECK (status IN ('draft','running','stopped','concluded','archived')),
+  started_at    timestamp(6), stopped_at timestamp(6),
+  decision      jsonb,                              -- {"ship":"treatment","by":"mem_..","at":..}
+  inserted_at   timestamp(6) NOT NULL, updated_at timestamp(6) NOT NULL,
+  UNIQUE (project_id, env_id, key)
+);
+
+CREATE TABLE experiment_results (                   -- cached analysis output
+  experiment_id uuid NOT NULL,
+  computed_at   timestamp(6) NOT NULL,
+  window_end    timestamp(6) NOT NULL,
+  result        jsonb NOT NULL,                     -- §8.4
+  PRIMARY KEY (experiment_id, computed_at)
+);
+
+CREATE TABLE layers (                               -- lyr_; holdouts are layers with kind='holdout'
+  id uuid PRIMARY KEY, project_id uuid NOT NULL, env_id uuid NOT NULL,
+  key text NOT NULL, kind text NOT NULL CHECK (kind IN ('layer','holdout')),
+  salt text NOT NULL, holdout_pct integer,          -- 0..100000 for holdouts
+  inserted_at timestamp(6) NOT NULL, updated_at timestamp(6) NOT NULL,
+  UNIQUE (project_id, env_id, key)
+);
+```
+
+### 2.3 Messaging / marketing (v1, OD-09)
+
+```sql
+CREATE TABLE channel_connections (                  -- chn_, env level
+  id           uuid PRIMARY KEY,
+  env_id       uuid NOT NULL,
+  channel      text NOT NULL CHECK (channel IN ('email','push_apns','push_fcm','webpush','sms','webhook','slack','discord')),
+  provider     text NOT NULL,                       -- ses|postmark|resend|sendgrid|mailgun|smtp|apns|fcm|vapid|twilio|vonage|webhook
+  name         text NOT NULL,
+  config       jsonb NOT NULL,                      -- from address, region, sender id, rate_per_s, ...
+  secret_ct    bytea NOT NULL,                      -- Ket.Vault envelope (kid inside)
+  is_default   boolean NOT NULL DEFAULT false,
+  verified_at  timestamp(6),                        -- test send / domain check passed
+  inserted_at  timestamp(6) NOT NULL, updated_at timestamp(6) NOT NULL, deleted_at timestamp(6)
+);
+
+CREATE TABLE message_templates (                    -- tpl_, project level
+  id           uuid PRIMARY KEY, project_id uuid NOT NULL,
+  key          text NOT NULL, name text NOT NULL,
+  channel      text NOT NULL,
+  category     text NOT NULL CHECK (category IN ('marketing','transactional','operational')),
+  topic_id     uuid,                                -- sub_ subscription topic (marketing only)
+  current_version integer NOT NULL DEFAULT 0,
+  inserted_at timestamp(6) NOT NULL, updated_at timestamp(6) NOT NULL, deleted_at timestamp(6),
+  UNIQUE (project_id, key)
+);
+CREATE TABLE message_template_versions (            -- immutable
+  template_id  uuid NOT NULL, version integer NOT NULL,
+  content      jsonb NOT NULL,                      -- {"locales":{"en":{"subject":..,"mjml":..,"text":..}}, "default_locale":"en", "vars_schema":{...}}
+  compiled     jsonb NOT NULL,                      -- MJML→HTML done at save; Liquid parse validated
+  created_by   text NOT NULL, inserted_at timestamp(6) NOT NULL,
+  PRIMARY KEY (template_id, version)
+);
+
+CREATE TABLE subscription_topics (                  -- sub_, project level
+  id uuid PRIMARY KEY, project_id uuid NOT NULL, key text NOT NULL, name text NOT NULL,
+  channels jsonb NOT NULL,                          -- ["email","push"]
+  default_status text NOT NULL CHECK (default_status IN ('opted_in','opted_out')),  -- opt-in regions override (§12.4)
+  inserted_at timestamp(6) NOT NULL, updated_at timestamp(6) NOT NULL,
+  UNIQUE (project_id, key)
+);
+CREATE TABLE user_subscriptions (
+  env_id uuid NOT NULL, user_id uuid NOT NULL, topic_id uuid NOT NULL, channel text NOT NULL,
+  status text NOT NULL CHECK (status IN ('opted_in','opted_out')),
+  source text NOT NULL,                             -- 'preference_center','one_click','api','sdk','import'
+  updated_at timestamp(6) NOT NULL,
+  PRIMARY KEY (env_id, user_id, topic_id, channel)
+);
+CREATE TABLE suppressions (
+  env_id uuid NOT NULL, channel text NOT NULL, address_hash bytea NOT NULL,  -- sha256(normalized address)
+  reason text NOT NULL CHECK (reason IN ('hard_bounce','complaint','unsubscribe_all','manual','invalid')),
+  inserted_at timestamp(6) NOT NULL,
+  PRIMARY KEY (env_id, channel, address_hash)
+);
+
+CREATE TABLE journeys (                             -- jrn_, env level (journeys are stateful)
+  id uuid PRIMARY KEY, project_id uuid NOT NULL, env_id uuid NOT NULL,
+  key text NOT NULL, name text NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('triggered','broadcast')),
+  status text NOT NULL CHECK (status IN ('draft','live','paused','archived')),
+  live_version integer, draft jsonb NOT NULL,       -- draft graph (§11.1)
+  inserted_at timestamp(6) NOT NULL, updated_at timestamp(6) NOT NULL, deleted_at timestamp(6),
+  UNIQUE (env_id, key)
+);
+CREATE TABLE journey_versions (
+  journey_id uuid NOT NULL, version integer NOT NULL,
+  graph jsonb NOT NULL, compiled jsonb NOT NULL,    -- KEX compiled, templates pinned to versions
+  published_by text NOT NULL, inserted_at timestamp(6) NOT NULL,
+  PRIMARY KEY (journey_id, version)
+);
+CREATE TABLE journey_enrollments (                  -- enr_
+  id uuid PRIMARY KEY, env_id uuid NOT NULL, journey_id uuid NOT NULL, version integer NOT NULL,
+  user_id uuid NOT NULL,
+  node text NOT NULL, step_seq integer NOT NULL DEFAULT 0,
+  state text NOT NULL CHECK (state IN ('active','waiting','completed','exited','failed')),
+  waiting_for text,                                 -- event name for wait_until nodes
+  next_at timestamp(6),
+  vars jsonb NOT NULL DEFAULT '{}',                 -- ≤ 4 KB: trigger props, split arm, script outputs
+  goal_reached_at timestamp(6),
+  inserted_at timestamp(6) NOT NULL, updated_at timestamp(6) NOT NULL
+);
+CREATE INDEX journey_enrollments_user ON journey_enrollments (env_id, user_id, journey_id);
+CREATE INDEX journey_enrollments_wait ON journey_enrollments (env_id, waiting_for, user_id) ;
+
+CREATE TABLE in_app_messages (                      -- iam_, env level
+  id uuid PRIMARY KEY, project_id uuid NOT NULL, env_id uuid NOT NULL,
+  key text NOT NULL, kind text NOT NULL CHECK (kind IN ('banner','modal','slide_in','tooltip','fullscreen','survey','custom')),
+  status text NOT NULL CHECK (status IN ('draft','live','paused','archived')),
+  spec jsonb NOT NULL,                              -- §11.6
+  starts_at timestamp(6), ends_at timestamp(6),
+  version integer NOT NULL DEFAULT 1,
+  inserted_at timestamp(6) NOT NULL, updated_at timestamp(6) NOT NULL,
+  UNIQUE (env_id, key)
+);
+
+CREATE TABLE offers (                               -- ofr_, project level definition
+  id uuid PRIMARY KEY, project_id uuid NOT NULL, key text NOT NULL, name text NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('percent_off','amount_off_micros','trial_days','custom')),
+  constraints jsonb NOT NULL,                       -- {"min":0,"max":50,"default_ttl_ms":604800000,"max_active_per_user":1,"eligible":"<kex>"}
+  inserted_at timestamp(6) NOT NULL, updated_at timestamp(6) NOT NULL, deleted_at timestamp(6),
+  UNIQUE (project_id, key)
+);
+
+CREATE TABLE referral_programs (                    -- rfp_
+  id uuid PRIMARY KEY, env_id uuid NOT NULL, key text NOT NULL,
+  destination_url text NOT NULL, conversion_event text NOT NULL,
+  rules jsonb NOT NULL,                             -- {"window_days":30,"max_rewards_per_referrer":50,"block_same_device":true}
+  inserted_at timestamp(6) NOT NULL, updated_at timestamp(6) NOT NULL,
+  UNIQUE (env_id, key)
+);
+CREATE TABLE referral_codes (                       -- ref_
+  code text PRIMARY KEY,                            -- 8 chars Crockford base32, globally unique
+  env_id uuid NOT NULL, program_id uuid NOT NULL, user_id uuid NOT NULL,
+  inserted_at timestamp(6) NOT NULL,
+  UNIQUE (program_id, user_id)
+);
+CREATE TABLE tracked_links (                        -- lnk_
+  slug text PRIMARY KEY, env_id uuid NOT NULL, destination_url text NOT NULL,
+  utm jsonb NOT NULL DEFAULT '{}', created_by text NOT NULL,
+  inserted_at timestamp(6) NOT NULL, expires_at timestamp(6)
+);
+CREATE TABLE audience_syncs (                       -- asy_ (later, OD-52; migration ships with the feature)
+  id uuid PRIMARY KEY, env_id uuid NOT NULL, cohort_id uuid NOT NULL,
+  destination text NOT NULL CHECK (destination IN ('meta','google_ads','tiktok','linkedin','webhook')),
+  destination_ref text NOT NULL,                    -- remote audience id
+  connection_secret_ct bytea NOT NULL,              -- OAuth refresh token (Ket.Vault)
+  identifiers jsonb NOT NULL,                       -- ["email","phone","maid"]
+  schedule text NOT NULL DEFAULT 'every_6h',
+  last_synced_at timestamp(6), last_result jsonb,
+  inserted_at timestamp(6) NOT NULL, updated_at timestamp(6) NOT NULL
+);
+```
+
+SQLite note: `journey_enrollments` is the only high-write table here. On the SQLite family, step transitions are coalesced (the step job updates the row in the same batched transaction as its Oban completion, ≤ 50 ms window). Throughput ceiling is documented in §15 (F13); deployments above ~100k monthly active marketing recipients are told to use Postgres.
+
+### 2.4 ClickHouse tables owned here
+
+```sql
+CREATE TABLE IF NOT EXISTS ket.flag_exposures {on_cluster}
+(
+  env_id          UUID,
+  ts              DateTime64(3, 'UTC'),
+  flag_id         UUID,
+  flag_key        LowCardinality(String),
+  flag_version    UInt32,
+  variant         LowCardinality(String),
+  reason          LowCardinality(String),   -- TARGETING_MATCH|SPLIT|DEFAULT|DISABLED|PREREQUISITE_FAILED|OVERRIDE|TARGET|HOOK|ERROR
+  rule_id         LowCardinality(String),
+  experiment_id   UUID,                     -- zero UUID when none (no Nullable on hot tables)
+  unit            String,                   -- the bucketing unit string
+  user_id         UUID,                     -- resolved usr_ (zero if unknown at ingest)
+  app_user_id     String,
+  anonymous_id    String,
+  session_id      UUID,
+  client_id       UUID,
+  source          LowCardinality(String),   -- 'remote'|'sdk_local'|'bootstrap'|'edge'
+  sdk             LowCardinality(String),   -- 'js/1.4.0'
+  retention_days  UInt16
+)
+ENGINE = {engine}
+PARTITION BY toYYYYMM(ts)
+ORDER BY (env_id, flag_key, toDate(ts), user_id, ts)
+TTL toDateTime(ts) + toIntervalDay(retention_days);
+
+CREATE TABLE IF NOT EXISTS ket.flag_eval_counts {on_cluster}
+(
+  env_id    UUID,
+  ts        DateTime64(3, 'UTC'),           -- truncated to the minute
+  flag_key  LowCardinality(String),
+  variant   LowCardinality(String),
+  source    LowCardinality(String),
+  evals     UInt64
+)
+ENGINE = {summing_engine}                   -- SummingMergeTree / ReplicatedSummingMergeTree
+PARTITION BY toYYYYMM(ts)
+ORDER BY (env_id, flag_key, ts, variant, source)
+TTL toDateTime(ts) + INTERVAL 400 DAY;
+
+CREATE TABLE IF NOT EXISTS ket.deliveries {on_cluster}   -- one row per status transition
+(
+  env_id           UUID,
+  ts               DateTime64(3, 'UTC'),
+  delivery_id      UUID,                    -- dlv_
+  user_id          UUID,
+  channel          LowCardinality(String),
+  provider         LowCardinality(String),
+  connection_id    UUID,
+  template_id      UUID,
+  template_version UInt32,
+  journey_id       UUID,
+  journey_version  UInt32,
+  node_id          LowCardinality(String),
+  topic            LowCardinality(String),
+  category         LowCardinality(String),
+  status           LowCardinality(String),  -- queued|deferred|suppressed|sent|delivered|opened|clicked|bounced|complained|failed|unsubscribed
+  reason           LowCardinality(String),  -- consent|topic|suppressed|cap|quiet_hours|hook_cancel|provider_error|...
+  provider_message_id String,
+  cost_micros      Int64,
+  retention_days   UInt16
+)
+ENGINE = {engine}
+PARTITION BY toYYYYMM(ts)
+ORDER BY (env_id, toDate(ts), journey_id, delivery_id, ts)
+TTL toDateTime(ts) + toIntervalDay(retention_days);
+```
+
+`flag_eval_counts` keeps the 01 §6.4 rules (env_id first in `ORDER BY`, `ts` holds the minute). `{summing_engine}` is a new migration template variable (cross-dependency on `Ket.CH.Migrator`).
+
+Decided here (plan defaults, not owner questions): a flag definition exists in every env of its project, disabled by default (no staging-only flags); a flag has at most 20 variants.
+
+Open questions — none.
+
+Risks
+- JSON `rules` column is queried only by id, never by JSON path (01 §5.3); "find flags using cohort X" is answered by a derived `flag_dependencies` in-memory index built from snapshots, not SQL.
+
+---
+
+## 3. KEX — the targeting expression language
+
+### 3.1 Decision record
+
+| Option | Pros | Cons | Verdict |
+|---|---|---|---|
+| Full CEL ([cel-spec](https://github.com/google/cel-spec)) in every SDK | Standard, conformance suite exists | Each SDK needs parser + checker; JS libs exist (`@marcbachmann/cel-js`, `cel-js` [npm](https://www.npmjs.com/package/@marcbachmann/cel-js)) but Swift/Kotlin/Python libs vary in completeness; CEL int64/uint64/double semantics differ from JS numbers; protobuf types irrelevant here | No |
+| CEL in Elixir via [`celixir`](https://readme.hex.pm/celixir/0.3.0) | ~97 % cel-spec conformance, Apache-2.0 | 0.3.0, young; compiles each expression to a module with `Module.create/3` — thousands of flags × envs would grow the code table and need purging on every change | No (for runtime). Could be used as a test oracle for the shared subset. |
+| JSONLogic | Already an IR, many libs | No normative semantics; libs disagree on truthiness/types; unreadable for humans and the agent | No |
+| GrowthBook-style Mongo conditions ([spec](https://docs.growthbook.io/lib/build-your-own)) | Simple, proven | Verbose; no arithmetic/time math; owner wants "expression eval" | No |
+| **CEL-syntax subset → server compile → KIR interpreted by SDKs** | Readable syntax that LLMs already write; heavy work (parse, type-check, constant-fold, cost limit) only on the server; SDK interpreter ~300 LOC; one golden vector suite | We own the semantics and the conformance suite | **Yes** (owner confirmed the KEX subset, OD-45; full CEL compatibility is not a public promise) |
+
+KEX source is what members and the agent write and what the dashboard shows. KIR is what is stored next to it, shipped to server SDKs, and evaluated. Every valid KEX expression is also a valid CEL expression with the same meaning on the values we support (the subset rule); this keeps docs simple ("KEX is CEL minus X") and lets `celixir`/cel-go act as a differential oracle in tests.
+
+### 3.2 Grammar (EBNF)
+
+```ebnf
+Expr      = Cond ;
+Cond      = Or [ "?" Or ":" Cond ] ;
+Or        = And { "||" And } ;
+And       = Rel { "&&" Rel } ;
+Rel       = Add [ RelOp Add ] ;                 (* non-associative: a < b < c is a parse error *)
+RelOp     = "==" | "!=" | "<" | "<=" | ">" | ">=" | "in" ;
+Add       = Mul { ( "+" | "-" ) Mul } ;
+Mul       = Unary { ( "*" | "/" | "%" ) Unary } ;
+Unary     = ( "!" | "-" ) Unary | Member ;
+Member    = Primary { "." Ident [ "(" [ Args ] ")" ] | "[" Expr "]" } ;
+Primary   = Ident [ "(" [ Args ] ")" ] | "(" Expr ")" | "[" [ Args ] "]" | Literal ;
+Args      = Expr { "," Expr } ;
+Literal   = Number | String | "true" | "false" | "null" ;
+Number    = Digits [ "." Digits ] [ ( "e" | "E" ) [ "+" | "-" ] Digits ] ;   (* no hex, no u suffix *)
+String    = '"' { Char | Escape } '"' | "'" { Char | Escape } "'" ;            (* \\ \" \' \n \t \uXXXX; no raw/bytes strings *)
+Ident     = ( Letter | "_" ) { Letter | Digit | "_" } ;                          (* reserved: in, true, false, null, has *)
+```
+
+Not supported (vs CEL): map literals, message construction, bytes, uint, `?.` optionals, comprehension macros other than `exists`/`all` on lists, `type()`, durations/timestamps as distinct runtime types (they are numbers in epoch-ms, see below), string escapes beyond the list above.
+
+Limits (compile errors when exceeded): source ≤ 4 KB; AST ≤ 500 nodes; nesting ≤ 32; list literal ≤ 1000 items (bigger lists become target sets uploaded separately); `exists`/`all` only over context lists, which SDKs cap at 100 elements at eval time.
+
+### 3.3 Type system
+
+| Type | Values | Notes |
+|---|---|---|
+| `null` | `null` | Missing attributes evaluate to `null`. |
+| `bool` | `true`, `false` | No truthiness: `&&`, `||`, `!`, `?:` require `bool`. |
+| `number` | IEEE-754 double | One numeric type (matches JS). Integers exact up to 2⁵³. `%` is defined only for integers. Division by zero → error. |
+| `string` | UTF-8 | Comparison is by Unicode code point (not locale). `size()` counts code points. |
+| `list<T>` | context lists, list literals | `in` membership, `exists`, `all`, `size()`. |
+| `version` | produced by `semver(s)` | SemVer 2.0 precedence; comparison operators only. Invalid string → error. |
+| `dyn` | unknown property type | Checked at runtime. |
+
+Time: `now()` returns epoch-ms (number) at evaluation start (one value per evaluation, so all rules see the same time). `days(n)`, `hours(n)`, `minutes(n)` return ms. `time("2026-12-01T00:00:00Z")` is constant-folded at compile time to a number. This matches the script API's epoch-ms convention (01 §15).
+
+Static typing: the compiler knows the types of built-in attributes (§3.5) and of user/event properties declared in the schema registry (`Ket.Events`). Unknown properties are `dyn`. A comparison whose static types can never match (`user.props.age == "x"` where `age` is declared number) is a compile error; with `dyn` it is a runtime check.
+
+Runtime error semantics (normative, owner-confirmed OD-47, simpler than CEL's error absorption): any runtime type error (e.g., `null < 5`, `"a" + 1`, bad semver, `%` on non-integers) **aborts the evaluation of the current rule condition, and the rule does not match**. The evaluator records `eval_error` (counter per flag + rule; the reason detail on `explain`). It never throws to the caller. Equality is total: `==`/`!=` between different types is `false`/`true`, never an error, so `user.props.plan != "free"` is `true` for a user without `plan`. Use `has(user.props.plan)` to test presence.
+
+Precedence and associativity are CEL's: `?:` < `||` < `&&` < relations < `+ -` < `* / %` < unary < member/index/call. `&&` and `||` short-circuit left to right. (CEL allows commutative error absorption; we evaluate left to right and stop at the first error, which yields "rule does not match" in both semantics for every expression where CEL would return a bool or an error. The differential test in §3.8 proves this on the subset.)
+
+### 3.4 Functions and methods
+
+| Function | Signature | Locality | Notes |
+|---|---|---|---|
+| `has(path)` | macro → bool | local | Presence test for `user.props.x`, `ctx.x`, etc. |
+| `size(x)` / `x.size()` | string\|list → number | local | |
+| `s.startsWith(p)`, `s.endsWith(p)`, `s.contains(p)` | string → bool | local | |
+| `s.lower()`, `s.upper()` | string → string | local | ASCII + Unicode simple case mapping (no locale). |
+| `s.matches(re)` | string, const string → bool | local | `re` must be a literal in the **portable regex subset**: literals, `.`, classes `[...]`, `\d \w \s` (ASCII), anchors `^ $`, groups `( )` `(?: )`, alternation, quantifiers `* + ? {m,n}` (greedy). No backrefs, lookaround, named groups, flags, Unicode classes. Validated at compile; behaves identically on RE2, ECMAScript, ICU, java.util.regex, Python `re`. |
+| `semver(s)` | string → version | local | |
+| `now()`, `days(n)`, `hours(n)`, `minutes(n)`, `time(lit)` | → number | local | |
+| `list.exists(x, pred)`, `list.all(x, pred)` | macros | local | |
+| `ip.inCidr(lit)` | string → bool | server | Request IP only exists server-side. |
+| `inCohort("key")` | → bool | local if cohort is a KEX property cohort with only local vars; else server | Property cohorts are inlined at compile; behavioral cohorts look up membership. |
+| `bucket(salt)` | → number 0..99999 | local | Exposes the hash for custom splits (`bucket("promo-x") < 5000`). Unit = flag's `bucket_by`. |
+| `inLayer("key", start, end)` | → bool | local | Emitted by experiments, rarely written by hand. |
+
+### 3.5 Variables (evaluation context)
+
+| Root | Fields | Source in remote eval (Ket) | Source in SDK local eval | Locality |
+|---|---|---|---|---|
+| `user` | `appId`, `anonymousId`, `props.<k>` | request context, missing `props` filled from profile (request wins) | SDK context only | local |
+| `user` | `id` (Ket `usr_`) | identity graph | — | server |
+| `user` | `kv.<k>`, `flags`, `offers` | User Store (`UserKV`, shard) | — | server |
+| `user` | `counts["<event>"]`, `firstSeen`, `lastSeen` | shard counters / profile | — | server |
+| `user` | `profile.<k>` | stored profile properties | — | server |
+| `group` | `<type>.id`, `<type>.props.<k>` | context + group profile | context | local (props from context) |
+| `device` | `id`, `os`, `osVersion`, `type`, `model`, `locale`, `timezone` | context + UA/enrichment | context | local |
+| `app` | `version`, `build` | context | context | local |
+| `client` | `"web"`, `"ios"` … (slug) | key binding / context | SDK config | local |
+| `geo` | `country`, `region`, `city`, `continent` | GeoIP of request IP (DB-IP Lite bundled, MaxMind optional, OD-35) | — | server |
+| `request` | `ip`, `userAgent` | request | — | server |
+| `ctx` | `<k>` custom attributes | request | caller | local |
+| `env` | `"production"` … (env kind) | snapshot | rule payload | local |
+
+The compiler computes `locality` per rule and per flag: a flag is `server` if any rule, target set over 50k ids, override, prerequisite, or the hook needs server data. The dashboard shows the badge "Evaluated by Ket" vs "Evaluated in your server" with the reason.
+
+### 3.6 KIR (compiled IR) — wire format
+
+JSON, designed to be interpreted with one `switch` per node. A node is `null | boolean | number | string | [op, ...args]`: literals (including strings) are bare JSON scalars, an array is always an operation whose element 0 is the opcode, and list literals use the `list` opcode, so there is no ambiguity.
+
+| Opcode | Form | Meaning |
+|---|---|---|
+| `v` | `["v", "user.props.plan"]` | Variable path (dot path; bracket keys already resolved at compile into the path array form `["v", ["user","props","a.b"]]` when keys contain dots). |
+| `has` | `["has", path]` | Presence. |
+| `list` | `["list", a, b, ...]` | List literal. |
+| `set` | `["set", "s3"]` | Reference to payload `sets.s3` (membership only). |
+| `==` `!=` | `[op, a, b]` | Total equality (deep for lists). |
+| `<` `<=` `>` `>=` | `[op, a, b]` | number×number or string×string; else error. |
+| `v<` `v<=` `v>` `v>=` `v==` | `[op, a, b]` | SemVer comparisons (args are strings; parse at eval, memoized per string). Emitted when the checker sees `semver()` on either side. |
+| `in` | `["in", a, listOrSet]` | Membership. |
+| `and` `or` | `[op, a, b, ...]` | n-ary short-circuit. |
+| `not` | `["not", a]` | |
+| `?:` | `["?:", c, a, b]` | |
+| `+` `-` `*` `/` `%` `neg` | arithmetic | `+` also concatenates strings (string+string only). |
+| `fn` | `["fn", name, ...args]` | `size`, `startsWith`, `endsWith`, `contains`, `lower`, `upper`, `now`. |
+| `re` | `["re", a, "x0"]` | Regex from payload `regex.x0`. |
+| `exists` `all` | `[op, list, "x", body]` | Binds `x` in body (`["v","x"]` resolves to the bound element first). |
+| `bucket` | `["bucket", salt]` | §4.1. |
+| `layer` | `["layer", "lyrSalt", start, end]` | §8.6. |
+| `seg` | `["seg", "c1"]` | Inlined property cohort from payload `segments.c1` (shared sub-expression). |
+| `srv` | `["srv", kind, ref]` | Server-only lookup (`cohort`, `kv`, `geo`, …). Never present in payloads sent to SDKs (flag would be `server` locality). |
+
+Example — KEX `user.props.plan == "free" && semver(app.version) >= semver("2.3.0") && !(geo.country in ["CN","RU"])` → KIR (server snapshot):
+
+```json
+["and",
+  ["==", ["v","user.props.plan"], "free"],
+  ["v>=", ["v","app.version"], "2.3.0"],
+  ["not", ["in", ["srv","geo","country"], ["list","CN","RU"]]]]
+```
+
+Compile pipeline (`Ket.Flags.Expr`): tokenize + parse (NimbleParsec) → AST with source spans → resolve identifiers against §3.5 + schema registry → type-check → constant-fold (`time()`, `days()`, literal arithmetic) → cost check → emit KIR + locality + list of referenced cohorts/sets/regexes. Errors carry `{line, col, message, hint}` for the editor and the agent. The dashboard editor (coss `Input` inline, Monaco with a KEX Monarch grammar when expanded; 08 §2.4) calls `flags.validate_expression` on debounce (≤ 5 ms server time); a TS port of the parser for instant syntax highlighting MAY come later.
+
+### 3.7 Evaluators
+
+- **Elixir (`Ket.Flags.Eval.KIR`)**: KIR is converted at snapshot compile into tagged tuples (`{:and, [..]}`, `{:eq, a, b}`, `{:var, ["user","props","plan"]}`) and evaluated by a pattern-matching interpreter. No closures and no runtime modules: closures stored in ETS would be copied with their captured environment on every lookup; generated modules would need code purging. Errors use `throw({:kex_error, reason})` caught at the rule boundary. Target sets and lists > 32 items are stored as separate ETS keys `{:kex_set, env_id, set_id, value}` in table `:ket_flag_sets` and checked with `:ets.member/2` — the snapshot term never carries big lists, so per-request ETS copies stay small (§6.1).
+- **SDKs**: a recursive interpreter over the JSON node (JS ~ 2.5 KB gz incl. murmur3 and semver). Sets become native hash sets at payload load; regexes compiled once at load. Variables are resolved by walking the context object; results memoized per evaluation for repeated paths.
+
+### 3.8 Conformance
+
+`packages/flag-vectors/` (new package, language-neutral JSON):
+- `hash.json` — murmur3 and bucket vectors (§4.1).
+- `kex.json` — ~1500 cases `{source, kir, context, expect: true|false|"error"}` generated from a hand-written seed list plus property-based expansion (StreamData) and checked by the Elixir evaluator; CI fails if any SDK disagrees.
+- `flags.json` — full flag payloads + contexts + expected `{variant, value, reason, ruleId}`.
+- Differential fuzzing (nightly): random KEX within the subset → Elixir evaluator vs `cel-go` (via a tiny Go harness in `bench/`) on contexts without `null` comparisons; any mismatch is a bug in one of them or a hole in the subset definition.
+
+Decided: a runtime type error makes the rule not match (OD-47); evaluation continues with the next rule. KEX has no user-defined functions; reusable logic is a property cohort (`inCohort`).
+
+Open questions — none.
+
+Risks
+- We own a language. Mitigation: it is a subset of a standard, the IR is tiny, and the vector suite is the spec. Scope creep (map literals, string formatting, optionals) is rejected unless an SDK interpreter stays ≤ 3 KB gz.
+- Regex portability: the subset validator must be conservative; a regex that behaves differently across engines (e.g., `\w` and Unicode) would silently diverge. `\w` etc. are ASCII-only by definition and tested in vectors.
+
+---
+
+## 4. Bucketing, flag model, evaluation algorithm
+
+### 4.1 Hash specification (normative)
+
+```
+unit   := UTF-8 string chosen by bucket_by (see 4.2); numbers are formatted as integers in base 10
+          (non-integers are not valid units); empty string = missing
+input  := "ket1." || salt || "." || purpose || "." || unit          (UTF-8 bytes, no NUL)
+purpose:= "r" (rollout inclusion) | "v" (variant choice) | "l" (layer/holdout) | "b" (KEX bucket())
+h      := MurmurHash3_x86_32(input, seed = 0)                       (unsigned 32-bit)
+bucket := floor(h * 100000 / 2^32)                                  (integer 0..99999)
+```
+
+- Percentages are stored as integers in **0..100000** (1 = 0.001 %). "in rollout" ⇔ `bucket_r < rollout`.
+- `h * 100000 < 2^49`, so JS doubles compute it exactly: `Math.floor(h * 100000 / 4294967296)`.
+- Rollout and variant use **different purposes** so changing the rollout percentage never reshuffles which variant an included unit gets, and changing variant weights never changes who is included.
+- Increasing a rollout only adds units (monotonic); decreasing only removes the highest buckets.
+- The salt is per flag (`flags.salt`) so different flags are independent; `rule.salt` MAY override it for an independent rollout on one rule. Experiments use the flag salt; layers/holdouts use the layer salt.
+
+Golden vectors (computed with a reference implementation; `mm3("hello") = 0x248bfa47` sanity check):
+
+| input | h | bucket |
+|---|---|---|
+| `ket1.k7Qz2mPa.r.user-42` | `0xec6c4ab2` | 92352 |
+| `ket1.k7Qz2mPa.v.user-42` | `0xe204a3d6` | 88288 |
+| `ket1.k7Qz2mPa.r.user-43` | `0x362ca13c` | 21161 |
+| `ket1.k7Qz2mPa.r.anon_9f8e7d` | `0x3d2ed744` | 23899 |
+| `ket1.Lx01Ab9Z.l.user-42` | `0x73539f91` | 45049 |
+| `ket1.k7Qz2mPa.r.café` (bytes end `…63 61 66 c3 a9`) | `0xfffe2b23` | 99997 |
+
+Variant choice: a split is a list of `[variant_key, weight]` with integer weights summing to 100000. Ranges are cumulative in list order: variant i owns `[Σw<i, Σw≤i)`. Pick the variant whose range contains `bucket_v`. (Integer arithmetic only — avoids the float rounding issue GrowthBook documents for `coverage × weight`.)
+
+### 4.2 Bucketing unit (`bucket_by`)
+
+| Value | Unit | Stable across login? | Locality |
+|---|---|---|---|
+| `user` (default, OD-46) | `user.appId` if set, else `user.anonymousId` | No — may change at identify | local |
+| `anonymous` | `user.anonymousId` | Yes per device; ignores login | local |
+| `usr` | Ket `usr_` id (identity-merged) | Yes across devices after merge | server |
+| `attr:<path>` | any context path, e.g. `attr:group.company.id` (B2B), `attr:device.id` | depends | local if path is local |
+
+The default is `user` (OD-46). Because it can change at identify, the dashboard shows a hint on a flag with a rollout or split when its exposures show the same anonymous id under two variants across an identify.
+
+Missing unit when a rollout or split is needed → the rule is treated as "not in rollout" and evaluation falls through (reason detail `missing_unit`). Experiments additionally support **sticky assignment**: first assignment is written to the User Store `$exp.<exp_key>` = variant and wins over hashing afterwards (server locality; SDK local eval of a sticky experiment requires the caller to pass `stickyAssignments` from its own store, same pattern as GrowthBook's sticky bucketing service).
+
+### 4.3 Flag payload (what server SDKs download; `/f/v1/rules`)
+
+```json
+{
+  "v": 1,
+  "env": "env_01jdc...",
+  "version": 18342,                         // environments.config_version
+  "generatedAt": 1795132800000,
+  "flags": [
+    {
+      "key": "new-checkout",
+      "id": "flg_01jd...",
+      "fv": 12,                             // flag_env_states.version
+      "type": "boolean",
+      "salt": "k7Qz2mPa",
+      "enabled": true,
+      "variants": [["off", false], ["on", true]],
+      "off": "off",
+      "prereq": [["payments-v2", ["on"]]],
+      "targets": [["on", ["set", "s0"]]],
+      "rules": [
+        { "id": "r1", "if": ["==", ["v","user.props.plan"], "pro"], "serve": "on" },
+        { "id": "r2", "if": true, "rollout": 25000, "split": [["on", 100000]] }
+      ],
+      "default": { "serve": "off" },
+      "bucketBy": "user",
+      "track": true,
+      "locality": "local",
+      "exp": null                           // or {"id":"exp_..","rule":"r2"} → exposures carry experiment_id
+    },
+    { "key": "vip-offer", "locality": "server", "type": "json", "fv": 3 }  // stub: SDK must ask Ket
+  ],
+  "sets":     { "s0": ["user-1", "user-2"] },
+  "regex":    { "x0": "^.*@acme\\.com$" },
+  "segments": { "c1": ["and", ["==", ["v","user.props.plan"], "pro"], [">", ["v","user.props.seats"], 10]] }
+}
+```
+
+Size budget: ≤ 256 KB gzip per env (P7). Over budget → compile warning in the dashboard; sets > 50k items force `server` locality for that flag.
+
+### 4.4 Evaluation algorithm (normative; identical in Elixir and SDKs)
+
+```
+evaluate(flag, ctx, memo):
+  1  if flag missing                       → (caller default, ERROR:flag_not_found)
+  2  if flag.locality == server and evaluator is SDK-local → delegate to remote (§6.3)
+  3  if !flag.enabled                      → (off, DISABLED)
+  4  for (pkey, allowed) in flag.prereq:     (depth ≤ 5, DAG checked at compile)
+        r = evaluate(flags[pkey], ctx, memo) (memoized per evaluation)
+        if r.variant ∉ allowed             → (off, PREREQUISITE_FAILED)
+  5  [server] if allow_user_overrides and override = user.kv["$flags." + key] and not expired
+        → (override.variant, OVERRIDE)
+  6  for (variant, set) in flag.targets: if unit ∈ set → (variant, TARGET)
+  7  for rule in flag.rules (in order):
+        ok = eval_kir(rule.if, ctx)          (runtime error → ok = false, count eval_error)
+        if !ok: continue
+        if rule.serve:                     → (rule.serve, TARGETING_MATCH, rule.id)
+        u = unit(flag.bucketBy, ctx); if u missing: continue
+        if bucket(rule.salt||flag.salt, "r", u) >= rule.rollout: continue
+        v = pick(rule.split, bucket(flag.salt, "v", u)) → (v, SPLIT, rule.id)
+  8  same as 7 for flag.default (condition always true; if not in rollout → (off, DEFAULT))
+  9  [server] if hook_enabled: run hook flags.evaluate:<key> (sync, awaited, R-5) with deadline (default 20 ms for flags);
+        returned variant key (valid) replaces result, reason HOOK; timeout/error → keep step-8 result.
+        A flags.evaluate:<key>.background registration (R-5) only observes the result; its return value is ignored.
+ 10  exposure: if flag.track and caller is not "peek" → record (dedupe §7)
+```
+
+Result type everywhere: `{key, value, variant, reason, ruleId?, flagVersion, errorCode?}`. Reasons map to OpenFeature's (`TARGETING_MATCH`, `SPLIT`, `DEFAULT`, `DISABLED`, `ERROR`, plus `STATIC`/`CACHED` on client SDKs) with Ket-specific detail in `reasonDetail` (`PREREQUISITE_FAILED`, `OVERRIDE`, `TARGET`, `HOOK`).
+
+Kill switch fast path: `flags.toggle` (Op) writes only `enabled`, skips recompilation (the snapshot keeps the compiled rules and flips one field) so it propagates on the fast path (target p99 ≤ 500 ms to all nodes, §15 F4).
+
+Open questions — none (default `bucket_by` = `user`, OD-46; type error → rule does not match, OD-47).
+
+Risks
+- Murmur3 implementations differ in tail handling bugs in some ecosystems; every SDK must pass `hash.json` including non-multiple-of-4 lengths and non-ASCII units.
+
+---
+
+## 5. Rollouts: incremental, scheduled, guarded
+
+### 5.1 Plans (v1: steps, linear plans and guards)
+
+```json
+// flag_rollout_plans.plan
+{ "mode": "steps",
+  "steps": [ {"at": "2026-12-01T09:00:00Z", "rollout": 1000},
+             {"after_ms": 86400000, "rollout": 10000},
+             {"after_ms": 86400000, "rollout": 50000},
+             {"after_ms": 86400000, "rollout": 100000} ],
+  "business_hours": {"tz": "Europe/Rome", "days": [1,2,3,4,5], "from": "09:00", "to": "17:00"} }   // optional: only advance inside
+{ "mode": "linear", "from": 1000, "to": 100000, "step": 10000, "every_ms": 86400000, "start_at": "..." }  // "+10%/day"
+```
+
+Execution: `Ket.Flags.Jobs.RolloutTick` runs every minute (static Oban cron); it selects `flag_rollout_plans WHERE status='active' AND next_at <= now()` (keyset, ≤ 500 per tick), and for each plan runs its guards, then applies the next step through the normal `flags.update` code path as actor `%Ket.Actor{kind: :system, on_behalf_of: <plan creator>}` (audited, revisioned, config_version bump). Idempotency: Oban `unique: [keys: [:plan_id, :step]]`; the update is conditional on `current_step` (compare-and-set in the UPDATE's WHERE).
+
+A manual edit of the rule's rollout pauses the plan (`status='paused'`, reason `manual_override`) — the plan never silently fights a human.
+
+### 5.2 Guards and auto-halt
+
+Build order (OD-54): the experiments stats module (`Ket.Experiments.Stats`, §8.4) is built first; guards are a thin layer on top of its sequential engine, not a separate statistics implementation.
+
+```json
+// flag_rollout_plans.guards
+[ {"metric": "$crash_rate",       "max_relative_increase": 0.10, "max_absolute": 0.02, "min_units": 500, "action": "rollback"},
+  {"metric": "met_01jd...",       "max_relative_decrease": 0.05, "action": "pause"},
+  {"metric": "$ai_error_rate",    "max_relative_increase": 0.20, "action": "pause"} ]
+```
+
+Built-in guard metrics: `$crash_rate` (units with ≥ 1 `$crash` after first exposure ÷ exposed units), `$error_event_rate` (custom event name parameter), `$ai_error_rate` (`$ai_request` with error status ÷ requests), `$ai_latency_p95` (later), `$satisfaction` (mean satisfaction estimate, AI plan). Any metric from the metric library may be used.
+
+Comparison: treatment = units in the rollout (bucket < rollout) and exposed; control = units that matched the rule's condition but were **not** in the rollout (exposures with `reason=DEFAULT` after this rule, rule id recorded as `$fallthrough:<rule>`). This is a valid randomized comparison because inclusion is hash-randomized. Test: the experiments sequential engine (§8.3) on relative difference with α = 0.05 one-sided; halt when the confidence sequence's lower bound of the regression exceeds the threshold **or** the absolute cap is exceeded with ≥ `min_units`. Checks run every 5 minutes per active plan (`Ket.CH.Batch` pool, one query per plan, ≤ 2 s).
+
+Halt actions: `pause` (stop advancing), `rollback` (set rule rollout to 0 → everyone gets the fall-through), plus always: alert via `Ket.Alerts` (owner + flag owner), audit entry by `:system`, banner on the flag page with the evidence (metric values, CS bounds, query link). Resume is manual.
+
+### 5.3 Scheduled changes
+
+`flag_scheduled_changes` rows applied by the same per-minute job; the patch is validated at creation and **re-validated** at apply time (a flag/cohort may have changed); failure → `status='failed'` + alert. Conflicts (two changes same minute) apply in `inserted_at` order.
+
+Decided: guard checks run only for plans that have guards configured; a plan without guards costs no CH queries. The stats module is always present (OD-54), so guards never depend on experiments being enabled.
+
+Open questions — none.
+
+Risks
+- Guards on rare events (crashes on low-traffic apps) will rarely reach significance; the absolute cap is the practical safety net. Docs must say so.
+
+---
+
+## 6. Delivery: evaluation endpoints, snapshots, streaming, SSR
+
+### 6.1 Server-side snapshot (`Ket.Flags.Snapshot`, implements `Ket.Cache.Snapshot`)
+
+- `load(env_id)` reads `flags` + `flag_env_states` + referenced cohorts (property definitions) + target sets for the env, compiles KIR → tuples, and writes:
+  - `:ket_cfg` key `{:flags, env_id}` → `{version, %{index: %{key => slot}, client_keys: [...], payload_etag}}` (small),
+  - `:ket_flags` key `{env_id, flag_key}` → compiled flag tuple (one ETS row per flag, so evaluating one flag copies one flag),
+  - `:ket_flag_sets` rows for sets,
+  - pre-rendered, gzipped rule payload `{:flags_payload, env_id}` → `{version, etag, gz_binary}` (refc binary shared, never copied — served with `send_resp` directly).
+- Reload on `cfg:<env_id>` with kind `:flags` (debounced 10 ms per 01 §5.5). Toggle-only changes patch one row (no recompile).
+- Memory: ~1.5 KB per flag compiled + sets at ~40 B/item → 1000 flags ≈ 1.5 MB/env. A self-hosted install (R-1) has tens of envs, so every env's snapshot stays resident (50 envs × 1000 flags ≈ 75 MB plus sets); there is no per-env eviction.
+
+### 6.2 Endpoints (edge listener, `KetWeb.Edge`)
+
+| Method & path | Auth | Purpose | Response |
+|---|---|---|---|
+| `POST /f/v1/evaluate` | pk (+ `ket-user-token`) or sk | Evaluate all (or `keys[]`) flags for a context. pk: only `client_visible` flags; sk: all. Also returns eligible in-app messages and active offers when asked (`include: ["messages","offers"]`). **Identity rule (01 §4.7)**: with pk and no valid user token for `context.user.appId`, server-locality flags and flags with per-user overrides return the env default with reason `UNVERIFIED`, `offers`/`messages` return `[]`, and no experiment exposure is recorded, so another user's state can neither be enumerated nor polluted. | `{version, flags: {key: {value, variant, reason, ruleId, fv}}, messages?, offers?}` |
+| `GET /f/v1/rules` | sk | Rule payload for local eval (§4.3). `If-None-Match` → 304. | gzip JSON |
+| `GET /f/v1/stream` | sk | Server-SDK SSE (§6.4). | `text/event-stream` |
+| `POST /f/v1/stream` | pk or sk | Client-SDK SSE with context in body (§6.4). | `text/event-stream` |
+| `POST /f/v1/exposures` | pk or sk | Explicit exposure batch (SDKs normally use `/i/v1/batch`). | `{accepted}` |
+| `POST /ofrep/v1/evaluate/flags/{key}`, `POST /ofrep/v1/evaluate/flags` | sk or pk | OpenFeature Remote Evaluation Protocol ([spec repo](https://github.com/open-feature/protocol)) **[verify bulk path and current spec version — OFREP is still marked work-in-progress]** | OFREP shapes |
+
+These `/f/v1` routes are the hot evaluation path only. Managing flags, experiments, overrides, offers and campaigns goes through the generated `/api/v1` Ops (§16) with the same secret key (R-3).
+
+Request context (JSON, camelCase keys inside `context` because they are SDK data, snake_case envelope):
+
+```json
+{ "context": { "user": {"appId":"u_42","anonymousId":"a_9f","props":{"plan":"free"}},
+               "device": {"os":"iOS","osVersion":"18.2"}, "app": {"version":"2.4.1"}, "ctx": {"cart_value": 42} },
+  "keys": ["new-checkout"], "include": ["offers"], "exposures": "auto" }
+```
+
+Remote eval path (P6): auth (ETS) → user-token verify (≈ 2 µs, 01 §4.7) → snapshot → profile fill only if any requested flag is `server` locality or `props` are referenced but missing (`Ket.Users` shard call with 5 ms deadline, fallback to request props) → evaluate → encode (`Jason` with pre-encoded variant values cached per flag) → append exposures to WAL (async handoff, not on the response path).
+
+### 6.3 SDK local evaluation (server SDKs)
+
+- On init: `GET /f/v1/rules` then open `GET /f/v1/stream?since=<version>`. Until the first payload: `ready()` pending; evaluations return caller defaults with reason `ERROR:not_ready` (configurable `initTimeoutMs`, default 2 s).
+- `server`-locality flags: the SDK calls `POST /f/v1/evaluate` with `keys` = the server flags needed, batched per context, cached per (context hash) for `serverFlagTtlMs` (default 30 s) and invalidated on stream patches touching those keys. The call has a 50 ms timeout; on timeout → caller default + reason `ERROR:remote_timeout`.
+- Exposures: SDK enqueues to its event queue (non-blocking, O(1)); dedupe LRU of 50k `(unit, flag, variant)` with 1 h TTL.
+- Eval counts: per-minute `(flag, variant) → count` map flushed as one `$flag_eval_summary` internal event (ingest routes it to `flag_eval_counts`).
+- Offline/air-gapped: SDK accepts `rulesPath` (file) and works without a stream (`ket flags export` CLI writes it).
+
+### 6.4 Streaming protocol (SSE)
+
+Server SDK stream (`GET /f/v1/stream`, `Authorization: Bearer ket_sk_…`, optional `Last-Event-ID: <version>`):
+
+```
+retry: 2000
+
+id: 18342
+event: put
+data: {"v":1,"version":18342,"flags":[...],"sets":{...},"regex":{...},"segments":{...}}
+
+id: 18343
+event: patch
+data: {"version":18343,"base":18342,"upsert":[{flag...}],"delete":["old-flag"],"sets":{"s4":[...]},"setsDelete":["s0"]}
+
+event: ping
+data: {"t":1795132925000}
+```
+
+- If `Last-Event-ID` ≥ the oldest patch kept in the node's patch ring (last 100 versions per env, in ETS), the node replays patches; else sends `put`.
+- If the SDK sees `base` ≠ its version → it drops the stream and refetches `/f/v1/rules`.
+- `ping` every 25 s (keeps proxies from closing idle connections); SDK reconnects with jittered backoff (0.5 s → 30 s) after 60 s without data.
+
+Client SDK stream (`POST /f/v1/stream`, pk; browsers use `fetch()` with a streaming body reader, since `EventSource` cannot POST):
+
+```
+event: values
+data: {"version":18342,"flags":{"new-checkout":{"value":true,"variant":"on","reason":"SPLIT","fv":12}}}
+
+event: changed
+data: {"version":18343,"flags":{"new-checkout":{"value":false,"variant":"off","reason":"DISABLED","fv":13}}}
+
+event: message          (in-app message push, §11.6)
+data: {"id":"iam_...","kind":"modal","spec":{...}}
+```
+
+Server side: each stream is one process (Bandit chunked response). Per node, one `Ket.Flags.StreamHub` per env with listeners: it subscribes to `cfg:<env_id>` once and keeps listener pids in an ETS bag `{env_id, pid}`. On a flag change it messages listeners in batches of 500 with 5 ms gaps (spreads CPU; 20k listeners → 200 ms). Each client-stream process holds its context (≤ 4 KB) and last sent values, re-evaluates only the changed flags (µs each), and writes `changed` only if a value changed. Server-SDK streams just write the pre-encoded patch binary (shared refc binary, no per-connection encoding).
+
+Identity change on a client (`identify`, `setContext`): the SDK closes and reopens the stream with the new context (one round trip; values arrive in the `values` event).
+
+Fallback: if streaming fails 3 times, SDKs poll (`/f/v1/rules` with ETag for server SDKs every 30 s; `/f/v1/evaluate` for client SDKs every 60 s and on app foreground).
+
+### 6.5 SSR / edge bootstrap
+
+```ts
+// server (Node/Bun/Deno or edge worker)
+const boot = await ket.flags.bootstrap({ user: { appId: "u_42" } });   // local eval; server flags fetched in one call
+html += `<script id="__ket" type="application/json">${safeJson(boot)}</script>`;
+
+// browser
+const ket = createKet({ host: "https://ket.example.internal", key: "ket_pk_…", bootstrap: readJson("#__ket") });  // host is required (OD-75)
+ket.flags.isEnabled("new-checkout");   // synchronous, from bootstrap, no flicker; reason "STATIC" until stream "values" arrives
+```
+
+`boot = {version, contextHash, flags: {key: {value, variant, reason, fv}}}`. Exposures for bootstrapped values are logged once by the **browser** on first read (source `bootstrap`), not by the server, so SSR pages that are never viewed do not create exposures. If the browser's context hash differs (e.g., the cookie's anonymous id) the client re-evaluates.
+
+Edge runtimes (`@ket/js/edge`): local eval in an isolate with the rules payload cached in memory with stale-while-revalidate 30 s (no streams in short-lived isolates). Optional rules webhook: on every version change Ket POSTs the gzipped payload to a customer URL (signed, HMAC-SHA256 header `ket-signature`), so they can push it into their edge KV.
+
+Decided: there is no separate relay (LaunchDarkly Relay Proxy equivalent). For app servers that cannot reach the main install, a Ket node with `KET_ROLES=edge` placed near them *is* the relay; air-gapped servers use `rulesPath` (§6.3).
+
+Open questions — none.
+
+Risks
+- Many long-lived client streams per node (mobile apps in foreground) — budget F7 caps it; overload sheds by refusing new streams with `503` + `retry: 60000` (SDK falls back to polling).
+- Corporate proxies that buffer `text/event-stream`: mitigated by 2 KB padding comment on connect and the polling fallback.
+
+---
+
+## 7. Exposure logging, lifecycle, stale flags
+
+### 7.1 Exposures
+
+Event `$flag_exposure`, properties: `$flag` (key), `$flag_id`, `$variant`, `$reason`, `$rule_id`, `$flag_version`, `$experiment_id?`, `$unit`, `$eval_source`. Ingest routes it to `ket.flag_exposures` (not `events`) — 1 row per exposure. Deduplication: SDK (1 h per unit/flag/variant); server remote eval dedupes per (unit, flag, variant) per node with an ETS LRU (1 M entries, 1 h). Exact duplicates beyond that are harmless (analysis uses first exposure per unit).
+
+Exposure is logged **when the app reads the value** (`isEnabled/getValue`), not when Ket evaluates all flags for a context (`evaluate` returns many flags; the client SDK logs only accessed ones). Remote-only callers (curl) can pass `"exposures": "all"|"none"|"auto"`.
+
+Crash correlation: SDKs attach `$active_flags` (`{key: variant}` of flags read in the session, ≤ 50) to `$crash` events; the crash plan shows "crashes by variant", and the flag page shows crash-free rate by variant with a kill button.
+
+### 7.2 Lifecycle and stale detection
+
+`Ket.Flags.Jobs.Lifecycle` (daily): computes per flag from `flag_eval_counts` (last 30 d, all envs):
+
+| Status | Rule |
+|---|---|
+| `new` | created < 7 d ago |
+| `active` | default |
+| `launched` | ≥ 99.9 % of evaluations in production returned one variant for 14 d **and** no state change in 14 d |
+| `inactive` | 0 evaluations in all envs for 30 d |
+| `expired` | `lifecycle='temporary'` and `expires_on` < today |
+| `stale` | temporary and (launched or inactive or expired) |
+
+Effects: badge in the list; weekly digest to the flag owner (via `Ket.Alerts`); the agent can propose cleanup (archive + code changes) but archiving requires confirm. Code refs (`ket flags scan --repo . --branch main` in CI) list where a key appears (regex over SDK call patterns, configurable); "stale + 0 refs" = safe to archive. Archived flags keep returning their last served value for 30 d (`reason STATIC`, OD-49) before being removed from payloads, so a forgotten call site does not change behavior instantly. The "last value" is the flag's per-env state frozen at archive time (rules still evaluate, so per-user variants do not flip); after 30 d the flag leaves the payload and callers get their own default (`ERROR:flag_not_found`). `flags.restore` within the 30 d brings it back unchanged.
+
+Open questions — none (archive behavior: OD-49).
+
+Risks
+- `flag_eval_counts` relies on SDKs reporting summaries; old SDK versions without it make flags look `inactive`. Lifecycle shows "no data from SDK < x.y" instead of `inactive` when the env has such SDKs (from the `sdk` column of recent events).
+
+---
+
+## 8. Experiments **[added]**
+
+### 8.1 Model and assignment
+
+An experiment binds to one flag rule (`experiments.rule_id`). Starting it (Op `experiments.start`) freezes that rule's split and condition (edits require `experiments.restart`, which resets the analysis window and warns about carry-over). Exposures for that rule carry `experiment_id`. Assignment = the hash split (§4.1), so local eval in server SDKs works for experiments with local-locality rules.
+
+- **Layers** (mutually exclusive experiments): a layer has a salt; each experiment claims a disjoint `[start,end)` of the layer bucket; the compiler prepends `["layer", salt, start, end]` to the rule condition.
+- **Holdouts**: a holdout layer with `holdout_pct`; every experiment in the env (opt-out per experiment) gets `!inLayer(holdout, 0, pct)` prepended; holdout users are reported as a long-term control.
+- **Units**: user (`bucket_by=user|usr|anonymous`; default `user`, OD-46) in v1; group-unit experiments later (need group analytics).
+
+### 8.2 Metric definitions (`metrics.definition`)
+
+```json
+{"kind":"conversion", "event":"purchase", "where":"<kex over event props>", "window_hours":168}          // y ∈ {0,1}
+{"kind":"mean", "event":"purchase", "agg":"sum", "property":"revenue_micros", "window_hours":168}         // y = Σ prop (or count)
+{"kind":"ratio", "numerator":{"event":"purchase","agg":"sum","property":"revenue_micros"},
+                 "denominator":{"event":"$session_start","agg":"count"}}                                   // Σy / Σx per arm
+{"kind":"funnel", "steps":[{"event":"cart_view"},{"event":"checkout"},{"event":"purchase"}], "window_hours":24}
+{"kind":"mean", "source":"$ai_request", "agg":"sum", "property":"cost_micros"}                            // AI cost per user
+{"kind":"mean", "source":"$satisfaction", "agg":"avg", "property":"score"}                                 // satisfaction estimate
+```
+
+Metric `where` filters reuse KEX (compiled to CH SQL by `Ket.Query` — cross-dependency: a KEX→SQL predicate compiler for event properties).
+
+### 8.3 Pipeline
+
+1. `Ket.Experiments.Jobs.Analyze` (Oban, queue `rollups`): hourly for running experiments (daily after 14 d), on demand from the UI (rate limited to 1/min per experiment).
+2. One CH query per metric on `Ket.CH.Batch` computes **sufficient statistics per variant**: `n, Σy, Σy², Σx, Σx², Σxy` (x = CUPED covariate or ratio denominator) — never per-user rows to Elixir.
+3. `Ket.Experiments.Stats` (pure Elixir) computes results; written to `experiment_results`; UI reads the latest row.
+
+Sufficient-statistics query (conversion/mean, CUPED covariate = same metric in the 14 d before first exposure):
+
+```sql
+WITH
+  exposed AS (
+    SELECT user_id,
+           argMin(variant, ts)  AS variant,
+           min(ts)              AS first_ts,
+           uniqExact(variant)   AS n_variants
+    FROM ket.flag_exposures
+    WHERE env_id = {env:UUID} AND flag_key = {flag:String}
+      AND experiment_id = {exp:UUID}
+      AND ts >= {start:DateTime64(3)} AND ts < {end:DateTime64(3)}
+    GROUP BY user_id
+    HAVING n_variants = 1                                -- multi-exposed units are excluded (and counted)
+  ),
+  per_unit AS (
+    SELECT e.user_id, e.variant,
+           sumIf(toFloat64(ev.value), ev.ts >= e.first_ts
+                 AND ev.ts < e.first_ts + toIntervalHour({window_h:UInt32}))              AS y,
+           sumIf(toFloat64(ev.value), ev.ts <  e.first_ts
+                 AND ev.ts >= e.first_ts - toIntervalDay({cuped_days:UInt16}))           AS x
+    FROM exposed AS e
+    LEFT JOIN (
+      SELECT user_id, ts, {value_expr} AS value            -- 1 for counts/conversion, a property for sums
+      FROM ket.events
+      WHERE env_id = {env:UUID} AND event = {metric_event:String}
+        AND ts >= {start:DateTime64(3)} - toIntervalDay({cuped_days:UInt16})
+        AND ts <  {end:DateTime64(3)} + toIntervalHour({window_h:UInt32})
+        AND {where_sql}
+    ) AS ev ON ev.user_id = e.user_id
+    GROUP BY e.user_id, e.variant
+  )
+SELECT variant,
+       count()                         AS n,
+       sum(yv)                         AS sum_y,
+       sum(yv * yv)                    AS sum_y2,
+       sum(x)                          AS sum_x,
+       sum(x * x)                      AS sum_x2,
+       sum(yv * x)                     AS sum_xy
+FROM (SELECT variant, x, {conversion} ? toFloat64(y > 0) : least(y, {cap:Float64}) AS yv FROM per_unit)
+GROUP BY variant
+SETTINGS max_execution_time = 120, join_algorithm = 'grace_hash';
+```
+
+(`{cap}` = winsorization cap from a prior `quantile(p)` query when `winsorize_pct` is set; `{conversion}` is a compile-time boolean, shown as a ternary for brevity.) The query relies on `events` sort key `(env_id, event, toDate(ts), user_id, ts)` so each metric reads only its event's granules.
+
+### 8.4 Statistics (`Ket.Experiments.Stats`)
+
+Default for new experiments (OD-48): frequentist with sequential testing and CUPED on; Bayesian is available as a per-experiment choice (`analysis.engine = "bayesian"`). This module is built before rollout guards, which reuse it (OD-54).
+
+Per variant: `m = Σy/n`, `s² = (Σy² − n·m²)/(n−1)`.
+
+- **CUPED**: pooled `θ = cov(y,x)/var(x)` over all variants; adjusted mean `m̃ᵢ = mᵢ − θ(x̄ᵢ − x̄)`; adjusted variance `s̃ᵢ² = s_yᵢ² + θ² s_xᵢ² − 2θ·cov_xyᵢ`. Skipped (θ=0) when the pre-period has < 100 units with x > 0.
+- **Ratio metrics**: `R = Σy/Σx`; delta method `var(R) = (1/(n·x̄²))·(s_y² − 2R·cov_xy + R²·s_x²)`.
+- **Effect**: absolute `Δ = m_t − m_c`, `se_Δ = √(s_t²/n_t + s_c²/n_c)`; relative lift `L = Δ/m_c`, `var(L) ≈ s_t²/(n_t·m_c²) + m_t²·s_c²/(n_c·m_c⁴)`.
+- **Frequentist (fixed horizon)**: z = L/se_L; two-sided p; CI `L ± z₁₋α/₂·se_L`. With > 1 treatment arm: Holm–Bonferroni on the primary metric; Benjamini–Hochberg across secondary metrics (flagged as exploratory).
+- **Sequential (default on)**: asymptotic confidence sequence as used by GrowthBook ([docs](https://docs.growthbook.io/statistics/sequential), Waudby-Smith et al. 2023): half-width `σ̂·√N·√( 2(Nρ²+1)/(N²ρ²) · ln(√(Nρ²+1)/α) )`, `ρ = √((−2 ln α + ln(−2 ln α + 1))/N*)`, `N` = total units, `N*` = tuning (default 5000, fixed per experiment). "Significant" when the CS excludes 0; safe to peek at every refresh.
+- **Bayesian**: prior on relative lift `N(0, τ²)` (default τ = 0.3; `prior_sd: null` = flat). Posterior `μ = (L/v)/(1/v + 1/τ²)`, `σ² = 1/(1/v + 1/τ²)` with `v = var(L)`. Chance to beat control `P = Φ(μ/σ)`; risk of shipping treatment `E[max(0,−L)] = σφ(μ/σ) − μΦ(−μ/σ)` (sign flipped for `direction = decrease`); 95 % credible interval.
+- **SRM**: χ² of observed `n` vs configured weights, df = k−1; p < 0.001 → red banner, results marked untrustworthy.
+- **Guardrails**: one-sided test for harm at α = 0.05 (sequential); breach → banner + alert; does not auto-stop (owner can opt into "stop on guardrail breach").
+- **Power/MDE**: `n_per_arm = 2(z₁₋α/₂ + z₁₋β)²·s²/Δ²` from the metric's last-30-d baseline (CH query), shown before start.
+- Numerics: `Φ`, `Φ⁻¹` via Acklam's rational approximation refined by one Newton step; χ² p-value via regularized gamma. Golden tests: results must match GrowthBook's `gbstats` (MIT) for the same sufficient statistics within 1e-6 on 200 fixtures (fixtures generated once with gbstats and committed).
+
+Result shape (`experiment_results.result`):
+
+```json
+{"srm":{"p":0.41,"ok":true},"multi_exposed":124,
+ "metrics":[{"metric":"met_..","role":"primary","variants":[
+   {"variant":"off","n":50211,"mean":0.0412,"mean_cuped":0.0410},
+   {"variant":"on","n":50034,"mean":0.0437,"lift":0.0607,"ci":[0.012,0.110],"p":0.016,"cs":[0.004,0.118],
+    "chance_to_win":0.992,"risk":0.0003,"significant":true}]}]}
+```
+
+### 8.5 Lifecycle
+
+`draft → running → stopped → concluded`. Conclude asks "ship which variant?" and performs `flags.update` (rule serves the winner to 100 %) with confirmation; the experiment keeps results read-only.
+
+Decided: default engine frequentist + sequential + CUPED, Bayesian selectable (OD-48). The CUPED covariate is the same metric in the pre-period in v1; arbitrary covariates are later (§1).
+
+Open questions — none.
+
+Risks
+- The exposure→events join on `user_id` requires exposures to carry the resolved `usr_`; anonymous-only exposures that are identified later need the identity map. Dependency on the Users plan (§18); fallback is joining on `anonymous_id` too (`OR` join is expensive → two queries unioned).
+- Experiment analysis load on CH: 100 running experiments × 10 metrics hourly = 1000 queries/h. On the 4 vCPU reference node (F11 est. 40 s p50 per large experiment, 2 concurrent) that is more than an hour of work per hour for large experiments, so the hourly cadence is best-effort: `Analyze` jobs are bounded by the `rollups` queue and the `Ket.CH.Batch` pool (01), skip a run if the previous one for that experiment is still queued, and the UI shows the result's `computed_at`. Caching the `exposed` CTE as a temporary table per run keeps each metric query cheap.
+
+---
+
+## 9. Remote config
+
+Remote config is a `json` flag (`value_type='json'`), with:
+- optional `value_schema` (JSON Schema 2020-12 subset validated server-side at save by `ex_json_schema` **[verify draft support]**; fallback: our own validator for the subset types/required/enum/min/max),
+- value size ≤ 32 KB per variant, ≤ 512 KB per env in total,
+- SDK helpers `getConfig<T>(key, default)` (typed via codegen: `ket flags codegen --lang ts` emits a `.d.ts` mapping flag keys to value types — v1).
+
+Everything else (targeting, rollouts, streaming, exposures off by default for configs) is the flag machinery.
+
+Open questions — none. Risks — customers using remote config as a database (large values); the size caps are hard limits.
+
+---
+
+## 10. User-targeted automation (events → script → state → app)
+
+The owner's pattern: a script reacts to behavior, writes per-user state, the app reads it. This plan owns the *flag/offer side* and the documented pattern; the scripting plan owns the runtime and `.d.ts`.
+
+### 10.1 Sequence
+
+```
+App ──event "eventId"──▶ /i/v1 ──WAL──▶ Ket.Scripts.Dispatch (event has active hook)
+   ──▶ workerd: events.event("eventId").trigger(ctx)
+         ├─ utils.app.db("kv").get(...)        bridge appdb.query  (customer DB)
+         ├─ ctx.user.kv.set("suggestedDiscount", fn)  bridge user.kv.cas (shard owner, CAS)
+         ├─ ctx.user.flags.set("vip-offer","on",{ttlMs})  = user.kv.cas on "$flags.vip-offer"
+         └─ ctx.user.offers.grant("discount", {value: 10})  bridge offers.grant → validated, stored at "$offer.discount"
+   ◀── effects/logs
+App reads later:
+   a) server: ket.users.kv.get(userId, "suggestedDiscount")       (sk; User Store plan)
+   b) any SDK: flag "vip-offer" (server locality, reason OVERRIDE) via /f/v1/evaluate or stream
+   c) any SDK: ket.offers.active() → included in /f/v1/evaluate (include:["offers"])
+```
+
+Parity (R-3): each script effect above has an app API Op with the same validation and audit, so an app server can do the same thing without a script: `flags.set_user_override` / `flags.clear_user_override`, `offers.grant` / `offers.revoke` / `offers.redeem`, `flags.update` / `flags.toggle` (the API form of `setState`) and `journeys.enroll` (§16). The bridge ops and the Ops share one implementation.
+
+Change propagation to an open client stream: User Store writes in the `$flags.` / `$offer.` namespaces publish `uflag:<env_id>:<usr_id>` on the shard owner node; the stream process for that user (subscribed on connect when it has server-locality flags) re-evaluates and pushes `changed`. So a script granting an offer reaches a connected app in ≤ 1 s.
+
+### 10.2 The owner's example, normalized (types in `@ket/script-types`)
+
+```ts
+events.event("eventId").trigger = async (ctx) => {
+  if (ctx.user?.verified && ctx.userTriggerCount > 10) {   // unverified pk identities never earn offers (01 §4.7)
+    const plan = await utils.app.db("kv").get("plan:" + ctx.user.appId);
+    if (plan === "free") {
+      await ctx.user.kv.set("suggestedDiscount", (old) =>
+        Math.min(utils.int(old) + 5, ctx.config.maxFreeUserDiscount)); // +5 per trigger, capped (OD-03)
+      // structured alternative:
+      // await ctx.user.offers.grant("free_user_discount", { value: 10, ttlMs: utils.days(7) });
+    }
+  }
+};
+
+// Script toggling a flag globally (flag must have allow_script_control):
+crash.report = async (ctx) => {
+  if (ctx.client === ctx.clients("server") && ctx.issue.newInRelease) {
+    ctx.setPriority(5);                                    // 5 = most urgent (OD-06)
+    await flags.flag("new-checkout").setState({ enabled: false, comment: "auto-kill: new server crash" });
+  }
+};
+
+// flags.evaluate hook: sync (R-5), last-step override, server locality, deadline 20 ms
+flags.flag("smart-paywall").evaluate = async (ctx) => {
+  if ((ctx.user?.counts["paywall_dismissed"] ?? 0) > 3) return "soft";
+  return; // keep the rule result
+};
+```
+
+### 10.3 Script API additions in this scope (requested from 03; the only declaration is 03 §7)
+
+This plan publishes no TypeScript of its own. Requested and merged into `@ket/script-types` (03 §7):
+
+| Requested | Landed in 03 §7 as |
+|---|---|
+| JSON-capable `FlagValue` (number, object, array, null) | `type FlagValue = JsonValue` |
+| `FlagResult` with OpenFeature-style reasons | `FlagResult` (adds reason `UNVERIFIED`, 01 §4.7) |
+| `ctx.user.flags` (per-user overrides) | `HookUser.flags: UserFlags { get, set, clear, evaluate }` → bridge op `flags.override` (only writer of `$flags.`) |
+| `ctx.user.offers` | `HookUser.offers: UserOffers { active, grant, revoke }` → bridge ops `offers.grant` / `offers.revoke` (only writers of `$offer.`) |
+| `ctx.user.counts` | `HookUser.counts` (triggering event + `prefetch.eventCounts`) |
+| `ctx.crash.issue.newInRelease` | `ctx.issue.newInRelease` (issue lives at `ctx.issue`) |
+| env-level `flags.get(k).setState(...)` | **`flags.flag(k).setState(...)`** (bridge op `flags.set_state`), so `flags.get(k, user)` stays a value read |
+| `flags.flag(k).evaluate` returning a variant key | `FlagHandle.evaluate: HookSlot<FlagContext, string \| undefined>`; ctx exposes `result: FlagResult` |
+| `journeys.enroll`, `journeys.journey(k).step(n)` | `JourneysApi`; step handlers are assignment style: `journeys.journey(k).step(n).run = async (ctx) => …` (hook `journeys.step:<jrn>:<node>`, durable) |
+| `messaging.onBeforeSend(fn)` | assignment style **`messaging.beforeSend = async (ctx) => …`** (hook `messaging.beforeSend`, sync 50 ms; `messaging.beforeSend.background` observes only, R-5); no `onX(fn)` registration anywhere |
+| `HookUser` | `interface HookUser extends User { counts; flags; offers }` (also `verified`) |
+
+### 10.4 Per-user overrides on the user page (OD-53)
+
+The dashboard user page has a **Flag overrides** panel listing every `$flags.*` entry for the user in the current env: flag key, variant, source (`script:scv_…`, `journey:jrn_…`, `member:mem_…`, `api:key_…`), set time, expiry. Members with `flags:write` can add, change (variant, TTL) or clear an override. Every change goes through `flags.set_user_override` / `flags.clear_user_override`, writes an `audit_entries` row (actor, user, flag, old → new variant), and appears in the flag's history. The panel shows "overrides ignored" when the flag has `allow_user_overrides = false`. The panel is read through `flags.list_user_overrides`, which the app API exposes too (R-3).
+
+Open questions — none (example 2 uses `Math.min`, OD-03; overrides visible + editable + audited, OD-53).
+
+Risks
+- Per-user overrides make a flag `server` locality, which removes the sub-ms local path for that flag. The dashboard must say so at the moment a member enables "allow overrides".
+
+---
+
+## 11. Marketing: journeys, campaigns, channels, in-app (v1, OD-09) **[added]**
+
+Every journey, broadcast, template, channel, in-app message, offer and subscription action below is an Op (§16) and so is available from the app API, the dashboard, scripts and MCP alike (R-3).
+
+### 11.1 Journey graph (stored in `journeys.draft`, frozen in `journey_versions.graph`)
+
+```json
+{
+  "schema": 1,
+  "trigger": { "type": "event", "event": "signup_completed", "where": "user.props.plan == 'free'" },
+  //  | {"type":"cohort_entered","cohort":"coh_.."} | {"type":"cohort_exited","cohort":"coh_.."}
+  //  | {"type":"broadcast","cohort":"coh_..","at":"2026-12-01T09:00:00Z","recurrence":null|"rrule:FREQ=WEEKLY;BYDAY=MO"}
+  //  | {"type":"api"}                       (journeys.enroll Op / script journeys.enroll)
+  "entry": { "reentry": "never" | "after_exit" | {"cooldown_ms": 2592000000}, "max_concurrent_per_user": 1,
+             "audience": "!inCohort('paying')", "consent_purpose": "marketing" },
+  "exit_on": [ { "event": "subscription_started" } ],
+  "goal":    { "event": "subscription_started", "within_ms": 1209600000 },
+  "start": "n1",
+  "nodes": {
+    "n1": { "type": "wait", "duration_ms": 86400000, "next": "n2" },
+    "n2": { "type": "branch", "cases": [ { "if": "user.counts['project_created'] == 0", "next": "n3" } ], "else": "n9" },
+    "n3": { "type": "send", "channel": "email", "template": "tpl_..", "next": "n4" },
+    "n4": { "type": "split", "arms": [ { "key": "a", "weight": 50000, "next": "n5" }, { "key": "b", "weight": 50000, "next": "n6" } ] },
+    "n5": { "type": "wait_until", "event": "project_created", "timeout_ms": 259200000, "next": "n9", "timeout_next": "n7" },
+    "n6": { "type": "action", "action": "kv.set", "key": "suggestedDiscount", "value": 10, "next": "n9" },
+    "n7": { "type": "script", "hook": "journeys.step:onboarding:n7", "next": ["n8", "n9"] },
+    "n8": { "type": "grant_offer", "offer": "ofr_..", "value": 15, "ttl_ms": 604800000, "next": "n9" },
+    "n9": { "type": "exit" }
+  }
+}
+```
+
+Node types: `wait` (duration, or `until_local_time` such as "next 10:00 in the user's time zone"), `wait_until` (event with timeout), `branch` (KEX over server context: profile, kv, counts, cohorts; first matching case wins), `split` (hash on `ket1.<journey salt>.j.<usr_id>`, deterministic, so A/B arms are analyzable like experiments), `send` (channel + template + optional topic override), `in_app` (queue an in-app message into the user's inbox), `action` (`kv.set`, `kv.delete`, `flag.override`, `event.track`, `webhook`), `grant_offer`, `script` (durable hook, awaited by the enrollment; may call `ctx.next(nodeId)` to pick one of the declared `next` candidates, default the first), `exit`.
+
+Validation at publish (`journeys.publish`): the graph is acyclic except through `wait` nodes (a loop must wait ≥ 1 h); every `next` exists; templates exist and are pinned to their current version; KEX compiles (server locality allowed); total nodes ≤ 200; referenced scripts exist and are deployed in the env.
+
+### 11.2 Engine (`Ket.Messaging.Journeys`)
+
+- **Trigger intake**: `Ket.Messaging.Journeys.Triggers` keeps, per env, an ETS set of event names that start journeys or satisfy `wait_until`/`exit_on`/`goal`. It is the same mechanism as script hook dispatch: the ingest handoff only forwards events whose name is in the set. Cohort enter/exit arrive as `$cohort_entered`/`$cohort_exited` events emitted by the Cohorts plan.
+- **Enroll**: check entry rules (reentry, concurrency via the `journey_enrollments_user` index, audience KEX, consent) → insert enrollment + first step job in one transaction.
+- **Step job** `Ket.Messaging.Jobs.Step` (queue `messaging`), args `{enrollment_id, node, step_seq}`, `unique: [keys: [:enrollment_id, :step_seq]]`. It loads the enrollment and returns `:ok` without doing anything if `step_seq` no longer matches (the enrollment moved on, e.g. the awaited event arrived). Otherwise it executes the node, updates the enrollment (`node`, `step_seq + 1`, `state`, `next_at`) and inserts the next job (with `scheduled_at` for waits) in the same transaction.
+- **wait_until**: sets `state='waiting', waiting_for=<event>` and schedules the timeout job. When the trigger intake sees a matching event for a waiting user, it advances the enrollment (CAS on `step_seq`) and inserts the `next` job; the timeout job then no-ops.
+- **exit_on / goal**: matching events mark `exited` / `goal_reached_at`; exit cancels future steps through the same `step_seq` CAS.
+- **Broadcasts**: at `at`, `Ket.Messaging.Jobs.BroadcastPlan` pages the cohort membership (keyset, 1000 users per page) and inserts one `BroadcastChunk` job per page; each chunk enrolls its users with `insert_all` (one transaction per chunk). Recurrence uses the per-minute scheduler pattern (01 §7.5).
+- **Versioning**: active enrollments stay on their version; publishing a new version affects new enrollments only. "Migrate active enrollments" (later) maps old node ids to new ones.
+- **Test mode**: `journeys.test` enrolls a chosen test user with all waits compressed (×1/1000, min 1 s) and sends only to the invoking member's own address/device.
+- **Observability**: per-node counters (entered, exited, waiting, errors) from CH `deliveries` plus `$journey_step` events (`$journey`, `$node`, `$version`) written to `events`, so journeys can be analyzed with normal insights and funnels.
+
+### 11.3 Send pipeline (`Ket.Messaging.Send.deliver/2`)
+
+```
+deliver(%Send{env, user_id, channel, template_version, vars, category, topic, journey_ref, idempotency_key})
+ 1 dedupe:        idempotency_key = sha256(journey_id, enrollment_id, node, step_seq) → skip if already sent
+ 2 address:       Ket.Users.addresses(env, user_id, channel) → email | E.164 phone | push tokens | none → suppressed:no_address
+ 3 consent:       marketing → Ket.Compliance.consent?(env, user_id, :marketing, channel) else suppressed:consent
+ 4 topic:         user_subscriptions(topic, channel) or topic default (region-adjusted) → suppressed:topic
+ 5 suppression:   suppressions(channel, sha256(normalized address)) → suppressed:list
+ 6 frequency cap: Ket.Messaging.Caps.check_and_reserve(env, user_id, channel, category, journey_id) → suppressed:cap | deferred
+ 7 quiet hours:   Ket.Messaging.QuietHours.next_allowed(env, user tz, channel) → later? reschedule at that time + jitter(0..10 min), status deferred
+ 8 hook:          messaging.beforeSend (sync, deadline 50 ms, fail-open) → cancel → suppressed:hook_cancel; setVar merges vars
+                  (messaging.beforeSend.background, R-5, runs after the decision and cannot cancel)
+ 9 render:        Liquid (Solid) over {user: profile props, kv (allowlisted keys), vars, offer, links}; MJML already compiled at template save
+10 links:         rewrite <a href> to signed click URLs (/l/v1/c/<token>); open pixel only if env setting + 'analytics' consent
+11 provider send: adapter.send(connection, message) via Ket.Egress; per-connection token bucket (rate_per_s); 429/5xx → Oban retry with backoff (max 5)
+12 record:        deliveries row (sent | failed); $message_sent event; cap reservation released on failure
+```
+
+Category `transactional` skips steps 3–4 and 6–7 (it still honors hard-bounce/complaint suppression). `operational` (security, legal notices) skips 3–7.
+
+### 11.4 Channels and providers
+
+| Channel | Providers | Library | Tier |
+|---|---|---|---|
+| Email | Amazon SES, Postmark, Resend, SendGrid, Mailgun, SMTP | Swoosh adapters (`AmazonSES`, `Postmark`, `Resend`, `Sendgrid`, `Mailgun`, `SMTP`) ([Swoosh](https://hexdocs.pm/swoosh/Swoosh.html)) **[verify Resend adapter module name in the pinned version]** | v1 |
+| In-app | Ket (SDK renders) | — | v1 |
+| Webhook | any HTTPS | `Ket.Pipelines` delivery worker (signing, retries) | v1 |
+| Slack / Discord | incoming webhooks | `Ket.Egress` | v1 |
+| Mobile push | APNs (token auth, HTTP/2), FCM HTTP v1 | `pigeon` 2.x ([hex](https://hex.pm/packages/pigeon/2.1.0)) | v1 (01 §1) |
+| Web push | VAPID (RFC 8292) + aes128gcm (RFC 8291) | `web_push_ex` / `web_push` ([hexdocs](https://hexdocs.pm/web_push_ex/readme.html)) **[verify maturity]**; fallback in-house with `:crypto` (ECDH P-256 + HKDF + AES-GCM, ~200 LOC, tested against the RFC 8291 §5 vector) | later |
+| SMS | Twilio, Vonage | in-house thin adapters (one HTTPS POST each) | later |
+
+Provider callbacks (delivered / bounced / complained / opened / clicked as reported by the provider): `POST /api/v1/messaging/callbacks/<provider>/<chn_id>` with provider-specific signature checks (SES via SNS message signature, Postmark basic auth, Resend/SendGrid/Mailgun webhook signatures). A hard bounce or complaint inserts into `suppressions`. Callback handlers write `deliveries` rows through the batcher, never synchronously to CH.
+
+Email compliance is built in: every marketing email carries `List-Unsubscribe: <https://…/p/v1/u/<token>>, <mailto:…>` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058; Gmail and Yahoo require one-click unsubscribe for bulk senders — [Customer.io notes](https://docs.customer.io/messaging/channels/email/deliverability/custom-unsubscribe-links/)). The one-click POST is processed synchronously (the opt-out is committed before the 200). `marketing` templates must contain `{{ ket.unsubscribe_url }}` and a postal-address footer (CAN-SPAM); both are validated at save.
+
+### 11.5 Templates
+
+- Language: Liquid via `solid` 1.x (strict parsing, MIT; [hex](https://hex.pm/packages/solid/1.0.0/files)). Unknown variables are render errors in test sends and render empty (and are counted) in production.
+- Email markup: MJML compiled to HTML at save via the `mjml` package (Rust `mrml` NIF, precompiled binaries; [hexdocs](https://hexdocs.pm/mjml/readme.html)) **[verify the precompiled NIF targets cover our Docker base (glibc/musl, arm64)]**. Fallback: raw HTML templates only.
+- Locales: per-locale content, chosen by `user.props.$locale` → device locale → default locale.
+- Variables schema (`vars_schema`) declared per template; journeys and scripts are checked against it at publish.
+- Preview (`templates.render_preview` for a chosen user) and test send (`templates.send_test`, only to the member's own address).
+- Parsed templates are cached in ETS by `(template_version, locale)`; rendering is per message (target ≤ 1 ms for a 50 KB email).
+
+### 11.6 In-app messages and surveys
+
+`in_app_messages.spec`:
+
+```json
+{ "trigger": { "event": "$pageview", "where": "ctx.path.startsWith('/billing')" },
+  //  or {"screen":"Paywall"} | {"flag":"new-checkout","variant":"on"} | {"manual":true}
+  "audience": "inCohort('trial_users') && user.props.plan == 'free'",          // server KEX, evaluated by Ket
+  "content": { "title": "…", "body": "…", "image": "att_…",
+               "buttons": [ {"label": "Upgrade", "action": {"type": "url", "url": "/upgrade"}} ], "theme": "auto" },
+  //  kind 'custom' → arbitrary JSON handed to the app's own renderer
+  "survey": "srv_…",                                                           // kind 'survey': questions come from Ket.Feedback
+  "frequency": { "max_impressions": 3, "per_ms": 604800000, "min_gap_ms": 86400000, "dismiss_forever": true },
+  "priority": 50, "delay_ms": 2000, "variants_flag": "paywall-copy" }          // A/B content via a multivariate flag
+```
+
+Delivery: Ket evaluates eligibility (`audience`, schedule, caps from User Store `$iam.<key>` counters) in `/f/v1/evaluate` (`include:["messages"]`) and on the client stream (a `message` event when eligibility flips). The SDK evaluates the **trigger** locally (event / screen / URL match). Trigger `where` is KEX restricted to `ctx`/`device`/`app` variables, so the browser SDK can run it with a micro-evaluator (≤ 1.5 KB gz, lazy-loaded with the renderer). Impressions, clicks and dismissals are events `$message_shown`, `$message_clicked`, `$message_dismissed`; the server increments caps on `$message_shown`. Journey `in_app` nodes push into a per-user inbox (`$inbox` KV list, ≤ 20 entries, with TTL) delivered the same way. Surveys use this mechanism for rendering and response capture (`$survey_response`); survey definitions and results belong to the Feedback plan.
+
+Renderer: `@ket/js/in-app` lazy chunk (≤ 15 KB gz, Shadow DOM so no CSS leaks either way, keyboard-accessible, focus trap for modals, honors `prefers-reduced-motion`), React host component in `@ket/react` (`<KetInAppHost/>`), native components in the native mobile SDKs as they ship (Android first, then iOS, OD-11).
+
+### 11.7 Offers
+
+Definitions live in `offers`; grants live in the User Store at `$offer.<key>` = `{value, grantedAt, expiresAt, source: "script:scv_..|journey:jrn_..|api", redeemedAt?}`. A grant checks `constraints` (value range, `max_active_per_user`, `eligible` KEX). Read: `/f/v1/evaluate` with `include:["offers"]` (pk sees only offers marked client-visible), or server SDK `ket.offers.active(user)` (Op `offers.list_active`). Redeem: server SDK `ket.offers.redeem(user, key, {orderId})` (Op `offers.redeem`, sk only; CAS, so a double redemption fails) → `$offer_redeemed` event. Expiry is applied lazily at read, plus a daily sweep job for KV hygiene. Reporting: grant → redeem conversion per source.
+
+### 11.8 Preference center (OD-51)
+
+Ket hosts the preference center: `GET /p/v1/prefs/<token>` renders a small server-side page (Phoenix template, no SPA, works without JS) listing the project's subscription topics per channel with toggles and "unsubscribe from all"; `POST` saves and commits before responding. `<token>` is an HMAC over `{env, usr, exp}` (90 d), embedded in every marketing message as `{{ ket.preferences_url }}`; no login. The page uses the project name and an optional logo and accent color from env settings. Apps that want their own page use the same Ops through the app API: `subscriptions.get_user` / `subscriptions.set_user` (source `api`).
+
+Open questions — none (preference center: Ket-hosted, OD-51; send-time optimization: later, §1).
+
+Risks
+- SQLite family + journeys: each step is an Oban job plus a row update; at ~300 steps/s (F13) large broadcasts are slow. Documented; broadcasts show an ETA computed from audience size.
+- Deliverability depends on the customer's provider reputation and sending domain; Ket never sends from a domain of its own.
+
+---
+
+## 12. Frequency caps, quiet hours, consent, lifecycle segments
+
+### 12.1 Frequency capping (`Ket.Messaging.Caps`)
+
+Config (env settings, overridable per journey/template):
+
+```json
+{ "caps": [ {"channel": "email", "category": "marketing", "max": 3, "per_ms": 604800000},
+            {"channel": "*",     "category": "marketing", "max": 1, "per_ms": 14400000},
+            {"channel": "push",  "category": "marketing", "max": 2, "per_ms": 86400000} ],
+  "on_cap": "drop" }                                   // or "defer"
+```
+
+State: per-user counters in the `Ket.Shard` owner partition, key `{env, usr, :cap, channel, category}` → a ring of 32 day-buckets plus 24 hour-buckets of counts. `check_and_reserve` is one owner call: sum each window, compare with every applicable cap, increment if allowed, return a reservation id; a failed provider send releases it. Owner serialization makes it race-free. Counters flush to the app DB with the shard's batched writes (01 §7.3). p99 ≤ 2 ms (P14).
+
+### 12.2 Quiet hours (`Ket.Messaging.QuietHours`)
+
+Env setting `{"channels": ["push","sms"], "from": "21:00", "to": "08:00", "fallback_tz": "<project tz>"}`. User time zone comes from profile `$timezone` (IANA, captured by SDKs), else the fallback. `next_allowed(now, tz)` uses the `tz` library **[verify; alternative `tzdata`]**. Email has no quiet hours by default. Deferred sends get +0–10 min jitter so 08:00 is not a burst.
+
+### 12.3 Consent-aware sending
+
+Purposes (shared with Compliance): `analytics`, `marketing`, `ads`, `personalization`. Marketing sends need `marketing` consent for that channel; ad audience sync needs `ads`; open/click tracking needs `analytics` (without it links are not rewritten and no pixel is added). Lookups go through `Ket.Compliance.consent?/4` (ETS/shard cached; no app DB on the send path). Region defaults: for users whose `geo.country` is in the EU/EEA/UK, or when the env setting "opt-in required everywhere" is on, topics default to `opted_out` until an explicit opt-in (double opt-in email flow optional per topic).
+
+### 12.4 Lifecycle segments
+
+Built-in dynamic cohorts created per env on first use (the Cohorts plan owns the definitions; this plan specifies them):
+
+| Segment | Default definition (editable) |
+|---|---|
+| `$new` | first seen ≤ 7 d ago |
+| `$activated` | did the env's activation event (setting) within 7 d of first seen |
+| `$engaged` | active on ≥ 3 distinct days in the last 14 d |
+| `$at_risk` | was engaged in the previous 28 d window, ≤ 1 active day in the last 14 d |
+| `$dormant` | no activity for 30–90 d |
+| `$resurrected` | active today after ≥ 30 d inactive |
+| `$churned` | no activity for > 90 d |
+
+Entry/exit events (`$cohort_entered` / `$cohort_exited` with `$cohort`) trigger journeys (for example a win-back journey on `$at_risk`).
+
+Decided: quiet hours do not apply to in-app messages (they show only while the user is using the app).
+
+Open questions — none.
+
+Risks
+- Wrong or missing `$timezone` sends messages at night. Fallback is the project time zone; SDK auto-capture is on by default.
+
+---
+
+## 13. Attribution, UTM, web/landing analytics
+
+### 13.1 Capture (SDK + ingest; this plan defines the properties)
+
+The browser SDK, on each page load with a new URL, parses `utm_source, utm_medium, utm_campaign, utm_term, utm_content, utm_id`, click ids `gclid, gbraid, wbraid, fbclid, msclkid, ttclid, li_fat_id, twclid, rdt_cid`, and `ket_ref` (referral) into properties on `$pageview` and `$session_start` (`$session_utm_*`). Ingest enrichment (cross-dependency) adds `$referrer`, `$referring_domain`, `$channel_type`, and maintains person properties `$initial_utm_*`, `$initial_referring_domain`, `$initial_channel_type` (set-once) and `$latest_*`.
+
+`$channel_type` rules (first match; table in `priv/marketing/channels.json`, editable per project): Paid Search (gclid/msclkid, or medium ∈ cpc/ppc/paid with a search-engine source), Paid Social (fbclid/ttclid/li_fat_id/twclid or medium `paid_social`), Organic Search (referring domain in the search-engine list), Organic Social (social domains), Email (medium `email` or source in email providers), SMS, Push, Affiliate, Display, Video, **AI Assistant** (referrer chatgpt.com, perplexity.ai, gemini.google.com, claude.ai, copilot.microsoft.com, …), Referral (any other referring domain), Direct (none).
+
+Mobile: SDKs accept install-referrer / deep-link parameters (`ket.attribution.setCampaign({...})`); automatic install attribution is later.
+
+### 13.2 Attribution reports
+
+Conversion = goal event (+ KEX filter). Touchpoints = sessions with a non-Direct `$channel_type` (or with UTM) inside the lookback window (default 30 d) before the conversion, per `usr_`. Models: first-touch, last-touch, last non-direct (v1); linear, position-based 40/20/40, time-decay with 7 d half-life (later). Implemented as a `Ket.Query` template (cross-dependency) of this shape:
+
+```sql
+SELECT t.2 AS channel, t.3 AS campaign,
+       sum(credit)                 AS conversions,
+       sum(credit * c_revenue)     AS revenue_micros
+FROM (
+  SELECT c.user_id, c.revenue AS c_revenue,
+         arrayFilter(x -> x.1 >= c.ts - toIntervalDay({lookback:UInt16}) AND x.1 <= c.ts, tp.tps) AS touch,
+         {model_credit_fn}(touch) AS credits                  -- last-touch: [0, …, 0, 1]
+  FROM conversions AS c
+  ANY LEFT JOIN (SELECT user_id, groupArray((ts, channel, campaign)) AS tps
+                 FROM touchpoints GROUP BY user_id) AS tp USING (user_id)
+)
+ARRAY JOIN touch AS t, credits AS credit
+GROUP BY channel, campaign
+```
+
+### 13.3 Landing-page / campaign analytics
+
+Built on the analytics plan's web analytics: a **Campaigns** dashboard (UTM campaign × channel → sessions, visitors, bounce rate, goal conversions, attributed revenue), **Landing pages** (entry `$pathname` × channel → conversion rate), and UTM auto-tagging of journey/broadcast links (`utm_source=ket&utm_medium=<channel>&utm_campaign=<journey key>&utm_content=<node>` unless the link already has UTMs).
+
+Open questions — none (ad spend import and ROAS are later, OD-52).
+
+Risks
+- Ad blockers strip click ids and block analytics hosts; mitigated by serving ingest from the customer's own hostname (01 §1; one hostname for ingest and AI proxy, OD-86).
+
+---
+
+## 14. Referrals, tracked links, ad audience sync
+
+### 14.1 Referrals
+
+- `ket.referrals.code(programKey)` (SDK, identified users) or the `referrals.code` Op returns a stable code per (program, user): 8 Crockford base32 chars from a CSPRNG, retry on collision.
+- Share URL `https://<edge>/r/<code>` → 302 to `destination_url?ket_ref=<code>`. The edge path has no app-DB call: codes are cached per env in Cachex (1 h) after the first hit. A `$referral_click` event (IP hash, UA) goes to the WAL.
+- The browser SDK stores `ket_ref` (first touch, 30 d) and sends `$referred_by` (set-once person property) on identify.
+- When the referred user performs `conversion_event` within `window_days`, Ket emits `$referral_converted` `{program, referrer_usr, referred_usr}` after fraud checks (self-referral by same usr/device/IP hash; reward caps). Rewards are granted by a script hook (`events.trigger:$referral_converted`) or a journey triggered by that event; Ket does not hard-code reward logic.
+
+### 14.2 Tracked links
+
+`links.create` → `https://<edge>/l/<slug>` (7-char slug) → 302 with UTMs appended; each click emits `$link_click`. Links inside journey/broadcast messages are per-recipient signed tokens instead (`/l/v1/c/<token>`, HMAC over `{dlv, url_index}`), so the redirect needs no DB lookup; the URL list is stored with the template version.
+
+### 14.3 Audience sync (later, OD-52)
+
+Design kept so the later work has a target; nothing here ships in v1.
+
+`Ket.Messaging.Jobs.AudienceSync` runs per `audience_syncs` row on its schedule:
+1. Read current cohort members (keyset pages from Cohorts) ∩ `ads` consent ∩ users with the needed identifiers.
+2. Normalize and hash: email trimmed + lowercased → SHA-256 hex; phone → E.164 → SHA-256; mobile advertiser ids raw. Meta requires SHA-256 of normalized identifiers ([Meta custom audiences](https://developers.facebook.com/docs/marketing-api/audiences/guides/custom-audiences)); Google's Data Manager API is the newer ingestion path for Customer Match ([field mappings](https://developers.google.com/data-manager/api/devguides/audiences/google-ads/customer-match/upgrade/field-mappings)) **[verify which Google API to target at build time]**.
+3. Diff against the last synced set in CH `ket.audience_sync_members` (`env_id, ts, sync_id, user_id, id_hash, sign Int8`, `CollapsingMergeTree`) → adds and removes.
+4. Upload in provider batch sizes (Meta: `POST`/`DELETE /{audience_id}/users`; Google Data Manager: ingest/remove requests, which have no partial failure, so batches are validated locally first). Write the new state rows on success.
+5. A DSR delete of a user sends a removal on the next sync (immediately for DSR-priority syncs).
+
+Decided: when audience sync is built (later, OD-52), Meta and Google come first; TikTok/LinkedIn on demand.
+
+Open questions — none.
+
+Risks
+- Platform API churn and app review. Each destination sits behind the `Ket.Messaging.Audiences.Destination` behaviour and is optional.
+
+---
+
+## 15. Performance budgets
+
+Reference node per 01 §11 and OD-39: **4 vCPU / 8 GB RAM / NVMe**, single-node headline (OD-38), TLS terminated at the load balancer (OD-59). Rows tighten or add to 01 §11.1 (P6, P7, P8, P14, P26) at equal hardware; where a throughput here is lower than the current 01 row, the 01 row (still on 8 vCPU) is the one to re-base. Rows marked **(est.)** were re-based from the earlier 8 vCPU / 16 GB draft and must be confirmed by the listed benchmark before they are published: CPU-bound throughput was scaled by about 0.4–0.5 (fewer cores, plus the co-located app DB and ClickHouse on the single-node headline), memory-bound limits by the RAM ratio, and single-request latency, single-core work and SDK-side numbers (which run on the customer's servers) were left unchanged.
+
+| # | Path | Throughput | p50 | p99 | Memory | Design lever | Bench id |
+|---|---|---|---|---|---|---|---|
+| F1 | SDK local eval, one flag (Node, Go, JVM; 5 rules ≈ 30 KIR nodes) | — | 1 µs | **10 µs** (OD-50; P7 must match) | payload ≤ 256 KB gz/env; in memory ≤ 4× gz size | pre-parsed KIR, sets as hash sets, regex precompiled, memoized var paths | `sdk-js` vitest bench `flags/eval`, `go test -bench Eval`, JMH `EvalBench` |
+| F1b | SDK local eval, one flag (Python, Ruby) | — | 5 µs | **40 µs** (OD-50) | same | same | `pytest-benchmark eval` |
+| F2 | Elixir eval, one flag | — | 1.5 µs | 5 µs | — | tuple IR + pattern-match interpreter; one ETS row per flag; `:ets.member` for sets | `bench/flag_eval.exs` |
+| F3 | Remote eval `/f/v1/evaluate`, 20 local-locality flags | 20k req/s (est.) | 0.5 ms | 3 ms (P6) | all env snapshots resident, ≈ 1.5 MB per 1000 flags (§6.1) | ETS only, no profile call unless needed, pre-encoded values | `k6/flags_eval` |
+| F3b | Remote eval, 20 flags incl. server-locality (profile + KV) | 8k req/s (est.) | 1 ms | **5 ms** | — | shard call with 5 ms deadline + fallback | `k6/flags_eval_server` |
+| F4 | Propagation: commit → snapshot on all nodes | — | 50 ms | 300 ms (toggle) / 1 s (other) | — | PubSub; toggle fast path without recompile | `e2e/config_propagation` |
+| F4b | Propagation: commit → SDK holds the new value (server SDK via SSE; client SDK via stream) | — | 150 ms | **1 s** (≤ 20k streams/env/node, est.) | — | pre-encoded patch binary; StreamHub batched fan-out (fan-out time is set by the 500/5 ms batching, not by core count) | `bench/sse-fanout` (Go harness) |
+| F5 | Snapshot compile, env with 1000 flags | — | 10 ms | 50 ms | ≤ 2 MB/1000 flags + 40 B per set item | incremental: only changed flags recompiled | `bench/flag_snapshot.exs` |
+| F6 | KEX compile/validate (editor round trip, server time) | — | 0.3 ms | 5 ms (500-node expr) | — | NimbleParsec; only ETS lookups | `bench/kex_compile.exs` |
+| F7 | SSE connections per node | 25k concurrent (est.; memory-bound) | — | — | ≤ 16 KB/conn incl. Bandit + process (≈ 400 MB at 25k); idle CPU ≤ 2 % | one process per conn, hibernate after write, 25 s pings, TLS at the LB | `bench/sse-fanout --idle` |
+| F8 | Exposure overhead | SDK enqueue ≤ 0.3 µs; server handoff ≤ 2 µs | — | — | dedupe LRU 50k (SDK) / 1M (node) | async handoff to WAL | SDK benches, `bench/exposure.exs` |
+| F9 | SSR `bootstrap()`, 20 local flags | — | 30 µs | 200 µs | — | local eval + JSON encode | `sdk-js` bench `bootstrap` |
+| F10 | Browser SDK flags module | — | — | — | ≤ 4 KB gz (P26); in-app renderer lazy ≤ 15 KB gz | client SDK carries no KIR interpreter (values only) | size-limit in CI |
+| F11 | Experiment analysis: 1M exposed units, 10 metrics, 30 d, 100M metric events (CH on the reference node) | 2 concurrent (est.) | 40 s (est.) | 240 s (est.) | ≤ 2 GB per CH query; grace hash join spills to NVMe | sufficient stats in CH, temp table for the exposed set, grace hash join | `bench/query_fixtures` scenario `exp_analysis` |
+| F12 | Stats compute in Elixir, per experiment | — | 0.2 ms | 10 ms | — | closed-form formulas | `bench/stats.exs` |
+| F13 | Journey step execution per jobs node | PG ≥ 1k steps/s (est.); SQLite ≥ 300 steps/s (single writer, unchanged) | 5 ms | 50 ms (excl. provider) | — | one tx per step, Oban unique | `bench/journey_steps.exs` |
+| F13b | Trigger event → first step executed | — | 300 ms | 2 s | — | ingest handoff + immediate job | `e2e/journey_trigger` |
+| F14 | Send pipeline steps 1–10 (excl. provider) | 500 sends/s/node (est.) | 3 ms | 20 ms | template cache ≤ 64 MB | ETS consent/suppression caches, shard caps | `bench/send_pipeline.exs` |
+| F15 | Frequency-cap check-and-reserve | 50k ops/s (est.) | 50 µs local | 2 ms (P14) | ≤ 400 B per user per channel | shard owner serialization | `bench/user_kv` variant `caps` |
+| F16 | Broadcast enqueue, 1M recipients | — | — | ≤ 10 min (PG, est.) / ≤ 60 min (SQLite) | — | chunked `insert_all`, keyset cohort paging | `e2e/broadcast_1m` (nightly) |
+| F17 | In-app eligibility added to `/f/v1/evaluate` | — | +0.1 ms | +0.3 ms | — | eligibility precompiled per env | `k6/flags_eval_messages` |
+| F18 | Redirects `/r/<code>`, `/l/<slug>` | 10k req/s (est.) | 0.3 ms | 3 ms | — | Cachex, click event to WAL | `k6/redirects` |
+| F19 | Audience sync diff, 10M members (later, OD-52) | — | — | ≤ 20 min (est.) | — | CH-side anti-join, streamed upload | `bench/audience_diff` (later) |
+
+Benchmark notes
+- SDK eval benches run on the same dedicated runner as Benchee and gate PRs in each SDK package with the same 10 % median rule. Reference runtimes: Node 24, a current Go release, JDK 21. They measure the SDK, not the Ket node, so OD-39 does not change them.
+- `bench/sse-fanout` is a small Go program (no dependency on a k6 SSE extension): it opens N streams, changes a flag through the API, and records commit → receive latency per connection. Commit time comes from the API response header `x-ket-commit-ts`. The load generator runs on a separate machine so it does not take cores from the reference node.
+- k6 scenarios encode the thresholds (e.g. `p(99)<3` for F3) mirrored from this table.
+- Sending throughput (F14) bounds a 1M broadcast to ≈ 35 min of sending after enqueue (F16); provider rate limits are usually lower.
+
+Open questions — none (F1/F1b: OD-50; reference hardware: OD-39).
+
+Risks
+- F4b (1 s to SDKs) holds only up to 20k streams per env per node; beyond that, fan-out batching stretches delivery. Mitigation: add edge nodes (streams spread by the load balancer) and measure it in `bench/sse-fanout`.
+- F11 depends on CH join performance for large exposure sets on a 4 vCPU node; if grace hash join misses 240 s, fall back to pre-aggregating per-user metric values in a nightly rollup table.
+- Every (est.) row can move once measured; the first benchmark run on the reference node replaces them and this table is updated in the same PR.
+
+---
+
+## 16. Ops, MCP tools, agent
+
+Every action is an Op (01 §9.3). The secret-key app REST API (`/api/v1`, OpenAPI), the dashboard, MCP and agent tools (`.` → `_`) and script bridge ops are all generated from or call the same registry (ADR-31), so every row below is available to an app server with an sk that holds the permission (R-3). Confirm levels apply to interactive actors (members, agent, MCP); sk callers have no dialog. Confirm levels: `never`, `production` (env kind production), `destructive`, `always`.
+
+| Op | Permission | Scope | Confirm | Dry run |
+|---|---|---|---|---|
+| `flags.list`, `flags.get` | `flags:read` | project/env | never | — |
+| `flags.create` | `flags:write` | project | never | yes |
+| `flags.update_definition` (name, variants, schema, lifecycle) | `flags:write` | project | destructive if variants are removed | yes |
+| `flags.update` (env state: rules, rollout, targets, prereqs) | `flags:write` | env | production | yes (diff + affected-users estimate) |
+| `flags.toggle` (kill switch) | `flags:write` | env | production for agent/MCP; members get a one-click kill with no dialog | — |
+| `flags.copy_state` (env → env) | `flags:write` | env | production | yes |
+| `flags.archive`, `flags.restore` | `flags:write` | project | destructive | — |
+| `flags.restore_revision` | `flags:write` | env | production | yes |
+| `flags.explain` (evaluate for a context or a real user, full trace) | `flags:read` | env | never | — |
+| `flags.validate_expression` | `flags:read` | project | never | — |
+| `flags.list_user_overrides` (user page panel, §10.4) | `flags:read` | env | never | — |
+| `flags.set_user_override`, `flags.clear_user_override` (audited, OD-53) | `flags:write` | env | never | — |
+| `flags.schedule_change`, `flags.cancel_scheduled_change` | `flags:write` | env | production | yes |
+| `flags.set_rollout_plan`, `flags.pause_rollout`, `flags.resume_rollout` | `flags:write` | env | production | yes |
+| `flags.stale_report`, `flags.upload_code_refs` | `flags:read`, `flags:write` | project | never | — |
+| `metrics.create`, `metrics.update`, `metrics.list` | `experiments:write`, `experiments:read` | project | never | yes |
+| `experiments.create`, `.update`, `.start`, `.stop`, `.restart`, `.conclude` | `experiments:write` | env | production (start/stop/restart/conclude) | yes |
+| `experiments.results`, `experiments.power` | `experiments:read` | env | never | — |
+| `layers.create`, `.update`, `.list` (layers and holdouts) | `experiments:write`, `experiments:read` | env | production (update) | yes |
+| `templates.create`, `.update`, `.render_preview`, `.send_test` | `messaging:write` | project | never | preview is dry |
+| `channels.connect`, `.test`, `.remove` | `messaging:admin` | env | destructive (remove) | — |
+| `topics.*`, `suppressions.list`, `suppressions.remove` | `messaging:write` | project/env | destructive (remove) | — |
+| `subscriptions.get_user`, `subscriptions.set_user` (custom preference pages, §11.8) | `messaging:read`, `messaging:write` | env | never | — |
+| `journeys.create`, `.update_draft`, `.validate`, `.estimate_audience` | `messaging:write` | env | never | yes |
+| `journeys.publish` | `messaging:send` | env | **always** | yes (audience size, sends/day estimate) |
+| `journeys.pause`, `.resume`, `.archive` | `messaging:send` | env | production | — |
+| `journeys.test` (test user, compressed waits) | `messaging:write` | env | never | — |
+| `journeys.enroll` (API trigger) | `messaging:send` | env | never for sk/sat callers; always for agent/MCP | — |
+| `in_app.create`, `.update`, `.publish`, `.pause` | `messaging:write`, `messaging:send` | env | publish: production | yes |
+| `offers.create`, `offers.update`, `offers.grant`, `offers.revoke`, `offers.redeem` | `offers:write` | project/env | never | yes |
+| `offers.list`, `offers.list_active` (per user) | `offers:read` | project/env | never | — |
+| `referrals.create_program`, `referrals.code` | `messaging:write`, `messaging:read` | env | never | — |
+| `links.create` | `messaging:write` | env | never | — |
+| `audiences.create_sync`, `.run_sync`, `.delete_sync` (later, OD-52) | `audiences:sync` | env | always (first run), destructive (delete) | yes (counts) |
+
+New permissions to register (01 §4.5): `experiments:read|write`, `messaging:read|write|send|admin`, `offers:read|write`, `audiences:sync` (later). Role mapping (RBAC for dashboard members stays under R-1): `developer` gets flags/experiments/offers write and `messaging:write` (not `send`); `analyst` gets `experiments:write` and read elsewhere; `project_admin` gets everything.
+
+Agent behavior: the agent can draft any flag, journey or template and can run `flags.explain`, `journeys.estimate_audience` and `templates.render_preview`. Any Op that reaches real end users (`journeys.publish`, `journeys.enroll`, `in_app.publish`) is `confirm: always` for `:agent`/`:mcp` actors regardless of env kind: **the agent never messages end users without a human click**. MCP resources added: `ket://env/<env_id>/flags` (rule payload, read-only), `ket://docs/kex` (the KEX markdown reference, served by the docs MCP, R-4), `ket://env/<env_id>/journeys/<jrn_id>/graph`.
+
+Decided: `flags.toggle` in production has no confirmation dialog for members (incident speed); agent/MCP actors confirm per the standard levels (OD-67).
+
+Open questions — none.
+
+Risks
+- Agent-drafted journeys can look correct and still target the wrong audience. Mitigation: `journeys.publish` dry run always shows audience size and a sample of 10 recipients before the human confirms.
+
+---
+
+## 17. Elixir module layout (this scope)
+
+```
+Ket.Flags                         public API: list/get/create/update/toggle/explain
+Ket.Flags.{Flag, EnvState, Revision, ScheduledChange, RolloutPlan}       schemas
+Ket.Flags.Expr                    KEX tokenizer/parser (NimbleParsec), checker, constant folder, KIR emitter
+Ket.Flags.Expr.Regex              portable regex subset validator
+Ket.Flags.KIR                     KIR → tuple compiler; Ket.Flags.KIR.Eval interpreter
+Ket.Flags.Hash                    murmur3_x86_32 in pure Elixir (binary pattern matching), bucket/3
+Ket.Flags.Eval                    evaluate/3, evaluate_all/3 (hot path, ETS only)
+Ket.Flags.Snapshot                Ket.Cache.Snapshot impl; ETS :ket_flags, :ket_flag_sets; payload prerender
+Ket.Flags.{Stream, StreamHub}     SSE handlers (server + client) and fan-out
+Ket.Flags.Exposures               dedupe LRU, WAL handoff
+Ket.Flags.Lifecycle               stale computation
+Ket.Flags.Jobs.{RolloutTick, ScheduledChanges, Lifecycle}
+KetWeb.Edge.{FlagsController, FlagsStream, OFREPController}
+Ket.Experiments                   public API
+Ket.Experiments.{Experiment, Metric, Layer, Result}
+Ket.Experiments.SQL               sufficient-statistics query builder
+Ket.Experiments.Stats.{Frequentist, Sequential, Bayesian, CUPED, Ratio, SRM, Power, Normal}
+Ket.Experiments.Jobs.Analyze
+Ket.Messaging                     public API
+Ket.Messaging.Journeys.{Graph, Engine, Triggers, Broadcast}
+Ket.Messaging.Send                pipeline §11.3
+Ket.Messaging.Channels            behaviour + Email (Swoosh), Webhook, Slack/Discord, Push (pigeon); WebPush, SMS (later)
+Ket.Messaging.Templates           Solid + MJML, caches
+Ket.Messaging.{Caps, QuietHours, Suppressions, Subscriptions, InApp, Offers, Referrals, Links}
+Ket.Messaging.Audiences           Destination behaviour + Meta, GoogleAds (later)
+Ket.Messaging.Jobs.{Step, BroadcastPlan, BroadcastChunk, AudienceSync, OfferSweep}
+KetWeb.Edge.RedirectController    /r, /l
+KetWeb.PreferencesController      /p/v1 (Ket-hosted preference center, one-click unsubscribe; OD-51)
+```
+
+Dependencies added (v1): `nimble_parsec` (KEX), `solid` (Liquid), `mjml` (NIF), `swoosh` + `gen_smtp`, `pigeon` 2.x (mobile push), `tz` **[verify]**, `ex_json_schema` **[verify draft support]**; later: a web-push library or in-house code.
+
+Open questions — none.
+
+Risks
+- `Ket.Messaging` is large; `boundary` must keep `Journeys`, `Send` and `Audiences` from reaching into each other's internals, or it becomes a ball of mud. Exported modules are listed explicitly in its boundary config.
+
+---
+
+## 18. Cross-dependencies (interfaces this plan needs; the owners design them)
+
+| From | Interface needed |
+|---|---|
+| 01 architecture registry | Register ID prefixes `fsc` (flag scheduled change), `frp` (rollout plan), `met` (metric), `lyr` (layer/holdout), `chn` (channel connection), `sub` (subscription topic), `enr` (journey enrollment), `iam` (in-app message), `ofr` (offer), `rfp` (referral program), `ref` (referral code), `lnk` (tracked link), `asy` (audience sync). Register edge routes `/ofrep/v1/*`, `/r/<code>`, `/l/<slug>`, `/l/v1/c/<token>`, `/p/v1/*`. PubSub topic `uflag:<env_id>:<usr_id>`. CH migration variable `{summing_engine}`. Permissions from §16. New package `packages/flag-vectors`. (01 says prefixes are added there first; this plan uses them as proposed until then.) |
+| Ingest | Route `$flag_exposure` → `ket.flag_exposures` and `$flag_eval_summary` → `ket.flag_eval_counts`. Event tap for journey triggers/waits (event-name set in ETS, same as hook dispatch). Enrichment: UTM and click-id properties, `$referrer`, `$referring_domain`, `$channel_type`, `$timezone`; set-once `$initial_*`. Resolve `user_id` (usr_) on exposure rows at ingest. |
+| Users | `Ket.Users.profile(env, unit_ref, deadline_ms)` → props map (≤ 5 ms, cached). Identity resolution `app_user_id`/`anonymous_id` → `usr_`. `Ket.Users.addresses(env, usr, channel)` → email / phone / push tokens. `$timezone`, `$locale`. |
+| Cohorts | Cohort kind `kex` (property-only, KEX definition, evaluable locally) besides behavioral cohorts. `Ket.Cohorts.member?(env, coh, usr)` O(1) in memory with a freshness timestamp. Keyset membership pages. `$cohort_entered` / `$cohort_exited` events. Built-in lifecycle cohorts (§12.4). |
+| User Store (`UserKV`) / Shard | Reserved namespaces `$flags.`, `$offer.`, `$exp.`, `$iam.`, `$inbox` (writable only through these features). Change notifications for those namespaces on `uflag:<env>:<usr>`. Cap counters (day/hour buckets) as a shard data type. Trigger counts readable as `user.counts`. |
+| Scripts | Hook ids `flags.evaluate:<flag_key>` (sync; default deadline 20 ms for flags), `messaging.beforeSend` (sync, 50 ms), `journeys.step:<jrn_key>:<node>` (durable); each also accepts the `.background` suffix (R-5), whose return value is ignored. Script-API sugar `ctx.user.flags` over bridge op `flags.override` (plain `user.kv.*` cannot write `$`-keys). New bridge ops: `flags.set_state` (checks `allow_script_control`; audited as `:script`), `journeys.enroll`, `offers.grant`/`offers.revoke` (validate constraints server-side, so they cannot be plain KV sugar). All merged into 03 §5.4/§7 (§10.3 lists them). `HookUser` exposes `counts`, `kv`, `flags`, `offers`, `verified`. |
+| Compliance | `Ket.Compliance.consent?(env, usr, purpose, channel)`, cached. DSR delete/export covers `journey_enrollments`, `user_subscriptions`, `suppressions` (hashed; kept for compliance), `referral_codes`, offers in KV, `flag_exposures`, `deliveries`, and audience-sync removals. |
+| Query | KEX → SQL predicate compiler for event/person properties (metric filters, journey audience estimates). Attribution query templates. Campaign and landing-page dashboards on web analytics. |
+| Feedback | Survey definitions (`srv_`) and response storage; delivery happens here. |
+| Crashes | SDKs attach `$active_flags` to `$crash`; crash UI breaks down by variant; `crash.report` ctx exposes `ctx.issue.newInRelease` (used in §10.2; merged in 03 §7). |
+| AI | `$satisfaction` and `$ai_request` fields (`cost_micros`, `status`, `score`) usable as metrics and guards. |
+| Alerts | `Ket.Alerts.notify(kind, target, payload)` for rollout halts, guardrail breaches, stale digests, failed scheduled changes. |
+| Pipelines | Webhook delivery worker (signing, retries) reused for the webhook channel and the rules webhook. |
+| Authz / Ops | Generic approval requests on protected envs, consumed by `flags.update` and `journeys.publish`. Every Op in §16 exposed on `/api/v1` for sk callers (R-3), including `flags.list_user_overrides`, `offers.redeem`, `offers.list_active`, `subscriptions.get_user/set_user`, `layers.*`. |
+| SDK plan | Each server SDK implements murmur3, the KIR interpreter, the evaluation algorithm, the SSE client, exposure dedupe, eval summaries and bootstrap, and passes `packages/flag-vectors`. Client SDKs: value store, stream client, bootstrap hydration, exposure on read, in-app trigger micro-evaluator and lazy renderer. |
+| UI plan | Flag editor with the KEX editor (inline: coss `Input` + server-side `flags.validate_expression`; expanded: the shared Monaco editor with a KEX Monarch grammar, 08 §2.4. One editor stack, no CodeMirror), rollout plan editor, explain view, experiment result charts (chart library per the UI plan), journey builder on `@xyflow/react` 12.x (MIT, [npm](https://www.npmjs.com/package/@xyflow/react)) **[verify version at kickoff]**, template editor with MJML preview. coss ui has no flow or chart components. |
+| Docs plan | Markdown pages listed in §20 (R-4). |
+
+Decided: the User Store plan enforces the `$`-namespace reservations (`$flags.`, `$offer.`, `$exp.`, `$iam.`, `$inbox`); this plan registers the names.
+
+Open questions — none.
+
+Risks
+- The heaviest dependency is identity resolution on exposures (Users/Ingest). Without it, experiments on anonymous-then-identified users undercount conversions.
+
+---
+
+## 19. SDK surface (normative names; the SDK plan owns packaging)
+
+```ts
+// @ket/js (browser) and @ket/react
+type FlagValue = boolean | string | number | null | { [k: string]: unknown } | unknown[];
+interface EvaluationDetails<T> {
+  key: string; value: T; variant?: string; reason: string; reasonDetail?: string;
+  ruleId?: string; flagVersion?: number; errorCode?: string;
+}
+interface KetFlagsClient {
+  ready(): Promise<void>;
+  isEnabled(key: string, defaultValue?: boolean): boolean;                   // logs exposure
+  getValue<T extends FlagValue>(key: string, defaultValue: T): T;              // logs exposure
+  getDetails<T extends FlagValue>(key: string, defaultValue: T): EvaluationDetails<T>;
+  peek<T extends FlagValue>(key: string, defaultValue: T): T;                  // no exposure
+  getAll(): Record<string, EvaluationDetails<FlagValue>>;                      // no exposure
+  onChange(key: string | "*", cb: (d: EvaluationDetails<FlagValue>) => void): () => void;
+  setOverrides(local: Record<string, FlagValue>): void;                        // dev/test only
+}
+// React: useFlag(key, default), useFlagDetails(key, default), useConfig<T>(key, default),
+//        <KetFlag name="x" variant="on">…</KetFlag>
+
+// @ket/js/server (Node/Bun/Deno); mirrored in Go/Python/JVM
+interface EvalContext {
+  user?: { appId?: string; anonymousId?: string; props?: Record<string, unknown> };
+  group?: Record<string, { id: string; props?: Record<string, unknown> }>;
+  device?: Record<string, unknown>;
+  app?: { version?: string; build?: string };
+  ctx?: Record<string, unknown>;
+  stickyAssignments?: Record<string, string>;
+}
+interface KetServerFlags {
+  ready(): Promise<void>;
+  evaluate<T extends FlagValue>(ctx: EvalContext, key: string, defaultValue: T): EvaluationDetails<T>;
+  //  sync; a server-locality flag returns the cached remote value or the default with reason ERROR:needs_remote
+  evaluateAsync<T extends FlagValue>(ctx: EvalContext, key: string, defaultValue: T): Promise<EvaluationDetails<T>>;
+  bootstrap(ctx: EvalContext, opts?: { keys?: string[] }): Promise<KetBootstrap>;
+  setUserOverride(user: { appId: string }, key: string, variant: string, opts?: { ttlMs?: number }): Promise<void>;
+  close(): Promise<void>;
+}
+interface KetBootstrap { version: number; contextHash: string; flags: Record<string, EvaluationDetails<FlagValue>> }
+```
+
+OpenFeature providers: `@ket/openfeature-web`, `@ket/openfeature-server`, and Go/Java/Python providers wrapping the SDKs (local eval), plus OFREP for languages without a Ket SDK.
+
+Decided: server SDKs keep the sync `evaluate()` (most flags are local and hot paths need sync); `evaluateAsync()` is documented for server-locality flags. Every SDK client takes an explicit `host` (OD-75); there is no default Ket host.
+
+Open questions — none.
+
+Risks
+- Native mobile SDKs (Android first, then iOS, OD-11) need a persisted value cache for offline starts; without it, cold starts without network return defaults.
+
+---
+
+## 20. Docs deliverables (this scope)
+
+Docs are markdown files in the repo (`docs/`), latest version only (R-4, OD-78). There is no docs site or docs domain; `llms.txt` and the docs MCP serve these files, and generated references are committed as markdown.
+- **Feature flags**: concepts (definition vs env state, variants, locality); quickstart per SDK; SSR bootstrap guide (React, Next.js, TanStack Start); edge runtimes; kill switches; prerequisites; rollouts and guarded rollouts; scheduled changes; lifecycle, stale flags, archive behavior (30 d, OD-49) and `ket flags scan`; per-user overrides (scripts, user page, app API); exposures; OpenFeature/OFREP; migration guides from LaunchDarkly, PostHog and GrowthBook (concept and rule-syntax mapping tables).
+- **KEX reference** (`docs/reference/kex.md`): grammar, types, operators, functions, variables table with locality, error semantics (OD-47), and a cookbook of 30 examples. Interactive trial lives in the dashboard flag editor (`flags.validate_expression` + `flags.explain`), which the page links to; there is no docs playground.
+- **Bucketing spec**: §4.1 verbatim with vectors, for people writing their own SDK.
+- **HTTP/stream reference**: `/f/v1/*` endpoints (generated to markdown from OpenAPI) and a hand-written SSE events page.
+- **Experiments**: setup, metrics, reading results, a statistics methodology page (formulas from §8.4 with citations; default engine per OD-48), SRM, CUPED, sequential testing, Bayesian, power calculator.
+- **Automation**: the events → script → User Store/flag/offer → app pattern with the normalized examples, each shown both as a script and as app API calls (R-3); script API pages for `flags`, `ctx.user.flags`, `ctx.user.offers`, `journeys`, `messaging` (generated to markdown from `@ket/script-types`), including the `.background` hook suffix (R-5).
+- **Marketing**: channel setup per provider; deliverability checklist (SPF, DKIM, DMARC, one-click unsubscribe); journeys reference (every node type); templates (Liquid filters, MJML); in-app messages and surveys; preference center (hosted page and custom-page Ops); frequency caps; quiet hours; consent; lifecycle segments; attribution and UTM conventions; referrals; tracked links.
+- **API reference**: every Op in §16 (generated to markdown). New error codes: `invalid_expression`, `flag_not_found`, `prerequisite_cycle`, `experiment_locked`, `journey_invalid`, `template_invalid`, `consent_required`, `channel_unverified`.
+
+Every code sample is typechecked by the docs CI job (01 §3.4).
+
+Open questions — none.
+
+Risks
+- The statistics methodology page is a commitment; any change to formulas needs a CHANGELOG entry and a recompute of cached results (docs keep only the latest version, so the changelog is the history).
+
+---
+
+## 21. Testing strategy
+
+- **Conformance**: `packages/flag-vectors` runs in Elixir and every SDK in CI (the `wire-conformance` job is extended to include it).
+- **Property tests** (StreamData): raising a rollout never removes a unit; splits are independent of rollout; uniformity (χ² over 1M synthetic units per salt, p > 0.001); Elixir and JS agree on random flags and contexts (JS runs in a long-lived Node port).
+- **Differential**: KEX vs cel-go, nightly (§3.8).
+- **Stats**: gbstats golden fixtures (§8.4). Nightly A/A simulation: 10k simulated A/A experiments from synthetic data; false-positive rate within [4 %, 6 %] at α = 5 % for fixed horizon, and ≤ 5 % for sequential with a peek at every refresh.
+- **Journeys**: engine tests with a fake clock (Oban testing in `:manual` mode); a chaos test kills jobs nodes mid-broadcast and asserts no duplicate sends (idempotency key) and no lost enrollments.
+- **Send pipeline**: provider adapters against recorded fixtures plus a local fake SMTP/HTTP provider in `bench/mock-provider`.
+- **E2E** (Playwright): create a flag → an SDK test page flips within 1 s; a member edits a user's override on the user page → an `audit_entries` row exists and the SDK test page shows the new variant (OD-53); a test-mode journey email reaches the fake SMTP server.
+- **API parity** (R-3): a CI check fails if an Op used by this plan's dashboard screens or script bridge ops has no `/api/v1` route in the generated OpenAPI document.
+
+Open questions — none.
+
+Risks
+- The cel-go differential harness adds a Go toolchain to CI; acceptable because Go is already needed for the Go SDK and `bench/sse-fanout`.
+
+---
+
+## 22. Delivery plan (tracks)
+
+One v1 release, no date; work runs as parallel tracks (OD-88). There is no MVP slice (R-2). Inside a track, steps are ordered; across tracks only the listed dependencies apply.
+
+| Track · step | Content | Depends on | Exit criteria |
+|---|---|---|---|
+| A1 Flags core | Flag data model, KEX compiler + KIR, Elixir evaluator, hash, snapshot, `/f/v1/evaluate`, `/f/v1/rules`, flag Ops on `/api/v1` + dashboard CRUD, kill switch, prerequisites, revisions, `flags.explain`, flag-vectors | — | F2, F3, F5, F6 met; vectors green |
+| A2 Delivery + SDKs | SSE (server + client), server SDK local eval (JS/Node, Go, Python, JVM), React SDK, SSR bootstrap, edge entrypoint, rules webhook, OpenFeature/OFREP, exposures → CH, remote config | A1 | F1, F1b, F4, F4b, F7, F9, F10 met |
+| A3 Flag operations | Per-user overrides (scripts, user page, app API; OD-53), `flags.evaluate` hook, script `setState`, step/linear rollout plans, scheduled changes, approvals, lifecycle/stale + code refs, archive behavior (OD-49), crash correlation | A1 | override/audit e2e green |
+| B1 Stats module | Metrics, sufficient-statistics SQL, `Ket.Experiments.Stats` (frequentist, sequential, CUPED, Bayesian, SRM, power) — built first (OD-54) | A1 (exposures from A2) | F11, F12; gbstats parity; A/A simulation passes |
+| B2 Experiments + guards | Experiment lifecycle, layers/holdouts, sticky assignment, results UI; rollout guards and auto-halt on top of B1 | B1, A3 | guard simulations pass |
+| C1 Messaging | Channels (email, webhook, Slack/Discord, mobile push, in-app), templates, send pipeline, consent/caps/quiet hours/suppressions, subscriptions + Ket-hosted preference center, journeys + builder, broadcasts, offers, referrals, links, UTM/attribution, lifecycle segments | A1 (in-app needs A2 streams) | F13–F18 |
+| Later | Web push, SMS, audience sync, conversion APIs, ad spend/ROAS (OD-52), multi-touch attribution, bandits, quantile metrics, arbitrary CUPED covariates, send-time optimization, group-unit experiments | — | — |
+
+Open questions — none (build order: OD-54; messaging in v1: OD-09; roadmap shape: OD-88).
+
+Risks
+- Track C is the largest. Mitigation: it starts in parallel with A from day one and depends only on A1 (and A2 for in-app streams).
+
+---
+
+## 23. Owner answers applied in this file
+
+| Topic | Answer |
+|---|---|
+| Targeting language | KEX subset of CEL syntax compiled to KIR (OD-45) |
+| Default `bucket_by` | `user` (OD-46) |
+| Runtime type error in a rule | Rule does not match (OD-47) |
+| Default experiment engine | Frequentist + sequential + CUPED; Bayesian available (OD-48) |
+| Archived flags | Serve last value for 30 d (OD-49) |
+| SDK local-eval p99 | 10 µs/flag; 40 µs Python/Ruby (OD-50) |
+| Preference center | Ket-hosted (OD-51) |
+| Ad audience sync, ROAS | Later (OD-52) |
+| Per-user overrides on the user page | Visible + editable, audit-logged (OD-53) |
+| Build order | Stats module first, guards on top (OD-54) |
+| Example 2 cap | `Math.min` (OD-03) |
+| Messaging | v1 (OD-09) |
+| Reference hardware | 4 vCPU / 8 GB / NVMe; §15 re-based (OD-39) |
+| Tiers, deployment, API, docs, hooks | v1/later only (R-2); self-host only (R-1); app API parity (R-3); markdown docs (R-4); sync hooks + `.background` (R-5) |
+
+No owner questions remain open for this scope.
+
+## 24. Global risks
+
+- **Semantic drift across SDKs** is the main correctness risk of local eval. Mitigation: one IR, the vector suite as the spec, differential fuzzing, SDK CI gates.
+- **Streaming scale**: long-lived connections dominate edge memory, more so on an 8 GB reference node. Mitigation: F7 budget, shedding to polling, scaling the `edge` role separately.
+- **SQLite family limits for marketing**: journeys and broadcasts are write-heavy. Mitigation: documented ceilings, Postgres recommended above them, chunked writes.
+- **Statistics credibility**: wrong stats destroy trust. Mitigation: published methodology, gbstats parity, A/A simulations in CI.
+- **Legal exposure in messaging** (consent, unsubscribe, quiet hours). Mitigation: one send pipeline whose checks cannot be bypassed, message categories, and every send decision recorded in `deliveries.reason`.
+- **Dependency maturity**: `solid`, the `mjml` NIF, `pigeon`, web push libraries, `tz`, `ex_json_schema` each have a stated fallback; track A1 only adds `nimble_parsec`.
