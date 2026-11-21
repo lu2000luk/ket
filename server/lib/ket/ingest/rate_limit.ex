@@ -1,7 +1,7 @@
 defmodule Ket.Ingest.RateLimit do
   @moduledoc """
   ETS token buckets (02 §6.3): per key (pk 2,000 ev/s sustained, 10,000 burst; sk 20,000/100,000) and per client IP
-  for pk (300/1,500). A request costs its event count. Buckets hold millitokens and are updated by compare-and-swap
+  for pk (300/1,500; IPv6 per /64). A request costs its event count (at least 1). Buckets hold millitokens and are updated by compare-and-swap
   (`:ets.select_replace/2` on the exact old row), so concurrent requests never double-spend.
 
   Limits are per node: the `limit / edge_count` split without Valkey (01 §7.4) is not applied.
@@ -27,15 +27,33 @@ defmodule Ket.Ingest.RateLimit do
   def check(%{kind: kind, key_id: key_id}, ip, cost, import? \\ false) do
     {rate, burst} = limit(kind)
     burst = if import?, do: rate, else: burst
+    # an empty batch still costs a token
+    cost = max(cost, 1)
 
-    with :ok <- take({:key, key_id}, cost, rate, burst) do
-      if kind == :pk,
-        do: take({:ip, ip}, cost, elem(limit(:ip), 0), elem(limit(:ip), 1)),
-        else: :ok
+    # the IP bucket first: a client over its IP allowance must not drain the (public) key's bucket for everyone
+    with :ok <- if(kind == :pk, do: take_ip(ip, cost), else: :ok) do
+      take({:key, key_id}, cost, rate, burst)
     end
   rescue
     # the table owner is restarting: fail open, the key was authenticated and the WAL still bounds the node
-    ArgumentError -> :ok
+    e in ArgumentError ->
+      if :ets.whereis(@table) == :undefined, do: :ok, else: reraise(e, __STACKTRACE__)
+  end
+
+  defp take_ip(ip, cost) do
+    {rate, burst} = limit(:ip)
+    take({:ip, ip_bucket(ip)}, cost, rate, burst)
+  end
+
+  # IPv6 per /64 (one subscriber's prefix): rotating addresses inside it neither evades the limit nor grows the table
+  @doc false
+  def ip_bucket(ip) do
+    case :inet.parse_address(to_charlist(ip)) do
+      # an IPv4-mapped address (::ffff:a.b.c.d) stays one client
+      {:ok, {0, 0, 0, 0, 0, 0xFFFF, _, _}} -> ip
+      {:ok, {a, b, c, d, _, _, _, _}} -> {a, b, c, d}
+      _ -> ip
+    end
   end
 
   @doc false
@@ -70,7 +88,8 @@ defmodule Ket.Ingest.RateLimit do
 
         cond do
           have < cost -> {:error, max(1, ceil((cost - have) / rate / 1000))}
-          swap(key, tokens, last, have - cost, now) -> :ok
+          # a slower process must not move `last` back and refill the interval twice
+          swap(key, tokens, last, have - cost, max(now, last)) -> :ok
           true -> take_milli(key, cost, rate, burst)
         end
     end
