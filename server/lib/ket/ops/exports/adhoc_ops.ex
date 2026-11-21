@@ -194,7 +194,8 @@ defmodule Ket.Ops.Exports.Download do
     input: Input,
     output: Output,
     http: {:get, "/api/v1/environments/:env_id/adhoc_exports/:id/download"},
-    risk: :read,
+    # the link is a bearer credential to the data: audited, approval for models (07 §3.9)
+    risk: :egress,
     toolset: :exports,
     pii_output: true,
     examples: [

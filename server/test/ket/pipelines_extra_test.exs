@@ -413,6 +413,12 @@ defmodule Ket.PipelinesExtraTest do
 
       assert {:error, %{code: :not_found}} =
                Ops.run("exports.backfill", c.admin, %{args | env_id: c.other})
+
+      # egress (07 §3.9): a model needs an approval even outside production
+      agent = %{c.admin | kind: :agent, id: "agt_x", on_behalf_of: c.admin.id}
+
+      assert {:error, %{code: :confirmation_required}} =
+               Ops.run("exports.backfill", agent, %{args | env_id: c.other})
     end
   end
 
@@ -650,6 +656,22 @@ defmodule Ket.PipelinesExtraTest do
 
       assert {:ok, %{url: "https://ket.example.com/api/v1/objects/" <> _}} =
                Ops.run("exports.download", c.admin, %{env_id: c.env, id: id})
+
+      # the link is a credential to the data: audited, and a model needs an approval (07 §3.9)
+      assert [%{changes: %{"id" => [nil, ^id]}}] =
+               Repo.all(from a in Ket.Audit.Entry, where: a.op == "exports.download")
+
+      agent = %{c.admin | kind: :agent, id: "agt_x", on_behalf_of: c.admin.id}
+
+      assert {:error, %{code: :confirmation_required}} =
+               Ops.run("exports.download", agent, %{env_id: c.env, id: id})
+
+      assert {:error, %{code: :confirmation_required}} =
+               Ops.run("exports.create", agent, %{
+                 env_id: c.other,
+                 source: %{kind: "sql", dialect: "clickhouse", query: "SELECT 1"},
+                 format: "csv"
+               })
 
       assert {:ok, %{exports: [%{id: ^id}], next: nil}} =
                Ops.run("exports.list_adhoc", c.admin, %{env_id: c.env})

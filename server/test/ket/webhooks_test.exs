@@ -808,6 +808,21 @@ defmodule Ket.WebhooksTest do
       assert {:error, %{code: :invalid_input}} =
                Ops.run("webhooks.preview", c.admin, %{params | type: "nope.nope"})
 
+      # a fresh signature over a chosen body is as good as the secret: write permission, audited, approval for models
+      assert Repo.aggregate(from(a in Ket.Audit.Entry, where: a.op == "webhooks.preview"), :count) ==
+               2
+
+      viewer = Repo.insert!(%Member{email: "v@b.c"})
+      Repo.insert!(%Membership{org_id: c.org.id, member_id: viewer.id, role: "viewer"})
+
+      assert {:error, %{code: :forbidden}} =
+               Ops.run("webhooks.preview", %Actor{c.admin | id: viewer.id}, params)
+
+      agent = %{c.admin | kind: :agent, id: "agt_x", on_behalf_of: c.admin.id}
+
+      assert {:error, %{code: :confirmation_required}} =
+               Ops.run("webhooks.preview", agent, %{params | env_id: c.other})
+
       drain()
       refute_receive {:hook, _, _}
       assert deliveries() == []

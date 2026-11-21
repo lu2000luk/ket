@@ -179,12 +179,14 @@ defmodule Ket.Ops.Webhooks.Preview do
     a given `object`, and every agent or MCP caller, gets a signature made with a throwaway secret returned as
     `secret` (`signed_with: "throwaway"`), so preview never signs an arbitrary body with the real key.
     """,
-    permission: "pipelines:read",
+    # defense in depth beside the throwaway secret: write permission, audited, approval for models
+    permission: "pipelines:write",
     scope: :org,
     input: Input,
     output: Output,
     http: {:post, "/api/v1/orgs/:org_id/webhooks/:id/preview"},
-    risk: :read,
+    risk: :write,
+    confirm: :always,
     toolset: :webhooks,
     examples: [
       %{
