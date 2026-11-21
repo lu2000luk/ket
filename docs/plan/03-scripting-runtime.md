@@ -627,7 +627,7 @@ edge (post-WAL-ack) ──► Ket.Shard.dispatch_events(env_id, user_id, [{uuid,
 
 - The lane is what "sync" means for an event: a user's hooked events run one at a time in trigger order, so a handler sees the KV writes of that user's previous event. The lane is in memory; if the owner moves or crashes, queued entries are lost (sync event hooks are at-most-once, like `.background` without `durable`).
 - `Ket.Shard.record_activity/2` (02 §6.9) keeps updating last-seen for *all* events. For hooked names, the counter increment moves into `dispatch_events` so count and invocation are one serialized step.
-- KV writes from hooks carry `idem = <inv.idempotencyKey>:<seq>` and `idempotencyKey` is derived from `(dpl, hook, event uuid)`, so a replayed or re-delivered invocation's `kv.set`/`kv.incr` are no-ops even after the uuid LRU has rolled over or the owner moved.
+- KV writes from hooks carry `idem = <inv.idempotencyKey>:<hook>:<seq>` and `idempotencyKey` is derived from `(dpl, hook, event uuid)`, so a replayed or re-delivered invocation's `kv.set`/`kv.incr` are no-ops even after the uuid LRU has rolled over or the owner moved.
 - Guarantee (documented in `docs/guides/scripts/delivery-semantics.md`): **sync and `.background` hooks are at-most-once per event uuid, durable hooks at-least-once; Ket User Store, flag-override and offer writes are effectively once per event uuid** either way. `net.fetch`, connectors and `events.trigger` side effects of durable hooks are at-least-once (non-GET `net.fetch` from durable invocations sends `Idempotency-Key`).
 - Chaos test `dup_batch_two_nodes_plus_replay` (§17).
 
