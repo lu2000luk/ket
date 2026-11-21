@@ -1,0 +1,198 @@
+defmodule Ket.Insights do
+  @moduledoc """
+  Insights (02 §10): runs an insight AST through `Ket.Query` and shapes the rows into the response the
+  dashboard, REST, MCP and the agent share. Stage 1 serves `trends`; funnels and retention plug in at
+  `shape/3` (one clause per kind) and in `Ket.Query.compile_prepared/3`.
+
+  Response (string-keyed maps are the JSON; here atom keys):
+
+      %{kind: "trends", interval: "day", timezone: "Europe/Rome",
+        series: [%{series: 0, label: "...", event: "...", math: "total", breakdown: nil | "value",
+                   total: 12 | nil, data: [%{bucket: "2026-03-01T00:00:00+01:00", ts: 1772319600, value: 3}]}],
+        formula: nil | [%{label: "A / B", breakdown: nil | "value", data: [...]}],
+        compare: nil | [series, ...],          # the previous period, same shape; overlay by index
+        meta: %{query_ms, rows_read, bytes_read, plans: [:rollup | :raw], rollup: "event_hourly" | nil,
+                sampled: nil | 0.1, cached: false}}
+
+  `total` is the sum of the buckets for `total` and `sum` (additive) and nil for the rest, because summing
+  per-bucket uniques or averages is wrong. Counting maths fill empty buckets with 0, property aggregates with nil.
+  """
+  use Boundary, deps: [Ket.Query, Ket.Error], exports: []
+
+  alias Ket.Error
+  alias Ket.Query
+  alias Ket.Query.{Formula, Result, Validate}
+
+  @counting ~w(total dau wau mau unique_users unique_sessions)
+  @additive ~w(total sum)
+
+  @doc """
+  Runs an insight. `opts`: the `Ket.Query.Ctx` fields (`:env_id` is required) plus `:conn` (default
+  `Ket.CH.Read`).
+  """
+  @spec run(map | Ket.Query.Ast.t(), keyword) :: {:ok, map} | {:error, Error.t()}
+  def run(ast, opts) do
+    {exec, ctx_opts} = Keyword.split(opts, [:conn])
+    conn = Keyword.get(exec, :conn, Ket.CH.Read)
+
+    with {:ok, ast, prep, ctx} <- Query.prepare(ast, ctx_opts),
+         {:ok, ctx} <- rollup_tz(ctx, prep, conn),
+         # the plan depends on ctx.rollup_tz_ok, so re-plan with it
+         {:ok, compiled} <- Query.compile_prepared(ast, prep, ctx),
+         {:ok, results} <- execute_all(compiled, ctx, conn) do
+      {:ok, shape(ast, prep, Enum.zip(compiled, results))}
+    end
+  end
+
+  defp execute_all(compiled, ctx, conn) do
+    compiled
+    |> Task.async_stream(
+      fn c ->
+        id = if ctx.request_id, do: "#{ctx.request_id}-#{c.period}"
+        Query.execute(c, conn: conn, query_id: id)
+      end,
+      timeout: :infinity,
+      ordered: true
+    )
+    |> Enum.reduce_while({:ok, []}, fn
+      {:ok, {:ok, r}}, {:ok, acc} ->
+        {:cont, {:ok, [r | acc]}}
+
+      {:ok, {:error, e}}, _ ->
+        {:halt, {:error, e}}
+
+      {:exit, reason}, _ ->
+        {:halt,
+         {:error, Error.new(:unavailable, "query worker exited", %{reason: inspect(reason)})}}
+    end)
+    |> then(fn
+      {:ok, acc} -> {:ok, Enum.reverse(acc)}
+      error -> error
+    end)
+  end
+
+  # ---- timezone check for the rollup planner ----
+
+  # Hourly rollups answer day-and-longer buckets only where every UTC offset since 2000 is a whole number
+  # of hours. ClickHouse owns the tz database, so ask it once per timezone and remember the answer.
+  defp rollup_tz(%{rollup_tz_ok: true} = ctx, _, _), do: {:ok, ctx}
+
+  defp rollup_tz(ctx, %{timezone: "UTC"}, _), do: {:ok, %{ctx | rollup_tz_ok: true}}
+
+  defp rollup_tz(ctx, %{timezone: tz}, conn) do
+    key = {__MODULE__, :whole_hour, tz}
+
+    case :persistent_term.get(key, :unknown) do
+      :unknown ->
+        sql = """
+        SELECT countIf(timeZoneOffset(toDateTime(x, {tz:String})) % 3600 != 0)
+        FROM (SELECT arrayJoin(range(946684800, 2208988800, 604800)) AS x)
+        """
+
+        case Ch.query(conn, sql, %{"tz" => tz}, settings: [readonly: 2]) do
+          {:ok, %{rows: [[n]]}} ->
+            :persistent_term.put(key, n == 0)
+            {:ok, %{ctx | rollup_tz_ok: n == 0}}
+
+          {:error, %Ch.Error{}} ->
+            {:error, Error.new(:invalid_input, "unknown timezone", %{timezone: tz})}
+
+          {:error, _} ->
+            {:error, Error.new(:unavailable, "analytics store unavailable")}
+        end
+
+      ok ->
+        {:ok, %{ctx | rollup_tz_ok: ok}}
+    end
+  end
+
+  # ---- shaping ----
+
+  defp shape(ast, prep, [{cur, res} | rest]) do
+    series = shape_series(ast, res)
+
+    %{
+      kind: ast.kind,
+      interval: prep.interval,
+      timezone: prep.timezone,
+      series: series,
+      formula: formula(prep.formula, ast, series),
+      compare: compare(ast, rest),
+      meta: meta(ast, cur.plans, res)
+    }
+  end
+
+  defp compare(ast, [{_, prev}]), do: shape_series(ast, prev)
+  defp compare(_, []), do: nil
+
+  defp meta(ast, plans, %Result{meta: m}) do
+    Map.merge(m, %{
+      plans: plans,
+      rollup: if(:rollup in plans, do: "event_hourly"),
+      sampled: ast.sampling,
+      cached: false
+    })
+  end
+
+  defp shape_series(ast, %Result{rows: rows}) do
+    rows
+    |> Enum.group_by(fn [s, bd | _] -> {s, bd} end)
+    |> Enum.map(fn {{s, bd}, rs} ->
+      spec = Enum.at(ast.series, s)
+      data = rs |> Enum.sort_by(fn [_, _, ts | _] -> ts end) |> Enum.map(&point(&1, spec.math))
+
+      %{
+        series: s,
+        label: spec.label || label(spec),
+        event: spec.event,
+        math: spec.math,
+        breakdown: if(ast.breakdown, do: bd),
+        total:
+          if(spec.math in @additive,
+            do: data |> Enum.map(& &1.value) |> Enum.reject(&is_nil/1) |> Enum.sum()
+          ),
+        data: data
+      }
+    end)
+    |> Enum.sort_by(fn r ->
+      {r.series, r.breakdown == "$other", -(r.total || 0), r.breakdown || ""}
+    end)
+  end
+
+  defp label(%{event: e, math: "total"}), do: e
+  defp label(%{event: e, math: m, prop: nil}), do: "#{e} (#{m})"
+  defp label(%{event: e, math: m, prop: p}), do: "#{e} (#{m} of #{p})"
+
+  defp point([_, _, ts, bucket, v], math) do
+    %{
+      bucket: Regex.replace(~r/([+-]\d\d)(\d\d)\z/, bucket, "\\1:\\2"),
+      ts: ts,
+      value: value(v, math)
+    }
+  end
+
+  defp value(nil, math) when math in @counting, do: 0
+  defp value(v, math) when math in @counting and is_float(v), do: round(v)
+  defp value(v, _), do: v
+
+  defp formula(nil, _, _), do: nil
+
+  defp formula(f, ast, series) do
+    series
+    |> Enum.group_by(& &1.breakdown)
+    |> Enum.map(fn {bd, group} ->
+      by_series = Map.new(group, &{&1.series, Map.new(&1.data, fn p -> {p.ts, p} end)})
+      anchor = Enum.min_by(group, & &1.series)
+
+      data = for p <- anchor.data, do: formula_point(f, by_series, p)
+      %{label: ast.formula, breakdown: bd, data: data}
+    end)
+    |> Enum.sort_by(&{&1.breakdown == "$other", &1.breakdown || ""})
+  end
+
+  defp formula_point(f, by_series, p) do
+    letters = f |> Formula.vars() |> Enum.uniq()
+    env = Map.new(letters, &{&1, get_in(by_series, [Validate.letter_index(&1), p.ts, :value])})
+    %{bucket: p.bucket, ts: p.ts, value: Formula.eval(f, env)}
+  end
+end

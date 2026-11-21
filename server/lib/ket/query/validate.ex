@@ -1,0 +1,223 @@
+defmodule Ket.Query.Validate do
+  @moduledoc """
+  Semantic checks the schema cannot express, plus the limits of 02 §10.5: date range, series, breakdowns,
+  filters, buckets and result rows. Returns the AST with defaults filled and the checked filters, and a `prep`
+  map the compilers share:
+
+      %{timezone, interval, range: {from_spec, to_spec}, from: DateTime, to: DateTime, buckets, formula, test_filters}
+
+  `from`/`to` are estimates (within a day) of the resolved range; ClickHouse resolves the exact bounds.
+  """
+  alias Ket.Error
+  alias Ket.Query.{Ast, Ctx, Filter, Formula, Prop, Range}
+
+  @prop_maths ~w(sum avg min max median p90 p95 p99)
+  @rolling ~w(dau wau mau)
+  @minute_max_secs 25 * 3600
+
+  @spec run(Ast.t(), Ctx.t()) :: {:ok, Ast.t(), map} | {:error, Error.t()}
+  def run(%Ast{} = ast, %Ctx{limits: limits} = ctx) do
+    interval = ast.interval || "day"
+    tz = ast.date_range.timezone || ctx.timezone
+
+    with :ok <- Ctx.timezone(tz),
+         {:ok, range, from, to} <- range(ast.date_range, interval, ctx, limits),
+         {:ok, series} <- series(ast.series, ast, interval, limits),
+         {:ok, filters} <- filters(ast.filters || [], limits),
+         {:ok, test_filters} <- filters(ctx.test_account_filters, limits),
+         {:ok, breakdown} <- breakdown(ast.breakdown, limits),
+         {:ok, formula} <- formula(ast.formula, length(series)),
+         :ok <- sampling(ast.sampling, series),
+         buckets = Range.bucket_count(from, to, interval),
+         :ok <- bucket_limit(buckets, length(series), breakdown, limits) do
+      ast = %{
+        ast
+        | interval: interval,
+          series: series,
+          filters: filters,
+          breakdown: breakdown,
+          exclude_bots: ast.exclude_bots != false,
+          exclude_test_accounts: ast.exclude_test_accounts != false
+      }
+
+      {:ok, ast,
+       %{
+         timezone: tz,
+         interval: interval,
+         range: range,
+         from: from,
+         to: to,
+         buckets: buckets,
+         formula: formula,
+         test_filters: test_filters
+       }}
+    end
+  end
+
+  defp range(dr, interval, ctx, limits) do
+    with {:ok, f} <- parse_side(dr.from, "from"),
+         {:ok, t} <- parse_side(dr.to, "to") do
+      from = Range.approx(f, :from, ctx.now)
+      to = Range.approx(t, :to, ctx.now)
+      span = DateTime.diff(to, from, :second)
+
+      cond do
+        span <= 0 ->
+          bad("date_range.from must be before date_range.to")
+
+        # DST and the one-day estimate error give the limit some slack
+        span > (limits.max_range_days + 1) * 86_400 ->
+          bad("date range over #{limits.max_range_days} days", %{
+            max_range_days: limits.max_range_days
+          })
+
+        interval == "minute" and span > @minute_max_secs ->
+          bad("interval minute is limited to ranges of at most 24 hours")
+
+        true ->
+          {:ok, {f, t}, from, to}
+      end
+    end
+  end
+
+  defp parse_side(s, name) do
+    case Range.parse(s) do
+      {:ok, spec} -> {:ok, spec}
+      :error -> bad("invalid date_range.#{name}", %{value: String.slice(s, 0, 64)})
+    end
+  end
+
+  defp series(series, _ast, interval, limits) do
+    if length(series) > limits.max_series do
+      bad("more than #{limits.max_series} series", %{max_series: limits.max_series})
+    else
+      series
+      |> Enum.with_index()
+      |> map_while_ok(&indexed_series(&1, interval, limits))
+    end
+  end
+
+  defp indexed_series({s, i}, interval, limits) do
+    case one_series(s, interval, limits) do
+      {:error, e} -> {:error, %{e | details: Map.put(e.details, :series, i)}}
+      ok -> ok
+    end
+  end
+
+  # `{:ok, mapped}` or the first error
+  defp map_while_ok(list, fun) do
+    list
+    |> Enum.reduce_while({:ok, []}, fn x, {:ok, acc} ->
+      case fun.(x) do
+        {:ok, y} -> {:cont, {:ok, [y | acc]}}
+        {:error, _} = error -> {:halt, error}
+      end
+    end)
+    |> then(fn
+      {:ok, acc} -> {:ok, Enum.reverse(acc)}
+      error -> error
+    end)
+  end
+
+  defp one_series(s, interval, limits) do
+    math = s.math || "total"
+
+    with :ok <- math_prop(math, s.prop),
+         :ok <-
+           if(math in @rolling and interval != "day",
+             do: bad("math #{math} needs interval day"),
+             else: :ok
+           ),
+         {:ok, filters} <- filters(s.filters || [], limits) do
+      {:ok, %{s | math: math, filters: filters}}
+    end
+  end
+
+  defp math_prop(math, prop) when math in @prop_maths do
+    with true <- is_binary(prop) and prop != "",
+         {:ok, {kind, _}} when kind in [:column, :json] <- Prop.resolve("event", prop) do
+      :ok
+    else
+      _ -> bad("math #{math} needs a numeric event property in prop")
+    end
+  end
+
+  defp math_prop(math, prop) do
+    if prop in [nil, ""], do: :ok, else: bad("math #{math} takes no prop")
+  end
+
+  defp filters(filters, limits) do
+    if length(filters) > limits.max_filters do
+      bad("more than #{limits.max_filters} filters", %{max_filters: limits.max_filters})
+    else
+      map_while_ok(filters, &Filter.check(&1, limits))
+    end
+  end
+
+  defp breakdown(nil, _), do: {:ok, nil}
+
+  defp breakdown(b, limits) do
+    limit = b.limit || limits.default_breakdown
+
+    with {:ok, _} <- Prop.resolve(b.scope, b.prop),
+         true <- limit in 1..limits.max_breakdown//1 do
+      {:ok, %{b | limit: limit}}
+    else
+      false ->
+        bad("breakdown limit must be 1..#{limits.max_breakdown}", %{
+          max_breakdown: limits.max_breakdown
+        })
+
+      error ->
+        error
+    end
+  end
+
+  defp formula(nil, _), do: {:ok, nil}
+
+  defp formula(src, n_series) do
+    with {:ok, f} <- Formula.parse(src) |> map_formula_error(),
+         true <- Enum.all?(Formula.vars(f), &(letter_index(&1) < n_series)) do
+      {:ok, f}
+    else
+      false -> bad("formula refers to a series that does not exist")
+      error -> error
+    end
+  end
+
+  defp map_formula_error({:error, msg}), do: bad("invalid formula: #{msg}")
+  defp map_formula_error(ok), do: ok
+
+  @doc "Series index of a formula letter (`A` = 0)."
+  def letter_index(<<c>>), do: c - ?A
+
+  defp sampling(nil, _), do: :ok
+
+  defp sampling(_, series) do
+    if Enum.all?(series, &(&1.math in ~w(total sum))),
+      do: :ok,
+      else: bad("sampling is only supported for math total and sum")
+  end
+
+  defp bucket_limit(buckets, n_series, breakdown, limits) do
+    groups = if breakdown, do: breakdown.limit + 1, else: 1
+    rows = buckets * n_series * groups
+
+    cond do
+      buckets > limits.max_buckets ->
+        bad("range and interval give #{buckets} buckets, the limit is #{limits.max_buckets}", %{
+          max_buckets: limits.max_buckets
+        })
+
+      rows > limits.max_result_rows ->
+        bad("query would return up to #{rows} rows, the limit is #{limits.max_result_rows}", %{
+          max_result_rows: limits.max_result_rows
+        })
+
+      true ->
+        :ok
+    end
+  end
+
+  defp bad(msg, details \\ %{}), do: {:error, Error.new(:invalid_input, msg, details)}
+end
