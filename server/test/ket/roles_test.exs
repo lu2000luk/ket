@@ -46,6 +46,76 @@ defmodule Ket.RolesTest do
     Supervisor.stop(sup)
   end
 
+  defp role_sup(role) do
+    child = %{
+      id: {:role, role},
+      type: :supervisor,
+      restart: :transient,
+      start: {Supervisor, :start_link, [[], [strategy: :one_for_one]]}
+    }
+
+    start_supervised!(%{
+      id: :role_sup,
+      type: :supervisor,
+      start: {Supervisor, :start_link, [[child], [strategy: :one_for_one]]}
+    })
+  end
+
+  defp role_pid(sup, role),
+    do: sup |> Supervisor.which_children() |> List.keyfind({:role, role}, 0) |> elem(1)
+
+  test "the keeper restarts a role that gave up, and fails it after max attempts" do
+    sup = role_sup(:jobs)
+
+    keeper =
+      start_supervised!(
+        {Ket.Roles.Keeper,
+         sup: sup, name: :keeper_test, check_ms: :infinity, backoff_ms: [0], max_attempts: 1}
+      )
+
+    tick = fn ->
+      send(keeper, :tick)
+      :sys.get_state(keeper)
+    end
+
+    :ok = Supervisor.terminate_child(sup, {:role, :jobs})
+    tick.()
+    assert is_pid(role_pid(sup, :jobs))
+    assert Ket.Roles.Keeper.failed(keeper) == []
+
+    :ok = Supervisor.terminate_child(sup, {:role, :jobs})
+    tick.()
+    assert role_pid(sup, :jobs) == :undefined
+    assert Ket.Roles.Keeper.failed(keeper) == [:jobs]
+
+    # an explicit restart brings it back and clears the failed mark
+    assert :ok = Ket.Roles.restart(:jobs, sup)
+    Ket.Roles.Keeper.reset(:jobs, keeper)
+    assert is_pid(role_pid(sup, :jobs))
+    assert Ket.Roles.Keeper.failed(keeper) == []
+    assert {:error, :not_found} = Ket.Roles.restart(:edge, sup)
+  end
+
+  test "the keeper waits out the backoff before restarting" do
+    sup = role_sup(:query)
+
+    keeper =
+      start_supervised!(
+        {Ket.Roles.Keeper,
+         sup: sup, name: :keeper_wait, check_ms: :infinity, backoff_ms: [3_600_000]}
+      )
+
+    :ok = Supervisor.terminate_child(sup, {:role, :query})
+    send(keeper, :tick)
+    :sys.get_state(keeper)
+    assert role_pid(sup, :query) == :undefined
+  end
+
+  test "the keeper is off in tests and its failed list is empty when it does not run" do
+    refute Enum.any?(Ket.Roles.child_specs([:jobs]), &(&1 == Ket.Roles.Keeper))
+    assert Ket.Roles.failed() == []
+  end
+
   test "the application starts the configured roles" do
     boot = Application.fetch_env!(:ket, :boot)
     ids = for {{:role, r}, _, _, _} <- Supervisor.which_children(Ket.Supervisor), do: r

@@ -53,6 +53,8 @@ defmodule Ket.MixProject do
       {:telemetry, "~> 1.4.3"},
       {:telemetry_metrics, "~> 1.2.0"},
       {:telemetry_poller, "~> 1.3.0"},
+      # Prometheus exposition on the admin port (08 §8.1)
+      {:peep, "~> 5.0.1"},
       {:logger_json, "~> 7.0.4"},
       {:opentelemetry, "~> 1.7.0"},
       {:opentelemetry_api, "~> 1.5.0"},

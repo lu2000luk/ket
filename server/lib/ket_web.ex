@@ -5,6 +5,7 @@ defmodule KetWeb do
   use Boundary,
     deps: [
       Ket.Computed,
+      Ket.Config,
       Ket.Crashes,
       Ket.Error,
       Ket.Flags,
@@ -13,7 +14,9 @@ defmodule KetWeb do
       Ket.Ingest,
       Ket.Keys,
       Ket.Ops,
+      Ket.Roles,
       Ket.Scripts,
+      Ket.Telemetry,
       Ket.UserKV,
       Ket.Webhooks
     ],

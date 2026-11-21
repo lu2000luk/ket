@@ -1112,6 +1112,7 @@ end
 - Computed value updates (OD-43): SSE under `/c/v1`, WebSocket (Phoenix Channel topic `cmp:<env_id>`), ETag polling (`If-None-Match` on `/c/v1` reads → `304`), and outbound webhooks; exact routes and event names owned by 03.
 - JSON fields `snake_case`; IDs prefixed strings; times RFC 3339 UTC with `Z` and ms precision; money as integer micro-USD with `_micros` suffix.
 - Pagination: cursor (`?limit=50&cursor=...` → `next_cursor`); `limit` max 200.
+  As built, every list Op takes `limit` (1..200, default 50) and `after` and returns its array plus `next` (null on the last page): the names `cohorts.members` shipped with first. The cursor is opaque (base64url JSON of the last row's sort key, `Ket.Repo.Page`), a keyset seek, so concurrent inserts and deletes neither repeat nor skip rows. Aggregates (`ingest.list_warnings`, top-N by count) and lists capped at a handful of rows (`groups.list_types`, ≤ 5) take no cursor. The OpenAPI document (`server/priv/openapi/ket.json`) is generated from the registry plus the edge routes (`KetWeb.ApiSpec`), and a test fails when the committed file is stale.
 - Idempotency: `Idempotency-Key` header on POST; stored 24 h (`idempotency_keys` table, response hash).
 - Versioning: URL major `v1`; only additive changes within a major, enforced by `oasdiff` gate.
 - Request id: `x-request-id` in/out; propagates to logs, CH `log_comment`, audit, workerd invocations.
@@ -1218,6 +1219,8 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_DEV_AI` / `KET_CH_PASSWORD` | — | mock provider switch (dev and CI agent evals on recorded fixtures, OD-72); CH password when not in `KET_CH_URL` |
 
 Per-org/project/env settings live in the DB `settings` columns, never env vars.
+
+[added] Boot preflight (`Ket.Config.preflight/2`, prod only) refuses to start when: an `edge` node's `KET_WAL_DIR` is not an absolute writable directory; `KET_GEOIP_DB` / `KET_GEOIP_ASN_DB` exist but are not readable regular files (missing is fine: lookups return nothing until the file appears); a `scripts` node with the runtime on has a `KET_WORKERD_BIN` that is neither an executable path nor a name on `PATH`. `deploy/compose/.env.example` lists every var with its default (a test keeps it complete) and compose passes `.env` through `env_file`.
 
 Open questions — none. Answered: Docker only, no single binary (OD-85); image `ghcr.io/<org>/ket` (OD-83).
 
@@ -1327,6 +1330,8 @@ Risks
 
 - Logs: JSON via `logger_json`, fields `ts, level, msg, request_id, org_id, env_id, op, node, role`. Never log secrets, tokens, raw event payloads, or AI bodies (redaction filter enforced in logger formatter).
 - Health: `/_health/live` (BEAM up), `/_health/ready` (role-specific: edge = WAL writable + key snapshot loaded; api = app DB reachable; scripts = ≥ 1 healthy workerd).
+- [added] Readiness per role (`Ket.Health`): edge also fails while one table's batcher has failed 5 inserts in a row (the response's `details.batchers` names the tables) and does not check the ClickHouse read pool (the WAL buffers ingest); `api`/`query`/`jobs` check `Ket.CH.Read`; `jobs` checks Oban is running and no job (outside `exports`) waited in `available` over 30 min; `state` checks this node is in the `state` group. A down check with a reason adds it under `details`.
+- [added] Role keeper (`Ket.Roles.Keeper`): a role subtree that gave up (`:transient`, past its restart intensity) is restarted after 5 s, 30 s, 2 min, then 10 min; after 5 restarts that did not hold it is `failed` and `/_health/live` answers 503 so the orchestrator restarts the node; 10 min up resets the count. `POST /_admin/roles/<role>/restart` on the admin port (loopback peers only, the port has no auth) restarts a role at once. `/metrics` on the admin port serves the 08 §8.1 Peep exposition. Operator notes: `docs/guides/operations.md`.
 - Dogfooding (optional): Ket can report its own crashes/events into a designated env via the server SDK path, off by default.
 
 Open questions — none.

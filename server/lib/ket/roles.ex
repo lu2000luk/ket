@@ -2,7 +2,9 @@ defmodule Ket.Roles do
   @moduledoc """
   One supervision subtree per `KET_ROLES` role. Later steps add children to `children/1`.
   """
-  use Boundary, deps: [Ket.Flags, Ket.Shard, Ket.Scripts, Ket.Ingest, Ket.UserKV], exports: []
+  use Boundary,
+    deps: [Ket.Crashes, Ket.Flags, Ket.Health, Ket.Shard, Ket.Scripts, Ket.Ingest, Ket.UserKV],
+    exports: []
 
   alias Ket.Ingest.WAL
   alias Ket.Scripts.{Dispatch, Runtime}
@@ -11,21 +13,58 @@ defmodule Ket.Roles do
   Child specs for the given roles: one supervisor per role, `state` first so it starts before and stops after the
   roles that use the Shard. `:transient`: a role that crash-loops past its restart limit exits `:shutdown` and stays
   down (readiness `roles: :down`) instead of escalating to `Ket.Supervisor` and taking admin, Repo and the other
-  roles with it.
+  roles with it. `Ket.Roles.Keeper` (last child) brings such a role back with backoff.
   """
   def child_specs(roles) do
-    for role <- Enum.sort_by(roles, &(&1 != :state)) do
-      %{
-        id: {:role, role},
-        type: :supervisor,
-        restart: :transient,
-        start: {Supervisor, :start_link, [children(role), [strategy: :one_for_one]]}
-      }
+    specs =
+      for role <- Enum.sort_by(roles, &(&1 != :state)) do
+        %{
+          id: {:role, role},
+          type: :supervisor,
+          restart: :transient,
+          start:
+            {Supervisor, :start_link, [health(role) ++ children(role), [strategy: :one_for_one]]}
+        }
+      end
+
+    # tests stop and restart role subtrees themselves: the keeper would race them
+    if Application.get_env(:ket, :start_role_keeper, true) and roles != [],
+      do: specs ++ [Ket.Roles.Keeper],
+      else: specs
+  end
+
+  @doc """
+  Restarts the role subtree `role` of `sup` now, running or not (`POST /_admin/roles/<role>/restart`), and resets
+  its `Ket.Roles.Keeper` attempts. `{:error, :not_found}` when this node does not run the role.
+  """
+  @spec restart(atom(), Supervisor.supervisor()) :: :ok | {:error, term()}
+  def restart(role, sup \\ Ket.Supervisor) do
+    id = {:role, role}
+
+    with :ok <- Supervisor.terminate_child(sup, id),
+         {:ok, _pid} <- Supervisor.restart_child(sup, id) do
+      Ket.Roles.Keeper.reset(role)
+      :ok
+    else
+      {:error, :not_found} -> {:error, :not_found}
+      {:error, reason} -> {:error, reason}
     end
   end
 
+  @doc "Roles the keeper gave up on (liveness fails while any is listed)."
+  @spec failed() :: [atom()]
+  def failed, do: Ket.Roles.Keeper.failed()
+
+  defp health(:edge), do: [Ket.Health.Batchers]
+  defp health(_role), do: []
+
   defp children(:edge),
-    do: [Ket.Ingest.Tables, Ket.Ingest.Warnings, Ket.Flags.StreamHub | WAL.children()]
+    do: [
+      Ket.Ingest.Tables,
+      Ket.Ingest.Warnings,
+      Ket.Flags.StreamHub,
+      Ket.Crashes.Janitor | WAL.children()
+    ]
 
   # UserKV keys persist per key, every other shard key in `shard_state` (Ket.UserKV.Store delegates)
   defp children(:state),

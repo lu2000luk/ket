@@ -19,6 +19,7 @@ defmodule Ket.Application do
       Ket.Pipelines,
       Ket.Roles,
       Ket.Scripts,
+      Ket.Telemetry,
       Ket.Users,
       Ket.Webhooks,
       KetWeb
@@ -42,6 +43,7 @@ defmodule Ket.Application do
   def children(boot) do
     # after Ket.PubSub: the result cache subscribes to overrides changes
     admin(boot) ++
+      Ket.Telemetry.child_specs(boot) ++
       Ket.Boot.child_specs(boot) ++
       [Ket.Cluster] ++
       keys(boot) ++

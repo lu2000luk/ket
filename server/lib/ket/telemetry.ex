@@ -1,0 +1,197 @@
+defmodule Ket.Telemetry do
+  @moduledoc """
+  Ket's own metrics (08 §8.1): `Telemetry.Metrics` definitions (`metrics/0`) collected by Peep (named
+  `:ket_metrics`) and served as Prometheus text at `GET :9090/metrics` (`KetWeb.Admin`, `export/0`). VM memory and run
+  queue come from `telemetry_poller`'s default poller; on a `jobs` node a second poller emits the Oban queue depth
+  every 10 s.
+
+  Labels follow the 08 §8.1 cardinality rules: never `env_id`, user, key or event names; only `op`, `table`,
+  `queue`, `pool`, `reason`, `status` and similar bounded sets. Per-env numbers live in ClickHouse.
+  """
+  use Boundary, deps: [Ket.Jobs, Ket.Repo], exports: []
+
+  import Ecto.Query, only: [from: 2]
+  import Telemetry.Metrics
+
+  @name :ket_metrics
+
+  @doc "Peep and, on a `jobs` node with an app DB, the Oban depth poller."
+  def child_specs(boot) do
+    poller =
+      if :jobs in Keyword.get(boot, :roles, []) and boot[:app_db_url],
+        do: [
+          {:telemetry_poller,
+           name: :ket_oban_poller, period: 10_000, measurements: [{__MODULE__, :oban_depth, []}]}
+        ],
+        else: []
+
+    [{Peep, name: @name, metrics: metrics()}] ++ poller
+  end
+
+  @doc "Prometheus text exposition of every metric (empty when Peep does not run)."
+  @spec export() :: iodata()
+  def export do
+    case Peep.get_all_metrics(@name) do
+      nil -> ""
+      metrics -> Peep.Prometheus.export(metrics)
+    end
+  end
+
+  @doc false
+  # poller measurement: available jobs per configured queue (0 included, so a drained queue does not stay stale)
+  def oban_depth do
+    queues = Oban.config(Ket.Jobs.name()).queues |> Keyword.keys() |> Enum.map(&to_string/1)
+
+    counts =
+      Map.new(
+        Ket.Repo.all(
+          from j in Oban.Job,
+            where: j.state == "available",
+            group_by: j.queue,
+            select: {j.queue, count(j.id)}
+        )
+      )
+
+    for q <- queues,
+        do:
+          :telemetry.execute([:ket, :oban, :queue], %{depth: Map.get(counts, q, 0)}, %{queue: q})
+
+    :ok
+  rescue
+    # a raising measurement is removed by the poller: the app DB may be away for a while
+    _ -> :ok
+  catch
+    :exit, _ -> :ok
+  end
+
+  @doc "The metric definitions."
+  def metrics do
+    ms = {:native, :millisecond}
+
+    [
+      # Ops (01 §9.3)
+      counter("ket.op.calls.total", event_name: [:ket, :op, :stop], tags: [:op, :ok]),
+      distribution("ket.op.duration.ms",
+        event_name: [:ket, :op, :stop],
+        measurement: :duration,
+        unit: ms,
+        tags: [:op]
+      ),
+      # ingest (02 §6)
+      sum("ket.ingest.batcher.rows.total",
+        event_name: [:ket, :ingest, :batcher, :insert],
+        measurement: :rows,
+        tags: [:table, :result]
+      ),
+      counter("ket.ch.insert.errors.total",
+        event_name: [:ket, :ingest, :batcher, :insert],
+        keep: &(&1[:result] == :error),
+        tags: [:table]
+      ),
+      sum("ket.ingest.batcher.dropped.rows.total",
+        event_name: [:ket, :ingest, :batcher, :dropped],
+        measurement: :rows,
+        tags: [:table, :reason]
+      ),
+      last_value("ket.ingest.wal.bytes",
+        event_name: [:ket, :ingest, :wal, :commit],
+        measurement: :backlog_bytes
+      ),
+      distribution("ket.ingest.wal.commit.duration.ms",
+        event_name: [:ket, :ingest, :wal, :commit],
+        measurement: :duration,
+        unit: ms
+      ),
+      counter("ket.ingest.wal.corrupt.total", event_name: [:ket, :ingest, :wal, :corrupt]),
+      counter("ket.ingest.tail.slow_consumer.total",
+        event_name: [:ket, :ingest, :tail, :slow_consumer]
+      ),
+      sum("ket.ingest.warnings.overflow.total",
+        event_name: [:ket, :ingest, :warnings, :overflow],
+        measurement: :count
+      ),
+      sum("ket.compliance.consent.dropped.total",
+        event_name: [:ket, :compliance, :consent, :dropped],
+        measurement: :count,
+        tags: [:purpose]
+      ),
+      sum("ket.identity.token_invalid.total",
+        event_name: [:ket, :identity, :token_invalid],
+        measurement: :count,
+        tags: [:reason]
+      ),
+      sum("ket.identity.shed.total", event_name: [:ket, :identity, :shed], measurement: :count),
+      # crashes (06 §2.3)
+      sum("ket.crashes.items_dropped.total",
+        event_name: [:ket, :crashes, :items_dropped],
+        measurement: :count,
+        tags: [:reason]
+      ),
+      last_value("ket.crashes.spool.bytes",
+        event_name: [:ket, :crashes, :spool],
+        measurement: :bytes
+      ),
+      last_value("ket.crashes.spool.files",
+        event_name: [:ket, :crashes, :spool],
+        measurement: :files
+      ),
+      # scripts (03)
+      distribution("ket.scripts.invoke.duration.ms",
+        event_name: [:ket, :scripts, :invoke, :stop],
+        measurement: :duration,
+        unit: ms,
+        tags: [:pool, :status]
+      ),
+      counter("ket.scripts.process.restarts.total",
+        event_name: [:ket, :scripts, :proc, :down],
+        tags: [:pool]
+      ),
+      counter("ket.scripts.watchdog.kills.total",
+        event_name: [:ket, :scripts, :watchdog, :kill],
+        tags: [:pool]
+      ),
+      distribution("ket.bridge.call.duration.ms",
+        event_name: [:ket, :scripts, :bridge, :call, :stop],
+        measurement: :duration,
+        unit: ms,
+        tags: [:op, :status]
+      ),
+      counter("ket.scripts.dead_letter.total", event_name: [:ket, :scripts, :dead_letter]),
+      # webhooks, computed streams
+      counter("ket.webhooks.incoming.rejected.total",
+        event_name: [:ket, :webhooks, :incoming, :rejected],
+        tags: [:reason]
+      ),
+      sum("ket.computed.stream.pushes.total",
+        event_name: [:ket, :computed, :stream, :push],
+        measurement: :count
+      ),
+      # batch exports (02 §12.1)
+      counter("ket.exports.runs.total",
+        event_name: [:ket, :exports, :run, :finish],
+        tags: [:status, :kind]
+      ),
+      sum("ket.exports.rows.total",
+        event_name: [:ket, :exports, :run, :finish],
+        measurement: :rows,
+        tags: [:kind]
+      ),
+      distribution("ket.exports.run.duration.ms",
+        event_name: [:ket, :exports, :run, :finish],
+        measurement: :duration_ms,
+        tags: [:status, :kind]
+      ),
+      # jobs and VM
+      last_value("ket.oban.queue.depth",
+        event_name: [:ket, :oban, :queue],
+        measurement: :depth,
+        tags: [:queue]
+      ),
+      last_value("ket.vm.memory.bytes", event_name: [:vm, :memory], measurement: :total),
+      last_value("ket.vm.run_queue",
+        event_name: [:vm, :total_run_queue_lengths],
+        measurement: :total
+      )
+    ]
+  end
+end
