@@ -67,9 +67,12 @@ defmodule Ket.Authz do
   defp kind_grants?(%Actor{kind: :api_key, key_kind: :sk}, perm, res),
     do: res.project_id != nil and not org_only?(perm)
 
-  # the scope check (explicit capability list) and env_ids (the invocation's environment) already ran
+  # the scope check (explicit capability list) and env_ids (the invocation's environment) already ran; specials
+  # (scripts:grant, data:export, ...) never go to a script, or `scripts:admin` would let one widen its own grants
   defp kind_grants?(%Actor{kind: :script, scopes: scopes}, perm, res),
-    do: is_list(scopes) and res.project_id != nil and not restricted?(perm)
+    do:
+      is_list(scopes) and res.project_id != nil and not restricted?(perm) and
+        perm not in @specials
 
   # shortcut: service accounts have no stored role yet; add them with that step
   defp kind_grants?(_actor, _perm, _res), do: false

@@ -4,12 +4,11 @@ defmodule Ket.Scripts.Bridge.Dispatch do
   # `code` one of the bridge codes of 03 §5.2.
   alias Ket.{Actor, Error}
   alias Ket.Scripts.Bridge.{Catalog, Handlers, Registry}
+  alias Ket.Scripts.Runtime
 
   require Logger
 
   @inflight :ket_inflight
-  # a sync hook's late work may report (`invocation.complete`) up to this long after the deadline (03 §5.3 tail)
-  @tail_ms 5_000
   @op ~r/\A[a-z][a-z0-9_]*(\.[a-z0-9_]+)*\z/
   @default_calls %{sync: 100, background: 100, durable: 1000}
   @request_path_calls 10
@@ -22,10 +21,15 @@ defmodule Ket.Scripts.Bridge.Dispatch do
 
     with [{_, _, _, deadline, key, status}] <- :ets.lookup(@inflight, inv),
          {:ok, ctx} <- Registry.context(inv) do
+      tail = Runtime.tail_ms()
+
+      # a returned (`:finished`) invocation takes every op until deadline + tail: a sync hook's floating calls and
+      # `invocation.complete` (03 §5.3); a running one past its deadline may only report
       cond do
+        status == :finished and now <= deadline + tail -> ok(ctx, inv, key, deadline + tail)
         status != :running -> ended()
-        now > deadline + if(opts[:tail], do: @tail_ms, else: 0) -> deadline_passed()
-        true -> {:ok, Map.merge(ctx, %{inv: inv, version_key: key, deadline_mono_ms: deadline})}
+        now > deadline + if(opts[:tail], do: tail, else: 0) -> deadline_passed()
+        true -> ok(ctx, inv, key, deadline)
       end
     else
       _ -> ended()
@@ -34,6 +38,9 @@ defmodule Ket.Scripts.Bridge.Dispatch do
 
   def authorize(_inv, _opts),
     do: {:error, :forbidden_capability, "missing ket-invocation", nil}
+
+  defp ok(ctx, inv, key, deadline),
+    do: {:ok, Map.merge(ctx, %{inv: inv, version_key: key, deadline_mono_ms: deadline})}
 
   defp ended,
     do: {:error, :forbidden_capability, "invocation_ended: unknown or finished invocation", nil}
@@ -52,10 +59,11 @@ defmodule Ket.Scripts.Bridge.Dispatch do
   defp status({:error, code, _, _}), do: code
 
   defp execute(call, op, args) do
-    with :ok <- valid_op(op),
+    # rejected calls count too, so a loop of bad calls hits the cap
+    with :ok <- within_cap(call),
+         :ok <- valid_op(op),
          {:ok, {cap, handler}} <- lookup(op),
          :ok <- allowed(call, cap),
-         :ok <- within_cap(call),
          {:ok, args} <- object(args) do
       invoke(handler, call, args)
     end

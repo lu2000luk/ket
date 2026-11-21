@@ -109,8 +109,9 @@ defmodule Ket.Scripts.Bridge.Router do
 
   # one op of a batch; the invocation may have ended since the first op
   defp batch_op(call, %{"op" => op} = o) when op not in ["batch", "invocation.complete"] do
-    with {:ok, call} <- Dispatch.authorize(call.inv),
-         {:ok, data} <- Dispatch.run(call, op, Map.get(o, "args", %{})) do
+    with {:ok, fresh} <- Dispatch.authorize(call.inv),
+         {:ok, data} <-
+           Dispatch.run(Map.put(fresh, :request_id, call.request_id), op, Map.get(o, "args", %{})) do
       %{ok: true, data: data}
     else
       {:error, code, msg, details} -> %{ok: false, error: error(code, msg, details)}

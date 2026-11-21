@@ -17,6 +17,10 @@ defmodule Ket.Scripts.Bridge.Registry do
   def put_context(inv, ctx) when is_binary(inv) and is_map(ctx) do
     for k <- @required, not is_binary(ctx[k]), do: raise(ArgumentError, "context needs #{k}")
     ctx = Map.merge(%{capabilities: [], variant: :sync}, ctx)
+
+    unless ctx.variant in [:sync, :background, :durable],
+      do: raise(ArgumentError, "unknown variant #{inspect(ctx.variant)}")
+
     :ets.insert(@ctx, {inv, ctx, System.monotonic_time(:millisecond)})
     :ok
   end
@@ -59,6 +63,12 @@ defmodule Ket.Scripts.Bridge.Registry do
       :ets.delete(@ctx, inv)
       :ets.delete(@calls, inv)
     end
+
+    # a call counted just after its context was swept leaves a counter with no context
+    for {inv, _} <- :ets.tab2list(@calls),
+        not :ets.member(@ctx, inv),
+        not live?(inv),
+        do: :ets.delete(@calls, inv)
 
     Process.send_after(self(), :sweep, @sweep_ms)
     {:noreply, st}

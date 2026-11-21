@@ -75,9 +75,11 @@ defmodule Ket.Scripts.RuntimeTest do
          %{dir: dir} do
       start_runtime(dir, procs: 2)
       loop = "scv_loop:000000000002:00000001"
-      t0 = System.monotonic_time(:millisecond)
-      runaway = Task.async(fn -> invoke(loop, %{}, 100) end)
+
+      # the deadline runs from the invoke; t0 from the bundle fetch, so a slow cold load cannot eat the budget
+      runaway = Task.async(fn -> invoke(loop, %{}, 1_000) end)
       assert_receive {:bundle, ^loop}, 5_000
+      t0 = System.monotonic_time(:millisecond)
 
       # the stuck process holds one in-flight call, so the router sends these to the other one
       for i <- 1..5,
@@ -89,10 +91,10 @@ defmodule Ket.Scripts.RuntimeTest do
 
       assert_receive {[:ket, :scripts, :watchdog, :kill], %{invocations: 1},
                       %{version_keys: [^loop], n: n}},
-                     3_000
+                     7_000
 
       # S7 (1 s on the reference runner); here deadline + tick + grace + ping + a margin for a loaded runner
-      assert System.monotonic_time(:millisecond) - t0 <= 100 + 100 + 100 + 500 + 4_000
+      assert System.monotonic_time(:millisecond) - t0 <= 1_000 + 100 + 100 + 500 + 5_000
       assert {:error, %{code: :script_killed}} = Task.await(runaway)
       assert_receive {[:ket, :scripts, :proc, :ready], _, %{n: ^n}}, 5_000
       assert {:ok, _} = invoke("scv_echo:000000000002:00000001", %{i: 6})
@@ -103,7 +105,7 @@ defmodule Ket.Scripts.RuntimeTest do
       checks = Ket.Health.checks() ++ [workerd: &Runtime.check/0]
       assert {true, _} = Ket.Health.ready(checks)
       loop = "scv_loop:000000000003:00000001"
-      assert {:error, %{code: :script_killed}} = invoke(loop, %{}, 100)
+      assert {:error, %{code: :script_killed}} = invoke(loop, %{}, 1_000)
       assert_receive {[:ket, :scripts, :proc, :ready], _, _}, 5_000
       assert {true, %{workerd: :ok}} = Ket.Health.ready(checks)
       assert {:ok, _} = invoke("scv_echo:000000000003:00000001")
@@ -138,7 +140,8 @@ defmodule Ket.Scripts.RuntimeTest do
       loop = "scv_loop:000000000005:00000001"
 
       for _ <- 1..3 do
-        assert {:error, %{code: :script_killed}} = invoke(loop, %{}, 100)
+        # a deadline over the cold bundle load: a 504 before the loop starts would leave it running unblamed
+        assert {:error, %{code: :script_killed}} = invoke(loop, %{}, 1_000)
         assert_receive {[:ket, :scripts, :proc, :ready], _, _}, 5_000
       end
 
