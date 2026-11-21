@@ -24,7 +24,7 @@ defmodule Ket.Roles do
     end
   end
 
-  defp children(:edge), do: [Ket.Ingest.Tables | WAL.children()]
+  defp children(:edge), do: [Ket.Ingest.Tables, Ket.Ingest.Warnings | WAL.children()]
 
   # UserKV keys persist per key, every other shard key in `shard_state` (Ket.UserKV.Store delegates)
   defp children(:state),

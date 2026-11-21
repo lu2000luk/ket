@@ -99,8 +99,9 @@ defmodule Ket.Ops.Insights.Query do
     )
   end
 
+  @doc false
   # the database `Ket.CH.Migrator` created for the URL's path (`KET_CH_URL`); `ket` when the URL names none
-  defp database(boot) do
+  def database(boot) do
     case boot |> Keyword.get(:ch_url) |> then(&(&1 && URI.parse(&1).path)) do
       p when p in [nil, "", "/"] -> "ket"
       p -> String.trim_leading(p, "/")
