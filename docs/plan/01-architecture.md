@@ -274,7 +274,7 @@ ket/
 ├─ justfile                     # task entrypoints: just dev | test | bench | lint | release
 ├─ pnpm-workspace.yaml
 ├─ turbo.json
-├─ assets/icon.svg
+├─ assets/icon.png
 ├─ server/                      # THE Elixir app (:ket). mix project root.
 │  ├─ mix.exs
 │  ├─ config/{config,dev,test,prod,runtime}.exs
