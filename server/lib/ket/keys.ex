@@ -35,7 +35,6 @@ defmodule Ket.Keys do
 
       with {:ok, key} <- Repo.insert(changeset),
            [row] <- load(key.id) do
-        Cache.put(row)
         broadcast({:put, row})
         {:ok, token, key}
       else
@@ -77,7 +76,6 @@ defmodule Ket.Keys do
              from(k in Key, where: k.id == ^id and is_nil(k.revoked_at), select: k.token_hash),
              set: [revoked_at: DateTime.utc_now()]
            ) do
-      Cache.delete(hash)
       broadcast({:revoke, hash})
     else
       _ -> {:error, :not_found}
@@ -87,7 +85,6 @@ defmodule Ket.Keys do
   @doc "Drops every key of a deleted org, project or environment from every node's table."
   @spec evict(:org | :project | :env, String.t()) :: :ok
   def evict(scope, id) when scope in [:org, :project, :env] do
-    Cache.evict(scope, id)
     broadcast({:evict, scope, id})
   end
 
@@ -107,7 +104,11 @@ defmodule Ket.Keys do
             (is_nil(k.env_id) or (is_nil(e.deleted_at) and is_nil(p.deleted_at))),
         select: {k, p.id}
 
-    query = if key_id, do: from([k] in base, where: k.id == ^key_id), else: base
+    # the snapshot leaves out expired keys; `issue/1` loads its own key by id
+    query =
+      if key_id,
+        do: from([k] in base, where: k.id == ^key_id),
+        else: from([k] in base, where: is_nil(k.expires_at) or k.expires_at > ^DateTime.utc_now())
 
     for {key, project_id} <- Repo.all(query),
         do: Cache.row(key, project_id && Ket.ID.encode("prj", project_id))
@@ -117,7 +118,14 @@ defmodule Ket.Keys do
   def hash(token), do: :crypto.hash(:sha256, token)
 
   @doc false
-  def broadcast(msg), do: Phoenix.PubSub.broadcast(Ket.PubSub, Cache.topic(), msg)
+  # after the outermost transaction commits (none: now), so no node applies, or a reload undoes, uncommitted state;
+  # applied locally first so the caller reads its own write
+  def broadcast(msg) do
+    Repo.after_commit(fn ->
+      Cache.apply_change(msg)
+      Phoenix.PubSub.broadcast(Ket.PubSub, Cache.topic(), msg)
+    end)
+  end
 
   @alphabet "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
   @kinds Enum.map(Key.kinds(), &Atom.to_string/1)

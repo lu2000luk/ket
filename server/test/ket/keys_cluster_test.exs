@@ -38,31 +38,83 @@ defmodule Ket.KeysClusterTest do
     end
   end
 
-  test "revocation reaches every node within 1 s" do
+  # peers connected to each other; returns a function authenticating a token on every peer
+  defp cluster do
     peers = for i <- 1..@peers, do: start_peer(i)
     nodes = Enum.map(peers, &elem(&1, 1))
     for n <- nodes, m <- [node() | nodes], n != m, do: :erpc.call(n, Node, :connect, [m])
 
-    on_peers = fn token ->
+    fn token ->
       Enum.map(peers, fn {pid, _} -> :peer.call(pid, Keys, :authenticate, [token]) end)
     end
+  end
 
-    {:ok, org} = Ket.Tenancy.create_org(%{slug: "acme", name: "Acme"})
+  defp issue(org) do
     {:ok, token, key} = Keys.issue(%{kind: :pat, org_id: org.id, name: "p"})
+    {token, key}
+  end
 
-    # pg scopes need a moment to see each other: re-broadcast until every node has the key
-    assert eventually(
-             fn ->
-               Keys.broadcast({:put, hd(Keys.load(key.id))})
-               Enum.all?(on_peers.(token), &match?({:ok, _}, &1))
-             end,
-             5_000
-           )
+  # pg scopes need a moment to see each other: re-broadcast until every node has the keys
+  defp everywhere(on_peers, keys) do
+    eventually(
+      fn ->
+        for {_, key} <- keys, do: Keys.broadcast({:put, hd(Keys.load(key.id))})
+        Enum.all?(keys, fn {token, _} -> Enum.all?(on_peers.(token), &match?({:ok, _}, &1)) end)
+      end,
+      5_000
+    )
+  end
+
+  defp rejected_everywhere?(on_peers, token), do: Enum.all?(on_peers.(token), &(&1 == :error))
+
+  test "revocation reaches every node within 1 s" do
+    on_peers = cluster()
+    {:ok, org} = Ket.Tenancy.create_org(%{slug: "acme", name: "Acme"})
+    {token, key} = issue(org)
+    assert everywhere(on_peers, [{token, key}])
 
     t0 = System.monotonic_time(:millisecond)
     :ok = Keys.revoke(key.id)
-    assert eventually(fn -> Enum.all?(on_peers.(token), &(&1 == :error)) end, 1_000)
+    assert eventually(fn -> rejected_everywhere?(on_peers, token) end, 1_000)
     IO.puts("revoked on #{@peers} peers in #{System.monotonic_time(:millisecond) - t0} ms")
     assert Keys.authenticate(token) == :error
+  end
+
+  # Peers apply messages from one sender in order, so a raw broadcast sent after a deferred one is a sync point:
+  # once the peers have applied it, the deferred one would have arrived before it.
+  test "no node hears about a key change before its transaction commits" do
+    on_peers = cluster()
+    {:ok, org} = Ket.Tenancy.create_org(%{slug: "acme", name: "Acme"})
+    {token, key} = issue(org)
+    {marker, marker_key} = issue(org)
+    assert everywhere(on_peers, [{token, key}, {marker, marker_key}])
+
+    {:ok, _} =
+      Repo.transact(fn ->
+        :ok = Keys.revoke(key.id)
+        Phoenix.PubSub.broadcast(Ket.PubSub, Keys.Cache.topic(), {:revoke, marker_key.token_hash})
+        assert eventually(fn -> rejected_everywhere?(on_peers, marker) end, 1_000)
+        assert Enum.all?(on_peers.(token), &match?({:ok, _}, &1))
+        assert {:ok, _} = Keys.authenticate(token)
+        {:ok, nil}
+      end)
+
+    assert eventually(fn -> rejected_everywhere?(on_peers, token) end, 1_000)
+
+    # an issue that rolls back is never broadcast; the committed revoke after it is the sync point
+    {:error, :nope} =
+      Repo.transact(fn ->
+        {ghost, _} = issue(org)
+        send(self(), {:ghost, ghost})
+        {:error, :nope}
+      end)
+
+    assert_received {:ghost, ghost}
+    {other, other_key} = issue(org)
+    assert everywhere(on_peers, [{other, other_key}])
+    :ok = Keys.revoke(other_key.id)
+    assert eventually(fn -> rejected_everywhere?(on_peers, other) end, 1_000)
+    assert rejected_everywhere?(on_peers, ghost)
+    assert Keys.authenticate(ghost) == :error
   end
 end
