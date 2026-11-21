@@ -53,6 +53,12 @@ defmodule Ket.Repo do
     def unquote(name)(unquote_splicing(args)), do: impl().unquote(name)(unquote_splicing(args))
   end
 
+  @schemes ["postgres", "postgresql", "file", "libsql", "libsql+replica"]
+
+  @doc "App DB URL schemes `config/1` accepts."
+  @spec schemes() :: [String.t()]
+  def schemes, do: @schemes
+
   @doc "The repo module chosen at boot."
   @spec impl() :: module()
   def impl, do: :persistent_term.get({__MODULE__, :impl})
@@ -85,7 +91,7 @@ defmodule Ket.Repo do
 
     case uri.scheme do
       scheme when scheme in ["postgres", "postgresql"] ->
-        {PG, url: url}
+        {PG, pg_opts(url)}
 
       "file" ->
         {Lite, database: uri.path}
@@ -103,6 +109,13 @@ defmodule Ket.Repo do
       scheme ->
         raise ArgumentError, "unsupported app DB URL scheme #{inspect(scheme)}"
     end
+  end
+
+  # Parsed here because Ecto's InvalidURLError echoes the whole URL, password included.
+  defp pg_opts(url) do
+    Ecto.Repo.Supervisor.parse_url(url)
+  rescue
+    _ -> reraise ArgumentError, "invalid postgres app DB URL (value not shown)", __STACKTRACE__
   end
 
   defp remote_uri(uri), do: URI.to_string(%{uri | scheme: "libsql", query: nil})

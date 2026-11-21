@@ -18,6 +18,8 @@ defmodule Ket.Repo.TursoTest do
 
     migrate.(:up)
 
+    assert %{rows: [[1]]} = Lite.query!("PRAGMA foreign_keys")
+
     try do
       f =
         Lite.insert!(%Fixture{
@@ -27,6 +29,10 @@ defmodule Ket.Repo.TursoTest do
         })
 
       assert %{settings: %{"k" => "v"}} = Lite.get!(Fixture, f.id)
+
+      assert_raise Ecto.ConstraintError, fn ->
+        Lite.insert!(%Fixture{slug: "turso-fk", kind: :a, parent_id: Ecto.UUID.generate()})
+      end
     after
       migrate.(:down)
     end

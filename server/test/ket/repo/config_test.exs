@@ -5,8 +5,18 @@ defmodule Ket.Repo.ConfigTest do
 
   test "postgres schemes pick the PG repo" do
     for url <- ["postgres://u:p@h:5432/db", "postgresql://u:p@h/db"] do
-      assert Ket.Repo.config(url) == {PG, url: url}
+      assert {PG, opts} = Ket.Repo.config(url)
+
+      assert {opts[:username], opts[:password], opts[:hostname], opts[:database]} ==
+               {"u", "p", "h", "db"}
     end
+  end
+
+  test "an unparsable postgres URL fails without echoing the password" do
+    error =
+      assert_raise ArgumentError, fn -> Ket.Repo.config("postgres://u:s3cret@h:notaport/db") end
+
+    refute error.message =~ "s3cret"
   end
 
   test "file: picks a local libSQL file" do

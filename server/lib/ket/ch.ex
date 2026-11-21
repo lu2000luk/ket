@@ -19,7 +19,10 @@ defmodule Ket.CH do
   def child_specs(opts) do
     pools =
       for {name, size, settings} <- @pools do
-        Ch.child_spec([name: name, pool_size: size, settings: settings] ++ opts)
+        Supervisor.child_spec(
+          Ch.child_spec([name: name, pool_size: size, settings: settings] ++ opts),
+          id: name
+        )
       end
 
     pools ++ [{Ket.CH.Repo, [pool_size: 2] ++ opts}]

@@ -6,7 +6,7 @@ defmodule Ket.Config do
   config/runtime.exs stores under `config :ket, :boot`. Errors are one line
   naming the var, what was expected and what was given.
   """
-  use Boundary, deps: [], exports: []
+  use Boundary, deps: [Ket.Repo], exports: []
 
   @roles ~w(edge api query ai scripts jobs state)a
 
@@ -31,14 +31,15 @@ defmodule Ket.Config do
     {:http_port, "KET_HTTP_PORT", :port, false},
     {:admin_port, "KET_ADMIN_PORT", :port, false},
     {:secret_key_base, "KET_SECRET_KEY_BASE", :secret, true},
-    {:app_db_url, "KET_APP_DB_URL", :url, true},
-    {:app_db_read_url, "KET_APP_DB_READ_URL", :url, false},
+    {:app_db_url, "KET_APP_DB_URL", :db_url, true},
+    {:app_db_read_url, "KET_APP_DB_READ_URL", :db_url, false},
     {:app_db_pool_size, "KET_APP_DB_POOL_SIZE", :pos_int, false},
     {:ch_url, "KET_CH_URL", :url, true},
     {:ch_read_url, "KET_CH_READ_URL", :url, false},
     {:ch_cluster, "KET_CH_CLUSTER", :string, false}
   ]
 
+  @unechoed [:secret, :url, :db_url]
   @secrets [:secret_key_base]
   @url_keys [:app_db_url, :app_db_read_url, :ch_url, :ch_read_url]
 
@@ -70,16 +71,21 @@ defmodule Ket.Config do
           {:cont, {:ok, acc}}
 
         raw ->
-          handle_parsed(parse(type, raw), key, var, raw, acc)
+          handle_parsed(parse(type, raw), key, var, raw, type, acc)
       end
     end)
   end
 
-  defp handle_parsed({:ok, value}, key, _var, _raw, acc) do
+  defp handle_parsed({:ok, value}, key, _var, _raw, _type, acc) do
     {:cont, {:ok, [{key, value} | acc]}}
   end
 
-  defp handle_parsed({:error, expected}, _key, var, raw, _acc) do
+  # secrets and URLs may carry credentials: never echo them
+  defp handle_parsed({:error, expected}, _key, var, _raw, type, _acc) when type in @unechoed do
+    {:halt, {:error, "#{var}: expected #{expected} (value not shown)"}}
+  end
+
+  defp handle_parsed({:error, expected}, _key, var, raw, _type, _acc) do
     {:halt, {:error, "#{var}: expected #{expected}, got #{inspect(raw)}"}}
   end
 
@@ -120,6 +126,18 @@ defmodule Ket.Config do
     end
   end
 
+  defp parse(:db_url, raw) do
+    case URI.new(raw) do
+      {:ok, %URI{scheme: s} = uri} when is_binary(s) ->
+        if s in Ket.Repo.schemes() and (s == "file" or uri.host not in [nil, ""]),
+          do: {:ok, raw},
+          else: {:error, "a URL with scheme #{Enum.join(Ket.Repo.schemes(), ", ")}"}
+
+      _ ->
+        {:error, "a URL with scheme #{Enum.join(Ket.Repo.schemes(), ", ")}"}
+    end
+  end
+
   defp parse(:secret, raw) do
     if byte_size(raw) >= 64, do: {:ok, raw}, else: {:error, "at least 64 bytes"}
   end
@@ -153,14 +171,30 @@ defmodule Ket.Config do
     end)
   end
 
-  defp redact_url(url) do
-    case URI.parse(url) do
-      %URI{userinfo: info} = uri when is_binary(info) ->
-        user = info |> String.split(":", parts: 2) |> hd()
-        URI.to_string(%{uri | userinfo: user <> ":[REDACTED]"})
+  @secret_params ~w(authToken auth_token password token secret key apikey api_key sslpassword)
 
-      _ ->
-        url
+  defp redact_url(url) do
+    uri = URI.parse(url)
+
+    URI.to_string(%{
+      uri
+      | userinfo: redact_userinfo(uri.userinfo),
+        query: redact_query(uri.query)
+    })
+  end
+
+  defp redact_userinfo(nil), do: nil
+  defp redact_userinfo(info), do: hd(String.split(info, ":", parts: 2)) <> ":[REDACTED]"
+
+  defp redact_query(nil), do: nil
+  defp redact_query(query), do: query |> String.split("&") |> Enum.map_join("&", &redact_pair/1)
+
+  defp redact_pair(pair) do
+    with [k, _] <- String.split(pair, "=", parts: 2),
+         true <- URI.decode(k) in @secret_params do
+      k <> "=[REDACTED]"
+    else
+      _ -> pair
     end
   end
 end

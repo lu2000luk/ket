@@ -21,7 +21,6 @@
 {repo, opts} = Ket.Repo.config(url)
 
 if repo == Ket.Repo.PG do
-  opts = Ecto.Repo.Supervisor.parse_url(opts[:url])
   repo.__adapter__().storage_down(opts)
   :ok = repo.__adapter__().storage_up(opts)
 end
