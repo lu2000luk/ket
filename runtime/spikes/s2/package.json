@@ -1,0 +1,12 @@
+{
+  "name": "@ket/spike-s2",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "node --test s2.test.ts",
+    "bench": "node bench.ts"
+  },
+  "devDependencies": {
+    "workerd": "1.20261120.1"
+  }
+}
