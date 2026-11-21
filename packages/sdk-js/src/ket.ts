@@ -15,12 +15,21 @@ import { createFlags, type FlagsInternal } from "./flags.ts";
 import { buildFrame, type Identity, jsonBody, stamp, withUuids } from "./frame.ts";
 import { type Counters, sanitize } from "./limits.ts";
 import { type Frame, LsStore, MemStore, openIdb, type Store } from "./store.ts";
-import type { AutocaptureOptions, CaptureOptions, Ket, KetOptions, KetPlugin } from "./types.ts";
+import type {
+  AutocaptureOptions,
+  CaptureOptions,
+  Ket,
+  KetEvent,
+  KetOptions,
+  KetPlugin,
+  KetPluginApi,
+} from "./types.ts";
 import {
   byteLen,
   clamp,
   DAY,
   hash,
+  LIB_VERSION,
   newAnonymousId,
   sesForm,
   storage,
@@ -30,7 +39,8 @@ import {
   within,
 } from "./util.ts";
 
-export const LIB_VERSION = "0.1.0";
+export { LIB_VERSION };
+
 const KPK = "application/vnd.ket.kpk";
 const MAX_BATCH = 1000;
 const HOLD_MAX = 100;
@@ -43,6 +53,14 @@ const BEACON_MAX = 60_000;
 const RETRYABLE = new Set([404, 405, 408, 421, 429]);
 const ASCII_TOKEN = /^[\x21-\x7e]{1,4096}$/;
 const TOKEN_TIMEOUT = 10_000;
+/** Sent whatever `sampleRate` says: dropping them would unlink identities. */
+const UNSAMPLED = new Set(["$identify", "$create_alias", "$set", "$groupidentify", "$opt_in"]);
+/** 04 §13.2 signal (and value) for each 02 §14.3 `AIInteractionType`; other names pass as they are. */
+const AI_SIGNAL: Record<string, [string, string?]> = {
+  edit_prompt: ["edit"],
+  thumbs_up: ["thumbs", "up"],
+  thumbs_down: ["thumbs", "down"],
+};
 
 const instances = new Map<string, Ket>();
 
@@ -81,6 +99,10 @@ const normalizeAutocapture = (a: KetOptions["autocapture"]): Required<Autocaptur
     rageClicks: g("rageClicks"),
     heatmaps: g("heatmaps"),
     webVitals: g("webVitals"),
+    outboundLinks: g("outboundLinks"),
+    downloads: g("downloads"),
+    scrollDepth: g("scrollDepth"),
+    deadClicks: g("deadClicks"),
   };
 };
 
@@ -100,6 +122,7 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
   const flushAt = o.flushAt ?? 20;
   const flushMs = o.flushIntervalMs ?? 10_000;
   const idleMs = clamp(o.sessionIdleMinutes ?? 30, 5, 240) * 60_000;
+  const rate = clamp(o.sampleRate ?? 1, 0, 1);
   let debugOn = !!o.debug;
   const log = (...a: unknown[]) => {
     if (debugOn) console.debug("[ket]", ...a);
@@ -168,19 +191,21 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
     return b;
   };
 
+  const valid = (x: Partial<Session> | null): Session | null =>
+    x && typeof x.id === "string" && x.id && (x.start as number) > 0 && (x.last as number) > 0
+      ? (x as Session)
+      : null;
+  /** The session cookie: shared by every tab of the site, unlike sessionStorage. */
+  const readCookie = (): Session | null => {
+    if (typeof document === "undefined") return null;
+    const m = document.cookie.match(new RegExp(`(?:^|; )ket_ses_${h}=([^;]+)`));
+    const [id, start, last] = (m?.[1] ?? "").split(".");
+    return valid({ id, start: +start, last: +last });
+  };
   let ses: Session | null = null;
   if (mayStore()) {
     try {
-      const valid = (x: Partial<Session> | null): Session | null =>
-        x && typeof x.id === "string" && x.id && (x.start as number) > 0 && (x.last as number) > 0
-          ? (x as Session)
-          : null;
-      ses = valid(JSON.parse(ss.get(sesKey) ?? "null"));
-      if (!ses && typeof document !== "undefined") {
-        const m = document.cookie.match(new RegExp(`(?:^|; )ket_ses_${h}=([^;]+)`));
-        const [id, start, last] = (m?.[1] ?? "").split(".");
-        ses = valid({ id, start: +start, last: +last });
-      }
+      ses = valid(JSON.parse(ss.get(sesKey) ?? "null")) ?? readCookie();
     } catch {
       ses = null;
     }
@@ -201,6 +226,11 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
     if (persist) sesCookie("", 0);
   };
   const touch = (now: number): string => {
+    // One session across tabs: a newer session another tab wrote to the cookie wins.
+    if (mayStore()) {
+      const c = readCookie();
+      if (c && (!ses || c.last > ses.last)) ses = c;
+    }
     if (!ses || now - ses.last > idleMs || now - ses.start > DAY)
       ses = { id: uuidv7(now), start: now, last: now };
     else ses.last = now;
@@ -221,6 +251,11 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
       : {}),
     ...(typeof screen !== "undefined" && screen.width
       ? { $screen_width: screen.width, $screen_height: screen.height }
+      : {}),
+    // 02 §3.5 bot signals: only when set, so ordinary browsers send nothing extra.
+    ...(typeof navigator !== "undefined" && navigator.webdriver ? { $webdriver: true } : {}),
+    ...(typeof navigator !== "undefined" && /headless/i.test(navigator.userAgent ?? "")
+      ? { $headless: true }
       : {}),
   };
 
@@ -258,8 +293,17 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
   let forceJson = false;
   let deflateOk = true;
   let capsAt = 0;
+  let maxBatch = MAX_BATCH;
   const nextAt = new Map<string, number>();
   const attempts = new Map<string, number>();
+  /** In-memory frame bytes with the IDENTITY section: tokens are never persisted with a frame. */
+  const signed = new Map<string, { k: string; bytes: Uint8Array }>();
+  const forget = (id: string) => {
+    nextAt.delete(id);
+    attempts.delete(id);
+    signed.delete(id);
+  };
+  const eventCbs = new Set<(e: KetEvent) => void>();
   /** Frames created by this instance; any other frame found in the store has had a send before. */
   const fresh = new Set<string>();
   let held: { ev: KpkEvent; at: number }[] = [];
@@ -307,6 +351,9 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
     const state = consentState();
     if (state === "denied") return;
     const sessionId = touch(Date.now());
+    // Per session: the uuid's last 32 bits are random.
+    const sampled = rate < 1 && !UNSAMPLED.has(name);
+    if (sampled && Number.parseInt(sessionId.slice(-8), 16) / 2 ** 32 >= rate) return;
     const ev: KpkEvent = {
       event: name,
       ts: c.ts ?? Date.now(),
@@ -316,12 +363,7 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
       session_id: sessionId,
       context,
       consent: consentBits(),
-      properties: {
-        ...sp,
-        ...props,
-        // 05 §7.1: crashes by variant.
-        ...(name === "$crash" && flagsInst ? { $active_flags: flagsInst.active() } : {}),
-      },
+      properties: { ...sp, ...props, ...(sampled ? { $sample_rate: rate } : {}) },
       ...(c.set ? { set: c.set } : {}),
       ...(c.setOnce ? { set_once: c.setOnce } : {}),
       ...(c.unset ? { unset: c.unset } : {}),
@@ -340,6 +382,13 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
     if (!out) {
       counters.dropped++;
       return;
+    }
+    for (const cb of eventCbs) {
+      try {
+        cb(out);
+      } catch (e) {
+        log("event listener threw", e);
+      }
     }
     if (state === "pending") {
       held = held.filter((x) => Date.now() - x.at < HOLD_MS).slice(-(HOLD_MAX - 1));
@@ -396,8 +445,32 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
     await s.replace(f.id, []);
     counters.dropped += f.events.length;
     give(f);
-    nextAt.delete(f.id);
-    attempts.delete(f.id);
+    forget(f.id);
+  };
+
+  /** Replaces `f` by two frames split before event `mid` (413, or one token per JSON batch). */
+  const split = async (s: Store, f: Frame, mid: number, now: number) => {
+    const evs = withUuids(f.events, f.id);
+    const halves = await Promise.all(
+      [evs.slice(0, mid), evs.slice(mid)].map((part, i) =>
+        buildFrame(part, {
+          id: uuidv7(),
+          identity: [],
+          stats: i === 0 ? f.stats : null,
+          now,
+          deflate: deflateOk && !useJson(),
+        }),
+      ),
+    );
+    if (halves.some((x) => x === "big")) return drop(s, f, "cannot be split further");
+    const [a, b] = halves.map((x, i) => ({
+      ...(x as { frame: Frame }).frame,
+      created: f.created + i,
+    }));
+    await s.replace(f.id, [a, b]);
+    fresh.add(a.id);
+    fresh.add(b.id);
+    forget(f.id);
   };
 
   const identityFor = (evs: KpkEvent[]): Identity => {
@@ -424,11 +497,10 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
     }
   };
 
-  /** Moves the oldest events into a frozen frame. */
+  /** Moves the oldest events into a frozen frame (without tokens: those are added at send). */
   const freeze = async (s: Store): Promise<"ok" | "empty" | "retry"> => {
-    const { keys, events } = await s.pending(MAX_BATCH);
+    const { keys, events } = await s.pending(maxBatch);
     if (!keys.length) return "empty";
-    await ensureToken();
     const queueLen = await s.count();
     const id = uuidv7();
     for (let n = keys.length; ; n = Math.ceil(n / 2)) {
@@ -444,7 +516,7 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
       }
       const r = await buildFrame(evs, {
         id,
-        identity: identityFor(evs),
+        identity: [],
         stats: attach ? stats : null,
         now: Date.now(),
         deflate: deflateOk && o.wire !== "json",
@@ -458,7 +530,6 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
           events: [],
           bytes: new Uint8Array(),
           codec: 0,
-          identity: [],
           stats: null,
         };
         if (await s.freeze(keys.slice(0, 1), tomb)) {
@@ -484,14 +555,34 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
     return Number.isFinite(ms) ? Math.max(0, ms) : 0;
   };
 
+  /** The frame's bytes with one IDENTITY entry per user that has a token now (SDK_SPEC §2). */
+  const bytesFor = async (f: Frame, ids: Identity): Promise<Uint8Array> => {
+    if (!ids.length) return f.bytes;
+    const k = JSON.stringify(ids);
+    const c = signed.get(f.id);
+    if (c?.k === k) return c.bytes;
+    const r = await buildFrame(f.events, {
+      id: f.id,
+      identity: ids,
+      stats: f.stats,
+      now: Date.now(),
+      deflate: f.codec !== 0,
+    });
+    if (r === "big") return f.bytes; // the tokens do not fit: sent unverified
+    signed.set(f.id, { k, bytes: r.frame.bytes });
+    return r.frame.bytes;
+  };
+
   const post = async (f: Frame): Promise<Response | "beaconed" | null> => {
+    await ensureToken();
+    const ids = identityFor(f.events);
     const now = Date.now();
     const json = useJson();
     let body: Uint8Array | string;
-    if (json) body = jsonBody(f, now);
+    if (json) body = jsonBody(f, now, ids[0]?.token);
     else {
-      stamp(f.bytes, now, (attempts.get(f.id) ?? 0) > 0 || !fresh.has(f.id));
-      body = f.bytes;
+      body = await bytesFor(f, ids);
+      stamp(body, now, (attempts.get(f.id) ?? 0) > 0 || !fresh.has(f.id));
     }
     const type = json ? "application/json" : KPK;
     const url = `${host}/i/v1/batch`;
@@ -508,9 +599,15 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
       });
     } catch (e) {
       log("send failed", e);
-      if (unloading && size <= BEACON_MAX && typeof navigator?.sendBeacon === "function") {
-        // No answer is possible: the frame stays persisted and the next load resends it.
-        if (navigator.sendBeacon(`${url}?k=${key}`, new Blob([body as BlobPart], { type })))
+      if (unloading && typeof navigator?.sendBeacon === "function") {
+        // The JSON form as text/plain: a beacon with a non-safelisted type is refused or
+        // preflighted, and the edge parses any non-KPK body as JSON. No answer is possible:
+        // the frame stays persisted and the next load resends it (same batch_id and uuids).
+        const b = jsonBody(f, now, ids[0]?.token);
+        if (
+          byteLen(b) <= BEACON_MAX &&
+          navigator.sendBeacon(`${url}?k=${key}`, new Blob([b], { type: "text/plain" }))
+        )
           return "beaconed";
       }
       return null;
@@ -525,6 +622,8 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
       ).json();
       if (Array.isArray(j.kpk_versions)) forceJson = !j.kpk_versions.includes(1);
       if (Array.isArray(j.codecs)) deflateOk = j.codecs.includes("deflate-raw");
+      if (Number.isSafeInteger(j.max_events) && j.max_events > 0)
+        maxBatch = Math.min(MAX_BATCH, j.max_events);
     } catch (e) {
       log("capabilities unavailable", e);
     }
@@ -556,6 +655,19 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
       }
       const wait = (nextAt.get(f.id) ?? 0) - now;
       if (wait > 0) return armRetry(wait);
+      // The JSON body has one `user_token`: a batch of two identified users goes as two.
+      if (useJson()) {
+        const ids = identityFor(f.events);
+        if (ids.length > 1) {
+          await split(
+            s,
+            f,
+            f.events.findIndex((e) => e.app_user_id === ids[1].app_user_id),
+            now,
+          );
+          continue;
+        }
+      }
 
       const res = await post(f);
       if (res === "beaconed") return;
@@ -563,53 +675,26 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
       if (res?.ok) {
         const j = await res.json().catch(() => null);
         await s.replace(f.id, []);
-        nextAt.delete(f.id);
-        attempts.delete(f.id);
+        forget(f.id);
         if (j && "cfg_version" in j) flagsInst?.cfgVersion(j.cfg_version);
         continue;
       }
       if (status === 413) {
-        if (f.events.length < 2) {
-          await drop(s, f, "a single event is over the size limit");
-          continue;
-        }
-        const evs = withUuids(f.events, f.id);
-        const mid = Math.ceil(evs.length / 2);
-        const halves = await Promise.all(
-          [evs.slice(0, mid), evs.slice(mid)].map((part, i) =>
-            buildFrame(part, {
-              id: uuidv7(),
-              identity: f.identity.filter((x) => part.some((e) => e.app_user_id === x.app_user_id)),
-              stats: i === 0 ? f.stats : null,
-              now,
-              deflate: deflateOk && !useJson(),
-            }),
-          ),
-        );
-        if (halves.some((x) => x === "big")) {
-          await drop(s, f, "cannot be split further");
-          continue;
-        }
-        const [a, b] = halves.map((x, i) => ({
-          ...(x as { frame: Frame }).frame,
-          created: f.created + i,
-        }));
-        await s.replace(f.id, [a, b]);
-        fresh.add(a.id);
-        fresh.add(b.id);
-        nextAt.delete(f.id);
-        attempts.delete(f.id);
+        if (f.events.length < 2) await drop(s, f, "a single event is over the size limit");
+        else await split(s, f, Math.ceil(f.events.length / 2), now);
         continue;
       }
       if (status === 415) {
-        deflateOk = false; // until the next capabilities refresh
+        deflateOk = false; // until the next capabilities refresh, an hour from now
+        capsAt = Math.min(capsAt, Date.now() - DAY + HOUR);
         if (f.codec === 0 || useJson()) {
           await drop(s, f, "unsupported codec");
           continue;
         }
+        signed.delete(f.id);
         const r = await buildFrame(withUuids(f.events, f.id), {
           id: f.id,
-          identity: f.identity,
+          identity: [],
           stats: f.stats,
           now,
           deflate: false,
@@ -624,6 +709,7 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
         (await res?.text().catch(() => ""))?.includes("unsupported_wire_version")
       ) {
         forceJson = true; // until the next capabilities refresh; this batch is resent as JSON
+        capsAt = Math.min(capsAt, Date.now() - DAY + HOUR);
         continue;
       }
       if (status === 401 || status === 403) {
@@ -657,6 +743,7 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
     held = [];
     forgetSession();
     if (persist) ls.set(flagsKey, null);
+    if (o.flags?.disableWhenOptedOut) flagsInst?.reopen();
   };
   // Another tab decided: follow it, so this tab neither keeps sending nor undoes it on save().
   const onStorage = (e: StorageEvent) => {
@@ -667,6 +754,7 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
     if (d === "denied") denied();
     else {
       release();
+      if (o.flags?.disableWhenOptedOut) flagsInst?.reopen();
       void drain(false);
     }
   };
@@ -715,8 +803,38 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
       appVersion: o.appVersion,
       bootstrap: o.bootstrap,
       expose: (p) => capture("$flag_exposure", p),
+      // Opted out: flags keep evaluating (unless disableWhenOptedOut), but no exposure is logged
+      // or deduped, so the first read after an optIn is still exposed.
+      mayExpose: () => consentState() !== "denied",
+      disabled: () => !!o.flags?.disableWhenOptedOut && consentState() === "denied",
       log,
     }));
+
+  // ---- lazy chunks: crash capture and computed values ----------------------------------
+  const crashOpts = o.crashes === false ? null : typeof o.crashes === "object" ? o.crashes : {};
+  type Crash = import("./crash.ts").Crash;
+  let crashP: Promise<Crash | undefined> | undefined;
+  /** Loads the crash chunk; global handlers only when `crashes` is on. */
+  const loadCrash = () =>
+    (crashP ??= import("./crash.ts").then(
+      (m) => {
+        if (stopped) return undefined;
+        let c: Crash | undefined;
+        ket.use((api) => {
+          c = m.createCrash(api, crashOpts ?? { globalHandlers: false, breadcrumbs: false });
+          return c.off;
+        });
+        return c;
+      },
+      (e) => {
+        log("crash chunk failed to load", e);
+        return undefined;
+      },
+    ));
+  const withCrash = (fn: (c: Crash) => void) => void loadCrash().then((c) => c && fn(c));
+  let computedP: Promise<typeof import("./computed.ts")> | undefined;
+  const loadComputed = () => (computedP ??= import("./computed.ts"));
+  let internalApi: KetPluginApi | undefined;
 
   const identityChanged = (clear = false) => {
     if (!flagsInst) return;
@@ -762,13 +880,33 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
     setUserProperties(set, setOnce, unset) {
       capture("$set", {}, { set, setOnce, unset });
     },
+    setOnce: (props) => ket.setUserProperties(undefined, props),
+    unset: (keys) => ket.setUserProperties(undefined, undefined, keys),
     register(props) {
       sp = { ...sp, ...props };
+      save();
+    },
+    registerOnce(props) {
+      sp = { ...props, ...sp };
       save();
     },
     unregister(k) {
       const { [k]: _, ...rest } = sp;
       sp = rest;
+      save();
+    },
+    get superProperties() {
+      return { ...sp };
+    },
+    get groups() {
+      return { ...groups };
+    },
+    resetGroups(type) {
+      if (type === undefined) groups = {};
+      else {
+        const { [type]: _, ...rest } = groups;
+        groups = rest;
+      }
       save();
     },
     reset() {
@@ -786,6 +924,7 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
       save(true);
       release();
       capture("$opt_in");
+      if (o.flags?.disableWhenOptedOut) flagsInst?.reopen();
       void drain(false);
     },
     optOut() {
@@ -796,6 +935,10 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
         chain = chain.then(async () => (await getStore()).clear()).catch((e) => log(e));
     },
     hasOptedOut: () => consentState() === "denied",
+    hasOptedIn: () => dec === "granted" || (!dec && mode === "granted"),
+    get consent() {
+      return consentState();
+    },
     async flush() {
       await chain;
       await drain(true);
@@ -833,8 +976,38 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
       if (!ses) touch(Date.now());
       return sesForm((ses as Session).id);
     },
+    sessionHeaders: () => ({ "x-ket-session": ket.sessionId }),
     get flags() {
       return getFlags();
+    },
+    computed: {
+      get: async (k, c) => (await loadComputed()).get(api(), k, c),
+      subscribe(keys, cb, c) {
+        let off: (() => void) | undefined;
+        let gone = false;
+        const stop = () => {
+          gone = true;
+          teardowns.delete(stop);
+          off?.();
+        };
+        teardowns.add(stop);
+        void loadComputed().then((m) => {
+          if (!gone) off = m.subscribe(api(), keys, cb as never, c);
+        });
+        return stop;
+      },
+    },
+    captureException(error, props) {
+      const ts = Date.now();
+      withCrash((c) => c.capture(error, props, ts));
+    },
+    captureMessage(message, level) {
+      const ts = Date.now();
+      withCrash((c) => c.message(message, level, ts));
+    },
+    addBreadcrumb(b) {
+      const ts = b.ts ?? Date.now();
+      withCrash((c) => c.crumb({ ...b, ts }));
     },
     ai: {
       headers(c) {
@@ -846,19 +1019,22 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
           ...(t ? { "ket-user-token": t } : {}),
         };
       },
+      trackInteraction(i) {
+        const [signal, value] = AI_SIGNAL[i.type] ?? [i.type];
+        const v = value ?? i.value;
+        capture("$ai_interaction", {
+          $ai_conversation_id: i.conversationId,
+          ...(i.messageId ? { $ai_message_id: i.messageId } : {}),
+          signal,
+          ...(v !== undefined ? { value: v } : {}),
+          ...(i.comment ? { comment: i.comment } : {}),
+          ...(i.dwellMs !== undefined ? { ms: i.dwellMs } : {}),
+          ...(i.charsCopied !== undefined ? { chars: i.charsCopied } : {}),
+        });
+      },
     },
     use(plugin: KetPlugin) {
-      const off = plugin({
-        ket,
-        options: o,
-        autocapture: normalizeAutocapture(o.autocapture),
-        capture: (n, p, c) => capture(n, p, c),
-        onHide(cb) {
-          hideCbs.add(cb);
-          return () => void hideCbs.delete(cb);
-        },
-        now: () => Date.now(),
-      });
+      const off = plugin(mkApi());
       if (!off) return () => {};
       teardowns.add(off);
       return () => {
@@ -867,12 +1043,56 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
       };
     },
   };
+  function mkApi(): KetPluginApi {
+    return {
+      ket,
+      options: o,
+      autocapture: normalizeAutocapture(o.autocapture),
+      capture: (n, p, c) => capture(n, p, c),
+      onHide(cb) {
+        hideCbs.add(cb);
+        return () => void hideCbs.delete(cb);
+      },
+      onEvent(cb) {
+        eventCbs.add(cb);
+        return () => void eventCbs.delete(cb);
+      },
+      now: () => Date.now(),
+      state: () => ({
+        host,
+        key,
+        consent: consentState(),
+        consentBits: consentBits(),
+        anonymousId: aid,
+        appUserId: uid,
+        // A getter: reading the state must not start a session.
+        get sessionId() {
+          return ses?.id ?? touch(Date.now());
+        },
+        userToken: uid ? tokens.get(uid) : undefined,
+        activeFlags: flagsInst?.active() ?? {},
+      }),
+      log,
+    };
+  }
+  const api = () => (internalApi ??= mkApi());
   instances.set(reg, ket);
 
-  // Persisted frames from an earlier load are sent now; a denied state wipes what is left.
+  // Persisted frames from an earlier load are sent now. A denied state clears what is left, and
+  // opens the database only when it exists (deleting it would wait on other tabs' connections).
   const state0 = consentState();
-  if (state0 === "denied") void getStore().then((s) => s.clear());
-  else if (state0 === "granted") {
+  if (state0 === "denied") {
+    if (persist) {
+      ls.set(queueName, null);
+      const idb = globalThis.indexedDB as
+        | (IDBFactory & { databases?: () => Promise<{ name?: string }[]> })
+        | undefined;
+      void (async () => {
+        const dbs = idb?.databases ? await idb.databases() : undefined;
+        if (dbs ? dbs.some((d) => d.name === queueName) : !!idb) await (await getStore()).clear();
+      })().catch((e) => log("could not clear the queue", e));
+    }
+  } else if (state0 === "granted") {
     if (o.wire !== "json") void refreshCaps();
     void getStore().then(async (s) => {
       if ((await s.count()) + (await s.frames()).length > 0) {
@@ -886,5 +1106,6 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
   const ac = normalizeAutocapture(o.autocapture);
   if (Object.values(ac).some(Boolean))
     void loadAutocapture().then((p) => p && !stopped && ket.use(p));
+  if (crashOpts && typeof window !== "undefined") void loadCrash();
   return ket;
 }

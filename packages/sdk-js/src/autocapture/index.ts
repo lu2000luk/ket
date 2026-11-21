@@ -11,7 +11,9 @@ export const autocapture: KetPlugin = (api) => {
   const add = (off: ReturnType<KetPlugin>) => off && offs.push(off);
   if (typeof window === "undefined") return;
   if (a.pageviews) add(pageviewsPlugin(api));
-  if (a.clicks || a.rageClicks || a.forms) add(interactionsPlugin(api));
+  if (a.clicks || a.rageClicks || a.forms || a.outboundLinks || a.downloads || a.deadClicks)
+    add(interactionsPlugin(api));
+
   if (a.heatmaps) add(heatmapsPlugin(api));
   if (a.webVitals) add(vitalsPlugin(api));
   return () => {

@@ -12,14 +12,33 @@ ket.reset(); // on logout (OD-41)
 if (ket.flags.isEnabled("new-checkout")) {}
 ```
 
-What is here (roadmap #39, stage 1): the API of `docs/plan/02-ingestion-and-data-model.md` §14.3 minus `computed.*`, `feedback` and `captureException` (crash plan); events, identity, sessions, consent states, the offline queue and KPK transport of `packages/wire/SDK_SPEC.md` §4, and remote flag evaluation with bootstrap, a persisted cache and `cfg_version` refresh. The server clients evaluate flags locally (#64).
+What is here: the whole API of `docs/plan/02-ingestion-and-data-model.md` §14.2/§14.3 except `feedback` (its server endpoints are not built yet: `ket.feedback` items are skipped by `/i/v1/envelope`); events, identity, sessions, consent states, the offline queue and KPK transport of `packages/wire/SDK_SPEC.md` §4, remote flag evaluation with bootstrap, a persisted cache and `cfg_version` refresh, crash capture (06 §2.1–§2.2), computed values (02 §11) and autocapture. The server clients evaluate flags locally (#64).
+
+```ts
+ket.setUserProperties({ plan: "pro" }); ket.setOnce({ first_seen: "…" }); ket.unset(["trial"]);
+ket.register({ app: "web" }); ket.registerOnce({ ab: "a" }); ket.unregister("app"); ket.superProperties;
+ket.group("company", "acme", { tier: "gold" }); ket.groups; ket.resetGroups("company");
+ket.optIn(); ket.optOut(); ket.hasOptedIn(); ket.hasOptedOut(); ket.consent; // "granted" | "pending" | "denied"
+ket.anonymousId; ket.appUserId; ket.sessionId; ket.sessionHeaders(); // {"x-ket-session": "ses_…"} for your backend
+ket.captureException(err, { tags: { route: "/checkout" } }); ket.captureMessage("slow", "warning"); ket.addBreadcrumb({ type: "custom", message: "…" });
+await ket.computed.get("plan_limit"); const off = ket.computed.subscribe(["ltv"], (k, v, ver) => {}, { user: true });
+ket.ai.headers({ conversationId }); ket.ai.trackInteraction({ conversationId, messageId, type: "thumbs_up" });
+ket.debug(true); await ket.flush(); await ket.shutdown();
+```
 
 Behaviour worth knowing:
 
 - Queue: IndexedDB (atomic freeze), else localStorage, else memory. Web Locks make one tab the sender; without them (or on the fallbacks) every event gets an explicit uuid. Batches are 20 events or 10 s, retry with full-jitter backoff (1 s to 5 min, 7 days), pause 1 h on 401/403, split on 413, re-encode on 415, fall back to JSON on `unsupported_wire_version`.
 - Consent: `consent: "pending"` holds up to 100 events in memory for 30 s until `optIn()`; `optOut()` clears the queue and persists the decision. The per-event consent bits follow SDK_SPEC §2. `"auto"` has no region source yet, so it behaves as granted with no recorded state (bits 0) until a decision is made.
-- `cookieless: true` stores nothing (no localStorage, sessionStorage, cookie or IndexedDB) and disables `identify`.
-- Flags are evaluated lazily, on first use of `ket.flags`.
+- `cookieless: true` stores nothing (no localStorage, sessionStorage, cookie or IndexedDB), sets consent bit 15 so the edge derives the daily anonymous id (02 §3.8), and disables `identify` and `alias`.
+- A page load whose stored decision is "denied" sends nothing and clears a queue an earlier load left, opening IndexedDB only when the database exists (`indexedDB.databases()`), so a denial never creates it.
+- Sessions: one session across tabs: the session cookie is read on every event and a newer session another tab wrote wins.
+- User tokens are never persisted: frozen batches are stored without the IDENTITY section, which is added in memory when a batch is sent (and re-signed after a reload from `userToken`/`getUserToken`). The JSON form carries one `user_token`, so a JSON batch of two identified users is split into two (explicit uuids, so retries dedup).
+- Page unload: `fetch(keepalive)` (≤ 60 KB); when it fails, `sendBeacon` with the JSON form as `text/plain` (a CORS-safelisted type; the edge parses any non-KPK body as JSON), key in `?k=`.
+- Capabilities (`GET /i/v1/capabilities`, daily, and an hour after a 415 or `unsupported_wire_version` fallback): `kpk_versions`, `codecs` and `max_events` (caps the batch size).
+- `sampleRate` (0..1): per session (from the session uuid's random bits); `$identify`, `$create_alias`, `$set`, `$groupidentify` and `$opt_in` are always sent, sampled events carry `$sample_rate`.
+- Bot signals (02 §3.5): the context gets `$webdriver: true` (`navigator.webdriver`) and `$headless: true` (a `Headless` user agent) only when they are set.
+- Flags are evaluated lazily, on first use of `ket.flags`. While opted out they keep evaluating, but log and dedupe no exposures and persist no cache; `flags: { disableWhenOptedOut: true }` instead makes no flag requests and answers every read with the default (reason `DISABLED`) until `optIn()`.
 
 ## Flags
 
@@ -28,7 +47,7 @@ The browser evaluates remotely (only server clients get rules), per `docs/plan/0
 - Delivery: on first use the SDK opens `POST /f/v1/stream` (fetch with a streaming body reader; the same body as `POST /f/v1/evaluate`: `{context, exposures: "none"}`, no `keys`, so every client-visible flag). A `values` event replaces every value, `changed` replaces only the flags it names. 60 s without any data reconnects with a jittered backoff (0.5–1 s, doubling per failure in a row, at most 30 s). The first failure for a context without values from Ket runs one `/f/v1/evaluate`; after 3 failures in a row the SDK also polls `/f/v1/evaluate` every 60 s (and keeps retrying the stream, stopping the poll once it is back). An answer that is not `200 text/event-stream` (an old server, a `503` shedding load, a buffering proxy) stops the stream and polls. Returning to a page whose values are over a minute old re-evaluates. `identify` and `reset` close the stream and reopen it with the new context. The stream code is a lazy chunk (`src/flags-stream.ts`), outside the 4 KB flags budget.
 - Reads: `isEnabled` (boolean), `getValue` / `getDetails` (the caller default's JS type must match; a `null` default accepts anything), `getInt` (a safe integer), `getEnum` (a string that is one of the flag's members, and so is the default, when Ket sends the list as `enum` or `members`), `peek` and `getAll` (no exposure). A miss gives the caller's default with reason `ERROR` and `errorCode` `FLAG_NOT_FOUND`, `TYPE_MISMATCH`, `NOT_READY` (before the first values), or the code Ket answered for that flag (e.g. `NEEDS_REMOTE`), spelled as in `packages/flag-vectors`.
 - Result fields read from Ket: `value`, `variant`, `reason`, `reasonDetail`, `ruleId`, `fv` (as `flagVersion`), `id` (as `flagId`), `experimentId`, `errorCode`, and `enum` / `members`.
-- Exposures: logged on read, once per (unit, flag, variant) per hour, as `$flag_exposure` with `$flag`, `$flag_id`, `$variant`, `$reason`, `$rule_id`, `$flag_version`, `$experiment_id`, `$unit` and `$eval_source` (`remote`, `bootstrap`, `cache`; each only when known). Overrides, errors and `UNVERIFIED` values log none. A `$crash` event (crash plan, through a plugin's `capture`) gets `$active_flags`: `{key: variant}` of up to 50 flags read.
+- Exposures: logged on read, once per (unit, flag, variant) per hour, as `$flag_exposure` with `$flag`, `$flag_id`, `$variant`, `$reason`, `$rule_id`, `$flag_version`, `$experiment_id`, `$unit` and `$eval_source` (`remote`, `bootstrap`, `cache`; each only when known). Overrides, errors and `UNVERIFIED` values log none. Crashes carry `extra.$active_flags`: `{key: variant}` of up to 50 flags read (05 §7.1). `peekDetails(key, default)` is `getDetails` without the exposure.
 - Bootstrap: `bootstrap` takes plain values or a server `flags.bootstrap()` blob. It is served only when it was evaluated for this browser's identity: `anonymousId` (adopted on a first visit), `appUserId` and, in a server blob, `contextHash`; otherwise the browser evaluates for itself.
 
 ## Autocapture
@@ -39,11 +58,32 @@ On by default (`autocapture: false` turns it off; an object turns single switche
 - `clicks`: `$autocapture` (`$event_type: "click"`) on `a, button, input[type=submit], [role=button], [data-ket-capture]` with `$elements_chain` and `$el_text` (≤ 255 chars).
 - `forms`: `$autocapture` for `submit` (`$form_fields`: field names) and `change` (`$field_name`). Input values are never captured.
 - `rageClicks`: `$rageclick` for 3 clicks within 1 s and 30 px.
+- `outboundLinks`: `$outbound_click` (`$href`, `$link_domain`) for `http(s)` links to another host. `downloads`: `$file_download` (`$href`, `$file_name`, `$file_ext`) for links with `download` or a file extension (pdf, zip, csv, xlsx, dmg, mp4, …).
+- `scrollDepth`: `$scroll_depth` (`$scroll_pct` 25/50/75/100, `$doc_height`) the first time a scroll reaches each mark on a page.
+- `deadClicks`: `$dead_click` (`$elements_chain`) for a click on an interactive element followed by no DOM change (MutationObserver), scroll or URL change within 2.5 s.
+- `webVitals`: `$web_vitals` once per page view: the load's view has LCP (until the first input), FCP, TTFB, CLS and INP; each later SPA view has the CLS and INP measured while it was shown. A view reports on page hide or when the next `$pageview` starts; observers keep running after a hide.
+- SPA details: an SPA `$pageview` is captured one task after the URL change (with the change's time), so `$title` is the new page's; an SPA `$pageleave` reports the height last read on the left page; a tab that comes back after a hide resumes the page (its next `$pageleave` reports the time since).
+- `data-ket-*` controls: `data-ket-capture` makes any element clickable; `data-ket-event="Plan picked"` on an element (or form) sends that event on click (or submit) with its `data-ket-prop-<name>="v"` attributes as properties (names starting with `$` are ignored); `data-ket-capture-value` on a field adds its value to the submit's `$form_values` (never passwords, masked or no-capture fields). Submits also carry `$form_name` and `$form_action` when set.
 - Privacy: `data-ket-no-capture` or class `ket-no-capture` opts a subtree out; text under `data-ket-mask`, inputs, textareas and `contenteditable` is sent as `*`.
 
 Plugin point: `src/autocapture-hook.ts` exports `loadAutocapture()`; `init` calls it when any switch is on and installs the result with `ket.use(plugin)`.
 
-A plugin is `(api: KetPluginApi) => void | (() => void)`: it gets the resolved switches (`api.autocapture`), `api.capture(name, props)` (accepts `$`-names, unlike `track`), `api.onHide(cb)` (runs before the page-hide flush, for `$pageleave`, heatmap and web-vitals events) and returns its teardown. Apps can also pass `plugins: [...]` or call `ket.use(...)` themselves.
+A plugin is `(api: KetPluginApi) => void | (() => void)`: it gets the resolved switches (`api.autocapture`), `api.capture(name, props)` (accepts `$`-names, unlike `track`), `api.onHide(cb)` (runs before the page-hide flush, for `$pageleave`, heatmap and web-vitals events), `api.onEvent(cb)` (every event the client accepted), `api.state()` (host, key, consent, ids, token, active flags) and `api.log`, and returns its teardown. Apps can also pass `plugins: [...]` or call `ket.use(...)` themselves.
+
+## Crashes
+
+06 §2.1–§2.2, in a lazy chunk (`src/crash.ts`) loaded at init when `crashes` is on (the default) or on the first `captureException`. Options: `crashes: { globalHandlers, consoleErrors, breadcrumbs, sampleRate, ignoreErrors, beforeSend }`, `release` (default `appVersion`), `dist`, `environment`.
+
+- Capture: `error` and `unhandledrejection` listeners (unhandled, level `fatal`; a cross-origin "Script error." keeps its file/line), `ket.captureException(err, props)` (handled; `props.tags`, `props.fingerprint`, `props.level`, `props.handled`, the rest goes to `extra`), `ket.captureMessage(msg, level)`, and with `consoleErrors` every `console.error`. `Error.cause` chains are sent innermost first.
+- Stacks: Chrome/Edge `at fn (url:line:col)` and Firefox/Safari `fn@url:line:col` lines become frames, oldest first, `in_app` when same-origin.
+- Breadcrumbs (last 100): accepted analytics events (`event`, a `$pageview` as `navigation`), clicks (tag, id, classes; no text), history navigation, console calls, fetch/XHR as `METHOD path status` (no query, no bodies, Ket's own requests left out), `ReportingObserver` deprecations, interventions and CSP violations, and `ket.addBreadcrumb`.
+- Sending: one `ket.crash` item per envelope to `POST /i/v1/envelope` (`application/x-ket-envelope`, `length` in bytes). The header has `sdk`, `sent_at`, `event_id`, the consent bits and, for the crash's own identified user, `user_token`. Without a consent grant the crash carries no `user`, `session_id` or token (06 §2.1). The same crash at most once per 5 s, 30 per minute; failed sends (network, 408, 429, 5xx) wait in a queue of 30 (in localStorage when the client may store, never with the token) and retry from 30 s doubling to 5 min (`Retry-After` honoured).
+- Not here: `client_report` items for dropped crashes, attachments, `ket.session` release health, the crash report dialog (feedback endpoints are not built).
+
+## Computed values
+
+`ket.computed` (02 §11.2, §11.3) is a lazy chunk (`src/computed.ts`). `get(key)` reads `GET /c/v1/values/{key}`; `{ user: true }` reads the identified user's value (`GET /c/v1/users/{id}/values?keys=`, with the user token; null before `identify`). `subscribe(keys, cb, opts)` reads `GET /c/v1/stream?keys=…[&user=…]` as SSE over fetch (the key and token stay in headers), gets the current values first, calls `cb(key, value, version)` once per new version, and falls back to ETag polling every 60 s (`POST /c/v1/values:batch_get`, or the user list read) when the answer is not an event stream or the stream failed 3 times; an `error` event ends the stream. It returns the unsubscribe; `shutdown()` closes every subscription.
+
 
 ## AI interaction capture (`@ket/js/ai`)
 
