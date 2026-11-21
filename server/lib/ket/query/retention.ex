@@ -19,7 +19,7 @@ defmodule Ket.Query.Retention do
   started by `now`, the last of them still running) and `cnt` (`Array(UInt64)`, `[]` for an empty cohort).
   """
   alias Ket.Error
-  alias Ket.Query.{Ast, Compiled, Ctx, Filter, Limits, Params, Range}
+  alias Ket.Query.{Ast, Compiled, Ctx, Filter, Groups, Limits, Params, Range}
 
   @default_periods 8
   @max_periods 100
@@ -79,7 +79,7 @@ defmodule Ket.Query.Retention do
         SELECT st.2 AS c,
                arrayMap(k -> toUInt64(k = 0 OR bitmapContains(rets, toUInt32(st.1 + k))), range(#{n})) AS hits
         FROM (
-          SELECT #{ctx.canon_fn}(user_id) AS u,
+          SELECT #{Groups.actor(ctx)} AS u,
           minIf(ts, #{sc}) AS first,
           #{starts} AS starts,
           groupBitmapStateIf(toUInt32(#{pidx(unit, "ts")}), #{rc}) AS rets
@@ -120,7 +120,10 @@ defmodule Ket.Query.Retention do
   @doc false
   # env scope, bots, global and test-account filters (shared with stickiness and lifecycle)
   def where(ast, prep, ctx, params) do
-    base = ["env_id = {env:UUID}"] ++ if(ast.exclude_bots, do: ["is_bot = 0"], else: [])
+    base =
+      ["env_id = {env:UUID}"] ++
+        if(ast.exclude_bots, do: ["is_bot = 0"], else: []) ++ Groups.actor_where(ctx)
+
     {preds, params} = Enum.map_reduce(ast.filters, params, &Filter.sql(&1, ctx, &2))
 
     {tests, params} =

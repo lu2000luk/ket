@@ -50,7 +50,7 @@ defmodule Ket.QueryFixture do
 
   @doc """
   Inserts events. A row is `{id, user_n, event, "2026-03-01 10:00:00", opts}`; `opts`: `props` (map),
-  `env`, `session` (uuid n), `bot`, `os`, `country`, `group0`, `path` (pathname), `screen` (screen_name).
+  `env`, `session` (uuid n), `bot`, `os`, `country`, `group0`, `group1`, `path` (pathname), `screen` (screen_name).
   """
   def events(%{db: db, w: w}, rows) do
     selects =
@@ -62,7 +62,8 @@ defmodule Ket.QueryFixture do
           reinterpretAsUUID(sipHash128('#{id}')), '#{id}', toUUID('#{uuid(user)}'),
           toUUID('#{uuid(opts[:session] || 0)}'), #{opts[:bot] || 0}, 365, toDateTime64('#{ts}', 3, 'UTC'),
           #{lit(opts[:os] || "")}, #{lit(opts[:country] || "")}, #{lit(opts[:group0] || "")},
-          #{lit(Keyword.get(opts, :path, ""))}, #{lit(Keyword.get(opts, :screen, ""))}, CAST(#{props} AS JSON)
+          #{lit(opts[:group1] || "")}, #{lit(Keyword.get(opts, :path, ""))}, #{lit(Keyword.get(opts, :screen, ""))},
+          CAST(#{props} AS JSON)
         """
       end
 
@@ -70,7 +71,7 @@ defmodule Ket.QueryFixture do
       w,
       """
       INSERT INTO #{db}.events (env_id, ts, event, uuid, distinct_id, user_id, session_id, is_bot,
-        retention_days, received_at, os, country_code, group_0, pathname, screen_name, properties)
+        retention_days, received_at, os, country_code, group_0, group_1, pathname, screen_name, properties)
       #{Enum.join(selects, "UNION ALL\n")}
       """,
       [],
@@ -91,6 +92,22 @@ defmodule Ket.QueryFixture do
       w,
       """
       INSERT INTO #{db}.user_properties (env_id, user_id, key, value, value_type, version, is_deleted, ts, source_uuid)
+      #{Enum.join(selects, "\nUNION ALL\n")}
+      """
+    )
+  end
+
+  @doc "Group properties: `{type_index, group_key, key, json_value, value_type, version}`; opts `env`."
+  def group_props(%{db: db, w: w}, rows, opts \\ []) do
+    selects =
+      for {i, group, key, value, type, version} <- rows do
+        "SELECT toUUID('#{opts[:env] || @env}'), #{i}, #{lit(group)}, #{lit(key)}, #{lit(value)}, '#{type}', #{version}, 0, now64(3)"
+      end
+
+    Ch.query!(
+      w,
+      """
+      INSERT INTO #{db}.group_properties (env_id, group_type_index, group_key, key, value, value_type, version, is_deleted, ts)
       #{Enum.join(selects, "\nUNION ALL\n")}
       """
     )

@@ -46,6 +46,12 @@ defmodule Ket.Query.Ast do
         scope: %Schema{type: :string, enum: Vocab.scopes()},
         prop: %Schema{type: :string, maxLength: 200, nullable: true},
         op: %Schema{type: :string, enum: Vocab.ops()},
+        group_type: %Schema{
+          type: :string,
+          maxLength: 64,
+          nullable: true,
+          description: "scope group: the group type name; `prop` is then a property of that group"
+        },
         value: %Schema{
           description: "scalar, list (`in`, `nin`, `between`) or a cohort id (scope `cohort`)",
           nullable: true
@@ -94,6 +100,12 @@ defmodule Ket.Query.Ast do
       properties: %{
         scope: %Schema{type: :string, enum: ~w(event user group)},
         prop: %Schema{type: :string, minLength: 1, maxLength: 200},
+        group_type: %Schema{
+          type: :string,
+          maxLength: 64,
+          nullable: true,
+          description: "scope group: the group type name; `prop` is then a property of that group"
+        },
         limit: %Schema{type: :integer, minimum: 1, nullable: true}
       },
       required: [:scope, :prop],
@@ -223,6 +235,14 @@ defmodule Ket.Query.Ast do
       breakdown: %{Breakdown.schema() | nullable: true},
       funnel: %{Funnel.schema() | nullable: true},
       filters: %Schema{type: :array, items: Filter.schema(), nullable: true},
+      aggregation_group_type: %Schema{
+        type: :string,
+        maxLength: 64,
+        nullable: true,
+        description:
+          "count unique groups of this type instead of users (trends, funnel, retention, stickiness); " <>
+            "events without that group are left out"
+      },
       exclude_bots: %Schema{type: :boolean, nullable: true},
       exclude_test_accounts: %Schema{type: :boolean, nullable: true},
       compare: %Schema{type: :string, enum: ["previous_period"], nullable: true},

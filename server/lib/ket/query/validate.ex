@@ -17,6 +17,7 @@ defmodule Ket.Query.Validate do
     Filter,
     Formula,
     Funnels,
+    Groups,
     Lifecycle,
     Paths,
     Prop,
@@ -35,6 +36,7 @@ defmodule Ket.Query.Validate do
     tz = ast.date_range.timezone || ctx.timezone
 
     with :ok <- Ctx.timezone(tz),
+         :ok <- Groups.check(ast, ctx),
          {:ok, ast} <- kind(ast),
          {:ok, range, from, to} <- range(ast.date_range, interval, ctx, limits),
          {:ok, series} <- series(ast.series, ast, interval, limits),
@@ -186,7 +188,7 @@ defmodule Ket.Query.Validate do
   defp breakdown(b, limits) do
     limit = b.limit || limits.default_breakdown
 
-    with {:ok, _} <- Prop.resolve(b.scope, b.prop),
+    with {:ok, _} <- Groups.resolve(b),
          true <- limit in 1..limits.max_breakdown//1 do
       {:ok, %{b | limit: limit}}
     else

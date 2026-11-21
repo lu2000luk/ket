@@ -10,7 +10,7 @@ defmodule Ket.Query.Stickiness do
   Output columns: `s` (series index), `n` (N), `ks` (window counts that occur) and `vs` (users per count).
   """
   alias Ket.Error
-  alias Ket.Query.{Ast, Compiled, Ctx, Limits, Params, Range, Retention}
+  alias Ket.Query.{Ast, Compiled, Ctx, Groups, Limits, Params, Range, Retention}
 
   @doc "Stickiness-only checks."
   @spec validate(Ast.t()) :: {:ok, Ast.t()} | {:error, Error.t()}
@@ -44,7 +44,7 @@ defmodule Ket.Query.Stickiness do
         sql = """
           SELECT toUInt8(#{i}) AS s, n_int AS n, h.1 AS ks, h.2 AS vs FROM (
             SELECT sumMap([c], [toUInt64(1)]) AS h FROM (
-              SELECT #{ctx.canon_fn}(user_id) AS u, toUInt64(uniqExact(#{Range.bucket_sql(unit, "ts")})) AS c
+              SELECT #{Groups.actor(ctx)} AS u, toUInt64(uniqExact(#{Range.bucket_sql(unit, "ts")})) AS c
               FROM #{ctx.database}.events
               WHERE #{where}
                 AND ts >= from_ts AND ts < to_ts AND #{cond}

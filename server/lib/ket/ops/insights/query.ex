@@ -59,7 +59,8 @@ defmodule Ket.Ops.Insights.Query do
     `total` for additive maths), `funnel`, `retention`, `funnel_correlation` (a funnel plus `correlation`; events or
     property values with `odds_ratio` and `p_value`), `stickiness` (users by number of active windows),
     `lifecycle` (one series; `new`, `returning`, `resurrecting`, negative `dormant` per window), `paths` (no
-    `series`; `paths` options; session `nodes` and `edges` per level). `meta` reports
+    `series`; `paths` options; session `nodes` and `edges` per level). `aggregation_group_type` counts groups,
+    not users. `meta` reports
     query time, rows read, the plan and the sampling fraction. Invalid queries: `invalid_input` with
     `details.errors`.
     """,
@@ -93,6 +94,7 @@ defmodule Ket.Ops.Insights.Query do
       Keyword.merge(Keyword.take(opts, [:conn]),
         env_id: target.env_id,
         timezone: Tenancy.get_project(target.project_id).timezone,
+        group_types: Ket.Groups.type_indexes(target.project_id),
         database: database(),
         request_id: actor.request_id
       )

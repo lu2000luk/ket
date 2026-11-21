@@ -29,7 +29,7 @@ defmodule Ket.Query.Funnels do
   `avg_t` and `med_t` (seconds from the previous step, per step from the second; NULL when nobody converted).
   """
   alias Ket.Error
-  alias Ket.Query.{Ast, Compiled, Ctx, Filter, Limits, Params, Prop, Range}
+  alias Ket.Query.{Ast, Compiled, Ctx, Filter, Groups, Limits, Params, Prop, Range}
 
   @state "Array(Tuple(Array(UInt64), Array(UInt64)))"
 
@@ -169,7 +169,7 @@ defmodule Ket.Query.Funnels do
     # entering: the first step must happen in the date range
     steps = List.update_at(raw, 0, fn {e, c} -> {e, "(#{c} AND ts < to_ts)"} end)
     {where, params} = where(ast, prep, ctx, f, raw ++ excl, params)
-    bdx = bd_expr(ast.breakdown)
+    bdx = bd_expr(ast.breakdown, ctx)
 
     {inner, level, times} =
       if f.order == "unordered",
@@ -206,6 +206,7 @@ defmodule Ket.Query.Funnels do
         else: base ++ ["event IN (#{conds |> Enum.map(&elem(&1, 0)) |> join()})"]
 
     base = if ast.exclude_bots, do: base ++ ["is_bot = 0"], else: base
+    base = base ++ Groups.actor_where(ctx)
     {preds, params} = Enum.map_reduce(ast.filters, params, &Filter.sql(&1, ctx, &2))
 
     {tests, params} =
@@ -221,14 +222,18 @@ defmodule Ket.Query.Funnels do
     {Enum.join(base ++ preds ++ tests, "\n      AND "), params}
   end
 
-  # event/group-scope breakdown value of an event row; user scope is joined per user in `per_user/6`
-  defp bd_expr(%{scope: scope, prop: prop}) when scope != "user" do
+  # event/group-scope breakdown value of an event row; user scope (and a group property, keyed by the
+  # group key here) is joined per user in `per_user/6`
+  defp bd_expr(%{scope: "group", group_type: t}, ctx) when is_binary(t),
+    do: "group_#{Groups.index!(ctx, t)}"
+
+  defp bd_expr(%{scope: scope, prop: prop}, _ctx) when scope != "user" do
     {:ok, ref} = Prop.resolve(scope, prop)
     {sx, _, _} = Prop.exprs(ref)
     sx
   end
 
-  defp bd_expr(_), do: nil
+  defp bd_expr(_, _), do: nil
 
   defp tbl(ctx, %{sampling: nil}), do: "#{ctx.database}.events"
   # the fraction is a validated float: SAMPLE needs a literal, not a param
@@ -244,7 +249,7 @@ defmodule Ket.Query.Funnels do
   defp sequential(ast, ctx, f, steps, excl, bdx, where) do
     n = length(steps)
     c0 = steps |> hd() |> elem(1)
-    canon = "#{ctx.canon_fn}(user_id)"
+    canon = Groups.actor(ctx)
 
     mask =
       (steps ++ excl)
@@ -327,7 +332,7 @@ defmodule Ket.Query.Funnels do
     firsts = for {_, c} <- steps, do: "minIf(toUInt64(toUnixTimestamp64Milli(ts)), #{c})"
 
     inner = """
-          SELECT #{ctx.canon_fn}(user_id) AS u, #{bd_col(bdx, "(#{any})")},
+          SELECT #{Groups.actor(ctx)} AS u, #{bd_col(bdx, "(#{any})")},
             [#{join(firsts)}] AS firsts,
             arrayMin(arrayFilter(t -> t > 0, firsts)) AS anchor,
             arrayFilter(t -> t > 0 AND t <= anchor + #{f.window_ms}, firsts) AS hits
@@ -347,6 +352,16 @@ defmodule Ket.Query.Funnels do
     {"""
      SELECT p.u AS u, if(ifNull(ub.ub_sx, '') = '', '$none', ub.ub_sx) AS bd, #{level} AS level, #{times} AS times
          FROM (#{inner}) AS p LEFT JOIN (#{sub}) AS ub ON p.u = ub.ub_u
+     """, params}
+  end
+
+  defp per_user(%{scope: "group", group_type: t, prop: prop}, ctx, inner, level, times, params)
+       when is_binary(t) do
+    {sub, params} = Groups.prop_sql(ctx, params, Groups.index!(ctx, t), prop, "gb_g", "gb_sx")
+
+    {"""
+     SELECT if(ifNull(gb.gb_sx, '') = '', '$none', gb.gb_sx) AS bd, #{level} AS level, #{times} AS times
+         FROM (#{inner}) AS p LEFT JOIN (#{sub}) AS gb ON p.b0 = gb.gb_g
      """, params}
   end
 
