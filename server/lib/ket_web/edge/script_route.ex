@@ -62,7 +62,10 @@ defmodule KetWeb.Edge.ScriptRoute do
          {:ok, body, conn} <- read(conn) do
       conn = conn |> fetch_query_params() |> cors(h[:cors])
       ctx = fn -> ctx(conn, path, params, body, a, sub) end
-      trigger = "rte:" <> Integer.to_string(System.unique_integer([:positive]))
+
+      # globally unique: a node-local counter repeats after a restart or across nodes, and a repeated idem key turns
+      # user.kv writes into silent replays
+      trigger = "rte:" <> Ecto.UUID.generate()
 
       case Dispatch.run(a.env_id, hook, ctx, trigger_id: trigger, user: sub, script: script) do
         {:ok, %{results: [r | _]}} -> respond(conn, r)

@@ -334,7 +334,9 @@ defmodule KetWeb.Edge.Compute do
 
   defp run(env_id, d, hook, params, sub, ttl) do
     ctx = fn -> %{key: d.key, params: params, user: user_ctx(env_id, sub)} end
-    trigger = "cmp:" <> Integer.to_string(System.unique_integer([:positive]))
+
+    # globally unique, see KetWeb.Edge.ScriptRoute (a repeated idem key turns user.kv writes into replays)
+    trigger = "cmp:" <> Ecto.UUID.generate()
 
     case Dispatch.run(env_id, hook, ctx, trigger_id: trigger, user: sub) do
       {:ok, %{results: [value | _]}} ->

@@ -168,8 +168,13 @@ defmodule Ket.Scripts.Bridge.NetFetch do
     end
   end
 
+  # the body is already de-chunked (and maybe truncated), so the upstream's framing and hop-by-hop headers would lie
+  @hop_by_hop ~w(transfer-encoding content-length connection keep-alive te trailer upgrade proxy-connection)
+
   defp response_headers(hs) do
-    Enum.reduce(hs, %{}, fn {k, v}, acc -> Map.update(acc, k, v, &(&1 <> ", " <> v)) end)
+    for {k, v} <- hs, k = String.downcase(k), k not in @hop_by_hop, reduce: %{} do
+      acc -> Map.update(acc, k, v, &(&1 <> ", " <> v))
+    end
   end
 
   defp int(n) when is_integer(n) and n > 0, do: n
