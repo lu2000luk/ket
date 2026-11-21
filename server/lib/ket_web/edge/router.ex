@@ -8,7 +8,7 @@ defmodule KetWeb.Edge.Router do
 
   alias Ket.{Error, Ingest}
   alias Ket.Ingest.Inflight
-  alias KetWeb.Edge.{Computed, Flags}
+  alias KetWeb.Edge.{Computed, Flags, FlagStream}
 
   @max_body Ingest.max_body()
   @read_opts [length: @max_body, read_length: 262_144, read_timeout: 5_000]
@@ -48,6 +48,9 @@ defmodule KetWeb.Edge.Router do
   post("/i/v1/compat/segment/v1/:type" when type in @segment,
     do: ingest(conn, {:segment, type})
   )
+
+  get("/f/v1/stream", do: FlagStream.server(conn))
+  post("/f/v1/stream", do: FlagStream.client(conn))
 
   match("/c/v1/*_path", do: Computed.call(conn))
   match("/f/v1/*_path", do: Flags.call(conn))

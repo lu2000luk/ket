@@ -31,6 +31,7 @@ defmodule Ket.Flags do
       KIR.Eval,
       Payload,
       Snapshot,
-      Store
+      Store,
+      StreamHub
     ]
 end

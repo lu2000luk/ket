@@ -1,0 +1,279 @@
+defmodule KetWeb.Edge.FlagStream do
+  @moduledoc """
+  Flag streams (05 §6.4) over SSE, one process per connection; `Ket.Flags.StreamHub` admits them under its caps
+  (`503 unavailable`, Retry-After 60, per env and per client address and pk key) and tells them of snapshot changes.
+
+  - `GET /f/v1/stream` (`authorization: Bearer ket_sk_…`): server SDKs. `retry: 2000`, then a `put` of the §4.3
+    payload (`id` = its version) or, when `Last-Event-ID` (or `?since=`) is a version the node's patch ring reaches
+    back to, the `patch` events after it (none when it is current). Each change is one pre-encoded `patch`, or a new
+    `put` when the ring cannot bridge it. `event: ping` (`{"t": epoch ms}`) every 25 s.
+  - `POST /f/v1/stream` (`ket_pk_…` with an optional `ket-user-token`, or `ket_sk_…`), body `{"context": {…}}`
+    (≤ #{4_096} bytes): client SDKs. `values` (`{version, flags: {key: Ket.Flags.Eval.Result.json/1}}`, the
+    `POST /f/v1/evaluate` result) first, then `changed`
+    with only the flags whose value, variant, reason or version changed for this context, and each flag gone for it
+    as `{"value": null, "reason": "ERROR", "errorCode": "FLAG_NOT_FOUND"}`. As for `POST /f/v1/evaluate` (§6.2): a
+    pk sees `client_visible` flags only (an sk too with `"client_only": true`), and the identity rule and context
+    filling are `Ket.Flags.Snapshot.evaluate_all/3`'s (an sk is trusted). `exposures` in the
+    body is accepted and ignored (streams record none). `ping` as above.
+  - Both open with a 2 KB padding comment (for proxies that buffer `text/event-stream`). Each heartbeat checks the
+    key again, and the user token when it verified at connect; a failure sends `event: error` (`{"code","message"}`,
+    `token_expired` for the token) and ends the stream.
+
+  Shortcut: a client stream re-evaluates all its flags on each change; evaluate only the changed keys when a node
+  holds enough client streams for it to matter.
+  """
+  import Plug.Conn
+
+  alias Ket.{Error, Keys}
+  alias Ket.Flags.{Snapshot, StreamHub}
+  alias Ket.Flags.Eval.Result
+  alias KetWeb.Edge.ComputedSubscriptions
+  alias KetWeb.Problem
+
+  @max_body 4_096
+  @gone %{"value" => nil, "reason" => "ERROR", "errorCode" => "FLAG_NOT_FOUND"}
+  @padding ":" <> String.duplicate(" ", 2048) <> "\n\n"
+
+  @doc "Serves `GET /f/v1/stream`."
+  def server(conn) do
+    case authenticate(conn) do
+      {:ok, %{kind: :sk} = a} -> stream(conn, %{auth: a, last: since(conn), client: nil})
+      {:ok, _} -> Problem.send(conn, Error.new(:forbidden, "this stream needs a ket_sk_ key"))
+      {:error, e} -> Problem.send(conn, e)
+    end
+  end
+
+  @doc "Serves `POST /f/v1/stream`."
+  def client(conn) do
+    with {:ok, a} <- authenticate(conn),
+         {:ok, %{"context" => ctx} = body, conn} <- context(conn) do
+      app = get_in(ctx, ["user", "appId"])
+      verified = a.kind == :sk or (is_binary(app) and Keys.verified?(a, a.user_token, app))
+      client_only = a.kind == :pk or body["client_only"] == true
+      client = %{ctx: ctx, app: app, verified: verified, client_only: client_only, values: %{}}
+      stream(conn, %{auth: a, last: nil, client: client})
+    else
+      {:error, e} -> Problem.send(conn, e)
+      {:error, e, conn} -> Problem.send(conn, e)
+    end
+  end
+
+  defp authenticate(conn) do
+    with "Bearer " <> token <- header(conn, "authorization"),
+         {:ok, key} <- Keys.authenticate_public(token) do
+      {:ok, Map.merge(key, %{token: token, user_token: header(conn, "ket-user-token")})}
+    else
+      _ -> {:error, Error.new(:unauthenticated, "a ket_pk_ or ket_sk_ key is required")}
+    end
+  end
+
+  defp since(conn) do
+    v = header(conn, "last-event-id") || fetch_query_params(conn).query_params["since"]
+
+    case is_binary(v) && Integer.parse(v) do
+      {n, ""} -> n
+      _ -> nil
+    end
+  end
+
+  defp context(conn) do
+    case read_body(conn, length: @max_body) do
+      {:ok, body, conn} ->
+        case Jason.decode(body) do
+          {:ok, %{"context" => %{} = ctx} = body}
+          when not is_map_key(ctx, "user") or is_map(:erlang.map_get("user", ctx)) ->
+            {:ok, body, conn}
+
+          _ ->
+            {:error, Error.new(:invalid_input, ~s(the body must be {"context": {…}})), conn}
+        end
+
+      {:more, _, conn} ->
+        {:error, Error.new(:payload_too_large, "the context is larger than #{@max_body} bytes"),
+         put_resp_header(conn, "connection", "close")}
+
+      {:error, _} ->
+        {:error, Error.new(:request_timeout, "the request body timed out")}
+    end
+  end
+
+  # admission first, then the first read: a refused stream reads no flags
+  defp stream(conn, s) do
+    case StreamHub.admit(s.auth.env_id, ip_key(conn, s.auth)) do
+      :ok ->
+        case update(s) do
+          {:ok, s, events} ->
+            open(conn, s, events)
+
+          {:error, e} ->
+            StreamHub.release()
+            Problem.send(conn, e)
+        end
+
+      {:error, e} ->
+        Problem.send(conn, e)
+    end
+  end
+
+  defp open(conn, s, events) do
+    conn =
+      conn
+      |> put_resp_content_type("text/event-stream")
+      |> put_resp_header("cache-control", "no-cache")
+      |> send_chunked(200)
+
+    heartbeat()
+
+    conn =
+      case chunk(conn, ["retry: 2000\n\n", @padding | events]) do
+        {:ok, conn} -> loop(conn, s)
+        {:error, _} -> conn
+      end
+
+    cleanup()
+    conn
+  end
+
+  defp ip_key(conn, %{kind: :pk, key_id: key_id}),
+    do:
+      {key_id,
+       ComputedSubscriptions.prefix(
+         Ket.Ingest.client_ip(conn.remote_ip, header(conn, "x-forwarded-for"))
+       )}
+
+  defp ip_key(_conn, _auth), do: nil
+
+  # server stream: the ring's patches when they start at `last`, else a put (none when `last` is current)
+  defp update(%{client: nil, last: last} = s) do
+    case StreamHub.patches(s.auth.env_id, last) do
+      [{_, ^last, _} | _] = ps ->
+        {:ok, %{s | last: ps |> List.last() |> elem(0)}, Enum.map(ps, &elem(&1, 2))}
+
+      _ ->
+        with {:ok, snap} <- Snapshot.payload(s.auth.env_id) do
+          put(s, snap)
+        end
+    end
+  end
+
+  # client stream: the flags whose value, variant, reason or version changed; a flag gone for this context (deleted,
+  # archived, no longer client visible) is sent as FLAG_NOT_FOUND so the SDK falls back to the caller's default
+  defp update(%{client: c} = s) do
+    opts = [
+      client_only: c.client_only,
+      trusted: s.auth.kind == :sk,
+      user_token: s.auth.user_token
+    ]
+
+    with {:ok, version, results} <- Snapshot.evaluate_all(s.auth.env_id, c.ctx, opts) do
+      values = Map.new(results, fn {k, r} -> {k, Result.json(r)} end)
+      gone = for k <- Map.keys(c.values), not Map.has_key?(values, k), into: %{}, do: {k, @gone}
+      cmp = &Map.take(&1, ~w(value variant reason fv))
+
+      changed =
+        values
+        |> Map.filter(fn {k, v} -> cmp.(c.values[k] || %{}) != cmp.(v) end)
+        |> Map.merge(gone)
+
+      s2 = %{s | last: version, client: %{c | values: values}}
+
+      cond do
+        s.last == nil -> {:ok, s2, [event("values", nil, %{version: version, flags: values})]}
+        changed == %{} -> {:ok, s2, []}
+        true -> {:ok, s2, [event("changed", nil, %{version: version, flags: changed})]}
+      end
+    end
+  end
+
+  defp put(%{last: v} = s, %{version: v}), do: {:ok, s, []}
+
+  defp put(s, snap),
+    do: {:ok, %{s | last: snap.version}, [event("put", snap.version, snap.payload)]}
+
+  defp loop(conn, s) do
+    receive do
+      {:flags_changed, env, v} when env == s.auth.env_id and v > s.last ->
+        case update(s) do
+          {:ok, s, events} -> write(conn, s, events)
+          {:error, _} -> loop(conn, s)
+        end
+
+      :ket_flag_ping ->
+        heartbeat()
+
+        case recheck(s) do
+          :ok ->
+            write(conn, s, [ping()])
+
+          {:error, err} ->
+            _ = chunk(conn, ["event: error\ndata: ", Jason.encode!(err), "\n\n"])
+            conn
+        end
+
+      # Bandit's own messages (HTTP/2 window updates, `:plug_conn` notices) stay for Bandit's selective receives
+      other
+      when not (is_tuple(other) and tuple_size(other) == 2 and
+                    elem(other, 0) in [:bandit, :plug_conn]) ->
+        loop(conn, s)
+    end
+  end
+
+  defp write(conn, s, []), do: loop(conn, s)
+
+  defp write(conn, s, events) do
+    case chunk(conn, events) do
+      {:ok, conn} -> loop(conn, s)
+      {:error, _} -> conn
+    end
+  end
+
+  defp recheck(%{auth: a, client: c}) do
+    env = a.env_id
+
+    cond do
+      not match?({:ok, %{env_id: ^env}}, Keys.authenticate_public(a.token)) ->
+        {:error, %{code: :unauthenticated, message: "the key is no longer valid"}}
+
+      a.kind == :pk and c != nil and c.verified and not Keys.verified?(a, a.user_token, c.app) ->
+        {:error, %{code: :token_expired, message: "the ket-user-token no longer verifies"}}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp ping, do: event("ping", nil, %{t: System.os_time(:millisecond)})
+
+  defp event(name, nil, data), do: ["event: ", name, "\ndata: ", Jason.encode!(data), "\n\n"]
+  defp event(name, id, data), do: ["id: ", Integer.to_string(id), "\n" | event(name, nil, data)]
+
+  defp heartbeat,
+    do:
+      Process.put(
+        :ket_flag_ping,
+        Process.send_after(self(), :ket_flag_ping, StreamHub.config(:heartbeat_ms))
+      )
+
+  # keep-alive: the next request on this process must not see this stream's timer or changes
+  defp cleanup do
+    StreamHub.release()
+
+    case Process.delete(:ket_flag_ping) do
+      nil -> :ok
+      ref -> Process.cancel_timer(ref)
+    end
+
+    flush()
+  end
+
+  defp flush do
+    receive do
+      {:flags_changed, _, _} -> flush()
+      :ket_flag_ping -> flush()
+    after
+      0 -> :ok
+    end
+  end
+
+  defp header(conn, name), do: conn |> get_req_header(name) |> List.first()
+end
