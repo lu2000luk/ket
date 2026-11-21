@@ -1,0 +1,3 @@
+# SDK toolchain (opt-in, not in the root mise.toml): the Gradle wrapper pins Gradle 9.6.0.
+[tools]
+java = "21"
