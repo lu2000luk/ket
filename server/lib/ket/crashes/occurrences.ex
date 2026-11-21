@@ -153,12 +153,9 @@ defmodule Ket.Crashes.Occurrences do
   end
 
   defp payload(hex, opts) do
+    # the column is the normalized event JSON as Ket.Ingest.Rows writes it (uncompressed)
     event =
-      case hex
-           |> Base.decode16!()
-           |> :zstd.decompress()
-           |> IO.iodata_to_binary()
-           |> Jason.decode() do
+      case hex |> Base.decode16!() |> Jason.decode() do
         {:ok, %{} = e} -> e
         _ -> %{}
       end

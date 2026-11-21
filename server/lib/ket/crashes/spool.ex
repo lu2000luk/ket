@@ -6,7 +6,8 @@ defmodule Ket.Crashes.Spool do
 
   The spool is capped at `KET_CRASH_SPOOL_MAX_BYTES` (default 5 GiB): an attachment whose declared length does
   not fit is dropped as one item (`attachment_dropped`), the crash is still accepted. The byte count is a node
-  `:atomics` counter, seeded from the directory on first use.
+  `:atomics` counter, seeded from the directory on first use. Bytes are counted as they are written, not reserved
+  at `open/1`, so a request killed mid-upload (the edge body deadline) leaves the counter equal to what is on disk.
 
   Until #89 uploads spooled files to object storage and deletes them, `Ket.Crashes.Janitor` (edge role) runs
   `sweep/1` every 10 minutes: files older than `KET_CRASH_SPOOL_RETENTION_S` (default 7 days) are deleted and their
@@ -29,38 +30,30 @@ defmodule Ket.Crashes.Spool do
   def open(headers) do
     size = headers["length"]
 
-    with :ok <- reserve(size),
+    with :ok <- fits(size),
          id = Ket.ID.generate("att"),
          path = Path.join(dir(), id),
-         {:ok, fd} <- open_file(path, size) do
-      {:ok, %{fd: fd, id: id, path: path, size: size}}
+         {:ok, fd} <- open_file(path) do
+      {:ok, %{fd: fd, id: id, path: path, size: size, written: 0}}
     else
       _ -> :drop
     end
   end
 
-  defp open_file(path, size) do
+  defp open_file(path) do
     File.mkdir_p!(Path.dirname(path))
-
-    case :file.open(path, [:write, :raw, :binary, :exclusive]) do
-      {:ok, fd} ->
-        {:ok, fd}
-
-      error ->
-        release(size)
-        error
-    end
+    :file.open(path, [:write, :raw, :binary, :exclusive])
   rescue
-    _ ->
-      release(size)
-      :error
+    _ -> :error
   end
 
   @doc false
   def write(h, data) do
     case :file.write(h.fd, data) do
       :ok ->
-        {:ok, h}
+        n = IO.iodata_length(data)
+        :atomics.add(counter(), 1, n)
+        {:ok, %{h | written: h.written + n}}
 
       _ ->
         abort(h)
@@ -71,7 +64,7 @@ defmodule Ket.Crashes.Spool do
   @doc false
   def close(h) do
     with :ok <- :file.datasync(h.fd), :ok <- :file.close(h.fd) do
-      {:ok, %{id: h.id, path: h.path, size: h.size}}
+      {:ok, %{id: h.id, path: h.path, size: h.written}}
     else
       _ ->
         abort(h)
@@ -82,7 +75,7 @@ defmodule Ket.Crashes.Spool do
   @doc false
   def abort(h) do
     :file.close(h.fd)
-    delete(h)
+    delete(%{path: h.path, size: h.written})
   end
 
   @doc "Removes a spooled file and gives its bytes back to the cap."
@@ -109,16 +102,11 @@ defmodule Ket.Crashes.Spool do
   @spec used() :: integer()
   def used, do: :atomics.get(counter(), 1)
 
-  defp reserve(size) do
+  # shortcut: concurrent uploads that each fit can together overshoot the cap by their sizes; a hard cap needs
+  # reserving up front plus releasing on process death (a monitor), only if overshoot shows up in practice
+  defp fits(size) do
     max = Application.get_env(:ket, :ingest, [])[:crash_spool_max_bytes] || @default_max
-    ref = counter()
-
-    if :atomics.add_get(ref, 1, size) > max do
-      :atomics.sub(ref, 1, size)
-      :full
-    else
-      :ok
-    end
+    if used() + size > max, do: :full, else: :ok
   end
 
   # shortcut: two first users racing both seed a counter and one is lost (a few in-flight bytes uncounted)
