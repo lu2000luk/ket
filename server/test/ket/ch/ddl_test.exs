@@ -31,7 +31,8 @@ defmodule Ket.CH.DDLTest do
     o = [database: db, path: @path] ++ opts(db)
 
     versions = Migrator.run(conn, o)
-    assert versions == Enum.to_list(1..length(versions)) and versions != []
+    # versions are increasing, not contiguous: parallel work reserves number ranges
+    assert versions == Enum.sort(versions) and versions != []
     assert Migrator.run(conn, o) == []
 
     # a failure part-way re-runs earlier statements: every statement must be idempotent
