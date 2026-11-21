@@ -56,6 +56,8 @@ defmodule Ket.Ops do
     Ket.Ops.Environments.SetIdentityLink,
     Ket.Ops.Flags.Archive,
     Ket.Ops.Flags.Create,
+    Ket.Ops.Flags.Evaluate,
+    Ket.Ops.Flags.Explain,
     Ket.Ops.Flags.Get,
     Ket.Ops.Flags.List,
     Ket.Ops.Flags.Restore,
