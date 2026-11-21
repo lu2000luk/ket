@@ -15,6 +15,15 @@ defmodule Ket.CH.MigratorTest do
     assert Migrator.render(sql, Migrator.vars("d", "c")) == "ReplicatedMergeTree ON CLUSTER c d c"
   end
 
+  test "render is single pass: a value containing a placeholder is not re-expanded" do
+    vars = Map.put(Migrator.vars("d", nil), "dict_password", "p{engine}w")
+    assert Migrator.render("'{dict_password}' {database}", vars) == "'p{engine}w' d"
+
+    assert_raise ArgumentError, ~r/unknown migration variable/, fn ->
+      Migrator.render("{typo}", vars)
+    end
+  end
+
   test "rejects unsafe identifiers" do
     assert_raise ArgumentError, fn -> Migrator.run(self(), database: "a; DROP", path: @path) end
   end
@@ -45,6 +54,52 @@ defmodule Ket.CH.MigratorTest do
 
     assert %{rows: [[1, "template_probe"]]} =
              Ch.query!(conn, "SELECT version, name FROM #{db}.schema_migrations")
+  end
+
+  test "cluster_only statements are skipped on a single node", %{tmp_dir: dir} do
+    File.write!(Path.join(dir, "0001_a.sql"), "-- ket:cluster_only
+SELECT * FROM nonexistent_t;
+SELECT 1;
+")
+    db = "r7_co_#{System.unique_integer([:positive])}"
+    {:ok, conn} = Ch.start_link(@conn)
+    on_exit(fn -> drop(db) end)
+    assert Migrator.run(conn, database: db, path: dir) == [1]
+  end
+
+  test "cluster_only matches only its own comment line, not a mention", %{tmp_dir: dir} do
+    File.write!(
+      Path.join(dir, "0001_a.sql"),
+      "-- see ket:cluster_only in the docs
+CREATE TABLE IF NOT EXISTS {database}.t (x UInt8) ENGINE = Memory;
+"
+    )
+
+    db = "r7_co2_#{System.unique_integer([:positive])}"
+    {:ok, conn} = Ch.start_link(@conn)
+    on_exit(fn -> drop(db) end)
+    assert Migrator.run(conn, database: db, path: dir) == [1]
+
+    assert %{rows: [[1]]} =
+             Ch.query!(
+               conn,
+               "SELECT count() FROM system.tables WHERE database = '#{db}' AND name = 't'"
+             )
+  end
+
+  test "a failing statement does not leak the dictionary password", %{tmp_dir: dir} do
+    File.write!(Path.join(dir, "0001_a.sql"), "SELECT '{dict_password}' FROM nonexistent_t;
+")
+    db = "r7_pw_#{System.unique_integer([:positive])}"
+    {:ok, conn} = Ch.start_link(@conn)
+    on_exit(fn -> drop(db) end)
+
+    e =
+      assert_raise RuntimeError, fn ->
+        Migrator.run(conn, database: db, path: dir, dict_password: "s3cr3t-pw")
+      end
+
+    refute e.message =~ "s3cr3t-pw"
   end
 
   defp drop(db) do

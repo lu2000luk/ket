@@ -2,6 +2,9 @@ defmodule Ket.CH do
   @moduledoc """
   ClickHouse pools (01 §6.2): `Ket.CH.Write`, `Ket.CH.Read`, `Ket.CH.Batch` (`ch`, HTTP RowBinary) and
   `Ket.CH.Repo` (`ecto_ch`, low-volume schema-mapped reads), plus the migrator (`Ket.CH.Migrator`).
+
+  Run one Ket install per ClickHouse server: the `ket_canon` function is server-global, so a second install
+  (or database) would overwrite it. Give each its own name through the migrator's `:canon_fn` option.
   """
   use Boundary, deps: [Ket.Config], exports: [Migrator, Repo]
 
@@ -72,7 +75,12 @@ defmodule Ket.CH do
     {:ok, conn} = Ch.start_link(Keyword.put(opts, :database, "default"))
 
     try do
-      Migrator.run(conn, database: opts[:database], cluster: cluster)
+      Migrator.run(conn,
+        database: opts[:database],
+        cluster: cluster,
+        dict_user: opts[:username],
+        dict_password: opts[:password]
+      )
     after
       GenServer.stop(conn)
     end
