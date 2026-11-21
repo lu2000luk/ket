@@ -282,6 +282,11 @@ defmodule Ket.Scripts.BridgeTest do
              ])
   end
 
+  test "net.fetch from utils.fetch (no ket-target-url) is a normal JSON envelope", %{sock: sock} do
+    assert {400, _, %{"code" => "invalid_input"}} =
+             post(sock, "/bridge/v1/net.fetch", invocation(), "raw bytes", [])
+  end
+
   # --- users.* (shard profile) ---------------------------------------------------------------------------------
 
   describe "users ops" do

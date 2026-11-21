@@ -142,7 +142,10 @@ defmodule Ket.Scripts.Runtime do
   Invokes `hook` of `version_key` (`scv_<id>:<sha12>:<env8>`) with `body` (`%{v, env, ctx, config}`, 03 §4.1).
 
   Opts: `:deadline_ms` (required), `:pool` (default `:default`), `:request_id`, `:bridge_ctx` (the bridge context of the
-  invocation, see `Ket.Scripts.Bridge`; without it every bridge call of the invocation is rejected). Returns the decoded 200 response
+  invocation, see `Ket.Scripts.Bridge`; without it every bridge call of the invocation is rejected), and the
+  `ctx.invocation.idempotencyKey` that must stay stable across retries (03 §16): `:idempotency_key` verbatim (job id,
+  schedule key) or `:trigger_id` (the event uuid) with `:deployment_id`, hashed as `sha256(hook ‖ trigger_id ‖ dpl)`
+  (`idempotency_key/3`). Without either the shim falls back to the invocation id. Returns the decoded 200 response
   (`result`, `effects`, `logs`, ... or `error` when the handler threw) or a `%Ket.Error{}` with code
   `script_quarantined`, `script_unavailable` (no ready process), `script_rejected` (every candidate at max
   in-flight), `script_killed` (watchdog), `script_crashed` (the process died mid-call), `script_timeout`,
@@ -178,7 +181,9 @@ defmodule Ket.Scripts.Runtime do
           {"ket-deadline-ms", Integer.to_string(deadline_ms)},
           {"ket-version-key", key},
           {"ket-hook", hook}
-        ] ++ if(request_id, do: [{"x-request-id", request_id}], else: [])
+        ] ++
+          if(request_id, do: [{"x-request-id", request_id}], else: []) ++
+          idempotency_header(hook, opts)
 
       try do
         sock
@@ -188,6 +193,25 @@ defmodule Ket.Scripts.Runtime do
         :ets.delete(@inflight, inv)
         :ets.update_counter(@procs, id, {6, -1})
       end
+    end
+  end
+
+  @doc "The stable idempotency key of a triggered hook: `sha256(hook ‖ trigger_id ‖ dpl)`, hex (03 §16)."
+  @spec idempotency_key(String.t(), String.t(), String.t()) :: String.t()
+  def idempotency_key(hook, trigger_id, dpl),
+    do: :crypto.hash(:sha256, [hook, 0, trigger_id, 0, dpl]) |> Base.encode16(case: :lower)
+
+  # the hook is part of the hash, so a hook and its .background twin never share a key
+  defp idempotency_header(hook, opts) do
+    cond do
+      k = opts[:idempotency_key] ->
+        [{"ket-idempotency-key", k}]
+
+      t = opts[:trigger_id] ->
+        [{"ket-idempotency-key", idempotency_key(hook, t, opts[:deployment_id] || "")}]
+
+      true ->
+        []
     end
   end
 

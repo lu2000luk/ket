@@ -76,7 +76,7 @@ defmodule Ket.Scripts.Bridge.Router do
   end
 
   defp single(conn, op, raw, run) do
-    with {:ok, args} <- args(op, raw),
+    with {:ok, args} <- args(op, raw, get_req_header(conn, "ket-target-url")),
          {:ok, data} <- run.(args) do
       json(conn, 200, %{ok: true, data: data})
     else
@@ -84,10 +84,11 @@ defmodule Ket.Scripts.Bridge.Router do
     end
   end
 
-  # net.fetch is a raw HTTP pass-through (03 §5.5), its body is not our JSON envelope
-  defp args("net.fetch", _raw), do: {:ok, %{}}
+  # a plain fetch() from Egress (ket-target-url) is a raw HTTP pass-through (03 §5.5), not our JSON envelope;
+  # utils.fetch sends net.fetch as a normal {args} call
+  defp args("net.fetch", _raw, [_ | _]), do: {:ok, %{}}
 
-  defp args(_op, raw) do
+  defp args(_op, raw, _target) do
     case Jason.decode(raw) do
       {:ok, %{} = doc} -> {:ok, Map.get(doc, "args", %{})}
       _ -> {:error, :invalid_input, "body must be a JSON object", nil}

@@ -83,6 +83,41 @@ describe("bridge auto-batching", () => {
     expect(seen.map((s) => s.ops?.length)).toEqual([32, 32, 6]);
   });
 
+  test("batches of one turn go out one after another, in order", async () => {
+    let open = 0;
+    let most = 0;
+    const { env, seen } = fake(async () => {
+      most = Math.max(most, ++open);
+      await new Promise((r) => setTimeout(r, 5));
+      open--;
+      return { ok: true, data: {} };
+    });
+    const inv = new Inv(env, "inv_9", Date.now() + 1000);
+    await runIn(inv, () =>
+      Promise.all(Array.from({ length: 40 }, (_, i) => cur().call("config.get", { v: i }))),
+    );
+    expect(seen.map((s) => (s.ops as { args: G }[])[0].args.v)).toEqual([0, 32]);
+    expect(most).toBe(32); // 32 parallel answers inside one batch, never two batches at once
+  });
+
+  test("logs survive circular attrs and stay within 256 lines", () => {
+    const inv = new Inv(fake().env, "inv_9", Date.now() + 1000);
+    const o: G = {};
+    o.self = o;
+    inv.log("info", "x", o);
+    inv.log("info", "big", 10n);
+    expect(inv.logs.map((l) => l.attrs)).toEqual(["[object Object]", "10"]);
+    for (let i = 0; i < 400; i++) inv.log("info", "n");
+    expect(inv.logs).toHaveLength(256);
+    expect(inv.logs.at(-1)?.msg).toBe("[logs truncated]");
+  });
+
+  test("plain fetch() outside an invocation is refused", async () => {
+    await expect(fetch("https://example.invalid/")).rejects.toMatchObject({
+      code: "forbidden_capability",
+    });
+  });
+
   test("per-op errors reject only that op; a failed batch rejects all", async () => {
     const { env } = fake((op) =>
       op === "bad"
@@ -245,8 +280,20 @@ describe("user KV", () => {
     )) as G;
     expect(out.result).toEqual({ one: "a", many: { b: "b", c: "c" } });
     expect(seen.filter((s) => s.op === "user.kv.cas").map((s) => s.args)).toEqual([
-      { user: "usr_1", key: "k", value: 5, ttl_ms: 1000, idem: "idem:1" },
-      { user: "usr_1", key: "k", value: null, idem: "idem:2" },
+      { user: "usr_1", key: "k", value: 5, ttl_ms: 1000, idem: "idem:crash.report:1" },
+      { user: "usr_1", key: "k", value: null, idem: "idem:crash.report:2" },
+    ]);
+  });
+
+  test("write keys come from the invoke header key and differ between a hook and its .background twin", async () => {
+    const { env, seen } = fake(() => ({ ok: true, data: { value: 1 } }));
+    g.crash.report = (ctx: G) => ctx.user.kv.incr("n");
+    g.crash.report.background = (ctx: G) => ctx.user.kv.incr("n");
+    await entry(env).e.invoke(call("crash.report", { idempotencyKey: "evt" }));
+    await entry(env).e.invoke(call("crash.report.background", { idempotencyKey: "evt" }));
+    expect(seen.map((s) => (s.args as G).idem)).toEqual([
+      "evt:crash.report:1",
+      "evt:crash.report.background:1",
     ]);
   });
 

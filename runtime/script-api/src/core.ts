@@ -36,6 +36,8 @@ export const MAX_BATCH = 32;
 const MAX_EFFECTS = 100;
 const MAX_LOG_LINES = 256;
 const MAX_LOG_BYTES = 64 * 1024;
+const MAX_ERRORS = 32;
+const utf8 = new TextEncoder();
 
 export class KetError extends Error {
   code: string;
@@ -62,6 +64,7 @@ export class Inv {
   deadline: number;
   rid?: string;
   idempotencyKey: string;
+  hook = "";
   timezone = "UTC";
   seq = 0;
   calls = 0;
@@ -98,7 +101,8 @@ export class Inv {
       .then(
         () => {},
         (e: unknown) => {
-          this.errors.push({ name: errName(e), message: errMsg(e) });
+          if (this.errors.length < MAX_ERRORS)
+            this.errors.push({ name: errName(e), message: errMsg(e) });
         },
       )
       .then(() => {
@@ -131,11 +135,20 @@ export class Inv {
     const line: LogLine = {
       ts: Date.now(),
       lvl,
-      msg: String(msg),
+      msg: String(msg).slice(0, MAX_LOG_BYTES),
       ...(attrs === undefined ? {} : { attrs }),
     };
-    this.logBytes += JSON.stringify(line).length;
-    if (this.logs.length >= MAX_LOG_LINES || this.logBytes > MAX_LOG_BYTES) {
+    let json: string;
+    try {
+      json = JSON.stringify(line);
+    } catch {
+      // circular or BigInt attrs must not fail the handler
+      line.attrs = String(attrs);
+      json = JSON.stringify(line);
+    }
+    this.logBytes += utf8.encode(json).length;
+    // the last slot is kept for the truncation marker
+    if (this.logs.length >= MAX_LOG_LINES - 1 || this.logBytes > MAX_LOG_BYTES) {
       this.logsFull = true;
       this.logs.push({ ts: line.ts, lvl: "warn", msg: "[logs truncated]" });
     } else {
@@ -143,14 +156,18 @@ export class Inv {
     }
   }
 
+  /** `<key>:<hook>:<seq>`: a hook and its `.background` twin share the invocation key but never a write key. */
   nextIdem(): string {
-    return `${this.idempotencyKey}:${++this.seq}`;
+    return `${this.idempotencyKey}:${this.hook}:${++this.seq}`;
   }
 
+  /** Chunks go out one after another so ops queued in one turn apply in order. */
   private flush(): void {
     const q = this.queue;
     this.queue = [];
-    for (let i = 0; i < q.length; i += MAX_BATCH) void this.send(q.slice(i, i + MAX_BATCH));
+    void (async () => {
+      for (let i = 0; i < q.length; i += MAX_BATCH) await this.send(q.slice(i, i + MAX_BATCH));
+    })();
   }
 
   private async send(items: Queued[]): Promise<void> {

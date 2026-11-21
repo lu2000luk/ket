@@ -37,11 +37,8 @@ const OP = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$/;
 
 const loaded = new Set<string>();
 const failed = new Set<string>(); // keys whose bundle fetch failed: answered 422
-// inv → {scv, env}: only to attribute plain global fetch() calls to an invocation (Egress)
-const inflight = new Map<
-  string,
-  { env: string; scv: string; startedAt: number; expiresAt: number }
->();
+// inv → {scv, env}: lets Egress check that a fetch() tagged with `inv` belongs to a live invocation of its version
+const inflight = new Map<string, { env: string; scv: string; expiresAt: number }>();
 
 const keyScv = (key: string) => key.split(":")[0];
 const keyEnv = (key: string) => key.split(":")[2] ?? "";
@@ -111,27 +108,17 @@ export class Bridge extends WorkerEntrypoint<HostEnv> {
   }
 }
 
-/** Script globalOutbound: a plain fetch() lands here and is attributed to the oldest in-flight invocation of the same (scv, env). */
+/** Script globalOutbound: the shim's fetch() wrapper tags each request with its invocation (`ket-invocation`). */
 export class Egress extends WorkerEntrypoint<HostEnv, { scv: string; envId: string }> {
   async fetch(req: Request) {
     const now = Date.now();
-    let oldest:
-      | [string, { startedAt: number; expiresAt: number; scv: string; env: string }]
-      | undefined;
-    for (const e of inflight) {
-      if (e[1].expiresAt < now) inflight.delete(e[0]);
-      else if (
-        e[1].scv === this.ctx.props.scv &&
-        e[1].env === this.ctx.props.envId &&
-        (!oldest || e[1].startedAt < oldest[1].startedAt)
-      )
-        oldest = e;
-    }
-    if (!oldest) return new Response("no invocation in flight", { status: 403 });
+    const inv = req.headers.get("ket-invocation") ?? "";
+    const e = inflight.get(inv);
+    if (!e || e.expiresAt < now || e.scv !== this.ctx.props.scv || e.env !== this.ctx.props.envId)
+      return new Response("no invocation in flight", { status: 403 });
     const h = new Headers(req.headers);
     h.set("ket-target-url", req.url);
-    h.set("ket-invocation", oldest[0]);
-    h.set("ket-deadline-ms", String(Math.max(0, oldest[1].expiresAt - TAIL_MS - now)));
+    h.set("ket-deadline-ms", String(Math.max(0, e.expiresAt - TAIL_MS - now)));
     return this.env.KET_BRIDGE.fetch("http://bridge/bridge/v1/net.fetch", {
       method: req.method,
       headers: h,
@@ -179,6 +166,7 @@ export default {
         loaded.add(key);
         if (url.pathname === "/manifest") return Response.json(await entry.manifest());
         await entry.ping();
+        failed.delete(key);
         return new Response(null, { status: 204 });
       } catch (e) {
         return fail(key, e);
@@ -187,9 +175,9 @@ export default {
     if (url.pathname !== "/invoke" || req.method !== "POST")
       return new Response("not found", { status: 404 });
 
-    const ms = Number(req.headers.get("ket-deadline-ms"));
+    const ms = Number(req.headers.get("ket-deadline-ms") ?? NaN);
     const inv = req.headers.get("ket-invocation");
-    if (!key || !inv || !Number.isFinite(ms)) {
+    if (!key || !inv || !Number.isFinite(ms) || ms <= 0) {
       return Response.json(
         {
           error: {
@@ -209,12 +197,7 @@ export default {
     const body = (await req.json()) as Record<string, unknown>;
     const startedAt = Date.now();
     const deadline = startedAt + ms; // relative on the wire, absolute inside
-    inflight.set(inv, {
-      env: keyEnv(key),
-      scv: keyScv(key),
-      startedAt,
-      expiresAt: deadline + TAIL_MS,
-    });
+    inflight.set(inv, { env: keyEnv(key), scv: keyScv(key), expiresAt: deadline + TAIL_MS });
     const call = {
       ...body,
       hook: req.headers.get("ket-hook"),
@@ -222,6 +205,7 @@ export default {
       deadline,
       key,
       requestId: req.headers.get("x-request-id") ?? undefined,
+      idempotencyKey: req.headers.get("ket-idempotency-key") ?? undefined,
     };
     let timer: ReturnType<typeof setTimeout> | undefined;
     const expired = new Promise<null>((resolve) => {
@@ -233,6 +217,7 @@ export default {
       if (out === null)
         return Response.json({ error: { name: "DeadlineExceeded" } }, { status: 504 }); // handle lives until deadline + tail
       loaded.add(key);
+      failed.delete(key);
       if (!out.pending) inflight.delete(inv); // else floating bridge calls may still need the handle (Egress)
       return Response.json(out);
     } catch (e) {

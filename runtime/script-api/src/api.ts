@@ -274,6 +274,8 @@ export interface Call {
   deadline: number;
   key?: string;
   requestId?: string;
+  /** Stable across retries (03 §16), from the `ket-idempotency-key` invoke header. */
+  idempotencyKey?: string;
   env?: string;
   ctx?: Obj;
   config?: Obj;
@@ -283,7 +285,8 @@ export async function buildCtx(inv: Inv, call: Call): Promise<Obj> {
   const snap = call.ctx ?? {};
   const cfg = await resolveConfig(inv, call.env ?? "", call.config);
   const inSnap = (snap.invocation ?? {}) as Obj;
-  inv.idempotencyKey = (inSnap.idempotencyKey as string) ?? inv.id;
+  inv.idempotencyKey = (inSnap.idempotencyKey as string) ?? call.idempotencyKey ?? inv.id;
+  inv.hook = call.hook;
   inv.timezone = ((snap.project as Obj | undefined)?.timezone as string) ?? "UTC";
   const models = cfg.models as Obj[];
   const ctx: Obj = {
