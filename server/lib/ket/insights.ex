@@ -25,11 +25,22 @@ defmodule Ket.Insights do
   use Boundary, deps: [Ket.Query, Ket.Error], exports: [SQL]
 
   alias Ket.Error
-  alias Ket.Insights.{Cache, Correlation, Funnels, Lifecycle, Paths, Stickiness}
+
+  alias Ket.Insights.{
+    Cache,
+    Correlation,
+    Funnels,
+    Lifecycle,
+    Paths,
+    Retention,
+    Stickiness,
+    Trends
+  }
+
   alias Ket.Query
   alias Ket.Query.{Formula, Result, Validate}
 
-  @counting ~w(total dau wau mau unique_users unique_sessions)
+  @counting ~w(total dau wau mau unique_users unique_sessions first_time)
   @additive ~w(total sum)
 
   @doc """
@@ -46,6 +57,7 @@ defmodule Ket.Insights do
 
     with {:ok, ast, prep, ctx} <- Query.prepare(ast, ctx_opts),
          {:ok, ctx} <- rollup_tz(ctx, prep, conn),
+         {:ok, ast, auto?} <- auto_sample(ast, prep, ctx, &executor.(&1, conn: conn)),
          # the plan depends on ctx.rollup_tz_ok, so re-plan with it
          {:ok, compiled} <- Query.compile_prepared(ast, prep, ctx),
          {:ok, results} <-
@@ -55,7 +67,27 @@ defmodule Ket.Insights do
              &executor.(&1, conn: conn, query_id: &2),
              cache_opts(exec, prep, ctx)
            ) do
-      {:ok, ast |> shape(prep, Enum.zip(compiled, results)) |> cache_meta(results)}
+      {:ok,
+       ast
+       |> shape(prep, Enum.zip(compiled, results))
+       |> Trends.display(ast)
+       |> cache_meta(results)
+       |> Map.update!(:meta, &Map.put(&1, :auto_sampled, auto?))}
+    end
+  end
+
+  # 02 §10.4: one cheap `event_hourly` estimate decides whether the query reads SAMPLE 0.1
+  # shortcut: the estimate runs before the cache lookup, so a cached hit with auto sampling on still does one
+  # small rollup read; memoize the decision per (env, range) if that shows up in Q8.
+  defp auto_sample(ast, prep, ctx, execute) do
+    with true <- Query.Sampling.eligible?(ast, prep, ctx),
+         {:ok, %Result{rows: rows}} <-
+           with_slot(ctx, fn -> execute.(Query.Sampling.estimate(ast, prep, ctx)) end) do
+      {ast, auto?} = Query.Sampling.decide(ast, rows, ctx)
+      {:ok, ast, auto?}
+    else
+      false -> {:ok, ast, false}
+      {:error, _} = error -> error
     end
   end
 
@@ -285,25 +317,8 @@ defmodule Ket.Insights do
   defp shape(%{kind: "lifecycle"} = ast, prep, pairs), do: Lifecycle.shape(ast, prep, pairs)
   defp shape(%{kind: "paths"} = ast, prep, pairs), do: Paths.shape(ast, prep, pairs)
 
-  # retention: one row per cohort; cells of periods that have not started yet are nil
-  defp shape(%{kind: "retention"} = ast, prep, [{cur, %Result{rows: rows} = res}]) do
-    n = ast.retention.periods
-    [start | rest] = ast.series
-
-    cohorts = for row <- rows, do: cohort_row(row, n)
-
-    %{
-      kind: "retention",
-      interval: prep.interval,
-      timezone: prep.timezone,
-      retention_type: ast.retention.type,
-      periods: n,
-      start_event: start.event,
-      return_event: List.first(rest, start).event,
-      cohorts: cohorts,
-      meta: meta(ast, cur.plans, res)
-    }
-  end
+  defp shape(%{kind: "retention"} = ast, prep, pairs),
+    do: Retention.shape(ast, prep, pairs, &meta/3)
 
   defp shape(ast, prep, [{cur, res} | rest]) do
     series = shape_series(ast, res)
@@ -317,20 +332,6 @@ defmodule Ket.Insights do
       compare: compare(ast, rest),
       meta: meta(ast, cur.plans, res)
     }
-  end
-
-  # `started`: periods begun by now; the last of them is still running, so its cell is `incomplete`
-  defp cohort_row([ts, cohort, started, cnt], n) do
-    size = Enum.at(cnt, 0, 0)
-
-    data =
-      for k <- 0..(n - 1) do
-        users = if k < started, do: Enum.at(cnt, k, 0)
-        pct = if users && size > 0, do: Float.round(users * 100 / size, 2)
-        %{period: k, users: users, pct: pct, incomplete: k == started - 1}
-      end
-
-    %{cohort: iso_offset(cohort), ts: ts, size: size, data: data}
   end
 
   defp compare(ast, [{_, prev}]), do: shape_series(ast, prev)
@@ -385,8 +386,6 @@ defmodule Ket.Insights do
       value: value(v, math)
     }
   end
-
-  defp iso_offset(s), do: Regex.replace(~r/([+-]\d\d)(\d\d)\z/, s, "\\1:\\2")
 
   defp value(nil, math) when math in @counting, do: 0
   defp value(v, math) when math in @counting and is_float(v), do: round(v)

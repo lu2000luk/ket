@@ -11,9 +11,9 @@
 #
 # Connections use the production read pool settings (Ket.CH: readonly = 2, max_execution_time = 30 s,
 # max_memory_usage = 2 GB), so a query over the limit shows as an error, not as a slow number. One unmeasured
-# run per query warms the page cache and the timezone check. Funnel and retention ASTs are written to the
-# stage 2 shape; until that stage lands, Ket.Query rejects them with invalid_input and the runner reports them
-# as "unsupported" instead of a timing.
+# run per query warms the page cache and the timezone check. A row the query layer rejects with invalid_input
+# prints "unsupported" instead of a timing. Q3 runs unsampled (auto_sampling: false) and at SAMPLE 0.1; Q5 relies
+# on automatic sampling (02 §10.4).
 
 defmodule InsightBench.Run do
   @moduledoc false
@@ -39,7 +39,16 @@ defmodule InsightBench.Run do
        "kind" => "funnel",
        "date_range" => %{"from" => "-30d"},
        "series" => [%{"event" => "e_1"}, %{"event" => "e_2"}, %{"event" => "e_3"}],
-       "window_days" => 7
+       "funnel" => %{"window" => %{"value" => 7, "unit" => "day"}},
+       "auto_sampling" => false
+     }},
+    {"funnel_3_steps_30d_sampled", "Q3", 3_000,
+     %{
+       "kind" => "funnel",
+       "date_range" => %{"from" => "-30d"},
+       "series" => [%{"event" => "e_1"}, %{"event" => "e_2"}, %{"event" => "e_3"}],
+       "funnel" => %{"window" => %{"value" => 7, "unit" => "day"}},
+       "sampling" => 0.1
      }},
     {"retention_8_weeks", "Q4", 16_000,
      %{
@@ -47,7 +56,7 @@ defmodule InsightBench.Run do
        "date_range" => %{"from" => "-56d"},
        "interval" => "week",
        "series" => [%{"event" => "e_1"}],
-       "periods" => 8
+       "retention" => %{"periods" => 8}
      }},
     {"stickiness_30d", "Q6", 12_000,
      %{
@@ -63,13 +72,12 @@ defmodule InsightBench.Run do
        "interval" => "day",
        "series" => [%{"event" => "e_1"}]
      }},
-    # Q5 is "sampled default" (02 §10.3); the planner does not sample on its own yet, so the AST asks for it
+    # Q5 is "sampled default" (02 §10.3): the planner samples on its own above the threshold (auto_sample)
     {"paths_top50_7d", "Q5", 20_000,
      %{
        "kind" => "paths",
        "date_range" => %{"from" => "-7d"},
-       "paths" => %{"edge_limit" => 50},
-       "sampling" => 0.1
+       "paths" => %{"edge_limit" => 50}
      }}
   ]
 
@@ -97,7 +105,16 @@ defmodule InsightBench.Run do
 
     for {name, plan_id, budget, ast} <- @queries,
         only == nil or name in String.split(only, ",") do
-      ctx = [env_id: env, database: db, canon_fn: canon, timezone: "UTC", conn: conn]
+      # auto_sample as in the insights.query Op (02 §10.4: SAMPLE 0.1 above 100M estimated rows)
+      ctx = [
+        env_id: env,
+        database: db,
+        canon_fn: canon,
+        timezone: "UTC",
+        conn: conn,
+        auto_sample: true
+      ]
+
       report(name, plan_id, budget, measure(ast, ctx, iter))
     end
   end

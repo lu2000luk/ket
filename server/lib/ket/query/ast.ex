@@ -78,7 +78,9 @@ defmodule Ket.Query.Ast do
           type: :string,
           maxLength: 200,
           nullable: true,
-          description: "numeric event property for sum, avg, min, max, median, p90, p95, p99"
+          description:
+            "numeric event property for sum, avg, min, max, median, p75, p90, p95, p99; optional for " <>
+              "the per_user_* maths (then the per-user value is the sum of it instead of the event count)"
         },
         filters: %Schema{type: :array, items: Filter.schema(), nullable: true},
         label: %Schema{type: :string, maxLength: 100, nullable: true}
@@ -161,7 +163,29 @@ defmodule Ket.Query.Ast do
           additionalProperties: false,
           nullable: true
         },
-        exclusions: %Schema{type: :array, items: Exclusion.schema(), nullable: true}
+        exclusions: %Schema{type: :array, items: Exclusion.schema(), nullable: true},
+        viz: %Schema{
+          type: :string,
+          enum: ~w(steps time_to_convert trends),
+          nullable: true,
+          description:
+            "steps (default): users per step; time_to_convert: a histogram of the seconds from step " <>
+              "`from_step` to `to_step` of the users who reached `to_step`; trends: per `interval` bucket " <>
+              "of the attempt's first step, users who entered and who reached `to_step`"
+        },
+        from_step: %Schema{type: :integer, minimum: 0, nullable: true},
+        to_step: %Schema{type: :integer, minimum: 1, nullable: true},
+        bins: %Schema{type: :integer, minimum: 1, maximum: 100, nullable: true},
+        bin_seconds: %Schema{type: :integer, minimum: 1, nullable: true},
+        breakdown_attribution: %Schema{
+          type: :string,
+          enum: ~w(first_touch last_touch step),
+          nullable: true,
+          description:
+            "the event a breakdown value is read from: the user's first first-step event (default), " <>
+              "the last step the attempt reached, or step `attribution_step`"
+        },
+        attribution_step: %Schema{type: :integer, minimum: 0, nullable: true}
       },
       additionalProperties: false
     })
@@ -212,7 +236,75 @@ defmodule Ket.Query.Ast do
         start: %{PathPoint.schema() | nullable: true},
         end: %{PathPoint.schema() | nullable: true},
         steps: %Schema{type: :integer, minimum: 2, maximum: 20, nullable: true},
-        edge_limit: %Schema{type: :integer, minimum: 1, maximum: 50, nullable: true}
+        edge_limit: %Schema{type: :integer, minimum: 1, maximum: 50, nullable: true},
+        per: %Schema{
+          type: :string,
+          enum: ~w(session user),
+          nullable: true,
+          description: "one path per session (default) or per canonical user over the range"
+        },
+        cleaning: %Schema{
+          type: :array,
+          maxItems: 20,
+          nullable: true,
+          description:
+            "applied in order to every node name: `regex` matches are replaced by `alias`",
+          items: %Schema{
+            type: :object,
+            properties: %{
+              regex: %Schema{type: :string, minLength: 1, maxLength: 256},
+              alias: %Schema{type: :string, maxLength: 256}
+            },
+            required: [:regex, :alias],
+            additionalProperties: false
+          }
+        },
+        groupings: %Schema{
+          type: :array,
+          maxItems: 20,
+          nullable: true,
+          items: %Schema{type: :string, minLength: 1, maxLength: 256},
+          description:
+            "wildcard groups: a name matching `/product/*` (`*` = any text) becomes that pattern"
+        },
+        exclude: %Schema{
+          type: :array,
+          maxItems: 50,
+          nullable: true,
+          items: PathPoint.schema(),
+          description:
+            "nodes dropped before repeats collapse (matched after cleaning and grouping)"
+        },
+        window: %Schema{
+          type: :object,
+          nullable: true,
+          description:
+            "with `start` (or only `end`), only nodes within this time after (before) it",
+          properties: %{
+            value: %Schema{type: :integer, minimum: 1},
+            unit: %Schema{type: :string, enum: ~w(minute hour day week)}
+          },
+          required: [:value, :unit],
+          additionalProperties: false
+        },
+        min_edge_weight: %Schema{type: :integer, minimum: 1, nullable: true},
+        max_edge_weight: %Schema{type: :integer, minimum: 1, nullable: true},
+        funnel_step: %Schema{
+          type: :integer,
+          minimum: 1,
+          nullable: true,
+          description:
+            "paths around a funnel (`series` + `funnel` as in kind funnel, one path per user): step k >= 1"
+        },
+        funnel_mode: %Schema{
+          type: :string,
+          enum: ~w(between dropoff after before),
+          nullable: true,
+          description:
+            "between (default): from step k-1 to step k of users who reached k; dropoff: after step k-1 " <>
+              "of users who did not reach k; after / before: the funnel window after / before step k of " <>
+              "users who reached it"
+        }
       },
       additionalProperties: false
     })
@@ -246,6 +338,34 @@ defmodule Ket.Query.Ast do
       exclude_bots: %Schema{type: :boolean, nullable: true},
       exclude_test_accounts: %Schema{type: :boolean, nullable: true},
       compare: %Schema{type: :string, enum: ["previous_period"], nullable: true},
+      compare_to: %Schema{
+        type: :string,
+        maxLength: 16,
+        nullable: true,
+        description:
+          "compare with the same range shifted back by a relative amount (`-1y`, `-4w`, `-1M`, `-7d`) " <>
+            "instead of the previous period; kinds that take `compare`"
+      },
+      trends: %Schema{
+        type: :object,
+        nullable: true,
+        description:
+          "kind trends display: `display` linear (default) or cumulative (running total; for unique_users " <>
+            "and dau the distinct actors so far), `smoothing` (1..30: trailing moving average over that " <>
+            "many buckets, default 1 = none)",
+        properties: %{
+          display: %Schema{type: :string, enum: ~w(linear cumulative)},
+          smoothing: %Schema{type: :integer, minimum: 1, maximum: 30}
+        },
+        additionalProperties: false
+      },
+      auto_sampling: %Schema{
+        type: :boolean,
+        nullable: true,
+        description:
+          "default true: above the sampling threshold of estimated rows (02 §10.4) a query that may be " <>
+            "sampled reads SAMPLE 0.1 and says so in meta (`auto_sampled`); false opts out"
+      },
       correlation: %Schema{
         type: :object,
         nullable: true,
@@ -253,9 +373,30 @@ defmodule Ket.Query.Ast do
           "kind funnel_correlation (the funnel is `series` + `funnel`): `type` events (default) or " <>
             "properties (`props`: event or user properties whose values are correlated), `exclude_events` " <>
             "(left out of event correlation; the funnel's own events always are), `min_users` (default 3: " <>
-            "users with the feature), `limit` (default 20: top results by |log odds ratio|)",
+            "users with the feature), `limit` (default 20: top results by |log odds ratio|); " <>
+            "type user_properties: every user property (the `max_props` most common keys, default 50). " <>
+            "`max_p_value` drops results above it, `exclude` drops property values (or whole " <>
+            "properties without `value`), `target_step` counts reaching that step (0-based) as converting",
         properties: %{
-          type: %Schema{type: :string, enum: ~w(events properties)},
+          type: %Schema{type: :string, enum: ~w(events properties user_properties)},
+          max_p_value: %Schema{type: :number, minimum: 0, maximum: 1, nullable: true},
+          target_step: %Schema{type: :integer, minimum: 1, nullable: true},
+          max_props: %Schema{type: :integer, minimum: 1, maximum: 200, nullable: true},
+          exclude: %Schema{
+            type: :array,
+            maxItems: 100,
+            nullable: true,
+            items: %Schema{
+              type: :object,
+              properties: %{
+                scope: %Schema{type: :string, enum: ~w(event user)},
+                prop: %Schema{type: :string, minLength: 1, maxLength: 200},
+                value: %Schema{type: :string, maxLength: 1024, nullable: true}
+              },
+              required: [:scope, :prop],
+              additionalProperties: false
+            }
+          },
           props: %Schema{
             type: :array,
             maxItems: 10,
@@ -285,10 +426,20 @@ defmodule Ket.Query.Ast do
         type: :object,
         nullable: true,
         description:
-          "kind retention: `type` first_time (default) or recurring, `periods` (default 8)",
+          "kind retention: `type` first_time (default) or recurring, `periods` (default 8), " <>
+            "`cumulative` (a return in period k or later counts for k), `brackets` (sizes of the " <>
+            "columns after period 0, in periods: [1, 2, 4] = periods 1, 2-3, 4-7; replaces `periods`)",
         properties: %{
           type: %Schema{type: :string, enum: ~w(first_time recurring)},
-          periods: %Schema{type: :integer, minimum: 1, maximum: 100}
+          periods: %Schema{type: :integer, minimum: 1, maximum: 100},
+          cumulative: %Schema{type: :boolean, nullable: true},
+          brackets: %Schema{
+            type: :array,
+            minItems: 1,
+            maxItems: 99,
+            items: %Schema{type: :integer, minimum: 1, maximum: 99},
+            nullable: true
+          }
         },
         additionalProperties: false
       },

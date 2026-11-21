@@ -7,7 +7,7 @@ on the reference hardware (4 vCPU / 8 GB / NVMe, one ClickHouse node; OD-38, OD-
   event names with a heavy head, 12 properties per event, 3 % `$autocapture` with an element chain). Generation
   runs inside ClickHouse, in batches. Defaults to 1_000_000_000 rows.
 - `run.exs`: runs the insight ASTs (trends DAU over 30 d, rollup-served trend, funnel 3 steps, retention 8 weeks,
-  stickiness and lifecycle over 30 d by day, paths top-50 edges over 7 days at `sampling: 0.1`)
+  stickiness and lifecycle over 30 d by day, paths top-50 edges over 7 days with automatic sampling)
   through `Ket.Insights.run/2` N times and prints p50 and p95 against the plan budgets.
 
 ## Prerequisites
@@ -79,7 +79,9 @@ and `error: <code>` when ClickHouse fails it (for example the 30 s execution lim
   users, which carry both.
 - `gen.exs` writes no `$pageview`/`$screen` events, so the paths row (Q5) runs on event nodes only, with the
   generator's 30-minute session ids.
-- The sampled variants (Q3 at 10 %) and the query-cache hit path (Q8) are not in the runner.
+- The query-cache hit path (Q8) is not in the runner. Q3 runs twice (unsampled with `auto_sampling: false`, and
+  at `sampling: 0.1` against the sampled budget); Q5 (paths) relies on automatic sampling above the 100M-row
+  estimate (02 §10.4), as the `insights.query` Op does.
 - `ds-100m`, `query_fixtures` and the 3-node cluster run are out of scope here.
 - Web analytics (`insights.web`, #38) has no row in 02 §16, and `gen.exs` writes no `$pageview` sessions, so the
   runner has no web entry. Add one (and pageview sessions to the generator) when a web budget is set.

@@ -66,7 +66,8 @@ defmodule Ket.Ops.Insights.Query do
     `series`; `paths` options; session `nodes` and `edges` per level). `aggregation_group_type` counts groups,
     not users. `meta` reports query time, rows read, the plan, the sampling fraction, and
     `cached`/`computed_at` (per-node cache; `refresh: true` recomputes). Invalid queries: `invalid_input` with
-    `details.errors`.
+    `details.errors`. Per-kind options (funnel `viz`, retention `brackets`, paths `cleaning`, `compare_to`) are
+    in the input schema.
     """,
     permission: "insights:read",
     scope: :environment,
@@ -102,7 +103,8 @@ defmodule Ket.Ops.Insights.Query do
         timezone: Tenancy.get_project(target.project_id).timezone,
         group_types: Ket.Groups.type_indexes(target.project_id),
         database: database(),
-        request_id: actor.request_id
+        request_id: actor.request_id,
+        auto_sample: true
       )
     )
   end

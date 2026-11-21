@@ -38,6 +38,7 @@ defmodule Ket.Query do
       Range,
       Result,
       Retention,
+      Sampling,
       SQL.Users,
       Validate,
       Vocab,
@@ -84,9 +85,20 @@ defmodule Ket.Query do
   @spec compile_prepared(Ast.t(), map, Ctx.t()) :: {:ok, [Compiled.t()]}
   def compile_prepared(ast, prep, ctx) do
     ctx = %{ctx | actor: Groups.actor_sql(ast, ctx)}
-    periods = if ast.compare == "previous_period", do: [:current, :previous], else: [:current]
-    {:ok, for(p <- periods, do: elem(compile_kind(ast.kind, ast, prep, ctx, p), 1))}
+    compare? = ast.compare == "previous_period" or prep[:compare_to] != nil
+    periods = if compare?, do: [:current, :previous], else: [:current]
+    {:ok, for(p <- periods, do: compile_period(ast, prep, ctx, p))}
   end
+
+  # `compare_to`: the previous period is the current one over the shifted range
+  defp compile_period(ast, %{compare_to: {n, unit}} = prep, ctx, :previous) do
+    prep = %{prep | range: Ket.Query.Range.shift(prep.range, n, unit)}
+    {:ok, c} = compile_kind(ast.kind, ast, prep, ctx, :current)
+    %{c | period: :previous}
+  end
+
+  defp compile_period(ast, prep, ctx, period),
+    do: elem(compile_kind(ast.kind, ast, prep, ctx, period), 1)
 
   defp compile_kind("trends", ast, prep, ctx, period), do: Trends.compile(ast, prep, ctx, period)
   defp compile_kind("funnel", ast, prep, ctx, period), do: Funnels.compile(ast, prep, ctx, period)

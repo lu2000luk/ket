@@ -7,7 +7,8 @@ defmodule Ket.Query.Vocab do
 
   def maths,
     do:
-      ~w(total dau wau mau unique_users unique_sessions sum avg min max median p90 p95 p99 per_user_avg)
+      ~w(total dau wau mau unique_users unique_sessions sum avg min max median p75 p90 p95 p99 per_user_avg) ++
+        ~w(per_user_min per_user_max per_user_median per_user_p90 per_user_p95 per_user_p99 first_time)
 
   def ops,
     do:
