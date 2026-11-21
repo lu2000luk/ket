@@ -192,7 +192,7 @@ URL scheme: `/:org/:project/:env/<area>/…` using slugs. Reserved first segment
 | `/oauth/consent` | MCP/OAuth client consent (scopes, projects) | v1 |
 | `/device` | CLI device-code approval (`ket login`) **[added]** | v1 |
 | `/setup` | first-run wizard (setup token, instance admin, SMTP test, first org/project, SDK snippet) **[added]** | v1 |
-| `/account/profile`, `/account/security` (password, 2FA, passkeys, sessions), `/account/tokens` (PATs), `/account/notifications`, `/account/appearance` (theme, locale, density) | member settings | v1 |
+| `/account/profile`, `/account/security` (password, 2FA, passkeys, sessions), `/account/tokens` (PATs, same grant editor as org API keys), `/account/notifications`, `/account/appearance` (theme, locale, density) | member settings | v1 |
 | Command palette (overlay) | navigation, entity search, Op actions | v1 |
 | Agent panel (overlay, right sheet) | §2.9 | v1 |
 
@@ -205,7 +205,7 @@ URL scheme: `/:org/:project/:env/<area>/…` using slugs. Reserved first segment
 | `/:org/settings/members` | members, invitations, roles | v1 |
 | `/:org/settings/roles` | custom roles | v1 |
 | `/:org/settings/teams` | teams (SCIM groups map here) | later |
-| `/:org/settings/service-accounts` | `sat` tokens | v1 |
+| `/:org/settings/api-keys` | API keys (replaces service accounts): `sat` keys with a grant-matrix editor (rows = permissions or roles, columns = projects/envs, plus name-pattern matchers), expiry (default suggestion 90 d, "never" allowed), IP allowlist, surfaces (REST, MCP, git), rotate with grace, usage by Op/surface/IP, `exceeds_creator` warnings (R-19) | v1 |
 | `/:org/settings/security` | enforce 2FA, session lifetime, IP allowlist | v1 |
 | `/:org/settings/sso` | OIDC/SAML connections, verified domains, enforcement, JIT | v1 / later |
 | `/:org/settings/scim` | SCIM tokens, group→role mappings | later |
@@ -224,6 +224,8 @@ URL scheme: `/:org/:project/:env/<area>/…` using slugs. Reserved first segment
 | `/settings/environments` | list, create, kind, retention, protection (approvals), opt-in read-only link to another env's users (OD-31) | P | v1 |
 | `/settings/clients` | clients (`server`, `web`, `ios`…) + SDK snippets | P | v1 |
 | `/settings/keys` | `pk`/`sk` keys, allowed origins, rotation, "last deprecated API call" per key (§3.2) | E | v1 |
+| `/settings/git` | repo clone URL `https://<host>/<org>/<project>.git`, branches (env branches marked protected, ahead/behind deployed), protected patterns, linked remotes (GitHub/Gitea/GitLab: URL, token secret, branch map, auto-deploy, sync status), credential help (login password unless 2FA/SSO is required, else an API key) (03 §21) | P | v1 |
+| `/deploy-requests`, `/deploy-requests/$requestId` | pending deploys from pushes, dashboard deploys, remotes and branch routing: commit, script diff, capability diff, approve/reject by a second member (03 §21.4) | E | v1 |
 | `/settings/danger` | transfer, delete project/env | P | v1 |
 
 **Analytics**
@@ -233,13 +235,15 @@ URL scheme: `/:org/:project/:env/<area>/…` using slugs. Reserved first segment
 | `/insights` | saved insights list | P/E | v1 |
 | `/insights/new?kind=trends\|funnel\|retention\|paths\|stickiness\|lifecycle` | insight builder | E | v1 |
 | `/insights/$insightId` | insight view/edit, annotations | E | v1 |
-| `/dashboards`, `/dashboards/$dashboardId` | dashboard grid, tile refresh, share link / embed (§2.14) | E | v1 |
+| `/dashboards`, `/dashboards/$dashboardId` | dashboard grid, tile refresh, share link / embed (§2.14); tile types insight, text, stat and view; dashboard variables (02 §10.9) | E | v1 |
+| `/insights/new?kind=sql` | SQL insight: KetQL editor, params, viz picker, optional transform (editor + test on the sandbox pool) (02 §10.9) | E | v1 |
+| `/reports`, `/reports/$reportId`, `/reports/$reportId/runs/$runId` | scheduled reports: source, schedule, delivery, narrative toggle; frozen runs, shareable by public link (02 §10.9) | E | v1 |
 | `/events/live` | live tail (§2.7) | E | v1 |
 | `/events/explore` | raw event explorer (DataGrid server mode, filters, columns) | E | v1 |
 | `/events/definitions`, `/events/definitions/$name` | event registry, descriptions, PII tags, allow/deny | P | v1 |
 | `/properties` | property registry, types, PII | P | v1 |
 | `/users` | user list (filters, cohorts) | E | v1 |
-| `/users/$userId` | profile: properties, devices/OSes, sessions timeline, events, User Store entries, computed values, flag evaluations with per-user overrides (visible + editable, audit-logged, OD-53), AI conversations, feedback, crashes, consent; DSR actions. PII fields masked for members without `pii:read` (OD-26) | E | v1 |
+| `/users/$userId` | profile: properties, devices/OSes, sessions timeline, events, User Store entries, computed values, behavior panel (vector top dims, cluster, policy assignments with explain), flag evaluations with per-user overrides (visible + editable, audit-logged, OD-53), AI conversations, feedback, crashes, consent; DSR actions. PII fields masked for members without `pii:read` (OD-26) | E | v1 |
 | `/cohorts`, `/cohorts/$cohortId` | static/dynamic cohorts | E | v1 |
 | `/groups`, `/groups/$groupId` | B2B group analytics | E | v1 |
 | `/web` | web analytics (pages, referrers, UTM, vitals) | E | v1 |
@@ -276,10 +280,12 @@ URL scheme: `/:org/:project/:env/<area>/…` using slugs. Reserved first segment
 | Route | Screen | Level | Tier |
 |---|---|---|---|
 | `/flags` | flag list across envs (status per env matrix) | P+E | v1 |
-| `/flags/$flagKey` | variants, payloads (P); rules, rollout %, incremental schedule, expression rules, script toggles (E); exposure chart; code snippet | P+E | v1 |
+| `/flags/$flagKey` | variants, payloads (P); rules, rollout %, incremental schedule, expression rules, script toggles, `policy` rules (E); exposure chart; code snippet. Branch flags: scope selectors, priority, per-variant base branch and per-script overrides, `branch_missing` per env, effective routing preview for a user (03 §21.7) | P+E | v1 |
 | `/flags/$flagKey/history` | change history (audit-backed), revert | E | v1 |
 | `/flags/$flagKey/approvals` | pending change requests | E | v1 |
 | `/experiments`, `/experiments/$experimentId` | setup, metrics, results (Bayesian/frequentist, CUPED) | E | v1 |
+| `/behavior`, `/behavior/$spaceKey` | behavior spaces: features, transform, PCA/clusters, model versions, recompute status (02 §9.6) | P+E | v1 |
+| `/policies`, `/policies/$policyId` | behavior policies: candidates, targets editor, explore/holdout presets (Conservative, Balanced, Aggressive) or custom shares, `delta_source` with a "possibly biased (observational)" badge, learning state per variant, delta heatmap (dims × variants), assignment shares, experiment results, halt banner (05 §8.6) | E | v1 |
 
 **AI**
 
@@ -302,7 +308,7 @@ URL scheme: `/:org/:project/:env/<area>/…` using slugs. Reserved first segment
 | Route | Screen | Level | Tier |
 |---|---|---|---|
 | `/scripts` | scripts list, hooks registered, active deployment per env | P+E | v1 |
-| `/scripts/$scriptId` | editor (§2.4), test panel, deploy | P | v1 |
+| `/scripts/$scriptId` (`?branch=`) | editor (§2.4) with a branch picker (Save commits to the branch, Deploy commits to `env/<env>`), test panel, deploy | P | v1 |
 | `/scripts/$scriptId/versions`, `/scripts/$scriptId/versions/$versionId` | versions, diff, rollback | P+E | v1 |
 | `/scripts/$scriptId/invocations` | invocations log, errors, CPU, durations | E | v1 |
 | `/hooks` | hook registry: which hooks have active code (sync and `.background` variants listed separately, R-5), class, deadline, breaker state | E | v1 |
@@ -542,7 +548,7 @@ CREATE TABLE share_links (
   }
   ```
   On org events `project_id` and `env_id` are `null`.
-- Event types (v1). Environment: `flag.created|updated|deleted`, `script.deployed|rolled_back`, `deployment.failed`, `issue.created|regressed|resolved`, `feedback.created`, `alert.triggered`, `dsr.completed`, `export.completed`, `key.created|revoked`, `ai.budget_exceeded`, `share.created|revoked`. Org: `member.added|removed|role_changed`, `project.created|deleted`, `environment.created|deleted`, `sso.connection_changed`. Catalog generated from `Ket.Pipelines.EventTypes` into `docs/reference/webhook-events.md`.
+- Event types (v1). Environment: `flag.created|updated|deleted`, `script.deployed|rolled_back`, `deployment.failed`, `git.ref_updated`, `deploy_request.created|approved|rejected`, `policy.halted`, `report.delivered`, `issue.created|regressed|resolved`, `feedback.created`, `alert.triggered`, `dsr.completed`, `export.completed`, `key.created|revoked`, `ai.budget_exceeded`, `share.created|revoked`. Org: `member.added|removed|role_changed`, `project.created|deleted`, `environment.created|deleted`, `sso.connection_changed`. Catalog generated from `Ket.Pipelines.EventTypes` into `docs/reference/webhook-events.md`.
 - Delivery: success = 2xx within 10 s. Retries at +5 s, +5 m, +30 m, +2 h, +5 h, +10 h, +10 h (≈ 27 h total); then the delivery is `failed`. Endpoint auto-disabled after 5 consecutive days of failures, with email to project admins (org admins for org endpoints). Manual replay of any delivery from the UI/API for 30 days.
 - Ordering: not guaranteed; receivers use `created_at` + resource `updated_at`.
 - Egress through `Ket.Egress` (SSRF guard, 01 §13).

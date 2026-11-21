@@ -40,6 +40,7 @@ Tier = **v1** or **later** (R-2; there is no MVP tier). Unmarked = owner-listed;
 | | Multivariate (string/number) flags **[added]** | v1 | LaunchDarkly, GrowthBook |
 | | Integer and enum flags (typed values: `integer` = whole numbers, `enum` = one of a declared list of members; R-14) **[added]** | v1 | OpenFeature integer, Statsig/Unleash enums |
 | | JSON flags = remote config (with optional JSON Schema validation) **[added]** | v1 | Firebase RC, Statsig dynamic configs |
+| | Branch flags (`value_type = 'branch'`): any number of flags, each scoped to scripts/hooks, route invocations to git branch deployments with per-script overrides (R-15, 03 §21.7) | v1 | Vercel preview routing |
 | | Percentage rollouts with stable hashing | v1 | all |
 | | Incremental rollouts (step plans, linear +x %/period) | v1 | LaunchDarkly progressive rollouts |
 | | Auto-halt / auto-rollback on guard-metric regression **[added]** | v1 | LaunchDarkly guarded rollouts, Statsig |
@@ -75,6 +76,7 @@ Tier = **v1** or **later** (R-2; there is no MVP tier). Unmarked = owner-listed;
 | | Mutually exclusive layers, global holdouts | v1 | Statsig layers, Eppo |
 | | Power / MDE / duration calculator | v1 | all |
 | | Sticky assignment (persist first assignment server-side) | v1 | GrowthBook sticky bucketing |
+| | Per-user behavior policies: behavior vectors, per-variant delta vectors (randomized or adjusted observational), multiple weighted targets, `policy` flag rule, explore/holdout with presets, guardrails (R-16, §8.6) | v1 | uplift modelling, contextual bandits |
 | | Quantile metrics, dimension slicing beyond 1 level, bandits (Thompson), arbitrary CUPED covariates | later | Statsig, Eppo |
 | Automation | Events → script → User Store → app reads pattern (documented, typed) | v1 | — |
 | | Offers (structured discounts: grant/expire/redeem, the `suggestedDiscount` pattern as a first-class object) **[added]** | v1 | Braze promo codes |
@@ -126,10 +128,12 @@ CREATE TABLE flags (
   key             text NOT NULL,                    -- [a-z0-9][a-z0-9_.-]{0,99}; what SDKs use
   name            text NOT NULL,
   description     text,
-  value_type      text NOT NULL CHECK (value_type IN ('boolean','string','number','integer','enum','json')),
+  value_type      text NOT NULL CHECK (value_type IN ('boolean','string','number','integer','enum','json','branch')),
   variants        jsonb NOT NULL,                   -- [{"key":"off","value":false,"name":..,"description":..}, ...] max 20
   value_schema    jsonb,                            -- optional JSON Schema (json flags)
   enum_values     jsonb,                            -- enum flags only: ordered member list ["small","medium","large"], 1..50, each [A-Za-z0-9_.-]{1,64}, unique
+  branch_scope    jsonb,                            -- branch flags only: selectors ["checkout", "pricing-*#http.route:*"] (03 §21.7), 1..50
+  branch_priority integer,                          -- branch flags only: unique per project among branch flags; lower wins ties
   salt            text NOT NULL,                    -- 8 random base62 chars, fixed at create; survives key rename
   lifecycle       text NOT NULL DEFAULT 'temporary' CHECK (lifecycle IN ('temporary','permanent')),
   owner_member_id uuid REFERENCES members(id),
@@ -224,6 +228,8 @@ CREATE TABLE flag_code_refs (                       -- uploaded by `ket flags sc
   PRIMARY KEY (project_id, repo, branch, flag_key, path, line)
 );
 ```
+
+**Branch flags (R-15).** A variant value is a branch name, `{"base": "<branch>" | null, "scripts": {"<slug>": "<branch>"}}` or `null` (no routing). Branch flags are always `client_visible = false` and `hook_enabled = false` (a `flags.evaluate` script choosing which scripts run is circular), may not carry a `policy` rule, and are evaluated only by script dispatch (03 §21.7) and `flags.explain`; an sk caller may read one as JSON. A variant may name a branch an env lacks: it falls back (03 §21.7) and the flag page shows `branch_missing` per env. Changing a branch flag's env state needs `scripts:deploy` on the env as well as `flags:write`, because routing is a deploy. R-14 typed accessors are unchanged.
 
 Rules for writes: a flag state change is one transaction: update `flag_env_states` (`version += 1`), insert `flag_revisions`, insert `audit_entries`, bump `environments.config_version`; after commit broadcast `cfg:<env_id>` with `{:cfg_changed, :flags, version}`. Transaction touches ≤ 5 rows plus target-set diffs (≤ 1000 per tx; larger uploads chunk across tx with a staging `set_id` swap).
 
@@ -430,9 +436,10 @@ CREATE TABLE IF NOT EXISTS ket.flag_exposures {on_cluster}
   flag_key        LowCardinality(String),
   flag_version    UInt32,
   variant         LowCardinality(String),
-  reason          LowCardinality(String),   -- TARGETING_MATCH|SPLIT|DEFAULT|DISABLED|PREREQUISITE_FAILED|OVERRIDE|TARGET|HOOK|ERROR
+  reason          LowCardinality(String),   -- TARGETING_MATCH|SPLIT|DEFAULT|DISABLED|PREREQUISITE_FAILED|OVERRIDE|TARGET|HOOK|POLICY|ERROR
   rule_id         LowCardinality(String),
   experiment_id   UUID,                     -- zero UUID when none (no Nullable on hot tables)
+  policy_model    UInt32,                   -- policy model version that served this (0 = none; added by migration, §8.6)
   unit            String,                   -- the bucketing unit string
   user_id         UUID,                     -- resolved usr_ (zero if unknown at ingest)
   app_user_id     String,
@@ -505,6 +512,45 @@ Risks
 - JSON `rules` column is queried only by id, never by JSON path (01 §5.3); "find flags using cohort X" is answered by a derived `flag_dependencies` in-memory index built from snapshots, not SQL.
 
 ---
+
+### 2.5 Behavior policies (§8.6)
+
+```sql
+CREATE TABLE policies (                       -- pol_ (environment level, like experiments)
+  id uuid PRIMARY KEY, project_id uuid NOT NULL REFERENCES projects(id), env_id uuid NOT NULL REFERENCES environments(id),
+  key text NOT NULL, name text NOT NULL, definition jsonb NOT NULL,   -- §8.6.1
+  salt text NOT NULL,                         -- explore/holdout bucketing, fixed at create
+  status text NOT NULL CHECK (status IN ('draft','learning','active','paused','halted')),
+  experiment_id uuid REFERENCES experiments(id),   -- auto-created policy vs explore vs holdout experiment (§8.6.5)
+  current_model integer, halt_reason jsonb,
+  inserted_at timestamp(6) NOT NULL, updated_at timestamp(6) NOT NULL, deleted_at timestamp(6),
+  UNIQUE (env_id, key));
+
+CREATE TABLE policy_models (                  -- plm_
+  id uuid PRIMARY KEY, policy_id uuid NOT NULL REFERENCES policies(id), version integer NOT NULL,
+  space_model_version integer NOT NULL,
+  delta_source text NOT NULL CHECK (delta_source IN ('randomized','observational')),
+  biased boolean NOT NULL,                    -- true if any served delta came from observational data
+  deltas jsonb NOT NULL,                      -- {flag: {variant: {n, source, delta:[D], se:[D], clusters:{c: {...}}}}}; > 1 MB → Ket.Storage ref
+  scorers jsonb NOT NULL,                     -- [{assignment, beta:[D], c, cluster?}] (§8.6.2)
+  diagnostics jsonb NOT NULL,                 -- srm, excluded units, overlap trimming, learning state per variant
+  fitted_at timestamp(6) NOT NULL, UNIQUE (policy_id, version));
+```
+
+CH `ket.policy_assignments` (`-- ket:sql_exposed: true`, row policy, `-- ket:dsr` user-keyed):
+
+```sql
+CREATE TABLE IF NOT EXISTS ket.policy_assignments {on_cluster}
+(
+  env_id UUID, policy_id UUID, model_version UInt32, ts DateTime64(3, 'UTC'),
+  user_id UUID, assignment Map(LowCardinality(String), LowCardinality(String)),
+  margin Float32, sigma Float32, cluster UInt16, changed UInt8
+)
+ENGINE = {engine}
+PARTITION BY toYYYYMM(ts)
+ORDER BY (env_id, policy_id, user_id, ts)
+TTL toDateTime(ts) + INTERVAL 180 DAY;
+```
 
 ## 3. KEX — the targeting expression language
 
@@ -747,6 +793,8 @@ Missing unit when a rollout or split is needed → the rule is treated as "not i
 
 Integer flags carry `"type": "integer"`; enum flags carry `"type": "enum", "enum": ["small", "medium", "large"]` so SDKs can validate a caller's default and codegen can emit a union type.
 
+Flags with a `policy` rule are `server` locality (stub in the payload). Branch flags (R-15) are never in client payloads; server payloads carry them as `"type": "branch"` stubs with `server` locality.
+
 Size budget: ≤ 256 KB gzip per env (P7). Over budget → compile warning in the dashboard; sets > 50k items force `server` locality for that flag.
 
 ### 4.4 Evaluation algorithm (normative; identical in Elixir and SDKs)
@@ -769,6 +817,18 @@ evaluate(flag, ctx, memo):
         u = unit(flag.bucketBy, ctx); if u missing: continue
         if bucket(rule.salt||flag.salt, "r", u) >= rule.rollout: continue
         v = pick(rule.split, bucket(flag.salt, "v", u)) → (v, SPLIT, rule.id)
+ 7p   [server] a rule with `policy` (§8.6.4) instead of serve/rollout, after its `if` matched:
+        u = unit(flag.bucketBy, ctx); if u missing: continue
+        if policy.status ∉ {learning, active} or eval_kir(policy.exclude, ctx)
+                                                             → (rule.policy.fallback, POLICY, rule.id, detail POLICY_OFF)
+        b = bucket(policy.salt, "x", u)
+        if b < policy.holdout_bp × 10                       → (rule.policy.fallback, POLICY, rule.id, detail POLICY_HOLDOUT)
+        if b < (policy.holdout_bp + policy.explore_bp) × 10 → (pick_uniform(policy variants of this flag,
+                                                                bucket(policy.salt, "v:" + flag.key, u)), SPLIT, rule.id + "#explore")
+        a = user.kv["$policy." + policy.key]                 (already in the eval profile, no extra round trip)
+        if a and policy.status == active and age(a.m) ≤ max_model_age and a.a[flag.key] is a variant
+                                                             → (a.a[flag.key], POLICY, rule.id)
+        else                                                 → (rule.policy.fallback, POLICY, rule.id, detail POLICY_LEARNING)
   8  same as 7 for flag.default (condition always true; if not in rollout → (off, DEFAULT))
   9  [server] if hook_enabled: run hook flags.evaluate:<key> (sync, awaited, R-5) with deadline (default 20 ms for flags);
         returned variant key (valid) replaces result, reason HOOK; timeout/error → keep step-8 result.
@@ -776,7 +836,7 @@ evaluate(flag, ctx, memo):
  10  exposure: if flag.track and caller is not "peek" → record (dedupe §7)
 ```
 
-Result type everywhere: `{key, value, variant, reason, ruleId?, flagVersion, errorCode?}`. Reasons map to OpenFeature's (`TARGETING_MATCH`, `SPLIT`, `DEFAULT`, `DISABLED`, `ERROR`, plus `STATIC`/`CACHED` on client SDKs) with Ket-specific detail in `reasonDetail` (`PREREQUISITE_FAILED`, `OVERRIDE`, `TARGET`, `HOOK`).
+Result type everywhere: `{key, value, variant, reason, ruleId?, flagVersion, errorCode?}`. Reasons map to OpenFeature's (`TARGETING_MATCH`, `SPLIT`, `DEFAULT`, `DISABLED`, `ERROR`, plus `STATIC`/`CACHED` on client SDKs) with Ket-specific detail in `reasonDetail` (`PREREQUISITE_FAILED`, `OVERRIDE`, `TARGET`, `HOOK`, `POLICY`, `POLICY_HOLDOUT`, `POLICY_LEARNING`, `POLICY_OFF`). `POLICY` maps to OpenFeature `TARGETING_MATCH`.
 
 Kill switch fast path: `flags.toggle` (Op) writes only `enabled`, skips recompilation (the snapshot keeps the compiled rules and flips one field) so it propagates on the fast path (target p99 ≤ 500 ms to all nodes, §15 F4).
 
@@ -1096,6 +1156,105 @@ Risks
 - Experiment analysis load on CH: 100 running experiments × 10 metrics hourly = 1000 queries/h. On the 4 vCPU reference node (F11 est. 40 s p50 per large experiment, 2 concurrent) that is more than an hour of work per hour for large experiments, so the hourly cadence is best-effort: `Analyze` jobs are bounded by the `rollups` queue and the `Ket.CH.Batch` pool (01), skip a run if the previous one for that experiment is still queued, and the UI shows the result's `computed_at`. Caching the `exposed` CTE as a temporary table per run keeps each metric query cheap.
 
 ---
+
+### 8.6 Behavior policies (R-16)
+
+A **policy** (`pol_`, env level) personalizes flags per user: each user has a behavior vector `v` (02 §9.6); one or more weighted **targets** live in the same space ("users' behavior when buying"); for each candidate flag variant Ket estimates the average **delta vector** Δ that variant causes; per user, Ket serves the variants whose deltas move `v` closest to the targets. This is uplift modelling / a contextual bandit in the owner's geometry: with one target dimension ("purchase rate") it is classic per-user uplift targeting. Everything is a ClickHouse batch job except serving, which is one User Store read in the evaluator.
+
+#### 8.6.1 Definition (config, Ops, REST, MCP and scripts all edit the same object, R-3)
+
+```jsonc
+// policies.definition
+{
+  "space": "bsp_..",
+  "candidates": [                                   // ≤ 8 flags; control = the flag's off/fallback variant
+    {"flag": "discount-banner", "variants": ["off", "ten", "twenty"], "cost": {"ten": 0.05, "twenty": 0.12}},
+    {"flag": "new-onboarding",  "variants": ["off", "on"]}
+  ],
+  "targets": [                                      // any number, weighted
+    {"key": "buyer",   "weight": 1.0, "kind": "conditioned", "event": "purchase", "lookback_days": 7},   // mean vector of users in the 7 d before a purchase
+    {"key": "engaged", "weight": 0.5, "kind": "cohort", "cohort": "coh_.."},                          // cohort centroid
+    {"key": "manual",  "weight": 0.3, "kind": "manual", "dims": {"evt:checkout_view": 1.5}},          // sparse, z-units; distance only over named dims
+    {"key": "ltv",     "weight": 0.5, "kind": "script"}                                               // hook policies.target:<policy key>
+  ],
+  "dim_weights": {"evt:purchase": 3.0},             // diagonal metric W, default 1
+  "distance": "sq_euclidean",                       // | "cosine" (no linear shortcut; scored directly in CH, slower)
+  "exclude": "user.props.plan == 'enterprise'",     // KEX: never personalized (served fallback)
+  "caps": {"discount-banner.twenty": 0.15},         // max share of assigned users per variant
+  "delta_source": "randomized",                     // | "observational" (§8.6.3)
+  "explore_bp": 1000, "holdout_bp": 500,            // basis points; Balanced preset
+  "min_margin_z": 1.0,                              // serve a non-control assignment only if improvement > z·σ
+  "min_dwell_days": 7, "hysteresis": 0.1,           // anti-flapping
+  "use_clusters": true,                             // per-cluster deltas when the space has clusters
+  "max_model_age_days": 14, "refit": "daily"
+}
+```
+
+Shares: `explore_bp` and `holdout_bp` are each 0..5000 with a sum ≤ 5000, and at least one is > 0 (else `invalid_input:no_comparison_arm`, since the guardrails need a comparison arm). The dashboard offers presets that only fill these numbers; config, Ops, REST and scripts (`policies.policy(k).update`) can set any valid value:
+
+| Preset | Explore | Holdout | `min_margin_z` | For |
+|---|---|---|---|---|
+| Conservative | 5 % | 10 % | 2.0 | revenue-sensitive flags: more users on the known fallback, fewer and surer personalizations |
+| **Balanced** (default) | 10 % | 5 % | 1.0 | most policies |
+| Aggressive | 20 % | 2 % | 0.5 | fast learning on low-risk flags |
+
+#### 8.6.2 Scoring
+
+For an assignment `a` (one variant per candidate flag; Δ_a = Σ of its flags' deltas, additive in v1) and user vector `v`:
+
+`S(a; v) = Σ_j α_j · Σ_k w_k m_jk (v_k + Δ_ak − t_jk)² + λ_a` (`α_j` target weight, `m_jk` = 1 if target j defines dim k, `λ_a` = sum of variant costs).
+
+The metric is a weighted squared distance, so the improvement over control is **linear in v**: `G_a(v) = S(control; v) − S(a; v) = −Σ_k β_ak v_k − c_a` with `β_ak = 2 w_k Δ_ak Σ_j α_j m_jk` and `c_a = Σ_k w_k Σ_j α_j m_jk (Δ_ak² − 2 Δ_ak t_jk) + λ_a`. A fitted policy is therefore ≤ 64 linear scorers (greedy over flags: take the best single flag change, add the next while `G` still grows, instead of 2⁸ combinations). Uncertainty `σ_a(v)² = Σ_k (∂G/∂Δ_ak)² se_ak²` with `∂G/∂Δ_ak = −2 w_k Σ_j α_j m_jk (v_k + Δ_ak − t_jk)`; `a` is served only if `G_a(v) > min_margin_z · σ_a(v)`, else control. Caps: candidates sorted by margin fill up to the cap. With clusters, scorers are per cluster.
+
+Assignment (`Ket.Policies.Jobs.Assign`, after each fit and hourly for newly scored users): one CH statement over `user_behavior_vectors` (`dotProduct(vec, β)` per scorer) writes `ket.policy_assignments` and, **for changed users only**, the reserved User Store key `$policy.<policy key>` = `{"m": model_version, "a": {"discount-banner": "ten", "new-onboarding": "off"}, "at": ms}` via `Ket.UserKV.put_reserved/5` (02 §9.5). Hysteresis: a user switches only if the new margin beats the current one by `hysteresis` and the current assignment is older than `min_dwell_days`. Users without a vector get fallback until the hourly job scores them (≤ 2 h).
+
+#### 8.6.3 Deltas (`Ket.Policies.Jobs.Fit`, daily)
+
+Δ for flag `f`, variant `x` vs control `c` is the per-dimension difference in post-exposure behavior, estimated from sufficient statistics in CH (per flag, variant, cluster, dim: `n, Σy, Σy², Σx, Σx², Σxy` via `sumForEach`; one query per policy, never per-user rows to Elixir). Windows: first exposure `t0`; pre vector over `[t0 − 28 d, t0)`, post vector over `[t0 + 2 d, t0 + 16 d)` (2 d burn-in against novelty), both with the space normalization current at `t0` (versions are never mixed). Multi-exposed units (two variants) are excluded and counted.
+
+`delta_source` (per policy) chooses the data:
+- **`randomized`** (default): only randomized assignments — exposures with reason `SPLIT` from the policy's explore arm (`rule_id = '<rule>#explore'`) or from an experiment on that flag (`experiment_id` set). Estimator: CUPED per dimension in `Ket.Experiments.Stats` (`θ_k = cov(y_k, x_k)/var(x_k)`, `Δ_k = (ȳ_xk − θ_k x̄_xk) − (ȳ_ck − θ_k x̄_ck)`, `se_k` per §8.4), SRM χ² on the explore arm (p < 0.001 → model not used).
+- **`observational`**: additionally non-random switches (`TARGETING_MATCH`, `TARGET`, `OVERRIDE`, `HOOK`, rollout `SPLIT` without an experiment, script `setState` changes), with statistical adjustment: a propensity model `p(x | pre-vector, cluster)` (L2 logistic regression on a ≤ 100k sample in `Ket.Native`), overlap trimming to `p ∈ [0.05, 0.95]`, and an inverse-propensity-weighted difference-in-differences per dimension; `se` by the sandwich estimator, inflated × 1.5. Randomized data wins for a variant whenever it alone reaches the minimum samples. A model with any observational delta has `biased = true`: the policy page, the delta heatmap, `policies.explain`, the script `PolicyExplain.biased` and MCP results carry a **"possibly biased (observational)"** badge, because unmeasured confounders can remain. Policy-served exposures (`POLICY`) are never used in either mode (feedback loop).
+
+Then for both: empirical-Bayes shrinkage `Δ̃_k = Δ_k · τ_k² / (τ_k² + se_k²)`; per-cluster deltas shrink toward the global one, `Δ̃_c = w_c Δ_c + (1 − w_c) Δ_global`, `w_c = n_c / (n_c + 500)`. A variant is exploitable only with n ≥ 1000 per arm globally (≥ 200 per arm per cluster) over ≥ 7 days; below that the policy is in **learning** state (non-explore users get fallback). Each fit writes a `policy_models` row; serving accepts an assignment only while its model is ≤ `max_model_age_days` old.
+
+#### 8.6.4 Serving: the `policy` rule
+
+A `policy` rule works with every flag value type except `branch` (R-14 unchanged) and is added to a candidate flag's env rules like any rule; `flags.update` validates that the policy lists that flag and the variants exist, and the compiler marks the flag `server` locality:
+
+```jsonc
+{ "id": "r3", "if": ["!", ["inCohort", "c_staff"]], "policy": {"id": "pol_..", "fallback": "off"} }
+```
+
+Evaluation is §4.4 step 7p. Per-flag explore hashes (`"v:" + flag.key`) give a factorial design across the policy's flags, so interaction effects can be measured later. A `flags.evaluate:<key>` hook (step 9) still runs after and can override; `policies.decide` is the batch-time hook.
+
+#### 8.6.5 Evaluation and guardrails
+
+`policies.start` creates an experiment (§8) on the policy's primary flag with three arms defined by the policy bucket — `holdout` (fallback), `explore` (random) and `policy` (exploit) — and metrics: `$policy_distance` (target distance computed from post-period vectors) plus any experiment metrics the owner adds (e.g. purchase conversion). The bucket split is random, so policy vs explore and policy vs holdout are valid comparisons with the existing engine (sequential + CUPED, OD-48); with `holdout_bp = 0` the comparison arm is explore. Guardrails reuse §5.2 guards on that experiment: a guardrail metric breach, SRM, or the `policy` arm worse than the comparison arm on the primary metric (one-sided, sequential) → status `halted`, every user gets fallback, alert and webhook `policy.halted`. Plus caps, `exclude`, the kill switch (`flags.toggle`), max model age and the learning state. The docs say it plainly: "closer to the buyer vector" is a proxy; a policy is judged on the real outcome metric of its experiment and halts on harm.
+
+#### 8.6.6 Scripts
+
+Hooks `policies.target:<policy>` and `policies.decide:<policy>` (03 §6.2) and the script API `behavior.vector`, `policies.policy(k)` (03 §7, capability `policies`):
+
+```ts
+capabilities({ policies: "write", users: "read" });
+
+policies.policy("checkout").target = async () => ({ dims: { "evt:purchase": 2, "evt:checkout_view": 1.5 } });
+
+policies.policy("checkout").decide = async (ctx) => {
+  const out: Record<string, Ket.PolicyAssignment | null> = {};
+  for (const u of ctx.batch) if ((u.dims["evt:refund"] ?? 0) > 2) out[u.userId] = null;   // never personalize heavy refunders
+  return out;
+};
+
+schedules.cron("holiday-mode", "0 0 20 12 *").run = async () => {
+  await policies.policy("checkout").update({ exploreBp: 500, holdoutBp: 1000, deltaSource: "randomized" });   // Conservative
+};
+```
+
+#### 8.6.7 Failure modes
+
+CH down → fit/assign jobs retry (Oban); serving keeps the last assignments until max model age, then fallback. Space model version change → deltas of the old version are not mixed. Not enough data → learning state, shown with the power estimate from `experiments.power`. Identity merge → the target user's assignment wins (KV merge rule, 02 §9.5). Feedback loops → `POLICY` exposures never feed deltas. A 10M-user env with daily churn of `$policy.` writes needs Postgres (User Store sizing, 02 §9.5). Budgets B1–B7 (§15). Later: tiny autoencoder embeddings (≤ 20 MB), Thompson-sampling exploration, real-time in-request vector updates, measured interaction effects, group-unit policies.
 
 ## 9. Remote config
 
@@ -1475,6 +1634,13 @@ Reference node per 01 §11 and OD-39: **4 vCPU / 8 GB RAM / NVMe**, single-node 
 | F17 | In-app eligibility added to `/f/v1/evaluate` | — | +0.1 ms | +0.3 ms | — | eligibility precompiled per env | `k6/flags_eval_messages` |
 | F18 | Redirects `/r/<code>`, `/l/<slug>` | 10k req/s (est.) | 0.3 ms | 3 ms | — | Cachex, click event to WAL | `k6/redirects` |
 | F19 | Audience sync diff, 10M members (later, OD-52) | — | — | ≤ 20 min (est.) | — | CH-side anti-join, streamed upload | `bench/audience_diff` (later) |
+| B1 | Behavior vectors: full recompute, 10M users, D = 256, 28 d (02 §9.6) | — | — | ≤ 15 min (est.) | ≤ 2 GB per CH query | one INSERT SELECT over `user_event_counts` | `bench/query_fixtures` scenario `behavior_full` |
+| B2 | Behavior vectors: hourly incremental (users active last hour) | — | — | ≤ 2 min (est.) | — | same statement, user filter | `bench/query_fixtures` scenario `behavior_incr` |
+| B3 | Policy delta fit (8 flags, 1M exposed units) | — | — | ≤ 3 min CH (est.); Elixir stats ≤ 50 ms | — | sufficient stats via `sumForEach` | `bench/query_fixtures` scenario `policy_fit` |
+| B4 | Policy assignment scoring, 10M users | KV diff writes ≥ 20k/s on PG (est.) | — | ≤ 5 min CH (est.); ≤ 1M changed users per run | — | linear scorers, `dotProduct` in CH, changed users only | `bench/query_fixtures` scenario `policy_assign` |
+| B5 | Serving overhead of a `policy` rule | — | +0.5 µs | +2 µs over F2; F3b unchanged | — | assignment read from the eval profile | `bench/flag_eval.exs` variant `policy` |
+| B6 | `Ket.Native` kernels: k-means++ (100k × 64, K = 32, 20 iter) / PCA (D = 256) | — | — | ≤ 3 s / ≤ 200 ms dirty CPU (est.), chunked ≤ 100 ms per call | packed `f32` binaries | Rust kernels (01 §11.4) | `bench/native/behavior_kernels.exs` |
+| B7 | Model artifacts per space or policy | — | — | ≤ 20 MB (owner cap; linear models ≤ 1 MB) | — | size check in the fit job | fit job assertion |
 
 Benchmark notes
 - SDK eval benches run on the same dedicated runner as Benchee and gate PRs in each SDK package with the same 10 % median rule. Reference runtimes: Node 24, a current Go release, JDK 21. They measure the SDK, not the Ket node, so OD-39 does not change them.
@@ -1516,6 +1682,13 @@ Every action is an Op (01 §9.3). The secret-key app REST API (`/api/v1`, OpenAP
 | `experiments.create`, `.update`, `.start`, `.stop`, `.restart`, `.conclude` | `experiments:write` | env | production (start/stop/restart/conclude) | yes |
 | `experiments.results`, `experiments.power` | `experiments:read` | env | never | — |
 | `layers.create`, `.update`, `.list` (layers and holdouts) | `experiments:write`, `experiments:read` | env | production (update) | yes |
+| `behavior_spaces.create/update/delete/list/get` (02 §9.6) | `experiments:write` / `experiments:read` | project | delete: destructive | yes |
+| `behavior_spaces.recompute`, `behavior_spaces.status` | `experiments:write` / `experiments:read` | env | never | — |
+| `behavior.vector_get` (one user) | `users:read` | env | never | — |
+| `policies.create/update/delete/list/get` (§8.6; `update` covers shares, presets, `delta_source`, targets) | `experiments:write` / `experiments:read`; attaching the `policy` rule is `flags.update` (`flags:write`) | env | update: production | yes |
+| `policies.start/pause/resume/halt` | `experiments:write` | env | production | — |
+| `policies.fit`, `policies.assign` (manual run, long-running) | `experiments:write` | env | never | — |
+| `policies.explain` (one user), `policies.results`, `policies.preview` (dry run: shares, caps, margins on a sample) | `experiments:read` | env | never | — |
 | `templates.create`, `.update`, `.render_preview`, `.send_test` | `messaging:write` | project | never | preview is dry |
 | `channels.connect`, `.test`, `.remove` | `messaging:admin` | env | destructive (remove) | — |
 | `topics.*`, `suppressions.list`, `suppressions.remove` | `messaging:write` | project/env | destructive (remove) | — |

@@ -131,6 +131,10 @@ Owner-listed features are unmarked; **[added]** = added for parity (Segment Func
 | Circuit breakers per (deployment, hook) | v1 | 01 §8.3 |
 | Per-invocation limits (bridge calls, fetches, connector queries, bytes) and load shedding | v1 | §5.4, §6.3 |
 | Git/CI deploy (`ket scripts deploy` with `ket_sat_`) **[added]** | v1 | |
+| Git-backed scripts: one repo per project at `/<org>/<project>.git` over smart HTTP, environments as protected `env/<env>` branches (push = deploy, with the env's approval gate), free branches, linked GitHub/Gitea/GitLab remotes (R-18) | v1 | §21 |
+| Branch routing: any number of `branch` flags, each scoped to scripts/hooks, route a user's invocations to branch deployments (R-15) | v1 | §21.7, 05 §2.1 |
+| `insights.transform(name).run`: capability-free transforms for SQL insights and view tiles (R-20) | v1 | §6.2, 02 §10.9 |
+| `behavior.vector`, `policies.policy(k)` API and the `target` / `decide` hooks of behavior policies (R-16) | v1 | §6.2, 05 §8.6 |
 | Script templates gallery (crash→Discord, engagement discount, cost guard) **[added]** | v1 | |
 | Elixir hooks, admin-authored, compiled and loaded dynamically (OD-08) | v1 | owner's "via elixir and loaded dynamically". §13 |
 | Elixir hooks exposing extra JS utils (`utils.ext.*`) **[added]** | v1 | |
@@ -502,11 +506,11 @@ Risks
 
 `Ket.Scripts.HookCatalog` (compile-time module) is the single source of truth. Each family entry has `id`, `index`, `request_path?`, `always_durable?`, `sync: {default_timeout_ms, max_timeout_ms, fail_mode, waits_before, result_schema, effects_allowed}`, `background: {effects_allowed}`, `ctx_schema`, `ops_allowed` (per variant), `max_handlers`, `tier` and the `call_site` subsystem. The `.background` entry of every family is derived, not hand-written. It is exported to `packages/script-types/hooks.json`. CI fails if that file is stale; docs and dts tests read it.
 
-Hook-id grammar: `<family>[.background][:<key>]`. Keyed families: `ai.provider.convertRequest:<slug>` (and `convertResponse`, `convertStream`, `convertError`), `events.trigger:<event>`, `flags.evaluate:<flag>`, `schedules.cron:<name>`, `jobs.run:<name>`, `computed.compute:<key>`, `http.route:<METHOD> <path>`, `webhooks.receive:<name>`, `cohorts.entered:<key>`, `cohorts.left:<key>`, `journeys.step:<journey>:<node>`. Hook ids are always the dotted script-API path (01 §15): e.g. `feedback.surveyResponse`, `ai.conversation.newMessage.background`. For keyed families the suffix goes before the key (`events.event("signup").trigger.background` → `events.trigger.background:signup`), so a key that contains dots stays unambiguous. Every hook uses assignment-style registration (`x.y = fn`, `x.y.background = fn`, or either with `hook(opts, fn)`); there are no `onX(fn)` registration functions. The 01 entry `flags.evaluate` is the family name.
+Hook-id grammar: `<family>[.background][:<key>]`. Keyed families: `ai.provider.convertRequest:<slug>` (and `convertResponse`, `convertStream`, `convertError`), `events.trigger:<event>`, `flags.evaluate:<flag>`, `schedules.cron:<name>`, `jobs.run:<name>`, `computed.compute:<key>`, `http.route:<METHOD> <path>`, `webhooks.receive:<name>`, `cohorts.entered:<key>`, `cohorts.left:<key>`, `journeys.step:<journey>:<node>`, `insights.transform:<name>`, `policies.target:<policy>`, `policies.decide:<policy>`. Hook ids are always the dotted script-API path (01 §15): e.g. `feedback.surveyResponse`, `ai.conversation.newMessage.background`. For keyed families the suffix goes before the key (`events.event("signup").trigger.background` → `events.trigger.background:signup`), so a key that contains dots stays unambiguous. Every hook uses assignment-style registration (`x.y = fn`, `x.y.background = fn`, or either with `hook(opts, fn)`); there are no `onX(fn)` registration functions. The 01 entry `flags.evaluate` is the family name.
 
 ### 6.2 Catalog
 
-Every hook path has two variants (R-5), with one exception: the four `ai.provider.*` conversion hooks have only the sync variant (the call site cannot proceed without the result), and registering `.background` on one is a deploy-time error (`effect_rejected`-style `invalid_input:no_background_variant`). Their catalog entries set `no_background: true`.
+Every hook path has two variants (R-5), with one exception: the four `ai.provider.*` conversion hooks and `insights.transform:<name>` have only the sync variant (the call site cannot proceed without the result), and registering `.background` on one is a deploy-time error (`effect_rejected`-style `invalid_input:no_background_variant`). Their catalog entries set `no_background: true`.
 - **Sync** — the plain path (`crash.report = …`, id `crash.report`). **Awaited**: the call site waits for the handler, bounded by the sync timeout, and uses its result and effects before the step named in the column "Sync: call site waits before". The handler may pull data (KV, connectors, `fetch`) within that budget. On request-path hooks (§5.4) that wait is on the app's request. Post-ack hooks never hold the SDK or app request (ingest acks at WAL fsync, ADR-06); they hold only the named next step.
 - **`.background`** — the path plus `.background` (`crash.report.background = …`; ids `crash.report.background`, `events.trigger.background:<name>`). **Never awaited.** At-most-once by default; `hook({durable: true}, fn)` makes it durable (at-least-once with retries, §10). Timeout 5 s / 30 s, durable 30 s / 15 min. The return value is ignored. Effects are applied to the stored object when they arrive. Effects that only mean something before the call site moves on are rejected with `effect_rejected`: `crash.skip_alerts`, `crash.set_fingerprint`, `ai.set_params`, `ai.set_messages`, `ai.add_fallback`, `ai.block`, `ai.tag`, `ai.set_log_mode`, `ai.set_abort_behavior`, `messaging.*`. `ai.conversation.*` effects from a background AI hook apply from the next request (04 §9.3). Background invocations are shed first under load (§6.3).
 - Families marked **always durable** already run inside a job, so there is nothing to wait for: the plain path is durable and `.background` is accepted as an alias with the same behaviour.
@@ -565,6 +569,9 @@ Timeouts are default / max and apply to the sync variant.
 | `webhooks.receive:<name>` | `webhooks.incoming(n).receive` | `POST /i/v1/hooks/<whk_id>` after signature verified in Elixir; request persisted then 202 (pipelines) | the job finishes (**always durable**) | 30 s / 15 min | retried → dead letter | — | v1 |
 | `messaging.beforeSend` | `messaging.beforeSend` | before each message delivery (messaging send pipeline, 05 §11.3) | the delivery | 50 ms / 200 ms | **fail-open**: send unchanged | effects `messaging.cancel`, `messaging.set_var` | v1 |
 | `journeys.step:<jrn>:<node>` | `journeys.journey(k).step(n).run` | a journey reaches a `script` node (05 §11.2) | the journey advances (**always durable**) | 30 s / 15 min | retried → node error branch | effects `journeys.next`, `journeys.set_var` | v1 |
+| `insights.transform:<name>` | `insights.transform(name).run` | an SQL insight or view tile using that transform renders, or `insights.transforms.test` (02 §10.9); runs on the **sandbox pool** | the tile result | 2 s / 10 s | tile shows the untransformed table plus the error | returns `InsightTransformResult` (a table, or tables + blocks); no effects, no bridge ops, no `net.fetch`; transform scripts declare no capabilities. No `.background` | v1 |
+| `policies.target:<policy>` | `policies.policy(k).target` | each fit of the policy, for its targets of kind `script` (05 §8.6) | the fit uses the target (**always durable**) | 30 s / 15 min | retried; then the last target is kept | returns `{dims}` or `{cohort}` | v1 |
+| `policies.decide:<policy>` | `policies.policy(k).decide` | each assignment batch of ≤ 1000 users (05 §8.6) | the batch is written (**always durable**) | 30 s / 15 min | retried; then the model's choice stands | returns overrides `{userId: assignment \| null}`, validated against the candidates and caps | v1 |
 
 Rules common to every hook:
 1. **Fan-out**: several scripts may register the same hook id in an env, at most `max_handlers` (request-path sync 3, everything else 20). Order is `priority` ascending, then script slug.
@@ -585,7 +592,11 @@ Rules common to every hook:
 call site ──► Dispatch.run(env_id, hook_id, ctx_fun, opts)        # ctx_fun is lazy: no ctx built if no handlers
   1. registry = :ets.lookup(:ket_cfg, {:scripts, env_id})          # compiled: hook_id → [handler]; sync and .background ids side by side
      (events: MapSet of subscribed names; ingest checks membership per event, ≈ 0.1 µs)
-  2. for each handler: canary pick (bucket(user||trigger_id) < canary_bp ? canary : stable)
+  1b branch routing (§21.7), only when the snapshot has branch flags whose scope matches this hook id:
+       evaluate each in-scope branch flag once (Ket.Flags.Eval.evaluate/3, memoized per invocation)
+       handlers = by_selection[{hook_id, variant tuple}]       # per-env LRU (1024 entries), compiled on miss from the route lists
+     no branch flag in scope → handlers come straight from step 1 (zero overhead)
+  2. for each env-set handler: canary pick (bucket(user||trigger_id) < canary_bp ? canary : stable); branch handlers have no canary
   3. prefilter / sample / breaker
   4. variant dispatch:
        sync, request path → Runtime.invoke(proc, req, deadline) in the caller's process (no extra hop)
@@ -722,6 +733,7 @@ declare global {
       offers?: boolean;                                       // ctx.user.offers.grant / revoke
       journeys?: boolean;                                     // journeys.enroll
       pii?: boolean;                                          // receive raw PII-tagged props (else masked)
+      policies?: "read" | "write";                        // policies.policy(k): read = assignment/explain, write = update (05 §8.6)
       // No net or secrets entries: any host and any project secret are allowed (R-1, §5.5, §11).
     }
 
@@ -1190,6 +1202,72 @@ declare global {
     }
     interface WebhooksApi { incoming(name: string): { get receive(): HookPoint<IncomingWebhookContext>; set receive(h: HookSlot<IncomingWebhookContext>) } }
 
+    // ───────── Behavior, policies, insight transforms (02 §9.6, §10.9; 05 §8.6) ─────────
+    /** behavior.vector needs users: "read". */
+    interface BehaviorVector {
+      readonly space: string; readonly modelVersion: number; readonly cluster: number;
+      /** Top 32 dimensions by |z|, e.g. {"evt:purchase": 1.8}. */
+      readonly dims: Readonly<Record<string, number>>;
+    }
+    interface BehaviorApi { vector(user: UserRef, space: string): Promise<BehaviorVector | null> }
+    /** flag key → variant key */
+    type PolicyAssignment = Readonly<Record<string, string>>;
+    interface PolicyExplain {
+      readonly assignment: PolicyAssignment | null;
+      readonly reason: "policy" | "explore" | "holdout" | "learning" | "excluded" | "halted";
+      readonly scores: ReadonlyArray<{ readonly assignment: PolicyAssignment; readonly margin: number; readonly sigma: number }>;
+      readonly modelVersion: number | null;
+      /** true when the model was fitted with deltaSource "observational" (possibly biased). */
+      readonly biased: boolean;
+    }
+    interface PolicyPatch {
+      exploreBp?: number; holdoutBp?: number; deltaSource?: "randomized" | "observational"; minMarginZ?: number;
+      targets?: ReadonlyArray<{ key: string; weight: number }>; caps?: Readonly<Record<string, number>>; status?: "active" | "paused";
+    }
+    interface PolicyTargetContext extends BaseContext {
+      readonly user: null;
+      readonly policy: { readonly key: string; readonly target: string; readonly dims: ReadonlyArray<string> };
+    }
+    type PolicyTargetResult = { dims: Record<string, number> } | { cohort: CohortKey };
+    interface PolicyDecideContext extends BaseContext {
+      readonly user: null;
+      readonly policy: { readonly key: string; readonly modelVersion: number };
+      readonly batch: ReadonlyArray<{
+        readonly userId: string; readonly dims: Readonly<Record<string, number>>; readonly current: PolicyAssignment | null;
+        readonly scores: ReadonlyArray<{ readonly assignment: PolicyAssignment; readonly margin: number }>;
+      }>;
+    }
+    interface PolicyHandle {
+      assignment(user: UserRef): Promise<PolicyAssignment | null>;
+      explain(user: UserRef): Promise<PolicyExplain>;
+      /** Needs policies: "write"; same validation and audit as Op policies.update. */
+      update(patch: PolicyPatch): Promise<void>;
+      /** Hook policies.target:<key>: a target of kind "script", computed at each fit. */
+      get target(): HookPoint<PolicyTargetContext>; set target(h: HookSlot<PolicyTargetContext, PolicyTargetResult | undefined>);
+      /** Hook policies.decide:<key>: per assignment batch; return overrides by user id (null = fallback), others keep the model's choice. */
+      get decide(): HookPoint<PolicyDecideContext>; set decide(h: HookSlot<PolicyDecideContext, Record<string, PolicyAssignment | null> | undefined>);
+    }
+    interface PoliciesApi { policy(key: string): PolicyHandle }
+    /** Columnar: data[i] holds column i's values. */
+    interface InsightTable { columns: ReadonlyArray<{ name: string; type: string }>; data: ReadonlyArray<ReadonlyArray<JsonValue>> }
+    type InsightBlock =
+      | { type: "chart"; table: string; viz: "line" | "bar" | "area" | "funnel" | "retention" | "pie" | "number"; x?: string; y: ReadonlyArray<string>; breakdown?: string; title?: string }
+      | { type: "table"; table: string; columns?: ReadonlyArray<string>; title?: string }
+      | { type: "stat"; table: string; column: string; label: string; unit?: "count" | "percent" | "usd_micros" | "ms" }
+      | { type: "markdown"; text: string };
+    /** A table, or named tables plus a layout of blocks (a view tile). */
+    type InsightTransformResult = InsightTable | { tables: Readonly<Record<string, InsightTable>>; blocks: ReadonlyArray<InsightBlock> };
+    interface InsightTransformContext extends BaseContext {
+      readonly user: null;
+      readonly result: InsightTable;
+      readonly params: Readonly<Record<string, JsonValue>>;
+      readonly meta: { readonly insight: string | null; readonly truncated: boolean };
+    }
+    /** Hook insights.transform:<name>, sync only, sandbox pool, no capabilities (02 §10.9). */
+    interface InsightsApi {
+      transform(name: string): { get run(): HookPoint<InsightTransformContext>; set run(h: HookSlot<InsightTransformContext, InsightTransformResult>) };
+    }
+
     // ───────── Connectors (utils.app.db) ─────────
     interface QueryOptions { timeoutMs?: number; maxRows?: number; cacheTtlMs?: number }
     interface SqlResult<R> { readonly rows: R[]; readonly rowCount: number; readonly columns: string[]; readonly truncated: boolean }
@@ -1323,6 +1401,9 @@ declare global {
   const webhooks: Ket.WebhooksApi;
   const secrets: Ket.SecretsApi;
   const utils: Ket.Utils;
+  const behavior: Ket.BehaviorApi;
+  const policies: Ket.PoliciesApi;
+  const insights: Ket.InsightsApi;
 }
 ```
 
@@ -1494,7 +1575,7 @@ CREATE TABLE scripts (
   name          text NOT NULL,
   description   text,
   runtime       text NOT NULL CHECK (runtime IN ('js','elixir')),
-  origin        text NOT NULL CHECK (origin IN ('dashboard','cli','agent','template')),
+  origin        text NOT NULL CHECK (origin IN ('dashboard','cli','agent','template','git')),
   created_by    text NOT NULL,                    -- actor id
   inserted_at   timestamp(6) NOT NULL,
   updated_at    timestamp(6) NOT NULL,
@@ -1518,7 +1599,8 @@ CREATE TABLE script_versions (
   deps            jsonb NOT NULL DEFAULT '{}',    -- js: npm lock {"<pkg>": {"version":"x.y.z","files":{"<esm.sh path>":"<sha256>"}}} (§9.2)
   diagnostics     jsonb NOT NULL DEFAULT '[]',    -- tsc/esbuild messages
   message         text,                           -- commit-style message
-  git_sha         text,
+  git_sha         text,                           -- commit that introduced this version (§21)
+  tree_sha        bytea,                          -- git tree of scripts/<slug>/ (SHA-1, 20 bytes); versions dedupe by (script_id, tree_sha), §21.4
   elixir_module   text,                           -- elixir only: generated namespace 'Elixir.KetHooks.V<scv hex>' (§13)
   created_by      text NOT NULL,
   inserted_at     timestamp(6) NOT NULL,
@@ -1541,6 +1623,7 @@ CREATE TABLE script_deployments (
   script_id          uuid NOT NULL REFERENCES scripts(id),
   script_version_id  uuid NOT NULL REFERENCES script_versions(id),
   track              text NOT NULL CHECK (track IN ('stable','canary')),
+  branch             text NOT NULL DEFAULT '',    -- '' = the env set (env/<env> branch); else a branch deployment routed by branch flags (§21.7); canary only with ''
   rollout_bp         integer NOT NULL DEFAULT 10000 CHECK (rollout_bp BETWEEN 0 AND 10000),  -- canary share (basis points)
   status             text NOT NULL CHECK (status IN ('active','paused','superseded','rolled_back','quarantined')),
   granted_caps       jsonb NOT NULL,              -- capabilities approved for this deployment
@@ -1553,7 +1636,7 @@ CREATE TABLE script_deployments (
   ended_at           timestamp(6)
 );
 CREATE UNIQUE INDEX script_deployments_one_active
-  ON script_deployments (env_id, script_id, track) WHERE status IN ('active','paused');   -- partial index: PG + SQLite ok
+  ON script_deployments (env_id, script_id, track, branch) WHERE status IN ('active','paused');   -- partial index: PG + SQLite ok
 
 CREATE TABLE script_schedules (                   -- materialized from manifest on deploy
   env_id        uuid NOT NULL,
@@ -1597,6 +1680,9 @@ member/agent/CI ─► Ops.run("scripts.deploy", actor, {env_id, script_id, vers
  1. authz scripts:deploy; Op confirm: :production (agent/MCP → confirmation_required)
  2. cap diff = manifest.capabilities − currently granted_caps(env, script)
       non-empty → requires scripts:grant (member) → else 403 / confirmation_required{diff}
+ 2b env protection (01 §4.5): the env requires approval → write the commit on env/<env> (§21.4), create a
+      deploy request (dpr_, status pending) and return {deploy_request, ready: false}; steps 3–6 run when a
+      second member approves (deploy_requests.approve). Same gate for git pushes, remotes and branch routing
  3. tx (≤ 50 ms):
       supersede current active row (same track) → status 'superseded', ended_at
       insert script_deployments(active, granted_caps = manifest caps, previous_id)
@@ -2103,6 +2189,11 @@ How the numbers were re-based from the earlier 8 vCPU / 16 GB / 4-process drafts
 | R13 | Elixir hook invoke | 25k inv/s (est.) | 20 µs | 100 µs | — | in-BEAM Task | `bench/elixir_hook_invoke` |
 | R14 | workerd idle process RSS | — | — | ≤ 60 MB **[verify S2]** | — | — | `e2e/footprint` |
 | R15 | Per-loaded isolate memory (1 MB bundle) | — | 4 MB | 10 MB | cap 128/proc | affinity, recycle | S2 + nightly `runtime/bench/isolates` |
+| R16 | Dispatch with branch routing (§21.7), per in-scope branch flag | — | +1.5 µs | +5 µs (est.); 0 with no branch flag in scope; selection compile on LRU miss ≤ 50 µs | ≤ 1024 selections per env | route lists precompiled per (script, hook), memoized flag eval | `bench/scripts_dispatch_branch.exs` |
+| R17 | Git ref advertisement (`info/refs`, 200 refs) | — | 10 ms | 50 ms (est.) | — | refs from an ETS snapshot of `git_refs` | `bench/git/advertise.exs` |
+| R18 | `git push` of one changed script (excl. the R9 build) | — | 100 ms | 300 ms (est.) | ≤ 64 MB per push | stream-indexed pack, objects > 1 MiB spilled to disk, one tx | `bench/git/push.exs` + `git-interop` |
+| R19 | `git clone` of a 50-script / 5 MB repo | — | 0.5 s | 2 s (est.) | ≤ 64 MB | no-delta pack: stored deflated objects + headers, zero recompression | `bench/git/clone.exs` |
+| R20 | Linked remote: webhook → new commit imported (excl. build) | — | 5 s | 30 s (est.) | — | depth-1 fetch, Oban unique per remote | `e2e/git_remote_sync` against a local Gitea |
 
 Hooks/s per node (summary): ≈ 2.5k trivial invocations/s per workerd process, so 2.5k/s at the default of 1 and ≈ 5k/s with `KET_WORKERD_PROCS=2` on the reference node. Realistic handlers with 2 bridge calls are budgeted at ≈ 1.5k/s per process; plan capacity at 50 % of this. Memory on the 8 GB node: 1 workerd process ≤ 1 GiB + sandbox ≤ 1 GiB, inside the node budget (01 P23 excludes workerd).
 
@@ -2143,6 +2234,14 @@ Risks
 | `connectors.create/update/test/delete` | `connectors:write` | update creds: `:production` | |
 | `plugins.list/reload` | org `owner` | always | compiled plugins in `KET_PLUGINS_DIR` (§13) |
 | `jobs.enqueue` | `scripts:deploy` | never | app-API form of the bridge op (R-3); runs `jobs.run:<name>` of the active deployment |
+| `git.refs.list`, `git.log`, `git.trees.get`, `git.blobs.get` | `scripts:read` | never | REST twins of fetch (§21.5) |
+| `git.commits.create` (files JSON → commit on a branch, like a contents API) | `scripts:write`; on `env/<env>`: `scripts:deploy` on that env | env branch: `:production` | same pipeline as a push (§21.4) |
+| `git.branches.create/delete` | `scripts:write` | delete: destructive | `env/*` branches follow their env and cannot be deleted |
+| `git.branches.promote {from, to_env}` | `scripts:deploy` | `:production` | fast-forward onto `env/<to_env>` (§21.4) |
+| `git.settings.update` (protected patterns, `max_branches`) | `scripts:admin` | never | |
+| `git.remotes.create/update/delete/list/sync_now` | `scripts:deploy` + `secrets:write` for the token | always for agent/MCP (`risk: :egress`) | §21.6 |
+| `deploy_requests.list/get` | `scripts:read` | never | §21.4 |
+| `deploy_requests.approve/reject` | `scripts:deploy` on the env (+ `scripts:grant` when `cap_diff` is non-empty); interactive, approver ≠ requester | always | needs a member session, never a key or agent token (01 §9.3) |
 
 New permissions for 01 §4.5: `scripts:grant`, `config:read`, `config:write`, `secrets:write`, `connectors:write`.
 
@@ -2203,3 +2302,166 @@ Risks — the main ones:
 2. No isolate eviction in OSS workerd (§1, R3).
 3. Cloud multi-tenancy depends on gVisor (§16).
 4. Customer-DB load from event hooks (§12).
+
+---
+
+## 21. Git-backed scripts (R-15, R-18)
+
+### 21.1 Model
+
+Every **project** has one git repository served by Ket over smart HTTP: `git clone https://<host>/<org>/<project>.git`. The app DB stays the single source of truth; git is a protocol view over it ("simulated storage"), so every node can serve it and there is no disk owner. Branches exist everywhere: the editor, the REST API, deploys and flags.
+
+| Ref | Meaning | Who may update it |
+|---|---|---|
+| `refs/heads/env/<env-slug>` (e.g. `env/production`, `env/staging`) | the environment's script set. One per environment, created and deleted with the env. A push here is a deploy to that env (§21.4) | `scripts:deploy` on that env; fast-forward only; never deleted by a push |
+| `refs/heads/main` | default branch (`HEAD`), free; created at repo creation with production's tree | `scripts:write` on the project |
+| `refs/heads/<other>` | free branches (features, experiments); built on push, routed to users only by `branch` flags (§21.7) | `scripts:write`; force-push allowed unless the name matches `git_repos.settings.protected` |
+| `refs/ket/deployed/<env-slug>` | read-only: the commit live in that env; equals the env branch head except while a deploy request is pending or after one was rejected | Ket only |
+
+Branch names follow `git check-ref-format`, ≤ 100 bytes; the `env/` prefix is reserved. In the owner's wording "a script missing in that branch comes from main": here the fallback is the env's own branch, i.e. what is deployed in the env that evaluates the flag. Key grants may narrow pushes by `match.branch` (01 §4.5), e.g. `ci/*`.
+
+### 21.2 Implementation decision
+
+| Option | License vs AGPL-3.0 | Server side (upload-pack / receive-pack) | Storage | Verdict |
+|---|---|---|---|---|
+| Pure Elixir `Ket.Git`: pkt-line, protocol v2 `ls-refs`/`fetch`, receive-pack v0, pack read/write with OFS/REF deltas, `:zlib`, `:crypto` SHA-1 | ours | written here (~3–4k LOC with tests) | app DB + `Ket.Storage`, multi-node | **chosen** |
+| Bundle `git` (GPL-2.0-only) and run `git http-backend` as a subprocess | separate program in the image (aggregation) | complete | on-disk bare repos: a second source of truth, needs a disk owner under Helm | fallback if the pure implementation slips |
+| libgit2 / `git2-rs` NIF | GPL-2.0 with linking exception | libgit2 has no server transport | — | no |
+| gitoxide (`gix-*`, MIT/Apache-2.0) NIF | compatible | client-side protocol only | — | `gix-pack` only if pack handling misses R18 (R-17) |
+
+Why pure Elixir: repos are small (scripts ≤ 1 MB of source each), the protocol subset is small and stable (git ≥ 2.26 defaults to protocol v2 for fetch; push has no v2), and it keeps one source of truth. Fetch packs use **no deltas**: objects are stored zlib-deflated, so a pack entry is the stored bytes plus a header. The `git` binary is a CI-only dependency (`git-interop`, 01 §3.4). SSH transport and write-back to remotes are later.
+
+### 21.3 Data model
+
+Objects are content-addressed per project; versions dedupe by `(script_id, tree_sha)` (§9.1), so promotion staging → production copies nothing and rebuilds nothing.
+
+```sql
+CREATE TABLE git_repos (                       -- repo_
+  id uuid PRIMARY KEY, project_id uuid NOT NULL UNIQUE REFERENCES projects(id),
+  default_branch text NOT NULL DEFAULT 'main',
+  settings jsonb NOT NULL DEFAULT '{}',        -- {"protected":["main","release/*"],"max_branches":100}
+  inserted_at timestamp(6) NOT NULL, updated_at timestamp(6) NOT NULL);
+
+CREATE TABLE git_objects (
+  project_id uuid NOT NULL, sha bytea NOT NULL,          -- SHA-1, 20 bytes
+  type smallint NOT NULL,                                -- 1 commit, 2 tree, 3 blob, 4 tag
+  size integer NOT NULL,
+  data bytea,                                            -- zlib-deflated body when ≤ 64 KiB
+  storage_key text,                                      -- Ket.Storage 'git-objects/<sha>' otherwise
+  inserted_at timestamp(6) NOT NULL,
+  PRIMARY KEY (project_id, sha));
+
+CREATE TABLE git_refs (
+  repo_id uuid NOT NULL REFERENCES git_repos(id), name text NOT NULL,   -- 'refs/heads/env/production'
+  sha bytea NOT NULL, version bigint NOT NULL,                          -- CAS on update
+  updated_by text NOT NULL, updated_at timestamp(6) NOT NULL,
+  PRIMARY KEY (repo_id, name));
+
+CREATE TABLE git_ref_log (
+  id uuid PRIMARY KEY, repo_id uuid NOT NULL, name text NOT NULL,
+  old_sha bytea, new_sha bytea, actor text NOT NULL,
+  via text NOT NULL CHECK (via IN ('push','dashboard','api','remote','system')),
+  deployment_ids jsonb NOT NULL DEFAULT '[]', deploy_request_id uuid, inserted_at timestamp(6) NOT NULL);
+
+CREATE TABLE deploy_requests (                 -- dpr_: a deploy waiting for the env's approval gate (01 §4.5)
+  id uuid PRIMARY KEY, env_id uuid NOT NULL REFERENCES environments(id), repo_id uuid NOT NULL REFERENCES git_repos(id),
+  branch text NOT NULL,                        -- 'env/production' (env set) or a free branch (branch deployments)
+  commit_sha bytea NOT NULL,
+  changes jsonb NOT NULL,                      -- [{"script":"scr_..","version":"scv_..","op":"deploy"|"end","track":"stable"|"canary","rollout_bp":1000}]
+  cap_diff jsonb NOT NULL DEFAULT '{}',        -- non-empty → the approver also needs scripts:grant
+  source text NOT NULL CHECK (source IN ('push','dashboard','api','remote','flag')),
+  status text NOT NULL CHECK (status IN ('pending','applied','rejected','superseded','failed')),
+  reason text, created_by text NOT NULL, decided_by text,
+  inserted_at timestamp(6) NOT NULL, updated_at timestamp(6) NOT NULL);
+CREATE UNIQUE INDEX deploy_requests_one_pending ON deploy_requests (env_id, branch) WHERE status = 'pending';
+
+CREATE TABLE git_remotes (                     -- rmt_
+  id uuid PRIMARY KEY, repo_id uuid NOT NULL REFERENCES git_repos(id),
+  url text NOT NULL,                           -- https only in v1
+  auth_secret text,                            -- name of a project secret (§11): token / deploy token
+  path_prefix text NOT NULL DEFAULT '',        -- subdirectory of the remote repo that holds scripts/
+  branch_map jsonb NOT NULL,                   -- [{"remote":"main","local":"env/staging"},{"remote":"feature/*","local":"$1"}]
+  auto_deploy text NOT NULL DEFAULT 'off' CHECK (auto_deploy IN ('off','canary','stable')),
+  webhook_id uuid,                             -- whk_ incoming webhook that triggers a sync
+  poll_seconds integer NOT NULL DEFAULT 300,
+  state jsonb NOT NULL DEFAULT '{}',           -- last remote shas, last error
+  created_by text NOT NULL, inserted_at timestamp(6) NOT NULL, updated_at timestamp(6) NOT NULL);
+```
+
+Repo layout (only `scripts/` is interpreted in v1; other files are kept and ignored):
+
+```
+ket.json                        # optional: {"apiVersion":"2026-11"}
+scripts/<slug>/script.json      # {"name": "...", "runtime": "js" | "elixir"}  (default js)
+scripts/<slug>/index.ts         # js entry (or lib/*.ex for elixir, §13)
+scripts/<slug>/package.json     # optional deps (§9.2)
+scripts/<slug>/ket.lock         # optional; Ket also reuses the previous version's lock (§9.2 step 2.2), so no bot commits
+```
+
+Every version is a tree: versions created outside git (dashboard, CLI, agent) write their source files as git objects, so `tree_sha` is always set and every authoring path can be expressed as a commit.
+
+### 21.4 Ref updates, deploys and deploy requests
+
+One pipeline, `Ket.Git.Apply.ref_update(actor, repo, updates, opts)`, serves `git push`, dashboard saves and deploys, `git.commits.create`, `git.branches.promote` and remote syncs:
+
+1. **Authorize** each ref per §21.1 (plus key `match.branch` and `surfaces`). Non-fast-forward on an env or protected branch → `ng <ref> non-fast-forward`.
+2. **Diff and build**: changed `scripts/<slug>/` dirs by tree sha. Reuse the `script_versions` row with the same `(script_id, tree_sha)` if one exists, else run the §9.2 build (≤ 4 in parallel, progress as `remote: building scripts/foo ... ok` over side-band-64k). A new slug creates the script (`origin = 'git'`).
+3. **Gate**: any build failure → the ref is not updated (`ng <ref> build failed: scripts/foo: <first diagnostic>`).
+4. **Commit** in one app-DB transaction (≤ 100 ms): ref CAS on `version` (dashboard and pushes race safely; a lost race → `ng <ref> ref changed, fetch and retry`), `git_ref_log`, audit, `config_version += 1` where deployments change. `git push --atomic`: all refs or none.
+5. **Deploy effects**, decided per affected environment E with the same gates as `scripts.deploy` (§9.3):
+   - `env/E` moved: the changed dirs become deploy changes for E (a removed dir ends that script's deployment).
+   - Free branch B moved: for every env E whose branch flags currently reference B (§21.7), B's changed dirs become branch-deployment changes in E. Envs that do not route B get nothing; the build is cached for later.
+   - If E requires approval (01 §4.5), or the capability diff needs `scripts:grant` the actor lacks, or the actor lacks `scripts:deploy` on E: a **deploy request** (`dpr_`, status `pending`) is written in the same transaction. The push is **accepted** (`ok <ref>`) and prints `remote: deploy to production waits for approval: <dashboard url>`. A newer request for the same (env, branch) supersedes the pending one.
+   - Otherwise the deployments are written now (same rows and PubSub as §9.3) and `refs/ket/deployed/E` moves.
+6. **Push options** (receive-pack `push-options`): `-o ket.canary=10` deploys env-branch changes as a 10 % canary with the §9.5 auto-steps; `-o ket.message="..."` sets the deploy reason.
+
+`deploy_requests.approve` (a second member: approver ≠ requester, interactive session, `scripts:deploy` on E, plus `scripts:grant` when `cap_diff` is non-empty) applies the stored changes in one transaction and moves `refs/ket/deployed/E`; `reject` marks it `rejected` and changes nothing live. The env branch keeps the rejected commit (Ket never rewrites history); the env page shows "env/production is N commits ahead of deployed", and the next push or a revert creates a new request. Dashboard deploys to a protected env produce exactly the same request (`source: 'dashboard'`), so "approval gates" mean one thing.
+
+Dashboard and API: the script editor has a **branch picker** (`/scripts/$scriptId?branch=`); "Save" commits to the selected branch; "Deploy to <env>" commits to `env/<env>`. `scripts.deploy {version_id}` and `scripts.rollback` write a synthetic commit on `env/<env>` (author = actor, tree = the env tree with that dir replaced), so git history and `script_deployments` never diverge; a rollback is a new commit. On repo creation (or migration of an existing project) Ket synthesizes `env/<env>` from each env's stable deployments and `main` from production's tree.
+
+Promotion between envs: `git push origin env/staging:env/production` (fast-forward, then step 5 for production) or `git.branches.promote {from: "env/staging", to_env: "production"}`.
+
+### 21.5 Protocol endpoints and auth
+
+`KetWeb.PathDispatch` routes `^/[^/]+/[^/]+\.git/` to `KetWeb.Git` before the SPA fallback (project slugs may not end in `.git`; `projects.create` validates it):
+
+| Request | Handler |
+|---|---|
+| `GET /<org>/<project>.git/info/refs?service=git-upload-pack` | v2 capability advertisement (`ls-refs`, `fetch` with `shallow`) |
+| `POST /<org>/<project>.git/git-upload-pack` | `ls-refs`, `fetch` (wants/haves, `done`, `deepen`) |
+| `GET /<org>/<project>.git/info/refs?service=git-receive-pack` | v0 ref advertisement with `report-status side-band-64k atomic ofs-delta push-options delete-refs` |
+| `POST /<org>/<project>.git/git-receive-pack` | commands + pack → §21.4 |
+
+- **Auth**: HTTP Basic. (a) Username = member email, password = login password (Argon2id verify; a successful verification is cached 5 min in ETS keyed by `sha256(email ‖ password ‖ org)` so a clone's 2–3 requests hash once). (b) Any username with an API key as password: `ket_pat_` or `ket_sat_` whose `surfaces` contain `git` (R-19). When the org requires 2FA or SSO (01 §4.4), (a) is refused and only (b) works, since git cannot do TOTP or SSO. Failures: `401` with `WWW-Authenticate: Basic realm="Ket"`, rate limited 10 per 5 min per IP + username.
+- **Read** needs `scripts:read` on the project; `ls-refs` hides `env/<env>` and `refs/ket/deployed/<env>` of envs the actor cannot read. Write per §21.1.
+- **Limits**: pack ≤ 50 MB, ≤ 100k objects, objects > 1 MiB spilled to a temp file while indexing, delta chain depth ≤ 50, push wall time ≤ 120 s (builds are cached by tree sha, so a retry is fast), `max_branches` default 100 per repo. SHA-1 only (no SHA-256 object format in v1).
+- **Parity (R-3)**: git endpoints are protocol endpoints like `/i/v1`; every effect goes through Ops-level authz and audit (`via: git`), and the REST twins are `git.commits.create`, `git.refs.list`, `git.trees.get`, `git.blobs.get`, `git.branches.*` (§18).
+
+### 21.6 Linked remotes (GitHub / Gitea / GitLab)
+
+- `Ket.Git.Client`: smart-HTTP v2 client (reuses the pack reader): `ls-refs` on the remote, then `fetch` with `deepen 1` of changed mapped branches, through `Ket.Egress` (SSRF guard; private networks allowed by default, OD-29). Auth: the token secret as Basic (`x-access-token:<t>` GitHub, `oauth2:<t>` GitLab, `<user>:<t>` Gitea; preset per host kind). HTTPS only in v1.
+- Sync (`Ket.Git.Jobs.SyncRemote`, Oban unique per remote): triggered by the remote's webhook through the incoming-webhook infrastructure `/i/v1/hooks/:whk_id` with verification presets GitHub `X-Hub-Signature-256`, GitLab `X-Gitlab-Token`, Gitea `X-Gitea-Signature`; the payload only triggers a sync, content is always fetched. Fallback polling every `poll_seconds`.
+- Import: the remote commit's subtree at `path_prefix` becomes a Ket commit on the mapped local branch (parent = local head, author from the remote commit, message `sync <url>@<sha12>: <subject>`, trailer `Ket-Remote-Sha:`), then §21.4 with actor `:system` on behalf of the link creator, whose permissions are re-checked on every sync (creator removed → link paused).
+- `auto_deploy` matters when the local branch is an env branch: `stable` deploys, `canary` deploys as a canary with auto-steps, `off` always creates a deploy request. A protected env always gets a deploy request. Mapped local branches reject direct pushes (`ng <ref> mirrored from <url>`), so they never diverge. Write-back to the remote is later.
+
+### 21.7 Branch routing (`branch` flags, R-15)
+
+A `branch` flag (05 §2.1) routes invocations of the scripts and hooks in its **scope** to branch deployments. There may be any number of branch flags per project; each has:
+- `branch_scope`: a list of selectors `"<script-glob>"` or `"<script-glob>#<hook-glob>"` (glob `*` only), e.g. `["checkout", "pricing-*#http.route:*"]`.
+- `branch_priority`: an integer, unique among the project's branch flags (lower wins ties).
+- Variant values: a branch name (shorthand for `{"base": name}`), `{"base": "<branch>" | null, "scripts": {"<slug>": "<branch>"}}` (per-script overrides from other branches), or `null` (no routing: the control variant).
+
+**Resolution** for one handler (script `s`, hook `h`) of an invocation in env E:
+1. Candidates = enabled branch flags in E with a selector matching `(s, h)`, ordered by the **specificity** of their best matching selector — 3: literal script and literal hook; 2: literal script (no hook or a hook glob); 1: script glob and literal hook; 0: script glob only — then by `branch_priority` ascending.
+2. For each candidate in order: `v` = its variant for this invocation (evaluated once per invocation, memoized; units per its `bucket_by`; no user → its default rule, 05 §4.2). `b = v.scripts[s] ?? v.base`. If `b` is null, or E has no active branch deployment of `s` from `b`, continue with the next candidate.
+3. The first candidate that yields a deployment wins; if none does, the handler comes from the env set (`env/E`). A script that exists only on a branch takes part the same way: its handlers run only for users routed to that branch.
+
+So routing is deterministic per (unit, flag versions), and a missing script always falls back. Exposures of branch flags are logged (deduped), so branch A/B tests use the experiments engine (05 §8).
+
+**Snapshot and cost**: `registry({:scripts, E})` stores, per (script, hook), the ordered candidate list (usually empty), plus `by_selection`, a per-env LRU (1024 entries) from `{hook_id, variant tuple}` to the handler list. With no branch flag in scope a dispatch pays nothing; otherwise it pays one F2 evaluation per in-scope flag (budget R16). Version affinity (§3.3) is unchanged: branch versions are more `version_key`s on the same rendezvous hash; on `deploy:` and `cfg:` changes the prewarmer loads every branch version some served variant routes to.
+
+**Routing is a deploy**: changing a branch flag's env state in E (`flags.update`, `flags.toggle`, scheduled changes, scripts' `setState`) needs `flags:write` **and** `scripts:deploy` on E. A branch that becomes referenced gets branch deployments in E through §21.4 step 5 (capability gate, env approval → deploy request with `source: 'flag'`); a branch no longer referenced by any variant has its deployments in E ended. Deleting a branch referenced by a flag is allowed with a warning listing the flags; the flag page shows `branch_missing` per env.
+
+### 21.8 Failure modes
+
+Push interrupted → no ref moved; unreferenced objects are collected weekly by `Ket.Git.Jobs.GC` (reachability from all refs, open deploy requests and `git_ref_log` of the last 90 d). esm.sh down → build fails → the ref is rejected with the diagnostic. Remote unreachable → `state.error`, alert after 3 failures, deploys unaffected. A deploy request whose env changed underneath (a newer deploy) is applied as a fresh diff against the live set or marked `failed` with the conflicting scripts. SHA-1 collision attacks are out of scope (pushers are trusted members, R-1). Budgets R17–R20.

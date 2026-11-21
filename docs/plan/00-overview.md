@@ -43,6 +43,7 @@ Source column: **owner** = in the owner's spec; **[added]** = added for competit
 | | Live event tail | v1 | [added] | 08 |
 | | Group / account analytics | v1 | [added] | 02 |
 | | SQL editor (per-env sandboxed CH users) | v1 | [added] | 02 §10.7 |
+| | Prompt → insight (InsightSpec or KetQL + capability-free transform), SQL insights, view tiles, dashboard variables, scheduled reports (R-20) | v1 | owner | 02 §10.9, 07 §5.10 |
 | | Web analytics dashboard | v1 | [added] | 02, 05 §13 |
 | | Event schema registry / governance / PII tags | v1 | [added] | 02 §13 |
 | | Revenue analytics (Stripe/App Store/Play import, MRR, churn, LTV) | v1 | [added] | 01 §1 |
@@ -72,6 +73,8 @@ Source column: **owner** = in the owner's spec; **[added]** = added for competit
 | | Kill switch, prerequisites, revisions, explain, SSE streaming, SSR bootstrap, server-SDK local eval | v1 | [added] | 05 §6 |
 | | Guarded rollouts, scheduled changes, approvals, stale detection, OpenFeature/OFREP | v1 | [added] | 05 §5, §7 |
 | | Experiments (frequentist + sequential + CUPED, Bayesian, layers, holdouts) | v1 | [added] | 05 §8 |
+| | Per-user behavior policies: behavior vectors, delta vectors (randomized or adjusted observational), weighted targets, `policy` rule, explore/holdout presets (R-16) | v1 | owner | 05 §8.6, 02 §9.6 |
+| | Branch flags: route scripts/hooks per user to git branch deployments (R-15) | v1 | owner | 05 §2.1, 03 §21.7 |
 | AI | AI proxy: providers as registry data (`baseUrl`, `apiKey`, `apiType` openrouter/anthropic/google/openai/custom; `custom` = two-way conversion script) | v1 | owner | 04 §4 |
 | | Model kinds beyond chat: embeddings, rerank, image, video (async jobs), TTS, speech-to-text, decision models | v1 | owner | 04 §24 |
 | | Caching identical to OpenRouter (cache_control passthrough, sticky routing) | v1 | owner | 04 §8 |
@@ -90,6 +93,7 @@ Source column: **owner** = in the owner's spec; **[added]** = added for competit
 | | App-DB connectors: Postgres, Redis | v1 | owner | 03 §12 |
 | | Connectors: MySQL, MongoDB, SQLite, ClickHouse, HTTP | v1 | owner | 03 §12 |
 | | Operator Elixir plugins ("or via elixir and loaded dynamically") | v1 | owner | 03 §13 |
+| | Git-backed scripts: one repo per project, env branches, free branches, linked GitHub/Gitea/GitLab remotes (R-18) | v1 | owner | 03 §21 |
 | | Script HTTP routes, `events.transform`, incoming webhooks | v1 | [added] | 03 §6.2 |
 | | Outbound webhooks + event destinations | v1 | [added] | 08 §3.3 |
 | | Alerts and subscriptions on insights | v1 | [added] | 01 §1 |
@@ -115,6 +119,8 @@ Source column: **owner** = in the owner's spec; **[added]** = added for competit
 | Platform | Dashboard (TanStack Start SPA, coss ui), command palette, env switcher | v1 | owner | 08 §2 |
 | | Docs site + generated API, script, MCP references; `llms.txt` | v1 | owner | 08 §4, 07 §7 |
 | | REST API + OpenAPI + `@ket/api` client | v1 | [added] | 08 §3 |
+| | Fine-grained API keys: grants, optional expiry, IP allowlist, surfaces REST/MCP/git, rotation (R-19) | v1 | owner | 01 §4.3–§4.5 |
+| | Native offload rule and the `ket_native` crate (R-17) | v1 | owner | 01 §11.4 |
 | | docker-compose, backups, metrics, setup wizard | v1 | [added] | 08 §5–8 |
 | | Helm, rolling upgrades, OIDC SSO, usage metering, billing | v1 | [added] | 08 §5, §9 |
 | | SAML, SCIM, multi-region cells | later | [added] | 08 §9 |

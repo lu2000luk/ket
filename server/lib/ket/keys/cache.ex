@@ -3,6 +3,7 @@ defmodule Ket.Keys.Cache do
   Per-node key tables, and the server that applies the `keys:all` broadcasts (`Ket.Keys`) and keeps them in sync.
 
   `:ket_keys_by_hash` rows: `{hash, actor, key_id, org_id, project_id, env_id, expires_at_us}`.
+  `:ket_identity` rows: `{env_id, [{kid, secret}], require_verified_identity}` for Ket user tokens (01 §4.7).
   `:ket_keys_used` collects `{key_id, last_used_us}`, flushed to `api_keys.last_used_at` every 60 s.
   `:ket_keys_dead` holds `{hash | {scope, id}, monotonic_ms}` for revoked keys and evicted scopes, so a reload that read
   the DB before the revocation committed, or a `{:put}` that arrives late, cannot bring them back.
@@ -22,6 +23,7 @@ defmodule Ket.Keys.Cache do
   @by_hash :ket_keys_by_hash
   @used :ket_keys_used
   @dead :ket_keys_dead
+  @identity :ket_identity
   @topic "keys:all"
   @flush_ms 60_000
   # anti-entropy: 01 S5.5 step 5 (10 s) covers broadcasts missed in a netsplit
@@ -56,7 +58,7 @@ defmodule Ket.Keys.Cache do
 
   @doc false
   def new_tables do
-    for t <- [@by_hash, @used, @dead] do
+    for t <- [@by_hash, @used, @dead, @identity] do
       :ets.new(t, [:set, :named_table, :public, read_concurrency: true, write_concurrency: true])
     end
 
@@ -98,6 +100,16 @@ defmodule Ket.Keys.Cache do
     ArgumentError -> :error
   end
 
+  @doc "The identity row of a live environment: `{:ok, [{kid, secret}], require_verified_identity}` or `:error`."
+  def identity(env_id) do
+    case :ets.lookup(@identity, env_id) do
+      [{_, secrets, require?}] -> {:ok, secrets, require?}
+      [] -> :error
+    end
+  rescue
+    ArgumentError -> :error
+  end
+
   def touch(key_id) do
     :ets.insert(@used, {key_id, System.os_time(:microsecond)})
   rescue
@@ -108,6 +120,7 @@ defmodule Ket.Keys.Cache do
   def apply_change({:put, row}), do: put(row)
   def apply_change({:revoke, hash}), do: delete(hash)
   def apply_change({:evict, scope, id}), do: evict(scope, id)
+  def apply_change({:identity, row}), do: put_identity(row)
 
   @doc "Inserts rows, except revoked keys and keys of evicted scopes."
   def put(rows) do
@@ -118,6 +131,12 @@ defmodule Ket.Keys.Cache do
     :ok
   end
 
+  # an evicted env never comes back (its keys are dead), so the row is not re-checked against @dead
+  defp put_identity({env_id, _, _} = row) do
+    unless :ets.member(@dead, {:env, env_id}), do: :ets.insert(@identity, row)
+    :ok
+  end
+
   def delete(hash) do
     :ets.insert(@dead, {hash, now()})
     :ets.delete(@by_hash, hash)
@@ -125,6 +144,7 @@ defmodule Ket.Keys.Cache do
 
   def evict(scope, id) do
     :ets.insert(@dead, {{scope, id}, now()})
+    if scope == :env, do: :ets.delete(@identity, id)
     pos = %{org: 4, project: 5, env: 6}[scope]
     :ets.select_delete(@by_hash, [{:erlang.make_tuple(7, :_, [{pos, id}]), [], [true]}])
   end
@@ -249,6 +269,7 @@ defmodule Ket.Keys.Cache do
   def handle_info({:put, _} = msg, state), do: also(state, apply_change(msg))
   def handle_info({:revoke, _} = msg, state), do: also(state, apply_change(msg))
   def handle_info({:evict, _, _} = msg, state), do: also(state, apply_change(msg))
+  def handle_info({:identity, _} = msg, state), do: also(state, apply_change(msg))
   def handle_info(_, state), do: {:noreply, state}
 
   defp also(state, _applied), do: {:noreply, state}
@@ -302,7 +323,9 @@ defmodule Ket.Keys.Cache do
       for t <- ["orgs", "projects", "environments"],
           do: Ket.Repo.one(from(r in t, select: max(r.deleted_at)))
 
-    {keys, scopes}
+    # identity secret rotations and setting changes bump environments.updated_at
+    envs = Ket.Repo.one(from(e in "environments", select: max(e.updated_at)))
+    {keys, scopes, envs}
   end
 
   # Insert the fresh snapshot first, then drop only rows that existed before the load and are not in it,
@@ -313,7 +336,16 @@ defmodule Ket.Keys.Cache do
     put(rows)
     fresh = MapSet.new(rows, &elem(&1, 0))
     for hash <- before, not MapSet.member?(fresh, hash), do: :ets.delete(@by_hash, hash)
+    load_identity()
     :ets.select_delete(@dead, [{{:_, :"$1"}, [{:<, :"$1", t0 - @dead_ms}], [true]}])
+  end
+
+  defp load_identity do
+    before = :ets.select(@identity, [{{:"$1", :_, :_}, [], [:"$1"]}])
+    rows = Ket.Keys.load_identity()
+    Enum.each(rows, &put_identity/1)
+    fresh = MapSet.new(rows, &elem(&1, 0))
+    for env <- before, not MapSet.member?(fresh, env), do: :ets.delete(@identity, env)
   end
 
   defp now, do: System.monotonic_time(:millisecond)

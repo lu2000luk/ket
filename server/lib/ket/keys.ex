@@ -10,11 +10,11 @@ defmodule Ket.Keys do
   `keys:<hash8>`, since a node would need a subscription per key to hear those. Anti-entropy: `Ket.Keys.Cache`
   re-checks the DB every 10 s (01 §5.5) and reloads in full every ~5 min and after a node reconnects.
   """
-  use Boundary, deps: [Ket.Actor, Ket.ID, Ket.Repo, Ket.Types.JSON], exports: [Cache]
+  use Boundary, deps: [Ket.Actor, Ket.ID, Ket.Repo, Ket.Types.JSON], exports: [Cache, UserToken]
 
   import Ecto.Query
 
-  alias Ket.Keys.{Cache, Key}
+  alias Ket.Keys.{Cache, Key, UserToken}
   alias Ket.Repo
 
   @doc """
@@ -164,6 +164,93 @@ defmodule Ket.Keys do
       _ ->
         :error
     end
+  end
+
+  # -- Ket user tokens (01 §4.7): the env identity secrets live in the same ETS snapshot as the keys
+
+  @doc """
+  Verifies a Ket user token for `env_id` (an ETS read and one or two HMACs): the proven `app_user_id`, or why not.
+  Every failure counts on `[:ket, :identity, :token_invalid]`; callers treat it as unverified, never as a rejection.
+  """
+  @spec verify_user_token(String.t(), term()) :: {:ok, String.t()} | {:error, UserToken.reason()}
+  def verify_user_token(env_id, token) do
+    result =
+      case Cache.identity(env_id) do
+        {:ok, secrets, _} -> UserToken.verify(env_id, token, secrets, System.os_time(:second))
+        :error -> {:error, :unknown_env}
+      end
+
+    with {:error, reason} <- result do
+      :telemetry.execute([:ket, :identity, :token_invalid], %{count: 1}, %{reason: reason})
+      result
+    end
+  end
+
+  @doc """
+  The identity a public-endpoint caller proves (for `/f/v1`, `/c/v1`, `/ai/v1`, ...): `:trusted` for an `sk` key
+  (it may act as any user), `{:ok, app_user_id}` for a pk caller with a valid `ket-user-token`, else `:unverified`.
+  `auth` is what `authenticate_public/1` returns.
+  """
+  @spec user_identity(%{kind: :pk | :sk, env_id: String.t()}, String.t() | nil) ::
+          :trusted | {:ok, String.t()} | :unverified
+  def user_identity(%{kind: :sk}, _token), do: :trusted
+  def user_identity(_auth, nil), do: :unverified
+
+  def user_identity(%{env_id: env_id}, token) do
+    case verify_user_token(env_id, token) do
+      {:ok, sub} -> {:ok, sub}
+      {:error, _} -> :unverified
+    end
+  end
+
+  @doc "Whether the caller proved `app_user_id` (`user_identity/2` is `:trusted` or names that user)."
+  @spec verified?(%{kind: :pk | :sk, env_id: String.t()}, String.t() | nil, String.t()) ::
+          boolean()
+  def verified?(auth, token, app_user_id) do
+    case user_identity(auth, token) do
+      :trusted -> true
+      {:ok, ^app_user_id} -> true
+      _ -> false
+    end
+  end
+
+  @doc """
+  The env setting `require_verified_identity` (01 §4.7, OD-19; default on): per-user state over pk needs a verified
+  identity. False only when the env opted out; an unknown env is true (fail closed).
+  """
+  @spec require_verified_identity?(String.t()) :: boolean()
+  def require_verified_identity?(env_id) do
+    case Cache.identity(env_id) do
+      {:ok, _, require?} -> require?
+      :error -> true
+    end
+  end
+
+  @doc "Publishes an environment's identity secrets and settings to every node (after the outermost commit)."
+  @spec put_identity(String.t(), [map()], map()) :: :ok
+  def put_identity(env_id, secrets, settings),
+    do: broadcast({:identity, identity_row(env_id, secrets, settings)})
+
+  @doc false
+  # identity rows of every live environment
+  def load_identity do
+    from(e in "environments",
+      join: p in "projects",
+      on: p.id == e.project_id,
+      join: o in "orgs",
+      on: o.id == p.org_id,
+      where: is_nil(e.deleted_at) and is_nil(p.deleted_at) and is_nil(o.deleted_at),
+      select: {e.id, type(e.identity_secrets, Ket.Types.JSON), type(e.settings, Ket.Types.JSON)}
+    )
+    |> Repo.all()
+    |> Enum.map(fn {id, secrets, settings} ->
+      identity_row(Ket.ID.encode("env", id), secrets, settings)
+    end)
+  end
+
+  defp identity_row(env_id, secrets, settings) do
+    {env_id, for(%{"kid" => k, "secret" => s} <- secrets, do: {k, s}),
+     Map.get(settings, "require_verified_identity", true) != false}
   end
 
   defp expired?(nil), do: false

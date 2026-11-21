@@ -7,12 +7,20 @@ defmodule Ket.Ingest do
   identical tuples for the same logical event. Per-event limit violations are rejections or warnings in the
   response (02 §2.2); only a bad frame, auth, rate or an unavailable WAL fail the request.
 
-  Enrichment (02 §6.5) and RowBinary encoding sit between the limits step and the WAL and are not built yet.
+  Identity (01 §4.7): every accepted event gets a 14th element, `identity_verified` (boolean): true for `sk` keys,
+  and for pk when its `app_user_id` is the `sub` of a valid Ket user token of this batch (the `ket-user-token`
+  header, the JSON `user_token` field, or a KPK `0x81 IDENTITY` entry for that user). An invalid token never fails
+  the request: its events are kept as unverified (see `Ket.Ingest.FanOut` for what consumers may do with them).
+
+  After identity marking, `Ket.Compliance.Consent.enforce/3` drops or anonymizes events per the env consent mode and the
+  client's region (`Ket.Ingest.Region`); its drops are response warnings. Enrichment (02 §6.5) and RowBinary encoding
+  sit between the limits step and the WAL and are not built yet.
   """
   use Boundary,
-    deps: [Ket.Keys, Ket.Wire, Ket.Error, Ket.ID, Ket.Cluster],
-    exports: [WAL, FanOut, RateLimit, Dedup, Tables, JSON, Compat, Inflight]
+    deps: [Ket.Keys, Ket.Wire, Ket.Error, Ket.ID, Ket.Cluster, Ket.Compliance],
+    exports: [WAL, FanOut, RateLimit, Dedup, Tables, JSON, Compat, Inflight, Region]
 
+  alias Ket.Compliance.Consent
   alias Ket.Error
   alias Ket.Ingest.{Compat, Decompress, Dedup, FanOut, JSON, RateLimit, WAL}
 
@@ -25,12 +33,13 @@ defmodule Ket.Ingest do
   # 02 §6.3: the WAL disk gate is the only load shed that answers 503 besides the in-flight bound
   @retry_after_pressure 30
 
-  @typedoc "Normalized logical event (02 §2.1); see `Ket.Ingest.JSON`."
+  @typedoc "Normalized logical event (02 §2.1, see `Ket.Ingest.JSON`) plus `identity_verified` as element 14."
   @type event :: tuple()
 
   @typedoc """
   `endpoint`: `:batch | :event | :import | :posthog | {:segment, type}`. `token` is the key from the
-  `Authorization`/`?k=` request (`nil` for PostHog bodies, which carry `api_key`).
+  `Authorization`/`?k=` request (`nil` for PostHog bodies, which carry `api_key`). `user_token` is the optional
+  `ket-user-token` header. Optional consent facts: `region` (`Ket.Ingest.Region`), `user_agent`, `gpc` (`Sec-GPC: 1`).
   """
   @type request :: %{
           required(:endpoint) => atom() | {:segment, String.t()},
@@ -38,7 +47,11 @@ defmodule Ket.Ingest do
           required(:ip) => String.t(),
           required(:content_type) => String.t() | nil,
           required(:encoding) => String.t() | nil,
-          required(:body) => binary()
+          required(:body) => binary(),
+          optional(:user_token) => String.t() | nil,
+          optional(:region) => String.t() | nil,
+          optional(:user_agent) => String.t() | nil,
+          optional(:gpc) => boolean()
         }
 
   @doc "The compressed request body limit (bytes) the router reads."
@@ -77,8 +90,11 @@ defmodule Ket.Ingest do
   defp run(auth, p, req, received_at) do
     with {:ok, d} <- p.decode.(),
          {events, rejected, warnings} = check(d.slots, d.warnings),
+         events = mark(events, auth, [Map.get(req, :user_token), p[:user_token]], d[:identity]),
+         {events, dropped} = consent(auth, req, events),
          :ok <- append(auth.env_id, events) do
       Dedup.put(auth.env_id, p.batch_id)
+      warnings = Map.merge(warnings, dropped, fn _, a, b -> a + b end)
       respond(ctx(auth, p, req, received_at), events, rejected, warnings)
     end
   end
@@ -107,6 +123,39 @@ defmodule Ket.Ingest do
       received_at: received_at,
       import?: req.endpoint == :import
     }
+  end
+
+  # -- identity_verified (01 §4.7): each distinct token is verified once per batch
+
+  defp mark(events, %{kind: :sk}, _tokens, _identity), do: Enum.map(events, &verified(&1, true))
+
+  defp mark(events, auth, tokens, identity) do
+    claims = for(t <- tokens, is_binary(t), do: {nil, t}) ++ (identity || [])
+    ids = claims |> Enum.uniq() |> Enum.flat_map(&prove(auth.env_id, &1)) |> MapSet.new()
+    Enum.map(events, &verified(&1, MapSet.member?(ids, elem(&1, 3))))
+  end
+
+  # an IDENTITY entry proves only the user it names
+  defp prove(env_id, {app_user, token}) do
+    case Ket.Keys.verify_user_token(env_id, token) do
+      {:ok, sub} when app_user in [nil, sub] -> [sub]
+      _ -> []
+    end
+  end
+
+  defp verified(ev, v), do: Tuple.insert_at(ev, tuple_size(ev), v)
+
+  defp consent(_auth, _req, []), do: {[], %{}}
+
+  defp consent(auth, req, events) do
+    Consent.enforce(events, Consent.config(auth.env_id), %{
+      env_id: auth.env_id,
+      key_kind: auth.kind,
+      region: req[:region],
+      gpc: req[:gpc] == true,
+      ip: req.ip,
+      user_agent: req[:user_agent]
+    })
   end
 
   defp append(_env_id, []), do: :ok
@@ -187,8 +236,12 @@ defmodule Ket.Ingest do
 
   defp decode_kpk(body) do
     case Ket.Wire.decode(body) do
-      {:ok, b} -> {:ok, %{slots: Enum.map(b.events, &{:ok, &1}), warnings: b.warnings}}
-      {:error, code} -> {:error, wire_error(code)}
+      {:ok, b} ->
+        {:ok,
+         %{slots: Enum.map(b.events, &{:ok, &1}), warnings: b.warnings, identity: b.identity}}
+
+      {:error, code} ->
+        {:error, wire_error(code)}
     end
   end
 
@@ -226,7 +279,9 @@ defmodule Ket.Ingest do
   # -> {:ok, token_from_body, batch_map}
   defp shape(:batch, %{} = b), do: {:ok, nil, b}
   defp shape(:import, %{} = b), do: {:ok, nil, b}
-  defp shape(:event, %{} = e), do: {:ok, nil, %{"events" => [e]}}
+
+  defp shape(:event, %{} = e),
+    do: {:ok, nil, %{"events" => [e], "user_token" => JSON.get(e, "user_token")}}
 
   defp shape(:posthog, body) do
     case Compat.posthog(body) do
@@ -269,6 +324,7 @@ defmodule Ket.Ingest do
            token: token,
            count: length(events),
            batch_id: batch_id,
+           user_token: JSON.get(b, "user_token"),
            decode: fn ->
              {slots, ws} = JSON.events(events, batch_id, context)
              {:ok, %{slots: slots, warnings: ws}}
@@ -331,11 +387,17 @@ defmodule Ket.Ingest do
   @spec client_ip(:inet.ip_address(), String.t() | nil) :: String.t()
   def client_ip(remote_ip, forwarded_for) do
     peer = remote_ip |> :inet.ntoa() |> to_string()
-    trusted = Application.get_env(:ket, :ingest, [])[:trusted_proxies] || []
 
-    if forwarded_for not in [nil, ""] and Enum.any?(trusted, &in_cidr?(remote_ip, &1)),
+    if forwarded_for not in [nil, ""] and trusted_peer?(remote_ip),
       do: forwarded_for |> String.split(",") |> List.last() |> String.trim(),
       else: peer
+  end
+
+  @doc "Whether the socket peer is in `config :ket, :ingest, trusted_proxies` (IPs or CIDRs)."
+  @spec trusted_peer?(:inet.ip_address()) :: boolean()
+  def trusted_peer?(remote_ip) do
+    trusted = Application.get_env(:ket, :ingest, [])[:trusted_proxies] || []
+    Enum.any?(trusted, &in_cidr?(remote_ip, &1))
   end
 
   defp in_cidr?(ip, cidr) do
