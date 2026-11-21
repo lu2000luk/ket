@@ -1,0 +1,36 @@
+defmodule Ket.Crashes.Janitor do
+  @moduledoc """
+  Edge role child (the spool is per node on local disk, so an Oban job on a `jobs` node could not see it): owns
+  the `Ket.Crashes.Settings` cache table and clears an entry on its change message, and runs
+  `Ket.Crashes.Spool.sweep/1` at start and then every `interval_ms` (default 10 min,
+  `config :ket, Ket.Crashes.Janitor, interval_ms:`).
+  """
+  use GenServer
+
+  alias Ket.Crashes.{Settings, Spool}
+
+  @interval_ms 600_000
+
+  def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
+
+  @impl true
+  def init(_) do
+    Settings.create()
+    :ok = Phoenix.PubSub.subscribe(Ket.PubSub, Settings.topic())
+    send(self(), :sweep)
+    {:ok, nil}
+  end
+
+  @impl true
+  def handle_info(:sweep, state) do
+    Spool.sweep()
+    interval = Keyword.get(Application.get_env(:ket, __MODULE__, []), :interval_ms, @interval_ms)
+    Process.send_after(self(), :sweep, interval)
+    {:noreply, state}
+  end
+
+  def handle_info({:crash_settings, env_id}, state) do
+    Settings.invalidate(env_id)
+    {:noreply, state}
+  end
+end

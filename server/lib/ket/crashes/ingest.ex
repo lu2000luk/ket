@@ -22,7 +22,7 @@ defmodule Ket.Crashes.Ingest do
   """
 
   alias Ket.Compliance.Consent
-  alias Ket.Crashes.{Envelope, Normalize, Spool}
+  alias Ket.Crashes.{Envelope, Normalize, Settings, Spool}
   alias Ket.Error
   alias Ket.Ingest.{Dedup, RateLimit, WAL}
 
@@ -109,13 +109,16 @@ defmodule Ket.Crashes.Ingest do
   end
 
   # the header carries the key when the request did not: authenticate and rate-limit before any item is read
-  defp on_header(%{auth: %{} = auth}, _header), do: {:ok, auth}
+  # the env's attachment limits ride in the parser ctx (`Ket.Crashes.Envelope`)
+  defp on_header(%{auth: %{} = auth}, _header), do: {:ok, with_limits(auth)}
 
   defp on_header(%{auth: nil}, header) do
     with {:ok, auth} <- header |> dsn_key() |> authenticate(),
          :ok <- rate(auth.env_id),
-         do: {:ok, auth}
+         do: {:ok, with_limits(auth)}
   end
+
+  defp with_limits(auth), do: Map.put(auth, :attachment_limits, Settings.limits(auth.env_id))
 
   defp dsn_key(%{"dsn" => dsn}) when is_binary(dsn) and byte_size(dsn) <= 2048 do
     case URI.new(dsn) do

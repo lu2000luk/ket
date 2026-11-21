@@ -8,11 +8,15 @@ defmodule Ket.Crashes.Spool do
   not fit is dropped as one item (`attachment_dropped`), the crash is still accepted. The byte count is a node
   `:atomics` counter, seeded from the directory on first use.
 
-  shortcut: until #89 uploads spooled files to object storage and deletes them, nothing frees the spool: past the
-  cap every attachment is dropped. #89 calls `release/1` for each file it removes.
+  Until #89 uploads spooled files to object storage and deletes them, `Ket.Crashes.Janitor` (edge role) runs
+  `sweep/1` every 10 minutes: files older than `KET_CRASH_SPOOL_RETENTION_S` (default 7 days) are deleted and their
+  bytes released, so the cap frees instead of dropping every attachment forever. A file is written within one
+  request's body deadline, so a file that old is never still open. #89 calls `release/1` for each file it uploads.
+  `status/0` is this node's usage, `cluster_status/0` every edge node's (Op `crashes.spool_status`).
   """
 
   @default_max 5 * 1024 * 1024 * 1024
+  @default_retention_s 7 * 86_400
   @key {__MODULE__, :bytes}
 
   @doc "The spool directory."
@@ -142,6 +146,89 @@ defmodule Ket.Crashes.Spool do
     case File.stat(path) do
       {:ok, %{size: s}} -> s
       _ -> 0
+    end
+  end
+
+  @doc "The retention of a spooled file in seconds (`KET_CRASH_SPOOL_RETENTION_S`, default 7 days)."
+  @spec retention_s() :: pos_integer()
+  def retention_s,
+    do: Application.get_env(:ket, :ingest, [])[:crash_spool_retention_s] || @default_retention_s
+
+  @doc """
+  Deletes spooled files whose mtime is more than `retention_s` seconds before `now` (unix seconds) and releases
+  their bytes. Returns `%{deleted: n, bytes: n}` and emits `[:ket, :crashes, :spool]` with this node's usage.
+  """
+  @spec sweep(pos_integer(), integer()) :: %{deleted: non_neg_integer(), bytes: non_neg_integer()}
+  def sweep(retention_s \\ retention_s(), now \\ System.os_time(:second)) do
+    # seed the counter before removing anything, or the seed would miss the file a release then subtracts
+    used()
+    cutoff = now - retention_s
+
+    result =
+      files()
+      |> Enum.filter(fn {_path, _size, mtime} -> mtime < cutoff end)
+      |> Enum.reduce(%{deleted: 0, bytes: 0}, fn {path, size, _}, acc ->
+        if File.rm(path) == :ok do
+          release(size)
+          %{deleted: acc.deleted + 1, bytes: acc.bytes + size}
+        else
+          acc
+        end
+      end)
+
+    s = status()
+    :telemetry.execute([:ket, :crashes, :spool], %{bytes: s.used_bytes, files: s.files}, %{})
+    result
+  end
+
+  @doc "This node's spool: counted bytes, the cap, the file count, the oldest file's mtime and the retention."
+  @spec status() :: map()
+  def status do
+    files = files()
+
+    oldest =
+      case files do
+        [] -> nil
+        _ -> files |> Enum.map(&elem(&1, 2)) |> Enum.min() |> DateTime.from_unix!()
+      end
+
+    %{
+      node: Atom.to_string(node()),
+      used_bytes: used(),
+      max_bytes: Application.get_env(:ket, :ingest, [])[:crash_spool_max_bytes] || @default_max,
+      files: length(files),
+      oldest_file_at: oldest,
+      retention_s: retention_s()
+    }
+  end
+
+  @doc "`status/0` of every edge node (5 s each); an unreachable node is `%{node, error}`."
+  @spec cluster_status() :: [map()]
+  def cluster_status do
+    nodes = Ket.Cluster.members(:edge)
+
+    nodes
+    |> :erpc.multicall(__MODULE__, :status, [], 5_000)
+    |> Enum.zip(nodes)
+    |> Enum.map(fn
+      {{:ok, s}, _node} -> s
+      {_error, node} -> %{node: Atom.to_string(node), error: "unreachable"}
+    end)
+  end
+
+  # {path, size, mtime (unix s)} of the spooled files
+  defp files do
+    dir = dir()
+
+    case File.ls(dir) do
+      {:ok, names} ->
+        for name <- names,
+            path = Path.join(dir, name),
+            {:ok, %{type: :regular, size: size, mtime: mtime}} <- [File.stat(path, time: :posix)],
+            do: {path, size, mtime}
+
+      _ ->
+        []
     end
   end
 

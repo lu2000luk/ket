@@ -172,6 +172,33 @@ defmodule Ket.Crashes.EnvelopeTest do
       assert {:ok, %{ctx: "t"}} = parse(env([]), nil, on_header: ok)
     end
 
+    test "a ctx with attachment_limits sets the per-environment attachment limits" do
+      limits = fn a, m ->
+        fn _ -> {:ok, %{attachment_limits: %{attachment: a, minidump: m}}} end
+      end
+
+      att = ~s({"type":"attachment","length":4,"filename":"a.txt"})
+
+      dump =
+        ~s({"type":"attachment","length":4,"attachment_type":"event.minidump","filename":"d"})
+
+      body = env([att, "abcd", dump, "wxyz"])
+
+      assert {:ok, %{warnings: %{item_too_large: 2}, items: []}} =
+               parse(body, nil, on_header: limits.(3, 3))
+
+      assert {:ok, %{warnings: w, items: [%{type: "attachment", size: 4}]}} =
+               parse(body, nil, on_header: limits.(4, 0))
+
+      assert w == %{item_too_large: 1}
+
+      # never above the 100 MiB ceiling, whatever the ctx says
+      big = ~s({"type":"attachment","length":#{101 * 1024 * 1024}})
+
+      assert {:ok, %{warnings: %{item_too_large: 1}}} =
+               parse(env([big]) <> "\n", nil, on_header: limits.(1_000_000_000, 1_000_000_000))
+    end
+
     test "a prefix is parsed before the body (the legacy /store/ endpoint)" do
       gz = :zlib.gzip(@event)
 

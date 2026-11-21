@@ -16,7 +16,9 @@ defmodule Ket.Crashes.Envelope do
     complete items before are kept;
   - kept JSON items: `event` and `ket.crash` 1 MiB (one per envelope, a second is `:extra_event`),
     `client_report` 16 KiB; `attachment` 20 MiB, `attachment_type: event.minidump` 100 MiB, streamed to the
-    `sink` (never buffered); an item over its limit is skipped (`:item_too_large`), unread.
+    `sink` (never buffered); an item over its limit is skipped (`:item_too_large`), unread. A `ctx` (from
+    `:on_header`) carrying `attachment_limits: %{attachment: n, minidump: n}` lowers or raises the two attachment
+    limits (per environment, `Ket.Crashes.Settings`), never above 100 MiB.
   - `session`, `sessions`, `ket.session`, `feedback`, `user_report` and `ket.feedback` are accepted and skipped
     unread (`:deferred_item`: release health and feedback land with #87 and #90); any other type (transactions,
     profiles, replays, check-ins, ...) is skipped unread and counted as `:unsupported_item`.
@@ -397,10 +399,16 @@ defmodule Ket.Crashes.Envelope do
   defp item(p, "attachment", nil), do: skip(p, nil, :invalid_item)
 
   defp item(p, "attachment", len) do
+    {attachment, minidump} =
+      case p.ctx do
+        %{attachment_limits: %{attachment: a, minidump: m}} -> {a, m}
+        _ -> {@attachment_max, @minidump_max}
+      end
+
     max =
       if p.item.headers["attachment_type"] == "event.minidump",
-        do: @minidump_max,
-        else: @attachment_max
+        do: min(minidump, @minidump_max),
+        else: min(attachment, @minidump_max)
 
     cond do
       len > max -> skip(p, len, :item_too_large)
