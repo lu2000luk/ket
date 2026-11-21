@@ -13,7 +13,7 @@ defmodule Ket.Tenancy do
   import Ecto.Query
 
   alias Ket.Repo
-  alias Ket.Tenancy.{Client, Environment, Membership, Org, Project, ProjectGrant}
+  alias Ket.Tenancy.{Client, Environment, Member, Membership, Org, Project, ProjectGrant}
 
   @type result(s) :: {:ok, s} | {:error, Ecto.Changeset.t()}
 
@@ -61,25 +61,86 @@ defmodule Ket.Tenancy do
   def update_client(%Client{} = client, attrs), do: Repo.update(Client.changeset(client, attrs))
   def delete_client(%Client{} = client), do: Repo.delete(client)
 
-  @doc "Role names of a member: its org role in `org_id` plus its grant on `project_id` (nil: org role only)."
+  @doc """
+  Role names of an enabled member: its org role in `org_id` (only org roles) plus its grant on `project_id`
+  (only project roles; nil: org role only). A disabled member has none.
+  """
   @spec member_roles(String.t(), String.t(), String.t() | nil) :: [String.t()]
   def member_roles(member_id, org_id, project_id) do
     org =
-      from(m in Membership,
-        where: m.org_id == ^org_id and m.member_id == ^member_id,
-        select: m.role
+      Repo.all(
+        from(m in Membership,
+          join: x in Member,
+          on: x.id == m.member_id,
+          where:
+            m.org_id == ^org_id and m.member_id == ^member_id and is_nil(x.disabled_at) and
+              m.role in ^Membership.roles(),
+          select: m.role
+        )
       )
 
     if project_id,
       do:
-        Repo.all(
-          from(g in ProjectGrant,
-            where: g.project_id == ^project_id and g.member_id == ^member_id,
-            select: g.role,
-            union_all: ^org
-          )
-        ),
-      else: Repo.all(org)
+        org ++
+          Repo.all(
+            from(g in ProjectGrant,
+              join: x in Member,
+              on: x.id == g.member_id,
+              where:
+                g.project_id == ^project_id and g.member_id == ^member_id and
+                  is_nil(x.disabled_at) and g.role in ^ProjectGrant.roles(),
+              select: g.role
+            )
+          ),
+      else: org
+  end
+
+  @doc """
+  Resolves a resource's `org_id/project_id/env_id` from the stored records: every named org, project and env must
+  be live and belong to the one above it. Returns the consistent resource (project derived from the env), or `:error`.
+  """
+  @spec resolve_scope(map()) :: {:ok, map()} | :error
+  def resolve_scope(%{org_id: org_id} = res) do
+    with %Org{} <- get_org(org_id),
+         {:ok, env} <- scope_env(Map.get(res, :env_id), Map.get(res, :project_id)),
+         project_id = if(env, do: env.project_id, else: Map.get(res, :project_id)),
+         :ok <- scope_project(project_id, org_id) do
+      {:ok, %{org_id: org_id, project_id: project_id, env_id: env && env.id}}
+    else
+      _ -> :error
+    end
+  end
+
+  defp scope_env(nil, _project_id), do: {:ok, nil}
+
+  defp scope_env(env_id, project_id) do
+    case get_environment(env_id) do
+      %Environment{project_id: pid} = env when project_id in [nil, pid] -> {:ok, env}
+      _ -> :error
+    end
+  end
+
+  defp scope_project(nil, _org_id), do: :ok
+
+  defp scope_project(project_id, org_id) do
+    case get_project(project_id) do
+      %Project{org_id: ^org_id} -> :ok
+      _ -> :error
+    end
+  end
+
+  @doc "Whether one of the live envs `env_ids` belongs to `project_id` (one query)."
+  @spec any_env_in_project?([String.t()], String.t()) :: boolean()
+  def any_env_in_project?(env_ids, project_id) do
+    ids =
+      for id <- env_ids,
+          {:ok, id} <- [Ecto.Type.cast(Environment.__schema__(:type, :id), id)],
+          do: id
+
+    ids != [] and
+      Repo.exists?(
+        from(e in live(Environment), where: e.id in ^ids and e.project_id == ^project_id)
+      )
   end
 
   # A malformed or wrong-prefix id is simply not found; turning it into 400 invalid_id is the API layer's job.

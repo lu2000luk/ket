@@ -24,8 +24,20 @@ defmodule Ket.AuthzTest do
     {"project_admin", "compliance:read", true},
     {"developer", "flags:write", true},
     {"developer", "scripts:deploy", true},
-    {"developer", "flags:delete", true},
+    {"developer", "flags:delete", false},
+    {"developer", "flags:read", true},
     {"developer", "projects:admin", false},
+    {"developer", "projects:read", false},
+    {"developer", "keys:write", false},
+    {"developer", "secrets:read", false},
+    {"developer", "secrets:write", false},
+    {"developer", "compliance:read", false},
+    {"project_admin", "secrets:read", true},
+    {"project_admin", "keys:write", true},
+    {"viewer", "secrets:read", false},
+    {"viewer", "keys:read", false},
+    {"analyst", "secrets:read", false},
+    {"analyst", "keys:read", false},
     {"developer", "messaging:write", true},
     {"developer", "messaging:send", false},
     {"developer", "pii:read", false},
@@ -54,7 +66,14 @@ defmodule Ket.AuthzTest do
           {"scripts:deploy", "scripts:read", true},
           {"users:deploy", "users:write", false},
           {"flags:write", "scripts:read", false},
-          {"messaging:admin", "messaging:send", false},
+          {"messaging:admin", "messaging:send", true},
+          {"messaging:admin", "scripts:grant", false},
+          {"scripts:admin", "scripts:deploy", true},
+          {"flags:*", "flags:deploy", true},
+          {"members:*", "members:manage", true},
+          {"members:write", "members:manage", false},
+          {"*", "flags:read", false},
+          {"*", "flags:admin", false},
           {"pii:read", "pii:read", true}
         ] do
       assert Authz.covers?(granted, needed) == expected, "#{granted} ⊇ #{needed}"
@@ -177,6 +196,86 @@ defmodule Ket.AuthzTest do
       refute Authz.can?(sk, "audit:read", project(c))
       refute Authz.can?(%{sk | scopes: ["flags:read"]}, "flags:write", env(c))
       refute Authz.can?(%{sk | key_kind: :pk}, "flags:read", env(c))
+    end
+
+    test "roles only count at their own level", c do
+      refute Membership.changeset(%Membership{}, %{role: "developer"}).valid?
+      refute ProjectGrant.changeset(%ProjectGrant{}, %{role: "admin"}).valid?
+      assert ProjectGrant.changeset(%ProjectGrant{}, %{role: "developer"}).valid?
+
+      # and the migration's CHECK rejects a foreign-level role (last statement: Postgres aborts the sandbox txn)
+      assert :rejected ==
+               try(
+                 do:
+                   (
+                     org_role!(c, "project_admin")
+                     :stored
+                   ),
+                 rescue: (_ -> :rejected)
+               )
+    end
+
+    test "disabled member and deleted org/project/env authorize nothing", c do
+      org_role!(c, "owner")
+      assert Authz.can?(member(c), "flags:write", env(c))
+
+      Repo.update_all(Member, set: [disabled_at: DateTime.utc_now()])
+      refute Authz.can?(member(c), "flags:write", env(c))
+      Repo.update_all(Member, set: [disabled_at: nil])
+
+      {:ok, _} = Tenancy.delete_environment(c.env)
+      refute Authz.can?(member(c), "flags:write", env(c))
+      assert Authz.can?(member(c), "flags:write", env(c, c.env2))
+      refute Authz.can?(member(c, env_ids: [c.env.id]), "flags:write", project(c))
+
+      {:ok, _} = Tenancy.delete_project(c.p)
+      refute Authz.can?(member(c), "flags:write", project(c))
+
+      {:ok, _} = Tenancy.delete_org(c.org)
+      refute Authz.can?(member(c), "flags:read", %{org_id: c.org.id})
+    end
+
+    test "inconsistent resources fail closed", c do
+      org_role!(c, "owner")
+      {:ok, p3} = Tenancy.create_project(%{org_id: c.other.id, slug: "p3", name: "P3"})
+      refute Authz.can?(member(c), "flags:read", %{org_id: c.org.id, project_id: p3.id})
+
+      refute Authz.can?(member(c), "flags:read", %{
+               org_id: c.org.id,
+               project_id: c.p2.id,
+               env_id: c.env.id
+             })
+
+      refute Authz.can?(member(c), "flags:read", %{org_id: c.org.id, env_id: "env_nope"})
+      assert Authz.can?(member(c), "flags:read", %{org_id: c.org.id, env_id: c.env.id})
+
+      sk = %Actor{
+        kind: :api_key,
+        key_kind: :sk,
+        id: "key_x",
+        org_id: c.org.id,
+        env_ids: [c.env.id]
+      }
+
+      refute Authz.can?(sk, "flags:write", %{
+               org_id: c.org.id,
+               project_id: c.p2.id,
+               env_id: c.env.id
+             })
+    end
+
+    test "nil org ids never match", c do
+      refute Authz.can?(%Actor{kind: :member, id: c.mem.id, org_id: nil}, "flags:read", %{
+               org_id: nil
+             })
+    end
+
+    test "bare * scope grants nothing; admin scope covers deploy, never beyond the role", c do
+      grant!(c, "developer")
+      refute Authz.can?(member(c, scopes: ["*"]), "flags:read", env(c))
+      assert Authz.can?(member(c, scopes: ["scripts:admin"]), "scripts:deploy", env(c))
+      refute Authz.can?(member(c, scopes: ["projects:*"]), "projects:admin", project(c))
+      refute Authz.can?(member(c, scopes: ["flags:*"]), "flags:delete", env(c))
     end
 
     test "system can do anything registered; unsupported kinds nothing", c do
