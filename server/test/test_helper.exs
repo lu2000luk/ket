@@ -36,5 +36,5 @@ if repo == Ket.Repo.PG, do: Ecto.Adapters.SQL.Sandbox.mode(repo, :manual)
 
 ExUnit.start(
   exclude:
-    [:ch_cluster, :ch_s3] ++ if(System.get_env("KET_TEST_TURSO_URL"), do: [], else: [:turso])
+    [:ch_cluster, :ch_s3, :ch_spike] ++ if(System.get_env("KET_TEST_TURSO_URL"), do: [], else: [:turso])
 )
