@@ -14,6 +14,11 @@ defmodule Ket.Query.Executor do
   @cancelled 394
   @bad_regex 427
 
+  @doc """
+  Options: `:conn`, `:query_id`; for the SQL editor also `:username`, `:password`, `:database` (run as that
+  ClickHouse user), `:format` (`rows` is then the raw body) and `ch_message: true` (the ClickHouse message goes into
+  `details.message`; it can echo the query text, so only for callers who wrote the query).
+  """
   @spec run(Compiled.t(), keyword) :: {:ok, Result.t()} | {:error, Error.t()}
   def run(%Compiled{} = c, opts \\ []) do
     conn = Keyword.get(opts, :conn, Ket.CH.Read)
@@ -23,15 +28,20 @@ defmodule Ket.Query.Executor do
     # past ClickHouse's own limit, so a slow query ends as `query_timeout`, not a client-side disconnect
     timeout = (Keyword.get(c.settings, :max_execution_time, 30) + 5) * 1000
 
-    case Ch.query(conn, c.sql, c.params, settings: settings, timeout: timeout) do
+    ch_opts =
+      [settings: settings, timeout: timeout] ++
+        Keyword.take(opts, [:username, :password, :database, :format])
+
+    case Ch.query(conn, c.sql, c.params, ch_opts) do
       {:ok, %Ch.Result{} = r} ->
         meta =
           %{query_ms: System.monotonic_time(:millisecond) - t0} |> Map.merge(summary(r.headers))
 
         {:ok, %Result{columns: r.columns, rows: r.rows, meta: meta}}
 
-      {:error, %Ch.Error{code: code}} ->
-        {:error, map_error(code)}
+      {:error, %Ch.Error{code: code} = e} ->
+        {:error,
+         if(opts[:ch_message], do: with_message(map_error(code), e), else: map_error(code))}
 
       {:error, _} ->
         {:error, Error.new(:unavailable, "analytics store unavailable")}
@@ -57,6 +67,9 @@ defmodule Ket.Query.Executor do
     do: with_status(Error.new(:query_failed, "query failed", %{ch_code: code}), 502)
 
   defp with_status(e, status), do: %{e | status: status}
+
+  defp with_message(e, ch),
+    do: %{e | details: Map.put(e.details, :message, String.slice(Exception.message(ch), 0, 2000))}
 
   defp summary(headers) do
     with {_, json} <- List.keyfind(headers || [], "x-clickhouse-summary", 0),
