@@ -1213,6 +1213,7 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_CH_OVERRIDE_DICT_MAX_BYTES` | 1 GiB | identity override dictionary budget (02 §8.4) |
 | `KET_AI_CATALOG_SYNC` | `true` | model catalog sync (04 §6.1) |
 | `KET_CRASH_SPOOL_MAX_BYTES` / `KET_CRASH_PIPELINE_INFLIGHT` | 5 GiB / auto | crash blob spool and pipeline concurrency (06 §2.3) |
+| `KET_CRASH_SPOOL_RETENTION_S` | 604800 (7 days) | age after which the spool janitor deletes spooled attachments (06 §2.3) |
 | `KET_SYMBOLIZER_MEMORY_MAX` / `KET_SYMBOLIZER_THREADS` / `KET_SYMCACHE_MAX_BYTES` | 2 GiB / 4 / 10 GiB | `ket-symbolizer` sidecar (06 §2.5) |
 | `KET_ALLOW_INSECURE_DB` | `0` | allow non-TLS app-DB URLs (06 §5.8) |
 | `KET_MCP_PROFILE` / `KET_MCP_PUBLIC_DOCS` | `full` / `false` | MCP tool profile (`docs-only` serves only the bundled markdown docs, OD-71, 07 §7) |

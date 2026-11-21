@@ -13,6 +13,7 @@
       "!packages/script-types/hooks.json",
       "!server/priv/ua_inspector",
       "!server/test/fixtures",
+      "!server/priv/openapi",
       "!apps/web/src/components/ui",
       "!apps/web/src/lib/utils.ts"
     ]
