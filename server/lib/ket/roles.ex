@@ -10,6 +10,7 @@ defmodule Ket.Roles do
 
   alias Ket.Ingest.{Geo, UA, WAL}
   alias Ket.Scripts.{Dispatch, Runtime}
+  alias Ket.Scripts.Dispatch.WalConsumer
 
   @doc """
   Child specs for the given roles: one supervisor per role, `state` first so it starts before and stops after the
@@ -56,7 +57,8 @@ defmodule Ket.Roles do
   @spec failed() :: [atom()]
   def failed, do: Keeper.failed()
 
-  # the UA cache owner and the GeoIP loaders before the tables and WAL (02 §6.1)
+  # the UA cache owner and the GeoIP loaders before the tables and WAL (02 §6.1); the hook WAL consumer of durable
+  # event hooks reads this node's WAL with its own budget (03 §10.1)
   defp children(:edge),
     do:
       [UA | Geo.children()] ++
@@ -64,7 +66,8 @@ defmodule Ket.Roles do
           Ket.Ingest.Tables,
           Ket.Ingest.Warnings,
           Ket.Flags.StreamHub,
-          Ket.Crashes.Janitor | WAL.children()
+          Ket.Crashes.Janitor
+          | WAL.children(WalConsumer.budgeted(Application.get_env(:ket, :boot, [])))
         ]
 
   # UserKV keys persist per key, every other shard key in `shard_state` (Ket.UserKV.Store delegates)

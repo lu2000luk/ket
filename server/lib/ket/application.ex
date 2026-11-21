@@ -81,6 +81,8 @@ defmodule Ket.Application do
       Ket.Flags.Snapshot,
       # every node reads hook handlers (edge routes, ingest); scripts nodes invoke them (03 §6.3)
       Ket.Scripts.Dispatch.Registry,
+      # durable .background hooks fired on this node become Oban jobs, batched (03 §10.1)
+      Ket.Scripts.Dispatch.DurableBuffer,
       KetWeb.Edge.ComputedStream,
       # every node: edge nodes publish the live tail, api nodes hold the viewers (02 §6.9)
       Ket.Ingest.Tail

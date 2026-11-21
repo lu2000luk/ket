@@ -10,6 +10,10 @@ defmodule Ket.Scripts.Dispatch.Registry do
   # `install/2` applies locally and broadcasts on PubSub `scripts:registry`; a node keeps the newer version of two.
   # A starting node asks the others for their rows (`:sync`), so a restarted node catches up without a deploy.
   # shortcut: the env row is copied per lookup; split it per hook if registries grow large.
+  #
+  # A second row per env, `{{:durable_events, env_id}, version, MapSet, any?}`, holds the event names with a durable
+  # `events.trigger.background:<name>` handler: the hook WAL consumer checks it per WAL record (03 §10.1) without
+  # copying the registry, and `durable_any?/0` lets it skip reading the WAL while no env has one.
   use GenServer
 
   alias Ket.Scripts.HookCatalog
@@ -64,17 +68,46 @@ defmodule Ket.Scripts.Dispatch.Registry do
 
   # the newer of two versions wins (an equal one replaces: a re-install of the same version is a reload)
   defp put(env_id, v, compiled) do
-    key = {:scripts, env_id}
+    durable = durable_names(compiled.hooks)
+    put_row({:scripts, env_id}, v, [compiled])
+    put_row({:durable_events, env_id}, v, [durable, MapSet.size(durable) > 0])
+  rescue
+    ArgumentError -> :ok
+  end
 
-    unless :ets.insert_new(@table, {key, v, compiled}) do
-      :ets.select_replace(@table, [
-        {{key, :"$1", :_}, [{:"=<", :"$1", v}], [{{{:const, key}, v, {:const, compiled}}}]}
-      ])
+  defp put_row(key, v, rest) do
+    row = List.to_tuple([key, v | rest])
+
+    unless :ets.insert_new(@table, row) do
+      pattern = List.to_tuple([key, :"$1" | Enum.map(rest, fn _ -> :_ end)])
+      replace = List.to_tuple([{:const, key}, v | Enum.map(rest, &{:const, &1})])
+      :ets.select_replace(@table, [{pattern, [{:"=<", :"$1", v}], [{replace}]}])
     end
 
     :ok
+  end
+
+  defp durable_names(hooks) do
+    for {"events.trigger.background:" <> name, {_, _, hs}} <- hooks,
+        Enum.any?(hs, &(&1[:durable] == true)),
+        into: MapSet.new(),
+        do: name
+  end
+
+  # the event names of `env_id` with a durable event hook, nil when none
+  def durable_events(env_id) do
+    case :ets.lookup(@table, {:durable_events, env_id}) do
+      [{_, _, names, true}] -> names
+      _ -> nil
+    end
   rescue
-    ArgumentError -> :ok
+    ArgumentError -> nil
+  end
+
+  def durable_any? do
+    :ets.select_count(@table, [{{{:durable_events, :_}, :_, :_, true}, [], [true]}]) > 0
+  rescue
+    ArgumentError -> false
   end
 
   defp broadcast(msg) do

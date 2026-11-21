@@ -27,6 +27,7 @@ defmodule Ket.Users.Jobs.SquashJobTest do
              cohorts: 1,
              exports: 2,
              scripts: 20,
+             scripts_spill: 10,
              revenue: 5
            ]
 
