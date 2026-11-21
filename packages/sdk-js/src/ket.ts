@@ -316,7 +316,12 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
       session_id: sessionId,
       context,
       consent: consentBits(),
-      properties: { ...sp, ...props },
+      properties: {
+        ...sp,
+        ...props,
+        // 05 §7.1: crashes by variant.
+        ...(name === "$crash" && flagsInst ? { $active_flags: flagsInst.active() } : {}),
+      },
       ...(c.set ? { set: c.set } : {}),
       ...(c.setOnce ? { set_once: c.setOnce } : {}),
       ...(c.unset ? { unset: c.unset } : {}),
@@ -716,7 +721,7 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
   const identityChanged = (clear = false) => {
     if (!flagsInst) return;
     if (clear) flagsInst.clear();
-    void ensureToken().then(() => flagsInst?.refresh());
+    void ensureToken().then(() => flagsInst?.reopen());
   };
 
   const ket: Ket = {

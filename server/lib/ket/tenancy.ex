@@ -148,6 +148,14 @@ defmodule Ket.Tenancy do
 
   def delete_environment(%Environment{} = env), do: soft_delete(env)
 
+  @doc "Bumps `environments.config_version` (01 §5.5) in the caller's transaction; returns the new version."
+  @spec bump_config_version(String.t()) :: integer()
+  def bump_config_version(env_id) do
+    q = from(e in Environment, where: e.id == ^env_id)
+    {1, _} = Repo.update_all(q, inc: [config_version: 1])
+    Repo.one!(from(e in q, select: e.config_version))
+  end
+
   @spec create_client(map()) :: result(struct())
   def create_client(attrs), do: Repo.insert(Client.changeset(%Client{}, attrs))
   def get_client(id), do: fetch(Client, id)

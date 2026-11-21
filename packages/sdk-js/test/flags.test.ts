@@ -87,7 +87,7 @@ describe("remote evaluation", () => {
     expect(ket.flags.getDetails("nope", "d")).toMatchObject({
       value: "d",
       reason: "ERROR",
-      errorCode: "flag_not_found",
+      errorCode: "FLAG_NOT_FOUND",
     });
   });
 
@@ -97,7 +97,7 @@ describe("remote evaluation", () => {
     expect(ket.flags.getDetails("f", 1)).toMatchObject({
       value: 1,
       reason: "ERROR",
-      errorCode: "not_ready",
+      errorCode: "NOT_READY",
     });
   });
 
@@ -107,7 +107,7 @@ describe("remote evaluation", () => {
     );
     const ket = mk({ consent: "granted" });
     await ket.flags.ready();
-    expect(ket.flags.getDetails("f", 5)).toMatchObject({ value: 5, errorCode: "type_mismatch" });
+    expect(ket.flags.getDetails("f", 5)).toMatchObject({ value: 5, errorCode: "TYPE_MISMATCH" });
   });
 
   test("getInt and getEnum (R-14): a wrong type or a non-member gives the default", async () => {

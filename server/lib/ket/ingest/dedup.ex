@@ -22,7 +22,7 @@ defmodule Ket.Ingest.Dedup do
         write_concurrency: true
       ])
 
-  @spec seen?(String.t(), binary() | nil) :: boolean()
+  @spec seen?(String.t(), term()) :: boolean()
   def seen?(_env_id, nil), do: false
 
   def seen?(env_id, batch_id) do
@@ -34,12 +34,14 @@ defmodule Ket.Ingest.Dedup do
     ArgumentError -> false
   end
 
-  @spec put(String.t(), binary() | nil) :: :ok
-  def put(_env_id, nil), do: :ok
+  @doc "Records `id` (a batch id, or any term another edge cache keys by) for `window_ms` (default 5 min)."
+  @spec put(String.t(), term(), pos_integer()) :: :ok
+  def put(env_id, id, window_ms \\ @window_ms)
+  def put(_env_id, nil, _window_ms), do: :ok
 
-  def put(env_id, batch_id) do
+  def put(env_id, batch_id, window_ms) do
     shed()
-    :ets.insert(@table, {{env_id, batch_id}, now() + @window_ms})
+    :ets.insert(@table, {{env_id, batch_id}, now() + window_ms})
     :ok
   rescue
     ArgumentError -> :ok

@@ -197,6 +197,19 @@ defmodule Ket.Ingest do
     })
   end
 
+  @doc """
+  Appends events the server built itself (complete `t:event/0` tuples, `identity_verified` set; e.g. the
+  `$flag_exposure`s of remote flag evaluation, 05 §7.1) for an authenticated `auth`: consent is enforced from the
+  request facts (`ip`, `region`, `gpc`, `user_agent`, as in `t:request/0`), then the WAL. No rate limit, batch
+  dedup or fan-out: the caller's endpoint did its own admission.
+  """
+  @spec append_events(%{kind: :pk | :sk, env_id: String.t()}, [event()], map()) ::
+          :ok | {:error, Error.t()}
+  def append_events(auth, events, req) do
+    {events, _dropped} = consent(auth, req, events)
+    append(auth.env_id, events)
+  end
+
   defp append(_env_id, []), do: :ok
 
   defp append(env_id, events) do

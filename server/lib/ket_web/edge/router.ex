@@ -1,14 +1,14 @@
 defmodule KetWeb.Edge.Router do
   @moduledoc """
   The edge router (01 §2.3, 02 §6.1): plain `Plug.Router`, no sessions, CSRF or parsers. Ingest endpoints
-  (02 §5.1) read the raw body and hand it to `Ket.Ingest.ingest/1`; `/f/`, `/c/` and `/ofrep/` answer 404
-  until the flags and computed-read issues mount their routes here.
+  (02 §5.1) read the raw body and hand it to `Ket.Ingest.ingest/1`; `/f/v1` is `KetWeb.Edge.Flags`, `/c/v1`
+  `KetWeb.Edge.Computed`; `/ofrep/` answers 404 until OFREP lands.
   """
   use Plug.Router
 
   alias Ket.{Error, Ingest}
   alias Ket.Ingest.Inflight
-  alias KetWeb.Edge.Computed
+  alias KetWeb.Edge.{Computed, Flags, FlagStream}
 
   @max_body Ingest.max_body()
   @read_opts [length: @max_body, read_length: 262_144, read_timeout: 5_000]
@@ -49,7 +49,11 @@ defmodule KetWeb.Edge.Router do
     do: ingest(conn, {:segment, type})
   )
 
+  get("/f/v1/stream", do: FlagStream.server(conn))
+  post("/f/v1/stream", do: FlagStream.client(conn))
+
   match("/c/v1/*_path", do: Computed.call(conn))
+  match("/f/v1/*_path", do: Flags.call(conn))
 
   match _ do
     KetWeb.Problem.send(conn, Error.new(:not_found, "no such route"))

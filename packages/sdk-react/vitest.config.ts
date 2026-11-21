@@ -9,6 +9,7 @@ export default defineConfig({
     alias: [
       { find: "@ket/wire", replacement: p("../wire/src/index.ts") },
       { find: "@ket/js/ai", replacement: p("../sdk-js/src/ai.ts") },
+      { find: "@ket/js/node", replacement: p("../sdk-js/src/node.ts") },
       { find: "@ket/js", replacement: p("../sdk-js/src/index.ts") },
     ],
   },
