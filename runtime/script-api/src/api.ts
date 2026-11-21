@@ -376,7 +376,9 @@ interface FetchInit {
   body?: Body;
   json?: Json;
   timeoutMs?: number;
-  sign?: { secret: string };
+  maxBytes?: number;
+  redirect?: "follow" | "manual" | "error";
+  sign?: { secret: string; id?: string };
 }
 
 async function netFetch(url: string, init: FetchInit = {}): Promise<Response> {
@@ -396,7 +398,9 @@ async function netFetch(url: string, init: FetchInit = {}): Promise<Response> {
     headers,
     body_b64: body === undefined ? undefined : b64(bytes(body)),
     timeout_ms: init.timeoutMs,
-    sign: init.sign ? { secret: init.sign.secret } : undefined,
+    max_bytes: init.maxBytes,
+    redirect: init.redirect,
+    sign: init.sign ? { secret: init.sign.secret, id: init.sign.id } : undefined,
   });
   const data = r.body_b64 ? unb64(r.body_b64) : null;
   return new Response(r.status === 204 || r.status === 304 ? null : data, {

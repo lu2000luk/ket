@@ -21,6 +21,7 @@ defmodule Ket.Application do
       Ket.Revenue,
       Ket.Roles,
       Ket.Scripts,
+      Ket.Secrets,
       Ket.Telemetry,
       Ket.Users,
       Ket.Webhooks,
@@ -74,6 +75,8 @@ defmodule Ket.Application do
     [
       {Phoenix.PubSub, name: Ket.PubSub},
       {Ket.Keys.Cache, load: boot[:app_db_url] != nil},
+      # decrypted secret values for the scripts bridge, 60 s (03 §11)
+      Ket.Secrets.Cache,
       # identity hot map: owners and every reader of canonical ids (02 §8.3, §8.5)
       Ket.Users,
       Ket.Computed.Cache,

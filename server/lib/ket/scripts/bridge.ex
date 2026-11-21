@@ -27,7 +27,7 @@ defmodule Ket.Scripts.Bridge do
   """
   use Supervisor
 
-  alias Ket.Scripts.Bridge.{Registry, Router}
+  alias Ket.Scripts.Bridge.{Registry, Router, Secrets}
 
   @doc "Starts the registry tables and the listener; `opts[:sock]` is the socket path."
   def start_link(opts), do: Supervisor.start_link(__MODULE__, opts, name: __MODULE__)
@@ -35,6 +35,14 @@ defmodule Ket.Scripts.Bridge do
   @doc "Registers the context of invocation `inv` (see the moduledoc). Raises when a required key is missing."
   @spec put_context(String.t(), map()) :: :ok
   def put_context(inv, ctx), do: Registry.put_context(inv, ctx)
+
+  @doc """
+  `term` with every secret value that reached invocation `inv` (`secrets.get`, `net.fetch` substitution and `sign`)
+  replaced by `[secret:<name>]` (03 §11; values of at least 6 bytes, exact match). Captures and replay output (#57)
+  go through it before storage.
+  """
+  @spec scrub(String.t(), term()) :: term()
+  def scrub(inv, term), do: Secrets.scrub(inv, term)
 
   @doc "Serves `bundle` (`%{mainModule, modules, limits?}`) for version `key`."
   @spec put_bundle(String.t(), map()) :: :ok

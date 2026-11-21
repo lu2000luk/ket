@@ -3,7 +3,7 @@ defmodule Ket.Scripts.Bridge.Dispatch do
   # Authority checks and op execution, transport-free. Errors are `{:error, code, message, details | nil}` with
   # `code` one of the bridge codes of 03 §5.2.
   alias Ket.{Actor, Error}
-  alias Ket.Scripts.Bridge.{Catalog, Handlers, Registry, TestMode}
+  alias Ket.Scripts.Bridge.{Catalog, Handlers, Registry, Secrets, TestMode}
   alias Ket.Scripts.{HookCatalog, Runtime}
 
   require Logger
@@ -132,7 +132,7 @@ defmodule Ket.Scripts.Bridge.Dispatch do
   @doc "Runs host-only `invocation.complete`."
   def complete(call, args) do
     with {:ok, args} <- object(args),
-         do: guard(fn -> Handlers.invocation_complete(call, args) end)
+         do: guard(call, fn -> Handlers.invocation_complete(call, args) end)
   end
 
   defp valid_op(op) do
@@ -170,8 +170,8 @@ defmodule Ket.Scripts.Bridge.Dispatch do
   defp invoke({:unavailable, what}, _call, _args),
     do: {:error, :unavailable, "not available yet: " <> what, nil}
 
-  defp invoke({:op, name}, call, args), do: guard(fn -> run_op(name, call, args) end)
-  defp invoke({mod, fun}, call, args), do: guard(fn -> apply(mod, fun, [call, args]) end)
+  defp invoke({:op, name}, call, args), do: guard(call, fn -> run_op(name, call, args) end)
+  defp invoke({mod, fun}, call, args), do: guard(call, fn -> apply(mod, fun, [call, args]) end)
 
   # The Op registry depends on this boundary (the script_* Ops), so it is resolved at run time here instead of
   # being a compile-time dependency (Boundary forbids the cycle).
@@ -208,7 +208,7 @@ defmodule Ket.Scripts.Bridge.Dispatch do
   end
 
   # a crashing handler must neither take the connection down nor leak its message (it can hold args)
-  defp guard(fun) do
+  defp guard(call, fun) do
     case fun.() do
       {:ok, _} = ok ->
         ok
@@ -217,16 +217,20 @@ defmodule Ket.Scripts.Bridge.Dispatch do
         error(e)
 
       other ->
-        internal("unexpected handler result #{inspect(other, limit: 2, printable_limit: 60)}")
+        internal(
+          call,
+          "unexpected handler result #{inspect(other, limit: 2, printable_limit: 60)}"
+        )
     end
   rescue
-    e -> internal(Exception.format(:error, e, __STACKTRACE__))
+    e -> internal(call, Exception.format(:error, e, __STACKTRACE__))
   catch
-    kind, reason -> internal(Exception.format(kind, reason, __STACKTRACE__))
+    kind, reason -> internal(call, Exception.format(kind, reason, __STACKTRACE__))
   end
 
-  defp internal(detail) do
-    Logger.error("bridge handler failed: #{detail}")
+  # the crash report can quote arguments, so secret values of this invocation are scrubbed (03 §11)
+  defp internal(call, detail) do
+    Logger.error("bridge handler failed: #{Secrets.scrub(call.inv, detail)}")
     {:error, :upstream_error, "internal error", nil}
   end
 

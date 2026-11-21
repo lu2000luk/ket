@@ -25,3 +25,6 @@ config :ket, Ket.Scripts.Observe, writer: false
 
 # no ClickHouse counter bootstrap in tests (Ket.Scripts.EventHooksTest sets a fake source)
 config :ket, Ket.Scripts.EventHooks, counts_source: nil
+
+# a fixed test keyring for Ket.Vault (KET_ENCRYPTION_KEYS is unset in tests)
+config :ket, Ket.Vault, keys: [{"test", :binary.copy(<<9>>, 32)}]

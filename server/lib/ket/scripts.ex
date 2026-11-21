@@ -11,8 +11,8 @@ defmodule Ket.Scripts do
   `Ket.Scripts.Jobs.Scheduler` as `Ket.Scripts.Jobs.Cron` jobs. `Ket.Scripts.ElixirHooks`: Elixir hook modules and
   plugins compiled and loaded into the running BEAM without a restart (03 §13, roadmap #60). `Ket.Scripts.Observe`:
   `script_invocations`, `script_logs`, bridge spans, the live tail and ctx capture; `Ket.Scripts.Replay`:
-  `scripts.test` and the replay of captured invocations (03 §14, roadmap #57). The control plane arrives with later
-  roadmap steps.
+  `scripts.test` and the replay of captured invocations (03 §14, roadmap #57). `Ket.Scripts.EgressPolicy`: a project's
+  `net.fetch` egress settings (03 §5.5, roadmap #48). The control plane arrives with later roadmap steps.
   """
   use Boundary,
     deps: [
@@ -31,6 +31,7 @@ defmodule Ket.Scripts do
       Ket.ID,
       Ket.Ingest,
       Ket.Repo,
+      Ket.Secrets,
       Ket.Shard,
       Ket.Storage,
       Ket.Tenancy,
@@ -42,6 +43,7 @@ defmodule Ket.Scripts do
       DeadLetters,
       Dispatch,
       Dispatch.DurableBuffer,
+      EgressPolicy,
       Dispatch.Registry,
       Dispatch.WalConsumer,
       ElixirHooks,

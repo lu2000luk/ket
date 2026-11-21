@@ -720,7 +720,7 @@ declare global {
       app: { db<N extends Open<Extract<keyof ConnectorMap, string>>>(name: N): ConnectorClient<N extends keyof ConnectorMap ? ConnectorMap[N] : unknown> };
       /** fetch with secret refs, timeout and JSON helpers. Sent as {url_ref, …} straight to bridge op net.fetch (no global fetch);
        *  global fetch() also works for plain URLs via the Egress entrypoint. */
-      fetch(url: string | SecretRef, init?: Omit<RequestInit, "headers"> & { headers?: Record<string, string | SecretRef>; timeoutMs?: number; json?: JsonValue }): Promise<Response>;
+      fetch(url: string | SecretRef, init?: Omit<RequestInit, "headers"> & { headers?: Record<string, string | SecretRef>; timeoutMs?: number; json?: JsonValue; /** response body cap in bytes (≤ 8 MiB); a larger body fails with quota_exceeded */ maxBytes?: number; /** Standard Webhooks signature headers from a named secret, computed server side */ sign?: { secret: string; id?: string } }): Promise<Response>;
       /** Built on utils.fetch; multipart when files are present. */
       discordWebhook(url: string | SecretRef, msg: DiscordMessage): Promise<WebhookResult>;
       slackWebhook(url: string | SecretRef, msg: SlackMessage): Promise<WebhookResult>;
