@@ -13,7 +13,9 @@ defmodule Ket.Users.Jobs.Squash do
      PARTITION ID … WHERE (env_id, user_id) IN (…)` (≤ 50k pairs each, no `ON CLUSTER`: the Replicated table
      replicates the mutation, S8 finding 3).
   4. Wait for the mutations (`system.mutations`, every replica on a cluster); past the wait budget, snooze and
-     resume at 1.
+     resume at 1. Then restore the ids unmerged since the run started (`Ket.Users.Unmerge.restore_since/2`): their
+     pairs may have been discovered before the unmerge, so this run's mutation moved rows the unmerge's restore had
+     already passed.
   5. `user_properties`: copy the merged ids' rows under the canonical id (same versions), lightweight-delete the old.
   6. Mark the pending overrides `squashed = 1` (a version + 1 row, same `created_at`, so the dictionary does not
      change), then `SYSTEM RELOAD DICTIONARY` to evict entries that left the window (S-I1).
@@ -28,10 +30,12 @@ defmodule Ket.Users.Jobs.Squash do
     max_attempts: 5,
     unique: [period: :infinity, states: :incomplete]
 
-  alias Ket.Users.Conn
+  alias Ket.Users.{Conn, Unmerge}
 
   @max_pairs 50_000
   @big [max_query_size: 268_435_456, mutations_sync: 0]
+  # the right side is every live override: spill to disk instead of one in-memory hash table
+  @join [join_algorithm: "grace_hash", max_bytes_in_join: 1_000_000_000]
   @uuid ~r/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/
 
   @doc "The `Oban.Cron` crontab entry: daily at 03:00 UTC."
@@ -53,9 +57,11 @@ defmodule Ket.Users.Jobs.Squash do
     poll = Keyword.get(opts, :poll_ms, 2_000)
 
     with :idle <- status(ch),
+         [[started]] = query!(ch, "SELECT toUnixTimestamp64Milli(now64(3))"),
          plan = discover(ch, cutoff),
          n = issue(ch, plan),
          :idle <- await(ch, poll, deadline) do
+      Unmerge.restore_since(ch, started)
       squash_properties(ch, cutoff)
 
       {:ok,
@@ -83,8 +89,8 @@ defmodule Ket.Users.Jobs.Squash do
     live =
       "SELECT env_id, from_user_id, to_user_id FROM #{ch.db}.user_id_overrides FINAL WHERE is_deleted = 0"
 
-    (query!(ch, pairs_sql(ch, overrides, ""), %{"cutoff" => cutoff}) ++
-       query!(ch, pairs_sql(ch, live, "WHERE toYYYYMM(e.ts) = toYYYYMM(now())")))
+    (query!(ch, pairs_sql(ch, overrides, ""), %{"cutoff" => cutoff}, @join) ++
+       query!(ch, pairs_sql(ch, live, "WHERE toYYYYMM(e.ts) = toYYYYMM(now())"), %{}, @join))
     |> Enum.uniq()
     |> Enum.group_by(&hd/1, fn [_, e, f, t] -> {e, f, t} end)
   end
