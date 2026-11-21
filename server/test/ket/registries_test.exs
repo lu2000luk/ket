@@ -110,9 +110,14 @@ defmodule Ket.RegistriesTest do
     assert {:ok, list} = Ops.run("registries.list", c.admin, %{"project_id" => c.p.id})
     assert length(list) == 18
 
-    # 07: `projects` permissions are project_admin only, so a viewer cannot even read
+    assert {:ok, ^list} = Ops.run("registries.list", c.viewer, %{"project_id" => c.p.id})
+
     assert {:error, %Ket.Error{code: :forbidden}} =
-             Ops.run("registries.list", c.viewer, %{"project_id" => c.p.id})
+             Ops.run("registries.archive", c.viewer, %{
+               "project_id" => c.p.id,
+               "kind" => "platform",
+               "key" => "web"
+             })
 
     assert {:error, %Ket.Error{code: :forbidden}} = upsert(c, %{}, c.viewer)
     assert Repo.all(Entry) == []

@@ -34,6 +34,24 @@ defmodule Ket.Tenancy do
     |> validate_length(:slug, max: 63)
   end
 
+  @doc false
+  # clients.platform is a live key of the project's `platform` registry (01 §4.8)
+  def validate_platform(changeset) do
+    platform = Ecto.Changeset.get_change(changeset, :platform)
+    project_id = Ecto.Changeset.get_field(changeset, :project_id)
+
+    if platform && project_id &&
+         not Repo.exists?(
+           from(r in RegistryEntry,
+             where:
+               r.project_id == ^project_id and r.kind == :platform and r.key == ^platform and
+                 is_nil(r.archived_at)
+           )
+         ),
+       do: Ecto.Changeset.add_error(changeset, :platform, "is not a registered platform"),
+       else: changeset
+  end
+
   @spec create_org(map()) :: result(struct())
   def create_org(attrs), do: Repo.insert(Org.changeset(%Org{}, attrs))
   def get_org(id), do: fetch(Org, id)
