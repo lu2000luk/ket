@@ -22,15 +22,22 @@ defmodule Ket.Webhooks do
 
   Not yet (08 §3.3): secret rotation (two signatures for 24 h), manual replay, delivery-log pruning after 30 days,
   the auto-disable email.
+
+  Incoming webhooks (03 §6.2, §10.1): per-environment `Ket.Webhooks.Incoming` endpoints. The edge
+  (`POST /i/v1/hooks/<whk_id>`) finds the endpoint with `incoming_endpoint/1` before it reads the body, then
+  `receive_incoming/3` verifies the raw body (`Ket.Webhooks.Verify`) and returns the job args the edge persists
+  before its 202. A failed check emits `[:ket, :webhooks, :incoming, :rejected]` (meta `endpoint_id`, `reason`;
+  never the body) and is the same 401 as an unknown or disabled endpoint. Rotating a secret keeps the old one valid
+  for 24 h.
   """
   use Boundary,
     deps: [Ket.Actor, Ket.Egress, Ket.Error, Ket.ID, Ket.Repo, Ket.Tenancy, Ket.Types.JSON],
-    exports: [Delivery, Endpoint]
+    exports: [Delivery, Endpoint, Incoming]
 
   import Ecto.Query, only: [from: 2]
 
   alias Ket.{Actor, Error, Repo}
-  alias Ket.Webhooks.{Deliver, Delivery, Dispatch, Endpoint}
+  alias Ket.Webhooks.{Deliver, Delivery, Dispatch, Endpoint, Incoming, Verify}
 
   # the subscribable event catalog; later steps add their types here
   @event_types ~w(computed.updated)
@@ -255,4 +262,169 @@ defmodule Ket.Webhooks do
        )}
     end
   end
+
+  # --- incoming endpoints ----------------------------------------------------------------------------------------
+
+  # shortcut: bodies above this are refused (413) until Ket.Storage exists; then they go there by reference (03 §10.1)
+  @inline_body 49_152
+  @rotation_s 86_400
+
+  @doc """
+  Creates an incoming endpoint of environment `target.env_id`: `name` (the `webhooks.receive:<name>` key), `scheme`
+  and `secret` (`standard_webhooks`: `whsec_<base64 of 24..64 bytes>`, generated when absent; `stripe`: required,
+  the endpoint's signing secret from Stripe; `github` / `hmac`: 16..512 chars, generated when absent; `none`: no
+  secret).
+  """
+  @spec create_incoming(target(), map()) :: {:ok, Incoming.t()} | {:error, Error.t()}
+  def create_incoming(target, attrs) do
+    cs =
+      Incoming.changeset(%Incoming{org_id: target.org_id, env_id: target.env_id}, attrs, :create)
+
+    with {:ok, secret} <- incoming_secret(Ecto.Changeset.get_field(cs, :scheme), attrs[:secret]) do
+      cs |> Ecto.Changeset.put_change(:secret, secret) |> Repo.insert() |> changeset_result()
+    end
+  end
+
+  @spec list_incoming(target()) :: [Incoming.t()]
+  def list_incoming(target),
+    do: Repo.all(from e in live_incoming(target), order_by: [e.inserted_at, e.id])
+
+  @spec get_incoming(target(), String.t()) :: {:ok, Incoming.t()} | {:error, Error.t()}
+  def get_incoming(target, id) do
+    with {:ok, id} when is_binary(id) <- Ecto.Type.cast(Incoming.__schema__(:type, :id), id),
+         %Incoming{} = e <- Repo.one(from e in live_incoming(target), where: e.id == ^id) do
+      {:ok, e}
+    else
+      _ -> {:error, Error.new(:not_found, "incoming webhook not found")}
+    end
+  end
+
+  @doc "Updates name, description, enabled or signature_header; a new `secret` rotates (the old one stays valid 24 h)."
+  @spec update_incoming(target(), String.t(), map()) :: {:ok, Incoming.t()} | {:error, Error.t()}
+  def update_incoming(target, id, attrs) do
+    with {:ok, e} <- get_incoming(target, id),
+         {:ok, cs} <- rotate(Incoming.changeset(e, attrs, :update), e, attrs[:secret]),
+         do: cs |> Repo.update() |> changeset_result()
+  end
+
+  @doc "Soft-deletes the endpoint: its URL answers 401 from then on."
+  @spec delete_incoming(target(), String.t()) :: {:ok, Incoming.t()} | {:error, Error.t()}
+  def delete_incoming(target, id) do
+    with {:ok, e} <- get_incoming(target, id) do
+      e
+      |> Ecto.Changeset.change(deleted_at: DateTime.utc_now())
+      |> Repo.update()
+      |> changeset_result()
+    end
+  end
+
+  @doc "The URL third parties POST to: `KET_PUBLIC_URL` + `/i/v1/hooks/<id>` (the path alone without it)."
+  @spec incoming_url(Incoming.t()) :: String.t()
+  def incoming_url(%Incoming{id: id}) do
+    base = Keyword.get(Application.get_env(:ket, :boot, []), :public_url) || ""
+    String.trim_trailing(base, "/") <> "/i/v1/hooks/" <> id
+  end
+
+  @doc "The live, enabled endpoint `id` for the edge; unknown, disabled or deleted is the 401 of a bad signature."
+  @spec incoming_endpoint(term()) :: {:ok, Incoming.t()} | {:error, Error.t()}
+  def incoming_endpoint(id) do
+    with {:ok, id} when is_binary(id) <- Ecto.Type.cast(Incoming.__schema__(:type, :id), id),
+         %Incoming{} = e <-
+           Repo.one(from e in Incoming, where: e.id == ^id and e.enabled and is_nil(e.deleted_at)) do
+      {:ok, e}
+    else
+      _ -> rejected(nil, :unknown_endpoint)
+    end
+  end
+
+  @doc """
+  Verifies one request to `e` over the raw `body` (`req_headers` as Plug gives them) and returns the args of its
+  `webhooks.receive` job: `%{whk, env, name, verified, received_at, headers, body_b64, dedupe}`, with the seconds
+  during which deliveries with the same `dedupe` key collapse into one job (`nil`: no dedupe, scheme `none`).
+  Nothing is kept on failure.
+  """
+  @spec receive_incoming(Incoming.t(), [{String.t(), String.t()}], binary()) ::
+          {:ok, map(), pos_integer() | nil} | {:error, Error.t()}
+  def receive_incoming(%Incoming{} = e, req_headers, body) do
+    headers =
+      Enum.reduce(req_headers, %{}, fn {k, v}, acc ->
+        Map.update(acc, k, v, &(&1 <> ", " <> v))
+      end)
+
+    case Verify.check(e, headers, body, System.os_time(:second)) do
+      {:ok, replay} -> accept(e, headers, body, replay)
+      {:error, reason} -> rejected(e, reason)
+    end
+  end
+
+  defp accept(e, headers, body, replay) do
+    cond do
+      byte_size(body) > @inline_body ->
+        {:error,
+         Error.new(:payload_too_large, "incoming webhook bodies are limited to 48 KiB", %{
+           max_bytes: @inline_body
+         })}
+
+      not String.valid?(body) ->
+        {:error, Error.new(:invalid_input, "the body must be UTF-8 text")}
+
+      true ->
+        dedupe = replay && Base.encode16(:crypto.hash(:sha256, [e.id, 0, replay]), case: :lower)
+
+        args = %{
+          whk: e.id,
+          env: e.env_id,
+          name: e.name,
+          verified: Verify.label(e.scheme),
+          received_at: System.os_time(:millisecond),
+          headers: headers,
+          body_b64: Base.encode64(body),
+          dedupe: dedupe
+        }
+
+        {:ok, args, dedupe && Verify.replay_period(e.scheme)}
+    end
+  end
+
+  defp rejected(e, reason) do
+    :telemetry.execute([:ket, :webhooks, :incoming, :rejected], %{count: 1}, %{
+      endpoint_id: e && e.id,
+      env_id: e && e.env_id,
+      reason: reason
+    })
+
+    {:error, Error.new(:unauthenticated, "webhook verification failed")}
+  end
+
+  defp live_incoming(%{env_id: env_id}),
+    do: from(e in Incoming, where: e.env_id == ^env_id and is_nil(e.deleted_at))
+
+  defp rotate(cs, _e, nil), do: {:ok, cs}
+
+  defp rotate(cs, e, new) do
+    with {:ok, secret} <- incoming_secret(e.scheme, new) do
+      until = DateTime.add(DateTime.utc_now(), @rotation_s)
+
+      {:ok,
+       Ecto.Changeset.change(cs,
+         secret: secret,
+         previous_secret: e.secret,
+         previous_expires_at: until
+       )}
+    end
+  end
+
+  defp incoming_secret(:none, nil), do: {:ok, nil}
+  defp incoming_secret(:none, _), do: bad_incoming_secret("scheme none takes no secret")
+  defp incoming_secret(:standard_webhooks, s), do: secret(s)
+
+  defp incoming_secret(:stripe, nil),
+    do: bad_incoming_secret("stripe needs the endpoint's signing secret (whsec_...) from Stripe")
+
+  defp incoming_secret(_scheme, nil), do: {:ok, generate_secret()}
+  defp incoming_secret(_scheme, s) when is_binary(s) and byte_size(s) in 16..512, do: {:ok, s}
+  defp incoming_secret(_scheme, _), do: bad_incoming_secret("secret must be 16..512 characters")
+
+  defp bad_incoming_secret(message),
+    do: {:error, Error.new(:invalid_input, message, %{reason: "invalid_secret"})}
 end
