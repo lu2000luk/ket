@@ -20,6 +20,7 @@ defmodule Ket.Insights do
   use Boundary, deps: [Ket.Query, Ket.Error], exports: []
 
   alias Ket.Error
+  alias Ket.Insights.Funnels
   alias Ket.Query
   alias Ket.Query.{Formula, Result, Validate}
 
@@ -107,6 +108,9 @@ defmodule Ket.Insights do
   end
 
   # ---- shaping ----
+
+  defp shape(%{kind: "funnel"} = ast, prep, pairs),
+    do: Funnels.shape(ast, prep, pairs)
 
   defp shape(ast, prep, [{cur, res} | rest]) do
     series = shape_series(ast, res)
