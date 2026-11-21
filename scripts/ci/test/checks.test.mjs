@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { checkRowPolicy, checkViews } from "../ch-row-policy.mjs";
+import { checkHooks } from "../hooks-dts.mjs";
 import { checkRegistry } from "../plan-registry.mjs";
 import { checkTypes } from "../plan-types.mjs";
 
@@ -44,4 +45,15 @@ test("ch-row-policy ignores a literal env filter inside a block comment", () => 
 test("ch-row-policy accepts filtered views, and the real repo's view templates", () => {
   assert.deepEqual(checkViews(fx("good-ch"), [fx("good-ch/views")]), []);
   assert.deepEqual(checkViews(repo), []);
+});
+
+test("hooks-dts: index.d.ts and hooks.json declare the same hooks", () => {
+  assert.deepEqual(checkHooks(repo), []);
+});
+
+test("hooks-dts fails on a hook missing from hooks.json", () => {
+  const errs = checkHooks(fx("bad-hooks")).join("\n");
+  assert.match(errs, /index\.d\.ts declares hook crash\.report, missing from hooks\.json/);
+  assert.match(errs, /hooks\.json family crash\.gone \(crash\.gone\) not in index\.d\.ts/);
+  assert.match(errs, /crash\.issueCreated: ctx_schema Nope, index\.d\.ts has CrashContext/);
 });
