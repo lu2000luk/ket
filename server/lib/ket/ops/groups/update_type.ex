@@ -61,6 +61,12 @@ defmodule Ket.Ops.Groups.UpdateType do
           display_name: "Organization",
           display_name_plural: "Organizations"
         },
+        output: %{
+          name: "company",
+          index: 0,
+          display_name: "Organization",
+          display_name_plural: "Organizations"
+        },
         note: "set the labels"
       }
     ]

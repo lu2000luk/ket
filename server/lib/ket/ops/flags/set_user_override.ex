@@ -52,6 +52,15 @@ defmodule Ket.Ops.Flags.SetUserOverride do
           variant: "on",
           ttl_ms: 86_400_000
         },
+        output: %{
+          id: "flg_01h455vb4pex5vsknk084sn02q",
+          flag_key: "new-checkout",
+          user_id: "usr_01h455vb4pex5vsknk084sn02q",
+          variant: "on",
+          source: "api",
+          set_at: 1_772_359_200_000,
+          expires_at: 1_772_445_600_000
+        },
         note: "one user sees the new checkout for a day"
       }
     ]

@@ -71,6 +71,18 @@ defmodule Ket.Ops.Cohorts.Export do
           properties: ["email", "plan"],
           format: "csv"
         },
+        output: %{
+          members: [
+            %{
+              user_id: "usr_01h455vb4pex5vsknk084sn02q",
+              properties: %{"email" => "ada@example.com", "plan" => "pro"}
+            }
+          ],
+          next: nil,
+          csv: "user_id,email,plan
+usr_01h455vb4pex5vsknk084sn02q,ada@example.com,pro
+"
+        },
         note: "CSV with email and plan"
       }
     ]

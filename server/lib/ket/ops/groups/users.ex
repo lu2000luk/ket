@@ -69,6 +69,16 @@ defmodule Ket.Ops.Groups.Users do
           group_type: "company",
           group_key: "acme"
         },
+        output: %{
+          users: [
+            %{
+              user_id: "usr_01h455vb4pex5vsknk084sn02q",
+              event_count: 40,
+              last_seen: "2026-03-01T10:00:00.000Z"
+            }
+          ],
+          next: nil
+        },
         note: "the users of acme"
       }
     ]

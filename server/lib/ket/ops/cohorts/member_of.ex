@@ -50,6 +50,7 @@ defmodule Ket.Ops.Cohorts.MemberOf do
           env_id: "env_01h455vb4pex5vsknk084sn02q",
           user_id: "usr_01h455vb4pex5vsknk084sn02q"
         },
+        output: %{cohorts: ["coh_01h455vb4pex5vsknk084sn02q"]},
         note: "cohorts of one user"
       }
     ]

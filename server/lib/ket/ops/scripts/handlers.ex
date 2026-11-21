@@ -61,7 +61,46 @@ defmodule Ket.Ops.ScriptHandlers.List do
     http: {:get, "/api/v1/environments/:env_id/scripts/handlers"},
     risk: :read,
     toolset: :scripts,
-    examples: [%{input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"}, note: "every handler"}]
+    examples: [
+      %{
+        input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"},
+        output: %{
+          version: 12,
+          hooks: [
+            %{
+              hook: "crash.report",
+              family: "event",
+              variant: "background",
+              handlers: [
+                %{
+                  script: "crash-alerts",
+                  script_id: "scr_01h455vb4pex5vsknk084sn02q",
+                  priority: 100,
+                  canary_bp: 0,
+                  timeout_ms: 5000,
+                  durable: false,
+                  fail_mode: "open",
+                  sample: nil,
+                  ttl_ms: nil,
+                  auth: nil,
+                  cors: nil,
+                  rate_limit: nil,
+                  stable: %{
+                    deployment_id: "dpl_01h455vb4pex5vsknk084sn02q",
+                    version_key: "v1",
+                    scv_id: "scv_01h455vb4pex5vsknk084sn02q",
+                    capabilities: ["crash.read"]
+                  },
+                  canary: nil,
+                  prefilter: false
+                }
+              ]
+            }
+          ]
+        },
+        note: "every handler"
+      }
+    ]
 
   @impl true
   def run(_actor, _input, opts) do
@@ -103,7 +142,13 @@ defmodule Ket.Ops.ScriptHandlers.Reload do
     risk: :write,
     toolset: :scripts,
     idempotent: true,
-    examples: [%{input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"}, note: "reload"}]
+    examples: [
+      %{
+        input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"},
+        output: %{version: 12, hooks: 1},
+        note: "reload"
+      }
+    ]
 
   @impl true
   def run(_actor, _input, opts) do
@@ -151,7 +196,20 @@ defmodule Ket.Ops.ScriptHandlers.Stats do
     http: {:get, "/api/v1/environments/:env_id/scripts/handlers/stats"},
     risk: :read,
     toolset: :scripts,
-    examples: [%{input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"}, note: "metrics"}]
+    examples: [
+      %{
+        input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"},
+        output: %{
+          hooks: %{
+            "crash.report" => %{
+              counts: %{"ok" => 120, "error" => 2},
+              p50: %{"dpl_01h455vb4pex5vsknk084sn02q" => %{p50_us: 850, samples: 122}}
+            }
+          }
+        },
+        note: "metrics"
+      }
+    ]
 
   @impl true
   def run(_actor, _input, opts),
@@ -197,7 +255,29 @@ defmodule Ket.Ops.ScriptBreakers.List do
     http: {:get, "/api/v1/environments/:env_id/scripts/breakers"},
     risk: :read,
     toolset: :scripts,
-    examples: [%{input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"}, note: "every breaker"}]
+    examples: [
+      %{
+        input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"},
+        output: %{
+          breakers: [
+            %{
+              deployment_id: "dpl_01h455vb4pex5vsknk084sn02q",
+              hook: "crash.report",
+              nodes: %{
+                "ket@node1" => %{
+                  state: "closed",
+                  consecutive_failures: 0,
+                  open_for_ms: nil,
+                  window_calls: 20,
+                  window_failures: 0
+                }
+              }
+            }
+          ]
+        },
+        note: "every breaker"
+      }
+    ]
 
   @impl true
   def run(_actor, _input, opts),
@@ -257,6 +337,11 @@ defmodule Ket.Ops.ScriptBreakers.Reset do
           env_id: "env_01h455vb4pex5vsknk084sn02q",
           deployment_id: "dpl_01h455vb4pex5vsknk084sn02q",
           hook: "crash.report"
+        },
+        output: %{
+          deployment_id: "dpl_01h455vb4pex5vsknk084sn02q",
+          hook: "crash.report",
+          nodes: ["ket@node1"]
         },
         note: "close one breaker"
       }

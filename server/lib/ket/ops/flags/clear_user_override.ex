@@ -43,6 +43,15 @@ defmodule Ket.Ops.Flags.ClearUserOverride do
           key: "new-checkout",
           app_user_id: "u_42"
         },
+        output: %{
+          id: "flg_01h455vb4pex5vsknk084sn02q",
+          flag_key: "new-checkout",
+          user_id: "usr_01h455vb4pex5vsknk084sn02q",
+          variant: nil,
+          source: nil,
+          set_at: nil,
+          expires_at: nil
+        },
         note: "back to the rules"
       }
     ]

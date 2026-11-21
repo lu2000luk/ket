@@ -64,6 +64,16 @@ defmodule Ket.Ops.Insights.WebLive do
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"},
+        output: %{
+          minutes: 5,
+          visitors: 4,
+          sessions: 4,
+          pageviews: 9,
+          pages: [%{value: "/", visitors: 3, pageviews: 5}],
+          referrers: [%{value: "news.example.com", visitors: 2, pageviews: 2}],
+          countries: [%{value: "IT", visitors: 3, pageviews: 6}],
+          meta: %{query_ms: 12, rows_read: 800, cached: false}
+        },
         note: "visitors in the last 5 minutes"
       },
       %{input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", minutes: 30}, note: "last 30 minutes"}

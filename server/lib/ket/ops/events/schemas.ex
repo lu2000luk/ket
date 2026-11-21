@@ -144,6 +144,21 @@ defmodule Ket.Ops.Events.ListDefinitions do
     examples: [
       %{
         input: %{project_id: "prj_01h455vb4pex5vsknk084sn02q", search: "checkout"},
+        output: %{
+          definitions: [
+            %{
+              name: "checkout",
+              description: "Order placed",
+              hidden: false,
+              verified: true,
+              builtin: false,
+              tags: [],
+              first_seen: "2026-02-01T10:00:00.000Z",
+              last_seen: "2026-03-01T10:00:00.000Z",
+              volume_30d: 310
+            }
+          ]
+        },
         note: "by name"
       }
     ]
@@ -213,6 +228,21 @@ defmodule Ket.Ops.Events.GetDefinition do
     examples: [
       %{
         input: %{project_id: "prj_01h455vb4pex5vsknk084sn02q", name: "$pageview"},
+        output: %{
+          definition: %{
+            name: "$pageview",
+            description: nil,
+            hidden: false,
+            verified: true,
+            builtin: true,
+            tags: [],
+            first_seen: "2026-02-01T10:00:00.000Z",
+            last_seen: "2026-03-01T10:00:00.000Z",
+            volume_30d: 5400
+          },
+          expected_properties: ["$current_url", "$referrer"],
+          required_properties: []
+        },
         note: "a built-in"
       }
     ]
@@ -281,6 +311,21 @@ defmodule Ket.Ops.Events.UpdateDefinition do
           name: "checkout",
           description: "Order placed",
           verified: true
+        },
+        output: %{
+          definition: %{
+            name: "checkout",
+            description: "Order placed",
+            hidden: false,
+            verified: true,
+            builtin: false,
+            tags: [],
+            first_seen: "2026-02-01T10:00:00.000Z",
+            last_seen: "2026-03-01T10:00:00.000Z",
+            volume_30d: 310
+          },
+          expected_properties: [],
+          required_properties: []
         },
         note: "verify an event"
       }
@@ -357,7 +402,24 @@ defmodule Ket.Ops.Events.ListProperties do
     risk: :read,
     toolset: :events,
     examples: [
-      %{input: %{project_id: "prj_01h455vb4pex5vsknk084sn02q", pii: true}, note: "PII keys"}
+      %{
+        input: %{project_id: "prj_01h455vb4pex5vsknk084sn02q", pii: true},
+        output: %{
+          properties: [
+            %{
+              key: "email",
+              type: "string",
+              description: nil,
+              hidden: false,
+              tags: [],
+              pii: "hash",
+              first_seen: "2026-02-01T10:00:00.000Z",
+              last_seen: "2026-03-01T10:00:00.000Z"
+            }
+          ]
+        },
+        note: "PII keys"
+      }
     ]
 
   @impl true
@@ -433,6 +495,18 @@ defmodule Ket.Ops.Events.UpdateProperty do
     examples: [
       %{
         input: %{project_id: "prj_01h455vb4pex5vsknk084sn02q", key: "email", pii: "hash"},
+        output: %{
+          property: %{
+            key: "email",
+            type: "string",
+            description: nil,
+            hidden: false,
+            tags: [],
+            pii: "hash",
+            first_seen: "2026-02-01T10:00:00.000Z",
+            last_seen: "2026-03-01T10:00:00.000Z"
+          }
+        },
         note: "hash emails at ingest"
       }
     ]

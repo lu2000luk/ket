@@ -75,7 +75,16 @@ defmodule Ket.Insights do
 
       compiled
       |> execute_all(ctx, execute, cache, inc)
-      |> finish(ast, opts, ctx, prep, compiled, cache, t0, auto?)
+      |> finish(%{
+        ast: ast,
+        opts: opts,
+        ctx: ctx,
+        prep: prep,
+        compiled: compiled,
+        cache: cache,
+        t0: t0,
+        auto?: auto?
+      })
     end
   end
 
@@ -94,18 +103,19 @@ defmodule Ket.Insights do
     end
   end
 
-  defp finish({:ok, results}, ast, opts, ctx, prep, compiled, cache, t0, auto?) do
-    if cache, do: hot(ast, opts, ctx, prep, compiled, cache, results, t0)
+  defp finish({:ok, results}, st) do
+    %{ast: ast, opts: opts, ctx: ctx, prep: prep, compiled: compiled, cache: cache} = st
+    if cache, do: hot(ast, opts, ctx, prep, compiled, cache, results, st.t0)
 
     {:ok,
      ast
      |> shape(prep, Enum.zip(compiled, results))
      |> Trends.display(ast)
      |> cache_meta(results)
-     |> Map.update!(:meta, &Map.put(&1, :auto_sampled, auto?))}
+     |> Map.update!(:meta, &Map.put(&1, :auto_sampled, st.auto?))}
   end
 
-  defp finish(error, _, _, _, _, _, _, _, _), do: error
+  defp finish(error, _st), do: error
 
   @doc """
   `run/2`, or with `wait_ms` set, the 02 §10.5 long-query path: `{:running, query_id}` when not done by then

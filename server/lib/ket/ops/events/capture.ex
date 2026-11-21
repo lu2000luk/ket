@@ -81,6 +81,7 @@ defmodule Ket.Ops.Events.Capture do
           env_id: "env_01h455vb4pex5vsknk084sn02q",
           events: [%{event: "signup", app_user_id: "u_42", properties: %{plan: "pro"}}]
         },
+        output: %{accepted: 1, rejected: [], duplicate: false, warnings: %{}},
         note: "one server-side event"
       }
     ]

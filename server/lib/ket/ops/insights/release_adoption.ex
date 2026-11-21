@@ -75,6 +75,24 @@ defmodule Ket.Ops.Insights.ReleaseAdoption do
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", date_range: %{from: "-30d"}},
+        output: %{
+          kind: "release_adoption",
+          interval: "day",
+          timezone: "UTC",
+          versions: ["2.1.0", "2.0.0"],
+          buckets: [
+            %{
+              bucket: "2026-03-01T00:00:00Z",
+              ts: 1_772_323_200,
+              users: 10,
+              versions: [
+                %{version: "2.1.0", users: 7, share: 0.7},
+                %{version: "2.0.0", users: 3, share: 0.3}
+              ]
+            }
+          ],
+          meta: %{query_ms: 42, rows_read: 10_000, cached: false}
+        },
         note: "daily adoption, last 30 days"
       }
     ]

@@ -73,6 +73,50 @@ defmodule Ket.Ops.Revenue.Query do
           date_range: %{from: "-12M"},
           interval: "month"
         },
+        output: %{
+          metric: "mrr",
+          interval: "month",
+          timezone: "UTC",
+          breakdown: nil,
+          series: [
+            %{
+              breakdown: nil,
+              mrr: 120_000,
+              arr: 1_440_000,
+              subscriptions: 40,
+              trials: 3,
+              customers: 38,
+              arpa: 3157,
+              data: [
+                %{
+                  bucket: "2026-02-01T00:00:00Z",
+                  ts: 1_769_904_000,
+                  mrr: 120_000,
+                  arr: 1_440_000,
+                  subscriptions: 40,
+                  trials: 3,
+                  customers: 38,
+                  new: 15_000,
+                  expansion: 2_000,
+                  contraction: -500,
+                  churned: -4_000,
+                  reactivation: 0,
+                  net_new: 12_500,
+                  new_customers: 5,
+                  churned_customers: 1,
+                  reactivated_customers: 0,
+                  customer_churn_rate: 0.026,
+                  gross_mrr_churn_rate: 0.037,
+                  net_mrr_churn_rate: 0.02,
+                  arpa: 3157,
+                  quick_ratio: 3.8
+                }
+              ]
+            }
+          ],
+          cohorts: [],
+          meta: %{query_ms: 42, cached: false, computed_at: nil}
+        },
         note: "MRR and its movements, monthly, last 12 months"
       }
     ]

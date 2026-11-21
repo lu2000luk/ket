@@ -77,6 +77,19 @@ defmodule Ket.Ops.Flags.ListRevisions do
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", key: "new-checkout"},
+        output: %{
+          revisions: [
+            %{
+              version: 7,
+              env_id: "env_01h455vb4pex5vsknk084sn02q",
+              actor_kind: "member",
+              actor_id: "mem_01h455vb4pex5vsknk084sn02q",
+              comment: nil,
+              created_at: "2026-03-01T10:00:00.000Z",
+              state: nil
+            }
+          ]
+        },
         note: "latest 50"
       }
     ]

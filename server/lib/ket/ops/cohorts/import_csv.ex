@@ -82,6 +82,22 @@ defmodule Ket.Ops.Cohorts.ImportCsv do
           name: "Beta testers",
           csv: "app_user_id\nu-1\nu-2\n"
         },
+        output: %{
+          accepted: 2,
+          duplicates: 0,
+          rejected_count: 0,
+          rejected: [],
+          cohort: %{
+            id: "coh_01h455vb4pex5vsknk084sn02r",
+            project_id: "prj_01h455vb4pex5vsknk084sn02q",
+            name: "Beta testers",
+            description: nil,
+            kind: "static",
+            definition: %{id_type: "app_user_id", id_count: 2},
+            created_at: "2026-03-01T10:00:00.000Z",
+            updated_at: "2026-03-01T10:00:00.000Z"
+          }
+        },
         note: "a new static cohort"
       }
     ]

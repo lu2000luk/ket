@@ -47,7 +47,27 @@ defmodule Ket.Ops.ScriptDeadLetters.List do
     http: {:get, "/api/v1/environments/:env_id/scripts/dead_letters"},
     risk: :read,
     toolset: :scripts,
-    examples: [%{input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"}, note: "newest dead letters"}]
+    examples: [
+      %{
+        input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"},
+        output: %{
+          dead_letters: [
+            %{
+              id: 42,
+              hook: "crash.report",
+              worker: "Ket.Scripts.Jobs.Hook",
+              attempts: 5,
+              max_attempts: 5,
+              errors: ["script timed out"],
+              inserted_at: "2026-03-01T10:00:00.000000Z",
+              discarded_at: "2026-03-01T10:05:00.000000Z"
+            }
+          ],
+          next: nil
+        },
+        note: "newest dead letters"
+      }
+    ]
 
   @impl true
   def run(_actor, input, opts),
@@ -99,7 +119,11 @@ defmodule Ket.Ops.ScriptDeadLetters.Retry do
     risk: :write,
     toolset: :scripts,
     examples: [
-      %{input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", id: 42}, note: "run it again"}
+      %{
+        input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", id: 42},
+        output: %{id: 42, state: "available"},
+        note: "run it again"
+      }
     ]
 
   @impl true
@@ -149,7 +173,13 @@ defmodule Ket.Ops.ScriptDeadLetters.Discard do
     confirm: :destructive,
     undo: :irreversible,
     toolset: :scripts,
-    examples: [%{input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", id: 42}, note: "drop it"}]
+    examples: [
+      %{
+        input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", id: 42},
+        output: %{id: 42, state: "cancelled"},
+        note: "drop it"
+      }
+    ]
 
   @impl true
   def run(_actor, input, opts) do

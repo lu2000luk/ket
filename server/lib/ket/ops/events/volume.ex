@@ -83,6 +83,12 @@ defmodule Ket.Ops.Events.Volume do
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", interval: "total"},
+        output: %{
+          rows: [
+            %{event: "signup", bucket: nil, count: 120, users: 98},
+            %{event: "$pageview", bucket: nil, count: 5400, users: 830}
+          ]
+        },
         note: "last 7 days"
       }
     ]

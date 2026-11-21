@@ -77,6 +77,11 @@ defmodule Ket.Ops.Flags.Diff do
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", key: "new-checkout", from_version: 3},
+        output: %{
+          from: %{env_id: "env_01h455vb4pex5vsknk084sn02q", version: 3},
+          to: %{env_id: "env_01h455vb4pex5vsknk084sn02q", version: 4},
+          changes: %{enabled: [false, true], default_serve: [%{variant: "off"}, %{variant: "on"}]}
+        },
         note: "what changed since version 3"
       }
     ]

@@ -72,6 +72,7 @@ defmodule Ket.Ops.Flags.UploadCodeRefs do
           commit_sha: "4f2a9c1",
           refs: [%{flag_key: "new-checkout", path: "src/checkout.ts", line: 42}]
         },
+        output: %{stored: 1},
         note: "one reference"
       }
     ]

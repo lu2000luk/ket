@@ -26,6 +26,23 @@ defmodule Ket.Ops.SQL.QueryResult do
           env_id: "env_01h455vb4pex5vsknk084sn02q",
           query_id: "qry_0123456789abcdef0123456789abcdef"
         },
+        output: %{
+          query_id: "qry_0123456789abcdef0123456789abcdef",
+          status: "done",
+          result: %{
+            columns: [%{name: "user_id", type: "String"}, %{name: "n", type: "UInt64"}],
+            rows: [["u_1", 12], ["u_2", 7]],
+            sql: "SELECT ... FROM ket.events WHERE env_id = {env:UUID} ...",
+            meta: %{
+              query_id: "9f2c",
+              query_ms: 31,
+              rows_read: 812,
+              bytes_read: 40_960,
+              row_limit: 10_000,
+              truncated: false
+            }
+          }
+        },
         note: "poll"
       }
     ]
@@ -61,6 +78,7 @@ defmodule Ket.Ops.SQL.QueryCancel do
           env_id: "env_01h455vb4pex5vsknk084sn02q",
           query_id: "qry_0123456789abcdef0123456789abcdef"
         },
+        output: %{query_id: "qry_0123456789abcdef0123456789abcdef", status: "cancelled"},
         note: "stop"
       }
     ]

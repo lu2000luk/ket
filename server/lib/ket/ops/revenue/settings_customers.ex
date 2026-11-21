@@ -29,7 +29,18 @@ defmodule Ket.Ops.Revenue.SettingsGet do
     http: {:get, "/api/v1/environments/:env_id/revenue-settings"},
     risk: :read,
     toolset: :revenue,
-    examples: [%{input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"}, note: "currency and rates"}]
+    examples: [
+      %{
+        input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"},
+        output: %{
+          env_id: "env_01h455vb4pex5vsknk084sn02q",
+          reporting_currency: "USD",
+          fx_rates: %{},
+          default_rates: %{"EUR" => 1.16, "GBP" => 1.36}
+        },
+        note: "currency and rates"
+      }
+    ]
 
   @impl true
   def run(_actor, _input, opts),
@@ -86,6 +97,12 @@ defmodule Ket.Ops.Revenue.SettingsUpdate do
           env_id: "env_01h455vb4pex5vsknk084sn02q",
           reporting_currency: "EUR",
           fx_rates: %{"USD" => 0.86}
+        },
+        output: %{
+          env_id: "env_01h455vb4pex5vsknk084sn02q",
+          reporting_currency: "EUR",
+          fx_rates: %{"USD" => 0.86},
+          default_rates: %{"USD" => 0.86, "GBP" => 1.17}
         },
         note: "report in euros"
       }
@@ -163,6 +180,14 @@ defmodule Ket.Ops.Revenue.CustomersMap do
           customer_id: "cus_NffrFeUfNV2Hib",
           app_user_id: "user-42"
         },
+        output: %{
+          source_id: "rev_01h455vb4pex5vsknk084sn02q",
+          customer_id: "cus_NffrFeUfNV2Hib",
+          app_user_id: "user-42",
+          country: "IT",
+          origin: "api",
+          updated_at: "2026-03-01T10:00:00.000000Z"
+        },
         note: "link a Stripe customer"
       }
     ]
@@ -239,6 +264,18 @@ defmodule Ket.Ops.Revenue.CustomersList do
         input: %{
           env_id: "env_01h455vb4pex5vsknk084sn02q",
           source_id: "rev_01h455vb4pex5vsknk084sn02q"
+        },
+        output: %{
+          customers: [
+            %{
+              source_id: "rev_01h455vb4pex5vsknk084sn02q",
+              customer_id: "cus_NffrFeUfNV2Hib",
+              app_user_id: "user-42",
+              country: "IT",
+              origin: "api",
+              updated_at: "2026-03-01T10:00:00.000000Z"
+            }
+          ]
         },
         note: "links of a source"
       }

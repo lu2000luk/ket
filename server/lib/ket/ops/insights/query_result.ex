@@ -26,6 +26,19 @@ defmodule Ket.Ops.Insights.QueryResult do
           env_id: "env_01h455vb4pex5vsknk084sn02q",
           query_id: "qry_0123456789abcdef0123456789abcdef"
         },
+        output: %{
+          query_id: "qry_0123456789abcdef0123456789abcdef",
+          status: "done",
+          result: %{
+            kind: "trends",
+            interval: "day",
+            timezone: "UTC",
+            series: [%{label: "view", data: [120, 132], labels: ["2026-03-01", "2026-03-02"]}],
+            formula: nil,
+            compare: nil,
+            meta: %{query_ms: 42, rows_read: 10_000, cached: false}
+          }
+        },
         note: "poll"
       }
     ]
@@ -61,6 +74,7 @@ defmodule Ket.Ops.Insights.QueryCancel do
           env_id: "env_01h455vb4pex5vsknk084sn02q",
           query_id: "qry_0123456789abcdef0123456789abcdef"
         },
+        output: %{query_id: "qry_0123456789abcdef0123456789abcdef", status: "cancelled"},
         note: "stop"
       }
     ]

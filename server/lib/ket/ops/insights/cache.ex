@@ -51,7 +51,25 @@ defmodule Ket.Ops.Insights.CacheStats do
     http: {:get, "/api/v1/environments/:env_id/query_cache"},
     risk: :read,
     toolset: :insights,
-    examples: [%{input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"}, note: "cache stats"}]
+    examples: [
+      %{
+        input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"},
+        output: %{
+          nodes: [
+            %{
+              node: "ket@node1",
+              entries: 14,
+              bytes: 262_144,
+              hits: 120,
+              misses: 31,
+              refreshes: 4,
+              hot: 2
+            }
+          ]
+        },
+        note: "cache stats"
+      }
+    ]
 
   @impl true
   def run(_actor, _input, opts),
@@ -80,7 +98,11 @@ defmodule Ket.Ops.Insights.CacheClear do
     toolset: :insights,
     idempotent: true,
     examples: [
-      %{input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"}, note: "recompute everything"}
+      %{
+        input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"},
+        output: %{cleared: true},
+        note: "recompute everything"
+      }
     ]
 
   @impl true

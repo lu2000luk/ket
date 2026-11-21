@@ -65,6 +65,16 @@ defmodule Ket.Ops.Groups.OfUser do
           env_id: "env_01h455vb4pex5vsknk084sn02q",
           user_id: "usr_01h455vb4pex5vsknk084sn02q"
         },
+        output: %{
+          groups: [
+            %{
+              group_type: "company",
+              group_key: "acme",
+              event_count: 40,
+              last_seen: "2026-03-01T10:00:00.000Z"
+            }
+          ]
+        },
         note: "a user's companies and teams"
       }
     ]

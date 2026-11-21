@@ -42,6 +42,18 @@ defmodule Ket.Ops.Webhooks.Redeliver do
           id: "whk_01h455vb4pex5vsknk084sn02q",
           delivery_id: "wdl_01h455vb4pex5vsknk084sn02q"
         },
+        output: %{
+          id: "wdl_01h455vb4pex5vsknk084sn02q",
+          endpoint_id: "whk_01h455vb4pex5vsknk084sn02q",
+          type: "computed.updated",
+          status: "succeeded",
+          attempts: 1,
+          response_status: 200,
+          response_body: "ok",
+          error: nil,
+          created_at: "2026-03-01T10:00:00.000Z",
+          last_attempt_at: "2026-03-01T10:00:01.000Z"
+        },
         note: "send it again"
       }
     ]
@@ -97,7 +109,22 @@ defmodule Ket.Ops.Webhooks.EventTypes do
     http: {:get, "/api/v1/orgs/:org_id/webhooks/event-types"},
     risk: :read,
     toolset: :webhooks,
-    examples: [%{input: %{org_id: "org_01h455vb4pex5vsknk084sn02q"}, note: "the catalog"}]
+    examples: [
+      %{
+        input: %{org_id: "org_01h455vb4pex5vsknk084sn02q"},
+        output: %{
+          event_types: [
+            %{
+              type: "computed.updated",
+              subscribable: true,
+              description: "A computed value changed.",
+              example: %{id: "cmp_01h455vb4pex5vsknk084sn02q", value: 42}
+            }
+          ]
+        },
+        note: "the catalog"
+      }
+    ]
 
   @impl true
   def run(_actor, _input, _opts), do: {:ok, %{event_types: Ket.Webhooks.event_type_catalog()}}
@@ -164,6 +191,19 @@ defmodule Ket.Ops.Webhooks.Preview do
           id: "whk_01h455vb4pex5vsknk084sn02q",
           type: "computed.updated"
         },
+        output: %{
+          url: "https://example.com/hooks/ket",
+          method: "POST",
+          headers: %{
+            "content-type" => "application/json",
+            "user-agent" => "Ket-Webhooks/1",
+            "webhook-id" => "wdl_01h455vb4pex5vsknk084sn02q",
+            "webhook-timestamp" => "1772359200",
+            "webhook-signature" => "v1,Zm9vYmFy"
+          },
+          body: "{\"type\":\"computed.updated\",\"data\":{\"object\":{\"value\":42}}}",
+          subscribed: true
+        },
         note: "what computed.updated looks like"
       }
     ]
@@ -229,6 +269,20 @@ defmodule Ket.Ops.IncomingWebhooks.Deliveries do
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", id: "whk_01h455vb4pex5vsknk084sn02q"},
+        output: %{
+          deliveries: [
+            %{
+              id: "wdl_01h455vb4pex5vsknk084sn02q",
+              status: "received",
+              reason: nil,
+              ip: "203.0.113.7",
+              body_bytes: 512,
+              job_id: 1001,
+              replay_of: nil,
+              received_at: "2026-03-01T10:00:00.000Z"
+            }
+          ]
+        },
         note: "recent requests"
       }
     ]
@@ -311,6 +365,13 @@ defmodule Ket.Ops.IncomingWebhooks.Replay do
           env_id: "env_01h455vb4pex5vsknk084sn02q",
           id: "whk_01h455vb4pex5vsknk084sn02q",
           delivery_id: "wdl_01h455vb4pex5vsknk084sn02q"
+        },
+        output: %{
+          id: "wdl_01h455vb4pex5vsknk084sn02r",
+          status: "received",
+          job_id: 1002,
+          replay_of: "wdl_01h455vb4pex5vsknk084sn02q",
+          received_at: "2026-03-01T10:10:00.000Z"
         },
         note: "run the handlers again"
       }
