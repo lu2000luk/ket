@@ -2,7 +2,7 @@ defmodule Ket.Roles do
   @moduledoc """
   One supervision subtree per `KET_ROLES` role. Later steps add children to `children/1`.
   """
-  use Boundary, deps: [Ket.Shard, Ket.Scripts], exports: []
+  use Boundary, deps: [Ket.Shard, Ket.Scripts, Ket.UserKV], exports: []
 
   alias Ket.Scripts.Runtime
 
@@ -17,7 +17,9 @@ defmodule Ket.Roles do
     end
   end
 
-  defp children(:state), do: [Ket.Shard]
+  # UserKV keys persist per key, every other shard key in `shard_state` (Ket.UserKV.Store delegates)
+  defp children(:state),
+    do: [{Ket.Shard, store: {Ket.UserKV.Store, []}}, Ket.UserKV.Sweeper]
 
   defp children(:scripts) do
     if Runtime.enabled?(),

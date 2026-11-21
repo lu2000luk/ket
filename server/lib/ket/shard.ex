@@ -49,7 +49,7 @@ defmodule Ket.Shard do
   """
   use Boundary,
     deps: [Ket.Cluster, Ket.Error, Ket.ID, Ket.Repo],
-    exports: [State, Store, ProfileSource]
+    exports: [State, Store, Store.DB, ProfileSource]
 
   import Bitwise, only: [<<<: 2]
 
