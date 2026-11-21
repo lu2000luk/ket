@@ -33,6 +33,16 @@ private const val BACKOFF_CAP = 300_000.0
 private const val MAX_AGE = 7 * DAY
 private const val TOKEN_TIMEOUT = 10_000L
 private const val STORE_RETRY = 30_000L
+
+/** The JSON a freeze reads at once: about one 4 MiB request body, so the first build usually fits. */
+private const val FREEZE_BYTES = 4L * 1024 * 1024
+
+/** 06 §2.1: the same handled exception at most once per 5 s, and at most 30 per minute. */
+private const val CRASH_REPEAT_MS = 5_000L
+private const val CRASHES_PER_MINUTE = 30
+
+/** How long the crashing thread waits for an unpersisted crash to be sent (06 §2.1). */
+private const val CRASH_SEND_WAIT = 2_000L
 private val RETRYABLE = setOf(404, 405, 408, 421, 429)
 private val ASCII_TOKEN = Regex("^[\\x21-\\x7e]{1,4096}$")
 
@@ -82,6 +92,12 @@ public class KetConfig(
      * start; the Android layer adds the ANR watchdog and `ApplicationExitInfo`.
      */
     public val captureCrashes: Boolean = true,
+    /** Share of crashes kept, 0..1 (06 §2.1). */
+    public val crashSampleRate: Double = 1.0,
+    /** Regexes; a crash whose `Type: message` (of any exception in the chain) matches one is not stored or sent. */
+    public val ignoreErrors: List<String> = emptyList(),
+    /** Runs on the crash item (06 §2.2) before it is stored, for redaction; return null to drop the crash. */
+    public val beforeSendCrash: ((Map<String, Any?>) -> Map<String, Any?>?)? = null,
 )
 
 /** What the platform supplies: storage, transport, threads and the device context. */
@@ -105,7 +121,7 @@ public class KetPlatform(
     public val random: () -> Double = { Math.random() },
     /** Where crash envelopes wait for the next start; null keeps them in memory (no persistence, cookieless). */
     public val crashDir: java.io.File? = null,
-    /** Called by [Ket.shutdown], after the last send is queued (the Android layer unregisters its callbacks). */
+    /** Called by [Ket.shutdown] (the Android layer unregisters its callbacks). */
     public val onShutdown: () -> Unit = {},
 )
 
@@ -191,6 +207,18 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
     private val crashes: CrashStore = platform.crashDir?.takeIf { persist }?.let { FileCrashStore(it) } ?: MemoryCrashStore()
     private var previousHandler: Thread.UncaughtExceptionHandler? = null
     private val crashHandler = Thread.UncaughtExceptionHandler { t, e -> uncaught(t, e) }
+    private val ignore = config.ignoreErrors.map { Regex(it) }
+
+    /** One crash send at a time, so the crashing thread and `net` never post the same envelope. */
+    private val crashSend = Any()
+
+    // captureException repeat limits, under `lock`
+    private val crashSeen = HashMap<String, Long>()
+    private var crashMinute = Long.MIN_VALUE / 2
+    private var crashCount = 0
+
+    /** The app version and build seen at start, written once storing is allowed (a consent granted later). */
+    private var appSeen: String? = null
 
     init {
         require(key.startsWith("ket_pk_")) { "Ket: init needs a public key (ket_pk_…)" }
@@ -270,6 +298,8 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
                     ),
                 ),
             )
+            appSeen?.let { prefs.set(appKey, it) }
+            appSeen = null
         } else {
             prefs.set(psKey, dec?.let { toJson(mapOf("dec" to if (it) "granted" else "denied")) })
         }
@@ -378,6 +408,8 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
         val json = toJson(eventToMap(ev))
         io.execute {
             try {
+                // optOut between capture and this write: its clear() already ran, so nothing may be stored now
+                if (synchronized(lock) { consentState() == ConsentMode.DENIED }) return@execute
                 val d = store.put(json)
                 val send = synchronized(lock) {
                     counters.dropped += d
@@ -430,7 +462,7 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
             try {
                 pass(f)
                 // Events a blocked or paused pass left behind are picked up by the next interval.
-                if (store.count() > 0) armFlush()
+                if (store.count() > 0 || store.head() != null) armFlush()
             } catch (e: Exception) {
                 // A failed store write: back off instead of spinning on the same frame.
                 log("send loop failed: $e")
@@ -499,7 +531,7 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
 
     /** Moves the oldest events into a frozen frame. */
     private fun freeze(): Freeze {
-        val pending = store.pending(MAX_BATCH)
+        val pending = store.pending(MAX_BATCH, FREEZE_BYTES)
         if (pending.isEmpty()) return Freeze.EMPTY
         ensureToken()
         val queueLen = store.count()
@@ -664,8 +696,8 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
                     drop(f, "cannot be split further")
                     continue
                 }
-                store.replace(f.id, halves.map { it!!.record() })
-                halves.forEach { fresh.add(it!!.id) }
+                // false: a cap eviction removed the frame (its events are counted as dropped), so it stays gone
+                if (store.replace(f.id, halves.map { it!!.record() })) halves.forEach { fresh.add(it!!.id) }
                 nextAt.remove(f.id)
                 attempts.remove(f.id)
                 continue
@@ -886,7 +918,8 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
 
     /** Install / update detection from the stored previous version and build (02 §3.1). */
     public fun appVersionSeen(version: String?, build: String?) {
-        if (!c.captureLifecycle) return
+        // Nothing stored (no persistence, cookieless): no previous version to compare, so installs cannot be told apart.
+        if (!c.captureLifecycle || !persist) return
         val prev = jsonObject(prefs.get(appKey))
         val cur = mapOf("v" to version, "b" to build)
         when {
@@ -902,16 +935,27 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
             )
             else -> return
         }
-        if (synchronized(lock) { mayStore() }) prefs.set(appKey, toJson(cur))
+        synchronized(lock) {
+            appSeen = toJson(cur)
+            // pending consent: save() writes it once granted, so a later start does not report the install again
+            if (mayStore()) save()
+        }
     }
 
     // ---- crashes (06 §2) -----------------------------------------------------------------------
 
     private fun uncaught(thread: Thread, e: Throwable) {
         try {
-            crash(exceptionList(e, "UncaughtExceptionHandler", false), "fatal", false, null, mapOf("thread" to thread.name))
-            // without a crash directory the report dies with the process: try to send it now
-            if (!crashes.durable) sendCrashes()
+            crash(exceptionList(e, "UncaughtExceptionHandler", false), "fatal", false, null, mapOf("thread" to thread.name))?.let { (id, env) ->
+                crashes.put(id, env)
+                // Without a crash directory the report dies with the process: send it now, on a fresh thread (the
+                // crashing one may be the main thread, where Android forbids network I/O), waiting at most 2 s.
+                if (!crashes.durable) {
+                    val t = Thread({ sendCrashes() }, "ket-crash").apply { isDaemon = true }
+                    t.start()
+                    t.join(CRASH_SEND_WAIT)
+                }
+            }
         } catch (x: Throwable) {
             log("crash report failed: $x")
         }
@@ -924,8 +968,19 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
         }
     }
 
-    /** Builds the envelope (06 §2.2) and stores it; null when stopped. Runs on any thread, the crashing one too. */
-    private fun crash(exceptions: List<Map<String, Any?>>, level: String, handled: Boolean, timestamp: Long?, extra: Map<String, Any?>?): String? {
+    /**
+     * Builds the envelope (06 §2.2): its id and bytes; null when stopped, ignored, sampled out or dropped by
+     * `beforeSendCrash`. Runs on any thread, the crashing one too.
+     */
+    private fun crash(
+        exceptions: List<Map<String, Any?>>,
+        level: String,
+        handled: Boolean,
+        timestamp: Long?,
+        extra: Map<String, Any?>?,
+    ): Pair<String, ByteArray>? {
+        if (exceptions.any { x -> ignore.any { it.containsMatchIn("${x["type"]}: ${x["value"]}") } }) return null
+        if (c.crashSampleRate < 1.0 && random() >= c.crashSampleRate) return null
         val now = clock.now()
         val id = uuidv7(now)
         val item = LinkedHashMap<String, Any?>()
@@ -966,23 +1021,68 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
         val x = LinkedHashMap<String, Any?>(extra.orEmpty())
         f?.active()?.takeIf { it.isNotEmpty() }?.let { x["\$active_flags"] = it }
         if (x.isNotEmpty()) item["extra"] = x
-        crashes.put(id, encodeEnvelope(toJson(header), listOf(EnvelopeItem("ket.crash", toJson(item).toByteArray(Charsets.UTF_8)))))
-        return id
+        val bs = c.beforeSendCrash
+        val out = if (bs == null) {
+            item
+        } else {
+            try {
+                bs(item)
+            } catch (e: Exception) {
+                log("beforeSendCrash threw; crash kept: $e")
+                item
+            }
+        }
+        if (out == null) {
+            log("crash dropped by beforeSendCrash")
+            return null
+        }
+        return id to encodeEnvelope(toJson(header), listOf(EnvelopeItem("ket.crash", toJson(out).toByteArray(Charsets.UTF_8))))
     }
 
+    /** False when this handled exception repeats within 5 s, or 30 were recorded this minute (06 §2.1). */
+    private fun admit(exceptions: List<Map<String, Any?>>): Boolean {
+        val top = exceptions.lastOrNull()
+        val frame = ((top?.get("stacktrace") as? Map<*, *>)?.get("frames") as? List<*>)?.lastOrNull()
+        val k = "${top?.get("type")}|${top?.get("value")}|$frame"
+        val now = clock.now()
+        synchronized(lock) {
+            if (now - crashMinute >= 60_000) {
+                crashMinute = now
+                crashCount = 0
+            }
+            crashSeen.entries.removeAll { now - it.value >= CRASH_REPEAT_MS }
+            if (k in crashSeen || crashCount >= CRASHES_PER_MINUTE) return false
+            crashSeen[k] = now
+            crashCount++
+            return true
+        }
+    }
+
+    /** Builds the crash on the caller's thread and stores it on `io` (never on the caller's), then sends it. */
     private fun record(exceptions: List<Map<String, Any?>>, level: String, handled: Boolean, timestamp: Long?, extra: Map<String, Any?>?): String? {
-        val id = try {
+        val (id, env) = try {
             crash(exceptions, level, handled, timestamp, extra)
         } catch (e: Exception) {
-            log("could not store a crash: $e")
+            log("could not build a crash: $e")
             null
         } ?: return null
-        net.execute { sendCrashes() }
+        io.execute {
+            try {
+                crashes.put(id, env)
+                net.execute { sendCrashes() }
+            } catch (e: Exception) {
+                log("could not store a crash: $e")
+            }
+        }
         return id
     }
 
     /** Sends stored envelopes, oldest first; a retryable failure leaves the rest for the next start or crash. */
     private fun sendCrashes() {
+        synchronized(crashSend) { sendStoredCrashes() }
+    }
+
+    private fun sendStoredCrashes() {
         for (id in crashes.ids()) {
             val body = crashes.read(id) ?: continue
             val res = try {
@@ -999,8 +1099,14 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
     }
 
     /** A handled exception as a `ket.crash` with `$active_flags`, sent in the background. Returns its id. */
-    public fun captureException(t: Throwable, extra: Map<String, Any?>? = null): String? =
-        record(exceptionList(t, "captureException", true), "error", true, null, extra)
+    public fun captureException(t: Throwable, extra: Map<String, Any?>? = null): String? {
+        val ex = exceptionList(t, "captureException", true)
+        if (!admit(ex)) {
+            log("repeated handled exception dropped (06 §2.1 rate limit)")
+            return null
+        }
+        return record(ex, "error", true, null, extra)
+    }
 
     /**
      * Platform hook (the ANR watchdog, `ApplicationExitInfo`): a crash with an explicit [type], [message] and

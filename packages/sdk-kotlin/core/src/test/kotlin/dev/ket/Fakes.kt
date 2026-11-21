@@ -101,6 +101,7 @@ class Env(val store: QueueStore = MemoryQueueStore(), val prefs: MapPrefs = MapP
     val s = FakeScheduler()
     val http = FakeHttp()
     val logs = ArrayList<String>()
+    var online: () -> Boolean = { true }
 
     fun ket(config: KetConfig = KetConfig(host = HOST), crashDir: java.io.File? = null): Ket = Ket(
         "ket_pk_test",
@@ -115,6 +116,7 @@ class Env(val store: QueueStore = MemoryQueueStore(), val prefs: MapPrefs = MapP
             context = mapOf("\$lib" to "test"),
             logger = { logs.add(it) },
             random = { 0.5 },
+            online = { online() },
             crashDir = crashDir,
         ),
     ).also { s.run() }

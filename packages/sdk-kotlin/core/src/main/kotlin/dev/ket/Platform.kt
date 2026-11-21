@@ -28,8 +28,11 @@ public interface QueueStore {
     /** Appends an event; returns how many of the oldest queued events the persisted caps removed. */
     public fun put(event: String): Int
 
-    /** The oldest unfrozen events with their keys, oldest first. */
-    public fun pending(max: Int): List<Pair<Long, String>>
+    /**
+     * The oldest unfrozen events with their keys, oldest first: at most [max], and no more once their JSON reaches
+     * [maxBytes] (at least one event is returned).
+     */
+    public fun pending(max: Int, maxBytes: Long = Long.MAX_VALUE): List<Pair<Long, String>>
 
     /** The number of unfrozen events. */
     public fun count(): Int
@@ -40,8 +43,11 @@ public interface QueueStore {
     /** The oldest frame (by `created`, then insertion order). */
     public fun head(): Record?
 
-    /** Replaces one frame by zero or more in one transaction (ack, drop, split, re-encode). */
-    public fun replace(id: String, next: List<Record>)
+    /**
+     * Replaces one frame by zero or more in one transaction (ack, drop, split, re-encode). False, storing nothing,
+     * when [id] is gone (a cap eviction removed it while it was being sent).
+     */
+    public fun replace(id: String, next: List<Record>): Boolean
 
     public fun clear()
 
@@ -181,7 +187,16 @@ public class MemoryQueueStore(
         return dropped
     }
 
-    @Synchronized override fun pending(max: Int): List<Pair<Long, String>> = events.take(max)
+    @Synchronized override fun pending(max: Int, maxBytes: Long): List<Pair<Long, String>> {
+        val out = ArrayList<Pair<Long, String>>()
+        var size = 0L
+        for (e in events) {
+            if (out.size >= max || (out.isNotEmpty() && size + e.second.length > maxBytes)) break
+            out.add(e)
+            size += e.second.length
+        }
+        return out
+    }
 
     @Synchronized override fun count(): Int = events.size
 
@@ -199,18 +214,18 @@ public class MemoryQueueStore(
     // The list is kept in queue order: frames are appended when frozen and replaced in place.
     @Synchronized override fun head(): QueueStore.Record? = frames.firstOrNull()
 
-    @Synchronized override fun replace(id: String, next: List<QueueStore.Record>) {
+    @Synchronized override fun replace(id: String, next: List<QueueStore.Record>): Boolean {
         val i = frames.indexOfFirst { it.id == id }
-        if (i >= 0) {
-            val old = frames.removeAt(i)
-            n -= old.eventCount
-            bytes -= QueueStore.size(old)
-        }
-        frames.addAll(if (i >= 0) i else frames.size, next)
+        if (i < 0) return false
+        val old = frames.removeAt(i)
+        n -= old.eventCount
+        bytes -= QueueStore.size(old)
+        frames.addAll(i, next)
         for (f in next) {
             n += f.eventCount
             bytes += QueueStore.size(f)
         }
+        return true
     }
 
     @Synchronized override fun clear() {
