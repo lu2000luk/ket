@@ -69,7 +69,7 @@ defmodule Ket.Query.SQL.Users do
     conn = Keyword.get(opts, :conn, Ket.CH.Write)
 
     with :ok <- exec(conn, @shared, Map.take(vars, ["on_cluster"])),
-         :ok <- drop_stale(conn, vars["env_hex"]),
+         :ok <- drop_stale(conn, vars["env_hex"], opts[:cluster]),
          :ok <- exec(conn, @env_sql, Map.put(vars, "version", @version)) do
       :persistent_term.put(key, @version)
       {:ok, creds}
@@ -153,20 +153,32 @@ defmodule Ket.Query.SQL.Users do
   defp password(secret, env),
     do: :crypto.mac(:hmac, :sha256, secret, env) |> Base.encode16(case: :lower)
 
-  # a view database built from another template version is dropped and rebuilt (S3: DROP + CREATE, not REPLACE)
-  defp drop_stale(conn, hex) do
-    sql = "SELECT comment FROM system.databases WHERE name = {db:String}"
+  # a view database built from another template version is dropped and rebuilt (S3: DROP + CREATE, not REPLACE);
+  # in cluster mode on every node: the CREATE … IF NOT EXISTS ON CLUSTER after it skips a node still holding it
+  defp drop_stale(conn, hex, cluster) do
+    {check, drop} = stale_sql(hex, cluster)
 
-    case Ch.query(conn, sql, %{"db" => "ket_sql_" <> hex}) do
-      {:ok, %{rows: [[v]]}} when v != @version ->
-        query(conn, "DROP DATABASE IF EXISTS ket_sql_#{hex} SYNC", %{})
-
-      {:ok, _} ->
-        :ok
+    case Ch.query(conn, check, %{"db" => "ket_sql_" <> hex}) do
+      {:ok, %{rows: rows}} ->
+        if Enum.uniq(List.flatten(rows)) in [[], [@version]],
+          do: :ok,
+          else: query(conn, drop, %{})
 
       {:error, e} ->
         failed(e)
     end
+  end
+
+  @doc false
+  # the stale check (every replica's comment in cluster mode) and the drop
+  def stale_sql(hex, cluster) do
+    from =
+      if cluster,
+        do: "clusterAllReplicas('#{cluster}', system.databases)",
+        else: "system.databases"
+
+    {"SELECT comment FROM #{from} WHERE name = {db:String}",
+     "DROP DATABASE IF EXISTS ket_sql_#{hex} #{cluster_vars("", cluster)["on_cluster"]} SYNC"}
   end
 
   defp exec(conn, template, vars) do
