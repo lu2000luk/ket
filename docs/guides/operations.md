@@ -13,6 +13,7 @@ Ingress.
 | `GET /_health/live` | `200 {"status":"live"}`. `503 {"status":"failed","roles":[...]}` once a role gave up for good (below): restart the node. |
 | `GET /_health/ready` | `200`/`503` with `checks` (`ok` or `down` per check) and `details` for down checks that have a reason. |
 | `GET /metrics` | Prometheus text (Peep). Metric names start with `ket_`. |
+| `GET /_admin/config` | The boot config with secrets and URL credentials redacted (01 §10.4). Loopback only, like the restart command. |
 | `POST /_admin/roles/<role>/restart` | Restarts that role's subtree now. Accepted from loopback only: `docker compose exec ket bash -c 'exec 3<>/dev/tcp/127.0.0.1/9090; printf "POST /_admin/roles/edge/restart HTTP/1.0\r\n\r\n" >&3; cat <&3'`. |
 
 Readiness checks depend on the node's roles (`KET_ROLES`):
@@ -119,3 +120,11 @@ that apply. These are the 25.8 image defaults; pin them anyway so a changed base
 external or managed ClickHouse, apply the same settings and grants. An env user's password is derived from
 `KET_SECRET_KEY_BASE`; after rotating that key, restart every node at once (the first editor query after boot
 re-sets the password, so nodes on the old key would fail their logins).
+
+## Object storage and ad-hoc exports (`KET_STORAGE_URL`)
+
+`KET_STORAGE_URL` is `file:///<absolute dir>` (default `file:///var/lib/ket/objects`); it is the only backend so far. Ad-hoc exports (`exports.create`) are written there by a `jobs` node and downloaded from an `api` node through `GET /api/v1/objects/<token>`, so on a multi-node install mount the same volume on both (on compose it is inside the `/var/lib/ket` volume). Boot fails when the directory is not writable on an `api` or `jobs` node. Download links are HMAC-signed with `KET_SECRET_KEY_BASE` and expire after 24 h; rotating the secret invalidates every link (`exports.download` mints a new one). Files are deleted 7 days after the export.
+
+SQL exports run as the per-environment ClickHouse user `ket_sqlx_<env>` with the settings profile `ket_sql_export` (created next to `ket_sql`, see the previous section): 10 million rows, 30 minutes, 10 GiB of result. The Ket ClickHouse user needs the same access-management grants it already needs for the SQL editor.
+
+Batch exports to `http` destinations are POSTed by ClickHouse itself (`url()`), and every destination host is checked by the egress guard first; set `KET_EXPORTS_ALLOW_PRIVATE_NETWORK=true` for a destination inside your network.

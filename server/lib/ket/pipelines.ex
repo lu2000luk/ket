@@ -1,7 +1,8 @@
 defmodule Ket.Pipelines do
   @moduledoc """
   Batch exports (02 §12.1): an environment's destinations (`Ket.Pipelines.Destination`, `whk_` ids) and their
-  runs (`Ket.Pipelines.Run`, `exr_` ids), executed in ClickHouse by `Ket.Pipelines.Export`.
+  runs (`Ket.Pipelines.Run`, `exr_` ids), executed in ClickHouse by `Ket.Pipelines.Export`; ad-hoc exports
+  (02 §12.2, `Ket.Pipelines.AdhocExport`) written to `Ket.Storage`.
 
   Scheduling: `Ket.Pipelines.Jobs.Schedule` (cron, every 5 minutes) gives each enabled destination one run per
   window `[t, t + interval)` once `t + interval + 10 min` (the lateness) has passed. A destination's cursor
@@ -9,13 +10,26 @@ defmodule Ket.Pipelines do
   `(destination_id, window_start)`, so every window gets exactly one run row: none skipped, none twice. A tick
   creates at most 48 runs per destination, so a destination created with a `start_at` in the past (backfill,
   at most 365 days) catches up over several ticks; windows older than two intervals run as backfill (lower Oban
-  priority in the `exports` queue).
+  priority in the `exports` queue). `backfill/3` queues a bounded range of past windows by hand (at most 1000
+  windows per call, never past the cursor), re-running finished windows when asked.
+
+  Pause: `pause_destination/2` stops scheduling (runs already queued still run; cancel them with `cancel_run/2`);
+  `resume_destination/3` restarts it, catching up the paused windows unless `skip_paused: true` moves the cursor
+  to the current window.
 
   Runs: `Ket.Pipelines.Jobs.Export` (queue `exports: 2`, args `run_id` only: credentials never pass through job
   args) re-checks the destination address against the egress guard, then writes each table. A retry reuses the
   run and its file names, and writes truncate, so it overwrites instead of duplicating; rows of a window can
   still repeat downstream when a retried ingest batch is not merged yet, and every row carries `uuid` for dedup.
-  After the last attempt the run is `failed` and `retry_run/2` queues it again.
+  After the last attempt the run is `failed` and `retry_run/2` queues it again. A setting that cannot work (a
+  selected or filtered column the table lacks) fails the run at once. `cancel_run/2` marks the run cancelled and
+  kills its running ClickHouse statements (`KILL QUERY` by the `<run_id>-` query id prefix).
+
+  Observability: every finished attempt emits `[:ket, :exports, :run, :finish]` (measurements `duration_ms`,
+  `rows`; metadata `status`, `kind`, `table_count`) and an info log line (ids, status, rows; never URLs or
+  credentials). A succeeded or failed run sends the webhook event `export.succeeded` / `export.failed`
+  (`Ket.Webhooks`) to the environment's subscribed endpoints; ad-hoc exports send the same events with
+  `object.kind = "adhoc"` and a 24 h download link.
 
   Credentials: stored like the webhook signing secret, in plain columns until `Ket.Vault` exists (01 §13), never
   rendered, logged (`Inspect` and `redact`), audited (`sensitive_inputs`) or put in job args; ClickHouse gets
@@ -27,26 +41,56 @@ defmodule Ket.Pipelines do
   shortcut: ClickHouse resolves the host again (a DNS-rebinding window between the check and its request); pin
   the address with a ClickHouse-side proxy or `remote_host_filter` when that matters for an install.
 
-  Not yet (02 §12): Azure Blob and BigQuery destinations (BigQuery needs `Ket.Vault`), ad-hoc exports of an
-  insight or SQL result (`exports.create`, needs `Ket.Storage` and presigned links), cancelling a running
-  ClickHouse statement (cancel stops the run between tables).
+  Ad-hoc exports (`create_adhoc/3`): `Ket.Pipelines.Jobs.Adhoc` (queue `exports`) streams a SQL editor query
+  (as the environment's ClickHouse user, `Ket.Insights.SQL.export_statement/2`) in CSVWithNames, JSONEachRow or
+  Parquet straight into a `Ket.Storage` object, or writes an insight result (`Ket.Insights.run/2`) as CSV (series
+  results) or JSON. At most `config :ket, Ket.Pipelines, adhoc_max_rows:` rows (default 10M; ClickHouse's
+  `max_result_rows` fails the export past it). The object is kept 7 days (`Jobs.Expire`, hourly, deletes it after
+  that); `adhoc_download/2` mints a 24 h link while it exists.
+
+  Not yet (02 §12): BigQuery (needs `Ket.Vault`), Snowflake and Postgres destinations (later); ad-hoc exports to
+  an S3 `Ket.Storage` (the FS backend is the only one).
   """
   use Boundary,
-    deps: [Ket.Egress, Ket.Error, Ket.ID, Ket.Repo, Ket.Types.JSON],
-    exports: [Destination, Run]
+    deps: [
+      Ket.Actor,
+      Ket.Egress,
+      Ket.Error,
+      Ket.Groups,
+      Ket.ID,
+      Ket.Insights,
+      Ket.Query,
+      Ket.Repo,
+      Ket.Storage,
+      Ket.Tenancy,
+      Ket.Types.JSON,
+      Ket.Webhooks
+    ],
+    exports: [AdhocExport, Destination, Run, Sign]
 
   import Ecto.Query, only: [from: 2]
 
-  alias Ket.{Error, Repo}
-  alias Ket.Pipelines.{Destination, Export, Run}
+  require Logger
+
+  alias Ket.{Actor, Error, Repo, Storage}
+  alias Ket.Insights.SQL, as: InsightsSQL
+  alias Ket.Pipelines.{AdhocExport, Destination, Export, Run}
   alias Ket.Pipelines.Jobs
+  alias Ket.Query.Ast.Filter
 
   @lateness 600
   @max_per_tick 48
   @max_backfill_days 365
+  @max_backfill_windows 1000
+  @keep_s 7 * 86_400
+  @link_s 86_400
 
   @doc "Oban queues and cron run by `Ket.Jobs` on `jobs` nodes."
-  def jobs, do: [queues: [exports: 2], crontab: [{"*/5 * * * *", Jobs.Schedule}]]
+  def jobs,
+    do: [
+      queues: [exports: 2],
+      crontab: [{"*/5 * * * *", Jobs.Schedule}, {"17 * * * *", Jobs.Expire}]
+    ]
 
   @doc "The tables a destination may export."
   def tables, do: Export.tables()
@@ -67,11 +111,13 @@ defmodule Ket.Pipelines do
 
   @doc """
   Creates a destination of the target environment. `attrs`: `kind`, `url`, `access_key_id`, `secret_access_key`,
-  `tables`, `interval` (`hour` | `day`), `description`, `enabled`, `start_at` (first window; default the
-  current one, at most #{@max_backfill_days} days back).
+  `region`, `tables`, `interval` (`hour` | `day`), `format`, `compression`, `columns`, `filters`, `path_template`,
+  `description`, `enabled`, `start_at` (first window; default the current one, at most #{@max_backfill_days} days
+  back).
   """
   @spec create_destination(target(), map()) :: {:ok, Destination.t()} | {:error, Error.t()}
   def create_destination(target, attrs) do
+    attrs = json_attrs(attrs)
     cs = Destination.changeset(%Destination{}, attrs)
 
     with {:ok, start} <- start_at(attrs[:start_at], Ecto.Changeset.get_field(cs, :interval)) do
@@ -85,6 +131,16 @@ defmodule Ket.Pipelines do
       |> Repo.insert()
       |> changeset_result()
     end
+  end
+
+  # columns / filters arrive with atom keys from the Op cast; they are stored and checked as JSON
+  defp json_attrs(attrs) do
+    Enum.reduce([:columns, :filters], attrs, fn k, acc ->
+      case Map.fetch(acc, k) do
+        {:ok, v} when is_map(v) -> Map.put(acc, k, v |> Jason.encode!() |> Jason.decode!())
+        _ -> acc
+      end
+    end)
   end
 
   defp start_at(_, nil), do: {:ok, nil}
@@ -119,9 +175,18 @@ defmodule Ket.Pipelines do
   defp floor_window(at, :hour), do: %{at | minute: 0, second: 0, microsecond: {0, 6}}
   defp floor_window(at, :day), do: %{floor_window(at, :hour) | hour: 0}
 
+  defp step(%Destination{interval: :hour}), do: 3_600
+  defp step(_), do: 86_400
+
   @spec list_destinations(target()) :: [Destination.t()]
   def list_destinations(target),
     do: Repo.all(from d in owned(target), order_by: [d.inserted_at, d.id])
+
+  @doc "A page of destinations, oldest first (`limit` / `after`, `Ket.Repo.Page`)."
+  @spec page_destinations(target(), keyword()) ::
+          {:ok, {[Destination.t()], String.t() | nil}} | {:error, Error.t()}
+  def page_destinations(target, opts),
+    do: Repo.Page.query(owned(target), [asc: :inserted_at, asc: :id], opts[:limit], opts[:after])
 
   @spec get_destination(target(), String.t()) :: {:ok, Destination.t()} | {:error, Error.t()}
   def get_destination(target, id) do
@@ -138,7 +203,33 @@ defmodule Ket.Pipelines do
           {:ok, Destination.t()} | {:error, Error.t()}
   def update_destination(target, id, attrs) do
     with {:ok, d} <- get_destination(target, id),
-         do: d |> Destination.changeset(attrs) |> Repo.update() |> changeset_result()
+         do: d |> Destination.changeset(json_attrs(attrs)) |> Repo.update() |> changeset_result()
+  end
+
+  @doc "Pauses scheduling (`enabled: false`); queued runs still run."
+  @spec pause_destination(target(), String.t()) :: {:ok, Destination.t()} | {:error, Error.t()}
+  def pause_destination(target, id) do
+    with {:ok, d} <- get_destination(target, id),
+         do: d |> Ecto.Changeset.change(enabled: false) |> Repo.update() |> changeset_result()
+  end
+
+  @doc """
+  Resumes scheduling. Opts: `skip_paused: true` moves the cursor to the current window, so the windows of the pause
+  are not exported (they can still be backfilled).
+  """
+  @spec resume_destination(target(), String.t(), keyword()) ::
+          {:ok, Destination.t()} | {:error, Error.t()}
+  def resume_destination(target, id, opts \\ []) do
+    with {:ok, d} <- get_destination(target, id) do
+      current = floor_window(DateTime.utc_now(), d.interval)
+
+      changes =
+        if opts[:skip_paused] && DateTime.before?(d.next_window_at, current),
+          do: [enabled: true, next_window_at: current],
+          else: [enabled: true]
+
+      d |> Ecto.Changeset.change(changes) |> Repo.update() |> changeset_result()
+    end
   end
 
   @doc "Soft-deletes the destination; its pending runs are cancelled."
@@ -156,6 +247,24 @@ defmodule Ket.Pipelines do
     end
   end
 
+  @doc """
+  Writes and removes a tiny probe object at the destination (`Ket.Pipelines.Export.probe/2`): `%{ok, path,
+  removed, error, latency_ms}`. Nothing is stored; the error text never carries the credentials.
+  """
+  @spec test_destination(target(), String.t()) :: {:ok, map()} | {:error, Error.t()}
+  def test_destination(target, id) do
+    with {:ok, d} <- get_destination(target, id) do
+      case Destination.check_target(d) do
+        :ok ->
+          result = Export.probe(d, ctx(d))
+          {:ok, %{result | error: result.error && error_message(result.error, d)}}
+
+        {:error, message} ->
+          {:ok, %{ok: false, path: nil, removed: false, error: message, latency_ms: 0}}
+      end
+    end
+  end
+
   # the env id comes from the resolved Op target, never from the caller's input
   defp owned(%{env_id: env_id}) when is_binary(env_id),
     do: from(d in Destination, where: d.env_id == ^env_id and is_nil(d.deleted_at))
@@ -164,22 +273,32 @@ defmodule Ket.Pipelines do
 
   @doc "The newest runs of the environment, optionally of one destination (at most `limit`, capped at 100)."
   @spec list_runs(target(), String.t() | nil, pos_integer()) :: [Run.t()]
-  def list_runs(%{env_id: env_id}, destination_id \\ nil, limit \\ 50) do
-    q =
-      from r in Run,
-        where: r.env_id == ^env_id,
-        order_by: [desc: r.window_start, desc: r.id],
-        limit: ^min(limit, 100)
+  def list_runs(target, destination_id \\ nil, limit \\ 50) do
+    q = from r in runs_query(target, destination_id), order_by: [desc: r.window_start, desc: r.id]
+    Repo.all(from r in q, limit: ^min(limit, 100))
+  end
 
-    q =
-      case destination_id &&
-             Ecto.Type.cast(Run.__schema__(:type, :destination_id), destination_id) do
-        nil -> q
-        {:ok, id} -> from r in q, where: r.destination_id == ^id
-        :error -> from r in q, where: false
-      end
+  @doc "A page of runs, newest window first (`limit` / `after`, `Ket.Repo.Page`), optionally of one destination."
+  @spec page_runs(target(), String.t() | nil, keyword()) ::
+          {:ok, {[Run.t()], String.t() | nil}} | {:error, Error.t()}
+  def page_runs(target, destination_id, opts),
+    do:
+      Repo.Page.query(
+        runs_query(target, destination_id),
+        [desc: :window_start, desc: :id],
+        opts[:limit],
+        opts[:after]
+      )
 
-    Repo.all(q)
+  defp runs_query(%{env_id: env_id}, destination_id) do
+    q = from r in Run, where: r.env_id == ^env_id
+
+    case destination_id &&
+           Ecto.Type.cast(Run.__schema__(:type, :destination_id), destination_id) do
+      nil -> q
+      {:ok, id} -> from r in q, where: r.destination_id == ^id
+      :error -> from r in q, where: false
+    end
   end
 
   @spec get_run(target(), String.t()) :: {:ok, Run.t()} | {:error, Error.t()}
@@ -192,14 +311,37 @@ defmodule Ket.Pipelines do
     end
   end
 
-  @doc "Cancels a pending or running run; a running one stops before its next table."
+  @doc """
+  Cancels a pending or running run. A running one has its ClickHouse statements killed (after the commit, by the
+  `<run_id>-` query id prefix) and stops before its next table.
+  """
   @spec cancel_run(target(), String.t()) :: {:ok, Run.t()} | {:error, Error.t()}
   def cancel_run(target, id) do
-    with {:ok, r} <- get_run(target, id) do
-      if r.status in [:pending, :running],
-        do: finish(r, :cancelled, %{}),
-        else: conflict("only a pending or running run can be cancelled")
-    end
+    with {:ok, r} <- get_run(target, id), do: cancel(r)
+  end
+
+  defp cancel(%Run{status: s} = r) when s in [:pending, :running] do
+    result = finish(r, :cancelled, %{})
+    if s == :running, do: Repo.after_commit(fn -> kill(r.id <> "-") end)
+    emit(r, :cancelled, 0, 0)
+    result
+  end
+
+  defp cancel(_r), do: conflict("only a pending or running run can be cancelled")
+
+  # KILL QUERY on the batch pool, where the export's statements run; a missing query is fine
+  defp kill(prefix) do
+    conn = Keyword.get(Application.get_env(:ket, __MODULE__, []), :conn, Ket.CH.Batch)
+
+    Task.start(fn ->
+      try do
+        Ch.query(conn, "KILL QUERY WHERE startsWith(query_id, {p:String}) ASYNC", %{"p" => prefix})
+      catch
+        :exit, _ -> :ok
+      end
+    end)
+
+    :ok
   end
 
   @doc "Queues a failed or cancelled run again (same window, same files)."
@@ -207,14 +349,18 @@ defmodule Ket.Pipelines do
   def retry_run(target, id) do
     with {:ok, r} <- get_run(target, id),
          :ok <- retryable(r) do
-      {:ok, r} =
-        r
-        |> Ecto.Changeset.change(status: :pending, attempts: 0, error: nil, finished_at: nil)
-        |> Repo.update()
-
-      {:ok, _} = Oban.insert(Jobs.Export.new(%{run_id: r.id}, priority: priority(r)))
-      {:ok, r}
+      {:ok, requeue(r)}
     end
+  end
+
+  defp requeue(r) do
+    {:ok, r} =
+      r
+      |> Ecto.Changeset.change(status: :pending, attempts: 0, error: nil, finished_at: nil)
+      |> Repo.update()
+
+    {:ok, _} = Oban.insert(Jobs.Export.new(%{run_id: r.id}, priority: priority(r)))
+    r
   end
 
   defp retryable(%Run{status: s} = r) when s in [:failed, :cancelled] do
@@ -229,6 +375,97 @@ defmodule Ket.Pipelines do
   defp priority(%Run{backfill: true}), do: 5
   defp priority(_), do: 0
 
+  @doc """
+  Queues the windows of `[from, to)` (RFC 3339 times, floored / ceiled to the interval) as backfill runs: at most
+  #{@max_backfill_windows} windows, at most #{@max_backfill_days} days back, never at or past the destination's
+  cursor (the scheduler owns those). A window that already has a run is skipped, unless `rerun: true` and the run
+  is finished (succeeded, failed or cancelled): then it is queued again. Returns `%{created, requeued, skipped,
+  window_start, window_end}`.
+  """
+  @spec backfill(target(), String.t(), map()) :: {:ok, map()} | {:error, Error.t()}
+  def backfill(target, id, %{from: from, to: to} = attrs) do
+    with {:ok, d} <- get_destination(target, id),
+         {:ok, from} <- backfill_time(from, "from"),
+         {:ok, to} <- backfill_time(to, "to"),
+         {:ok, windows} <- backfill_windows(d, from, to) do
+      existing =
+        Map.new(
+          Repo.all(
+            from r in Run,
+              where:
+                r.destination_id == ^d.id and r.window_start >= ^elem(hd(windows), 0) and
+                  r.window_start <= ^elem(List.last(windows), 0)
+          ),
+          &{DateTime.to_unix(&1.window_start, :microsecond), &1}
+        )
+
+      counts =
+        Enum.reduce(windows, %{created: 0, requeued: 0, skipped: 0}, fn {s, _} = w, acc ->
+          outcome =
+            backfill_window(d, w, existing[DateTime.to_unix(s, :microsecond)], attrs[:rerun])
+
+          Map.update!(acc, outcome, &(&1 + 1))
+        end)
+
+      {:ok,
+       Map.merge(counts, %{
+         window_start: elem(hd(windows), 0),
+         window_end: elem(List.last(windows), 1)
+       })}
+    end
+  end
+
+  defp backfill_window(d, w, nil, _rerun?) do
+    create_run(d, w, true)
+    :created
+  end
+
+  defp backfill_window(_d, _w, %Run{status: st} = r, true)
+       when st in [:succeeded, :failed, :cancelled] do
+    requeue(%{r | backfill: true})
+    :requeued
+  end
+
+  defp backfill_window(_d, _w, _run, _rerun?), do: :skipped
+
+  defp backfill_time(v, name) do
+    case cast_time(v) do
+      {:ok, at} -> {:ok, at}
+      :error -> invalid("#{name} must be an RFC 3339 time")
+    end
+  end
+
+  defp backfill_windows(d, from, to) do
+    step = step(d)
+    start = floor_window(from, d.interval)
+    oldest = DateTime.add(DateTime.utc_now(), -@max_backfill_days, :day)
+    stop = if DateTime.after?(to, d.next_window_at), do: d.next_window_at, else: to
+
+    windows =
+      start
+      |> Stream.iterate(&DateTime.add(&1, step))
+      |> Stream.take_while(&DateTime.before?(&1, stop))
+      |> Stream.map(&{&1, DateTime.add(&1, step)})
+      |> Enum.take(@max_backfill_windows + 1)
+
+    cond do
+      not DateTime.before?(from, to) ->
+        invalid("from must be before to")
+
+      DateTime.before?(from, oldest) ->
+        invalid("from may be at most #{@max_backfill_days} days back")
+
+      windows == [] ->
+        invalid("no window of the range is before the destination's next scheduled window")
+
+      length(windows) > @max_backfill_windows ->
+        invalid("at most #{@max_backfill_windows} windows per backfill")
+
+      true ->
+        {:ok, windows}
+    end
+  end
+
   # --- scheduling --------------------------------------------------------------------------------------------------
 
   @doc "Creates the due runs of every enabled destination (the cron job); `now` for tests."
@@ -240,7 +477,7 @@ defmodule Ket.Pipelines do
   end
 
   defp schedule_destination(d, now) do
-    step = if d.interval == :hour, do: 3_600, else: 86_400
+    step = step(d)
 
     windows =
       d.next_window_at
@@ -322,11 +559,17 @@ defmodule Ket.Pipelines do
   end
 
   defp attempt(run, d, attempt, max_attempts) do
+    t0 = System.monotonic_time(:millisecond)
+    elapsed = fn -> System.monotonic_time(:millisecond) - t0 end
+
     # a run cancelled since it was read is left alone
     with {1, _} <- set_if_running(run, status: :running, attempts: attempt),
          :ok <- check(d),
          {:ok, tables} <- export_tables(run, d) do
-      finish(run, :succeeded, %{tables: tables})
+      {:ok, done} = finish(run, :succeeded, %{tables: tables})
+      rows = tables |> Map.values() |> Enum.map(& &1.rows) |> Enum.sum()
+      emit(%{run | destination_id: d.id}, :succeeded, elapsed.(), rows, d.kind, map_size(tables))
+      notify(done, d)
       :ok
     else
       {0, _} ->
@@ -336,19 +579,73 @@ defmodule Ket.Pipelines do
         :ok
 
       {:blocked, message} ->
-        finish(run, :failed, %{error: message})
+        fail(run, d, message, elapsed.())
         {:cancel, :destination_blocked}
+
+      {:error, {:config, message}} ->
+        fail(run, d, message, elapsed.())
+        {:cancel, :invalid_config}
 
       {:error, reason} ->
         message = error_message(reason, d)
 
-        if attempt >= max_attempts,
-          do: finish(run, :failed, %{error: message}),
-          else: set_if_running(run, status: :pending, error: message)
+        cond do
+          # cancelled meanwhile (its statement was killed): not a failure
+          match?(%Run{status: :cancelled}, Repo.get(Run, run.id)) ->
+            {:cancel, :cancelled}
 
-        {:error, message}
+          attempt >= max_attempts ->
+            fail(run, d, message, elapsed.())
+            {:error, message}
+
+          true ->
+            set_if_running(run, status: :pending, error: message)
+            {:error, message}
+        end
     end
   end
+
+  defp fail(run, d, message, ms) do
+    {:ok, done} = finish(run, :failed, %{error: message})
+    emit(run, :failed, ms, 0, d.kind, 0)
+    if done.status == :failed, do: notify(done, d)
+  end
+
+  defp emit(run, status, ms, rows, kind \\ nil, tables \\ 0) do
+    :telemetry.execute([:ket, :exports, :run, :finish], %{duration_ms: ms, rows: rows}, %{
+      status: status,
+      kind: kind || :batch,
+      table_count: tables
+    })
+
+    Logger.info(
+      "export run #{run.id} of #{run.destination_id} #{status} (#{rows} rows, #{ms} ms)"
+    )
+  end
+
+  # the webhook event of a finished run, in the transaction of the Oban job's update
+  defp notify(%Run{status: status} = r, d) when status in [:succeeded, :failed] do
+    type = if status == :succeeded, do: "export.succeeded", else: "export.failed"
+
+    Ket.Webhooks.enqueue(type, r.env_id, system(), %{
+      kind: "batch",
+      id: r.id,
+      destination_id: d.id,
+      destination_kind: to_string(d.kind),
+      window_start: r.window_start,
+      window_end: r.window_end,
+      status: to_string(status),
+      tables: r.tables,
+      error: r.error
+    })
+  rescue
+    # a webhook queue failure must not fail an export that already wrote its files
+    e -> Logger.error("export #{r.id}: webhook enqueue failed: #{Exception.message(e)}")
+  end
+
+  defp notify(_r, _d), do: :ok
+
+  defp system, do: %Actor{kind: :system, id: "system"}
 
   defp check(d) do
     case Destination.check_target(d) do
@@ -404,13 +701,14 @@ defmodule Ket.Pipelines do
     do: "clickhouse error #{code}: " <> scrub(message, d)
 
   defp error_message(:invalid_identifier, _d), do: "invalid database or function name"
+  defp error_message(message, d) when is_binary(message), do: scrub(message, d)
   defp error_message(_reason, _d), do: "analytics store unavailable"
 
   defp scrub(message, d) do
     message = to_string(message)
 
     message =
-      case Enum.reject([d.secret_access_key, d.access_key_id], &(&1 in [nil, ""])) do
+      case Export.secrets(d) do
         [] -> message
         secrets -> String.replace(message, secrets, "[redacted]")
       end
@@ -433,6 +731,480 @@ defmodule Ket.Pipelines do
       from(r in Run, where: r.id == ^run.id and r.status in [:pending, :running]),
       set: [updated_at: DateTime.utc_now()] ++ fields
     )
+  end
+
+  # --- ad-hoc exports (02 §12.2) -----------------------------------------------------------------------------------
+
+  @sql_formats [:csv, :jsonl, :parquet]
+  @insight_formats [:csv, :json]
+
+  @doc """
+  Queues an ad-hoc export of the target environment. `attrs`: `source` (`%{kind: "sql", query, dialect,
+  params, variables}` or `%{kind: "insight", query: <insight query>}`), `format`, `filename` (optional, without
+  extension). `actor` is recorded as the creator.
+  """
+  @spec create_adhoc(target(), Actor.t(), map()) :: {:ok, AdhocExport.t()} | {:error, Error.t()}
+  def create_adhoc(target, %Actor{} = actor, attrs) do
+    source = attrs.source |> Jason.encode!() |> Jason.decode!()
+    format = String.to_existing_atom(to_string(attrs.format))
+
+    with :ok <- adhoc_format(source["kind"], format),
+         :ok <- adhoc_source(source),
+         {:ok, name} <- filename(attrs[:filename], format) do
+      x =
+        Repo.insert!(%AdhocExport{
+          org_id: target.org_id,
+          project_id: target.project_id,
+          env_id: target.env_id,
+          status: :pending,
+          source: source,
+          format: format,
+          filename: name,
+          created_by: actor.id
+        })
+
+      {:ok, _} = Oban.insert(Jobs.Adhoc.new(%{id: x.id}))
+      {:ok, x}
+    end
+  end
+
+  defp adhoc_format("sql", f) when f in @sql_formats, do: :ok
+  defp adhoc_format("insight", f) when f in @insight_formats, do: :ok
+
+  defp adhoc_format(kind, _f) when kind in ["sql", "insight"],
+    do:
+      invalid(
+        "a #{kind} export is #{Enum.join(if(kind == "sql", do: @sql_formats, else: @insight_formats), ", ")}"
+      )
+
+  defp adhoc_format(_, _), do: invalid("source.kind must be sql or insight")
+
+  # the query itself is checked when it runs (translation, the insight validator); here its shape
+  defp adhoc_source(%{"kind" => "sql", "query" => q})
+       when is_binary(q) and byte_size(q) in 1..65_536,
+       do: :ok
+
+  defp adhoc_source(%{"kind" => "sql"}), do: invalid("source.query must be the SQL text")
+
+  defp adhoc_source(%{"kind" => "insight", "query" => q} = s)
+       when is_map(q) and map_size(s) == 2,
+       do: :ok
+
+  defp adhoc_source(%{"kind" => "insight"}),
+    do: invalid("source.query must be an insights.query input (no dialect, params or variables)")
+
+  defp filename(nil, format), do: {:ok, "export.#{ext(format)}"}
+
+  defp filename(name, format) when is_binary(name) do
+    if name =~ ~r/\A[A-Za-z0-9][A-Za-z0-9._\- ]{0,99}\z/,
+      do: {:ok, "#{name}.#{ext(format)}"},
+      else: invalid("filename may hold letters, digits, space and ._- (at most 100)")
+  end
+
+  defp ext(:jsonl), do: "jsonl"
+  defp ext(f), do: Atom.to_string(f)
+
+  @doc "A page of the environment's ad-hoc exports, newest first (`limit` / `after`)."
+  @spec page_adhoc(target(), keyword()) ::
+          {:ok, {[AdhocExport.t()], String.t() | nil}} | {:error, Error.t()}
+  def page_adhoc(%{env_id: env_id}, opts),
+    do:
+      Repo.Page.query(
+        from(x in AdhocExport, where: x.env_id == ^env_id),
+        [desc: :inserted_at, desc: :id],
+        opts[:limit],
+        opts[:after]
+      )
+
+  @spec get_adhoc(target(), String.t()) :: {:ok, AdhocExport.t()} | {:error, Error.t()}
+  def get_adhoc(%{env_id: env_id}, id) do
+    with {:ok, id} when is_binary(id) <- Ecto.Type.cast(AdhocExport.__schema__(:type, :id), id),
+         %AdhocExport{} = x <-
+           Repo.one(from x in AdhocExport, where: x.id == ^id and x.env_id == ^env_id) do
+      {:ok, x}
+    else
+      _ -> {:error, Error.new(:not_found, "export not found")}
+    end
+  end
+
+  @doc "Cancels a pending or running ad-hoc export (a running one has its ClickHouse query killed)."
+  @spec cancel_adhoc(target(), String.t()) :: {:ok, AdhocExport.t()} | {:error, Error.t()}
+  def cancel_adhoc(target, id) do
+    with {:ok, x} <- get_adhoc(target, id), do: cancel_export(x)
+  end
+
+  defp cancel_export(%AdhocExport{status: s} = x) when s in [:pending, :running] do
+    adhoc_set(x, status: :cancelled, finished_at: DateTime.utc_now())
+    if s == :running, do: Repo.after_commit(fn -> kill(x.id) end)
+    {:ok, Repo.get!(AdhocExport, x.id)}
+  end
+
+  defp cancel_export(_x), do: conflict("only a pending or running export can be cancelled")
+
+  @doc "A download link (24 h) for a succeeded ad-hoc export whose file is still kept."
+  @spec adhoc_download(target(), String.t()) :: {:ok, map()} | {:error, Error.t()}
+  def adhoc_download(target, id) do
+    with {:ok, x} <- get_adhoc(target, id) do
+      cond do
+        x.status != :succeeded -> conflict("the export has not succeeded")
+        is_nil(x.storage_key) -> {:error, Error.new(:gone, "the export file has expired")}
+        true -> link(x)
+      end
+    end
+  end
+
+  defp link(x) do
+    case Storage.presign_get(x.storage_key, @link_s, filename: x.filename) do
+      {:ok, url} -> {:ok, %{url: url, expires_at: DateTime.add(DateTime.utc_now(), @link_s)}}
+      {:error, _} -> {:error, Error.new(:internal, "could not sign the download link")}
+    end
+  end
+
+  @doc false
+  # one attempt of an ad-hoc export (`Ket.Pipelines.Jobs.Adhoc`)
+  def perform_adhoc(id, attempt, max_attempts) do
+    with %AdhocExport{status: s} = x when s in [:pending, :running] <- Repo.get(AdhocExport, id),
+         {1, _} <- adhoc_set(x, status: :running) do
+      t0 = System.monotonic_time(:millisecond)
+      adhoc_result(x, write_adhoc(x), t0, attempt >= max_attempts)
+    else
+      _ -> :ok
+    end
+  end
+
+  defp adhoc_result(x, {:ok, %{rows: rows, bytes: bytes, key: key}}, t0, _last?) do
+    now = DateTime.utc_now()
+
+    {n, _} =
+      adhoc_set(x,
+        status: :succeeded,
+        rows: rows,
+        bytes: bytes,
+        storage_key: key,
+        error: nil,
+        finished_at: now,
+        expires_at: DateTime.add(now, @keep_s)
+      )
+
+    # cancelled while writing: the file goes
+    if n == 0, do: Storage.delete(key)
+    emit_adhoc(x, :succeeded, t0, rows || 0)
+    if n == 1, do: notify_adhoc(Repo.get!(AdhocExport, x.id))
+    :ok
+  end
+
+  defp adhoc_result(x, {:error, message}, t0, last?) do
+    cond do
+      match?(%AdhocExport{status: :cancelled}, Repo.get(AdhocExport, x.id)) ->
+        {:cancel, :cancelled}
+
+      last? or not retryable_adhoc?(message) ->
+        adhoc_set(x, status: :failed, error: message, finished_at: DateTime.utc_now())
+        emit_adhoc(x, :failed, t0, 0)
+        notify_adhoc(Repo.get!(AdhocExport, x.id))
+        {:cancel, :failed}
+
+      true ->
+        adhoc_set(x, status: :pending, error: message)
+        {:error, message}
+    end
+  end
+
+  # only an unreachable store is worth another attempt; a query error is the query's
+  defp retryable_adhoc?(message), do: message == "analytics store unavailable"
+
+  defp emit_adhoc(x, status, t0, rows) do
+    ms = System.monotonic_time(:millisecond) - t0
+
+    :telemetry.execute([:ket, :exports, :run, :finish], %{duration_ms: ms, rows: rows}, %{
+      status: status,
+      kind: :adhoc,
+      table_count: 1
+    })
+
+    Logger.info("adhoc export #{x.id} #{status} (#{rows} rows, #{ms} ms)")
+  end
+
+  defp notify_adhoc(%AdhocExport{status: status} = x) when status in [:succeeded, :failed] do
+    type = if status == :succeeded, do: "export.succeeded", else: "export.failed"
+
+    url =
+      with :succeeded <- status, {:ok, %{url: url}} <- link(x), do: url, else: (_ -> nil)
+
+    Ket.Webhooks.enqueue(type, x.env_id, system(), %{
+      kind: "adhoc",
+      id: x.id,
+      format: to_string(x.format),
+      status: to_string(status),
+      rows: x.rows,
+      bytes: x.bytes,
+      download_url: url,
+      error: x.error
+    })
+  rescue
+    e -> Logger.error("adhoc export #{x.id}: webhook enqueue failed: #{Exception.message(e)}")
+  end
+
+  defp notify_adhoc(_x), do: :ok
+
+  defp adhoc_set(x, fields) do
+    Repo.update_all(
+      from(r in AdhocExport, where: r.id == ^x.id and r.status in [:pending, :running]),
+      set: [updated_at: DateTime.utc_now()] ++ fields
+    )
+  end
+
+  defp write_adhoc(%AdhocExport{source: %{"kind" => "sql"} = src} = x) do
+    key = Storage.key(x, "exports", x.id, ext(x.format), x.inserted_at)
+    conf = Application.get_env(:ket, __MODULE__, [])
+    boot = Application.get_env(:ket, :boot, [])
+
+    opts =
+      [
+        env_id: x.env_id,
+        database: Keyword.get(conf, :database) || database(),
+        secret: boot[:secret_key_base],
+        request_id: x.id
+      ] ++ Keyword.take(conf, [:admin_conn])
+
+    with {:ok, vars} <- variables(src["variables"]),
+         input = %{
+           query: src["query"],
+           dialect: src["dialect"],
+           params: src["params"],
+           variables: vars
+         },
+         {:ok, st} <- statement(input, opts) do
+      stream_sql(x, st, key, Keyword.get(conf, :read_conn, Ket.CH.Read))
+    end
+  end
+
+  defp write_adhoc(%AdhocExport{source: %{"kind" => "insight", "query" => q}} = x) do
+    key = Storage.key(x, "exports", x.id, ext(x.format), x.inserted_at)
+    env = Ket.Tenancy.get_environment(x.env_id)
+    conf = Application.get_env(:ket, __MODULE__, [])
+
+    opts =
+      [
+        cache: true,
+        config_version: env && env.config_version,
+        env_id: x.env_id,
+        timezone: Ket.Tenancy.get_project(x.project_id).timezone,
+        group_types: Ket.Groups.type_indexes(x.project_id),
+        database: Keyword.get(conf, :database) || database(),
+        canon_fn: Keyword.get(conf, :canon_fn, "ket_canon"),
+        request_id: x.id
+      ] ++ if(conf[:read_conn], do: [conn: conf[:read_conn]], else: [])
+
+    with {:ok, result} <- insight(q, opts),
+         {:ok, body, rows} <- insight_body(result, x.format) do
+      case Storage.put(key, body) do
+        {:ok, bytes} -> {:ok, %{rows: rows, bytes: bytes, key: key}}
+        {:error, _} -> {:error, "could not write the export file"}
+      end
+    end
+  end
+
+  defp write_adhoc(_x), do: {:error, "invalid export source"}
+
+  defp statement(input, opts) do
+    case InsightsSQL.export_statement(input, opts) do
+      {:ok, st} -> {:ok, st}
+      {:error, %Error{message: m}} -> {:error, m}
+    end
+  end
+
+  # the SQL editor's dashboard variables, cast like `sql.query` casts them (filters become `Ast.Filter`s)
+  defp variables(nil), do: {:ok, nil}
+
+  defp variables(v) do
+    s = %OpenApiSpex.Schema{type: :string}
+
+    schema = %OpenApiSpex.Schema{
+      type: :object,
+      properties: %{
+        date_from: s,
+        date_to: s,
+        interval: s,
+        filters: %OpenApiSpex.Schema{type: :array, items: Filter.schema()}
+      },
+      additionalProperties: false
+    }
+
+    case OpenApiSpex.cast_value(v, schema) do
+      {:ok, cast} -> {:ok, cast}
+      {:error, _} -> {:error, "invalid source.variables"}
+    end
+  end
+
+  defp insight(q, opts) do
+    case Ket.Insights.run(q, opts) do
+      {:ok, result} -> {:ok, result}
+      {:error, %Error{message: m}} -> {:error, m}
+    end
+  end
+
+  defp insight_body(result, :json), do: {:ok, Jason.encode!(result), nil}
+
+  # series results (trends, stickiness, lifecycle): one row per series point
+  defp insight_body(%{series: series}, :csv) when is_list(series) do
+    rows =
+      for s <- series, {bucket, value} <- points(s) do
+        name = s[:label] || s[:event] || s[:series]
+        [csv(name), ",", csv(s[:breakdown]), ",", csv(bucket), ",", csv(value), "\r\n"]
+      end
+
+    {:ok, ["series,breakdown,bucket,value\r\n" | rows], length(rows)}
+  end
+
+  defp insight_body(_result, :csv),
+    do: {:error, "this insight kind has no series; export it as json"}
+
+  defp points(%{data: [%{} | _] = data}), do: Enum.map(data, &{&1[:bucket], &1[:value]})
+
+  defp points(%{data: data, labels: labels}) when is_list(data) and is_list(labels),
+    do: Enum.zip(labels, data)
+
+  defp points(_), do: []
+
+  defp csv(nil), do: ""
+  defp csv(v) when is_number(v), do: to_string(v)
+
+  defp csv(v) do
+    s = to_string(v)
+
+    if String.contains?(s, [",", "\"", "\r", "\n"]),
+      do: ["\"", String.replace(s, "\"", "\"\""), "\""],
+      else: s
+  end
+
+  # streams the result body straight into the object; rows from ClickHouse's final summary header
+  defp stream_sql(x, st, key, conn) do
+    max_rows = Keyword.get(Application.get_env(:ket, __MODULE__, []), :adhoc_max_rows, 10_000_000)
+
+    settings =
+      Keyword.merge(st.settings,
+        query_id: x.id,
+        max_result_rows: max_rows,
+        result_overflow_mode: "throw",
+        max_execution_time: 1_800,
+        # buffer server-side so an error is an error (not a cut file) and the summary header is final
+        wait_end_of_query: 1,
+        http_write_exception_in_output_format: 0,
+        output_format_parquet_compression_method: "zstd",
+        output_format_csv_crlf_end_of_line: 1
+      )
+
+    format =
+      case x.format do
+        :csv -> "CSVWithNames"
+        :jsonl -> "JSONEachRow"
+        :parquet -> "Parquet"
+      end
+
+    opts = [format: format, settings: settings, timeout: 1_900_000] ++ st.creds
+
+    with {:ok, sql} <- parquet_safe(x.format, st, conn, settings) do
+      stream_to(conn, sql, st, opts, key)
+    end
+  rescue
+    e -> {:error, adhoc_error(e)}
+  catch
+    :exit, _ -> {:error, "analytics store unavailable"}
+  end
+
+  # Parquet has no UUID type in ClickHouse 25.8 and JSON goes out as text: those result columns become strings
+  defp parquet_safe(:parquet, st, conn, settings) do
+    case Ch.query(
+           conn,
+           "DESCRIBE TABLE (#{st.sql})",
+           st.params,
+           [settings: Keyword.drop(settings, [:query_id, :wait_end_of_query])] ++ st.creds
+         ) do
+      {:ok, %{rows: rows}} ->
+        exprs = Enum.map_join(rows, ", ", fn [name, type | _] -> parquet_expr(name, type) end)
+        {:ok, "SELECT #{exprs} FROM (#{st.sql})"}
+
+      {:error, reason} ->
+        {:error, adhoc_error(reason)}
+    end
+  end
+
+  defp parquet_safe(_format, st, _conn, _settings), do: {:ok, st.sql}
+
+  # a result column name is the query author's text: backquoted with \\ and ` escaped
+  defp parquet_expr(name, type) do
+    q = "`" <> String.replace(String.replace(name, "\\", "\\\\"), "`", "\\`") <> "`"
+
+    cond do
+      String.starts_with?(type, "JSON") -> "toJSONString(#{q}) AS #{q}"
+      type =~ ~r/\A(Nullable\()?UUID\)?\z/ -> "toString(#{q}) AS #{q}"
+      true -> q
+    end
+  end
+
+  defp stream_to(conn, sql, st, opts, key) do
+    result =
+      DBConnection.run(
+        conn,
+        fn c ->
+          stream =
+            c
+            |> Ch.stream(sql, st.params, opts)
+            |> Stream.map(fn r ->
+              Process.put({__MODULE__, :headers}, r.headers)
+              r.data
+            end)
+
+          Storage.put(key, stream)
+        end,
+        timeout: 1_900_000
+      )
+
+    case result do
+      {:ok, bytes} -> {:ok, %{rows: summary_rows(), bytes: bytes, key: key}}
+      {:error, reason} -> {:error, adhoc_error(reason)}
+    end
+  rescue
+    e -> {:error, adhoc_error(e)}
+  catch
+    :exit, _ -> {:error, "analytics store unavailable"}
+  end
+
+  defp summary_rows do
+    with headers when is_list(headers) <- Process.delete({__MODULE__, :headers}),
+         {_, json} <- List.keyfind(headers, "x-clickhouse-summary", 0),
+         {:ok, %{"result_rows" => n}} <- Jason.decode(json),
+         {rows, ""} <- Integer.parse(to_string(n)) do
+      rows
+    else
+      _ -> nil
+    end
+  end
+
+  defp adhoc_error(%Ch.Error{code: code}) when code in [158, 307, 396],
+    do: "the result exceeds the export row limit"
+
+  defp adhoc_error(%Ch.Error{code: 394}), do: "the export was cancelled"
+
+  defp adhoc_error(%Ch.Error{code: code, message: m}) when is_integer(code),
+    do: "query failed (clickhouse error #{code}): " <> String.slice(to_string(m), 0, 500)
+
+  defp adhoc_error(%Error{message: m}), do: m
+  defp adhoc_error(_), do: "analytics store unavailable"
+
+  @doc "Deletes the files of ad-hoc exports past their keep time (the hourly cron)."
+  @spec expire(DateTime.t()) :: :ok
+  def expire(now \\ DateTime.utc_now()) do
+    from(x in AdhocExport,
+      where: not is_nil(x.storage_key) and x.expires_at < ^now,
+      limit: 1000
+    )
+    |> Repo.all()
+    |> Enum.each(fn x ->
+      if Storage.delete(x.storage_key) == :ok,
+        do: Repo.update_all(from(r in AdhocExport, where: r.id == ^x.id), set: [storage_key: nil])
+    end)
   end
 
   defp changeset_result({:ok, _} = ok), do: ok

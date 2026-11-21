@@ -232,3 +232,9 @@ CREATE USER IF NOT EXISTS ket_sql_{env_hex} IDENTIFIED WITH sha256_password BY '
 ALTER USER ket_sql_{env_hex} IDENTIFIED WITH sha256_password BY '{password}'
   DEFAULT DATABASE ket_sql_{env_hex} SETTINGS PROFILE 'ket_sql';
 GRANT SELECT ON ket_sql_{env_hex}.* TO ket_sql_{env_hex};
+
+CREATE USER IF NOT EXISTS ket_sqlx_{env_hex} IDENTIFIED WITH sha256_password BY '{password}'
+  DEFAULT DATABASE ket_sql_{env_hex} SETTINGS PROFILE 'ket_sql_export';
+ALTER USER ket_sqlx_{env_hex} IDENTIFIED WITH sha256_password BY '{password}'
+  DEFAULT DATABASE ket_sql_{env_hex} SETTINGS PROFILE 'ket_sql_export';
+GRANT SELECT ON ket_sql_{env_hex}.* TO ket_sqlx_{env_hex};

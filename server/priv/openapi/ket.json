@@ -601,6 +601,23 @@
       },
       "ExportDestination": {
         "properties": {
+          "columns": {
+            "additionalProperties": true,
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "compression": {
+            "enum": [
+              "none",
+              "gzip",
+              "zstd"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "created_at": {
             "format": "date-time",
             "type": "string",
@@ -614,11 +631,29 @@
             "x-validate": null
           },
           "enabled": {
+            "description": "false while paused",
             "type": "boolean",
             "x-struct": null,
             "x-validate": null
           },
           "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "filters": {
+            "additionalProperties": true,
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "format": {
+            "enum": [
+              "parquet",
+              "csv",
+              "jsonl"
+            ],
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -641,6 +676,9 @@
           "kind": {
             "enum": [
               "s3",
+              "gcs",
+              "azure",
+              "http",
               "file"
             ],
             "type": "string",
@@ -650,6 +688,18 @@
           "next_window_at": {
             "description": "start of the next window to be scheduled",
             "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "path_template": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "region": {
+            "nullable": true,
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -1245,6 +1295,13 @@
       },
       "ExportsListOutput": {
         "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "runs": {
             "items": {
               "$ref": "#/components/schemas/ExportRun"
@@ -1938,6 +1995,44 @@
         "x-struct": "Elixir.Ket.Ops.Registries.Entry",
         "x-validate": null
       },
+      "ExportDestinationsTestOutput": {
+        "properties": {
+          "error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "latency_ms": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ok": {
+            "description": "the probe was written",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "path": {
+            "description": "the probe's path under the prefix (null for http)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "removed": {
+            "description": "the probe was deleted again (s3, gcs, azure; file and http cannot)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ExportDestinationsTestOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ExportDestinations.Test.Output",
+        "x-validate": null
+      },
       "SqlTranslateOutput": {
         "properties": {
           "params": {
@@ -2336,7 +2431,7 @@
         "x-validate": null
       },
       "EventsTailFrame": {
-        "description": "One SSE `rows` event every 100 ms while rows arrive: `rows` (event, ts, uuid, distinct_id, anonymous_id,\r\napp_user_id, session_id, verified, groups, properties, truncated), `dropped` (rows over this stream's 1,000/s cap),\r\n`sampled_out` (events the edge left out of the env's sample) and `seq`.\r\n",
+        "description": "One SSE `rows` event every 100 ms while rows arrive: `rows` (event, ts, uuid, distinct_id, anonymous_id,\napp_user_id, session_id, verified, groups, properties, truncated), `dropped` (rows over this stream's 1,000/s cap),\n`sampled_out` (events the edge left out of the env's sample) and `seq`.\n",
         "properties": {
           "dropped": {
             "type": "integer",
@@ -2628,6 +2723,13 @@
             "type": "array",
             "x-struct": null,
             "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
           }
         },
         "title": "ExportDestinationsListOutput",
@@ -2657,6 +2759,49 @@
         "title": "CohortsMembersOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Cohorts.Members.Output",
+        "x-validate": null
+      },
+      "ExportsBackfillOutput": {
+        "properties": {
+          "created": {
+            "description": "new runs",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "destination_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "requeued": {
+            "description": "finished runs queued again (rerun)",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "skipped": {
+            "description": "windows that already have a run",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "window_end": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "window_start": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ExportsBackfillOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Exports.Backfill.Output",
         "x-validate": null
       },
       "InsightFunnel": {
@@ -3267,6 +3412,135 @@
         "x-struct": "Elixir.Ket.Ops.Environments.IdentityRotate.Output",
         "x-validate": null
       },
+      "ExportsListAdhocOutput": {
+        "properties": {
+          "exports": {
+            "items": {
+              "$ref": "#/components/schemas/AdhocExport"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ExportsListAdhocOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Exports.ListAdhoc.Output",
+        "x-validate": null
+      },
+      "AdhocExport": {
+        "properties": {
+          "bytes": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "expired": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "expires_at": {
+            "description": "the file is deleted after this",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "filename": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "finished_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "format": {
+            "enum": [
+              "csv",
+              "jsonl",
+              "parquet",
+              "json"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`exr_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rows": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source_kind": {
+            "enum": [
+              "sql",
+              "insight"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "running",
+              "succeeded",
+              "failed",
+              "cancelled"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AdhocExport",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Exports.Adhoc",
+        "x-validate": null
+      },
       "InsightDateRange": {
         "additionalProperties": false,
         "description": "`from`/`to`: relative `-30d` (units m h d w M y; `to` = end of that unit), a date `2026-03-01` (local midnight; as `to` it includes the whole day), a local datetime `2026-03-01T10:00:00` or an ISO 8601 instant with offset. `to: null` = now. `timezone` is an IANA name, default the project's.",
@@ -3298,6 +3572,26 @@
         "title": "InsightDateRange",
         "type": "object",
         "x-struct": "Elixir.Ket.Query.Ast.DateRange",
+        "x-validate": null
+      },
+      "ExportsDownloadOutput": {
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "description": "GET it without other credentials until expires_at",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ExportsDownloadOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Exports.Download.Output",
         "x-validate": null
       }
     },
@@ -3379,7 +3673,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Lists the group types (for example `company`) of the environment's project with their index. A type is\r\nregistered the first time an event names it in `groups` or a `group()` call; a project has at most 5.\r\nUse a name as `aggregation_group_type` or as a filter's or breakdown's `group_type` in `insights.query`.\r\n",
+        "description": "Lists the group types (for example `company`) of the environment's project with their index. A type is\nregistered the first time an event names it in `groups` or a `group()` call; a project has at most 5.\nUse a name as `aggregation_group_type` or as a filter's or breakdown's `group_type` in `insights.query`.\n",
         "operationId": "groups.list_types",
         "parameters": [
           {
@@ -3423,11 +3717,71 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/adhoc_exports/{id}": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Reads one ad-hoc export (exports.create): status, format, rows, bytes, the error, and when its file expires.",
+        "operationId": "exports.get_adhoc",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`exr_` id of an ad-hoc export",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`exr_` id of an ad-hoc export",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdhocExport"
+                }
+              }
+            },
+            "description": "Get an ad-hoc export"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an ad-hoc export",
+        "tags": [
+          "exports"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/flags/{key}": {
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Returns a flag's definition (value type, variants) and its state in the environment: enabled, off_variant,\r\ndefault_serve, rules with their KEX source (expr) and compiled KIR (kir), targets, prerequisites, bucket_by,\r\nlocality and version. Archived flags are returned too (archived_at set).\r\n",
+        "description": "Returns a flag's definition (value type, variants) and its state in the environment: enabled, off_variant,\ndefault_serve, rules with their KEX source (expr) and compiled KIR (kir), targets, prerequisites, bucket_by,\nlocality and version. Archived flags are returned too (archived_at set).\n",
         "operationId": "flags.get",
         "parameters": [
           {
@@ -3485,7 +3839,7 @@
       "patch": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Sets a flag's state in one environment: off_variant, default_serve, rules (evaluated in order; each has a KEX\r\n`expr` and either `serve` or a percentage `rollout` 0..100000 with a `split`), targets (unit ids per variant),\r\nprerequisites, bucket_by and the switches. Fields not passed are kept; lists replace the stored list. Rule\r\nexpressions are compiled at save; an invalid one fails with its line and column. Turn the flag on or off\r\nwith flags.toggle.\r\n",
+        "description": "Sets a flag's state in one environment: off_variant, default_serve, rules (evaluated in order; each has a KEX\n`expr` and either `serve` or a percentage `rollout` 0..100000 with a `split`), targets (unit ids per variant),\nprerequisites, bucket_by and the switches. Fields not passed are kept; lists replace the stored list. Rule\nexpressions are compiled at save; an invalid one fails with its line and column. Turn the flag on or off\nwith flags.toggle.\n",
         "operationId": "flags.update",
         "parameters": [
           {
@@ -3805,7 +4159,7 @@
       "patch": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Changes a batch export's url, credentials, tables, interval, description or enabled flag; fields not passed\r\nare kept. The next windows use the new settings; windows already exported are not rewritten.\r\n",
+        "description": "Changes a batch export's kind, url, credentials, region, tables, interval, format, compression, columns,\nfilters, path_template, description or enabled flag; fields not passed are kept. The next windows use the new settings; windows already exported are not rewritten.\n",
         "operationId": "export_destinations.update",
         "parameters": [
           {
@@ -3840,7 +4194,38 @@
                 "additionalProperties": false,
                 "properties": {
                   "access_key_id": {
+                    "description": "s3/gcs key id, azure account name, http Basic user",
                     "maxLength": 512,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "columns": {
+                    "additionalProperties": {
+                      "items": {
+                        "maxLength": 63,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "maxItems": 200,
+                      "minItems": 1,
+                      "type": "array",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "per table, the columns to export (default all)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "compression": {
+                    "description": "Parquet's codec, or the csv / jsonl file's (.gz, .zst); default zstd",
+                    "enum": [
+                      "none",
+                      "gzip",
+                      "zstd"
+                    ],
                     "type": "string",
                     "x-struct": null,
                     "x-validate": null
@@ -3856,6 +4241,68 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "filters": {
+                    "additionalProperties": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "column": {
+                            "maxLength": 63,
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "op": {
+                            "enum": [
+                              "eq",
+                              "neq",
+                              "in",
+                              "not_in",
+                              "gt",
+                              "gte",
+                              "lt",
+                              "lte",
+                              "contains"
+                            ],
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "value": {
+                            "description": "a string, number or boolean; a list of them (at most 1000) for in / not_in",
+                            "x-struct": null,
+                            "x-validate": null
+                          }
+                        },
+                        "required": [
+                          "column",
+                          "op",
+                          "value"
+                        ],
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "maxItems": 20,
+                      "type": "array",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "per table, row filters (all must match)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "format": {
+                    "enum": [
+                      "parquet",
+                      "csv",
+                      "jsonl"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "interval": {
                     "enum": [
                       "hour",
@@ -3866,15 +4313,34 @@
                     "x-validate": null
                   },
                   "kind": {
+                    "description": "s3 (also R2, MinIO), gcs (HMAC keys), azure, http (POST to a URL), file (tests)",
                     "enum": [
                       "s3",
+                      "gcs",
+                      "azure",
+                      "http",
                       "file"
                     ],
                     "type": "string",
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "path_template": {
+                    "description": "file directory under the prefix; placeholders {table} {date} {year} {month} {day} {hour} {env_id} {interval}; default {table}/dt={date}/hour={hour}",
+                    "maxLength": 512,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "region": {
+                    "description": "s3 region (default from the host)",
+                    "maxLength": 32,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "secret_access_key": {
+                    "description": "s3/gcs secret, azure account key, http Basic password",
                     "maxLength": 512,
                     "type": "string",
                     "x-struct": null,
@@ -3889,7 +4355,10 @@
                         "crash_occurrences",
                         "users",
                         "sessions",
-                        "user_properties_latest"
+                        "user_properties_latest",
+                        "group_properties_latest",
+                        "flag_exposures",
+                        "heatmap_points"
                       ],
                       "type": "string",
                       "x-struct": null,
@@ -3901,7 +4370,7 @@
                     "x-validate": null
                   },
                   "url": {
-                    "description": "s3: bucket URL with an optional key prefix, e.g. https://bucket.s3.eu-west-1.amazonaws.com/ket",
+                    "description": "s3: bucket URL with an optional key prefix, e.g. https://bucket.s3.eu-west-1.amazonaws.com/ket; gcs: https://storage.googleapis.com/<bucket>[/prefix]; azure: https://<account>.blob.core.windows.net/<container>[/prefix]; http: the receiving URL",
                     "maxLength": 1024,
                     "type": "string",
                     "x-struct": null,
@@ -4042,7 +4511,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Undoes a merge: the given user id (a merged-away anonymous or identified id) stops resolving to the user it was\r\nmerged into. Queries see it as its own user within about a minute; events already rewritten by the daily squash\r\nare rewritten back in the background. Properties the squash already moved to the canonical user stay there\r\n(the split-off id starts without properties). Calling it again is safe.\r\n",
+        "description": "Undoes a merge: the given user id (a merged-away anonymous or identified id) stops resolving to the user it was\nmerged into. Queries see it as its own user within about a minute; events already rewritten by the daily squash\nare rewritten back in the background. Properties the squash already moved to the canonical user stay there\n(the split-off id starts without properties). Calling it again is safe.\n",
         "operationId": "users.unmerge",
         "parameters": [
           {
@@ -4098,11 +4567,92 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/export_destinations/{id}/resume": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Restarts scheduling of a paused batch export (enabled becomes true). By default the windows missed while\npaused are exported too (48 per 5-minute tick); skip_paused: true starts at the current window instead (the\nskipped windows can still be exported with exports.backfill).\n",
+        "operationId": "export_destinations.resume",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`whk_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`whk_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "skip_paused": {
+                    "description": "true: start at the current window, the paused windows are not exported (default false: catch up)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.ExportDestinations.Resume.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportDestination"
+                }
+              }
+            },
+            "description": "Resume a batch export"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Resume a batch export",
+        "tags": [
+          "exports"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/exports/{id}/retry": {
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Queues a failed or cancelled export run again. It exports the same window to the same file names, so files a\r\nprevious attempt wrote are overwritten, not duplicated.\r\n",
+        "description": "Queues a failed or cancelled export run again. It exports the same window to the same file names, so files a\nprevious attempt wrote are overwritten, not duplicated.\n",
         "operationId": "exports.retry",
         "parameters": [
           {
@@ -4160,7 +4710,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Evaluates one flag like flags.evaluate (secret-key semantics: overrides and User Store data of the user are\r\nused) and returns every result field: value, variant, reason and reason_detail, the matching rule_id, the\r\nbucketing unit, flag_version, flag_id, experiment_id and whether an SDK read would log an exposure. Pass\r\napp_user_id to explain it for a real user, or a full context. An unknown key gives reason ERROR with error_code\r\nFLAG_NOT_FOUND. The result names the deciding step only, not every rule tried.\r\n",
+        "description": "Evaluates one flag like flags.evaluate (secret-key semantics: overrides and User Store data of the user are\nused) and returns every result field: value, variant, reason and reason_detail, the matching rule_id, the\nbucketing unit, flag_version, flag_id, experiment_id and whether an SDK read would log an exposure. Pass\napp_user_id to explain it for a real user, or a full context. An unknown key gives reason ERROR with error_code\nFLAG_NOT_FOUND. The result names the deciding step only, not every rule tried.\n",
         "operationId": "flags.explain",
         "parameters": [
           {
@@ -4283,7 +4833,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Lists the views `sql.query` can read in this environment and their columns with ClickHouse types, for editor\r\ncompletion and for writing queries.\r\n",
+        "description": "Lists the views `sql.query` can read in this environment and their columns with ClickHouse types, for editor\ncompletion and for writing queries.\n",
         "operationId": "sql.schema",
         "parameters": [
           {
@@ -4467,7 +5017,7 @@
       "patch": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Changes an endpoint's url, events, description or enabled flag; fields not passed are kept. An endpoint that\r\nfailed for 5 consecutive days is disabled automatically; `enabled: true` turns it back on.\r\n",
+        "description": "Changes an endpoint's url, events, description or enabled flag; fields not passed are kept. An endpoint that\nfailed for 5 consecutive days is disabled automatically; `enabled: true` turns it back on.\n",
         "operationId": "webhooks.update",
         "parameters": [
           {
@@ -4626,7 +5176,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Lists the members of the cohort's latest materialization in this environment as canonical `usr_` ids, in id\r\norder, `limit` per page; pass `next` as `after` for the following page (null at the end).\r\n",
+        "description": "Lists the members of the cohort's latest materialization in this environment as canonical `usr_` ids, in id\norder, `limit` per page; pass `next` as `after` for the following page (null at the end).\n",
         "operationId": "cohorts.members",
         "parameters": [
           {
@@ -4892,7 +5442,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Lists the project's flags with their state in this environment (same shape as flags.get), sorted by key,\r\n`limit` per page (default 50; pass `next` as `after`). Archived flags only with archived: true.\r\n",
+        "description": "Lists the project's flags with their state in this environment (same shape as flags.get), sorted by key,\n`limit` per page (default 50; pass `next` as `after`). Archived flags only with archived: true.\n",
         "operationId": "flags.list",
         "parameters": [
           {
@@ -4978,7 +5528,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "The web analytics tiles of one environment over `date_range` (`from`/`to` as in `insights.query`):\r\n`overview` (visitors, pageviews, sessions, bounce rate, average session duration in seconds), a `series`\r\nper `interval` bucket (visitors, pageviews, sessions) and `tables` of the top `limit` values (default 10):\r\n`pages` by pageviews and visitors, and per session entry and exit pages, referring domains, UTM sources,\r\nmediums and campaigns, device types, browsers, OS and countries with visitors, sessions and bounce rate.\r\nVisitors are merged users (a cookieless visitor counts once per day). A session belongs to the period it\r\nstarted in; it bounces with at most one pageview or screen and under 10 s. `filters` (insight filters)\r\nselect the `$pageview` events, and the sessions with a matching pageview. `compare: \"previous_period\"`\r\nadds the previous period's overview and series. `meta.rollup` is `web_hourly` when the hourly rollup\r\nanswered pageviews and visitors (its visitors are not merged).\r\n",
+        "description": "The web analytics tiles of one environment over `date_range` (`from`/`to` as in `insights.query`):\n`overview` (visitors, pageviews, sessions, bounce rate, average session duration in seconds), a `series`\nper `interval` bucket (visitors, pageviews, sessions) and `tables` of the top `limit` values (default 10):\n`pages` by pageviews and visitors, and per session entry and exit pages, referring domains, UTM sources,\nmediums and campaigns, device types, browsers, OS and countries with visitors, sessions and bounce rate.\nVisitors are merged users (a cookieless visitor counts once per day). A session belongs to the period it\nstarted in; it bounces with at most one pageview or screen and under 10 s. `filters` (insight filters)\nselect the `$pageview` events, and the sessions with a matching pageview. `compare: \"previous_period\"`\nadds the previous period's overview and series. `meta.rollup` is `web_hourly` when the hourly rollup\nanswered pageviews and visitors (its visitors are not merged).\n",
         "operationId": "insights.web",
         "parameters": [
           {
@@ -5260,7 +5810,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Runs an insight AST (the same JSON the dashboard sends) against one environment's events. Common fields:\r\n`kind`, `series` (event, `math`, optional `prop`, `filters`, `label`), `date_range` (`from`/`to` relative like\r\n`-30d`, a date or a datetime; optional `timezone`), `interval`, `exclude_bots`, `sampling`,\r\n`exclude_test_accounts` (no effect yet). Kinds: `trends` (`breakdown`, `formula`, `compare`; `data` buckets and\r\n`total` for additive maths), `funnel`, `retention`, `funnel_correlation` (a funnel plus `correlation`; events or\r\nproperty values with `odds_ratio` and `p_value`), `stickiness` (users by number of active windows),\r\n`lifecycle` (one series; `new`, `returning`, `resurrecting`, negative `dormant` per window), `paths` (no\r\n`series`; `paths` options; session `nodes` and `edges` per level). `aggregation_group_type` counts groups,\r\nnot users. `meta` reports query time, rows read, the plan, the sampling fraction, and\r\n`cached`/`computed_at` (per-node cache; `refresh: true` recomputes). Invalid queries: `invalid_input` with\r\n`details.errors`.\r\n",
+        "description": "Runs an insight AST (the same JSON the dashboard sends) against one environment's events. Common fields:\n`kind`, `series` (event, `math`, optional `prop`, `filters`, `label`), `date_range` (`from`/`to` relative like\n`-30d`, a date or a datetime; optional `timezone`), `interval`, `exclude_bots`, `sampling`,\n`exclude_test_accounts` (no effect yet). Kinds: `trends` (`breakdown`, `formula`, `compare`; `data` buckets and\n`total` for additive maths), `funnel`, `retention`, `funnel_correlation` (a funnel plus `correlation`; events or\nproperty values with `odds_ratio` and `p_value`), `stickiness` (users by number of active windows),\n`lifecycle` (one series; `new`, `returning`, `resurrecting`, negative `dormant` per window), `paths` (no\n`series`; `paths` options; session `nodes` and `edges` per level). `aggregation_group_type` counts groups,\nnot users. `meta` reports query time, rows read, the plan, the sampling fraction, and\n`cached`/`computed_at` (per-node cache; `refresh: true` recomputes). Invalid queries: `invalid_input` with\n`details.errors`.\n",
         "operationId": "insights.query",
         "parameters": [
           {
@@ -6086,7 +6636,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Creates an environment (production, staging, development or custom) in a project. The slug is unique per\r\nproject and may use lowercase letters, digits and dashes. Data never crosses environments.\r\n",
+        "description": "Creates an environment (production, staging, development or custom) in a project. The slug is unique per\nproject and may use lowercase letters, digits and dashes. Data never crosses environments.\n",
         "operationId": "environments.create",
         "parameters": [
           {
@@ -6445,11 +6995,110 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/export_destinations/{id}/backfill": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Queues the windows of [from, to) of a batch export as backfill runs (lower priority): at most 1000 windows\nper call, at most 365 days back, and only windows before the destination's next scheduled window (newer ones\nare the scheduler's). Windows that already have a run are skipped, unless rerun is true and that run has\nfinished: then it runs again and overwrites its files. Track the runs with exports.list.\n",
+        "operationId": "exports.backfill",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`whk_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`whk_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "from": {
+                    "description": "range start (floored to the interval)",
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "rerun": {
+                    "description": "queue windows again that already ran (succeeded, failed or cancelled)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "to": {
+                    "description": "range end, exclusive",
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "from",
+                  "to"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Exports.Backfill.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportsBackfillOutput"
+                }
+              }
+            },
+            "description": "Backfill a batch export"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Backfill a batch export",
+        "tags": [
+          "exports"
+        ]
+      }
+    },
     "/api/v1/orgs/{org_id}/webhooks/{id}/test": {
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Queues a signed `webhook.test` event to the endpoint and returns its delivery (status pending). Read the\r\noutcome with webhooks.deliveries.\r\n",
+        "description": "Queues a signed `webhook.test` event to the endpoint and returns its delivery (status pending). Read the\noutcome with webhooks.deliveries.\n",
         "operationId": "webhooks.test",
         "parameters": [
           {
@@ -6683,7 +7332,7 @@
       "delete": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Deletes a cohort; its members are removed from every environment in the background, after which insight filters\r\non it match nobody. A cohort that another cohort uses as a rule cannot be deleted (conflict).\r\n",
+        "description": "Deletes a cohort; its members are removed from every environment in the background, after which insight filters\non it match nobody. A cohort that another cohort uses as a rule cannot be deleted (conflict).\n",
         "operationId": "cohorts.delete",
         "parameters": [
           {
@@ -6741,7 +7390,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Returns a cohort with its full definition and, per environment, its materialization: version, size (members),\r\nmaterialized_at (the members readers see are from then), attempted_at and last_error of the latest run.\r\n",
+        "description": "Returns a cohort with its full definition and, per environment, its materialization: version, size (members),\nmaterialized_at (the members readers see are from then), attempted_at and last_error of the latest run.\n",
         "operationId": "cohorts.get",
         "parameters": [
           {
@@ -6799,7 +7448,7 @@
       "patch": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Changes a cohort's name, description or definition (the kind is fixed); fields not passed are kept. A new\r\ndefinition is materialized again in every environment in the background.\r\n",
+        "description": "Changes a cohort's name, description or definition (the kind is fixed); fields not passed are kept. A new\ndefinition is materialized again in every environment in the background.\n",
         "operationId": "cohorts.update",
         "parameters": [
           {
@@ -6942,7 +7591,7 @@
       "delete": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Deletes a computed value (global, or with `user_id` one user's); the key definition stays. A missing value is not\r\nan error (`deleted: false`).\r\n",
+        "description": "Deletes a computed value (global, or with `user_id` one user's); the key definition stays. A missing value is not\nan error (`deleted: false`).\n",
         "operationId": "computed.delete",
         "parameters": [
           {
@@ -7012,7 +7661,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Reads a computed value: the global value of `key`, or with `user_id` the user's value of a user-scoped key.\r\n`value` and `version` are null when the key is undefined, the value is missing or expired, or the scope does not\r\nmatch.\r\n",
+        "description": "Reads a computed value: the global value of `key`, or with `user_id` the user's value of a user-scoped key.\n`value` and `version` are null when the key is undefined, the value is missing or expired, or the scope does not\nmatch.\n",
         "operationId": "computed.get",
         "parameters": [
           {
@@ -7082,7 +7731,7 @@
       "put": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Writes a computed value (JSON, at most 64 KiB): global, or with `user_id` for one user. An undefined key is\r\ndefined on first write (scope from `user_id`, visibility secret, or public with `public: true`). `ttl_ms`\r\noverrides the key's default lifetime. The version increases on every write; last write wins.\r\n",
+        "description": "Writes a computed value (JSON, at most 64 KiB): global, or with `user_id` for one user. An undefined key is\ndefined on first write (scope from `user_id`, visibility secret, or public with `public: true`). `ttl_ms`\noverrides the key's default lifetime. The version increases on every write; last write wins.\n",
         "operationId": "computed.set",
         "parameters": [
           {
@@ -7184,7 +7833,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Cancels a pending or running export run; a running one stops before its next table. The window is not\r\nexported unless the run is retried with exports.retry.\r\n",
+        "description": "Cancels a pending or running export run; a running one stops before its next table. The window is not\nexported unless the run is retried with exports.retry.\n",
         "operationId": "exports.cancel",
         "parameters": [
           {
@@ -7242,7 +7891,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Queues a materialization of the cohort in this environment now instead of at the next 15-minute refresh. It runs\r\nin the background; cohorts.get shows when it finished (materialized_at) or why it failed (last_error).\r\n",
+        "description": "Queues a materialization of the cohort in this environment now instead of at the next 15-minute refresh. It runs\nin the background; cohorts.get shows when it finished (materialized_at) or why it failed (last_error).\n",
         "operationId": "cohorts.materialize",
         "parameters": [
           {
@@ -7338,7 +7987,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Evaluates the environment's flags (or only keys) for an evaluation context, exactly as an app server with a\r\nsecret key gets them from POST /f/v1/evaluate: every flag including server-locality and non-client-visible\r\nones, the user's per-user overrides and User Store data filled from user.appId. Returns the snapshot version\r\nand per flag value, variant, reason (TARGETING_MATCH, SPLIT, DEFAULT, DISABLED, STATIC, ERROR), reasonDetail\r\n(TARGET, OVERRIDE, PREREQUISITE_FAILED, MISSING_UNIT), ruleId and fv (state version). Records no exposure.\r\nUnknown keys are left out.\r\n",
+        "description": "Evaluates the environment's flags (or only keys) for an evaluation context, exactly as an app server with a\nsecret key gets them from POST /f/v1/evaluate: every flag including server-locality and non-client-visible\nones, the user's per-user overrides and User Store data filled from user.appId. Returns the snapshot version\nand per flag value, variant, reason (TARGETING_MATCH, SPLIT, DEFAULT, DISABLED, STATIC, ERROR), reasonDetail\n(TARGET, OVERRIDE, PREREQUISITE_FAILED, MISSING_UNIT), ruleId and fv (state version). Records no exposure.\nUnknown keys are left out.\n",
         "operationId": "flags.evaluate",
         "parameters": [
           {
@@ -7477,7 +8126,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Merges the user `from_user_id` into `to_user_id`: both resolve to the canonical id of `to_user_id` from then on\r\n(queries within about 90 s), and the per-user state (counters, User Store keys; the target wins on conflict) moves\r\nover. Ids merged into `from_user_id` before follow it. `exists` when both already resolve to the same user.\r\nUndo with `users.unmerge`.\r\n",
+        "description": "Merges the user `from_user_id` into `to_user_id`: both resolve to the canonical id of `to_user_id` from then on\n(queries within about 90 s), and the per-user state (counters, User Store keys; the target wins on conflict) moves\nover. Ids merged into `from_user_id` before follow it. `exists` when both already resolve to the same user.\nUndo with `users.unmerge`.\n",
         "operationId": "users.merge",
         "parameters": [
           {
@@ -7556,7 +8205,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Enables or disables a flag in one environment. A disabled flag serves its off_variant to everyone (kill\r\nswitch); enabling it applies its rules again. Nothing else changes.\r\n",
+        "description": "Enables or disables a flag in one environment. A disabled flag serves its off_variant to everyone (kill\nswitch); enabling it applies its rules again. Nothing else changes.\n",
         "operationId": "flags.toggle",
         "parameters": [
           {
@@ -7687,7 +8336,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Returns the ClickHouse SQL, the bound parameters and the views a `sql.query` input would run, without running\r\nit (the SQL editor's side panel). Same input and checks as `sql.query`; raw `clickhouse` queries come back\r\nunchanged.\r\n",
+        "description": "Returns the ClickHouse SQL, the bound parameters and the views a `sql.query` input would run, without running\nit (the SQL editor's side panel). Same input and checks as `sql.query`; raw `clickhouse` queries come back\nunchanged.\n",
         "operationId": "sql.translate",
         "parameters": [
           {
@@ -7952,7 +8601,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Runs one SELECT on the environment's `ket_sql` views (`events`, `events_all` with bots, `sessions`, `users`,\r\n`user_properties_latest`, `user_kv_latest`, `user_event_counts`, `user_devices`, `groups`, `cohort_members`,\r\n`crashes`, `feedback`, `ai_requests`, `flag_exposures`); `sql.schema` lists their columns. `dialect: \"ketql\"`\r\n(default) is ClickHouse SQL plus sugar: `properties.$os`, `properties.plan`, `user.properties.plan`,\r\n`user.kv.key`, `session.duration`, `groups.<type>.properties.key`, `inCohort('coh_...')`, `'usr_...'` ids, and\r\n`{date_from}`/`{date_to}`/`{interval}`/`{filters}` from `variables`. `dialect: \"clickhouse\"` runs the SQL\r\nunchanged. Bind values as `{name:Type}` parameters with `params`. No SETTINGS, FORMAT, INTO OUTFILE or EXPLAIN;\r\nat most 10000 rows come back (`meta.truncated`). Errors: `invalid_input` with `details.line`/`column`, or\r\n`query_failed` with ClickHouse's message.\r\n",
+        "description": "Runs one SELECT on the environment's `ket_sql` views (`events`, `events_all` with bots, `sessions`, `users`,\n`user_properties_latest`, `user_kv_latest`, `user_event_counts`, `user_devices`, `groups`, `cohort_members`,\n`crashes`, `feedback`, `ai_requests`, `flag_exposures`); `sql.schema` lists their columns. `dialect: \"ketql\"`\n(default) is ClickHouse SQL plus sugar: `properties.$os`, `properties.plan`, `user.properties.plan`,\n`user.kv.key`, `session.duration`, `groups.<type>.properties.key`, `inCohort('coh_...')`, `'usr_...'` ids, and\n`{date_from}`/`{date_to}`/`{interval}`/`{filters}` from `variables`. `dialect: \"clickhouse\"` runs the SQL\nunchanged. Bind values as `{name:Type}` parameters with `params`. No SETTINGS, FORMAT, INTO OUTFILE or EXPLAIN;\nat most 10000 rows come back (`meta.truncated`). Errors: `invalid_input` with `details.line`/`column`, or\n`query_failed` with ClickHouse's message.\n",
         "operationId": "sql.query",
         "parameters": [
           {
@@ -8153,7 +8802,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Lists the active identity secret ids (`kid`, newest first, at most two) that sign Ket user tokens for this\r\nenvironment, and whether `require_verified_identity` is on. Secret values are never returned: rotate to get a\r\nnew one.\r\n",
+        "description": "Lists the active identity secret ids (`kid`, newest first, at most two) that sign Ket user tokens for this\nenvironment, and whether `require_verified_identity` is on. Secret values are never returned: rotate to get a\nnew one.\n",
         "operationId": "environments.identity_get",
         "parameters": [
           {
@@ -8199,7 +8848,7 @@
       "patch": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Sets `require_verified_identity` (default on). On: over a public key, per-user state (server flags, overrides,\r\noffers, verified-only KV and computed values) needs a valid Ket user token for that user. Off: the legacy trust\r\nmodel where any public-key caller may claim any user id. Events are always marked `identity_verified`.\r\n",
+        "description": "Sets `require_verified_identity` (default on). On: over a public key, per-user state (server flags, overrides,\noffers, verified-only KV and computed values) needs a valid Ket user token for that user. Off: the legacy trust\nmodel where any public-key caller may claim any user id. Events are always marked `identity_verified`.\n",
         "operationId": "environments.identity_update",
         "parameters": [
           {
@@ -8368,7 +9017,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "For an environment linked read-only to another environment of the project (for example staging linked to\r\nproduction), reads the same person there: give the anonymous id or app user id as `distinct_id` and its `kind`.\r\nReturns the linked environment's canonical user id, user properties and User Store entries (reserved `$` keys\r\nexcluded). Nothing is written. Fails with not_found when the environment has no link. Needs `users:read` on\r\nboth environments.\r\n",
+        "description": "For an environment linked read-only to another environment of the project (for example staging linked to\nproduction), reads the same person there: give the anonymous id or app user id as `distinct_id` and its `kind`.\nReturns the linked environment's canonical user id, user properties and User Store entries (reserved `$` keys\nexcluded). Nothing is written. Fails with not_found when the environment has no link. Needs `users:read` on\nboth environments.\n",
         "operationId": "users.linked_get",
         "parameters": [
           {
@@ -8442,7 +9091,7 @@
       "delete": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Deletes a User Store key; a key that does not exist is not an error. `if_match` is the version the key must\r\nhave, `idem` an idempotency key. Keys starting with `$` are reserved for Ket and rejected.\r\n",
+        "description": "Deletes a User Store key; a key that does not exist is not an error. `if_match` is the version the key must\nhave, `idem` an idempotency key. Keys starting with `$` are reserved for Ket and rejected.\n",
         "operationId": "users.kv_delete",
         "parameters": [
           {
@@ -8536,7 +9185,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Reads one User Store (per-user key/value) entry: value, version and expiry. The value and version are null when\r\nthe key does not exist or has expired. Reserved `$` keys can be read.\r\n",
+        "description": "Reads one User Store (per-user key/value) entry: value, version and expiry. The value and version are null when\nthe key does not exist or has expired. Reserved `$` keys can be read.\n",
         "operationId": "users.kv_get",
         "parameters": [
           {
@@ -8606,7 +9255,7 @@
       "put": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Writes a User Store value (JSON, at most 16 KiB; 1000 keys and 1 MiB per user). `if_match` is the version the key\r\nmust have (0: it must not exist), `ttl_ms` an expiry, `idem` an idempotency key: a retry with the same key\r\napplies nothing twice. Keys starting with `$` are reserved for Ket and rejected.\r\n",
+        "description": "Writes a User Store value (JSON, at most 16 KiB; 1000 keys and 1 MiB per user). `if_match` is the version the key\nmust have (0: it must not exist), `ttl_ms` an expiry, `idem` an idempotency key: a retry with the same key\napplies nothing twice. Keys starting with `$` are reserved for Ket and rejected.\n",
         "operationId": "users.kv_set",
         "parameters": [
           {
@@ -8897,7 +9546,7 @@
       "patch": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Changes an incoming endpoint's name, description, enabled flag or signature_header; fields not passed are\r\nkept. A new `secret` rotates it: requests signed with the previous secret are accepted for 24 h more. The\r\nscheme cannot change. A disabled endpoint answers 401 like an unknown one.\r\n",
+        "description": "Changes an incoming endpoint's name, description, enabled flag or signature_header; fields not passed are\nkept. A new `secret` rotates it: requests signed with the previous secret are accepted for 24 h more. The\nscheme cannot change. A disabled endpoint answers 401 like an unknown one.\n",
         "operationId": "incoming_webhooks.update",
         "parameters": [
           {
@@ -9001,7 +9650,7 @@
       "put": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Defines a computed key of the project: `scope` global (one value per environment) or user (one per end user;\r\nfixed once defined), `visibility` for public-key reads over /c/v1 (`secret`: secret key only, the default;\r\n`public`: any public key; `public_verified`: a public key with a valid ket-user-token for that user),\r\n`ttl_seconds` (default value lifetime), `webhook` (send computed.updated). Updating keeps fields not passed.\r\n",
+        "description": "Defines a computed key of the project: `scope` global (one value per environment) or user (one per end user;\nfixed once defined), `visibility` for public-key reads over /c/v1 (`secret`: secret key only, the default;\n`public`: any public key; `public_verified`: a public key with a valid ket-user-token for that user),\n`ttl_seconds` (default value lifetime), `webhook` (send computed.updated). Updating keeps fields not passed.\n",
         "operationId": "computed.define",
         "parameters": [
           {
@@ -9170,7 +9819,7 @@
       "patch": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Changes project-level fields of a flag: name, description, variants, enum_values, value_schema, lifecycle,\r\nowner, tags, expires_on, client_visible, or the key (new_key). value_type cannot change. Fields not passed are\r\nkept; variants replaces the whole list. A variant still served in an environment (off_variant, rules,\r\ntargets) or required by another flag's prerequisite cannot be removed, and a flag that is another flag's\r\nprerequisite cannot be renamed.\r\n",
+        "description": "Changes project-level fields of a flag: name, description, variants, enum_values, value_schema, lifecycle,\nowner, tags, expires_on, client_visible, or the key (new_key). value_type cannot change. Fields not passed are\nkept; variants replaces the whole list. A variant still served in an environment (off_variant, rules,\ntargets) or required by another flag's prerequisite cannot be removed, and a flag that is another flag's\nprerequisite cannot be renamed.\n",
         "operationId": "flags.update_definition",
         "parameters": [
           {
@@ -9359,7 +10008,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "The newest export runs of the environment (default 50, at most 100), newest window first: window, status\r\n(pending, running, succeeded, failed, cancelled), attempts, rows and files per table, or the error.\r\n",
+        "description": "The export runs of the environment, newest window first, paged with limit (default 50, at most 200) and\nafter: window, status (pending, running, succeeded, failed, cancelled), attempts, rows and files per table,\nor the error.\n",
         "operationId": "exports.list",
         "parameters": [
           {
@@ -9369,6 +10018,18 @@
             "required": true,
             "schema": {
               "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
               "type": "string",
               "x-struct": null,
               "x-validate": null
@@ -9387,11 +10048,13 @@
             }
           },
           {
+            "description": "page size (default 50)",
             "in": "query",
             "name": "limit",
             "required": false,
             "schema": {
-              "maximum": 100,
+              "description": "page size (default 50)",
+              "maximum": 200,
               "minimum": 1,
               "type": "integer",
               "x-struct": null,
@@ -9427,11 +10090,71 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/export_destinations/{id}/test": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Checks a destination end to end: the egress guard, then ClickHouse writes a tiny probe object\n(<url>/_ket_probe/<random>.json; for http one JSON line POSTed to the url) with the stored credentials, then\nKet deletes it (s3/gcs SigV4, azure Shared Key; a file probe stays). Returns ok, removed and the error text\n(credentials redacted); a failed probe is still a successful call with ok false.\n",
+        "operationId": "export_destinations.test",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`whk_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`whk_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportDestinationsTestOutput"
+                }
+              }
+            },
+            "description": "Test a batch export destination"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Test a batch export destination",
+        "tags": [
+          "exports"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/ingest/warnings": {
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Ingestion warnings (truncated values, adjusted timestamps, rejected events, malformed batches, consent drops, ...)\r\nof one environment in a time range (default the last 24 h; kept 30 days), aggregated per `code` and `event` with\r\nthe total `count`, `first_seen`/`last_seen` and the latest sample, most frequent first. Per-batch warnings have\r\nan empty `event`. Filters: `code` (list), `event`, `limit` (≤ 1000).\r\n",
+        "description": "Ingestion warnings (truncated values, adjusted timestamps, rejected events, malformed batches, consent drops, ...)\nof one environment in a time range (default the last 24 h; kept 30 days), aggregated per `code` and `event` with\nthe total `count`, `first_seen`/`last_seen` and the latest sample, most frequent first. Per-batch warnings have\nan empty `event`. Filters: `code` (list), `event`, `limit` (≤ 1000).\n",
         "operationId": "ingest.list_warnings",
         "parameters": [
           {
@@ -9543,6 +10266,126 @@
         "summary": "List an environment's ingestion warnings",
         "tags": [
           "events"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/adhoc_exports/{id}/cancel": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Cancels a pending or running ad-hoc export; a running one has its ClickHouse query killed and writes no file.",
+        "operationId": "exports.cancel_adhoc",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`exr_` id of an ad-hoc export",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`exr_` id of an ad-hoc export",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdhocExport"
+                }
+              }
+            },
+            "description": "Cancel an ad-hoc export"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Cancel an ad-hoc export",
+        "tags": [
+          "exports"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/export_destinations/{id}/pause": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Stops scheduling new windows of a batch export (enabled becomes false). Runs already queued still run; cancel\nthem with exports.cancel. export_destinations.resume restarts it and catches up the paused windows.\n",
+        "operationId": "export_destinations.pause",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`whk_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`whk_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportDestination"
+                }
+              }
+            },
+            "description": "Pause a batch export"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Pause a batch export",
+        "tags": [
+          "exports"
         ]
       }
     },
@@ -9660,11 +10503,216 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/adhoc_exports": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "The environment's ad-hoc exports (exports.create), newest first, paged with limit/after.",
+        "operationId": "exports.list_adhoc",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportsListAdhocOutput"
+                }
+              }
+            },
+            "description": "List ad-hoc exports"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List ad-hoc exports",
+        "tags": [
+          "exports"
+        ]
+      },
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Starts an ad-hoc export: a SQL editor query (KetQL or ClickHouse SQL, run as the environment's read-only\nClickHouse user, so it sees only this environment) streamed as CSV, JSONEachRow or Parquet, or an insight\nresult (the insights.query input) as CSV (series results) or JSON. At most 10 million rows. Runs in the\nbackground: poll exports.get_adhoc, or subscribe a webhook to export.succeeded / export.failed. When it\nsucceeds exports.download returns a 24 h download link; the file is kept 7 days.\n",
+        "operationId": "exports.create",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "filename": {
+                    "description": "download name without extension (default export)",
+                    "maxLength": 100,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "format": {
+                    "description": "sql: csv, jsonl or parquet; insight: csv (series results) or json",
+                    "enum": [
+                      "csv",
+                      "jsonl",
+                      "parquet",
+                      "json"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "source": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "dialect": {
+                        "enum": [
+                          "ketql",
+                          "clickhouse"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "kind": {
+                        "enum": [
+                          "sql",
+                          "insight"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "params": {
+                        "additionalProperties": true,
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "query": {
+                        "description": "sql: the query text (as sql.query); insight: the insights.query input without env_id",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "variables": {
+                        "additionalProperties": true,
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "query"
+                    ],
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "source",
+                  "format"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Exports.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdhocExport"
+                }
+              }
+            },
+            "description": "Export a query or insight to a file"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Export a query or insight to a file",
+        "tags": [
+          "exports"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/events/tail": {
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Opens a live tail of the events an environment accepts (Server-Sent Events). Optional filters: `event` (names)\r\nand `user` (a distinct id). The edge samples to 1,000 events/s per environment and each stream is capped at\r\n1,000 rows/s; rows over the cap are counted in `dropped`. Properties over 1.5 kB are elided (`truncated`).\r\nA stream, so it is not available to models.\r\n",
+        "description": "Opens a live tail of the events an environment accepts (Server-Sent Events). Optional filters: `event` (names)\nand `user` (a distinct id). The edge samples to 1,000 events/s per environment and each stream is capped at\n1,000 rows/s; rows over the cap are counted in `dropped`. Properties over 1.5 kB are elided (`truncated`).\nA stream, so it is not available to models.\n",
         "operationId": "events.tail",
         "parameters": [
           {
@@ -9876,7 +10924,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Creates a cohort of the project. A dynamic cohort's rules (user properties, behavior such as \"did event N\r\ntimes in the last D days\", nested cohorts) are re-evaluated every 15 minutes in every environment; a static\r\ncohort is a list of app user ids or distinct ids. Members are materialized in the background (cohorts.get shows\r\neach environment's last materialization); insight queries filter on it with\r\n{\"scope\": \"cohort\", \"op\": \"in\"|\"nin\", \"value\": \"coh_...\"}.\r\n",
+        "description": "Creates a cohort of the project. A dynamic cohort's rules (user properties, behavior such as \"did event N\ntimes in the last D days\", nested cohorts) are re-evaluated every 15 minutes in every environment; a static\ncohort is a list of app user ids or distinct ids. Members are materialized in the background (cohorts.get shows\neach environment's last materialization); insight queries filter on it with\n{\"scope\": \"cohort\", \"op\": \"in\"|\"nin\", \"value\": \"coh_...\"}.\n",
         "operationId": "cohorts.create",
         "parameters": [
           {
@@ -9972,7 +11020,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Parses and type-checks a KEX expression (the CEL-syntax subset used in flag rules, 05 §3) without saving\r\nanything. Valid: `valid: true`, the compiled KIR, its locality (`local` = server SDKs can evaluate it, `server`\r\n= needs data only Ket has, like geo, KV or behavioral cohorts), the regex table and referenced cohorts.\r\nInvalid: `valid: false` and `errors` with 1-based `line`/`col`, a message and an optional hint. Limits: 4 KB\r\nsource, 500 nodes, nesting 32 (a flat `a + b + c` chain is not nesting), list literals of 1000 items.\r\nCohort and layer references are not checked against stored cohorts and layers yet (every `inCohort` key is a\r\nserver lookup, `inLayer` needs a stored layer); the `inLayer`/cohort checks are completed when flags storage\r\nlands (#63).\r\n",
+        "description": "Parses and type-checks a KEX expression (the CEL-syntax subset used in flag rules, 05 §3) without saving\nanything. Valid: `valid: true`, the compiled KIR, its locality (`local` = server SDKs can evaluate it, `server`\n= needs data only Ket has, like geo, KV or behavioral cohorts), the regex table and referenced cohorts.\nInvalid: `valid: false` and `errors` with 1-based `line`/`col`, a message and an optional hint. Limits: 4 KB\nsource, 500 nodes, nesting 32 (a flat `a + b + c` chain is not nesting), list literals of 1000 items.\nCohort and layer references are not checked against stored cohorts and layers yet (every `inCohort` key is a\nserver lookup, `inLayer` needs a stored layer); the `inLayer`/cohort checks are completed when flags storage\nlands (#63).\n",
         "operationId": "flags.validate_expression",
         "parameters": [
           {
@@ -10045,7 +11093,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Reads how the edge enforces consent for an environment: the mode (auto by region, opt_in, opt_out or cookieless),\r\nthe region map that auto uses (defaults plus the environment's overrides) and the enforcement (strict or\r\ntrust_sdk).\r\n",
+        "description": "Reads how the edge enforces consent for an environment: the mode (auto by region, opt_in, opt_out or cookieless),\nthe region map that auto uses (defaults plus the environment's overrides) and the enforcement (strict or\ntrust_sdk).\n",
         "operationId": "consent_configs.get",
         "parameters": [
           {
@@ -10091,7 +11139,7 @@
       "patch": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Changes how the edge enforces consent: `mode` (auto by region is the default; opt_in, opt_out, cookieless),\r\n`region_overrides` (region → mode entries that replace the defaults for auto, e.g. GB → opt_out) and\r\n`enforcement` (strict re-checks every event; trust_sdk stores what the SDK sent). Omitted fields are kept.\r\nCookieless reduces but does not remove the need for consent; it never rewrites server-key (`ket_sk_`) events'\r\nidentities. Under auto, server-key events without a per-event `consent` get analytics only (no region is known\r\nfor a backend): send `consent` per event to grant marketing or personalization.\r\n",
+        "description": "Changes how the edge enforces consent: `mode` (auto by region is the default; opt_in, opt_out, cookieless),\n`region_overrides` (region → mode entries that replace the defaults for auto, e.g. GB → opt_out) and\n`enforcement` (strict re-checks every event; trust_sdk stores what the SDK sent). Omitted fields are kept.\nCookieless reduces but does not remove the need for consent; it never rewrites server-key (`ket_sk_`) events'\nidentities. Under auto, server-key events without a per-event `consent` get analytics only (no region is known\nfor a backend): send `consent` per event to grant marketing or personalization.\n",
         "operationId": "consent_configs.update",
         "parameters": [
           {
@@ -10260,11 +11308,58 @@
         ]
       }
     },
+    "/api/v1/objects/{token}": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "The token from an export download link is the only credential; 404 when invalid, 410 when expired.",
+        "operationId": "edge.api_v1_objects_token_.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              }
+            },
+            "description": "Download a stored object (presigned link)"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Download a stored object (presigned link)",
+        "tags": [
+          "edge"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/identity_link": {
       "put": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Opt-in, read-only identity link: the environment (for example staging) can then read the end users of another\r\nenvironment of the same project (for example production): profiles, properties and User Store keys, for scripts,\r\nflags and the dashboard. Every write stays in the environment itself. The target must not be linked itself and\r\nlinks cannot be chained. Pass null to remove the link. Needs project admin.\r\n",
+        "description": "Opt-in, read-only identity link: the environment (for example staging) can then read the end users of another\nenvironment of the same project (for example production): profiles, properties and User Store keys, for scripts,\nflags and the dashboard. Every write stays in the environment itself. The target must not be linked itself and\nlinks cannot be chained. Pass null to remove the link. Needs project admin.\n",
         "operationId": "environments.set_identity_link",
         "parameters": [
           {
@@ -10337,7 +11432,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Archives a flag: it leaves SDK payloads and flags.list (archived: true shows it) and cannot be changed until\r\nflags.restore. Refused while another live flag lists it as a prerequisite.\r\n",
+        "description": "Archives a flag: it leaves SDK payloads and flags.list (archived: true shows it) and cannot be changed until\nflags.restore. Refused while another live flag lists it as a prerequisite.\n",
         "operationId": "flags.archive",
         "parameters": [
           {
@@ -10397,7 +11492,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Reads one group (for example the company `acme`) in the environment: its current properties, as set by\r\n`group(type, key, props)` (`$groupidentify` events). not_found for an unknown group type or a group that has\r\nno properties.\r\n",
+        "description": "Reads one group (for example the company `acme`) in the environment: its current properties, as set by\n`group(type, key, props)` (`$groupidentify` events). not_found for an unknown group type or a group that has\nno properties.\n",
         "operationId": "groups.get",
         "parameters": [
           {
@@ -10609,7 +11704,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Creates an endpoint third parties POST to (`url`, no Ket key): each request is verified in Ket over the raw\r\nbody by `scheme` (standard_webhooks, stripe, github, hmac, or none), stored, answered 202, and runs the\r\nenvironment's `webhooks.incoming(name).receive` script handlers as a durable job. Stripe needs its signing\r\nsecret; the others generate one when absent. The secret is returned only here, and never to an agent or MCP\r\ncaller.\r\n",
+        "description": "Creates an endpoint third parties POST to (`url`, no Ket key): each request is verified in Ket over the raw\nbody by `scheme` (standard_webhooks, stripe, github, hmac, or none), stored, answered 202, and runs the\nenvironment's `webhooks.incoming(name).receive` script handlers as a durable job. Stripe needs its signing\nsecret; the others generate one when absent. The secret is returned only here, and never to an agent or MCP\ncaller.\n",
         "operationId": "incoming_webhooks.create",
         "parameters": [
           {
@@ -10761,7 +11856,7 @@
       "delete": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Archives a project-defined registry entry (hidden from pickers, existing data keeps the value). Built-in entries\r\ncannot be archived. `registries.upsert` restores it.\r\n",
+        "description": "Archives a project-defined registry entry (hidden from pickers, existing data keeps the value). Built-in entries\ncannot be archived. `registries.upsert` restores it.\n",
         "operationId": "registries.archive",
         "parameters": [
           {
@@ -10919,7 +12014,7 @@
       "put": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Adds a project-defined platform, device type or feedback source, or updates the label, icon and category of an\r\nexisting entry (built-ins included; their key is fixed). A custom platform defaults to category `other`; only\r\n`client` platforms can be bound to public keys. At most 64 entries per kind. Restores an archived entry.\r\n",
+        "description": "Adds a project-defined platform, device type or feedback source, or updates the label, icon and category of an\nexisting entry (built-ins included; their key is fixed). A custom platform defaults to category `other`; only\n`client` platforms can be bound to public keys. At most 64 entries per kind. Restores an archived entry.\n",
         "operationId": "registries.upsert",
         "parameters": [
           {
@@ -11108,7 +12203,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Registers an outbound webhook endpoint of the org: with `env_id` it receives that environment's events, without\r\nit the org's events (and computed.updated of every environment). `events` lists event types (computed.updated).\r\nRequests are signed with Standard Webhooks headers (webhook-id, webhook-timestamp, webhook-signature). The\r\n`whsec_` secret is returned only here, and never to an agent or MCP caller.\r\n",
+        "description": "Registers an outbound webhook endpoint of the org: with `env_id` it receives that environment's events, without\nit the org's events (and computed.updated of every environment). `events` lists event types (computed.updated).\nRequests are signed with Standard Webhooks headers (webhook-id, webhook-timestamp, webhook-signature). The\n`whsec_` secret is returned only here, and never to an agent or MCP caller.\n",
         "operationId": "webhooks.create",
         "parameters": [
           {
@@ -11336,7 +12431,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Restores an archived flag with its definition and environment states as they were when it was archived.\r\n",
+        "description": "Restores an archived flag with its definition and environment states as they were when it was archived.\n",
         "operationId": "flags.restore",
         "parameters": [
           {
@@ -11443,7 +12538,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Lists the user's live User Store entries (at most 1000), optionally only the keys starting with `prefix`, sorted\r\nby key, `limit` per page (default 50; pass `next` as `after`). Reserved `$` keys are included.\r\n",
+        "description": "Lists the user's live User Store entries (at most 1000), optionally only the keys starting with `prefix`, sorted\nby key, `limit` per page (default 50; pass `next` as `after`). Reserved `$` keys are included.\n",
         "operationId": "users.kv_list",
         "parameters": [
           {
@@ -11597,11 +12692,71 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/adhoc_exports/{id}/download": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Returns a presigned link (valid 24 h, the link is the credential: share it carefully) to the file of a\nsucceeded ad-hoc export. 409 while it is not succeeded, 410 once its file expired (7 days).\n",
+        "operationId": "exports.download",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`exr_` id of an ad-hoc export",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`exr_` id of an ad-hoc export",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportsDownloadOutput"
+                }
+              }
+            },
+            "description": "Get a download link for an ad-hoc export"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a download link for an ad-hoc export",
+        "tags": [
+          "exports"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/export_destinations": {
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Lists the environment's batch exports, oldest first. Credentials are never returned.",
+        "description": "Lists the environment's batch exports, oldest first, paged with limit/after. Credentials are never returned.",
         "operationId": "export_destinations.list",
         "parameters": [
           {
@@ -11612,6 +12767,32 @@
             "schema": {
               "description": "Environment id (`env_...`)",
               "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
               "x-struct": null,
               "x-validate": null
             }
@@ -11647,7 +12828,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Exports the environment's tables (events, users, sessions, user_properties_latest, feedback, ai_requests,\r\ncrash_occurrences) every hour or day as zstd Parquet to an S3-compatible bucket (AWS S3, R2, GCS with HMAC\r\nkeys, MinIO): <url>/<table>/dt=YYYY-MM-DD/hour=HH/<run_id>-0.parquet plus _manifest.json. Each window of\r\nreceived_at is exported once, 10 minutes after it ends. The url must be a public host unless the install allows\r\nprivate networks. Credentials are write-only.\r\n",
+        "description": "Exports the environment's tables (events, users, sessions, user_properties_latest, group_properties_latest,\nfeedback, ai_requests, crash_occurrences, flag_exposures, heatmap_points) every hour or day to kind s3 (AWS,\nR2, MinIO), gcs (HMAC keys), azure (account name + key) or http (POST to a URL). Format parquet (default,\nzstd), csv or jsonl with gzip/zstd; optional per-table columns and row filters (eq neq in not_in gt gte lt\nlte contains) and a path_template (default {table}/dt={date}/hour={hour}). Files:\n<url>/<path>/<run_id>-0.<ext> plus _manifest.json. Each window is exported once, 10 minutes after it ends;\na start_at in the past backfills. The url must be a public host unless the install allows private networks.\nCredentials are write-only. Check a destination with export_destinations.test.\n",
         "operationId": "export_destinations.create",
         "parameters": [
           {
@@ -11670,7 +12851,38 @@
                 "additionalProperties": false,
                 "properties": {
                   "access_key_id": {
+                    "description": "s3/gcs key id, azure account name, http Basic user",
                     "maxLength": 512,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "columns": {
+                    "additionalProperties": {
+                      "items": {
+                        "maxLength": 63,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "maxItems": 200,
+                      "minItems": 1,
+                      "type": "array",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "per table, the columns to export (default all)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "compression": {
+                    "description": "Parquet's codec, or the csv / jsonl file's (.gz, .zst); default zstd",
+                    "enum": [
+                      "none",
+                      "gzip",
+                      "zstd"
+                    ],
                     "type": "string",
                     "x-struct": null,
                     "x-validate": null
@@ -11686,6 +12898,68 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "filters": {
+                    "additionalProperties": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "column": {
+                            "maxLength": 63,
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "op": {
+                            "enum": [
+                              "eq",
+                              "neq",
+                              "in",
+                              "not_in",
+                              "gt",
+                              "gte",
+                              "lt",
+                              "lte",
+                              "contains"
+                            ],
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "value": {
+                            "description": "a string, number or boolean; a list of them (at most 1000) for in / not_in",
+                            "x-struct": null,
+                            "x-validate": null
+                          }
+                        },
+                        "required": [
+                          "column",
+                          "op",
+                          "value"
+                        ],
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "maxItems": 20,
+                      "type": "array",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "per table, row filters (all must match)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "format": {
+                    "enum": [
+                      "parquet",
+                      "csv",
+                      "jsonl"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "interval": {
                     "enum": [
                       "hour",
@@ -11696,15 +12970,34 @@
                     "x-validate": null
                   },
                   "kind": {
+                    "description": "s3 (also R2, MinIO), gcs (HMAC keys), azure, http (POST to a URL), file (tests)",
                     "enum": [
                       "s3",
+                      "gcs",
+                      "azure",
+                      "http",
                       "file"
                     ],
                     "type": "string",
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "path_template": {
+                    "description": "file directory under the prefix; placeholders {table} {date} {year} {month} {day} {hour} {env_id} {interval}; default {table}/dt={date}/hour={hour}",
+                    "maxLength": 512,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "region": {
+                    "description": "s3 region (default from the host)",
+                    "maxLength": 32,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "secret_access_key": {
+                    "description": "s3/gcs secret, azure account key, http Basic password",
                     "maxLength": 512,
                     "type": "string",
                     "x-struct": null,
@@ -11726,7 +13019,10 @@
                         "crash_occurrences",
                         "users",
                         "sessions",
-                        "user_properties_latest"
+                        "user_properties_latest",
+                        "group_properties_latest",
+                        "flag_exposures",
+                        "heatmap_points"
                       ],
                       "type": "string",
                       "x-struct": null,
@@ -11738,7 +13034,7 @@
                     "x-validate": null
                   },
                   "url": {
-                    "description": "s3: bucket URL with an optional key prefix, e.g. https://bucket.s3.eu-west-1.amazonaws.com/ket",
+                    "description": "s3: bucket URL with an optional key prefix, e.g. https://bucket.s3.eu-west-1.amazonaws.com/ket; gcs: https://storage.googleapis.com/<bucket>[/prefix]; azure: https://<account>.blob.core.windows.net/<container>[/prefix]; http: the receiving URL",
                     "maxLength": 1024,
                     "type": "string",
                     "x-struct": null,
@@ -11851,7 +13147,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Creates a new identity secret for signing Ket user tokens and returns it once. The previous secret stays valid\r\nuntil the next rotation (two active kids), so backends can switch over; older secrets stop verifying at once.\r\n",
+        "description": "Creates a new identity secret for signing Ket user tokens and returns it once. The previous secret stays valid\nuntil the next rotation (two active kids), so backends can switch over; older secrets stop verifying at once.\n",
         "operationId": "environments.identity_rotate",
         "parameters": [
           {
@@ -11899,7 +13195,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Creates a flag in the project, disabled in every environment (serving its first variant). value_type is\r\nboolean, string, number, integer (whole numbers within ±(2^53-1)), enum (one of enum_values) or json (remote\r\nconfig, values ≤ 32 KB, ≤ 512 KB per project). Boolean flags default to variants off=false, on=true; other\r\ntypes need variants, each value matching the type. Targeting and rollout are per environment: flags.update.\r\n",
+        "description": "Creates a flag in the project, disabled in every environment (serving its first variant). value_type is\nboolean, string, number, integer (whole numbers within ±(2^53-1)), enum (one of enum_values) or json (remote\nconfig, values ≤ 32 KB, ≤ 512 KB per project). Boolean flags default to variants off=false, on=true; other\ntypes need variants, each value matching the type. Targeting and rollout are per environment: flags.update.\n",
         "operationId": "flags.create",
         "parameters": [
           {
@@ -12141,7 +13437,7 @@
       "patch": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Sets the per-environment crash ingest limits, each 0..104857600 bytes (100 MiB): attachment_max_bytes (default\r\n20 MiB) and minidump_max_bytes (default 100 MiB). Omitted fields are kept. Edge nodes apply the change within\r\nseconds; items over a limit are skipped as item_too_large, the crash itself is still accepted.\r\n",
+        "description": "Sets the per-environment crash ingest limits, each 0..104857600 bytes (100 MiB): attachment_max_bytes (default\n20 MiB) and minidump_max_bytes (default 100 MiB). Omitted fields are kept. Edge nodes apply the change within\nseconds; items over a limit are skipped as item_too_large, the crash itself is still accepted.\n",
         "operationId": "crash_settings.update",
         "parameters": [
           {

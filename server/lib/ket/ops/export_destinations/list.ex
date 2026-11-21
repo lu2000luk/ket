@@ -2,6 +2,7 @@ defmodule Ket.Ops.ExportDestinations.List do
   @moduledoc "Op `export_destinations.list` (02 §12.1, §15)."
 
   alias Ket.Ops.ExportDestinations.Destination
+  alias Ket.Ops.Page
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -11,7 +12,7 @@ defmodule Ket.Ops.ExportDestinations.List do
     OpenApiSpex.schema(%{
       title: "ExportDestinationsListInput",
       type: :object,
-      properties: Destination.env_property(),
+      properties: Map.merge(Destination.env_property(), Page.input()),
       required: [:env_id],
       additionalProperties: false
     })
@@ -24,7 +25,10 @@ defmodule Ket.Ops.ExportDestinations.List do
     OpenApiSpex.schema(%{
       title: "ExportDestinationsListOutput",
       type: :object,
-      properties: %{destinations: %Schema{type: :array, items: Destination}}
+      properties: %{
+        destinations: %Schema{type: :array, items: Destination},
+        next: Page.next()
+      }
     })
   end
 
@@ -32,7 +36,7 @@ defmodule Ket.Ops.ExportDestinations.List do
     name: "export_destinations.list",
     summary: "List batch exports",
     description:
-      "Lists the environment's batch exports, oldest first. Credentials are never returned.",
+      "Lists the environment's batch exports, oldest first, paged with limit/after. Credentials are never returned.",
     permission: "data:export",
     scope: :environment,
     input: Input,
@@ -43,33 +47,14 @@ defmodule Ket.Ops.ExportDestinations.List do
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"},
-        output: %{
-          destinations: [
-            %{
-              id: "whk_01h455vb4pex5vsknk084sn02q",
-              env_id: "env_01h455vb4pex5vsknk084sn02q",
-              kind: "s3",
-              url: "https://acme-analytics.s3.eu-west-1.amazonaws.com/ket",
-              tables: ["events", "users"],
-              interval: "hour",
-              description: nil,
-              enabled: true,
-              next_window_at: "2026-03-01T11:00:00.000000Z",
-              created_at: "2026-03-01T10:00:00.000Z",
-              updated_at: "2026-03-01T10:00:00.000Z"
-            }
-          ]
-        },
+        output: %{destinations: [Destination.example()], next: nil},
         note: "all destinations"
       }
     ]
 
   @impl true
-  def run(_actor, _input, opts),
-    do:
-      {:ok,
-       %{
-         destinations:
-           opts[:target] |> Ket.Pipelines.list_destinations() |> Enum.map(&Destination.render/1)
-       }}
+  def run(_actor, input, opts) do
+    with {:ok, {ds, next}} <- Ket.Pipelines.page_destinations(opts[:target], Page.opts(input)),
+         do: {:ok, %{destinations: Enum.map(ds, &Destination.render/1), next: next}}
+  end
 end

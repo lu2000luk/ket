@@ -24,8 +24,8 @@ defmodule Ket.Ops.ExportDestinations.Update do
     name: "export_destinations.update",
     summary: "Update a batch export",
     description: """
-    Changes a batch export's url, credentials, tables, interval, description or enabled flag; fields not passed
-    are kept. The next windows use the new settings; windows already exported are not rewritten.
+    Changes a batch export's kind, url, credentials, region, tables, interval, format, compression, columns,
+    filters, path_template, description or enabled flag; fields not passed are kept. The next windows use the new settings; windows already exported are not rewritten.
     """,
     permission: "data:export",
     scope: :environment,

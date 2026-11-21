@@ -1738,10 +1738,13 @@ Risks
 - Runs are idempotent (`run_id` is deterministic from `(export_id, window)`), so a rerun overwrites the same files. Duplicate rows (retries not yet merged) are possible, and every row carries `uuid` for downstream dedup (documented).
 - Backfill: the same job with a historical window and a lower priority queue (`exports: 2`).
 - Credentials never pass through job args; the job carries the destination id (`whk_`/`exr_`).
+- **[added, completeness pass]** Also built: kinds `gcs` (S3 interop with HMAC keys), `azure` (`azureBlobStorage`, account name + key) and `http` (`url()` POST, optional Basic credentials sent as an `Authorization` header); formats `parquet` / `csv` (`CSVWithNames`) / `jsonl` (`JSONEachRow`) with `none` / `gzip` / `zstd`; per-table `columns` and row `filters` (`eq neq in not_in gt gte lt lte contains`), checked against the columns ClickHouse reports for the export SELECT, values always bound; a `path_template` (`{table} {date} {year} {month} {day} {hour} {env_id} {interval}`); `group_properties_latest`, `flag_exposures` and `heatmap_points` (watermark `ts`) as tables. Ops `export_destinations.pause|resume|test` (the probe writes `_ket_probe/<random>.json` through ClickHouse and Ket deletes it with SigV4 / Azure Shared Key) and `exports.backfill` (at most 1000 windows, never past the cursor). Cancel kills the run's statements (`KILL QUERY` on the `<run_id>-` query id prefix). Each finished attempt emits `[:ket, :exports, :run, :finish]`, and a succeeded or failed run sends the webhook events `export.succeeded` / `export.failed`.
 
 ### 12.2 Ad-hoc export **[added, v1]**
 
 Any insight or SQL result → CSV/Parquet via `exports.create` (Op) → `INSERT INTO FUNCTION s3(…)` when `Ket.Storage` is S3, else streamed `FORMAT CSVWithNames` to an FS object. Then `presign_get` (24 h) and a notification. Limit: 10M rows per export (instance setting).
+
+**[added, completeness pass]** Built on the FS `Ket.Storage` backend (the S3 backend is not built yet): a SQL source streams CSVWithNames, JSONEachRow or Parquet from ClickHouse into the object, run as the per-env export user `ket_sqlx_<env>` (same views as the SQL editor user, profile `ket_sql_export`: 10M rows, 30 min); an insight source writes its result as CSV (series results) or JSON. Ops `exports.create`, `exports.get_adhoc`, `exports.list_adhoc`, `exports.cancel_adhoc`, `exports.download` (a fresh 24 h link). Links are `<KET_PUBLIC_URL>/api/v1/objects/<token>` (HMAC under `KET_SECRET_KEY_BASE`, served by the `api` role); files are kept 7 days (`Ket.Pipelines.Jobs.Expire`, hourly). The notification is the webhook event `export.succeeded` / `export.failed` with `object.kind = "adhoc"` and the link.
 
 ### 12.3 Import **[added, later]**
 

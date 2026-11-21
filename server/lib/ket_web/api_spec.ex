@@ -75,28 +75,11 @@ defmodule KetWeb.ApiSpec do
       path_params = for ":" <> p <- String.split(path, "/"), do: String.to_atom(p)
       rest = Map.drop(props, path_params)
 
-      query =
-        if method in [:get, :delete],
-          do: for({k, s} <- Enum.sort(rest), do: param(k, :query, s, k in required)),
-          else: []
+      params =
+        Enum.map(path_params, &param(&1, :path, Map.get(props, &1), true)) ++
+          query_params(method, rest, required)
 
-      params = Enum.map(path_params, &param(&1, :path, Map.get(props, &1), true)) ++ query
-
-      body =
-        if method in [:post, :put, :patch] and rest != %{},
-          do: %RequestBody{
-            required: true,
-            content: %{
-              "application/json" => %MediaType{
-                schema: %Schema{
-                  input
-                  | title: nil,
-                    properties: rest,
-                    required: Enum.reject(required, &(&1 in path_params))
-                }
-              }
-            }
-          }
+      body = body(method, input, rest, Enum.reject(required, &(&1 in path_params)))
 
       media = if op.name == "events.tail", do: "text/event-stream", else: "application/json"
 
@@ -118,6 +101,24 @@ defmodule KetWeb.ApiSpec do
        }}
     end
   end
+
+  defp query_params(method, rest, required) when method in [:get, :delete],
+    do: for({k, s} <- Enum.sort(rest), do: param(k, :query, s, k in required))
+
+  defp query_params(_method, _rest, _required), do: []
+
+  defp body(method, %Schema{} = input, rest, required)
+       when method in [:post, :put, :patch] and rest != %{},
+       do: %RequestBody{
+         required: true,
+         content: %{
+           "application/json" => %MediaType{
+             schema: %Schema{input | title: nil, properties: rest, required: required}
+           }
+         }
+       }
+
+  defp body(_method, _input, _rest, _required), do: nil
 
   defp oas_path(path),
     do: Regex.replace(~r/:([a-z_][a-z0-9_]*)/, path, "{\\1}")
@@ -219,7 +220,10 @@ defmodule KetWeb.ApiSpec do
     {:get, "/c/v1/fn/{script}/{path}", "Script HTTP route", nil, "application/json",
      "A script's `http.route`; `path` may span several segments; every method is routed."},
     {:post, "/c/v1/fn/{script}/{path}", "Script HTTP route", @json, "application/json",
-     "A script's `http.route`; `path` may span several segments; every method is routed."}
+     "A script's `http.route`; `path` may span several segments; every method is routed."},
+    {:get, "/api/v1/objects/{token}", "Download a stored object (presigned link)", nil,
+     "application/octet-stream",
+     "The token from an export download link is the only credential; 404 when invalid, 410 when expired."}
   ]
 
   @doc "The edge routes in the document, as `{method, path}`."

@@ -67,6 +67,29 @@ defmodule Ket.Insights.SQL do
     end
   end
 
+  @doc """
+  The statement an ad-hoc export (02 §12.2) streams: the translated query without the editor's row cap (the
+  caller sets its own `max_result_rows`), run as the environment's ClickHouse export user `ket_sqlx_<hex>` (the views
+  of `run/2`, under the `ket_sql_export` caps). Same input and opts as `translate/2`. Returns `%{sql, params, settings, creds}`.
+  """
+  @spec export_statement(map, keyword) :: {:ok, map} | {:error, Error.t()}
+  def export_statement(input, opts) do
+    with {:ok, ctx} <- Ctx.new(env_id: opts[:env_id]),
+         {:ok, creds} <- creds(ctx, opts, true),
+         {:ok, t} <- KetQL.translate(input[:query], ketql_opts(input, creds, opts)) do
+      comment =
+        Jason.encode!(%{env_id: ctx.env_id, op: "exports.create", request_id: opts[:request_id]})
+
+      {:ok,
+       %{
+         sql: @prefix <> t.sql <> "\n)",
+         params: t.params,
+         settings: Limits.settings(ctx.limits, comment),
+         creds: creds
+       }}
+    end
+  end
+
   @doc "The env's views and their columns, for editor completion (`sql.schema`)."
   @spec schema(keyword) :: {:ok, map} | {:error, Error.t()}
   def schema(opts) do
@@ -91,11 +114,12 @@ defmodule Ket.Insights.SQL do
     end
   end
 
-  defp creds(ctx, opts) do
+  defp creds(ctx, opts, export? \\ false) do
     Users.ensure(ctx.env_id,
       conn: opts[:admin_conn] || Ket.CH.Write,
       database: opts[:database],
-      secret: opts[:secret]
+      secret: opts[:secret],
+      export: export?
     )
   end
 

@@ -40,7 +40,7 @@ defmodule Ket.Webhooks do
   alias Ket.Webhooks.{Deliver, Delivery, Dispatch, Endpoint, Incoming, Verify}
 
   # the subscribable event catalog; later steps add their types here
-  @event_types ~w(computed.updated)
+  @event_types ~w(computed.updated export.succeeded export.failed)
 
   @doc "Event types an endpoint can subscribe to."
   @spec event_types() :: [String.t()]

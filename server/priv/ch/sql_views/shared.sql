@@ -16,3 +16,18 @@ ALTER SETTINGS PROFILE ket_sql SETTINGS
   max_concurrent_queries_for_user = 8 MAX 8,
   use_query_cache = 0 CONST,
   cancel_http_readonly_queries_on_client_close = 1 CONST;
+
+-- ad-hoc exports (02 §12.2): the same view access through ket_sqlx_<env>, with the export caps (10M rows, 30 min)
+CREATE SETTINGS PROFILE IF NOT EXISTS ket_sql_export;
+ALTER SETTINGS PROFILE ket_sql_export SETTINGS
+  readonly = 2 CONST,
+  max_execution_time = 1800 MAX 1800,
+  max_result_rows = 10000000 MAX 10000000,
+  max_result_bytes = 10737418240 MAX 10737418240,
+  max_memory_usage = 2000000000 MAX 2000000000,
+  max_bytes_before_external_group_by = 1000000000 MAX 1000000000,
+  max_bytes_before_external_sort = 1000000000 MAX 1000000000,
+  max_rows_to_read = 5000000000 MAX 5000000000,
+  max_concurrent_queries_for_user = 2 MAX 2,
+  use_query_cache = 0 CONST,
+  cancel_http_readonly_queries_on_client_close = 1 CONST;
