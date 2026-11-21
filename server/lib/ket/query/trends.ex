@@ -11,7 +11,7 @@ defmodule Ket.Query.Trends do
   epoch seconds), `bucket` (local ISO 8601 with offset) and `v` (Float64, NULL for an empty bucket of a
   property aggregate).
   """
-  alias Ket.Query.{Ast, Compiled, Ctx, Filter, Limits, Params, Plan, Prop, Range}
+  alias Ket.Query.{Ast, Compiled, Ctx, Filter, Groups, Limits, Params, Plan, Prop, Range}
 
   @zero_uuid "toUUID('00000000-0000-0000-0000-000000000000')"
   @quantiles %{"median" => "0.5", "p90" => "0.9", "p95" => "0.95", "p99" => "0.99"}
@@ -112,6 +112,7 @@ defmodule Ket.Query.Trends do
         else: base
 
     base = if ast.exclude_bots, do: base ++ ["is_bot = 0"], else: base
+    base = base ++ Groups.actor_where(ctx)
 
     {preds, params} =
       Enum.map_reduce(s.filters ++ ast.filters, params, fn f, params ->
@@ -144,6 +145,14 @@ defmodule Ket.Query.Trends do
     {sub, params} = Filter.user_prop_sql(ctx, params, prop, "ub_u", "ub_sx")
     from = "#{tbl} LEFT JOIN (#{sub}) AS ub ON #{ctx.canon_fn}(user_id) = ub.ub_u"
     {"ifNull(ub.ub_sx, '')", from, params}
+  end
+
+  defp breakdown(%{scope: "group", group_type: t, prop: prop}, ctx, tbl, params)
+       when is_binary(t) do
+    i = Groups.index!(ctx, t)
+    {sub, params} = Groups.prop_sql(ctx, params, i, prop, "gb_g", "gb_sx")
+    from = "#{tbl} LEFT JOIN (#{sub}) AS gb ON group_#{i} = gb.gb_g"
+    {"ifNull(gb.gb_sx, '')", from, params}
   end
 
   defp breakdown(%{scope: scope, prop: prop}, _ctx, tbl, params) do
@@ -219,7 +228,8 @@ defmodule Ket.Query.Trends do
       else: agg(s, %{sampling: nil}, ctx, params)
   end
 
-  defp canon(ctx), do: "#{ctx.canon_fn}(user_id)"
+  # the counted actor: canonical user, or a group key with `aggregation_group_type`
+  defp canon(ctx), do: Groups.actor(ctx)
 
   defp nx(s) do
     {:ok, ref} = Prop.resolve("event", s.prop)

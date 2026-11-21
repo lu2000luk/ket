@@ -1,4 +1,4 @@
-# Plan drift present when plan-registry landed (OXU-142); each key is p:<id prefix>, r:<permission resource> or e:<env var>. Fix the plan, delete the line.
+# Plan drift present when plan-registry landed (OXU-142); each key is p:<id prefix>, r:<permission resource>, e:<env var> or h:<hook id>. Fix the plan, delete the line.
 e:KET_SDK
 e:KET_INGEST_SYNC_HOOK_MAX_MS
 r:kv
@@ -19,3 +19,6 @@ e:KET_EVAL_PROVIDER_KEY
 r:scim
 e:KET_EDGE_PUBLIC_URL
 e:KET_SOURCE_URL
+h:events.trigger.background
+h:ai.provider.convertError
+h:ai.onResponse.completed

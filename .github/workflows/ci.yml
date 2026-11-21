@@ -35,7 +35,7 @@ jobs:
       - run: mix compile --warnings-as-errors
       - run: mix credo --strict
       - run: mix sobelow --config
-      - run: mix deps.audit --ignore-file .mix-audit-skips
+      - run: mix deps.audit
 
   elixir-test:
     runs-on: ubuntu-24.04

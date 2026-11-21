@@ -285,7 +285,9 @@ defmodule Ket.Ingest.EnrichTest do
     defp props do
       map_of(
         one_of([member_of(@promoted ++ ~w($client $webdriver utm_source)), string(:utf8)]),
-        value(), max_length: 12)
+        value(),
+        max_length: 12
+      )
     end
 
     defp text do

@@ -12,8 +12,9 @@ defmodule Ket.Ingest.Enrich do
       `$ip` replaces it only for `ket_sk_` traffic. Stored per `store_ip`: `none` (default), `full`, `truncated`
       (/24, /48). `$ip` never stays in `properties`;
     * geo unless `$geoip_disable` is true; UA parse when `$os` is absent, from `$user_agent` or, for publishable
-      keys (browsers), the request UA; bot class (`Ket.Ingest.Bots`; `$webdriver`/`$headless` count as `automation`), `bot_policy: drop` drops it (`bot_dropped`). A server key's socket peer is the customer backend, so it is
-      never bot-classified by IP;
+      keys (browsers), the request UA; bot class through `Ket.Ingest.Bots` (`$webdriver`/`$headless` count as
+      `automation`), `bot_policy: drop` drops it (`bot_dropped`). A server key's socket peer is the customer
+      backend, so it is never bot-classified by IP;
     * URL parsing (§3.6): `host`, `pathname`, `utm_*` from `$current_url` (an explicit `$host`/`$pathname`/`utm_*`
       property wins), click ids into `properties.$gclid` etc., `referring_domain` from `$referrer`;
     * promotion (step 7, §3.3): the context keys become columns and leave `properties`; `$user_agent` is dropped.
@@ -21,7 +22,8 @@ defmodule Ket.Ingest.Enrich do
       pattern violations stored as `other`, both with warning `unknown_registry_value`;
     * `retention_days` (step 10), `received_at`, `ts_offset_ms`.
 
-  The output is the WAL form `{event, columns}` of `Ket.Ingest.Rows`.
+  Input events may already be `{event, group columns}` from `Ket.Groups.enrich/2` (step 7's group keys); those
+  columns are kept. The output is the WAL form `{event, columns}` of `Ket.Ingest.Rows`.
   """
   import Bitwise
 
@@ -89,7 +91,7 @@ defmodule Ket.Ingest.Enrich do
   """
   @spec run([Ket.Ingest.event()], EnvConfig.t(), meta(), keyword()) ::
           {[{Ket.Ingest.event(), map()}], %{atom() => pos_integer()}}
-  def run(events, cfg, meta, opts \ []) do
+  def run(events, cfg, meta, opts \\ []) do
     req = cfg |> request(meta) |> Map.put(:geo_db, opts[:geo_db])
 
     {rows, ws} =
@@ -121,6 +123,14 @@ defmodule Ket.Ingest.Enrich do
     }
   end
 
+  # `Ket.Groups.enrich/2` ran first: its group columns join ours
+  defp event({ev, %{} = groups}, cfg, req) do
+    case event(ev, cfg, req) do
+      {{ev, cols}, codes} -> {{ev, Map.merge(cols, groups)}, codes}
+      drop -> drop
+    end
+  end
+
   defp event(ev, cfg, req) do
     props = decode(elem(ev, 8))
     {ip, user_ip?} = event_ip(props, req)
@@ -145,7 +155,6 @@ defmodule Ket.Ingest.Enrich do
       cols =
         cols
         |> Map.merge(req.common)
-        |> Map.merge(group_columns(ev, cfg))
         |> Map.merge(%{
           is_bot: is_bot,
           ip: stored_ip(ip, cfg.store_ip),
@@ -281,9 +290,6 @@ defmodule Ket.Ingest.Enrich do
   end
 
   defp device(_v, _env), do: nil
-
-  # shortcut: group_0..4 need the project's group-type index snapshot (02 §6.5 step 7), which does not exist yet
-  defp group_columns(_ev, _cfg), do: %{}
 
   # shortcut: governance (02 §6.5 step 8, §13: blocked_events, pii_props hash|drop, allowlists) needs env snapshot
   # fields that do not exist yet; they apply here

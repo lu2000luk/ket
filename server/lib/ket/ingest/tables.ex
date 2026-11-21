@@ -20,6 +20,7 @@ defmodule Ket.Ingest.Tables do
     Consent.create()
     EnvConfig.create()
     Cookieless.create()
+    Ket.Groups.create()
     :ok = Phoenix.PubSub.subscribe(Ket.PubSub, Consent.topic())
     # the edge count that splits the rate limits (02 §6.3)
     :ok = Ket.Cluster.join(:edge)

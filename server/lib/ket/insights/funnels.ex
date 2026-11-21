@@ -26,7 +26,10 @@ defmodule Ket.Insights.Funnels do
       results: results(ast, res),
       compare: compare(ast, rest),
       meta:
-        Map.merge(res.meta, %{plans: [:raw], rollup: nil, sampled: ast.sampling, cached: false})
+        Map.merge(
+          %{cached: false},
+          Map.merge(res.meta, %{plans: [:raw], rollup: nil, sampled: ast.sampling})
+        )
     }
   end
 

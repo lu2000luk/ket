@@ -3,6 +3,7 @@ defmodule Ket.Users.UnmergeTest do
   use Ket.RepoCase, async: false
 
   alias Ket.{Actor, Error, Ops, Tenancy}
+  alias Ket.Insights.Cache
   alias Ket.QueryFixture, as: F
   alias Ket.Tenancy.{Member, ProjectGrant}
   alias Ket.Users.{Conn, Identity, Unmerge}
@@ -120,6 +121,17 @@ defmodule Ket.Users.UnmergeTest do
 
     assert [audit] = Repo.all(from a in Ket.Audit.Entry, where: a.op == "users.unmerge", limit: 1)
     assert audit.actor_id == c.dev.id
+  end
+
+  test "unmerge tells the insight result cache: the tombstone and the event restore", c do
+    :ok = Phoenix.PubSub.subscribe(Ket.PubSub, Cache.topic())
+    assert {:ok, %{statements: 1}} = Squash.run(c.ch ++ [poll_ms: 20])
+    assert {:ok, %{events_restored: true}} = unmerge(c, c.dev, c.anon)
+
+    {:ok, e} = Conn.uuid(c.env.id, "env")
+    env_id = c.env.id
+    assert_receive {:overrides_changed, ^env_id}
+    assert_receive {:overrides_changed, ^e}
   end
 
   test "before a squash, unmerge only needs the tombstone, and canonical ids split at once", c do

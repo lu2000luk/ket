@@ -143,6 +143,16 @@ defmodule Ket.Users.Identity do
         not match?({:ok, _}, r),
         do: Logger.warning("ket identity: hot map invalidation failed on #{n}")
 
+    overrides_changed(env_id)
+  end
+
+  @doc """
+  Tells every node's insight result cache that `env_id`'s overrides changed (`Ket.Insights.Cache` overrides_epoch,
+  02 §10.8). `Store.insert!/1` and `invalidate/2` (unmerge) call it; so does the unmerge event restore.
+  """
+  @spec overrides_changed(String.t()) :: :ok
+  def overrides_changed(env_id) do
+    _ = Phoenix.PubSub.broadcast(Ket.PubSub, "insights:overrides", {:overrides_changed, env_id})
     :ok
   end
 

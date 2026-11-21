@@ -18,8 +18,9 @@ defmodule Ket.Ingest do
   the request: its events are kept as unverified (see `Ket.Ingest.FanOut` for what consumers may do with them).
 
   After identity marking, `Ket.Compliance.Consent.enforce/3` drops or anonymizes events per the env consent mode and the
-  client's region (`Ket.Ingest.Region`); its drops are response warnings. `Ket.Ingest.Enrich` (02 §6.5) then turns each event into
-  the WAL form `{event, columns}`. `Ket.Ingest.Batcher` reads the WAL and encodes rows per ClickHouse table with
+  client's region (`Ket.Ingest.Region`); its drops are response warnings. Then enrichment (02 §6.5) in one step:
+  `Ket.Groups.enrich/2` sets the `group_N` columns (an app DB failure keeps the event without them) and
+  `Ket.Ingest.Enrich` adds the rest, giving the WAL form `{event, columns}`; hooks get the enriched events. `Ket.Ingest.Batcher` reads the WAL and encodes rows per ClickHouse table with
   `Ket.Ingest.Rows`.
   """
   use Boundary,
@@ -33,7 +34,8 @@ defmodule Ket.Ingest do
       Ket.CH,
       Ket.Users,
       Ket.Tenancy,
-      Ket.Egress
+      Ket.Egress,
+      Ket.Groups
     ],
     exports: [
       WAL,
@@ -137,12 +139,14 @@ defmodule Ket.Ingest do
            check(d.slots, d.warnings, {received_at, offset, cfg.retention_days}),
          events = mark(events, auth, [Map.get(req, :user_token), p[:user_token]], d[:identity]),
          {events, dropped} = consent(auth, req, events),
-         {rows, enriched} = enrich(events, cfg, auth, req, {received_at, offset}),
+         {grouped, group_ws} = Ket.Groups.enrich(auth.env_id, events),
+         {rows, enriched} = enrich(grouped, cfg, auth, req, {received_at, offset}),
          :ok <- append(auth.env_id, rows) do
       Dedup.put(auth.env_id, p.batch_id)
 
       warnings =
-        [dropped, enriched] |> Enum.reduce(warnings, &Map.merge(&2, &1, fn _, a, b -> a + b end))
+        [dropped, group_ws, enriched]
+        |> Enum.reduce(warnings, &Map.merge(&2, &1, fn _, a, b -> a + b end))
 
       respond(ctx(auth, p, req, received_at), Enum.map(rows, &elem(&1, 0)), rejected, warnings)
     end

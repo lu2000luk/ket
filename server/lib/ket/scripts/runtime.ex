@@ -303,6 +303,14 @@ defmodule Ket.Scripts.Runtime do
       else: :ok
   end
 
+  @doc "Free in-flight slots and capacity (`ready processes × max_inflight`) of `pool` (03 §6.3 load shedding)."
+  @spec headroom(atom()) :: {integer(), non_neg_integer()}
+  def headroom(pool) do
+    used = :ets.select(@procs, [{{{pool, :_}, :_, :_, :_, :ready, :"$1"}, [], [:"$1"]}])
+    cap = length(used) * :persistent_term.get({__MODULE__, :max_inflight}, 0)
+    {cap - Enum.sum(used), cap}
+  end
+
   @doc "Quarantined version keys with the time (Unix ms) they were quarantined."
   @spec quarantined() :: [{String.t(), integer()}]
   def quarantined, do: :ets.tab2list(@quarantine)

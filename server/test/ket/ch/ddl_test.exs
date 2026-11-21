@@ -25,7 +25,7 @@ defmodule Ket.CH.DDLTest do
              ai_requests flag_exposures ingest_warnings heatmap_points)
 
   test "applies on a single node, is idempotent, dedups, keeps sentinels, rolls up" do
-    db = "a25_ddl_#{System.unique_integer([:positive])}"
+    db = "a25_ddl_#{Base.encode16(:crypto.strong_rand_bytes(5), case: :lower)}"
     {:ok, conn} = Ch.start_link(Keyword.put(@conn, :port, 18_123))
     on_exit(fn -> drop(db, 18_123) end)
     o = [database: db, path: @path] ++ opts(db)
@@ -62,7 +62,7 @@ defmodule Ket.CH.DDLTest do
 
   @tag :ch_cluster
   test "applies on a 3-replica cluster with replicated engines and a Distributed events table" do
-    db = "a25_cl_#{System.unique_integer([:positive])}"
+    db = "a25_cl_#{Base.encode16(:crypto.strong_rand_bytes(5), case: :lower)}"
 
     [c1, c2, c3] =
       for port <- 19_123..19_125, do: elem(Ch.start_link(Keyword.put(@conn, :port, port)), 1)

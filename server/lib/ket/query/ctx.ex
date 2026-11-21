@@ -12,6 +12,8 @@ defmodule Ket.Query.Ctx do
     * `:prefer` - `:raw` forces raw events (tests, debugging)
     * `:request_id`, `:op` - go into the ClickHouse `log_comment`
     * `:limits` - see `Ket.Query.Limits`
+    * `:group_types` - the project's group types, `%{name => index}` (`Ket.Query.Groups`)
+    * `:actor` - set by `Ket.Query.compile_prepared/3`: the counted actor's SQL (nil = canonical user)
   """
   alias Ket.Query.Limits
 
@@ -25,7 +27,9 @@ defmodule Ket.Query.Ctx do
             prefer: nil,
             request_id: nil,
             op: "insights.query",
-            limits: %{}
+            limits: %{},
+            group_types: %{},
+            actor: nil
 
   @type t :: %__MODULE__{}
 

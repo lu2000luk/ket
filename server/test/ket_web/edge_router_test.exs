@@ -66,9 +66,16 @@ defmodule KetWeb.Edge.RouterTest do
     do: post(path, Jason.encode!(body), key, [{"content-type", "application/json"} | headers])
 
   defp body(conn), do: Jason.decode!(conn.resp_body)
-  # the WAL rows are {event, enrichment columns}
+
+  # events with groups are stored as `{event, group columns}` (Ket.Groups.enrich/2); compare the events
   defp appended,
-    do: IngestWALMemory.appended() |> Enum.flat_map(&elem(&1, 1)) |> Enum.map(&elem(&1, 0))
+    do:
+      IngestWALMemory.appended()
+      |> Enum.flat_map(&elem(&1, 1))
+      |> Enum.map(fn
+        {ev, %{}} -> ev
+        ev -> ev
+      end)
 
   # a decoded event with its JSON texts decoded, so the two paths compare by value
   defp comparable(
@@ -155,6 +162,16 @@ defmodule KetWeb.Edge.RouterTest do
              body(conn)
 
     assert warnings == %{"missing_distinct_id" => 1}
+  end
+
+  test "KPK: an event's groups reach the WAL as group_<i> columns of the project's types", %{
+    sk: sk
+  } do
+    kpk = File.read!(Path.join(@vectors, "0007-value-types.kpk"))
+    assert kpk(kpk, sk).status == 200
+
+    stored = IngestWALMemory.appended() |> Enum.flat_map(&elem(&1, 1))
+    assert {_ev, %{group_0: "acme", group_1: "core"}} = Enum.find(stored, &match?({_, %{}}, &1))
   end
 
   describe "auth" do

@@ -47,6 +47,8 @@ defmodule Ket.MixProject do
       # ingest enrichment (02 §3.4, §3.5): in-memory mmdb reader, UA parser over Matomo device-detector data
       {:locus, "~> 2.3.17"},
       {:ua_inspector, "~> 3.12.0"},
+      # ua_inspector pins hackney 1.x for its database downloader, which Ket never runs; 4.x has the advisory fixes
+      {:hackney, "~> 4.12.3", override: true},
       # config, auth
       {:nimble_options, "~> 1.2.0"},
       {:argon2_elixir, "~> 4.1.3"},
