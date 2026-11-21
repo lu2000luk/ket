@@ -22,6 +22,8 @@ defmodule Ket.CH.Migrator do
   Options: `:database` (required), `:cluster` (nil = single node), `:path` (default `priv/ch/migrations`).
   """
   @spec run(GenServer.server(), keyword) :: [pos_integer]
+  # Reads migration files from the compiled-in priv dir at migrate time; no request input reaches `path`.
+  # sobelow_skip ["Traversal.FileModule"]
   def run(conn, opts) do
     db = Keyword.fetch!(opts, :database)
     cluster = opts[:cluster]

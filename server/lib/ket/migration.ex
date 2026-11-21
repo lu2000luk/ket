@@ -23,6 +23,8 @@ defmodule Ket.Migration do
   end
 
   @doc "Adds a `text` column restricted to `values` by an inline `CHECK` (SQLite cannot add one later)."
+  # Migration-time helper: name/values are literals in migration files, never request input.
+  # sobelow_skip ["DOS.BinToAtom"]
   def enum(name, values, opts \\ []) do
     check = "#{name} IN (#{Enum.map_join(values, ", ", &"'#{&1}'")})"
 

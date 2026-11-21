@@ -47,7 +47,7 @@ jobs:
         run: |
           for t in $(cargo fuzz list); do
             mkdir -p "fuzz/corpus/$t"
-            cargo fuzz run "$t" "fuzz/corpus/$t" fuzz/seeds -- -dict="fuzz/$t.dict" -max_total_time="$FUZZ_SECONDS"
+            cargo fuzz run --target x86_64-unknown-linux-gnu "$t" "fuzz/corpus/$t" fuzz/seeds -- -dict="fuzz/$t.dict" -max_total_time="$FUZZ_SECONDS"
           done
       # A crash input becomes a regression vector (02 §4.14).
       - if: failure()
