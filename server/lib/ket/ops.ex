@@ -22,6 +22,7 @@ defmodule Ket.Ops do
       Ket.Actor,
       Ket.Audit,
       Ket.Authz,
+      Ket.Behavior,
       Ket.Cohorts,
       Ket.Computed,
       Ket.Compliance,
@@ -51,6 +52,16 @@ defmodule Ket.Ops do
   alias Ket.{Actor, Error, Op, Repo, Tenancy}
 
   @ops [
+    Ket.Ops.Behavior.VectorGet,
+    Ket.Ops.BehaviorSpaces.Create,
+    Ket.Ops.BehaviorSpaces.Delete,
+    Ket.Ops.BehaviorSpaces.Get,
+    Ket.Ops.BehaviorSpaces.List,
+    Ket.Ops.BehaviorSpaces.Models,
+    Ket.Ops.BehaviorSpaces.Recompute,
+    Ket.Ops.BehaviorSpaces.Status,
+    Ket.Ops.BehaviorSpaces.Update,
+    Ket.Ops.BehaviorSpaces.Vectors,
     Ket.Ops.Cohorts.Create,
     Ket.Ops.Cohorts.CreateFromInsight,
     Ket.Ops.Cohorts.Delete,

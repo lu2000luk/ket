@@ -45,8 +45,8 @@ defmodule Ket.Ops.SQL.Query do
     description: """
     Runs one SELECT on the environment's `ket_sql` views (`events`, `events_all` with bots, `sessions`, `users`,
     `user_properties_latest`, `user_kv_latest`, `user_event_counts`, `user_devices`, `groups`, `cohort_members`,
-    `crashes`, `feedback`, `ai_requests`, `flag_exposures`); `sql.schema` lists their columns. `dialect: "ketql"`
-    (default) is ClickHouse SQL plus sugar: `properties.$os`, `properties.plan`, `user.properties.plan`,
+    `crashes`, `feedback`, `ai_requests`, `flag_exposures`, `behavior_vectors`); `sql.schema` lists their columns.
+    `dialect: "ketql"` (default) is ClickHouse SQL plus sugar: `properties.$os`, `properties.plan`, `user.properties.plan`,
     `user.kv.key`, `session.duration`, `groups.<type>.properties.key`, `inCohort('coh_...')`, `'usr_...'` ids, and
     `{date_from}`/`{date_to}`/`{interval}`/`{filters}` (any filter scope) from `variables`, the project's saved
     SQL views by name. `dialect: "clickhouse"` runs the SQL unchanged. Bind values as `{name:Type}` parameters with
