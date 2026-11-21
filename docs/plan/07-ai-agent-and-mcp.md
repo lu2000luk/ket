@@ -349,7 +349,7 @@ Legend: **Risk** R = read, W = write, D = destructive, E = egress, I = irreversi
 |---|---|---|---|---|---|
 | `connectors.list` / `connectors.get` / `connectors.test` | `connectors:read` | R | — | v1 | |
 | `connectors.create` / `connectors.update` (credentials sensitive) | `connectors:admin` | E | inv | v1 | |
-| `connectors.query` | `connectors:query` | R (+ customer data into model context) | — | v1 | Off for MCP and the agent; per-project opt-in `connectors.model_queries` (OD-70). Read-only (read-only DB session). ≤ 200 rows. Audit entry per call. Always available to REST and scripts per normal RBAC. |
+| `connectors.query` | `connectors:query` | R (+ customer data into model context) | — | v1 | Off for MCP and the agent; per-project opt-in `connectors.model_queries` (OD-70). Read-only (read-only DB session). ≤ 200 rows. Audit entry per call. Always available to REST and scripts per normal RBAC. As built (Milestone B, #55): permission `connectors:read` (+ `connectors:write` for write access); the opt-in is Op `connector_settings.update` `{model_queries}` (REST only). |
 | `connectors.delete` | `connectors:admin` | D | sd | v1 | |
 | `webhooks.list` / `webhooks.get` / `webhooks.deliveries` | `pipelines:read` | R | — | v1 | |
 | `webhooks.create` / `webhooks.update` / `webhooks.test` | `pipelines:write` | E | inv | v1 | Always approved on Ket's origin. |

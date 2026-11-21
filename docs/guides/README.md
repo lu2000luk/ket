@@ -2,3 +2,4 @@ Hand-written markdown guides (quickstart, identity verification, self-hosting, .
 
 - [Operating Ket](operations.md)
 - [Profiling a node and deciding native offloads](self-hosting/profiling.md)
+- [Connecting app databases](connectors.md)

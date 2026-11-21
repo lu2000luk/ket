@@ -35,7 +35,8 @@ defmodule Ket.Scripts.Bridge.Catalog do
     "cohorts.members" => {"cohorts:read", {:op, "cohorts.members"}},
     "insights.query" => {"insights:read", {:op, "insights.query"}},
     "sql.query" => {"sql:read", {:op, "sql.query"}},
-    "appdb.query" => {"connectors:read", {:unavailable, "connectors, #55"}},
+    # per-connector grants are checked by the handler (03 §12.5)
+    "appdb.query" => {nil, {Ket.Scripts.Bridge.AppDb, :query}},
     "net.fetch" => {nil, {Ket.Scripts.Bridge.NetFetch, :run}},
     "ext.call" => {nil, {Ket.Scripts.ElixirHooks.Runner, :ext_call}},
     "computed.get" => {"computed:read", {H, :computed_get}},

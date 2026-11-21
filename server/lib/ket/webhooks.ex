@@ -61,7 +61,7 @@ defmodule Ket.Webhooks do
   }
 
   # the subscribable event catalog; later steps add their types here
-  @event_types ~w(computed.updated export.succeeded export.failed)
+  @event_types ~w(computed.updated export.succeeded export.failed connector.failing connector.recovered)
 
   @catalog %{
     "computed.updated" => %{
@@ -108,6 +108,28 @@ defmodule Ket.Webhooks do
         bytes: nil,
         download_url: nil,
         error: "the result exceeds the export row limit"
+      }
+    },
+    "connector.failing" => %{
+      description:
+        "An app-DB connector failed 5 times in a row on a node and its circuit opened (03 §12.2); `error` is the " <>
+          "last connection error. Scripts and connectors.query get `unavailable` for 30 s, then one call retries.",
+      example: %{
+        connector_id: "cnn_01h455vb4pex5vsknk084sn02q",
+        name: "main",
+        kind: "postgres",
+        status: "failing",
+        error: "connection refused"
+      }
+    },
+    "connector.recovered" => %{
+      description: "A failing app-DB connector answered again and its circuit closed (03 §12.2).",
+      example: %{
+        connector_id: "cnn_01h455vb4pex5vsknk084sn02q",
+        name: "main",
+        kind: "postgres",
+        status: "ok",
+        error: nil
       }
     },
     "webhook.test" => %{

@@ -22,6 +22,7 @@ defmodule Ket.Scripts do
       Ket.Cluster,
       Ket.Cohorts,
       Ket.Computed,
+      Ket.Connectors,
       Ket.Egress,
       Ket.Error,
       Ket.Events,

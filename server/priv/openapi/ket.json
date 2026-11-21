@@ -2760,6 +2760,19 @@
         "x-struct": "Elixir.Ket.Ops.Webhooks.Deliveries.Output",
         "x-validate": null
       },
+      "ConnectorsQueryOutput": {
+        "properties": {
+          "result": {
+            "description": "the kind's result: sql.query {columns, rows, rowCount, truncated, command}; redis the reply",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ConnectorsQueryOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Connectors.Query.Output",
+        "x-validate": null
+      },
       "SqlEstimateOutput": {
         "properties": {
           "marks": {
@@ -3285,6 +3298,20 @@
         "x-struct": "Elixir.Ket.Ops.Computed.Entry",
         "x-validate": null
       },
+      "ConnectorSettings": {
+        "properties": {
+          "model_queries": {
+            "description": "MCP and the agent may run connectors.query (read-only, 200 rows); default false (OD-70)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ConnectorSettings",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ConnectorSettings.Settings",
+        "x-validate": null
+      },
       "ScriptInvocationsGetOutput": {
         "properties": {
           "capture": {
@@ -3583,6 +3610,40 @@
         "x-struct": "Elixir.Ket.Ops.Computed.Definition",
         "x-validate": null
       },
+      "ConnectorsTestOutput": {
+        "properties": {
+          "error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "latency_ms": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ok": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "failing",
+              "disabled"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ConnectorsTestOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Connectors.Test.Output",
+        "x-validate": null
+      },
       "CrashOccurrenceDetail": {
         "properties": {
           "app_version": {
@@ -3858,6 +3919,72 @@
         "title": "ExportDestinationsTestOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.ExportDestinations.Test.Output",
+        "x-validate": null
+      },
+      "Connector": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "description": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "environments": {
+            "description": "per-environment configs (get only)",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorEnvConfig"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`cnn_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "enum": [
+              "postgres",
+              "mysql",
+              "redis",
+              "mongodb",
+              "sqlite",
+              "clickhouse",
+              "http"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "description": "the name scripts use: utils.app.db(name)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "Connector",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Connectors.Connector",
         "x-validate": null
       },
       "Plugin": {
@@ -5775,6 +5902,29 @@
         "x-struct": "Elixir.Ket.Ops.Groups.PropertyDefinitions.Output",
         "x-validate": null
       },
+      "ConnectorsListOutput": {
+        "properties": {
+          "connectors": {
+            "items": {
+              "$ref": "#/components/schemas/Connector"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ConnectorsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Connectors.List.Output",
+        "x-validate": null
+      },
       "FlagsUploadCodeRefsOutput": {
         "properties": {
           "stored": {
@@ -6783,6 +6933,132 @@
         "title": "ScriptInvocationsListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.ScriptInvocations.List.Output",
+        "x-validate": null
+      },
+      "ConnectorEnvConfig": {
+        "properties": {
+          "breaker": {
+            "description": "this node's circuit breaker",
+            "enum": [
+              "closed",
+              "open",
+              "half_open"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "fingerprint": {
+            "description": "changes when the credentials change; the credentials are never returned",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "has_credentials": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_latency_ms": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_tested_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "max_concurrency": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "mode": {
+            "enum": [
+              "read_only",
+              "read_write"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "pool_size": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "private_network": {
+            "description": "private address ranges allowed (default true, OD-29)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "settings": {
+            "additionalProperties": true,
+            "description": "non-secret target: host, port, database, tls {mode, ca_pem}, kind extras",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "statement_timeout_ms": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "untested",
+              "ok",
+              "failing",
+              "disabled"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_by": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "username": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version": {
+            "description": "bumps on every change",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ConnectorEnvConfig",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Connectors.EnvConfig",
         "x-validate": null
       },
       "WebhooksEventTypesOutput": {
@@ -10106,6 +10382,88 @@
         "summary": "Computed value change stream (WebSocket)",
         "tags": [
           "edge"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/connectors/{id}/test": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Connects once to the connector's target in this environment, outside the pool (Postgres: authenticated\nsession; Redis: PING), with the egress guard and TLS of real calls, and records status ok or failing,\nlatency and the error (never credentials). A failed test is still a successful call with ok false. A passing\ntest also closes this node's circuit breaker.\n",
+        "operationId": "connectors.test",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`cnn_` id or the connector's name",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`cnn_` id or the connector's name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "timeout_ms": {
+                    "maximum": 30000,
+                    "minimum": 100,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Connectors.Test.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorsTestOutput"
+                }
+              }
+            },
+            "description": "Test an app-DB connector"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Test an app-DB connector",
+        "tags": [
+          "connectors"
         ]
       }
     },
@@ -15241,6 +15599,120 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/connector_settings": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Reads the project's connector settings: model_queries (whether MCP and the agent may run connectors.query; off by default).",
+        "operationId": "connector_settings.get",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorSettings"
+                }
+              }
+            },
+            "description": "Get the project's connector settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get the project's connector settings",
+        "tags": [
+          "connectors"
+        ]
+      },
+      "patch": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Turns model_queries on or off: whether MCP and the agent may run connectors.query on this project's connectors (read-only, at most 200 rows, audited). Customer data then reaches model context.",
+        "operationId": "connector_settings.update",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "model_queries": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.ConnectorSettings.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorSettings"
+                }
+              }
+            },
+            "description": "Update the project's connector settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Update the project's connector settings",
+        "tags": [
+          "connectors"
+        ]
+      }
+    },
     "/c/v1/users/{app_user_id}/kv": {
       "get": {
         "callbacks": {},
@@ -16900,6 +17372,130 @@
         "summary": "Run a SQL (KetQL) query",
         "tags": [
           "insights"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/connectors/{id}/query": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Runs one query on a connector's database in this environment, like a script's utils.app.db(name): postgres\nkind_op sql.query with {sql, params} (rows as objects, cut at max_rows, default 1000, or 4 MiB with truncated\ntrue); redis a command helper with {args} (read allowlist; set/del/... need write access). Read access runs\nin a read-only transaction even on a read_write connector. Errors: forbidden (read-only, command not\nallowed), connector_error, deadline_exceeded, rate_limited (connector_busy), unavailable (not configured,\ndisabled, circuit open). For MCP and the agent only when the project enabled model queries; read only, 200\nrows.\n",
+        "operationId": "connectors.query",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`cnn_` id or the connector's name",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`cnn_` id or the connector's name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "access": {
+                    "description": "default read; write needs connectors:write and a read_write config",
+                    "enum": [
+                      "read",
+                      "write"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "cache_ttl_ms": {
+                    "description": "read access only: serve the same query from this node's cache",
+                    "maximum": 300000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind_op": {
+                    "description": "postgres: sql.query; redis: a command helper (get, mget, hgetall, scan, set, ...), command or pipeline",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "max_rows": {
+                    "maximum": 10000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "payload": {
+                    "additionalProperties": true,
+                    "description": "sql.query: {sql, params}; redis: {args: [...]}",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "timeout_ms": {
+                    "maximum": 60000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "kind_op"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Connectors.Query.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorsQueryOutput"
+                }
+              }
+            },
+            "description": "Query an app-DB connector"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Query an app-DB connector",
+        "tags": [
+          "connectors"
         ]
       }
     },
@@ -21037,6 +21633,210 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/connectors/{id}": {
+      "delete": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Deletes a connector (soft delete) and its config and credentials in every environment; open pools drain. Scripts using its name get not_found.",
+        "operationId": "connectors.delete",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`cnn_` id or the connector's name",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`cnn_` id or the connector's name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connector"
+                }
+              }
+            },
+            "description": "Delete an app-DB connector"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete an app-DB connector",
+        "tags": [
+          "connectors"
+        ]
+      },
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Reads one connector (by cnn_ id or name) with its config in every environment: settings, mode, pool limits,\nstatus and last test, the credentials' username and fingerprint (never the secret) and this node's circuit\nbreaker state.\n",
+        "operationId": "connectors.get",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`cnn_` id or the connector's name",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`cnn_` id or the connector's name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connector"
+                }
+              }
+            },
+            "description": "Get an app-DB connector"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an app-DB connector",
+        "tags": [
+          "connectors"
+        ]
+      },
+      "patch": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Changes a connector's name or description (the kind is fixed). Scripts that call the old name stop finding it.",
+        "operationId": "connectors.update",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`cnn_` id or the connector's name",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`cnn_` id or the connector's name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "description": {
+                    "maxLength": 1000,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 63,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Connectors.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connector"
+                }
+              }
+            },
+            "description": "Rename an app-DB connector"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Rename an app-DB connector",
+        "tags": [
+          "connectors"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/consent-config": {
       "get": {
         "callbacks": {},
@@ -24889,6 +25689,209 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/connectors/{id}/config": {
+      "delete": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Removes a connector's target and credentials in one environment; its pools there drain and calls answer unavailable (not_configured). The connector stays in the project.",
+        "operationId": "connectors.unconfigure",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`cnn_` id or the connector's name",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`cnn_` id or the connector's name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorEnvConfig"
+                }
+              }
+            },
+            "description": "Remove an app-DB connector's environment config"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Remove an app-DB connector's environment config",
+        "tags": [
+          "connectors"
+        ]
+      },
+      "put": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Sets where a connector points in one environment (upsert): settings (host, port, database, tls), write-only\ncredentials (kept when omitted) or a connection url, mode read_only (default) or read_write, private_network\n(default true), pool_size 1-10 (default 3), max_concurrency (default 20), statement_timeout_ms (default 2000)\nand enabled. The host must pass the egress guard: loopback, link-local and metadata addresses are refused;\nprivate ranges only with private_network. Every change resets the status to untested and starts new pools;\nrun connectors.test to check it. Use a dedicated read-only database user.\n",
+        "operationId": "connectors.configure",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`cnn_` id or the connector's name",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`cnn_` id or the connector's name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "credentials": {
+                    "additionalProperties": {
+                      "maxLength": 4096,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "username, password; write-only, kept when left out",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "description": "false disables the connector in this environment",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "max_concurrency": {
+                    "description": "calls in flight per node before connector_busy (default 20)",
+                    "maximum": 1000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "mode": {
+                    "description": "default read_only; write grants work only on read_write",
+                    "enum": [
+                      "read_only",
+                      "read_write"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "pool_size": {
+                    "maximum": 10,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "private_network": {
+                    "description": "allow private address ranges (default true, OD-29)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "settings": {
+                    "additionalProperties": true,
+                    "description": "replaces the stored settings: host, port, database, tls {mode: disable|require|verify_full, ca_pem}; postgres also search_path, application_name",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "statement_timeout_ms": {
+                    "maximum": 60000,
+                    "minimum": 10,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "url": {
+                    "description": "postgres://user:pass@host:5432/db?sslmode=require or redis[s]://user:pass@host:6379/0; split into settings and credentials (explicit fields win)",
+                    "maxLength": 2048,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Connectors.Configure.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorEnvConfig"
+                }
+              }
+            },
+            "description": "Configure an app-DB connector in an environment"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Configure an app-DB connector in an environment",
+        "tags": [
+          "connectors"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/flags": {
       "post": {
         "callbacks": {},
@@ -25082,6 +26085,173 @@
         "summary": "Create a feature flag",
         "tags": [
           "flags"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/connectors": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Lists the project's connectors (name, kind), oldest first, paged with limit/after. Per-environment configs are in connectors.get.",
+        "operationId": "connectors.list",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorsListOutput"
+                }
+              }
+            },
+            "description": "List app-DB connectors"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List app-DB connectors",
+        "tags": [
+          "connectors"
+        ]
+      },
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Creates a project connector: a name (the same in every environment, used by scripts as utils.app.db(name)\nand by connectors.query) and a kind (postgres, redis; mysql, mongodb, sqlite, clickhouse and http are stored\nbut answer unavailable until their drivers exist). Point it at a database per environment with\nconnectors.configure.\n",
+        "operationId": "connectors.create",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "description": {
+                    "maxLength": 1000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "description": "postgres and redis run today; mysql, mongodb, sqlite, clickhouse, http with #56",
+                    "enum": [
+                      "postgres",
+                      "mysql",
+                      "redis",
+                      "mongodb",
+                      "sqlite",
+                      "clickhouse",
+                      "http"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "description": "a-z first, then a-z 0-9 _ -; scripts call utils.app.db(name)",
+                    "maxLength": 63,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "name",
+                  "kind"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Connectors.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connector"
+                }
+              }
+            },
+            "description": "Create an app-DB connector"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create an app-DB connector",
+        "tags": [
+          "connectors"
         ]
       }
     },
@@ -25876,6 +27046,9 @@
     },
     {
       "name": "computed"
+    },
+    {
+      "name": "connectors"
     },
     {
       "name": "crashes"
