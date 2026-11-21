@@ -1,7 +1,7 @@
 defmodule Ket.Application do
   @moduledoc false
   use Application
-  use Boundary, deps: [Ket.Boot, Ket.Roles, KetWeb]
+  use Boundary, deps: [Ket.Boot, Ket.Keys, Ket.Roles, KetWeb]
 
   @impl true
   def start(_type, _args) do
@@ -15,7 +15,16 @@ defmodule Ket.Application do
   # admin first: liveness must answer (and readiness report `migrations: pending`) while boot migrates
   def children(boot) do
     admin(boot) ++
-      Ket.Boot.child_specs(boot) ++ Ket.Roles.child_specs(Keyword.fetch!(boot, :roles))
+      Ket.Boot.child_specs(boot) ++
+      keys(boot) ++ Ket.Roles.child_specs(Keyword.fetch!(boot, :roles))
+  end
+
+  # every role authenticates keys, so the cache is per node, not per role subtree; it loads after migrations
+  defp keys(boot) do
+    [
+      {Phoenix.PubSub, name: Ket.PubSub},
+      {Ket.Keys.Cache, load: boot[:app_db_url] != nil}
+    ]
   end
 
   # tests exercise the plug directly; the listener would collide on the fixed port

@@ -1,6 +1,9 @@
 defmodule Ket.BootReadyTest do
   use ExUnit.Case, async: false
 
+  alias Ecto.Adapters.SQL.Sandbox
+  alias Ket.Repo
+
   @host System.get_env("KET_DEPS_HOST", "127.0.0.1")
   @ch "http://ket:ket@#{@host}:18123"
 
@@ -85,9 +88,9 @@ defmodule Ket.BootReadyTest do
 
   test "the app DB check reads Ecto's migration state (current test repo: nothing pending)" do
     # Ecto.Migrator queries from its own process, so share the sandbox connection on Postgres
-    if Ket.Repo.impl() == Ket.Repo.PG do
-      :ok = Ecto.Adapters.SQL.Sandbox.checkout(Ket.Repo.PG)
-      Ecto.Adapters.SQL.Sandbox.mode(Ket.Repo.PG, {:shared, self()})
+    if Repo.impl() == Repo.PG do
+      :ok = Sandbox.checkout(Repo.PG)
+      Sandbox.mode(Repo.PG, {:shared, self()})
     end
 
     boot = [roles: [:api], auto_migrate: false, app_db_url: "file:ignored", ch_url: nil]
