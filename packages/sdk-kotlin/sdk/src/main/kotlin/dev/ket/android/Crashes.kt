@@ -7,6 +7,7 @@ import android.content.SharedPreferences
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import dev.ket.Ket
 
 private const val ANR_MS = 5_000L
@@ -15,7 +16,7 @@ private const val ANR_MS = 5_000L
  * The ANR watchdog (06 §2.1): a daemon thread posts a tick to the main looper every 5 s; when the tick has not
  * run 5 s later, the main thread's stack is reported once, until the looper runs again.
  */
-internal class AnrWatchdog(private val ket: Ket) : Thread("ket-anr") {
+internal class AnrWatchdog(private val ket: Ket, private val prefs: SharedPreferences?) : Thread("ket-anr") {
     private val main = Handler(Looper.getMainLooper())
 
     @Volatile private var ticked = true
@@ -39,6 +40,9 @@ internal class AnrWatchdog(private val ket: Ket) : Thread("ket-anr") {
             if (!ticked) {
                 if (!reported && !android.os.Debug.isDebuggerConnected()) {
                     reported = true
+                    // reportExitInfo skips the system's record of this same ANR on the next start; commit: the
+                    // process may be killed for it soon
+                    prefs?.edit()?.putInt("anr_pid", Process.myPid())?.putLong("anr_ts", System.currentTimeMillis())?.commit()
                     ket.reportCrash(
                         "ApplicationNotResponding",
                         "the main thread was blocked for more than 5 s",
@@ -79,13 +83,16 @@ internal fun reportExitInfo(app: Context, ket: Ket, prefs: SharedPreferences) {
         return
     }
     val seen = prefs.getLong("exit_ts", 0L)
+    val anrPid = prefs.getInt("anr_pid", -1)
+    val anrTs = prefs.getLong("anr_ts", Long.MAX_VALUE)
     var newest = seen
     for (i in infos) {
         newest = maxOf(newest, i.timestamp)
         // the first run only marks the history: exits from before the SDK are not reported
         if (seen == 0L || i.timestamp <= seen) continue
         val type = when (i.reason) {
-            ApplicationExitInfo.REASON_ANR -> "ApplicationNotResponding"
+            // the watchdog already reported this process's ANR
+            ApplicationExitInfo.REASON_ANR -> if (i.pid == anrPid && i.timestamp >= anrTs) continue else "ApplicationNotResponding"
             ApplicationExitInfo.REASON_CRASH_NATIVE -> "NativeCrash"
             else -> continue
         }

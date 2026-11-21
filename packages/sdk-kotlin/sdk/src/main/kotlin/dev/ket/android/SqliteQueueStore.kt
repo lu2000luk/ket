@@ -109,10 +109,16 @@ internal class SqliteQueueStore(
         dropped
     }
 
-    @Synchronized override fun pending(max: Int): List<Pair<Long, String>> =
-        db().rawQuery("SELECT k, json FROM events ORDER BY k LIMIT $max", null).use { c ->
-            val out = ArrayList<Pair<Long, String>>(c.count)
-            while (c.moveToNext()) out.add(c.getLong(0) to c.getString(1))
+    @Synchronized override fun pending(max: Int, maxBytes: Long): List<Pair<Long, String>> =
+        db().rawQuery("SELECT k, json, size FROM events ORDER BY k LIMIT $max", null).use { c ->
+            val out = ArrayList<Pair<Long, String>>()
+            var size = 0L
+            while (c.moveToNext()) {
+                val s = c.getLong(2)
+                if (out.isNotEmpty() && size + s > maxBytes) break
+                out.add(c.getLong(0) to c.getString(1))
+                size += s
+            }
             out
         }
 
@@ -138,15 +144,21 @@ internal class SqliteQueueStore(
             if (it.moveToFirst()) QueueStore.Record(it.getString(0), it.getLong(1), it.getInt(2), it.getBlob(3), it.getString(4)) else null
         }
 
-    @Synchronized override fun replace(id: String, next: List<QueueStore.Record>): Unit = tx { db ->
-        db.rawQuery("SELECT n, length(bytes) + length(meta) FROM frames WHERE id = ?", arrayOf(id)).use {
+    @Synchronized override fun replace(id: String, next: List<QueueStore.Record>): Boolean = tx { db ->
+        val found = db.rawQuery("SELECT n, length(bytes) + length(meta) FROM frames WHERE id = ?", arrayOf(id)).use {
             if (it.moveToFirst()) {
                 n -= it.getLong(0)
                 bytes -= it.getLong(1)
+                true
+            } else {
+                false
             }
         }
-        db.delete("frames", "id = ?", arrayOf(id))
-        for (r in next) insert(db, r)
+        if (found) {
+            db.delete("frames", "id = ?", arrayOf(id))
+            for (r in next) insert(db, r)
+        }
+        found
     }
 
     @Synchronized override fun clear() {

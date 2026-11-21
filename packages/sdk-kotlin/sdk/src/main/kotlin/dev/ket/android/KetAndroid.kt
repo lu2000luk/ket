@@ -64,6 +64,9 @@ private class Lifecycle(private val ket: Ket, private val screens: Boolean) : Ap
 
 private val instances = HashMap<String, Ket>()
 
+// One store per database, kept across shutdown and init: a re-init must not open a second helper with its own cap counters.
+private val stores = HashMap<String, SqliteQueueStore>()
+
 @Suppress("DEPRECATION") // activeNetworkInfo is the API available on every supported level
 private fun online(cm: ConnectivityManager?): Boolean = try {
     cm?.activeNetworkInfo?.isConnected ?: true
@@ -110,7 +113,7 @@ public fun Ket.Companion.init(context: Context, key: String, config: KetConfig):
     var lifecycle: Lifecycle? = null
     var anr: AnrWatchdog? = null
     val platform = KetPlatform(
-        queue = if (disk) SqliteQueueStore(app, "$name.db") else MemoryQueueStore(),
+        queue = if (disk) stores.getOrPut(name) { SqliteQueueStore(app, "$name.db") } else MemoryQueueStore(),
         prefs = if (disk) PrefsStore(app.getSharedPreferences(name, Context.MODE_PRIVATE)) else MemoryKeyValueStore(),
         context = ctx,
         device = mapOf("os" to "Android", "osVersion" to Build.VERSION.RELEASE),
@@ -126,7 +129,7 @@ public fun Ket.Companion.init(context: Context, key: String, config: KetConfig):
     val ket = Ket(key, config, platform)
     lifecycle = Lifecycle(ket, config.captureScreens).also { (app as? Application)?.registerActivityLifecycleCallbacks(it) }
     if (config.captureCrashes) {
-        anr = AnrWatchdog(ket).also { it.start() }
+        anr = AnrWatchdog(ket, if (disk) app.getSharedPreferences(name, Context.MODE_PRIVATE) else null).also { it.start() }
         if (disk) reportExitInfo(app, ket, app.getSharedPreferences(name, Context.MODE_PRIVATE))
     }
     ket.appVersionSeen(version, build)
