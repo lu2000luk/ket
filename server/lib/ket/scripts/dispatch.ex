@@ -28,7 +28,7 @@ defmodule Ket.Scripts.Dispatch do
   `:scripts`, picked by the trigger id) with `:erpc`: request-path sync waits for the remote outcome, post-ack sync
   is a local task around that call, `.background` is a cast. No scripts node: the handlers count as `rejected` and
   the fail mode applies. `reload/1` re-reads an env's registry from `config :ket, Ket.Scripts.Dispatch,
-  registry_source: mod` (`mod.fetch(env_id) :: {:ok, registry} | :none`; the deploy pipeline, #52, provides it).
+  registry_source: mod` (`mod.fetch(env_id) :: {:ok, registry} | :none`; default `Ket.Scripts.Deployments`, #52).
 
   Loops (03 §6.2 rule 4): opt `:origin` (`origin/1` of a script-emitted event) skips every handler whose
   `script|hook` is already in the event's chain and gives the invocation its depth, which the bridge's
@@ -648,19 +648,17 @@ defmodule Ket.Scripts.Dispatch do
   # --- registry reload and introspection (the script_handlers / script_breakers Ops) --------------------------
 
   @doc """
-  Re-reads `env_id`'s registry from the configured `registry_source` and installs it on every node; `:none` from the
-  source removes the env's handlers. `{:error, unavailable}` when no source is configured (before #52).
+  Re-reads `env_id`'s registry from its source and installs it on every node; `:none` from the source removes the
+  env's handlers. The source is `Ket.Scripts.Deployments` (the env's live deployments, #52) unless
+  `config :ket, Ket.Scripts.Dispatch, registry_source: mod` names another (tests).
   """
   @spec reload(String.t()) ::
           {:ok, %{version: integer() | nil, hooks: non_neg_integer()}} | {:error, Error.t()}
   def reload(env_id) do
-    case Application.get_env(:ket, __MODULE__, [])[:registry_source] do
-      nil ->
-        {:error, Error.new(:unavailable, "no registry source is configured (deployments, #52)")}
+    source =
+      Application.get_env(:ket, __MODULE__, [])[:registry_source] || Ket.Scripts.Deployments
 
-      source ->
-        reload_from(env_id, source.fetch(env_id))
-    end
+    reload_from(env_id, source.fetch(env_id))
   end
 
   defp reload_from(env_id, {:ok, registry}) do

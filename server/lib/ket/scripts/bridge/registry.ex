@@ -47,6 +47,11 @@ defmodule Ket.Scripts.Bridge.Registry do
     :ok
   end
 
+  def drop_bundle(key) do
+    :ets.delete(@bundles, key)
+    :ok
+  end
+
   def bundle(key) do
     case :ets.lookup(@bundles, key) do
       [{_, b}] -> {:ok, b}

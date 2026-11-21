@@ -1,0 +1,169 @@
+defmodule Ket.Scripts.Capabilities do
+  @moduledoc """
+  The capability manifest (03 §9.4; the `Ket.Capabilities` shape of 03 §7): what `capabilities({...})` in a script
+  requests. `validate/1` checks it at build time, `escalation/2` is the diff a deploy is gated on (`scripts:grant`),
+  and `grants/1` turns the approved set (`script_deployments.granted_caps`) into the bridge permissions an
+  invocation runs with (`Ket.Scripts.Bridge.Catalog`, checked with `Ket.Authz.covers?/2`).
+
+  Shape: `kv`, `users`, `computed`, `policies`: `"read" | "write"`; `flags`: `"read" | "override" | "write"`;
+  `events`: a list of event names or `"*"`; `connectors`: `%{name => "read" | "write"}`; `ai`: a subset of
+  `["decide", "complete"]`; `jobs`, `offers`, `journeys`, `pii`: booleans. As built (Milestone B): `cohorts`,
+  `insights` and `sql` take `"read"` too, so the bridge's read ops of those resources can be granted.
+  """
+  @rw ~w(read write)
+  @leveled %{
+    "kv" => @rw,
+    "users" => @rw,
+    "computed" => @rw,
+    "policies" => @rw,
+    "flags" => ~w(read override write),
+    "cohorts" => ~w(read),
+    "insights" => ~w(read),
+    "sql" => ~w(read)
+  }
+  @flags ~w(jobs offers journeys pii)
+  @ai ~w(decide complete)
+  @name ~r/^[A-Za-z0-9_$.:\-]{1,128}$/
+
+  @doc "Validates a requested capability map; `nil` is none. Returns the map with `false` flags dropped."
+  @spec validate(term()) :: {:ok, map()} | {:error, String.t()}
+  def validate(nil), do: {:ok, %{}}
+
+  def validate(caps) when is_map(caps) do
+    Enum.reduce_while(caps, {:ok, %{}}, fn {k, v}, {:ok, acc} ->
+      case check(to_string(k), v) do
+        :drop -> {:cont, {:ok, acc}}
+        {:ok, v} -> {:cont, {:ok, Map.put(acc, to_string(k), v)}}
+        {:error, msg} -> {:halt, {:error, "capabilities.#{k}: #{msg}"}}
+      end
+    end)
+  end
+
+  def validate(_), do: {:error, "capabilities must be an object"}
+
+  defp check(k, v) when is_map_key(@leveled, k) do
+    levels = Map.fetch!(@leveled, k)
+    if v in levels, do: {:ok, v}, else: {:error, "expected one of #{Enum.join(levels, ", ")}"}
+  end
+
+  defp check(k, v) when k in @flags and is_boolean(v), do: if(v, do: {:ok, true}, else: :drop)
+  defp check(k, _) when k in @flags, do: {:error, "expected a boolean"}
+  defp check("events", "*"), do: {:ok, "*"}
+
+  defp check("events", names) when is_list(names) do
+    if Enum.all?(names, &(is_binary(&1) and &1 =~ @name)),
+      do: {:ok, names |> Enum.uniq() |> Enum.sort()},
+      else: {:error, "expected \"*\" or a list of event names"}
+  end
+
+  defp check("ai", list) when is_list(list) do
+    if Enum.all?(list, &(&1 in @ai)),
+      do: {:ok, list |> Enum.uniq() |> Enum.sort()},
+      else: {:error, "expected a subset of #{inspect(@ai)}"}
+  end
+
+  defp check("connectors", m) when is_map(m) do
+    if Enum.all?(m, fn {n, l} -> to_string(n) =~ @name and l in @rw end),
+      do: {:ok, Map.new(m, fn {n, l} -> {to_string(n), l} end)},
+      else: {:error, "expected {name: \"read\" | \"write\"}"}
+  end
+
+  defp check(k, _) when k in ["events", "ai", "connectors"], do: {:error, "invalid value"}
+  defp check(_k, _), do: {:error, "unknown capability"}
+
+  @doc """
+  The capabilities `new` requests beyond `old` (both stored maps), as sorted `"<path>: <level>"` strings such as
+  `"connectors.main: write"` or `"events: signup"`. Empty when `new` asks for nothing more (removing needs no
+  approval, 03 §9.4).
+  """
+  @spec escalation(map() | nil, map() | nil) :: [String.t()]
+  def escalation(old, new) do
+    have = entries(old || %{})
+
+    for(
+      {path, level, label} <- entries(new || %{}),
+      not covered?(have, path, level),
+      uniq: true,
+      do: label
+    )
+    |> Enum.sort()
+  end
+
+  defp covered?(have, path, level) do
+    Enum.any?(have, fn {p, l, _} ->
+      l >= level and (p == path or (p == "events.*" and String.starts_with?(path, "events.")))
+    end)
+  end
+
+  # {path, rank, label}: a higher rank covers a lower one on the same path
+  defp entries(caps) do
+    Enum.flat_map(caps, fn
+      {k, v} when is_map_key(@leveled, k) ->
+        rank = Enum.find_index(Map.fetch!(@leveled, k), &(&1 == v)) + 1
+        [{k, rank, "#{k}: #{v}"}]
+
+      {"events", "*"} ->
+        [{"events.*", 1, "events: *"}]
+
+      {"events", names} ->
+        for n <- names, do: {"events." <> n, 1, "events: #{n}"}
+
+      {"ai", list} ->
+        for a <- list, do: {"ai." <> a, 1, "ai: #{a}"}
+
+      {"connectors", m} ->
+        Enum.map(m, &connector/1)
+
+      {k, true} ->
+        [{k, 1, "#{k}: true"}]
+
+      _ ->
+        []
+    end)
+  end
+
+  defp connector({n, l}),
+    do: {"connectors." <> n, if(l == "write", do: 2, else: 1), "connectors.#{n}: #{l}"}
+
+  @doc "The bridge permissions (`kv:write`, `events:write`, ...) a deployment with `caps` grants its invocations."
+  @spec grants(map() | nil) :: [String.t()]
+  def grants(caps) do
+    (caps || %{})
+    |> Enum.flat_map(fn
+      {"flags", "read"} ->
+        ["flags:read"]
+
+      {"flags", _} ->
+        ["flags:write"]
+
+      {k, v} when is_map_key(@leveled, k) ->
+        ["#{k}:#{v}"]
+
+      {"events", _} ->
+        ["events:write"]
+
+      {"connectors", m} when map_size(m) > 0 ->
+        [if("write" in Map.values(m), do: "connectors:write", else: "connectors:read")]
+
+      {"ai", list} ->
+        Enum.map(list, &if(&1 == "decide", do: "ai:read", else: "ai:write"))
+
+      {"jobs", true} ->
+        ["jobs:write"]
+
+      {"offers", true} ->
+        ["offers:write"]
+
+      {"journeys", true} ->
+        ["messaging:write"]
+
+      {"pii", true} ->
+        ["pii:read"]
+
+      _ ->
+        []
+    end)
+    |> Enum.uniq()
+    |> Enum.sort()
+  end
+end

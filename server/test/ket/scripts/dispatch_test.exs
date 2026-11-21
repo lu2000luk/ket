@@ -802,7 +802,7 @@ defmodule Ket.Scripts.DispatchTest do
     send(Process.whereis(Dispatch.Registry), {:scripts_registry_sync, self()})
     assert_receive {:scripts_registry, ^env, 5, _}
 
-    assert {:error, %{code: :unavailable}} = Dispatch.reload(env)
+    # without a configured source reload reads Ket.Scripts.Deployments (test/ket/scripts/deployments_test.exs)
 
     defmodule Source do
       @moduledoc false

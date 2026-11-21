@@ -295,6 +295,99 @@ defmodule Ket.Scripts.Runtime do
   defp status({:ok, _}), do: :ok
   defp status({:error, %Error{code: code}}), do: code
 
+  @manifest_ms 2_000
+
+  @doc """
+  Extracts the manifest of a version (03 §9.2 step 7): serves `bundle` under the env-less `key` (`scv_<id>:<sha12>`),
+  then `POST /manifest` on a `:sandbox` process (a `:default` one when the sandbox pool has none ready). Module
+  evaluation runs the registrations; the load has a 2 s limit, enforced by the watchdog like an invocation (a
+  module-scope loop kills that sandbox process, never a production one). Returns the decoded manifest or
+  `script_load_error` (the module threw while loading; `message` from the host), `script_timeout`,
+  `script_killed`, `script_unavailable`.
+  """
+  @spec manifest(String.t(), map()) :: {:ok, map()} | {:error, Error.t()}
+  def manifest(key, bundle) do
+    Bridge.put_bundle(key, bundle)
+    max = :persistent_term.get({__MODULE__, :max_inflight})
+    pool = if Router.ranked(:sandbox, key) == [], do: :default, else: :sandbox
+
+    with {:ok, id, sock, boot} <- Router.pick(pool, key, max) do
+      inv = Ket.ID.generate("inv")
+      :ets.insert(@inflight, {inv, id, boot, now_ms() + @manifest_ms, key, :running})
+
+      try do
+        sock
+        |> Proc.request(:post, "/manifest", [{"ket-version-key", key}], "", @manifest_ms + 500)
+        |> manifest_reply(inv)
+      after
+        :ets.delete(@inflight, inv)
+        :ets.update_counter(@procs, id, {6, -1})
+        Bridge.drop_bundle(key)
+      end
+    end
+  end
+
+  defp manifest_reply({:ok, %{status: 200, body: b}}, _inv) do
+    case Jason.decode(b) do
+      {:ok, %{} = m} -> {:ok, m}
+      _ -> {:error, Error.new(:script_host_error, "host answered an invalid manifest")}
+    end
+  end
+
+  defp manifest_reply({:ok, %{status: s, body: b}}, _inv) when s in [422, 500] do
+    msg =
+      case Jason.decode(b) do
+        {:ok, %{"error" => %{"message" => m}}} when is_binary(m) -> m
+        _ -> "module evaluation failed"
+      end
+
+    {:error, Error.new(:script_load_error, msg)}
+  end
+
+  defp manifest_reply({:ok, %{status: s}}, _inv),
+    do: {:error, Error.new(:script_host_error, "host answered #{s}")}
+
+  defp manifest_reply({:error, e}, inv) do
+    cond do
+      match?([{_, _, _, _, _, :killed}], :ets.lookup(@inflight, inv)) ->
+        {:error, Error.new(:script_killed, "module evaluation was killed by the watchdog")}
+
+      Map.get(e, :reason) == :timeout ->
+        {:error, Error.new(:script_timeout, "module evaluation exceeded #{@manifest_ms} ms")}
+
+      true ->
+        {:error, Error.new(:script_unavailable, "workerd process unreachable")}
+    end
+  end
+
+  @doc """
+  Prewarms `version_keys` (03 §3.3): `POST /prewarm` on the top two `:default` processes of each key's rendezvous
+  order, in parallel, bounded by `timeout_ms`. Returns `%{key => :ok | {:error, reason}}`.
+  """
+  @spec prewarm([String.t()], pos_integer()) :: %{String.t() => :ok | {:error, term()}}
+  def prewarm(version_keys, timeout_ms \\ 5_000) do
+    for key <- version_keys,
+        {_, _, sock, _, _, _} <- Enum.take(Router.ranked(:default, key), 2) do
+      {key, sock}
+    end
+    |> Task.async_stream(
+      fn {key, sock} ->
+        case Proc.request(sock, :post, "/prewarm", [{"ket-version-key", key}], "", timeout_ms) do
+          {:ok, %{status: 204}} -> {key, :ok}
+          {:ok, %{status: s}} -> {key, {:error, s}}
+          {:error, e} -> {key, {:error, Map.get(e, :reason, e)}}
+        end
+      end,
+      timeout: timeout_ms + 500,
+      on_timeout: :kill_task
+    )
+    |> Enum.reduce(Map.new(version_keys, &{&1, :ok}), fn
+      {:ok, {key, {:error, _} = e}}, acc -> Map.put(acc, key, e)
+      {:ok, _}, acc -> acc
+      {:exit, _}, acc -> acc
+    end)
+  end
+
   @doc "Readiness (01 §12): `:ok` when at least one `:default` process is ready."
   @spec check() :: :ok | {:error, :no_ready_workerd}
   def check do

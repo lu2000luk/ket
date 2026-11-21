@@ -28,6 +28,9 @@ defmodule Ket.Scripts.Runtime.Proc do
 
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts)
 
+  @doc "The workerd compatibility date of the host and the default of loaded versions (03 §9.6)."
+  def compat_date, do: @compat_date
+
   @doc "Kills the workerd lifetime `boot` (no-op if it already restarted); it is then restarted."
   def kill(pid, boot), do: GenServer.cast(pid, {:kill, boot})
 

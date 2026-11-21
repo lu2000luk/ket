@@ -80,11 +80,14 @@ defmodule Ket.Application do
       # flag snapshots: the edge evaluates, the API serves flags.evaluate (05 §6.1)
       Ket.Flags.Snapshot,
       # every node reads hook handlers (edge routes, ingest); scripts nodes invoke them (03 §6.3)
-      Ket.Scripts.Dispatch.Registry,
-      KetWeb.Edge.ComputedStream,
-      # every node: edge nodes publish the live tail, api nodes hold the viewers (02 §6.9)
-      Ket.Ingest.Tail
-    ]
+      Ket.Scripts.Dispatch.Registry
+    ] ++
+      Ket.Scripts.child_specs() ++
+      [
+        KetWeb.Edge.ComputedStream,
+        # every node: edge nodes publish the live tail, api nodes hold the viewers (02 §6.9)
+        Ket.Ingest.Tail
+      ]
   end
 
   @doc false
