@@ -18,7 +18,9 @@ export default {
           globalOutbound: null,
         }));
         try {
-          const result = await worker.getEntrypoint().invoke(args, req.headers.get("ket-invocation"));
+          const result = await worker
+            .getEntrypoint()
+            .invoke(args, req.headers.get("ket-invocation"));
           return Response.json({ result });
         } catch (e) {
           return Response.json({ error: String(e.message) }, { status: 500 });
@@ -48,7 +50,15 @@ export default {
         const secs = (performance.now() - t0) / 1000;
         const sorted = Array.from(lat).sort((a, b) => a - b);
         const q = (p) => sorted[Math.min(n - 1, Math.floor(p * n))] * 1000; // microseconds
-        return Response.json({ n, c, calls_per_s: n / secs, mean_us: (secs * 1e6 * c) / n, p50_us: q(0.5), p99_us: q(0.99), max_us: q(1) });
+        return Response.json({
+          n,
+          c,
+          calls_per_s: n / secs,
+          mean_us: (secs * 1e6 * c) / n,
+          p50_us: q(0.5),
+          p99_us: q(0.99),
+          max_us: q(1),
+        });
       }
       default:
         return new Response("not found", { status: 404 });

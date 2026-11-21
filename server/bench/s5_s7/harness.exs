@@ -9,7 +9,8 @@ defmodule S57.Cgroup do
 
   def delegate!(base) do
     # Docker mounts cgroup2 read-only unless --privileged; remount needs CAP_SYS_ADMIN (a prod entrypoint does this once).
-    if File.touch(Path.join(@root, "cgroup.procs")) != :ok, do: {_, 0} = System.cmd("mount", ["-o", "remount,rw", @root])
+    if File.touch(Path.join(@root, "cgroup.procs")) != :ok,
+      do: {_, 0} = System.cmd("mount", ["-o", "remount,rw", @root])
 
     # cgroup v2 "no internal processes": controllers can only be enabled for children once this cgroup holds no processes.
     File.mkdir_p!(Path.join(@root, "init"))

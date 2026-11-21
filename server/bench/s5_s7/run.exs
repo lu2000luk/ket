@@ -50,26 +50,61 @@ end
 case mode do
   "check" ->
     # S5: limits applied, read back from the cgroup of the live daemon
-    cg = "/sys/fs/cgroup/" <> (S57.Proc.info(proc).daemon |> MuonTrap.Daemon.cgroup_path() |> String.trim_leading("/"))
-    got = for f <- ~w(memory.max cpu.max memory.oom.group pids.max), into: %{}, do: {f, S57.Cgroup.read(cg, f)}
-    want = %{"memory.max" => "#{mem}", "cpu.max" => "200000 100000", "memory.oom.group" => "1", "pids.max" => "64"}
+    cg =
+      "/sys/fs/cgroup/" <>
+        (S57.Proc.info(proc).daemon |> MuonTrap.Daemon.cgroup_path() |> String.trim_leading("/"))
+
+    got =
+      for f <- ~w(memory.max cpu.max memory.oom.group pids.max),
+          into: %{},
+          do: {f, S57.Cgroup.read(cg, f)}
+
+    want = %{
+      "memory.max" => "#{mem}",
+      "cpu.max" => "200000 100000",
+      "memory.oom.group" => "1",
+      "pids.max" => "64"
+    }
+
     check.("S5 limits applied", got == want, got)
-    comms = for p <- cg |> S57.Cgroup.read("cgroup.procs") |> String.split(), do: File.read!("/proc/#{p}/comm") |> String.trim()
+
+    comms =
+      for p <- cg |> S57.Cgroup.read("cgroup.procs") |> String.split(),
+          do: File.read!("/proc/#{p}/comm") |> String.trim()
+
     check.("S5 workerd is in the cgroup", "workerd" in comms, comms)
 
     # S5: exceeding memory.max OOM-kills the group and the process comes back
     boot0 = S57.Proc.info(proc).boot
     res = S57.Client.invoke(sock.(), "hog", hog, %{}, 30_000)
-    receive do: ({:proc, :down, r} -> check.("S5 OOM kills the process", true, {res |> elem(0), r}))
+
+    receive do: ({:proc, :down, r} ->
+                   check.("S5 OOM kills the process", true, {res |> elem(0), r}))
+
     S57.Proc.await_ready()
     events = S57.Cgroup.read(base, "memory.events")
-    check.("S5 kernel recorded the OOM kill (memory.events)", Regex.match?(~r/oom_kill [1-9]/, events), events)
-    check.("S5 process restarted (new boot)", S57.Proc.info(proc).boot != boot0, S57.Proc.info(proc).boot)
+
+    check.(
+      "S5 kernel recorded the OOM kill (memory.events)",
+      Regex.match?(~r/oom_kill [1-9]/, events),
+      events
+    )
+
+    check.(
+      "S5 process restarted (new boot)",
+      S57.Proc.info(proc).boot != boot0,
+      S57.Proc.info(proc).boot
+    )
 
     # S6: a bridge call round-trips over UDS with the right payload
     payload = %{"hello" => "bridge", "n" => 42, "list" => [1, 2, 3]}
     {:ok, %{"result" => r}} = S57.Client.invoke(sock.(), "echo", echo, payload, 5_000)
-    check.("S6 bridge round trip over UDS", r["echo"] == payload and String.starts_with?(r["inv"] || "", "inv_"), r)
+
+    check.(
+      "S6 bridge round trip over UDS",
+      r["echo"] == payload and String.starts_with?(r["inv"] || "", "inv_"),
+      r
+    )
 
     # S7: runaway isolate detected and killed; the replacement serves the next request
     out = S57.Watchdog.invoke(proc, "spin", spin, %{}, 200)
@@ -101,7 +136,12 @@ case mode do
         {kill_ms, S57.Watchdog.ms(t0)}
       end
 
-    IO.puts(Jason.encode!(%{s7_kill_ms: S57.stats(Enum.map(rs, &elem(&1, 0))), s7_ready_after_kill_ms: S57.stats(Enum.map(rs, &elem(&1, 1)))}))
+    IO.puts(
+      Jason.encode!(%{
+        s7_kill_ms: S57.stats(Enum.map(rs, &elem(&1, 0))),
+        s7_ready_after_kill_ms: S57.stats(Enum.map(rs, &elem(&1, 1)))
+      })
+    )
 end
 
 System.halt(0)
