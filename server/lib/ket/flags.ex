@@ -4,6 +4,8 @@ defmodule Ket.Flags do
   the tuple form `Ket.Flags.KIR.Eval` interprets, and `Ket.Flags.Hash` is the bucketing hash. `Ket.Flags.Store`
   keeps definitions, per-environment state and revisions (05 §2.1), validated by `Ket.Flags.Check`;
   `Ket.Flags.Payload` builds the §4.3 payload from the stored rows and `Ket.Flags.Eval` evaluates it (§4.4).
+  `Ket.Flags.Overrides` holds per-user overrides (User Store `$flags.<key>`), `Ket.Flags.Lifecycle` stale
+  detection and code references, `Ket.Flags.Schema` the `value_schema` subset of json flags (§9).
   Conformance vectors shared with every SDK: `packages/flag-vectors`.
   """
   use Boundary,
@@ -29,6 +31,8 @@ defmodule Ket.Flags do
       Hash,
       KIR,
       KIR.Eval,
+      Lifecycle,
+      Overrides,
       Payload,
       Snapshot,
       Store,

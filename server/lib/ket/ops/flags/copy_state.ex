@@ -1,0 +1,66 @@
+defmodule Ket.Ops.Flags.CopyState do
+  @moduledoc "Op `flags.copy_state` (05 §16): one environment's state of a flag copied into another."
+
+  alias Ket.Flags.Store
+  alias Ket.Ops.Flags.{Definition, EnvFlag}
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "FlagsCopyStateInput",
+      type: :object,
+      properties: %{
+        env_id: %Schema{type: :string, description: "Target environment id (`env_...`)"},
+        from_env_id: %Schema{type: :string, description: "Source environment id, same project"},
+        key: Definition.key_property()
+      },
+      required: [:env_id, :from_env_id, :key],
+      additionalProperties: false
+    })
+  end
+
+  use Ket.Op,
+    name: "flags.copy_state",
+    summary: "Copy a flag's targeting from one environment to another",
+    description: """
+    Copies a flag's whole state (enabled, off_variant, default_serve, rules, targets incl. uploaded target sets,
+    prerequisites, bucket_by and the switches) from from_env_id into env_id (both of one project); the target
+    gets a new version. Needs flags:read on the source and flags:write on the target. Preview it with
+    flags.dry_run (from_env_id) or compare first with flags.diff (other_env_id).
+    """,
+    permission: "flags:write",
+    scope: :environment,
+    input: Input,
+    output: EnvFlag,
+    http: {:post, "/api/v1/environments/:env_id/flags/:key/copy"},
+    risk: :write,
+    toolset: :flags,
+    confirm: :production,
+    examples: [
+      %{
+        input: %{
+          env_id: "env_01h455vb4pex5vsknk084sn02q",
+          from_env_id: "env_01h455vb4pex5vsknk084sn02r",
+          key: "new-checkout"
+        },
+        note: "promote staging targeting to production"
+      }
+    ]
+
+  @fields [:enabled, :version | Ket.Flags.Check.state_fields()]
+
+  @impl true
+  def run(actor, input, opts) do
+    t = opts[:target]
+
+    with :ok <- Definition.can_read(actor, t, input.from_env_id),
+         {:ok, old} <- Store.get(t.env_id, input.key),
+         {:ok, new} <- Store.copy_state(input.from_env_id, t.env_id, input.key, actor) do
+      {:ok, EnvFlag.render(new),
+       Map.put(Definition.diff(old, new, @fields), :from_env_id, [nil, input.from_env_id])}
+    end
+  end
+end

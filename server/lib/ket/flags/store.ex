@@ -15,18 +15,34 @@ defmodule Ket.Flags.Store do
   effective `locality`: `server` when the flag's own rules and settings need it or any prerequisite (transitively) is
   `server` (the same rule `Ket.Flags.Payload` applies).
 
-  Not here yet: target sets over 1000 ids, scheduled changes, rollout plans, `value_schema` enforcement, branch
-  flags (R-15), dry runs.
+  Also here: copying a state between environments (`copy_state/4`, target sets duplicated), the revision log
+  (`revisions/3`, `revision/4`, `restore_revision/4`, `diff/2`), previews (`preview/2`: a write applied in a
+  transaction that is rolled back) and large target lists (`stage_targets/5` + `commit_targets/5`): ids are staged
+  under a new `set_id` in `flag_target_sets` by as many calls as needed (at most 10,000 per call, inserted 1000 rows
+  per statement, 1,000,000 per set), then one call swaps `targets[variant]` to `{"set": set_id, "count": n}`. A
+  state may name only committed sets of its own flag and env. Replaced sets are kept, so older revisions stay
+  restorable. shortcut: abandoned staged uploads and replaced sets are never deleted; add a sweep to the lifecycle
+  job when sets get big.
+
+  A toggle broadcasts `{:flag_toggled, env_id, key, enabled, state_version, config_version}` on the same topic just
+  before its `:cfg_changed`, so `Ket.Flags.Snapshot` can patch one flag instead of rebuilding the env (05 §6.1).
+
+  Not here yet: scheduled changes, rollout plans, branch flags (R-15).
   """
 
   import Ecto.Query, only: [from: 2, where: 3]
 
   alias Ket.{Actor, Error, Repo, Tenancy}
-  alias Ket.Flags.{Check, EnvFlag, EnvState, Flag, Revision}
+  alias Ket.Flags.{Check, EnvFlag, EnvState, Flag, Revision, TargetSet, TargetUpload}
 
   # 05 §9: json flag values per project (every env sees all of them)
   @max_json_bytes 524_288
   @alphabet ~c"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+  @max_upload 10_000
+  @max_set 1_000_000
+  @chunk 1000
+  @max_revisions 200
+  @restorable [:enabled | Check.state_fields()]
 
   @doc "The PubSub topic of an environment's config changes (01 §8)."
   @spec topic(String.t()) :: String.t()
@@ -91,19 +107,32 @@ defmodule Ket.Flags.Store do
   end
 
   @doc """
-  Every non-archived flag of the environment with its state, for the snapshot / payload build (05 §4.3, §6.1),
+  Every flag of the environment with its state, archived ones included (`Ket.Flags.Payload` keeps serving an
+  archived flag for 30 days with reason `STATIC`, 05 §7.2, OD-49), for the snapshot / payload build (05 §4.3, §6.1),
   sorted by key: plain maps (`Ket.Flags.Payload` reads them with `f[:field]`) with the `Ket.Flags.EnvFlag` fields
   (= 05 §2.1 column names); `value_type` and `locality` are strings as in the payload.
   """
   @spec list_for_payload(String.t()) :: [map()]
   def list_for_payload(env_id) do
-    for e <- list(env_id),
+    for e <- list(env_id, archived: true),
         do: %{
           Map.from_struct(e)
           | value_type: to_string(e.value_type),
-            locality: to_string(e.locality)
+            locality: to_string(e.locality),
+            targets: expand(e.targets || %{})
         }
   end
+
+  # target set references become their id lists
+  defp expand(targets) do
+    Map.new(targets, fn
+      {v, %{"set" => id}} -> {v, set_values(id)}
+      kv -> kv
+    end)
+  end
+
+  defp set_values(set_id),
+    do: Repo.all(from t in TargetSet, where: t.set_id == ^set_id, select: t.value)
 
   # --- definition writes --------------------------------------------------------------------------------------
 
@@ -177,6 +206,322 @@ defmodule Ket.Flags.Store do
     end)
   end
 
+  # --- copy, revisions, previews ------------------------------------------------------------------------------
+
+  @doc """
+  Copies the state of `key` (enabled, rules, targets, prerequisites and the switches) from environment `from_env`
+  to `to_env` of the same project; target sets are duplicated into `to_env`. Returns the new state of `to_env`.
+  """
+  @spec copy_state(String.t(), String.t(), String.t(), Actor.t()) ::
+          {:ok, EnvFlag.t()} | {:error, Error.t()}
+  def copy_state(from_env, to_env, key, actor) do
+    tx(fn ->
+      with {:ok, src} <- env(from_env),
+           {:ok, dst} <- env(to_env),
+           :ok <- check(src.project_id == dst.project_id, :not_found, "environment not found"),
+           :ok <- check(src.id != dst.id, :invalid_input, "source and target are the same"),
+           {:ok, flag} <- live_definition(dst.project_id, key),
+           {:ok, from} <- get(src.id, key),
+           {:ok, targets} <- copy_sets(from.targets || %{}, flag, dst.id),
+           changes = from |> Map.take(@restorable) |> Map.put(:targets, targets),
+           {:ok, _row} <- put_state(flag, dst.id, changes, actor, false),
+           do: get(dst.id, key)
+    end)
+  end
+
+  defp copy_sets(targets, flag, env_id) do
+    Enum.reduce_while(targets, {:ok, %{}}, fn
+      {v, %{"set" => id}}, {:ok, acc} ->
+        set = new_set_id()
+        values = set_values(id)
+        insert_set(set, env_id, values)
+
+        case upload_row(set, env_id, flag, v, length(values), DateTime.utc_now()) do
+          {:ok, _} ->
+            {:cont, {:ok, Map.put(acc, v, %{"set" => set, "count" => length(values)})}}
+
+          error ->
+            {:halt, error}
+        end
+
+      {v, ids}, {:ok, acc} ->
+        {:cont, {:ok, Map.put(acc, v, ids)}}
+    end)
+  end
+
+  @doc """
+  Revisions of `key`, newest first: env state revisions of `env_id`, or with `definition: true` the project-level
+  definition revisions. Opts: `limit` (default 50, at most #{@max_revisions}), `before` (versions below it).
+  """
+  @spec revisions(String.t(), String.t(), keyword()) ::
+          {:ok, [Revision.t()]} | {:error, Error.t()}
+  def revisions(env_id, key, opts \\ []) do
+    with {:ok, env} <- env(env_id),
+         {:ok, flag} <- get_definition(env.project_id, key) do
+      limit = min(opts[:limit] || 50, @max_revisions)
+
+      q =
+        from(r in Revision,
+          where: r.flag_id == ^flag.id,
+          order_by: [desc: r.version],
+          limit: ^limit
+        )
+        |> revision_scope(env.id, opts[:definition])
+
+      q = if opts[:before], do: where(q, [r], r.version < ^opts[:before]), else: q
+      {:ok, Repo.all(q)}
+    end
+  end
+
+  @doc "One revision of `key` by version: of `env_id`'s state, or with `definition: true` of the definition."
+  @spec revision(String.t(), String.t(), integer(), keyword()) ::
+          {:ok, Revision.t()} | {:error, Error.t()}
+  def revision(env_id, key, version, opts \\ []) do
+    with {:ok, env} <- env(env_id),
+         {:ok, flag} <- get_definition(env.project_id, key) do
+      from(r in Revision, where: r.flag_id == ^flag.id and r.version == ^version)
+      |> revision_scope(env.id, opts[:definition])
+      |> Repo.one()
+      |> case do
+        nil -> {:error, Error.new(:not_found, "revision #{version} of #{key} not found")}
+        r -> {:ok, r}
+      end
+    end
+  end
+
+  defp revision_scope(q, _env_id, true), do: where(q, [r], is_nil(r.env_id))
+  defp revision_scope(q, env_id, _), do: where(q, [r], r.env_id == ^env_id)
+
+  @doc """
+  Puts the env state of revision `version` back as a new version (the revision log is never rewritten). An
+  environment's version 1 that was never stored is the default state.
+  """
+  @spec restore_revision(String.t(), String.t(), integer(), Actor.t()) ::
+          {:ok, EnvFlag.t()} | {:error, Error.t()}
+  def restore_revision(env_id, key, version, actor) do
+    tx(fn ->
+      with {:ok, env} <- env(env_id),
+           {:ok, flag} <- live_definition(env.project_id, key),
+           {:ok, state} <- state_at(env.id, key, version),
+           {:ok, _row} <- put_state(flag, env.id, state, actor, false),
+           do: get(env.id, key)
+    end)
+  end
+
+  @doc """
+  The env state of `key` at `version` (`enabled` and the state fields, atom keys): its revision, or the default
+  state for a version 1 that was never stored.
+  """
+  @spec state_at(String.t(), String.t(), integer()) :: {:ok, map()} | {:error, Error.t()}
+  def state_at(env_id, key, version) do
+    case revision(env_id, key, version) do
+      {:ok, r} ->
+        {:ok,
+         for(
+           f <- @restorable,
+           Map.has_key?(r.state, Atom.to_string(f)),
+           into: %{},
+           do: {f, r.state[Atom.to_string(f)]}
+         )}
+
+      {:error, _} when version == 1 ->
+        with {:ok, env} <- env(env_id),
+             {:ok, flag} <- get_definition(env.project_id, key),
+             do: {:ok, flag |> default_state(env_id) |> Map.take(@restorable)}
+
+      error ->
+        error
+    end
+  end
+
+  @doc """
+  The fields that differ between two states (`EnvFlag`s, revision `state` maps or plain maps, atom or string
+  keys): `%{field => [a, b]}` over `enabled` and the state fields; rules compare without their compiled parts.
+  """
+  @spec diff(map(), map()) :: %{atom() => [term()]}
+  def diff(a, b) do
+    Enum.reduce(@restorable, %{}, fn f, acc ->
+      {x, y} = {field(a, f), field(b, f)}
+      if x == y, do: acc, else: Map.put(acc, f, [x, y])
+    end)
+  end
+
+  defp field(m, f) do
+    v = m |> Map.get(f, Map.get(m, Atom.to_string(f))) |> Jason.encode!() |> Jason.decode!()
+
+    if f == :rules and is_list(v),
+      do: Enum.map(v, &Map.drop(&1, ~w(kir locality regex cohorts))),
+      else: v
+  end
+
+  @doc """
+  Runs `write` (store writes, returning `{:ok, w}`) and then `read` in one transaction and rolls it back:
+  `{:ok, w, read_result}` shows what the change would do (a dry run); nothing is stored or broadcast.
+  """
+  @spec preview((-> {:ok, term()} | {:error, Error.t()}), (-> term())) ::
+          {:ok, term(), term()} | {:error, Error.t()}
+  def preview(write, read) do
+    run = fn ->
+      with {:ok, w} <- write.(), do: {:error, {:ket_preview, w, read.()}}
+    end
+
+    result = if Repo.in_transaction?(), do: Repo.savepoint(run), else: Repo.transact_write(run)
+
+    case result do
+      {:error, {:ket_preview, w, r}} -> {:ok, w, r}
+      {:error, %Error{}} = error -> error
+    end
+  end
+
+  # --- large target lists (05 §2.1) ---------------------------------------------------------------------------
+
+  @doc """
+  Stages ids for `targets[variant]` of `key` (at most #{@max_upload} per call; duplicates count once). `upload_id`
+  nil starts a new upload; else it must be an open upload of the same flag, env and variant. Returns the upload
+  (`set_id` is the upload id, `count` the ids staged so far).
+  """
+  @spec stage_targets(String.t(), String.t(), String.t(), String.t() | nil, [String.t()]) ::
+          {:ok, TargetUpload.t()} | {:error, Error.t()}
+  def stage_targets(env_id, key, variant, upload_id, ids) do
+    tx(fn ->
+      with {:ok, env} <- env(env_id),
+           {:ok, flag} <- live_definition(env.project_id, key),
+           :ok <-
+             check(
+               variant in Enum.map(flag.variants, & &1["key"]),
+               :invalid_input,
+               "variant: must be a variant key of #{key}"
+             ),
+           :ok <-
+             check(
+               is_list(ids) and length(ids) <= @max_upload and
+                 Enum.all?(ids, &(is_binary(&1) and byte_size(&1) in 1..256)),
+               :invalid_input,
+               "ids: at most #{@max_upload} ids of 1 to 256 bytes per call"
+             ),
+           {:ok, up} <- open_upload(upload_id, env.id, flag, variant),
+           :ok <- insert_set(up.set_id, env.id, Enum.uniq(ids)),
+           {:ok, count} <- set_count(up.set_id),
+           do: up |> Ecto.Changeset.change(count: count) |> Repo.update() |> result()
+    end)
+  end
+
+  @doc """
+  Swaps an open upload into the state: `targets[variant]` becomes the set (`mode` `:replace`), or the set plus the
+  ids the variant targeted before (`:add`). Returns the new env state.
+  """
+  @spec commit_targets(String.t(), String.t(), String.t(), :replace | :add, Actor.t()) ::
+          {:ok, EnvFlag.t()} | {:error, Error.t()}
+  def commit_targets(env_id, key, upload_id, mode, actor) do
+    tx(fn ->
+      with {:ok, env} <- env(env_id),
+           {:ok, flag} <- live_definition(env.project_id, key),
+           {:ok, up} <- open_upload(upload_id, env.id, flag, nil),
+           {:ok, current} <- get(env.id, key),
+           targets = current.targets || %{},
+           :ok <- add_old(mode, Map.get(targets, up.variant), up.set_id, env.id),
+           {:ok, count} <- set_count(up.set_id),
+           {:ok, _} <-
+             up
+             |> Ecto.Changeset.change(count: count, committed_at: DateTime.utc_now())
+             |> Repo.update()
+             |> result(),
+           ref = %{"set" => up.set_id, "count" => count},
+           {:ok, _row} <-
+             put_state(flag, env.id, %{targets: Map.put(targets, up.variant, ref)}, actor, false),
+           do: get(env.id, key)
+    end)
+  end
+
+  defp add_old(:add, old, set_id, env_id) when old != nil,
+    do: insert_set(set_id, env_id, ids_of(old))
+
+  defp add_old(_mode, _old, _set_id, _env_id), do: :ok
+
+  defp set_count(set_id) do
+    count = Repo.aggregate(from(t in TargetSet, where: t.set_id == ^set_id), :count)
+
+    if count <= @max_set,
+      do: {:ok, count},
+      else: check(false, :invalid_input, "a set holds at most #{@max_set} ids")
+  end
+
+  defp ids_of(%{"set" => id}), do: set_values(id)
+  defp ids_of(ids) when is_list(ids), do: ids
+
+  defp open_upload(nil, env_id, flag, variant) when is_binary(variant),
+    do: upload_row(new_set_id(), env_id, flag, variant, 0, nil)
+
+  defp open_upload(id, env_id, flag, variant) do
+    with {:ok, uuid} <- uuid(id),
+         %TargetUpload{committed_at: nil} = up <- Repo.get(TargetUpload, uuid),
+         true <- up.env_id == env_id and up.flag_id == flag.id and variant in [nil, up.variant] do
+      {:ok, up}
+    else
+      _ ->
+        {:error, Error.new(:not_found, "no open upload #{inspect(id)} for this flag and variant")}
+    end
+  end
+
+  defp uuid(id) when is_binary(id), do: Ecto.UUID.cast(id)
+  defp uuid(_), do: :error
+
+  defp upload_row(set_id, env_id, flag, variant, count, committed_at),
+    do:
+      %TargetUpload{
+        set_id: set_id,
+        env_id: env_id,
+        flag_id: flag.id,
+        variant: variant,
+        count: count,
+        committed_at: committed_at
+      }
+      |> Ecto.Changeset.change()
+      |> Repo.insert()
+      |> result()
+
+  defp insert_set(set_id, env_id, values) do
+    values
+    |> Enum.chunk_every(@chunk)
+    |> Enum.each(fn chunk ->
+      rows = for v <- chunk, do: %{set_id: set_id, env_id: env_id, value: v}
+      Repo.insert_all(TargetSet, rows, on_conflict: :nothing, conflict_target: [:set_id, :value])
+    end)
+
+    :ok
+  end
+
+  defp new_set_id, do: Ecto.UUID.load!(Ket.ID.uuid7())
+
+  # every set a change names must be a committed upload of this flag and env
+  defp sets_ok(%{targets: %{} = t}, flag, env_id) do
+    t = t |> Jason.encode!() |> Jason.decode!()
+    refs = for {_, %{"set" => id}} <- t, do: {id, uuid(id)}
+    known = committed_sets(for({_, {:ok, u}} <- refs, do: u), flag, env_id)
+
+    case Enum.find(refs, fn {_, u} -> not (match?({:ok, _}, u) and elem(u, 1) in known) end) do
+      nil ->
+        :ok
+
+      {id, _} ->
+        Check.err("targets", "#{inspect(id)} is not an uploaded target set of this flag and env")
+    end
+  end
+
+  defp sets_ok(_changes, _flag, _env_id), do: :ok
+
+  defp committed_sets([], _flag, _env_id), do: []
+
+  defp committed_sets(uuids, flag, env_id),
+    do:
+      Repo.all(
+        from u in TargetUpload,
+          where:
+            u.set_id in ^uuids and u.env_id == ^env_id and u.flag_id == ^flag.id and
+              not is_nil(u.committed_at),
+          select: u.set_id
+      )
+
   # --- internals ----------------------------------------------------------------------------------------------
 
   defp save_definition(flag, d, actor, new? \\ false) do
@@ -211,10 +556,12 @@ defmodule Ket.Flags.Store do
     prereqs? = Map.get(changes, :prerequisites, base.prerequisites) not in [nil, []]
     graph = if prereqs?, do: graph(flag, env_id), else: %{}
 
-    with {:ok, s} <- Check.state(changes, base, flag, graph),
+    with :ok <- sets_ok(changes, flag, env_id),
+         {:ok, s} <- Check.state(changes, base, flag, graph),
          {:ok, row} <- write_row(existing, if(new?, do: 1, else: 2), flag, env_id, s, actor),
          {:ok, _} <- revision(flag.id, env_id, row.version, state_json(row), actor) do
-      changed(env_id)
+      hint = if Map.keys(changes) == [:enabled], do: {flag.key, row.enabled, row.version}
+      changed(env_id, hint)
       {:ok, row}
     end
   end
@@ -235,10 +582,18 @@ defmodule Ket.Flags.Store do
       |> Repo.update()
       |> result()
 
-  defp changed(env_id) do
+  defp changed(env_id, toggle) do
     version = Tenancy.bump_config_version(env_id)
 
     Repo.after_commit(fn ->
+      with {key, enabled, fv} <- toggle,
+           do:
+             Phoenix.PubSub.broadcast(
+               Ket.PubSub,
+               topic(env_id),
+               {:flag_toggled, env_id, key, enabled, fv, version}
+             )
+
       Phoenix.PubSub.broadcast(Ket.PubSub, topic(env_id), {:cfg_changed, :flags, version})
     end)
   end
@@ -268,6 +623,7 @@ defmodule Ket.Flags.Store do
 
   defp revision(flag_id, env_id, version, state, actor) do
     %Revision{
+      id: Revision.new_id(),
       flag_id: flag_id,
       env_id: env_id,
       version: version,
