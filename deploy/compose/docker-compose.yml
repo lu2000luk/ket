@@ -56,6 +56,8 @@ services:
       CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
     volumes:
       - ch-data:/var/lib/clickhouse
+      # SQL editor isolation (02 §10.7.4, docs/spikes/S3.md): system.* needs grants, row policies only bind their users
+      - ./ch-s3/access.xml:/etc/clickhouse-server/config.d/access.xml:ro
     ulimits:
       nofile: { soft: 262144, hard: 262144 }
     healthcheck:
