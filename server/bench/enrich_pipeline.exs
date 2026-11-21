@@ -7,7 +7,9 @@
 #
 # Prints µs per event (median, p99) for each batch size. Every event carries the fixture's 12-key web context, a
 # `$current_url` with UTM params and a `$referrer`, so promotion, URL parsing and the properties re-encode all run.
-# Writes medians and p99 (ns per batch) to $KET_BENCH_OUT as JSON for `mix ket.bench.compare`.
+# Writes medians and p99 (ns per batch) to $KET_BENCH_OUT as JSON for `mix ket.bench.compare`. The `governance-*`
+# entries run the same batches under a governed env (02 §13: blocked names, 3 PII keys hashed in properties and set,
+# strict schema), the cost step 8 adds.
 Code.ensure_loaded?(Ket.Fixtures.KPK) or
   Code.require_file("../test/support/fixtures/kpk.ex", __DIR__)
 
@@ -28,6 +30,15 @@ cfg = %{
   EnvConfig.default()
   | store_ip: :truncated,
     device_types: MapSet.new(~w(desktop mobile tablet))
+}
+
+governed = %{
+  cfg
+  | blocked_events: MapSet.new(["spam"]),
+    pii: %{"email" => :hash, "$current_url" => :hash, "plan" => :drop},
+    pii_key: :crypto.strong_rand_bytes(32),
+    strict_schema: true,
+    known_events: MapSet.new(["signup"])
 }
 
 meta = %{
@@ -59,7 +70,11 @@ inputs =
   end
 
 suite =
-  Benchee.run(%{"Enrich.run/3" => fn {events, _n} -> Enrich.run(events, cfg, meta) end},
+  Benchee.run(
+    %{
+      "Enrich.run/3" => fn {events, _n} -> Enrich.run(events, cfg, meta) end,
+      "Enrich.run/3 governed" => fn {events, _n} -> Enrich.run(events, governed, meta) end
+    },
     inputs: inputs,
     time: if(quick?, do: 0.2, else: 5),
     warmup: if(quick?, do: 0.1, else: 2),
@@ -72,11 +87,12 @@ stats =
     {_, n} = inputs[s.input_name]
 
     IO.puts(
-      "#{s.input_name}: #{Float.round(st.median / n / 1000, 2)} µs/event median, " <>
+      "#{s.name} #{s.input_name}: #{Float.round(st.median / n / 1000, 2)} µs/event median, " <>
         "#{Float.round(st.percentiles[99] / n / 1000, 2)} µs/event p99"
     )
 
-    {s.input_name, %{"median" => st.median, "p99" => st.percentiles[99]}}
+    key = if s.name == "Enrich.run/3", do: s.input_name, else: "governance-" <> s.input_name
+    {key, %{"median" => st.median, "p99" => st.percentiles[99]}}
   end
 
 File.mkdir_p!(Path.dirname(out))
