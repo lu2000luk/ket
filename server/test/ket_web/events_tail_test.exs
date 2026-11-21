@@ -236,6 +236,16 @@ defmodule KetWeb.EventsTailTest do
     ingest(c, [ev("z", "u", %{"$os" => "Linux"}), ev("w", "u", %{"$os" => "iOS"})])
     {%{"rows" => [%{"event" => "z", "columns" => %{"os" => "Linux"}}]}, _} = frame!(s)
 
+    # an object value never matches `contains` and keeps the stream alive (it used to crash it)
+    obj = Jason.encode!([["plan", "contains", %{"a" => 1}], ["plan", "contains", "PR"]])
+    s = open!(c, "props=" <> URI.encode_www_form(obj))
+    probe = open!(c, "event=p")
+    ingest(c, [ev("o", "u", %{"plan" => "pro"}), ev("p", "u", %{"plan" => "pro"})])
+    {%{"rows" => [%{"event" => "p"}]}, _} = frame!(probe)
+
+    assert {:error, _, %Mint.TransportError{reason: :timeout}, []} =
+             Mint.HTTP.recv(s.conn, 0, 300)
+
     assert {400, "invalid_input"} ==
              status(c, "props=" <> URI.encode_www_form(~s([["k","like","x"]])), c.viewer)
   end

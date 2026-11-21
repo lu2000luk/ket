@@ -17,7 +17,8 @@ defmodule Ket.Ingest.Warnings do
     (`invalid_frame`, `payload_too_large`, `batch_too_large`, `unsupported_codec`, ...) and a sample that names the
     error only: the body is never stored.
   - Memory: at most `max_keys` (10,000) keys across open windows; a new key past it is not recorded
-    (`[:ket, :ingest, :warnings, :overflow]`). Samples are ≤ 2 KiB, so the table stays under ~25 MiB.
+    (`[:ket, :ingest, :warnings, :overflow]`). Past `max_env_keys` (1,000) keys of one env in a window, its new
+    keys are counted under `event = "*"`, `lib = "*"`, so client-chosen names cannot crowd out other envs. Samples are ≤ 2 KiB, so the table stays under ~25 MiB.
 
   Codes in use: edge `future_timestamp`, `too_old`, `old_timestamp`, `invalid_batch_id`, `name_too_long`,
   `distinct_id_too_long`, `consent_dropped`, `cookieless_unavailable`, `group_type_limit`; enrichment
@@ -30,7 +31,7 @@ defmodule Ket.Ingest.Warnings do
   `ingest.list_warnings` with `value_truncated` also matches `string_truncated`; the stored names stay the ones
   the SDKs report.
 
-  Config `config :ket, #{inspect(__MODULE__)}`: `conn` (default `Ket.CH.Write`), `max_keys`.
+  Config `config :ket, #{inspect(__MODULE__)}`: `conn` (default `Ket.CH.Write`), `max_keys`, `max_env_keys`.
   Telemetry `[:ket, :ingest, :warnings, :flush]` (`%{rows}`, `%{result: :ok | :error}`).
   """
   use GenServer
@@ -125,7 +126,8 @@ defmodule Ket.Ingest.Warnings do
         ) :: :ok
   def record(env, code, event, n \\ 1, sample \\ nil, lib \\ "") do
     now = System.os_time(:millisecond)
-    key = {div(now, @window_ms), env, to_string(code), event, lib}
+    w = div(now, @window_ms)
+    key = env_key({w, env, to_string(code), event, lib})
 
     cond do
       :ets.member(@table, key) ->
@@ -135,13 +137,24 @@ defmodule Ket.Ingest.Warnings do
         :telemetry.execute([:ket, :ingest, :warnings, :overflow], %{count: n}, %{env_id: env})
 
       :ets.insert_new(@table, {key, n, if(sample, do: truncate(sample.()), else: "")}) ->
-        :ok
+        :ets.update_counter(@table, {w, env}, {2, 1}, {{w, env}, 0})
 
       true ->
         :ets.update_counter(@table, key, {2, n})
     end
 
-    tail(env, elem(key, 2), event, lib, n, now)
+    tail(env, elem(key, 2), elem(key, 3), elem(key, 4), n, now)
+  end
+
+  # `{window, env}` rows count an env's keys per window: past the cap its new keys collapse into one per code
+  defp env_key({w, env, code, _event, _lib} = key) do
+    full? =
+      case :ets.lookup(@table, {w, env}) do
+        [{_, k}] -> k >= config(:max_env_keys, 1_000)
+        [] -> false
+      end
+
+    if full? and not :ets.member(@table, key), do: {w, env, code, "*", "*"}, else: key
   end
 
   defp tail(env, code, event, lib, n, now) do
@@ -260,6 +273,7 @@ defmodule Ket.Ingest.Warnings do
     spec = [{{{:"$1", :_, :_, :_, :_}, :_, :_}, [{:<, :"$1", current}], [:"$_"]}]
     entries = :ets.select(@table, spec)
     for {key, _, _} <- entries, do: :ets.delete(@table, key)
+    :ets.select_delete(@table, [{{{:"$1", :_}, :_}, [{:<, :"$1", current}], [true]}])
 
     for {{w, env, code, event, lib}, n, sample} <- entries,
         {:ok, bin} <- [Ket.ID.decode(env, "env")],
