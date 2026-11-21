@@ -133,6 +133,21 @@ defmodule Ket.UserKVTest do
                UserKV.incr(@script, c.env, c.user, "n", "x")
     end
 
+    test "incr keeps the 16 KiB value cap and rejects a float overflow", c do
+      huge = Integer.pow(10, 16_384)
+
+      assert {:error, %Error{details: %{reason: "invalid_value"}}} =
+               UserKV.incr(@script, c.env, c.user, "big", huge)
+
+      {:ok, _} = UserKV.set(@script, c.env, c.user, "f", 1.0e308)
+
+      assert {:error, %Error{details: %{reason: "invalid_value"}}} =
+               UserKV.incr(@script, c.env, c.user, "f", 1.0e308)
+
+      assert {:ok, %{value: 1.0e308}} = UserKV.get(c.env, c.user, "f")
+      assert {:ok, nil} = UserKV.get(c.env, c.user, "big")
+    end
+
     test "update runs a CAS loop: concurrent updaters all land, a hot key gives up with conflict",
          c do
       1..20
@@ -238,10 +253,11 @@ defmodule Ket.UserKVTest do
     end
 
     test "expired keys read as absent, sweep removes them through the owner", c do
-      {:ok, _} = UserKV.set(@script, c.env, c.user, "gone", 1, ttl_ms: 50, durable: true)
+      # "gone" is written last: a write drops expired entries, so a later write could remove it before the sweep
       {:ok, _} = UserKV.set(@script, c.env, c.user, "stay", 1, ttl_ms: 600_000, durable: true)
       {:ok, _} = UserKV.set(@script, c.env, c.user, "forever", 1, durable: true)
-      later = System.system_time(:millisecond) + 1_000
+      {:ok, _} = UserKV.set(@script, c.env, c.user, "gone", 1, ttl_ms: 1_000, durable: true)
+      later = System.system_time(:millisecond) + 10_000
 
       assert [_, _, _] = rows(c.env, c.user)
       assert Sweeper.sweep(later) >= 1
@@ -364,7 +380,16 @@ defmodule Ket.UserKVTest do
       assert {:ok, %{value: %{"a" => 1}, version: ^v}} =
                run.("users.kv_get", c.viewer, %{"key" => "k"})
 
+      # the write Ops return after the owner's flush: the row is on disk without a Shard.flush
+      assert [%{key: "k"}] = rows(c.op_env, c.user)
+
       assert {:ok, %{entries: [%{key: "k"}]}} = run.("users.kv_list", c.viewer, %{})
+      # the declared output matches the returned shape
+      {:ok, op} = Ops.fetch("users.kv_list")
+
+      assert %{entries: %{type: :array, items: Ket.Ops.Users.KvEntry}} =
+               op.output.schema().properties
+
       assert {:ok, %{value: nil, version: nil}} = run.("users.kv_get", c.viewer, %{"key" => "zz"})
 
       assert {:error, %Error{code: :forbidden}} =

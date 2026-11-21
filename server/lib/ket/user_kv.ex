@@ -146,6 +146,14 @@ defmodule Ket.UserKV do
     end
   end
 
+  @doc """
+  Returns once every write handed to the user's owner so far is committed (a durable no-op). For callers inside an
+  app DB transaction, which cannot wait with `durable: true` (the flusher needs the DB): call it after the commit.
+  """
+  @spec sync(String.t(), String.t()) :: {:ok, :ok} | {:error, Error.t()}
+  def sync(env_id, user_id),
+    do: Shard.run(shard_key(env_id, user_id), {State, :sync, []}, durable: true, safe: true)
+
   @doc "Writes a reserved (`$`) key; the entry point for Ket's own features, never for scripts."
   @spec put_reserved(String.t(), String.t(), String.t(), term(), keyword()) ::
           {:ok, map()} | {:error, Error.t()}

@@ -24,6 +24,18 @@ defmodule Ket.Ops.Users.KvList do
     })
   end
 
+  defmodule Output do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "UsersKvListOutput",
+      type: :object,
+      properties: %{entries: %Schema{type: :array, items: Ket.Ops.Users.KvEntry}},
+      required: [:entries]
+    })
+  end
+
   use Ket.Op,
     name: "users.kv_list",
     summary: "List a user's User Store keys",
@@ -34,7 +46,7 @@ defmodule Ket.Ops.Users.KvList do
     permission: "users:read",
     scope: :environment,
     input: Input,
-    output: Ket.Ops.Users.KvEntry,
+    output: Output,
     http: {:get, "/api/v1/environments/:env_id/users/:user_id/kv"},
     risk: :read,
     toolset: :users,
