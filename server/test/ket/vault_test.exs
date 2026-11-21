@@ -30,7 +30,8 @@ defmodule Ket.VaultTest do
     {:ok, ct, _} = Vault.encrypt("v", "row-1")
     assert Vault.decrypt(ct, "row-2") == {:error, :invalid}
 
-    <<head::binary-size(byte_size(ct) - 1), last>> = ct
+    n = byte_size(ct) - 1
+    <<head::binary-size(^n), last>> = ct
     assert Vault.decrypt(head <> <<Bitwise.bxor(last, 1)>>, "row-1") == {:error, :invalid}
     assert Vault.decrypt("junk", "row-1") == {:error, :invalid}
 

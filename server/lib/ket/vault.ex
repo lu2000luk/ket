@@ -109,7 +109,7 @@ defmodule Ket.Vault do
         end
       end
 
-    kids = Enum.map(entries, &elem(&1, 0))
+    kids = for {kid, _} <- entries, do: kid
 
     if entries != [] and :error not in entries and Enum.uniq(kids) == kids,
       do: {:ok, entries},
