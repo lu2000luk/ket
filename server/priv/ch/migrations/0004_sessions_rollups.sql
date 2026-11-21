@@ -2,7 +2,7 @@
 -- Rollups are hourly in UTC: hour/day/week/month/year windows (01 §4.9) aggregate them, minute windows read raw events.
 
 -- ket:sql_exposed: true
--- ket:dsr exempt=aggregate (session summary; rows are removed with the events by user_id)
+-- ket:dsr subject_columns=user_id mode=delete
 CREATE TABLE IF NOT EXISTS {database}.sessions {on_cluster}
 (
   env_id          UUID,
@@ -29,7 +29,10 @@ CREATE TABLE IF NOT EXISTS {database}.sessions {on_cluster}
   app_version     AggregateFunction(argMax, LowCardinality(String), DateTime64(3, 'UTC')),
   client_id       SimpleAggregateFunction(any, UUID),
   is_bot          SimpleAggregateFunction(max, UInt8),
-  retention_days  SimpleAggregateFunction(max, UInt16)
+  retention_days  SimpleAggregateFunction(max, UInt16),
+
+  -- DSR deletes by user_id (ORDER BY is session-keyed): the index lets the lightweight DELETE skip granules
+  INDEX idx_user user_id TYPE bloom_filter(0.01) GRANULARITY 4
 )
 ENGINE = {engine}AggregatingMergeTree
 PARTITION BY toYYYYMM(UUIDv7ToDateTime(session_id))
@@ -94,7 +97,7 @@ SELECT e.env_id AS env_id, toStartOfHour(e.ts, 'UTC') AS hour, e.host AS host, e
        e.referring_domain AS referring_domain, e.utm_source AS utm_source, e.utm_medium AS utm_medium,
        e.utm_campaign AS utm_campaign, e.country_code AS country_code, e.device_type AS device_type,
        e.browser AS browser, e.os AS os,
-       count() AS pageviews, uniqState(e.user_id) AS visitors, uniqState(e.session_id) AS sessions
+       count() AS pageviews, uniqState(e.user_id) AS visitors, uniqStateIf(e.session_id, e.session_id != toUUID('00000000-0000-0000-0000-000000000000')) AS sessions
 FROM {database}.events AS e
 WHERE e.event = '$pageview' AND e.is_bot = 0
 GROUP BY e.env_id, hour, e.host, e.pathname, e.referring_domain, e.utm_source, e.utm_medium, e.utm_campaign,

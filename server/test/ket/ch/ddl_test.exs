@@ -10,6 +10,9 @@ defmodule Ket.CH.DDLTest do
   @conn [hostname: @host, username: "ket", password: "ket"]
   @opts [dict_user: "ket", dict_password: "ket"]
 
+  # ket_canon is a server-global function: each throwaway database gets its own so ket_dev's is never touched
+  defp opts(db), do: [canon_fn: "ket_canon_#{db}"] ++ @opts
+
   @env "00000000-0000-0000-0000-0000000000e1"
   @u1 "00000000-0000-0000-0000-0000000000a1"
   @u2 "00000000-0000-0000-0000-0000000000a2"
@@ -25,14 +28,15 @@ defmodule Ket.CH.DDLTest do
     db = "a25_ddl_#{System.unique_integer([:positive])}"
     {:ok, conn} = Ch.start_link(Keyword.put(@conn, :port, 18_123))
     on_exit(fn -> drop(db, 18_123) end)
+    o = [database: db, path: @path] ++ opts(db)
 
-    versions = Migrator.run(conn, [database: db, path: @path] ++ @opts)
+    versions = Migrator.run(conn, o)
     assert versions == Enum.to_list(1..length(versions)) and versions != []
-    assert Migrator.run(conn, [database: db, path: @path] ++ @opts) == []
+    assert Migrator.run(conn, o) == []
 
     # a failure part-way re-runs earlier statements: every statement must be idempotent
     Ch.query!(conn, "TRUNCATE TABLE #{db}.schema_migrations")
-    assert Migrator.run(conn, [database: db, path: @path] ++ @opts) == versions
+    assert Migrator.run(conn, o) == versions
 
     assert Enum.sort(tables(conn, db)) == Enum.sort(@tables ++ views())
 
@@ -47,6 +51,12 @@ defmodule Ket.CH.DDLTest do
     check_dedup(conn, db, fn -> :ok end)
     check_overrides(conn, db, [conn])
     check_properties(conn, db)
+
+    # DSR: sessions (and the user summaries) are deletable by user_id
+    for t <- ~w(sessions users user_devices),
+        do: Ch.query!(conn, "DELETE FROM #{db}.#{t} WHERE user_id IN (toUUID('#{@u1}'))")
+
+    assert q(conn, "SELECT count() FROM #{db}.sessions") == [[0]]
   end
 
   @tag :ch_cluster
@@ -57,7 +67,7 @@ defmodule Ket.CH.DDLTest do
       for port <- 19_123..19_125, do: elem(Ch.start_link(Keyword.put(@conn, :port, port)), 1)
 
     on_exit(fn -> drop(db, 19_123, " ON CLUSTER ket_cluster SYNC") end)
-    opts = [database: db, cluster: "ket_cluster", path: @path] ++ @opts
+    opts = [database: db, cluster: "ket_cluster", path: @path] ++ opts(db)
 
     versions = Migrator.run(c1, opts)
     assert versions != []
@@ -119,7 +129,7 @@ defmodule Ket.CH.DDLTest do
              conn,
              "SELECT sum(pageviews), uniqMerge(visitors), uniqMerge(sessions) FROM #{db}.web_hourly"
            ) ==
-             [[2, 2, 2]]
+             [[2, 2, 1]]
 
     # the zero session id (none) never enters sessions (OD-65); the real one aggregates
     assert q(conn, "SELECT count() FROM #{db}.sessions WHERE session_id = toUUID('#{@zero}')") ==
@@ -178,6 +188,13 @@ defmodule Ket.CH.DDLTest do
     assert q(conn, "SELECT count() FROM #{db}.events WHERE session_id = toUUID('#{@zero}')") == [
              [2]
            ]
+
+    # Rollups are approximate by design (plan: retried events are double counted in the MV-fed rollups; the
+    # exact path reads deduped events). events is deduped above; event_hourly still holds the 3 retried copies.
+    assert q(conn, "SELECT count() FROM #{db}.events WHERE event = '$pageview' AND is_bot = 0") ==
+             [[2]]
+
+    assert q(conn, "SELECT sum(count) FROM #{db}.event_hourly WHERE event = '$pageview'") == [[5]]
   end
 
   defp check_overrides(conn, db, conns, sync \\ fn -> :ok end) do
@@ -193,12 +210,8 @@ defmodule Ket.CH.DDLTest do
     canon = fn c ->
       Ch.query!(c, "SYSTEM RELOAD DICTIONARY #{db}.user_overrides_dict")
 
-      q(
-        c,
-        "SELECT toString(dictGetOrDefault('#{db}.user_overrides_dict', 'to_user_id', tuple(toUUID('#{a}')), toUUID('#{a}')))"
-      )
-      |> hd()
-      |> hd()
+      # the per-database canonical function resolves through the dictionary
+      q(c, "SELECT toString(ket_canon_#{db}(toUUID('#{a}')))") |> hd() |> hd()
     end
 
     ov.(c, 2, 0)
@@ -212,9 +225,10 @@ defmodule Ket.CH.DDLTest do
     # unmerge: the id maps to itself again, immediately
     assert Enum.map(conns, canon) == List.duplicate(a, length(conns))
 
-    # ket_canon is server-global (the last migrated database wins), so only check that it exists and uses a dictionary
-    assert [[fq]] = q(conn, "SELECT create_query FROM system.functions WHERE name = 'ket_canon'")
-    assert fq =~ "user_overrides_dict"
+    assert [[fq]] =
+             q(conn, "SELECT create_query FROM system.functions WHERE name = 'ket_canon_#{db}'")
+
+    assert fq =~ "#{db}.user_overrides_dict"
   end
 
   # 02 §9.2: $set (1<<62 | ts) beats $set_once, the later $set wins, $unset is a tombstone version
@@ -276,6 +290,7 @@ defmodule Ket.CH.DDLTest do
 
   defp drop(db, port, suffix \\ "") do
     {:ok, c} = Ch.start_link(Keyword.put(@conn, :port, port))
+    Ch.query!(c, "DROP FUNCTION IF EXISTS ket_canon_#{db}#{String.replace(suffix, " SYNC", "")}")
     Ch.query!(c, "DROP DATABASE IF EXISTS #{db}#{suffix}")
   end
 end

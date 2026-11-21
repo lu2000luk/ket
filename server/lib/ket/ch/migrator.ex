@@ -8,10 +8,12 @@ defmodule Ket.CH.Migrator do
     * `{cluster}`    - cluster name (cluster mode only)
     * `{on_cluster}` - `ON CLUSTER <cluster>` in cluster mode, empty on a single node
     * `{engine}`     - `Replicated` in cluster mode, empty on a single node; write `ENGINE = {engine}MergeTree`
+    * `{canon_fn}`  - name of the server-global canonical-id function (option `:canon_fn`, default `ket_canon`);
+      functions are server-global, so run one Ket install per ClickHouse server or give each database its own name
     * `{dict_user}`, `{dict_password}` - credentials the local `CLICKHOUSE` dictionary source connects with
       (SQL-escaped; options `:dict_user` default `default`, `:dict_password` default empty)
 
-  A statement containing the line `-- ket:cluster_only` is skipped on a single node (for example `Distributed` tables).
+  Substitution is a single pass; an unknown `{name}` raises. A statement containing the line `-- ket:cluster_only` is skipped on a single node (for example `Distributed` tables).
 
   A file holds several statements separated by `;` at a line end. A version is recorded only after all
   its statements ran, so a failure part-way re-runs the earlier statements: every statement must be
@@ -20,11 +22,14 @@ defmodule Ket.CH.Migrator do
   """
 
   @ident ~r/^[A-Za-z_][A-Za-z0-9_]*$/
+  @cluster_only ~r/^--\s*ket:cluster_only\s*$/m
 
   @doc """
   Applies pending migrations through `conn` (a `Ch` pool) and returns the applied versions.
   Options: `:database` (required), `:cluster` (nil = single node), `:path` (default `priv/ch/migrations`),
-  `:dict_user`, `:dict_password`.
+  `:dict_user`, `:dict_password`, `:canon_fn`. A failing statement raises with `:dict_password` redacted.
+  The password is baked into the dictionary DDL: to rotate it, drop the dictionary, delete migration 1 from
+  `schema_migrations` and run again.
   """
   @spec run(GenServer.server(), keyword) :: [pos_integer]
   # Reads migration files from the compiled-in priv dir at migrate time; no request input reaches `path`.
@@ -34,26 +39,31 @@ defmodule Ket.CH.Migrator do
     cluster = opts[:cluster]
     path = opts[:path] || Application.app_dir(:ket, "priv/ch/migrations")
 
-    for ident <- [db, cluster],
+    canon_fn = opts[:canon_fn] || "ket_canon"
+
+    for ident <- [db, cluster, canon_fn],
         ident != nil,
         not Regex.match?(@ident, ident),
         do: raise(ArgumentError, "bad identifier #{inspect(ident)}")
 
     vars =
       Map.merge(vars(db, cluster), %{
+        "canon_fn" => canon_fn,
         "dict_user" => lit(opts[:dict_user] || "default"),
         "dict_password" => lit(opts[:dict_password] || "")
       })
 
-    exec(conn, "CREATE DATABASE IF NOT EXISTS {database} {on_cluster}", vars)
-    exec(conn, bookkeeping_ddl(), vars)
+    secrets = Enum.reject([opts[:dict_password], vars["dict_password"]], &(&1 in [nil, ""]))
+
+    exec(conn, "CREATE DATABASE IF NOT EXISTS {database} {on_cluster}", vars, secrets)
+    exec(conn, bookkeeping_ddl(), vars, secrets)
 
     for {version, name, file} <- pending_migrations(conn, db, path) do
       file
       |> File.read!()
       |> statements()
-      |> Enum.reject(&(cluster == nil and String.contains?(&1, "-- ket:cluster_only")))
-      |> Enum.each(&exec(conn, &1, vars))
+      |> Enum.reject(&(cluster == nil and Regex.match?(@cluster_only, &1)))
+      |> Enum.each(&exec(conn, &1, vars, secrets))
 
       Ch.query!(
         conn,
@@ -86,8 +96,11 @@ defmodule Ket.CH.Migrator do
 
   @doc "Expands the template variables."
   @spec render(String.t(), map) :: String.t()
-  def render(sql, vars),
-    do: Enum.reduce(vars, sql, fn {k, v}, acc -> String.replace(acc, "{#{k}}", v) end)
+  def render(sql, vars) do
+    Regex.replace(~r/\{(\w+)\}/, sql, fn _, k ->
+      Map.get_lazy(vars, k, fn -> raise ArgumentError, "unknown migration variable {#{k}}" end)
+    end)
+  end
 
   @doc false
   def vars(db, nil), do: %{"database" => db, "cluster" => "", "on_cluster" => "", "engine" => ""}
@@ -110,7 +123,16 @@ defmodule Ket.CH.Migrator do
     """
   end
 
-  defp exec(conn, sql, vars), do: Ch.query!(conn, render(sql, vars))
+  defp exec(conn, sql, vars, secrets) do
+    Ch.query!(conn, render(sql, vars))
+  rescue
+    e in [Ch.Error, Mint.TransportError] ->
+      msg = Enum.reduce(secrets, Exception.message(e), &String.replace(&2, &1, "[REDACTED]"))
+
+      reraise RuntimeError,
+              [message: "ClickHouse migration statement failed: " <> msg],
+              __STACKTRACE__
+  end
 
   defp migrations(path) do
     path

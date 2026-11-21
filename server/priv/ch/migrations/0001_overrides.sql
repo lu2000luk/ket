@@ -1,5 +1,8 @@
 -- Identity overrides (02 §7.1, §8). Dictionary design follows spike S-I1 (docs/spikes/S-I1-S-I3.md):
 -- the dictionary reads the latest-version view, not the table.
+-- Overrides and the dictionary assume a single shard (multi-shard is later).
+-- Dictionary credentials are baked into the dictionary DDL: after changing the ClickHouse password, DROP DICTIONARY
+-- <db>.user_overrides_dict, DELETE FROM <db>.schema_migrations WHERE version = 1, then migrate again (all statements are idempotent).
 
 -- ket:sql_exposed: true
 -- ket:dsr subject_columns=from_user_id,to_user_id,from_distinct_id mode=delete
@@ -42,6 +45,7 @@ SOURCE(CLICKHOUSE(
 LIFETIME(MIN 20 MAX 40)
 LAYOUT(COMPLEX_KEY_HASHED());
 
--- Canonical id helper. Functions are server-global, so REPLACE keeps it pointing at the latest migrated database.
-CREATE OR REPLACE FUNCTION ket_canon {on_cluster} AS (u) ->
+-- Canonical id helper. Functions are server-global, so REPLACE keeps it pointing at the latest migrated database:
+-- one Ket install per ClickHouse server, or set the `:canon_fn` migrator option (default `ket_canon`) per database.
+CREATE OR REPLACE FUNCTION {canon_fn} {on_cluster} AS (u) ->
   dictGetOrDefault('{database}.user_overrides_dict', 'to_user_id', tuple(u), u);

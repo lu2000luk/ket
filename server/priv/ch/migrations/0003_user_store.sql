@@ -19,7 +19,7 @@ ORDER BY (env_id, user_id, key)
 SETTINGS non_replicated_deduplication_window = 1000;
 
 -- ket:sql_exposed: true
--- ket:dsr exempt=aggregate (summary; rows are removed with the events by user_id)
+-- ket:dsr subject_columns=user_id mode=delete
 CREATE TABLE IF NOT EXISTS {database}.users {on_cluster}
 (
   env_id         UUID,
@@ -71,7 +71,7 @@ FROM {database}.events AS e GROUP BY e.env_id, e.user_id, e.event, day;
 
 -- "Devices and OSes"
 -- ket:sql_exposed: true
--- ket:dsr exempt=aggregate (device summary; rows are removed with the events by user_id)
+-- ket:dsr subject_columns=user_id mode=delete
 CREATE TABLE IF NOT EXISTS {database}.user_devices {on_cluster}
 (
   env_id UUID, user_id UUID, device_id UUID,
