@@ -3,12 +3,13 @@ defmodule Ket.Health do
   Readiness checks behind `/_health/ready` (01 §12). Live is just "the BEAM answers".
 
   Ready = boot migrations done, every role subtree up, app DB reachable, key snapshot loaded and fresh
-  (`Ket.Keys.Cache.check/1`) and ClickHouse reachable (each only when configured). Role-specific checks (WAL,
-  workerd) arrive with those subsystems.
+  (`Ket.Keys.Cache.check/1`), ClickHouse reachable (each only when configured) and, on a `scripts` node, at least one
+  ready workerd process (`Ket.Scripts.Runtime.check/0`). The edge WAL check arrives with the WAL.
   """
-  use Boundary, deps: [Ket.Boot, Ket.Keys, Ket.Repo, Ket.CH], exports: []
+  use Boundary, deps: [Ket.Boot, Ket.Keys, Ket.Repo, Ket.CH, Ket.Scripts], exports: []
 
   alias Ket.Keys.Cache
+  alias Ket.Scripts.Runtime
 
   @timeout 2_000
 
@@ -22,7 +23,11 @@ defmodule Ket.Health do
       roles: &roles/0
     ] ++
       if(boot[:app_db_url], do: [app_db: &app_db/0, keys: &Cache.check/0], else: []) ++
-      if(boot[:ch_url], do: [clickhouse: &clickhouse/0], else: [])
+      if(boot[:ch_url], do: [clickhouse: &clickhouse/0], else: []) ++
+      if(:scripts in Keyword.get(boot, :roles, []) and Runtime.enabled?(),
+        do: [workerd: &Runtime.check/0],
+        else: []
+      )
   end
 
   @doc "Runs the checks concurrently, each bounded to #{@timeout} ms. Returns `{ready?, %{name => :ok | :down}}`."

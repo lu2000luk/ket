@@ -1,0 +1,24 @@
+# workerd config for one runtime process (03 §3.2), rendered by Ket.Scripts.Runtime.Proc.
+using Workerd = import "/workerd/workerd.capnp";
+
+const config :Workerd.Config = (
+  services = [
+    ( name = "host",
+      worker = (
+        modules = [ (name = "host.js", esModule = embed "host.js") ],
+        compatibilityDate = "<%= @compat_date %>",
+        bindings = [
+          (name = "LOADER", workerLoader = (id = "versions")),
+          (name = "KET_BRIDGE", service = "bridge"),
+          (name = "PROC", json = <%= @proc_json %>)
+        ],
+        globalOutbound = "deny-all"
+      )
+    ),
+    ( name = "bridge", external = ( address = "unix:<%= @bridge_sock %>", http = () ) ),
+    ( name = "deny-all", network = ( allow = [], deny = ["0.0.0.0/0", "::/0"] ) )
+  ],
+  sockets = [
+    ( name = "invoke", address = "unix:<%= @sock %>", http = (), service = "host" )
+  ]
+);

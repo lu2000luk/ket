@@ -2,7 +2,9 @@ defmodule Ket.Roles do
   @moduledoc """
   One supervision subtree per `KET_ROLES` role. Later steps add children to `children/1`.
   """
-  use Boundary, deps: [], exports: []
+  use Boundary, deps: [Ket.Scripts], exports: []
+
+  alias Ket.Scripts.Runtime
 
   @doc "Child specs for the given roles: one supervisor per role."
   def child_specs(roles) do
@@ -15,6 +17,11 @@ defmodule Ket.Roles do
     end
   end
 
-  # No role has children yet.
+  defp children(:scripts) do
+    if Runtime.enabled?(),
+      do: [{Runtime, Application.get_env(:ket, :boot, [])}],
+      else: []
+  end
+
   defp children(_role), do: []
 end
