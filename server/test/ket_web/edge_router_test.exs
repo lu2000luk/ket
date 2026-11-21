@@ -37,7 +37,7 @@ defmodule KetWeb.Edge.RouterTest do
   defp call(method, path, body \\ "", headers \\ []) do
     headers
     |> Enum.reduce(conn(method, path, body), fn {k, v}, c -> put_req_header(c, k, v) end)
-    |> KetWeb.PathDispatch.call([])
+    |> KetWeb.PathDispatch.call(KetWeb.PathDispatch.init([]))
   end
 
   defp post(path, body, key, headers) do

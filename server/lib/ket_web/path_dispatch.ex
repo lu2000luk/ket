@@ -3,8 +3,9 @@ defmodule KetWeb.PathDispatch do
   The public listener's first plug (01 §2.3, OD-86): routes by path prefix before any session, CSRF or parser plug.
 
   `/i/ /f/ /c/ /ofrep/` go to `KetWeb.Edge.Router`; `/ai/` and everything else answer a 404 `Ket.Error` until
-  `KetWeb.AI.Router` and `KetWeb.Endpoint` exist. Extend `call/2`: a prefix whose role does not run on this
-  node answers `misdirected_request` (421, a load balancer misconfiguration) from there.
+  `KetWeb.AI.Router` and `KetWeb.Endpoint` exist. A prefix whose role does not run on this node (`edge` for the
+  edge prefixes, `ai` for `/ai/`, `api` for the rest) answers `misdirected_request` (421, a load balancer
+  misconfiguration). Plug opts: `roles:` (default: all three).
   """
   @behaviour Plug
 
@@ -12,26 +13,58 @@ defmodule KetWeb.PathDispatch do
   alias KetWeb.{Edge.Router, Problem}
 
   @edge ~w(i f c ofrep)
+  @roles ~w(edge api ai)a
 
-  @doc "Bandit child spec for the public listener (02 §6.2 acceptor and connection counts)."
-  def child_spec(port) do
+  @doc """
+  Bandit child spec for the public listener (02 §6.2). `opts`: `port`, `roles`, and the `config :ket, :boot` limits
+  `http_acceptors` / `http_max_connections` (defaults 256 / 16,384).
+  """
+  def child_spec(opts) do
     Supervisor.child_spec(
       {Bandit,
-       plug: __MODULE__,
-       port: port,
+       plug: {__MODULE__, roles: opts[:roles]},
+       port: opts[:port],
        ip: :any,
-       thousand_island_options: [num_acceptors: 256, num_connections: 16_384]},
+       thousand_island_options: [
+         num_acceptors: opts[:acceptors] || 256,
+         num_connections: opts[:max_connections] || 16_384,
+         # idle keep-alive connections are closed after 60 s, a stalled request line or header after 10 s
+         read_timeout: 60_000
+       ],
+       http_1_options: [
+         max_request_line_length: 4096,
+         max_header_length: 8192,
+         max_header_count: 50
+       ],
+       http_options: [compress: false]},
       id: __MODULE__
     )
   end
 
   @impl true
-  def init(opts), do: opts
+  def init(opts), do: Keyword.get(opts, :roles) || @roles
 
   @impl true
-  def call(%{path_info: [prefix | _]} = conn, _opts) when prefix in @edge,
-    do: Router.call(conn, Router.init([]))
+  def call(%{path_info: [prefix | _]} = conn, roles) when prefix in @edge,
+    do: serve(conn, roles, :edge, fn -> Router.call(conn, Router.init([])) end)
 
-  def call(conn, _opts),
-    do: Problem.send(conn, Error.new(:not_found, "no such route"))
+  def call(%{path_info: ["ai" | _]} = conn, roles),
+    do:
+      serve(conn, roles, :ai, fn -> Problem.send(conn, Error.new(:not_found, "no such route")) end)
+
+  def call(conn, roles),
+    do:
+      serve(conn, roles, :api, fn ->
+        Problem.send(conn, Error.new(:not_found, "no such route"))
+      end)
+
+  defp serve(conn, roles, role, fun) do
+    if role in roles,
+      do: fun.(),
+      else:
+        Problem.send(
+          conn,
+          Error.new(:misdirected_request, "this node does not serve #{role} paths")
+        )
+  end
 end

@@ -10,8 +10,14 @@ defmodule Ket.Ingest.WAL do
 
   @callback append(env_id :: String.t(), events :: [Ket.Ingest.event()]) :: :ok | {:error, term()}
 
+  @doc "`:high` while the WAL disk is above its gate (80 % of `KET_WAL_MAX_BYTES`, 02 §6.3): the edge sheds with 503."
+  @callback pressure() :: :ok | :high
+
   @spec append(String.t(), [Ket.Ingest.event()]) :: :ok | {:error, term()}
   def append(env_id, events), do: impl().append(env_id, events)
+
+  @spec pressure() :: :ok | :high
+  def pressure, do: impl().pressure()
 
   defp impl, do: Application.get_env(:ket, :ingest, [])[:wal] || __MODULE__.Unavailable
 end
@@ -22,4 +28,7 @@ defmodule Ket.Ingest.WAL.Unavailable do
 
   @impl true
   def append(_env_id, _events), do: {:error, :unavailable}
+
+  @impl true
+  def pressure, do: :high
 end

@@ -46,8 +46,11 @@ defmodule Ket.Ingest.RateLimit do
 
   defp limit(kind) do
     rates = Application.get_env(:ket, :ingest, [])[:rates] || %{}
-    Map.get(rates, kind, @defaults[kind])
+    share(Map.get(rates, kind, @defaults[kind]), max(length(Ket.Cluster.members(:edge)), 1))
   end
+
+  @doc false
+  def share({rate, burst}, nodes), do: {max(div(rate, nodes), 1), max(div(burst, nodes), 1)}
 
   # a batch larger than the burst could never pass: it takes the whole bucket instead
   defp take(key, cost, rate, burst), do: take_milli(key, min(cost, burst) * 1000, rate, burst)

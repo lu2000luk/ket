@@ -18,10 +18,19 @@ defmodule Ket.IngestWALMemory do
     end
   end
 
+  @impl true
+  def pressure,
+    do: if(match?([{:pressure, true}], :ets.lookup(@table, :pressure)), do: :high, else: :ok)
+
   @doc "Every append so far as `{env_id, events}`, oldest first."
   def appended, do: for({_, env, events} <- :ets.tab2list(@table), do: {env, events})
 
-  def reset, do: :ets.delete_all_objects(@table) && :ets.insert(@table, {:fail, false})
+  def reset do
+    :ets.delete_all_objects(@table)
+    :ets.insert(@table, [{:fail, false}, {:pressure, false}])
+  end
+
+  def set_pressure(bool), do: :ets.insert(@table, {:pressure, bool})
   def fail(bool), do: :ets.insert(@table, {:fail, bool})
 
   defp fail?, do: match?([{:fail, true}], :ets.lookup(@table, :fail))

@@ -30,7 +30,12 @@ defmodule Ket.Config do
     workerd_memory_max: [type: :pos_integer, default: 1_073_741_824],
     workerd_mode: [type: {:in, [:process, :nocgroup]}, default: :process],
     scripts_max_inflight: [type: :pos_integer, default: 256],
-    scripts_sandbox_procs: [type: :non_neg_integer, default: 1]
+    scripts_sandbox_procs: [type: :non_neg_integer, default: 1],
+    http_acceptors: [type: :pos_integer, default: 256],
+    http_max_connections: [type: :pos_integer, default: 16_384],
+    ingest_max_inflight: [type: :pos_integer, default: 4096],
+    ingest_trusted_proxies: [type: {:list, :string}, default: []],
+    ingest_skew_threshold_ms: [type: :non_neg_integer, default: 60_000]
   ]
 
   # {key, env var, parser, required in prod?}
@@ -56,7 +61,13 @@ defmodule Ket.Config do
     {:workerd_memory_max, "KET_WORKERD_MEMORY_MAX", :pos_int, false},
     {:workerd_mode, "KET_WORKERD_MODE", :workerd_mode, false},
     {:scripts_max_inflight, "KET_SCRIPTS_MAX_INFLIGHT", :pos_int, false},
-    {:scripts_sandbox_procs, "KET_SCRIPTS_SANDBOX_PROCS", :non_neg_int, false}
+    {:scripts_sandbox_procs, "KET_SCRIPTS_SANDBOX_PROCS", :non_neg_int, false},
+    # public listener (02 §6.2) and ingest admission control (02 §6.3, §6.5)
+    {:http_acceptors, "KET_HTTP_ACCEPTORS", :pos_int, false},
+    {:http_max_connections, "KET_HTTP_MAX_CONNECTIONS", :pos_int, false},
+    {:ingest_max_inflight, "KET_INGEST_MAX_INFLIGHT", :pos_int, false},
+    {:ingest_trusted_proxies, "KET_INGEST_TRUSTED_PROXIES", :cidrs, false},
+    {:ingest_skew_threshold_ms, "KET_INGEST_SKEW_THRESHOLD_MS", :non_neg_int, false}
   ]
 
   @unechoed [:secret, :secret_any, :url, :db_url]
@@ -183,10 +194,28 @@ defmodule Ket.Config do
       else: {:ok, raw}
   end
 
+  defp parse(:cidrs, raw) do
+    items = raw |> String.split(",", trim: true) |> Enum.map(&String.trim/1)
+
+    if items != [] and Enum.all?(items, &cidr?/1),
+      do: {:ok, items},
+      else: {:error, "a comma list of IPs or CIDRs like 10.0.0.0/8,::1"}
+  end
+
   defp parse(:string, raw), do: {:ok, raw}
 
   defp parse(:bool, raw) when raw in ~w(true false), do: {:ok, raw == "true"}
   defp parse(:bool, _raw), do: {:error, "true or false"}
+
+  defp cidr?(item) do
+    with [addr | rest] when length(rest) <= 1 <- String.split(item, "/"),
+         {:ok, ip} <- :inet.parse_address(to_charlist(addr)) do
+      max = if tuple_size(ip) == 4, do: 32, else: 128
+      match?([], rest) or match?({n, ""} when n >= 0 and n <= max, Integer.parse(hd(rest)))
+    else
+      _ -> false
+    end
+  end
 
   defp placeholder?(raw), do: String.starts_with?(raw, "change-me")
 

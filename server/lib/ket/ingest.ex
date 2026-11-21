@@ -10,8 +10,8 @@ defmodule Ket.Ingest do
   Enrichment (02 §6.5) and RowBinary encoding sit between the limits step and the WAL and are not built yet.
   """
   use Boundary,
-    deps: [Ket.Keys, Ket.Wire, Ket.Error, Ket.ID],
-    exports: [WAL, FanOut, RateLimit, Dedup, Tables, JSON, Compat]
+    deps: [Ket.Keys, Ket.Wire, Ket.Error, Ket.ID, Ket.Cluster],
+    exports: [WAL, FanOut, RateLimit, Dedup, Tables, JSON, Compat, Inflight]
 
   alias Ket.Error
   alias Ket.Ingest.{Compat, Decompress, Dedup, FanOut, JSON, RateLimit, WAL}
@@ -22,6 +22,8 @@ defmodule Ket.Ingest do
   @max_body 1_048_576
   @max_inflated 4 * 1024 * 1024
   @retry_after_wal 5
+  # 02 §6.3: the WAL disk gate is the only load shed that answers 503 besides the in-flight bound
+  @retry_after_pressure 30
 
   @typedoc "Normalized logical event (02 §2.1); see `Ket.Ingest.JSON`."
   @type event :: tuple()
@@ -59,9 +61,17 @@ defmodule Ket.Ingest do
   end
 
   defp process(auth, p, req, received_at) do
-    if Dedup.seen?(auth.env_id, p.batch_id),
-      do: {:ok, %{accepted: 0, duplicate: true}, fn -> :ok end},
-      else: run(auth, p, req, received_at)
+    cond do
+      Dedup.seen?(auth.env_id, p.batch_id) ->
+        {:ok, %{accepted: 0, duplicate: true}, fn -> :ok end}
+
+      WAL.pressure() == :high ->
+        {:error,
+         Error.new(:unavailable, "ingest is shedding load", %{retry_after: @retry_after_pressure})}
+
+      true ->
+        run(auth, p, req, received_at)
+    end
   end
 
   defp run(auth, p, req, received_at) do
@@ -317,14 +327,44 @@ defmodule Ket.Ingest do
   defp wire_error(:body_too_large), do: Error.new(:payload_too_large, "the body is too large")
   defp wire_error(code) when is_atom(code), do: Error.new(code, "invalid request: #{code}")
 
-  @doc "The client address: the socket peer, or the rightmost `X-Forwarded-For` entry when the peer is a trusted proxy."
+  @doc "The client address: the socket peer, or the rightmost `X-Forwarded-For` entry when the peer is a trusted proxy (IP or CIDR)."
   @spec client_ip(:inet.ip_address(), String.t() | nil) :: String.t()
   def client_ip(remote_ip, forwarded_for) do
     peer = remote_ip |> :inet.ntoa() |> to_string()
     trusted = Application.get_env(:ket, :ingest, [])[:trusted_proxies] || []
 
-    if peer in trusted and forwarded_for not in [nil, ""],
+    if forwarded_for not in [nil, ""] and Enum.any?(trusted, &in_cidr?(remote_ip, &1)),
       do: forwarded_for |> String.split(",") |> List.last() |> String.trim(),
       else: peer
+  end
+
+  defp in_cidr?(ip, cidr) do
+    {addr, len} =
+      case String.split(cidr, "/") do
+        [a] -> {a, nil}
+        [a, l] -> {a, Integer.parse(l)}
+      end
+
+    with {:ok, net} <- :inet.parse_address(to_charlist(addr)),
+         true <- tuple_size(net) == tuple_size(ip) do
+      bits = tuple_size(ip) * if(tuple_size(ip) == 4, do: 8, else: 16)
+
+      len =
+        case len do
+          nil -> bits
+          {n, ""} when n in 0..128 -> n
+          _ -> -1
+        end
+
+      len in 0..bits//1 and prefix(ip, bits, len) == prefix(net, bits, len)
+    else
+      _ -> false
+    end
+  end
+
+  defp prefix(ip, bits, len) do
+    w = div(bits, tuple_size(ip))
+    n = ip |> Tuple.to_list() |> Enum.reduce(0, &(Bitwise.bsl(&2, w) + &1))
+    Bitwise.bsr(n, bits - len)
   end
 end

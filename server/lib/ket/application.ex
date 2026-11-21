@@ -24,7 +24,14 @@ defmodule Ket.Application do
   defp public(boot) do
     if Application.get_env(:ket, :start_public, true) and
          Enum.any?(boot[:roles], &(&1 in [:edge, :api, :ai])),
-       do: [KetWeb.PathDispatch.child_spec(boot[:http_port])],
+       do: [
+         KetWeb.PathDispatch.child_spec(
+           port: boot[:http_port],
+           roles: boot[:roles],
+           acceptors: boot[:http_acceptors],
+           max_connections: boot[:http_max_connections]
+         )
+       ],
        else: []
   end
 

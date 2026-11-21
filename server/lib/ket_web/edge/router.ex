@@ -7,6 +7,7 @@ defmodule KetWeb.Edge.Router do
   use Plug.Router
 
   alias Ket.{Error, Ingest}
+  alias Ket.Ingest.Inflight
 
   @max_body Ingest.max_body()
   @read_opts [length: @max_body, read_length: 262_144, read_timeout: 5_000]
@@ -62,7 +63,22 @@ defmodule KetWeb.Edge.Router do
     |> put_resp_header("access-control-max-age", "86400")
   end
 
+  # the in-flight bound covers the body read and the sync hooks, not OPTIONS or capabilities (02 §6.3)
   defp ingest(conn, endpoint) do
+    case Inflight.run(fn -> do_ingest(conn, endpoint) end) do
+      :full ->
+        conn
+        |> put_resp_header("connection", "close")
+        |> KetWeb.Problem.send(
+          Error.new(:unavailable, "too many requests in flight", %{retry_after: 1})
+        )
+
+      conn ->
+        conn
+    end
+  end
+
+  defp do_ingest(conn, endpoint) do
     case read(conn) do
       {:ok, body, conn} ->
         conn |> request(endpoint, body) |> Ingest.ingest() |> respond(conn)
