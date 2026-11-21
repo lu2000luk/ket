@@ -87,6 +87,20 @@ defmodule Ket.Ops.Groups.List do
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", group_type: "company"},
+        output: %{
+          groups: [
+            %{
+              group_type: "company",
+              group_key: "acme",
+              event_count: 340,
+              users: 12,
+              first_seen: "2026-02-01T10:00:00.000Z",
+              last_seen: "2026-03-01T10:00:00.000Z",
+              properties: %{"plan" => "pro"}
+            }
+          ],
+          next: nil
+        },
         note: "companies by last activity"
       },
       %{
@@ -94,6 +108,20 @@ defmodule Ket.Ops.Groups.List do
           env_id: "env_01h455vb4pex5vsknk084sn02q",
           group_type: "company",
           properties: [%{prop: "plan", op: "eq", value: "pro"}]
+        },
+        output: %{
+          groups: [
+            %{
+              group_type: "company",
+              group_key: "acme",
+              event_count: 340,
+              users: 12,
+              first_seen: "2026-02-01T10:00:00.000Z",
+              last_seen: "2026-03-01T10:00:00.000Z",
+              properties: %{"plan" => "pro"}
+            }
+          ],
+          next: nil
         },
         note: "companies on the pro plan"
       }

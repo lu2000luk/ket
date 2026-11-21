@@ -41,7 +41,35 @@ defmodule Ket.Ops.Revenue.SourcesList do
     http: {:get, "/api/v1/environments/:env_id/revenue-sources"},
     risk: :read,
     toolset: :revenue,
-    examples: [%{input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"}, note: "all sources"}]
+    examples: [
+      %{
+        input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"},
+        output: %{
+          sources: [
+            %{
+              id: "rev_01h455vb4pex5vsknk084sn02q",
+              env_id: "env_01h455vb4pex5vsknk084sn02q",
+              provider: "stripe",
+              name: "stripe-main",
+              description: nil,
+              enabled: true,
+              config: %{},
+              url: "https://ket.example.com/revenue/rev_01h455vb4pex5vsknk084sn02q",
+              has_secret: true,
+              has_api_key: true,
+              has_credentials: false,
+              previous_secret_valid_until: nil,
+              backfill_status: nil,
+              backfill_error: nil,
+              backfill_finished_at: nil,
+              created_at: "2026-03-01T10:00:00.000Z",
+              updated_at: "2026-03-01T10:00:00.000Z"
+            }
+          ]
+        },
+        note: "all sources"
+      }
+    ]
 
   @impl true
   def run(_actor, _input, opts),
@@ -82,6 +110,25 @@ defmodule Ket.Ops.Revenue.SourcesGet do
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", id: "rev_01h455vb4pex5vsknk084sn02q"},
+        output: %{
+          id: "rev_01h455vb4pex5vsknk084sn02q",
+          env_id: "env_01h455vb4pex5vsknk084sn02q",
+          provider: "stripe",
+          name: "stripe-main",
+          description: nil,
+          enabled: true,
+          config: %{},
+          url: "https://ket.example.com/revenue/rev_01h455vb4pex5vsknk084sn02q",
+          has_secret: true,
+          has_api_key: true,
+          has_credentials: false,
+          previous_secret_valid_until: nil,
+          backfill_status: nil,
+          backfill_error: nil,
+          backfill_finished_at: nil,
+          created_at: "2026-03-01T10:00:00.000Z",
+          updated_at: "2026-03-01T10:00:00.000Z"
+        },
         note: "one source"
       }
     ]
@@ -128,6 +175,25 @@ defmodule Ket.Ops.Revenue.SourcesDelete do
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", id: "rev_01h455vb4pex5vsknk084sn02q"},
+        output: %{
+          id: "rev_01h455vb4pex5vsknk084sn02q",
+          env_id: "env_01h455vb4pex5vsknk084sn02q",
+          provider: "stripe",
+          name: "stripe-main",
+          description: nil,
+          enabled: true,
+          config: %{},
+          url: "https://ket.example.com/revenue/rev_01h455vb4pex5vsknk084sn02q",
+          has_secret: true,
+          has_api_key: true,
+          has_credentials: false,
+          previous_secret_valid_until: nil,
+          backfill_status: nil,
+          backfill_error: nil,
+          backfill_finished_at: nil,
+          created_at: "2026-03-01T10:00:00.000Z",
+          updated_at: "2026-03-01T10:00:00.000Z"
+        },
         note: "disconnect"
       }
     ]
@@ -177,6 +243,25 @@ defmodule Ket.Ops.Revenue.SourcesBackfill do
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", id: "rev_01h455vb4pex5vsknk084sn02q"},
+        output: %{
+          id: "rev_01h455vb4pex5vsknk084sn02q",
+          env_id: "env_01h455vb4pex5vsknk084sn02q",
+          provider: "stripe",
+          name: "stripe-main",
+          description: nil,
+          enabled: true,
+          config: %{},
+          url: "https://ket.example.com/revenue/rev_01h455vb4pex5vsknk084sn02q",
+          has_secret: true,
+          has_api_key: true,
+          has_credentials: false,
+          previous_secret_valid_until: nil,
+          backfill_status: "running",
+          backfill_error: nil,
+          backfill_finished_at: nil,
+          created_at: "2026-03-01T10:00:00.000Z",
+          updated_at: "2026-03-01T10:00:00.000Z"
+        },
         note: "import history"
       }
     ]

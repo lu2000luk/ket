@@ -73,6 +73,7 @@ defmodule Ket.Pipelines do
   require Logger
 
   alias Ket.{Actor, Error, Repo, Storage}
+  alias Ket.Insights.Saved
   alias Ket.Insights.SQL, as: InsightsSQL
   alias Ket.Pipelines.{AdhocExport, Destination, Export, Run}
   alias Ket.Pipelines.Jobs
@@ -967,7 +968,7 @@ defmodule Ket.Pipelines do
         cluster: boot[:ch_cluster],
         request_id: x.id,
         # what sql.query resolves from the project: saved views, group types, cohort names
-        views: Ket.Insights.Saved.views(x.project_id),
+        views: Saved.views(x.project_id),
         group_types: Ket.Groups.type_indexes(x.project_id)
       ] ++ Keyword.take(conf, [:admin_conn])
 

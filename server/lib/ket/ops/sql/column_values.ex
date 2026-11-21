@@ -66,6 +66,7 @@ defmodule Ket.Ops.SQL.ColumnValues do
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", view: "events", column: "event"},
+        output: %{values: [%{value: "$pageview", count: 5400}, %{value: "signup", count: 120}]},
         note: "event names"
       }
     ]

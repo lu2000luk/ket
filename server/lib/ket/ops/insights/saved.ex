@@ -104,6 +104,21 @@ defmodule Ket.Ops.Insights.Create do
               "SELECT DISTINCT user_id FROM events WHERE timestamp >= now() - INTERVAL 30 DAY"
           }
         },
+        output: %{
+          id: "ins_01h455vb4pex5vsknk084sn02q",
+          project_id: "prj_01h455vb4pex5vsknk084sn02q",
+          name: "Active users",
+          description: nil,
+          query: %{
+            kind: "sql",
+            query:
+              "SELECT DISTINCT user_id FROM events WHERE timestamp >= now() - INTERVAL 30 DAY"
+          },
+          view_name: "active_users",
+          created_by: "mem_01h455vb4pex5vsknk084sn02q",
+          created_at: "2026-03-01T10:00:00.000Z",
+          updated_at: "2026-03-01T10:00:00.000Z"
+        },
         note: "a saved SQL view"
       }
     ]
@@ -168,6 +183,21 @@ defmodule Ket.Ops.Insights.Update do
           id: "ins_01h455vb4pex5vsknk084sn02q",
           name: "Active users (30d)"
         },
+        output: %{
+          id: "ins_01h455vb4pex5vsknk084sn02q",
+          project_id: "prj_01h455vb4pex5vsknk084sn02q",
+          name: "Active users (30d)",
+          description: nil,
+          query: %{
+            kind: "sql",
+            query:
+              "SELECT DISTINCT user_id FROM events WHERE timestamp >= now() - INTERVAL 30 DAY"
+          },
+          view_name: "active_users",
+          created_by: "mem_01h455vb4pex5vsknk084sn02q",
+          created_at: "2026-03-01T10:00:00.000Z",
+          updated_at: "2026-03-01T10:00:00.000Z"
+        },
         note: "rename"
       }
     ]
@@ -228,6 +258,21 @@ defmodule Ket.Ops.Insights.Delete do
           project_id: "prj_01h455vb4pex5vsknk084sn02q",
           id: "ins_01h455vb4pex5vsknk084sn02q"
         },
+        output: %{
+          id: "ins_01h455vb4pex5vsknk084sn02q",
+          project_id: "prj_01h455vb4pex5vsknk084sn02q",
+          name: "Active users",
+          description: nil,
+          query: %{
+            kind: "sql",
+            query:
+              "SELECT DISTINCT user_id FROM events WHERE timestamp >= now() - INTERVAL 30 DAY"
+          },
+          view_name: "active_users",
+          created_by: "mem_01h455vb4pex5vsknk084sn02q",
+          created_at: "2026-03-01T10:00:00.000Z",
+          updated_at: "2026-03-01T10:00:00.000Z"
+        },
         note: "delete"
       }
     ]
@@ -261,6 +306,21 @@ defmodule Ket.Ops.Insights.Get do
         input: %{
           project_id: "prj_01h455vb4pex5vsknk084sn02q",
           id: "ins_01h455vb4pex5vsknk084sn02q"
+        },
+        output: %{
+          id: "ins_01h455vb4pex5vsknk084sn02q",
+          project_id: "prj_01h455vb4pex5vsknk084sn02q",
+          name: "Active users",
+          description: nil,
+          query: %{
+            kind: "sql",
+            query:
+              "SELECT DISTINCT user_id FROM events WHERE timestamp >= now() - INTERVAL 30 DAY"
+          },
+          view_name: "active_users",
+          created_by: "mem_01h455vb4pex5vsknk084sn02q",
+          created_at: "2026-03-01T10:00:00.000Z",
+          updated_at: "2026-03-01T10:00:00.000Z"
         },
         note: "one insight"
       }
@@ -299,6 +359,17 @@ defmodule Ket.Ops.Insights.List do
     })
   end
 
+  defmodule Output do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "InsightsListOutput",
+      type: :object,
+      properties: %{insights: %Schema{type: :array, items: Insight}}
+    })
+  end
+
   use Ket.Op,
     name: "insights.list",
     summary: "List saved insights",
@@ -307,13 +378,32 @@ defmodule Ket.Ops.Insights.List do
     permission: "insights:read",
     scope: :project,
     input: Input,
-    output: Insight,
+    output: Output,
     http: {:get, "/api/v1/projects/:project_id/insights"},
     risk: :read,
     toolset: :insights,
     examples: [
       %{
         input: %{project_id: "prj_01h455vb4pex5vsknk084sn02q", kind: "sql"},
+        output: %{
+          insights: [
+            %{
+              id: "ins_01h455vb4pex5vsknk084sn02q",
+              project_id: "prj_01h455vb4pex5vsknk084sn02q",
+              name: "Active users",
+              description: nil,
+              query: %{
+                kind: "sql",
+                query:
+                  "SELECT DISTINCT user_id FROM events WHERE timestamp >= now() - INTERVAL 30 DAY"
+              },
+              view_name: "active_users",
+              created_by: "mem_01h455vb4pex5vsknk084sn02q",
+              created_at: "2026-03-01T10:00:00.000Z",
+              updated_at: "2026-03-01T10:00:00.000Z"
+            }
+          ]
+        },
         note: "saved queries"
       }
     ]
@@ -379,6 +469,15 @@ defmodule Ket.Ops.Insights.Run do
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", id: "ins_01h455vb4pex5vsknk084sn02q"},
+        output: %{
+          kind: "trends",
+          interval: "day",
+          timezone: "UTC",
+          series: [%{label: "view", data: [120, 132], labels: ["2026-03-01", "2026-03-02"]}],
+          formula: nil,
+          compare: nil,
+          meta: %{query_ms: 42, rows_read: 10_000, cached: false}
+        },
         note: "run with its defaults"
       }
     ]

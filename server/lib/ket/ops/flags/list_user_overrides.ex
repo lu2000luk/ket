@@ -53,6 +53,20 @@ defmodule Ket.Ops.Flags.ListUserOverrides do
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", app_user_id: "u_42"},
+        output: %{
+          user_id: "usr_01h455vb4pex5vsknk084sn02q",
+          overrides: [
+            %{
+              id: "flg_01h455vb4pex5vsknk084sn02q",
+              flag_key: "new-checkout",
+              user_id: "usr_01h455vb4pex5vsknk084sn02q",
+              variant: "on",
+              source: "api",
+              set_at: 1_772_359_200_000,
+              expires_at: 1_772_445_600_000
+            }
+          ]
+        },
         note: "by app user id"
       }
     ]

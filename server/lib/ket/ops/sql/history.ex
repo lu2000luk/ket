@@ -55,7 +55,27 @@ defmodule Ket.Ops.SQL.History do
     http: {:get, "/api/v1/environments/:env_id/sql/history"},
     risk: :read,
     toolset: :insights,
-    examples: [%{input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"}, note: "recent queries"}]
+    examples: [
+      %{
+        input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"},
+        output: %{
+          runs: [
+            %{
+              id: "sqh_01h455vb4pex5vsknk084sn02q",
+              query: "SELECT count() FROM events",
+              dialect: "ketql",
+              status: "ok",
+              error_code: nil,
+              duration_ms: 31,
+              rows: 1,
+              ran_at: "2026-03-01T10:00:00.000Z"
+            }
+          ],
+          next: nil
+        },
+        note: "recent queries"
+      }
+    ]
 
   @fields [:id, :query, :dialect, :status, :error_code, :duration_ms, :rows]
 

@@ -97,7 +97,22 @@ defmodule Ket.Ops.Ingest.GetSettings do
     http: {:get, "/api/v1/environments/:env_id/ingest/settings"},
     risk: :read,
     toolset: :events,
-    examples: [%{input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"}, note: "current settings"}]
+    examples: [
+      %{
+        input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"},
+        output: %{
+          store_ip: "none",
+          bot_policy: "tag",
+          blocked_events: [],
+          event_allowlist: nil,
+          property_allowlist: nil,
+          pii_props: %{},
+          strict_schema: false,
+          key_settings: %{}
+        },
+        note: "current settings"
+      }
+    ]
 
   @impl true
   def run(_actor, _input, opts), do: {:ok, Settings.view(opts[:target].env)}
@@ -162,6 +177,16 @@ defmodule Ket.Ops.Ingest.UpdateSettings do
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", pii_props: %{"email" => "hash"}},
+        output: %{
+          store_ip: "none",
+          bot_policy: "tag",
+          blocked_events: [],
+          event_allowlist: nil,
+          property_allowlist: nil,
+          pii_props: %{"email" => "hash"},
+          strict_schema: false,
+          key_settings: %{}
+        },
         note: "hash emails before they are stored"
       }
     ]

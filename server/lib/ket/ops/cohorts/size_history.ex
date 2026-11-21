@@ -54,6 +54,12 @@ defmodule Ket.Ops.Cohorts.SizeHistory do
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", id: "coh_01h455vb4pex5vsknk084sn02q"},
+        output: %{
+          points: [
+            %{materialized_at: "2026-03-01T10:00:00.000Z", size: 1200, version: 3},
+            %{materialized_at: "2026-03-01T09:45:00.000Z", size: 1187, version: 2}
+          ]
+        },
         note: "size chart"
       }
     ]

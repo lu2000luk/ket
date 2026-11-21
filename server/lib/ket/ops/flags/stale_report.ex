@@ -66,6 +66,26 @@ defmodule Ket.Ops.Flags.StaleReport do
     examples: [
       %{
         input: %{project_id: "prj_01h455vb4pex5vsknk084sn02q", status: "stale"},
+        output: %{
+          flags: [
+            %{
+              key: "old-banner",
+              status: "stale",
+              lifecycle: "temporary",
+              expires_on: nil,
+              owner_member_id: nil,
+              launched: true,
+              inactive: false,
+              expired: false,
+              no_data: false,
+              exposures_30d: 0,
+              dominant_variant: "on",
+              last_change_at: "2026-01-10T10:00:00.000Z",
+              code_refs: 0,
+              safe_to_archive: true
+            }
+          ]
+        },
         note: "cleanup candidates"
       }
     ]

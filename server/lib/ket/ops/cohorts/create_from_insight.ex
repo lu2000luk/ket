@@ -63,6 +63,16 @@ defmodule Ket.Ops.Cohorts.CreateFromInsight do
           },
           select: %{step: 2, dropoff: true}
         },
+        output: %{
+          id: "coh_01h455vb4pex5vsknk084sn02r",
+          project_id: "prj_01h455vb4pex5vsknk084sn02q",
+          name: "Dropped at checkout",
+          description: nil,
+          kind: "static",
+          definition: %{id_type: "app_user_id", ids: ["u-1", "u-2"]},
+          created_at: "2026-03-01T10:00:00.000Z",
+          updated_at: "2026-03-01T10:00:00.000Z"
+        },
         note: "users who viewed the cart but did not check out"
       }
     ]

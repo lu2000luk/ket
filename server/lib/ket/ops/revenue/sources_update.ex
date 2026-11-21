@@ -41,6 +41,25 @@ defmodule Ket.Ops.Revenue.SourcesUpdate do
           id: "rev_01h455vb4pex5vsknk084sn02q",
           enabled: false
         },
+        output: %{
+          id: "rev_01h455vb4pex5vsknk084sn02q",
+          env_id: "env_01h455vb4pex5vsknk084sn02q",
+          provider: "stripe",
+          name: "stripe-main",
+          description: nil,
+          enabled: false,
+          config: %{},
+          url: "https://ket.example.com/revenue/rev_01h455vb4pex5vsknk084sn02q",
+          has_secret: true,
+          has_api_key: true,
+          has_credentials: false,
+          previous_secret_valid_until: nil,
+          backfill_status: nil,
+          backfill_error: nil,
+          backfill_finished_at: nil,
+          created_at: "2026-03-01T10:00:00.000Z",
+          updated_at: "2026-03-01T10:00:00.000Z"
+        },
         note: "pause"
       }
     ]

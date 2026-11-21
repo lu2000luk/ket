@@ -51,6 +51,10 @@ defmodule Ket.Ops.SQL.Download do
           query: "SELECT user_id, count() AS n FROM events GROUP BY user_id",
           format: "csv"
         },
+        output: %{format: "csv", content_type: "text/csv", content: "user_id,n
+u_1,12
+u_2,7
+", rows: 2, truncated: false, sql: "SELECT ... FROM ket.events WHERE env_id = {env:UUID} ..."},
         note: "events per user as CSV"
       }
     ]

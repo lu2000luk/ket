@@ -104,6 +104,57 @@ defmodule Ket.Ops.Flags.DryRun do
           changes: %{default_serve: %{"variant" => "on"}},
           app_user_ids: ["u_1", "u_2"]
         },
+        output: %{
+          changes: %{default_serve: [%{variant: "off"}, %{variant: "on"}]},
+          proposed: %{
+            id: "flg_01h455vb4pex5vsknk084sn02q",
+            project_id: "prj_01h455vb4pex5vsknk084sn02q",
+            key: "new-checkout",
+            name: "New checkout",
+            description: nil,
+            value_type: "boolean",
+            variants: [%{key: "on", value: true}, %{key: "off", value: false}],
+            value_schema: nil,
+            enum_values: nil,
+            lifecycle: "temporary",
+            owner_member_id: nil,
+            tags: [],
+            expires_on: nil,
+            client_visible: false,
+            archived_at: nil,
+            updated_at: "2026-03-01T10:00:00.000Z",
+            env_id: "env_01h455vb4pex5vsknk084sn02q",
+            version: 8,
+            enabled: true,
+            off_variant: "off",
+            default_serve: %{variant: "off"},
+            rules: [],
+            targets: %{},
+            prerequisites: [],
+            bucket_by: "user",
+            track_exposures: true,
+            hook_enabled: false,
+            allow_user_overrides: true,
+            allow_script_control: false,
+            locality: "local",
+            updated_by: "mem_01h455vb4pex5vsknk084sn02q"
+          },
+          samples: [
+            %{
+              app_user_id: "u_1",
+              before: %{"value" => false, "variant" => "off", "reason" => "DEFAULT"},
+              after: %{"value" => true, "variant" => "on", "reason" => "DEFAULT"},
+              changed: true
+            },
+            %{
+              app_user_id: "u_2",
+              before: %{"value" => false, "variant" => "off", "reason" => "DEFAULT"},
+              after: %{"value" => true, "variant" => "on", "reason" => "DEFAULT"},
+              changed: true
+            }
+          ],
+          changed: 2
+        },
         note: "who flips if everyone gets on"
       }
     ]

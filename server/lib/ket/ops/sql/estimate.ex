@@ -44,6 +44,12 @@ defmodule Ket.Ops.SQL.Estimate do
           env_id: "env_01h455vb4pex5vsknk084sn02q",
           query: "SELECT count() FROM events WHERE timestamp >= now() - INTERVAL 90 DAY"
         },
+        output: %{
+          rows: 1_200_000,
+          marks: 150,
+          parts: 4,
+          sql: "SELECT ... FROM ket.events WHERE env_id = {env:UUID} ..."
+        },
         note: "how much does 90 days read"
       }
     ]

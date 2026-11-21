@@ -59,6 +59,10 @@ defmodule Ket.Ops.Groups.PropertyDefinitions do
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", group_type: "company"},
+        output: [
+          %{key: "plan", type: "string", groups: 38},
+          %{key: "seats", type: "int", groups: 35}
+        ],
         note: "company properties"
       }
     ]
