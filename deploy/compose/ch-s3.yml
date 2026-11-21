@@ -1,0 +1,25 @@
+# Single ClickHouse for the spike S3 SQL-editor isolation suite (docs/spikes/S3.md). Users, row policies and
+# settings profiles are server-global, so this never shares the dev CH:
+#   docker compose -f deploy/compose/ch-s3.yml up -d --wait
+#   MIX_ENV=test scripts/dmix test --only ch_s3
+# Host HTTP port 19523 (user ket / password ket).
+name: ket-s3
+
+services:
+  clickhouse:
+    image: ${KET_CH_IMAGE:-clickhouse/clickhouse-server:25.8.33.6} # LTS floor (OD-32)
+    environment:
+      CLICKHOUSE_USER: ket
+      CLICKHOUSE_PASSWORD: ket
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    ports:
+      - "127.0.0.1:19523:8123"
+    volumes:
+      - ./ch-s3/access.xml:/etc/clickhouse-server/config.d/access.xml:ro
+    ulimits:
+      nofile: { soft: 262144, hard: 262144 }
+    healthcheck:
+      test: ["CMD", "clickhouse-client", "--user", "ket", "--password", "ket", "-q", "SELECT 1"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
