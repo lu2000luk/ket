@@ -1,0 +1,14 @@
+{
+  "sdk": "sentry.python",
+  "sdk_version": "2.74.0",
+  "method": "POST",
+  "path": "/i/v1/sentry/api/7/envelope/",
+  "query": {},
+  "headers": {
+    "content-type": "application/x-sentry-envelope",
+    "content-encoding": "gzip",
+    "x-sentry-auth": "Sentry sentry_key=ket_pk_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA, sentry_version=7, sentry_client=sentry.python/2.74.0",
+    "user-agent": "sentry.python/2.74.0"
+  },
+  "note": "Recorded by scripts/sentry-compat/record.mjs (family python)."
+}

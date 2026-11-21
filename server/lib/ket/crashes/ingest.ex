@@ -1,0 +1,421 @@
+defmodule Ket.Crashes.Ingest do
+  @moduledoc """
+  The crash envelope edge path (06 §2.3), behind `POST /i/v1/envelope` and the Sentry routes:
+
+      key auth (header / query before the body; else the envelope header `dsn`)
+        → crash bucket per env (`Ket.Ingest.RateLimit.check_crash/2`)
+        → `Ket.Crashes.Envelope` over the body chunks (attachments streamed to `Ket.Crashes.Spool`)
+        → `Ket.Crashes.Normalize` (in a heap-capped process) → consent (identifiers) → `event_id` dedupe
+        → `Ket.Ingest.WAL.append/2` of `{:crash_raw, record}` (group commit) → 200
+
+  `read/3` is the part that reads the body (the router runs it under the body deadline); `accept/1` normalizes and
+  appends. One crash (an `event` or `ket.crash` item) per envelope, as in Sentry: it costs one token.
+
+  The WAL record (`t:wal_entry/0`) is what `Ket.Ingest.Rows` writes to `crash_occurrences` until the processing
+  pipeline (#87) takes over the `crash_raw` records: the row's columns, computed here, and the normalized event as
+  zstd JSON (`payload`). The `Ket.Ingest.Batcher` of `crash_occurrences` is the registered WAL consumer: it
+  checkpoints only after the ClickHouse insert. Ungrouped rows carry the zero `issue_id` and `fingerprint`.
+
+  Seams for later issues: PII scrubbing (`Ket.Compliance.PII.scrub/3`, 06 §5.4.2) and the DSR suppression check
+  (`Ket.Compliance.Suppression.drop?`, 06 §5.6.5) do not exist yet; `protect/2` is where they go. Client binding
+  of keys (06 §2.2.2 `client`) does not exist: `client_id` is the zero UUID.
+  """
+
+  alias Ket.Compliance.Consent
+  alias Ket.Crashes.{Envelope, Normalize, Spool}
+  alias Ket.Error
+  alias Ket.Ingest.{Dedup, RateLimit, WAL}
+
+  @retry_after_wal 5
+  @retry_after_pressure 30
+  @retention_days 365
+  # decode + normalize of a ≤ 1 MiB item; deep or wide JSON is killed, not grown without bound
+  @max_heap_words 8_000_000
+  @store_prefix ~s({}\n{"type":"event"}\n)
+
+  @typedoc """
+  `kind`: `:ket` (`/i/v1/envelope`), `:sentry` (`/api/<n>/envelope/`) or `:store` (legacy `/api/<n>/store/`: the body
+  is one event). `auth` is `Ket.Ingest.early_auth/2` of the header/query key (nil: none, then the envelope `dsn`).
+  """
+  @type request :: %{
+          required(:kind) => :ket | :sentry | :store,
+          required(:auth) => map() | nil,
+          required(:ip) => String.t(),
+          required(:encoding) => String.t() | nil,
+          optional(:user_token) => String.t() | nil,
+          optional(:region) => String.t() | nil,
+          optional(:gpc) => boolean(),
+          optional(:user_agent) => String.t() | nil
+        }
+
+  @typedoc "Reads the next body chunk: `{:more | :done, chunk, acc}` or `{:error, %Ket.Error{}, acc}`."
+  @type reader(acc) :: (acc -> {:more | :done, binary(), acc} | {:error, Error.t(), acc})
+
+  @typedoc "The `crash_raw` WAL entry."
+  @type wal_entry :: {:crash_raw, %{columns: map(), payload: binary(), attachments: [map()]}}
+
+  @doc """
+  Authenticates, rate-limits and reads the envelope. `{{:ok, received}, acc}` for `accept/1` (`received.drained?` is
+  false when the parser stopped early and the rest of the body is unread), or `{{:error, e}, acc}`.
+  """
+  @spec read(request(), reader(acc), acc) :: {{:ok, map()} | {:error, Error.t()}, acc}
+        when acc: var
+  def read(req, reader, acc) do
+    received_at = System.os_time(:millisecond)
+    opts = [sink: Spool, on_header: &on_header(req, &1)]
+    opts = if req.kind == :store, do: [prefix: @store_prefix] ++ opts, else: opts
+
+    with :ok <- if(req.auth, do: rate(req.auth.env_id), else: :ok),
+         {:ok, p} <- Envelope.new(req.encoding, opts) |> parse_error() do
+      loop(p, reader, acc, req, received_at)
+    else
+      {:error, %Error{} = e} -> {{:error, e}, acc}
+    end
+  end
+
+  defp loop(p, reader, acc, req, received_at) do
+    case reader.(acc) do
+      {:error, e, acc} ->
+        Envelope.discard(p)
+        {{:error, e}, acc}
+
+      {more, chunk, acc} ->
+        fed(Envelope.feed(p, chunk), more, reader, acc, req, received_at)
+    end
+  end
+
+  defp fed({:ok, p}, :more, reader, acc, req, received_at) do
+    if Envelope.halted?(p),
+      do: done(p, acc, req, received_at, false),
+      else: loop(p, reader, acc, req, received_at)
+  end
+
+  defp fed({:ok, p}, :done, _reader, acc, req, received_at),
+    do: done(p, acc, req, received_at, true)
+
+  defp fed({:error, reason, p}, _more, _reader, acc, _req, _received_at) do
+    Envelope.discard(p)
+    {parse_error({:error, reason}), acc}
+  end
+
+  defp done(p, acc, req, received_at, drained?) do
+    case Envelope.finish(p) do
+      {:ok, result} ->
+        {{:ok, %{req: req, result: result, received_at: received_at, drained?: drained?}}, acc}
+
+      error ->
+        {parse_error(error), acc}
+    end
+  end
+
+  # the header carries the key when the request did not: authenticate and rate-limit before any item is read
+  defp on_header(%{auth: %{} = auth}, _header), do: {:ok, auth}
+
+  defp on_header(%{auth: nil}, header) do
+    with {:ok, auth} <- header |> dsn_key() |> authenticate(),
+         :ok <- rate(auth.env_id),
+         do: {:ok, auth}
+  end
+
+  defp dsn_key(%{"dsn" => dsn}) when is_binary(dsn) and byte_size(dsn) <= 2048 do
+    case URI.new(dsn) do
+      {:ok, %URI{userinfo: info}} when is_binary(info) -> info |> String.split(":") |> hd()
+      _ -> nil
+    end
+  end
+
+  defp dsn_key(_), do: nil
+
+  defp authenticate(nil), do: {:error, Error.new(:unauthenticated, "missing or invalid key")}
+
+  defp authenticate(token) do
+    case Ket.Keys.authenticate_public(token) do
+      {:ok, auth} -> {:ok, auth}
+      :error -> {:error, Error.new(:unauthenticated, "missing or invalid key")}
+    end
+  end
+
+  defp rate(env_id) do
+    case RateLimit.check_crash(env_id) do
+      :ok ->
+        :ok
+
+      {:error, secs} ->
+        {:error, Error.new(:rate_limited, "rate limit exceeded", %{retry_after: secs})}
+    end
+  end
+
+  defp parse_error({:ok, _} = ok), do: ok
+  defp parse_error({:error, {:rejected, %Error{} = e}}), do: {:error, e}
+
+  defp parse_error({:error, :payload_too_large}),
+    do: {:error, Error.new(:payload_too_large, "the envelope is too large")}
+
+  defp parse_error({:error, :unsupported_codec}),
+    do: {:error, Error.new(:unsupported_codec, "unsupported content-encoding")}
+
+  defp parse_error({:error, :invalid_encoding}),
+    do: {:error, Error.new(:invalid_frame, "the body does not decompress")}
+
+  defp parse_error({:error, _}),
+    do: {:error, Error.new(:invalid_frame, "the body is not a valid envelope")}
+
+  @doc """
+  Normalizes and appends a read envelope. `{:ok, response}`: `id` (the crash's event id, nil without one),
+  `accepted` (0 or 1), `duplicate`, and `warnings` (item drops by code). `{:error, e}` only for an unavailable WAL.
+  """
+  @spec accept(map()) :: {:ok, map()} | {:error, Error.t()}
+  def accept(%{req: req, result: result, received_at: received_at}) do
+    auth = result.ctx
+    {events, others} = Enum.split_with(result.items, &(&1.type in ~w(event ket.crash)))
+    {attachments, others} = Enum.split_with(others, &(&1.type == "attachment"))
+    for %{type: "client_report"} = item <- others, do: client_report(item)
+    warnings = result.warnings
+
+    # `ket_crash_unsupported_items_total` and the other per-item drops (06 §2.2.1)
+    for {code, n} <- warnings,
+        do: :telemetry.execute([:ket, :crashes, :items_dropped], %{count: n}, %{reason: code})
+
+    case normalize(events, result.header, received_at) do
+      nil ->
+        # attachments need their crash (Sentry's standalone attachments to an earlier event are not supported)
+        Envelope.discard(%{items: attachments})
+
+        warnings =
+          if events == [], do: warnings, else: Map.update(warnings, :invalid_item, 1, &(&1 + 1))
+
+        warnings = add(warnings, :attachment_dropped, length(attachments))
+        {:ok, response(Normalize.event_id(result.header["event_id"]), 0, false, warnings)}
+
+      event ->
+        event = protect(event, req, auth, result.header)
+        commit(event, attachments, req, auth, result.header, received_at, warnings)
+    end
+  end
+
+  defp add(w, _code, 0), do: w
+  defp add(w, code, n), do: Map.update(w, code, n, &(&1 + n))
+
+  defp response(id, accepted, duplicate, warnings),
+    do: %{id: id, accepted: accepted, duplicate: duplicate, warnings: warnings}
+
+  defp commit(event, attachments, req, auth, header, received_at, warnings) do
+    id = event["event_id"]
+    key = "crash:" <> id
+
+    cond do
+      Dedup.seen?(auth.env_id, key) ->
+        Envelope.discard(%{items: attachments})
+        {:ok, response(id, 0, true, warnings)}
+
+      WAL.pressure() == :high ->
+        Envelope.discard(%{items: attachments})
+
+        {:error,
+         Error.new(:unavailable, "ingest is shedding load", %{retry_after: @retry_after_pressure})}
+
+      true ->
+        refs = Enum.map(attachments, &attachment/1)
+        event = Map.put(event, "attachments", Enum.map(refs, &Map.delete(&1, :path)))
+        record = record(auth, event, refs, verified?(auth, event, req, header), received_at)
+
+        case append(auth.env_id, record, refs) do
+          :ok ->
+            Dedup.put(auth.env_id, key)
+            {:ok, response(id, 1, false, warnings)}
+
+          _ ->
+            Envelope.discard(%{items: attachments})
+
+            {:error,
+             Error.new(:unavailable, "ingest is unavailable", %{retry_after: @retry_after_wal})}
+        end
+    end
+  end
+
+  # the spooled files' names are durable before the record that references them
+  defp append(env_id, record, refs) do
+    with :ok <- if(refs == [], do: :ok, else: Spool.sync()), do: WAL.append(env_id, [record])
+  end
+
+  defp attachment(%{headers: h, ref: ref}) do
+    %{
+      "id" => ref.id,
+      "name" => Normalize.cut(to_string(h["filename"] || ""), 200),
+      "content_type" => Normalize.cut(to_string(h["content_type"] || ""), 200),
+      "attachment_type" =>
+        Normalize.cut(to_string(h["attachment_type"] || "event.attachment"), 64),
+      "size" => ref.size,
+      path: ref.path
+    }
+  end
+
+  # -- normalize in a heap-capped process: a hostile item kills only that process
+
+  defp normalize([], _header, _received_at), do: nil
+
+  defp normalize([%{type: type, payload: payload}], header, received_at) do
+    parent = self()
+    ref = make_ref()
+
+    {pid, mon} =
+      :erlang.spawn_opt(
+        fn ->
+          result =
+            case Jason.decode(payload) do
+              {:ok, e} -> Normalize.event(e, type, header, received_at)
+              _ -> :error
+            end
+
+          send(parent, {ref, result})
+        end,
+        [:monitor, {:max_heap_size, %{size: @max_heap_words, kill: true, error_logger: false}}]
+      )
+
+    receive do
+      {^ref, result} ->
+        Process.demonitor(mon, [:flush])
+
+        case result do
+          {:ok, e} -> e
+          :error -> nil
+        end
+
+      {:DOWN, ^mon, _, ^pid, _} ->
+        nil
+    end
+  end
+
+  # -- consent, PII, suppression (06 §5.3.3, §5.4, §5.6.5)
+
+  defp protect(event, req, auth, header) do
+    sent =
+      case header["consent"] do
+        c when is_integer(c) and c in 0..0xFFFF -> c
+        _ -> nil
+      end
+
+    meta = %{
+      env_id: auth.env_id,
+      key_kind: auth.kind,
+      region: req[:region],
+      gpc: req[:gpc] == true,
+      ip: req.ip,
+      user_agent: req[:user_agent]
+    }
+
+    # seam: Ket.Compliance.PII.scrub/3 and Ket.Compliance.Suppression.drop? (not built) run here
+    if Consent.keep_identifiers?(sent, Consent.config(auth.env_id), meta),
+      do: event,
+      else: %{
+        event
+        | "user" => %{"app_user_id" => nil, "anonymous_id" => nil},
+          "session_id" => nil
+      }
+  end
+
+  # 01 §4.7: sk traffic, or a valid Ket user token naming the crash's app user
+  defp verified?(%{kind: :sk}, _event, _req, _header), do: true
+
+  defp verified?(auth, %{"user" => %{"app_user_id" => app}}, req, header) when is_binary(app) do
+    Enum.any?([req[:user_token], header["user_token"]], fn
+      t when is_binary(t) -> Ket.Keys.verify_user_token(auth.env_id, t) == {:ok, app}
+      _ -> false
+    end)
+  end
+
+  defp verified?(_auth, _event, _req, _header), do: false
+
+  # -- the WAL record: the crash_occurrences columns (0005 + 0066) and the payload
+
+  defp record(auth, e, refs, verified?, received_at) do
+    %{"app_user_id" => app, "anonymous_id" => anon} = e["user"]
+    top = List.last(e["exception"]) || %{}
+    contexts = e["contexts"]
+
+    columns = %{
+      ts: dt(e["timestamp"]),
+      uuid: uuid_bin(e["event_id"]),
+      issue_id: <<0::128>>,
+      fingerprint: <<0::128>>,
+      user_id: user_id(auth.env_id, anon, app),
+      distinct_id: app || anon || "",
+      session_id: uuid_bin(e["session_id"]) || <<0::128>>,
+      device_id: <<0::128>>,
+      client_id: <<0::128>>,
+      release: e["release"] || "",
+      platform: e["platform"],
+      level: e["level"],
+      priority: 0,
+      handled: bit(e["handled"]),
+      exception_type: top["type"] || "",
+      message: top["value"] || e["message"] || "",
+      frames: Jason.encode!(e["exception"]),
+      os: context(contexts, "os", "name"),
+      os_version: context(contexts, "os", "version"),
+      device_model: context(contexts, "device", "model"),
+      app_version: context(contexts, "app", "app_version"),
+      country_code: "",
+      dump_key: "",
+      symbolicated: 0,
+      properties: Jason.encode!(e["tags"]),
+      received_at: dt(received_at),
+      retention_days: @retention_days,
+      identity_verified: bit(verified?)
+    }
+
+    {:crash_raw,
+     %{
+       columns: columns,
+       payload: IO.iodata_to_binary(:zstd.compress(Jason.encode!(e))),
+       attachments: refs
+     }}
+  end
+
+  defp bit(true), do: 1
+  defp bit(_), do: 0
+
+  defp context(contexts, ctx, key) do
+    case contexts[ctx] do
+      %{^key => s} when is_binary(s) -> Normalize.cut(s, 200)
+      _ -> ""
+    end
+  end
+
+  defp user_id(_env_id, nil, nil), do: <<0::128>>
+
+  defp user_id(env_id, anon, app) do
+    {kind, id} = if app, do: {:app_user, app}, else: {:anonymous, anon}
+    {:ok, {_, bin}} = env_id |> Ket.ID.derive_user(kind, id) |> Ket.ID.decode()
+    bin
+  end
+
+  defp uuid_bin(nil), do: nil
+
+  defp uuid_bin(s) do
+    case Normalize.event_id(s) do
+      nil -> nil
+      dashed -> dashed |> String.replace("-", "") |> Base.decode16!(case: :lower)
+    end
+  end
+
+  defp dt(ms), do: DateTime.from_unix!(ms, :millisecond)
+
+  # -- client reports (06 §2.2.1: metrics only)
+
+  defp client_report(%{payload: payload}) do
+    with {:ok, %{"discarded_events" => list}} when is_list(list) <- Jason.decode(payload) do
+      for %{"quantity" => n} = d <- Enum.take(list, 100), is_integer(n) and n > 0 do
+        :telemetry.execute([:ket, :crashes, :client_report], %{quantity: n}, %{
+          reason: label(d["reason"]),
+          category: label(d["category"])
+        })
+      end
+    end
+
+    :ok
+  end
+
+  defp label(s) when is_binary(s), do: Normalize.cut(s, 64)
+  defp label(_), do: "unknown"
+end

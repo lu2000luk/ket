@@ -1,0 +1,16 @@
+{
+  "sdk": "sentry.javascript.node",
+  "sdk_version": "11.11.0",
+  "method": "POST",
+  "path": "/i/v1/sentry/api/7/envelope/",
+  "query": {
+    "sentry_version": "7",
+    "sentry_key": "ket_pk_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "sentry_client": "sentry.javascript.node/11.11.0"
+  },
+  "headers": {
+    "content-encoding": "gzip",
+    "user-agent": "sentry.javascript.node/11.11.0"
+  },
+  "note": "@sentry/node exception with ~40 KiB extra; the node transport gzips bodies over 32 KiB."
+}

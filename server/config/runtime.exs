@@ -19,7 +19,8 @@ case result do
       region_subdivision_header: boot[:ingest_region_subdivision_header],
       wal_dir: boot[:wal_dir],
       wal_max_bytes: boot[:wal_max_bytes],
-      wal_fsync: boot[:wal_fsync]
+      wal_fsync: boot[:wal_fsync],
+      crash_spool_max_bytes: boot[:crash_spool_max_bytes]
 
   {:error, message} ->
     IO.puts(:stderr, "ket: invalid configuration: " <> message)

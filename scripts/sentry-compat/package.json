@@ -1,0 +1,14 @@
+{
+  "name": "ket-sentry-compat",
+  "private": true,
+  "type": "module",
+  "description": "Records real Sentry SDK requests as Ket ingest fixtures; CI smoke test. Not a pnpm workspace package.",
+  "scripts": {
+    "record": "node record.mjs",
+    "smoke": "node smoke.mjs"
+  },
+  "dependencies": {
+    "@sentry/browser": "11.11.0",
+    "@sentry/node": "11.11.0"
+  }
+}

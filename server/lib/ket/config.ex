@@ -41,6 +41,7 @@ defmodule Ket.Config do
     wal_dir: [type: :string, default: "/var/lib/ket/wal"],
     wal_max_bytes: [type: :pos_integer, default: 20 * 1024 * 1024 * 1024],
     wal_fsync: [type: {:in, [:group, :interval_10ms, :none]}, default: :group],
+    crash_spool_max_bytes: [type: :pos_integer, default: 5 * 1024 * 1024 * 1024],
     webhooks_allow_private_network: [type: :boolean, default: false],
     exports_allow_private_network: [type: :boolean, default: false]
   ]
@@ -82,6 +83,8 @@ defmodule Ket.Config do
     {:wal_dir, "KET_WAL_DIR", :string, false},
     {:wal_max_bytes, "KET_WAL_MAX_BYTES", :pos_int, false},
     {:wal_fsync, "KET_WAL_FSYNC", :wal_fsync, false},
+    # crash attachment spool in KET_WAL_DIR/blobs (06 §2.3)
+    {:crash_spool_max_bytes, "KET_CRASH_SPOOL_MAX_BYTES", :pos_int, false},
     # outbound webhooks may reach RFC 1918 / CGNAT / ULA targets (01 §13; loopback and metadata stay blocked)
     {:webhooks_allow_private_network, "KET_WEBHOOKS_ALLOW_PRIVATE_NETWORK", :bool, false},
     # batch export destinations may be private hosts (02 §12.1; loopback and metadata stay blocked)

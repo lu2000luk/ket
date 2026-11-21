@@ -5,6 +5,7 @@ defmodule KetWeb do
   use Boundary,
     deps: [
       Ket.Computed,
+      Ket.Crashes,
       Ket.Error,
       Ket.Flags,
       Ket.Health,

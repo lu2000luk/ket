@@ -8,7 +8,7 @@ defmodule KetWeb.Edge.Router do
 
   alias Ket.{Error, Ingest}
   alias Ket.Ingest.{Compat, Inflight}
-  alias KetWeb.Edge.{Computed, Flags, FlagStream}
+  alias KetWeb.Edge.{Computed, Envelope, Flags, FlagStream}
 
   @max_body Ingest.max_body()
   @read_opts [length: @max_body, read_length: 262_144, read_timeout: 5_000]
@@ -51,6 +51,10 @@ defmodule KetWeb.Edge.Router do
 
   get("/f/v1/stream", do: FlagStream.server(conn))
   post("/f/v1/stream", do: FlagStream.client(conn))
+  # crash envelopes and the Sentry DSN routes (06 §2.2): their own body reader (streamed, 25 MiB)
+  post("/i/v1/envelope", do: Envelope.call(conn, :ket))
+  post("/i/v1/sentry/api/:_project/envelope", do: Envelope.call(conn, :sentry))
+  post("/i/v1/sentry/api/:_project/store", do: Envelope.call(conn, :store))
 
   match("/c/v1/*_path", do: Computed.call(conn))
   match("/f/v1/*_path", do: Flags.call(conn))
@@ -65,9 +69,10 @@ defmodule KetWeb.Edge.Router do
     |> put_resp_header("access-control-allow-methods", "GET, POST, PUT, OPTIONS")
     |> put_resp_header(
       "access-control-allow-headers",
-      "authorization, content-type, content-encoding, ket-user-token, if-none-match, if-match, last-event-id"
+      "authorization, content-type, content-encoding, ket-user-token, if-none-match, if-match, last-event-id, " <>
+        "x-sentry-auth, sentry-trace, baggage"
     )
-    |> put_resp_header("access-control-expose-headers", "etag, retry-after")
+    |> put_resp_header("access-control-expose-headers", "etag, retry-after, x-sentry-rate-limits")
     |> put_resp_header("access-control-max-age", "86400")
   end
 
