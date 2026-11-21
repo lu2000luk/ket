@@ -81,9 +81,8 @@ defmodule Ket.Crashes.CrashOpsTest do
         "exception" => [%{"type" => "TypeError", "value" => "boom #{n}"}],
         "user" => %{"app_user_id" => "user-#{n}", "anonymous_id" => nil}
       }
+      # the format Ket.Ingest.Rows writes: plain JSON
       |> Jason.encode!()
-      |> :zstd.compress()
-      |> IO.iodata_to_binary()
       |> Base.encode16()
 
     Ch.query!(
@@ -242,6 +241,30 @@ defmodule Ket.Crashes.CrashOpsTest do
       assert_received {^ref, %{bytes: 30, files: 1}}
 
       assert %{files: 1, used_bytes: 30, oldest_file_at: %DateTime{}} = Spool.status()
+    end
+
+    test "bytes are counted as written: a request killed mid-upload leaves no phantom reservation" do
+      Application.put_env(
+        :ket,
+        :ingest,
+        Keyword.put(Application.get_env(:ket, :ingest), :crash_spool_max_bytes, 1000)
+      )
+
+      assert Spool.open(%{"length" => 1001}) == :drop
+      assert {:ok, h} = Spool.open(%{"length" => 1000})
+      assert Spool.used() == 0
+      assert {:ok, h} = Spool.write(h, "0123456789")
+      assert Spool.used() == 10
+
+      # the request process dies here (no abort); the janitor later frees exactly what is on disk
+      :file.close(h.fd)
+      assert Spool.sweep(0, System.os_time(:second) + 10) == %{deleted: 1, bytes: 10}
+      assert Spool.used() == 0
+
+      assert {:ok, h} = Spool.open(%{"length" => 1000})
+      assert {:ok, h} = Spool.write(h, "abc")
+      Spool.abort(h)
+      assert Spool.used() == 0
     end
 
     test "crashes.spool_status lists every edge node; org owner/admin only", c do

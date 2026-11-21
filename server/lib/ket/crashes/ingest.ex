@@ -63,7 +63,7 @@ defmodule Ket.Crashes.Ingest do
   def read(req, reader, acc) do
     received_at = System.os_time(:millisecond)
     opts = [sink: Spool, on_header: &on_header(req, &1)]
-    opts = if req.kind == :store, do: [prefix: @store_prefix] ++ opts, else: opts
+    opts = if req.kind == :store, do: [prefix: @store_prefix, rest: true] ++ opts, else: opts
 
     with :ok <- if(req.auth, do: rate(req.auth.env_id), else: :ok),
          {:ok, p} <- Envelope.new(req.encoding, opts) |> parse_error() do
