@@ -77,8 +77,10 @@ defmodule KetWeb.OFREPTest do
   defp token(c, sub), do: [{"ket-user-token", UserToken.mint(c.env_struct, sub)}]
 
   defp exposed(env_id) do
+    # WAL entries are `{event, columns}` once enriched
     for {^env_id, events} <- IngestWALMemory.appended(),
-        ev <- events,
+        entry <- events,
+        ev = if(match?({_, %{}}, entry), do: elem(entry, 0), else: entry),
         do: Jason.decode!(elem(ev, 8))["$flag"]
   end
 
