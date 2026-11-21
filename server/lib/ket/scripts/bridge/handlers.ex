@@ -3,6 +3,7 @@ defmodule Ket.Scripts.Bridge.Handlers do
   # Bridge op handlers backed by contexts that exist today. `call` is the invocation context (see
   # `Ket.Scripts.Bridge`); the environment always comes from it, never from `args`.
   alias Ket.Error
+  alias Ket.Scripts.Bridge.Dispatch
 
   require Logger
 
@@ -53,6 +54,50 @@ defmodule Ket.Scripts.Bridge.Handlers do
   end
 
   defp user_id(_), do: invalid("user must be a usr_ id or {app_id}")
+
+  def user_kv_get(call, %{"user" => user, "keys" => keys}) when is_list(keys) do
+    with {:ok, id} <- user_id(user),
+         true <- Enum.all?(keys, &is_binary/1) or invalid("keys must be strings"),
+         {:ok, found} <- Ket.UserKV.get_many(call.env_id, id, keys) do
+      {:ok, %{values: Map.new(found, fn {k, e} -> {k, %{v: e.value, ver: e.version}} end)}}
+    end
+  end
+
+  def user_kv_get(_call, _args), do: invalid("user.kv.get needs user and keys")
+
+  # no `expect_ver` = unconditional, null = the key must not exist; value null = delete
+  def user_kv_cas(call, %{"user" => user, "key" => key, "idem" => idem} = args)
+      when is_binary(key) do
+    expect = if Map.has_key?(args, "expect_ver"), do: args["expect_ver"], else: :any
+    value = if is_nil(args["value"]), do: :delete, else: args["value"]
+
+    with {:ok, id} <- user_id(user) do
+      case Ket.UserKV.cas(Dispatch.actor(call), call.env_id, id, key, expect, value,
+             ttl_ms: args["ttl_ms"],
+             idem: idem,
+             timeout: remaining(call)
+           ) do
+        {:ok, %{version: v}} -> {:ok, %{ok: true, ver: v}}
+        {:error, %Error{code: :conflict, details: d}} -> {:ok, %{ok: false, ver: d[:version]}}
+        {:error, %Error{}} = e -> e
+      end
+    end
+  end
+
+  def user_kv_cas(_call, _args), do: invalid("user.kv.cas needs user, key and idem")
+
+  def user_kv_incr(call, %{"user" => user, "key" => key, "idem" => idem} = args)
+      when is_binary(key) do
+    with {:ok, id} <- user_id(user),
+         {:ok, %{value: v, version: ver}} <-
+           Ket.UserKV.incr(Dispatch.actor(call), call.env_id, id, key, Map.get(args, "by", 1),
+             idem: idem,
+             timeout: remaining(call)
+           ),
+         do: {:ok, %{value: v, ver: ver}}
+  end
+
+  def user_kv_incr(_call, _args), do: invalid("user.kv.incr needs user, key and idem")
 
   def log_flush(call, %{"lines" => lines}) when is_list(lines) do
     for line <- Enum.take(lines, @max_lines), is_map(line) do

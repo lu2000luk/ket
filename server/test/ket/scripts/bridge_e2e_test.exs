@@ -14,7 +14,7 @@ defmodule Ket.Scripts.BridgeE2ETest do
   end
 
   @script """
-  const ops = [{ op: "test.echo", args: { n: 2 } }, { op: "user.kv.get", args: {} }];
+  const ops = [{ op: "test.echo", args: { n: 2 } }, { op: "config.get", args: {} }];
   return {
     result: {
       one: await this.env.KET.call(req.inv, {}, "test.echo", { n: 1 }),

@@ -17,9 +17,9 @@ defmodule Ket.Scripts.Bridge.Catalog do
 
   @catalog %{
     "config.get" => {nil, {:unavailable, "config vars, #53"}},
-    "user.kv.get" => {"kv:read", {:unavailable, "the user store (Ket.UserKV), #28"}},
-    "user.kv.cas" => {"kv:write", {:unavailable, "the user store (Ket.UserKV), #28"}},
-    "user.kv.incr" => {"kv:write", {:unavailable, "the user store (Ket.UserKV), #28"}},
+    "user.kv.get" => {"kv:read", {H, :user_kv_get}},
+    "user.kv.cas" => {"kv:write", {H, :user_kv_cas}},
+    "user.kv.incr" => {"kv:write", {H, :user_kv_incr}},
     "users.get" => {"users:read", {H, :users_get}},
     "users.get_props" => {"users:read", {H, :users_get_props}},
     "users.set_props" => {"users:write", {:unavailable, "user property ingest, #27"}},

@@ -5,6 +5,6 @@ defmodule Ket.Scripts do
   Control plane and dispatch arrive with later roadmap steps.
   """
   use Boundary,
-    deps: [Ket.Actor, Ket.Authz, Ket.Error, Ket.ID, Ket.Ops, Ket.Shard],
+    deps: [Ket.Actor, Ket.Authz, Ket.Error, Ket.ID, Ket.Ops, Ket.Shard, Ket.UserKV],
     exports: [Bridge, Runtime]
 end

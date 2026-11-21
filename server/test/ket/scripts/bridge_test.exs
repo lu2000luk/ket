@@ -216,8 +216,8 @@ defmodule Ket.Scripts.BridgeTest do
              op(sock, inv, "users.get", %{ref: "usr_x"})
 
     assert d =~ "users:read"
-    # kv:write covers kv:read: the call reaches the (not yet available) handler
-    assert {503, _, %{"code" => "unavailable"}} = op(sock, inv, "user.kv.get", %{})
+    # kv:write covers kv:read: the call reaches the handler (which rejects the empty args)
+    assert {400, _, %{"code" => "invalid_input"}} = op(sock, inv, "user.kv.get", %{})
     assert {403, _, _} = op(sock, invocation(capabilities: []), "user.kv.get", %{})
   end
 
@@ -263,7 +263,7 @@ defmodule Ket.Scripts.BridgeTest do
       )
 
     for name <-
-          ~w(config.get user.kv.get user.kv.cas user.kv.incr users.set_props events.trigger appdb.query net.fetch ext.call computed.get computed.set computed.delete jobs.enqueue ai.smart_decide ai.complete secrets.get flags.override flags.set_state offers.grant offers.revoke journeys.enroll),
+          ~w(config.get users.set_props events.trigger appdb.query net.fetch ext.call computed.get computed.set computed.delete jobs.enqueue ai.smart_decide ai.complete secrets.get flags.override flags.set_state offers.grant offers.revoke journeys.enroll),
         do:
           assert(
             {503, _, %{"code" => "unavailable", "detail" => "not available yet: " <> _}} =
@@ -371,6 +371,81 @@ defmodule Ket.Scripts.BridgeTest do
   defp ok({200, _, _} = r), do: r
   defp ok(_), do: nil
 
+  # --- user.kv.* (Ket.UserKV) ----------------------------------------------------------------------------------
+
+  describe "user.kv" do
+    setup %{sock: sock} do
+      on_exit(&Shard.flush/0)
+      %{inv: invocation(), user: Ket.ID.generate("usr"), sock: sock}
+    end
+
+    test "cas, get and incr round trip with the {v, ver} cells", %{sock: s, inv: inv, user: u} do
+      assert {200, _, %{"data" => %{"ok" => true, "ver" => v1}}} =
+               op(s, inv, "user.kv.cas", %{user: u, key: "k", value: %{a: 1}, idem: "i1"})
+
+      assert {200, _, %{"data" => %{"values" => %{"k" => %{"v" => %{"a" => 1}, "ver" => ^v1}}}}} =
+               op(s, inv, "user.kv.get", %{user: u, keys: ["k", "missing"]})
+
+      # stale expect_ver is a result, not an error; null = must not exist
+      assert {200, _, %{"data" => %{"ok" => false, "ver" => ^v1}}} =
+               op(s, inv, "user.kv.cas", %{
+                 user: u,
+                 key: "k",
+                 value: 2,
+                 expect_ver: nil,
+                 idem: "i2"
+               })
+
+      assert {200, _, %{"data" => %{"ok" => true, "ver" => v2}}} =
+               op(s, inv, "user.kv.cas", %{
+                 user: u,
+                 key: "k",
+                 value: 2,
+                 expect_ver: v1,
+                 idem: "i3"
+               })
+
+      assert v2 > v1
+
+      assert {200, _, %{"data" => %{"value" => 5, "ver" => _}}} =
+               op(s, inv, "user.kv.incr", %{user: u, key: "n", by: 5, idem: "i4"})
+
+      # a retry with the same idem applies once
+      assert {200, _, %{"data" => %{"value" => 5}}} =
+               op(s, inv, "user.kv.incr", %{user: u, key: "n", by: 5, idem: "i4"})
+
+      assert {200, _, %{"data" => %{"ok" => true}}} =
+               op(s, inv, "user.kv.cas", %{user: u, key: "k", value: nil, idem: "i5"})
+
+      assert {200, _, %{"data" => %{"values" => values}}} =
+               op(s, inv, "user.kv.get", %{user: u, keys: ["k"]})
+
+      assert values == %{}
+    end
+
+    test "reserved keys, bad users and app_id are rejected", %{sock: s, inv: inv, user: u} do
+      assert {400, _, %{"code" => "invalid_input"}} =
+               op(s, inv, "user.kv.cas", %{user: u, key: "$flags.x", value: 1, idem: "i"})
+
+      assert {400, _, %{"code" => "invalid_input"}} =
+               op(s, inv, "user.kv.incr", %{user: u, key: "$n", idem: "i"})
+
+      assert {400, _, %{"code" => "invalid_input"}} =
+               op(s, inv, "user.kv.get", %{user: "nope", keys: ["k"]})
+
+      assert {503, _, %{"code" => "unavailable"}} =
+               op(s, inv, "user.kv.get", %{user: %{app_id: "a1"}, keys: ["k"]})
+
+      assert {403, _, _} =
+               op(s, invocation(capabilities: ["kv:read"]), "user.kv.cas", %{
+                 user: u,
+                 key: "k",
+                 value: 1,
+                 idem: "i"
+               })
+    end
+  end
+
   # --- log.flush / invocation.complete -------------------------------------------------------------------------
 
   test "log.flush logs bounded lines; bad args are invalid_input", %{sock: sock} do
@@ -435,7 +510,7 @@ defmodule Ket.Scripts.BridgeTest do
 
       ops = [
         %{op: "test.echo", args: %{n: 1}},
-        %{op: "user.kv.get", args: %{}},
+        %{op: "config.get", args: %{}},
         %{op: "nope.nothing"},
         %{op: "users.get", args: %{ref: "usr_x"}},
         %{op: "test.fail"},
