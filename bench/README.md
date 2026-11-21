@@ -14,5 +14,7 @@ Runner setup (reference spec, OD-39: 4 vCPU / 8 GB / NVMe, fixed instance type, 
    Run it as a service under a dedicated user.
 3. Pin the CPU governor to `performance` and disable turbo/boost if the host allows it.
 4. Use the runner for nothing else; shared GitHub-hosted runners are too noisy for a 10 % gate.
+5. Set the repository variable `KET_BENCH_RUNNER` to `true` (Settings, Secrets and variables, Actions, Variables).
+   Until it is set the job is skipped, so runs do not queue for a runner that does not exist.
 
 Gate logic is unit-tested on fixture JSON: `server/test/mix/tasks/ket.bench.compare_test.exs`.
