@@ -7,6 +7,10 @@ defmodule Ket.Ingest do
   identical tuples for the same logical event. Per-event limit violations are rejections or warnings in the
   response (02 §2.2); only a bad frame, auth, rate or an unavailable WAL fail the request.
 
+  Timestamps are bounded at the edge (02 §6.5 step 3): `ts > received_at + 1 h` becomes `received_at` with
+  `properties.$ts_adjusted = true` (warning `future_timestamp`); a `ts` more than 365 days old is clamped to that
+  day (warning `too_old`; the env-retention drop comes with enrichment, #24).
+
   Identity (01 §4.7): every accepted event gets a 14th element, `identity_verified` (boolean): true for `sk` keys,
   and for pk when its `app_user_id` is the `sub` of a valid Ket user token of this batch (the `ket-user-token`
   header, the JSON `user_token` field, or a KPK `0x81 IDENTITY` entry for that user). An invalid token never fails
@@ -45,6 +49,11 @@ defmodule Ket.Ingest do
   @retry_after_wal 5
   # 02 §6.3: the WAL disk gate is the only load shed that answers 503 besides the in-flight bound
   @retry_after_pressure 30
+  # 02 §6.5 step 3 until enrichment (#24) applies the env's retention: a future ts becomes the receive time, an
+  # older one is clamped to the day 365 d back (stable across retries), so one insert block spans few partitions
+  @max_future_ms 3_600_000
+  @day_ms 86_400_000
+  @max_age_days 365
 
   @typedoc "Normalized logical event (02 §2.1, see `Ket.Ingest.JSON`) plus `identity_verified` as element 14."
   @type event :: tuple()
@@ -102,7 +111,7 @@ defmodule Ket.Ingest do
 
   defp run(auth, p, req, received_at) do
     with {:ok, d} <- p.decode.(),
-         {events, rejected, warnings} = check(d.slots, d.warnings),
+         {events, rejected, warnings} = check(d.slots, d.warnings, received_at),
          events = mark(events, auth, [Map.get(req, :user_token), p[:user_token]], d[:identity]),
          {events, dropped} = consent(auth, req, events),
          :ok <- append(auth.env_id, events) do
@@ -220,8 +229,9 @@ defmodule Ket.Ingest do
 
   # -- parse: header (KPK) or JSON body; returns the count for the rate limit and a lazy decode
 
-  defp parse(%{endpoint: :batch, content_type: "application/vnd.ket.kpk" <> _, body: body}),
-    do: parse_kpk(body)
+  defp parse(%{endpoint: e, content_type: "application/vnd.ket.kpk" <> _, body: body})
+       when e in [:batch, :import],
+       do: parse_kpk(body)
 
   defp parse(req) do
     with {:ok, data} <- Decompress.run(req.encoding, req.body, @max_inflated) |> wire_error(),
@@ -278,8 +288,9 @@ defmodule Ket.Ingest do
         Process.demonitor(mon, [:flush])
         {:error, Error.new(:invalid_frame, "the body is not valid JSON")}
 
+      # the heap limit: deep nesting or a body of very many small values; 413 makes the SDK split the batch
       {:DOWN, ^mon, _, ^pid, _} ->
-        {:error, Error.new(:invalid_frame, "the body is nested too deeply")}
+        {:error, Error.new(:payload_too_large, "the body is too large or nested too deeply")}
     end
   end
 
@@ -316,7 +327,10 @@ defmodule Ket.Ingest do
     do: {:error, Error.new(:invalid_frame, "the body is not a valid event or batch")}
 
   defp parse_json(token, %{"events" => events} = b) when is_list(events) do
-    batch_id = JSON.get(b, "batch_id") |> JSON.uuid() |> ok_or_nil()
+    raw_id = JSON.get(b, "batch_id")
+    batch_id = raw_id |> JSON.uuid() |> ok_or_nil()
+    # a malformed batch_id only loses dedup (02 §5.2): say so instead of failing the batch
+    id_warnings = if raw_id != nil and batch_id == nil, do: [:invalid_batch_id], else: []
 
     cond do
       events == [] ->
@@ -340,7 +354,7 @@ defmodule Ket.Ingest do
            user_token: JSON.get(b, "user_token"),
            decode: fn ->
              {slots, ws} = JSON.events(events, batch_id, context)
-             {:ok, %{slots: slots, warnings: ws}}
+             {:ok, %{slots: slots, warnings: id_warnings ++ ws}}
            end
          }}
     end
@@ -353,25 +367,53 @@ defmodule Ket.Ingest do
 
   # -- per-event limits common to both formats; the index is the event's position in the decoded batch
 
-  defp check(slots, warnings) do
-    {events, rejected} =
+  defp check(slots, warnings, received_at) do
+    oldest = (div(received_at, @day_ms) - @max_age_days) * @day_ms
+
+    {events, rejected, warnings} =
       slots
       |> Enum.with_index()
-      |> Enum.reduce({[], []}, &check_slot/2)
+      |> Enum.reduce({[], [], warnings}, &check_slot(&1, &2, {received_at, oldest}))
 
     {Enum.reverse(events), Enum.reverse(rejected), count_warnings(warnings)}
   end
 
-  defp check_slot({:skip, _}, acc), do: acc
+  defp check_slot({:skip, _}, acc, _), do: acc
 
-  defp check_slot({{:error, code}, i}, {ok, bad}), do: {ok, [%{index: i, code: code} | bad]}
+  defp check_slot({{:error, code}, i}, {ok, bad, ws}, _),
+    do: {ok, [%{index: i, code: code} | bad], ws}
 
-  defp check_slot({{:ok, ev}, i}, {ok, bad}) do
+  defp check_slot({{:ok, ev}, i}, {ok, bad, ws}, bounds) do
     case limit(ev) do
-      :ok -> {[ev | ok], bad}
-      {:error, code} -> {ok, [%{index: i, code: code} | bad]}
+      :ok ->
+        {ev, ws} = bound_ts(ev, bounds, ws)
+        {[ev | ok], bad, ws}
+
+      {:error, code} ->
+        {ok, [%{index: i, code: code} | bad], ws}
     end
   end
+
+  defp bound_ts(ev, {now, oldest}, ws) do
+    ts = elem(ev, 1)
+
+    cond do
+      ts > now + @max_future_ms ->
+        {ev |> put_elem(1, now) |> put_elem(8, ts_adjusted(elem(ev, 8))),
+         [:future_timestamp | ws]}
+
+      ts < oldest ->
+        {put_elem(ev, 1, oldest), [:too_old | ws]}
+
+      true ->
+        {ev, ws}
+    end
+  end
+
+  # first write wins in the JSON column, so a client's own `$ts_adjusted` cannot mask ours
+  defp ts_adjusted("{}"), do: ~s({"$ts_adjusted":true})
+  defp ts_adjusted("{" <> rest), do: ~s({"$ts_adjusted":true,) <> rest
+  defp ts_adjusted(props), do: props
 
   defp limit(ev) do
     cond do

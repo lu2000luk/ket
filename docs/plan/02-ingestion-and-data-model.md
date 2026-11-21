@@ -151,6 +151,8 @@ Call → normalized event mapping:
 | Event age | ≤ env `retention_days` | older dropped + warning; > 7 d → warning only |
 | Future ts | > received + 1 h after correction | `ts := received_at`, `$ts_adjusted=true` |
 
+KPK: nesting depth and the 256 KiB event size are wire rules (packages/wire/SPEC.md §5, §9): conforming SDK encoders stringify deeper subtrees and drop oversized events, so a KPK frame that breaks them is `invalid_frame`. Every other limit is applied to KPK events as on JSON.
+
 Open questions: none. Decided here: there is no PostHog-style `$merge_dangerously` from clients; merging two identified users needs `alias` with `ket_sk_` or `users.merge` (§8.2), because public keys are held by untrusted end users.
 
 Risks

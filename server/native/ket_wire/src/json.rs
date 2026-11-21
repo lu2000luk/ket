@@ -5,6 +5,10 @@ use crate::{Error, Tables, Warnings};
 
 /// Nested arrays/objects below a top-level map (02 §2.2: depth ≤ 8).
 pub const MAX_DEPTH: u8 = 8;
+/// 02 §2.2 edge limits, applied as on the JSON path (`Ket.Ingest.JSON`): longer string values are
+/// truncated at a UTF-8 boundary, longer keys dropped with their value, both counted as warnings.
+pub const MAX_STR: usize = 65_536;
+pub const MAX_KEY: usize = 200;
 
 pub const NULL: u8 = 0x00;
 pub const FALSE: u8 = 0x01;
@@ -69,11 +73,22 @@ impl<'a> Json<'_, 'a> {
                     out.extend_from_slice(b"null");
                 }
             }
-            STR_REF => self.tables.string(r.index()?)?.write(out),
+            STR_REF => {
+                let s = self.tables.string(r.index()?)?;
+                if s.s.len() > MAX_STR {
+                    self.truncated(out, s.s);
+                } else {
+                    s.write(out);
+                }
+            }
             INLINE_STR => {
                 let n = r.index()?;
                 let s = std::str::from_utf8(r.bytes(n)?).map_err(|_| Error::InvalidFrame)?;
-                write_str(out, s);
+                if s.len() > MAX_STR {
+                    self.truncated(out, s);
+                } else {
+                    write_str(out, s);
+                }
             }
             ARRAY => {
                 let depth = nest(depth)?;
@@ -89,13 +104,22 @@ impl<'a> Json<'_, 'a> {
             OBJECT => {
                 let depth = nest(depth)?;
                 out.push(b'{');
-                for i in 0..r.count(2)? {
-                    if i > 0 {
+                let mut first = true;
+                for _ in 0..r.count(2)? {
+                    let key = self.tables.string(r.index()?)?;
+                    let mark = out.len();
+                    if !first {
                         out.push(b',');
                     }
-                    self.tables.string(r.index()?)?.write(out);
+                    key.write(out);
                     out.push(b':');
                     self.value(r, out, depth)?;
+                    if key.s.len() > MAX_KEY {
+                        self.warnings.key_too_long += 1;
+                        out.truncate(mark);
+                    } else {
+                        first = false;
+                    }
                 }
                 out.push(b'}');
             }
@@ -120,6 +144,17 @@ impl<'a> Json<'_, 'a> {
             return Err(Error::OutputBudget);
         }
         Ok(())
+    }
+}
+
+impl Json<'_, '_> {
+    fn truncated(&mut self, out: &mut Vec<u8>, s: &str) {
+        self.warnings.string_truncated += 1;
+        let mut n = MAX_STR;
+        while !s.is_char_boundary(n) {
+            n -= 1;
+        }
+        write_str(out, &s[..n]);
     }
 }
 
