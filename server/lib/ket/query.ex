@@ -1,0 +1,83 @@
+defmodule Ket.Query do
+  @moduledoc """
+  The query layer (02 §10): insight AST in, `{sql, params, settings}` out, executed on the `Ket.CH.Read` pool.
+
+      ast  --Ket.Query.Ast.cast-->  %Ast{}  --Validate-->  Plan.choose/4  --<Kind>.compile-->  %Compiled{}
+
+  Extension points for further kinds (funnel, retention, ...):
+
+    * add the kind to `Ket.Query.Vocab.kinds/0` and its fields to `Ket.Query.Ast`;
+    * a compiler module `Ket.Query.<Kind>.compile(ast, prep, ctx, period)` returning `{:ok, %Compiled{}}`,
+      registered in `compile_kind/4` below; reuse `Ket.Query.Range` (window units, timezone), `Ket.Query.Filter`
+      (filters, user and cohort scopes), `Ket.Query.Prop` (property references) and `Ket.Query.Params`
+      (bound params), and `Ket.Query.Limits.settings/2`;
+    * `Ket.Query.Validate.run/2` holds the shared limits; add the kind's own checks there or in its module;
+    * shaping a `%Result{}` into the response lives in `Ket.Insights`.
+
+  Cache and singleflight (02 §10.1, #31), cohorts and KetQL are not here.
+  """
+  use Boundary,
+    deps: [Ket.Error, Ket.ID],
+    exports: [
+      Ast,
+      Ast.Breakdown,
+      Ast.DateRange,
+      Ast.Filter,
+      Ast.Series,
+      Compiled,
+      Ctx,
+      Executor,
+      Filter,
+      Formula,
+      Limits,
+      Params,
+      Plan,
+      Prop,
+      Range,
+      Result,
+      Retention,
+      Validate,
+      Vocab
+    ]
+
+  alias Ket.Error
+  alias Ket.Query.{Ast, Compiled, Ctx, Executor, Funnels, Result, Retention, Trends, Validate}
+
+  @doc "Casts a decoded-JSON map (or takes an `%Ast{}`), validates it against the limits and builds the context."
+  @spec prepare(map | Ast.t(), keyword) :: {:ok, Ast.t(), map, Ctx.t()} | {:error, Error.t()}
+  def prepare(ast, ctx_opts) do
+    with {:ok, ctx} <- Ctx.new(ctx_opts),
+         {:ok, ast} <- cast(ast),
+         {:ok, ast, prep} <- Validate.run(ast, ctx) do
+      {:ok, ast, prep, ctx}
+    end
+  end
+
+  @doc """
+  Compiles to one statement per period: the current one, plus the previous one when `compare` is set.
+  """
+  @spec compile(map | Ast.t(), keyword) :: {:ok, [Compiled.t()]} | {:error, Error.t()}
+  def compile(ast, ctx_opts) do
+    with {:ok, ast, prep, ctx} <- prepare(ast, ctx_opts), do: compile_prepared(ast, prep, ctx)
+  end
+
+  @spec compile_prepared(Ast.t(), map, Ctx.t()) :: {:ok, [Compiled.t()]}
+  def compile_prepared(ast, prep, ctx) do
+    periods = if ast.compare == "previous_period", do: [:current, :previous], else: [:current]
+    {:ok, for(p <- periods, do: elem(compile_kind(ast.kind, ast, prep, ctx, p), 1))}
+  end
+
+  defp compile_kind("trends", ast, prep, ctx, period), do: Trends.compile(ast, prep, ctx, period)
+  defp compile_kind("funnel", ast, prep, ctx, period), do: Funnels.compile(ast, prep, ctx, period)
+
+  defp compile_kind("retention", ast, prep, ctx, period),
+    do: Retention.compile(ast, prep, ctx, period)
+
+  @doc "Runs one compiled statement. Options: `:conn` (a `Ch` pool, default `Ket.CH.Read`), `:query_id`."
+  @spec execute(Compiled.t(), keyword) :: {:ok, Result.t()} | {:error, Error.t()}
+  defdelegate execute(compiled, opts \\ []), to: Executor, as: :run
+
+  defp cast(%Ast{} = ast), do: {:ok, ast}
+  defp cast(params) when is_map(params), do: Ast.cast(params)
+  defp cast(_), do: {:error, Error.new(:invalid_input, "insight query must be an object")}
+end

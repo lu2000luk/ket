@@ -22,7 +22,9 @@ defmodule Ket.Ops do
       Ket.Authz,
       Ket.Error,
       Ket.Flags,
+      Ket.Insights,
       Ket.Op,
+      Ket.Query,
       Ket.Repo,
       Ket.Tenancy,
       Ket.UserKV
@@ -36,6 +38,7 @@ defmodule Ket.Ops do
   @ops [
     Ket.Ops.Environments.Create,
     Ket.Ops.Flags.ValidateExpression,
+    Ket.Ops.Insights.Query,
     Ket.Ops.Registries.List,
     Ket.Ops.Registries.Upsert,
     Ket.Ops.Registries.Archive,

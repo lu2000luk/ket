@@ -1,0 +1,77 @@
+defmodule Ket.Query.Prop do
+  @moduledoc """
+  Property references. A reference is `{scope, name}`; the only ways a name reaches SQL are
+
+    * a promoted `events` column, picked from a fixed list (the name itself never reaches SQL),
+    * a `properties` JSON sub-column, whose key must match a whitelist (no quote, backtick, backslash or `%`)
+      and is then written as a backticked identifier with `.` escaped as `%2E` (spike S-I3: a user path `a.b`
+      is the literal key `a.b`, stored as `a%2Eb`),
+    * a `group_N` column for scope `group` (`N` in 0..4),
+    * a user property key, which is always a bound param.
+
+  `exprs/1` returns SQL for the string value (`sx`, `''` when missing), presence and numeric value of an
+  event-level reference.
+  """
+
+  @promoted ~w(os os_version browser browser_version device_type device_model device_manufacturer app_version
+               app_build lib lib_version locale timezone country_code region city url host pathname referrer
+               referring_domain utm_source utm_medium utm_campaign utm_content utm_term screen_name)
+
+  @aliases %{"current_url" => "url", "initial_referrer" => "referrer"}
+
+  # letters, digits, `_ $ @ : / + - .` and space; `%` is excluded because `%2E` would not round-trip (S-I3)
+  @json_key ~r/\A[\p{L}\p{N}_$@:\/+\- .]{1,128}\z/u
+
+  @type ref :: {:column, String.t()} | {:json, String.t()} | {:user, String.t()}
+
+  @doc "Resolves a property reference to its storage."
+  @spec resolve(String.t(), String.t() | nil) :: {:ok, ref} | {:error, Ket.Error.t()}
+  def resolve("event", name) when is_binary(name) do
+    bare = String.trim_leading(name, "$")
+    col = Map.get(@aliases, bare, bare)
+
+    cond do
+      col in @promoted ->
+        {:ok, {:column, col}}
+
+      Regex.match?(@json_key, name) ->
+        {:ok, {:json, "properties.`" <> String.replace(name, ".", "%2E") <> "`"}}
+
+      true ->
+        bad(name)
+    end
+  end
+
+  def resolve("group", name) when name in ~w(0 1 2 3 4), do: {:ok, {:column, "group_" <> name}}
+  def resolve("group", name), do: bad(name, "group scope takes a type index 0..4")
+
+  def resolve("user", name) when is_binary(name) do
+    if byte_size(name) in 1..200, do: {:ok, {:user, name}}, else: bad(name)
+  end
+
+  def resolve(scope, _) when scope in ~w(session kv),
+    do:
+      {:error,
+       Ket.Error.new(:invalid_input, "property scope #{scope} is not supported yet", %{
+         scope: scope
+       })}
+
+  def resolve(_, name), do: bad(name)
+
+  defp bad(name, msg \\ "invalid property name") do
+    {:error, Ket.Error.new(:invalid_input, msg, %{prop: name && String.slice(name, 0, 64)})}
+  end
+
+  @doc "`{string, present, numeric}` SQL for an event-level reference."
+  @spec exprs(ref) :: {String.t(), String.t(), String.t()}
+  def exprs({:column, c}), do: {c, "#{c} != ''", numeric(c)}
+
+  def exprs({:json, path}) do
+    sx = "toString(#{path})"
+    {sx, "#{path} IS NOT NULL", numeric(sx)}
+  end
+
+  @doc "Numeric value of a string expression: NULL when not a finite number."
+  @spec numeric(String.t()) :: String.t()
+  def numeric(sx), do: "ifNotFinite(toFloat64OrNull(#{sx}), NULL)"
+end
