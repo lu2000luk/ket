@@ -14,8 +14,8 @@ Budgets (02 §16, reference node 4 vCPU / 8 GB / NVMe, edge role only, ClickHous
 Both also fail on any non-2xx and on any 503 or 429 (`ket_shed_503`): the edge answers 503 only above the WAL
 threshold (02 §6.3), so a clean run proves it. Run k6 from a separate machine on the same network, never on the node.
 
-Use several `sk_` keys: one sk is limited to 20,000 ev/s (02 §6.3) and 100k ev/s needs at least 6. Create them in
-an environment of the test install (`ket keys create --kind sk`, or the dashboard), then:
+Use several `sk_` keys: one sk is limited to 20,000 ev/s (02 §6.3) and 100k ev/s needs 5 at the limit, 6 with headroom. Create
+them in an environment of the test install (dashboard, or the keys API), then:
 
 ```sh
 node bench/fixtures/gen_ingest.ts            # writes bench/fixtures/out/{packed-50.bin,json-1.json}

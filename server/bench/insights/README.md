@@ -63,13 +63,18 @@ KET_BENCH_ITER=3 KET_BENCH_CH_URL='http://ket:ket@127.0.0.1:18123/ket_bench_smok
 ## Reading the output
 
 `run.exs` prints one line per query: `p50_ms`, `p95_ms`, the plan budget and `within` / `OVER`. A query shows
-`unsupported` while its kind is missing from `Ket.Query.Vocab.kinds/0` (funnel and retention land in stage 2),
+`unsupported` when the planner rejects the AST with `invalid_input` (funnel and retention are in
+`Ket.Query.Vocab.kinds/0` but their planners may still reject an AST; a rejected AST must never print a timing),
 and `error: <code>` when ClickHouse fails it (for example the 30 s execution limit).
 
 ## Known gaps
 
 - The plan's `mix ket.bench.gen --dataset ds-1b --seed 42` (RowBinary writer, stored as a CH `BACKUP` for
   nightly restores) is not built. `gen.exs` is the SQL-side stand-in; its data is close to `ds-1b` but not
-  identical: the event draw is log-uniform (about Zipf s = 1, not 1.1), and there are no identity merges.
+  identical: the event draw is log-uniform (about Zipf s = 1, not 1.1); the 2M merges are overrides for users
+  1..2M (each user's events split half anonymous, half identified), so 2M..5M are identified without an
+  anonymous history and the squash has not run (rows keep their pre-merge `user_id`); an event's identity
+  columns are `anonymous_id` or `app_user_id`, never both for the same row except identified rows of merged
+  users, which carry both.
 - The sampled variants (Q3 at 10 %) and the query-cache hit path (Q8) are not in the runner.
 - `ds-100m`, `query_fixtures` and the 3-node cluster run are out of scope here.

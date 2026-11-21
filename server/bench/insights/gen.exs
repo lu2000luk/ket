@@ -14,8 +14,9 @@
 # Generation runs inside ClickHouse (numbers() + hashes), so the client only sends SQL and no row crosses the
 # wire. Shape, from §16: 90 days, 20M users, 200 event names with a heavy head, 12 properties per event on
 # average, 3 % `$autocapture` events with an element chain. Approximations, all on purpose: the event draw is
-# log-uniform (about Zipf s = 1), not s = 1.1; users are not merged (no `user_id_overrides`, so 2M merges and
-# the squash are absent); `user_id` is one hash of the user number. The plan's `mix ket.bench.gen` is the
+# log-uniform (about Zipf s = 1), not s = 1.1; identity follows ds-1b: users 1..2M are merged (anonymous then
+# identified, one `user_id_overrides` row each, written after the events), 2M..5M are identified only, the other
+# 15M stay anonymous. The squash is absent (rows keep their pre-merge `user_id`). The plan's `mix ket.bench.gen` is the
 # RowBinary writer that replaces this when it exists; the data shape stays the same.
 
 defmodule InsightBench.Gen do
@@ -24,6 +25,8 @@ defmodule InsightBench.Gen do
   @start_unix 1_785_542_400
   @span_ms 90 * 86_400 * 1_000
   @users 20_000_000
+  @identified 5_000_000
+  @merged 2_000_000
 
   def run do
     url = System.get_env("KET_BENCH_CH_URL", "http://ket:ket@127.0.0.1:18123/ket_bench")
@@ -54,27 +57,35 @@ defmodule InsightBench.Gen do
       IO.puts("#{first + n}/#{total} rows, #{elapsed(t0)} s")
     end
 
+    Ch.query!(conn, overrides_sql(db, env))
+    IO.puts("#{@merged} identity merges written")
+
     IO.puts("done: #{total} rows in #{db}, #{elapsed(t0)} s")
   end
 
   defp insert_sql(db, env, seed, first, n) do
     """
-    INSERT INTO #{db}.events (env_id, ts, event, uuid, distinct_id, user_id, session_id, is_bot,
+    INSERT INTO #{db}.events (env_id, ts, event, uuid, distinct_id, user_id, anonymous_id, app_user_id,
+      session_id, is_bot,
       retention_days, received_at, os, country_code, group_0, properties)
     WITH
       cityHash64(#{seed}, 'ts', number) AS h_ts,
       cityHash64(#{seed}, 'user', number) AS h_user,
       1 + h_user % #{@users} AS user_n,
+      -- anonymous phase: everyone above @identified, and half the events of merged users (before they identify)
+      (user_n > #{@identified} OR (user_n <= #{@merged} AND cityHash64(#{seed}, 'phase', number) % 2 = 0)) AS is_anon,
       cityHash64(#{seed}, 'ev', number) AS h_ev,
       multiIf(h_ev % 1000 < 30, '$autocapture',
-        concat('e_', toString(toUInt32(floor(pow(200, (h_ev >> 10) % 1000000 / 1000000.0)))))) AS event_name
+        concat('e_', toString(toUInt32(floor(pow(200, bitShiftRight(h_ev, 10) % 1000000 / 1000000.0)))))) AS event_name
     SELECT
       toUUID('#{env}'),
       toDateTime64(fromUnixTimestamp64Milli(toInt64(#{@start_unix * 1000} + h_ts % #{@span_ms})), 3, 'UTC'),
       event_name,
       reinterpretAsUUID(sipHash128(concat(toString(number), 'uuid'))),
-      concat('u', toString(user_n)),
-      reinterpretAsUUID(sipHash128(toString(user_n))),
+      if(is_anon, concat('a', toString(user_n)), concat('u', toString(user_n))),
+      reinterpretAsUUID(sipHash128(if(is_anon, concat('a:', toString(user_n)), concat('u:', toString(user_n))))),
+      if(is_anon, concat('a', toString(user_n)), if(user_n <= #{@merged}, concat('a', toString(user_n)), '')),
+      if(is_anon, '', concat('u', toString(user_n))),
       reinterpretAsUUID(sipHash128(concat(toString(user_n), toString(intDiv(h_ts % #{@span_ms}, 1800000))))),
       toUInt8(cityHash64(#{seed}, 'bot', number) % 100 < 1),
       365,
@@ -87,6 +98,18 @@ defmodule InsightBench.Gen do
         if(event_name = '$autocapture', ',"$elements_chain":"div>button:nth-child(2)"', ''),
         '}') AS JSON)
     FROM numbers(#{first}, #{n})
+    """
+  end
+
+  defp overrides_sql(db, env) do
+    """
+    INSERT INTO #{db}.user_id_overrides (env_id, from_user_id, to_user_id, from_distinct_id, reason, version,
+      squashed, is_deleted, created_at)
+    SELECT toUUID('#{env}'),
+      reinterpretAsUUID(sipHash128(concat('a:', toString(number)))),
+      reinterpretAsUUID(sipHash128(concat('u:', toString(number)))),
+      concat('a', toString(number)), 'identify', 1, 0, 0, now64(3)
+    FROM numbers(1, #{@merged})
     """
   end
 
