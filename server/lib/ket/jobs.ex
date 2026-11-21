@@ -3,18 +3,22 @@ defmodule Ket.Jobs do
   The app's one Oban instance (01 §7.5, D8), the default `Oban` name, so `Oban.insert/1` works on every node.
 
     * Started by `Ket.Application` on every node with an app DB: any node inserts jobs.
-    * Only a `jobs`-role node runs queues and plugins (`Oban.Plugins.Pruner` 7 d, `Oban.Plugins.Lifeline` after 3 h,
-      longer than a squash may run, so a running job is never rescued into a second copy;
-      `Oban.Cron` with the contexts' crontab) and takes part in leadership (`Oban.Peers.Global`).
+    * Only a `jobs`-role node runs queues and plugins (`Oban.Plugins.Lifeline` after 3 h, longer than a squash may
+      run, so a running job is never rescued into a second copy; `Oban.Cron` with `Ket.Jobs.Prune` and the
+      contexts' crontab) and takes part in leadership (`Oban.Peers.Global`).
+    * Pruning (01 §7.5) is `Ket.Jobs.Prune`, not `Oban.Plugins.Pruner` (one `max_age` only): completed and
+      cancelled jobs go after 7 days, discarded ones (dead letters, `Ket.Scripts.DeadLetters`) after 30.
     * Engine by dialect: `Oban.Engines.Basic` on Postgres, `Oban.Engines.Lite` on the SQLite family (spike S1);
       `Oban.Notifiers.PG`.
     * Contexts contribute `[queues: [name: limit], crontab: [{expr, worker} | {expr, worker, opts}]]` (e.g.
-      `Ket.Users.jobs/0`); `Ket.Application` passes them to `child_specs/2`. Base queue: `default: 10`.
+      `Ket.Users.jobs/0`); `Ket.Application` passes them to `child_specs/2`. Base queue: `default: 10`. The queues
+      contributed today: `default` 10, `ch_maint` 2 (users), `webhooks` 20, `cohorts` 1, `exports` 2 (pipelines),
+      `scripts` 20 (01 §7.5 lists the full set, with the contexts that will add the others).
     * `config :ket, Ket.Jobs, ...` merges over the options (e.g. `queues:` per node).
-
-  shortcut: OSS Pruner has one `max_age`, so discarded jobs are kept 7 d, not 30 d (01 §7.5); add a sweep if needed.
   """
-  use Boundary, deps: [Ket.Repo], exports: []
+  use Boundary, deps: [Ket.Repo], exports: [Prune]
+
+  alias Ket.Jobs.Prune
 
   @base_queues [default: 10]
 
@@ -53,9 +57,12 @@ defmodule Ket.Jobs do
           peer: Oban.Peers.Global,
           queues: @base_queues ++ Enum.flat_map(contributions, &Keyword.get(&1, :queues, [])),
           plugins: [
-            {Oban.Plugins.Pruner, max_age: 7 * 86_400},
             {Oban.Plugins.Lifeline, rescue_after: :timer.hours(3)},
-            {Oban.Cron, crontab: Enum.flat_map(contributions, &Keyword.get(&1, :crontab, []))}
+            {Oban.Cron,
+             crontab: [
+               Prune.cron()
+               | Enum.flat_map(contributions, &Keyword.get(&1, :crontab, []))
+             ]}
           ]
         ],
         else: [peer: false, queues: [], plugins: []]

@@ -1,58 +1,130 @@
 defmodule Ket.Scripts.Dispatch.Breaker do
   @moduledoc false
-  # Circuit breaker per `{deployment_id, hook_id}` (03 §6.2 rule 5): 5 consecutive failures open it for 30 s, then
-  # one probe goes through (half-open); its success closes it, its failure reopens it for 30 s.
-  # Rows `{key, consecutive_failures, open_until_ms | nil}`; a closed, healthy key has no row.
-  # shortcut: the "> 50 % failures over >= 20 calls in 10 s" trigger is not implemented; add a windowed counter
-  # if consecutive failures miss real incidents.
+  # Circuit breaker per `{deployment_id, hook_id}` (03 §6.2 rule 5), per node. It opens for 30 s on 5 consecutive
+  # failures, or on more than 50 % failures over at least 20 calls of the current 10 s window; then one probe goes
+  # through (half-open): its success closes it, its failure reopens it for 30 s.
+  # Rows `{key, consecutive_failures, open_until_ms | nil, window_start_ms, calls, failures}`. A key without row is
+  # closed and has no calls in its window.
 
   @table :ket_dispatch_breaker
   @failures 5
   @open_ms 30_000
+  @window_ms 10_000
+  @min_calls 20
   # shed, rejected and circuit_open are load or the breaker itself, not the script failing
-  @counted [:error, :timeout, :killed, :effect_rejected]
+  @counted [:error, :timeout, :killed, :effect_rejected, :invalid_result]
 
-  def create,
-    do:
-      :ets.new(@table, [
-        :set,
-        :public,
-        :named_table,
-        read_concurrency: true,
-        write_concurrency: true
-      ])
+  def create do
+    if :ets.whereis(@table) == :undefined,
+      do:
+        :ets.new(@table, [
+          :set,
+          :public,
+          :named_table,
+          read_concurrency: true,
+          write_concurrency: true
+        ])
+  end
 
   def allow?(key) do
-    case :ets.lookup(@table, key) do
+    case lookup(key) do
       [] ->
         true
 
-      [{_, _, nil}] ->
+      [{_, _, nil, _, _, _}] ->
         true
 
-      [{_, n, until}] ->
+      [{_, n, until, ws, c, f}] ->
         now = now_ms()
         # the one caller that moves open_until forward is the half-open probe
         now >= until and
           :ets.select_replace(@table, [
-            {{key, n, until}, [], [{{{:const, key}, n, now + @open_ms}}]}
+            {{key, n, until, ws, c, f}, [], [{{{:const, key}, n, now + @open_ms, ws, c, f}}]}
           ]) == 1
     end
   end
 
   def record(key, :ok) do
-    if :ets.member(@table, key), do: :ets.delete(@table, key)
+    if :ets.member(@table, key) do
+      roll(key)
+      :ets.update_counter(@table, key, {5, 1})
+      # a success closes it (the probe) and ends the streak
+      :ets.update_element(@table, key, [{2, 0}, {3, nil}])
+    else
+      :ets.insert_new(@table, {key, 0, nil, now_ms(), 1, 0})
+    end
+
     :ok
   end
 
   def record(key, status) when status in @counted do
-    if :ets.update_counter(@table, key, {2, 1}, {key, 0, nil}) >= @failures,
+    :ets.insert_new(@table, {key, 0, nil, now_ms(), 0, 0})
+    roll(key)
+    [n, calls, fails] = :ets.update_counter(@table, key, [{2, 1}, {5, 1}, {6, 1}])
+
+    if n >= @failures or (calls >= @min_calls and fails * 2 > calls),
       do: :ets.update_element(@table, key, {3, now_ms() + @open_ms})
 
     :ok
   end
 
   def record(_key, _status), do: :ok
+
+  @doc false
+  # `%{state: :closed | :open | :half_open, consecutive_failures, open_until_ms, window_calls, window_failures}`
+  def state(key) do
+    case lookup(key) do
+      [] ->
+        %{
+          state: :closed,
+          consecutive_failures: 0,
+          open_for_ms: nil,
+          window_calls: 0,
+          window_failures: 0
+        }
+
+      [{_, n, until, _ws, c, f}] ->
+        state =
+          cond do
+            until == nil -> :closed
+            now_ms() < until -> :open
+            true -> :half_open
+          end
+
+        # monotonic ms are node-local: report the time left instead
+        %{
+          state: state,
+          consecutive_failures: n,
+          open_for_ms: if(until, do: max(until - now_ms(), 0)),
+          window_calls: c,
+          window_failures: f
+        }
+    end
+  end
+
+  @doc false
+  def reset(key), do: :ets.delete(@table, key)
+
+  # a new window: start it once (the exact old row), the counts restart
+  defp roll(key) do
+    now = now_ms()
+
+    case lookup(key) do
+      [{_, n, until, ws, c, f}] when now - ws >= @window_ms ->
+        :ets.select_replace(@table, [
+          {{key, n, until, ws, c, f}, [], [{{{:const, key}, n, until, now, 0, 0}}]}
+        ])
+
+      _ ->
+        0
+    end
+  end
+
+  defp lookup(key) do
+    :ets.lookup(@table, key)
+  rescue
+    ArgumentError -> []
+  end
 
   defp now_ms, do: System.monotonic_time(:millisecond)
 end

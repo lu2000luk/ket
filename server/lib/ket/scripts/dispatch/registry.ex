@@ -4,19 +4,33 @@ defmodule Ket.Scripts.Dispatch.Registry do
   # in `:ket_scripts_cfg`, the `:ket_cfg` snapshot convention (01 §5.5), with
   # `compiled = %{project_id, org_id, hooks: %{hook_id => {family_id, variant, [handler]}}, events: MapSet}`.
   # One row per env, so `install/2` is a single atomic insert and a dispatch reads one consistent version.
-  # shortcut: own table until `Ket.Cache` creates `:ket_cfg` on every node; the whole env row is copied per
-  # lookup, split it per hook if registries grow large.
+  #
+  # Every node holds the table (this GenServer is started per node by `Ket.Application`): edge and API nodes read
+  # handlers (`/c/v1/compute`, `/c/v1/fn`, ingest's `subscribed?/2`) and forward the invocation to a scripts node.
+  # `install/2` applies locally and broadcasts on PubSub `scripts:registry`; a node keeps the newer version of two.
+  # A starting node asks the others for their rows (`:sync`), so a restarted node catches up without a deploy.
+  # shortcut: the env row is copied per lookup; split it per hook if registries grow large.
+  use GenServer
+
   alias Ket.Scripts.HookCatalog
 
   @table :ket_scripts_cfg
+  @topic "scripts:registry"
 
-  def create, do: :ets.new(@table, [:set, :public, :named_table, read_concurrency: true])
+  def start_link(_), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
 
-  # whether this node runs the dispatcher (the scripts role)
-  def running?, do: :ets.whereis(@table) != :undefined
+  @doc false
+  def topic, do: @topic
+
+  # the table without its process (tests that start only `Ket.Scripts.Dispatch`)
+  def create do
+    if :ets.whereis(@table) == :undefined,
+      do: :ets.new(@table, [:set, :public, :named_table, read_concurrency: true])
+  end
 
   def install(env_id, %{version: v, project_id: p, org_id: o, hooks: hooks})
-      when is_binary(env_id) and is_binary(p) and is_binary(o) and is_map(hooks) do
+      when is_binary(env_id) and is_binary(p) and is_binary(o) and is_map(hooks) and
+             is_integer(v) do
     parsed = for {id, [_ | _] = hs} <- hooks, do: {id, hs, HookCatalog.parse_id(id)}
 
     case Enum.find(parsed, &match?({_, _, {:error, _}}, &1)) do
@@ -37,9 +51,46 @@ defmodule Ket.Scripts.Dispatch.Registry do
             MapSet.new(for {_, _, {:ok, %{family: "events.trigger", key: k}}} <- parsed, do: k)
         }
 
-        :ets.insert(@table, {{:scripts, env_id}, v, compiled})
+        put(env_id, v, compiled)
+        broadcast({:scripts_registry, env_id, v, compiled})
         :ok
     end
+  end
+
+  def install(_env_id, _registry),
+    do:
+      {:error,
+       Ket.Error.new(:invalid_input, "a registry needs version, project_id, org_id and hooks")}
+
+  # the newer of two versions wins (an equal one replaces: a re-install of the same version is a reload)
+  defp put(env_id, v, compiled) do
+    key = {:scripts, env_id}
+
+    unless :ets.insert_new(@table, {key, v, compiled}) do
+      :ets.select_replace(@table, [
+        {{key, :"$1", :_}, [{:"=<", :"$1", v}], [{{{:const, key}, v, {:const, compiled}}}]}
+      ])
+    end
+
+    :ok
+  rescue
+    ArgumentError -> :ok
+  end
+
+  defp broadcast(msg) do
+    if Process.whereis(Ket.PubSub),
+      do: Phoenix.PubSub.broadcast_from(Ket.PubSub, self(), @topic, msg)
+  end
+
+  @doc false
+  # `{version, compiled}` of an env, or nil
+  def entry(env_id) do
+    case :ets.lookup(@table, {:scripts, env_id}) do
+      [{_, v, compiled}] -> {v, compiled}
+      [] -> nil
+    end
+  rescue
+    ArgumentError -> nil
   end
 
   def lookup(env_id, hook_id) do
@@ -81,12 +132,32 @@ defmodule Ket.Scripts.Dispatch.Registry do
   end
 
   defp read(env_id) do
-    case :ets.lookup(@table, {:scripts, env_id}) do
-      [{_, _, compiled}] -> compiled
-      [] -> nil
+    case entry(env_id) do
+      {_, compiled} -> compiled
+      nil -> nil
     end
-  rescue
-    # this node does not run the scripts role
-    ArgumentError -> nil
   end
+
+  @impl true
+  def init(_) do
+    create()
+    Phoenix.PubSub.subscribe(Ket.PubSub, @topic)
+    broadcast({:scripts_registry_sync, self()})
+    {:ok, nil}
+  end
+
+  @impl true
+  def handle_info({:scripts_registry, env_id, v, compiled}, st) do
+    put(env_id, v, compiled)
+    {:noreply, st}
+  end
+
+  def handle_info({:scripts_registry_sync, from}, st) do
+    for {{:scripts, env_id}, v, compiled} <- :ets.tab2list(@table),
+        do: send(from, {:scripts_registry, env_id, v, compiled})
+
+    {:noreply, st}
+  end
+
+  def handle_info(_, st), do: {:noreply, st}
 end
