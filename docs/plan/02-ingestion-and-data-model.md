@@ -201,7 +201,7 @@ The context keys below are promoted to `events` columns. All other context keys 
 | `$device_id` | `device_id` | localStorage UUIDv7 | Keychain / EncryptedSharedPreferences UUIDv7 |
 | `$os`, `$os_version` | `os`, `os_version` | server UA parse (or UA-CH high-entropy if allowed) | SDK (`UIDevice`, `Build.VERSION`) |
 | `$browser`, `$browser_version` | same | server UA parse | — |
-| `$device_type` | `device_type` | UA parse (`Desktop/Mobile/Tablet/Bot`) | SDK |
+| `$device_type` | `device_type` | UA parse, lowercased to a `device_type` registry key (`desktop`, `mobile`, `tablet`, `bot` by default; project-defined entries and unknown values per 01 §4.8) | SDK |
 | `$device_model`, `$device_manufacturer` | same | UA parse | SDK (`utsname.machine`, `Build.MODEL`) |
 | `$app_version`, `$app_build`, `$app_namespace` | same | `init({appVersion})` | bundle info |
 | `$lib`, `$lib_version` | same | SDK constant | SDK constant |
@@ -1049,9 +1049,10 @@ CREATE TABLE IF NOT EXISTS ket.feedback {on_cluster}
 (
   env_id UUID, ts DateTime64(3, 'UTC'), uuid UUID,                    -- fbk_
   user_id UUID, distinct_id String, session_id UUID, client_id UUID,
-  source Enum8('widget'=1,'api'=2,'survey'=3,'estimated'=4),
+  source LowCardinality(String),                                      -- feedback_source registry key (01 §4.8)
   survey_id UUID, question_id LowCardinality(String),
   rating Int16, rating_scale UInt8,                                   -- 0 scale = no rating
+  sentiment_value LowCardinality(String), sentiment_score Nullable(Float32), -- frozen at submit (06 §3.6)
   text String CODEC(ZSTD(3)), tags Array(LowCardinality(String)),
   ai_conversation_id String, ai_message_id String,
   estimated UInt8, confidence Float32,                                -- satisfaction estimates
@@ -1357,7 +1358,7 @@ KetQL (§10.7) has its own front end (parse → rewrite → print) and then join
 {
   "kind": "trends",
   "date_range": { "from": "-30d", "to": null, "timezone": "Europe/Rome" },
-  "interval": "day",
+  "interval": "day",                    // any WindowUnit (01 §4.9); week starts Monday; minute only for ranges <= 24 h
   "series": [
     { "event": "signup_clicked", "math": "dau",
       "filters": [ { "scope": "event", "prop": "plan", "op": "eq", "value": "pro" } ] },
@@ -1626,7 +1627,7 @@ Risks
 
 ## 13. Data governance and ingestion warnings
 
-- `ingest_warnings` (§7.6) is aggregated at the edge per `(env, code, event)` per 10 s with one sample payload (truncated to 2 KiB, PII-hashed). Codes: `name_too_long, missing_distinct_id, future_timestamp, too_old, value_truncated, too_many_properties, depth_exceeded, identify_conflict, invalid_session_id, unknown_builtin, blocked_event, pii_hashed, bot_dropped`. UI and Op: `ingest.list_warnings`.
+- `ingest_warnings` (§7.6) is aggregated at the edge per `(env, code, event)` per 10 s with one sample payload (truncated to 2 KiB, PII-hashed). Codes: `name_too_long, missing_distinct_id, future_timestamp, too_old, value_truncated, too_many_properties, depth_exceeded, identify_conflict, invalid_session_id, unknown_builtin, blocked_event, pii_hashed, bot_dropped, unknown_registry_value`. UI and Op: `ingest.list_warnings`.
 - Event and property definitions: `Ket.Events.Jobs.Discover` runs hourly and reads new event names from `event_hourly` and property paths/types via `distinctJSONPathsAndTypes(properties)` per event over the last hour **[verify function name]**. It upserts `event_definitions` (project_id, name, first_seen, last_seen, volume_30d, description, tags, verified, hidden) and `property_definitions` (project_id, key, inferred type, pii tag, description). These feed the AST editor autocomplete, the MCP resource `ket://env/<env_id>/schema`, and the agent.
 - Edge enforcement: the env snapshot carries `blocked_events` (a set), `pii_props` (key → `hash|drop`), and optionally `strict_schema` (unknown events → stored but flagged `$unverified=true`).
 - There are no event quotas (R-1). Abuse through public keys is bounded by the per-key and per-IP rate limits (§6.3); volume per env is shown from `event_hourly`.

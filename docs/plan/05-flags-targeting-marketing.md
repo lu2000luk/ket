@@ -1325,9 +1325,10 @@ Config (env settings, overridable per journey/template):
             {"channel": "*",     "category": "marketing", "max": 1, "per_ms": 14400000},
             {"channel": "push",  "category": "marketing", "max": 2, "per_ms": 86400000} ],
   "on_cap": "drop" }                                   // or "defer"
+// a cap uses `per_ms` (rolling) or `"window": "minute|hour|day|week|month|year"` (calendar-aligned, 01 §4.9), e.g. {"channel":"email","category":"marketing","max":10,"window":"month"}
 ```
 
-State: per-user counters in the `Ket.Shard` owner partition, key `{env, usr, :cap, channel, category}` → a ring of 32 day-buckets plus 24 hour-buckets of counts. `check_and_reserve` is one owner call: sum each window, compare with every applicable cap, increment if allowed, return a reservation id; a failed provider send releases it. Owner serialization makes it race-free. Counters flush to the app DB with the shard's batched writes (01 §7.3). p99 ≤ 2 ms (P14).
+State: per-user counters in the `Ket.Shard` owner partition, key `{env, usr, :cap, channel, category}` → a ring of 32 day-buckets plus 24 hour-buckets of counts, and one counter per calendar window in use (`minute` windows use a sparse 60-bucket ring; `week`, `month`, `year` are single counters keyed by window start, 01 §4.9). `check_and_reserve` is one owner call: sum each window, compare with every applicable cap, increment if allowed, return a reservation id; a failed provider send releases it. Owner serialization makes it race-free. Counters flush to the app DB with the shard's batched writes (01 §7.3). p99 ≤ 2 ms (P14).
 
 ### 12.2 Quiet hours (`Ket.Messaging.QuietHours`)
 

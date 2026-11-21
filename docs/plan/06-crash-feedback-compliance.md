@@ -457,7 +457,7 @@ Invocation filter (deployment-level config, evaluated in Elixir before invoking,
 - Counters for frequency/users: owner-routed in `Ket.Shard` with key `{env_id, {:iss, issue_id}}`. They are per-minute buckets (count plus a HyperLogLog of 2^10 registers for users), kept in memory, bootstrapped from CH `issue_stats_hourly` when an owner starts, and allowed to be approximate. This needs `Ket.Shard` to accept non-user keys (§9).
 - Actions → channels via `Ket.Alerts.Channels` (shared with insight alerts; Alerts plan): `discord`, `slack` (incoming webhook or app token), `email` (SMTP), `webhook` (signed with **Standard Webhooks** headers `webhook-id`, `webhook-timestamp`, `webhook-signature: v1,<base64>`, identical to management webhooks, 08 §3.3, 01 D18), `pagerduty` (Events API v2 `trigger` with `dedup_key = iss_…`; `resolve` sent when the issue is resolved), `msteams` (Workflows webhook **[verify after Office 365 connector retirement]**).
 - Throttle: each (rule, issue) fires at most once per `action_interval` (default 30 min). Implemented as Oban `unique: [period: interval, keys: [:rule_id, :issue_id]]` on `Ket.Crashes.Jobs.Notify` (queue `webhooks`). So the job count is bounded by distinct (rule, issue, interval), not by crash volume.
-- Digest mode (v1): email digest of new issues per hour or day.
+- Digest mode (v1): email digest of new issues per `WindowUnit` (hour, day, week, ...; 01 §4.9, default hour or day).
 - Scripts can alert on their own (`utils.discordWebhook` in `crash.report`). `skipAlerts()` lets a script fully replace built-in alerts for an occurrence.
 
 ### 2.11 Clients registry
@@ -465,7 +465,7 @@ Invocation filter (deployment-level config, evaluated in Elixir before invoking,
 - The `clients` table (01 §4.6) is the registry. Crash-specific use:
   - `ctx.client`, `ctx.clients(slug)`: the slug → id map is included in every invoke body (project clients are small; it lives in the env snapshot). No bridge call.
   - The client's `platform` picks the default symbolication kind and in-app heuristics. The issue list filters by client.
-  - A key bound to a client forces `client` (a public key cannot claim to be `server`). An unbound `ket_sk_` may set any client slug of the project. An unbound `ket_pk_` may set only clients with `platform ∈ {web, ios, android, desktop}`. This prevents a browser from spoofing the `server` client that the owner's example pages `@everyone` for.
+  - A key bound to a client forces `client` (a public key cannot claim to be `server`). An unbound `ket_sk_` may set any client slug of the project. An unbound `ket_pk_` may set only clients whose `platform` registry entry has category `client` (built-ins `web`, `ios`, `android`, `desktop`; project-defined platforms default to category `other`, 01 §4.8). This prevents a browser from spoofing the `server` client that the owner's example pages `@everyone` for.
 
 ### 2.12 Storage
 
@@ -756,7 +756,7 @@ Risks
 ### 3.1 Capture surfaces
 
 - **API**: `ket.feedback.send({message, kind?, rating?, email?, screenshot?: Blob, attachments?, links?: {crashId?, eventId?, conversationId?, messageId?, aiRequestId?}, metadata?})` → envelope item `ket.feedback` (+ `attachment` items). It goes to the same `/i/v1/envelope` endpoint. Server SDKs can submit with `ket_sk_` on behalf of any user.
-- **Widget** (`@ket/js/feedback`, lazy chunk ≤ 14 KB gz excluding screenshot lib; `@ket/react` `<FeedbackButton/>`, `useFeedback()`): floating trigger or programmatic `open()`. Fields come from the dashboard (kinds, rating scale, email field on/off, required consent text). Shadow DOM, themable via CSS variables, i18n bundles, keyboard-accessible (focus trap, `aria-modal`, Esc), WCAG 2.2 AA contrast.
+- **Widget** (`@ket/js/feedback`, lazy chunk ≤ 14 KB gz excluding screenshot lib; `@ket/react` `<FeedbackButton/>`, `useFeedback()`): floating trigger or programmatic `open()`. Fields come from the dashboard (kinds, the configurable sentiment options of §3.6, email field on/off, required consent text) and are fetched at open time from `GET /i/v1/feedback/config` (§3.6). Shadow DOM, themable via CSS variables, i18n bundles, keyboard-accessible (focus trap, `aria-modal`, Esc), WCAG 2.2 AA contrast.
 - **Screenshot**: DOM capture via `modern-screenshot` or `html-to-image` (both MIT) **[verify current maintenance; pick one at kickoff]**, lazy-loaded only when the user ticks "include screenshot". Elements with `data-ket-mask` / `[data-ket-block]` (and all `input[type=password]`, plus every input by default) are blurred or removed **before** rasterizing. The image is encoded as WebP ≤ 1600 px wide, ≤ 2 MiB. Annotation (draw, arrow, blur box) is v1. Native SDKs use `UIGraphicsImageRenderer` / `PixelCopy` with the same mask API (v1).
 - **Crash report dialog** **[added]**: `ket.showReportDialog({crashId})` (or automatic after an unhandled crash, opt-in) is the widget pre-linked to `crs_…`.
 - **Email-in** (later): `feedback+<env-token>@inbound…` parsing.
@@ -769,7 +769,8 @@ Risks
   "feedback_id": "0193…",                // UUIDv7, dedupe
   "timestamp": 1763632800123,
   "kind": "bug",                         // bug|idea|praise|question|other (dashboard-configurable set)
-  "rating": 4, "rating_scale": 5,        // optional; scale 2 (thumbs), 5, 10 (NPS-like)
+  "sentiment": "positive",               // optional; the `value` key of a configured sentiment option (§3.6)
+  "rating": 4, "rating_scale": 5,        // optional; numeric survey scales only (5, 10 NPS-like), not sentiment
   "message": "Coupon field does nothing", // ≤ 10,000 chars
   "email": "x@y.z",                      // optional; only if the widget showed the field and the user typed it
   "url": "https://app.example.com/checkout",
@@ -792,10 +793,13 @@ CREATE TABLE feedback (
   id               uuid PRIMARY KEY,               -- fbk_
   env_id           uuid NOT NULL REFERENCES environments(id),
   client_id        uuid,
-  source           text NOT NULL CHECK (source IN ('widget','api','crash_dialog','survey','estimated','email')),
+  source           text NOT NULL,                  -- feedback_source registry key (01 §4.8); built-ins widget, api, crash_dialog, survey, estimated, email
   kind             text NOT NULL,
   rating           smallint,
   rating_scale     smallint,
+  sentiment_value  text,                           -- option `value` chosen at submit time (06 §3.6), frozen
+  sentiment_label  text,                           -- label shown at submit time, frozen
+  sentiment_score  real,                           -- option `score` at submit time, frozen
   estimated_score  real,                           -- 0..1, source = 'estimated' only
   message          text,
   contact_email    bytea,                          -- encrypted via Ket.Vault (PII)
@@ -810,7 +814,8 @@ CREATE TABLE feedback (
   assignee_member_id uuid,
   priority         smallint,                       -- 1..5, same semantics as crashes
   tags             jsonb NOT NULL DEFAULT '[]',
-  ai_category      text, ai_sentiment smallint,    -- -1/0/1
+  ai_category      text,
+  ai_sentiment_value text, ai_sentiment_score real, -- a configured option value (§3.6), score frozen at triage
   ai_urgency       smallint, ai_summary text, ai_language text,
   cluster_id       uuid,                           -- fcl_
   inserted_at      timestamp(6) NOT NULL,
@@ -842,6 +847,7 @@ CREATE TABLE IF NOT EXISTS ket.feedback_texts {on_cluster}
   env_id UUID, ts DateTime64(3,'UTC'), feedback_id UUID,
   user_id UUID, app_user_id String, anonymous_id String,
   kind LowCardinality(String), rating Nullable(Int16), source LowCardinality(String),
+  sentiment_value LowCardinality(String), sentiment_score Nullable(Float32),
   message String CODEC(ZSTD(3)),
   embedding_model LowCardinality(String),
   embedding Array(Float32),              -- empty until triage job fills via insert of a new version
@@ -858,16 +864,29 @@ TTL toDateTime(ts) + toIntervalDay(retention_days);
 ### 3.4 AI triage and clustering [added, v1]
 
 - **Off by default** (OD-28): feedback text goes to a third-party model provider, so an admin turns it on per env (`feedback.ai_triage`, Op `feedback_settings.update`). It requires an AI provider (04 §4.1) plus a model alias `feedback_triage` (and `embeddings` for clustering) configured by the self-hoster. Self-hosted Ket has no built-in model, and calls go through `Ket.AI.Proxy` so they are logged and budgeted like any other AI call (`$ai_request` with `feature = "feedback_triage"`).
-- `Ket.Feedback.Jobs.Triage` (Oban `ai_async`) batches 20 feedback items per LLM call with a JSON-schema output `{id, category, sentiment, urgency 1–5, language, summary ≤ 140 chars, is_spam}`. Results are applied in one tx. The budget cap per env per day defaults to 2,000 items, and anything beyond stays untriaged (visible).
+- `Ket.Feedback.Jobs.Triage` (Oban `ai_async`) batches 20 feedback items per LLM call with a JSON-schema output `{id, category, sentiment (an enum of the env's configured option values, §3.6), urgency 1–5, language, summary ≤ 140 chars, is_spam}`. Results are applied in one tx. The budget cap per env per day defaults to 2,000 items, and anything beyond stays untriaged (visible).
 - Embedding + clustering: embeddings are written to `feedback_texts` (new version row). Online assignment uses CH brute-force `cosineDistance` against cluster centroids per env (centroids are ≤ 1k per env and held in Elixir memory per job). Join if similarity ≥ 0.82 (tunable), else start a new cluster. A nightly `Ket.Feedback.Jobs.Recluster` recomputes centroids, merges clusters with centroid similarity ≥ 0.9, and regenerates titles/summaries for clusters that changed by > 20 %. There is no vector DB: a per-env feedback corpus (≤ 1M rows) scans in well under a second in CH.
 - Suggested links: a cluster whose message centroid is close to an issue's title embedding gets "Possibly related to WEB-123". A human confirms; nothing auto-links.
 - Privacy: triage sends feedback text to the customer's chosen provider. That needs the env setting `feedback.ai_triage = true` and is listed in the env's generated subprocessor/notice text (§5.13). PII redaction runs before sending (`Ket.Compliance.PII.scrub(text, :ai_outbound)`).
 
 ### 3.5 Surveys [added, v1]
 
-- `surveys` (`srv_`, project definition + env state): types `nps`, `csat`, `ces`, `rating`, `single_choice`, `multi_choice`, `open_text`, multi-question with branching (v1.1).
+- `surveys` (`srv_`, project definition + env state): types `nps`, `csat`, `ces`, `rating`, `single_choice`, `multi_choice`, `open_text` (a `rating`/`csat` question may carry its own `sentiment_options` override, §3.6), multi-question with branching (v1.1).
 - Targeting reuses `Ket.Flags` rule compilation (cohorts, properties, percentage). A survey is evaluated like a flag at `/f/v1/evaluate` (`surveys: [...]` in the response) and rate-limited per user (no more than one survey per 14 days by default, via user KV `$survey_last_shown`).
 - Responses are `ket.feedback` items with `source = 'survey'`, `metadata.survey_id`, and a `$survey_response` event for analytics (NPS trend insight template).
+
+### 3.6 Configurable sentiment options [added, v1; owner ruling R-10]
+
+The set of sentiment/rating choices is data, not a hardcoded enum.
+
+- **Option schema** (`SentimentOption`): `{ value: string, label: string, icon?: string, score: number }`. `value` is a stable key (`^[a-z][a-z0-9_]{0,31}$`) and is what is stored, sent and used in scripts. `label` is the display text (≤ 40 chars; i18n bundles may override per locale). `icon` is an emoji or a built-in icon name (≤ 16 chars). `score` is a number in `[0, 1]` (0 worst, 1 best) used for all aggregation, so charts, the satisfaction estimator, AI triage and experiment metrics work for any option set. List order is display order.
+- **Default set** (what the plan previously hardcoded: positive/neutral/negative, thumbs up/down): `negative` (label "Negative", icon thumbs-down, score 0), `neutral` ("Neutral", score 0.5), `positive` ("Positive", icon thumbs-up, score 1). Thumbs widgets use the lowest- and highest-score options.
+- **Validation** (one function shared by the Op, dashboard and script deploy): 2 to 10 options; `value` unique and matching the pattern; `score` finite, in `[0, 1]` and unique within the list (so ordering is unambiguous). Violations return `400 invalid_input:sentiment_options`.
+- **Configuration**: dashboard `/settings/feedback` (08) edits `sentiment_options` in `feedback_settings`, through Op `feedback_settings.get/update` (R-3, `feedback:write`, audited, also with `sk`). Env-scoped like the other feedback settings; a new env starts with the default set. **Per-survey override**: a `rating`/`csat` survey question may carry `sentiment_options` (same schema and validation). Precedence: survey question, then env settings, then default set. A widget instance may pass `options` only to subset or reorder configured `value`s.
+- **Submit-time snapshot**: the server resolves `sentiment` (a `value`) against the effective list and stores `sentiment_value`, `sentiment_label` and `sentiment_score` on the `feedback` row, and `sentiment_value`/`sentiment_score` in CH `feedback_texts` and the `$feedback` event. History is never rewritten when the config changes; aggregation uses the stored score. An unknown value is rejected (`400 invalid_input:unknown_sentiment`), except a value removed within the last 24 h (the server keeps recent config versions), which is accepted for widgets that loaded the old config.
+- **SDK delivery**: widgets fetch `GET /i/v1/feedback/config` (pk, ETag, `max-age=60`) returning `{version, kinds, sentiment_options, …}`; the same payload is embedded in survey definitions returned by `/f/v1/evaluate`. The widget falls back to the default set if the fetch fails.
+- **Scripts**: `FeedbackContext` exposes `sentimentOptions` (the effective list) and `feedback.sentiment` (`{value, label, score} | null`). Effect `feedback.set_sentiment` takes a configured `value`; an unknown value is a logged no-op.
+- **Downstream**: AI triage classifies into the configured `value`s; the satisfaction estimator (04 §13) maps its score to the nearest configured option; dashboards chart average `sentiment_score` and per-`value` counts grouped by stored value (removed options still appear, greyed).
 
 Decided (formerly open)
 - Widget look: neutral default theme with coss-inspired CSS-variable tokens (it ships inside the customer's app, not our dashboard). The React version is also a shadcn registry item (§5.3.5 for hosting) so coss/shadcn users get native-looking source.
@@ -1450,7 +1469,7 @@ Agent/MCP rules (enforced by Op `confirm`):
 - `dsr.download` and `attachments.get` are unavailable to `:agent` actors unless the member enabled "allow agent to read user data" (an explicit `pii:read` scope on the run).
 
 Key Ops beyond §2.13:
-- `feedback.list/get/update/bulk_update`, `feedback_settings.get/update` (widget config, `ai_triage`), `feedback_clusters.list/get/update/link_issue`, `surveys.*`
+- `feedback.list/get/update/bulk_update`, `feedback_settings.get/update` (widget config, `sentiment_options`, `ai_triage`), `feedback_clusters.list/get/update/link_issue`, `surveys.*`
 - `consent_configs.get/update`, `consent_records.list` (masked without `pii:read`), `privacy_settings.get/update`, `pii_rules.list/update/test` (the `test` Op runs the scrubber on sample text and returns findings), `pii_findings.list`
 - `retention_policies.list/update`
 - `dsr.create/get/list/cancel/download`, `compliance.reapply_erasures`, `compliance.evidence_export`, `compliance.subprocessors`, `compliance.privacy_notice`

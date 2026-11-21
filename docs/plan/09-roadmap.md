@@ -11,7 +11,7 @@ Priority: Urgent = M0 foundation, High = core of each track, Medium = rest of v1
 | 1 | Monorepo layout, mise pins, single Mix project with boundary | infra | Urgent | `mix compile` enforces context boundaries; `pnpm i` works in apps/web; layout matches 01 §3.1. |  |
 | 2 | KET_ROLES supervision subtrees and Ket.Config validation | infra | Urgent | Booting with each role starts only its subtree; bad config fails fast with a readable message. | 1 |
 | 3 | Ket.Repo facade with Postgres (AlloyDB) and libSQL (Turso) adapters | infra | Urgent | Same migration set and test suite pass on Postgres and libSQL in CI. | 1 |
-| 4 | Tenancy DDL (org → project → environment) and Ket.ID | infra | Urgent | IDs round-trip, sort by time, reject wrong prefixes; tenancy CRUD tested on both DBs. | 3 |
+| 4 | Tenancy DDL (org → project → environment) and Ket.ID | infra | Urgent | IDs round-trip, sort by time, reject wrong prefixes; tenancy CRUD tested on both DBs; project registries (platform, device type, feedback source) seeded and validated (01 §4.8). | 3 |
 | 5 | Ket.Keys: ETS key auth and revocation over PubSub | infra | Urgent | Key check is an ETS read (no DB); revocation reaches every node < 1 s. | 4 |
 | 6 | Ket.Ops registry, Ket.Authz.can?, transactional audit | api | Urgent | An example Op is callable through a generic dispatcher with authz + audit; registry is introspectable. | 4, 5 |
 | 7 | ClickHouse migrator with template variables and ch pools | infra | Urgent | Migrations apply on single node and a 3-replica cluster in CI. | 1 |
@@ -36,7 +36,7 @@ Priority: Urgent = M0 foundation, High = core of each track, Medium = rest of v1
 | 21 | Ket user token verification and identity_verified marking | ingest | High | Unverified callers cannot read/write another user's per-user state. | 20 |
 | 22 | Consent field enforcement at the edge | compliance | High | Events without required consent are dropped/anonymized per mode; tests per region. | 20 |
 | 23 | WAL group commit, batchers, replay and checkpoints | ingest | High | Chaos: CH down 10 min under load → no data loss. | 20 |
-| 24 | Enrichment: GeoIP, UA, bots, UTM, clock skew | ingest | High | Enrichment adds < budget per event; fixtures pass. | 23 |
+| 24 | Enrichment: GeoIP, UA, bots, UTM, clock skew | ingest | High | Enrichment adds < budget per event; fixtures pass; unknown device types are kept with an ingestion warning (01 §4.8). | 23 |
 | 25 | Events, sessions and user-store ClickHouse DDL | analytics | High | DDL applies; duplicate rate 0 after OPTIMIZE. | 7 |
 | 26 | Ket.Shard ring on the state role with handoff | analytics | High | Node add/remove loses no counter increments in tests. | 2 |
 | 27 | Identity resolution: partitioned owners, overrides, daily squash | analytics | High | ≥ 20k identify/s per env; merged users query correctly. | 25, 26 |
@@ -105,10 +105,10 @@ Priority: Urgent = M0 foundation, High = core of each track, Medium = rest of v1
 | 76 | Routing rules, initialPickModel hook and smartDecide | ai-proxy | High | Owner example 1 routes correctly; sync hook ≤ budget. | 75, 49 |
 | 77 | Prompt-cache passthrough, sticky routing and cache reporting | ai-proxy | High | Cache hits reported in OpenRouter-shaped usage. | 73 |
 | 78 | Conversations: state, ai.conversation hooks, setModel/effort | ai-proxy | High | Owner example 4 behaves as documented. | 76, 49 |
-| 79 | Spend counters, logging modes and redaction | ai-proxy | High | Counters exact; log mode respected per request. | 73 |
+| 79 | Spend counters, logging modes and redaction | ai-proxy | High | Counters exact in every window unit, minute to year, calendar-aligned in the project timezone (01 §4.9); log mode respected per request. | 73 |
 | 80 | Client-abort policy per model and per request | ai-proxy | Medium | Both behaviours tested with usage accounting. | 73, 62 |
-| 81 | Satisfaction estimation: heuristic, learned model, prefilled widget | ai-proxy | Medium | Estimator evaluated against labelled fixtures. | 41, 78 |
-| 82 | Budgets, virtual keys and rate limits | ai-proxy | Medium | P9/P10 hold with budgets on. | 79 |
+| 81 | Satisfaction estimation: heuristic, learned model, prefilled widget | ai-proxy | Medium | Estimator evaluated against labelled fixtures; estimates map to the configured sentiment options (06 §3.6). | 41, 78 |
+| 82 | Budgets, virtual keys and rate limits | ai-proxy | Medium | P9/P10 hold with budgets on; a budget `period` accepts any window unit (01 §4.9). | 79 |
 | 83 | Exact cache, guardrails, prompts and playground | ai-proxy | Medium | Cache hit tests; playground in dashboard. | 73 |
 | 84 | Bedrock (Mantle), Azure OpenAI and Vertex as presets and custom-script templates | ai-proxy | Medium | Azure and Mantle are `openai`/`anthropic` presets (no code) with mock-provider tests; Vertex and SigV4 Bedrock ship as `custom` templates that pass `simulate_convert` fixtures. Per-vendor adapters are gone because providers are data (R-8). | 74, 138, 139 |
 | 138 | AI provider registry: baseUrl, apiKey, apiType | ai-proxy | High | `ai.providers.*` Ops, REST and dashboard create providers with `apiType` in openrouter/anthropic/google/openai/custom; `apiKey` stored as a per-env project secret, write-only and never logged; `<slug>/<model>` direct access resolves; presets prefill rows; test button works. | 6, 53 |
@@ -128,8 +128,8 @@ Priority: Urgent = M0 foundation, High = core of each track, Medium = rest of v1
 | 87 | Grouping, issues, releases and regressions | crash | High | Grouping fixtures stable. | 85 |
 | 88 | crash.report hook, priority 1–5 and alerts | crash | High | Owner example 3 sends the Discord request. | 87, 49 |
 | 89 | Breadcrumbs, attachments, flags-at-crash, PagerDuty/Teams | crash | Medium | Attachments stored in object storage. | 87 |
-| 90 | Feedback API, widget, screenshots and crash dialog | feedback | High | Widget submits with screenshot. | 20 |
-| 91 | Feedback inbox, surveys/NPS and AI triage | feedback | Medium | Triage clusters fixture feedback when enabled. | 90 |
+| 90 | Feedback API, widget, screenshots and crash dialog | feedback | High | Widget submits with screenshot; sentiment options come from the configurable set (06 §3.6) and old rows keep their stored value and score after edits. | 20 |
+| 91 | Feedback inbox, surveys/NPS and AI triage | feedback | Medium | Triage clusters fixture feedback when enabled; triage and survey rating questions use the configured sentiment options, including per-survey overrides. | 90 |
 | 92 | Consent SDK, banner component and cookieless mode | compliance | High | Consent transitions tested per region. | 22, 39 |
 | 93 | PII redaction and IP anonymization at ingest | compliance | High | Redaction fixtures pass; masked UI values. | 23 |
 | 94 | Retention policies and TTL jobs | compliance | High | Expired data removed in tests. | 25 |

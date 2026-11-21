@@ -25,6 +25,12 @@ declare global {
     type SecretName = Open<RegOf<"secrets", string>>;
     type ModelAlias = Open<RegOf<"models", string>>;
     type ClientSlug = Open<RegOf<"clients", string>>;
+    /** Project registries (01 §4.8): built-ins plus project-defined keys; never a closed union. */
+    type PlatformKey = Open<RegOf<"platforms", "web" | "ios" | "android" | "server" | "desktop" | "other">>;
+    type DeviceType = Open<RegOf<"deviceTypes", "desktop" | "mobile" | "tablet" | "bot" | "server" | "other">>;
+    type FeedbackSource = Open<RegOf<"feedbackSources", "widget" | "api" | "crash_dialog" | "survey" | "estimated" | "email">>;
+    /** Time windows (01 §4.9): calendar-aligned in the project timezone, week starts Monday. */
+    type WindowUnit = "minute" | "hour" | "day" | "week" | "month" | "year";
     type ConnectorKind = "postgres" | "mysql" | "redis" | "mongodb" | "sqlite" | "clickhouse" | "http";
     /** "untyped" (no generated types) resolves to the intersection client, checked at runtime. */
     type ConnectorMap = RegOf<"connectors", Record<string, "untyped">>;
@@ -147,7 +153,7 @@ declare global {
 
     // ───────── Users & KV ─────────
     interface Device { readonly id: string; readonly os: string | null; readonly osVersion: string | null; readonly browser: string | null;
-                       readonly deviceType: "desktop" | "mobile" | "tablet" | "server" | "other"; readonly lastSeenAt: EpochMs }
+                       readonly deviceType: DeviceType; readonly lastSeenAt: EpochMs }
     type UserRef = User | { readonly id: string } | { readonly appId: string };
     interface User {
       readonly id: string;                       // usr_… (derivable, always synchronous)
@@ -247,7 +253,7 @@ declare global {
       /** Slug of the client the crash came from (key-bound client wins; a pk cannot claim "server", 06 §2.11). */
       readonly client: ClientSlug | null;
       readonly crash: {
-        readonly id: string; readonly ts: EpochMs; readonly release: string | null; readonly platform: string;
+        readonly id: string; readonly ts: EpochMs; readonly release: string | null; readonly platform: PlatformKey;
         readonly level: "debug" | "info" | "warning" | "error" | "fatal"; readonly handled: boolean;
         readonly exceptions: ReadonlyArray<CrashException>;
         readonly tags: Readonly<Record<string, string>>; readonly fingerprint: ReadonlyArray<string>;
@@ -287,8 +293,10 @@ declare global {
     interface FeedbackContext extends BaseContext {
       readonly client: ClientSlug | null;
       readonly feedback: { readonly id: string; readonly text: string | null; readonly rating: number | null; readonly category: string | null;
-                           readonly source: "widget" | "api" | "survey" | "estimated"; readonly url: string | null; readonly aiConversationId: string | null };
-      setCategory(c: string): void; addTags(tags: ReadonlyArray<string>): void; setSentiment(s: "positive" | "neutral" | "negative"): void;
+                           readonly sentiment: { readonly value: string; readonly label: string; readonly score: number } | null;
+                           readonly source: FeedbackSource; readonly url: string | null; readonly aiConversationId: string | null };
+      readonly sentimentOptions: ReadonlyArray<{ readonly value: string; readonly label: string; readonly icon: string | null; readonly score: number }>;
+      setCategory(c: string): void; addTags(tags: ReadonlyArray<string>): void; setSentiment(value: string): void;
     }
     interface SurveyContext extends BaseContext { readonly survey: { readonly id: string; readonly key: string }; readonly answers: Readonly<JsonObject> }
     interface FeedbackApi {
@@ -303,7 +311,7 @@ declare global {
     type ReasoningEffort = "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
     interface Usage { readonly tokens: number; readonly inputTokens: number; readonly outputTokens: number;
                       readonly cacheReadTokens: number; readonly cacheWriteTokens: number; readonly costMicros: number; readonly requests: number }
-    interface UsageWindows { readonly day: Usage; readonly month: Usage }
+    type UsageWindows = { readonly [W in WindowUnit]: Usage }
     /** AI log level for one request (04 §12, OD-55): none = no row body, metadata = the admin default out of the box, full = bodies. */
     type AiLogMode = "none" | "metadata" | "full";
     interface Conversation {
@@ -373,7 +381,7 @@ declare global {
     }
     interface ConversationContext extends AiRequestContext { readonly conversation: Conversation }
     interface SatisfactionContext extends BaseContext { readonly conversationId: string; readonly score: number; readonly signals: Readonly<JsonObject> }
-    interface BudgetContext extends BaseContext { readonly budget: { readonly scope: "user" | "env" | "virtual_key"; readonly limitMicros: number; readonly spentMicros: number; readonly window: "day" | "month" } }
+    interface BudgetContext extends BaseContext { readonly budget: { readonly scope: "user" | "env" | "virtual_key"; readonly limitMicros: number; readonly spentMicros: number; readonly window: WindowUnit } }
     /** undefined keeps ctx.requestedModel; an array is a fallback chain tried in order (04 §7.7). */
     type ModelPick = ModelRef | ModelAlias | ReadonlyArray<ModelRef | ModelAlias> | undefined;
     interface EvalScoreContext extends AiResponseContext { readonly evaluator: { readonly id: string; readonly name: string }; readonly score: number | null; readonly label: string | null }

@@ -267,6 +267,8 @@ URL scheme: `/:org/:project/:env/<area>/…` using slugs. Reserved first segment
 | `/feedback`, `/feedback/$feedbackId` | inbox, triage, link to user/issue | E | v1 |
 | `/surveys`, `/surveys/$surveyId` | survey builder, targeting, results | E | v1 |
 | `/satisfaction` | satisfaction estimates vs actual feedback, by model/alias | E | v1 |
+| `/settings/registries` | platforms, device types and feedback sources: built-ins plus project entries (key, label, icon, category), unregistered values seen with one-click add (01 §4.8) | E | v1 |
+| `/settings/feedback` | widget kinds, configurable sentiment options (value, label, icon, score; reorder; preview; validation per 06 §3.6), AI triage toggle | E | v1 |
 
 **Flags & experiments**
 

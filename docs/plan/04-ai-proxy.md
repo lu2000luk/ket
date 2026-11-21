@@ -764,20 +764,20 @@ Risks
 ### 10.1 Counters
 
 - Scopes: `env`, `key`, `user` (app user), `alias`, `conversation` (in §9 state).
-- Windows: current UTC day and current UTC month. Rolling 1 min is used for tpm/rpm.
+- Windows: every `WindowUnit` (minute, hour, day, week, month, year), calendar-aligned in the project timezone (01 §4.9; default UTC, so day and month behave as before). Rolling 1 min is used for tpm/rpm.
 - Each value is `{requests, tokens, cost_micros}`.
 - Per-node deltas live in ETS `:ket_ai_spend` (`update_counter`).
 - **env/key/alias:** every 1 s each `ai` node broadcasts its non-zero deltas on PubSub `ai_spend:<env_id>`. Receivers add them to a `remote` column. Total = local + Σ remote.
-  - At boot or period rollover the base comes from CH `ai_spend_daily` (sum for the period), queried once per env lazily.
+  - At boot or period rollover the base comes from CH `ai_spend_daily` (sum for the period; the hourly rollup is used when the project timezone is not UTC or the window is an hour, and minute windows start from the last hour of raw rows, 01 §4.9), queried once per env lazily.
   - Error is bounded by 1 s of cluster spend plus lost broadcasts. Anti-entropy reloads from CH every 5 min.
 - **user:** user counters live in the `Ket.Shard` owner of `(env_id, user_id)`. Proxy nodes send deltas as a batched cast every 1 s. Reads use a local Cachex mirror (TTL 1 s, refreshed asynchronously on access), so the budget check never waits on the network.
-- **Script view (OD-04):** `ctx.spending` is always the **environment** (`{day, month}` windows of `{requests, tokens, costMicros}`). Per-user spend lives under the user: `ctx.user.spending` (same shape; absent when `ctx.user` is null). Key and alias spend are not on ctx; they come from Op `ai.spend.query`. The app API reads the same numbers with Op `ai.spend.current` (`env`, or `user_id` for one user).
+- **Script view (OD-04):** `ctx.spending` is always the **environment** (all six windows `{minute, hour, day, week, month, year}` of `{requests, tokens, costMicros}`). Per-user spend lives under the user: `ctx.user.spending` (same shape; absent when `ctx.user` is null). Key and alias spend are not on ctx; they come from Op `ai.spend.query`. The app API reads the same numbers with Op `ai.spend.current` (`env`, or `user_id` for one user).
 
 ### 10.2 Budgets **[added]**
 
 `ai_budgets` rows hold:
 - `scope` (env|key|user|alias|cohort) and `scope_id` (null = every user)
-- `period` (day|month)
+- `period` (any `WindowUnit`, 01 §4.9: minute, hour, day, week, month, year)
 - `limit_cost_micros` / `limit_tokens`
 - `action`: `block` (402 `budget_exceeded`) | `downgrade:<alias>` (route rewrite) | `notify`
 - `alert_thresholds` [50, 80, 100], delivered through Alerts/Webhooks (§22)
@@ -878,13 +878,13 @@ Risks
 
 ## 13. User message satisfaction estimation
 
-Goal: for each assistant message `msg_`, predict the feedback the user would give (positive or negative, and a 1–5 rating) **before** they give any. The prediction updates as interaction signals arrive, and quality is measured against explicit feedback.
+Goal: for each assistant message `msg_`, predict the feedback the user would give (positive or negative, mapped to the project's configurable sentiment options, 06 §3.6) **before** they give any. The prediction updates as interaction signals arrive, and quality is measured against explicit feedback.
 
 ### 13.1 Signals
 
 | Signal | Source | Event / field | Polarity prior |
 |---|---|---|---|
-| thumbs up/down, rating 1–5, comment | SDK | `$ai_interaction{signal:"thumbs", value:"up"\|"down"}`, `{signal:"rating", value:4}` | label (never a feature) |
+| thumbs up/down (lowest/highest-score configured option), sentiment option, rating, comment | SDK | `$ai_interaction{signal:"thumbs", value:"up"\|"down"}`, `{signal:"rating", value:4}`, `{signal:"sentiment", value:"<option value>"}` | label (never a feature) |
 | copy response (or part) | SDK `copy` DOM event within message element | `signal:"copy", chars` | + |
 | share / export | SDK | `signal:"share"` | + |
 | regenerate | SDK, or server (same conversation, new request whose `messages[]` equals previous minus last assistant) | `signal:"regenerate"` | − |
@@ -917,7 +917,7 @@ const dispose = m.observe(element);
 
 `@ket/react`: `useAIMessage({ messageId, conversationId })` returns `{ ref, thumbs, rate, regenerated, edited, stopped }`. The `ref` attaches copy, visibility and unmount observers. Signals are ordinary events through ingest (packed format, batched, `sendBeacon` on unload). Events: `$ai_interaction` with props `$ai_message_id`, `$ai_conversation_id`, `signal`, `value`, `ms`.
 
-Prefilled feedback **[added]**: `<AIFeedback messageId prediction={…} />` (in `@ket/react`) pre-selects the predicted rating. Estimates are readable with a secret key only (OD-60), never with `pk`/`vk`, so the app's backend fetches the estimate (Op `ai.satisfaction.get_estimates`, REST with `sk`) and passes `{predictedRating, confidence}` to the widget. Copy is shown as a question ("Was this not helpful?"), never as a recorded answer.
+Prefilled feedback **[added]**: `<AIFeedback messageId prediction={…} />` (in `@ket/react`) pre-selects the configured option nearest the predicted score (`predictedValue`). Estimates are readable with a secret key only (OD-60), never with `pk`/`vk`, so the app's backend fetches the estimate (Op `ai.satisfaction.get_estimates`, REST with `sk`) and passes `{predictedValue, predictedRating, confidence}` to the widget. Copy is shown as a question ("Was this not helpful?"), never as a recorded answer.
 
 ### 13.3 Estimator
 
@@ -933,10 +933,10 @@ Module `Ket.AI.Satisfaction`. Jobs run in the Oban queue `ai_async`.
 
 Models (all v1, OD-12):
 - **Heuristic** (built first; the fallback while a project has too few labels): logistic function over hand-set weights from §13.1 priors, documented in the docs and versioned `heuristic-1`.
-- **Learned per project**: L2-regularized logistic regression with `Scholar.Linear.LogisticRegression` (elixir-nx/scholar) **[verify current API]**. Training data: messages with an explicit thumbs or rating label in the last 90 days. Label features are excluded from inputs. It trains when there are ≥ 500 labels with ≥ 50 per class, otherwise the project uses the heuristic. Nightly `Jobs.Train` runs; a model version `stm_` is stored in `ai_satisfaction_models` (coefficients JSON ≤ 4 KB). Inference is a dot product (≤ 5 µs).
+- **Learned per project**: L2-regularized logistic regression with `Scholar.Linear.LogisticRegression` (elixir-nx/scholar) **[verify current API]**. Training data: messages with an explicit sentiment, thumbs or rating label in the last 90 days; labels are binarised by stored `sentiment_score` (≥ 0.5 positive), so changing the option set does not invalidate history. Label features are excluded from inputs. It trains when there are ≥ 500 labels with ≥ 50 per class, otherwise the project uses the heuristic. Nightly `Jobs.Train` runs; a model version `stm_` is stored in `ai_satisfaction_models` (coefficients JSON ≤ 4 KB). Inference is a dot product (≤ 5 µs).
 - **LLM judge (opt-in, OD-60)** at sample rate `judge_sample` (default 0; an admin turns it on per env, Op `ai.satisfaction.settings`). It sends end-user content to another model, so it is off until enabled. Alias `ket.judge` receives (last user message, assistant output, next user message) and returns `{satisfaction: 1..5, reasons[]}` as structured output. Bodies are required; when the log level forbids bodies the judge is disabled. The result is a feature and also a weak label (weight 0.3).
 
-Output (`ai_satisfaction_estimates`): `score` (P(positive) 0–1), `predicted_rating` (1–5, calibrated via isotonic mapping fitted on labelled data, else `round(1 + 4×score)`), `confidence` (0–1 = 1 − normalized entropy × coverage of signals), `top_factors` (top 3 feature contributions), `model_version`, `stage`.
+Output (`ai_satisfaction_estimates`): `score` (P(positive) 0–1), `predicted_value` (the configured sentiment option, 06 §3.6, whose `score` is nearest the calibrated score), `predicted_rating` (legacy 1–5 view, `round(1 + 4×score)`, kept for the evaluation metrics), `confidence` (0–1 = 1 − normalized entropy × coverage of signals), `top_factors` (top 3 feature contributions), `model_version`, `stage`.
 
 Feedback integration: when `stage='final'` and `confidence ≥ env threshold (0.7)`, call `Ket.Feedback.upsert_estimated/2`, which creates or updates `fbk_` with `source='estimated'`, linked to `msg_`. Explicit feedback later sets `fbk_.source='explicit'` and keeps the estimate for evaluation.
 
@@ -1170,7 +1170,7 @@ CREATE TABLE ai_budgets (
   env_id             uuid NOT NULL REFERENCES environments(id),
   scope              text NOT NULL CHECK (scope IN ('env','key','user','alias','cohort')),
   scope_id           text,                             -- prefixed id or NULL (= every user)
-  period             text NOT NULL CHECK (period IN ('day','month')),
+  period             text NOT NULL CHECK (period IN ('minute','hour','day','week','month','year')),
   limit_cost_micros  bigint,
   limit_tokens       bigint,
   action             text NOT NULL,                    -- 'block' | 'notify' | 'downgrade:<alias_id>'
@@ -1369,7 +1369,7 @@ FROM ket.ai_requests GROUP BY env_id, day, key_id, user_id, alias_id, provider_i
 CREATE TABLE IF NOT EXISTS ket.ai_satisfaction_estimates {on_cluster}
 ( env_id UUID, ts DateTime64(3,'UTC'), message_id UUID, conversation_id Nullable(UUID), user_id Nullable(UUID),
   alias_id Nullable(UUID), upstream_model LowCardinality(String),
-  stage LowCardinality(String), model_version String, score Float32, predicted_rating UInt8, confidence Float32,
+  stage LowCardinality(String), model_version String, score Float32, predicted_rating UInt8, predicted_value LowCardinality(String), confidence Float32,
   top_factors Map(LowCardinality(String), Float32), explicit_rating Nullable(UInt8), retention_days UInt16 )
 ENGINE = {replacing_engine}(ts) PARTITION BY toYYYYMM(ts) ORDER BY (env_id, message_id)
 TTL toDateTime(ts) + toIntervalDay(retention_days);
@@ -1580,7 +1580,7 @@ Risks — recorded fixtures go stale between releases. The smoke run diffs new t
 | **Ingest plan** | `Ket.Ingest.WAL.append/2` and batchers for tables `ai_requests`, `ai_bodies`, `ai_requests_inflight` (RowBinary built by `Ket.AI.Observe`). Event names `$ai_request` (if a lightweight copy into `events` is wanted for funnels: yes, a projection with key props) and `$ai_interaction` with props in §13.2. |
 | **Users / Shard** | `Ket.Shard` must accept generic keys (`{env_id, {:cnv, cnv_id}}`) besides `(env_id, user_id)`. Profile cache read `Ket.Users.cached_profile(env, app_user_id, deadline_ms)`. Async `app_user_id → usr_` resolution. |
 | **Flags plan** | KEX compiler reusable for routing rules and `on_client_abort.when` (`Ket.Flags.Expr.compile/2` with a custom variable schema) and `flag(key)` evaluation inside rules. Experiments can use satisfaction score and `cost_micros` as metrics. |
-| **Feedback plan** | `Ket.Feedback.upsert_estimated(env_id, %{message_id, conversation_id, user_id, predicted_rating, score, confidence, model_version})` and explicit-feedback link by `message_id`. `@ket/react` feedback widget accepts a `prediction` prop fetched by the app backend with `sk` (estimates are never served to `pk`, OD-60). |
+| **Feedback plan** | `Ket.Feedback.upsert_estimated(env_id, %{message_id, conversation_id, user_id, predicted_value, predicted_rating, score, confidence, model_version})` and explicit-feedback link by `message_id`. `@ket/react` feedback widget accepts a `prediction` prop fetched by the app backend with `sk` (estimates are never served to `pk`, OD-60). |
 | **Compliance plan** | Consent purpose `ai_logging` query (ETS-cached). DSR deletion hooks for `ai_*` tables and `ai-bodies` objects. Retention settings `ai_body_retention_days`. |
 | **Keys / Authz** | `vk` kind lookups returning the `ai_virtual_key_settings` compiled into the key ETS entry. CORS per key origins. |
 | **Alerts / Pipelines** | Budget threshold and provider-down alert delivery (`Ket.Alerts.fire/2`). |

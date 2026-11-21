@@ -357,6 +357,8 @@ Legend: **Risk** R = read, W = write, D = destructive, E = egress, I = irreversi
 | `audit.search` | `audit:read` | R | — | v1 | |
 | `projects.list` / `projects.get` / `environments.list` / `clients.list` | `projects:read` | R | — | v1 | Core: `projects_list`, `environments_list`. |
 | `clients.create` | `projects:write` | W | sd | v1 | |
+| `registries.list` | `projects:read` | R | — | v1 | platforms, device types, feedback sources (01 §4.8) |
+| `registries.upsert` / `registries.archive` | `projects:write` | W | sd | v1 | audited; built-ins cannot be archived |
 | `environments.create` | `projects:admin` | W | sd | v1 | |
 | `keys.list` (metadata only) | `keys:read` | R | — | v1 | |
 | `keys.create` | `keys:write` | W | ✗ (revoke) | v1 | The secret is shown once on a Ket page via URL, never in the model context. |
@@ -1074,8 +1076,8 @@ Controls:
 | Control | Default | Where |
 |---|---|---|
 | Per-run budget | $2 (cap $20) | `agent_runs.budget_micros`; checked before each model call against the cost estimate (input tokens × price + max_tokens × out price) |
-| Per-member daily | $10 | ETS counter, flushed to `agent_usage_daily` |
-| Per-org monthly | none; optional cap set by an admin | `Ket.Agent.Budget`; when set: 80 % warning in UI + email to admins; 100 % → `quota_exceeded`. It guards the owner's own provider bill; there is no Ket metering (R-1, OD-68) |
+| Per-member daily (window configurable: any `WindowUnit`, 01 §4.9) | $10 | ETS counter, flushed to `agent_usage_daily` |
+| Per-org monthly (window configurable, 01 §4.9) | none; optional cap set by an admin | `Ket.Agent.Budget`; when set: 80 % warning in UI + email to admins; 100 % → `quota_exceeded`. It guards the owner's own provider bill; there is no Ket metering (R-1, OD-68) |
 | Model tiering | Smart / Fast / small; Anthropic defaults Opus 5.5 `medium` / Sonnet 5.5 `low` / Haiku 5.5 | aliases (§5.2) |
 | Prompt caching | static prefix ≤ 21k tokens cached; append-only history; deterministic tools | §5.5/§5.6; target cache-read ≥ 80 % of input tokens from turn 2 |
 | Result handles | > 4k-token results stored, digest inlined | §5.6 |

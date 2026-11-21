@@ -590,7 +590,7 @@ CREATE TABLE clients (
   id          uuid PRIMARY KEY,
   project_id  uuid NOT NULL REFERENCES projects(id),
   slug        text NOT NULL,                       -- 'server', 'web', 'ios'
-  platform    text NOT NULL,                       -- 'web','ios','android','server','desktop','other'
+  platform    text NOT NULL,                       -- a `platform` registry key (§4.8); built-ins 'web','ios','android','server','desktop','other'
   inserted_at timestamp(6) NOT NULL,
   updated_at  timestamp(6) NOT NULL,
   UNIQUE (project_id, slug)
@@ -688,6 +688,44 @@ Open questions — none. Answered: `require_verified_identity` defaults **on** (
 Risks
 - Adoption friction: customers skip token minting. Mitigation: the SDK quickstart shows the 5-line backend endpoint; the dashboard shows the share of unverified identified traffic per env.
 - Token theft from a compromised browser yields that user's own state only (scoped `sub`, short `exp`).
+
+### 4.8 Project registries: platforms, device types, feedback sources (R-11)
+
+These three value sets were fixed enums. They are now **registries**: built-in defaults plus project-defined entries. (The `clients` table of §4.6 was already project-defined by slug; this makes its `platform` open too.)
+
+```sql
+CREATE TABLE registries (
+  project_id  uuid NOT NULL REFERENCES projects(id),
+  kind        text NOT NULL CHECK (kind IN ('platform','device_type','feedback_source')),
+  key         text NOT NULL,                       -- stable, ^[a-z][a-z0-9_]{0,31}$, never renamed
+  label       text NOT NULL,                       -- <= 40 chars
+  icon        text,                                -- emoji or built-in icon name, <= 16 chars
+  category    text,                                -- <= 32 chars; for `platform` one of client|server|other
+  builtin     boolean NOT NULL DEFAULT false,
+  archived_at timestamp(6),
+  inserted_at timestamp(6) NOT NULL,
+  updated_at  timestamp(6) NOT NULL,
+  PRIMARY KEY (project_id, kind, key)
+);
+```
+
+- **Built-in defaults** (seeded per project, no new id prefix needed): `platform`: `web`, `ios`, `android` (category `client`), `server` (`server`), `desktop` (`client`), `other` (`other`). `device_type`: `desktop`, `mobile`, `tablet`, `bot`, `server`, `other`. `feedback_source`: `widget`, `api`, `crash_dialog`, `survey`, `estimated`, `email`. Built-in `label`/`icon` are editable; the key is immutable and a built-in cannot be archived, because code paths key off `bot`, `estimated`, `survey` and the `client` platform category.
+- **Validation**: key pattern as above and unique per (project, kind); at most 64 entries per kind; `platform.category` in `client|server|other`. Violations return `400 invalid_input:registry_entry`. Config is strict (reject), telemetry is lenient (below).
+- **Stored as strings**: CH columns are `LowCardinality(String)` (never `Enum8`), Postgres/SQLite columns are `text` without `CHECK`. Adding an entry needs no migration.
+- **Unknown values at ingest** (`device_type`, `platform`/client platform, feedback `source`): **keep as-is and raise an ingestion warning** `unknown_registry_value` (aggregated per `(env, kind, value)`, 02 §7.6), never reject the event or batch. This matches the ingest rule that violations become warnings, never a whole-batch failure (02 §2.2), and avoids losing data when an SDK ships a new device type before the owner registers it. Values that do not match the key pattern are stored as `other` with the same warning (raw value kept in the warning sample). The dashboard lists unregistered values seen in the last 30 days with a one-click "add to registry". Exceptions where trust matters: `feedback_source` values `estimated` and `survey` are server-assigned, and a client-supplied one is overridden and warned; and `platform` rules (unbound `ket_pk_` may only bind clients whose platform category is `client`) use the registry category, so a custom platform defaults to category `other` and is not public-key-bindable until an admin marks it `client`.
+- **Surfaces (R-3)**: Ops `registries.list` (`projects:read`), `registries.upsert` and `registries.archive` (`projects:write`, audited), plus REST generated from them; dashboard `/settings/registries` (08); scripts read them through the generated types (`DeviceType`, `PlatformKey`, `FeedbackSource` in 03 §7 are `Open<RegOf<...>>`, so built-ins autocomplete and project keys type-check after `ket types`); the MCP resource `ket://env/<env_id>/schema` lists them. Filters in insights and the dashboard take their options from the registry (plus unregistered values seen).
+
+### 4.9 Time windows (R-12)
+
+One definition of "per day / per month / per hour" for every counter, budget, quota, cap, digest and chart interval in the plan. Other sections reference this one.
+
+- **Units** (`WindowUnit`): `minute`, `hour`, `day`, `week`, `month`, `year`.
+- **Two kinds**: *calendar-aligned* (`{window: unit}`, used by budgets, quotas, spend counters, `ctx.spending`, digests, insight intervals) and *rolling* (`{rolling: n, unit}` or `per_ms`, used by rate limits, frequency caps and throttles: the last `n × unit` ending now). A config says which kind it takes; budgets are calendar-aligned only, rate limits are rolling only.
+- **Timezone**: calendar windows use the project timezone (`projects.timezone`, default `UTC`, so existing behaviour is unchanged). `day`, `week`, `month` and `year` start at local midnight (so a DST day is 23 or 25 h). `minute` and `hour` boundaries are epoch-aligned and timezone-independent. An insight may override the timezone in its AST (`date_range.timezone`). Changing the project timezone takes effect at the next window boundary and never rewrites history.
+- **Week**: ISO 8601, starts Monday 00:00 (ClickHouse `toStartOfWeek(ts, 1, tz)`). Not configurable in v1.
+- **Month** starts on the 1st 00:00, **year** on 1 January 00:00.
+- **Reset**: counters are keyed `(scope, unit, window_start)`. At a boundary the new key starts at zero; there is no reset job. The previous key stays readable for two windows ("previous period", alert thresholds). After a restart a node reloads the base for day-and-longer windows from the ClickHouse rollups (summed over local-calendar bounds; where the project timezone is not UTC the hourly rollups are used), and for minute and hour windows from the raw tables for the last hour.
+- **Not windows**: retention TTLs, session timeouts and cache TTLs are durations, not windows.
 
 ---
 
