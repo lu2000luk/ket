@@ -1,0 +1,12 @@
+<!-- Spike S3 (docs/spikes/S3.md): the access settings the SQL-editor isolation relies on. They equal the 25.8
+     image's config.xml defaults; pinned here so a changed base config cannot flip them. -->
+<clickhouse>
+    <access_control_improvements>
+        <!-- system.* / information_schema need grants, so ket_sql users cannot read query_log, processes, parts, ... -->
+        <select_from_system_db_requires_grant>true</select_from_system_db_requires_grant>
+        <select_from_information_schema_requires_grant>true</select_from_information_schema_requires_grant>
+        <!-- Ket's own users (and ket_sql_definer) carry no row policy and must keep reading every row -->
+        <users_without_row_policies_can_read_rows>true</users_without_row_policies_can_read_rows>
+        <settings_constraints_replace_previous>true</settings_constraints_replace_previous>
+    </access_control_improvements>
+</clickhouse>
