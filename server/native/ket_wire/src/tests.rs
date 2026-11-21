@@ -109,7 +109,7 @@ fn worked_example_decodes() {
     let body = worked_example();
     assert_eq!(body.len(), 187);
     let id: [u8; 16] = hex(BATCH_ID).try_into().unwrap();
-    let batch = decode(&body, id).unwrap();
+    let mut batch = decode(&body, id).unwrap();
     assert_eq!(batch.base_ts, 1_795_168_800_000);
     let mut ctx = Vec::new();
     batch.context_json(0, &mut ctx).unwrap();
@@ -250,7 +250,7 @@ fn context_keys_are_shadowed_by_event_keys() {
         section(SCHEMAS, &[1, 0, 1, 1, STR_REF]),
         section(EVENTS, &[&[1][..], &ev].concat()),
     ]);
-    let batch = decode(&b, [0; 16]).unwrap();
+    let mut batch = decode(&b, [0; 16]).unwrap();
     let mut json = Vec::new();
     batch.context_json(0, &mut json).unwrap();
     assert_eq!(
@@ -283,6 +283,34 @@ fn nesting_is_capped() {
         decode_all(&single_field(ANY, &nested(MAX_DEPTH as usize + 1)), [0; 16]).unwrap_err(),
         Error::InvalidFrame
     );
+}
+
+/// 02 §4.14: a string referenced over and over must not expand into GBs of JSON (review bomb).
+#[test]
+fn output_is_bounded_by_body_size() {
+    let big = "x".repeat(100_000);
+    let s = strings(&["ev", "k", "a", &big]);
+    let schema = section(SCHEMAS, &[1, 0, 1, 1, ANY]);
+    let refs = |n: usize| [vec![ARRAY], uv(n as u64), [STR_REF, 3].repeat(n)].concat();
+    let events = |n: usize, value: &[u8]| {
+        let rec = [&[0, 0, 0, 3, 0, 0, 0, 0, 0, 1][..], value].concat();
+        section(EVENTS, &[uv(n as u64), rec.repeat(n)].concat())
+    };
+    let run = |b: &[u8]| decode_all(b, [0; 16]).map(|(e, _)| e.len());
+
+    // 102 KB in; uncapped this wrote 100 MB of properties.
+    let bomb = body(&[s.clone(), schema.clone(), events(1, &refs(1000))]);
+    assert!(bomb.len() < 103_000);
+    assert_eq!(run(&bomb), Err(Error::InvalidFrame));
+    // The same through a context, rejected while the tables are parsed.
+    let ctx = section(CONTEXTS, &[vec![1, 1, 1], refs(1000)].concat());
+    let b = body(&[s.clone(), ctx, schema.clone(), events(1, &[NULL])]);
+    assert_eq!(run(&b), Err(Error::InvalidFrame));
+    // 200 KB per event fits the 256 KiB event cap; 40 of them pass 64 × body_len.
+    let one = body(&[s.clone(), schema.clone(), events(1, &refs(2))]);
+    assert_eq!(run(&one), Ok(1));
+    let many = body(&[s, schema, events(40, &refs(2))]);
+    assert_eq!(run(&many), Err(Error::InvalidFrame));
 }
 
 #[test]

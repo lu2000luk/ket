@@ -58,6 +58,11 @@ const HAS_UNSET: u8 = 1 << 4;
 const HAS_GROUPS: u8 = 1 << 5;
 
 const MAX_SCHEMA_FIELDS: usize = 64;
+/// 02 §4.14: all JSON written is bounded by a multiple of `body_len` (64 × 4 MiB = 256 MiB =
+/// 1000 events × 256 KiB). Not 4×: repeated string refs make ~20× normal (web-1000 fixture: 19×).
+pub const OUTPUT_PER_BODY_BYTE: usize = 64;
+/// 02 §2.2 "single event encoded": properties + set + set_once of one event, and one context.
+const MAX_EVENT_JSON: usize = 256 * 1024;
 
 /// A STRINGS entry, UTF-8 validated once.
 struct Str<'a> {
@@ -166,6 +171,8 @@ pub struct Batch<'a> {
     /// Per STRINGS entry, the stamp of the last top-level map that wrote it as a key.
     seen: Vec<u32>,
     stamp: u32,
+    /// JSON bytes the batch may still write (`OUTPUT_PER_BODY_BYTE`).
+    budget: usize,
 }
 
 /// Parses the section framing and the tables. Events are decoded lazily by [`Batch::next_event`].
@@ -179,6 +186,7 @@ pub fn decode(body: &[u8], batch_id: [u8; 16]) -> Result<Batch<'_>, Error> {
     let mut events = None;
     let mut last = None;
     let mut required = 0u8;
+    let mut budget = body.len().saturating_mul(OUTPUT_PER_BODY_BYTE);
 
     while !r.is_empty() {
         let ty = r.u8()?;
@@ -212,11 +220,13 @@ pub fn decode(body: &[u8], batch_id: [u8; 16]) -> Result<Batch<'_>, Error> {
                     tables: &t,
                     base_ts,
                     warnings: &mut warnings,
+                    cap: 0,
                 };
                 let (mut ranges, mut entries, mut buf) =
                     (Vec::with_capacity(n), Vec::new(), Vec::new());
                 for _ in 0..n {
                     stamp += 1;
+                    json.cap = budget.min(buf.len() + MAX_EVENT_JSON);
                     let start = entries.len();
                     for _ in 0..p.count(2)? {
                         let key = p.index()?;
@@ -233,6 +243,7 @@ pub fn decode(body: &[u8], batch_id: [u8; 16]) -> Result<Batch<'_>, Error> {
                     }
                     ranges.push(start..entries.len());
                 }
+                budget = budget.saturating_sub(buf.len());
                 (t.contexts, t.ctx_entries, t.ctx_json) = (ranges, entries, buf);
             }
             SCHEMAS => {
@@ -290,6 +301,7 @@ pub fn decode(body: &[u8], batch_id: [u8; 16]) -> Result<Batch<'_>, Error> {
             next: 0,
             seen,
             stamp,
+            budget,
         }),
         _ => Err(Error::InvalidFrame),
     }
@@ -316,8 +328,9 @@ impl<'a> Batch<'a> {
         self.tables.contexts.len()
     }
 
-    /// Appends context `i` as a JSON object.
-    pub fn context_json(&self, i: usize, out: &mut Vec<u8>) -> Result<(), Error> {
+    /// Appends context `i` as a JSON object (counted against the batch's output budget).
+    pub fn context_json(&mut self, i: usize, out: &mut Vec<u8>) -> Result<(), Error> {
+        let start = out.len();
         out.push(b'{');
         for (n, (key, value)) in self.tables.context(i)?.iter().enumerate() {
             if n > 0 {
@@ -333,6 +346,10 @@ impl<'a> Batch<'a> {
             );
         }
         out.push(b'}');
+        self.budget = self
+            .budget
+            .checked_sub(out.len() - start)
+            .ok_or(Error::InvalidFrame)?;
         Ok(())
     }
 
@@ -383,10 +400,13 @@ impl<'a> Batch<'a> {
             derive_uuid(ev.ts_ms, &self.batch_id, index)
         };
         let presence = r.bytes(fields.len().div_ceil(8))?;
+        let cap = self.budget.min(MAX_EVENT_JSON);
+        let mut used = 0;
         let mut json = Json {
             tables: t,
             base_ts: self.base_ts,
             warnings: &mut self.warnings,
+            cap,
         };
 
         let out = &mut ev.properties;
@@ -421,10 +441,12 @@ impl<'a> Batch<'a> {
             }
         }
         out.push(b'}');
+        charge(&mut used, out.len(), cap)?;
 
         for (bit, out) in [(HAS_SET, &mut ev.set), (HAS_SET_ONCE, &mut ev.set_once)] {
             out.clear();
             if head & bit != 0 {
+                json.cap = cap - used;
                 out.push(b'{');
                 self.stamp += 1;
                 TopMap {
@@ -434,8 +456,10 @@ impl<'a> Batch<'a> {
                 }
                 .members(&mut json, r, out)?;
                 out.push(b'}');
+                charge(&mut used, out.len(), cap)?;
             }
         }
+        self.budget -= used;
 
         ev.unset.clear();
         if head & HAS_UNSET != 0 {
@@ -455,6 +479,16 @@ impl<'a> Batch<'a> {
             }
         }
         Ok(ev.anon.is_some() || ev.app_user.is_some())
+    }
+}
+
+/// Adds a finished map's length to `used`; past `cap` the batch is `invalid_frame`.
+fn charge(used: &mut usize, len: usize, cap: usize) -> Result<(), Error> {
+    *used += len;
+    if *used > cap {
+        Err(Error::InvalidFrame)
+    } else {
+        Ok(())
     }
 }
 

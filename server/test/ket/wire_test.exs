@@ -173,6 +173,32 @@ defmodule Ket.WireTest do
       assert Wire.decode(KPK.header(byte_size(bad), count: 3) <> bad) ==
                {:error, :unsupported_section}
     end
+
+    # 02 §4.14: 102 KB that once expanded to 100 MB of properties_json on the normal scheduler.
+    test "a body whose string refs expand past the output budget" do
+      section = fn type, payload -> [type, KPK.uvarint(IO.iodata_length(payload)), payload] end
+      lp = fn s -> [KPK.uvarint(byte_size(s)), s] end
+      big = :binary.copy("x", 100_000)
+      # ev {k: any}; one event, anon "a", k = [1000 × ref(big)]
+      event = [
+        <<1, 0, 0, 0, 3, 0, 0, 0, 0, 0, 1, 0x07>>,
+        KPK.uvarint(1000),
+        :binary.copy(<<0x05, 3>>, 1000)
+      ]
+
+      body =
+        IO.iodata_to_binary([
+          <<1000::little-64>>,
+          section.(0x01, [4, lp.("ev"), lp.("k"), lp.("a"), lp.(big)]),
+          section.(0x04, <<1, 0, 1, 1, 0xFF>>),
+          section.(0x05, event)
+        ])
+
+      refute Wire.dirty?(1, byte_size(body))
+
+      assert Wire.decode(KPK.header(byte_size(body), count: 1) <> body) ==
+               {:error, :invalid_frame}
+    end
   end
 
   defp assert_uuid(e, uuid) do
