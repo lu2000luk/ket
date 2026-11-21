@@ -10,9 +10,13 @@ defmodule Ket.Connectors.Driver do
     * `query/4` runs one `kind_op` with `opts` `access` (`:read | :write`), `timeout` (ms), `max_rows`,
       `statement_timeout_ms`; `{:error, {:connect, message}}` is a connect failure (counted by the circuit breaker)
     * `ping/2` connects once without a pool (`connectors.test`) and returns `:ok` or `{:error, message}`
+    * `host/1` the host name the egress guard resolves (`nil`: no network, a local SQLite file)
+
+  `cfg.ip` is nil when `host/1` is nil.
   """
   alias Ket.Error
 
+  @callback host(map()) :: String.t() | nil
   @callback validate(map(), map()) :: :ok | {:error, String.t()}
   @callback start(map()) :: {:ok, term()} | {:error, term()}
   @callback stop(term()) :: :ok
@@ -133,6 +137,135 @@ defmodule Ket.Connectors.Driver do
         validate_tls(settings["tls"])
     end
   end
+
+  # --- shared by the SQL kinds (mysql, sqlite, clickhouse) ----------------------------------------------------------
+
+  @max_sql 1_048_576
+  @max_params 1000
+
+  @doc """
+  `{sql, params}` of a `sql.query` payload (`kind_op` `sql.query` or `query`): sql at most 1 MiB, params a list of
+  at most 1000 (or, with `named: true`, also an object of at most 1000).
+  """
+  def sql_input(op, payload, opts \\ [])
+
+  def sql_input(op, %{"sql" => sql} = p, opts)
+      when op in ["sql.query", "query"] and is_binary(sql) and byte_size(sql) <= @max_sql do
+    case Map.get(p, "params") || [] do
+      l when is_list(l) and length(l) <= @max_params ->
+        {:ok, sql, l}
+
+      %{} = m when map_size(m) <= @max_params ->
+        if opts[:named], do: {:ok, sql, m}, else: params_error(opts)
+
+      _ ->
+        params_error(opts)
+    end
+  end
+
+  def sql_input(op, _payload, _opts) when op in ["sql.query", "query"],
+    do: {:error, Error.new(:invalid_input, "sql.query needs sql (a string of at most 1 MiB)")}
+
+  def sql_input(op, _payload, opts),
+    do:
+      {:error,
+       Error.new(:invalid_input, "#{opts[:kind] || "sql"} connectors run sql.query, not #{op}")}
+
+  defp params_error(opts) do
+    what = if opts[:named], do: "a list or an object", else: "a list"
+    {:error, Error.new(:invalid_input, "params must be #{what} of at most #{@max_params}")}
+  end
+
+  @read_prefixes ~w(select with explain show describe desc values table pragma)
+
+  @doc """
+  Best-effort read check for kinds without a read-only session (Turso over HTTP): the statement, after comments
+  and `(`, starts with one of `prefixes` (default SELECT WITH EXPLAIN SHOW DESCRIBE VALUES TABLE) and holds no
+  second statement.
+  """
+  def read_statement?(sql, prefixes \\ @read_prefixes -- ["pragma"]) do
+    s = sql |> strip_comments() |> String.trim_leading("(") |> String.trim_leading()
+    word = s |> String.split(~r/[^A-Za-z]/, parts: 2) |> hd() |> String.downcase()
+    word in prefixes and not multi_statement?(s)
+  end
+
+  defp strip_comments(sql) do
+    trimmed = String.trim_leading(sql)
+
+    cond do
+      String.starts_with?(trimmed, "--") ->
+        trimmed |> String.split("\n", parts: 2) |> Enum.at(1, "") |> strip_comments()
+
+      String.starts_with?(trimmed, "/*") ->
+        trimmed |> String.split("*/", parts: 2) |> Enum.at(1, "") |> strip_comments()
+
+      true ->
+        trimmed
+    end
+  end
+
+  # a `;` outside quotes followed by more than whitespace
+  defp multi_statement?(sql) do
+    sql
+    |> String.replace(~r/'(?:[^']|'')*'|"(?:[^"]|"")*"|`[^`]*`/, "")
+    |> String.split(";", parts: 2)
+    |> case do
+      [_one] -> false
+      [_first, rest] -> String.trim(rest) != ""
+    end
+  end
+
+  @doc """
+  Row lists as `{objects, truncated}`: each row an object keyed by `columns` with `Driver.json/1` values, cut at
+  `max_rows` or 4 MiB of JSON.
+  """
+  def take_rows(rows, columns, max_rows, decode \\ &json/1),
+    do: take_rows(rows, columns, max_rows, decode, {[], 0, 0})
+
+  defp take_rows([], _cols, _max, _decode, {acc, _n, _bytes}), do: {Enum.reverse(acc), false}
+
+  defp take_rows(_rows, _cols, max, _decode, {acc, n, _bytes}) when n >= max,
+    do: {Enum.reverse(acc), true}
+
+  defp take_rows([row | rest], cols, max, decode, {acc, n, bytes}) do
+    obj = cols |> Enum.zip(Enum.map(row, decode)) |> Map.new()
+    bytes = bytes + size(obj)
+
+    if bytes > @max_bytes,
+      do: {Enum.reverse(acc), true},
+      else: take_rows(rest, cols, max, decode, {[obj | acc], n + 1, bytes})
+  end
+
+  # --- shared by the HTTP-based kinds (sqlite over HTTP, http) -------------------------------------------------------
+
+  @doc """
+  `Ket.Egress.request/5` options for a request to `url` of `cfg`: the config's `private_network`, the connectors'
+  `allow_hosts`, and TLS options (`require`, `ca_pem`) when `tls` is set and `url` is https.
+  """
+  def egress_opts(cfg, url, timeout, max_body) do
+    tls =
+      if cfg.settings["tls"] && URI.parse(url).scheme == "https",
+        do: tls(cfg),
+        else: false
+
+    [
+      timeout: timeout,
+      max_body: max_body,
+      allow_private: cfg.private_network,
+      allow_hosts: cfg.allow_hosts
+    ] ++ if(tls, do: [transport_opts: tls], else: [])
+  end
+
+  @doc "A `Ket.Egress` error as a connector error (`{:connect, message}` for transport failures)."
+  def egress_error({:blocked, r}),
+    do: Error.new(:forbidden, "egress blocked: a #{r} address", %{reason: "egress_blocked"})
+
+  def egress_error(:nxdomain),
+    do: Error.new(:connector_error, "the host does not resolve", %{reason: "nxdomain"})
+
+  def egress_error(:timeout), do: Error.new(:deadline_exceeded, "the request timed out")
+  def egress_error(:invalid_url), do: Error.new(:invalid_input, "invalid URL")
+  def egress_error(reason), do: {:connect, reason(reason)}
 
   @doc "A connect-failure message without credentials."
   # Redix wraps a server error (WRONGPASS) in a connection error whose message is inspect/1 of it

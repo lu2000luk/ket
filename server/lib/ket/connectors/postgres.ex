@@ -22,6 +22,9 @@ defmodule Ket.Connectors.Postgres do
   alias Ket.Connectors.Driver
   alias Ket.Error
 
+  @impl true
+  def host(settings), do: settings["host"]
+
   @uuid 2950
   @uuid_array 2951
   @chunk 500

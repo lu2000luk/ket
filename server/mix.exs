@@ -37,6 +37,9 @@ defmodule Ket.MixProject do
       {:postgrex, "~> 0.22.4"},
       # app-DB connectors (03 §12): Redis / Valkey
       {:redix, "~> 1.10.0"},
+      # app-DB connectors (03 §12): MySQL / MariaDB, MongoDB
+      {:myxql, "~> 0.9.0"},
+      {:mongodb_driver, "~> 1.6.4"},
       {:ecto_libsql, "~> 0.9.1"},
       # clickhouse (§6)
       {:ch, "~> 0.9.3"},

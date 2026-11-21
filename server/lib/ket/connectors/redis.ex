@@ -21,6 +21,9 @@ defmodule Ket.Connectors.Redis do
   alias Ket.Connectors.Driver
   alias Ket.Error
 
+  @impl true
+  def host(settings), do: settings["host"]
+
   @read ~w(GET MGET HGET HGETALL HMGET EXISTS TTL PTTL TYPE SMEMBERS SISMEMBER SCARD ZSCORE ZRANGE ZRANGEBYSCORE
     ZCARD LRANGE LLEN STRLEN SCAN)
   @write ~w(SET DEL INCRBY HSET HDEL EXPIRE ZADD SADD SREM LPUSH RPUSH)

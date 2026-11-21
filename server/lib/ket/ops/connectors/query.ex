@@ -28,12 +28,13 @@ defmodule Ket.Ops.Connectors.Query do
             type: :string,
             maxLength: 64,
             description:
-              "postgres: sql.query; redis: a command helper (get, mget, hgetall, scan, set, ...), command or pipeline"
+              "postgres, mysql, sqlite, clickhouse: sql.query; redis: a command helper (get, mget, hgetall, scan, set, ...), command or pipeline; mongodb: collection.<method> (find, findOne, countDocuments, aggregate, insertOne, updateOne, deleteOne, ...); http: request, get, head, post, put, patch, delete"
           },
           payload: %Schema{
             type: :object,
             additionalProperties: true,
-            description: "sql.query: {sql, params}; redis: {args: [...]}"
+            description:
+              "sql.query: {sql, params}; redis: {args: [...]}; mongodb: {collection, args: [...]}; http: {args: [path, ...]} or {method, path, query, headers, json}"
           },
           access: %Schema{
             type: :string,
@@ -64,7 +65,7 @@ defmodule Ket.Ops.Connectors.Query do
       properties: %{
         result: %Schema{
           description:
-            "the kind's result: sql.query {columns, rows, rowCount, truncated, command}; redis the reply"
+            "the kind's result: sql.query {columns, rows, rowCount, truncated, command}; redis the reply; mongodb documents or a count / write summary; http {status, headers, body, truncated}"
         }
       }
     })
@@ -74,13 +75,15 @@ defmodule Ket.Ops.Connectors.Query do
     name: "connectors.query",
     summary: "Query an app-DB connector",
     description: """
-    Runs one query on a connector's database in this environment, like a script's utils.app.db(name): postgres
-    kind_op sql.query with {sql, params} (rows as objects, cut at max_rows, default 1000, or 4 MiB with truncated
-    true); redis a command helper with {args} (read allowlist; set/del/... need write access). Read access runs
-    in a read-only transaction even on a read_write connector. Errors: forbidden (read-only, command not
-    allowed), connector_error, deadline_exceeded, rate_limited (connector_busy), unavailable (not configured,
-    disabled, circuit open). For MCP and the agent only when the project enabled model queries; read only, 200
-    rows.
+    Runs one query on a connector in this environment, like a script's utils.app.db(name). postgres, mysql,
+    sqlite, clickhouse: kind_op sql.query with {sql, params} (rows as objects, cut at max_rows, default 1000, or
+    4 MiB with truncated true). redis: a command helper with {args} (read allowlist). mongodb:
+    collection.<method> with {collection, args} (find, findOne, countDocuments, distinct, aggregate read;
+    insert/update/replace/delete write). http: get/head/post/... with {args: [path, ...]} ({status, headers,
+    body}; read sends GET and HEAD only). Read access stays read-only even on a read_write connector. Errors:
+    forbidden (read-only, not allowed), connector_error, deadline_exceeded, rate_limited (connector_busy),
+    unavailable (not configured, disabled, circuit open). For MCP and the agent only when the project enabled
+    model queries; read only, 200 rows.
     """,
     permission: "connectors:read",
     scope: :environment,
@@ -119,6 +122,33 @@ defmodule Ket.Ops.Connectors.Query do
         },
         output: %{result: %{"plan" => "pro", "seats" => "5"}},
         note: "redis hash"
+      },
+      %{
+        input: %{
+          env_id: "env_01h455vb4pex5vsknk084sn02q",
+          id: "docs",
+          kind_op: "collection.findOne",
+          payload: %{"collection" => "users", "args" => [%{"email" => "a@b.c"}]}
+        },
+        output: %{result: %{"_id" => "65f1c0ffee0123456789abcd", "email" => "a@b.c"}},
+        note: "mongodb document"
+      },
+      %{
+        input: %{
+          env_id: "env_01h455vb4pex5vsknk084sn02q",
+          id: "billing",
+          kind_op: "get",
+          payload: %{"args" => ["/customers/42", %{"query" => %{"expand" => "plan"}}]}
+        },
+        output: %{
+          result: %{
+            status: 200,
+            headers: %{"content-type" => "application/json"},
+            body: ~s({"id":42,"plan":"pro"}),
+            truncated: false
+          }
+        },
+        note: "http GET under the base URL"
       }
     ]
 
