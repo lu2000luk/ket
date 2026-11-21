@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"path"
 	"runtime"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"time"
@@ -106,11 +107,9 @@ func stack(skip int) *crashStack {
 			} else if j := strings.Index(pkg, "."); j >= 0 {
 				pkg = pkg[:j]
 			}
-			// the standard library's import paths have no dot in their first element
-			first, _, _ := strings.Cut(pkg, "/")
 			out = append(out, crashFrame{
 				Function: fn, Module: pkg, AbsPath: f.File, Filename: f.File[strings.LastIndex(f.File, "/")+1:],
-				Lineno: f.Line, InApp: strings.Contains(first, "."),
+				Lineno: f.Line, InApp: inApp(pkg),
 			})
 		}
 		if !more {
@@ -122,6 +121,23 @@ func stack(skip int) *crashStack {
 		out = append(out[:50:50], out[len(out)-200:]...)
 	}
 	return &crashStack{Frames: out}
+}
+
+// mainModule is the main module's path, so frames of a dot-less module ("module api") count as in-app.
+var mainModule = func() string {
+	if bi, ok := debug.ReadBuildInfo(); ok {
+		return bi.Main.Path
+	}
+	return ""
+}()
+
+// inApp: package main, the main module, or a dotted first path element (the standard library has none).
+func inApp(pkg string) bool {
+	if pkg == "main" || mainModule != "" && (pkg == mainModule || strings.HasPrefix(pkg, mainModule+"/")) {
+		return true
+	}
+	first, _, _ := strings.Cut(pkg, "/")
+	return strings.Contains(first, ".")
 }
 
 func typeName(v any) string { return strings.TrimPrefix(fmt.Sprintf("%T", v), "*") }
@@ -173,7 +189,16 @@ func (c *Client) crash(ctx context.Context, ex []crashException, handled bool, o
 		e.Extra[k] = v
 	}
 	if rq := requestFrom(ctx); rq != nil {
-		e.User = map[string]string{"app_user_id": rq.DistinctID, "anonymous_id": rq.AnonymousID}
+		e.User = map[string]string{} // only non-empty ids: the server would attribute "" to one phantom app user
+		if rq.DistinctID != "" {
+			e.User["app_user_id"] = rq.DistinctID
+		}
+		if rq.AnonymousID != "" {
+			e.User["anonymous_id"] = rq.AnonymousID
+		}
+		if len(e.User) == 0 {
+			e.User = nil
+		}
 		e.SessionID = rq.SessionID
 		if af := rq.activeFlags(); len(af) > 0 {
 			e.Extra["$active_flags"] = af
@@ -193,10 +218,10 @@ func (c *Client) crash(ctx context.Context, ex []crashException, handled bool, o
 	})
 	itemHeader, _ := json.Marshal(map[string]any{"type": "ket.crash", "length": len(item), "content_type": "application/json"})
 	env := bytes.Join([][]byte{header, itemHeader, item, nil}, []byte("\n"))
+	// the closed check and the enqueue share c.mu with Shutdown's closed = true, so its drain sees every queued envelope
 	c.mu.Lock()
-	closed := c.closed
-	c.mu.Unlock()
-	if closed {
+	if c.closed {
+		c.mu.Unlock()
 		c.sendEnvelope(env) // after Shutdown: send now
 		return
 	}
@@ -205,6 +230,7 @@ func (c *Client) crash(ctx context.Context, ex []crashException, handled bool, o
 	default:
 		c.logf("crash dropped: %d envelopes already queued", crashQueue)
 	}
+	c.mu.Unlock()
 }
 
 func (c *Client) sendEnvelope(env []byte) {

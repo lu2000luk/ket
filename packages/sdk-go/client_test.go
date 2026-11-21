@@ -425,3 +425,40 @@ func TestMintUserTokenGolden(t *testing.T) {
 		t.Fatal(jsonStr("a\"\\\n\x01é "))
 	}
 }
+
+func TestSecondShutdownWaitsForTheFirst(t *testing.T) {
+	release := make(chan struct{})
+	seen := make(chan struct{}, 1)
+	h := &fakeHTTP{handle: func(r *rec) *http.Response {
+		select {
+		case seen <- struct{}{}:
+		default:
+		}
+		<-release
+		return ok200(r)
+	}}
+	c := newTest(t, h, newClock(), Options{})
+	c.Capture(Capture{Event: "e", DistinctID: "u"})
+	first := make(chan error, 1)
+	go func() { first <- c.Shutdown(context.Background()) }()
+	<-seen // the first Shutdown's batch is in flight
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	second := make(chan error, 1)
+	go func() { second <- c.Shutdown(cancelled) }()
+	select {
+	case err := <-second:
+		if err != context.Canceled {
+			t.Fatalf("second Shutdown: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the second Shutdown tore the client down instead of waiting")
+	}
+	close(release)
+	if err := <-first; err != nil {
+		t.Fatalf("first Shutdown lost events: %v", err)
+	}
+	if err := c.Shutdown(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}

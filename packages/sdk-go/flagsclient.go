@@ -79,6 +79,13 @@ type remoteEntry struct {
 	flags map[string]any
 }
 
+// remoteCall is one POST /f/v1/evaluate that concurrent reads of the same context share.
+type remoteCall struct {
+	done  chan struct{}
+	flags map[string]any
+	err   error
+}
+
 // Flags evaluates feature flags locally from the environment's rules (05 §6.3): GET /f/v1/rules, then the
 // GET /f/v1/stream patches, with polling after 3 stream failures. Server-locality flags are asked of Ket
 // (POST /f/v1/evaluate) and cached per context. Reads log $flag_exposure events, deduplicated per
@@ -95,8 +102,10 @@ type Flags struct {
 	ready     chan struct{}
 	readyOnce sync.Once
 
-	cmu   sync.Mutex
-	cache map[string]remoteEntry
+	cmu      sync.Mutex
+	cache    map[string]remoteEntry
+	inflight map[string]*remoteCall
+	gen      uint64 // bumped by clearCache: a fetch started before it does not store its result
 
 	emu     sync.Mutex
 	exposed map[string]*list.Element
@@ -109,7 +118,7 @@ type exposure struct {
 }
 
 func newFlags(c *Client) *Flags {
-	return &Flags{c: c, ready: make(chan struct{}), cache: map[string]remoteEntry{}, exposed: map[string]*list.Element{}, order: list.New()}
+	return &Flags{c: c, ready: make(chan struct{}), cache: map[string]remoteEntry{}, inflight: map[string]*remoteCall{}, exposed: map[string]*list.Element{}, order: list.New()}
 }
 
 // Ready waits for the first rules payload, up to InitTimeout or until ctx ends.
@@ -203,29 +212,53 @@ func (f *Flags) remote(ctx context.Context, rs *flags.Ruleset, ec []byte, key st
 	now := f.c.clock.Now()
 	f.cmu.Lock()
 	e, ok := f.cache[h]
-	f.cmu.Unlock()
-	if !ok || now.Sub(e.at) >= f.c.o.ServerFlagTTL {
-		got, err := f.fetchRemote(ctx, ec, rs.ServerKeys())
+	if ok && now.Sub(e.at) < f.c.o.ServerFlagTTL {
+		f.cmu.Unlock()
+	} else {
+		var err error
+		cl := f.inflight[h]
+		if cl == nil { // lead the fetch; concurrent reads of this context wait for it
+			cl = &remoteCall{done: make(chan struct{})}
+			f.inflight[h] = cl
+			gen := f.gen
+			f.cmu.Unlock()
+			cl.flags, cl.err = f.fetchRemote(ctx, ec, rs.ServerKeys())
+			f.cmu.Lock()
+			if f.inflight[h] == cl {
+				delete(f.inflight, h)
+			}
+			close(cl.done)
+			if cl.err == nil && gen == f.gen {
+				if len(f.cache) >= remoteMax {
+					for k, x := range f.cache {
+						if now.Sub(x.at) >= f.c.o.ServerFlagTTL {
+							delete(f.cache, k)
+						}
+					}
+					if len(f.cache) >= remoteMax {
+						clear(f.cache) // shortcut: drops all at the cap; an LRU if a server sees >10k live contexts per 30 s
+					}
+				}
+				f.cache[h] = remoteEntry{at: now, flags: cl.flags}
+			}
+			f.cmu.Unlock()
+			err = cl.err
+		} else {
+			f.cmu.Unlock()
+			select {
+			case <-cl.done:
+				err = cl.err
+			case <-ctx.Done():
+				err = ctx.Err()
+			}
+		}
 		if err != nil {
 			if errors.Is(err, context.DeadlineExceeded) {
 				stub.ErrorCode = ErrRemoteTimeout
 			}
 			return stub
 		}
-		e = remoteEntry{at: now, flags: got}
-		f.cmu.Lock()
-		if len(f.cache) >= remoteMax {
-			for k, x := range f.cache {
-				if now.Sub(x.at) >= f.c.o.ServerFlagTTL {
-					delete(f.cache, k)
-				}
-			}
-			if len(f.cache) >= remoteMax {
-				clear(f.cache) // shortcut: drops all at the cap; an LRU if a server sees >10k live contexts per 30 s
-			}
-		}
-		f.cache[h] = e
-		f.cmu.Unlock()
+		e = remoteEntry{at: now, flags: cl.flags}
 	}
 	x, _ := e.flags[key].(map[string]any)
 	if x == nil {
@@ -359,6 +392,8 @@ func (f *Flags) firstExposure(k string, now time.Time) bool {
 func (f *Flags) clearCache() {
 	f.cmu.Lock()
 	clear(f.cache)
+	clear(f.inflight)
+	f.gen++
 	f.cmu.Unlock()
 }
 
@@ -595,7 +630,16 @@ func (f *Flags) stream(ctx context.Context) (got, refetch bool) {
 	if have {
 		req.Header.Set("Last-Event-ID", strconv.FormatInt(v, 10))
 	}
+	answered := make(chan struct{})
+	go func() { // no response headers within streamIdle: cancel, so the stream retries and falls back to polling
+		select {
+		case <-f.c.clock.After(streamIdle):
+			cancel()
+		case <-answered:
+		}
+	}()
 	res, err := f.c.http.Do(req)
+	close(answered)
 	if err != nil {
 		return false, false
 	}

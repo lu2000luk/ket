@@ -139,3 +139,50 @@ func TestCaptureExceptionAndRecover(t *testing.T) {
 		t.Fatalf("recovered %+v", recovered)
 	}
 }
+
+func TestCrashUserOnlyNonEmptyIDs(t *testing.T) {
+	c, h := crashClient(t)
+	boom := http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("boom") })
+	c.Middleware(boom, nil).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/", nil))
+	c.Middleware(boom, func(*http.Request) Identity { return Identity{AnonymousID: "anon-1"} }).
+		ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/", nil))
+	eventually(t, "two envelopes", func() bool { return len(h.on("/i/v1/envelope")) == 2 })
+	var users []map[string]string
+	for _, r := range h.on("/i/v1/envelope") {
+		users = append(users, parseEnvelope(t, r.body).crash.User)
+	}
+	if users[0] != nil || len(users[1]) != 1 || users[1]["anonymous_id"] != "anon-1" {
+		t.Fatalf("users %v", users)
+	}
+}
+
+func TestMiddlewareKeepsFlusherAndHijacker(t *testing.T) {
+	c, _ := crashClient(t)
+	rr := httptest.NewRecorder()
+	c.Middleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if _, ok := w.(http.Hijacker); !ok {
+			t.Error("not a Hijacker")
+		}
+		f, ok := w.(http.Flusher)
+		if !ok {
+			t.Fatal("not a Flusher")
+		}
+		f.Flush()
+	}), nil).ServeHTTP(rr, httptest.NewRequest("GET", "/", nil))
+	if !rr.Flushed {
+		t.Fatal("Flush did not reach the underlying writer")
+	}
+}
+
+func TestInApp(t *testing.T) {
+	defer func(m string) { mainModule = m }(mainModule)
+	mainModule = "api"
+	for pkg, want := range map[string]bool{
+		"main": true, "api": true, "api/handlers": true, "github.com/x/y": true,
+		"net/http": false, "apix/y": false, "encoding/json": false,
+	} {
+		if inApp(pkg) != want {
+			t.Errorf("inApp(%q) = %v", pkg, !want)
+		}
+	}
+}

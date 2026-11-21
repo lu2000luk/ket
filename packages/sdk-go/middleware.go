@@ -1,7 +1,10 @@
 package ket
 
 import (
+	"bufio"
 	"context"
+	"io"
+	"net"
 	"net/http"
 	"sync"
 )
@@ -107,6 +110,26 @@ func (t *trackWriter) WriteHeader(code int) { t.wrote = true; t.ResponseWriter.W
 func (t *trackWriter) Write(b []byte) (int, error) {
 	t.wrote = true
 	return t.ResponseWriter.Write(b)
+}
+
+// Flush and Hijack keep the w.(http.Flusher) / w.(http.Hijacker) assertions of SSE and websocket handlers working.
+func (t *trackWriter) Flush() {
+	t.wrote = true
+	_ = http.NewResponseController(t.ResponseWriter).Flush()
+}
+
+func (t *trackWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	conn, rw, err := http.NewResponseController(t.ResponseWriter).Hijack()
+	if err == nil {
+		t.wrote = true
+	}
+	return conn, rw, err
+}
+
+// ReadFrom keeps sendfile: io.Copy reaches the underlying writer's io.ReaderFrom.
+func (t *trackWriter) ReadFrom(r io.Reader) (int64, error) {
+	t.wrote = true
+	return io.Copy(t.ResponseWriter, r)
 }
 
 // Unwrap lets http.ResponseController reach the underlying writer (Flush, Hijack, deadlines).
