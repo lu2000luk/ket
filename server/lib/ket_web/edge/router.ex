@@ -1,0 +1,137 @@
+defmodule KetWeb.Edge.Router do
+  @moduledoc """
+  The edge router (01 §2.3, 02 §6.1): plain `Plug.Router`, no sessions, CSRF or parsers. Ingest endpoints
+  (02 §5.1) read the raw body and hand it to `Ket.Ingest.ingest/1`; `/f/`, `/c/` and `/ofrep/` answer 404
+  until the flags and computed-read issues mount their routes here.
+  """
+  use Plug.Router
+
+  alias Ket.{Error, Ingest}
+
+  @max_body Ingest.max_body()
+  @read_opts [length: @max_body, read_length: 262_144, read_timeout: 5_000]
+  @segment ~w(track identify page screen group alias batch)
+
+  @capabilities %{
+    kpk_versions: [1],
+    codecs: ["none", "deflate-raw", "gzip", "zstd"],
+    max_body_bytes: Ingest.max_body(),
+    max_events: 1000,
+    dict_ids: []
+  }
+
+  plug(:match)
+  plug(:cors)
+  plug(:dispatch)
+
+  options _ do
+    send_resp(conn, 204, "")
+  end
+
+  get "/i/v1/capabilities" do
+    conn
+    |> put_resp_header("cache-control", "public, max-age=86400")
+    |> json(200, @capabilities)
+  end
+
+  post("/i/v1/batch", do: ingest(conn, :batch))
+  post("/i/v1/e", do: ingest(conn, :event))
+  post("/i/v1/import", do: ingest(conn, :import))
+
+  post("/i/v1/compat/posthog/e", do: ingest(conn, :posthog))
+  post("/i/v1/compat/posthog/batch", do: ingest(conn, :posthog))
+  post("/i/v1/compat/posthog/capture", do: ingest(conn, :posthog))
+  post("/i/v1/compat/posthog/i/v0/e", do: ingest(conn, :posthog))
+
+  post("/i/v1/compat/segment/v1/:type" when type in @segment,
+    do: ingest(conn, {:segment, type})
+  )
+
+  match _ do
+    KetWeb.Problem.send(conn, Error.new(:not_found, "no such route"))
+  end
+
+  defp cors(conn, _) do
+    conn
+    |> put_resp_header("access-control-allow-origin", "*")
+    |> put_resp_header("access-control-allow-methods", "GET, POST, OPTIONS")
+    |> put_resp_header(
+      "access-control-allow-headers",
+      "authorization, content-type, content-encoding"
+    )
+    |> put_resp_header("access-control-max-age", "86400")
+  end
+
+  defp ingest(conn, endpoint) do
+    case read(conn) do
+      {:ok, body, conn} ->
+        conn |> request(endpoint, body) |> Ingest.ingest() |> respond(conn)
+
+      {:error, %Error{} = e, conn} ->
+        conn |> put_resp_header("connection", "close") |> KetWeb.Problem.send(e)
+    end
+  end
+
+  defp request(conn, endpoint, body) do
+    %{
+      endpoint: endpoint,
+      token: token(conn),
+      ip: Ingest.client_ip(conn.remote_ip, header(conn, "x-forwarded-for")),
+      content_type: header(conn, "content-type"),
+      encoding: conn |> header("content-encoding") |> downcase(),
+      body: body
+    }
+  end
+
+  defp downcase(nil), do: nil
+  defp downcase(s), do: String.downcase(s)
+
+  defp respond({:ok, response, after_ack}, conn) do
+    conn = json(conn, 200, response)
+    after_ack.()
+    conn
+  end
+
+  defp respond({:error, %Error{} = e}, conn), do: KetWeb.Problem.send(conn, e)
+
+  # over the limit: the rest of the body is not read and the connection closes
+  defp read(conn) do
+    too_large = Error.new(:payload_too_large, "the request body is too large")
+
+    case Integer.parse(header(conn, "content-length") || "0") do
+      {n, _} when n > @max_body ->
+        {:error, too_large, conn}
+
+      _ ->
+        case read_body(conn, @read_opts) do
+          {:ok, body, conn} -> {:ok, body, conn}
+          {:more, _, conn} -> {:error, too_large, conn}
+          {:error, _} -> {:error, Error.new(:request_timeout, "the request body timed out"), conn}
+        end
+    end
+  end
+
+  defp token(conn) do
+    case header(conn, "authorization") do
+      "Bearer " <> t -> t
+      "Basic " <> b64 -> basic_user(b64)
+      _ -> conn |> fetch_query_params() |> Map.fetch!(:query_params) |> Map.get("k")
+    end
+  end
+
+  # Segment write key: the sk is the Basic user
+  defp basic_user(b64) do
+    with {:ok, decoded} <- Base.decode64(String.trim_trailing(b64, "="), padding: false),
+         [user | _] <- String.split(decoded, ":", parts: 2) do
+      user
+    else
+      _ -> nil
+    end
+  end
+
+  defp header(conn, name), do: conn |> get_req_header(name) |> List.first()
+
+  defp json(conn, status, body) do
+    conn |> put_resp_content_type("application/json") |> send_resp(status, Jason.encode!(body))
+  end
+end

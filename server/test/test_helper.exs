@@ -25,6 +25,8 @@ if repo == Ket.Repo.PG do
   :ok = repo.__adapter__().storage_up(opts)
 end
 
+Ket.IngestWALMemory.init()
+
 {:ok, _} = Ket.Repo.start_link([url: url] ++ repo_opts)
 
 Ecto.Migrator.run(repo, [Ecto.Migrator.migrations_path(repo), "test/support/migrations"], :up,

@@ -1,0 +1,597 @@
+defmodule KetWeb.Edge.RouterTest do
+  # shares the key cache, the edge ETS tables and the in-memory WAL with the whole node: not async
+  use Ket.RepoCase, async: false
+
+  import Plug.Conn
+  import Plug.Test
+
+  alias Ket.Fixtures.KPK
+  alias Ket.Ingest.RateLimit
+  alias Ket.{IngestWALMemory, Keys, Tenancy}
+
+  @vectors Path.expand("../../../packages/wire/vectors", __DIR__)
+  @kpk "application/vnd.ket.kpk"
+
+  setup do
+    {:ok, org} = Tenancy.create_org(%{slug: "acme", name: "Acme"})
+    {:ok, prj} = Tenancy.create_project(%{org_id: org.id, slug: "app", name: "App"})
+
+    {:ok, env} =
+      Tenancy.create_environment(%{
+        project_id: prj.id,
+        slug: "prod",
+        name: "P",
+        kind: :production
+      })
+
+    {:ok, pk, pk_key} = Keys.issue(%{kind: :pk, org_id: org.id, env_id: env.id, name: "pk"})
+    {:ok, sk, _} = Keys.issue(%{kind: :sk, org_id: org.id, env_id: env.id, name: "sk"})
+
+    IngestWALMemory.reset()
+    :ets.delete_all_objects(RateLimit.table())
+    :ets.delete_all_objects(:ket_ingest_dedup)
+
+    %{pk: pk, sk: sk, pk_key: pk_key, env: env, org: org}
+  end
+
+  defp call(method, path, body \\ "", headers \\ []) do
+    headers
+    |> Enum.reduce(conn(method, path, body), fn {k, v}, c -> put_req_header(c, k, v) end)
+    |> KetWeb.PathDispatch.call([])
+  end
+
+  defp post(path, body, key, headers) do
+    call(:post, path, body, [{"authorization", "Bearer " <> key} | headers])
+  end
+
+  defp kpk(frame, key, path \\ "/i/v1/batch"),
+    do: post(path, frame, key, [{"content-type", @kpk}])
+
+  defp json(body, key, path \\ "/i/v1/batch", headers \\ []),
+    do: post(path, Jason.encode!(body), key, [{"content-type", "application/json"} | headers])
+
+  defp body(conn), do: Jason.decode!(conn.resp_body)
+  defp appended, do: IngestWALMemory.appended() |> Enum.flat_map(&elem(&1, 1))
+
+  # a decoded event with its JSON texts decoded, so the two paths compare by value
+  defp comparable(
+         {name, ts, anon, app, ses, _ctx_idx, consent, uuid, props, set, once, unset, groups}
+       ) do
+    dec = fn j -> j && :json.decode(j) end
+
+    {name, ts, anon, app, ses, consent, uuid, dec.(props), dec.(set), dec.(once), unset,
+     Enum.sort(groups)}
+  end
+
+  describe "golden vectors" do
+    files = @vectors |> File.ls!() |> Enum.filter(&String.ends_with?(&1, ".json")) |> Enum.sort()
+
+    for file <- files do
+      v = @vectors |> Path.join(file) |> File.read!() |> Jason.decode!()
+
+      case v do
+        %{"kind" => "reject", "error" => error} ->
+          {status, code} =
+            case error do
+              "body_too_large" -> {413, "payload_too_large"}
+              e when e in ~w(unsupported_codec unsupported_dict) -> {415, e}
+              e -> {400, e}
+            end
+
+          test "reject #{file} is #{status} #{code}", %{sk: sk} do
+            kpk =
+              File.read!(
+                Path.join(@vectors, unquote(String.replace_suffix(file, ".json", ".kpk")))
+              )
+
+            conn = kpk(kpk, sk)
+            assert {conn.status, body(conn)["code"]} == {unquote(status), unquote(code)}
+            assert IngestWALMemory.appended() == []
+          end
+
+        %{"expected" => %{"batch_id" => batch_id}} ->
+          test "KPK and JSON produce identical events for #{file}", %{sk: sk} do
+            v = @vectors |> Path.join(unquote(file)) |> File.read!() |> Jason.decode!()
+
+            kpk =
+              File.read!(
+                Path.join(@vectors, unquote(String.replace_suffix(file, ".json", ".kpk")))
+              )
+
+            conn = kpk(kpk, sk)
+            assert conn.status == 200, conn.resp_body
+            via_kpk = appended()
+
+            IngestWALMemory.reset()
+            :ets.delete_all_objects(:ket_ingest_dedup)
+
+            # encode vectors replay their input (derived uuids included), decode vectors their expected events
+            events =
+              case v do
+                %{"input" => %{"events" => events}} ->
+                  events
+
+                %{"expected" => %{"events" => events}} ->
+                  Enum.map(events, &Map.delete(&1, "context"))
+              end
+
+            conn = json(%{"batch_id" => unquote(batch_id), "events" => events}, sk)
+            assert conn.status == 200, conn.resp_body
+            via_json = appended()
+
+            assert Enum.map(via_json, &comparable/1) == Enum.map(via_kpk, &comparable/1)
+            assert body(conn)["accepted"] == length(via_kpk)
+          end
+
+        _ ->
+          :ok
+      end
+    end
+  end
+
+  test "KPK responses carry accepted, rejected and the decoder's warnings", %{sk: sk} do
+    path = Path.join(@vectors, "0013-missing-distinct-id.kpk")
+    conn = kpk(File.read!(path), sk)
+
+    assert %{"accepted" => 1, "rejected" => [], "duplicate" => false, "warnings" => warnings} =
+             body(conn)
+
+    assert warnings == %{"missing_distinct_id" => 1}
+  end
+
+  describe "auth" do
+    test "missing, malformed, unknown and revoked keys are 401", %{pk: pk, pk_key: key} do
+      frame = KPK.frame(KPK.web_events(1))
+
+      assert call(:post, "/i/v1/batch", frame, [{"content-type", @kpk}]).status == 401
+      assert kpk(frame, "nope").status == 401
+      assert kpk(frame, "ket_pk_" <> String.duplicate("0", 36)).status == 401
+
+      assert kpk(frame, pk).status == 200
+      :ok = Keys.revoke(key.id)
+      conn = kpk(frame, pk)
+      assert {conn.status, body(conn)["code"]} == {401, "unauthenticated"}
+      assert IngestWALMemory.appended() |> length() == 1
+    end
+
+    test "the key may come as ?k= for beacons", %{pk: pk} do
+      conn =
+        call(:post, "/i/v1/batch?k=#{pk}", KPK.frame(KPK.web_events(2)), [{"content-type", @kpk}])
+
+      assert conn.status == 200
+    end
+
+    test "a key that is not pk or sk is refused", %{env: env, org: org, pk: pk} do
+      {:ok, vk, _} = Keys.issue(%{kind: :vk, org_id: org.id, env_id: env.id, name: "vk"})
+      assert kpk(KPK.frame(KPK.web_events(1)), vk).status == 401
+      assert kpk(KPK.frame(KPK.web_events(1)), pk).status == 200
+    end
+
+    test "import needs a secret key", %{pk: pk, sk: sk} do
+      event = %{"event" => "old", "anonymous_id" => "a", "ts" => 1_700_000_000_000}
+      assert json(%{"events" => [event]}, pk, "/i/v1/import").status == 403
+      assert json(%{"events" => [event]}, sk, "/i/v1/import").status == 200
+    end
+  end
+
+  describe "rate limit" do
+    setup do
+      old = Application.get_env(:ket, :ingest)
+      rates = %{pk: {5, 5}, sk: {5, 5}, ip: {1000, 1000}}
+      Application.put_env(:ket, :ingest, Keyword.put(old, :rates, rates))
+      on_exit(fn -> Application.put_env(:ket, :ingest, old) end)
+    end
+
+    test "an event costs a token; an empty bucket is 429 with Retry-After", %{pk: pk} do
+      assert kpk(KPK.frame(KPK.web_events(5)), pk).status == 200
+
+      conn = kpk(KPK.frame(KPK.web_events(1), batch_id: <<1::128>>), pk)
+      assert {conn.status, body(conn)["code"]} == {429, "rate_limited"}
+      assert [retry] = get_resp_header(conn, "retry-after")
+      assert String.to_integer(retry) >= 1
+      assert length(appended()) == 5
+    end
+
+    test "a batch larger than the burst takes the whole bucket", %{sk: sk} do
+      assert kpk(KPK.frame(KPK.web_events(8)), sk).status == 200
+    end
+
+    test "import gets no burst", %{sk: sk} do
+      Application.put_env(
+        :ket,
+        :ingest,
+        Keyword.put(Application.get_env(:ket, :ingest), :rates, %{sk: {2, 100}})
+      )
+
+      events = for i <- 1..3, do: %{"event" => "e#{i}", "anonymous_id" => "a", "ts" => 1}
+
+      # three events cost min(3, rate 2) = 2 with no burst, so the second import finds the bucket empty
+      assert json(%{"events" => events}, sk, "/i/v1/import").status == 200
+      assert json(%{"events" => events}, sk, "/i/v1/import").status == 429
+    end
+
+    test "per-IP limit applies to pk only, and trusted proxies use X-Forwarded-For", %{
+      pk: pk,
+      sk: sk
+    } do
+      old = Application.get_env(:ket, :ingest)
+
+      Application.put_env(
+        :ket,
+        :ingest,
+        old
+        |> Keyword.put(:rates, %{pk: {1000, 1000}, sk: {1000, 1000}, ip: {2, 2}})
+        |> Keyword.put(:trusted_proxies, ["127.0.0.1"])
+      )
+
+      xff = fn ip -> [{"content-type", @kpk}, {"x-forwarded-for", ip}] end
+      frame = KPK.frame(KPK.web_events(2))
+      assert post("/i/v1/batch", frame, pk, xff.("9.9.9.9")).status == 200
+
+      assert post(
+               "/i/v1/batch",
+               KPK.frame(KPK.web_events(1), batch_id: <<2::128>>),
+               pk,
+               xff.("9.9.9.9")
+             ).status == 429
+
+      assert post(
+               "/i/v1/batch",
+               KPK.frame(KPK.web_events(1), batch_id: <<3::128>>),
+               pk,
+               xff.("8.8.8.8")
+             ).status == 200
+
+      assert post(
+               "/i/v1/batch",
+               KPK.frame(KPK.web_events(2), batch_id: <<4::128>>),
+               sk,
+               xff.("9.9.9.9")
+             ).status == 200
+    end
+  end
+
+  describe "body limits and encodings" do
+    test "a body over 1 MiB is 413", %{sk: sk} do
+      conn =
+        post("/i/v1/batch", :binary.copy("x", 1_048_577), sk, [
+          {"content-type", "application/json"}
+        ])
+
+      assert {conn.status, body(conn)["code"]} == {413, "payload_too_large"}
+
+      big = [{"content-length", "2000000"}, {"content-type", "application/json"}]
+      assert post("/i/v1/batch", "{}", sk, big).status == 413
+    end
+
+    test "gzip and zstd JSON bodies are inflated within the 4 MiB bound", %{sk: sk} do
+      b = %{
+        "batch_id" => "019aa0f1-2c3d-7a11-9b22-334455667788",
+        "events" => [%{"event" => "x", "anonymous_id" => "a", "ts" => 1}]
+      }
+
+      raw = Jason.encode!(b)
+
+      assert post("/i/v1/batch", :zlib.gzip(raw), sk, [{"content-encoding", "gzip"}]).status ==
+               200
+
+      IngestWALMemory.reset()
+      :ets.delete_all_objects(:ket_ingest_dedup)
+      zstd = IO.iodata_to_binary(:zstd.compress(raw))
+      assert post("/i/v1/batch", zstd, sk, [{"content-encoding", "zstd"}]).status == 200
+
+      bomb = :zlib.gzip(:binary.copy("a", 5 * 1024 * 1024))
+      assert post("/i/v1/batch", bomb, sk, [{"content-encoding", "gzip"}]).status == 413
+
+      conn = post("/i/v1/batch", raw, sk, [{"content-encoding", "br"}])
+      assert {conn.status, body(conn)["code"]} == {415, "unsupported_codec"}
+    end
+
+    test "malformed JSON is 400 invalid_frame, deep nesting does not hurt the node", %{sk: sk} do
+      assert body(post("/i/v1/batch", "{not json", sk, []))["code"] == "invalid_frame"
+      assert post("/i/v1/batch", "[]", sk, []).status == 400
+      assert post("/i/v1/batch", ~s({"events": []}), sk, []).status == 400
+
+      deep = :binary.copy("[", 500_000) <> :binary.copy("]", 500_000)
+
+      assert post(
+               "/i/v1/batch",
+               ~s({"events": [{"event": "x", "properties": {"d": #{deep}}}]}),
+               sk,
+               []
+             ).status == 400
+    end
+
+    test "more than 1000 events is 400 batch_too_large", %{sk: sk} do
+      events = for _ <- 1..1001, do: %{"event" => "x", "anonymous_id" => "a"}
+      conn = json(%{"events" => events}, sk)
+      assert {conn.status, body(conn)["code"]} == {400, "batch_too_large"}
+    end
+  end
+
+  describe "per-event limits are warnings and rejections" do
+    test "the rest of the batch is accepted", %{sk: sk} do
+      many = for i <- 1..600, into: %{}, do: {"k#{i}", i}
+      deep = Enum.reduce(1..10, 1, fn _, acc -> [acc] end)
+
+      events = [
+        %{"event" => "ok", "anonymous_id" => "a", "ts" => 1},
+        %{"event" => String.duplicate("n", 201), "anonymous_id" => "a", "ts" => 1},
+        %{"event" => "who", "anonymous_id" => String.duplicate("i", 201), "ts" => 1},
+        %{"event" => "nobody", "ts" => 1},
+        %{"anonymous_id" => "a"},
+        %{"event" => "bad_ts", "anonymous_id" => "a", "ts" => "yesterday"},
+        %{
+          "event" => "huge",
+          "anonymous_id" => "a",
+          "ts" => 1,
+          "properties" => %{
+            "a" => String.duplicate("x", 60_000),
+            "b" => String.duplicate("y", 60_000),
+            "c" => String.duplicate("z", 60_000),
+            "d" => String.duplicate("w", 60_000),
+            "e" => String.duplicate("v", 60_000)
+          }
+        },
+        %{"event" => "many", "anonymous_id" => "a", "ts" => 1, "properties" => many},
+        %{
+          "event" => "long",
+          "anonymous_id" => "a",
+          "ts" => 1,
+          "properties" => %{"s" => String.duplicate("é", 40_000), String.duplicate("k", 201) => 1}
+        },
+        %{"event" => "deep", "anonymous_id" => "a", "ts" => 1, "properties" => %{"d" => deep}}
+      ]
+
+      conn = json(%{"events" => events}, sk)
+      assert conn.status == 200
+
+      assert %{"accepted" => 4, "rejected" => rejected, "warnings" => warnings} = body(conn)
+
+      assert rejected == [
+               %{"index" => 1, "code" => "name_too_long"},
+               %{"index" => 2, "code" => "distinct_id_too_long"},
+               %{"index" => 4, "code" => "invalid_event"},
+               %{"index" => 5, "code" => "invalid_timestamp"},
+               %{"index" => 6, "code" => "event_too_large"}
+             ]
+
+      assert %{
+               "missing_distinct_id" => 1,
+               "properties_truncated" => 1,
+               "string_truncated" => 1,
+               "key_too_long" => 1,
+               "depth_exceeded" => 1
+             } = warnings
+
+      [ok, many_ev, long, deep_ev] = appended()
+      assert elem(ok, 0) == "ok"
+      assert map_size(:json.decode(elem(many_ev, 8))) == 512
+      %{"s" => s} = props = :json.decode(elem(long, 8))
+      assert byte_size(s) <= 65_536 and String.valid?(s) and map_size(props) == 1
+      assert %{"d" => d} = :json.decode(elem(deep_ev, 8))
+      assert [text] = List.flatten(d)
+      assert is_binary(text)
+    end
+  end
+
+  describe "dedup keys (02 4.9)" do
+    test "a derived uuid is stable across retries and unique within the batch", %{sk: sk} do
+      batch = %{
+        "batch_id" => "019aa0f1-2c3d-7a11-9b22-334455667788",
+        "events" => [
+          %{"event" => "a", "anonymous_id" => "x", "ts" => 1_795_168_800_000},
+          %{"event" => "b", "anonymous_id" => "x", "ts" => 1_795_168_801_500}
+        ]
+      }
+
+      assert json(batch, sk).status == 200
+      first = appended() |> Enum.map(&elem(&1, 7)) |> Enum.map(&KPK.uuid_string/1)
+      # the plan's worked example (02 4.11)
+      assert first == [
+               "01a1f866-0d00-7a11-9b22-334455667788",
+               "01a1f866-12dc-7a11-9b22-334455667789"
+             ]
+    end
+
+    test "a retried batch_id answers duplicate without a second append", %{sk: sk} do
+      batch = %{
+        "batch_id" => "019aa0f1-2c3d-7a11-9b22-334455667788",
+        "events" => [%{"event" => "a", "anonymous_id" => "x", "ts" => 1}]
+      }
+
+      assert %{"accepted" => 1, "duplicate" => false} = batch |> json(sk) |> body()
+      assert body(json(batch, sk)) == %{"accepted" => 0, "duplicate" => true}
+      assert length(IngestWALMemory.appended()) == 1
+
+      frame = KPK.frame(KPK.web_events(2), batch_id: <<7::128>>)
+      assert body(kpk(frame, sk))["accepted"] == 2
+      assert body(kpk(frame, sk)) == %{"accepted" => 0, "duplicate" => true}
+    end
+
+    test "events without a uuid or batch_id still get distinct v7 uuids", %{sk: sk} do
+      events = for n <- 1..2, do: %{"event" => "e#{n}", "anonymous_id" => "x", "ts" => 1}
+      assert json(%{"events" => events}, sk).status == 200
+      assert [<<_::48, 7::4, _::12, 2::2, _::62>> = a, b] = appended() |> Enum.map(&elem(&1, 7))
+      assert a != b
+    end
+  end
+
+  describe "the sink" do
+    test "200 only after the WAL acknowledges; a failing sink is 503 and the batch may be retried",
+         %{sk: sk} do
+      IngestWALMemory.fail(true)
+      frame = KPK.frame(KPK.web_events(2), batch_id: <<9::128>>)
+      conn = kpk(frame, sk)
+      assert {conn.status, body(conn)["code"]} == {503, "unavailable"}
+      assert get_resp_header(conn, "retry-after") != []
+
+      IngestWALMemory.fail(false)
+      assert %{"accepted" => 2, "duplicate" => false} = frame |> kpk(sk) |> body()
+    end
+
+    test "the default sink refuses so no event is acked without durability", %{sk: sk} do
+      old = Application.get_env(:ket, :ingest)
+      Application.put_env(:ket, :ingest, Keyword.delete(old, :wal))
+      on_exit(fn -> Application.put_env(:ket, :ingest, old) end)
+      assert kpk(KPK.frame(KPK.web_events(1)), sk).status == 503
+    end
+  end
+
+  describe "single event, capabilities, CORS, routing" do
+    test "POST /i/v1/e takes one event", %{pk: pk} do
+      conn =
+        json(
+          %{"event" => "click", "anonymous_id" => "a", "ts" => "2026-11-20T10:00:01.500Z"},
+          pk,
+          "/i/v1/e"
+        )
+
+      assert %{"accepted" => 1} = body(conn)
+
+      assert [{"click", 1_795_168_801_500, "a", nil, nil, nil, 0, _, "{}", nil, nil, [], []}] =
+               appended()
+    end
+
+    test "capabilities is public and cacheable" do
+      conn = call(:get, "/i/v1/capabilities")
+      assert conn.status == 200
+      assert get_resp_header(conn, "cache-control") == ["public, max-age=86400"]
+      assert %{"kpk_versions" => [1], "max_events" => 1000} = body(conn)
+    end
+
+    test "OPTIONS is answered with CORS headers" do
+      conn = call(:options, "/i/v1/batch")
+      assert conn.status == 204
+      assert get_resp_header(conn, "access-control-max-age") == ["86400"]
+      assert get_resp_header(conn, "access-control-allow-origin") == ["*"]
+    end
+
+    test "prefixes of subsystems that are not built answer a Ket.Error 404" do
+      for path <- [
+            "/ai/v1/chat/completions",
+            "/f/v1/evaluate",
+            "/c/v1/x",
+            "/ofrep/v1/x",
+            "/api/v1/x",
+            "/"
+          ] do
+        conn = call(:get, path)
+        assert {conn.status, body(conn)["code"]} == {404, "not_found"}
+        assert ["application/problem+json" <> _] = get_resp_header(conn, "content-type")
+      end
+    end
+  end
+
+  describe "compat endpoints" do
+    test "PostHog single, batch and the api_key in the body", %{pk: pk} do
+      single = %{
+        "api_key" => pk,
+        "event" => "purchase",
+        "distinct_id" => "anon-1",
+        "timestamp" => "2026-11-20T10:00:00.000Z",
+        "properties" => %{"plan" => "pro", "$set" => %{"tier" => "gold"}}
+      }
+
+      conn =
+        call(:post, "/i/v1/compat/posthog/capture", Jason.encode!(single), [
+          {"content-type", "application/json"}
+        ])
+
+      assert body(conn)["accepted"] == 1
+
+      batch = %{
+        "api_key" => pk,
+        "batch" => [
+          %{
+            "event" => "$identify",
+            "distinct_id" => "user-9",
+            "properties" => %{"$anon_distinct_id" => "anon-1", "$set" => %{"n" => 1}}
+          }
+        ]
+      }
+
+      conn = call(:post, "/i/v1/compat/posthog/batch", Jason.encode!(batch), [])
+      assert body(conn)["accepted"] == 1
+
+      assert [
+               {"purchase", _, "anon-1", nil, _, _, _, _, props, set, _, _, _},
+               {"$identify", _, "anon-1", "user-9", _, _, _, _, _, set2, _, _, _}
+             ] = appended()
+
+      assert :json.decode(props) == %{"plan" => "pro"}
+      assert :json.decode(set) == %{"tier" => "gold"}
+      assert :json.decode(set2) == %{"n" => 1}
+
+      assert call(
+               :post,
+               "/i/v1/compat/posthog/e",
+               Jason.encode!(%{"event" => "x", "distinct_id" => "a"}),
+               []
+             ).status == 401
+    end
+
+    test "Segment with the sk as the Basic user", %{sk: sk} do
+      auth = "Basic " <> Base.encode64(sk <> ":")
+
+      send_segment = fn type, payload ->
+        call(:post, "/i/v1/compat/segment/v1/#{type}", Jason.encode!(payload), [
+          {"authorization", auth}
+        ])
+      end
+
+      assert send_segment.("track", %{
+               "event" => "Order",
+               "userId" => "u1",
+               "properties" => %{"n" => 1},
+               "messageId" => "019aa0f1-2c3d-7a11-9b22-334455667788"
+             }).status == 200
+
+      assert send_segment.("identify", %{"userId" => "u1", "traits" => %{"plan" => "pro"}}).status ==
+               200
+
+      assert send_segment.("page", %{
+               "anonymousId" => "a1",
+               "name" => "Home",
+               "properties" => %{"url" => "https://x.dev/"}
+             }).status == 200
+
+      batch = %{
+        "batch" => [
+          %{"type" => "group", "userId" => "u1", "groupId" => "acme", "traits" => %{"n" => 3}},
+          %{"type" => "alias", "userId" => "u2", "previousId" => "u1"}
+        ]
+      }
+
+      assert body(send_segment.("batch", batch))["accepted"] == 2
+      assert send_segment.("nonsense", %{}).status == 404
+
+      assert ["Order", "$identify", "$pageview", "$groupidentify", "$create_alias"] ==
+               Enum.map(appended(), &elem(&1, 0))
+
+      assert [{_, _, _, "u1", _, _, _, <<_::128>> = uuid, _, _, _, _, _} | _] = appended()
+      assert KPK.uuid_string(uuid) == "019aa0f1-2c3d-7a11-9b22-334455667788"
+    end
+  end
+
+  test "the public listener serves the router on a port of its choosing" do
+    pid =
+      start_supervised!(
+        {Bandit, plug: KetWeb.PathDispatch, port: 0, ip: :loopback, startup_log: false}
+      )
+
+    {:ok, {_, port}} = ThousandIsland.listener_info(pid)
+
+    {:ok, sock} = :gen_tcp.connect(~c"127.0.0.1", port, [:binary, active: false])
+
+    :ok =
+      :gen_tcp.send(
+        sock,
+        "GET /i/v1/capabilities HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n"
+      )
+
+    {:ok, resp} = :gen_tcp.recv(sock, 0, 5000)
+    assert resp =~ "HTTP/1.1 200"
+    assert resp =~ "kpk_versions"
+  end
+end
