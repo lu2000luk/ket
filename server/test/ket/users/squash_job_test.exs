@@ -22,7 +22,11 @@ defmodule Ket.Users.Jobs.SquashJobTest do
 
     assert opts[:queues] == [default: 10, ch_maint: 2, webhooks: 20]
 
-    assert [{"0 3 * * *", Squash}, {"*/5 * * * *", Ket.Users.Jobs.Reconcile}] =
+    assert [
+             {"0 3 * * *", Squash},
+             {"*/5 * * * *", Ket.Users.Jobs.Reconcile},
+             {"*/15 * * * *", Ket.Compliance.Jobs.RotateSalts}
+           ] =
              Keyword.fetch!(opts[:plugins], Oban.Cron)[:crontab]
 
     other = Ket.Jobs.options(false, Ket.Application.jobs())

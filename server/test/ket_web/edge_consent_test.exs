@@ -146,6 +146,11 @@ defmodule KetWeb.EdgeConsentTest do
       assert Region.resolve({127, 0, 0, 1}, [{"cf-ipcountry", "Germany"}], "1.2.3.4") == nil
     end
 
+    test "duplicate geo headers: the last one (the proxy's, appended after the client's) wins" do
+      h = [{"cf-ipcountry", "US"}, {"cf-ipcountry", "DE"}]
+      assert Region.resolve({127, 0, 0, 1}, h, "1.2.3.4") == "DE"
+    end
+
     test "without a header the pluggable lookup (GeoIP) decides" do
       Application.put_env(
         :ket,

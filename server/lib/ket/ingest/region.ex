@@ -38,8 +38,11 @@ defmodule Ket.Ingest.Region do
 
   defp header(_headers, nil), do: nil
 
-  defp header(headers, name),
-    do: headers |> List.keyfind(String.downcase(name), 0, {nil, nil}) |> elem(1)
+  # the last value: a proxy that appends its header puts it after any the client sent
+  defp header(headers, name) do
+    name = String.downcase(name)
+    Enum.reduce(headers, nil, fn {k, v}, acc -> if k == name, do: v, else: acc end)
+  end
 
   @doc "An upper-cased `CC` or `CC-SUB` region code, or nil."
   @spec valid(term()) :: String.t() | nil

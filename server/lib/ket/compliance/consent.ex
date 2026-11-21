@@ -8,20 +8,27 @@ defmodule Ket.Compliance.Consent do
   The env config lives in `environments.settings["consent"]` (`mode`, `region_map` overrides, `enforcement`), read
   through a per-node cache (10 s TTL, cleared at once on `consent_configs.update` by a PubSub message). Modes:
   `opt_in`, `opt_out`, `cookieless` and `auto` (the default, OD-20): the mode of the client's region (`region_mode/2`;
-  EEA, CH, GB and BR `opt_in`, everything else `opt_out`, OD-21; no region maps to `cookieless` by default). An
-  unknown region gets the strictest mode, `opt_in`.
+  EEA (with the EU outermost regions and Aland), CH, GB (also `UK`, JE, GG, IM) and BR `opt_in`, everything else
+  `opt_out`, OD-21; no region maps to `cookieless` by default). An unknown region gets the strictest mode, `opt_in`.
+  `ket_sk_` traffic under `auto` has no user region: an event without a recorded state gets `analytics` only
+  (marketing fields stripped, no profile flag); a backend sends `consent` per event to grant more.
 
   Per event (`enforce/3`), under `enforcement: :strict` (`:trust_sdk` passes events through untouched):
-  1. No PRESENT bit: the purposes come from the mode (opt_in nothing, opt_out all, cookieless analytics and
-     ai_logging). Cookieless (bit15 or mode) never grants marketing, personalization or replay; a `Sec-GPC: 1`
+  1. No PRESENT bit: the purposes come from the mode (opt_in nothing, opt_out all, cookieless analytics only).
+     Cookieless (bit15 or mode) never grants marketing, personalization, replay or ai_logging; a `Sec-GPC: 1`
      request denies marketing. The stored `consent` is the enforced bits plus the sent PRESENT/cookieless flags.
-  2. `$consent` (the proof record, `necessary`) is always kept as sent. Without `analytics` every other event is
-     dropped (`$flag_exposure` included: its aggregate counters are not built yet), counted as `consent_dropped`.
+  2. `$consent` (the proof record, `necessary`) is always kept, with its sent bits and ids but only the record
+     properties (`purposes`, `policy_version`, `banner_version`, `source`, `gpc`, `tcf`); its `set` is replaced by
+     `$marketing_opt_out` from the recorded choice (so a later grant clears the flag). Without `analytics` every
+     other event is dropped (`$flag_exposure` included: its aggregate counters are not built yet), counted as
+     `consent_dropped`.
   3. `marketing` denied: `utm_*` and click-id properties (06 §5.3.3 plus the 02 §3.6 click ids, `$initial_` forms too)
      are removed from properties, `set` and `set_once`, the marketing params from `$current_url`, the query string
-     from `$referrer`; `set` gets `$marketing_opt_out: true` (the profile flag Messaging/Pipelines honor).
-  4. Cookieless: `anonymous_id` becomes the daily `Ket.Compliance.Cookieless` id, `app_user_id` and the `$device_id`
-     property are removed. No salt (app DB down): the event is dropped as `cookieless_unavailable`.
+     from `$referrer`; when the denial is a choice (a recorded state or GPC, not a mode default) `set` gets
+     `$marketing_opt_out: true` (the profile flag Messaging/Pipelines honor).
+  4. Cookieless (publishable keys only; a server key already knows its users): `anonymous_id` becomes the daily
+     `Ket.Compliance.Cookieless` id; `app_user_id`, the `$device_id` property, `set`, `set_once`, `unset` and
+     `groups` are removed. No salt (app DB down): the event is dropped as `cookieless_unavailable`.
 
   Crash and feedback items (strip identifiers instead of dropping) and `ai_logging` (the AI proxy) apply these bits
   on their own paths.
@@ -41,14 +48,20 @@ defmodule Ket.Compliance.Consent do
   @cookieless 0x8000
 
   @modes %{"opt_in" => :opt_in, "opt_out" => :opt_out, "cookieless" => :cookieless}
-  @eea ~w(AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE IS LI NO)
-  @default_region_map (@eea ++ ~w(CH GB BR))
+  # EEA plus the EU outermost regions, Aland and `EU` itself (a valid region code)
+  @eea ~w(AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE IS LI NO
+          AX GF GP MQ RE YT BL MF PM EU)
+  # UK is the GeoIP alias some databases return for GB; JE, GG, IM and XK follow GDPR-style laws
+  @default_region_map (@eea ++ ~w(CH GB UK JE GG IM XK BR))
                       |> Map.new(&{&1, :opt_in})
                       |> Map.put("*", :opt_out)
+  @record_fields ~w(purposes policy_version banner_version source gpc tcf)
   @click_ids ~w(gclid gbraid wbraid fbclid msclkid ttclid li_fat_id twclid)
 
   @table :ket_consent_configs
   @ttl_ms 10_000
+  # an unreachable app DB is retried at most this often per node, not once per request
+  @fail_ttl_ms 2_000
   @topic "compliance:consent"
 
   @type mode :: :opt_in | :opt_out | :cookieless
@@ -97,11 +110,14 @@ defmodule Ket.Compliance.Consent do
   def stored(%{"consent" => %{} = c}), do: c
   def stored(_), do: %{}
 
-  @doc "The mode that applies to a request: `auto` by region; `ket_sk_` traffic under `auto` is `opt_out`."
-  @spec mode(config(), meta()) :: mode()
-  # shortcut: a server key's IP is the customer backend, not the user, so no region applies; the user's last recorded
-  # consent from the profile cache (06 §5.3.3) replaces this once profiles exist
-  def mode(%{mode: :auto}, %{key_kind: :sk}), do: :opt_out
+  @doc """
+  The mode that applies to a request: `auto` by region; `ket_sk_` traffic under `auto` is `:server` (analytics
+  only without a recorded state).
+  """
+  @spec mode(config(), meta()) :: mode() | :server
+  # shortcut: a server key's IP is the customer backend, so no region applies; the user's last recorded consent from
+  # the profile cache (06 §5.3.3) replaces `:server` once the profile cache exists
+  def mode(%{mode: :auto}, %{key_kind: :sk}), do: :server
   def mode(%{mode: :auto, region_map: map}, meta), do: region_mode(map, meta[:region])
   def mode(%{mode: mode}, _meta), do: mode
 
@@ -143,20 +159,17 @@ defmodule Ket.Compliance.Consent do
 
   defp event(ev, mode, meta) do
     sent = elem(ev, 6)
+    present = band(sent, @present) != 0
     cookieless = band(sent, @cookieless) != 0 or mode == :cookieless
-    bits = if band(sent, @present) != 0, do: band(sent, @purposes), else: derived(mode)
-
-    bits =
-      if cookieless,
-        do: band(bits, bnot(@marketing ||| @personalization ||| @replay)),
-        else: bits
-
-    bits = if meta[:gpc] == true, do: band(bits, bnot(@marketing)), else: bits
+    bits = purposes(sent, present, mode, cookieless, gpc?(meta))
     flags = band(sent, @present) ||| if(cookieless, do: @cookieless, else: 0)
+
+    # the profile flag follows a choice (a recorded state or GPC), never a mode default; a daily id is no person
+    flag? = not cookieless and (present or gpc?(meta))
 
     cond do
       elem(ev, 0) == "$consent" ->
-        ev
+        record(ev, flag?, bits)
 
       band(bits, @analytics) == 0 ->
         {:drop, :consent_dropped}
@@ -164,33 +177,65 @@ defmodule Ket.Compliance.Consent do
       true ->
         ev
         |> put_elem(6, bits ||| flags)
-        |> rewrite(band(bits, @marketing) != 0, cookieless, meta)
+        |> rewrite(band(bits, @marketing) != 0, cookieless and meta.key_kind != :sk, flag?, meta)
     end
+  end
+
+  defp gpc?(meta), do: meta[:gpc] == true
+
+  defp purposes(sent, present, mode, cookieless, gpc) do
+    bits = if present, do: band(sent, @purposes), else: derived(mode)
+
+    bits =
+      if cookieless,
+        do: band(bits, bnot(@marketing ||| @personalization ||| @replay ||| @ai_logging)),
+        else: bits
+
+    if gpc, do: band(bits, bnot(@marketing)), else: bits
   end
 
   defp derived(:opt_in), do: 0
   defp derived(:opt_out), do: @purposes
-  defp derived(:cookieless), do: @analytics ||| @ai_logging
+  defp derived(:cookieless), do: @analytics
+  defp derived(:server), do: @analytics
 
-  # marketing granted and not cookieless: nothing to rewrite
-  defp rewrite(ev, true, false, _meta), do: ev
+  # the proof record keeps its ids and sent bits but only the record fields: the event name is client-chosen
+  defp record(ev, flag?, bits) do
+    set = if flag?, do: %{"$marketing_opt_out" => band(bits, @marketing) == 0}
+    props = elem(ev, 8) && encode(Map.take(decode(elem(ev, 8)), @record_fields))
 
-  defp rewrite(ev, marketing, cookieless, meta) do
+    ev
+    |> put_elem(8, props)
+    |> put_elem(9, set && encode(set))
+    |> put_elem(10, nil)
+    |> put_elem(11, [])
+    |> put_elem(12, [])
+  end
+
+  # marketing granted and no cookieless id: nothing to rewrite
+  defp rewrite(ev, true, false, _flag?, _meta), do: ev
+
+  defp rewrite(ev, marketing, anonymize, flag?, meta) do
     props = decode(elem(ev, 8))
 
     {props, ev} =
-      if marketing, do: {props, ev}, else: {strip(props), strip_person(ev, cookieless)}
+      if marketing, do: {props, ev}, else: {strip(props), strip_person(ev, flag?)}
 
-    if cookieless do
+    if anonymize do
       host = props["$host"] || url_host(props["$current_url"]) || ""
 
       case Cookieless.anonymous_id(meta.env_id, meta[:ip] || "", meta[:user_agent] || "", host) do
         {:ok, id} ->
+          # person properties and groups would attach to a daily id
           ev
           |> put_elem(2, id)
           |> put_elem(3, nil)
           |> put_elem(13, false)
           |> put_elem(8, encode(Map.delete(props, "$device_id")))
+          |> put_elem(9, nil)
+          |> put_elem(10, nil)
+          |> put_elem(11, [])
+          |> put_elem(12, [])
 
         :error ->
           {:drop, :cookieless_unavailable}
@@ -200,10 +245,9 @@ defmodule Ket.Compliance.Consent do
     end
   end
 
-  # a daily cookieless id is no person worth flagging
-  defp strip_person(ev, cookieless) do
+  defp strip_person(ev, flag?) do
     set = strip(decode(elem(ev, 9)))
-    set = if cookieless, do: set, else: Map.put(set, "$marketing_opt_out", true)
+    set = if flag?, do: Map.put(set, "$marketing_opt_out", true), else: set
     set_json = if set == %{} and elem(ev, 9) == nil, do: nil, else: encode(set)
     once = elem(ev, 10) && encode(strip(decode(elem(ev, 10))))
     ev |> put_elem(9, set_json) |> put_elem(10, once)
@@ -278,7 +322,7 @@ defmodule Ket.Compliance.Consent do
   def create,
     do: :ets.new(@table, [:set, :public, :named_table, read_concurrency: true])
 
-  @doc "The env's config, cached per node for 10 s. App DB unreachable: `opt_in` (fail closed), not cached."
+  @doc "The env's config, cached per node for 10 s. App DB unreachable: `opt_in` (fail closed), cached for 2 s."
   @spec config(String.t()) :: config()
   def config(env_id) do
     now = System.monotonic_time(:millisecond)
@@ -305,17 +349,18 @@ defmodule Ket.Compliance.Consent do
         env -> from_settings(env.settings)
       end
 
-    try do
-      :ets.insert(@table, {env_id, c, now + @ttl_ms})
-    rescue
-      ArgumentError -> :ok
-    end
-
-    c
+    put(env_id, c, now + @ttl_ms)
   rescue
     e ->
       Logger.warning("consent config of #{env_id} unavailable: #{Exception.message(e)}")
-      %{default() | mode: :opt_in}
+      put(env_id, %{default() | mode: :opt_in}, now + @fail_ttl_ms)
+  end
+
+  defp put(env_id, c, expires) do
+    :ets.insert(@table, {env_id, c, expires})
+    c
+  rescue
+    ArgumentError -> c
   end
 
   @doc "Drops the cached config of `env_id` on this node."
