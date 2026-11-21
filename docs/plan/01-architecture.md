@@ -296,10 +296,12 @@ ket/
 │  └─ web/                      # TanStack Start dashboard (SPA mode, desktop only), coss ui
 ├─ packages/
 │  ├─ wire/                     # packed format spec + golden test vectors (language-neutral JSON/bin)
-│  ├─ sdk-js/                   # @ket/js (browser + node + workers entrypoints)
-│  ├─ sdk-react/                # @ket/react (hooks, flag provider, feedback widget)
-│  ├─ sdk-python/  sdk-go/      # v1
-│  ├─ sdk-kotlin/  sdk-swift/   # v1 (mobile; crash + events + flags); Android/Kotlin first (OD-11)
+│  ├─ sdk-js/                   # TypeScript; @ket/js (browser + node + workers entrypoints)
+│  ├─ sdk-react/                # TypeScript; @ket/react (hooks, flag provider, feedback widget)
+│  ├─ sdk-python/               # later
+│  ├─ sdk-go/                   # v1
+│  ├─ sdk-kotlin/               # v1 (mobile; crash + events + flags); Android/Kotlin first (OD-11)
+│  ├─ sdk-swift/                # later
 │  ├─ sdk-flutter/ sdk-rn/      # later
 │  ├─ script-types/             # @ket/script-types: .d.ts for the script API (source of truth for hooks)
 │  ├─ api-client/               # @ket/api: TS client generated from OpenAPI

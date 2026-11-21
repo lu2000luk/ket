@@ -71,6 +71,7 @@ All 88 open questions were answered by the owner on 2026-11-20. These answers ar
 | R-4 | **Docs are markdown only.** No docs site and no domain. Docs live as markdown in the repo; references (script API, REST/OpenAPI, MCP) are generated to markdown. llms.txt and the docs MCP serve these files. |
 | R-5 | **`.background` convention.** Hooks run synchronously (awaited; they may pull data). Appending `.background` to any hook path (e.g. `ai.conversation.newMessage.background`) registers an async variant that never blocks the request. |
 | R-6 | **License: AGPL-3.0.** |
+| R-7 | **Python, Flutter and Swift (iOS) SDKs move to later (2026-11-21).** The JS SDKs (`@ket/js`, `@ket/react`, Node server SDK) are written in TypeScript. Linear: iOS (Swift) SDK OXU-176 moved to Later; Python split into OXU-274 (Later); Flutter split into OXU-275 (Later); "Python, Go, Elixir, JVM SDKs and OFREP" renamed to "Go, Elixir, JVM SDKs and OFREP"; "React Native and Flutter SDKs" renamed to "React Native SDK". |
 
 ### Answers
 

@@ -51,13 +51,12 @@ Priority: Urgent = M0 foundation, High = core of each track, Medium = rest of v1
 | 36 | Funnel correlation | analytics | Medium | Correlation results match a reference calculation. | 30 |
 | 37 | Batch exports and PostHog/Segment-shaped ingest | analytics | Medium | Export round-trip test; Segment fixture accepted. | 23 |
 | 38 | Web analytics and groups | analytics | Medium | Web dashboard from fixture traffic. | 30 |
-| 39 | @ket/js core, React bindings, autocapture (pageviews, clicks, heatmaps) | sdk | High | wire-conformance green; size budget enforced in CI. | 19 |
+| 39 | @ket/js core (TypeScript), React bindings, autocapture (pageviews, clicks, heatmaps) | sdk | High | wire-conformance green; size budget enforced in CI. | 19 |
 | 40 | Node server SDK with mintToken | sdk | High | wire-conformance green. | 19, 21 |
 | 41 | $ai_interaction capture module | sdk | High | Signals arrive linked to conversation ids. | 39 |
 | 42 | Android (Kotlin) SDK | sdk | Medium | wire-conformance + flag-vectors green. | 19 |
-| 43 | iOS (Swift) SDK | sdk | Medium | wire-conformance + flag-vectors green. | 42 |
-| 44 | Python, Go, Elixir, JVM SDKs and OFREP | sdk | Medium | Conformance suites green per SDK. | 40 |
-| 45 | React Native and Flutter SDKs | sdk | Medium | Conformance green. | 42, 43 |
+| 44 | Go, Elixir, JVM SDKs and OFREP | sdk | Medium | Conformance suites green per SDK. | 40 |
+| 45 | React Native SDK | sdk | Medium | Conformance green. | 42 |
 
 ## B · Script runtime
 
@@ -181,6 +180,7 @@ Priority: Urgent = M0 foundation, High = core of each track, Medium = rest of v1
 
 | # | Issue | Area | Priority | Done when | Depends on |
 |---|---|---|---|---|---|
+| 43 | iOS (Swift) SDK | sdk | Low | — | 42 |
 | 129 | Session replay (web and mobile) | crash | Low | — |  |
 | 130 | Ad audience sync and ROAS import | marketing | Low | — |  |
 | 131 | Semantic cache and AI evals | ai-proxy | Low | — |  |
@@ -188,3 +188,5 @@ Priority: Urgent = M0 foundation, High = core of each track, Medium = rest of v1
 | 133 | Product tours, SMS and web push | marketing | Low | — |  |
 | 134 | SAML and SCIM | infra | Low | — |  |
 | 135 | Bedrock Converse API | ai-proxy | Low | — |  |
+| 136 | Python SDK | sdk | Low | — |  |
+| 137 | Flutter SDK | sdk | Low | — |  |
