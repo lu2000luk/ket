@@ -16,33 +16,38 @@ defmodule KetWeb.Edge.ComputedStream do
 
   - On connect (and so on every reconnect, `Last-Event-ID` or not) the current value of every subscribed key comes
     first; a key with no value has `"value": null, "version": null`. A client never needs replay history: it gets
-    the latest versions only. A delete (or expiry) is a `value` event with `"value": null` and the new version.
+    the latest versions only. A delete is a `value` event with `"value": null` and the new version; an expiry is
+    noticed at the next heartbeat and sent as `"value": null` with the expired value's version.
   - Access follows `Ket.Computed.Auth` at subscribe (a forbidden key fails the whole request, like a list read) and
     again on every push and heartbeat. A pk subscribing to user-scoped keys needs a `ket-user-token` whose `sub` is
     that user, whatever the visibility. When a check fails later (token expired, visibility changed, key revoked) the
     stream sends `event: error` (`{"code","message","key","user"}`, `code` `token_expired` when the token stopped
     verifying) and ends.
   - Pushes per connection are coalesced to at most one per #{250} ms; the queue is the set of changed keys (at most
-    #{100} per connection, latest version wins), so a slow client never grows memory.
-  - Limits: #{100} `(key, user)` pairs per connection, #{20} connections per IP per pk key (`429 rate_limited`),
-    #{50_000} per env (`503 unavailable`). Heartbeat (SSE comment, WebSocket ping) every 25 s.
+    #{100} per connection, latest version wins). Changes reach only the connections subscribed to that `(key, user)`
+    (`KetWeb.Edge.ComputedSubscriptions`); a connection whose mailbox passes `max_queue` messages is closed.
+  - Limits: #{100} `(key, user)` pairs per connection, #{20} connections per IP (IPv6: per /64) per pk key
+    (`429 rate_limited`), #{50_000} per env (`503 unavailable`), counted exactly per node. Heartbeat (SSE comment,
+    WebSocket ping) every 25 s.
 
   Config `config :ket, #{inspect(__MODULE__)}`: `heartbeat_ms`, `coalesce_ms`, `idle_ms`, `auth_timeout_ms`,
-  `max_per_ip`, `env_max`. Telemetry: `[:ket, :computed, :stream, :start | :stop | :push | :rejected]`, metadata
-  `transport` (`:sse` | `:ws`), `env_id`, `pid` (`:stop` adds `duration` in native units, `:push` `count`,
-  `:rejected` `reason`).
+  `max_per_ip`, `env_max`, `max_queue`, `frame_rate` and `frame_burst` (WebSocket frames per second and burst).
+  Telemetry: `[:ket, :computed, :stream, :start | :stop | :push | :rejected]`, metadata `transport` (`:sse` | `:ws`),
+  `env_id`, `pid` (`:stop` adds `duration` in native units, `:push` `count`, `:rejected` `reason`, which is
+  `:slow_consumer` without `transport` for a closed slow connection).
 
-  Shortcut: every connection subscribes to `Ket.Computed.topic/1` itself instead of the per-node
-  `Ket.Computed.Subscriptions` `:pg` fan-out of 02 §11.3, and the caps are counted per node; add both when the
-  F4b/C3 budgets need them.
+  Shortcut: the caps are counted per node, not cluster-wide; add a cluster count when the F4b/C3 budgets need it.
   """
   import Plug.Conn
 
   alias Ket.{Computed, Error, Keys}
   alias Ket.Computed.Auth
+  alias KetWeb.Edge.ComputedSubscriptions, as: Subscriptions
   alias KetWeb.Problem
 
   @max_pairs 100
+  # flushes that re-read a value older than its notification (a lagging node cache) before giving up on it
+  @stale_retries 4
   @registry __MODULE__
   @defaults [
     heartbeat_ms: 25_000,
@@ -50,17 +55,31 @@ defmodule KetWeb.Edge.ComputedStream do
     idle_ms: 90_000,
     auth_timeout_ms: 10_000,
     max_per_ip: 20,
-    env_max: 50_000
+    env_max: 50_000,
+    max_queue: 1_000,
+    frame_rate: 10,
+    frame_burst: 20
   ]
 
-  # subs: %{{key, usr_ | nil} => {{key, app_user_id | nil}, last sent version}}; dirty: %{same id => version}
-  defstruct [:auth, subs: %{}, dirty: %{}, timer: nil, flushed_at: nil]
+  # subs: %{{key, usr_ | nil} => {{key, app_user_id | nil}, last sent version, expires_at | nil}};
+  # dirty: %{same id => notified version}
+  defstruct [:auth, subs: %{}, dirty: %{}, timer: nil, flushed_at: nil, retries: 0]
 
   @type pair :: {String.t(), String.t() | nil}
 
-  @doc "The registry of live connections (caps); started per node by `Ket.Application`."
-  def child_spec(_),
-    do: Registry.child_spec(keys: :duplicate, name: @registry)
+  @doc """
+  The registry of subscribed pairs (`{env_id, key, usr_ | nil}`, duplicate keys) and the per-node
+  `KetWeb.Edge.ComputedSubscriptions`; started per node by `Ket.Application`.
+  """
+  def child_spec(_) do
+    children = [Registry.child_spec(keys: :duplicate, name: @registry), Subscriptions]
+
+    %{
+      id: __MODULE__,
+      type: :supervisor,
+      start: {Supervisor, :start_link, [children, [strategy: :rest_for_one]]}
+    }
+  end
 
   @doc false
   def config(name),
@@ -68,58 +87,35 @@ defmodule KetWeb.Edge.ComputedStream do
 
   # --- connection admission ------------------------------------------------------------------------------------
 
-  @doc "Admits a connection of `auth` from `ip` under the caps and subscribes the calling process to the env's changes."
+  @doc "Admits the calling process's connection of `auth` from `ip` under the caps."
   @spec admit(map(), String.t(), :sse | :ws) :: :ok | {:error, Error.t()}
   def admit(auth, ip, transport) do
-    # shortcut: count then register is not atomic, so a burst may pass a cap by a few connections
-    cond do
-      Registry.count_match(@registry, {:env, auth.env_id}, :_) >= config(:env_max) ->
-        reject(
-          auth,
-          transport,
-          Error.new(:unavailable, "too many computed streams in this environment", %{
-            retry_after: 60
-          })
-        )
-
-      auth.kind == :pk and
-          Registry.count_match(@registry, {:ip, auth.key_id, ip}, :_) >= config(:max_per_ip) ->
-        reject(
-          auth,
-          transport,
-          Error.new(:rate_limited, "too many computed streams from this address for this key")
-        )
-
-      true ->
-        {:ok, _} = Registry.register(@registry, {:env, auth.env_id}, nil)
-        {:ok, _} = Registry.register(@registry, {:ip, auth.key_id, ip}, nil)
-        Phoenix.PubSub.subscribe(Ket.PubSub, Computed.topic(auth.env_id))
+    case Subscriptions.admit(auth, ip) do
+      :ok ->
         :telemetry.execute([:ket, :computed, :stream, :start], %{count: 1}, meta(auth, transport))
         :ok
+
+      {:error, e} ->
+        :telemetry.execute(
+          [:ket, :computed, :stream, :rejected],
+          %{count: 1},
+          Map.put(meta(auth, transport), :reason, e.code)
+        )
+
+        {:error, e}
     end
   end
 
   @doc "Undoes `admit/3` (the process may serve further requests on a keep-alive connection)."
-  def release(auth, ip, transport, started) do
-    Registry.unregister(@registry, {:env, auth.env_id})
-    Registry.unregister(@registry, {:ip, auth.key_id, ip})
-    Phoenix.PubSub.unsubscribe(Ket.PubSub, Computed.topic(auth.env_id))
+  def release(auth, transport, started) do
+    Subscriptions.release()
+    for k <- Enum.uniq(Registry.keys(@registry, self())), do: Registry.unregister(@registry, k)
 
     :telemetry.execute(
       [:ket, :computed, :stream, :stop],
       %{duration: System.monotonic_time() - started},
       meta(auth, transport)
     )
-  end
-
-  defp reject(auth, transport, e) do
-    :telemetry.execute(
-      [:ket, :computed, :stream, :rejected],
-      %{count: 1},
-      Map.put(meta(auth, transport), :reason, e.code)
-    )
-
-    {:error, e}
   end
 
   defp meta(auth, transport), do: %{transport: transport, env_id: auth.env_id, pid: self()}
@@ -136,18 +132,15 @@ defmodule KetWeb.Edge.ComputedStream do
   @spec subscribe(%__MODULE__{}, [pair()]) ::
           {:ok, %__MODULE__{}, [map()]} | {:error, Error.t()}
   def subscribe(%__MODULE__{} = s, pairs) do
-    pairs = Enum.uniq(pairs)
-    ids = Map.new(pairs, &{id(s.auth, &1), &1})
+    # validated before anything hashes the (untrusted, possibly huge) user ids
+    if pairs == [] or length(pairs) > @max_pairs or not Enum.all?(pairs, &valid?/1) do
+      {:error, invalid("keys must be 1..#{@max_pairs} computed keys and user an app user id")}
+    else
+      pairs = Enum.uniq(pairs)
 
-    cond do
-      pairs == [] or not Enum.all?(pairs, &valid?/1) ->
-        {:error, invalid("keys must be 1..#{@max_pairs} computed keys and user an app user id")}
-
-      map_size(Map.merge(s.subs, ids)) > @max_pairs ->
-        {:error, invalid("at most #{@max_pairs} (key, user) subscriptions per connection")}
-
-      true ->
-        pairs |> Enum.map(&{&1, fetch(s.auth, &1)}) |> add(s)
+      if map_size(Map.merge(s.subs, Map.new(pairs, &{id(s.auth, &1), &1}))) > @max_pairs,
+        do: {:error, invalid("at most #{@max_pairs} (key, user) subscriptions per connection")},
+        else: pairs |> Enum.map(&{&1, fetch(s.auth, &1)}) |> add(s)
     end
   end
 
@@ -157,24 +150,44 @@ defmodule KetWeb.Edge.ComputedStream do
         error
 
       nil ->
-        subs =
-          Enum.reduce(results, s.subs, fn {pair, {:ok, e}}, acc ->
-            Map.put(acc, id(s.auth, pair), {pair, (e && e.version) || 0})
-          end)
+        subs = Enum.reduce(results, s.subs, &add_sub(s, &1, &2))
 
         {:ok, %{s | subs: subs, flushed_at: now()},
          for({pair, {:ok, e}} <- results, do: payload(pair, e))}
     end
   end
 
-  @doc "Drops `pairs` from the subscriptions."
-  def unsubscribe(%__MODULE__{} = s, pairs) do
-    ids = Enum.map(pairs, &id(s.auth, &1))
-    %{s | subs: Map.drop(s.subs, ids), dirty: Map.drop(s.dirty, ids)}
+  defp add_sub(s, {pair, {:ok, e}}, subs) do
+    id = id(s.auth, pair)
+    if not Map.has_key?(subs, id), do: Registry.register(@registry, reg(s, id), nil)
+    Map.put(subs, id, sub(pair, e, 0))
   end
 
-  @doc "Replaces the key and user token of the connection (a WebSocket re-`auth`)."
-  def reauth(%__MODULE__{} = s, auth), do: %{s | auth: auth}
+  defp sub(pair, e, version), do: {pair, (e && e.version) || version, e && e.expires_at}
+
+  @doc "Drops `pairs` from the subscriptions."
+  def unsubscribe(%__MODULE__{} = s, pairs),
+    do: pairs |> Enum.filter(&valid?/1) |> Enum.reduce(s, &drop(&2, id(&2.auth, &1)))
+
+  defp drop(s, id) do
+    if Map.has_key?(s.subs, id), do: Registry.unregister(@registry, reg(s, id))
+    %{s | subs: Map.delete(s.subs, id), dirty: Map.delete(s.dirty, id)}
+  end
+
+  defp reg(s, {key, usr}), do: {s.auth.env_id, key, usr}
+
+  @doc """
+  Replaces the key and user token of the connection (a WebSocket re-`auth`, same env): admits it again under the caps
+  of the new key, then re-checks every pair at once (like a heartbeat, see `recheck/1`).
+  """
+  def reauth(%__MODULE__{} = s, auth, ip) do
+    with :ok <- Subscriptions.admit(auth, ip) do
+      case recheck(%{s | auth: auth}) do
+        {:close, err} -> {:error, Error.new(err.code, err.message)}
+        {s, out} -> {:ok, s, out}
+      end
+    end
+  end
 
   @doc "Whether no pair is subscribed."
   def empty?(%__MODULE__{subs: subs}), do: subs == %{}
@@ -182,7 +195,7 @@ defmodule KetWeb.Edge.ComputedStream do
   @doc "Notes a `{:computed_changed, msg}`; schedules a `:ket_cmp_flush` message to the calling process."
   def changed(%__MODULE__{} = s, %{key: key, user_id: user, version: v}) do
     case s.subs do
-      %{{^key, ^user} => {_, last}} when v > last ->
+      %{{^key, ^user} => {_, last, _}} when v > last ->
         schedule(%{s | dirty: Map.update(s.dirty, {key, user}, v, &max(&1, v))})
 
       _ ->
@@ -199,14 +212,15 @@ defmodule KetWeb.Edge.ComputedStream do
 
   @doc """
   Reads every changed pair (checking access again) and returns `{state, outputs}`: `{:value, payload}` for a newer
-  version, `{:error, error_json}` for a pair that is no longer readable (it is dropped).
+  version, `{:error, error_json}` for a pair that is no longer readable (it is dropped). A pair read at an older
+  version than notified (this node's cache has not applied the write yet) stays queued for the next flush.
   """
   def flush(%__MODULE__{} = s) do
-    {s, out} =
-      Enum.reduce(s.dirty, {s, []}, fn {id, v}, {s, out} ->
+    {s, out, stale} =
+      Enum.reduce(s.dirty, {s, [], %{}}, fn {id, v}, {s, out, stale} ->
         case s.subs do
-          %{^id => {pair, last}} -> push(s, id, pair, last, v, out)
-          _ -> {s, out}
+          %{^id => {pair, last, _}} -> push(s, id, pair, last, v, out, stale)
+          _ -> {s, out, stale}
         end
       end)
 
@@ -220,44 +234,74 @@ defmodule KetWeb.Edge.ComputedStream do
           pid: self()
         })
 
-    {%{s | dirty: %{}, timer: nil, flushed_at: now()}, out}
+    retries = s.retries
+    s = %{s | dirty: %{}, timer: nil, flushed_at: now(), retries: 0}
+
+    if stale != %{} and retries < @stale_retries,
+      do: {schedule(%{s | dirty: stale, retries: retries + 1}), out},
+      else: {s, out}
   end
 
-  defp push(s, id, pair, last, v, out) do
+  defp push(s, id, pair, last, v, out, stale) do
     case fetch(s.auth, pair) do
+      {:ok, %{version: version}} when version < v ->
+        {s, out, Map.put(stale, id, v)}
+
       {:ok, e} ->
         # a missing entry is a delete or an expiry: the message's version is the newest
         version = if e, do: e.version, else: v
 
         if version > last,
           do:
-            {%{s | subs: Map.put(s.subs, id, {pair, version})},
-             [{:value, payload(pair, e, version)} | out]},
-          else: {s, out}
+            {%{s | subs: Map.put(s.subs, id, sub(pair, e, version))},
+             [{:value, payload(pair, e, version)} | out], stale},
+          else: {s, out, stale}
 
       {:error, e} ->
-        {%{s | subs: Map.delete(s.subs, id)}, [{:error, error_json(s.auth, e, pair)} | out]}
+        {drop(s, id), [{:error, error_json(s.auth, e, pair)} | out], stale}
     end
   end
 
   @doc """
-  The heartbeat check: `{:close, error_json}` when the key no longer authenticates, else `{state, errors}` with the
-  pairs whose access check now fails (an expired `ket-user-token`) dropped.
+  The heartbeat check: `{:close, error_json}` when the key no longer authenticates, else `{state, outputs}`:
+  `{:error, error_json}` for each pair whose access check now fails (an expired `ket-user-token`; it is dropped) and
+  `{:value, payload}` for each value that has expired since it was sent.
   """
   def recheck(%__MODULE__{auth: a} = s) do
     case Keys.authenticate_public(a.token) do
       {:ok, %{env_id: env}} when env == a.env_id ->
-        Enum.reduce(s.subs, {s, []}, &recheck_pair(a, &1, &2))
+        now = DateTime.utc_now()
+        {s, out} = Enum.reduce(s.subs, {s, []}, &recheck_pair(a, &1, &2, now))
+        {s, Enum.reverse(out)}
 
       _ ->
         {:close, %{code: :unauthenticated, message: "the key is no longer valid"}}
     end
   end
 
-  defp recheck_pair(a, {id, {{key, _} = pair, _}}, {s, errors}) do
+  defp recheck_pair(a, {id, {pair, last, %DateTime{} = exp}}, {s, out}, now) do
+    if DateTime.after?(exp, now) do
+      recheck_pair(a, {id, {pair, last, nil}}, {s, out}, now)
+    else
+      case fetch(a, pair) do
+        {:ok, e} when e == nil or e.version <= last ->
+          {%{s | subs: Map.put(s.subs, id, sub(pair, e, last))},
+           [{:value, payload(pair, e, last)} | out]}
+
+        {:ok, e} ->
+          {%{s | subs: Map.put(s.subs, id, sub(pair, e, last))},
+           [{:value, payload(pair, e)} | out]}
+
+        {:error, e} ->
+          {drop(s, id), [{:error, error_json(a, e, pair)} | out]}
+      end
+    end
+  end
+
+  defp recheck_pair(a, {id, {{key, _} = pair, _, _}}, {s, out}, _now) do
     case authorize(a, pair, Computed.definition(a.env_id, key)) do
-      :ok -> {s, errors}
-      {:error, e} -> {%{s | subs: Map.delete(s.subs, id)}, [error_json(a, e, pair) | errors]}
+      :ok -> {s, out}
+      {:error, e} -> {drop(s, id), [{:error, error_json(a, e, pair)} | out]}
     end
   end
 
@@ -327,7 +371,7 @@ defmodule KetWeb.Edge.ComputedStream do
     started = System.monotonic_time()
 
     with :ok <- admit(auth, ip, :sse),
-         {:ok, s, payloads} <- subscribe_or_release(auth, ip, pairs, started) do
+         {:ok, s, payloads} <- subscribe_or_release(auth, pairs, started) do
       conn =
         conn
         |> put_resp_content_type("text/event-stream")
@@ -342,16 +386,16 @@ defmodule KetWeb.Edge.ComputedStream do
           {:error, _} -> conn
         end
 
-      cleanup(auth, ip, started)
+      cleanup(auth, started)
       conn
     else
       {:error, e} -> Problem.send(conn, e)
     end
   end
 
-  defp subscribe_or_release(auth, ip, pairs, started) do
+  defp subscribe_or_release(auth, pairs, started) do
     with {:error, _} = error <- subscribe(new(auth), pairs) do
-      release(auth, ip, :sse, started)
+      release(auth, :sse, started)
       error
     end
   end
@@ -370,8 +414,14 @@ defmodule KetWeb.Edge.ComputedStream do
 
         case recheck(s) do
           {:close, err} -> write(conn, s, [{:error, err}])
-          {s, errors} -> write(conn, s, [:ping | Enum.map(errors, &{:error, &1})])
+          {s, out} -> write(conn, s, [:ping | out])
         end
+
+      # Bandit's own messages (HTTP/2 window updates, `:plug_conn` notices) stay for Bandit's selective receives
+      other
+      when not (is_tuple(other) and tuple_size(other) == 2 and
+                    elem(other, 0) in [:bandit, :plug_conn]) ->
+        loop(conn, s)
     end
   end
 
@@ -406,8 +456,8 @@ defmodule KetWeb.Edge.ComputedStream do
     ref
   end
 
-  defp cleanup(auth, ip, started) do
-    release(auth, ip, :sse, started)
+  defp cleanup(auth, started) do
+    release(auth, :sse, started)
     drain()
   end
 

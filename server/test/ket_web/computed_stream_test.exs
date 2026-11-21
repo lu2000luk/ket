@@ -4,7 +4,7 @@ defmodule KetWeb.ComputedStreamTest do
   use Ket.RepoCase, async: false
 
   alias Ket.{Actor, Computed, Keys, Tenancy}
-  alias KetWeb.Edge.ComputedStream
+  alias KetWeb.Edge.{ComputedStream, ComputedSubscriptions}
 
   defmodule Verifier do
     @moduledoc false
@@ -169,6 +169,9 @@ defmodule KetWeb.ComputedStreamTest do
     on_exit(fn -> :telemetry.detach(id) end)
   end
 
+  # the fan-out process has handled every change broadcast so far
+  defp barrier, do: :sys.get_state(ComputedSubscriptions)
+
   # --- SSE -----------------------------------------------------------------------------------------------------
 
   test "SSE: the current values first, then each change with its value", c do
@@ -236,13 +239,100 @@ defmodule KetWeb.ComputedStreamTest do
 
     :erlang.suspend_process(pid)
     for n <- 2..6, do: put(c, "g_pub", n)
-    {:message_queue_len, queued} = Process.info(pid, :message_queue_len)
-    assert queued >= 5
+    # the node fans out only to the connections of the changed key
+    for n <- 1..3, do: put(c, "g_ver", n)
+    barrier()
+    {:messages, msgs} = Process.info(pid, :messages)
+    assert [2, 3, 4, 5, 6] == for({:computed_changed, %{key: "g_pub"} = m} <- msgs, do: m.version)
+    refute Enum.any?(msgs, &match?({:computed_changed, %{key: "g_ver"}}, &1))
     :erlang.resume_process(pid)
 
     {%{"id" => "6", "data" => %{"value" => 6}}, s} = event!(s)
     put(c, "g_pub", 7)
     {%{"id" => "7"}, _} = event!(s)
+  end
+
+  test "SSE: a consumer whose mailbox passes max_queue is closed", c do
+    config(max_queue: 3)
+    watch_start()
+    s = open!(c, "keys=g_pub", c.pk)
+    {%{"id" => "1"}, _} = event!(s)
+    assert_receive {:stream_started, pid}
+    ref = Process.monitor(pid)
+
+    :erlang.suspend_process(pid)
+    for n <- 2..6, do: put(c, "g_pub", n)
+    assert_receive {:DOWN, ^ref, :process, ^pid, :killed}
+    barrier()
+    assert %{conns: conns, envs: envs} = :sys.get_state(ComputedSubscriptions)
+    refute Map.has_key?(conns, pid)
+    refute Map.has_key?(envs, c.env)
+  end
+
+  test "SSE: an expired value is pushed as null at the next heartbeat", c do
+    config(heartbeat_ms: 100)
+    put(c, "g_pub", "short", ttl_ms: 1_500)
+    s = open!(c, "keys=g_pub", c.pk)
+    {%{"data" => %{"value" => "short", "version" => 2}}, s} = event!(s)
+    {%{"data" => %{"value" => nil, "version" => 2, "expires_at" => nil}}, _} = event!(s)
+  end
+
+  test "a read older than the notified version stays queued (lagging node cache)", c do
+    {:ok, k} = Keys.authenticate_public(c.sk)
+    s = ComputedStream.new(Map.merge(k, %{token: c.sk, user_token: nil}))
+    {:ok, s, [%{version: 1}]} = ComputedStream.subscribe(s, [{"g_pub", nil}])
+
+    # the notification of version 2 arrives before this node's cache has it
+    s = ComputedStream.changed(s, %{key: "g_pub", user_id: nil, version: 2})
+    assert {s, []} = ComputedStream.flush(s)
+    assert s.dirty == %{{"g_pub", nil} => 2}
+
+    put(c, "g_pub", "two")
+    assert {_, [{:value, %{value: "two", version: 2}}]} = ComputedStream.flush(s)
+  end
+
+  test "pairs are validated before hashing; at most 100 per request", c do
+    {:ok, k} = Keys.authenticate_public(c.sk)
+    s = ComputedStream.new(Map.merge(k, %{token: c.sk, user_token: nil}))
+    big = String.duplicate("u", 513)
+
+    assert {:error, %{code: :invalid_input}} = ComputedStream.subscribe(s, [{"u_pub", big}])
+
+    assert {:error, %{code: :invalid_input}} =
+             ComputedStream.subscribe(s, for(n <- 1..101, do: {"k#{n}", nil}))
+
+    assert ComputedStream.unsubscribe(s, [{"u_pub", big}, :junk]) == s
+  end
+
+  test "caps are exact under concurrent admission; IPv6 counts per /64", c do
+    config(env_max: 3)
+    {:ok, k} = Keys.authenticate_public(c.sk)
+    test = self()
+
+    pids =
+      for n <- 1..10 do
+        spawn(fn ->
+          send(test, {:admitted, ComputedStream.admit(k, "10.0.0.#{n}", :sse)})
+          Process.sleep(:infinity)
+        end)
+      end
+
+    results =
+      for _ <- pids do
+        assert_receive {:admitted, r}
+        r
+      end
+
+    assert Enum.count(results, &(&1 == :ok)) == 3
+    Enum.each(pids, &Process.exit(&1, :kill))
+
+    assert ComputedSubscriptions.prefix("2001:db8:1:2::1") ==
+             ComputedSubscriptions.prefix("2001:db8:1:2:ffff::9")
+
+    refute ComputedSubscriptions.prefix("2001:db8:1:2::1") ==
+             ComputedSubscriptions.prefix("2001:db8:1:3::1")
+
+    assert ComputedSubscriptions.prefix("10.0.0.1") == "10.0.0.1"
   end
 
   test "SSE: heartbeat comments", c do
@@ -402,6 +492,52 @@ defmodule KetWeb.ComputedStreamTest do
     w = Enum.reduce(1..100, w, fn _, w -> w |> text!() |> elem(1) end)
     send_json(w, %{op: "sub", keys: ["g_pub"]})
     {%{"op" => "error", "code" => "invalid_input"}, _} = text!(w)
+  end
+
+  test "WS: invalid frames before auth, oversized sub frames and frame floods close or fail", c do
+    w = ws(c)
+    send_json(w, %{nope: 1})
+    {{:text, %{"code" => "invalid_input"}}, w} = frame(w)
+    {{:close, 1008}, _} = frame(w)
+
+    w = ws(c)
+    send_json(w, %{op: "auth", key: c.sk})
+    send_json(w, %{op: "sub", keys: ["u_pub"], user: String.duplicate("u", 600)})
+    {%{"op" => "error", "code" => "invalid_input"}, w} = text!(w)
+    send_json(w, %{op: "unsub", keys: Enum.to_list(1..101)})
+    {%{"op" => "error", "code" => "invalid_input"}, _} = text!(w)
+
+    config(frame_burst: 2, frame_rate: 1)
+    w = ws(c)
+    send_json(w, %{op: "auth", key: c.sk})
+    send_json(w, %{op: "sub", keys: ["g_pub"]})
+    send_json(w, %{op: "sub", keys: ["g_pub"]})
+    {%{"op" => "value"}, w} = text!(w)
+    {{:text, %{"code" => "rate_limited"}}, w} = frame(w)
+    {{:close, 1008}, _} = frame(w)
+  end
+
+  test "WS: a re-auth to a pk key is admitted under the pk's per-IP cap", c do
+    config(max_per_ip: 1)
+    _ = open!(c, "keys=g_pub", c.pk)
+    w = ws(c)
+    send_json(w, %{op: "auth", key: c.sk})
+    send_json(w, %{op: "sub", keys: ["g_sec"]})
+    {%{"op" => "value", "key" => "g_sec"}, w} = text!(w)
+
+    send_json(w, %{op: "auth", key: c.pk})
+    {{:text, %{"code" => "rate_limited"}}, w} = frame(w)
+    {{:close, 1008}, _} = frame(w)
+  end
+
+  test "WS: a re-auth re-checks the subscriptions at once", c do
+    w = ws(c)
+    send_json(w, %{op: "auth", key: c.sk})
+    send_json(w, %{op: "sub", keys: ["g_sec"]})
+    {%{"op" => "value", "key" => "g_sec"}, w} = text!(w)
+
+    send_json(w, %{op: "auth", key: c.pk})
+    {%{"op" => "error", "code" => "forbidden", "key" => "g_sec"}, _} = text!(w)
   end
 
   test "WS: an expired token drops the user subscriptions until a new auth; pings", c do
