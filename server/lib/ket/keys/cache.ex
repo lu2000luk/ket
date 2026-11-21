@@ -3,7 +3,7 @@ defmodule Ket.Keys.Cache do
   Per-node key tables, and the server that applies the `keys:all` broadcasts (`Ket.Keys`) and keeps them in sync.
 
   `:ket_keys_by_hash` rows: `{hash, actor, key_id, org_id, project_id, env_id, expires_at_us}`.
-  `:ket_identity` rows: `{env_id, [{kid, secret}], require_verified_identity}` for Ket user tokens (01 §4.7).
+  `:ket_identity` rows: `{env_id, [{kid, secret}], require_verified_identity, version}` (`environments.config_version`) for Ket user tokens (01 §4.7).
   `:ket_keys_used` collects `{key_id, last_used_us}`, flushed to `api_keys.last_used_at` every 60 s.
   `:ket_keys_dead` holds `{hash | {scope, id}, monotonic_ms}` for revoked keys and evicted scopes, so a reload that read
   the DB before the revocation committed, or a `{:put}` that arrives late, cannot bring them back.
@@ -103,7 +103,7 @@ defmodule Ket.Keys.Cache do
   @doc "The identity row of a live environment: `{:ok, [{kid, secret}], require_verified_identity}` or `:error`."
   def identity(env_id) do
     case :ets.lookup(@identity, env_id) do
-      [{_, secrets, require?}] -> {:ok, secrets, require?}
+      [{_, secrets, require?, _}] -> {:ok, secrets, require?}
       [] -> :error
     end
   rescue
@@ -132,8 +132,17 @@ defmodule Ket.Keys.Cache do
   end
 
   # an evicted env never comes back (its keys are dead), so the row is not re-checked against @dead
-  defp put_identity({env_id, _, _} = row) do
-    unless :ets.member(@dead, {:env, env_id}), do: :ets.insert(@identity, row)
+  # broadcasts are unordered across nodes: an older row (a rotated-out secret) never replaces a newer one.
+  # shortcut: lookup-then-insert is not atomic (the writer applies its own row outside this GenServer); a lost race
+  # leaves the older row until the next reload, which rereads the DB version.
+  defp put_identity({env_id, _, _, version} = row) do
+    newer? =
+      case :ets.lookup(@identity, env_id) do
+        [{_, _, _, v}] -> version >= v
+        [] -> true
+      end
+
+    if newer? and not :ets.member(@dead, {:env, env_id}), do: :ets.insert(@identity, row)
     :ok
   end
 
@@ -341,7 +350,7 @@ defmodule Ket.Keys.Cache do
   end
 
   defp load_identity do
-    before = :ets.select(@identity, [{{:"$1", :_, :_}, [], [:"$1"]}])
+    before = :ets.select(@identity, [{{:"$1", :_, :_, :_}, [], [:"$1"]}])
     rows = Ket.Keys.load_identity()
     Enum.each(rows, &put_identity/1)
     fresh = MapSet.new(rows, &elem(&1, 0))

@@ -227,9 +227,9 @@ defmodule Ket.Keys do
   end
 
   @doc "Publishes an environment's identity secrets and settings to every node (after the outermost commit)."
-  @spec put_identity(String.t(), [map()], map()) :: :ok
-  def put_identity(env_id, secrets, settings),
-    do: broadcast({:identity, identity_row(env_id, secrets, settings)})
+  @spec put_identity(String.t(), [map()], map(), integer()) :: :ok
+  def put_identity(env_id, secrets, settings, config_version),
+    do: broadcast({:identity, identity_row(env_id, secrets, settings, config_version)})
 
   @doc false
   # identity rows of every live environment
@@ -240,17 +240,20 @@ defmodule Ket.Keys do
       join: o in "orgs",
       on: o.id == p.org_id,
       where: is_nil(e.deleted_at) and is_nil(p.deleted_at) and is_nil(o.deleted_at),
-      select: {e.id, type(e.identity_secrets, Ket.Types.JSON), type(e.settings, Ket.Types.JSON)}
+      select:
+        {e.id, type(e.identity_secrets, Ket.Types.JSON), type(e.settings, Ket.Types.JSON),
+         e.config_version}
     )
     |> Repo.all()
-    |> Enum.map(fn {id, secrets, settings} ->
-      identity_row(Ket.ID.encode("env", id), secrets, settings)
+    |> Enum.map(fn {id, secrets, settings, version} ->
+      identity_row(Ket.ID.encode("env", id), secrets, settings, version)
     end)
   end
 
-  defp identity_row(env_id, secrets, settings) do
+  # config_version (bumped under the env row lock) orders the rows: the cache never replaces a row with an older one
+  defp identity_row(env_id, secrets, settings, version) do
     {env_id, for(%{"kid" => k, "secret" => s} <- secrets, do: {k, s}),
-     Map.get(settings, "require_verified_identity", true) != false}
+     Map.get(settings, "require_verified_identity", true) != false, version}
   end
 
   defp expired?(nil), do: false

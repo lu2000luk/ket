@@ -5,7 +5,7 @@ defmodule Ket.Keys.UserToken do
   The HMAC key is the secret string exactly as revealed (its ASCII bytes), so any JWT library can mint it.
 
   `kid` (header, else claims) picks the secret; without one every active secret is tried (at most two).
-  Checks: signature (constant time), `env`, `exp` not past, `iat` not in the future (both with a 60 s
+  Checks: signature (constant time), `env`, `exp` not past, `iat` and `nbf` (optional) not in the future (with a 60 s
   leeway for client clock skew), `0 < exp − iat ≤ 7 d`, `sub` a non-empty string of at most 200 bytes
   (the distinct-id limit, 02 §2.2). Tokens are never logged; a failure emits
   `[:ket, :identity, :token_invalid]` with `%{reason: atom}` (`ket_identity_token_invalid_total{reason}`).
@@ -35,6 +35,8 @@ defmodule Ket.Keys.UserToken do
     with {:ok, h64, p64, sig} <- split(token),
          {:ok, %{"alg" => alg} = header} <- json(h64),
          :ok <- if(alg == "HS256", do: :ok, else: {:error, :bad_alg}),
+         # RFC 7515 §4.1.11: no `crit` extension is understood
+         :ok <- if(Map.has_key?(header, "crit"), do: {:error, :malformed}, else: :ok),
          {:ok, claims} <- json(p64),
          :ok <- signature(secrets, header["kid"] || claims["kid"], h64 <> "." <> p64, sig) do
       claims(claims, env_id, now)
@@ -82,22 +84,31 @@ defmodule Ket.Keys.UserToken do
   defp mac_ok?(secret, input, sig),
     do: :crypto.hash_equals(:crypto.mac(:hmac, :sha256, secret, input), sig)
 
-  defp claims(%{"sub" => sub, "env" => env, "iat" => iat, "exp" => exp}, env_id, now)
-       when is_binary(sub) and is_integer(iat) and is_integer(exp) do
+  # NumericDate may be a float (RFC 7519 §2; some minters emit `1.7e9`): floored
+  defp claims(%{"sub" => sub, "env" => env, "iat" => iat, "exp" => exp} = c, env_id, now)
+       when is_binary(sub) and is_number(iat) and is_number(exp) do
+    nbf = Map.get(c, "nbf", iat)
+    {iat, exp} = {floor(iat), floor(exp)}
+
     cond do
-      sub == "" or byte_size(sub) > @max_sub or exp <= iat -> {:error, :bad_claims}
-      env != env_id -> {:error, :wrong_env}
-      true -> lifetime(sub, iat, exp, now)
+      sub == "" or byte_size(sub) > @max_sub or exp <= iat or not is_number(nbf) ->
+        {:error, :bad_claims}
+
+      env != env_id ->
+        {:error, :wrong_env}
+
+      true ->
+        lifetime(sub, iat, exp, max(iat, floor(nbf)), now)
     end
   end
 
   defp claims(_, _, _), do: {:error, :bad_claims}
 
-  defp lifetime(sub, iat, exp, now) do
+  defp lifetime(sub, iat, exp, nbf, now) do
     cond do
       exp - iat > @max_ttl -> {:error, :ttl_too_long}
       exp + @leeway <= now -> {:error, :expired}
-      iat - @leeway > now -> {:error, :not_yet_valid}
+      nbf - @leeway > now -> {:error, :not_yet_valid}
       true -> {:ok, sub}
     end
   end

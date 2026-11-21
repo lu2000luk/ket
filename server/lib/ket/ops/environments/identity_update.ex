@@ -44,8 +44,17 @@ defmodule Ket.Ops.Environments.IdentityUpdate do
     ]
 
   @impl true
+  # turning it off lets any pk caller claim any user (07 §4.7): a model needs a human approval in every env
+  def run(%{kind: kind}, %{require_verified_identity: false}, _opts) when kind in [:agent, :mcp],
+    do:
+      {:error,
+       Ket.Error.new(
+         :confirmation_required,
+         "turning verified identity off needs a human approval"
+       )}
+
   def run(_actor, input, opts) do
-    env = opts[:target].env
+    env = Ket.Tenancy.lock_environment(opts[:target].env)
     old = env.settings["require_verified_identity"] != false
 
     with {:ok, env} <-
