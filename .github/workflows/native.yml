@@ -2,14 +2,7 @@ name: native
 
 # ket_wire NIF checks (docs/plan/01 §3.4 `native`, 02 §4.14).
 on:
-  pull_request:
-    paths: ["server/native/**", "packages/wire/**", ".github/workflows/native.yml"]
-  push:
-    branches: [main, master]
-    paths: ["server/native/**", "packages/wire/**", ".github/workflows/native.yml"]
-  schedule:
-    - cron: "29 3 * * *" # nightly: 1 h fuzz per target
-  workflow_dispatch:
+  workflow_dispatch: # manual only (owner, 2026-11-21)
 
 concurrency:
   group: native-${{ github.ref }}
@@ -26,7 +19,7 @@ jobs:
       run:
         working-directory: server/native/ket_wire
     env:
-      FUZZ_SECONDS: ${{ github.event_name == 'schedule' && 3600 || 300 }}
+      FUZZ_SECONDS: 300
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: jdx/mise-action@v5.2.10

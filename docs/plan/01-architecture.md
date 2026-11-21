@@ -411,6 +411,8 @@ Oban workers live inside their owning context: `Ket.Crashes.Jobs.Symbolicate`, `
 | `parity` | PR | every Op has `:rest` exposure; every dashboard API call and every bridge op maps to an Op (R-3, §9.3) | fail |
 | `helm` | PR touching `deploy/helm` | `helm lint`, kind cluster install + smoke | fail |
 
+Owner ruling (2026-11-21): every workflow runs on manual dispatch only (`gh workflow run <name>` or the Actions tab); the Trigger column above describes intent, not automatic runs. A manual run on the default branch or a `v*` tag pushes the image.
+
 Benchmark runners MUST be dedicated (self-hosted, fixed instance type, no noisy neighbors); shared GitHub runners are too noisy for 10 % gates.
 
 Open questions — none. Answered: Android (Kotlin) native SDK first, then iOS (OD-11); license AGPL-3.0 (OD-01). AGPL accepts every dependency license in use (MIT, Apache-2.0, BSD, LGPL, MPL).
