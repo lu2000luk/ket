@@ -11,6 +11,7 @@ defmodule Ket.Application do
       Ket.Cohorts,
       Ket.Compliance,
       Ket.Computed,
+      Ket.Connectors,
       Ket.Flags,
       Ket.Ingest,
       Ket.Insights,
@@ -77,6 +78,8 @@ defmodule Ket.Application do
       Ket.Users,
       Ket.Computed.Cache,
       Ket.Computed.Results,
+      # app-DB connector pools: scripts nodes (appdb.query) and api nodes (connectors.query) (03 §12.2)
+      Ket.Connectors,
       # flag snapshots: the edge evaluates, the API serves flags.evaluate (05 §6.1)
       Ket.Flags.Snapshot,
       # every node reads hook handlers (edge routes, ingest); scripts nodes invoke them (03 §6.3)

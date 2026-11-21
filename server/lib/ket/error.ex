@@ -39,6 +39,9 @@ defmodule Ket.Error do
     unsupported_dict: 415,
     misdirected_request: 421,
     rate_limited: 429,
+    # app-DB connectors (03 §12): the customer's database failed or ran out of time
+    connector_error: 502,
+    deadline_exceeded: 504,
     # live tail caps (08 §2.7)
     tail_limit: 429
   }

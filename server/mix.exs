@@ -35,6 +35,8 @@ defmodule Ket.MixProject do
       # app db (§5)
       {:ecto_sql, "~> 3.14.0"},
       {:postgrex, "~> 0.22.4"},
+      # app-DB connectors (03 §12): Redis / Valkey
+      {:redix, "~> 1.10.0"},
       {:ecto_libsql, "~> 0.9.1"},
       # clickhouse (§6)
       {:ch, "~> 0.9.3"},
