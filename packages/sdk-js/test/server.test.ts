@@ -9,7 +9,10 @@ import { frameOf, mockEdge } from "./helpers.ts";
 
 const KEY = "ket_sk_test";
 const made: KetServer[] = [];
-const mk = (o: Partial<ServerOptions> = {}, make = init) => {
+const mk = (
+  o: Partial<ServerOptions> = {},
+  make: (k: typeof KEY, o: ServerOptions) => KetServer = init,
+) => {
   const k = make(KEY, {
     host: "https://ket.test/",
     flushIntervalMs: 3_600_000,

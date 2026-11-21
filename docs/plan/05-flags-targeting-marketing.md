@@ -999,6 +999,8 @@ Edge runtimes (`@ket/js/edge`): local eval in an isolate with the rules payload 
 
 Decided: there is no separate relay (LaunchDarkly Relay Proxy equivalent). For app servers that cannot reach the main install, a Ket node with `KET_ROLES=edge` placed near them *is* the relay; air-gapped servers use `rulesPath` (§6.3).
 
+Edge, as built **[added]**: `@ket/js/edge` defaults to `flags.stream: false`; the first read after `swrMs` (30 s) refetches the rules in the background with `If-None-Match`, through the request's `waitUntil`. An optional shared cache (`flags.cache`, Workers KV shape `get` / `put(key, value, {expirationTtl})`) holds `{at, etag, payload}` under `ket:flags:rules:<hash>`: read at init and before each refetch (a copy fresher than `swrMs` replaces the request), written on every change. Server clients expose `flags.onChange(keys => …)` (changed keys after each update; all keys for the first rules or a sets/segments/regex change) and `flags.info(key)` (type, enum, locality) for the OpenFeature provider.
+
 Open questions — none.
 
 Risks
@@ -1837,6 +1839,8 @@ interface KetBootstrap { version: number; contextHash: string; flags: Record<str
 ```
 
 OpenFeature providers: `@ket/openfeature-web`, `@ket/openfeature-server`, and Go/Java/Python providers wrapping the SDKs (local eval), plus OFREP for languages without a Ket SDK.
+
+As built **[added]**: `@ket/openfeature-server` resolves through `evaluateAsync` with Ket's typed checks (a number read of an `integer` flag checks integers, a string read of an `enum` flag checks members), passes Ket reasons through, maps `FLAG_NOT_FOUND` / `TYPE_MISMATCH` / `NOT_READY` / `PARSE_ERROR` to the OpenFeature errors of the same name (others to `GENERAL`), puts `ruleId`, `flagVersion`, `flagId`, `experimentId`, `reasonDetail`, `enum` in `flagMetadata`, emits READY / `ConfigurationChanged` from `flags.onChange`, and sends `track` as a Ket event. Context: `targetingKey` → `user.appId`, `anonymousId` → `user.anonymousId`, `group` / `device` / `app` / `ctx` / `stickyAssignments` pass through, other attributes are user props. `@ket/openfeature-web` follows the static-context paradigm: `onContextChange` identifies (or resets) the browser client to the `targetingKey` and re-evaluates.
 
 Decided: server SDKs keep the sync `evaluate()` (most flags are local and hot paths need sync); `evaluateAsync()` is documented for server-locality flags. Every SDK client takes an explicit `host` (OD-75); there is no default Ket host.
 

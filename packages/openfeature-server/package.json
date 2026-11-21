@@ -1,0 +1,36 @@
+{
+  "name": "@ket/openfeature-server",
+  "version": "0.1.0",
+  "description": "OpenFeature server provider for Ket: local flag evaluation through @ket/js/node or /edge, typed resolution (integer, enum), reasons, error codes, change events and tracking",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ket/js": "workspace:*"
+  },
+  "peerDependencies": {
+    "@openfeature/server-sdk": "^1.23.0"
+  },
+  "devDependencies": {
+    "@openfeature/core": "1.12.0",
+    "@openfeature/server-sdk": "1.23.0",
+    "@types/node": "24.19.2",
+    "typescript": "6.0.3",
+    "vitest": "5.1.1"
+  }
+}
