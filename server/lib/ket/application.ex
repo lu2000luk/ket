@@ -40,7 +40,8 @@ defmodule Ket.Application do
     [
       {Phoenix.PubSub, name: Ket.PubSub},
       {Ket.Keys.Cache, load: boot[:app_db_url] != nil},
-      Ket.Computed.Cache
+      Ket.Computed.Cache,
+      KetWeb.Edge.ComputedStream
     ]
   end
 

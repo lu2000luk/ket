@@ -10,6 +10,8 @@ defmodule KetWeb.Edge.Computed do
   | `POST /c/v1/values:batch_get` `{"items": [{"key", "user"?}]}` | `{"items": [{key, user, value, version, updated_at, expires_at}]}` |
   | `GET /c/v1/users/{app_user_id}/kv?keys=a,b` | `{"values": {"a": {value, version, expires_at}, "b": null}}`; `$` keys are always null |
   | `PUT /c/v1/users/{app_user_id}/kv/{key}` `{"value", "ttl_ms"?, "idem"?}` | the `users.kv_set` Op; `If-Match: <version>` (0: must not exist) |
+  | `GET /c/v1/stream?keys=a,b[&user=…]` | SSE change delivery, `KetWeb.Edge.ComputedStream` |
+  | `GET /c/v1/socket` | WebSocket change delivery, `KetWeb.Edge.ComputedSocket` |
 
   A list or batch fails as a whole when any key is not readable. At most #{100} keys or items per request. Every read
   carries a strong `ETag` (`"<version>"` for one value, a digest of the keys and versions for a list) and answers
@@ -19,6 +21,7 @@ defmodule KetWeb.Edge.Computed do
 
   alias Ket.{Computed, Error, Keys, Ops, UserKV}
   alias Ket.Computed.Auth
+  alias KetWeb.Edge.{ComputedSocket, ComputedStream}
   alias KetWeb.Problem
 
   @max_keys 100
@@ -26,6 +29,10 @@ defmodule KetWeb.Edge.Computed do
   @max_age 60
 
   @doc "Serves a `/c/v1/…` request."
+  # the socket authenticates in its first frame (02 §11.3)
+  def call(%{method: "GET", path_info: ["c", "v1", "socket"]} = conn),
+    do: ComputedSocket.upgrade(conn, client_ip(conn))
+
   def call(%{path_info: ["c", "v1" | path]} = conn) do
     path = Enum.map(path, &URI.decode/1)
 
@@ -55,6 +62,19 @@ defmodule KetWeb.Edge.Computed do
 
     case result do
       {:ok, e} -> respond(conn, entry_json(e), Computed.etag(e.version), [e])
+      {:error, err} -> Problem.send(conn, err)
+    end
+  end
+
+  defp route("GET", ["stream"], conn, a) do
+    conn = fetch_query_params(conn)
+    user = conn.query_params["user"]
+
+    with {:ok, keys} <- keys_param(conn),
+         true <- is_nil(user) or is_binary(user) do
+      ComputedStream.sse(conn, a, for(k <- keys, do: {k, user}), client_ip(conn))
+    else
+      false -> Problem.send(conn, invalid("user must be one app user id"))
       {:error, err} -> Problem.send(conn, err)
     end
   end
@@ -312,6 +332,8 @@ defmodule KetWeb.Edge.Computed do
 
   defp not_found, do: {:error, Error.new(:not_found, "no such value")}
   defp invalid(msg), do: Error.new(:invalid_input, msg)
+
+  defp client_ip(conn), do: Ket.Ingest.client_ip(conn.remote_ip, header(conn, "x-forwarded-for"))
 
   defp header(conn, name), do: conn |> get_req_header(name) |> List.first()
 
