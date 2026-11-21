@@ -31,7 +31,10 @@ defmodule Ket.Computed.Definition do
     ])
     |> validate_required([:key, :scope, :visibility])
     |> validate_format(:key, Ket.Computed.key_format())
-    |> validate_number(:ttl_seconds, greater_than: 0)
+    |> validate_number(:ttl_seconds,
+      greater_than: 0,
+      less_than_or_equal_to: div(Ket.Computed.max_ttl_ms(), 1000)
+    )
     |> validate_length(:description, max: 1000)
     |> unique_constraint(:key, name: :computed_definitions_project_id_key_index)
   end

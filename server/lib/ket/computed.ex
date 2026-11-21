@@ -53,6 +53,8 @@ defmodule Ket.Computed do
   alias Ket.Computed.{Cache, Definition, Value}
 
   @max_value 64 * 1024
+  # 10 years: keeps `expires_at` representable
+  @max_ttl_ms 10 * 365 * 86_400_000
 
   @type entry :: %{
           key: String.t(),
@@ -132,7 +134,8 @@ defmodule Ket.Computed do
            from d in Definition,
              where: d.project_id == ^project_id and d.key == ^key and is_nil(d.deleted_at)
          ) do
-      nil -> {0, nil}
+      # a miss is not cached: any pk could fill the table with random keys
+      nil -> {nil, nil}
       d -> {DateTime.to_unix(d.updated_at, :microsecond), d}
     end
   end
@@ -415,8 +418,11 @@ defmodule Ket.Computed do
   end
 
   defp ttl(nil), do: {:ok, nil}
-  defp ttl(ms) when is_integer(ms) and ms > 0, do: {:ok, ms}
-  defp ttl(_), do: invalid("ttl_ms must be a positive integer", "invalid_ttl")
+  defp ttl(ms) when is_integer(ms) and ms > 0 and ms <= @max_ttl_ms, do: {:ok, ms}
+  defp ttl(_), do: invalid("ttl_ms must be an integer in 1..#{@max_ttl_ms}", "invalid_ttl")
+
+  @doc false
+  def max_ttl_ms, do: @max_ttl_ms
 
   defp expiry(_now, nil), do: nil
   defp expiry(now, ms), do: DateTime.add(now, ms, :millisecond)

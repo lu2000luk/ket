@@ -13,7 +13,8 @@ defmodule KetWeb.Edge.Computed do
   | `GET /c/v1/stream?keys=a,b[&user=…]` | SSE change delivery, `KetWeb.Edge.ComputedStream` |
   | `GET /c/v1/socket` | WebSocket change delivery, `KetWeb.Edge.ComputedSocket` |
 
-  A list or batch fails as a whole when any key is not readable. At most #{100} keys or items per request. Every read
+  A pk reads a `secret` key like an undefined one (404, or null in a list). A list or batch fails as a whole when
+  a `public_verified` key is not readable. At most #{100} keys or items per request. Every read
   carries a strong `ETag` (`"<version>"` for one value, a digest of the keys and versions for a list) and answers
   `If-None-Match` with 304 (ETag polling, 02 §11.3); `Cache-Control: private, max-age=min(time to expiry, 60)`.
   """
@@ -34,6 +35,7 @@ defmodule KetWeb.Edge.Computed do
     do: ComputedSocket.upgrade(conn, client_ip(conn))
 
   def call(%{path_info: ["c", "v1" | path]} = conn) do
+    # URI.decode leaves a malformed escape such as %zz as is (Elixir 1.20): no crash
     path = Enum.map(path, &URI.decode/1)
 
     case authenticate(conn) do
@@ -53,14 +55,8 @@ defmodule KetWeb.Edge.Computed do
   end
 
   defp route("GET", ["values", key], conn, a) do
-    result =
-      with {:ok, d, entry} <- Computed.read(a.env_id, key, nil),
-           :ok <- defined(d, :global),
-           :ok <- Auth.check(a.kind, a.env_id, d, a.user_token, nil) do
-        if entry, do: {:ok, entry}, else: not_found()
-      end
-
-    case result do
+    case read_one(a, {key, nil}) do
+      {:ok, nil} -> Problem.send(conn, Error.new(:not_found, "no such value"))
       {:ok, e} -> respond(conn, entry_json(e), Computed.etag(e.version), [e])
       {:error, err} -> Problem.send(conn, err)
     end
@@ -163,7 +159,7 @@ defmodule KetWeb.Edge.Computed do
     end
   end
 
-  # [{{key, app_user_id | nil}, entry | nil}]; an undefined key or a scope mismatch is null, a forbidden one fails all
+  # [{{key, app_user_id | nil}, entry | nil}]; an undefined, scope-mismatched or (for a pk) secret key is null
   defp read_all(a, items) do
     Enum.reduce_while(items, {:ok, []}, fn item, {:ok, acc} ->
       case read_one(a, item) do
@@ -177,24 +173,32 @@ defmodule KetWeb.Edge.Computed do
     end
   end
 
+  # the definition and the access check come first: a denied read never loads the value
   defp read_one(a, {key, app_user}) do
-    user = app_user && Ket.ID.derive_user(a.env_id, :app_user, app_user)
     scope = if app_user, do: :user, else: :global
 
-    case Computed.read(a.env_id, key, user) do
-      {:ok, %{scope: ^scope} = d, entry} ->
-        with :ok <- Auth.check(a.kind, a.env_id, d, a.user_token, app_user), do: {:ok, entry}
+    case Computed.definition(a.env_id, key) do
+      %{scope: ^scope} = d ->
+        case Auth.check(a.kind, a.env_id, d, a.user_token, app_user) do
+          :ok ->
+            Computed.get(
+              a.env_id,
+              key,
+              app_user && Ket.ID.derive_user(a.env_id, :app_user, app_user)
+            )
 
-      {:ok, _d, _entry} ->
+          # only a pk is forbidden (a secret key): it reads like an undefined one, so key names do not leak
+          {:error, %Error{code: :forbidden}} ->
+            {:ok, nil}
+
+          error ->
+            error
+        end
+
+      _ ->
         {:ok, nil}
-
-      error ->
-        error
     end
   end
-
-  defp defined(%{scope: scope}, scope), do: :ok
-  defp defined(_d, _scope), do: not_found()
 
   defp keys_param(conn) do
     keys =
@@ -330,7 +334,6 @@ defmodule KetWeb.Edge.Computed do
     end
   end
 
-  defp not_found, do: {:error, Error.new(:not_found, "no such value")}
   defp invalid(msg), do: Error.new(:invalid_input, msg)
 
   defp client_ip(conn), do: Ket.Ingest.client_ip(conn.remote_ip, header(conn, "x-forwarded-for"))

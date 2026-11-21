@@ -503,6 +503,8 @@ defmodule Ket.Scripts.BridgeTest do
       assert {403, _, _} = op(s, ro, "computed.delete", %{key: "g"})
 
       assert {400, _, %{"code" => "invalid_input"}} = op(s, inv, "computed.set", %{value: 1})
+      # a missing value is an error, never a silent null
+      assert {400, _, %{"code" => "invalid_input"}} = op(s, inv, "computed.set", %{key: "g"})
 
       assert {400, _, %{"code" => "invalid_input"}} =
                op(s, inv, "computed.set", %{key: "a/b", value: 1})

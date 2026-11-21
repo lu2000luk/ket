@@ -4,7 +4,7 @@ defmodule Ket.ComputedTest do
 
   alias Ket.{Actor, Computed, Error, Keys, Ops, Tenancy}
   alias Ket.Audit.Entry
-  alias Ket.Computed.Value
+  alias Ket.Computed.{Cache, Value}
 
   @script %Actor{kind: :script, id: "scv_test"}
 
@@ -87,8 +87,12 @@ defmodule Ket.ComputedTest do
 
       assert {:ok, _} = Computed.put(@script, env, "b", String.duplicate("x", 64 * 1024 - 2))
 
-      assert {:error, %Error{details: %{reason: "invalid_ttl"}}} =
-               Computed.put(@script, env, "b", 1, ttl_ms: 0)
+      for ttl <- [0, 10 * 365 * 86_400_000 + 1, 10 ** 18] do
+        assert {:error, %Error{details: %{reason: "invalid_ttl"}}} =
+                 Computed.put(@script, env, "b", 1, ttl_ms: ttl)
+      end
+
+      assert {:ok, _} = Computed.put(@script, env, "b", 1, ttl_ms: 10 * 365 * 86_400_000)
 
       assert {:error, %Error{code: :invalid_id}} =
                Computed.put(@script, env, "b", 1, user_id: "nope")
@@ -125,6 +129,31 @@ defmodule Ket.ComputedTest do
       assert %{visibility: :secret} = Computed.definition(c.env, "d")
 
       assert {:error, %Error{code: :invalid_input}} = Computed.define(c.prj.id, %{key: "bad key"})
+    end
+  end
+
+  describe "cache" do
+    test "an undefined key is not cached", c do
+      assert nil == Computed.definition(c.env, "missing_key")
+      assert [] == :ets.lookup(:ket_cmp_global, {:def, c.prj.id, "missing_key"})
+    end
+
+    test "an older version never replaces a newer one; a tombstone from another node reads as missing",
+         c do
+      {:ok, _} = Computed.put(@script, c.env, "o", "v1")
+      {:ok, e2} = Computed.put(@script, c.env, "o", "v2")
+      key = {:val, c.env, "o"}
+
+      # a late broadcast of version 1 (another node's slow write) is ignored
+      send(Cache, {:cmp_put, key, 1, %{e2 | version: 1, value: "v1"}})
+      _ = :sys.get_state(Cache)
+      assert {:ok, %{value: "v2", version: 2}} = Computed.get(c.env, "o")
+
+      # a newer tombstone broadcast by another node replaces it and reads as missing
+      now = DateTime.utc_now()
+      send(Cache, {:cmp_put, key, 3, %{e2 | version: 3, value: nil, expires_at: now}})
+      _ = :sys.get_state(Cache)
+      assert {:ok, nil} = Computed.get(c.env, "o")
     end
   end
 

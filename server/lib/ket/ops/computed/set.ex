@@ -15,7 +15,7 @@ defmodule Ket.Ops.Computed.Set do
         key: %Schema{type: :string, minLength: 1, maxLength: 200},
         user_id: %Schema{type: :string, description: "`usr_` id, for a user-scoped key"},
         value: %Schema{description: "any JSON value, at most 64 KiB encoded"},
-        ttl_ms: %Schema{type: :integer, minimum: 1},
+        ttl_ms: %Schema{type: :integer, minimum: 1, maximum: 315_360_000_000},
         public: %Schema{
           type: :boolean,
           description: "visibility public when this write defines the key"

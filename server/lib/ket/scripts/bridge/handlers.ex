@@ -109,7 +109,7 @@ defmodule Ket.Scripts.Bridge.Handlers do
 
   def computed_get(_call, _args), do: invalid("computed.get needs key")
 
-  def computed_set(call, %{"key" => key} = args) when is_binary(key) do
+  def computed_set(call, %{"key" => key, "value" => _} = args) when is_binary(key) do
     with {:ok, user} <- computed_user(call, args["user"]),
          {:ok, entry} <-
            Ket.Computed.put(Dispatch.actor(call), call.env_id, key, args["value"],
@@ -120,7 +120,7 @@ defmodule Ket.Scripts.Bridge.Handlers do
          do: {:ok, %{version: entry.version}}
   end
 
-  def computed_set(_call, _args), do: invalid("computed.set needs key")
+  def computed_set(_call, _args), do: invalid("computed.set needs key and value")
 
   def computed_delete(call, %{"key" => key} = args) when is_binary(key) do
     with {:ok, user} <- computed_user(call, args["user"]),
