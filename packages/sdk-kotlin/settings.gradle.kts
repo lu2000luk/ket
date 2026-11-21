@@ -5,3 +5,4 @@ dependencyResolutionManagement {
 }
 
 include(":wire")
+include(":flags")
