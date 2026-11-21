@@ -54,7 +54,7 @@ defmodule Ket.Ingest.RateLimit do
   Crash envelopes use only this bucket, not the key and IP event buckets. `{:error, seconds}` is the `Retry-After`.
   """
   @spec check_crash(String.t(), pos_integer()) :: :ok | {:error, pos_integer()}
-  def check_crash(env_id, cost \ 1) do
+  def check_crash(env_id, cost \\ 1) do
     {rate, burst} = limit(:crash)
     take({:crash, env_id}, cost, rate, burst)
   rescue
