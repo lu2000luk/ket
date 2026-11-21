@@ -1,0 +1,33 @@
+{
+  "name": "@ket/js",
+  "version": "0.1.0",
+  "description": "Ket browser SDK: events, identity, consent, offline queue, KPK transport and remote-evaluated flags",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ket/wire": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "fake-indexeddb": "6.2.8",
+    "happy-dom": "21.0.4",
+    "typescript": "6.0.3",
+    "vitest": "5.1.1"
+  }
+}

@@ -1,0 +1,810 @@
+import {
+  CONSENT_AI_LOGGING,
+  CONSENT_ANALYTICS,
+  CONSENT_COOKIELESS,
+  CONSENT_MARKETING,
+  CONSENT_PERSONALIZATION,
+  CONSENT_PRESENT,
+  CONSENT_REPLAY,
+  type KpkEvent,
+  type Props,
+} from "@ket/wire";
+import { loadAutocapture } from "./autocapture-hook.ts";
+import { createFlags, type FlagsInternal } from "./flags.ts";
+import { buildFrame, type Identity, jsonBody, stamp, withUuids } from "./frame.ts";
+import { type Counters, sanitize } from "./limits.ts";
+import { type Frame, LsStore, MemStore, openIdb, type Store } from "./store.ts";
+import type { AutocaptureOptions, CaptureOptions, Ket, KetOptions, KetPlugin } from "./types.ts";
+import { clamp, DAY, hash, newAnonymousId, sesForm, storage, uuidv7 } from "./util.ts";
+
+export const LIB_VERSION = "0.1.0";
+const KPK = "application/vnd.ket.kpk";
+const MAX_BATCH = 1000;
+const HOLD_MAX = 100;
+const HOLD_MS = 30_000;
+const HOUR = 3_600_000;
+const BACKOFF_BASE = 1000;
+const BACKOFF_CAP = 300_000;
+const MAX_AGE = 7 * DAY;
+const BEACON_MAX = 60_000;
+const RETRYABLE = new Set([404, 405, 408, 421, 429]);
+const ASCII_TOKEN = /^[\x21-\x7e]{1,4096}$/;
+
+const instances = new Map<string, Ket>();
+
+/** Persisted identity and preferences (one localStorage key). */
+interface Persisted {
+  aid?: string;
+  uid?: string | null;
+  sp?: Props;
+  groups?: Record<string, string>;
+  /** The consent decision: set by optIn / optOut. */
+  dec?: "granted" | "denied";
+}
+
+interface Session {
+  id: string;
+  start: number;
+  last: number;
+}
+
+const tm = (fn: () => void, ms: number) => {
+  const t = setTimeout(fn, ms);
+  // Do not keep a Node process alive for a flush timer.
+  (t as { unref?: () => void }).unref?.();
+  return t;
+};
+
+const tokenExp = (t: string): number => {
+  try {
+    const p = t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    return JSON.parse(atob(p)).exp * 1000 || Number.POSITIVE_INFINITY;
+  } catch {
+    return Number.POSITIVE_INFINITY;
+  }
+};
+
+const normalizeAutocapture = (a: KetOptions["autocapture"]): Required<AutocaptureOptions> => {
+  const on = a === undefined || a === true;
+  const g = (k: keyof AutocaptureOptions) => (typeof a === "object" ? (a[k] ?? true) : on);
+  return {
+    pageviews: g("pageviews"),
+    clicks: g("clicks"),
+    forms: g("forms"),
+    rageClicks: g("rageClicks"),
+    heatmaps: g("heatmaps"),
+    webVitals: g("webVitals"),
+  };
+};
+
+export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
+  if (typeof key !== "string" || !key.startsWith("ket_pk_"))
+    throw new TypeError("@ket/js: init needs a public key (ket_pk_…)");
+  if (!o?.host) throw new TypeError("@ket/js: `host` is required (there is no default Ket domain)");
+  const host = o.host.replace(/\/+$/, "");
+  const reg = `${key}@${host}`;
+  const existing = instances.get(reg);
+  if (existing) return existing;
+
+  const h = hash(reg);
+  const cookieless = !!o.cookieless;
+  const persist = !cookieless && o.persistence !== "memory" && o.persistence !== "none";
+  const mode = o.consent ?? "auto";
+  const flushAt = o.flushAt ?? 20;
+  const flushMs = o.flushIntervalMs ?? 10_000;
+  const idleMs = clamp(o.sessionIdleMinutes ?? 30, 5, 240) * 60_000;
+  let debugOn = !!o.debug;
+  const log = (...a: unknown[]) => {
+    if (debugOn) console.debug("[ket]", ...a);
+  };
+  const counters: Counters = { dropped: 0, retries: 0, dropped_values: 0 };
+  const ls = storage("localStorage");
+  const ss = storage("sessionStorage");
+  const psKey = `ket:${h}:s`;
+  const sesKey = `ket:${h}:ses`;
+
+  // ---- identity, consent, session -------------------------------------------------------
+  let ps: Persisted = {};
+  if (persist) {
+    try {
+      ps = JSON.parse(ls.get(psKey) ?? "{}") ?? {};
+    } catch {
+      ps = {};
+    }
+  }
+  let aid = ps.aid ?? o.bootstrap?.anonymousId ?? newAnonymousId();
+  let uid: string | null = cookieless ? null : (ps.uid ?? null);
+  let sp: Props = ps.sp ?? {};
+  let groups: Record<string, string> = ps.groups ?? {};
+  let dec = ps.dec;
+  const tokens = new Map<string, string>();
+  if (o.userToken && uid) tokens.set(uid, o.userToken);
+
+  const consentState = (): "granted" | "denied" | "pending" =>
+    dec ?? (mode === "auto" ? "granted" : mode);
+  // Nothing is stored before the user has decided, and nothing after a denial.
+  const mayStore = () => persist && consentState() === "granted";
+  const save = () => {
+    if (mayStore()) ls.set(psKey, JSON.stringify({ aid, uid, sp, groups, dec }));
+    else if (persist) ls.set(psKey, JSON.stringify({ dec }));
+  };
+  const consentBits = (): number => {
+    const s = consentState();
+    let b = cookieless ? CONSENT_COOKIELESS : 0;
+    if (s === "denied") return b | CONSENT_PRESENT;
+    if (s === "granted" && (dec || mode === "granted")) {
+      b |=
+        CONSENT_PRESENT |
+        CONSENT_ANALYTICS |
+        CONSENT_MARKETING |
+        CONSENT_PERSONALIZATION |
+        CONSENT_REPLAY |
+        CONSENT_AI_LOGGING;
+      const gpc = (globalThis.navigator as { globalPrivacyControl?: boolean } | undefined)
+        ?.globalPrivacyControl;
+      if (o.respectGpc !== false && gpc === true) b &= ~CONSENT_MARKETING;
+    }
+    return b;
+  };
+
+  let ses: Session | null = null;
+  if (mayStore()) {
+    try {
+      ses = JSON.parse(ss.get(sesKey) ?? "null");
+      if (!ses && typeof document !== "undefined") {
+        const m = document.cookie.match(new RegExp(`(?:^|; )ket_ses_${h}=([^;]+)`));
+        const [id, start, last] = (m?.[1] ?? "").split(".");
+        if (id) ses = { id, start: +start, last: +last };
+      }
+    } catch {
+      ses = null;
+    }
+  }
+  const touch = (now: number): string => {
+    if (!ses || now - ses.last > idleMs || now - ses.start > DAY)
+      ses = { id: uuidv7(now), start: now, last: now };
+    else ses.last = now;
+    if (mayStore()) {
+      ss.set(sesKey, JSON.stringify(ses));
+      try {
+        // shortcut: host-only cookie; a cross-subdomain session needs a cookie domain option.
+        // biome-ignore lint/suspicious/noDocumentCookie: the Cookie Store API is not universal yet
+        document.cookie = `ket_ses_${h}=${ses.id}.${ses.start}.${ses.last}; path=/; max-age=${DAY / 1000}; SameSite=Lax`;
+      } catch {
+        // No document: nothing to write.
+      }
+    }
+    return ses.id;
+  };
+
+  const context: Props = {
+    $lib: "web",
+    $lib_version: LIB_VERSION,
+    ...(o.appVersion ? { $app_version: o.appVersion } : {}),
+    ...(o.client ? { $client: o.client } : {}),
+    ...(typeof navigator !== "undefined" && navigator.language
+      ? { $locale: navigator.language }
+      : {}),
+    ...(typeof screen !== "undefined" && screen.width
+      ? { $screen_width: screen.width, $screen_height: screen.height }
+      : {}),
+  };
+
+  // ---- queue --------------------------------------------------------------------------
+  const queueName = `ket-${h}`;
+  const openStore = async (): Promise<Store> => {
+    if (!persist) return new MemStore();
+    if (o.persistence !== "localStorage" && typeof indexedDB !== "undefined") {
+      try {
+        return await openIdb(queueName);
+      } catch (e) {
+        log("IndexedDB unavailable, using localStorage", e);
+      }
+    }
+    // localStorage can exist and still throw (private windows): probe it before relying on it.
+    if (!ls.set("ket:probe", "1")) return new MemStore();
+    ls.set("ket:probe", null);
+    return new LsStore(queueName);
+  };
+  // Opened on first use, so nothing is created before the user has consented.
+  let storeCache: Promise<Store> | undefined;
+  const getStore = () => {
+    storeCache ??= openStore();
+    return storeCache;
+  };
+  const hasLocks = () => typeof navigator !== "undefined" && !!navigator.locks;
+
+  let stopped = false;
+  let chain: Promise<unknown> = Promise.resolve();
+  let hint = 0;
+  let flushTimer: ReturnType<typeof setTimeout> | undefined;
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  let pausedUntil = 0;
+  let unloading = false;
+  let forceJson = false;
+  let deflateOk = true;
+  let capsAt = 0;
+  const nextAt = new Map<string, number>();
+  const attempts = new Map<string, number>();
+  /** Frames created by this instance; any other frame found in the store has had a send before. */
+  const fresh = new Set<string>();
+  let held: { ev: KpkEvent; at: number }[] = [];
+
+  const online = () => typeof navigator === "undefined" || navigator.onLine !== false;
+  const useJson = () => o.wire === "json" || forceJson;
+
+  const armFlush = () => {
+    if (flushTimer || stopped) return;
+    flushTimer = tm(() => {
+      flushTimer = undefined;
+      if (online()) void drain(true);
+    }, flushMs);
+  };
+  const armRetry = (ms: number) => {
+    if (retryTimer) clearTimeout(retryTimer);
+    retryTimer = tm(
+      () => {
+        retryTimer = undefined;
+        void drain(true);
+      },
+      Math.max(ms, 0),
+    );
+  };
+
+  const enqueue = (ev: KpkEvent) => {
+    chain = chain
+      .then(async () => {
+        const s = await getStore();
+        // Without an atomic freeze (or a single sender) a re-batch needs explicit uuids.
+        if ((s.explicit || !hasLocks()) && !ev.uuid) ev.uuid = uuidv7(ev.ts);
+        counters.dropped += await s.put(ev);
+        armFlush();
+        if (++hint >= flushAt) void drain(false);
+      })
+      .catch((e) => log("could not persist an event", e));
+  };
+
+  const capture = (
+    name: string,
+    props?: Props,
+    c: CaptureOptions & { app_user_id?: string; unset?: string[] } = {},
+  ) => {
+    if (stopped) return;
+    const state = consentState();
+    if (state === "denied") return;
+    const sessionId = touch(Date.now());
+    const ev: KpkEvent = {
+      event: name,
+      ts: c.ts ?? Date.now(),
+      ...(c.uuid ? { uuid: c.uuid } : {}),
+      anonymous_id: aid,
+      app_user_id: c.app_user_id ?? uid,
+      session_id: sessionId,
+      context,
+      consent: consentBits(),
+      properties: { ...sp, ...props },
+      ...(c.set ? { set: c.set } : {}),
+      ...(c.setOnce ? { set_once: c.setOnce } : {}),
+      ...(c.unset ? { unset: c.unset } : {}),
+      ...(Object.keys(groups).length ? { groups: { ...groups } } : {}),
+    };
+    let out = sanitize(ev, counters, log);
+    if (out && o.beforeSend) {
+      try {
+        out = o.beforeSend(out);
+      } catch (e) {
+        log("beforeSend threw; event kept", e);
+      }
+      if (!out) return log("event dropped by beforeSend");
+      out = sanitize(out, counters, log);
+    }
+    if (!out) {
+      counters.dropped++;
+      return;
+    }
+    if (state === "pending") {
+      held = held.filter((x) => Date.now() - x.at < HOLD_MS).slice(-(HOLD_MAX - 1));
+      held.push({ ev: out, at: Date.now() });
+    } else enqueue(out);
+  };
+
+  // ---- sending ------------------------------------------------------------------------
+  let draining: Promise<void> | null = null;
+  let again = false;
+  let forceNext = false;
+
+  const drain = (force: boolean): Promise<void> => {
+    if (stopped || consentState() !== "granted") return Promise.resolve();
+    forceNext ||= force;
+    if (draining) {
+      again = true;
+      return draining;
+    }
+    draining = (async () => {
+      do {
+        again = false;
+        const f = forceNext;
+        forceNext = false;
+        await locked(() => pass(f));
+        // Events a blocked or paused pass left behind are picked up by the next interval.
+        if ((await (await getStore()).count()) > 0) armFlush();
+      } while (again);
+    })()
+      .catch((e) => log("send loop failed", e))
+      .finally(() => {
+        draining = null;
+      });
+    return draining;
+  };
+
+  const locked = async (fn: () => Promise<void>) => {
+    if (!hasLocks()) return fn();
+    await navigator.locks.request(`ket-send:${h}`, { ifAvailable: true }, async (lock) => {
+      if (lock) await fn();
+    });
+  };
+
+  const give = (f: Frame) => {
+    for (const k of ["dropped", "retries", "dropped_values"] as const)
+      counters[k] += f.stats?.[k] ?? 0;
+  };
+  const drop = async (s: Store, f: Frame, why: string) => {
+    log(`batch ${f.id} dropped: ${why}`);
+    await s.replace(f.id, []);
+    counters.dropped += f.events.length;
+    give(f);
+    nextAt.delete(f.id);
+    attempts.delete(f.id);
+  };
+
+  const identityFor = (evs: KpkEvent[]): Identity => {
+    const out: Identity = [];
+    for (const e of evs) {
+      const u = e.app_user_id;
+      const t = u ? tokens.get(u) : undefined;
+      if (u && t && ASCII_TOKEN.test(t) && !out.some((x) => x.app_user_id === u))
+        out.push({ app_user_id: u, token: t });
+    }
+    return out;
+  };
+
+  const ensureToken = async () => {
+    if (!o.getUserToken || !uid) return;
+    const t = tokens.get(uid);
+    if (t && tokenExp(t) - Date.now() > 60_000) return;
+    try {
+      tokens.set(uid, await o.getUserToken());
+    } catch (e) {
+      log("getUserToken failed", e);
+    }
+  };
+
+  /** Moves the oldest events into a frozen frame. */
+  const freeze = async (s: Store): Promise<"ok" | "empty" | "retry"> => {
+    const { keys, events } = await s.pending(MAX_BATCH);
+    if (!keys.length) return "empty";
+    await ensureToken();
+    const queueLen = await s.count();
+    const id = uuidv7();
+    for (let n = keys.length; ; n = Math.ceil(n / 2)) {
+      const evs = events.slice(0, n);
+      const snap = { ...counters };
+      const stats: Record<string, number> = {};
+      for (const k of ["dropped", "retries", "dropped_values"] as const)
+        if (snap[k]) stats[k] = snap[k];
+      const attach = Object.keys(stats).length > 0;
+      if (attach) {
+        stats.queue_len = queueLen;
+        stats.oldest_ms = Math.max(0, Date.now() - Math.min(...evs.map((e) => e.ts)));
+      }
+      const r = await buildFrame(evs, {
+        id,
+        identity: identityFor(evs),
+        stats: attach ? stats : null,
+        now: Date.now(),
+        deflate: deflateOk && o.wire !== "json",
+      });
+      if (r === "big") {
+        if (n > 1) continue;
+        // One event that no frame can hold: remove it instead of blocking the queue.
+        const tomb: Frame = {
+          id,
+          created: Date.now(),
+          events: [],
+          bytes: new Uint8Array(),
+          codec: 0,
+          identity: [],
+          stats: null,
+        };
+        if (await s.freeze(keys.slice(0, 1), tomb)) {
+          await s.replace(id, []);
+          counters.dropped++;
+        }
+        return "retry";
+      }
+      if (!(await s.freeze(keys.slice(0, n), r.frame))) return "retry";
+      for (const k of ["dropped", "retries", "dropped_values"] as const) counters[k] -= snap[k];
+      counters.dropped_values += r.droppedValues;
+      fresh.add(id);
+      hint = 0;
+      return "ok";
+    }
+  };
+
+  const retryAfterMs = (res: Response): number => {
+    const v = res.headers?.get("retry-after");
+    if (!v) return 0;
+    const sec = Number(v);
+    const ms = Number.isFinite(sec) ? sec * 1000 : Date.parse(v) - Date.now();
+    return Number.isFinite(ms) ? Math.max(0, ms) : 0;
+  };
+
+  const post = async (f: Frame): Promise<Response | "beaconed" | null> => {
+    const now = Date.now();
+    const json = useJson();
+    let body: Uint8Array | string;
+    if (json) body = jsonBody(f, now);
+    else {
+      stamp(f.bytes, now, (attempts.get(f.id) ?? 0) > 0 || !fresh.has(f.id));
+      body = f.bytes;
+    }
+    const type = json ? "application/json" : KPK;
+    const url = `${host}/i/v1/batch`;
+    const size = typeof body === "string" ? body.length : body.length;
+    try {
+      return await fetch(url, {
+        method: "POST",
+        headers: { authorization: `Bearer ${key}`, "content-type": type },
+        body: body as BodyInit,
+        // keepalive carries a 64 KiB in-flight cap (SDK_SPEC.md §4).
+        keepalive: unloading && size <= BEACON_MAX,
+      });
+    } catch (e) {
+      log("send failed", e);
+      if (unloading && size <= BEACON_MAX && typeof navigator?.sendBeacon === "function") {
+        // No answer is possible: the frame stays persisted and the next load resends it.
+        if (navigator.sendBeacon(`${url}?k=${key}`, new Blob([body as BlobPart], { type })))
+          return "beaconed";
+      }
+      return null;
+    }
+  };
+
+  const refreshCaps = async () => {
+    capsAt = Date.now();
+    try {
+      const j = await (await fetch(`${host}/i/v1/capabilities`)).json();
+      if (Array.isArray(j.kpk_versions)) forceJson = !j.kpk_versions.includes(1);
+      if (Array.isArray(j.codecs)) deflateOk = j.codecs.includes("deflate-raw");
+    } catch (e) {
+      log("capabilities unavailable", e);
+    }
+  };
+
+  const pass = async (force: boolean) => {
+    const s = await getStore();
+    if (o.wire !== "json" && Date.now() - capsAt > DAY) void refreshCaps();
+    for (let aborts = 0; ; ) {
+      if (stopped || consentState() !== "granted" || !online() || Date.now() < pausedUntil) return;
+      const f = (await s.frames())[0];
+      if (!f) {
+        const n = await s.count();
+        if (!n || (!force && n < flushAt)) return;
+        const r = await freeze(s);
+        if (r === "empty") return;
+        if (r === "retry" && ++aborts > 3) return;
+        continue;
+      }
+      const now = Date.now();
+      if (now - f.created > MAX_AGE) {
+        await drop(s, f, "older than 7 days");
+        continue;
+      }
+      const wait = (nextAt.get(f.id) ?? 0) - now;
+      if (wait > 0) return armRetry(wait);
+
+      const res = await post(f);
+      if (res === "beaconed") return;
+      const status = res ? res.status : 0;
+      if (res?.ok) {
+        const j = await res.json().catch(() => null);
+        await s.replace(f.id, []);
+        nextAt.delete(f.id);
+        attempts.delete(f.id);
+        if (j && "cfg_version" in j) flagsInst?.cfgVersion(j.cfg_version);
+        continue;
+      }
+      if (status === 413) {
+        if (f.events.length < 2) {
+          await drop(s, f, "a single event is over the size limit");
+          continue;
+        }
+        const evs = withUuids(f.events, f.id);
+        const mid = Math.ceil(evs.length / 2);
+        const halves = await Promise.all(
+          [evs.slice(0, mid), evs.slice(mid)].map((part, i) =>
+            buildFrame(part, {
+              id: uuidv7(),
+              identity: f.identity.filter((x) => part.some((e) => e.app_user_id === x.app_user_id)),
+              stats: i === 0 ? f.stats : null,
+              now,
+              deflate: deflateOk && !useJson(),
+            }),
+          ),
+        );
+        if (halves.some((x) => x === "big")) {
+          await drop(s, f, "cannot be split further");
+          continue;
+        }
+        const [a, b] = halves.map((x, i) => ({
+          ...(x as { frame: Frame }).frame,
+          created: f.created + i,
+        }));
+        await s.replace(f.id, [a, b]);
+        fresh.add(a.id);
+        fresh.add(b.id);
+        nextAt.delete(f.id);
+        attempts.delete(f.id);
+        continue;
+      }
+      if (status === 415) {
+        if (f.codec === 0 || useJson()) {
+          await drop(s, f, "unsupported codec");
+          continue;
+        }
+        const r = await buildFrame(withUuids(f.events, f.id), {
+          id: f.id,
+          identity: f.identity,
+          stats: f.stats,
+          now,
+          deflate: false,
+        });
+        if (r === "big") await drop(s, f, "cannot re-encode");
+        else await s.replace(f.id, [{ ...r.frame, created: f.created }]);
+        continue;
+      }
+      if (
+        status === 400 &&
+        !useJson() &&
+        (await res?.text().catch(() => ""))?.includes("unsupported_wire_version")
+      ) {
+        forceJson = true; // until the next capabilities refresh; this batch is resent as JSON
+        continue;
+      }
+      if (status === 401 || status === 403) {
+        pausedUntil = Date.now() + HOUR;
+        log(`ingest answered ${status}: sending paused for 1 h`);
+        armRetry(HOUR);
+        return;
+      }
+      if (status === 0 || status >= 500 || RETRYABLE.has(status)) {
+        const n = attempts.get(f.id) ?? 0;
+        attempts.set(f.id, n + 1);
+        counters.retries++;
+        const jitter = Math.random() * Math.min(BACKOFF_CAP, BACKOFF_BASE * 2 ** n);
+        nextAt.set(f.id, Date.now() + Math.max(jitter, res ? retryAfterMs(res) : 0));
+        continue;
+      }
+      await drop(s, f, `rejected with ${status}`);
+    }
+  };
+
+  // ---- consent ------------------------------------------------------------------------
+  const release = () => {
+    const now = Date.now();
+    const bits = consentBits();
+    for (const x of held) if (now - x.at < HOLD_MS) enqueue({ ...x.ev, consent: bits });
+    held = [];
+  };
+
+  // ---- plugins and lifecycle ----------------------------------------------------------
+  const hideCbs = new Set<() => void>();
+  const teardowns = new Set<() => void>();
+  const hide = () => {
+    for (const cb of hideCbs) {
+      try {
+        cb();
+      } catch (e) {
+        log("hide callback failed", e);
+      }
+    }
+    unloading = true;
+    void drain(true).finally(() => {
+      unloading = false;
+    });
+  };
+  const onVis = () => {
+    if (document.hidden) hide();
+  };
+  const onOnline = () => void drain(true);
+  if (typeof window !== "undefined") {
+    window.addEventListener("pagehide", hide);
+    window.addEventListener("online", onOnline);
+    document.addEventListener("visibilitychange", onVis);
+  }
+
+  // ---- flags (created on first use) ---------------------------------------------------
+  let flagsInst: FlagsInternal | undefined;
+  const getFlags = () =>
+    (flagsInst ??= createFlags({
+      host,
+      key,
+      cacheKey: mayStore() ? `ket:${h}:flags` : null,
+      identity: () => ({ anon: aid, uid }),
+      token: () => (uid ? tokens.get(uid) : undefined),
+      appVersion: o.appVersion,
+      bootstrap: o.bootstrap,
+      expose: (p) => capture("$flag_exposure", p),
+      log,
+    }));
+
+  const identityChanged = (clear = false) => {
+    if (!flagsInst) return;
+    if (clear) flagsInst.clear();
+    void ensureToken().then(() => flagsInst?.refresh());
+  };
+
+  const ket: Ket = {
+    track(event, properties, c) {
+      if (typeof event === "string" && event.startsWith("$"))
+        return log(`"${event}": names starting with $ are reserved`);
+      capture(event, properties, c);
+    },
+    identify(id, set, setOnce, c) {
+      if (cookieless) return log("identify is disabled in cookieless mode");
+      if (typeof id !== "string" || !id) return log("identify needs an app user id");
+      if (uid && uid !== id)
+        log("identify as a different user without reset(): call reset() on logout");
+      if (c?.userToken) tokens.set(id, c.userToken);
+      const changed = uid !== id;
+      uid = id;
+      save();
+      if (changed || set || setOnce) capture("$identify", {}, { set, setOnce });
+      if (changed) identityChanged();
+    },
+    alias(newId, previousId) {
+      capture("$create_alias", { $previous_id: previousId ?? aid }, { app_user_id: newId });
+    },
+    group(type, k, properties) {
+      groups = { ...groups, [type]: k };
+      save();
+      capture("$groupidentify", { $group_type: type, $group_key: k }, { set: properties });
+    },
+    page(properties) {
+      const doc = typeof document !== "undefined" ? document : undefined;
+      capture("$pageview", {
+        ...(typeof location !== "undefined" ? { $current_url: location.href } : {}),
+        ...(doc ? { $title: doc.title, $referrer: doc.referrer } : {}),
+        ...properties,
+      });
+    },
+    setUserProperties(set, setOnce, unset) {
+      capture("$set", {}, { set, setOnce, unset });
+    },
+    register(props) {
+      sp = { ...sp, ...props };
+      save();
+    },
+    unregister(k) {
+      const { [k]: _, ...rest } = sp;
+      sp = rest;
+      save();
+    },
+    reset() {
+      uid = null;
+      aid = newAnonymousId();
+      sp = {};
+      groups = {};
+      tokens.clear();
+      ses = null;
+      ss.set(sesKey, null);
+      save();
+      identityChanged(true);
+    },
+    optIn() {
+      dec = "granted";
+      save();
+      release();
+      capture("$opt_in");
+      void drain(false);
+    },
+    optOut() {
+      dec = "denied";
+      held = [];
+      ss.set(sesKey, null);
+      save(); // keeps the decision only: the anonymous id and super properties are gone
+      if (storeCache)
+        chain = chain.then(async () => (await getStore()).clear()).catch((e) => log(e));
+    },
+    hasOptedOut: () => consentState() === "denied",
+    async flush() {
+      await chain;
+      await drain(true);
+    },
+    async shutdown() {
+      await ket.flush();
+      stopped = true;
+      clearTimeout(flushTimer);
+      clearTimeout(retryTimer);
+      if (typeof window !== "undefined") {
+        window.removeEventListener("pagehide", hide);
+        window.removeEventListener("online", onOnline);
+        document.removeEventListener("visibilitychange", onVis);
+      }
+      for (const t of teardowns) t();
+      flagsInst?.destroy();
+      instances.delete(reg);
+    },
+    debug(on = true) {
+      debugOn = on;
+    },
+    setUserToken(t) {
+      if (!uid) return;
+      if (t) tokens.set(uid, t);
+      else tokens.delete(uid);
+    },
+    get anonymousId() {
+      return aid;
+    },
+    get appUserId() {
+      return uid;
+    },
+    get sessionId() {
+      if (!ses) touch(Date.now());
+      return sesForm((ses as Session).id);
+    },
+    get flags() {
+      return getFlags();
+    },
+    ai: {
+      headers(c) {
+        const t = uid ? tokens.get(uid) : undefined;
+        return {
+          ...(uid ? { "ket-user-id": uid } : {}),
+          "ket-session-id": ket.sessionId,
+          ...(c?.conversationId ? { "ket-conversation-id": c.conversationId } : {}),
+          ...(t ? { "ket-user-token": t } : {}),
+        };
+      },
+    },
+    use(plugin: KetPlugin) {
+      const off = plugin({
+        ket,
+        options: o,
+        autocapture: normalizeAutocapture(o.autocapture),
+        capture: (n, p, c) => capture(n, p, c),
+        onHide(cb) {
+          hideCbs.add(cb);
+          return () => void hideCbs.delete(cb);
+        },
+        now: () => Date.now(),
+      });
+      if (!off) return () => {};
+      teardowns.add(off);
+      return () => {
+        teardowns.delete(off);
+        off();
+      };
+    },
+  };
+  instances.set(reg, ket);
+
+  // Persisted frames from an earlier load are sent now; a denied state wipes what is left.
+  const state0 = consentState();
+  if (state0 === "denied") void getStore().then((s) => s.clear());
+  else if (state0 === "granted") {
+    if (o.wire !== "json") void refreshCaps();
+    void getStore().then(async (s) => {
+      if ((await s.count()) + (await s.frames()).length > 0) {
+        armFlush();
+        void drain(false);
+      }
+    });
+  }
+  save();
+  for (const p of o.plugins ?? []) ket.use(p);
+  const ac = normalizeAutocapture(o.autocapture);
+  if (Object.values(ac).some(Boolean))
+    void loadAutocapture().then((p) => p && !stopped && ket.use(p));
+  return ket;
+}
