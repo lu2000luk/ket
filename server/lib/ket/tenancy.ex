@@ -77,6 +77,13 @@ defmodule Ket.Tenancy do
 
   def delete_project(%Project{} = project), do: soft_delete(project)
 
+  @doc "Re-reads `project` for a read-modify-write of its `settings`, like `lock_environment/1`."
+  @spec lock_project(struct()) :: struct()
+  def lock_project(%Project{id: id}) do
+    q = from(p in Project, where: p.id == ^id)
+    Repo.one!(if Repo.dialect() == :postgres, do: lock(q, "FOR UPDATE"), else: q)
+  end
+
   @doc "Creates an environment with a fresh identity secret (01 §4.7)."
   @spec create_environment(map()) :: result(struct())
   def create_environment(attrs) do

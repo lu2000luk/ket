@@ -5,7 +5,7 @@ defmodule Ket.Scripts.Bridge.Handlers do
   alias Ket.Error
   alias Ket.Flags.Eval.Result
   alias Ket.Flags.Snapshot
-  alias Ket.Scripts.Bridge.Dispatch
+  alias Ket.Scripts.Bridge.{Dispatch, Secrets}
 
   require Logger
 
@@ -234,7 +234,8 @@ defmodule Ket.Scripts.Bridge.Handlers do
   def log_flush(call, %{"lines" => lines}) when is_list(lines) do
     for line <- Enum.take(lines, @max_lines), is_map(line) do
       level = Map.get(@levels, line["lvl"], :info)
-      msg = line["msg"] |> to_string() |> String.slice(0, @max_line)
+      # 03 §11: secret values this invocation received never reach the log
+      msg = Secrets.scrub(call.inv, line["msg"] |> to_string() |> String.slice(0, @max_line))
       Logger.log(level, "script #{call.inv}: " <> msg)
     end
 
@@ -253,8 +254,11 @@ defmodule Ket.Scripts.Bridge.Handlers do
 
     for e <- Enum.take(errors, 20), is_map(e) do
       Logger.error(
-        "script #{call.inv} late error: #{String.slice(to_string(e["name"]), 0, 100)}: " <>
-          String.slice(to_string(e["message"]), 0, @max_line)
+        Secrets.scrub(
+          call.inv,
+          "script #{call.inv} late error: #{String.slice(to_string(e["name"]), 0, 100)}: " <>
+            String.slice(to_string(e["message"]), 0, @max_line)
+        )
       )
     end
 

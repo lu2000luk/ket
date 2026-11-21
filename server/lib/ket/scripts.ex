@@ -5,7 +5,8 @@ defmodule Ket.Scripts do
   `Ket.Scripts.HookCatalog`: the hook catalog, exported by `mix ket.gen.hooks`, and `Ket.Scripts.Dispatch`: hook
   dispatch over each env's handler registry, sync and `.background` (roadmap #49), and from inside a job for
   always-durable hooks (`Ket.Scripts.Jobs.WebhookReceive`, #59). `Ket.Scripts.DeadLetters`: the discarded jobs of
-  the `scripts` queue (03 §10.2). The control plane arrives with later roadmap steps.
+  the `scripts` queue (03 §10.2). `Ket.Scripts.EgressPolicy`: a project's `net.fetch` egress settings (03 §5.5,
+  roadmap #48). The control plane arrives with later roadmap steps.
   """
   use Boundary,
     deps: [
@@ -20,13 +21,16 @@ defmodule Ket.Scripts do
       Ket.ID,
       Ket.Ingest,
       Ket.Repo,
+      Ket.Secrets,
       Ket.Shard,
+      Ket.Tenancy,
       Ket.UserKV
     ],
     exports: [
       Bridge,
       DeadLetters,
       Dispatch,
+      EgressPolicy,
       Dispatch.Registry,
       HookCatalog,
       Jobs.WebhookReceive,

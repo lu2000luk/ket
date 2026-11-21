@@ -6,7 +6,7 @@ defmodule Ket.Config do
   config/runtime.exs stores under `config :ket, :boot`. Errors are one line
   naming the var, what was expected and what was given.
   """
-  use Boundary, deps: [Ket.Repo], exports: []
+  use Boundary, deps: [Ket.Repo, Ket.Vault], exports: []
 
   @roles ~w(edge api query ai scripts jobs state)a
 
@@ -16,6 +16,7 @@ defmodule Ket.Config do
     http_port: [type: :non_neg_integer, default: 8080],
     admin_port: [type: :non_neg_integer, default: 9090],
     secret_key_base: [type: {:or, [:string, nil]}],
+    encryption_keys: [type: {:or, [{:list, :any}, nil]}],
     app_db_url: [type: {:or, [:string, nil]}],
     app_db_read_url: [type: {:or, [:string, nil]}],
     app_db_pool_size: [type: :pos_integer, default: 20],
@@ -31,6 +32,7 @@ defmodule Ket.Config do
     workerd_mode: [type: {:in, [:process, :nocgroup]}, default: :process],
     scripts_max_inflight: [type: :pos_integer, default: 256],
     scripts_sandbox_procs: [type: :non_neg_integer, default: 1],
+    scripts_allow_http: [type: :boolean, default: false],
     http_acceptors: [type: :pos_integer, default: 256],
     http_max_connections: [type: :pos_integer, default: 16_384],
     ingest_max_inflight: [type: :pos_integer, default: 4096],
@@ -58,6 +60,8 @@ defmodule Ket.Config do
     {:http_port, "KET_HTTP_PORT", :port, false},
     {:admin_port, "KET_ADMIN_PORT", :port, false},
     {:secret_key_base, "KET_SECRET_KEY_BASE", :secret, true},
+    # Ket.Vault keyring (01 §13): kid:base64(32 bytes), comma list, first = active
+    {:encryption_keys, "KET_ENCRYPTION_KEYS", :keyring, false},
     {:app_db_url, "KET_APP_DB_URL", :db_url, true},
     {:app_db_read_url, "KET_APP_DB_READ_URL", :db_url, false},
     {:app_db_pool_size, "KET_APP_DB_POOL_SIZE", :pos_int, false},
@@ -75,6 +79,8 @@ defmodule Ket.Config do
     {:workerd_mode, "KET_WORKERD_MODE", :workerd_mode, false},
     {:scripts_max_inflight, "KET_SCRIPTS_MAX_INFLIGHT", :pos_int, false},
     {:scripts_sandbox_procs, "KET_SCRIPTS_SANDBOX_PROCS", :non_neg_int, false},
+    # script net.fetch may send plain http:// (03 §5.5)
+    {:scripts_allow_http, "KET_SCRIPTS_ALLOW_HTTP", :bool, false},
     # public listener (02 §6.2) and ingest admission control (02 §6.3, §6.5)
     {:http_acceptors, "KET_HTTP_ACCEPTORS", :pos_int, false},
     {:http_max_connections, "KET_HTTP_MAX_CONNECTIONS", :pos_int, false},
@@ -104,8 +110,8 @@ defmodule Ket.Config do
     {:storage_url, "KET_STORAGE_URL", :storage_url, false}
   ]
 
-  @unechoed [:secret, :secret_any, :url, :db_url]
-  @secrets [:secret_key_base, :ch_password]
+  @unechoed [:secret, :secret_any, :url, :db_url, :keyring]
+  @secrets [:secret_key_base, :ch_password, :encryption_keys]
   @url_keys [:app_db_url, :app_db_read_url, :ch_url, :ch_read_url]
 
   @doc "Every role name, in canonical order."
@@ -357,6 +363,16 @@ defmodule Ket.Config do
     if placeholder?(raw),
       do: {:error, "a real secret, not the .env.example placeholder"},
       else: {:ok, raw}
+  end
+
+  defp parse(:keyring, raw) do
+    with false <- placeholder?(raw),
+         {:ok, keys} <- Ket.Vault.parse_keyring(raw) do
+      {:ok, keys}
+    else
+      true -> {:error, "a real keyring, not the .env.example placeholder"}
+      :error -> {:error, "a comma list of kid:base64(32 bytes) with distinct kids"}
+    end
   end
 
   defp parse(:cidrs, raw) do

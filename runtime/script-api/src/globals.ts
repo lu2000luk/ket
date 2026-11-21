@@ -30,10 +30,12 @@ Object.assign(globalThis, {
 });
 
 // Plain fetch() leaves through the host's Egress; tag it with the exact invocation so Egress never has to guess (03 §5.5).
+// Elixir follows redirects (each hop re-checked, credentials dropped across origins), so workerd must not.
 const rawFetch = globalThis.fetch;
 globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   const req = new Request(input, init);
   const headers = new Headers(req.headers);
   headers.set("ket-invocation", cur().id);
-  return rawFetch(new Request(req, { headers }));
+  headers.set("ket-redirect", req.redirect);
+  return rawFetch(new Request(req, { headers, redirect: "manual" }));
 };

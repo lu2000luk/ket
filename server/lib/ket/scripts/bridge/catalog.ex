@@ -45,7 +45,7 @@ defmodule Ket.Scripts.Bridge.Catalog do
     "jobs.enqueue" => {"jobs:write", {:unavailable, "script jobs, #61"}},
     "ai.smart_decide" => {"ai:read", {:unavailable, "smartDecide, #76"}},
     "ai.complete" => {"ai:write", {:unavailable, "the AI proxy, #73"}},
-    "secrets.get" => {nil, {:unavailable, "secrets, #53"}},
+    "secrets.get" => {nil, {Ket.Scripts.Bridge.Secrets, :get}},
     "flags.evaluate" => {"flags:read", {H, :flags_evaluate}},
     "flags.override" => {"flags:write", {H, :flags_override}},
     "flags.get" => {"flags:read", {:op, "flags.get"}},

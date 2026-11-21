@@ -6,7 +6,16 @@ defmodule Ket.Egress do
   Always blocked: loopback, unspecified, link-local (incl. the 169.254.169.254 metadata IP, Azure 168.63.129.16),
   fd00:ec2::254, multicast/reserved and the IANA special-purpose ranges. IPv6 forms embedding an IPv4 address
   (mapped, compatible, NAT64 64:ff9b::/96, 6to4 2002::/16) are judged as that IPv4 address. Private ranges (RFC 1918, CGNAT, ULA, site-local fec0::/10) are blocked unless `allow_private: true`. A host listed
-  in `allow_hosts` (exact URL host string) skips the guard. Every address the name resolves to must pass.
+  in `allow_hosts` (exact URL host string) skips the address guard (not the target rules below). Every address the
+  name resolves to must pass.
+
+  Target rules (`parse_rules/1`: `api.example.com`, `*.example.com` for subdomains, an IP or a CIDR), checked after
+  resolving and before the address guard:
+
+    * `deny:` a host rule matching the host, or a CIDR containing any resolved address, refuses it (`:denied`);
+    * `allow:` when non-empty, only matching targets pass (`:not_allowed`): a host rule matching the host, or CIDRs
+      containing every resolved address. A target that matched the allowlist may also be private (the per-target
+      override of 01 §13); loopback, link-local and metadata addresses stay blocked.
 
   shortcut: one Mint connection per request (no pool); move to a Finch pool family when delivery volume needs it.
   """
@@ -18,9 +27,10 @@ defmodule Ket.Egress do
 
   @doc """
   Sends one request. Opts: `timeout:` total ms (default 10_000), `max_body:` bytes of the response body kept
-  (default 64 KiB; the rest is not read), `allow_private:`, `allow_hosts:`.
+  (default 64 KiB; the rest is not read), `overflow: :truncate | :error` (a body over `max_body` is cut, the default,
+  or fails with `{:error, :too_large}`), `allow_private:`, `allow_hosts:`, `allow:` / `deny:` (`parse_rules/1`).
   Errors: `{:error, {:blocked, reason}}`, `{:error, :invalid_url}`, `{:error, :nxdomain}`, `{:error, :timeout}`,
-  `{:error, term}` from the transport. Errors never carry headers or bodies.
+  `{:error, :too_large}`, `{:error, term}` from the transport. Errors never carry headers or bodies.
   """
   @spec request(String.t(), String.t(), [{String.t(), String.t()}], iodata(), keyword()) ::
           {:ok, response()} | {:error, term()}
@@ -29,7 +39,10 @@ defmodule Ket.Egress do
 
     with {:ok, uri} <- parse(url),
          {:ok, ip} <- resolve(uri, opts) do
-      send_request(uri, ip, method, headers, body, deadline, Keyword.get(opts, :max_body, 65_536))
+      send_request(uri, ip, method, headers, body, deadline, {
+        Keyword.get(opts, :max_body, 65_536),
+        Keyword.get(opts, :overflow, :truncate)
+      })
     end
   end
 
@@ -48,23 +61,122 @@ defmodule Ket.Egress do
 
   def parse(_url), do: {:error, :invalid_url}
 
-  @doc "The address to connect to, after the guard."
+  @doc "The address to connect to, after the target rules and the address guard."
   @spec resolve(URI.t(), keyword()) :: {:ok, :inet.ip_address()} | {:error, term()}
   def resolve(%URI{host: host}, opts) do
-    allow_private = Keyword.get(opts, :allow_private, false)
+    allow = Keyword.get(opts, :allow, [])
+    deny = Keyword.get(opts, :deny, [])
+    # an explicitly allowed target may be private (01 §13 per-target override)
+    private? = Keyword.get(opts, :allow_private, false) or allow != []
+    host = String.downcase(host)
 
-    with {:ok, [ip | _] = ips} <- addresses(host),
-         nil <-
-           if(host in Keyword.get(opts, :allow_hosts, []),
-             do: nil,
-             else: Enum.find_value(ips, &blocked(&1, allow_private))
-           ) do
-      {:ok, ip}
-    else
-      reason when is_atom(reason) -> {:error, {:blocked, reason}}
-      error -> error
+    with {:ok, [ip | _] = ips} <- addresses(host) do
+      cond do
+        rules_match?(deny, host, ips, :any) ->
+          {:error, {:blocked, :denied}}
+
+        allow != [] and not rules_match?(allow, host, ips, :all) ->
+          {:error, {:blocked, :not_allowed}}
+
+        host in Keyword.get(opts, :allow_hosts, []) ->
+          {:ok, ip}
+
+        reason = Enum.find_value(ips, &blocked(&1, private?)) ->
+          {:error, {:blocked, reason}}
+
+        true ->
+          {:ok, ip}
+      end
     end
   end
+
+  @doc """
+  Parses target rules: `"api.example.com"` (that host), `"*.example.com"` (its subdomains), `"10.1.2.3"` or
+  `"10.0.0.0/8"` / `"fd00::/8"` (addresses). Returns `{:error, entry}` for the first invalid entry.
+  """
+  @spec parse_rules([String.t()]) :: {:ok, [tuple()]} | {:error, term()}
+  def parse_rules(entries) when is_list(entries) do
+    entries
+    |> Enum.reduce_while([], fn e, acc ->
+      case rule(e) do
+        {:ok, r} -> {:cont, [r | acc]}
+        :error -> {:halt, {:error, e}}
+      end
+    end)
+    |> case do
+      {:error, _} = e -> e
+      rules -> {:ok, Enum.reverse(rules)}
+    end
+  end
+
+  @host ~r/\A(?=.{1,253}\z)[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9])?(\.[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9])?)*\z/
+
+  defp rule("*." <> rest) do
+    rest = String.downcase(rest)
+    if Regex.match?(@host, rest), do: {:ok, {:suffix, "." <> rest}}, else: :error
+  end
+
+  defp rule(entry) when is_binary(entry) do
+    case String.split(entry, "/") do
+      [addr] -> address_rule(addr, nil) || host_rule(String.downcase(addr))
+      [addr, bits] -> address_rule(addr, bits) || :error
+      _ -> :error
+    end
+  end
+
+  defp rule(_), do: :error
+
+  defp host_rule(h), do: if(Regex.match?(@host, h), do: {:ok, {:host, h}}, else: :error)
+
+  defp address_rule(addr, bits) do
+    with {:ok, ip} <- :inet.parse_strict_address(String.to_charlist(addr)),
+         {size, _} = int(ip),
+         {:ok, n} <- bits(bits, size) do
+      {:ok, {:cidr, ip, n}}
+    else
+      _ -> nil
+    end
+  end
+
+  defp bits(nil, size), do: {:ok, size}
+
+  defp bits(raw, size) do
+    case Integer.parse(raw) do
+      {n, ""} when n >= 0 and n <= size -> {:ok, n}
+      _ -> :error
+    end
+  end
+
+  defp rules_match?([], _host, _ips, _mode), do: false
+
+  defp rules_match?(rules, host, ips, mode) do
+    host_hit? =
+      Enum.any?(rules, fn
+        {:host, h} -> h == host
+        {:suffix, s} -> String.ends_with?(host, s)
+        _ -> false
+      end)
+
+    cidrs = for {:cidr, _, _} = c <- rules, do: c
+    in_any? = fn ip -> Enum.any?(cidrs, &in_cidr?(ip, &1)) end
+
+    host_hit? or
+      (cidrs != [] and
+         if(mode == :any, do: Enum.any?(ips, in_any?), else: Enum.all?(ips, in_any?)))
+  end
+
+  defp in_cidr?(ip, {:cidr, net, bits}) do
+    {n1, a} = int(v4_of(ip))
+    {n2, b} = int(net)
+    n1 == n2 and a >>> (n1 - bits) == b >>> (n2 - bits)
+  end
+
+  # an IPv4-mapped IPv6 address matches IPv4 rules
+  defp v4_of({0, 0, 0, 0, 0, 0xFFFF, x, y}), do: v4(x, y)
+  defp v4_of(ip), do: ip
+
+  defp int({a, b, c, d}), do: {32, (a <<< 24) + (b <<< 16) + (c <<< 8) + d}
+  defp int(ip), do: {128, ip |> Tuple.to_list() |> Enum.reduce(0, &((&2 <<< 16) + &1))}
 
   defp addresses(host) do
     name = String.to_charlist(host)
@@ -133,7 +245,7 @@ defmodule Ket.Egress do
 
   defp v4(x, y), do: {x >>> 8, x &&& 255, y >>> 8, y &&& 255}
 
-  defp send_request(uri, ip, method, headers, body, deadline, max_body) do
+  defp send_request(uri, ip, method, headers, body, deadline, {max_body, overflow}) do
     scheme = String.to_existing_atom(uri.scheme)
     path = (uri.path || "/") <> if(uri.query, do: "?" <> uri.query, else: "")
     connect = [hostname: uri.host, mode: :passive, transport_opts: [timeout: remaining(deadline)]]
@@ -141,7 +253,12 @@ defmodule Ket.Egress do
     with {:ok, conn} <- Mint.HTTP.connect(scheme, ip, uri.port, connect),
          {:ok, conn, ref} <- Mint.HTTP.request(conn, method, path, headers, body),
          {:ok, %{status: status, headers: hs, body: acc}} <-
-           recv(conn, ref, deadline, max_body, %{status: nil, headers: [], body: []}) do
+           recv(conn, ref, deadline, max_body, %{
+             status: nil,
+             headers: [],
+             body: [],
+             overflow: overflow
+           }) do
       {:ok, %{status: status, headers: hs, body: IO.iodata_to_binary(acc)}}
     else
       {:error, _conn, reason} -> {:error, error(reason)}
@@ -177,10 +294,19 @@ defmodule Ket.Egress do
 
   defp collect([{:data, ref, data} | rest], ref, max, acc) do
     body = [acc.body | data]
+    len = IO.iodata_length(body)
+
     # enough read: stop instead of buffering an unbounded body
-    if IO.iodata_length(body) >= max,
-      do: {:done, %{acc | body: binary_part(IO.iodata_to_binary(body), 0, max)}},
-      else: collect(rest, ref, max, %{acc | body: body})
+    cond do
+      acc.overflow == :error and len > max ->
+        {:error, :too_large}
+
+      acc.overflow != :error and len >= max ->
+        {:done, %{acc | body: binary_part(IO.iodata_to_binary(body), 0, max)}}
+
+      true ->
+        collect(rest, ref, max, %{acc | body: body})
+    end
   end
 
   defp collect([{:done, ref} | _], ref, _max, acc), do: {:done, acc}

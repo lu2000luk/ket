@@ -372,7 +372,7 @@ defmodule Ket.Scripts.BridgeTest do
       )
 
     for name <-
-          ~w(config.get appdb.query ext.call jobs.enqueue ai.smart_decide ai.complete secrets.get flags.set_state offers.grant offers.revoke journeys.enroll),
+          ~w(config.get appdb.query ext.call jobs.enqueue ai.smart_decide ai.complete flags.set_state offers.grant offers.revoke journeys.enroll),
         do:
           assert(
             {503, _, %{"code" => "unavailable", "detail" => "not available yet: " <> _}} =
@@ -385,8 +385,8 @@ defmodule Ket.Scripts.BridgeTest do
   test "net.fetch takes a raw body without being parsed", %{sock: sock} do
     inv = invocation()
 
-    # a secret ref URL is refused before anything is sent (the vault is #53)
-    assert {503, _, %{"code" => "unavailable"}} =
+    # a secret ref URL with no such secret is refused before anything is sent
+    assert {404, _, %{"code" => "not_found"}} =
              post(sock, "/bridge/v1/net.fetch", inv, "raw bytes", [
                {"ket-target-url", "https://ket-secret.invalid/hook"}
              ])
@@ -729,13 +729,14 @@ defmodule Ket.Scripts.BridgeTest do
           ],
           do: assert({400, _, _} = op(sock, invocation(), "net.fetch", bad))
 
-      assert {503, _, _} =
+      # secret refs and sign resolve against the project's secrets (net_fetch_test.exs); none exist here
+      assert {404, _, %{"details" => %{"reason" => "secret"}}} =
                op(sock, inv, "net.fetch", %{
                  url_ref: "https://x.example",
                  headers: %{"authorization" => "https://ket-secret.invalid/tok"}
                })
 
-      assert {503, _, _} =
+      assert {404, _, _} =
                op(sock, invocation(), "net.fetch", %{
                  url_ref: "https://x.example",
                  sign: %{secret: "s"}

@@ -192,6 +192,7 @@ defmodule Ket.Scripts.Runtime do
         sock
         |> Proc.request(:post, "/invoke", headers, json, deadline_ms + @slack_ms)
         |> reply(inv, id, key, boot)
+        |> scrub(inv)
       after
         finish(inv)
         :ets.update_counter(@procs, id, {6, -1})
@@ -227,6 +228,16 @@ defmodule Ket.Scripts.Runtime do
 
     if :ets.select_replace(@inflight, ms) == 0, do: :ets.delete(@inflight, inv)
   end
+
+  # 03 §11: the invocation's logs, error and would_do never carry a secret value the bridge gave it
+  defp scrub({:ok, resp}, inv) do
+    case Map.take(resp, ["logs", "error", "would_do"]) do
+      parts when map_size(parts) == 0 -> {:ok, resp}
+      parts -> {:ok, Map.merge(resp, Bridge.scrub(inv, parts))}
+    end
+  end
+
+  defp scrub(other, _inv), do: other
 
   defp not_quarantined(key) do
     if :ets.member(@quarantine, key),
