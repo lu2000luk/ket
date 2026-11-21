@@ -268,3 +268,72 @@ func TestFlagsNotReadyAndRulesPath(t *testing.T) {
 		t.Fatal("offline client used the network")
 	}
 }
+
+// hangingStream never answers the stream request (a silent proxy) until its context ends.
+type hangingStream struct {
+	*fakeHTTP
+	mu    sync.Mutex
+	tries int
+}
+
+func (h *hangingStream) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.URL.Path != "/f/v1/stream" {
+		return h.fakeHTTP.RoundTrip(req)
+	}
+	h.mu.Lock()
+	h.tries++
+	h.mu.Unlock()
+	<-req.Context().Done()
+	return nil, req.Context().Err()
+}
+
+func TestFlagsStreamHeaderTimeout(t *testing.T) {
+	h := &hangingStream{fakeHTTP: flagServer(t, make(chan *pipeStream), payloadV1)}
+	clk := newClock()
+	c, err := New("ket_sk_test", Options{Host: host, Transport: h, Clock: clk})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		_ = c.Shutdown(ctx)
+	}()
+	eventually(t, "a retry after an unanswered stream", func() bool {
+		clk.Advance(streamIdle)
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		return h.tries >= 2
+	})
+}
+
+func TestFlagsRemoteFetchBeforeClearIsNotCached(t *testing.T) {
+	streams := make(chan *pipeStream, 10)
+	base := flagServer(t, streams, payloadV1)
+	release, seen := make(chan struct{}), make(chan struct{}, 1)
+	h := &fakeHTTP{handle: func(r *rec) *http.Response {
+		if r.path == "/f/v1/evaluate" {
+			select {
+			case seen <- struct{}{}:
+			default:
+			}
+			<-release
+		}
+		return base.handle(r)
+	}}
+	c := newFlagsClient(t, h, newClock())
+	ctx := context.Background()
+	_ = c.Flags.Ready(ctx)
+	done := make(chan string)
+	go func() { done <- c.Flags.String(ctx, pro, "remote", "x") }()
+	<-seen
+	c.Flags.clearCache() // rules changed while the fetch was in flight
+	close(release)
+	if v := <-done; v != "gold" {
+		t.Fatalf("value %q", v)
+	}
+	c.Flags.String(ctx, pro, "remote", "x")
+	if n := len(h.on("/f/v1/evaluate")); n != 2 {
+		t.Fatalf("%d evaluate calls: the pre-clear result was cached", n)
+	}
+}

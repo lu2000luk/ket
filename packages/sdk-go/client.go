@@ -136,7 +136,7 @@ type Client struct {
 	crashes  chan []byte
 	flushReq chan chan struct{}
 	stop     chan struct{}
-	stopOnce sync.Once
+	done     chan struct{} // closed when the first Shutdown has finished
 	ctx      context.Context
 	cancel   context.CancelFunc
 	wg       sync.WaitGroup
@@ -181,7 +181,7 @@ func New(key string, o Options) (*Client, error) {
 		key: key, host: host, o: o, http: &http.Client{Transport: o.Transport}, clock: o.Clock,
 		libCtx: Props{{Key: "$lib", Value: lib}, {Key: "$lib_version", Value: Version}},
 		sent:   map[string]bool{}, codec: wire.CodecZstd,
-		kick: make(chan struct{}, 1), crashes: make(chan []byte, crashQueue), flushReq: make(chan chan struct{}), stop: make(chan struct{}),
+		kick: make(chan struct{}, 1), crashes: make(chan []byte, crashQueue), flushReq: make(chan chan struct{}), stop: make(chan struct{}), done: make(chan struct{}),
 	}
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	c.Flags = newFlags(c)
@@ -443,42 +443,54 @@ func (c *Client) Shutdown(ctx context.Context) error {
 	already := c.closed
 	c.closed = true
 	c.mu.Unlock()
-	var err error
-	if !already {
-		stop := context.AfterFunc(ctx, c.cancel)
-		deadline := c.clock.Now().Add(drainCap)
-		for ctx.Err() == nil {
-			if c.Flush(ctx) != nil {
-				break
-			}
-			c.mu.Lock()
-			now := c.clock.Now()
-			pending, paused := c.pendingLocked(), now.Before(c.pausedUntil)
-			wait := min(c.blockedForLocked(now), deadline.Sub(now))
-			c.mu.Unlock()
-			if !pending || wait <= 0 || paused {
-				break
-			}
-			select {
-			case <-c.clock.After(wait):
-			case <-ctx.Done():
-			}
+	if already { // wait for the first call's drain instead of aborting it
+		select {
+		case <-c.done:
+			return nil
+		default:
 		}
-		stop()
-		c.mu.Lock()
-		lost := len(c.queue)
-		for _, f := range c.frames {
-			lost += len(f.events)
-		}
-		c.mu.Unlock()
-		if lost > 0 {
-			c.logf("shutdown: %d events not delivered", lost)
-			err = fmt.Errorf("ket: %d events not delivered", lost)
+		select {
+		case <-c.done:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
 		}
 	}
-	c.stopOnce.Do(func() { close(c.stop) })
+	var err error
+	stop := context.AfterFunc(ctx, c.cancel)
+	deadline := c.clock.Now().Add(drainCap)
+	for ctx.Err() == nil {
+		if c.Flush(ctx) != nil {
+			break
+		}
+		c.mu.Lock()
+		now := c.clock.Now()
+		pending, paused := c.pendingLocked(), now.Before(c.pausedUntil)
+		wait := min(c.blockedForLocked(now), deadline.Sub(now))
+		c.mu.Unlock()
+		if !pending || wait <= 0 || paused {
+			break
+		}
+		select {
+		case <-c.clock.After(wait):
+		case <-ctx.Done():
+		}
+	}
+	stop()
+	c.mu.Lock()
+	lost := len(c.queue)
+	for _, f := range c.frames {
+		lost += len(f.events)
+	}
+	c.mu.Unlock()
+	if lost > 0 {
+		c.logf("shutdown: %d events not delivered", lost)
+		err = fmt.Errorf("ket: %d events not delivered", lost)
+	}
+	close(c.stop)
 	c.cancel()
 	c.wg.Wait()
+	close(c.done)
 	return err
 }
 
