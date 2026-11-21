@@ -55,12 +55,13 @@ defmodule KetWeb.Edge.RouterTest do
 
   # a decoded event with its JSON texts decoded, so the two paths compare by value
   defp comparable(
-         {name, ts, anon, app, ses, _ctx_idx, consent, uuid, props, set, once, unset, groups}
+         {name, ts, anon, app, ses, _ctx_idx, consent, uuid, props, set, once, unset, groups,
+          verified}
        ) do
     dec = fn j -> j && :json.decode(j) end
 
     {name, ts, anon, app, ses, consent, uuid, dec.(props), dec.(set), dec.(once), unset,
-     Enum.sort(groups)}
+     Enum.sort(groups), verified}
   end
 
   describe "golden vectors" do
@@ -449,7 +450,10 @@ defmodule KetWeb.Edge.RouterTest do
 
       assert %{"accepted" => 1} = body(conn)
 
-      assert [{"click", 1_795_168_801_500, "a", nil, nil, nil, 0, _, "{}", nil, nil, [], []}] =
+      assert [
+               {"click", 1_795_168_801_500, "a", nil, nil, nil, 0, _, "{}", nil, nil, [], [],
+                false}
+             ] =
                appended()
     end
 
@@ -515,8 +519,8 @@ defmodule KetWeb.Edge.RouterTest do
       assert body(conn)["accepted"] == 1
 
       assert [
-               {"purchase", _, "anon-1", nil, _, _, _, _, props, set, _, _, _},
-               {"$identify", _, "anon-1", "user-9", _, _, _, _, _, set2, _, _, _}
+               {"purchase", _, "anon-1", nil, _, _, _, _, props, set, _, _, _, false},
+               {"$identify", _, "anon-1", "user-9", _, _, _, _, _, set2, _, _, _, false}
              ] = appended()
 
       assert :json.decode(props) == %{"plan" => "pro"}
@@ -569,8 +573,116 @@ defmodule KetWeb.Edge.RouterTest do
       assert ["Order", "$identify", "$pageview", "$groupidentify", "$create_alias"] ==
                Enum.map(appended(), &elem(&1, 0))
 
-      assert [{_, _, _, "u1", _, _, _, <<_::128>> = uuid, _, _, _, _, _} | _] = appended()
+      assert [{_, _, _, "u1", _, _, _, <<_::128>> = uuid, _, _, _, _, _, true} | _] = appended()
       assert KPK.uuid_string(uuid) == "019aa0f1-2c3d-7a11-9b22-334455667788"
+    end
+  end
+
+  describe "identity_verified (01 §4.7)" do
+    alias Ket.Fixtures.UserToken
+
+    defp ev(name, user),
+      do: %{event: name, ts: 1_795_168_800_000, anonymous_id: "a1", app_user_id: user}
+
+    defp jev(name, user),
+      do: %{
+        "event" => name,
+        "anonymous_id" => "a1",
+        "app_user_id" => user,
+        "ts" => 1_795_168_800_000
+      }
+
+    defp marks, do: Enum.map(appended(), &{elem(&1, 3), elem(&1, 13)})
+
+    test "KPK IDENTITY marks only the events of the user each token proves", %{pk: pk, env: env} do
+      events = [ev("a", "alice"), ev("b", "bob"), ev("c", nil), ev("d", "mallory")]
+      # bob's entry carries alice's token: it proves nothing for bob
+      identity = [{"alice", UserToken.mint(env, "alice")}, {"bob", UserToken.mint(env, "alice")}]
+
+      assert kpk(KPK.frame(events, identity: identity), pk).status == 200
+
+      assert marks() ==
+               [{"alice", true}, {"bob", false}, {nil, false}, {"mallory", false}]
+    end
+
+    test "the ket-user-token header and the JSON user_token field", %{pk: pk, env: env} do
+      events = [jev("x", "alice"), jev("y", "bob")]
+
+      conn =
+        json(%{"events" => events}, pk, "/i/v1/batch", [
+          {"ket-user-token", UserToken.mint(env, "alice")}
+        ])
+
+      assert conn.status == 200
+      assert marks() == [{"alice", true}, {"bob", false}]
+
+      IngestWALMemory.reset()
+      body = %{"events" => events, "user_token" => UserToken.mint(env, "bob")}
+      assert json(body, pk).status == 200
+      assert marks() == [{"alice", false}, {"bob", true}]
+
+      # the header also works on KPK and the single-event endpoint
+      IngestWALMemory.reset()
+      header = [{"content-type", @kpk}, {"ket-user-token", UserToken.mint(env, "bob")}]
+      assert post("/i/v1/batch", KPK.frame([ev("k", "bob")]), pk, header).status == 200
+
+      single = Map.put(jev("s", "carol"), "user_token", UserToken.mint(env, "carol"))
+      assert json(single, pk, "/i/v1/e").status == 200
+      assert marks() == [{"bob", true}, {"carol", true}]
+    end
+
+    test "an unverified pk caller acting as another user is kept but unverified", %{
+      pk: pk,
+      env: env,
+      org: org
+    } do
+      {:ok, prj2} = Tenancy.create_project(%{org_id: org.id, slug: "other", name: "O"})
+
+      {:ok, env2} =
+        Tenancy.create_environment(%{
+          project_id: prj2.id,
+          slug: "p",
+          name: "P",
+          kind: :production
+        })
+
+      identify = fn ->
+        Map.merge(jev("$identify", "victim"), %{"set" => %{"plan" => "enterprise"}})
+      end
+
+      for token <- [
+            nil,
+            "garbage",
+            UserToken.mint(env, "attacker"),
+            UserToken.mint(env, "victim", ttl: 7 * 86_400 + 1),
+            UserToken.mint(env, "victim", now: System.os_time(:second) - 90_000),
+            UserToken.mint(env2, "victim", kid_in: :none)
+          ] do
+        IngestWALMemory.reset()
+        :ets.delete_all_objects(:ket_ingest_dedup)
+        body = %{"events" => [identify.()]}
+        body = if token, do: Map.put(body, "user_token", token), else: body
+        conn = json(body, pk)
+        assert conn.status == 200
+        assert body(conn)["accepted"] == 1
+        assert marks() == [{"victim", false}]
+      end
+    end
+
+    test "sk traffic is verified by definition", %{sk: sk} do
+      assert json(
+               %{"events" => [jev("x", "anyone"), jev("y", nil) |> Map.put("anonymous_id", "z")]},
+               sk
+             ).status ==
+               200
+
+      assert Enum.map(appended(), &elem(&1, 13)) == [true, true]
+    end
+
+    test "browsers may send the ket-user-token header (CORS)" do
+      conn = call(:options, "/i/v1/batch")
+      assert [allowed] = get_resp_header(conn, "access-control-allow-headers")
+      assert allowed =~ "ket-user-token"
     end
   end
 
