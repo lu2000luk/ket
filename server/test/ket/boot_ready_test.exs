@@ -84,6 +84,12 @@ defmodule Ket.BootReadyTest do
   end
 
   test "the app DB check reads Ecto's migration state (current test repo: nothing pending)" do
+    # Ecto.Migrator queries from its own process, so share the sandbox connection on Postgres
+    if Ket.Repo.impl() == Ket.Repo.PG do
+      :ok = Ecto.Adapters.SQL.Sandbox.checkout(Ket.Repo.PG)
+      Ecto.Adapters.SQL.Sandbox.mode(Ket.Repo.PG, {:shared, self()})
+    end
+
     boot = [roles: [:api], auto_migrate: false, app_db_url: "file:ignored", ch_url: nil]
     assert Ket.Boot.migrated?(boot)
   end
