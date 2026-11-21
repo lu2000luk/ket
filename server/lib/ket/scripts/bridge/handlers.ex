@@ -99,6 +99,46 @@ defmodule Ket.Scripts.Bridge.Handlers do
 
   def user_kv_incr(_call, _args), do: invalid("user.kv.incr needs user, key and idem")
 
+  # computed.* (03 §5.4 #10): `{key, user?, value?, ttl_ms?, public?}`; `user` a usr_ id or {app_id}
+  def computed_get(call, %{"key" => key} = args) when is_binary(key) do
+    with {:ok, user} <- computed_user(call, args["user"]),
+         {:ok, entry} <- Ket.Computed.get(call.env_id, key, user) do
+      {:ok, if(entry, do: %{value: entry.value, version: entry.version}, else: %{})}
+    end
+  end
+
+  def computed_get(_call, _args), do: invalid("computed.get needs key")
+
+  def computed_set(call, %{"key" => key} = args) when is_binary(key) do
+    with {:ok, user} <- computed_user(call, args["user"]),
+         {:ok, entry} <-
+           Ket.Computed.put(Dispatch.actor(call), call.env_id, key, args["value"],
+             user_id: user,
+             ttl_ms: args["ttl_ms"],
+             public: args["public"]
+           ),
+         do: {:ok, %{version: entry.version}}
+  end
+
+  def computed_set(_call, _args), do: invalid("computed.set needs key")
+
+  def computed_delete(call, %{"key" => key} = args) when is_binary(key) do
+    with {:ok, user} <- computed_user(call, args["user"]),
+         {:ok, deleted} <-
+           Ket.Computed.delete(Dispatch.actor(call), call.env_id, key, user_id: user),
+         do: {:ok, %{deleted: deleted}}
+  end
+
+  def computed_delete(_call, _args), do: invalid("computed.delete needs key")
+
+  # shortcut: the derived id, not the merge-canonical one; resolve merges once identity resolution (#27) lands
+  defp computed_user(_call, nil), do: {:ok, nil}
+
+  defp computed_user(call, %{"app_id" => app_id}) when is_binary(app_id) and app_id != "",
+    do: {:ok, Ket.ID.derive_user(call.env_id, :app_user, app_id)}
+
+  defp computed_user(_call, user), do: user_id(user)
+
   def log_flush(call, %{"lines" => lines}) when is_list(lines) do
     for line <- Enum.take(lines, @max_lines), is_map(line) do
       level = Map.get(@levels, line["lvl"], :info)
