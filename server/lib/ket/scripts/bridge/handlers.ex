@@ -238,7 +238,12 @@ defmodule Ket.Scripts.Bridge.Handlers do
     for line <- lines, is_map(line) do
       level = Map.get(@levels, line["lvl"], :info)
       # 03 §11: secret values this invocation received never reach the log
-      msg = Secrets.scrub(call.inv, line["msg"] |> to_string() |> Observe.Redact.scrub() |> String.slice(0, @max_line))
+      msg =
+        Secrets.scrub(
+          call.inv,
+          line["msg"] |> to_string() |> Observe.Redact.scrub() |> String.slice(0, @max_line)
+        )
+
       Logger.log(level, "script #{call.inv}: " <> msg)
     end
 
