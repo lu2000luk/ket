@@ -1,6 +1,98 @@
 defmodule Ket.ID do
   @moduledoc """
-  ID generation and encoding: UUIDv7 with TypeID-style `prefix_` + base32.
+  ID generation and encoding (01 §4.2): 128-bit UUIDs shown as `<prefix>_<26 chars lowercase Crockford base32>`
+  (TypeID v0.3 compatible). UUIDv7 by default; `usr_` and `iss_` are UUIDv8 name-based (`derive_user/3`,
+  `derive_issue/2`). Stored as the raw 16 bytes (`Ket.ID.Type`).
   """
-  use Boundary, deps: [], exports: []
+  use Boundary, deps: [], exports: [Type, Schema]
+
+  @prefixes ~w(agr air alr amm art asy att aud aut bdg cfg chn cli cmp cnn cnv coh crs dev dig dlv dom
+    dpl dsh dsr dst enr env evl evr evt exp exr fbk fcl flg fnd frp fsc grd iam ins inv iss job jrn key
+    kvk lnk lyr mdl mem met msg oac ofr org pmv prj prm prp prv ref rel res rev rfp rtr scr scv sec ses
+    srv sso stm sub tea tpl usr vk wdl whk)
+
+  @alphabet ~c"0123456789abcdefghjkmnpqrstvwxyz"
+  @encode @alphabet |> Enum.with_index() |> Map.new(fn {c, i} -> {i, c} end)
+  @decode @alphabet |> Enum.with_index() |> Map.new()
+
+  @doc "The registered prefixes (01 §4.2 registry)."
+  @spec prefixes() :: [String.t()]
+  def prefixes, do: @prefixes
+
+  @doc "A new UUIDv7 id with `prefix`; ids generated in different milliseconds sort by time."
+  @spec generate(String.t()) :: String.t()
+  def generate(prefix) do
+    <<rand_a::12, rand_b::62, _::6>> = :crypto.strong_rand_bytes(10)
+    encode(prefix, <<System.system_time(:millisecond)::48, 7::4, rand_a::12, 2::2, rand_b::62>>)
+  end
+
+  @doc "Encodes 16 bytes as a prefixed id. Raises on an unregistered prefix."
+  @spec encode(String.t(), <<_::128>>) :: String.t()
+  def encode(prefix, <<n::128>>) when prefix in @prefixes do
+    suffix =
+      for i <- 25..0//-1,
+          into: "",
+          do: <<Map.fetch!(@encode, Bitwise.band(Bitwise.bsr(n, 5 * i), 31))>>
+
+    prefix <> "_" <> suffix
+  end
+
+  @doc "Splits a prefixed id into its registered prefix and 16 bytes; `:error` if malformed."
+  @spec decode(term()) :: {:ok, {String.t(), <<_::128>>}} | :error
+  def decode(id) when is_binary(id) do
+    with [prefix, suffix] when prefix in @prefixes <- String.split(id, "_"),
+         true <- byte_size(suffix) == 26,
+         {:ok, n} <- decode_suffix(suffix) do
+      {:ok, {prefix, <<n::128>>}}
+    else
+      _ -> :error
+    end
+  end
+
+  def decode(_), do: :error
+
+  @doc "Like `decode/1` but also requires the id to carry `prefix`."
+  @spec decode(term(), String.t()) :: {:ok, <<_::128>>} | :error
+  def decode(id, prefix) do
+    case decode(id) do
+      {:ok, {^prefix, bin}} -> {:ok, bin}
+      _ -> :error
+    end
+  end
+
+  # First char above 7 would overflow 128 bits.
+  defp decode_suffix(<<first, _::binary>> = suffix) when first in ?0..?7 do
+    Enum.reduce_while(String.to_charlist(suffix), {:ok, 0}, fn c, {:ok, acc} ->
+      case @decode do
+        %{^c => v} -> {:cont, {:ok, acc * 32 + v}}
+        _ -> {:halt, :error}
+      end
+    end)
+  end
+
+  defp decode_suffix(_), do: :error
+
+  @doc "The `usr_` id of an end user: `SHA-256(\"ket:usr:v1\" ‖ env_id ‖ kind ‖ distinct_id)`, version 8 (02 §8.1)."
+  @spec derive_user(String.t(), :anonymous | :app_user, String.t()) :: String.t()
+  def derive_user(env_id, kind, distinct_id) when kind in [:anonymous, :app_user] do
+    k = if kind == :anonymous, do: "a", else: "u"
+    derive("usr", "ket:usr:v1", [env_bin!(env_id), k, distinct_id])
+  end
+
+  @doc "The `iss_` id of a crash issue: `SHA-256(\"ket:iss:v1\" ‖ env_id ‖ fingerprint)`, version 8 (06 §2.6)."
+  @spec derive_issue(String.t(), String.t()) :: String.t()
+  def derive_issue(env_id, fingerprint),
+    do: derive("iss", "ket:iss:v1", [env_bin!(env_id), fingerprint])
+
+  defp derive(prefix, tag, parts) do
+    <<a::48, _::4, b::12, _::2, c::62, _::binary>> = :crypto.hash(:sha256, [tag | parts])
+    encode(prefix, <<a::48, 8::4, b::12, 2::2, c::62>>)
+  end
+
+  defp env_bin!(env_id) do
+    case decode(env_id, "env") do
+      {:ok, bin} -> bin
+      :error -> raise ArgumentError, "not an env id: #{inspect(env_id)}"
+    end
+  end
 end
