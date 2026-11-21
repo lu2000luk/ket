@@ -80,7 +80,8 @@ defmodule KetWeb.FV1Test do
   defp token(c, sub), do: [{"ket-user-token", UserToken.mint(c.env_struct, sub)}]
 
   defp exposures(env_id) do
-    for {^env_id, events} <- IngestWALMemory.appended(), ev <- events, do: ev
+    # the WAL rows are `{event, enrichment columns}`
+    for {^env_id, events} <- IngestWALMemory.appended(), {ev, _} <- events, do: ev
   end
 
   defp exposed_keys(env_id),

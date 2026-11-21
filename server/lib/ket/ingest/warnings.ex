@@ -5,7 +5,8 @@ defmodule Ket.Ingest.Warnings do
   flush (best effort, like the batcher's drop rows: a failed insert is counted, never retried, never logged with data).
 
   - Per-batch counts (the response `warnings`, consent drops, rejected events by code) are recorded with `event = ""`.
-    The edge's own per-event checks (`future_timestamp`, `too_old`) carry the event name and one sample per key and
+    The edge's own per-event checks (`future_timestamp`, `too_old`) and enrichment's (`bot_dropped`,
+    `unknown_registry_value`) carry the event name and one sample per key and
     window: the stored event (uuid, ts, `usr_` id instead of the distinct ids, properties as stored), truncated to 2 KiB.
     Shortcut: properties are as the WAL stores them; env `pii_props` hashing applies to them once governance (02 §6.5
     step 8, #24) runs before the WAL. Consent-dropped events never give a sample.
@@ -16,7 +17,7 @@ defmodule Ket.Ingest.Warnings do
     (`[:ket, :ingest, :warnings, :overflow]`). Samples are ≤ 2 KiB, so the table stays under ~25 MiB.
 
   Codes in use: edge `future_timestamp`, `too_old`, `invalid_batch_id`, `name_too_long`, `distinct_id_too_long`,
-  `consent_dropped`, `cookieless_unavailable`; decoders `missing_distinct_id`, `string_truncated` (plan
+  `consent_dropped`, `cookieless_unavailable`, `bot_dropped`, `unknown_registry_value`, `group_type_limit`; decoders `missing_distinct_id`, `string_truncated` (plan
   `value_truncated`), `properties_truncated` (plan `too_many_properties`), `depth_exceeded`, `key_too_long`,
   `invalid_session_id`, `invalid_event`, `invalid_timestamp`, `event_too_large`, `non_finite_float`,
   `timestamp_out_of_range`; batchers (direct rows) `batch_rejected`, `encode_failed`, `wal_corrupt`.
@@ -44,7 +45,8 @@ defmodule Ket.Ingest.Warnings do
 
   @doc """
   Records the warnings of an appended batch: `events` as appended, `rejected` (`%{index, code}`), the counted
-  `warnings` (`%{code => n}`) and `per_event` (`%{uuid => code}` of the edge's per-event checks).
+  `warnings` (`%{code => n}`) and `per_event` (`%{uuid => [code]}` of the edge's per-event checks and enrichment;
+  `events` then also holds the events those dropped, for their name and sample).
   """
   @spec batch(String.t(), [Ket.Ingest.event()], [map()], map(), map()) :: :ok
   def batch(_env, _events, [], warnings, _per_event) when warnings == %{}, do: :ok
@@ -66,7 +68,8 @@ defmodule Ket.Ingest.Warnings do
 
   defp attribute(env, events, per_event) do
     for ev <- Enum.map(events, &plain/1),
-        {:ok, code} <- [Map.fetch(per_event, elem(ev, 7))],
+        {:ok, codes} <- [Map.fetch(per_event, elem(ev, 7))],
+        code <- codes,
         reduce: %{} do
       acc ->
         record(env, code, elem(ev, 0), 1, fn -> sample(env, ev) end)
