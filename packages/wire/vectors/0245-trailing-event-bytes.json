@@ -1,0 +1,6 @@
+{
+  "name": "0245-trailing-event-bytes",
+  "description": "A byte after the last event",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

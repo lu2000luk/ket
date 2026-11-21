@@ -1,0 +1,6 @@
+{
+  "name": "0239-head-bit-6",
+  "description": "Event head bit 6 set",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

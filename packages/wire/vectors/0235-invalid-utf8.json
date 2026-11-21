@@ -1,0 +1,6 @@
+{
+  "name": "0235-invalid-utf8",
+  "description": "A STRINGS entry that is not UTF-8",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

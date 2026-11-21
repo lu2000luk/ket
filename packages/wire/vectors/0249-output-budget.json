@@ -1,0 +1,6 @@
+{
+  "name": "0249-output-budget",
+  "description": "300 refs to a 1 KiB string: one event's JSON passes 256 KiB",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

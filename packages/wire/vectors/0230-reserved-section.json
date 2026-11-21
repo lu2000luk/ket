@@ -1,0 +1,6 @@
+{
+  "name": "0230-reserved-section",
+  "description": "Section 0x06 is reserved and critical",
+  "kind": "reject",
+  "error": "unsupported_section"
+}

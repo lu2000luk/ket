@@ -1,0 +1,6 @@
+{
+  "name": "0246-bool-byte",
+  "description": "A bool field byte other than 0/1",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

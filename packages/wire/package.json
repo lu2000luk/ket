@@ -1,0 +1,36 @@
+{
+  "name": "@ket/wire",
+  "version": "0.1.0",
+  "description": "KPK v1 packed wire format: encoder for the Ket SDKs, reference decoder and golden vectors",
+  "license": "AGPL-3.0-only",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./decode": {
+      "types": "./dist/decode.d.ts",
+      "default": "./dist/decode.js"
+    }
+  },
+  "files": [
+    "dist",
+    "vectors",
+    "SPEC.md",
+    "SDK_SPEC.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "test": "node --test test/*.test.ts",
+    "gen-vectors": "node scripts/gen_vectors.ts"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "typescript": "6.0.3"
+  }
+}

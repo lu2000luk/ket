@@ -1,0 +1,6 @@
+{
+  "name": "0240-string-ref",
+  "description": "String ref past the STRINGS table",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

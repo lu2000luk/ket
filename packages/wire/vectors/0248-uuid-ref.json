@@ -1,0 +1,6 @@
+{
+  "name": "0248-uuid-ref",
+  "description": "A uuid value without a UUIDS section",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

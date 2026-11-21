@@ -1,0 +1,56 @@
+{
+  "name": "0013-missing-distinct-id",
+  "description": "An event with neither anonymous_id nor app_user_id is skipped with a warning; the next keeps index 1 for its uuid",
+  "kind": "encode",
+  "frame": {
+    "codec": 0,
+    "batch_id": "019aa0f1-2c3d-7a11-9b22-334455667788",
+    "sent_at_ms": 1795168805250,
+    "crc": false,
+    "retry": false
+  },
+  "input": {
+    "events": [
+      {
+        "event": "orphan",
+        "ts": 1795168800000,
+        "properties": {}
+      },
+      {
+        "event": "kept",
+        "ts": 1795168800001,
+        "anonymous_id": "a",
+        "properties": {}
+      }
+    ]
+  },
+  "expected": {
+    "batch_id": "019aa0f1-2c3d-7a11-9b22-334455667788",
+    "sent_at_ms": 1795168805250,
+    "retry": false,
+    "base_ts": 1795168800000,
+    "contexts": [],
+    "events": [
+      {
+        "event": "kept",
+        "ts": 1795168800001,
+        "uuid": "01a1f866-0d01-7a11-9b22-334455667789",
+        "anonymous_id": "a",
+        "app_user_id": null,
+        "session_id": null,
+        "context": null,
+        "consent": 0,
+        "properties": {},
+        "set": null,
+        "set_once": null,
+        "unset": [],
+        "groups": []
+      }
+    ],
+    "identity": [],
+    "sdk_stats": null,
+    "warnings": {
+      "missing_distinct_id": 1
+    }
+  }
+}

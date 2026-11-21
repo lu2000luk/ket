@@ -1,0 +1,6 @@
+{
+  "name": "0223-deflate-truncated",
+  "description": "A deflate-raw stream cut short",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

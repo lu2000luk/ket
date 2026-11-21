@@ -1,0 +1,6 @@
+{
+  "name": "0233-out-of-order",
+  "description": "SCHEMAS before STRINGS",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

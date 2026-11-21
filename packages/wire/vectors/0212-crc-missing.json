@@ -1,0 +1,6 @@
+{
+  "name": "0212-crc-missing",
+  "description": "CRC flag without the 4 CRC bytes",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

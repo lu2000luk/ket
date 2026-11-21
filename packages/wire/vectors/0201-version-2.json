@@ -1,0 +1,6 @@
+{
+  "name": "0201-version-2",
+  "description": "Version byte 2",
+  "kind": "reject",
+  "error": "unsupported_wire_version"
+}

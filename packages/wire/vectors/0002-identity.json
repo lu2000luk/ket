@@ -1,0 +1,154 @@
+{
+  "name": "0002-identity",
+  "description": "0x81 IDENTITY: a token for the identified user; the anonymous-only event stays unverified",
+  "kind": "encode",
+  "frame": {
+    "codec": 0,
+    "batch_id": "019aa0f1-2c3d-7a11-9b22-334455667788",
+    "sent_at_ms": 1795168805250,
+    "crc": false,
+    "retry": false
+  },
+  "input": {
+    "events": [
+      {
+        "event": "$pageview",
+        "ts": 1795168800000,
+        "anonymous_id": "anon_7f3a",
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": {
+          "$os": "macOS",
+          "$lib": "web"
+        },
+        "consent": 16385,
+        "properties": {
+          "$current_url": "https://ket.dev/"
+        }
+      },
+      {
+        "event": "$identify",
+        "ts": 1795168800010,
+        "anonymous_id": "anon_7f3a",
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": {
+          "$os": "macOS",
+          "$lib": "web"
+        },
+        "consent": 16385,
+        "properties": {},
+        "app_user_id": "user_4821",
+        "set": {
+          "email": "ada@example.com",
+          "plan": "pro"
+        },
+        "set_once": {
+          "first_seen": "2026-11-19T10:00:00.000Z"
+        }
+      },
+      {
+        "event": "report_viewed",
+        "ts": 1795168800020,
+        "anonymous_id": "anon_7f3a",
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": {
+          "$os": "macOS",
+          "$lib": "web"
+        },
+        "consent": 16385,
+        "properties": {
+          "report": "funnel"
+        },
+        "app_user_id": "user_4821"
+      }
+    ],
+    "identity": [
+      {
+        "app_user_id": "user_4821",
+        "token": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyXzQ4MjEifQ.c2ln"
+      }
+    ]
+  },
+  "expected": {
+    "batch_id": "019aa0f1-2c3d-7a11-9b22-334455667788",
+    "sent_at_ms": 1795168805250,
+    "retry": false,
+    "base_ts": 1795168800000,
+    "contexts": [
+      {
+        "$os": "macOS",
+        "$lib": "web"
+      }
+    ],
+    "events": [
+      {
+        "event": "$pageview",
+        "ts": 1795168800000,
+        "uuid": "01a1f866-0d00-7a11-9b22-334455667788",
+        "anonymous_id": "anon_7f3a",
+        "app_user_id": null,
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": 0,
+        "consent": 16385,
+        "properties": {
+          "$current_url": "https://ket.dev/",
+          "$os": "macOS",
+          "$lib": "web"
+        },
+        "set": null,
+        "set_once": null,
+        "unset": [],
+        "groups": []
+      },
+      {
+        "event": "$identify",
+        "ts": 1795168800010,
+        "uuid": "01a1f866-0d0a-7a11-9b22-334455667789",
+        "anonymous_id": "anon_7f3a",
+        "app_user_id": "user_4821",
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": 0,
+        "consent": 16385,
+        "properties": {
+          "$os": "macOS",
+          "$lib": "web"
+        },
+        "set": {
+          "email": "ada@example.com",
+          "plan": "pro"
+        },
+        "set_once": {
+          "first_seen": "2026-11-19T10:00:00.000Z"
+        },
+        "unset": [],
+        "groups": []
+      },
+      {
+        "event": "report_viewed",
+        "ts": 1795168800020,
+        "uuid": "01a1f866-0d14-7a11-9b22-33445566778a",
+        "anonymous_id": "anon_7f3a",
+        "app_user_id": "user_4821",
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": 0,
+        "consent": 16385,
+        "properties": {
+          "report": "funnel",
+          "$os": "macOS",
+          "$lib": "web"
+        },
+        "set": null,
+        "set_once": null,
+        "unset": [],
+        "groups": []
+      }
+    ],
+    "identity": [
+      {
+        "app_user_id": "user_4821",
+        "token": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyXzQ4MjEifQ.c2ln"
+      }
+    ],
+    "sdk_stats": null,
+    "warnings": {}
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "0205-zero-events",
+  "description": "event_count 0",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

@@ -1,0 +1,341 @@
+{
+  "name": "0008-string-reuse",
+  "description": "Shared names, keys, values, uuids and contexts; one name with several schemas (key sets, types)",
+  "kind": "encode",
+  "frame": {
+    "codec": 0,
+    "batch_id": "019aa0f1-2c3d-7a11-9b22-334455667788",
+    "sent_at_ms": 1795168805250,
+    "crc": false,
+    "retry": false
+  },
+  "input": {
+    "events": [
+      {
+        "event": "$pageview",
+        "ts": 1795168800000,
+        "anonymous_id": "anon_7f3a",
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": {
+          "$os": "macOS",
+          "$lib": "web"
+        },
+        "consent": 16385,
+        "properties": {
+          "$current_url": "https://ket.dev/",
+          "$referrer": "https://ket.dev/"
+        }
+      },
+      {
+        "event": "$pageview",
+        "ts": 1795168800001,
+        "anonymous_id": "anon_7f3a",
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": {
+          "$os": "macOS",
+          "$lib": "web"
+        },
+        "consent": 16385,
+        "properties": {
+          "$current_url": "https://ket.dev/"
+        }
+      },
+      {
+        "event": "$pageview",
+        "ts": 1795168800002,
+        "anonymous_id": "anon_7f3a",
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": {
+          "$os": "macOS",
+          "$lib": "web"
+        },
+        "consent": 16385,
+        "properties": {
+          "$current_url": "https://ket.dev/",
+          "$referrer": "https://ket.dev/"
+        }
+      },
+      {
+        "event": "price",
+        "ts": 1795168800003,
+        "anonymous_id": "anon_7f3a",
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": {
+          "$os": "macOS",
+          "$lib": "web"
+        },
+        "consent": 16385,
+        "properties": {
+          "amount": 49
+        }
+      },
+      {
+        "event": "price",
+        "ts": 1795168800004,
+        "anonymous_id": "anon_7f3a",
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": {
+          "$os": "macOS",
+          "$lib": "web"
+        },
+        "consent": 16385,
+        "properties": {
+          "amount": 49.5
+        }
+      },
+      {
+        "event": "price",
+        "ts": 1795168800005,
+        "anonymous_id": "anon_7f3a",
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": {
+          "$os": "macOS",
+          "$lib": "web"
+        },
+        "consent": 16385,
+        "properties": {
+          "amount": "49"
+        }
+      },
+      {
+        "event": "price",
+        "ts": 1795168800006,
+        "anonymous_id": "anon_7f3a",
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": {
+          "$os": "iOS",
+          "$lib": "web"
+        },
+        "consent": 16385,
+        "properties": {
+          "amount": 49
+        }
+      },
+      {
+        "event": "price",
+        "ts": 1795168800007,
+        "anonymous_id": "anon_7f3a",
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": {
+          "$lib": "web",
+          "$os": "macOS"
+        },
+        "consent": 16385,
+        "properties": {
+          "amount": null
+        }
+      },
+      {
+        "event": "ctx_shadowed",
+        "ts": 1795168800008,
+        "anonymous_id": "anon_7f3a",
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": {
+          "$os": "macOS",
+          "$lib": "web"
+        },
+        "consent": 16385,
+        "properties": {
+          "$os": "override"
+        }
+      }
+    ]
+  },
+  "expected": {
+    "batch_id": "019aa0f1-2c3d-7a11-9b22-334455667788",
+    "sent_at_ms": 1795168805250,
+    "retry": false,
+    "base_ts": 1795168800000,
+    "contexts": [
+      {
+        "$os": "macOS",
+        "$lib": "web"
+      },
+      {
+        "$os": "iOS",
+        "$lib": "web"
+      },
+      {
+        "$lib": "web",
+        "$os": "macOS"
+      }
+    ],
+    "events": [
+      {
+        "event": "$pageview",
+        "ts": 1795168800000,
+        "uuid": "01a1f866-0d00-7a11-9b22-334455667788",
+        "anonymous_id": "anon_7f3a",
+        "app_user_id": null,
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": 0,
+        "consent": 16385,
+        "properties": {
+          "$current_url": "https://ket.dev/",
+          "$referrer": "https://ket.dev/",
+          "$os": "macOS",
+          "$lib": "web"
+        },
+        "set": null,
+        "set_once": null,
+        "unset": [],
+        "groups": []
+      },
+      {
+        "event": "$pageview",
+        "ts": 1795168800001,
+        "uuid": "01a1f866-0d01-7a11-9b22-334455667789",
+        "anonymous_id": "anon_7f3a",
+        "app_user_id": null,
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": 0,
+        "consent": 16385,
+        "properties": {
+          "$current_url": "https://ket.dev/",
+          "$os": "macOS",
+          "$lib": "web"
+        },
+        "set": null,
+        "set_once": null,
+        "unset": [],
+        "groups": []
+      },
+      {
+        "event": "$pageview",
+        "ts": 1795168800002,
+        "uuid": "01a1f866-0d02-7a11-9b22-33445566778a",
+        "anonymous_id": "anon_7f3a",
+        "app_user_id": null,
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": 0,
+        "consent": 16385,
+        "properties": {
+          "$current_url": "https://ket.dev/",
+          "$referrer": "https://ket.dev/",
+          "$os": "macOS",
+          "$lib": "web"
+        },
+        "set": null,
+        "set_once": null,
+        "unset": [],
+        "groups": []
+      },
+      {
+        "event": "price",
+        "ts": 1795168800003,
+        "uuid": "01a1f866-0d03-7a11-9b22-33445566778b",
+        "anonymous_id": "anon_7f3a",
+        "app_user_id": null,
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": 0,
+        "consent": 16385,
+        "properties": {
+          "amount": 49,
+          "$os": "macOS",
+          "$lib": "web"
+        },
+        "set": null,
+        "set_once": null,
+        "unset": [],
+        "groups": []
+      },
+      {
+        "event": "price",
+        "ts": 1795168800004,
+        "uuid": "01a1f866-0d04-7a11-9b22-33445566778c",
+        "anonymous_id": "anon_7f3a",
+        "app_user_id": null,
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": 0,
+        "consent": 16385,
+        "properties": {
+          "amount": 49.5,
+          "$os": "macOS",
+          "$lib": "web"
+        },
+        "set": null,
+        "set_once": null,
+        "unset": [],
+        "groups": []
+      },
+      {
+        "event": "price",
+        "ts": 1795168800005,
+        "uuid": "01a1f866-0d05-7a11-9b22-33445566778d",
+        "anonymous_id": "anon_7f3a",
+        "app_user_id": null,
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": 0,
+        "consent": 16385,
+        "properties": {
+          "amount": "49",
+          "$os": "macOS",
+          "$lib": "web"
+        },
+        "set": null,
+        "set_once": null,
+        "unset": [],
+        "groups": []
+      },
+      {
+        "event": "price",
+        "ts": 1795168800006,
+        "uuid": "01a1f866-0d06-7a11-9b22-33445566778e",
+        "anonymous_id": "anon_7f3a",
+        "app_user_id": null,
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": 1,
+        "consent": 16385,
+        "properties": {
+          "amount": 49,
+          "$os": "iOS",
+          "$lib": "web"
+        },
+        "set": null,
+        "set_once": null,
+        "unset": [],
+        "groups": []
+      },
+      {
+        "event": "price",
+        "ts": 1795168800007,
+        "uuid": "01a1f866-0d07-7a11-9b22-33445566778f",
+        "anonymous_id": "anon_7f3a",
+        "app_user_id": null,
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": 2,
+        "consent": 16385,
+        "properties": {
+          "amount": null,
+          "$lib": "web",
+          "$os": "macOS"
+        },
+        "set": null,
+        "set_once": null,
+        "unset": [],
+        "groups": []
+      },
+      {
+        "event": "ctx_shadowed",
+        "ts": 1795168800008,
+        "uuid": "01a1f866-0d08-7a11-9b22-334455667780",
+        "anonymous_id": "anon_7f3a",
+        "app_user_id": null,
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": 0,
+        "consent": 16385,
+        "properties": {
+          "$os": "override",
+          "$lib": "web"
+        },
+        "set": null,
+        "set_once": null,
+        "unset": [],
+        "groups": []
+      }
+    ],
+    "identity": [],
+    "sdk_stats": null,
+    "warnings": {}
+  }
+}

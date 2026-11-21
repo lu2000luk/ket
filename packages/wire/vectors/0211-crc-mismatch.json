@@ -1,0 +1,6 @@
+{
+  "name": "0211-crc-mismatch",
+  "description": "CRC flag with a wrong CRC-32C",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

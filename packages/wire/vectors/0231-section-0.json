@@ -1,0 +1,6 @@
+{
+  "name": "0231-section-0",
+  "description": "Section type 0x00",
+  "kind": "reject",
+  "error": "unsupported_section"
+}

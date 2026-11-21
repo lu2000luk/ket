@@ -1,0 +1,6 @@
+{
+  "name": "0234-no-schemas",
+  "description": "Required SCHEMAS missing",
+  "kind": "reject",
+  "error": "invalid_frame"
+}
