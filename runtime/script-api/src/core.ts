@@ -1,0 +1,275 @@
+// Shim core: errors, the per-invocation state with bridge auto-batching (03 §4.4, §5), and the hook registry.
+import { AsyncLocalStorage } from "node:async_hooks";
+
+export type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
+export type Res = { ok: true; data: unknown } | { ok: false; error: WireError };
+export interface WireError {
+  code: string;
+  message?: string;
+  details?: Record<string, unknown>;
+}
+/** What the host `Bridge` entrypoint (loopback `env.KET`) offers; `meta.deadline` is absolute epoch ms. */
+export interface BridgeEnv {
+  call(inv: string, meta: Meta, op: string, args: unknown): Promise<Res>;
+  batch(
+    inv: string,
+    meta: Meta,
+    ops: { op: string; args: unknown }[],
+  ): Promise<{ results: Res[] } | Res>;
+}
+export interface Meta {
+  deadline?: number;
+  rid?: string;
+}
+export interface Effect {
+  t: string;
+  [k: string]: unknown;
+}
+export interface LogLine {
+  ts: number;
+  lvl: string;
+  msg: string;
+  attrs?: unknown;
+}
+
+export const MAX_BATCH = 32;
+const MAX_EFFECTS = 100;
+const MAX_LOG_LINES = 256;
+const MAX_LOG_BYTES = 64 * 1024;
+
+export class KetError extends Error {
+  code: string;
+  details?: Record<string, unknown>;
+  constructor(code: string, message?: string, details?: Record<string, unknown>) {
+    super(message ?? code);
+    this.name = "KetError";
+    this.code = code;
+    this.details = details;
+  }
+}
+
+interface Queued {
+  op: string;
+  args: unknown;
+  res: (v: unknown) => void;
+  rej: (e: unknown) => void;
+}
+
+/** One invocation: its bridge queue, floating promises, effects and logs. Created by the entrypoint, found by globals via `cur()`. */
+export class Inv {
+  env: BridgeEnv;
+  id: string;
+  deadline: number;
+  rid?: string;
+  idempotencyKey: string;
+  timezone = "UTC";
+  seq = 0;
+  calls = 0;
+  us = 0;
+  effects: Effect[] = [];
+  logs: LogLine[] = [];
+  errors: { name: string; message: string }[] = [];
+  pending = new Set<Promise<unknown>>();
+  private queue: Queued[] = [];
+  private logBytes = 0;
+  private logsFull = false;
+
+  constructor(env: BridgeEnv, id: string, deadline: number, rid?: string) {
+    this.env = env;
+    this.id = id;
+    this.deadline = deadline;
+    this.rid = rid;
+    this.idempotencyKey = id;
+  }
+
+  /** Queue one bridge op. Ops queued in the same microtask turn go out as one `batch` call (DataLoader pattern). */
+  call<T = unknown>(op: string, args: unknown): Promise<T> {
+    const p = new Promise<T>((res, rej) => {
+      this.queue.push({ op, args, res: res as (v: unknown) => void, rej });
+      if (this.queue.length === 1) queueMicrotask(() => this.flush());
+    });
+    this.track(p);
+    return p;
+  }
+
+  /** Floating promises still run after the handler returns; failures become late errors (an awaited failure is reported too). */
+  track(p: Promise<unknown>): void {
+    const t: Promise<void> = p
+      .then(
+        () => {},
+        (e: unknown) => {
+          this.errors.push({ name: errName(e), message: errMsg(e) });
+        },
+      )
+      .then(() => {
+        this.pending.delete(t);
+      });
+    this.pending.add(t);
+  }
+
+  /** Waits for floating promises (also ones started meanwhile) until `until` (epoch ms). */
+  async settle(until: number): Promise<void> {
+    while (this.pending.size > 0 && Date.now() < until) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const stop = new Promise((r) => {
+        timer = setTimeout(r, until - Date.now());
+      });
+      await Promise.race([Promise.allSettled([...this.pending]), stop]);
+      clearTimeout(timer);
+    }
+  }
+
+  effect(e: Effect): void {
+    if (this.effects.length >= MAX_EFFECTS) {
+      throw new KetError("invalid_input", `more than ${MAX_EFFECTS} effects in one invocation`);
+    }
+    this.effects.push(e);
+  }
+
+  log(lvl: string, msg: string, attrs?: unknown): void {
+    if (this.logsFull) return;
+    const line: LogLine = {
+      ts: Date.now(),
+      lvl,
+      msg: String(msg),
+      ...(attrs === undefined ? {} : { attrs }),
+    };
+    this.logBytes += JSON.stringify(line).length;
+    if (this.logs.length >= MAX_LOG_LINES || this.logBytes > MAX_LOG_BYTES) {
+      this.logsFull = true;
+      this.logs.push({ ts: line.ts, lvl: "warn", msg: "[logs truncated]" });
+    } else {
+      this.logs.push(line);
+    }
+  }
+
+  nextIdem(): string {
+    return `${this.idempotencyKey}:${++this.seq}`;
+  }
+
+  private flush(): void {
+    const q = this.queue;
+    this.queue = [];
+    for (let i = 0; i < q.length; i += MAX_BATCH) void this.send(q.slice(i, i + MAX_BATCH));
+  }
+
+  private async send(items: Queued[]): Promise<void> {
+    const t0 = performance.now();
+    const meta: Meta = { deadline: this.deadline, rid: this.rid };
+    this.calls += items.length;
+    let rs: Res[];
+    try {
+      if (items.length === 1) {
+        rs = [await this.env.call(this.id, meta, items[0].op, items[0].args)];
+      } else {
+        const r = await this.env.batch(
+          this.id,
+          meta,
+          items.map(({ op, args }) => ({ op, args })),
+        );
+        // a failed batch as a whole (invocation ended, host down) fails every op in it
+        rs = "results" in r ? r.results : items.map(() => r);
+      }
+    } catch (e) {
+      rs = items.map(() => ({ ok: false, error: { code: "unavailable", message: errMsg(e) } }));
+    }
+    this.us += Math.round((performance.now() - t0) * 1000);
+    items.forEach((it, i) => {
+      const r = rs[i];
+      if (r?.ok) it.res(r.data);
+      else
+        it.rej(new KetError(r?.error?.code ?? "unavailable", r?.error?.message, r?.error?.details));
+    });
+  }
+}
+
+export function errName(e: unknown): string {
+  return e instanceof Error ? e.name : "Error";
+}
+export function errMsg(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+const als = new AsyncLocalStorage<Inv>();
+export const runIn = <T>(inv: Inv, f: () => T): T => als.run(inv, f);
+/** The invocation the running code belongs to; module scope (manifest extraction) and stray timers have none. */
+export function cur(): Inv {
+  const inv = als.getStore();
+  if (!inv)
+    throw new KetError("forbidden_capability", "no invocation in progress", {
+      reason: "invocation_ended",
+    });
+  return inv;
+}
+
+// ───────── hook registry ─────────
+export interface HookOpts {
+  [k: string]: unknown;
+}
+export interface Slot {
+  handler: (ctx: unknown) => unknown;
+  options: HookOpts;
+}
+export const registry = new Map<string, Slot>();
+export const schedules: { name: string; cron: string; tz?: string }[] = [];
+export let declaredCapabilities: unknown = {};
+export const setCapabilities = (c: unknown): void => {
+  declaredCapabilities = c;
+};
+export const resetRegistry = (): void => {
+  registry.clear();
+  schedules.length = 0;
+  declaredCapabilities = {};
+};
+
+/** `<family>[.background][:<key>]`: the suffix goes before the first colon. */
+export const backgroundId = (id: string): string => id.replace(/^[^:]*/, "$&.background");
+export const isBackground = (id: string): boolean => /^[^:]*\.background(:|$)/.test(id);
+
+export function hook(options: HookOpts, handler: Slot["handler"]) {
+  return { __ketHook: true as const, handler, options };
+}
+
+export function register(id: string, h: unknown): void {
+  if (h === undefined) {
+    registry.delete(id);
+  } else if (typeof h === "function") {
+    registry.set(id, { handler: h as Slot["handler"], options: {} });
+  } else if (h && typeof h === "object" && (h as { __ketHook?: boolean }).__ketHook) {
+    const d = h as unknown as Slot;
+    registry.set(id, { handler: d.handler, options: d.options });
+  } else {
+    throw new TypeError(`hook ${id}: expected a function or hook(...)`);
+  }
+}
+
+/** Reading a hook property gives its slot; assigning `.background` registers the async variant. */
+function slot(id: string): object {
+  const s = {};
+  Object.defineProperty(s, "background", {
+    enumerable: true,
+    get: () => undefined,
+    set: (h: unknown) => {
+      if (id.startsWith("ai.provider.")) {
+        throw new KetError("invalid_input", "no_background_variant", {
+          reason: "no_background_variant",
+        });
+      }
+      register(backgroundId(id), h);
+    },
+  });
+  return s;
+}
+
+/** Adds accessor properties `prop -> hook id` to `target`. */
+export function defs<T extends object>(target: T, ids: Record<string, string>): T {
+  for (const [prop, id] of Object.entries(ids)) {
+    Object.defineProperty(target, prop, {
+      enumerable: true,
+      configurable: true,
+      get: () => slot(id),
+      set: (h: unknown) => register(id, h),
+    });
+  }
+  return target;
+}

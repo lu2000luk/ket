@@ -1,0 +1,81 @@
+// The entrypoint every script bundle exports as default (03 §4.4): ping, manifest and invoke.
+import { WorkerEntrypoint } from "cloudflare:workers";
+import { buildCtx, type Call, toResult } from "./api.ts";
+import {
+  type BridgeEnv,
+  declaredCapabilities,
+  errMsg,
+  errName,
+  Inv,
+  isBackground,
+  KetError,
+  registry,
+  runIn,
+  schedules,
+} from "./core.ts";
+
+const API_VERSION = "2026-11";
+const BACKGROUND_MS = 5_000; // how long floating promises of a sync hook may keep running
+
+export default class KetEntrypoint extends WorkerEntrypoint<{ KET: BridgeEnv }> {
+  ping(): string {
+    return "pong";
+  }
+
+  manifest() {
+    return {
+      apiVersion: API_VERSION,
+      hooks: [...registry].map(([id, s]) => ({ id, options: s.options })),
+      capabilities: declaredCapabilities,
+      schedules: [...schedules],
+    };
+  }
+
+  invoke(call: Call) {
+    const inv = new Inv(this.env.KET, call.inv, call.deadline, call.requestId);
+    return runIn(inv, async () => {
+      let result: unknown = null;
+      let error: Record<string, unknown> | undefined;
+      try {
+        const slot = registry.get(call.hook);
+        if (!slot) throw new KetError("not_found", `no handler registered for ${call.hook}`);
+        const ctx = await buildCtx(inv, call);
+        result = await toResult(await slot.handler(ctx));
+        // .background and durable hooks answer only when their bridge work is done
+        if (isBackground(call.hook)) await inv.settle(call.deadline);
+      } catch (e) {
+        error = {
+          name: errName(e),
+          message: errMsg(e),
+          stack: e instanceof Error ? e.stack : undefined,
+        };
+        if (e instanceof KetError) error.code = e.code;
+      }
+      const out = {
+        ...(error ? { error } : { result }),
+        effects: error ? [] : inv.effects,
+        logs: inv.logs,
+        cpu_ms: null,
+        bridge: { calls: inv.calls, us: inv.us },
+        pending: inv.pending.size,
+      };
+      if (inv.pending.size > 0) {
+        const sent = inv.logs.length;
+        // late work still runs; its logs and failures arrive via invocation.complete
+        this.ctx.waitUntil(
+          inv.settle(Date.now() + BACKGROUND_MS).then(() =>
+            this.env.KET.call(inv.id, { rid: inv.rid }, "invocation.complete", {
+              logs: inv.logs.slice(sent),
+              errors: inv.errors,
+              bridge: { calls: inv.calls, us: inv.us },
+            }).then(
+              () => {},
+              () => {},
+            ),
+          ),
+        );
+      }
+      return out;
+    });
+  }
+}

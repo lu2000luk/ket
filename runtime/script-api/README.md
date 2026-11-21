@@ -1,1 +1,3 @@
-Implementation of the script globals (ai, events, crash, utils, ...); filled by roadmap #47 and #49.
+`@ket/script-runtime` (roadmap #47, 03 §4.4): the script API shim that runs inside every script isolate. A generated `__ket_main.js` imports `@ket/script-runtime/globals` (installs `events`, `users`, `crash`, `ai`, `utils`, ... on `globalThis`), then the user's entry, then re-exports the default entrypoint of `@ket/script-runtime/entry` (`ping`, `manifest`, `invoke`). Build (#52) bundles it into each version, with `cloudflare:*` and `node:*` external.
+
+Bridge calls are queued per invocation and coalesced per microtask turn into one `batch` call (`src/core.ts`). Tests: `pnpm --filter @ket/script-runtime test` (fake bridge); the real-workerd path is covered in `runtime/host/test`.

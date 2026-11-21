@@ -20,6 +20,7 @@ defmodule Ket.Scripts.Runtime do
   use Supervisor
 
   alias Ket.Error
+  alias Ket.Scripts.Bridge
   alias Ket.Scripts.Runtime.{Cgroup, Proc, Router, Watchdog}
 
   require Logger
@@ -68,6 +69,8 @@ defmodule Ket.Scripts.Runtime do
         {Finch,
          name: Ket.Scripts.Runtime.Finch, pools: %{default: [size: max_inflight + 4, count: 1]}},
         Watchdog,
+        # the host calls back into Ket here (03 §5): up before any workerd process
+        {Bridge, sock: proc_opts[:bridge_sock]},
         %{
           id: :procs,
           type: :supervisor,
@@ -138,7 +141,8 @@ defmodule Ket.Scripts.Runtime do
   @doc """
   Invokes `hook` of `version_key` (`scv_<id>:<sha12>:<env8>`) with `body` (`%{v, env, ctx, config}`, 03 §4.1).
 
-  Opts: `:deadline_ms` (required), `:pool` (default `:default`), `:request_id`. Returns the decoded 200 response
+  Opts: `:deadline_ms` (required), `:pool` (default `:default`), `:request_id`, `:bridge_ctx` (the bridge context of the
+  invocation, see `Ket.Scripts.Bridge`; without it every bridge call of the invocation is rejected). Returns the decoded 200 response
   (`result`, `effects`, `logs`, ... or `error` when the handler threw) or a `%Ket.Error{}` with code
   `script_quarantined`, `script_unavailable` (no ready process), `script_rejected` (every candidate at max
   in-flight), `script_killed` (watchdog), `script_crashed` (the process died mid-call), `script_timeout`,
@@ -150,17 +154,21 @@ defmodule Ket.Scripts.Runtime do
     meta = %{pool: Keyword.get(opts, :pool, :default), version_key: version_key, hook: hook}
 
     :telemetry.span([:ket, :scripts, :invoke], meta, fn ->
-      res = dispatch(meta, body, deadline_ms, opts[:request_id])
+      res = dispatch(meta, body, deadline_ms, opts)
       {res, Map.put(meta, :status, status(res))}
     end)
   end
 
-  defp dispatch(%{pool: pool, version_key: key, hook: hook}, body, deadline_ms, request_id) do
+  defp dispatch(%{pool: pool, version_key: key, hook: hook}, body, deadline_ms, opts) do
+    request_id = opts[:request_id]
+
     with :ok <- not_quarantined(key),
          {:ok, json} <- encode(body),
          {:ok, id, sock, boot} <-
            Router.pick(pool, key, :persistent_term.get({__MODULE__, :max_inflight})) do
       inv = Ket.ID.generate("inv")
+      # the bridge decides what this invocation may do from its context (Ket.Scripts.Bridge)
+      if ctx = opts[:bridge_ctx], do: Bridge.put_context(inv, ctx)
       :ets.insert(@inflight, {inv, id, boot, now_ms() + deadline_ms, key, :running})
 
       headers =

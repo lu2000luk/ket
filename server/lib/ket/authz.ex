@@ -13,7 +13,8 @@ defmodule Ket.Authz do
   | `:member` | union of its org role and its project grant (`role_grants?/2`) |
   | `:mcp`, `:agent` | the same, for the member in `on_behalf_of` (∩ the token's scopes) |
   | `:api_key` (`sk` only) | every non org-level permission of its environment and project (01 §4.3) |
-  | others (`pk`, `vk`, `:service_account`, `:script`) | nothing yet |
+  | `:script` | what its explicit `scopes` list (the deployment's granted capabilities) covers; never `:all`, never project-admin-only or org-level permissions (03 §9.4) |
+  | others (`pk`, `vk`, `:service_account`) | nothing yet |
   """
   use Boundary, deps: [Ket.Actor, Ket.Tenancy], exports: []
 
@@ -66,7 +67,11 @@ defmodule Ket.Authz do
   defp kind_grants?(%Actor{kind: :api_key, key_kind: :sk}, perm, res),
     do: res.project_id != nil and not org_only?(perm)
 
-  # shortcut: service accounts have no stored role and scripts no capability list yet; add them with those steps
+  # the scope check (explicit capability list) and env_ids (the invocation's environment) already ran
+  defp kind_grants?(%Actor{kind: :script, scopes: scopes}, perm, res),
+    do: is_list(scopes) and res.project_id != nil and not restricted?(perm)
+
+  # shortcut: service accounts have no stored role yet; add them with that step
   defp kind_grants?(_actor, _perm, _res), do: false
 
   # shortcut: two DB reads per check; an ETS role cache (07 §4.10) when Ops get hot

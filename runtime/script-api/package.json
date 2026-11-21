@@ -1,0 +1,25 @@
+{
+  "name": "@ket/script-runtime",
+  "version": "0.0.0",
+  "private": true,
+  "description": "In-isolate script API shim (03 §4.4): globals, hook registry, bridge client with per-invocation auto-batching",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    "./globals": "./src/globals.ts",
+    "./entry": "./src/entry.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "biome check ."
+  },
+  "dependencies": {
+    "@ket/flags-core": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "typescript": "6.0.3",
+    "vitest": "5.1.1"
+  }
+}
