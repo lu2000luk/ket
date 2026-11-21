@@ -1,8 +1,9 @@
 defmodule Ket.Scripts.DeadLetters do
   @moduledoc """
-  Dead letters of scripts (03 §10.2): Oban jobs of the `scripts` queue that exhausted their attempts (`discarded`),
+  Dead letters of scripts (03 §10.2): Oban jobs of the `scripts` and `scripts_spill` queues that exhausted their
+  attempts (`discarded`),
   kept 30 days (`Ket.Jobs.Prune`). No extra table. A job belongs to the environment in its args (`"env"`), which
-  every scripts job carries (`Ket.Scripts.Jobs.WebhookReceive`; the `Invoke` jobs of #51 too), so another
+  every scripts job carries (`Ket.Scripts.Jobs.WebhookReceive`, `Ket.Scripts.Jobs.Invoke`), so another
   environment's dead letters are `not_found`.
 
     * `list/2`: newest first, keyset by job id (`before`), at most 100;
@@ -19,6 +20,7 @@ defmodule Ket.Scripts.DeadLetters do
   alias Ket.{Error, Repo}
 
   @max 100
+  @queues ["scripts", "scripts_spill"]
 
   @spec list(String.t(), keyword()) :: {:ok, %{dead_letters: [map()], next: integer() | nil}}
   def list(env_id, opts \\ []) do
@@ -26,7 +28,7 @@ defmodule Ket.Scripts.DeadLetters do
 
     q =
       from j in Oban.Job,
-        where: j.queue == "scripts" and j.state == "discarded",
+        where: j.queue in @queues and j.state == "discarded",
         order_by: [desc: j.id],
         limit: ^limit
 
@@ -76,7 +78,7 @@ defmodule Ket.Scripts.DeadLetters do
   end
 
   defp fetch(env_id, id) when is_integer(id) do
-    q = from j in Oban.Job, where: j.id == ^id and j.queue == "scripts" and j.state == "discarded"
+    q = from j in Oban.Job, where: j.id == ^id and j.queue in @queues and j.state == "discarded"
 
     case q |> env(env_id) |> Repo.one() do
       nil -> {:error, Error.new(:not_found, "no dead letter #{id} in this environment")}

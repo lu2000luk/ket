@@ -348,20 +348,28 @@ defmodule Ket.Scripts.DispatchTest do
              env |> Dispatch.run("crash.report", ctx, trigger_id: "crs_4") |> Task.await()
   end
 
-  test "durable handlers are not available yet", %{env: env} do
+  test "durable handlers become jobs, never inline invocations; durable event hooks are the WAL consumer's",
+       %{env: env} do
     install!(env, %{
-      "crash.report.background" => [h("a", "scv_ok:a", %{durable: true})],
-      "users.deleted" => [h("b", "scv_ok:b")]
+      "crash.report.background" => [h("a", "scv_ok:a", %{durable: true}), h("c", "scv_ok:c")],
+      "events.trigger.background:signup" => [h("b", "scv_ok:b", %{durable: true})]
     })
 
-    assert {:error, %Ket.Error{code: :durable_unavailable}} =
-             Dispatch.run(env, "crash.report.background", fn -> %{} end, trigger_id: "t")
+    # the plain .background handler runs; the durable one goes to the buffer (Ket.Scripts.DurableTest)
+    assert :ok = Dispatch.run(env, "crash.report.background", fn -> %{} end, trigger_id: "t")
+    assert_receive {:invoked, %{key: "scv_ok:c"}, _}, 1_000
+    assert Dispatch.durable_events(env) == MapSet.new(["signup"])
+    assert Dispatch.durable_any?()
 
-    # an always-durable family, plain path included
-    assert {:error, %Ket.Error{code: :durable_unavailable}} =
-             Dispatch.run(env, "users.deleted", fn -> flunk("ctx built") end, trigger_id: "t")
+    # the call site skips durable event handlers: the edge's hook WAL consumer runs them
+    assert :ok =
+             Dispatch.run(env, "events.trigger.background:signup", fn -> %{} end, trigger_id: "t")
 
-    refute_received {:dispatched, _}
+    refute_received {:invoked, %{key: "scv_ok:a"}, _}
+    refute_received {:invoked, %{key: "scv_ok:b"}, _}
+
+    install!(env, %{"events.trigger.background:signup" => [h("b", "scv_ok:b")]}, 2)
+    assert Dispatch.durable_events(env) == nil
   end
 
   test "a full .background supervisor sheds", %{env: env} do

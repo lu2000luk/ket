@@ -103,6 +103,10 @@ defmodule Ket.Telemetry do
         unit: ms
       ),
       counter("ket.ingest.wal.corrupt.total", event_name: [:ket, :ingest, :wal, :corrupt]),
+      counter("ket.ingest.wal.budget_exceeded.total",
+        event_name: [:ket, :ingest, :wal, :budget_exceeded],
+        tags: [:consumer]
+      ),
       counter("ket.ingest.tail.slow_consumer.total",
         event_name: [:ket, :ingest, :tail, :slow_consumer]
       ),
@@ -136,6 +140,36 @@ defmodule Ket.Telemetry do
         measurement: :files
       ),
       # scripts (03)
+      # durable hooks (03 §10.1): ket_scripts_hook_dropped_total{env}, spills and the hook WAL consumer's lag
+      sum("ket.scripts.hook.dropped.total",
+        event_name: [:ket, :scripts, :hook, :dropped],
+        measurement: :count,
+        tags: [:env, :reason]
+      ),
+      sum("ket.scripts.durable.enqueued.total",
+        event_name: [:ket, :scripts, :durable, :enqueued],
+        measurement: :count,
+        tags: [:queue]
+      ),
+      sum("ket.scripts.wal_consumer.spilled.total",
+        event_name: [:ket, :scripts, :wal_consumer, :spill],
+        measurement: :count
+      ),
+      counter("ket.scripts.wal_consumer.lost.total",
+        event_name: [:ket, :scripts, :wal_consumer, :lost]
+      ),
+      last_value("ket.scripts.wal_consumer.lag.bytes",
+        event_name: [:ket, :scripts, :wal_consumer, :lag],
+        measurement: :bytes
+      ),
+      last_value("ket.scripts.wal_consumer.lag.ms",
+        event_name: [:ket, :scripts, :wal_consumer, :lag],
+        measurement: :ms
+      ),
+      last_value("ket.scripts.wal_consumer.inflight",
+        event_name: [:ket, :scripts, :wal_consumer, :lag],
+        measurement: :inflight
+      ),
       distribution("ket.scripts.invoke.duration.ms",
         event_name: [:ket, :scripts, :invoke, :stop],
         measurement: :duration,

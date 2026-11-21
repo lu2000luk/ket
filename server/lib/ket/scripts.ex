@@ -4,8 +4,9 @@ defmodule Ket.Scripts do
   (roadmap #46). `Ket.Scripts.Bridge`: the bridge workerd calls back into, with the ops catalog (roadmap #47).
   `Ket.Scripts.HookCatalog`: the hook catalog, exported by `mix ket.gen.hooks`, and `Ket.Scripts.Dispatch`: hook
   dispatch over each env's handler registry, sync and `.background` (roadmap #49), and from inside a job for
-  always-durable hooks (`Ket.Scripts.Jobs.WebhookReceive`, #59). `Ket.Scripts.DeadLetters`: the discarded jobs of
-  the `scripts` queue (03 §10.2). The control plane arrives with later roadmap steps.
+  always-durable hooks (`Ket.Scripts.Jobs.WebhookReceive`, #59), and durable execution (#51): `Ket.Scripts.Jobs.Invoke`, the
+  call-site `Ket.Scripts.Dispatch.DurableBuffer` and the edge's hook WAL consumer `Ket.Scripts.Dispatch.WalConsumer`. `Ket.Scripts.DeadLetters`: the discarded jobs of
+  the `scripts` and `scripts_spill` queues (03 §10.2). The control plane arrives with later roadmap steps.
   """
   use Boundary,
     deps: [
@@ -21,18 +22,25 @@ defmodule Ket.Scripts do
       Ket.Ingest,
       Ket.Repo,
       Ket.Shard,
+      Ket.Storage,
       Ket.UserKV
     ],
     exports: [
       Bridge,
       DeadLetters,
       Dispatch,
+      Dispatch.DurableBuffer,
       Dispatch.Registry,
+      Dispatch.WalConsumer,
       HookCatalog,
+      Jobs.Invoke,
       Jobs.WebhookReceive,
       Runtime
     ]
 
-  @doc "Oban queues run by `Ket.Jobs` on `jobs` nodes (03 §10.2, 01 §7.5)."
-  def jobs, do: [queues: [scripts: 20]]
+  @doc """
+  Oban queues run by `Ket.Jobs` on `jobs` nodes (03 §10.2, 01 §7.5): `scripts` (durable invocations, retries,
+  webhooks) and `scripts_spill` (durable event hooks the edge's hook WAL consumer spilled over its budget).
+  """
+  def jobs, do: [queues: [scripts: 20, scripts_spill: 10]]
 end
