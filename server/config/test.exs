@@ -6,3 +6,7 @@ config :ket, start_admin: false
 
 # runtime tests start their own Ket.Scripts.Runtime against the workerd binary (test/ket/scripts)
 config :ket, start_runtime: false
+
+# the public listener would collide on the fixed port; edge tests start their own on port 0
+config :ket, start_public: false
+config :ket, :ingest, wal: Ket.IngestWALMemory

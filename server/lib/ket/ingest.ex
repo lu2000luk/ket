@@ -1,0 +1,370 @@
+defmodule Ket.Ingest do
+  @moduledoc """
+  The ingest pipeline behind `KetWeb.Edge.Router` (01 §2.3, 02 §6.1): key auth, rate limit, batch-id dedup, decode
+  (KPK or JSON) into one normalized event form, per-event limits, `Ket.Ingest.WAL.append/2`, then the post-ack fan-out.
+
+  The normalized event is the tuple `Ket.Wire.decode/1` yields (see `Ket.Ingest.JSON`); both formats produce
+  identical tuples for the same logical event. Per-event limit violations are rejections or warnings in the
+  response (02 §2.2); only a bad frame, auth, rate or an unavailable WAL fail the request.
+
+  Enrichment (02 §6.5) and RowBinary encoding sit between the limits step and the WAL and are not built yet.
+  """
+  use Boundary,
+    deps: [Ket.Keys, Ket.Wire, Ket.Error, Ket.ID, Ket.Cluster],
+    exports: [WAL, FanOut, RateLimit, Dedup, Tables, JSON, Compat, Inflight]
+
+  alias Ket.Error
+  alias Ket.Ingest.{Compat, Decompress, Dedup, FanOut, JSON, RateLimit, WAL}
+
+  @max_batch 1000
+  @max_name 200
+  # 02 §2.2 and §6.2: compressed (what is read off the socket) and uncompressed request body
+  @max_body 1_048_576
+  @max_inflated 4 * 1024 * 1024
+  @retry_after_wal 5
+  # 02 §6.3: the WAL disk gate is the only load shed that answers 503 besides the in-flight bound
+  @retry_after_pressure 30
+
+  @typedoc "Normalized logical event (02 §2.1); see `Ket.Ingest.JSON`."
+  @type event :: tuple()
+
+  @typedoc """
+  `endpoint`: `:batch | :event | :import | :posthog | {:segment, type}`. `token` is the key from the
+  `Authorization`/`?k=` request (`nil` for PostHog bodies, which carry `api_key`).
+  """
+  @type request :: %{
+          required(:endpoint) => atom() | {:segment, String.t()},
+          required(:token) => String.t() | nil,
+          required(:ip) => String.t(),
+          required(:content_type) => String.t() | nil,
+          required(:encoding) => String.t() | nil,
+          required(:body) => binary()
+        }
+
+  @doc "The compressed request body limit (bytes) the router reads."
+  def max_body, do: @max_body
+
+  @doc """
+  Runs a request. `{:ok, response, after_ack}`: the 200 body (02 §5.3) and a function the caller runs once the
+  response is sent. `{:error, %Ket.Error{}}`: `details.retry_after` carries seconds for 429/503.
+  """
+  @spec ingest(request()) :: {:ok, map(), (-> :ok)} | {:error, Error.t()}
+  def ingest(req) do
+    received_at = System.os_time(:millisecond)
+
+    with {:ok, early} <- early_auth(req),
+         {:ok, p} <- parse(req),
+         {:ok, auth} <- late_auth(early, p, req),
+         :ok <- rate(auth, req, p.count) do
+      process(auth, p, req, received_at)
+    end
+  end
+
+  defp process(auth, p, req, received_at) do
+    cond do
+      Dedup.seen?(auth.env_id, p.batch_id) ->
+        {:ok, %{accepted: 0, duplicate: true}, fn -> :ok end}
+
+      WAL.pressure() == :high ->
+        {:error,
+         Error.new(:unavailable, "ingest is shedding load", %{retry_after: @retry_after_pressure})}
+
+      true ->
+        run(auth, p, req, received_at)
+    end
+  end
+
+  defp run(auth, p, req, received_at) do
+    with {:ok, d} <- p.decode.(),
+         {events, rejected, warnings} = check(d.slots, d.warnings),
+         :ok <- append(auth.env_id, events) do
+      Dedup.put(auth.env_id, p.batch_id)
+      respond(ctx(auth, p, req, received_at), events, rejected, warnings)
+    end
+  end
+
+  # sync hooks run after the WAL ack and before the 200; the rest of the fan-out after the response
+  defp respond(ctx, events, rejected, warnings) do
+    hooks = if events != [], do: FanOut.sync(ctx, events)
+
+    response =
+      %{accepted: length(events), rejected: rejected, duplicate: false}
+      |> put_unless_empty(:warnings, warnings)
+      |> put_unless_empty(:hooks, hooks)
+
+    {:ok, response, fn -> after_ack(ctx, events) end}
+  end
+
+  defp after_ack(_ctx, []), do: :ok
+  defp after_ack(ctx, events), do: FanOut.after_ack(ctx, events)
+
+  defp ctx(auth, p, req, received_at) do
+    %{
+      env_id: auth.env_id,
+      key_id: auth.key_id,
+      key_kind: auth.kind,
+      batch_id: p.batch_id,
+      received_at: received_at,
+      import?: req.endpoint == :import
+    }
+  end
+
+  defp append(_env_id, []), do: :ok
+
+  defp append(env_id, events) do
+    case WAL.append(env_id, events) do
+      :ok ->
+        :ok
+
+      {:error, _} ->
+        {:error,
+         Error.new(:unavailable, "ingest is unavailable", %{retry_after: @retry_after_wal})}
+    end
+  end
+
+  defp put_unless_empty(map, _key, v) when v in [nil, %{}, []], do: map
+  defp put_unless_empty(map, key, v), do: Map.put(map, key, v)
+
+  # -- auth: a key from the header or `?k=` is checked before anything is parsed
+
+  defp early_auth(%{token: nil}), do: {:ok, nil}
+  defp early_auth(req), do: authenticate(req.token, req.endpoint)
+
+  defp late_auth(nil, p, req), do: authenticate(p.token, req.endpoint)
+  defp late_auth(auth, _p, _req), do: {:ok, auth}
+
+  defp authenticate(token, endpoint) do
+    case Ket.Keys.authenticate_public(token) do
+      {:ok, %{kind: :pk}} when endpoint == :import ->
+        {:error, Error.new(:forbidden, "this endpoint needs a secret key")}
+
+      {:ok, auth} ->
+        {:ok, auth}
+
+      :error ->
+        {:error, Error.new(:unauthenticated, "missing or invalid key")}
+    end
+  end
+
+  defp rate(auth, req, count) do
+    case RateLimit.check(auth, req.ip, count, req.endpoint == :import) do
+      :ok ->
+        :ok
+
+      {:error, secs} ->
+        {:error, Error.new(:rate_limited, "rate limit exceeded", %{retry_after: secs})}
+    end
+  end
+
+  # -- parse: header (KPK) or JSON body; returns the count for the rate limit and a lazy decode
+
+  defp parse(%{endpoint: :batch, content_type: "application/vnd.ket.kpk" <> _, body: body}),
+    do: parse_kpk(body)
+
+  defp parse(req) do
+    with {:ok, data} <- Decompress.run(req.encoding, req.body, @max_inflated) |> wire_error(),
+         {:ok, json} <- json(data),
+         {:ok, token, batch} <- shape(req.endpoint, json) do
+      parse_json(token, batch)
+    end
+  end
+
+  defp parse_kpk(body) do
+    case Ket.Wire.header(body) do
+      {:ok, h} ->
+        {:ok,
+         %{
+           token: nil,
+           count: h.event_count,
+           batch_id: h.batch_id,
+           decode: fn -> decode_kpk(body) end
+         }}
+
+      {:error, code} ->
+        {:error, wire_error(code)}
+    end
+  end
+
+  defp decode_kpk(body) do
+    case Ket.Wire.decode(body) do
+      {:ok, b} -> {:ok, %{slots: Enum.map(b.events, &{:ok, &1}), warnings: b.warnings}}
+      {:error, code} -> {:error, wire_error(code)}
+    end
+  end
+
+  # JSON nesting costs heap, not input: a 4 MiB body of `[` must not grow the request process without bound
+  defp json(data) do
+    parent = self()
+    ref = make_ref()
+
+    {pid, mon} =
+      :erlang.spawn_opt(
+        fn -> send(parent, {ref, decode_json(data)}) end,
+        [:monitor, {:max_heap_size, %{size: 8_000_000, kill: true, error_logger: false}}]
+      )
+
+    receive do
+      {^ref, {:ok, v}} ->
+        Process.demonitor(mon, [:flush])
+        {:ok, v}
+
+      {^ref, :error} ->
+        Process.demonitor(mon, [:flush])
+        {:error, Error.new(:invalid_frame, "the body is not valid JSON")}
+
+      {:DOWN, ^mon, _, ^pid, _} ->
+        {:error, Error.new(:invalid_frame, "the body is nested too deeply")}
+    end
+  end
+
+  defp decode_json(data) do
+    {:ok, :json.decode(data)}
+  catch
+    _, _ -> :error
+  end
+
+  # -> {:ok, token_from_body, batch_map}
+  defp shape(:batch, %{} = b), do: {:ok, nil, b}
+  defp shape(:import, %{} = b), do: {:ok, nil, b}
+  defp shape(:event, %{} = e), do: {:ok, nil, %{"events" => [e]}}
+
+  defp shape(:posthog, body) do
+    case Compat.posthog(body) do
+      {:ok, token, events} -> {:ok, token, %{"events" => events}}
+      :error -> bad_shape()
+    end
+  end
+
+  defp shape({:segment, type}, body) do
+    case Compat.segment(type, body) do
+      {:ok, events} -> {:ok, nil, %{"events" => events}}
+      :error -> bad_shape()
+    end
+  end
+
+  defp shape(_, _), do: bad_shape()
+
+  defp bad_shape,
+    do: {:error, Error.new(:invalid_frame, "the body is not a valid event or batch")}
+
+  defp parse_json(token, %{"events" => events} = b) when is_list(events) do
+    batch_id = JSON.get(b, "batch_id") |> JSON.uuid() |> ok_or_nil()
+
+    cond do
+      events == [] ->
+        {:error, Error.new(:invalid_frame, "a batch needs at least one event")}
+
+      length(events) > @max_batch ->
+        {:error, Error.new(:batch_too_large, "a batch holds at most #{@max_batch} events")}
+
+      true ->
+        context =
+          case JSON.get(b, "context") do
+            %{} = c -> c
+            _ -> %{}
+          end
+
+        {:ok,
+         %{
+           token: token,
+           count: length(events),
+           batch_id: batch_id,
+           decode: fn ->
+             {slots, ws} = JSON.events(events, batch_id, context)
+             {:ok, %{slots: slots, warnings: ws}}
+           end
+         }}
+    end
+  end
+
+  defp parse_json(_, _), do: bad_shape()
+
+  defp ok_or_nil({:ok, v}), do: v
+  defp ok_or_nil(:error), do: nil
+
+  # -- per-event limits common to both formats; the index is the event's position in the decoded batch
+
+  defp check(slots, warnings) do
+    {events, rejected} =
+      slots
+      |> Enum.with_index()
+      |> Enum.reduce({[], []}, &check_slot/2)
+
+    {Enum.reverse(events), Enum.reverse(rejected), count_warnings(warnings)}
+  end
+
+  defp check_slot({:skip, _}, acc), do: acc
+
+  defp check_slot({{:error, code}, i}, {ok, bad}), do: {ok, [%{index: i, code: code} | bad]}
+
+  defp check_slot({{:ok, ev}, i}, {ok, bad}) do
+    case limit(ev) do
+      :ok -> {[ev | ok], bad}
+      {:error, code} -> {ok, [%{index: i, code: code} | bad]}
+    end
+  end
+
+  defp limit(ev) do
+    cond do
+      byte_size(elem(ev, 0)) > @max_name -> {:error, :name_too_long}
+      Enum.any?([elem(ev, 2), elem(ev, 3)], &too_long?/1) -> {:error, :distinct_id_too_long}
+      true -> :ok
+    end
+  end
+
+  defp too_long?(id), do: is_binary(id) and byte_size(id) > @max_name
+
+  # the KPK decoder reports `[code: n]`, the JSON path a flat code list
+  defp count_warnings(ws) do
+    Enum.reduce(ws, %{}, fn
+      {code, n}, acc -> Map.update(acc, code, n, &(&1 + n))
+      code, acc -> Map.update(acc, code, 1, &(&1 + 1))
+    end)
+  end
+
+  defp wire_error({:ok, _} = ok), do: ok
+  defp wire_error({:error, code}), do: {:error, wire_error(code)}
+  defp wire_error(:body_too_large), do: Error.new(:payload_too_large, "the body is too large")
+  defp wire_error(code) when is_atom(code), do: Error.new(code, "invalid request: #{code}")
+
+  @doc "The client address: the socket peer, or the rightmost `X-Forwarded-For` entry when the peer is a trusted proxy (IP or CIDR)."
+  @spec client_ip(:inet.ip_address(), String.t() | nil) :: String.t()
+  def client_ip(remote_ip, forwarded_for) do
+    peer = remote_ip |> :inet.ntoa() |> to_string()
+    trusted = Application.get_env(:ket, :ingest, [])[:trusted_proxies] || []
+
+    if forwarded_for not in [nil, ""] and Enum.any?(trusted, &in_cidr?(remote_ip, &1)),
+      do: forwarded_for |> String.split(",") |> List.last() |> String.trim(),
+      else: peer
+  end
+
+  defp in_cidr?(ip, cidr) do
+    {addr, len} =
+      case String.split(cidr, "/") do
+        [a] -> {a, nil}
+        [a, l] -> {a, Integer.parse(l)}
+      end
+
+    with {:ok, net} <- :inet.parse_address(to_charlist(addr)),
+         true <- tuple_size(net) == tuple_size(ip) do
+      bits = tuple_size(ip) * if(tuple_size(ip) == 4, do: 8, else: 16)
+
+      len =
+        case len do
+          nil -> bits
+          {n, ""} when n in 0..128 -> n
+          _ -> -1
+        end
+
+      len in 0..bits//1 and prefix(ip, bits, len) == prefix(net, bits, len)
+    else
+      _ -> false
+    end
+  end
+
+  defp prefix(ip, bits, len) do
+    w = div(bits, tuple_size(ip))
+    n = ip |> Tuple.to_list() |> Enum.reduce(0, &(Bitwise.bsl(&2, w) + &1))
+    Bitwise.bsr(n, bits - len)
+  end
+end

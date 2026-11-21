@@ -150,6 +150,22 @@ defmodule Ket.Keys do
 
   def authenticate(_), do: :error
 
+  @doc """
+  `authenticate/1` for the edge: only `pk` and `sk` keys, as `%{kind, env_id, org_id, key_id}`; anything else is `:error`.
+  """
+  @spec authenticate_public(term()) ::
+          {:ok, %{kind: :pk | :sk, env_id: String.t(), org_id: String.t(), key_id: String.t()}}
+          | :error
+  def authenticate_public(token) do
+    case authenticate(token) do
+      {:ok, %{key_kind: kind, env_ids: [env_id]} = actor} when kind in [:pk, :sk] ->
+        {:ok, %{kind: kind, env_id: env_id, org_id: actor.org_id, key_id: actor.key_id}}
+
+      _ ->
+        :error
+    end
+  end
+
   defp expired?(nil), do: false
   defp expired?(us), do: us <= System.os_time(:microsecond)
 

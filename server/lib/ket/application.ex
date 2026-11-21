@@ -16,7 +16,23 @@ defmodule Ket.Application do
   def children(boot) do
     admin(boot) ++
       Ket.Boot.child_specs(boot) ++
-      [Ket.Cluster] ++ keys(boot) ++ Ket.Roles.child_specs(Keyword.fetch!(boot, :roles))
+      [Ket.Cluster] ++
+      keys(boot) ++ Ket.Roles.child_specs(Keyword.fetch!(boot, :roles)) ++ public(boot)
+  end
+
+  # last, so it stops first; every node with a request-serving role answers the public prefixes (01 §2.3)
+  defp public(boot) do
+    if Application.get_env(:ket, :start_public, true) and
+         Enum.any?(boot[:roles], &(&1 in [:edge, :api, :ai])),
+       do: [
+         KetWeb.PathDispatch.child_spec(
+           port: boot[:http_port],
+           roles: boot[:roles],
+           acceptors: boot[:http_acceptors],
+           max_connections: boot[:http_max_connections]
+         )
+       ],
+       else: []
   end
 
   # every role authenticates keys, so the cache is per node, not per role subtree; it loads after migrations

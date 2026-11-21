@@ -2,7 +2,7 @@ defmodule Ket.Roles do
   @moduledoc """
   One supervision subtree per `KET_ROLES` role. Later steps add children to `children/1`.
   """
-  use Boundary, deps: [Ket.Shard, Ket.Scripts], exports: []
+  use Boundary, deps: [Ket.Shard, Ket.Scripts, Ket.Ingest], exports: []
 
   alias Ket.Scripts.Runtime
 
@@ -18,6 +18,7 @@ defmodule Ket.Roles do
   end
 
   defp children(:state), do: [Ket.Shard]
+  defp children(:edge), do: [Ket.Ingest.Tables]
 
   defp children(:scripts) do
     if Runtime.enabled?(),

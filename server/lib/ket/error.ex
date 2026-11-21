@@ -20,7 +20,19 @@ defmodule Ket.Error do
     not_found: 404,
     conflict: 409,
     confirmation_required: 409,
-    unavailable: 503
+    unavailable: 503,
+    # edge ingest (02 §5.3, packages/wire/SPEC.md §9)
+    invalid_frame: 400,
+    unsupported_wire_version: 400,
+    unsupported_section: 400,
+    unsupported_value: 400,
+    batch_too_large: 400,
+    request_timeout: 408,
+    payload_too_large: 413,
+    unsupported_codec: 415,
+    unsupported_dict: 415,
+    misdirected_request: 421,
+    rate_limited: 429
   }
 
   @spec new(atom(), String.t(), map()) :: t()
