@@ -5,6 +5,8 @@ defmodule Ket.CH do
   """
   use Boundary, deps: [], exports: [Migrator, Repo]
 
+  alias Ket.CH.Migrator
+
   @pools [
     {Ket.CH.Write, 4, [async_insert: 0, wait_end_of_query: 1]},
     {Ket.CH.Read, 16, [readonly: 2, max_execution_time: 30, max_memory_usage: 2_000_000_000]},
@@ -26,5 +28,38 @@ defmodule Ket.CH do
       end
 
     pools ++ [{Ket.CH.Repo, [pool_size: 2] ++ opts}]
+  end
+
+  @doc "Connection options from a `KET_CH_URL` like `http://user:pass@host:8123/db`."
+  @spec conn_opts(String.t()) :: keyword
+  def conn_opts(url) do
+    uri = URI.parse(url)
+    [user, pass] = Enum.take(String.split(uri.userinfo || "", ":", parts: 2) ++ ["", ""], 2)
+    db = String.trim_leading(uri.path || "", "/")
+
+    [
+      scheme: uri.scheme,
+      hostname: uri.host,
+      port: uri.port,
+      username: URI.decode(user),
+      password: URI.decode(pass),
+      database: if(db == "", do: "default", else: db)
+    ]
+  end
+
+  @doc """
+  Runs the migrations for the database named in `url`. The database may not exist yet, so the
+  migrator connects to `default`.
+  """
+  @spec migrate(String.t(), String.t() | nil) :: [pos_integer]
+  def migrate(url, cluster) do
+    opts = conn_opts(url)
+    {:ok, conn} = Ch.start_link(Keyword.put(opts, :database, "default"))
+
+    try do
+      Migrator.run(conn, database: opts[:database], cluster: cluster)
+    after
+      GenServer.stop(conn)
+    end
   end
 end

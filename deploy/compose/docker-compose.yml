@@ -1,0 +1,63 @@
+# Single node (01 §10.1): Ket (all roles) + ClickHouse, app DB = libSQL file on the ket-data volume.
+# Setup: cp .env.example .env, set KET_SECRET_KEY_BASE and KET_CH_PASSWORD, then docker compose up --build.
+# Host ports are overridable (KET_ADMIN_HOST_PORT); container ports keep the plan's values.
+name: ${COMPOSE_PROJECT_NAME:-ket}
+
+services:
+  ket:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+    image: ket:local
+    restart: unless-stopped
+    environment:
+      KET_ROLES: all
+      KET_PUBLIC_URL: ${KET_PUBLIC_URL:-http://localhost:8080}
+      KET_SECRET_KEY_BASE: ${KET_SECRET_KEY_BASE:?set KET_SECRET_KEY_BASE in .env (64+ bytes)}
+      KET_APP_DB_URL: file:/var/lib/ket/app.db
+      KET_CH_URL: http://ket:${KET_CH_PASSWORD:?set KET_CH_PASSWORD in .env}@clickhouse:8123/ket
+      KET_AUTO_MIGRATE: "true"
+    ports:
+      # the public listener (8080/8081) is not served yet; only the admin port is published, to loopback
+      - "127.0.0.1:${KET_ADMIN_HOST_PORT:-9090}:9090"
+    volumes:
+      - ket-data:/var/lib/ket
+    depends_on:
+      clickhouse: { condition: service_healthy }
+    healthcheck:
+      # no curl in the image: plain bash /dev/tcp GET against the admin port
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9090 &&
+          printf 'GET /_health/ready HTTP/1.0\r\n\r\n' >&3 &&
+          head -n1 <&3 | grep -q ' 200 '
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 1s
+    stop_grace_period: 30s
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.8.33.6 # LTS floor (OD-32)
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_USER: ket
+      CLICKHOUSE_PASSWORD: ${KET_CH_PASSWORD:?set KET_CH_PASSWORD in .env}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    volumes:
+      - ch-data:/var/lib/clickhouse
+    ulimits:
+      nofile: { soft: 262144, hard: 262144 }
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client --user ket --password \"$$CLICKHOUSE_PASSWORD\" -q 'SELECT 1'"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  ket-data:
+  ch-data:
