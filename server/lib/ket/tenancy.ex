@@ -6,7 +6,7 @@ defmodule Ket.Tenancy do
   Members, memberships and project grants have schemas only; their behaviour is a later step.
   Environment identity secrets are generated here but stored unencrypted until `Ket.Vault` exists (01 §13).
   """
-  use Boundary, deps: [Ket.ID, Ket.Repo, Ket.Types.JSON], exports: []
+  use Boundary, deps: [Ket.ID, Ket.Keys, Ket.Repo, Ket.Types.JSON], exports: []
 
   import Ecto.Changeset, only: [validate_format: 3, validate_length: 3]
   import Ecto.Query
@@ -79,7 +79,16 @@ defmodule Ket.Tenancy do
       else: schema
   end
 
-  defp soft_delete(record) do
-    record |> Ecto.Changeset.change(deleted_at: DateTime.utc_now()) |> Repo.update()
+  # keys of a deleted org, project or environment stop authenticating on every node
+  defp soft_delete(%schema{} = record) do
+    with {:ok, deleted} <-
+           record |> Ecto.Changeset.change(deleted_at: DateTime.utc_now()) |> Repo.update() do
+      Ket.Keys.evict(
+        Map.fetch!(%{Org => :org, Project => :project, Environment => :env}, schema),
+        deleted.id
+      )
+
+      {:ok, deleted}
+    end
   end
 end
