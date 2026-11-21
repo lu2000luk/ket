@@ -1,15 +1,19 @@
 defmodule Ket.Users.Identity.Hot do
   @moduledoc false
-  # Node-local hot map `{env, from} -> {to | nil, version}` (02 §8.3), 16-byte ids. Identity owners `put/4` their
-  # decisions (they overwrite); readers `put_fetched/4` what ClickHouse returned and never overwrite, so a slow read
-  # cannot hide a newer decision. A missing override (`nil`) is remembered for 60 s, an override until evicted or
-  # `delete/2`d (unmerge).
+  # Node-local hot map `{env, from} -> {to | nil, version}` (02 §8.3), 16-byte ids. Every entry expires: an owner's
+  # decision (`put/4`, overwrites) after 60 s, so one whose ClickHouse insert never happened is forgotten before the
+  # reconcile replay redoes it; what a reader fetched (`put_fetched/4`, never overwrites, so a slow read cannot hide a
+  # newer decision) after 10 min, or 60 s for a missing override (`nil`). `delete/2` (unmerge) leaves a 60 s `nil`
+  # marker, so a read that fetched the pre-unmerge row cannot cache it again. Identity owners never trust a `nil`
+  # entry (it may predate another node's decision).
   # shortcut: the cap empties the whole table instead of an LRU; misses reload from ClickHouse. Make it an LRU if the
   # refill shows up in identify latency.
   use GenServer
 
   @table :ket_identity_hot
   @negative_ms 60_000
+  @decided_ms 60_000
+  @fetched_ms 600_000
   @max 1_000_000
 
   def start_link(_), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
@@ -30,9 +34,6 @@ defmodule Ket.Users.Identity.Hot do
   @spec get(binary(), binary()) :: {binary() | nil, non_neg_integer()} | :miss
   def get(env, id) do
     case :ets.lookup(@table, {env, id}) do
-      [{_, to, v, nil}] ->
-        {to, v}
-
       [{_, to, v, exp} = row] ->
         if exp > now() do
           {to, v}
@@ -49,13 +50,23 @@ defmodule Ket.Users.Identity.Hot do
     ArgumentError -> :miss
   end
 
-  def put(env, id, to, v), do: insert(:insert, {{env, id}, to, v, nil})
+  def put(env, id, to, v), do: insert(:insert, {{env, id}, to, v, now() + @decided_ms})
 
   def put_fetched(env, id, to, v),
-    do: insert(:insert_new, {{env, id}, to, v, if(to, do: nil, else: now() + @negative_ms)})
+    do:
+      insert(
+        :insert_new,
+        {{env, id}, to, v, now() + if(to, do: @fetched_ms, else: @negative_ms)}
+      )
 
-  def delete(env, ids) do
-    Enum.each(ids, &:ets.delete(@table, {env, &1}))
+  def delete(env, ids),
+    do: Enum.each(ids, &insert(:insert, {{env, &1}, nil, 0, now() + @negative_ms}))
+
+  @doc false
+  # forgets the decision `id -> _` of version `v` (its insert failed)
+  def drop(env, id, v) do
+    :ets.select_delete(@table, [{{{env, id}, :_, v, :_}, [], [true]}])
+    :ok
   rescue
     ArgumentError -> :ok
   end

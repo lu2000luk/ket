@@ -25,6 +25,9 @@ defmodule Ket.Users.Jobs.SquashJobTest do
     assert [{"0 3 * * *", Squash}, {"*/5 * * * *", Ket.Users.Jobs.Reconcile}] =
              Keyword.fetch!(opts[:plugins], Oban.Cron)[:crontab]
 
+    # a squash may run past the default 60 min: Lifeline must not rescue it into a second copy
+    assert Keyword.fetch!(opts[:plugins], Oban.Plugins.Lifeline)[:rescue_after] == :timer.hours(3)
+
     other = Ket.Jobs.options(false, Ket.Application.jobs())
     assert {other[:queues], other[:plugins], other[:peer]} == {[], [], false}
     assert Ket.Jobs.child_specs([roles: [:jobs]], []) == []
