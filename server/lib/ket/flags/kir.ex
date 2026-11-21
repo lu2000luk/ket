@@ -7,7 +7,9 @@ defmodule Ket.Flags.KIR do
 
   alias Ket.Flags.KIR.Eval
 
-  @max_depth 64
+  # a left-leaning chain `a + b + c + …` of up to @max_nodes operands nests this deep
+  @max_depth 600
+  @max_nodes 5000
   @cmp %{"<" => :lt, "<=" => :le, ">" => :gt, ">=" => :ge}
   @vcmp %{"v<" => :lt, "v<=" => :le, "v>" => :gt, "v>=" => :ge, "v==" => :eq}
   @arith %{"+" => :add, "-" => :sub, "*" => :mul, "/" => :div, "%" => :rem}
@@ -28,18 +30,27 @@ defmodule Ket.Flags.KIR do
   @doc "Payload keys (all optional): `sets`, `regex`, `segments`, as in the rule payload (05 §4.3)."
   @spec load(term(), payload()) :: {:ok, term()} | {:error, String.t()}
   def load(kir, payload \\ %{}) do
-    {:ok, conv(kir, payload, 0)}
+    # nodes are counted after segment references expand, so `["and", ["seg","s"], ["seg","s"]]` chains are bounded
+    {:ok, conv(kir, Map.put(payload, :nodes, :counters.new(1, [])), 0)}
   catch
     {:bad_kir, msg} -> {:error, msg}
+    {:kex_error, msg} -> {:error, msg}
   end
 
   defp bad(msg), do: throw({:bad_kir, msg})
 
   defp conv(_, _, d) when d > @max_depth, do: bad("KIR nested deeper than #{@max_depth}")
-  defp conv(v, _, _) when is_nil(v) or is_boolean(v) or is_binary(v), do: v
-  defp conv(v, _, _) when is_number(v), do: Eval.num(v)
-  defp conv([op | args], p, d) when is_binary(op), do: op(op, args, p, d + 1)
-  defp conv(v, _, _), do: bad("not a KIR node: #{inspect(v, limit: 5)}")
+
+  defp conv(v, %{nodes: n} = p, d) do
+    :counters.add(n, 1, 1)
+    if :counters.get(n, 1) > @max_nodes, do: bad("KIR has more than #{@max_nodes} nodes")
+    node(v, p, d)
+  end
+
+  defp node(v, _, _) when is_nil(v) or is_boolean(v) or is_binary(v), do: v
+  defp node(v, _, _) when is_number(v), do: Eval.num(v)
+  defp node([op | args], p, d) when is_binary(op), do: op(op, args, p, d + 1)
+  defp node(v, _, _), do: bad("not a KIR node: #{inspect(v, limit: 5)}")
 
   defp op("v", [path], _, _), do: {:var, path(path)}
   defp op("has", [path], _, _), do: {:has, path(path)}

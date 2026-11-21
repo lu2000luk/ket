@@ -58,7 +58,10 @@ defmodule Ket.Ops.Flags.ValidateExpression do
     anything. Valid: `valid: true`, the compiled KIR, its locality (`local` = server SDKs can evaluate it, `server`
     = needs data only Ket has, like geo, KV or behavioral cohorts), the regex table and referenced cohorts.
     Invalid: `valid: false` and `errors` with 1-based `line`/`col`, a message and an optional hint. Limits: 4 KB
-    source, 500 nodes, nesting 32, list literals of 1000 items.
+    source, 500 nodes, nesting 32 (a flat `a + b + c` chain is not nesting), list literals of 1000 items.
+    Cohort and layer references are not checked against stored cohorts and layers yet (every `inCohort` key is a
+    server lookup, `inLayer` needs a stored layer); the `inLayer`/cohort checks are completed when flags storage
+    lands (#63).
     """,
     permission: "flags:read",
     scope: :project,

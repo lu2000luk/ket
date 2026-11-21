@@ -18,9 +18,12 @@ export interface Payload {
 
 export interface Loaded {
   sets: Map<string, Set<unknown>>;
-  regex: Map<string, RegExp>;
+  /** null: the payload holds this regex but it does not compile; `validate` rejects trees that use it. */
+  regex: Map<string, RegExp | null>;
   segments: Record<string, Kir>;
 }
+
+export type LoadResult = { ok: true; loaded: Loaded } | { ok: false; error: string };
 
 export interface EvalOptions {
   /** Epoch ms for now(), one value per evaluation. Default Date.now(). */
@@ -33,21 +36,140 @@ export type ConditionResult = { ok: true; value: boolean } | { ok: false; error:
 
 export class KexError extends Error {}
 
-const MAX_DEPTH = 64;
+const MAX_DEPTH = 600;
+const MAX_NODES = 5000;
+const MAX_STEPS = 10_000;
 const MAX_ITER = 100;
+const MAX_REGEX_SUBJECT = 1024;
 
-/** Prepares payload sets and regexes once; pass the result to every evaluation. */
-export function load(payload: Payload = {}): Loaded {
-  const regex = new Map<string, RegExp>();
-  for (const [id, src] of Object.entries(payload.regex ?? {})) {
-    try {
-      regex.set(id, new RegExp(src, "u"));
-    } catch {
-      // left out: a node using it fails at evaluation
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+const EMPTY: Loaded = { sets: new Map(), regex: new Map(), segments: {} };
+
+/**
+ * Prepares payload sets and regexes once; pass `loaded` to `validate` for every rule tree and to every
+ * evaluation. Never throws: a malformed payload is `{ok: false}`.
+ */
+export function load(payload: Payload = {}): LoadResult {
+  try {
+    const p: unknown = payload;
+    if (!isObject(p)) return { ok: false, error: "payload is not an object" };
+    const table = (k: string): Record<string, unknown> => {
+      const t = p[k] ?? {};
+      if (!isObject(t)) throw new KexError(`payload ${k} is not an object`);
+      return t;
+    };
+    const regex = new Map<string, RegExp | null>();
+    for (const [id, src] of Object.entries(table("regex"))) {
+      try {
+        regex.set(id, typeof src === "string" ? new RegExp(src, "u") : null);
+      } catch {
+        regex.set(id, null);
+      }
     }
+    const sets = new Map<string, Set<unknown>>();
+    for (const [id, v] of Object.entries(table("sets"))) {
+      if (!Array.isArray(v)) throw new KexError(`set ${id} is not a list`);
+      sets.set(id, new Set(v));
+    }
+    const segments = table("segments") as Record<string, Kir>;
+    return { ok: true, loaded: { sets, regex, segments } };
+  } catch (e) {
+    return { ok: false, error: e instanceof KexError ? e.message : "malformed payload" };
   }
-  const sets = new Map(Object.entries(payload.sets ?? {}).map(([id, v]) => [id, new Set(v)]));
-  return { sets, regex, segments: payload.segments ?? {} };
+}
+
+/**
+ * One-time check of a rule tree against its loaded payload, with the same rejections as the server's
+ * `KIR.load`: unknown opcodes, wrong arity, bad paths, missing sets/regexes/segments, depth over 600 and more
+ * than 5000 nodes once segment references are expanded. Returns an error message, or null when the tree is
+ * safe to evaluate. `srv` nodes are rejected as well: server-only data never reaches an SDK.
+ */
+export function validate(kir: Kir, loaded: Loaded): string | null {
+  try {
+    check(kir, loaded, 0, { n: 0 });
+    return null;
+  } catch (e) {
+    return e instanceof KexError ? e.message : "malformed KIR";
+  }
+}
+
+function check(n: unknown, l: Loaded, depth: number, c: { n: number }): unknown {
+  if (depth > MAX_DEPTH) fail(`KIR nested deeper than ${MAX_DEPTH}`);
+  if (++c.n > MAX_NODES) fail(`KIR has more than ${MAX_NODES} nodes`);
+  if (n === null || typeof n === "boolean" || typeof n === "string") return;
+  if (typeof n === "number") {
+    if (!Number.isFinite(n)) fail("number out of range");
+    return;
+  }
+  if (!Array.isArray(n) || typeof n[0] !== "string") return fail("not a KIR node");
+  const op = n[0];
+  const sub = (x: unknown) => check(x, l, depth + 1, c);
+  const args = n.slice(1);
+  const arity = (k: number) => {
+    if (args.length !== k) fail(`wrong arity for ${op}`);
+  };
+  switch (op) {
+    case "v":
+    case "has":
+      arity(1);
+      segments(n[1]);
+      return;
+    case "list":
+      return args.forEach(sub);
+    case "in": {
+      arity(2);
+      sub(n[1]);
+      const r = n[2];
+      if (Array.isArray(r) && r[0] === "set") {
+        if (r.length !== 2 || typeof r[1] !== "string" || !l.sets.has(r[1])) fail("unknown set");
+        return;
+      }
+      return sub(r);
+    }
+    case "and":
+    case "or":
+      if (args.length < 1) fail(`${op} needs arguments`);
+      return args.forEach(sub);
+    case "fn": {
+      const name = n[1];
+      if (typeof name !== "string" || !Object.hasOwn(FN_ARITY, name)) return fail("bad fn");
+      if (args.length !== FN_ARITY[name] + 1) fail(`fn ${name} takes ${FN_ARITY[name]} arguments`);
+      return args.slice(1).forEach(sub);
+    }
+    case "re":
+      arity(2);
+      sub(n[1]);
+      if (typeof n[2] !== "string" || !l.regex.get(n[2])) fail("unknown or invalid regex");
+      return;
+    case "exists":
+    case "all":
+      arity(3);
+      if (typeof n[2] !== "string") fail(`${op} needs a variable name`);
+      sub(n[1]);
+      return sub(n[3]);
+    case "bucket":
+      arity(1);
+      if (typeof n[1] !== "string") fail("bucket needs a salt");
+      return;
+    case "layer":
+      arity(3);
+      if (typeof n[1] !== "string" || !Number.isInteger(n[2]) || !Number.isInteger(n[3]))
+        fail("bad layer");
+      return;
+    case "seg": {
+      arity(1);
+      const id = n[1];
+      if (typeof id !== "string" || !Object.hasOwn(l.segments, id)) fail("unknown segment");
+      return sub(l.segments[id]);
+    }
+    default:
+      // includes "set" outside `in` and "srv"
+      if (!Object.hasOwn(ARITY, op)) fail(`unknown opcode ${op}`);
+      arity(ARITY[op]);
+      args.forEach(sub);
+  }
 }
 
 interface Env {
@@ -56,16 +178,24 @@ interface Env {
   now: number;
   unit: string | undefined;
   bound: Map<string, unknown>;
+  steps: { n: number };
 }
 
 /** Evaluates a node to its value; throws KexError on any runtime error. */
 export function evaluate(
   node: Kir,
   ctx: unknown,
-  loaded = load(),
+  loaded: Loaded = EMPTY,
   opts: EvalOptions = {},
 ): unknown {
-  const env = { ctx, loaded, now: opts.now ?? Date.now(), unit: opts.unit, bound: new Map() };
+  const env = {
+    ctx,
+    loaded,
+    now: opts.now ?? Date.now(),
+    unit: opts.unit,
+    bound: new Map(),
+    steps: { n: 0 },
+  };
   return ev(node, env, 0);
 }
 
@@ -73,7 +203,7 @@ export function evaluate(
 export function evalCondition(
   node: Kir,
   ctx: unknown,
-  loaded = load(),
+  loaded: Loaded = EMPTY,
   opts: EvalOptions = {},
 ): ConditionResult {
   try {
@@ -133,6 +263,7 @@ const FN_ARITY: Record<string, number> = {
 function ev(n: Kir, e: Env, depth: number): unknown {
   if (!Array.isArray(n)) return n;
   if (depth > MAX_DEPTH) fail(`KIR nested deeper than ${MAX_DEPTH}`);
+  if (++e.steps.n > MAX_STEPS) fail(`evaluation budget of ${MAX_STEPS} steps exceeded`);
   const op = n[0];
   if (typeof op !== "string") return fail("not a KIR node");
   if (Object.hasOwn(ARITY, op) && n.length !== ARITY[op] + 1) fail(`wrong arity for ${op}`);
@@ -188,6 +319,8 @@ function ev(n: Kir, e: Env, depth: number): unknown {
       const re = e.loaded.regex.get(n[2] as string);
       if (!re) return fail(`unknown regex ${n[2]}`);
       if (typeof s !== "string") return fail("matches() needs a string");
+      if (tooLong(s))
+        return fail(`matches() subject is longer than ${MAX_REGEX_SUBJECT} characters`);
       return re.test(s);
     }
     case "exists":
@@ -211,12 +344,22 @@ function ev(n: Kir, e: Env, depth: number): unknown {
 }
 
 const pathCache = new Map<string, string[]>();
+const MAX_PATH_CACHE = 1000;
 
-function segments(p: Kir): string[] {
+// counted in code points, like the server; only a UTF-16 length over the cap needs counting
+function tooLong(s: string): boolean {
+  if (s.length <= MAX_REGEX_SUBJECT) return false;
+  let count = 0;
+  for (const _ of s) if (++count > MAX_REGEX_SUBJECT) return true;
+  return false;
+}
+
+function segments(p: unknown): string[] {
   if (typeof p === "string" && p !== "") {
     let s = pathCache.get(p);
     if (!s) {
       s = p.split(".");
+      if (pathCache.size >= MAX_PATH_CACHE) pathCache.clear();
       pathCache.set(p, s);
     }
     return s;
@@ -240,9 +383,6 @@ function lookup(p: Kir, e: Env): unknown {
   }
   return cur === undefined ? null : cur;
 }
-
-const isObject = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 function equal(a: unknown, b: unknown): boolean {
   if (a === b) return true;

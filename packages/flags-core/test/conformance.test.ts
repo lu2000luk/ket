@@ -2,7 +2,15 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { bucket, evalCondition, type Kir, load, murmur3, type Payload } from "../src/index.ts";
+import {
+  bucket,
+  evalCondition,
+  type Kir,
+  load,
+  murmur3,
+  type Payload,
+  validate,
+} from "../src/index.ts";
 
 const read = (file: string) =>
   JSON.parse(readFileSync(new URL(`../../flag-vectors/${file}`, import.meta.url), "utf8"));
@@ -30,12 +38,38 @@ test("kex.json cases", () => {
   const cases: Case[] = v.cases;
   assert.ok(cases.length > 100);
   for (const c of cases) {
-    const r = evalCondition(c.kir, v.contexts[c.context], load(c.payload), {
-      now: v.now,
-      unit: c.unit,
-    });
+    // a payload or tree the loader refuses is "error", like on the server
+    const l = load(c.payload);
+    const r =
+      l.ok && validate(c.kir, l.loaded) === null
+        ? evalCondition(c.kir, v.contexts[c.context], l.loaded, { now: v.now, unit: c.unit })
+        : { ok: false as const, error: "rejected at load" };
     assert.equal(r.ok ? r.value : "error", c.expect, `${c.name}: ${JSON.stringify(r)}`);
   }
+});
+
+test("kex.json rejects: malformed trees fail at load, even where never evaluated", () => {
+  const rejects: { name: string; kir: Kir; payload?: Payload }[] = read("kex.json").rejects;
+  assert.ok(rejects.length > 10);
+  for (const c of rejects) {
+    const l = load(c.payload);
+    assert.ok(!l.ok || validate(c.kir, l.loaded) !== null, c.name);
+  }
+});
+
+test("load never throws on malformed payloads", () => {
+  for (const bad of [
+    null,
+    1,
+    "x",
+    [],
+    { regex: 1 },
+    { sets: { a: 1 } },
+    { segments: "s" },
+    { regex: { a: 1 } },
+  ])
+    assert.doesNotThrow(() => load(bad as never), JSON.stringify(bad));
+  assert.equal(load({ regex: [] } as never).ok, false);
 });
 
 test("server-only nodes fail instead of guessing", () => {
@@ -51,6 +85,8 @@ test("prototype keys are not context values", () => {
 });
 
 test("cyclic segments hit the depth limit", () => {
-  const loaded = load({ segments: { c1: ["seg", "c1"] } });
-  assert.equal(evalCondition(["seg", "c1"], {}, loaded).ok, false);
+  const l = load({ segments: { c1: ["seg", "c1"] } });
+  assert.ok(l.ok);
+  assert.notEqual(validate(["seg", "c1"], l.loaded), null);
+  assert.equal(evalCondition(["seg", "c1"], {}, l.loaded).ok, false);
 });

@@ -46,6 +46,53 @@ defmodule Ket.Flags.ExprTest do
     end
   end
 
+  test "long left-associative chains are flat, not nested" do
+    src = "user.props.a == " <> Enum.map_join(1..200, " + ", &to_string/1)
+    assert {:ok, %{kir: ["==", _, 20_100]}} = Expr.compile(src)
+
+    nested = String.duplicate("1 + (", 33) <> "1" <> String.duplicate(")", 33)
+
+    assert {:error, %{message: "expression is nested deeper than 32"}} =
+             Expr.compile("2 == " <> nested)
+  end
+
+  test "compile never raises on hostile input" do
+    for src <- [
+          "'\\u-123'",
+          "'\\u+041'",
+          "'\\u00'",
+          "x == " <> String.duplicate("9", 400),
+          "1e999 == 1",
+          String.duplicate("(", 3000),
+          <<255, 254>>,
+          "ctx.a.matches('" <> String.duplicate("(", 600) <> "')"
+        ] do
+      assert {:error, %{line: _, col: _, message: m}} = Expr.compile(src)
+      assert is_binary(m)
+    end
+  end
+
+  test "Eval.num is total and huge integers fail load" do
+    huge = String.to_integer("1" <> String.duplicate("0", 400))
+    assert catch_throw(Eval.num(huge)) == {:kex_error, "number out of range"}
+    assert {:error, "number out of range"} = KIR.load(["==", 1, huge])
+
+    assert {:error, "number out of range"} =
+             KIR.load(["in", 1, ["set", "s"]], %{"sets" => %{"s" => [huge]}})
+
+    assert {:error, "number out of range"} =
+             Eval.eval(["x"], %{}) |> then(fn _ -> Eval.eval({:var, ["a"]}, %{"a" => huge}) end)
+  end
+
+  test "validator and loader agree on regexes" do
+    big = "(" <> String.duplicate("a", 990) <> "){1000}"
+
+    assert {:error, %{message: "regex: repeated group is too large"}} =
+             Expr.compile("ctx.a.matches('#{big}')")
+
+    assert {:ok, %{regex: %{"x0" => "^(?:ab)+$"}}} = Expr.compile("ctx.a.matches('^(?:ab)+$')")
+  end
+
   test "malformed KIR is a load error" do
     for bad <- [
           %{},
@@ -60,8 +107,8 @@ defmodule Ket.Flags.ExprTest do
       assert is_binary(msg)
     end
 
-    deep = Enum.reduce(1..70, true, fn _, acc -> ["not", acc] end)
-    assert {:error, "KIR nested deeper than 64"} = KIR.load(deep)
+    deep = Enum.reduce(1..700, true, fn _, acc -> ["not", acc] end)
+    assert {:error, "KIR nested deeper than 600"} = KIR.load(deep)
   end
 end
 

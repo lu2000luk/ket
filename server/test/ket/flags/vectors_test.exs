@@ -37,6 +37,13 @@ defmodule Ket.Flags.VectorsTest do
       for c <- v["serverCases"], do: run_case(v, c, :server)
     end
 
+    test "rejects: KIR the loader refuses, even where never evaluated", %{v: v} do
+      for c <- v["rejects"] do
+        assert {:error, msg} = KIR.load(c["kir"], c["payload"] || %{}), c["name"]
+        assert is_binary(msg)
+      end
+    end
+
     test "compileErrors: position and message", %{v: v} do
       bad =
         for %{"source" => src} = c <- v["compileErrors"],

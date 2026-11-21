@@ -20,6 +20,8 @@ defmodule Ket.Flags.KIR.Eval do
 
   @max_safe 9_007_199_254_740_992
   @max_iter 100
+  @max_steps 10_000
+  @max_regex_subject 1024
 
   @spec eval(term(), map(), keyword()) :: {:ok, term()} | {:error, String.t()}
   def eval(node, ctx, opts \\ []) do
@@ -27,7 +29,8 @@ defmodule Ket.Flags.KIR.Eval do
       ctx: ctx,
       bound: %{},
       now: opts[:now] || System.os_time(:millisecond),
-      unit: opts[:unit]
+      unit: opts[:unit],
+      steps: :counters.new(1, [])
     }
 
     {:ok, e(node, env)}
@@ -49,43 +52,54 @@ defmodule Ket.Flags.KIR.Eval do
   @doc false
   def err(reason), do: throw({:kex_error, reason})
 
-  defp e({:var, path}, env), do: lookup(path, env)
-  defp e({:has, path}, env), do: lookup(path, env) != nil
-  defp e({:list, xs}, env), do: Enum.map(xs, &e(&1, env))
-  defp e({:eq, a, b}, env), do: e(a, env) == e(b, env)
-  defp e({:ne, a, b}, env), do: e(a, env) != e(b, env)
-  defp e({:cmp, op, a, b}, env), do: cmp(op, e(a, env), e(b, env))
-  defp e({:vcmp, op, a, b}, env), do: vcmp(op, semver(e(a, env)), semver(e(b, env)))
-  defp e({:in, a, {:set, set}}, env), do: MapSet.member?(set, num(e(a, env)))
-  defp e({:in, a, l}, env), do: member(e(a, env), e(l, env))
-  defp e({:and, xs}, env), do: Enum.all?(xs, &bool(e(&1, env)))
-  defp e({:or, xs}, env), do: Enum.any?(xs, &bool(e(&1, env)))
-  defp e({:not, a}, env), do: not bool(e(a, env))
-  defp e({:if, c, a, b}, env), do: if(bool(e(c, env)), do: e(a, env), else: e(b, env))
-  defp e({:arith, op, a, b}, env), do: arith(op, e(a, env), e(b, env))
-  defp e({:neg, a}, env), do: arith(:sub, 0, e(a, env))
-  defp e({:fn, :now, []}, env), do: env.now
-  defp e({:fn, name, args}, env), do: fun(name, Enum.map(args, &e(&1, env)))
-  defp e({:re, a, re}, env), do: regex(e(a, env), re)
+  # every node costs a step; exceeding the budget (nested exists/all over big lists, expanded segments) is an
+  # error, so a rule costs a bounded amount whatever the end user's lists hold
+  defp e(node, env) do
+    :counters.add(env.steps, 1, 1)
 
-  defp e({:exists, l, x, body}, env),
+    if :counters.get(env.steps, 1) > @max_steps,
+      do: err("evaluation budget of #{@max_steps} steps exceeded")
+
+    step(node, env)
+  end
+
+  defp step({:var, path}, env), do: lookup(path, env)
+  defp step({:has, path}, env), do: lookup(path, env) != nil
+  defp step({:list, xs}, env), do: Enum.map(xs, &e(&1, env))
+  defp step({:eq, a, b}, env), do: e(a, env) == e(b, env)
+  defp step({:ne, a, b}, env), do: e(a, env) != e(b, env)
+  defp step({:cmp, op, a, b}, env), do: cmp(op, e(a, env), e(b, env))
+  defp step({:vcmp, op, a, b}, env), do: vcmp(op, semver(e(a, env)), semver(e(b, env)))
+  defp step({:in, a, {:set, set}}, env), do: MapSet.member?(set, num(e(a, env)))
+  defp step({:in, a, l}, env), do: member(e(a, env), e(l, env))
+  defp step({:and, xs}, env), do: Enum.all?(xs, &bool(e(&1, env)))
+  defp step({:or, xs}, env), do: Enum.any?(xs, &bool(e(&1, env)))
+  defp step({:not, a}, env), do: not bool(e(a, env))
+  defp step({:if, c, a, b}, env), do: if(bool(e(c, env)), do: e(a, env), else: e(b, env))
+  defp step({:arith, op, a, b}, env), do: arith(op, e(a, env), e(b, env))
+  defp step({:neg, a}, env), do: arith(:sub, 0, e(a, env))
+  defp step({:fn, :now, []}, env), do: env.now
+  defp step({:fn, name, args}, env), do: fun(name, Enum.map(args, &e(&1, env)))
+  defp step({:re, a, re}, env), do: regex(e(a, env), re)
+
+  defp step({:exists, l, x, body}, env),
     do: Enum.any?(iter(e(l, env)), &bool(e(body, bind(env, x, &1))))
 
-  defp e({:all, l, x, body}, env),
+  defp step({:all, l, x, body}, env),
     do: Enum.all?(iter(e(l, env)), &bool(e(body, bind(env, x, &1))))
 
-  defp e({:bucket, salt}, env), do: Hash.bucket(salt, "b", unit(env))
+  defp step({:bucket, salt}, env), do: Hash.bucket(salt, "b", unit(env))
 
-  defp e({:layer, salt, from, to}, env) do
+  defp step({:layer, salt, from, to}, env) do
     b = Hash.bucket(salt, "l", unit(env))
     b >= from and b < to
   end
 
-  defp e({:srv, :cohort, key}, env), do: key in List.wrap(lookup(["user", "cohorts"], env))
-  defp e({:srv, :cidr, a, net}, env), do: in_cidr(e(a, env), net)
-  defp e({:srv, path}, env), do: lookup(path, env)
-  defp e({:set, _}, _), do: err("a set can only be the right side of in")
-  defp e(literal, _), do: literal
+  defp step({:srv, :cohort, key}, env), do: key in List.wrap(lookup(["user", "cohorts"], env))
+  defp step({:srv, :cidr, a, net}, env), do: in_cidr(e(a, env), net)
+  defp step({:srv, path}, env), do: lookup(path, env)
+  defp step({:set, _}, _), do: err("a set can only be the right side of in")
+  defp step(literal, _), do: literal
 
   defp lookup([h | t] = path, %{bound: bound, ctx: ctx}) do
     case bound do
@@ -102,7 +116,12 @@ defmodule Ket.Flags.KIR.Eval do
   # one number type (JS double): integers past 2^53 become floats as they do there; integral floats become
   # integers so KIR, `==` and set keys see one form
   @doc false
-  def num(n) when is_integer(n) and (n > @max_safe or n < -@max_safe), do: n * 1.0
+  def num(n) when is_integer(n) and (n > @max_safe or n < -@max_safe) do
+    n * 1.0
+  rescue
+    ArithmeticError -> err("number out of range")
+  end
+
   def num(f) when is_float(f) and f == trunc(f) and abs(f) <= @max_safe, do: trunc(f)
   def num(v), do: v
 
@@ -190,6 +209,8 @@ defmodule Ket.Flags.KIR.Eval do
   end
 
   defp regex(s, re) when is_binary(s) do
+    if too_long?(s), do: err("matches() subject is longer than #{@max_regex_subject} characters")
+
     case :re.run(s, re, [:report_errors, {:capture, :none}, {:match_limit, 1_000_000}]) do
       :match -> true
       :nomatch -> false
@@ -198,6 +219,11 @@ defmodule Ket.Flags.KIR.Eval do
   end
 
   defp regex(v, _), do: err("matches() needs a string, got #{type(v)}")
+
+  # a code point is at most 4 bytes: only a long-enough binary needs counting
+  defp too_long?(s) when byte_size(s) <= @max_regex_subject, do: false
+  defp too_long?(s) when byte_size(s) > 4 * @max_regex_subject, do: true
+  defp too_long?(s), do: length(String.to_charlist(s)) > @max_regex_subject
 
   defp iter(l) when is_list(l) and length(l) <= @max_iter, do: l
   defp iter(l) when is_list(l), do: err("exists/all over more than #{@max_iter} elements")

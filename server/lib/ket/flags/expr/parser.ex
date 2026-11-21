@@ -14,6 +14,7 @@ defmodule Ket.Flags.Expr.Parser do
   @two ~w(== != <= >= && ||)
   @one ~c"<>!?:+-*/%.,()[]"
   @rel ~w(== != < <= > >= in)
+  @max_int 9_223_372_036_854_775_807
 
   @doc false
   def parse(src) do
@@ -84,7 +85,8 @@ defmodule Ket.Flags.Expr.Parser do
 
   defp number(text, pos) do
     if text =~ ~r/\A[0-9]+\z/ do
-      String.to_integer(text)
+      n = String.to_integer(text)
+      if n > @max_int, do: fail(pos, "number out of range", "integers go up to 2^63 - 1"), else: n
     else
       {f, ""} = Float.parse(text)
       f
@@ -105,7 +107,8 @@ defmodule Ket.Flags.Expr.Parser do
   end
 
   defp string(<<"\\u", hex::binary-4, r::binary>>, q, pos, acc, w) do
-    case Integer.parse(hex, 16) do
+    # Integer.parse accepts signs, so check the digits first
+    case hex =~ ~r/\A[0-9A-Fa-f]{4}\z/ && Integer.parse(hex, 16) do
       {cp, ""} when cp not in 0xD800..0xDFFF -> string(r, q, pos, [<<cp::utf8>> | acc], w + 6)
       _ -> fail(pos, "invalid \\u escape", "\\uXXXX with 4 hex digits, no surrogates")
     end

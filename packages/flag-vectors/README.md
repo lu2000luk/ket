@@ -46,6 +46,7 @@ must equal `expect`.
 - `source` is informative for SDKs (they never compile KEX); the server checks that compiling it yields exactly
   `kir` and `payload.regex`, and that its locality is `local`.
 - `serverCases` hold `srv` nodes (geo, KV, cohorts, request…) that only Ket evaluates; SDKs skip them.
+- `rejects` (`{name, kir, payload?}`) are trees the loader must refuse (Elixir `KIR.load`, JS `load` + `validate`) even when the bad part is never evaluated.
 - `compileErrors` are server-only: compiling `source` fails at `line`/`col` (1-based, columns in code points) with a
   message containing `message`.
 
@@ -77,6 +78,8 @@ when the node is evaluated (`flags-core`); the vectors only hold malformed nodes
 | `["layer", salt, start, end]` | `start ≤ bucket(salt, "l", unit) < end`; no unit → error |
 | `["seg", id]` | evaluate payload `segments[id]` (an inlined property cohort) |
 | `["srv", kind, …]` | server-only lookup; an SDK treats it as an error (such flags have `server` locality and are never sent to SDKs) |
+
+Cost caps every implementation enforces: KIR depth 600; 5000 nodes after `seg` references expand (load error); an evaluation budget of 10000 node visits and `matches()` subjects of at most 1024 code points (runtime errors, so the rule does not match); integer literals past the double range are a load error. The server compiler additionally limits regexes (no alternation or repeat inside a repeated group, at most 3 unbounded quantifiers).
 
 Errors abort the whole condition (no CEL-style error absorption): the rule does not match (OD-47).
 

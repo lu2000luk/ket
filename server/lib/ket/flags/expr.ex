@@ -78,15 +78,32 @@ defmodule Ket.Flags.Expr do
     if type not in [:bool, :dyn],
       do: fail(ast, "the expression must be a bool, got #{name(type)}")
 
+    regex = st.regex |> Enum.with_index(fn re, i -> {"x#{i}", re} end) |> Map.new()
+    loadable!(ast, kir, regex, st.cohorts)
+
     {:ok,
      %{
        kir: kir,
        locality: if(st.server, do: :server, else: :local),
-       regex: st.regex |> Enum.with_index(fn re, i -> {"x#{i}", re} end) |> Map.new(),
+       regex: regex,
        cohorts: Enum.uniq(st.cohorts)
      }}
+  rescue
+    # last resort: untrusted source must never crash the caller; nothing user-supplied is logged or echoed
+    _ -> {:error, error({1, 1}, "internal compiler error", nil)}
   catch
     {:kex, pos, msg, hint} -> {:error, error(pos, msg, hint)}
+    {:kex_error, msg} -> {:error, error({1, 1}, msg, nil)}
+  end
+
+  # what the validator accepts is exactly what a rule payload load accepts (cohort segments stand in as `true`)
+  defp loadable!(ast, kir, regex, cohorts) do
+    segments = Map.new(cohorts, &{&1, true})
+
+    case KIR.load(kir, %{"regex" => regex, "segments" => segments}) do
+      {:ok, _} -> :ok
+      {:error, msg} -> fail(ast, msg)
+    end
   end
 
   defp error({line, col}, msg, hint), do: %{line: line, col: col, message: msg, hint: hint}
@@ -102,6 +119,10 @@ defmodule Ket.Flags.Expr do
 
   defp count(node, depth, _) when depth > @max_depth,
     do: fail(node, "expression is nested deeper than #{@max_depth}", "split it into a cohort")
+
+  # a left-leaning chain (`a + b + c + …`) is flat to the reader: its spine does not add nesting
+  defp count({:bin, _, _, {:bin, _, _, _, _} = a, b}, depth, acc),
+    do: count(b, depth + 1, count(a, depth, acc + 1))
 
   defp count(node, depth, acc),
     do: node |> children() |> Enum.reduce(acc + 1, &count(&1, depth + 1, &2))
