@@ -46,7 +46,7 @@ defmodule Ket.Webhooks.Deliver do
       {"webhook-signature", Webhooks.sign(e.secret, d.id, ts, d.body)}
     ]
 
-    case Ket.Egress.request("POST", e.url, headers, d.body, egress_opts()) do
+    case send_hook(e.url, headers, d.body) do
       {:ok, %{status: status} = r} when status in 200..299 ->
         Repo.update_all(endpoint(e), set: [failing_since: nil])
         finish(d, job, :succeeded, response(r), :ok)
@@ -62,10 +62,33 @@ defmodule Ket.Webhooks.Deliver do
     end
   end
 
+  # Egress bounds connect and read, not DNS (`:inet.getaddrs`): the attempt is bounded here, inside the Oban
+  # timeout, so every attempt (the last one too) records its result instead of leaving the delivery pending.
+  # shortcut: a node killed during the last attempt still leaves it pending; add a sweeper of pending deliveries
+  # whose job is discarded when that shows up.
+  defp send_hook(url, headers, body) do
+    task =
+      Task.async(fn ->
+        try do
+          Ket.Egress.request("POST", url, headers, body, egress_opts())
+        rescue
+          error -> {:error, Exception.message(error)}
+        end
+      end)
+
+    case Task.yield(task, attempt_timeout()) || Task.shutdown(task, :brutal_kill) do
+      {:ok, result} -> result
+      _ -> {:error, :timeout}
+    end
+  end
+
+  defp attempt_timeout,
+    do: Keyword.get(Application.get_env(:ket, Webhooks, []), :attempt_timeout, 12_000)
+
   defp failed(d, e, job, fields, permanent?) do
     now = DateTime.utc_now()
-    since = e.failing_since || now
-    if is_nil(e.failing_since), do: Repo.update_all(endpoint(e), set: [failing_since: now])
+    since = streak_start(e, now)
+    if since != e.failing_since, do: Repo.update_all(endpoint(e), set: [failing_since: since])
 
     cond do
       DateTime.diff(now, since, :day) >= @disable_after_days ->
@@ -89,6 +112,23 @@ defmodule Ket.Webhooks.Deliver do
   end
 
   defp endpoint(e), do: from(x in Endpoint, where: x.id == ^e.id)
+
+  # the failure streak restarts after a day without a failed attempt (retries are at most 10 h apart): an idle
+  # endpoint is not a failing one (08 §3.3: 5 consecutive days)
+  defp streak_start(%Endpoint{failing_since: nil}, now), do: now
+
+  defp streak_start(e, now) do
+    last =
+      Repo.one(
+        from x in Delivery,
+          where: x.endpoint_id == ^e.id and x.status != :succeeded and not is_nil(x.error),
+          order_by: [desc: x.last_attempt_at],
+          limit: 1,
+          select: x.last_attempt_at
+      )
+
+    if last && DateTime.diff(now, last, :hour) < 24, do: e.failing_since, else: now
+  end
 
   defp finish(d, job, status, fields, result) do
     attempt = %{status: status, attempts: job.attempt, last_attempt_at: DateTime.utc_now()}
