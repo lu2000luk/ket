@@ -5,10 +5,12 @@ defmodule Ket.Computed.Results do
   params}`), kept #{div(3_600_000, 60_000)} min past freshness so a failed recompute can serve it stale. At most
   #{100_000} entries (least recently written pruned).
 
-  Singleflight: concurrent misses of one key run one compute through the Cachex courier; the others wait for its
-  outcome. Errors reach every waiter and are not stored.
+  Negative caching: a compute with no defined result (`{:none, ttl_ms}`) is remembered as such for `ttl_ms`, so a
+  key nobody computes does not invoke the hook on every request; it is never served stale.
 
-  shortcut: per node, so N edge nodes may each run one compute per key; route computes by key hash if that matters.
+  Singleflight: concurrent misses of one key run one compute through the Cachex courier; the others wait for its
+  outcome. Errors reach every waiter and are not stored. Across nodes the edge routes each key's compute to one
+  owner node (`KetWeb.Edge.Compute`), so the courier of that node is the cluster-wide singleflight.
   """
   import Cachex.Spec, only: [hook: 1]
 
@@ -29,18 +31,29 @@ defmodule Ket.Computed.Results do
 
   @doc """
   The fresh value of `key`, else `fun.()` run once for every concurrent caller. `fun` returns `{:ok, value, ttl_ms}`
-  (kept) or `{:error, %Ket.Error{}}`; on an error a stale value is served when one is kept.
-  `{:ok, value, fresh_until_ms, stale?}` (system time).
+  (kept), `{:none, ttl_ms}` (no result, kept as such) or `{:error, %Ket.Error{}}`; on an error a stale value is
+  served when one is kept. `{:ok, value, fresh_until_ms, stale?}` (system time), `{:none, fresh_until_ms}` or the
+  error.
   """
-  @spec fetch(term(), (-> {:ok, term(), pos_integer()} | {:error, Error.t()})) ::
-          {:ok, term(), integer(), boolean()} | {:error, Error.t()}
+  @spec fetch(term(), (-> {:ok, term(), pos_integer()}
+                          | {:none, pos_integer()}
+                          | {:error, Error.t()})) ::
+          {:ok, term(), integer(), boolean()} | {:none, integer()} | {:error, Error.t()}
   def fetch(key, fun) do
     now = System.system_time(:millisecond)
 
     case Cachex.get(@cache, key) do
+      {:ok, {:none, until}} when until > now -> {:none, until}
       {:ok, {value, until}} when until > now -> {:ok, value, until, false}
+      {:ok, {:none, _}} -> flight(key, fun)
       {:ok, stale} -> key |> flight(fun) |> stale_or(stale)
     end
+  end
+
+  @doc "Drops the kept result of `key` (the next read computes again)."
+  def forget(key) do
+    {:ok, _} = Cachex.del(@cache, key)
+    :ok
   end
 
   defp flight(key, fun) do
@@ -52,10 +65,19 @@ defmodule Ket.Computed.Results do
   end
 
   defp compute(key, fun) do
-    with {:ok, value, ttl_ms} <- fun.() do
-      until = System.system_time(:millisecond) + ttl_ms
-      {:ok, true} = Cachex.put(@cache, key, {value, until}, expire: ttl_ms + @stale_ms)
-      {:ok, value, until, false}
+    case fun.() do
+      {:ok, value, ttl_ms} ->
+        until = System.system_time(:millisecond) + ttl_ms
+        {:ok, true} = Cachex.put(@cache, key, {value, until}, expire: ttl_ms + @stale_ms)
+        {:ok, value, until, false}
+
+      {:none, ttl_ms} ->
+        until = System.system_time(:millisecond) + ttl_ms
+        {:ok, true} = Cachex.put(@cache, key, {:none, until}, expire: ttl_ms)
+        {:none, until}
+
+      error ->
+        error
     end
   end
 

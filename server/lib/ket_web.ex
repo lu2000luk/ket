@@ -4,6 +4,8 @@ defmodule KetWeb do
   """
   use Boundary,
     deps: [
+      Ket.Actor,
+      Ket.Cluster,
       Ket.Computed,
       Ket.Crashes,
       Ket.Error,
@@ -14,6 +16,7 @@ defmodule KetWeb do
       Ket.Keys,
       Ket.Ops,
       Ket.Scripts,
+      Ket.Shard,
       Ket.UserKV,
       Ket.Webhooks
     ],
