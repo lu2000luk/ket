@@ -96,10 +96,7 @@ defmodule Ket.Query.Retention do
     {sc, params} = event_cond(start, ctx, params)
     {rc, params} = event_cond(ret, ctx, params)
     {where, params} = where(ast, prep, ctx, params)
-    {bd, from, params} = Trends.breakdown(ast.breakdown, ctx, "#{ctx.database}.events", params)
-    in_range = "#{where} AND ts >= from_ts AND ts < to_ts AND #{sc}"
-    bv = Trends.bd_value(bd, Trends.top_actors(ast.breakdown, ctx, bd, from, in_range))
-    bd_sel = if bv == "''", do: "''", else: "argMinIf(#{bv}, ts, #{sc} AND ts < to_ts)"
+    {bd_sel, from, params} = breakdown_sel(ast, ctx, where, sc, params)
 
     starts =
       case type do
@@ -149,6 +146,20 @@ defmodule Ket.Query.Retention do
        plans: [:raw]
      }}
   end
+
+  @doc false
+  # the per-user breakdown value (`''` without one) and the FROM it needs (shared with "save as cohort")
+  def breakdown_sel(ast, ctx, where, sc, params) do
+    {bd, from, params} = Trends.breakdown(ast.breakdown, ctx, "#{ctx.database}.events", params)
+    in_range = "#{where} AND ts >= from_ts AND ts < to_ts AND #{sc}"
+    bv = Trends.bd_value(bd, Trends.top_actors(ast.breakdown, ctx, bd, from, in_range))
+    bd_sel = if bv == "''", do: "''", else: "argMinIf(#{bv}, ts, #{sc} AND ts < to_ts)"
+    {bd_sel, from, params}
+  end
+
+  @doc false
+  # column k's hit (`toUInt64` 0/1) for the cohort user `st`, as the chart counts it (shared with "save as cohort")
+  def cell_hit(%{bounds: bounds, cumulative: cum}, k), do: hit(Enum.at(bounds, k), cum)
 
   # per column, 1 when the cohort user `st` counts: period 0 always; else a return in the column's periods
   # (cumulative: in any period from its first one on)
