@@ -5,7 +5,8 @@ defmodule Mix.Tasks.Ket.Ch.Migrate do
 
       mix ket.ch.migrate [--database ket] [--cluster NAME]
 
-  Connects to `KET_CH_URL` (default `http://ket:ket@127.0.0.1:18123`).
+  Connects to `KET_CH_URL` (default `http://ket:ket@127.0.0.1:18123`); the URL path is the
+  database unless `--database` is given (default `ket`).
   """
   use Mix.Task
   use Boundary, classify_to: Ket.CH
@@ -16,20 +17,39 @@ defmodule Mix.Tasks.Ket.Ch.Migrate do
   def run(args) do
     {opts, _} = OptionParser.parse!(args, strict: [database: :string, cluster: :string])
     {:ok, _} = Application.ensure_all_started(:ch)
-    uri = URI.parse(System.get_env("KET_CH_URL", "http://ket:ket@127.0.0.1:18123"))
-    [user, pass] = String.split(uri.userinfo || "default:", ":", parts: 2)
 
-    {:ok, conn} =
-      Ch.start_link(
-        scheme: uri.scheme,
-        hostname: uri.host,
-        port: uri.port,
-        username: user,
-        password: pass
-      )
+    {conn_opts, url_db} =
+      conn_opts(System.get_env("KET_CH_URL", "http://ket:ket@127.0.0.1:18123"))
 
-    applied = Migrator.run(conn, database: opts[:database] || "ket", cluster: opts[:cluster])
+    {:ok, conn} = Ch.start_link(conn_opts)
+
+    applied =
+      Migrator.run(conn, database: opts[:database] || url_db || "ket", cluster: opts[:cluster])
 
     Mix.shell().info("applied #{length(applied)} ClickHouse migration(s)")
   end
+
+  @doc false
+  # {Ch connection opts, database from the URL path or nil}
+  def conn_opts(url) do
+    uri = URI.parse(url)
+    [user, pass] = (uri.userinfo || "default") |> String.split(":", parts: 2) |> pad()
+
+    db =
+      case String.trim_leading(uri.path || "", "/") do
+        "" -> nil
+        path -> URI.decode(path)
+      end
+
+    {[
+       scheme: uri.scheme,
+       hostname: uri.host,
+       port: uri.port,
+       username: URI.decode(user),
+       password: URI.decode(pass)
+     ], db}
+  end
+
+  defp pad([user]), do: [user, ""]
+  defp pad(pair), do: pair
 end

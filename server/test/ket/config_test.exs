@@ -31,6 +31,48 @@ defmodule Ket.ConfigTest do
              Ket.Config.from_env(%{"KET_SECRET_KEY_BASE" => "short"})
   end
 
+  test "app DB URLs accept every Ket.Repo scheme" do
+    for url <- [
+          "postgres://u:p@h/db",
+          "postgresql://u:p@h:5432/db",
+          "file:/var/lib/ket/app.db",
+          "libsql://db.turso.io?authToken=t",
+          "libsql+replica://db.turso.io?authToken=t&path=/d/app.db"
+        ] do
+      assert {:ok, c} = Ket.Config.from_env(%{"KET_APP_DB_URL" => url})
+      assert c[:app_db_url] == url
+    end
+
+    assert {:error, "KET_APP_DB_URL: expected a URL with scheme" <> _} =
+             Ket.Config.from_env(%{"KET_APP_DB_URL" => "mysql://u:s3cret@h/db"})
+
+    assert {:error, _} = Ket.Config.from_env(%{"KET_APP_DB_URL" => "postgres:///db"})
+  end
+
+  test "errors never echo secrets or URLs" do
+    assert {:error, msg} = Ket.Config.from_env(%{"KET_SECRET_KEY_BASE" => "short-s3cret"})
+    refute msg =~ "s3cret"
+
+    assert {:error, msg} = Ket.Config.from_env(%{"KET_APP_DB_URL" => "mysql://u:s3cret@h/db"})
+    refute msg =~ "s3cret"
+
+    assert {:error, msg} = Ket.Config.from_env(%{"KET_CH_URL" => "s3cret"})
+    refute msg =~ "s3cret"
+  end
+
+  test "redact masks credential query params" do
+    {:ok, c} =
+      Ket.Config.from_env(%{
+        "KET_APP_DB_URL" => "libsql+replica://h?authToken=s3cret&path=/d/app.db",
+        "KET_APP_DB_READ_URL" => "postgres://u@h/db?password=s3cret&sslmode=require"
+      })
+
+    dump = c |> Ket.Config.redact() |> inspect()
+    refute dump =~ "s3cret"
+    assert dump =~ "path=/d/app.db"
+    assert dump =~ "sslmode=require"
+  end
+
   test "prod requires secrets and URLs" do
     assert {:error, "KET_PUBLIC_URL: required in production" <> _} =
              Ket.Config.from_env(%{}, prod?: true)

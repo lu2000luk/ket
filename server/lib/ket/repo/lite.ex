@@ -12,7 +12,8 @@ defmodule Ket.Repo.Lite do
       EctoLibSql.disconnect([], state)
       {:ok, Keyword.put(config, :after_connect, {__MODULE__, :set_pragmas, []})}
     else
-      {:ok, config}
+      # Turso remote / embedded replica: WAL and synchronous are not ours to set, foreign keys are
+      {:ok, Keyword.put(config, :after_connect, {__MODULE__, :set_foreign_keys, []})}
     end
   end
 
@@ -20,8 +21,13 @@ defmodule Ket.Repo.Lite do
 
   @doc false
   # per connection; SQLite leaves foreign keys off unless asked
-  def set_pragmas(conn) do
-    for pragma <- ["foreign_keys = ON", "synchronous = NORMAL"] do
+  def set_pragmas(conn), do: pragmas(conn, ["foreign_keys = ON", "synchronous = NORMAL"])
+
+  @doc false
+  def set_foreign_keys(conn), do: pragmas(conn, ["foreign_keys = ON"])
+
+  defp pragmas(conn, list) do
+    for pragma <- list do
       DBConnection.execute!(conn, %EctoLibSql.Query{statement: "PRAGMA " <> pragma}, [])
     end
   end
