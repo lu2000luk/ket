@@ -44,8 +44,10 @@ function serverKet(o?: KetOptions): Ket {
     return isDetails(v) ? v : { key, value: v as FlagValue, reason: "STATIC" };
   };
   // The same rules as the browser client's reads (@ket/js flags.ts), so both render alike.
-  const fits = (k: string, v: FlagValue, d: FlagValue, kind?: "int" | "enum") => {
+  const fits = (k: string, v: FlagValue, d: FlagValue, kind?: Kind) => {
     if (kind === "int") return Number.isSafeInteger(v);
+    if (kind === "config")
+      return typeof v === "object" && v !== null && Array.isArray(v) === Array.isArray(d);
     if (kind !== "enum") return d === null || v === null || typeof v === typeof d;
     const b = boot[k];
     const m = isDetails(b)
@@ -53,11 +55,7 @@ function serverKet(o?: KetOptions): Ket {
       : 0;
     return typeof v === "string" && (!Array.isArray(m) || (m.includes(v) && m.includes(d)));
   };
-  const details = <T extends FlagValue>(
-    k: string,
-    d: T,
-    kind?: "int" | "enum",
-  ): EvaluationDetails<T> => {
+  const details = <T extends FlagValue>(k: string, d: T, kind?: Kind): EvaluationDetails<T> => {
     const f = det(k);
     if (!f) return { key: k, value: d, reason: "ERROR", errorCode: "FLAG_NOT_FOUND" };
     if (f.reason === "ERROR") return { ...f, value: d };
@@ -72,6 +70,8 @@ function serverKet(o?: KetOptions): Ket {
     getDetails: (k, d) => details(k, d),
     getInt: (k, d) => details(k, d, "int").value,
     getEnum: (k, d) => details(k, d, "enum").value,
+    getConfig: <T extends object>(k: string, d: T) =>
+      details(k, d as unknown as FlagValue, "config").value as unknown as T,
     peek: (k, d, kind) => details(k, d, kind).value,
     getAll: () => Object.fromEntries(Object.keys(boot).map((k) => [k, det(k) as Details])),
     onChange: () => noop,
@@ -138,7 +138,7 @@ export function useKet(): Ket {
   return ket;
 }
 
-type Kind = "int" | "enum";
+type Kind = "int" | "enum" | "config";
 
 /**
  * The flag's value, kept current as flags change. Reads are exposures: logged after the render
@@ -163,7 +163,9 @@ function useValue<T extends FlagValue>(key: string, defaultValue: T, kind?: Kind
         ? f.getInt(key, def as unknown as number)
         : kind === "enum"
           ? f.getEnum(key, def as unknown as string)
-          : f.getValue(key, def));
+          : kind === "config"
+            ? f.getConfig(key, def as unknown as object)
+            : f.getValue(key, def));
     expose();
     return f.onChange(key, expose);
   }, [ket, key, def, kind]);
@@ -184,6 +186,11 @@ export function useFlagInt(key: string, defaultValue: number): number {
 /** An enum flag (R-14): a value outside the flag's members gives the default. */
 export function useFlagEnum<T extends string>(key: string, defaultValue: T): T {
   return useValue(key, defaultValue, "enum");
+}
+
+/** Remote config (05 §9, §19 `useConfig`): a json flag's object; another value gives the default. */
+export function useConfig<T extends object>(key: string, defaultValue: T): T {
+  return useValue(key, defaultValue as unknown as FlagValue, "config") as unknown as T;
 }
 
 /** A flag's payload: the JSON value of a config or multivariate flag. */

@@ -55,6 +55,20 @@ export interface KetServerFlags {
   getInt(ctx: EvalContext, key: string, defaultValue: number): number;
   getEnum<T extends string>(ctx: EvalContext, key: string, defaultValue: T): T;
   getJson<T extends FlagValue>(ctx: EvalContext, key: string, defaultValue: T): T;
+  /** Remote config (05 §9): a json flag's object (or array, like the default); anything else: the default. */
+  getConfig<T extends object>(ctx: EvalContext, key: string, defaultValue: T): T;
+  /**
+   * Serves `user` the variant `variant` of `key` (05 §19; `POST /f/v1/overrides`, audited as this key).
+   * Honoured while the flag allows user overrides in the env. `ttlMs`: expiry. Rejects on an error answer.
+   */
+  setUserOverride(
+    user: { appId: string },
+    key: string,
+    variant: string,
+    opts?: { ttlMs?: number },
+  ): Promise<void>;
+  /** Removes `user`'s override of `key`. */
+  clearUserOverride(user: { appId: string }, key: string): Promise<void>;
   /**
    * The blob for the browser's `bootstrap` option (05 §6.5); logs no exposure (the browser does).
    * Only client-visible flags unless `clientOnly: false`.
@@ -508,6 +522,34 @@ export function createServerFlags(o: ServerFlagsOptions | false | undefined, d: 
     };
   };
 
+  const override = async (
+    user: { appId: string },
+    key: string,
+    variant: string | null,
+    ttlMs?: number,
+  ) => {
+    const res = await fetch(`${d.host}/f/v1/overrides`, {
+      method: "POST",
+      headers: { ...auth, "content-type": "application/json" },
+      body: JSON.stringify({
+        user: { appId: user.appId },
+        key,
+        variant,
+        ...(ttlMs ? { ttlMs } : {}),
+      }),
+      signal: timeoutSignal(d.timeoutMs),
+    });
+    if (!res.ok) {
+      const detail = await res.text().catch(() => "");
+      throw new Error(
+        `flag override answered ${res.status}${detail ? `: ${detail.slice(0, 200)}` : ""}`,
+      );
+    }
+    await res.body?.cancel().catch(() => {});
+    // the override makes this user's cached server-locality values stale
+    invalidate([key]);
+  };
+
   const api: KetServerFlags = {
     ready: () => readyP,
     evaluate: (ctx, key, def) => read(ctx, key, def),
@@ -532,6 +574,14 @@ export function createServerFlags(o: ServerFlagsOptions | false | undefined, d: 
     getInt: (ctx, key, def) => read(ctx, key, def, "integer").value,
     getEnum: (ctx, key, def) => read(ctx, key, def, "enum").value,
     getJson: (ctx, key, def) => read(ctx, key, def, "json").value,
+    getConfig<T extends object>(ctx: EvalContext, key: string, def: T): T {
+      const v = read(ctx, key, def as unknown as FlagValue, "json").value as unknown;
+      return typeof v === "object" && v !== null && Array.isArray(v) === Array.isArray(def)
+        ? (v as T)
+        : def;
+    },
+    setUserOverride: (user, key, variant, o) => override(user, key, variant, o?.ttlMs),
+    clearUserOverride: (user, key) => override(user, key, null),
     bootstrap,
     async close() {
       closed = true;
