@@ -9,7 +9,7 @@ defmodule Ket.Query.Validate do
   `from`/`to` are estimates (within a day) of the resolved range; ClickHouse resolves the exact bounds.
   """
   alias Ket.Error
-  alias Ket.Query.{Ast, Ctx, Filter, Formula, Funnels, Prop, Range}
+  alias Ket.Query.{Ast, Ctx, Filter, Formula, Funnels, Prop, Range, Retention}
 
   @prop_maths ~w(sum avg min max median p90 p95 p99)
   @rolling ~w(dau wau mau)
@@ -21,6 +21,7 @@ defmodule Ket.Query.Validate do
     tz = ast.date_range.timezone || ctx.timezone
 
     with :ok <- Ctx.timezone(tz),
+         {:ok, ast} <- kind(ast),
          {:ok, range, from, to} <- range(ast.date_range, interval, ctx, limits),
          {:ok, series} <- series(ast.series, ast, interval, limits),
          {:ok, filters} <- filters(ast.filters || [], limits),
@@ -54,6 +55,9 @@ defmodule Ket.Query.Validate do
        }}
     end
   end
+
+  defp kind(%{kind: "retention"} = ast), do: Retention.validate(ast)
+  defp kind(ast), do: {:ok, ast}
 
   defp range(dr, interval, ctx, limits) do
     with {:ok, f} <- parse_side(dr.from, "from"),

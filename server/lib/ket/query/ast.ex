@@ -175,6 +175,17 @@ defmodule Ket.Query.Ast do
       exclude_bots: %Schema{type: :boolean, nullable: true},
       exclude_test_accounts: %Schema{type: :boolean, nullable: true},
       compare: %Schema{type: :string, enum: ["previous_period"], nullable: true},
+      retention: %Schema{
+        type: :object,
+        nullable: true,
+        description:
+          "kind retention: `type` first_time (default) or recurring, `periods` (default 8)",
+        properties: %{
+          type: %Schema{type: :string, enum: ~w(first_time recurring)},
+          periods: %Schema{type: :integer, minimum: 1, maximum: 100}
+        },
+        additionalProperties: false
+      },
       sampling: %Schema{
         type: :number,
         minimum: 0.01,

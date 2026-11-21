@@ -112,6 +112,26 @@ defmodule Ket.Insights do
   defp shape(%{kind: "funnel"} = ast, prep, pairs),
     do: Funnels.shape(ast, prep, pairs)
 
+  # retention: one row per cohort; cells of periods that have not started yet are nil
+  defp shape(%{kind: "retention"} = ast, prep, [{cur, %Result{rows: rows} = res}]) do
+    n = ast.retention.periods
+    [start | rest] = ast.series
+
+    cohorts = for row <- rows, do: cohort_row(row, n)
+
+    %{
+      kind: "retention",
+      interval: prep.interval,
+      timezone: prep.timezone,
+      retention_type: ast.retention.type,
+      periods: n,
+      start_event: start.event,
+      return_event: List.first(rest, start).event,
+      cohorts: cohorts,
+      meta: meta(ast, cur.plans, res)
+    }
+  end
+
   defp shape(ast, prep, [{cur, res} | rest]) do
     series = shape_series(ast, res)
 
@@ -124,6 +144,19 @@ defmodule Ket.Insights do
       compare: compare(ast, rest),
       meta: meta(ast, cur.plans, res)
     }
+  end
+
+  defp cohort_row([ts, cohort, avail, cnt], n) do
+    size = Enum.at(cnt, 0, 0)
+
+    data =
+      for k <- 0..(n - 1) do
+        users = if k < avail, do: Enum.at(cnt, k, 0)
+        pct = if users && size > 0, do: Float.round(users * 100 / size, 2)
+        %{period: k, users: users, pct: pct}
+      end
+
+    %{cohort: iso_offset(cohort), ts: ts, size: size, data: data}
   end
 
   defp compare(ast, [{_, prev}]), do: shape_series(ast, prev)
@@ -174,6 +207,8 @@ defmodule Ket.Insights do
       value: value(v, math)
     }
   end
+
+  defp iso_offset(s), do: Regex.replace(~r/([+-]\d\d)(\d\d)\z/, s, "\\1:\\2")
 
   defp value(nil, math) when math in @counting, do: 0
   defp value(v, math) when math in @counting and is_float(v), do: round(v)
