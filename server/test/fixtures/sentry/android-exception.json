@@ -1,0 +1,12 @@
+{
+  "sdk": "sentry.java.android",
+  "sdk_version": "7.20.0",
+  "method": "POST",
+  "path": "/i/v1/sentry/api/7/envelope/",
+  "query": {},
+  "headers": {
+    "content-type": "application/x-sentry-envelope",
+    "x-sentry-auth": "Sentry sentry_version=7, sentry_client=sentry.java.android/7.20.0, sentry_key=ket_pk_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+  },
+  "note": "Hand-built from the Sentry envelope and event payload docs (develop.sentry.dev); not a recording."
+}

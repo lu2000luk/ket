@@ -1,0 +1,12 @@
+{
+  "sdk": "sentry.dotnet",
+  "sdk_version": "6.12.1",
+  "method": "POST",
+  "path": "/i/v1/sentry/api/7/envelope/",
+  "query": {},
+  "headers": {
+    "content-encoding": "gzip",
+    "x-sentry-auth": "Sentry sentry_version=7,sentry_client=sentry.dotnet/6.12.1,sentry_key=ket_pk_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+  },
+  "note": "Recorded by scripts/sentry-compat/record.mjs (family dotnet)."
+}
