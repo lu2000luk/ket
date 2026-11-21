@@ -117,6 +117,24 @@ defmodule KetSdk.FlagsClientTest do
     assert :sys.get_state(owner).polling
   end
 
+  test "polling that turns off and on again keeps one poll loop", ctx do
+    start(ctx, poll_interval: 600_000)
+    {h, owner} = load(ctx)
+    send(owner, {:ket_stream, h, {:status, 503, []}})
+    assert_receive {:ket_stream_cancel, ^h}, 2000
+    %{polling: true, poll_t: t} = :sys.get_state(owner)
+    assert is_reference(t)
+
+    # the stream comes back (polling off), then fails again (polling on) before the first timer fired
+    send(owner, :reopen)
+    assert_receive {:ket_stream_open, h2, _, ^owner}, 2000
+    send(owner, {:ket_stream, h2, {:status, 200, [{"content-type", "text/event-stream"}]}})
+    refute event(owner, h2, "put", ctx.payload).polling
+    send(owner, {:ket_stream, h2, {:status, 503, []}})
+    assert_receive {:ket_stream_cancel, ^h2}, 2000
+    assert %{polling: true, poll_t: ^t} = :sys.get_state(owner)
+  end
+
   test "server-locality flags: one remote call per context, then the cache", ctx do
     name = start(ctx)
     load(ctx)

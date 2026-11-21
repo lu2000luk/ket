@@ -608,7 +608,8 @@ impl<'s> TopMap<'s> {
             return Ok(false);
         }
         if self.keys >= MAX_KEYS {
-            // one warning per map, as on the JSON path
+            // one warning per map, as on the JSON path. The kept subset differs: here the first 512 in frame
+            // order (schema fields, extras, then context), there the 512 smallest keys (Ket.Ingest.JSON.cap/1)
             if self.keys == MAX_KEYS {
                 warnings.properties_truncated += 1;
                 self.keys += 1;
