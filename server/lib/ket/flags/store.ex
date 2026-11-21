@@ -8,7 +8,12 @@ defmodule Ket.Flags.Store do
   `environments.config_version` of every environment it touches. A definition change (create, update_definition,
   archive, restore) touches every live environment of the project: each state is re-validated against the new
   definition and gets a new version. After the outermost commit each touched environment gets
-  `{:flags_changed, env_id, config_version}` on `Ket.PubSub` topic `"flags:<env_id>"`.
+  `{:cfg_changed, :flags, config_version}` on `Ket.PubSub` topic `"cfg:<env_id>"` (05 §2.1, 01 §5.5).
+
+  An environment without a state row (created after the flag's last change) reads the default state at `version` 1;
+  the first write there stores version 2, so a version never names two different states. Reads report the
+  effective `locality`: `server` when the flag's own rules and settings need it or any prerequisite (transitively) is
+  `server` (the same rule `Ket.Flags.Payload` applies).
 
   Not here yet: target sets over 1000 ids, scheduled changes, rollout plans, `value_schema` enforcement, branch
   flags (R-15), dry runs.
@@ -23,9 +28,9 @@ defmodule Ket.Flags.Store do
   @max_json_bytes 524_288
   @alphabet ~c"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 
-  @doc "The PubSub topic of an environment's flag changes."
+  @doc "The PubSub topic of an environment's config changes (01 §8)."
   @spec topic(String.t()) :: String.t()
-  def topic(env_id), do: "flags:" <> env_id
+  def topic(env_id), do: "cfg:" <> env_id
 
   # --- reads --------------------------------------------------------------------------------------------------
 
@@ -44,10 +49,10 @@ defmodule Ket.Flags.Store do
   @doc "Flag `key` as environment `env_id` sees it, archived or not."
   @spec get(String.t(), String.t()) :: {:ok, EnvFlag.t()} | {:error, Error.t()}
   def get(env_id, key) do
-    with {:ok, env} <- env(env_id) do
-      case env |> env_query(true) |> where([f], f.key == ^key) |> Repo.one() do
+    with {:ok, _env} <- env(env_id) do
+      case Enum.find(list(env_id, archived: true), &(&1.key == key)) do
         nil -> not_found(key)
-        row -> {:ok, env_flag(env.id, row)}
+        flag -> {:ok, flag}
       end
     end
   end
@@ -57,11 +62,32 @@ defmodule Ket.Flags.Store do
   def list(env_id, opts \\ []) do
     case env(env_id) do
       {:ok, env} ->
-        env |> env_query(opts[:archived] == true) |> Repo.all() |> Enum.map(&env_flag(env.id, &1))
+        env
+        |> env_query(opts[:archived] == true)
+        |> Repo.all()
+        |> Enum.map(&env_flag(env.id, &1))
+        |> effective_locality()
 
       _ ->
         []
     end
+  end
+
+  # a flag with a server-locality prerequisite is server locality (fixpoint; prerequisites are a DAG <= 5 deep)
+  defp effective_locality(flags) do
+    server = for f <- flags, f.locality == :server, into: MapSet.new(), do: f.key
+    server = propagate(flags, server)
+    for f <- flags, do: if(f.key in server, do: %{f | locality: :server}, else: f)
+  end
+
+  defp propagate(flags, set) do
+    more =
+      for f <- flags,
+          not MapSet.member?(set, f.key),
+          Enum.any?(f.prerequisites || [], &MapSet.member?(set, &1["flag"])),
+          do: f.key
+
+    if more == [], do: set, else: propagate(flags, MapSet.union(set, MapSet.new(more)))
   end
 
   @doc """
@@ -87,7 +113,7 @@ defmodule Ket.Flags.Store do
     tx(fn ->
       with {:ok, d} <- Check.definition(attrs, nil),
            :ok <- json_budget(d, project_id, nil),
-           do: save_definition(%Flag{project_id: project_id, salt: salt()}, d, actor)
+           do: save_definition(%Flag{project_id: project_id, salt: salt()}, d, actor, true)
     end)
   end
 
@@ -146,14 +172,14 @@ defmodule Ket.Flags.Store do
     tx(fn ->
       with {:ok, env} <- env(env_id),
            {:ok, flag} <- live_definition(env.project_id, key),
-           {:ok, row} <- put_state(flag, env.id, changes, actor),
-           do: {:ok, EnvFlag.new(flag, row)}
+           {:ok, _row} <- put_state(flag, env.id, changes, actor, false),
+           do: get(env.id, key)
     end)
   end
 
   # --- internals ----------------------------------------------------------------------------------------------
 
-  defp save_definition(flag, d, actor) do
+  defp save_definition(flag, d, actor, new? \\ false) do
     cs =
       flag
       |> Ecto.Changeset.cast(d, [:archived_at | Check.def_fields()])
@@ -163,43 +189,44 @@ defmodule Ket.Flags.Store do
 
     with {:ok, flag} <- result(Repo.insert_or_update(cs)),
          {:ok, _} <- revision(flag.id, nil, def_version(flag.id), definition_json(flag), actor),
-         :ok <- touch_envs(flag, actor),
+         :ok <- touch_envs(flag, actor, new?),
          do: {:ok, flag}
   end
 
-  defp touch_envs(flag, actor) do
+  defp touch_envs(flag, actor, new?) do
     flag.project_id
     |> Tenancy.list_environments()
     |> Enum.reduce_while(:ok, fn env, :ok ->
-      case put_state(flag, env.id, %{}, actor) do
+      case put_state(flag, env.id, %{}, actor, new?) do
         {:ok, _} -> {:cont, :ok}
         {:error, e} -> {:halt, {:error, %{e | message: "environment #{env.slug}: #{e.message}"}}}
       end
     end)
   end
 
-  defp put_state(flag, env_id, changes, actor) do
+  # `new?`: the flag is being created, so a missing row is its first state (version 1), not the virtual default
+  defp put_state(flag, env_id, changes, actor, new?) do
     existing = Repo.get_by(EnvState, flag_id: flag.id, env_id: env_id)
     base = Map.take(existing || default_state(flag, env_id), Check.state_fields())
     prereqs? = Map.get(changes, :prerequisites, base.prerequisites) not in [nil, []]
     graph = if prereqs?, do: graph(flag, env_id), else: %{}
 
     with {:ok, s} <- Check.state(changes, base, flag, graph),
-         {:ok, row} <- write_row(existing, flag, env_id, s, actor),
+         {:ok, row} <- write_row(existing, if(new?, do: 1, else: 2), flag, env_id, s, actor),
          {:ok, _} <- revision(flag.id, env_id, row.version, state_json(row), actor) do
       changed(env_id)
       {:ok, row}
     end
   end
 
-  defp write_row(nil, flag, env_id, s, actor),
+  defp write_row(nil, version, flag, env_id, s, actor),
     do:
       %EnvState{flag_id: flag.id, env_id: env_id}
-      |> Ecto.Changeset.change(Map.merge(s, %{version: 1, updated_by: actor_id(actor)}))
+      |> Ecto.Changeset.change(Map.merge(s, %{version: version, updated_by: actor_id(actor)}))
       |> Repo.insert()
       |> result()
 
-  defp write_row(existing, _flag, _env_id, s, actor),
+  defp write_row(existing, _version, _flag, _env_id, s, actor),
     do:
       existing
       |> Ecto.Changeset.change(
@@ -212,7 +239,7 @@ defmodule Ket.Flags.Store do
     version = Tenancy.bump_config_version(env_id)
 
     Repo.after_commit(fn ->
-      Phoenix.PubSub.broadcast(Ket.PubSub, topic(env_id), {:flags_changed, env_id, version})
+      Phoenix.PubSub.broadcast(Ket.PubSub, topic(env_id), {:cfg_changed, :flags, version})
     end)
   end
 
@@ -222,7 +249,7 @@ defmodule Ket.Flags.Store do
     %EnvState{
       flag_id: flag.id,
       env_id: env_id,
-      version: 0,
+      version: 1,
       enabled: false,
       off_variant: off,
       default_serve: %{"variant" => off},

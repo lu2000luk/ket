@@ -5,9 +5,9 @@ defmodule Ket.Flags.EnvFlag do
   use atoms (`value_type`, `lifecycle`, `locality` are atoms); JSON columns (`variants`, `rules`, `default_serve`,
   `targets`, `prerequisites`, `enum_values`, `tags`, `value_schema`) hold string-keyed JSON.
 
-  `locality` covers the flag's own rules and settings; a prerequisite's locality is not folded in (it changes
-  when the prerequisite changes), the snapshot ORs it in. An environment without a state row (created after the
-  flag's last change) gets the default state with `version` 0. A stored rule is `%{"id", "expr", "kir", "locality",
+  `locality` as stored covers the flag's own rules and settings; `Ket.Flags.Store` reads OR in the prerequisites'
+  locality. An environment without a state row (created after the flag's last change) gets the default state with
+  `version` 1. A stored rule is `%{"id", "expr", "kir", "locality",
   "regex", "cohorts", "serve" | "rollout" + "split", "salt"?, "name"?, "description"?}` (`kir`/`regex`/`cohorts`
   as `Ket.Flags.Expr.compile/2` returns them).
   """

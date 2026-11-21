@@ -42,6 +42,8 @@ defmodule Ket.Flags.StoreTest do
 
   defp config_version(env_id), do: Tenancy.get_environment(env_id).config_version
 
+  defp localities(env_id), do: Map.new(Store.list(env_id), &{&1.key, &1.locality})
+
   describe "create" do
     test "boolean defaults; a version-1 state and revision per env; config_version bumped", c do
       f = create!(c)
@@ -250,6 +252,21 @@ defmodule Ket.Flags.StoreTest do
       assert {:ok, %{locality: :server}} = put(c, %{allow_user_overrides: true})
     end
 
+    test "a server-locality prerequisite makes the dependent server locality on read", c do
+      create!(c, %{key: "g"})
+      create!(c, %{key: "h"})
+      on = fn p -> %{prerequisites: [%{"flag" => p, "variants" => ["on"]}]} end
+      assert {:ok, %{locality: :local}} = put(c, on.("f"), "g")
+      assert {:ok, %{locality: :local}} = put(c, on.("g"), "h")
+      {:ok, _} = put(c, %{bucket_by: "usr"})
+      assert {:ok, %{locality: :server}} = Store.get(c.prod, "h")
+      assert %{"f" => :server, "g" => :server, "h" => :server} == localities(c.prod)
+      # stored as computed from the flag's own settings
+      assert Repo.aggregate(from(s in EnvState, where: s.locality == ^:server), :count) == 1
+      {:ok, _} = put(c, %{bucket_by: "user"})
+      assert %{"f" => :local, "g" => :local, "h" => :local} == localities(c.prod)
+    end
+
     test "serve, rollout and split", c do
       r = &put(c, %{rules: [&1]})
       assert invalid(r.(%{"serve" => "maybe"})) == "rules[0].serve"
@@ -363,20 +380,20 @@ defmodule Ket.Flags.StoreTest do
       assert {:ok, %{rules: ^rules}} = Store.toggle(c.prod, "f", true, @sys)
     end
 
-    test "{:flags_changed, env_id, config_version} is broadcast after the commit, never on rollback",
+    test "{:cfg_changed, :flags, config_version} is broadcast on cfg:<env_id> after the commit, never on rollback",
          c do
       create!(c)
+      assert Store.topic(c.prod) == "cfg:" <> c.prod
       Phoenix.PubSub.subscribe(Ket.PubSub, Store.topic(c.prod))
 
       assert {:ok, nil} =
                Repo.transact_write(fn ->
                  {:ok, _} = Store.toggle(c.prod, "f", true, @sys)
-                 refute_received {:flags_changed, _, _}
+                 refute_received {:cfg_changed, _, _}
                  {:ok, nil}
                end)
 
-      prod = c.prod
-      assert_received {:flags_changed, ^prod, 2}
+      assert_received {:cfg_changed, :flags, 2}
 
       assert {:error, :nope} =
                Repo.transact_write(fn ->
@@ -384,11 +401,11 @@ defmodule Ket.Flags.StoreTest do
                  {:error, :nope}
                end)
 
-      refute_received {:flags_changed, _, _}
+      refute_received {:cfg_changed, _, _}
       assert {:ok, %{enabled: true, version: 2}} = Store.get(c.prod, "f")
     end
 
-    test "an environment created after the flag sees the default state at version 0", c do
+    test "an environment created after the flag sees the default state at version 1", c do
       create!(c)
 
       {:ok, dev} =
@@ -399,8 +416,9 @@ defmodule Ket.Flags.StoreTest do
           kind: :development
         })
 
-      assert {:ok, %{version: 0, enabled: false}} = Store.get(dev.id, "f")
-      assert {:ok, %{version: 1, enabled: true}} = Store.toggle(dev.id, "f", true, @sys)
+      assert {:ok, %{version: 1, enabled: false}} = Store.get(dev.id, "f")
+      assert {:ok, %{version: 2, enabled: true}} = Store.toggle(dev.id, "f", true, @sys)
+      assert [%{version: 2}] = Store.list_for_payload(dev.id)
     end
   end
 
@@ -472,7 +490,7 @@ defmodule Ket.Flags.StoreTest do
     create!(c, %{value_type: "enum", enum_values: ["s", "m"], variants: [%{key: "a", value: "s"}]})
 
     assert [e] = Store.list_for_payload(c.prod)
-    refute is_struct(e)
+    refute Map.has_key?(e, :__struct__)
 
     assert %{
              key: "f",
