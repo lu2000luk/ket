@@ -18,3 +18,5 @@ target/
 !.env.example
 .tanstack/
 /server/tmp/
+test-results/
+playwright-report/

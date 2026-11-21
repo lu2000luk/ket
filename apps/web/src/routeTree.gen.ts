@@ -10,33 +10,58 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as SpikeGalleryRouteImport } from './routes/spike.gallery'
+import { Route as OrgProjectEnvScriptsScriptIdRouteImport } from './routes/$org.$project.$env.scripts.$scriptId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SpikeGalleryRoute = SpikeGalleryRouteImport.update({
+  id: '/spike/gallery',
+  path: '/spike/gallery',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OrgProjectEnvScriptsScriptIdRoute =
+  OrgProjectEnvScriptsScriptIdRouteImport.update({
+    id: '/$org/$project/$env/scripts/$scriptId',
+    path: '/$org/$project/$env/scripts/$scriptId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/spike/gallery': typeof SpikeGalleryRoute
+  '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/spike/gallery': typeof SpikeGalleryRoute
+  '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/spike/gallery': typeof SpikeGalleryRoute
+  '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths: '/' | '/spike/gallery' | '/$org/$project/$env/scripts/$scriptId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to: '/' | '/spike/gallery' | '/$org/$project/$env/scripts/$scriptId'
+  id:
+    | '__root__'
+    | '/'
+    | '/spike/gallery'
+    | '/$org/$project/$env/scripts/$scriptId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  SpikeGalleryRoute: typeof SpikeGalleryRoute
+  OrgProjectEnvScriptsScriptIdRoute: typeof OrgProjectEnvScriptsScriptIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +73,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/spike/gallery': {
+      id: '/spike/gallery'
+      path: '/spike/gallery'
+      fullPath: '/spike/gallery'
+      preLoaderRoute: typeof SpikeGalleryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/$org/$project/$env/scripts/$scriptId': {
+      id: '/$org/$project/$env/scripts/$scriptId'
+      path: '/$org/$project/$env/scripts/$scriptId'
+      fullPath: '/$org/$project/$env/scripts/$scriptId'
+      preLoaderRoute: typeof OrgProjectEnvScriptsScriptIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  SpikeGalleryRoute: SpikeGalleryRoute,
+  OrgProjectEnvScriptsScriptIdRoute: OrgProjectEnvScriptsScriptIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

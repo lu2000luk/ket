@@ -1,0 +1,71 @@
+// Stand-in for Phoenix's SPA plug (01 D12, 08 U1) until KetWeb.Endpoint exists. Rules to mirror in Elixir:
+//  - /assets/* : hashed, `immutable`, 1 year; a missing asset is a real 404 (never the shell)
+//  - precompressed .br/.gz picked by Accept-Encoding
+//  - any other GET without a file extension falls back to _shell.html (200, no-cache)
+//  - strict CSP on every response
+
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { createServer } from "node:http";
+import { extname, join, normalize } from "node:path";
+
+const root = join(import.meta.dirname, "..", "dist", "client");
+const port = Number(process.env.PORT ?? 19402);
+const TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".woff2": "font/woff2",
+  ".ttf": "font/ttf",
+  ".json": "application/json",
+  ".svg": "image/svg+xml",
+};
+export const CSP = [
+  "default-src 'none'",
+  "script-src 'self'",
+  // Monaco injects <style> elements and style attributes (no nonce support): it needs 'unsafe-inline' here.
+  // The gallery alone passes with plain "style-src 'self'": run with CSP_STYLE="style-src 'self'" to see both.
+  process.env.CSP_STYLE ?? "style-src 'self' 'unsafe-inline'",
+  "font-src 'self'",
+  "img-src 'self' data: blob:",
+  "connect-src 'self'",
+  "worker-src 'self'",
+  "manifest-src 'self'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+
+function pick(path) {
+  const p = normalize(join(root, path));
+  return p.startsWith(root) && existsSync(p) && statSync(p).isFile() ? p : null;
+}
+
+createServer((req, res) => {
+  const path = decodeURIComponent(new URL(req.url, "http://x").pathname);
+  let file = pick(path === "/" ? "/_shell.html" : path);
+  if (!file && !path.startsWith("/assets/") && !extname(path)) file = pick("/_shell.html");
+  const base = {
+    "Content-Security-Policy": CSP,
+    "X-Content-Type-Options": "nosniff",
+    Vary: "Accept-Encoding",
+  };
+  if (!file) return res.writeHead(404, base).end("not found");
+  const ae = req.headers["accept-encoding"] ?? "";
+  const enc =
+    /\bbr\b/.test(ae) && pick(`${file.slice(root.length)}.br`)
+      ? "br"
+      : /\bgzip\b/.test(ae) && pick(`${file.slice(root.length)}.gz`)
+        ? "gzip"
+        : null;
+  const body = readFileSync(enc ? `${file}.${enc === "br" ? "br" : "gz"}` : file);
+  res
+    .writeHead(200, {
+      ...base,
+      "Content-Type": TYPES[extname(file)] ?? "application/octet-stream",
+      ...(enc && { "Content-Encoding": enc }),
+      "Cache-Control": path.startsWith("/assets/")
+        ? "public, max-age=31536000, immutable"
+        : "no-cache",
+    })
+    .end(body);
+}).listen(port, "127.0.0.1");
