@@ -8,15 +8,19 @@ defmodule Ket.Groups do
   sixth type keep their other groups and count an ingestion warning `group_type_limit`.
 
   `$groupidentify` (`group(type, key, props)`) also writes its `set` map to `group_properties` (one row per key,
-  `version` = event time in ms, so the latest event wins). Values are JSON text, like `user_properties`.
+  `version` = event time in ms, so the latest event wins), `set_once` keys (the earliest wins, a `set` beats
+  them) and `unset` keys (deleted). Values are JSON text, like `user_properties`.
+
+  A type's `name` never changes (ingest matches events by it); `update_type/3` sets its dashboard labels
+  `display_name` and `display_name_plural`. Reads over ClickHouse beyond `get/5` are in `Ket.Groups.Read`.
   """
-  use Boundary, deps: [Ket.Error, Ket.ID, Ket.Repo, Ket.Tenancy], exports: [Type]
+  use Boundary, deps: [Ket.Error, Ket.ID, Ket.Query, Ket.Repo, Ket.Tenancy], exports: [Type]
 
   import Ecto.Query
   require Logger
 
   alias Ket.{Error, Repo, Tenancy}
-  alias Ket.Groups.Type
+  alias Ket.Groups.{Read, Type}
 
   @max_types 5
   @max_name 64
@@ -262,7 +266,42 @@ defmodule Ket.Groups do
 
   defp props(rows), do: Map.new(rows, fn [k, v] -> {k, json_value(v)} end)
 
-  defp fetch_index(project_id, type) do
+  @doc "Paged group list (`Ket.Groups.Read.list/4`)."
+  defdelegate list(env_id, project_id, type, opts), to: Read
+
+  @doc "A group's users (`Ket.Groups.Read.users/5`)."
+  defdelegate users(env_id, project_id, type, key, opts), to: Read
+
+  @doc "A user's groups (`Ket.Groups.Read.of_user/4`)."
+  defdelegate of_user(env_id, project_id, user_id, opts), to: Read
+
+  @doc "A type's group property keys (`Ket.Groups.Read.property_definitions/4`)."
+  defdelegate property_definitions(env_id, project_id, type, opts), to: Read
+
+  @doc """
+  Sets a type's `display_name` / `display_name_plural` (`attrs`, 1..64 chars; nil clears). Returns
+  `{:ok, old, new}`; `not_found` for an unknown type.
+  """
+  @spec update_type(String.t(), String.t(), map) ::
+          {:ok, struct(), struct()} | {:error, Error.t() | Ecto.Changeset.t()}
+  def update_type(project_id, name, attrs) do
+    case Repo.one(from t in Type, where: t.project_id == ^project_id and t.name == ^name) do
+      nil ->
+        {:error, Error.new(:not_found, "unknown group type")}
+
+      old ->
+        changeset =
+          old
+          |> Ecto.Changeset.cast(attrs, [:display_name, :display_name_plural])
+          |> Ecto.Changeset.validate_length(:display_name, min: 1, max: @max_name)
+          |> Ecto.Changeset.validate_length(:display_name_plural, min: 1, max: @max_name)
+
+        with {:ok, new} <- Repo.update(changeset), do: {:ok, old, new}
+    end
+  end
+
+  @doc false
+  def fetch_index(project_id, type) do
     case type_indexes(project_id) do
       %{^type => i} -> {:ok, i}
       _ -> {:error, Error.new(:not_found, "unknown group type")}

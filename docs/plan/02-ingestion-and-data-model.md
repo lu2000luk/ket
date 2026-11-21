@@ -212,6 +212,7 @@ The context keys below are promoted to `events` columns. All other context keys 
 | `$user_agent` | not stored (parsed then dropped) | `navigator.userAgent` (sent once per batch in the context table) | — |
 
 `app_version` is the join key to crash **releases**. The query layer offers a "release adoption" insight **[added]**: share of active users per `app_version` per day.
+Release adoption (Op `insights.release_adoption`): each canonical user counts once per bucket with the `app_version` of their last event in it (users without a version are left out); the top `limit` versions by user-buckets are listed, the rest are `$other`, and each version gets `users` and `share` of the bucket.
 
 ### 3.4 Geo-IP
 
@@ -235,6 +236,8 @@ The context keys below are promoted to `events` columns. All other context keys 
 ### 3.6 URL, UTM, and referrer parsing (v1, at edge)
 
 Taken from `$current_url`: `host`, `pathname`, and the UTM params `utm_source/medium/campaign/content/term`, plus click ids `gclid, gbraid, wbraid, fbclid, msclkid, ttclid, li_fat_id, twclid` (stored in properties as `$gclid` etc.). From `$referrer`: `referring_domain`. Channel classification (`$channel_type`: direct/organic search/paid search/social/email/referral) is computed at query time from a versioned list in `Ket.Query.Channels` (v1), so reclassification never needs a backfill. The SDK sets first-touch user properties via `set_once`: `$initial_referrer`, `$initial_referring_domain`, `$initial_utm_*`, `$initial_current_url`.
+
+Channel rules (v1, `Ket.Query.Channels`, after the GA4 default channel group, first match wins): Direct (no referrer, source, medium or click id), Paid Shopping, Paid Search (`gclid`/`gbraid`/`wbraid`/`msclkid`, or a search source with a paid medium `^(.*cp.*|ppc|retargeting|paid.*)$`), Paid Social (`ttclid`/`li_fat_id`/`twclid`, or social and paid), Paid Video, Display, Paid Other, Organic Shopping, Organic Social (also an `fbclid`), Organic Video, Organic Search, Email, Affiliate, SMS, Push, Referral, Unknown. Sources match by brand (first domain label after `www.`/`m.`/`l.`/... of `utm_source` or `referring_domain`) against built-in lists. `$channel_type` is also an event property for filters and breakdowns (the event's own touch).
 
 ### 3.7 AI interaction capture **[added]** (feeds satisfaction estimation)
 
@@ -937,6 +940,8 @@ ORDER BY (env_id, cohort_id, user_id);
 
 Aggregating tables have no `TTL` on aggregated time columns. Instead, `Ket.Compliance.Jobs.Retention` runs a nightly `DELETE FROM … WHERE env_id = ? AND last_seen < now() - retention` (lightweight delete) per env **[verify TTL support on SimpleAggregateFunction columns; if supported, use TTL instead]**.
 
+Groups **[added]**: `$groupidentify` also writes `set_once` keys (a version below every `set` row's that falls with time, so a `set` wins and the earliest `set_once` wins) and `unset` keys (`is_deleted = 1`); PostHog's `$group_set` is its `set`. `ket.group_activity` (AggregatingMergeTree by `(env_id, group_type_index, group_key)`: `first_seen`, `last_seen`, `event_count`, a `uniq` users sketch; fed by an MV over the `group_0..4` columns of non-bot events) serves `groups.list` sorted by last seen and first-seen-per-group (lifecycle by group). A group type keeps its name for good; `display_name` / `display_name_plural` are dashboard labels (`groups.update_type`). Ops: `groups.list` (paged, group-property filters, key search), `groups.get`, `groups.users`, `groups.of_user` (merged identities), `groups.property_definitions`, `groups.list_types`, `groups.update_type`.
+
 ### 7.4 Sessions
 
 ```sql
@@ -989,6 +994,8 @@ GROUP BY env_id, session_id;
 ```
 
 Query-time derived: `duration_ms = end_ts - start_ts`, `bounce = pageview_count + screen_count <= 1 AND duration_ms < 10000`. Reads use `GROUP BY session_id` with `-Merge` combinators. Sessions whose ids are not valid v7 (from compat endpoints) are re-keyed by the edge to a v7 derived from the first event ts.
+
+Added columns (migration 0075) **[added]**: first-touch `utm_content`, `utm_term`, `region`, `city`, `locale`, `host`, `screen` (`$screen_width`x`$screen_height`), `click_id` (the first paid click id name), and `entry_page` / `exit_page` over `$pageview` paths and `$screen` names only, so a backend event at the end of a session does not become its exit page.
 
 ### 7.5 Rollups
 
@@ -1517,6 +1524,8 @@ SELECT level, count() AS users FROM (
 
 The row estimate comes from `event_hourly` counts (cheap) before compiling the raw query.
 
+Web dashboard tiles **[added]** (`insights.web`, `Ket.Query.Web`): overview, series, pages, session tables (entry/exit page, referrer, channel type, UTM source/medium/campaign/content/term, device, browser, OS, screen size, country, region, city, language, hostname), web vitals (LCP/INP/CLS/FCP/TTFB p50/p75/p90/p99 with the web.dev Good / Needs improvement / Poor shares, overall and per page), engagement from `$pageleave` (average scroll depth, share scrolled ≥ 75 %, time on page), outbound links (`$autocapture` clicks whose `href` is on another domain), 404 pages (`$title` with `404` or "not found"; the SDK sends no status), and conversion goals (an event name or a `$pageview` path glob; converting visitors in the overview, `conversions` per session table row). Filters and `path_prefix` apply to the events of every tile; `bots` is `exclude` (default), `include` or `only`; `compare` repeats every tile; `refresh` and the cache metadata work as in `insights.query`. Sessions are found through their pageview events, so a skewed client clock in the session id's UUIDv7 time does not drop them. `insights.web_live` counts current visitors (any non-bot event), sessions and pageviews in the last 1–60 minutes (default 5) with top pages, referrers and countries; it is never cached.
+
 ### 10.5 Execution limits (per 01 §6.2, tightened)
 
 These limits protect the server from expensive queries, not envs from each other (R-1).
@@ -1897,6 +1906,9 @@ App API parity (R-3): every Op below is generated from the one Op registry into 
 | `events.tail` | `events:read` | env | `/socket` topic for the dashboard; `GET /api/v1/environments/:env_id/events/tail` (SSE) for keys | live debugger |
 | `users.list` / `users.get` / `users.timeline` / `users.event_counts` / `users.devices` / `users.behavior` | `users:read`; without `pii:read`, PII-tagged property values are masked (OD-26) | env | `/api/v1/environments/:env_id/users…` | `source: "linked"` reads the linked env (§8.6) |
 | `users.set_properties` | `users:write` | env | | writes a `$set` event via `Ket.Ingest.ingest_internal` |
+| `insights.web`, `insights.web_live`, `insights.release_adoption` | `insights:read` | env | `POST /api/v1/environments/:env_id/web`, `GET …/web/live`, `POST …/release_adoption` | web dashboard tiles and realtime (§10.4), release adoption (§3.3) **[added]** |
+| `groups.list` / `groups.get` / `groups.users` / `groups.of_user` / `groups.property_definitions` / `groups.list_types` | `users:read` | env | `/api/v1/environments/:env_id/groups…`, `…/group_types…`, `…/users/:user_id/groups` | §7.3 **[added]** |
+| `groups.update_type` | `users:write` | project | `PATCH /api/v1/projects/:project_id/group_types/:group_type` | display names only (§7.3) **[added]** |
 | `users.merge`, `users.unmerge` | `users:write`, confirm `:destructive` | env | | §8.2 |
 | `users.kv_get/kv_set/kv_delete/kv_list` | `users:read/write` | env | `/api/v1/…/users/:id/kv…`; `/c/v1/users/:id/kv` is the edge fast path | User Store; `kv_set` takes `if_match` (CAS) and `idem` |
 | `computed.define/get/set/delete/list` | `computed:read/write` | project/env | `/api/v1/…/computed…`; `/c/v1` is the edge fast path | |

@@ -8,6 +8,8 @@ defmodule Ket.Groups.Type do
     field :project_id, Ket.ID.Type, prefix: "prj", primary_key: true
     field :type_index, :integer, primary_key: true
     field :name, :string
+    field :display_name, :string
+    field :display_name_plural, :string
     timestamps(updated_at: false)
   end
 end

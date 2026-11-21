@@ -59,7 +59,7 @@ defmodule Ket.Ingest.Compat do
       "uuid" => stable_uuid(g(e, "uuid")),
       "session_id" => g(props, "$session_id"),
       "properties" => Map.drop(props, @posthog_drop),
-      "set" => g(props, "$set") || g(e, "$set"),
+      "set" => set(e, props),
       "set_once" => g(props, "$set_once") || g(e, "$set_once"),
       "unset" => g(props, "$unset"),
       "groups" => g(props, "$groups")
@@ -67,6 +67,12 @@ defmodule Ket.Ingest.Compat do
   end
 
   defp posthog_event(other), do: other
+
+  # posthog `group_identify` sends the group's properties as `$group_set`
+  defp set(e, props) do
+    g(props, "$set") || g(e, "$set") ||
+      if(g(e, "event") == "$groupidentify", do: g(props, "$group_set"))
+  end
 
   defp id(n) when is_integer(n), do: Integer.to_string(n)
   defp id(v), do: v

@@ -76,6 +76,33 @@ defmodule Ket.Ops.InsightsWebTest do
     assert page.pageviews == 3
   end
 
+  test "refresh skips the cache; cache metadata like insights.query", c do
+    assert {:ok, %{meta: %{cached: false}}} = web(c, c.member)
+    assert {:ok, %{meta: %{cached: true, computed_at: %DateTime{}}}} = web(c, c.member)
+    assert {:ok, %{meta: %{cached: false}}} = web(c, c.member, %{"refresh" => true})
+  end
+
+  test "insights.web_live and insights.release_adoption: registry, authz, a run", c do
+    for name <- ~w(insights.web_live insights.release_adoption) do
+      assert {:ok, op} = Ops.fetch(name)
+      assert {op.permission, op.scope, op.risk} == {"insights:read", :environment, :read}
+    end
+
+    live = %{"env_id" => c.env.id, "minutes" => 60}
+    opts = [conn: c.fx.r, canon_fn: c.fx.canon]
+    assert {:error, %Error{code: :forbidden}} = Ops.run("insights.web_live", c.nobody, live, opts)
+    # the fixture's pageviews are months old
+    assert {:ok, %{visitors: 0, minutes: 60}} = Ops.run("insights.web_live", c.member, live, opts)
+
+    q = %{"env_id" => c.env.id, "date_range" => %{"from" => "2026-03-01", "to" => "2026-03-01"}}
+
+    assert {:error, %Error{code: :forbidden}} =
+             Ops.run("insights.release_adoption", c.nobody, q, opts)
+
+    assert {:ok, %{kind: "release_adoption", versions: [], buckets: []}} =
+             Ops.run("insights.release_adoption", c.member, q, opts)
+  end
+
   test "missing permission is forbidden; bad input is invalid_input", c do
     assert {:error, %Error{code: :forbidden}} = web(c, c.nobody)
     assert {:error, %Error{code: :invalid_input}} = web(c, c.member, %{"limit" => 0})

@@ -13,6 +13,8 @@ defmodule Ket.Query.Prop do
   event-level reference.
   """
 
+  alias Ket.Query.Channels
+
   @promoted ~w(os os_version browser browser_version device_type device_model device_manufacturer app_version
                app_build lib lib_version locale timezone country_code region city url host pathname referrer
                referring_domain utm_source utm_medium utm_campaign utm_content utm_term screen_name)
@@ -22,10 +24,14 @@ defmodule Ket.Query.Prop do
   # letters, digits, `_ $ @ : / + - .` and space; `%` is excluded because `%2E` would not round-trip (S-I3)
   @json_key ~r/\A[\p{L}\p{N}_$@:\/+\- .]{1,128}\z/u
 
-  @type ref :: {:column, String.t()} | {:json, String.t()} | {:user, String.t()}
+  @type ref ::
+          {:column, String.t()} | {:expr, String.t()} | {:json, String.t()} | {:user, String.t()}
 
   @doc "Resolves a property reference to its storage."
   @spec resolve(String.t(), String.t() | nil) :: {:ok, ref} | {:error, Ket.Error.t()}
+  # query-time channel classification (02 §3.6), an expression over promoted columns
+  def resolve("event", "$channel_type"), do: {:ok, {:expr, Channels.event_sql()}}
+
   def resolve("event", name) when is_binary(name) do
     bare = String.trim_leading(name, "$")
     col = Map.get(@aliases, bare, bare)
@@ -65,6 +71,7 @@ defmodule Ket.Query.Prop do
   @doc "`{string, present, numeric}` SQL for an event-level reference."
   @spec exprs(ref) :: {String.t(), String.t(), String.t()}
   def exprs({:column, c}), do: {c, "#{c} != ''", numeric(c)}
+  def exprs({:expr, e}), do: {e, "#{e} != ''", numeric(e)}
 
   def exprs({:json, path}) do
     sx = "toString(#{path})"

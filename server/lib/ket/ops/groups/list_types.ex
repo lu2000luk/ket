@@ -27,7 +27,9 @@ defmodule Ket.Ops.Groups.ListTypes do
         type: :object,
         properties: %{
           name: %Schema{type: :string},
-          index: %Schema{type: :integer, description: "0..4, the `group_<index>` events column"}
+          index: %Schema{type: :integer, description: "0..4, the `group_<index>` events column"},
+          display_name: %Schema{type: :string, nullable: true},
+          display_name_plural: %Schema{type: :string, nullable: true}
         }
       }
     })
@@ -37,7 +39,7 @@ defmodule Ket.Ops.Groups.ListTypes do
     name: "groups.list_types",
     summary: "List the project's group types",
     description: """
-    Lists the group types (for example `company`) of the environment's project with their index. A type is
+    Lists the group types (for example `company`) of the environment's project with their index and display names (`groups.update_type`). A type is
     registered the first time an event names it in `groups` or a `group()` call; a project has at most 5.
     Use a name as `aggregation_group_type` or as a filter's or breakdown's `group_type` in `insights.query`.
     """,
@@ -55,7 +57,12 @@ defmodule Ket.Ops.Groups.ListTypes do
     {:ok,
      for(
        t <- Ket.Groups.list_types(opts[:target].project_id),
-       do: %{name: t.name, index: t.type_index}
+       do: %{
+         name: t.name,
+         index: t.type_index,
+         display_name: t.display_name,
+         display_name_plural: t.display_name_plural
+       }
      )}
   end
 end
