@@ -16,6 +16,7 @@ defmodule KetWeb.EdgeEnrichTest do
   @conn [hostname: @host, port: 18_123, username: "ket", password: "ket"]
   @pool :a24e_ch
   @kpk "application/vnd.ket.kpk"
+  @firefox "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"
 
   setup_all do
     db = "a24e_#{System.unique_integer([:positive])}"
@@ -66,13 +67,11 @@ defmodule KetWeb.EdgeEnrichTest do
        @conn ++ [name: @pool, database: db, settings: [async_insert: 0, wait_end_of_query: 1]]}
     )
 
-    on_exit(fn -> for k <- [:stub_geo, :stub_ua], do: Application.delete_env(:ket, k) end)
-
     %{pk: pk, sk: sk, env: env}
   end
 
   defp post(path, body, key, type) do
-    [{"authorization", "Bearer " <> key}, {"content-type", type}, {"user-agent", "UA-test"}]
+    [{"authorization", "Bearer " <> key}, {"content-type", type}, {"user-agent", @firefox}]
     |> Enum.reduce(conn(:post, path, body), fn {k, v}, c -> put_req_header(c, k, v) end)
     |> KetWeb.PathDispatch.call(KetWeb.PathDispatch.init([]))
   end
@@ -177,24 +176,6 @@ defmodule KetWeb.EdgeEnrichTest do
   end
 
   describe "end to end into ClickHouse" do
-    setup do
-      Application.put_env(:ket, :stub_geo, %{
-        {127, 0, 0, 1} => %{country_code: "DE", region: "Berlin", city: "Berlin"}
-      })
-
-      Application.put_env(:ket, :stub_ua, %{
-        "UA-test" => %{
-          browser: "Firefox",
-          browser_version: "140",
-          os: "Linux",
-          os_version: nil,
-          device_type: "phablet"
-        }
-      })
-
-      :ok
-    end
-
     test "KPK and JSON store the same enriched row", %{pk: pk, env: env} do
       now = System.os_time(:millisecond)
 
@@ -202,6 +183,7 @@ defmodule KetWeb.EdgeEnrichTest do
         "$current_url" => "https://shop.example/p/a?utm_source=news&gclid=g1",
         "$referrer" => "https://www.google.com/search?q=ket",
         "$lib" => "web",
+        "$device_type" => "watch",
         "$ip" => "198.51.100.7",
         "plan" => "pro"
       }
@@ -230,7 +212,7 @@ defmodule KetWeb.EdgeEnrichTest do
         %{rows: [row]} =
           Ch.query!(
             @pool,
-            "SELECT host, pathname, url, utm_source, referrer, referring_domain, lib, country_code, city, browser, os, " <>
+            "SELECT host, pathname, url, utm_source, referrer, referring_domain, lib, country_code, browser, " <>
               "device_type, toString(ip), retention_days, toString(properties.plan), " <>
               "toString(properties.`$gclid`), toString(properties) FROM events WHERE uuid = '#{uuid}'"
           )
@@ -245,11 +227,10 @@ defmodule KetWeb.EdgeEnrichTest do
                  "https://www.google.com/search?q=ket",
                  "www.google.com",
                  "web",
-                 "DE",
-                 "Berlin",
+                 # no GeoIP database is loaded in tests (Ket.Ingest.EnrichTest uses the fixtures)
+                 "",
                  "Firefox",
-                 "Linux",
-                 "phablet",
+                 "watch",
                  # a publishable key's $ip is ignored: the socket peer, truncated to /24
                  "::ffff:127.0.0.0",
                  30,

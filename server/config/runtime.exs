@@ -17,6 +17,9 @@ case result do
       skew_threshold_ms: boot[:ingest_skew_threshold_ms],
       region_header: boot[:ingest_region_header],
       region_subdivision_header: boot[:ingest_region_subdivision_header],
+      geoip_db: boot[:geoip_db],
+      geoip_asn_db: boot[:geoip_asn_db],
+      geoip_auto_update: boot[:geoip_auto_update],
       wal_dir: boot[:wal_dir],
       wal_max_bytes: boot[:wal_max_bytes],
       wal_fsync: boot[:wal_fsync]

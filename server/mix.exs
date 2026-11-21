@@ -44,6 +44,9 @@ defmodule Ket.MixProject do
       {:libcluster, "~> 3.6.0"},
       {:cachex, "~> 4.1.1"},
       {:muontrap, "~> 2.0.1"},
+      # ingest enrichment (02 §3.4, §3.5): in-memory mmdb reader, UA parser over Matomo device-detector data
+      {:locus, "~> 2.3.17"},
+      {:ua_inspector, "~> 3.12.0"},
       # config, auth
       {:nimble_options, "~> 1.2.0"},
       {:argon2_elixir, "~> 4.1.3"},

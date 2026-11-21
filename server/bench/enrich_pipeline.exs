@@ -1,7 +1,8 @@
 # #24 Done-when "Enrichment adds < budget per event" (02 §16: part of I4's <= 15 µs/event edge CPU; the lookups
 # themselves are I5, bench/enrich.exs): `Ket.Ingest.Enrich.run/3` over KPK-decoded web batches, one core.
 #
-#   cd server && mix run --no-start bench/enrich_pipeline.exs        # Windows: scripts/dmix run --no-start bench/enrich_pipeline.exs
+#   cd server && MIX_ENV=test mix run --no-start bench/enrich_pipeline.exs
+#   (Windows: MIX_ENV=test scripts/dmix run --no-start bench/enrich_pipeline.exs)
 #   ... bench/enrich_pipeline.exs quick                              # smoke run, numbers meaningless
 #
 # Prints µs per event (median, p99) for each batch size. Every event carries the fixture's 12-key web context, a
@@ -16,6 +17,10 @@ alias Ket.Ingest.{Enrich, EnvConfig}
 quick? = System.argv() == ["quick"]
 out = System.get_env("KET_BENCH_OUT", "tmp/bench/enrich_pipeline.json")
 :erlang.system_flag(:schedulers_online, 1)
+
+# real UA parsing through its cache; no GeoIP database is loaded (bench/enrich.exs measures geo)
+{:ok, _} = Application.ensure_all_started([:ua_inspector, :locus])
+{:ok, _} = Ket.Ingest.UA.start_link([])
 
 env = Ket.ID.generate("env")
 

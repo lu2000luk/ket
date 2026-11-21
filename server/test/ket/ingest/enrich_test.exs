@@ -1,22 +1,26 @@
 defmodule Ket.Ingest.EnrichTest do
-  # the lookup stand-ins read application env: not async
-  use ExUnit.Case, async: false
+  # real lookups: UA strings through Ket.Ingest.UA, geo from MaxMind's test City database (test/fixtures/geoip)
+  # under a loader id of our own, passed as `geo_db:`
+  use ExUnit.Case, async: true
   use ExUnitProperties
 
   alias Ket.Ingest.{Enrich, EnvConfig, Rows}
 
   @received 1_795_168_805_250
   @env Ket.ID.generate("env")
+  @geo :enrich_test_city
   @promoted ~w($os $os_version $browser $browser_version $device_type $device_model $device_manufacturer
                $app_version $app_build $lib $lib_version $locale $timezone $current_url $host $pathname
                $referrer $screen_name $device_id $ip $user_agent $geoip_disable)
+  @firefox "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:140.0) Gecko/20100101 Firefox/140.0"
+  @googlebot "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
+  @headless "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/120.0.0.0 Safari/537.36"
 
-  setup do
-    for k <- [:stub_geo, :stub_ua, :stub_bots], do: Application.delete_env(:ket, k)
-
-    on_exit(fn ->
-      for k <- [:stub_geo, :stub_ua, :stub_bots], do: Application.delete_env(:ket, k)
-    end)
+  setup_all do
+    db = Path.expand("../../fixtures/geoip/GeoIP2-City-Test.mmdb", __DIR__)
+    :ok = :locus.start_loader(@geo, db)
+    {:ok, _} = :locus.await_loader(@geo, 10_000)
+    on_exit(fn -> :locus.stop_loader(@geo) end)
   end
 
   defp ev(props, name \\ "e") do
@@ -24,17 +28,20 @@ defmodule Ket.Ingest.EnrichTest do
      if(is_binary(props), do: props, else: Jason.encode!(props)), nil, nil, [], [], false}
   end
 
+  # the client address is in the fixture's London network
   defp meta(opts \\ []) do
     Map.merge(
-      %{env_id: @env, key_kind: :pk, key_id: "key_x", ip: "203.0.113.9", received_at: @received},
+      %{env_id: @env, key_kind: :pk, key_id: "key_x", ip: "81.2.69.142", received_at: @received},
       Map.new(opts)
     )
   end
 
   defp cfg(opts \\ []), do: Map.merge(EnvConfig.default(), Map.new(opts))
 
+  defp run(events, cfg, meta), do: Enrich.run(events, cfg, meta, geo_db: @geo)
+
   defp one(props, opts \\ []) do
-    {[{ev, cols}], ws} = Enrich.run([ev(props)], cfg(opts[:cfg] || []), meta(opts[:meta] || []))
+    {[{ev, cols}], ws} = run([ev(props)], cfg(opts[:cfg] || []), meta(opts[:meta] || []))
     {Jason.decode!(elem(ev, 8)), cols, ws}
   end
 
@@ -50,17 +57,12 @@ defmodule Ket.Ingest.EnrichTest do
 
   describe "IP (02 §3.4)" do
     test "$ip overrides the client address only for a server key, and never stays in properties" do
-      Application.put_env(:ket, :stub_geo, %{
-        {203, 0, 113, 9} => %{country_code: "DE", region: "Berlin", city: "Berlin"},
-        {198, 51, 100, 7} => %{country_code: "US", region: "California", city: "San Jose"}
-      })
-
-      {props, cols, _} = one(%{"$ip" => "198.51.100.7"})
-      assert cols.country_code == "DE"
+      {props, cols, _} = one(%{"$ip" => "89.160.20.112"})
+      assert {cols.country_code, cols.region, cols.city} == {"GB", "England", "London"}
       refute Map.has_key?(props, "$ip")
 
-      {props, cols, _} = one(%{"$ip" => "198.51.100.7"}, meta: [key_kind: :sk])
-      assert {cols.country_code, cols.region, cols.city} == {"US", "California", "San Jose"}
+      {props, cols, _} = one(%{"$ip" => "89.160.20.112"}, meta: [key_kind: :sk])
+      assert {cols.country_code, cols.city} == {"SE", "Linköping"}
       refute Map.has_key?(props, "$ip")
 
       # an unparsable override is no IP at all, not the backend's
@@ -88,12 +90,11 @@ defmodule Ket.Ingest.EnrichTest do
         assert {_, %{ip: ^ip}, _} = one(props, meta: sk, cfg: [store_ip: mode])
       end
 
-      assert {_, %{ip: {0, 0, 0, 0, 0, 0xFFFF, 0xCB00, 0x7109}}, _} =
+      assert {_, %{ip: {0, 0, 0, 0, 0, 0xFFFF, 0x5102, 0x458E}}, _} =
                one(%{}, cfg: [store_ip: :full])
     end
 
     test "$geoip_disable skips the lookup and is not stored" do
-      Application.put_env(:ket, :stub_geo, %{{203, 0, 113, 9} => %{country_code: "DE"}})
       {props, cols, _} = one(%{"$geoip_disable" => true})
       refute Map.has_key?(cols, :country_code)
       assert props == %{}
@@ -101,69 +102,39 @@ defmodule Ket.Ingest.EnrichTest do
   end
 
   describe "UA and bots (02 §3.5)" do
-    @ua "Mozilla/5.0 (Macintosh) Firefox/140.0"
-
-    setup do
-      Application.put_env(:ket, :stub_ua, %{
-        @ua => %{
-          browser: "Firefox",
-          browser_version: "140.0",
-          os: "macOS",
-          os_version: "15",
-          device_type: "Desktop"
-        }
-      })
-    end
-
     test "the request UA of a publishable key is parsed when $os is absent" do
-      {_, cols, ws} = one(%{}, meta: [user_agent: @ua])
+      {_, cols, ws} = one(%{}, meta: [user_agent: @firefox])
 
-      assert Map.take(cols, [:browser, :browser_version, :os, :os_version, :device_type]) == %{
-               browser: "Firefox",
-               browser_version: "140.0",
-               os: "macOS",
-               os_version: "15",
-               device_type: "desktop"
-             }
+      assert %{browser: "Firefox", browser_version: "140.0", os: "Mac", device_type: "desktop"} =
+               cols
 
       assert ws == %{}
     end
 
     test "$os present: no UA parse; a server key's request UA is its SDK's; $user_agent is dropped" do
-      {_, cols, _} = one(%{"$os" => "iOS"}, meta: [user_agent: @ua])
+      {_, cols, _} = one(%{"$os" => "iOS"}, meta: [user_agent: @firefox])
       assert {cols.os, cols[:browser]} == {"iOS", nil}
 
-      {_, cols, _} = one(%{}, meta: [user_agent: @ua, key_kind: :sk])
+      {_, cols, _} = one(%{}, meta: [user_agent: @firefox, key_kind: :sk])
       refute Map.has_key?(cols, :browser)
 
-      {props, cols, _} = one(%{"$user_agent" => @ua}, meta: [key_kind: :sk])
+      {props, cols, _} = one(%{"$user_agent" => @firefox}, meta: [key_kind: :sk])
       assert cols.browser == "Firefox"
       refute Map.has_key?(props, "$user_agent")
     end
 
-    test "is_bot: 1 known bot UA, 2 automation flags, 3 datacenter IP, 0 otherwise" do
-      Application.put_env(:ket, :stub_bots, %{
-        "Googlebot/2.1" => "Googlebot",
-        {203, 0, 113, 9} => "datacenter"
-      })
-
-      assert {_, %{is_bot: 1}, _} = one(%{"$user_agent" => "Googlebot/2.1"})
-      assert {_, %{is_bot: 2}, _} = one(%{"$webdriver" => true}, meta: [ip: "192.0.2.1"])
-      assert {_, %{is_bot: 3}, _} = one(%{})
-      assert {_, %{is_bot: 0}, _} = one(%{}, meta: [ip: "192.0.2.1"])
-      # a server key's socket peer is the customer backend: never a datacenter bot
-      assert {_, %{is_bot: 0}, _} = one(%{}, meta: [key_kind: :sk])
+    test "is_bot through Ket.Ingest.Bots: known bot, automation (UA or SDK flags), human" do
+      assert {_, %{is_bot: 1}, _} = one(%{"$user_agent" => @googlebot})
+      assert {_, %{is_bot: 1}, _} = one(%{"$user_agent" => @googlebot, "$webdriver" => true})
+      assert {_, %{is_bot: 2}, _} = one(%{"$user_agent" => @headless})
+      assert {_, %{is_bot: 2}, _} = one(%{"$webdriver" => true})
+      assert {_, %{is_bot: 2}, _} = one(%{"$headless" => true})
+      assert {_, %{is_bot: 0}, _} = one(%{"$user_agent" => @firefox})
     end
 
     test "bot_policy drop removes bots with a warning" do
-      Application.put_env(:ket, :stub_bots, %{"Googlebot/2.1" => "Googlebot"})
-
       {rows, ws} =
-        Enrich.run(
-          [ev(%{"$user_agent" => "Googlebot/2.1"}), ev(%{})],
-          cfg(bot_policy: :drop),
-          meta()
-        )
+        run([ev(%{"$user_agent" => @googlebot}), ev(%{})], cfg(bot_policy: :drop), meta())
 
       assert length(rows) == 1
       assert ws == %{bot_dropped: 1}
@@ -258,7 +229,7 @@ defmodule Ket.Ingest.EnrichTest do
       reg = cfg(device_types: MapSet.new(~w(desktop mobile tablet bot server other)))
 
       {[{_, a}, {_, b}, {_, c}], ws} =
-        Enrich.run(
+        run(
           [
             ev(%{"$device_type" => "Mobile"}),
             ev(%{"$device_type" => "watch"}),
@@ -289,7 +260,7 @@ defmodule Ket.Ingest.EnrichTest do
       text = ~s({"plan":"pro","plan":"dup"})
 
       {[{ev, cols}], _} =
-        Enrich.run([ev(text)], cfg(retention_days: 30), meta(ts_offset_ms: 5_000_000_000))
+        run([ev(text)], cfg(retention_days: 30), meta(ts_offset_ms: 5_000_000_000))
 
       assert elem(ev, 8) == text
       assert cols.retention_days == 30
@@ -322,8 +293,6 @@ defmodule Ket.Ingest.EnrichTest do
     end
 
     property "never raises, is deterministic, strips what it reads, and the rows encode" do
-      Application.put_env(:ket, :stub_ua, %{})
-
       check all(
               texts <- list_of(text(), max_length: 5),
               kind <- member_of([:pk, :sk]),
@@ -335,14 +304,14 @@ defmodule Ket.Ingest.EnrichTest do
                   constant("2001:db8::1"),
                   string(:utf8)
                 ]),
-              ua <- one_of([constant(nil), string(:utf8)])
+              ua <- one_of([constant(nil), constant(@firefox), string(:utf8, max_length: 40)])
             ) do
         events = Enum.map(texts, &ev/1)
         m = meta(key_kind: kind, ip: ip, user_agent: ua)
         c = cfg(store_ip: store, device_types: MapSet.new(["desktop"]))
 
-        {rows, _} = out = Enrich.run(events, c, m)
-        assert Enrich.run(events, c, m) == out
+        {rows, _} = out = run(events, c, m)
+        assert run(events, c, m) == out
         assert length(rows) == length(events)
 
         for {{ev, cols}, orig} <- Enum.zip(rows, events) do

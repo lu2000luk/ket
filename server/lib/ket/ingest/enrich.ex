@@ -12,8 +12,7 @@ defmodule Ket.Ingest.Enrich do
       `$ip` replaces it only for `ket_sk_` traffic. Stored per `store_ip`: `none` (default), `full`, `truncated`
       (/24, /48). `$ip` never stays in `properties`;
     * geo unless `$geoip_disable` is true; UA parse when `$os` is absent, from `$user_agent` or, for publishable
-      keys (browsers), the request UA; bot class (`is_bot`: 1 known bot UA, 2 `$webdriver`/`$headless`, 3 datacenter
-      IP), `bot_policy: drop` drops it (`bot_dropped`). A server key's socket peer is the customer backend, so it is
+      keys (browsers), the request UA; bot class (`Ket.Ingest.Bots`; `$webdriver`/`$headless` count as `automation`), `bot_policy: drop` drops it (`bot_dropped`). A server key's socket peer is the customer backend, so it is
       never bot-classified by IP;
     * URL parsing (§3.6): `host`, `pathname`, `utm_*` from `$current_url` (an explicit `$host`/`$pathname`/`utm_*`
       property wins), click ids into `properties.$gclid` etc., `referring_domain` from `$referrer`;
@@ -84,11 +83,14 @@ defmodule Ket.Ingest.Enrich do
 
   def offset(_received_at, _sent_at, _threshold), do: 0
 
-  @doc "Enriches the accepted events of one request: the WAL rows in order and the warning counts. Never raises."
-  @spec run([Ket.Ingest.event()], EnvConfig.t(), meta()) ::
+  @doc """
+  Enriches the accepted events of one request: the WAL rows in order and the warning counts. Never raises.
+  Option `geo_db`: the `locus` loader id of the City database (default `Ket.Ingest.Geo`'s; tests load fixtures).
+  """
+  @spec run([Ket.Ingest.event()], EnvConfig.t(), meta(), keyword()) ::
           {[{Ket.Ingest.event(), map()}], %{atom() => pos_integer()}}
-  def run(events, cfg, meta) do
-    req = request(cfg, meta)
+  def run(events, cfg, meta, opts \ []) do
+    req = cfg |> request(meta) |> Map.put(:geo_db, opts[:geo_db])
 
     {rows, ws} =
       Enum.reduce(events, {[], %{}}, fn ev, {rows, ws} ->
@@ -136,7 +138,7 @@ defmodule Ket.Ingest.Enrich do
         ua_columns(props, ua)
         |> Map.merge(url_columns(page, query, props))
         |> Map.merge(property_columns(props))
-        |> Map.merge(geo_columns(props, ip))
+        |> Map.merge(geo_columns(props, ip, req.geo_db))
         |> Map.reject(fn {_, v} -> v == nil end)
         |> device_type(cfg)
 
@@ -191,20 +193,17 @@ defmodule Ket.Ingest.Enrich do
 
   # -- lookups (step 6)
 
+  # the SDK automation flags rank like a headless UA: below a known bot, above a datacenter IP
   defp bot(props, ua, ip) do
     reason = Bots.classify(ua, ip)
-
-    cond do
-      reason not in [nil, "datacenter"] -> 1
-      props["$webdriver"] == true or props["$headless"] == true -> 2
-      reason == "datacenter" -> 3
-      true -> 0
-    end
+    flagged? = props["$webdriver"] == true or props["$headless"] == true
+    Bots.code(if flagged? and reason in [nil, "datacenter"], do: "automation", else: reason)
   end
 
-  defp geo_columns(%{"$geoip_disable" => true}, _ip), do: %{}
-  defp geo_columns(_props, nil), do: %{}
-  defp geo_columns(_props, ip), do: ip |> Geo.lookup() |> Map.take(@geo_fields)
+  defp geo_columns(%{"$geoip_disable" => true}, _ip, _db), do: %{}
+  defp geo_columns(_props, nil, _db), do: %{}
+  defp geo_columns(_props, ip, nil), do: ip |> Geo.lookup() |> Map.take(@geo_fields)
+  defp geo_columns(_props, ip, db), do: ip |> Geo.lookup(db) |> Map.take(@geo_fields)
 
   defp ua_columns(%{"$os" => _}, _ua), do: %{}
   defp ua_columns(_props, nil), do: %{}

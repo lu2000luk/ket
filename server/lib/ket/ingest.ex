@@ -32,7 +32,8 @@ defmodule Ket.Ingest do
       Ket.Compliance,
       Ket.CH,
       Ket.Users,
-      Ket.Tenancy
+      Ket.Tenancy,
+      Ket.Egress
     ],
     exports: [
       WAL,
@@ -45,12 +46,16 @@ defmodule Ket.Ingest do
       Inflight,
       Region,
       Rows,
-      Batcher
+      Batcher,
+      Geo,
+      UA,
+      Bots
     ]
 
   alias Ket.Compliance.Consent
   alias Ket.Error
   alias Ket.Ingest.{Compat, Decompress, Dedup, Enrich, EnvConfig, FanOut, JSON, RateLimit, WAL}
+  alias Ket.Ingest.Jobs.RefreshGeoIP
 
   @max_batch 1000
   @max_name 200
@@ -86,6 +91,9 @@ defmodule Ket.Ingest do
           optional(:user_agent) => String.t() | nil,
           optional(:gpc) => boolean()
         }
+
+  @doc "Oban contribution (`Ket.Jobs`): the GeoIP database refresh."
+  def jobs, do: [crontab: [RefreshGeoIP.cron()]]
 
   @doc "The compressed request body limit (bytes) the router reads."
   def max_body, do: @max_body
