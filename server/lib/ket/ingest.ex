@@ -12,12 +12,15 @@ defmodule Ket.Ingest do
   header, the JSON `user_token` field, or a KPK `0x81 IDENTITY` entry for that user). An invalid token never fails
   the request: its events are kept as unverified (see `Ket.Ingest.FanOut` for what consumers may do with them).
 
-  Enrichment (02 §6.5) and RowBinary encoding sit between the limits step and the WAL and are not built yet.
+  After identity marking, `Ket.Compliance.Consent.enforce/3` drops or anonymizes events per the env consent mode and the
+  client's region (`Ket.Ingest.Region`); its drops are response warnings. Enrichment (02 §6.5) and RowBinary encoding
+  sit between the limits step and the WAL and are not built yet.
   """
   use Boundary,
-    deps: [Ket.Keys, Ket.Wire, Ket.Error, Ket.ID, Ket.Cluster],
-    exports: [WAL, FanOut, RateLimit, Dedup, Tables, JSON, Compat, Inflight]
+    deps: [Ket.Keys, Ket.Wire, Ket.Error, Ket.ID, Ket.Cluster, Ket.Compliance],
+    exports: [WAL, FanOut, RateLimit, Dedup, Tables, JSON, Compat, Inflight, Region]
 
+  alias Ket.Compliance.Consent
   alias Ket.Error
   alias Ket.Ingest.{Compat, Decompress, Dedup, FanOut, JSON, RateLimit, WAL}
 
@@ -36,7 +39,7 @@ defmodule Ket.Ingest do
   @typedoc """
   `endpoint`: `:batch | :event | :import | :posthog | {:segment, type}`. `token` is the key from the
   `Authorization`/`?k=` request (`nil` for PostHog bodies, which carry `api_key`). `user_token` is the optional
-  `ket-user-token` header.
+  `ket-user-token` header. Optional consent facts: `region` (`Ket.Ingest.Region`), `user_agent`, `gpc` (`Sec-GPC: 1`).
   """
   @type request :: %{
           required(:endpoint) => atom() | {:segment, String.t()},
@@ -45,7 +48,10 @@ defmodule Ket.Ingest do
           required(:content_type) => String.t() | nil,
           required(:encoding) => String.t() | nil,
           required(:body) => binary(),
-          optional(:user_token) => String.t() | nil
+          optional(:user_token) => String.t() | nil,
+          optional(:region) => String.t() | nil,
+          optional(:user_agent) => String.t() | nil,
+          optional(:gpc) => boolean()
         }
 
   @doc "The compressed request body limit (bytes) the router reads."
@@ -85,8 +91,10 @@ defmodule Ket.Ingest do
     with {:ok, d} <- p.decode.(),
          {events, rejected, warnings} = check(d.slots, d.warnings),
          events = mark(events, auth, [Map.get(req, :user_token), p[:user_token]], d[:identity]),
+         {events, dropped} = consent(auth, req, events),
          :ok <- append(auth.env_id, events) do
       Dedup.put(auth.env_id, p.batch_id)
+      warnings = Map.merge(warnings, dropped, fn _, a, b -> a + b end)
       respond(ctx(auth, p, req, received_at), events, rejected, warnings)
     end
   end
@@ -136,6 +144,19 @@ defmodule Ket.Ingest do
   end
 
   defp verified(ev, v), do: Tuple.insert_at(ev, tuple_size(ev), v)
+
+  defp consent(_auth, _req, []), do: {[], %{}}
+
+  defp consent(auth, req, events) do
+    Consent.enforce(events, Consent.config(auth.env_id), %{
+      env_id: auth.env_id,
+      key_kind: auth.kind,
+      region: req[:region],
+      gpc: req[:gpc] == true,
+      ip: req.ip,
+      user_agent: req[:user_agent]
+    })
+  end
 
   defp append(_env_id, []), do: :ok
 
@@ -366,11 +387,17 @@ defmodule Ket.Ingest do
   @spec client_ip(:inet.ip_address(), String.t() | nil) :: String.t()
   def client_ip(remote_ip, forwarded_for) do
     peer = remote_ip |> :inet.ntoa() |> to_string()
-    trusted = Application.get_env(:ket, :ingest, [])[:trusted_proxies] || []
 
-    if forwarded_for not in [nil, ""] and Enum.any?(trusted, &in_cidr?(remote_ip, &1)),
+    if forwarded_for not in [nil, ""] and trusted_peer?(remote_ip),
       do: forwarded_for |> String.split(",") |> List.last() |> String.trim(),
       else: peer
+  end
+
+  @doc "Whether the socket peer is in `config :ket, :ingest, trusted_proxies` (IPs or CIDRs)."
+  @spec trusted_peer?(:inet.ip_address()) :: boolean()
+  def trusted_peer?(remote_ip) do
+    trusted = Application.get_env(:ket, :ingest, [])[:trusted_proxies] || []
+    Enum.any?(trusted, &in_cidr?(remote_ip, &1))
   end
 
   defp in_cidr?(ip, cidr) do
