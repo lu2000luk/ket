@@ -6,7 +6,8 @@ on the reference hardware (4 vCPU / 8 GB / NVMe, one ClickHouse node; OD-38, OD-
 - `gen.exs`: fills a ClickHouse database with synthetic events shaped like `ds-1b` (90 days, 20M users, 200
   event names with a heavy head, 12 properties per event, 3 % `$autocapture` with an element chain). Generation
   runs inside ClickHouse, in batches. Defaults to 1_000_000_000 rows.
-- `run.exs`: runs the insight ASTs (trends DAU over 30 d, rollup-served trend, funnel 3 steps, retention 8 weeks)
+- `run.exs`: runs the insight ASTs (trends DAU over 30 d, rollup-served trend, funnel 3 steps, retention 8 weeks,
+  stickiness and lifecycle over 30 d by day)
   through `Ket.Insights.run/2` N times and prints p50 and p95 against the plan budgets.
 
 ## Prerequisites
