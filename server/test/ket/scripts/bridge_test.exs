@@ -2,7 +2,7 @@ defmodule Ket.Scripts.BridgeTest do
   # Contract tests of the bridge (03 §5): the real listener on a unix socket, HTTP/1.1 like the host speaks it.
   use Ket.RepoCase, async: false
 
-  alias Ket.Scripts.Bridge
+  alias Ket.Scripts.{Bridge, Runtime}
   alias Ket.{Shard, Tenancy}
 
   defmodule Profiles do
@@ -17,7 +17,9 @@ defmodule Ket.Scripts.BridgeTest do
 
   defmodule Echo do
     @moduledoc false
-    def call(call, args), do: {:ok, %{args: args, env_id: call.env_id}}
+    def call(call, args),
+      do: {:ok, %{args: args, env_id: call.env_id, request_id: call.request_id}}
+
     def boom(_call, _args), do: raise("secret_value")
     def fail(_call, _args), do: {:error, Ket.Error.new(:conflict, "taken", %{key: "k"})}
   end
@@ -115,6 +117,26 @@ defmodule Ket.Scripts.BridgeTest do
     assert Bitwise.band(File.stat!(sock).mode, 0o777) == 0o600
   end
 
+  @tag :capture_log
+  test "a restarted listener rebinds its socket (the old file is removed first)", %{sock: sock} do
+    {_, old, _, _} =
+      Enum.find(Supervisor.which_children(Bridge), &(elem(&1, 0) == :listener))
+
+    ref = Process.monitor(old)
+    Process.exit(old, :kill)
+    assert_receive {:DOWN, ^ref, _, _, _}
+
+    until(fn ->
+      match?(
+        {_, pid, _, _} when is_pid(pid) and pid != old,
+        Enum.find(Supervisor.which_children(Bridge), &(elem(&1, 0) == :listener))
+      )
+    end)
+
+    assert Bitwise.band(File.stat!(sock).mode, 0o777) == 0o600
+    assert {200, _, _} = op(sock, invocation(), "test.echo", %{})
+  end
+
   test "success is {ok, data}; errors are problem+json with a code", %{sock: sock} do
     inv = invocation()
 
@@ -193,8 +215,9 @@ defmodule Ket.Scripts.BridgeTest do
              op(sock, invocation(no_ctx: true), "test.echo", %{})
   end
 
-  test "calls after the deadline are rejected, invocation.complete still reports within the tail",
+  test "a running invocation past its deadline may only report (invocation.complete) within the tail",
        %{sock: sock} do
+    # a hook that overran: the runtime is still waiting on workerd, so the row is :running past its deadline
     late = invocation(in_ms: -100)
     assert {408, _, %{"code" => "deadline_exceeded"}} = op(sock, late, "test.echo", %{})
 
@@ -202,11 +225,90 @@ defmodule Ket.Scripts.BridgeTest do
              post(sock, "/bridge/v1/batch", late, %{ops: [%{op: "test.echo"}, %{op: "test.echo"}]})
 
     assert {200, _, %{"ok" => true}} = op(sock, late, "invocation.complete", %{})
-
-    assert {403, _, _} =
-             op(sock, invocation(in_ms: -6_000, status: :killed), "invocation.complete", %{})
-
     assert {408, _, _} = op(sock, invocation(in_ms: -6_000), "invocation.complete", %{})
+  end
+
+  # --- the real in-flight lifecycle: Runtime.invoke against a fake workerd ---------------------------------------
+
+  defmodule FakeWorkerd do
+    @moduledoc false
+    @behaviour Plug
+    import Plug.Conn
+    def init(o), do: o
+
+    def call(conn, _) do
+      [inv] = get_req_header(conn, "ket-invocation")
+      send(Application.fetch_env!(:ket, :bridge_test_pid), {:invoked, inv})
+      # the watchdog killed it while the host still answered
+      if get_req_header(conn, "ket-hook") == ["killed"],
+        do: :ets.update_element(:ket_inflight, inv, {6, :killed})
+
+      send_resp(conn, 200, ~s({"result":null,"effects":[],"logs":[],"pending":1}))
+    end
+  end
+
+  describe "after the invocation returned (03 §5.3 tail)" do
+    setup %{sock: sock} do
+      wd = Path.join(Path.dirname(sock), "wd.sock")
+
+      start_supervised!(
+        {Bandit, plug: FakeWorkerd, ip: {:local, wd}, port: 0, startup_log: false}
+      )
+
+      start_supervised!({Finch, name: Runtime.Finch})
+      :persistent_term.put({Runtime, :max_inflight}, 4)
+      :ets.insert(:ket_wd_procs, {{:default, 0}, self(), wd, "boot", :ready, 0})
+      :ok
+    end
+
+    defp run(hook) do
+      ctx = %{
+        env_id: Ket.ID.generate("env"),
+        project_id: Ket.ID.generate("prj"),
+        org_id: Ket.ID.generate("org"),
+        scv_id: Ket.ID.generate("scv")
+      }
+
+      assert {:ok, %{"pending" => 1}} =
+               Runtime.invoke("scv_x:000000000001:00000001", hook, %{v: 1},
+                 deadline_ms: 10_000,
+                 bridge_ctx: ctx
+               )
+
+      assert_received {:invoked, inv}
+      inv
+    end
+
+    test "floating calls and invocation.complete are accepted until deadline + tail, then swept",
+         %{sock: sock} do
+      inv = run("test.hook")
+      assert [{^inv, _, _, _, _, :finished}] = :ets.lookup(:ket_inflight, inv)
+
+      assert {200, _, %{"ok" => true}} = op(sock, inv, "test.echo", %{})
+
+      assert {200, _, %{"results" => [%{"ok" => true}, %{"ok" => true}]}} =
+               post(sock, "/bridge/v1/batch", inv, %{
+                 ops: [%{op: "test.echo"}, %{op: "test.echo"}]
+               })
+
+      assert {200, _, %{"ok" => true}} = op(sock, inv, "invocation.complete", %{})
+
+      # time passes: the row's deadline + tail is behind us
+      :ets.update_element(:ket_inflight, inv, {4, System.monotonic_time(:millisecond) - 5_001})
+
+      assert {403, _, %{"detail" => "invocation_ended" <> _}} = op(sock, inv, "test.echo", %{})
+      assert {403, _, _} = op(sock, inv, "invocation.complete", %{})
+
+      # the watchdog's tick sweeps it
+      until(fn -> :ets.lookup(:ket_inflight, inv) == [] end)
+    end
+
+    test "a killed invocation gets no tail", %{sock: sock} do
+      inv = run("killed")
+      assert :ets.lookup(:ket_inflight, inv) == []
+      assert {403, _, %{"detail" => "invocation_ended" <> _}} = op(sock, inv, "test.echo", %{})
+      assert {403, _, _} = op(sock, inv, "invocation.complete", %{})
+    end
   end
 
   test "an op needs its capability; a write capability covers read", %{sock: sock} do
@@ -227,6 +329,12 @@ defmodule Ket.Scripts.BridgeTest do
     assert {429, _, %{"code" => "quota_exceeded"}} = op(sock, inv, "test.echo", %{})
     # other invocations are not affected
     assert {200, _, _} = op(sock, invocation(), "test.echo", %{})
+    # rejected calls count too
+    bad = invocation(max_calls: 2)
+    assert {404, _, _} = op(sock, bad, "nope.nothing", %{})
+    assert {400, _, _} = op(sock, bad, "Bad-Op", %{})
+    assert {429, _, _} = op(sock, bad, "test.echo", %{})
+    assert_raise ArgumentError, fn -> invocation(variant: :weird) end
     # request-path hooks get 10 by default
     rp = invocation(request_path: true)
     for _ <- 1..10, do: assert({200, _, _} = op(sock, rp, "test.echo", %{}))
@@ -426,6 +534,30 @@ defmodule Ket.Scripts.BridgeTest do
                op(s, inv, "user.kv.get", %{user: u, keys: ["k"]})
 
       assert values == %{}
+    end
+
+    test "idem must be a short string and is bound to the op and key", %{
+      sock: s,
+      inv: inv,
+      user: u
+    } do
+      for idem <- [nil, 5, %{a: 1}, "", String.duplicate("x", 129)] do
+        assert {400, _, %{"code" => "invalid_input"}} =
+                 op(s, inv, "user.kv.cas", %{user: u, key: "k", value: 1, idem: idem})
+
+        assert {400, _, %{"code" => "invalid_input"}} =
+                 op(s, inv, "user.kv.incr", %{user: u, key: "n", idem: idem})
+      end
+
+      assert {200, _, %{"data" => %{"value" => 1}}} =
+               op(s, inv, "user.kv.incr", %{user: u, key: "a", idem: "same"})
+
+      # same idem, another key: a write of its own, not a replay of the first
+      assert {200, _, %{"data" => %{"value" => 7}}} =
+               op(s, inv, "user.kv.incr", %{user: u, key: "b", by: 7, idem: "same"})
+
+      assert {200, _, %{"data" => %{"values" => %{"a" => %{"v" => 1}, "b" => %{"v" => 7}}}}} =
+               op(s, inv, "user.kv.get", %{user: u, keys: ["a", "b"]})
     end
 
     test "reserved keys, bad users and app_id are rejected", %{sock: s, inv: inv, user: u} do
@@ -648,6 +780,21 @@ defmodule Ket.Scripts.BridgeTest do
               }} = post(sock, "/bridge/v1/batch", inv, %{ops: ops})
     end
 
+    test "every op of a batch keeps the request id", %{sock: sock} do
+      ops = [%{op: "test.echo"}, %{op: "test.echo"}]
+
+      assert {200, _,
+              %{
+                "results" => [
+                  %{"data" => %{"request_id" => "req-1"}},
+                  %{"data" => %{"request_id" => "req-1"}}
+                ]
+              }} =
+               post(sock, "/bridge/v1/batch", invocation(), %{ops: ops}, [
+                 {"x-request-id", "req-1"}
+               ])
+    end
+
     test "a batch of an ended invocation is rejected as a whole", %{sock: sock} do
       assert {403, _, %{"code" => "forbidden_capability"}} =
                post(sock, "/bridge/v1/batch", "inv_nope", %{ops: [%{op: "a.b"}, %{op: "a.b"}]})
@@ -720,6 +867,11 @@ defmodule Ket.Scripts.BridgeTest do
       refute Ket.Authz.can?(actor, "flags:write", %{org_id: org.id, project_id: other.id})
       refute Ket.Authz.can?(%{actor | scopes: ["projects:write"]}, "projects:write", scope)
       refute Ket.Authz.can?(%{actor | scopes: :all}, "flags:write", scope)
+      # specials never reach a script, even when a broad capability covers them
+      admin = %{actor | scopes: ["scripts:admin", "data:export"]}
+      assert Ket.Authz.can?(admin, "scripts:write", scope)
+      refute Ket.Authz.can?(admin, "scripts:grant", scope)
+      refute Ket.Authz.can?(admin, "data:export", scope)
     end
   end
 

@@ -9,6 +9,7 @@ defmodule Ket.Scripts.Bridge.Handlers do
 
   @max_lines 500
   @max_line 4_096
+  @max_idem 128
   @levels %{"debug" => :debug, "info" => :info, "warn" => :warning, "error" => :error}
 
   def users_get(call, %{"ref" => ref}), do: profile(call, ref)
@@ -67,14 +68,14 @@ defmodule Ket.Scripts.Bridge.Handlers do
 
   # no `expect_ver` = unconditional, null = the key must not exist; value null = delete
   def user_kv_cas(call, %{"user" => user, "key" => key, "idem" => idem} = args)
-      when is_binary(key) do
+      when is_binary(key) and is_binary(idem) and byte_size(idem) in 1..@max_idem do
     expect = if Map.has_key?(args, "expect_ver"), do: args["expect_ver"], else: :any
     value = if is_nil(args["value"]), do: :delete, else: args["value"]
 
     with {:ok, id} <- user_id(user) do
       case Ket.UserKV.cas(Dispatch.actor(call), call.env_id, id, key, expect, value,
              ttl_ms: args["ttl_ms"],
-             idem: idem,
+             idem: idem_key("cas", key, idem),
              timeout: remaining(call)
            ) do
         {:ok, %{version: v}} -> {:ok, %{ok: true, ver: v}}
@@ -84,20 +85,22 @@ defmodule Ket.Scripts.Bridge.Handlers do
     end
   end
 
-  def user_kv_cas(_call, _args), do: invalid("user.kv.cas needs user, key and idem")
+  def user_kv_cas(_call, _args),
+    do: invalid("user.kv.cas needs user, key and idem (1 to #{@max_idem} bytes)")
 
   def user_kv_incr(call, %{"user" => user, "key" => key, "idem" => idem} = args)
-      when is_binary(key) do
+      when is_binary(key) and is_binary(idem) and byte_size(idem) in 1..@max_idem do
     with {:ok, id} <- user_id(user),
          {:ok, %{value: v, version: ver}} <-
            Ket.UserKV.incr(Dispatch.actor(call), call.env_id, id, key, Map.get(args, "by", 1),
-             idem: idem,
+             idem: idem_key("incr", key, idem),
              timeout: remaining(call)
            ),
          do: {:ok, %{value: v, ver: ver}}
   end
 
-  def user_kv_incr(_call, _args), do: invalid("user.kv.incr needs user, key and idem")
+  def user_kv_incr(_call, _args),
+    do: invalid("user.kv.incr needs user, key and idem (1 to #{@max_idem} bytes)")
 
   # computed.* (03 §5.4 #10): `{key, user?, value?, ttl_ms?, public?}`; `user` a usr_ id or {app_id}
   def computed_get(call, %{"key" => key} = args) when is_binary(key) do
@@ -184,6 +187,10 @@ defmodule Ket.Scripts.Bridge.Handlers do
   defp list(_), do: []
   defp int(n) when is_integer(n) and n >= 0, do: n
   defp int(_), do: 0
+
+  # bound to op and key, so reusing an idem for another key is a new write, not a replay; fixed size in shard state
+  defp idem_key(op, key, idem),
+    do: Base.url_encode64(:crypto.hash(:sha256, [op, 0, key, 0, idem]), padding: false)
 
   defp remaining(call), do: max(call.deadline_mono_ms - System.monotonic_time(:millisecond), 1)
   defp invalid(msg), do: {:error, Error.new(:invalid_input, msg)}

@@ -7,7 +7,9 @@ defmodule Ket.Scripts.Runtime do
   (`KET_WORKERD_PROCS`, default 1, OD-74), `:sandbox` gets `scripts_sandbox_procs`.
 
   ETS: `:ket_wd_procs` `{{pool, n}, pid, sock, boot, status, inflight}`, `:ket_inflight`
-  `{inv, {pool, n}, boot, deadline_mono_ms, version_key, :running | :killed}`, `:ket_wd_quarantine` `{version_key, at_ms}`.
+  `{inv, {pool, n}, boot, deadline_mono_ms, version_key, :running | :killed | :finished}`, `:ket_wd_quarantine`
+  `{version_key, at_ms}`. A returned invocation stays `:finished` until `deadline + tail_ms/0` (03 §5.3 tail: a sync
+  hook's floating bridge calls and `invocation.complete`), then `Watchdog` sweeps it; a killed one is dropped at once.
 
   Quarantine is node-local here: a quarantined version is refused without being dispatched until `release/1`.
   Roadmap #52 (deployments) attaches to `[:ket, :scripts, :quarantine]` to auto-pause the deployment (03 §3.4).
@@ -28,6 +30,7 @@ defmodule Ket.Scripts.Runtime do
   @procs :ket_wd_procs
   @inflight :ket_inflight
   @quarantine :ket_wd_quarantine
+  @tail_ms 5_000
   # Finch backstop past the deadline; the host answers 504 at the deadline and the watchdog kills a stuck process
   @slack_ms 5_000
   @max_body 256 * 1024
@@ -190,7 +193,7 @@ defmodule Ket.Scripts.Runtime do
         |> Proc.request(:post, "/invoke", headers, json, deadline_ms + @slack_ms)
         |> reply(inv, id, key, boot)
       after
-        :ets.delete(@inflight, inv)
+        finish(inv)
         :ets.update_counter(@procs, id, {6, -1})
       end
     end
@@ -213,6 +216,16 @@ defmodule Ket.Scripts.Runtime do
       true ->
         []
     end
+  end
+
+  # running -> finished keeps the row for the tail; a killed invocation gets none
+  defp finish(inv) do
+    ms = [
+      {{inv, :"$1", :"$2", :"$3", :"$4", :running}, [],
+       [{{inv, :"$1", :"$2", :"$3", :"$4", :finished}}]}
+    ]
+
+    if :ets.select_replace(@inflight, ms) == 0, do: :ets.delete(@inflight, inv)
   end
 
   defp not_quarantined(key) do
@@ -275,7 +288,7 @@ defmodule Ket.Scripts.Runtime do
   end
 
   defp sole_version?(id, boot, key) do
-    keys = :ets.select(@inflight, [{{:_, id, boot, :_, :"$1", :_}, [], [:"$1"]}])
+    keys = :ets.select(@inflight, [{{:_, id, boot, :_, :"$1", :running}, [], [:"$1"]}])
     Enum.uniq(keys) == [key]
   end
 
@@ -300,6 +313,9 @@ defmodule Ket.Scripts.Runtime do
     :ets.delete(@quarantine, version_key)
     Watchdog.forget(version_key)
   end
+
+  @doc "How long past its deadline a returned invocation's bridge calls are still accepted (03 §5.3)."
+  def tail_ms, do: @tail_ms
 
   @doc false
   def now_ms, do: System.monotonic_time(:millisecond)

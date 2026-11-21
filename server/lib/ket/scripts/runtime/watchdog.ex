@@ -56,6 +56,11 @@ defmodule Ket.Scripts.Runtime.Watchdog do
     |> Task.async_stream(&check/1, timeout: @ping_ms + 1_000, on_timeout: :kill_task)
     |> Stream.run()
 
+    # finished invocations past their tail (03 §5.3)
+    :ets.select_delete(@inflight, [
+      {{:_, :_, :_, :"$1", :_, :finished}, [{:<, :"$1", now - Runtime.tail_ms()}], [true]}
+    ])
+
     :ets.select_delete(@suspects, [{{:_, :"$1"}, [{:<, :"$1", now - @window_ms}], [true]}])
     Process.send_after(self(), :tick, @tick_ms)
     {:noreply, state}

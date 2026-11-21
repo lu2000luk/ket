@@ -12,8 +12,9 @@ defmodule Ket.Scripts.Bridge do
         request_path: boolean(), max_calls: pos_integer(),
         on_behalf_of: member_id | nil}                 # the deployer, for audit
 
-  Every call needs a live invocation id (`ket-invocation`) whose row is `:running` and whose deadline has not
-  passed, and a context. The op's capability (03 §5.4, see `Ket.Scripts.Bridge.Catalog`) must be covered by
+  Every call needs a live invocation id (`ket-invocation`) and a context: a `:running` row before its deadline
+  (`invocation.complete` also up to the tail past it), or a `:finished` row (the invocation returned) up to
+  `deadline + Ket.Scripts.Runtime.tail_ms/0`, for a sync hook's floating calls (03 §5.3). Killed rows take nothing. The op's capability (03 §5.4, see `Ket.Scripts.Bridge.Catalog`) must be covered by
   `capabilities`, and the per-invocation call cap (`quota_exceeded`) must not be used up. The environment comes from the
   context only, never from the call's arguments.
 
@@ -42,16 +43,30 @@ defmodule Ket.Scripts.Bridge do
   @impl true
   def init(opts) do
     sock = Keyword.fetch!(opts, :sock)
-    File.rm(sock)
+    bandit = [plug: Router, ip: {:local, sock}, port: 0, startup_log: false]
 
     Supervisor.init(
       [
         Registry,
-        {Bandit, plug: Router, ip: {:local, sock}, port: 0, startup_log: false},
-        # the listener is bound by now; Bandit creates the file with the process umask
-        Supervisor.child_spec({Task, fn -> File.chmod!(sock, 0o600) end}, restart: :transient)
+        Supervisor.child_spec({Bandit, bandit},
+          id: :listener,
+          start: {__MODULE__, :listen, [bandit]}
+        )
       ],
       strategy: :rest_for_one
     )
+  end
+
+  @doc false
+  # on every (re)start: a closed unix socket leaves its file behind, which would make the bind fail
+  def listen(bandit) do
+    {:local, sock} = bandit[:ip]
+    File.rm(sock)
+
+    with {:ok, pid} <- Bandit.start_link(bandit) do
+      # bound now; Bandit creates the file with the process umask (the 0700 runtime dir covers the gap)
+      File.chmod!(sock, 0o600)
+      {:ok, pid}
+    end
   end
 end
