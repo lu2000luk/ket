@@ -1,0 +1,23 @@
+[package]
+name = "ket_wire"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["nif"]
+# Off for the fuzz targets, which link the pure decoder without the BEAM.
+nif = ["dep:rustler"]
+
+[dependencies]
+itoa = "=1.0.19"
+ryu = "=1.0.23"
+rustler = { version = "=0.37.3", optional = true }
+
+[profile.release]
+# rustler turns a panic into an Erlang exception; abort would take the node down (02 §4.14).
+panic = "unwind"

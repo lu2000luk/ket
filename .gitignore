@@ -1,6 +1,7 @@
 # Elixir
 /server/_build/
 /server/deps/
+/server/priv/native/
 erl_crash.dump
 *.ez
 

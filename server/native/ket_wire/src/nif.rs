@@ -1,0 +1,166 @@
+//! `Ket.Wire.Native`: decoded batches as Erlang terms (02 §4.14). All binaries are fresh copies,
+//! so nothing returned references the request body.
+
+use crate::{Batch, Error, Event, decode};
+use rustler::types::tuple::make_tuple;
+use rustler::{Binary, Encoder, Env, NewBinary, NifResult, Term};
+
+mod atoms {
+    rustler::atoms! {
+        ok,
+        error,
+        nil,
+        invalid_frame,
+        unsupported_section,
+        unsupported_value,
+        non_finite_float,
+        timestamp_out_of_range,
+        missing_distinct_id,
+    }
+}
+
+/// For batches the caller expects to finish well under 1 ms.
+#[rustler::nif(name = "decode")]
+fn decode_nif<'a>(env: Env<'a>, body: Binary, batch_id: Binary) -> NifResult<Term<'a>> {
+    run(env, &body, &batch_id)
+}
+
+#[rustler::nif(name = "decode_dirty", schedule = "DirtyCpu")]
+fn decode_dirty_nif<'a>(env: Env<'a>, body: Binary, batch_id: Binary) -> NifResult<Term<'a>> {
+    run(env, &body, &batch_id)
+}
+
+fn run<'a>(env: Env<'a>, body: &[u8], batch_id: &[u8]) -> NifResult<Term<'a>> {
+    let batch_id = batch_id.try_into().map_err(|_| rustler::Error::BadArg)?;
+    Ok(match build(env, body, batch_id) {
+        Ok(term) => term,
+        Err(e) => make_tuple(
+            env,
+            &[atoms::error().encode(env), error_atom(e).encode(env)],
+        ),
+    })
+}
+
+fn error_atom(e: Error) -> rustler::Atom {
+    match e {
+        Error::InvalidFrame => atoms::invalid_frame(),
+        Error::UnsupportedSection => atoms::unsupported_section(),
+        Error::UnsupportedValue => atoms::unsupported_value(),
+    }
+}
+
+/// `{:ok, base_ts, event_count, contexts_json, events, warnings}`
+fn build<'a>(env: Env<'a>, body: &[u8], batch_id: [u8; 16]) -> Result<Term<'a>, Error> {
+    let mut batch = decode(body, batch_id)?;
+    let nil = atoms::nil().encode(env);
+    let mut terms = Terms {
+        env,
+        strings: vec![None; batch.string_count()],
+        uuids: vec![None; batch.uuid_count()],
+    };
+
+    let mut buf = Vec::new();
+    let mut contexts = Vec::with_capacity(batch.context_count());
+    for i in 0..batch.context_count() {
+        buf.clear();
+        batch.context_json(i, &mut buf)?;
+        contexts.push(binary(env, &buf));
+    }
+
+    let mut events = Vec::with_capacity(batch.event_count);
+    let mut ev = Event::default();
+    while batch.next_event(&mut ev)? {
+        let opt_str = |terms: &mut Terms<'a>, i: Option<usize>| {
+            i.map_or(Ok(nil), |i| terms.string(&batch, i))
+        };
+        let map = |json: &[u8]| {
+            if json.is_empty() {
+                nil
+            } else {
+                binary(env, json)
+            }
+        };
+        let unset = ev
+            .unset
+            .iter()
+            .map(|&k| terms.string(&batch, k))
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut groups = Vec::with_capacity(ev.groups.len());
+        for &(ty, key) in &ev.groups {
+            groups.push(make_tuple(
+                env,
+                &[terms.string(&batch, ty)?, terms.string(&batch, key)?],
+            ));
+        }
+        events.push(make_tuple(
+            env,
+            &[
+                terms.string(&batch, ev.name)?,
+                ev.ts_ms.encode(env),
+                opt_str(&mut terms, ev.anon)?,
+                opt_str(&mut terms, ev.app_user)?,
+                ev.session.map_or(Ok(nil), |i| terms.uuid(&batch, i))?,
+                ev.context.map_or(nil, |c| c.encode(env)),
+                ev.consent.encode(env),
+                binary(env, &ev.uuid),
+                binary(env, &ev.properties),
+                map(&ev.set),
+                map(&ev.set_once),
+                unset.encode(env),
+                groups.encode(env),
+            ],
+        ));
+    }
+
+    let w = batch.warnings;
+    let warnings: Vec<Term> = [
+        (atoms::non_finite_float(), w.non_finite_float),
+        (atoms::timestamp_out_of_range(), w.timestamp_out_of_range),
+        (atoms::missing_distinct_id(), w.missing_distinct_id),
+    ]
+    .into_iter()
+    .filter(|&(_, n)| n > 0)
+    .map(|(k, n)| make_tuple(env, &[k.encode(env), n.encode(env)]))
+    .collect();
+
+    Ok(make_tuple(
+        env,
+        &[
+            atoms::ok().encode(env),
+            batch.base_ts.encode(env),
+            batch.event_count.encode(env),
+            contexts.encode(env),
+            events.encode(env),
+            warnings.encode(env),
+        ],
+    ))
+}
+
+/// One term per STRINGS / UUIDS entry, built on first use and shared by every event (02 §4.14).
+struct Terms<'a> {
+    env: Env<'a>,
+    strings: Vec<Option<Term<'a>>>,
+    uuids: Vec<Option<Term<'a>>>,
+}
+
+impl<'a> Terms<'a> {
+    fn string(&mut self, batch: &Batch, i: usize) -> Result<Term<'a>, Error> {
+        let slot = self.strings.get_mut(i).ok_or(Error::InvalidFrame)?;
+        Ok(*slot.get_or_insert_with(|| {
+            binary(self.env, batch.string(i).unwrap_or_default().as_bytes())
+        }))
+    }
+
+    fn uuid(&mut self, batch: &Batch, i: usize) -> Result<Term<'a>, Error> {
+        let slot = self.uuids.get_mut(i).ok_or(Error::InvalidFrame)?;
+        Ok(*slot.get_or_insert_with(|| binary(self.env, &batch.uuid(i).unwrap_or_default())))
+    }
+}
+
+fn binary<'a>(env: Env<'a>, bytes: &[u8]) -> Term<'a> {
+    let mut bin = NewBinary::new(env, bytes.len());
+    bin.as_mut_slice().copy_from_slice(bytes);
+    bin.into()
+}
+
+rustler::init!("Elixir.Ket.Wire.Native");
