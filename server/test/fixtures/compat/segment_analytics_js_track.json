@@ -1,0 +1,32 @@
+{
+  "timestamp": "2026-11-21T09:00:01.234Z",
+  "integrations": {},
+  "type": "track",
+  "properties": { "plan": "pro", "billing": "annual" },
+  "event": "Signup Clicked",
+  "messageId": "ajs-next-1763715601234-6c1e2b3a-4d5e-4f60-8a71-92b3c4d5e6f7",
+  "anonymousId": "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a",
+  "userId": null,
+  "context": {
+    "page": {
+      "path": "/pricing",
+      "referrer": "https://www.google.com/",
+      "search": "?utm_source=google",
+      "title": "Pricing - Shop",
+      "url": "https://shop.example.com/pricing?utm_source=google"
+    },
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "userAgentData": {
+      "brands": [{ "brand": "Chromium", "version": "131" }],
+      "mobile": false,
+      "platform": "macOS"
+    },
+    "locale": "en-US",
+    "library": { "name": "analytics.js", "version": "next-1.81.0" },
+    "timezone": "Europe/Rome",
+    "campaign": { "source": "google" }
+  },
+  "writeKey": "__KEY__",
+  "sentAt": "2026-11-21T09:00:01.240Z",
+  "_metadata": { "bundled": ["Segment.io"], "unbundled": [], "bundledIds": [] }
+}

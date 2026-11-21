@@ -41,7 +41,8 @@ defmodule Ket.Config do
     wal_dir: [type: :string, default: "/var/lib/ket/wal"],
     wal_max_bytes: [type: :pos_integer, default: 20 * 1024 * 1024 * 1024],
     wal_fsync: [type: {:in, [:group, :interval_10ms, :none]}, default: :group],
-    webhooks_allow_private_network: [type: :boolean, default: false]
+    webhooks_allow_private_network: [type: :boolean, default: false],
+    exports_allow_private_network: [type: :boolean, default: false]
   ]
 
   # {key, env var, parser, required in prod?}
@@ -82,7 +83,9 @@ defmodule Ket.Config do
     {:wal_max_bytes, "KET_WAL_MAX_BYTES", :pos_int, false},
     {:wal_fsync, "KET_WAL_FSYNC", :wal_fsync, false},
     # outbound webhooks may reach RFC 1918 / CGNAT / ULA targets (01 §13; loopback and metadata stay blocked)
-    {:webhooks_allow_private_network, "KET_WEBHOOKS_ALLOW_PRIVATE_NETWORK", :bool, false}
+    {:webhooks_allow_private_network, "KET_WEBHOOKS_ALLOW_PRIVATE_NETWORK", :bool, false},
+    # batch export destinations may be private hosts (02 §12.1; loopback and metadata stay blocked)
+    {:exports_allow_private_network, "KET_EXPORTS_ALLOW_PRIVATE_NETWORK", :bool, false}
   ]
 
   @unechoed [:secret, :secret_any, :url, :db_url]
