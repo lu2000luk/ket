@@ -5,7 +5,7 @@ defmodule Ket.Tenancy.Client do
   schema "clients" do
     field :project_id, Ket.ID.Type, prefix: "prj"
     field :slug, :string
-    field :platform, Ecto.Enum, values: [:web, :ios, :android, :server, :desktop, :other]
+    field :platform, :string
     timestamps()
   end
 
@@ -14,6 +14,7 @@ defmodule Ket.Tenancy.Client do
     |> cast(attrs, [:project_id, :slug, :platform])
     |> validate_required([:project_id, :slug, :platform])
     |> Ket.Tenancy.validate_slug()
+    |> Ket.Tenancy.validate_platform()
     |> foreign_key_constraint(:project_id)
     |> unique_constraint(:slug, name: :clients_project_id_slug_index)
   end

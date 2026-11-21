@@ -89,7 +89,7 @@ defmodule Ket.Authz do
 
     * `project_admin`: everything but org-level permissions (05 §17 "project_admin gets everything"; 06 §10).
     * `developer`: read + write + deploy (05 §17 write, `messaging:write` but not `send`; 06 §10 write; no plan
-      grants delete), no `projects`/`keys`/`secrets`/`compliance`, no specials.
+      grants delete), no `projects` write/admin, no `keys`/`secrets`/`compliance`, no specials.
     * `analyst`: read (06 §10 "read perms") plus `experiments:write` (05 §17).
     * `viewer`: read.
   """
@@ -105,6 +105,9 @@ defmodule Ket.Authz do
   def role_grants?(_role, _perm), do: false
 
   defp read?(perm), do: plain_action(perm) == "read" and not restricted?(perm)
+
+  # `projects:read`: every member who sees a project reads it and its registries (01 §4.5 read access; R-11)
+  defp restricted?("projects:read"), do: false
 
   defp restricted?(perm),
     do: org_only?(perm) or hd(String.split(perm, ":")) in @project_admin_only

@@ -284,14 +284,26 @@ defmodule Ket.TenancyTest do
   end
 
   describe "clients" do
+    test "platform must be a live key of the project's platform registry" do
+      p = project!(org!())
+      mk = &Tenancy.create_client(%{project_id: p.id, slug: &1, platform: &2})
+
+      assert {:error, _} = mk.("a", "kiosk")
+      {:ok, _} = Tenancy.upsert_registry(p.id, %{kind: "platform", key: "kiosk", label: "Kiosk"})
+      assert {:ok, _} = mk.("a", "kiosk")
+      {:ok, _} = Tenancy.archive_registry(p.id, :platform, "kiosk")
+      assert {:error, cs} = mk.("b", "kiosk")
+      assert %{platform: ["is not a registered platform"]} = errors_on(cs)
+    end
+
     test "crud (hard delete)" do
       p = project!(org!())
-      assert {:ok, c} = Tenancy.create_client(%{project_id: p.id, slug: "web", platform: :web})
+      assert {:ok, c} = Tenancy.create_client(%{project_id: p.id, slug: "web", platform: "web"})
       assert {:ok, {"cli", _}} = ID.decode(c.id)
-      assert Tenancy.get_client(c.id).platform == :web
+      assert Tenancy.get_client(c.id).platform == "web"
       assert {:ok, _} = Tenancy.create_client(%{project_id: p.id, slug: "ios", platform: "ios"})
       assert Enum.map(Tenancy.list_clients(p.id), & &1.slug) == ["ios", "web"]
-      assert {:ok, %{platform: :server}} = Tenancy.update_client(c, %{platform: :server})
+      assert {:ok, %{platform: "server"}} = Tenancy.update_client(c, %{platform: "server"})
       assert {:ok, _} = Tenancy.delete_client(c)
       assert Tenancy.get_client(c.id) == nil
     end
@@ -300,13 +312,13 @@ defmodule Ket.TenancyTest do
       p = project!(org!())
 
       assert {:error, cs} =
-               Tenancy.create_client(%{project_id: p.id, slug: "web", platform: :fax})
+               Tenancy.create_client(%{project_id: p.id, slug: "web", platform: "fax"})
 
-      assert %{platform: ["is invalid"]} = errors_on(cs)
-      assert {:ok, _} = Tenancy.create_client(%{project_id: p.id, slug: "web", platform: :web})
+      assert %{platform: ["is not a registered platform"]} = errors_on(cs)
+      assert {:ok, _} = Tenancy.create_client(%{project_id: p.id, slug: "web", platform: "web"})
 
       assert {:error, cs} =
-               Tenancy.create_client(%{project_id: p.id, slug: "web", platform: :ios})
+               Tenancy.create_client(%{project_id: p.id, slug: "web", platform: "ios"})
 
       assert %{slug: ["has already been taken"]} = errors_on(cs)
     end

@@ -88,7 +88,7 @@ defmodule Ket.KeysTest do
   test "env, member and client must belong to the org", ctx do
     {:ok, org2} = Tenancy.create_org(%{slug: "other", name: "O"})
     {:ok, prj2} = Tenancy.create_project(%{org_id: org2.id, slug: "p2", name: "P2"})
-    {:ok, cli} = Tenancy.create_client(%{project_id: prj2.id, slug: "web", platform: :web})
+    {:ok, cli} = Tenancy.create_client(%{project_id: prj2.id, slug: "web", platform: "web"})
 
     assert {:error, %{errors: [env_id: _]}} =
              Keys.issue(%{kind: :sk, org_id: org2.id, env_id: ctx.env.id, name: "x"})
