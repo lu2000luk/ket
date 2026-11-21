@@ -39,11 +39,14 @@ defmodule Ket.Ingest.WAL do
   @doc """
   The log and one `Ket.Ingest.Batcher` per `Ket.Ingest.Rows.tables/0`, `:rest_for_one`: a log restart (recovery
   scan) restarts the batchers, which replay from their checkpoints while the edge already serves (boot replay,
-  01 §6.3 step 6). `batcher_opts` go to every batcher (e.g. `conn:`).
+  01 §6.3 step 6). `batcher_opts` go to every batcher (e.g. `conn:`). The log's `consumers` default to the
+  batchers' checkpoint names.
   """
   @spec pipeline(keyword(), keyword()) :: Supervisor.child_spec()
   def pipeline(log_opts, batcher_opts \\ []) do
     batchers = for t <- Rows.tables(), do: {Batcher, [table: t] ++ batcher_opts}
+    # the batchers' default checkpoint names: a table a release dropped no longer pins truncation
+    log_opts = Keyword.put_new(log_opts, :consumers, for(t <- Rows.tables(), do: :"ch_#{t}"))
 
     %{
       id: __MODULE__.Supervisor,

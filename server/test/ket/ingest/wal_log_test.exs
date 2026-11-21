@@ -3,6 +3,7 @@ defmodule Ket.Ingest.WAL.LogTest do
   use ExUnit.Case, async: false
 
   import Bitwise
+  import ExUnit.CaptureLog
 
   alias Ket.Ingest.WAL.{Disk, Log}
   alias Ket.Wire
@@ -32,6 +33,19 @@ defmodule Ket.Ingest.WAL.LogTest do
   defp segs(dir) do
     for p <- Path.wildcard(Path.join(dir, "*.seg")),
         do: p |> Path.basename(".seg") |> String.to_integer()
+  end
+
+  defp head do
+    {:ok, head} = Log.subscribe(self())
+    head
+  end
+
+  # the sample runs off the writer: ask again until the writer holds it
+  defp await_free(free) do
+    if :sys.get_state(Log).free != free do
+      send(Log, :check_disk)
+      await_free(free)
+    end
   end
 
   defp flip(path, at) do
@@ -117,6 +131,8 @@ defmodule Ket.Ingest.WAL.LogTest do
     assert MapSet.subset?(MapSet.new(acked), MapSet.new(records))
   end
 
+  # one restart per byte, each with a few fsyncs: slow on a bind-mounted tmp_dir under load
+  @tag timeout: 300_000
   test "recovery keeps exactly the records before a torn tail", %{tmp_dir: dir} do
     start(dir)
     positions = for i <- 1..3, do: append!("env", [{"e", i}])
@@ -153,6 +169,59 @@ defmodule Ket.Ingest.WAL.LogTest do
     assert File.stat!(seg(dir, 0)).size == off2
   end
 
+  test "a torn tail in a closed segment is cut at start, keeping later segments", %{tmp_dir: dir} do
+    start(dir, segment_bytes: 1)
+    positions = for i <- 1..3, do: append!("env", [{"e", i}])
+    assert segs(dir) == [0, 1, 2]
+    stop_supervised!(Log)
+    size = File.stat!(seg(dir, 1)).size
+    File.write!(seg(dir, 1), <<0::64, 1, 2, 3>>, [:append])
+
+    start(dir)
+    assert {:ok, records, :eof} = Log.read_range(:start, :end, 10)
+    assert Enum.map(records, &elem(&1, 0)) == positions
+    assert File.stat!(seg(dir, 1)).size == size
+  end
+
+  test "corruption followed by acknowledged records stops the start", %{tmp_dir: dir} do
+    start(dir, segment_bytes: 300)
+    for i <- 1..20, do: append!("env", [{"e", i}])
+    assert [0, 1 | _] = segs(dir)
+    stop_supervised!(Log)
+    flip(seg(dir, 0), 12)
+    test = self()
+    handler = "wal-corrupt-#{inspect(self())}"
+
+    :telemetry.attach(
+      handler,
+      [:ket, :ingest, :wal, :corrupt],
+      fn _, m, meta, _ -> send(test, {:corrupt, m, meta}) end,
+      nil
+    )
+
+    on_exit(fn -> :telemetry.detach(handler) end)
+    size = File.stat!(seg(dir, 0)).size
+
+    # a closed segment: any valid record after the bad one is acknowledged data
+    assert {:error, {{:wal_corrupt, 0, 0}, _}} = start_supervised({Log, dir: dir})
+    assert_receive {:corrupt, %{bytes: ^size}, %{segment: 0, offset: 0}}
+    assert File.stat!(seg(dir, 0)).size == size
+  end
+
+  test "corruption with more than one commit after it in the last segment stops the start", %{
+    tmp_dir: dir
+  } do
+    start(dir)
+    append!("env", [{"e", 0}])
+    mib = String.duplicate("x", 1024 * 1024)
+    for i <- 1..17, do: append!("env", [{"e", i, mib}])
+    stop_supervised!(Log)
+    flip(seg(dir, 0), 12)
+
+    assert {:error, {{:wal_corrupt, 0, 0}, _}} = start_supervised({Log, dir: dir})
+    assert File.stat!(seg(dir, 0)).size > 17 * 1024 * 1024
+  end
+
   test "corruption in a closed segment is reported by read_range", %{tmp_dir: dir} do
     start(dir, segment_bytes: 1)
     [p1, p2, _] = for i <- 1..3, do: append!("env", [{"e", i}])
@@ -174,6 +243,7 @@ defmodule Ket.Ingest.WAL.LogTest do
   test "checkpoints are durable across a kill", %{tmp_dir: dir} do
     pid = start(dir)
     assert Log.checkpoints() == %{}
+    for i <- 1..3, do: append!("env", [{"e", i}])
     assert :ok = Log.checkpoint(:batcher, {0, 10})
     assert :ok = Log.checkpoint(:hooks, {0, 5})
     assert :ok = Log.checkpoint(:batcher, {0, 20})
@@ -199,13 +269,76 @@ defmodule Ket.Ingest.WAL.LogTest do
     assert {:ok, [{^p3, _, _}, {^p4, _, _}, {^p5, _, _}], :eof} = Log.read_range(p1, :end, 10)
 
     # the open segment stays even when every consumer has passed it; rotation truncates too
-    :ok = Log.checkpoint(:slow, {4, 1_000})
+    head = head()
+    :ok = Log.checkpoint(:slow, head)
     :ok = Log.truncate_below_min_checkpoint()
     assert segs(dir) == [4]
-    :ok = Log.checkpoint(:fast, {5, 0})
-    :ok = Log.checkpoint(:slow, {5, 0})
+    :ok = Log.checkpoint(:fast, head)
     append!("env", [{"e", 6}])
     assert segs(dir) == [5]
+  end
+
+  test "checkpoints of unregistered consumers do not pin truncation", %{tmp_dir: dir} do
+    start(dir)
+    :ok = Log.checkpoint(:gone, {0, 0})
+    stop_supervised!(Log)
+
+    start(dir, segment_bytes: 1, consumers: [:ch_events])
+    assert Log.checkpoints() == %{gone: {0, 0}}
+    for i <- 1..3, do: append!("env", [{"e", i}])
+
+    # the registered consumer has not registered yet: nothing goes
+    :ok = Log.truncate_below_min_checkpoint()
+    assert segs(dir) == [0, 1, 2]
+
+    :ok = Log.checkpoint(:ch_events, head())
+    :ok = Log.truncate_below_min_checkpoint()
+    assert segs(dir) == [2]
+
+    # a consumer that checkpoints in this run counts although it is not listed
+    :ok = Log.checkpoint(:hooks, {2, 0})
+    append!("env", [{"e", 4}])
+    assert segs(dir) == [2, 3]
+  end
+
+  test "a checkpoint past the head is refused, and clamped after recovery cut the log", %{
+    tmp_dir: dir
+  } do
+    start(dir)
+    [_, {0, off2}] = for i <- 1..2, do: append!("env", [{"e", i}])
+    head = head()
+    assert Log.checkpoint(:c, {0, elem(head, 1) + 1}) == {:error, :beyond_head}
+    assert Log.checkpoint(:c, {1, 0}) == {:error, :beyond_head}
+    :ok = Log.checkpoint(:c, head)
+    stop_supervised!(Log)
+
+    # what `none` loses on a power loss: the checkpoint is past the recovered data
+    {:ok, fd} = :file.open(seg(dir, 0), [:read, :write, :raw])
+    {:ok, _} = :file.position(fd, off2)
+    :ok = :file.truncate(fd)
+    :ok = :file.close(fd)
+
+    start(dir)
+    assert Log.checkpoints() == %{c: {0, off2}}
+    # rewritten: new appends at off2 are not skipped after the next restart either
+    append!("env", [{"e", 3}])
+    stop_supervised!(Log)
+    start(dir)
+    assert Log.checkpoints() == %{c: {0, off2}}
+    assert {:ok, [{{0, ^off2}, "env", [{"e", 3}]}], :eof} = Log.read_range({0, off2}, :end, 10)
+  end
+
+  test "an unreadable checkpoint counts as {0, 0} and is logged", %{tmp_dir: dir} do
+    File.mkdir_p!(Path.join(dir, "checkpoints"))
+    File.write!(Path.join([dir, "checkpoints", "broken.ckpt"]), "junk")
+
+    log = capture_log(fn -> start(dir, segment_bytes: 1) end)
+    assert log =~ "unreadable checkpoint"
+    assert Log.checkpoints() == %{broken: {0, 0}}
+    for i <- 1..3, do: append!("env", [{"e", i}])
+    :ok = Log.checkpoint(:other, head())
+    :ok = Log.truncate_below_min_checkpoint()
+    assert segs(dir) == [0, 1, 2]
   end
 
   test "pressure flips at the backlog gate and the free-disk floor", %{tmp_dir: dir} do
@@ -229,14 +362,68 @@ defmodule Ket.Ingest.WAL.LogTest do
 
     check_disk = fn free ->
       :persistent_term.put(@free, free)
-      send(Log, :check_disk)
-      :sys.get_state(Log)
+      await_free(free)
       Log.pressure()
     end
 
     assert check_disk.(99) == :high
     assert check_disk.(100) == :ok
     assert check_disk.(nil) == :ok
+  end
+
+  test "pressure trips while the writer's mailbox is backed up", %{tmp_dir: dir} do
+    start(dir)
+    assert Log.pressure() == :ok
+    :sys.suspend(Log)
+    # a stalled fsync: the writer takes no messages while appends queue up
+    for _ <- 1..2049, do: send(Log, :commit)
+    assert Log.pressure() == :high
+    :sys.resume(Log)
+    :sys.get_state(Log)
+    assert Log.pressure() == :ok
+  end
+
+  test "a hung disk sample does not stall commits", %{tmp_dir: dir} do
+    start(dir, disk_free: fn _ -> Process.sleep(:infinity) end)
+    assert {:ok, _} = Log.append("env", [{"e", 1}])
+    assert :sys.get_state(Log).sampling?
+  end
+
+  test "a failed write answers the callers and recovery keeps only the acknowledged records", %{
+    tmp_dir: dir
+  } do
+    pid = start(dir)
+    p1 = append!("env", [{"e", 1}])
+    ref = Process.monitor(pid)
+
+    # a descriptor that refuses writes (and the cut back), as a dead disk would
+    :sys.replace_state(Log, fn st ->
+      {:ok, ro} = :file.open(seg(dir, 0), [:read, :raw, :binary])
+      %{st | fd: ro}
+    end)
+
+    assert {:error, _} = Log.append("env", [{"e", 2}])
+    assert_receive {:DOWN, ^ref, :process, ^pid, {:wal_write, _, _}}
+
+    start(dir)
+    assert {:ok, [{^p1, "env", [{"e", 1}]}], :eof} = Log.read_range(:start, :end, 10)
+  end
+
+  test "a failed rotation answers the callers and stops the log", %{tmp_dir: dir} do
+    pid = start(dir, segment_bytes: 1)
+    p1 = append!("env", [{"e", 1}])
+    ref = Process.monitor(pid)
+
+    :sys.replace_state(Log, fn st ->
+      :ok = :file.close(st.fd)
+      st
+    end)
+
+    assert {:error, _} = Log.append("env", [{"e", 2}])
+    assert_receive {:DOWN, ^ref, :process, ^pid, {:wal_rotate, _}}
+
+    start(dir)
+    assert {:ok, [{^p1, "env", [{"e", 1}]}], :eof} = Log.read_range(:start, :end, 10)
   end
 
   test "subscribers hear about each commit", %{tmp_dir: dir} do
