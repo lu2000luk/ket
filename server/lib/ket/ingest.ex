@@ -345,8 +345,9 @@ defmodule Ket.Ingest do
   @doc """
   Appends events the server built itself (complete `t:event/0` tuples, `identity_verified` set; e.g. the
   `$flag_exposure`s of remote flag evaluation, 05 §7.1) for an authenticated `auth`: consent is enforced from the
-  request facts (`ip`, `region`, `gpc`, `user_agent`, as in `t:request/0`), then the WAL. No rate limit, batch
-  dedup or fan-out: the caller's endpoint did its own admission.
+  request facts (`ip`, `region`, `gpc`, `user_agent`, as in `t:request/0`), then the batch path's bounds (a `ts`
+  more than 1 h ahead becomes now, one older than retention and an over-long name or id are dropped), then the
+  WAL. No rate limit, batch dedup or fan-out: the caller's endpoint did its own admission.
   """
   @spec append_events(%{kind: :pk | :sk, env_id: String.t()}, [event()], map()) ::
           :ok | {:error, Error.t()}
@@ -355,7 +356,17 @@ defmodule Ket.Ingest do
 
     # enrichment gives them received_at, retention_days and the client (02 §6.5); its warnings are not reported
     cfg = EnvConfig.get(auth.env_id)
-    {rows, _} = enrich(events, cfg, auth, req, {System.os_time(:millisecond), 0})
+    now = System.os_time(:millisecond)
+    oldest = now - cfg.retention_days * @day_ms
+
+    # the batch path's bounds: client `ts` and ids reach here from untrusted callers (`/f/v1/exposures`)
+    events =
+      for ev <- events,
+          limit(ev) == :ok,
+          {:ok, ev, _} <- [bound_ts(ev, now, oldest, oldest)],
+          do: ev
+
+    {rows, _} = enrich(events, cfg, auth, req, {now, 0})
     append(auth.env_id, rows)
   end
 

@@ -30,7 +30,7 @@ defmodule KetWeb.Edge.Flags do
   naming flags is reading them, 05 §7.1; one evaluating everything, a client SDK, logs its own exposures on read),
   `all` for every returned flag, `none` for none (Ket SDKs send it: they log on read); never
   for a flag with `track: false`, an `ERROR` or an `UNVERIFIED` result. `POST /f/v1/exposures` answers after the WAL
-  ack; items naming a flag the caller cannot see or a variant the flag lacks are skipped, and an unverified pk
+  ack; items naming a flag the caller cannot see, one with `track: false` or a variant the flag lacks are skipped, and an unverified pk
   caller's items carry no experiment.
   """
   import Plug.Conn
@@ -111,7 +111,8 @@ defmodule KetWeb.Edge.Flags do
     end
   end
 
-  defp rate(conn, a, cost) do
+  @doc "Takes `cost` tokens (`:flags`: one of the flag bucket); shared with `KetWeb.Edge.FlagStream`."
+  def rate(conn, a, cost) do
     result =
       if cost == :flags,
         do: RateLimit.check_flags(a, client_ip(conn)),
@@ -330,9 +331,9 @@ defmodule KetWeb.Edge.Flags do
   defp item?(%{"key" => k, "variant" => v}) when is_binary(k) and is_binary(v), do: true
   defp item?(_), do: false
 
-  # {result, ts}: only for a flag the caller may see and one of its variants
+  # {result, ts}: only for a tracked flag the caller may see and one of its variants
   defp item_result(i, %{variants: variants} = f, a, verified) do
-    if (a.kind == :sk or f.client_visible) and Map.has_key?(variants, i["variant"]) do
+    if f.track and (a.kind == :sk or f.client_visible) and Map.has_key?(variants, i["variant"]) do
       [
         {%Result{
            key: i["key"],
@@ -425,7 +426,8 @@ defmodule KetWeb.Edge.Flags do
 
   # --- request facts ---
 
-  defp facts(conn) do
+  @doc "The edge's `request` (ip, userAgent) and `geo` (country) facts; shared with `KetWeb.Edge.FlagStream`."
+  def facts(conn) do
     country =
       case region(conn) do
         r when is_binary(r) -> r |> String.split("-") |> hd()

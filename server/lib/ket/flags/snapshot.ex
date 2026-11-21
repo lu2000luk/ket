@@ -6,12 +6,17 @@ defmodule Ket.Flags.Snapshot do
   ETS layout (one row per flag, so evaluating one flag copies one flag):
   - `:ket_flags_snapshot` (set), one row per env: `{env_id, config_version, index, sdk}`; `index` maps each flag
     key to `{client_visible, server_locality}` (what `evaluate_all/3` filters on before reading flags);
-  - `:ket_flags` (ordered_set), one row per flag: `{{env_id, key}, compiled_flag}` (`Ket.Flags.Eval`'s map).
+  - `:ket_flags` (ordered_set), one row per flag: `{{env_id, key}, compiled_flag}` (`Ket.Flags.Eval`'s map);
+  - `:ket_flag_sets` (ordered_set), the target sets (up to 1M ids each) out of the flag rows, so a read copies no
+    set: one row `{{{env_id, digest}, id}}` per member plus a marker `{{{env_id, digest}, 0}}`; the compiled
+    flag's target is `{:ets, :ket_flag_sets, {env_id, digest}}` (`digest` = md5 of the sorted ids, so an unchanged
+    set keeps its rows across reloads), tested with `:ets.member/2`.
   An evaluation reads the env row, then the requested flags and, transitively, their prerequisites. Only this
   process writes: flag rows first, then the env row, then deletes of removed flags, so a reader racing a reload may
   see a flag one version newer than the index, never a flag missing from it but still live.
 
-  A miss builds in the caller and is written by this process (the env's `cfg:` subscription is taken first, so no
+  A miss builds in the caller (one caller per env at a time: the others wait and read its row) and is written by
+  this process (the env's `cfg:` subscription is taken first, so no
   change between the read and the subscription is missed). A `{:cfg_changed, :flags, version}` on `"cfg:" <> env_id` newer than the row
   reloads the env after a 10 ms debounce (01 §5.5). A `{:flag_toggled, ...}` (`Ket.Flags.Store.toggle/4`) whose
   config version directly follows the row's patches that one flag in place, without recompiling (05 §4.4 kill
@@ -33,6 +38,8 @@ defmodule Ket.Flags.Snapshot do
 
   @table :ket_flags_snapshot
   @flags :ket_flags
+  @sets :ket_flag_sets
+  @call_ms 60_000
   @debounce_ms 10
   @recheck_ms 30_000
   # 05 §6.2: the profile fill waits at most this long, then request props are used
@@ -96,8 +103,7 @@ defmodule Ket.Flags.Snapshot do
       pk? = not Keyword.get(opts, :trusted, not client_only?)
       keys = if opts[:explain], do: [opts[:explain]], else: opts[:keys]
       keys = visible(index, keys, client_only?)
-      all? = opts[:keys] == nil and opts[:explain] == nil
-      l = %Eval.Loaded{flags: flags(source, keys, all?), version: version}
+      l = %Eval.Loaded{flags: flags(source, keys), version: version}
       ctx = context(env_id, index, keys, ctx, opts, pk?)
       eval_opts = [keys: keys, now: opts[:now], unverified: not ctx.verified]
 
@@ -131,10 +137,9 @@ defmodule Ket.Flags.Snapshot do
     end)
   end
 
-  # the requested flags and, transitively, their prerequisites
-  defp flags({:map, flags}, keys, _all?), do: closure(keys, %{}, &Map.get(flags, &1))
-  defp flags({:ets, env_id}, _keys, true), do: all(env_id)
-  defp flags({:ets, env_id}, keys, false), do: closure(keys, %{}, &one(env_id, &1))
+  # the visible requested flags and, transitively, their prerequisites (never the env's other flags)
+  defp flags({:map, flags}, keys), do: closure(keys, %{}, &Map.get(flags, &1))
+  defp flags({:ets, env_id}, keys), do: closure(keys, %{}, &one(env_id, &1))
 
   defp closure([], acc, _get), do: acc
   defp closure([k | rest], acc, get) when is_map_key(acc, k), do: closure(rest, acc, get)
@@ -244,7 +249,7 @@ defmodule Ket.Flags.Snapshot do
 
   @doc false
   # tests: installs a built row `{env_id, version, %Eval.Loaded{}, sdk}` as a reload would
-  def install(built), do: GenServer.call(__MODULE__, {:put, built})
+  def install(built), do: GenServer.call(__MODULE__, {:put, built}, @call_ms)
 
   @doc "Runs one anti-entropy pass now; returns the envs it reloaded."
   @spec recheck() :: [String.t()]
@@ -257,11 +262,22 @@ defmodule Ket.Flags.Snapshot do
       [row] ->
         {:ok, row}
 
-      # built in the caller (its DB connection), written by this process, which serializes writes
+      # built in the caller (its DB connection), written by this process, which serializes writes; single-flight
+      # per env on this node, so a cold start runs one build, not one per request
       [] ->
-        with :ok <- GenServer.call(__MODULE__, {:watch, env_id}),
+        :global.trans({{__MODULE__, env_id}, self()}, fn -> cold(env_id) end, [node()])
+    end
+  end
+
+  defp cold(env_id) do
+    case lookup(env_id) do
+      [row] ->
+        {:ok, row}
+
+      [] ->
+        with :ok <- GenServer.call(__MODULE__, {:watch, env_id}, @call_ms),
              {:ok, built} <- build(env_id),
-             do: {:ok, GenServer.call(__MODULE__, {:put, built})}
+             do: {:ok, GenServer.call(__MODULE__, {:put, built}, @call_ms)}
     end
   end
 
@@ -302,22 +318,49 @@ defmodule Ket.Flags.Snapshot do
         row
 
       old ->
+        old_keys = for [{_, _, old_index, _}] <- [old], k <- Map.keys(old_index), do: k
+        old_refs = MapSet.new(for k <- old_keys, ref <- refs(one(env_id, k)), do: ref)
+        flags = Map.new(flags, fn {k, f} -> {k, store_sets(env_id, f)} end)
         for {k, f} <- flags, do: :ets.insert(@flags, {{env_id, k}, f})
         row = {env_id, version, Map.new(flags, fn {k, f} -> {k, index_entry(f)} end), sdk}
         :ets.insert(@table, row)
+        for k <- old_keys, not is_map_key(flags, k), do: :ets.delete(@flags, {env_id, k})
+        live = MapSet.new(for {_, f} <- flags, ref <- refs(f), do: ref)
 
-        for [{_, _, old_index, _}] <- [old],
-            k <- Map.keys(old_index),
-            not is_map_key(flags, k),
-            do: :ets.delete(@flags, {env_id, k})
+        for ref <- MapSet.difference(old_refs, live),
+            do: :ets.select_delete(@sets, [{{{ref, :_}}, [], [true]}])
 
         row
     end
   end
 
+  # moves the flag's target sets into @sets (a set already there under its digest is not written again)
+  defp store_sets(env_id, %{targets: targets} = f) do
+    %{f | targets: Enum.map(targets, fn {v, set} -> {v, store_set(env_id, set)} end)}
+  end
+
+  defp store_sets(_env_id, f), do: f
+
+  defp store_set(env_id, %MapSet{} = set) do
+    ids = Enum.sort(set)
+    ref = {env_id, :erlang.md5(:erlang.term_to_binary(ids))}
+
+    # one insert of a list is atomic: a reader sees the whole set or none of it
+    if not :ets.member(@sets, {ref, 0}),
+      do: :ets.insert(@sets, [{{ref, 0}} | Enum.map(ids, &{{ref, &1}})])
+
+    {:ets, @sets, ref}
+  end
+
+  defp store_set(_env_id, stored), do: stored
+
+  defp refs(nil), do: []
+  defp refs(f), do: for({_, {:ets, @sets, ref}} <- Map.get(f, :targets, []), do: ref)
+
   defp drop(env_id) do
     :ets.delete(@table, env_id)
     :ets.match_delete(@flags, {{env_id, :_}, :_})
+    :ets.select_delete(@sets, [{{{{env_id, :_}, :_}}, [], [true]}])
   end
 
   # --- server ---
@@ -326,6 +369,7 @@ defmodule Ket.Flags.Snapshot do
   def init(_) do
     :ets.new(@table, [:set, :public, :named_table, read_concurrency: true])
     :ets.new(@flags, [:ordered_set, :public, :named_table, read_concurrency: true])
+    :ets.new(@sets, [:ordered_set, :public, :named_table, read_concurrency: true])
     schedule_recheck()
     {:ok, %{watched: MapSet.new(), timers: %{}}}
   end
