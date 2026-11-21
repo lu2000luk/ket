@@ -114,9 +114,13 @@ defmodule Ket.Ops.ScriptsOpsTest do
     assert {:ok, %{breakers: []}} = Ops.run("script_breakers.list", c.admin, %{env_id: c.other})
   end
 
-  test "script_handlers.reload needs a registry source", c do
-    assert {:error, %{code: :unavailable}} =
+  test "script_handlers.reload re-reads the deployments: none here, so the handlers go", c do
+    assert [_] = Dispatch.handlers(c.env, "crash.report")
+
+    assert {:ok, %{version: nil, hooks: 0}} =
              Ops.run("script_handlers.reload", c.admin, %{env_id: c.env})
+
+    assert [] = Dispatch.handlers(c.env, "crash.report")
 
     assert {:error, %{code: :forbidden}} =
              Ops.run("script_handlers.reload", c.viewer, %{env_id: c.env})

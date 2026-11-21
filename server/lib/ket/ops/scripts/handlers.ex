@@ -92,8 +92,8 @@ defmodule Ket.Ops.ScriptHandlers.Reload do
     description: """
     Re-reads the environment's compiled hook registry from the deployments store and installs it on every node
     (they keep the newer version). Use it after a node restart or when a node serves stale handlers; deploys do it
-    themselves. Returns the installed version and number of hook ids. Fails with unavailable before deployments
-    exist on this install.
+    themselves. Returns the installed version (the environment's config version; null when nothing is deployed)
+    and number of hook ids.
     """,
     permission: "scripts:deploy",
     scope: :environment,
