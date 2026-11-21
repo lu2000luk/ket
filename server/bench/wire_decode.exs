@@ -26,13 +26,13 @@ inputs =
       into: %{} do
     body = KPK.body(events)
     decode = if Ket.Wire.dirty?(length(events), byte_size(body)), do: :decode_dirty, else: :decode
-    {:ok, _, _, _, _, []} = apply(Native, decode, [body, KPK.batch_id()])
+    {:ok, _, _, _, _, [], [], nil} = apply(Native, decode, [body, KPK.batch_id(), nil])
     {name, {decode, body, length(events)}}
   end
 
 suite =
   Benchee.run(
-    %{"decode" => fn {decode, body, _} -> apply(Native, decode, [body, KPK.batch_id()]) end},
+    %{"decode" => fn {decode, body, _} -> apply(Native, decode, [body, KPK.batch_id(), nil]) end},
     inputs: inputs,
     warmup: if(quick?, do: 0.01, else: 2),
     time: if(quick?, do: 0.01, else: 10),

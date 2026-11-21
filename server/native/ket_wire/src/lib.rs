@@ -14,10 +14,15 @@
     )
 )]
 
+mod crc;
+mod frame;
 mod json;
 #[cfg(feature = "nif")]
 mod nif;
 mod reader;
+
+pub use crc::crc32c;
+pub use frame::{Frame, decode_frame};
 
 use json::Json;
 use reader::Reader;
@@ -31,6 +36,12 @@ pub enum Error {
     UnsupportedSection,
     /// Reserved value tag or schema field type (400 `unsupported_value`).
     UnsupportedValue,
+    /// Frame errors, from [`decode_frame`] only (the edge checks the header in Elixir).
+    UnsupportedWireVersion,
+    UnsupportedCodec,
+    UnsupportedDict,
+    BatchTooLarge,
+    BodyTooLarge,
 }
 
 /// Per-batch counts of values or events the decoder replaced or dropped.
@@ -49,6 +60,8 @@ const UUIDS: u8 = 0x02;
 const CONTEXTS: u8 = 0x03;
 const SCHEMAS: u8 = 0x04;
 const EVENTS: u8 = 0x05;
+const SDK_STATS: u8 = 0x80;
+const IDENTITY: u8 = 0x81;
 
 const HAS_UUID: u8 = 1;
 const HAS_EXTRA: u8 = 1 << 1;
@@ -164,6 +177,10 @@ pub struct Batch<'a> {
     /// The EVENTS count, including events skipped with a warning.
     pub event_count: usize,
     pub warnings: Warnings,
+    /// `0x81 IDENTITY`: `(app_user STRINGS index, Ket user token)` in section order.
+    pub identity: Vec<(usize, &'a [u8])>,
+    /// `0x80 SDK_STATS` as a JSON object.
+    pub sdk_stats: Option<Vec<u8>>,
     tables: Tables<'a>,
     batch_id: [u8; 16],
     events: Reader<'a>,
@@ -184,6 +201,8 @@ pub fn decode(body: &[u8], batch_id: [u8; 16]) -> Result<Batch<'_>, Error> {
     let mut seen = Vec::new();
     let mut stamp = 0;
     let mut events = None;
+    let mut identity = Vec::new();
+    let mut sdk_stats = None;
     let mut last = None;
     let mut required = 0u8;
     let mut budget = body.len().saturating_mul(OUTPUT_PER_BODY_BYTE);
@@ -277,7 +296,29 @@ pub fn decode(body: &[u8], batch_id: [u8; 16]) -> Result<Batch<'_>, Error> {
                 events = Some((n, p));
                 p = Reader::default();
             }
-            0x80..=0xFF => continue,
+            SDK_STATS => {
+                let mut buf = Vec::new();
+                Json {
+                    tables: &t,
+                    base_ts,
+                    warnings: &mut warnings,
+                    cap: budget.min(MAX_EVENT_JSON),
+                }
+                .typed(json::OBJECT, &mut p, &mut buf, 0)?;
+                budget = budget.saturating_sub(buf.len());
+                sdk_stats = Some(buf);
+            }
+            IDENTITY => {
+                let n = p.count(2)?;
+                identity.reserve_exact(n);
+                for _ in 0..n {
+                    let app_user = p.index()?;
+                    t.string(app_user)?;
+                    let len = p.index()?;
+                    identity.push((app_user, p.bytes(len)?));
+                }
+            }
+            0x82..=0xFF => continue,
             _ => return Err(Error::UnsupportedSection),
         }
         if !p.is_empty() {
@@ -295,6 +336,8 @@ pub fn decode(body: &[u8], batch_id: [u8; 16]) -> Result<Batch<'_>, Error> {
             base_ts,
             event_count,
             warnings,
+            identity,
+            sdk_stats,
             tables: t,
             batch_id,
             events,

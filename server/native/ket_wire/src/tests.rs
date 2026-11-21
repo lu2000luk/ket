@@ -420,11 +420,23 @@ fn malformed_bodies_are_rejected() {
         assert_eq!(decode_all(&b, [0; 16]).map(|_| ()), Err(want), "{name}");
     }
 
-    let ext = body(&[s(), schema(), events(&rec), section(0x80, &[0xff, 0xff])]);
+    let ext = body(&[s(), schema(), events(&rec), section(0x82, &[0xff, 0xff])]);
     assert!(
         decode_all(&ext, [0; 16]).is_ok(),
-        "extension sections are skipped"
+        "unknown extension sections are skipped"
     );
+    for (name, sec) in [
+        ("SDK_STATS not a map", section(0x80, &[0xff, 0xff])),
+        ("IDENTITY string ref", section(0x81, &[1, 3, 0])),
+        ("IDENTITY token length", section(0x81, &[1, 0, 2, b'x'])),
+    ] {
+        let b = body(&[s(), schema(), events(&rec), sec]);
+        assert_eq!(
+            decode_all(&b, [0; 16]).map(|_| ()),
+            Err(InvalidFrame),
+            "{name}"
+        );
+    }
 }
 
 #[test]
@@ -433,4 +445,56 @@ fn every_truncation_of_the_worked_example_fails_cleanly() {
     for n in 0..body.len() {
         assert!(decode_all(&body[..n], [0; 16]).is_err(), "prefix {n}");
     }
+}
+
+#[test]
+fn sdk_stats_and_identity_sections() {
+    let b = body(&[
+        strings(&["ev", "a", "dropped", "user_1"]),
+        section(SCHEMAS, &[1, 0, 0]),
+        section(EVENTS, &[1, 0, 0, 0, 2, 0, 0, 0, 0, 0]),
+        section(0x80, &[1, 2, INT, 6]),
+        section(0x81, &[2, 3, 3, b't', b'o', b'k', 3, 0]),
+    ]);
+    let batch = decode(&b, [0; 16]).unwrap();
+    assert_eq!(batch.sdk_stats.as_deref(), Some(&br#"{"dropped":3}"#[..]));
+    assert_eq!(batch.identity, [(3, &b"tok"[..]), (3, &b""[..])]);
+}
+
+#[test]
+fn frames() {
+    let body = worked_example();
+    let header = |flags: u8, crc: Option<u32>| {
+        let mut h = hex("4b504b 01 00 00 0200");
+        h[5] = flags;
+        h.extend(hex(BATCH_ID));
+        h.extend(1_795_168_805_250u64.to_le_bytes());
+        h.extend((body.len() as u32).to_le_bytes());
+        h.extend(crc.iter().flat_map(|c| c.to_le_bytes()));
+        h
+    };
+    let frame = [header(0x04, None), body.clone()].concat();
+    let f = decode_frame(&frame).unwrap();
+    assert_eq!(
+        (f.sent_at_ms, f.retry, f.batch.event_count),
+        (1_795_168_805_250, true, 2)
+    );
+    let crc = crc32c(&body);
+    assert!(decode_frame(&[header(0x02, Some(crc)), body.clone()].concat()).is_ok());
+    let err = |frame: Vec<u8>| decode_frame(&frame).err();
+    assert_eq!(
+        err([header(0x02, Some(crc ^ 1)), body.clone()].concat()),
+        Some(Error::InvalidFrame)
+    );
+    assert_eq!(
+        err([header(0x01, None), body.clone()].concat()),
+        Some(Error::UnsupportedDict)
+    );
+    let mut codec = [header(0, None), body.clone()].concat();
+    codec[4] = 3;
+    assert_eq!(err(codec), Some(Error::UnsupportedCodec));
+    assert_eq!(
+        err([header(0, None), body[1..].to_vec()].concat()),
+        Some(Error::InvalidFrame)
+    );
 }

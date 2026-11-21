@@ -1,7 +1,7 @@
 //! `Ket.Wire.Native`: decoded batches as Erlang terms (02 §4.14). All binaries are fresh copies,
 //! so nothing returned references the request body.
 
-use crate::{Batch, Error, Event, decode};
+use crate::{Batch, Error, Event, crc32c, decode};
 use rustler::types::tuple::make_tuple;
 use rustler::{Binary, Encoder, Env, NewBinary, NifResult, Term};
 
@@ -13,26 +13,46 @@ mod atoms {
         invalid_frame,
         unsupported_section,
         unsupported_value,
+        unsupported_wire_version,
+        unsupported_codec,
+        unsupported_dict,
+        batch_too_large,
+        body_too_large,
         non_finite_float,
         timestamp_out_of_range,
         missing_distinct_id,
     }
 }
 
-/// For batches the caller expects to finish well under 1 ms.
+/// For batches the caller expects to finish well under 1 ms. `crc` is the frame's CRC-32C of
+/// `body`, or `nil` when the `CRC` flag is clear.
 #[rustler::nif(name = "decode")]
-fn decode_nif<'a>(env: Env<'a>, body: Binary, batch_id: Binary) -> NifResult<Term<'a>> {
-    run(env, &body, &batch_id)
+fn decode_nif<'a>(
+    env: Env<'a>,
+    body: Binary,
+    batch_id: Binary,
+    crc: Option<u32>,
+) -> NifResult<Term<'a>> {
+    run(env, &body, &batch_id, crc)
 }
 
 #[rustler::nif(name = "decode_dirty", schedule = "DirtyCpu")]
-fn decode_dirty_nif<'a>(env: Env<'a>, body: Binary, batch_id: Binary) -> NifResult<Term<'a>> {
-    run(env, &body, &batch_id)
+fn decode_dirty_nif<'a>(
+    env: Env<'a>,
+    body: Binary,
+    batch_id: Binary,
+    crc: Option<u32>,
+) -> NifResult<Term<'a>> {
+    run(env, &body, &batch_id, crc)
 }
 
-fn run<'a>(env: Env<'a>, body: &[u8], batch_id: &[u8]) -> NifResult<Term<'a>> {
+fn run<'a>(env: Env<'a>, body: &[u8], batch_id: &[u8], crc: Option<u32>) -> NifResult<Term<'a>> {
     let batch_id = batch_id.try_into().map_err(|_| rustler::Error::BadArg)?;
-    Ok(match build(env, body, batch_id) {
+    let checked = match crc {
+        Some(c) if c != crc32c(body) => Err(Error::InvalidFrame),
+        _ => build(env, body, batch_id),
+    };
+    Ok(match checked {
         Ok(term) => term,
         Err(e) => make_tuple(
             env,
@@ -46,10 +66,15 @@ fn error_atom(e: Error) -> rustler::Atom {
         Error::InvalidFrame => atoms::invalid_frame(),
         Error::UnsupportedSection => atoms::unsupported_section(),
         Error::UnsupportedValue => atoms::unsupported_value(),
+        Error::UnsupportedWireVersion => atoms::unsupported_wire_version(),
+        Error::UnsupportedCodec => atoms::unsupported_codec(),
+        Error::UnsupportedDict => atoms::unsupported_dict(),
+        Error::BatchTooLarge => atoms::batch_too_large(),
+        Error::BodyTooLarge => atoms::body_too_large(),
     }
 }
 
-/// `{:ok, base_ts, event_count, contexts_json, events, warnings}`
+/// `{:ok, base_ts, event_count, contexts_json, events, warnings, identity, sdk_stats_json}`
 fn build<'a>(env: Env<'a>, body: &[u8], batch_id: [u8; 16]) -> Result<Term<'a>, Error> {
     let mut batch = decode(body, batch_id)?;
     let nil = atoms::nil().encode(env);
@@ -123,6 +148,15 @@ fn build<'a>(env: Env<'a>, body: &[u8], batch_id: [u8; 16]) -> Result<Term<'a>, 
     .map(|(k, n)| make_tuple(env, &[k.encode(env), n.encode(env)]))
     .collect();
 
+    let mut identity = Vec::with_capacity(batch.identity.len());
+    for &(app_user, token) in &batch.identity {
+        identity.push(make_tuple(
+            env,
+            &[terms.string(&batch, app_user)?, binary(env, token)],
+        ));
+    }
+    let sdk_stats = batch.sdk_stats.as_deref().map_or(nil, |j| binary(env, j));
+
     Ok(make_tuple(
         env,
         &[
@@ -132,6 +166,8 @@ fn build<'a>(env: Env<'a>, body: &[u8], batch_id: [u8; 16]) -> Result<Term<'a>, 
             contexts.encode(env),
             events.encode(env),
             warnings.encode(env),
+            identity.encode(env),
+            sdk_stats,
         ],
     ))
 }

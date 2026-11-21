@@ -18,6 +18,7 @@ defmodule Ket.Wire do
 
   @flag_dict 0x01
   @flag_crc 0x02
+  @flag_retry 0x04
   @flag_reserved 0xF8
 
   @type error ::
@@ -25,65 +26,107 @@ defmodule Ket.Wire do
           | :unsupported_wire_version
           | :unsupported_codec
           | :unsupported_dict
-          | :unsupported_flags
           | :batch_too_large
           | :body_too_large
           | :unsupported_section
           | :unsupported_value
 
-  @doc "Decodes a whole KPK frame (header plus possibly compressed body)."
-  @spec decode(binary()) :: {:ok, Batch.t()} | {:error, error()}
-  def decode(
+  @typedoc "The frame header (02 §4.3); `data` is the still-compressed body."
+  @type header :: %{
+          codec: non_neg_integer(),
+          event_count: pos_integer(),
+          batch_id: <<_::128>>,
+          sent_at: non_neg_integer(),
+          body_len: non_neg_integer(),
+          crc32c: non_neg_integer() | nil,
+          retry: boolean(),
+          data: binary()
+        }
+
+  @doc """
+  Parses and checks the frame header without decompressing, so the edge can dedup on `batch_id`
+  and rate-limit first (02 §4.3).
+  """
+  @spec header(binary()) :: {:ok, header()} | {:error, error()}
+  def header(
         <<"KPK", 1, codec, flags, count::little-16, batch_id::binary-16, sent_at::little-64,
-          body_len::little-32, data::binary>>
+          body_len::little-32, rest::binary>>
       ) do
-    with :ok <- check_header(flags, count, body_len),
-         {:ok, body} <- decompress(codec, data, body_len) do
-      decode_body(body, batch_id, count, sent_at)
+    with :ok <- check_flags(flags),
+         {:ok, crc, data} <- split_crc(flags, rest),
+         :ok <- check_sizes(count, body_len) do
+      {:ok,
+       %{
+         codec: codec,
+         event_count: count,
+         batch_id: batch_id,
+         sent_at: sent_at,
+         body_len: body_len,
+         crc32c: crc,
+         retry: (flags &&& @flag_retry) != 0,
+         data: data
+       }}
     end
   end
 
-  def decode(<<"KPK", version, _::binary>>) when version != 1,
+  def header(<<"KPK", version, _::binary>>) when version != 1,
     do: {:error, :unsupported_wire_version}
 
-  def decode(_), do: {:error, :invalid_frame}
+  def header(_), do: {:error, :invalid_frame}
+
+  @doc "Decodes a whole KPK frame (header plus possibly compressed body)."
+  @spec decode(binary()) :: {:ok, Batch.t()} | {:error, error()}
+  def decode(frame) do
+    with {:ok, h} <- header(frame),
+         {:ok, body} <- decompress(h.codec, h.data, h.body_len) do
+      decode_body(body, h)
+    end
+  end
 
   @doc "Whether a batch this size is decoded on a dirty CPU scheduler (02 §4.14)."
   @spec dirty?(non_neg_integer(), non_neg_integer()) :: boolean()
   def dirty?(event_count, body_len),
     do: event_count > @normal_max_events or body_len > @normal_max_body
 
-  defp check_header(flags, _, _) when (flags &&& @flag_reserved) != 0,
-    do: {:error, :invalid_frame}
-
+  defp check_flags(flags) when (flags &&& @flag_reserved) != 0, do: {:error, :invalid_frame}
   # No dictionaries are advertised in /i/v1/capabilities yet.
-  defp check_header(flags, _, _) when (flags &&& @flag_dict) != 0, do: {:error, :unsupported_dict}
-  # shortcut: CRC-32C bodies are refused until roadmap #19 adds the check (no SDK sets it yet).
-  defp check_header(flags, _, _) when (flags &&& @flag_crc) != 0, do: {:error, :unsupported_flags}
-  defp check_header(_, 0, _), do: {:error, :invalid_frame}
-  defp check_header(_, count, _) when count > @max_events, do: {:error, :batch_too_large}
-  defp check_header(_, _, len) when len > @max_body, do: {:error, :body_too_large}
-  defp check_header(_, _, _), do: :ok
+  defp check_flags(flags) when (flags &&& @flag_dict) != 0, do: {:error, :unsupported_dict}
+  defp check_flags(_), do: :ok
 
-  defp decode_body(body, batch_id, count, sent_at) do
+  defp split_crc(flags, <<crc::little-32, data::binary>>) when (flags &&& @flag_crc) != 0,
+    do: {:ok, crc, data}
+
+  defp split_crc(flags, _) when (flags &&& @flag_crc) != 0, do: {:error, :invalid_frame}
+  defp split_crc(_, data), do: {:ok, nil, data}
+
+  defp check_sizes(0, _), do: {:error, :invalid_frame}
+  defp check_sizes(count, _) when count > @max_events, do: {:error, :batch_too_large}
+  defp check_sizes(_, len) when len > @max_body, do: {:error, :body_too_large}
+  defp check_sizes(_, _), do: :ok
+
+  # The NIF checks the CRC-32C, so a 4 MiB checksum runs on the dirty scheduler with the decode.
+  defp decode_body(body, %{event_count: count} = h) do
     result =
       if dirty?(count, byte_size(body)),
-        do: Native.decode_dirty(body, batch_id),
-        else: Native.decode(body, batch_id)
+        do: Native.decode_dirty(body, h.batch_id, h.crc32c),
+        else: Native.decode(body, h.batch_id, h.crc32c)
 
     case result do
-      {:ok, base_ts, ^count, contexts, events, warnings} ->
+      {:ok, base_ts, ^count, contexts, events, warnings, identity, sdk_stats} ->
         {:ok,
          %Batch{
-           batch_id: batch_id,
-           sent_at: sent_at,
+           batch_id: h.batch_id,
+           sent_at: h.sent_at,
+           retry: h.retry,
            base_ts: base_ts,
            contexts: contexts,
            events: events,
-           warnings: warnings
+           warnings: warnings,
+           identity: identity,
+           sdk_stats: sdk_stats && :json.decode(sdk_stats)
          }}
 
-      {:ok, _, _, _, _, _} ->
+      {:ok, _, _, _, _, _, _, _} ->
         {:error, :invalid_frame}
 
       {:error, _} = error ->

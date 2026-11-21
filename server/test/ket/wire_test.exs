@@ -101,7 +101,9 @@ defmodule Ket.WireTest do
     body = KPK.body(events)
     assert byte_size(body) in (4 * 1024 * 1024 - 200_000)..(4 * 1024 * 1024)
 
-    assert Native.decode(body, KPK.batch_id()) == Native.decode_dirty(body, KPK.batch_id())
+    assert Native.decode(body, KPK.batch_id(), nil) ==
+             Native.decode_dirty(body, KPK.batch_id(), nil)
+
     assert {:ok, batch} = Wire.decode(KPK.frame(events, codec: :zstd))
     assert_decoded(events, batch)
   end
@@ -119,7 +121,7 @@ defmodule Ket.WireTest do
       for {offset, byte, error} <- [
             {4, 4, :unsupported_codec},
             {5, 0x01, :unsupported_dict},
-            {5, 0x02, :unsupported_flags},
+            {5, 0x02, :invalid_frame},
             {5, 0x08, :invalid_frame}
           ] do
         <<pre::binary-size(^offset), _, rest::binary>> = frame
@@ -199,6 +201,68 @@ defmodule Ket.WireTest do
       assert Wire.decode(KPK.header(byte_size(body), count: 1) <> body) ==
                {:error, :invalid_frame}
     end
+  end
+
+  # packages/wire/vectors (SDK_SPEC.md §5): the NIF must produce every vector's `expected`.
+  describe "golden vectors" do
+    dir = Path.expand("../../../packages/wire/vectors", __DIR__)
+    files = dir |> File.ls!() |> Enum.filter(&String.ends_with?(&1, ".json")) |> Enum.sort()
+    test "exist", do: assert(length(unquote(files)) > 40)
+
+    for file <- files do
+      path = Path.join(dir, file)
+      @external_resource path
+
+      test file do
+        v = :json.decode(File.read!(unquote(path)))
+        kpk = File.read!(String.replace_suffix(unquote(path), ".json", ".kpk"))
+
+        case v do
+          %{"kind" => "reject", "error" => error} ->
+            assert Wire.decode(kpk) == {:error, String.to_existing_atom(error)}
+
+          %{"expected" => expected} ->
+            assert {:ok, batch} = Wire.decode(kpk)
+            assert vector_json(batch) == expected
+        end
+      end
+    end
+  end
+
+  # A decoded batch in the shape of a vector's `expected` (nil as :json.decode's :null).
+  defp vector_json(%Batch{} = b) do
+    null = fn v -> if v == nil, do: :null, else: v end
+    json = fn j -> if j, do: :json.decode(j), else: :null end
+
+    %{
+      "batch_id" => KPK.uuid_string(b.batch_id),
+      "sent_at_ms" => b.sent_at,
+      "retry" => b.retry,
+      "base_ts" => b.base_ts,
+      "contexts" => Enum.map(b.contexts, &:json.decode/1),
+      "events" =>
+        for {name, ts, anon, app_user, session, ctx, consent, uuid, props, set, set_once, unset,
+             groups} <- b.events do
+          %{
+            "event" => name,
+            "ts" => ts,
+            "uuid" => KPK.uuid_string(uuid),
+            "anonymous_id" => null.(anon),
+            "app_user_id" => null.(app_user),
+            "session_id" => if(session, do: KPK.uuid_string(session), else: :null),
+            "context" => null.(ctx),
+            "consent" => consent,
+            "properties" => :json.decode(props),
+            "set" => json.(set),
+            "set_once" => json.(set_once),
+            "unset" => unset,
+            "groups" => Enum.map(groups, &Tuple.to_list/1)
+          }
+        end,
+      "identity" => for({u, t} <- b.identity, do: %{"app_user_id" => u, "token" => t}),
+      "sdk_stats" => null.(b.sdk_stats),
+      "warnings" => Map.new(b.warnings, fn {k, n} -> {Atom.to_string(k), n} end)
+    }
   end
 
   defp assert_uuid(e, uuid) do
