@@ -914,7 +914,7 @@ Fallback: if streaming fails 3 times, SDKs poll (`/f/v1/rules` with ETag for ser
 
 ### 6.5 SSR / edge bootstrap
 
-```ts
+```ts nocheck SDK usage fragment (createKet, html, readJson undeclared)
 // server (Node/Bun/Deno or edge worker)
 const boot = await ket.flags.bootstrap({ user: { appId: "u_42" } });   // local eval; server flags fetched in one call
 html += `<script id="__ket" type="application/json">${safeJson(boot)}</script>`;

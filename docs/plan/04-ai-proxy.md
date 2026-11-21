@@ -842,7 +842,7 @@ Goal: for each assistant message `msg_`, predict the feedback the user would giv
 
 `@ket/js` `ai` submodule is lazy-loaded, ≤ 2 KB gz, and outside the 12 KB core budget:
 
-```ts
+```ts nocheck browser SDK usage fragment (ket, element undeclared)
 // Message id comes from the proxy response header `ket-message-id`, or the app mints it and sends it as `ket-message-id`.
 const m = ket.ai.message({ messageId, conversationId });
 m.streamStarted(); m.streamEnded();

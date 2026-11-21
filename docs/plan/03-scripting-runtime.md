@@ -1946,7 +1946,7 @@ Risks
 
 ### 15.3 `@ket/script-test`
 
-```ts
+```ts nocheck needs @ket/script-test, a test runner and its globals (not in script-types)
 import { invoke, mockKv, mockConnector, mockFetch, fixtures } from "@ket/script-test";
 test("server crash pages discord", async () => {
   const fetches = mockFetch({ "https://discord.com/api/webhooks/*": { status: 204 } });

@@ -1,0 +1,622 @@
+// @ket/script-types — Ket script API, apiVersion "2026-11".
+// Ambient globals in every Ket script. Members camelCase; data keys verbatim; times epoch-ms.
+export {};
+
+declare global {
+  namespace Ket {
+    // ───────── JSON & helpers ─────────
+    type JsonPrimitive = string | number | boolean | null;
+    type JsonValue = JsonPrimitive | JsonValue[] | { [k: string]: JsonValue };
+    type JsonObject = { [k: string]: JsonValue };
+    type Awaitable<T> = T | Promise<T>;
+    type EpochMs = number;
+    /** Autocomplete known names but accept any string. */
+    type Open<T extends string> = T | (string & {});
+
+    // ───────── Generated registry (augmented by `ket types` in .ket/env.d.ts) ─────────
+    interface Register {}
+    type RegOf<K extends string, D> = Register extends { [P in K]: infer T } ? T : D;
+    type EventMap = RegOf<"events", Record<string, JsonObject>>;
+    type EventName = Open<Extract<keyof EventMap, string>>;
+    type EventProps<N extends string> = N extends keyof EventMap ? EventMap[N] : JsonObject;
+    /** Untyped projects get `any` so plain-JS scripts (the owner's examples) type-check; `ket types` narrows it. */
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    type ConfigShape = RegOf<"config", Record<string, any>>;
+    type SecretName = Open<RegOf<"secrets", string>>;
+    type ModelAlias = Open<RegOf<"models", string>>;
+    type ClientSlug = Open<RegOf<"clients", string>>;
+    type ConnectorKind = "postgres" | "mysql" | "redis" | "mongodb" | "sqlite" | "clickhouse" | "http";
+    /** "untyped" (no generated types) resolves to the intersection client, checked at runtime. */
+    type ConnectorMap = RegOf<"connectors", Record<string, "untyped">>;
+    type UserKvShape = RegOf<"userKv", Record<string, JsonValue>>;
+    type UserProps = RegOf<"userProps", Record<string, JsonValue>>;
+    type FlagMap = RegOf<"flags", Record<string, FlagValue>>;
+    /** Boolean, multivariate (string), number and JSON (remote config) flags; see 05 §4.3. */
+    type FlagValue = JsonValue;
+    type ComputedMap = RegOf<"computed", Record<string, JsonValue>>;
+    type CohortKey = Open<RegOf<"cohorts", string>>;
+
+    // ───────── Registration ─────────
+    // Every hook property below is an accessor pair: `get x(): HookPoint<C>; set x(h: HookSlot<C, R>)`. Assigning registers the
+    // sync variant; `x.background = …` registers the async one (R-5). Requires TypeScript ≥ 5.1 (unrelated get/set types).
+    type Handler<C, R = void> = (ctx: C) => Awaitable<R>;
+    interface HookDef<C, R> { readonly __ketHook: true; readonly handler: Handler<C, R>; readonly options: HookOptions<C>; }
+    /** What a hook property accepts: a function, a hook(...) definition, or undefined to unregister. */
+    type HookSlot<C, R = void> = Handler<C, R> | HookDef<C, R> | undefined;
+    /** Reading a hook property returns its HookPoint. Assigning to the property registers the sync (awaited) variant;
+     *  assigning to `.background` registers the async variant, which is never awaited and whose return value is ignored (R-5, §6.2). */
+    interface HookPoint<C> { background: HookSlot<C> }
+    interface HookOptions<C = unknown> {
+      timeoutMs?: number;
+      /** `.background` registrations only: run durably (retried, at-least-once, §10). Always-durable families ignore it. */
+      durable?: boolean;
+      /** durable only, 1..20, default 5 */
+      maxAttempts?: number;
+      /** lower runs first; default 100 */
+      priority?: number;
+      /** Prefilter evaluated server-side before invoking (KEX, 05 §3), e.g. "event.props.plan == 'free'" or "user.verified". */
+      when?: string;
+      /** 0..1 deterministic sampling on the trigger id */
+      sample?: number;
+      /** Loaded into ctx before invoking, so no bridge round trip is needed.
+       *  props: wait up to 5 ms for the cached profile (default true for ai.onRequest.* and flags.evaluate:*, false elsewhere);
+       *  if it is not ready, ctx.user.propsLoaded = false and ctx.user.props = {}. eventCounts fill ctx.user.counts. */
+      prefetch?: { kv?: ReadonlyArray<Extract<keyof UserKvShape, string>>; eventCounts?: ReadonlyArray<string>; props?: boolean };
+      /** Sync hooks that allow it (ai.onRequest.beforeSend): "closed" turns errors/timeouts into a blocked request. */
+      onError?: "open" | "closed";
+      /** cron only: run missed schedules after downtime */
+      catchUp?: boolean;
+      /** ai.* hooks only: include full request messages in ctx.request.messages (else []; lastUserMessage is always present). Keeps invoke bodies <= 16 KB. */
+      needs?: ReadonlyArray<"messages">;
+    }
+    interface Capabilities {
+      kv?: "read" | "write";
+      users?: "read" | "write";
+      events?: ReadonlyArray<EventName> | "*";               // names this script may trigger
+      connectors?: { [name: string]: "read" | "write" };
+      computed?: "read" | "write";
+      jobs?: boolean;
+      ai?: ReadonlyArray<"decide" | "complete">;
+      flags?: "read" | "override" | "write";
+      offers?: boolean;                                       // ctx.user.offers.grant / revoke
+      journeys?: boolean;                                     // journeys.enroll
+      pii?: boolean;                                          // receive raw PII-tagged props (else masked)
+      // No net or secrets entries: any host and any project secret are allowed (R-1, §5.5, §11).
+    }
+
+    // ───────── Common context ─────────
+    interface Invocation {
+      readonly id: string;                 // inv_…
+      readonly hook: string;               // e.g. "events.trigger:signup"
+      readonly attempt: number;            // 1-based; >1 only for durable retries
+      readonly idempotencyKey: string;     // stable across retries
+      readonly deadlineAt: EpochMs;
+      readonly scriptVersion: string;      // scv_…
+      readonly deployment: string | null;  // dpl_… (null in tests)
+      readonly depth: number;              // events.trigger chain depth
+      readonly dryRun: boolean;            // replay/test: writes are captured, not applied
+    }
+    interface Logger {
+      debug(msg: string, attrs?: JsonObject): void; info(msg: string, attrs?: JsonObject): void;
+      warn(msg: string, attrs?: JsonObject): void;  error(msg: string, attrs?: JsonObject): void;
+    }
+    interface BaseContext {
+      readonly invocation: Invocation;
+      readonly env: { readonly id: string; readonly slug: string; readonly kind: "production" | "staging" | "development" | "custom" };
+      readonly project: { readonly id: string; readonly slug: string; readonly timezone: string };
+      /** Dashboard config vars for this env (typed by `ket types`). */
+      readonly config: Readonly<ConfigShape>;
+      readonly models: ModelRegistry;
+      readonly clients: ClientRegistry;
+      /** The end user this invocation is about, or null. id/appId/verified are always present synchronously when a user is known. */
+      readonly user: HookUser | null;
+      /** Data passed by events.trigger(name, ctxOrOptions) from the invoking script, else {}. */
+      readonly data: Readonly<JsonObject>;
+      readonly log: Logger;
+      /** Keep work running after the handler returns (bounded by the async budget). */
+      waitUntil(p: Promise<unknown>): void;
+      /** Serializable snapshot (what events.trigger(name, ctx) forwards as data). Excludes config and secrets. */
+      toJSON(): JsonObject;
+    }
+
+    // ───────── Registries ─────────
+    type ProviderKind = "openrouter" | "anthropic" | "gemini" | "openai_compatible";
+    /** Interned per invocation: ctx.models("x") === ctx.models("x"). Identity does not hold across invocations. */
+    interface ModelRef {
+      readonly alias: ModelAlias | null;   // null for raw passthrough models
+      readonly id: string;                 // "mdl_…" or "raw:<provider>/<model>"
+      readonly provider: ProviderKind; readonly model: string;
+      /** Usage description set in the dashboard; what forDeciding() feeds the decision model. */
+      readonly usageDescription: string | null;
+      readonly tags: ReadonlyArray<string>; readonly contextWindow: number;
+      readonly pricing: { readonly inputPerMTokMicros: number; readonly outputPerMTokMicros: number };
+    }
+    /** Aliases that have a usageDescription, plus a prompt-ready rendering (alias, description, cost tier, latency tier, capabilities). */
+    interface DecidingSet { readonly models: ReadonlyArray<ModelRef>; format(): string }
+    /** Callable: ctx.models("cheaper"). Returns the same object for the same alias within an invocation (=== works). */
+    interface ModelRegistry {
+      (alias: ModelAlias): ModelRef;   // throws KetError("unknown_model")
+      forDeciding(filter?: { aliases?: ReadonlyArray<ModelAlias>; tags?: ReadonlyArray<string>; requires?: ReadonlyArray<"tools" | "vision" | "reasoning"> }): DecidingSet;
+      list(): ModelRef[];
+      has(alias: string): boolean;
+    }
+    /** Callable: ctx.clients("server") returns the slug (throws KetError("unknown_client") on typos), so === works. */
+    interface ClientRegistry { (slug: ClientSlug): ClientSlug; list(): ClientSlug[] }
+
+    // ───────── Users & KV ─────────
+    interface Device { readonly id: string; readonly os: string | null; readonly osVersion: string | null; readonly browser: string | null;
+                       readonly deviceType: "desktop" | "mobile" | "tablet" | "server" | "other"; readonly lastSeenAt: EpochMs }
+    type UserRef = User | { readonly id: string } | { readonly appId: string };
+    interface User {
+      readonly id: string;                       // usr_… (derivable, always synchronous)
+      readonly appId: string | null;             // customer's user id (always synchronous)
+      readonly anonymousId: string | null;
+      /** True when the triggering request carried a valid Ket user token (01 §4.7) or came from an sk key / server path.
+       *  False = the identity was only claimed by a public-key client and may be spoofed. */
+      readonly verified: boolean;
+      readonly createdAt: EpochMs;               // first seen by Ket (not the app's signup date; that is props.creation_date if the app sends it)
+      readonly identifiedAt: EpochMs | null;
+      readonly lastSeenAt: EpochMs;
+      readonly props: Readonly<UserProps>;       // customer properties, verbatim keys ({} when propsLoaded is false)
+      readonly propsLoaded: boolean;             // false when the profile was not ready within the prefetch wait (5 ms)
+      readonly devices: ReadonlyArray<Device>;   // most recent 10
+      readonly kv: UserKV;
+      inCohort(key: CohortKey): Promise<boolean>;
+      eventCount(name: EventName, opts?: { sinceMs?: EpochMs }): Promise<number>;
+      setProps(set: Partial<UserProps>, opts?: { once?: boolean }): Promise<void>;   // needs users:"write"
+      unsetProps(keys: ReadonlyArray<string>): Promise<void>;
+    }
+    /** The user as seen inside a hook: adds prefetched counts, spending and the flag/offer state helpers (05 §10).
+     *  All per-user data lives here, never on ctx itself (OD-04). */
+    interface HookUser extends User {
+      /** Event counts for the triggering event and every name in prefetch.eventCounts; other names are absent (use eventCount()). */
+      readonly counts: Readonly<Record<string, number>>;
+      /** This user's AI spending (04 §10.1), read from the user's shard counters with the snapshot; zeros when the user has none. */
+      readonly spending: UsageWindows;
+      readonly flags: UserFlags;
+      readonly offers: UserOffers;
+    }
+    type KvVal<K extends string> = K extends keyof UserKvShape ? UserKvShape[K] : JsonValue;
+    /** User Store (code name UserKV, OD-18): Ket-owned per-user KV. Writes are serialized at the user's shard owner; acked writes may be lost within a ≤50 ms flush window on node crash.
+     *  Keys starting with "$" are reserved for Ket ($flags. $offer. $exp. $iam. $inbox) and throw KetError("invalid_input", {reason:"reserved_key"}).
+     *  Every write carries an idempotency key (invocation.idempotencyKey + call sequence) so a replayed invocation's writes are no-ops:
+     *  KV writes are effectively once per triggering event uuid (§6.3). */
+    interface UserKV {
+      get<K extends string>(key: K): Promise<KvVal<K> | undefined>;
+      getMany<K extends string>(keys: ReadonlyArray<K>): Promise<{ [P in K]?: KvVal<P> }>;
+      /** Updater form runs a CAS loop (≤5 tries, then KetError "conflict"). Returns the stored value. */
+      set<K extends string>(key: K, value: KvVal<K> | ((old: KvVal<K> | undefined) => KvVal<K>), opts?: { ttlMs?: number }): Promise<KvVal<K>>;
+      incr(key: string, by?: number): Promise<number>;
+      delete(key: string): Promise<void>;
+    }
+
+    // ───────── Events ─────────
+    interface KetEvent<N extends string = string> {
+      readonly id: string; readonly name: N; readonly ts: EpochMs; readonly receivedAt: EpochMs;
+      readonly props: Readonly<EventProps<N>>;
+      readonly sessionId: string | null; readonly deviceId: string | null;
+      readonly source: "sdk" | "api" | "script" | "import" | "webhook";
+      readonly context: { readonly os?: string; readonly browser?: string; readonly deviceType?: string; readonly country?: string;
+                          readonly url?: string; readonly appVersion?: string; readonly locale?: string };
+    }
+    interface EventContext<N extends string = string> extends BaseContext {
+      readonly event: KetEvent<N>;
+      readonly client: ClientSlug | null;
+      /** Occurrences of this event by ctx.user including this one (0 when no user). Exact: the shard owner increments the
+       *  counter and builds ctx with the post-increment value; duplicate event uuids do not re-increment or re-invoke (§6.3). */
+      readonly userTriggerCount: number;
+    }
+    interface TriggerOptions<N extends string> { user?: UserRef | null; props?: EventProps<N>; data?: JsonObject; ts?: EpochMs }
+    interface TransformContext extends BaseContext { readonly events: ReadonlyArray<KetEvent> }
+    interface TransformResult { drop?: ReadonlyArray<string>; set?: { [eventId: string]: JsonObject } }
+    interface EventsApi {
+      event<N extends EventName>(name: N): { get trigger(): HookPoint<EventContext<N>>; set trigger(h: HookSlot<EventContext<N>>) };
+      /** Batch transform before storage. */
+      get transform(): HookPoint<TransformContext>; set transform(h: HookSlot<TransformContext, TransformResult | void>);
+      /** Record a server-side event and run its hooks. Passing a ctx copies ctx.user and forwards ctx.toJSON() as data. */
+      trigger<N extends EventName>(name: N, from?: BaseContext | TriggerOptions<N>): Promise<{ id: string }>;
+    }
+
+    interface UserLifecycleContext extends BaseContext { readonly user: HookUser }
+    interface MergeContext extends BaseContext { readonly user: HookUser; readonly mergedFrom: { readonly id: string; readonly anonymousId: string | null } }
+    interface UserDeletedContext extends BaseContext { readonly user: null; readonly deleted: { readonly id: string; readonly appId: string | null; readonly dsrId: string } }
+    interface UsersApi {
+      get created(): HookPoint<UserLifecycleContext>; set created(h: HookSlot<UserLifecycleContext>);
+      get identified(): HookPoint<UserLifecycleContext>; set identified(h: HookSlot<UserLifecycleContext>);
+      get merged(): HookPoint<MergeContext>; set merged(h: HookSlot<MergeContext>);
+      get deleted(): HookPoint<UserDeletedContext>; set deleted(h: HookSlot<UserDeletedContext>);
+      get(ref: UserRef): Promise<User | null>;
+    }
+    interface SessionContext extends BaseContext { readonly session: { readonly id: string; readonly startedAt: EpochMs; readonly endedAt: EpochMs; readonly events: number; readonly entryUrl: string | null } }
+    interface SessionsApi { get ended(): HookPoint<SessionContext>; set ended(h: HookSlot<SessionContext>) }
+    interface CohortContext extends BaseContext { readonly user: HookUser; readonly cohort: { readonly key: string; readonly id: string } }
+    interface CohortsApi {
+      cohort(key: CohortKey): {
+        get entered(): HookPoint<CohortContext>; set entered(h: HookSlot<CohortContext>);
+        get left(): HookPoint<CohortContext>; set left(h: HookSlot<CohortContext>);
+      };
+    }
+
+    // ───────── Crash ─────────
+    /** Field names follow the Sentry event schema (06 §2.2) so Sentry-SDK payloads map 1:1. */
+    interface StackFrame { readonly function: string | null; readonly filename: string | null; readonly module: string | null; readonly lineno: number | null; readonly colno: number | null; readonly inApp: boolean }
+    interface CrashException { readonly type: string; readonly value: string; readonly frames: ReadonlyArray<StackFrame> /* outermost last */ }
+    interface CrashContext extends BaseContext {
+      /** Slug of the client the crash came from (key-bound client wins; a pk cannot claim "server", 06 §2.11). */
+      readonly client: ClientSlug | null;
+      readonly crash: {
+        readonly id: string; readonly ts: EpochMs; readonly release: string | null; readonly platform: string;
+        readonly level: "debug" | "info" | "warning" | "error" | "fatal"; readonly handled: boolean;
+        readonly exceptions: ReadonlyArray<CrashException>;
+        readonly tags: Readonly<Record<string, string>>; readonly fingerprint: ReadonlyArray<string>;
+        readonly breadcrumbs: ReadonlyArray<{ readonly ts: EpochMs; readonly category: string; readonly message: string }>;
+        /** Human-readable rendering (format in 06 §2.9), PII-scrubbed, ≤ 256 KiB. */
+        readonly fullContent: string;
+        readonly symbolicated: "none" | "ok" | "partial" | "missing" | "failed";
+        readonly attachments: ReadonlyArray<{ readonly id: string; readonly name: string; readonly size: number; readonly contentType: string; read(): Promise<ArrayBuffer> }>;
+      };
+      readonly issue: { readonly id: string; readonly shortId: string /* "WEB-123" */; readonly title: string; readonly priority: Priority;
+                        readonly status: "unresolved" | "resolved" | "ignored";
+                        readonly isNew: boolean; readonly isRegression: boolean;
+                        /** First occurrence of this issue in ctx.crash.release. */
+                        readonly newInRelease: boolean;
+                        readonly occurrences24h: number; readonly users24h: number /* approximate, shard counters */; readonly firstSeenAt: EpochMs };
+      /** 1 = lowest, 5 = most urgent. Effect crash.set_priority. */
+      setPriority(p: Priority): void;
+      /** ≤ 10 tags per invocation. Effect crash.add_tags. */
+      addTags(tags: Record<string, string>): void;
+      /** mem_… or member email; unknown member → ignored + log line. Effect crash.assign. */
+      assign(member: string): void;
+      /** Mark the issue ignored. Effect crash.ignore. */
+      ignore(opts?: { untilMs?: EpochMs }): void;
+      /** Built-in alert rules skip this occurrence (the script alerts on its own). Effect crash.skip_alerts. */
+      skipAlerts(): void;
+    }
+    type Priority = 1 | 2 | 3 | 4 | 5;
+    interface BeforeGroupContext extends CrashContext { setFingerprint(parts: ReadonlyArray<string>): void }
+    interface CrashApi {
+      get report(): HookPoint<CrashContext>; set report(h: HookSlot<CrashContext>);
+      get issueCreated(): HookPoint<CrashContext>; set issueCreated(h: HookSlot<CrashContext>);
+      get regressed(): HookPoint<CrashContext>; set regressed(h: HookSlot<CrashContext>);
+      get beforeGroup(): HookPoint<BeforeGroupContext>; set beforeGroup(h: HookSlot<BeforeGroupContext>);
+    }
+
+    // ───────── Feedback ─────────
+    interface FeedbackContext extends BaseContext {
+      readonly client: ClientSlug | null;
+      readonly feedback: { readonly id: string; readonly text: string | null; readonly rating: number | null; readonly category: string | null;
+                           readonly source: "widget" | "api" | "survey" | "estimated"; readonly url: string | null; readonly aiConversationId: string | null };
+      setCategory(c: string): void; addTags(tags: ReadonlyArray<string>): void; setSentiment(s: "positive" | "neutral" | "negative"): void;
+    }
+    interface SurveyContext extends BaseContext { readonly survey: { readonly id: string; readonly key: string }; readonly answers: Readonly<JsonObject> }
+    interface FeedbackApi {
+      get submitted(): HookPoint<FeedbackContext>; set submitted(h: HookSlot<FeedbackContext>);
+      get surveyResponse(): HookPoint<SurveyContext>; set surveyResponse(h: HookSlot<SurveyContext>);
+    }
+
+    // ───────── AI ─────────
+    interface AiContentPart { readonly type: "text" | "image" | "file" | "tool_use" | "tool_result"; readonly text?: string; readonly [k: string]: JsonValue | undefined }
+    interface AiMessage { readonly role: "system" | "user" | "assistant" | "tool"; readonly content: string | ReadonlyArray<AiContentPart>; readonly name?: string }
+    /** Superset across providers. Each target clamps per 04 §5.3 "parameter support matrix" (e.g. Anthropic: none/minimal → low). */
+    type ReasoningEffort = "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+    interface Usage { readonly tokens: number; readonly inputTokens: number; readonly outputTokens: number;
+                      readonly cacheReadTokens: number; readonly cacheWriteTokens: number; readonly costMicros: number; readonly requests: number }
+    interface UsageWindows { readonly day: Usage; readonly month: Usage }
+    /** AI log level for one request (04 §12, OD-55): none = no row body, metadata = the admin default out of the box, full = bodies. */
+    type AiLogMode = "none" | "metadata" | "full";
+    interface Conversation {
+      readonly id: string;                   // cnv_… (Ket id)
+      readonly externalId: string;           // app-supplied conversation id (ket-conversation-id header / metadata)
+      /** Messages in the conversation as of this request: the request's messages[] length for stateless APIs,
+       *  the stored cumulative count for stateful ones (previous_response_id). */
+      readonly length: number;
+      readonly turns: number;                // proxied requests in this conversation, including this one
+      /** Cumulative: up to the previous request in sync hooks that run before routing, including this request in
+       *  ai.onResponse and every .background variant (04 §9.3). */
+      readonly usage: Usage;
+      readonly model: ModelRef | null;       // current sticky override (null = none)
+      readonly reasoningEffort: ReasoningEffort | null;   // current sticky override
+      readonly startedAt: EpochMs; readonly lastMessageAt: EpochMs;
+      messages(opts?: { last?: number }): Promise<AiMessage[]>;   // only if body logging is on
+      /** Sticky override. From a sync hook that runs before routing (newMessage, started, initialPickModel) it also applies to this
+       *  request; from any other hook it applies from the next request. Effect ai.conversation.set_model; changes prompt-cache key (provider+model). */
+      setModel(m: ModelRef | ModelAlias): void;
+      /** Owner's spelling kept. Effect ai.conversation.set_model_reasoning_effort. */
+      setModelReasoningEffort(e: ReasoningEffort | null): void;
+      /** Effect ai.conversation.set_metadata. */
+      setMetadata(key: string, value: string): void;
+      /** Drop model + effort overrides. Effect ai.conversation.clear_overrides. */
+      clearOverrides(): void;
+    }
+    interface AiRequest {
+      readonly id: string;                              // air_…
+      readonly api: "openai.chat" | "openai.responses" | "anthropic.messages" | "gemini.generate";
+      readonly rawModel: string;                        // as sent by the app
+      readonly messages: ReadonlyArray<AiMessage>;      // [] unless hook({needs:["messages"]}); then last 20 / 64 KB; full via conversation.messages()
+      readonly lastUserMessage: string | null;          // truncated to 4 KB; default smartDecide input
+      readonly params: { readonly temperature?: number; readonly maxTokens?: number; readonly reasoningEffort?: ReasoningEffort; readonly tools: number; readonly stream: boolean };
+      readonly hasImages: boolean;
+      readonly metadata: Readonly<Record<string, string>>;
+      readonly estimatedInputTokens: number;
+    }
+    interface AiRequestContext extends BaseContext {
+      readonly request: AiRequest;
+      /** The requested model resolved to an alias, or null if the app named a raw provider model. */
+      readonly requestedModel: ModelRef | null;
+      readonly conversation: Conversation | null;   // null when the request carries no conversation id
+      /** Spending of the whole environment (OD-04). This user's spending is ctx.user.spending; key and alias spend come from Op ai.spend.query. */
+      readonly spending: UsageWindows;
+      readonly virtualKey: { readonly id: string; readonly name: string } | null;
+      /** Effect ai.set_params. Params a target does not support are dropped and reported (04 §5.3). */
+      setParams(p: { temperature?: number; maxTokens?: number; reasoningEffort?: ReasoningEffort }): void;
+      /** Request tag (ai_requests.tags). Effect ai.tag. */
+      tag(key: string, value: string): void;
+      /** Log level for this request, over the admin-set env default (OD-55). Effect ai.set_log_mode. End-user opt-out still wins (04 §12.1). */
+      logMode(mode: AiLogMode): void;
+      /** What happens when the app's client disconnects mid-stream: "cancel" (default) or "drain" (OD-61, 04 §3.6). Effect ai.set_abort_behavior. */
+      setAbortBehavior(b: "cancel" | "drain"): void;
+    }
+    interface BeforeSendContext extends AiRequestContext {
+      readonly model: ModelRef;                         // chosen so far
+      setMessages(m: ReadonlyArray<AiMessage>): void;   // effect ai.set_messages
+      addFallback(m: ModelRef | ModelAlias): void;      // effect ai.add_fallback
+      block(opts: { status?: 400 | 403 | 429; message: string }): void;   // effect ai.block
+    }
+    interface AiErrorContext extends AiRequestContext { readonly model: ModelRef; readonly error: { readonly status: number; readonly code: string; readonly provider: ProviderKind; readonly attempt: number } }
+    interface AiResponseContext extends AiRequestContext {
+      readonly model: ModelRef;
+      readonly response: { readonly status: number; readonly finishReason: string | null; readonly usage: Usage; readonly latencyMs: number; readonly ttftMs: number | null;
+                           readonly cacheHit: boolean; text(): Promise<string | null> /* null when body logging off */ };
+    }
+    interface ConversationContext extends AiRequestContext { readonly conversation: Conversation }
+    interface SatisfactionContext extends BaseContext { readonly conversationId: string; readonly score: number; readonly signals: Readonly<JsonObject> }
+    interface BudgetContext extends BaseContext { readonly budget: { readonly scope: "user" | "env" | "virtual_key"; readonly limitMicros: number; readonly spentMicros: number; readonly window: "day" | "month" } }
+    /** undefined keeps ctx.requestedModel; an array is a fallback chain tried in order (04 §7.7). */
+    type ModelPick = ModelRef | ModelAlias | ReadonlyArray<ModelRef | ModelAlias> | undefined;
+    interface EvalScoreContext extends AiResponseContext { readonly evaluator: { readonly id: string; readonly name: string }; readonly score: number | null; readonly label: string | null }
+    interface AiApi {
+      onRequest: {
+        get initialPickModel(): HookPoint<AiRequestContext>; set initialPickModel(h: HookSlot<AiRequestContext, ModelPick>);
+        get beforeSend(): HookPoint<BeforeSendContext>; set beforeSend(h: HookSlot<BeforeSendContext>);
+        get onError(): HookPoint<AiErrorContext>; set onError(h: HookSlot<AiErrorContext, ModelPick>);
+      };
+      get onResponse(): HookPoint<AiResponseContext>; set onResponse(h: HookSlot<AiResponseContext>);
+      conversation: {
+        get newMessage(): HookPoint<ConversationContext>; set newMessage(h: HookSlot<ConversationContext>);
+        get started(): HookPoint<ConversationContext>; set started(h: HookSlot<ConversationContext>);
+        get ended(): HookPoint<ConversationContext>; set ended(h: HookSlot<ConversationContext>);
+      };
+      get satisfactionEstimated(): HookPoint<SatisfactionContext>; set satisfactionEstimated(h: HookSlot<SatisfactionContext>);
+      get budgetExceeded(): HookPoint<BudgetContext>; set budgetExceeded(h: HookSlot<BudgetContext>);
+      eval: { get score(): HookPoint<EvalScoreContext>; set score(h: HookSlot<EvalScoreContext>) };               // later (04 §15.3)
+      /** Call a model alias through the Ket proxy (logged, counted in spending). Unsupported params are dropped per 04 §5.3. */
+      complete(req: { model: ModelRef | ModelAlias; messages: ReadonlyArray<AiMessage>; maxTokens?: number; temperature?: number; reasoningEffort?: ReasoningEffort; timeoutMs?: number }): Promise<{ text: string; usage: Usage }>;
+    }
+
+    // ───────── Flags ─────────
+    type FlagVal<K extends string> = K extends keyof FlagMap ? FlagMap[K] : FlagValue;
+    type FlagKey = Open<Extract<keyof FlagMap, string>>;
+    /** Same shape as the SDK/OFREP result (05 §4.4). */
+    interface FlagResult<T = FlagValue> {
+      readonly key: string; readonly value: T; readonly variant: string;
+      readonly reason: "TARGETING_MATCH" | "SPLIT" | "DEFAULT" | "DISABLED" | "UNVERIFIED" | "ERROR";
+      readonly reasonDetail?: "PREREQUISITE_FAILED" | "OVERRIDE" | "TARGET" | "HOOK";
+      readonly ruleId?: string; readonly flagVersion: number;
+    }
+    interface FlagContext<K extends string = string> extends BaseContext {
+      readonly flag: { readonly key: K; readonly variants: ReadonlyArray<{ readonly key: string; readonly value: FlagVal<K> }> };
+      /** What the rules decided before this hook. */
+      readonly result: FlagResult<FlagVal<K>>;
+      /** Evaluation context sent with the request (merged over the profile). */
+      readonly props: Readonly<JsonObject>;
+      readonly client: ClientSlug | null;
+    }
+    /** ctx.user.flags: per-user overrides stored in the reserved "$flags." KV namespace (bridge op flags.override). */
+    interface UserFlags {
+      get(key: FlagKey): Promise<{ readonly variant: string; readonly expiresAt: EpochMs | null } | null>;
+      set(key: FlagKey, variant: string, opts?: { ttlMs?: number }): Promise<void>;
+      clear(key: FlagKey): Promise<void>;
+      evaluate<K extends FlagKey>(key: K): Promise<FlagResult<FlagVal<K>>>;
+    }
+    /** ctx.user.offers: validated grants in the reserved "$offer." namespace (bridge ops offers.grant / offers.revoke). */
+    interface UserOffers {
+      active(): Promise<Array<{ readonly key: string; readonly value: number | JsonObject; readonly grantedAt: EpochMs; readonly expiresAt: EpochMs | null }>>;
+      grant(key: string, opts: { value: number | JsonObject; ttlMs?: number; replace?: boolean }): Promise<"granted" | "exists" | "ineligible">;
+      revoke(key: string): Promise<void>;
+    }
+    interface FlagHandle<K extends string> {
+      /** Hook flags.evaluate:<key>: return a variant key to override, undefined to keep ctx.result. */
+      get evaluate(): HookPoint<FlagContext<K>>; set evaluate(h: HookSlot<FlagContext<K>, string | undefined>);
+      /** Env-level change (needs flags:"write" and allow_script_control on the flag); audited as the script actor;
+       *  production may require approval. Bridge op flags.set_state. */
+      setState(patch: { enabled?: boolean; rollout?: { ruleId?: string; percent: number }; comment: string }): Promise<void>;
+    }
+    interface FlagsApi {
+      flag<K extends FlagKey>(key: K): FlagHandle<K>;
+      /** Value read (server-side evaluation for a user). */
+      get<K extends FlagKey>(key: K, user?: UserRef): Promise<FlagVal<K>>;
+      /** Per-user override by variant key (null clears). Read by every evaluation path, including SDK local eval bootstrap. */
+      override<K extends FlagKey>(user: UserRef, key: K, variant: string | null, opts?: { ttlMs?: number }): Promise<void>;
+    }
+
+    // ───────── Journeys & messaging (05 §11) ─────────
+    interface JourneyStepContext extends BaseContext {
+      readonly user: HookUser;
+      readonly journey: { readonly key: string; readonly version: number; readonly node: string };
+      readonly vars: Readonly<JsonObject>;
+      next(nodeId: string): void;                // effect journeys.next
+      setVar(key: string, value: JsonValue): void;   // effect journeys.set_var
+    }
+    interface JourneysApi {
+      /** Hook id journeys.step:<journey>:<node> (durable). */
+      journey(key: string): { step(nodeId: string): { get run(): HookPoint<JourneyStepContext>; set run(h: HookSlot<JourneyStepContext>) } };
+      enroll(journeyKey: string, user: UserRef, vars?: JsonObject): Promise<"enrolled" | "already_enrolled" | "ineligible">;
+    }
+    interface MessageBeforeSendContext extends BaseContext {
+      readonly user: HookUser;
+      readonly channel: "email" | "in_app" | "push" | "sms" | "webhook";
+      readonly template: { readonly key: string; readonly version: number };
+      readonly vars: Readonly<JsonObject>;
+      cancel(reason: string): void;              // effect messaging.cancel
+      setVar(key: string, value: JsonValue): void;   // effect messaging.set_var
+    }
+    interface MessagingApi { get beforeSend(): HookPoint<MessageBeforeSendContext>; set beforeSend(h: HookSlot<MessageBeforeSendContext>) }
+
+    // ───────── Schedules, jobs, computed, http, webhooks ─────────
+    interface ScheduleContext extends BaseContext { readonly user: null; readonly schedule: { readonly name: string; readonly cron: string; readonly scheduledAt: EpochMs } }
+    interface SchedulesApi { cron(name: string, expr: string, opts?: { timezone?: string }): { get run(): HookPoint<ScheduleContext>; set run(h: HookSlot<ScheduleContext>) } }
+    interface JobContext<A extends JsonObject = JsonObject> extends BaseContext { readonly job: { readonly id: string; readonly name: string; readonly args: Readonly<A>; readonly enqueuedAt: EpochMs } }
+    interface JobsApi {
+      job<A extends JsonObject = JsonObject>(name: string): { get run(): HookPoint<JobContext<A>>; set run(h: HookSlot<JobContext<A>>) };
+      enqueue(name: string, args?: JsonObject, opts?: { delayMs?: number; runAt?: EpochMs; uniqueKey?: string; maxAttempts?: number; user?: UserRef }): Promise<{ id: string }>;
+    }
+    type CompVal<K extends string> = K extends keyof ComputedMap ? ComputedMap[K] : JsonValue;
+    interface ComputeContext<K extends string = string> extends BaseContext { readonly key: K; readonly params: Readonly<Record<string, string>> }
+    interface ComputedApi {
+      set<K extends string>(key: K, value: CompVal<K>, opts?: { user?: UserRef; ttlMs?: number; public?: boolean }): Promise<void>;
+      get<K extends string>(key: K, opts?: { user?: UserRef }): Promise<CompVal<K> | undefined>;
+      delete(key: string, opts?: { user?: UserRef }): Promise<void>;
+      /** Read-through compute on /c/v1/compute/<key> miss; result cached ttlMs (default 60 s). */
+      value<K extends string>(key: K, opts?: { ttlMs?: number }): { get compute(): HookPoint<ComputeContext<K>>; set compute(h: HookSlot<ComputeContext<K>, CompVal<K>>) };
+    }
+    type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+    interface HttpContext extends BaseContext {
+      readonly request: Request; readonly params: Readonly<Record<string, string>>; readonly query: URLSearchParams;
+      readonly auth: { readonly kind: "pk" | "sk"; readonly keyId: string };
+    }
+    interface HttpApi { route(spec: `${HttpMethod} /${string}`): { get handle(): HookPoint<HttpContext>; set handle(h: HookSlot<HttpContext, Response | JsonValue>) } }
+    interface IncomingWebhookContext extends BaseContext {
+      readonly webhook: { readonly id: string; readonly name: string; readonly receivedAt: EpochMs; readonly headers: Readonly<Record<string, string>>;
+                          readonly body: string; json<T = JsonValue>(): T; readonly verified: "stripe" | "github" | "hmac" | "none" };
+    }
+    interface WebhooksApi { incoming(name: string): { get receive(): HookPoint<IncomingWebhookContext>; set receive(h: HookSlot<IncomingWebhookContext>) } }
+
+    // ───────── Connectors (utils.app.db) ─────────
+    interface QueryOptions { timeoutMs?: number; maxRows?: number; cacheTtlMs?: number }
+    interface SqlResult<R> { readonly rows: R[]; readonly rowCount: number; readonly columns: string[]; readonly truncated: boolean }
+    interface SqlClient { query<R extends JsonObject = JsonObject>(sql: string, params?: ReadonlyArray<JsonValue>, opts?: QueryOptions): Promise<SqlResult<R>> }
+    interface RedisClient {
+      get(key: string): Promise<string | null>; mget(keys: ReadonlyArray<string>): Promise<(string | null)[]>;
+      hget(key: string, field: string): Promise<string | null>; hgetall(key: string): Promise<Record<string, string>>;
+      exists(...keys: string[]): Promise<number>; ttl(key: string): Promise<number>;
+      smembers(key: string): Promise<string[]>; sismember(key: string, member: string): Promise<boolean>;
+      zscore(key: string, member: string): Promise<number | null>; zrange(key: string, start: number, stop: number): Promise<string[]>;
+      /** write mode only */
+      set(key: string, value: string, opts?: { pxMs?: number; nx?: boolean }): Promise<"OK" | null>;
+      del(...keys: string[]): Promise<number>; incrby(key: string, by: number): Promise<number>;
+      hset(key: string, fields: Record<string, string>): Promise<number>; expire(key: string, seconds: number): Promise<boolean>;
+      /** Raw command, checked against the connector's read/write command allowlist. */
+      command(args: ReadonlyArray<string | number>): Promise<JsonValue>;
+    }
+    interface MongoCollection<T extends JsonObject> {
+      findOne(filter: JsonObject, opts?: { projection?: JsonObject }): Promise<T | null>;
+      find(filter: JsonObject, opts?: { limit?: number; skip?: number; sort?: JsonObject; projection?: JsonObject }): Promise<T[]>;
+      countDocuments(filter: JsonObject): Promise<number>;
+      aggregate(pipeline: ReadonlyArray<JsonObject>, opts?: { maxRows?: number }): Promise<JsonObject[]>;   // $out/$merge rejected
+      insertOne(doc: T): Promise<{ insertedId: string }>;                                                    // write mode only
+      updateOne(filter: JsonObject, update: JsonObject, opts?: { upsert?: boolean }): Promise<{ matched: number; modified: number }>;
+      deleteOne(filter: JsonObject): Promise<{ deleted: number }>;
+    }
+    interface MongoClient { collection<T extends JsonObject = JsonObject>(name: string): MongoCollection<T> }
+    interface HttpResult { readonly status: number; readonly headers: Readonly<Record<string, string>>; json<T = JsonValue>(): T; text(): string }
+    interface HttpConnectorClient {
+      request(method: HttpMethod, path: string, opts?: { query?: Record<string, string>; headers?: Record<string, string>; json?: JsonValue; timeoutMs?: number }): Promise<HttpResult>;
+      get(path: string, opts?: { query?: Record<string, string>; headers?: Record<string, string> }): Promise<HttpResult>;
+      post(path: string, json?: JsonValue, opts?: { headers?: Record<string, string> }): Promise<HttpResult>;
+    }
+    type ConnectorClient<K> =
+      K extends "postgres" | "mysql" | "sqlite" | "clickhouse" ? SqlClient :
+      K extends "redis" ? RedisClient : K extends "mongodb" ? MongoClient : K extends "http" ? HttpConnectorClient :
+      SqlClient & RedisClient & MongoClient & HttpConnectorClient;   // untyped project: everything, checked at runtime
+
+    // ───────── Secrets & files ─────────
+    /** Placeholder string "https://ket-secret.invalid/<name>": a syntactically valid URL (`.invalid` is reserved, RFC 6761), so
+     *  `new URL(ref)` and `ref + "/path"` work inside the isolate. Ket substitutes it in outbound URL and header values only
+     *  (§5.5); the plaintext never enters JS, so it cannot reach a log line, error or ctx capture. Values are per env. */
+    type SecretRef = string & { readonly __ketSecretRef: unique symbol };
+    interface SecretsApi {
+      ref(name: SecretName): SecretRef;
+      /** Plaintext, for SDKs that need the raw value. Any project secret; the bridge scrubs the value from this invocation's logs (§11). */
+      get(name: SecretName): Promise<string>;
+    }
+    interface KetFile { readonly name: string; readonly contentType: string; readonly data: Uint8Array }
+
+    // ───────── Webhook helper payloads ─────────
+    interface DiscordMessage {
+      content?: string;                 // ≤ 2000 chars (throws "invalid_input" above)
+      username?: string; avatarUrl?: string;
+      embeds?: ReadonlyArray<JsonObject>;   // ≤ 10
+      files?: ReadonlyArray<KetFile>;
+      allowedMentions?: { parse?: ReadonlyArray<"everyone" | "users" | "roles">; users?: string[]; roles?: string[] };
+      threadId?: string;
+    }
+    interface SlackMessage { text?: string; blocks?: ReadonlyArray<JsonObject>; attachments?: ReadonlyArray<JsonObject>; threadTs?: string }
+    interface WebhookResult { readonly ok: boolean; readonly status: number; readonly body: string }
+
+    // ───────── smartDecide ─────────
+    interface DecideBase { input?: string | ReadonlyArray<AiMessage> /* default: current AI request's last user message */; instructions?: string; timeoutMs?: number; cacheTtlMs?: number }
+
+    // ───────── utils ─────────
+    interface Utils {
+      now(): EpochMs;                    // coarse: advances on I/O
+      /** Start of today in the project timezone. */
+      today(): EpochMs;
+      days(n: number): number; hours(n: number): number; minutes(n: number): number; seconds(n: number): number;
+      /** Parse epoch-s, epoch-ms or ISO-8601 into epoch ms; null when unparseable (for app-sent dates like props.creation_date). */
+      time(v: unknown): EpochMs | null;
+      int(v: unknown, fallback?: number): number;          // parseInt-like, NaN → fallback (default 0)
+      float(v: unknown, fallback?: number): number;
+      bool(v: unknown): boolean;
+      clamp(n: number, min: number, max: number): number;
+      hash(input: string, algo?: "sha256" | "murmur3"): string;
+      /** Same bucketing as flags: 0..9999 */
+      bucket(key: string, salt?: string): number;
+      uuid(): string;
+      app: { db<N extends Open<Extract<keyof ConnectorMap, string>>>(name: N): ConnectorClient<N extends keyof ConnectorMap ? ConnectorMap[N] : unknown> };
+      /** fetch with secret refs, timeout and JSON helpers. Sent as {url_ref, …} straight to bridge op net.fetch (no global fetch);
+       *  global fetch() also works for plain URLs via the Egress entrypoint. */
+      fetch(url: string | SecretRef, init?: Omit<RequestInit, "headers"> & { headers?: Record<string, string | SecretRef>; timeoutMs?: number; json?: JsonValue }): Promise<Response>;
+      /** Built on utils.fetch; multipart when files are present. */
+      discordWebhook(url: string | SecretRef, msg: DiscordMessage): Promise<WebhookResult>;
+      slackWebhook(url: string | SecretRef, msg: SlackMessage): Promise<WebhookResult>;
+      /** sign: Standard Webhooks (webhook-id / webhook-timestamp / webhook-signature "v1,<base64 HMAC-SHA256>"), same as every Ket-originated webhook (08 §3.3). */
+      webhook(url: string | SecretRef, body: JsonValue, opts?: { method?: "POST" | "PUT"; headers?: Record<string, string | SecretRef>;
+              sign?: { secret: SecretName } }): Promise<WebhookResult>;
+      file(name: string, content: string | ArrayBuffer | Uint8Array, contentType?: string): KetFile;
+      /** scheme "standard-webhooks" checks webhook-id/timestamp/signature headers (5 min tolerance); "raw" checks one HMAC over payload. */
+      verifyHmac(opts: { secret: SecretName; payload: string; scheme?: "standard-webhooks" | "raw"; headers?: Record<string, string>;
+                         signature?: string; algo?: "sha256" | "sha1"; encoding?: "hex" | "base64" }): Promise<boolean>;
+      /** Resolves undefined on timeout or failure (= keep the requested model / no decision). Never throws for deadline. */
+      smartDecide(req: DecideBase & { mode: "pickModel"; models: DecidingSet | ReadonlyArray<ModelRef> }): Promise<ModelRef | undefined>;
+      smartDecide<T extends string>(req: DecideBase & { mode: "classify"; labels: ReadonlyArray<T> | Readonly<Record<T, string>> }): Promise<T | undefined>;
+      smartDecide(req: DecideBase & { mode: "boolean"; question: string }): Promise<boolean | undefined>;
+      /** Functions exposed by Elixir hook modules via ext_functions/0 (§13). */
+      ext: { readonly [name: string]: (args: JsonObject) => Promise<JsonValue> };
+    }
+
+    interface KetError extends Error { readonly code: "deadline_exceeded" | "forbidden_capability" | "unknown_model" | "unknown_client" | "conflict"
+      | "rate_limited" | "quota_exceeded" | "connector_error" | "upstream_error" | "invalid_input" | "not_found" | "unavailable"; readonly details?: JsonObject }
+  }
+
+  // ───────── Globals ─────────
+  function hook<C, R>(options: Ket.HookOptions<C>, handler: Ket.Handler<C, R>): Ket.HookDef<C, R>;
+  /** Declare what this script may do. Evaluated at manifest extraction; new capabilities need approval on deploy. */
+  function capabilities(caps: Ket.Capabilities): void;
+  const events: Ket.EventsApi;
+  const users: Ket.UsersApi;
+  const sessions: Ket.SessionsApi;
+  const cohorts: Ket.CohortsApi;
+  const crash: Ket.CrashApi;
+  const feedback: Ket.FeedbackApi;
+  const ai: Ket.AiApi;
+  const flags: Ket.FlagsApi;
+  const journeys: Ket.JourneysApi;
+  const messaging: Ket.MessagingApi;
+  const schedules: Ket.SchedulesApi;
+  const jobs: Ket.JobsApi;
+  const computed: Ket.ComputedApi;
+  const http: Ket.HttpApi;
+  const webhooks: Ket.WebhooksApi;
+  const secrets: Ket.SecretsApi;
+  const utils: Ket.Utils;
+}
