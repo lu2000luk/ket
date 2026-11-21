@@ -41,7 +41,19 @@ defmodule Ket.Query do
     ]
 
   alias Ket.Error
-  alias Ket.Query.{Ast, Compiled, Ctx, Executor, Funnels, Result, Retention, Trends, Validate}
+
+  alias Ket.Query.{
+    Ast,
+    Compiled,
+    Ctx,
+    Executor,
+    Funnels,
+    Groups,
+    Result,
+    Retention,
+    Trends,
+    Validate
+  }
 
   @doc "Casts a decoded-JSON map (or takes an `%Ast{}`), validates it against the limits and builds the context."
   @spec prepare(map | Ast.t(), keyword) :: {:ok, Ast.t(), map, Ctx.t()} | {:error, Error.t()}
@@ -63,6 +75,7 @@ defmodule Ket.Query do
 
   @spec compile_prepared(Ast.t(), map, Ctx.t()) :: {:ok, [Compiled.t()]}
   def compile_prepared(ast, prep, ctx) do
+    ctx = %{ctx | actor: Groups.actor_sql(ast, ctx)}
     periods = if ast.compare == "previous_period", do: [:current, :previous], else: [:current]
     {:ok, for(p <- periods, do: elem(compile_kind(ast.kind, ast, prep, ctx, p), 1))}
   end

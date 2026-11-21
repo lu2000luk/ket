@@ -9,7 +9,7 @@ defmodule Ket.Query.Validate do
   `from`/`to` are estimates (within a day) of the resolved range; ClickHouse resolves the exact bounds.
   """
   alias Ket.Error
-  alias Ket.Query.{Ast, Ctx, Filter, Formula, Funnels, Prop, Range, Retention}
+  alias Ket.Query.{Ast, Ctx, Filter, Formula, Funnels, Groups, Prop, Range, Retention}
 
   @prop_maths ~w(sum avg min max median p90 p95 p99)
   @rolling ~w(dau wau mau)
@@ -21,6 +21,7 @@ defmodule Ket.Query.Validate do
     tz = ast.date_range.timezone || ctx.timezone
 
     with :ok <- Ctx.timezone(tz),
+         :ok <- Groups.check(ast, ctx),
          {:ok, ast} <- kind(ast),
          {:ok, range, from, to} <- range(ast.date_range, interval, ctx, limits),
          {:ok, series} <- series(ast.series, ast, interval, limits),
@@ -164,7 +165,7 @@ defmodule Ket.Query.Validate do
   defp breakdown(b, limits) do
     limit = b.limit || limits.default_breakdown
 
-    with {:ok, _} <- Prop.resolve(b.scope, b.prop),
+    with {:ok, _} <- Groups.resolve(b),
          true <- limit in 1..limits.max_breakdown//1 do
       {:ok, %{b | limit: limit}}
     else
