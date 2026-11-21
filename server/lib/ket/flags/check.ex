@@ -25,7 +25,7 @@ defmodule Ket.Flags.Check do
   @variant_keys ~w(key value name description)
   @rule_keys ~w(id expr serve rollout split salt name description)
   # compiled output of a rule as get/list return it; recompiled from `expr`
-  @derived_keys ~w(if locality regex cohorts)
+  @derived_keys ~w(kir locality regex cohorts)
 
   @bool_variants [%{"key" => "off", "value" => false}, %{"key" => "on", "value" => true}]
 
@@ -400,7 +400,7 @@ defmodule Ket.Flags.Check do
            Map.merge(r, %{
              "id" => id,
              "expr" => expr,
-             "if" => c.kir,
+             "kir" => c.kir,
              "locality" => Atom.to_string(c.locality),
              "regex" => c.regex,
              "cohorts" => c.cohorts

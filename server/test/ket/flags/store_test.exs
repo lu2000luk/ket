@@ -220,14 +220,14 @@ defmodule Ket.Flags.StoreTest do
       assert [
                %{
                  "id" => "r2",
-                 "if" => ["==", ["v", "user.props.plan"], "pro"],
+                 "kir" => ["==", ["v", "user.props.plan"], "pro"],
                  "locality" => "local"
                },
                r1
              ] =
                e.rules
 
-      assert %{"id" => "r1", "expr" => "true", "if" => true} = r1
+      assert %{"id" => "r1", "expr" => "true", "kir" => true} = r1
       assert e.locality == :local
     end
 
@@ -468,14 +468,15 @@ defmodule Ket.Flags.StoreTest do
     end
   end
 
-  test "list_for_payload: EnvFlag structs with §2.1 field names", c do
+  test "list_for_payload: maps with the §2.1 column names", c do
     create!(c, %{value_type: "enum", enum_values: ["s", "m"], variants: [%{key: "a", value: "s"}]})
 
-    assert [%EnvFlag{} = e] = Store.list_for_payload(c.prod)
+    assert [e] = Store.list_for_payload(c.prod)
+    refute is_struct(e)
 
     assert %{
              key: "f",
-             value_type: :enum,
+             value_type: "enum",
              enum_values: ["s", "m"],
              variants: [%{"key" => "a", "value" => "s"}],
              env_id: env_id,
@@ -484,7 +485,7 @@ defmodule Ket.Flags.StoreTest do
              off_variant: "a",
              rules: [],
              prerequisites: [],
-             locality: :local,
+             locality: "local",
              track_exposures: true
            } = e
 

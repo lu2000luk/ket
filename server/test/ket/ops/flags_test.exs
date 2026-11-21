@@ -56,7 +56,7 @@ defmodule Ket.Ops.FlagsTest do
     assert {:ok, %{id: "flg_" <> _ = id, key: "f", value_type: :boolean}} = create(c, admin)
 
     assert {:ok,
-            %{version: 2, rules: [%{"id" => "r1", "if" => ["==", ["v", "user.appId"], "u"]}]}} =
+            %{version: 2, rules: [%{"id" => "r1", "kir" => ["==", ["v", "user.appId"], "u"]}]}} =
              Ops.run("flags.update", admin, %{
                "env_id" => c.prod,
                "key" => "f",

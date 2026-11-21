@@ -65,11 +65,19 @@ defmodule Ket.Flags.Store do
   end
 
   @doc """
-  Every non-archived flag of the environment with its state, for the snapshot / payload build (05 §4.3, §6.1):
-  `Ket.Flags.EnvFlag` structs (field names = 05 §2.1 columns), sorted by key.
+  Every non-archived flag of the environment with its state, for the snapshot / payload build (05 §4.3, §6.1),
+  sorted by key: plain maps (`Ket.Flags.Payload` reads them with `f[:field]`) with the `Ket.Flags.EnvFlag` fields
+  (= 05 §2.1 column names); `value_type` and `locality` are strings as in the payload.
   """
-  @spec list_for_payload(String.t()) :: [EnvFlag.t()]
-  def list_for_payload(env_id), do: list(env_id)
+  @spec list_for_payload(String.t()) :: [map()]
+  def list_for_payload(env_id) do
+    for e <- list(env_id),
+        do: %{
+          Map.from_struct(e)
+          | value_type: to_string(e.value_type),
+            locality: to_string(e.locality)
+        }
+  end
 
   # --- definition writes --------------------------------------------------------------------------------------
 

@@ -130,7 +130,8 @@ defmodule Ket.Ops.Flags.EnvFlag do
         rules: %Schema{
           type: :array,
           items: %Schema{type: :object},
-          description: "with `expr` (KEX) and compiled `if` (KIR), `locality`, `regex`, `cohorts`"
+          description:
+            "with `expr` (KEX) and compiled `kir` (KIR), `locality`, `regex`, `cohorts`"
         },
         targets: %Schema{type: :object},
         prerequisites: %Schema{type: :array, items: %Schema{type: :object}},

@@ -26,7 +26,7 @@ defmodule Ket.Ops.Flags.Get do
     summary: "Get a flag in an environment",
     description: """
     Returns a flag's definition (value type, variants) and its state in the environment: enabled, off_variant,
-    default_serve, rules with their KEX source (expr) and compiled KIR (if), targets, prerequisites, bucket_by,
+    default_serve, rules with their KEX source (expr) and compiled KIR (kir), targets, prerequisites, bucket_by,
     locality and version. Archived flags are returned too (archived_at set).
     """,
     permission: "flags:read",

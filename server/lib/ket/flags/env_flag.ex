@@ -7,7 +7,9 @@ defmodule Ket.Flags.EnvFlag do
 
   `locality` covers the flag's own rules and settings; a prerequisite's locality is not folded in (it changes
   when the prerequisite changes), the snapshot ORs it in. An environment without a state row (created after the
-  flag's last change) gets the default state with `version` 0.
+  flag's last change) gets the default state with `version` 0. A stored rule is `%{"id", "expr", "kir", "locality",
+  "regex", "cohorts", "serve" | "rollout" + "split", "salt"?, "name"?, "description"?}` (`kir`/`regex`/`cohorts`
+  as `Ket.Flags.Expr.compile/2` returns them).
   """
 
   @flag_fields [
