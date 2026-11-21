@@ -5,7 +5,7 @@ defmodule Ket.Insights.CacheExtraTest do
   use Ket.RepoCase, async: false
 
   alias Ket.{Actor, Error, Insights, Ops, Tenancy}
-  alias Ket.Insights.{Async, Cache}
+  alias Ket.Insights.{Async, Cache, Incremental}
   alias Ket.Query.{Ctx, Result}
   alias Ket.QueryFixture, as: F
   alias Ket.Tenancy.ProjectGrant
@@ -136,6 +136,65 @@ defmodule Ket.Insights.CacheExtraTest do
     end
   end
 
+  describe "background refresh keys" do
+    test "an epoch or config bump replaces the hot entry instead of adding one", %{env: env} do
+      test = self()
+      c = %{sql: "SELECT 1", params: %{"now" => 1, "p" => 2}}
+      before = Cache.key(env, c, %{config_version: 1})
+      hk = Cache.hot_key(env, c)
+      Cache.hot(env, hk, %{run: fn -> send(test, :old) end, ms: 20_000, live: true})
+
+      send(Cache, {:bump, env})
+      :sys.get_state(Cache)
+      refute Cache.key(env, c, %{config_version: 1}) == before
+      assert Cache.hot_key(env, %{c | params: %{c.params | "now" => 9}}) == hk
+
+      # a read after the bump touches the same entry and swaps in its newer run
+      Cache.hot(env, hk, %{run: fn -> send(test, :new) end, ms: 20_000, live: true})
+      assert Cache.stats(env).hot == 1
+
+      :ets.update_element(
+        :ket_insights_hot,
+        {env, hk},
+        {5, System.monotonic_time(:millisecond) - 61_000}
+      )
+
+      Cache.refresh_hot()
+      assert_receive :new
+      refute_received :old
+    end
+  end
+
+  describe "incremental kept buckets" do
+    test "an incremental run does not push back the daily full run", %{env: env} do
+      test = self()
+      t0 = ~U[2026-04-10 00:00:00Z]
+      s0 = DateTime.to_unix(t0)
+      key = "inc-#{env}"
+
+      full = fn ->
+        send(test, :full)
+        rows = for d <- [3, 1, 0], do: [0, "", s0 - d * 86_400, 1]
+        {:ok, %Result{rows: rows, meta: %{}}}
+      end
+
+      tail = fn b ->
+        send(test, :tail)
+        {:ok, {%Result{rows: [[0, "", b, 1]], meta: %{}}, s0 - 3 * 86_400}}
+      end
+
+      at = fn h -> DateTime.add(t0, h * 3600) end
+      assert {:ok, _} = Incremental.run(key, full, tail, "day", at.(0), env)
+      assert_received :full
+      assert {:ok, _} = Incremental.run(key, full, tail, "day", at.(23), env)
+      assert_received :tail
+      # 25 h after the full run (2 h after the incremental one): a full re-read
+      assert {:ok, _} = Incremental.run(key, full, tail, "day", at.(25), env)
+      assert_received :full
+      refute_received :tail
+    end
+  end
+
   describe "long queries (202 + polling)" do
     test "running, then done; another env or kind sees nothing; results stay readable", %{
       env: env
@@ -176,6 +235,48 @@ defmodule Ket.Insights.CacheExtraTest do
       assert_receive {:query_done, ^id, :failed}, 2000
 
       assert {:ok, %{status: "failed", error: %{code: :query_timeout}}} = Async.get(id, env, :sql)
+    end
+
+    test "finished handles do not count toward the running cap", %{env: env} do
+      test = self()
+
+      fun = fn _ ->
+        send(test, {:task, self()})
+        receive do: (:go -> {:ok, %{n: 1}})
+      end
+
+      for _ <- 1..201 do
+        {:running, id} = Async.start(env, :sql, fun, 0)
+        assert_receive {:task, pid}
+        Phoenix.PubSub.subscribe(Ket.PubSub, "query:" <> id)
+        send(pid, :go)
+        assert_receive {:query_done, ^id, :done}, 2000
+      end
+
+      assert {:ok, %{n: 2}} = Async.start(env, :sql, fn _ -> {:ok, %{n: 2}} end, 1000)
+    end
+
+    test "a task killed by an exit signal is marked failed, not running forever", %{env: env} do
+      test = self()
+
+      {:running, id} =
+        Async.start(
+          env,
+          :sql,
+          fn _ ->
+            send(test, {:task, self()})
+            Process.sleep(:infinity)
+          end,
+          0
+        )
+
+      assert_receive {:task, pid}
+      ref = Process.monitor(pid)
+      Process.exit(pid, :boom)
+      assert_receive {:DOWN, ^ref, _, _, _}
+
+      Async.sweep_dead()
+      assert {:ok, %{status: "failed", error: %{code: :internal}}} = Async.get(id, env, :sql)
     end
 
     test "cancel stops the task and kills by the handle prefix", %{env: env} do

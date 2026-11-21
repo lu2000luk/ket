@@ -42,6 +42,8 @@ defmodule Ket.Insights.Saved do
     |> validate_required([:name, :query])
     |> validate_length(:name, min: 1, max: 200)
     |> validate_length(:description, max: 1000)
+    # a racing create or update with the same name: a conflict, not a 500
+    |> unique_constraint(:view_name, name: :insights_project_id_view_name_index)
   end
 
   @spec create(String.t(), map, String.t() | nil) :: {:ok, t} | {:error, Error.t()}

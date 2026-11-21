@@ -43,7 +43,7 @@ defmodule Ket.Insights.Async do
         ) ::
           {:ok, map} | {:error, Error.t()} | {:running, String.t()}
   def start(env_id, kind, fun, wait_ms, opts \\ []) do
-    if :ets.info(@table, :size) >= @max_handles do
+    if running() >= @max_handles do
       {:error,
        %{
          Error.new(:query_concurrency, "too many long-running queries on this node")
@@ -83,10 +83,16 @@ defmodule Ket.Insights.Async do
     end
   end
 
+  # finished rows are kept for reading and do not count toward the cap
+  defp running,
+    do: :ets.select_count(@table, [{{:_, :_, :_, :_, :running, :_, :_, :_, :_, :_}, [], [true]}])
+
   defp safe(fun, id) do
     fun.(id)
   rescue
     _ -> {:error, Error.new(:internal, "query failed")}
+  catch
+    _, _ -> {:error, Error.new(:internal, "query failed")}
   end
 
   defp finish(id, res) do
@@ -253,6 +259,7 @@ defmodule Ket.Insights.Async do
 
   @impl true
   def handle_info(:sweep, state) do
+    sweep_dead()
     cutoff = System.monotonic_time(:millisecond) - @keep_ms
 
     :ets.select_delete(@table, [
@@ -265,4 +272,16 @@ defmodule Ket.Insights.Async do
   end
 
   def handle_info(_, state), do: {:noreply, state}
+
+  @doc false
+  # a task killed by an exit signal (a linked crash) never reaches `finish/2`: mark its row failed
+  def sweep_dead do
+    for [id, pid] <-
+          :ets.match(@table, {:"$1", :_, :_, :"$2", :running, :_, :_, :_, :_, :_}),
+        is_pid(pid) and not Process.alive?(pid) do
+      finish(id, :died)
+    end
+
+    :ok
+  end
 end

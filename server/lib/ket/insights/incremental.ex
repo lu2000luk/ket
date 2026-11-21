@@ -46,12 +46,13 @@ defmodule Ket.Insights.Incremental do
          {:ok, {t, front}} <- tail.(boundary) do
       old = for [_, _, ts | _] = r <- kept.rows, ts >= front and ts < boundary, do: r
       rows = Enum.sort_by(old ++ t.rows, fn [s, bd, ts | _] -> {s, bd, ts} end)
-      store(key, rows, now, env_id)
+      # `at` stays the last full run's, so the full re-read still comes 24 h after it
+      store(key, rows, kept.at, now, env_id)
       {:ok, %{t | rows: rows, meta: Map.put(t.meta, :incremental, %{from: boundary})}}
     else
       :full ->
         with {:ok, r} <- full.() do
-          store(key, r.rows, now, env_id)
+          store(key, r.rows, now, now, env_id)
           {:ok, r}
         end
 
@@ -82,8 +83,9 @@ defmodule Ket.Insights.Incremental do
     end
   end
 
-  defp store(key, rows, now, env_id) do
-    v = %{rows: rows, at: now}
-    Cachex.put(@cache, {:inc, key}, {:erlang.external_size(v), v, env_id}, expire: @keep_ms)
+  defp store(key, rows, at, now, env_id) do
+    v = %{rows: rows, at: at}
+    ttl = max(@keep_ms - DateTime.diff(now, at, :millisecond), 1)
+    Cachex.put(@cache, {:inc, key}, {:erlang.external_size(v), v, env_id}, expire: ttl)
   end
 end
