@@ -24,4 +24,20 @@ defmodule Ket.Repo.LiteBlobTest do
       assert rows == [["blob"]]
     end
   end
+
+  test "blob/1 keeps a UTF-8-valid binary a BLOB in a raw query" do
+    id = "plain-utf8-bytes"
+    {ph, ph2} = if Ket.Repo.dialect() == :sqlite, do: {"?", "?"}, else: {"$1", "$2"}
+
+    sql =
+      "INSERT INTO repo_fixtures (id, ref_id, slug, kind, active, settings, inserted_at, updated_at) VALUES (#{ph}, #{ph2}, 's', 'a', false, '{}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+
+    Repo.query!(sql, [Repo.blob("another-id-bytes"), Repo.blob(id)])
+
+    if Ket.Repo.dialect() == :sqlite do
+      assert %{rows: [["blob"]]} = Repo.query!("SELECT typeof(ref_id) FROM repo_fixtures")
+    end
+
+    assert %{rows: [[^id]]} = Repo.query!("SELECT ref_id FROM repo_fixtures")
+  end
 end

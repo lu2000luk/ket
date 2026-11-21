@@ -100,6 +100,13 @@ defmodule Ket.ConfigTest do
     assert dump =~ "postgres://ket:[REDACTED]@db/ket"
   end
 
+  test "redact masks a bare-token userinfo" do
+    {:ok, c} = Ket.Config.from_env(%{"KET_CH_URL" => "https://TOK3N@ch.example:8443/ket"})
+    dump = c |> Ket.Config.redact() |> inspect()
+    refute dump =~ "TOK3N"
+    assert dump =~ "https://[REDACTED]@ch.example:8443/ket"
+  end
+
   test "placeholder secrets are rejected" do
     assert {:error, "KET_SECRET_KEY_BASE: expected a real secret" <> _} =
              Ket.Config.from_env(%{"KET_SECRET_KEY_BASE" => "change-me-" <> @secret})

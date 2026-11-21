@@ -228,7 +228,14 @@ defmodule Ket.Config do
   end
 
   defp redact_userinfo(nil), do: nil
-  defp redact_userinfo(info), do: hd(String.split(info, ":", parts: 2)) <> ":[REDACTED]"
+
+  defp redact_userinfo(info) do
+    case String.split(info, ":", parts: 2) do
+      [user, _] -> user <> ":[REDACTED]"
+      # a bare token (`https://TOKEN@host`) is the secret itself
+      [_token] -> "[REDACTED]"
+    end
+  end
 
   defp redact_query(nil), do: nil
   defp redact_query(query), do: query |> String.split("&") |> Enum.map_join("&", &redact_pair/1)

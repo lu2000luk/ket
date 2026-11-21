@@ -38,7 +38,9 @@ export function checkViews(root, dirs = VIEW_DIRS.map((d) => join(root, d))) {
   for (const dir of dirs) {
     if (!existsSync(dir)) continue;
     for (const file of statSync(dir).isDirectory() ? walk(dir, ".sql") : [dir]) {
-      const sql = readFileSync(file, "utf8").replace(/--.*$/gm, "");
+      const sql = readFileSync(file, "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/--.*$/gm, "");
       for (const stmt of sql.split(";")) {
         const name =
           /CREATE\s+(?:OR\s+REPLACE\s+)?VIEW\s+(?:IF\s+NOT\s+EXISTS\s+)?([\w.{}]+)/i.exec(

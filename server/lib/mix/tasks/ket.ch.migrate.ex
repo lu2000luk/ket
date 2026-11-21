@@ -5,7 +5,8 @@ defmodule Mix.Tasks.Ket.Ch.Migrate do
 
       mix ket.ch.migrate [--database ket] [--cluster NAME]
 
-  Connects to `KET_CH_URL` (default `http://ket:ket@127.0.0.1:18123`); the URL path is the
+  Connects to `KET_CH_URL` (default `http://ket:ket@127.0.0.1:18123`, with `KET_CH_USER` /
+  `KET_CH_PASSWORD` overriding its userinfo, as for the server); the URL path is the
   database unless `--database` is given (default `ket`).
   """
   use Mix.Task
@@ -18,38 +19,32 @@ defmodule Mix.Tasks.Ket.Ch.Migrate do
     {opts, _} = OptionParser.parse!(args, strict: [database: :string, cluster: :string])
     {:ok, _} = Application.ensure_all_started(:ch)
 
-    {conn_opts, url_db} =
-      conn_opts(System.get_env("KET_CH_URL", "http://ket:ket@127.0.0.1:18123"))
-
+    {conn_opts, url_db, cluster} = conn_opts(System.get_env())
     {:ok, conn} = Ch.start_link(conn_opts)
 
     applied =
-      Migrator.run(conn, database: opts[:database] || url_db || "ket", cluster: opts[:cluster])
+      Migrator.run(conn,
+        database: opts[:database] || url_db || "ket",
+        cluster: opts[:cluster] || cluster
+      )
 
     Mix.shell().info("applied #{length(applied)} ClickHouse migration(s)")
   end
 
   @doc false
-  # {Ch connection opts, database from the URL path or nil}
-  def conn_opts(url) do
-    uri = URI.parse(url)
-    [user, pass] = (uri.userinfo || "default") |> String.split(":", parts: 2) |> pad()
+  # {Ch connection opts, database from the URL path or nil, KET_CH_CLUSTER}, parsed by Ket.Config like the server
+  def conn_opts(env) do
+    env = Map.put_new(env, "KET_CH_URL", "http://ket:ket@127.0.0.1:18123")
 
-    db =
-      case String.trim_leading(uri.path || "", "/") do
-        "" -> nil
-        path -> URI.decode(path)
+    config =
+      case Ket.Config.from_env(env) do
+        {:ok, config} -> config
+        {:error, msg} -> Mix.raise(msg)
       end
 
-    {[
-       scheme: uri.scheme,
-       hostname: uri.host,
-       port: uri.port,
-       username: URI.decode(user),
-       password: URI.decode(pass)
-     ], db}
+    url = config[:ch_url]
+    opts = Ket.CH.conn_opts(url)
+    db = if String.trim_leading(URI.parse(url).path || "", "/") != "", do: opts[:database]
+    {Keyword.delete(opts, :database), db, config[:ch_cluster]}
   end
-
-  defp pad([user]), do: [user, ""]
-  defp pad(pair), do: pair
 end

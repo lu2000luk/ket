@@ -3,8 +3,9 @@ defmodule Ket.Boot do
   Boot wiring from the parsed `Ket.Config`: app DB repo, ClickHouse pools, then migrations (01 §10.3).
 
   Migrations run on nodes with the `jobs` role when `KET_AUTO_MIGRATE` is true, before the role
-  subtrees start. A failed migration crashes boot. Ecto's migrator locks the app DB itself;
-  `Ket.CH.Migrator` has no guard, so run `jobs` on one node at a time.
+  subtrees start. A failed migration crashes boot. `with_lock/1` serializes the migrators of all `jobs`
+  nodes through the app DB, so no clustering is needed (Ecto's own lock is a no-op on libSQL and
+  `Ket.CH.Migrator` has none).
   """
   use Boundary, deps: [Ket.Repo, Ket.CH], exports: []
 
@@ -32,7 +33,7 @@ defmodule Ket.Boot do
   # Nodes that do not migrate never set the flag: `migrated?/1` then waits for the schema instead.
   def migrate(boot) do
     if migrating?(boot) do
-      with_lock(fn -> run_migrations(boot) end)
+      locked_migrations(boot)
 
       :persistent_term.put({__MODULE__, :migrated}, true)
     end
@@ -40,25 +41,73 @@ defmodule Ket.Boot do
     :ignore
   end
 
+  # no app DB: nothing shared to lock on
+  defp locked_migrations(boot) do
+    if boot[:app_db_url],
+      do: with_lock(fn -> run_migrations(boot) end),
+      else: run_migrations(boot)
+  end
+
   defp run_migrations(boot) do
     if boot[:app_db_url], do: Ecto.Migrator.run(Ket.Repo.impl(), :up, all: true)
     if boot[:ch_url], do: Ket.CH.migrate(boot[:ch_url], boot[:ch_cluster])
   end
 
-  @doc false
-  # One migrator at a time across the libcluster mesh (01 §10.3): libSQL's Ecto lock is a no-op and the
-  # CH migrator has no guard. shortcut: nodes not connected to each other do not exclude one another
-  # (they only share the CH database); upgrade to a lock row in CH if unclustered multi-node is supported.
-  def with_lock(fun) do
-    {:ok, result} =
-      case :global.trans({{__MODULE__, :migrate}, self()}, fn -> {:ok, fun.()} end, [
-             node() | Node.list()
-           ]) do
-        :aborted -> {:error, :lock_aborted}
-        ok -> ok
-      end
+  @lock_key 7_243_001_001
+  @lock_ttl_ms :timer.minutes(15)
 
-    result
+  @doc false
+  # One migrator at a time across all nodes sharing the app DB (01 §10.3), clustered or not.
+  # Postgres: a session advisory lock on one checked-out connection (freed if the node dies).
+  # libSQL: a row in `ket_boot_locks`, acquired by an atomic upsert that also steals an expired row.
+  # shortcut: no heartbeat, a libSQL holder running past the 15 min TTL can be stolen from; add one if
+  # migrations ever take that long.
+  def with_lock(fun) do
+    repo = Ket.Repo.impl()
+
+    if Ket.Repo.dialect(repo) == :postgres do
+      repo.checkout(fn ->
+        repo.query!("SELECT pg_advisory_lock($1)", [@lock_key])
+
+        try do
+          fun.()
+        after
+          repo.query!("SELECT pg_advisory_unlock($1)", [@lock_key])
+        end
+      end)
+    else
+      repo.query!(
+        "CREATE TABLE IF NOT EXISTS ket_boot_locks (name TEXT PRIMARY KEY, owner TEXT NOT NULL, expires_at INTEGER NOT NULL)"
+      )
+
+      owner = Base.encode16(:crypto.strong_rand_bytes(8))
+      acquire(repo, owner, 50)
+
+      try do
+        fun.()
+      after
+        repo.query!("DELETE FROM ket_boot_locks WHERE name = 'migrate' AND owner = ?", [owner])
+      end
+    end
+  end
+
+  defp acquire(repo, owner, wait_ms) do
+    now = System.system_time(:millisecond)
+
+    %{num_rows: n} =
+      repo.query!(
+        """
+        INSERT INTO ket_boot_locks (name, owner, expires_at) VALUES ('migrate', ?1, ?2)
+        ON CONFLICT (name) DO UPDATE SET owner = excluded.owner, expires_at = excluded.expires_at
+        WHERE ket_boot_locks.expires_at < ?3
+        """,
+        [owner, now + @lock_ttl_ms, now]
+      )
+
+    if n == 0 do
+      Process.sleep(wait_ms)
+      acquire(repo, owner, min(wait_ms * 2, 1_000))
+    end
   end
 
   defp migrating?(boot), do: boot[:auto_migrate] and :jobs in boot[:roles]
