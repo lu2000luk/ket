@@ -63,41 +63,52 @@ defmodule KetWeb.Edge.Router do
       "access-control-allow-headers",
       "authorization, content-type, content-encoding, ket-user-token, if-none-match, if-match, last-event-id"
     )
-    |> put_resp_header("access-control-expose-headers", "etag")
+    |> put_resp_header("access-control-expose-headers", "etag, retry-after")
     |> put_resp_header("access-control-max-age", "86400")
   end
 
-  # the in-flight bound covers the body read and the sync hooks, not OPTIONS or capabilities (02 §6.3)
+  # a header/`?k=` key is checked before a slot is taken or the body read (02 §6.1); the in-flight bound covers the
+  # body read and the sync hooks, not OPTIONS, capabilities or the post-ack fan-out (02 §6.3)
   defp ingest(conn, endpoint) do
-    case Inflight.run(fn -> do_ingest(conn, endpoint) end) do
-      :full ->
-        conn
-        |> put_resp_header("connection", "close")
-        |> KetWeb.Problem.send(
-          Error.new(:unavailable, "too many requests in flight", %{retry_after: 1})
-        )
+    token = token(conn)
 
-      conn ->
-        conn
+    with {:ok, auth} <- Ingest.early_auth(token, endpoint),
+         {conn, after_ack} <- Inflight.run(fn -> do_ingest(conn, endpoint, token, auth) end) do
+      after_ack.()
+      conn
+    else
+      :full ->
+        close(conn, Error.new(:unavailable, "too many requests in flight", %{retry_after: 1}))
+
+      {:error, %Error{} = e} ->
+        close(conn, e)
     end
   end
 
-  defp do_ingest(conn, endpoint) do
-    case read(conn) do
+  defp close(conn, e),
+    do: conn |> put_resp_header("connection", "close") |> KetWeb.Problem.send(e)
+
+  defp do_ingest(conn, endpoint, token, auth) do
+    case Inflight.deadline(body_deadline(), fn -> read(conn) end) do
       {:ok, body, conn} ->
-        conn |> request(endpoint, body) |> Ingest.ingest() |> respond(conn)
+        conn |> request(endpoint, body, token, auth) |> Ingest.ingest() |> respond(conn)
 
       {:error, %Error{} = e, conn} ->
-        conn |> put_resp_header("connection", "close") |> KetWeb.Problem.send(e)
+        {close(conn, e), fn -> :ok end}
     end
   end
 
-  defp request(conn, endpoint, body) do
+  # Bandit's read_timeout is per receive; this bounds the whole body (a content-length body already needs each
+  # 256 KiB read within 5 s, so 20 s rejects nothing that would otherwise pass)
+  defp body_deadline, do: Application.get_env(:ket, :ingest, [])[:body_deadline_ms] || 20_000
+
+  defp request(conn, endpoint, body, token, auth) do
     ip = Ingest.client_ip(conn.remote_ip, header(conn, "x-forwarded-for"))
 
     %{
       endpoint: endpoint,
-      token: token(conn),
+      token: token,
+      auth: auth,
       ip: ip,
       content_type: header(conn, "content-type"),
       encoding: conn |> header("content-encoding") |> downcase(),
@@ -112,13 +123,8 @@ defmodule KetWeb.Edge.Router do
   defp downcase(nil), do: nil
   defp downcase(s), do: String.downcase(s)
 
-  defp respond({:ok, response, after_ack}, conn) do
-    conn = json(conn, 200, response)
-    after_ack.()
-    conn
-  end
-
-  defp respond({:error, %Error{} = e}, conn), do: KetWeb.Problem.send(conn, e)
+  defp respond({:ok, response, after_ack}, conn), do: {json(conn, 200, response), after_ack}
+  defp respond({:error, %Error{} = e}, conn), do: {KetWeb.Problem.send(conn, e), fn -> :ok end}
 
   # over the limit: the rest of the body is not read and the connection closes
   defp read(conn) do

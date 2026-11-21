@@ -28,7 +28,8 @@ defmodule KetWeb.PathDispatch do
        thousand_island_options: [
          num_acceptors: opts[:acceptors] || 256,
          num_connections: opts[:max_connections] || 16_384,
-         # idle keep-alive connections are closed after 60 s, a stalled request line or header after 10 s
+         # an idle socket (keep-alive or a stalled request line/header) is closed after 60 s of silence; this is per
+         # receive, the edge router bounds a whole request body itself
          read_timeout: 60_000
        ],
        http_1_options: [

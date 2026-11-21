@@ -202,6 +202,86 @@ defmodule KetWeb.Edge.AdmissionTest do
     end
   end
 
+  describe "slow and unauthenticated bodies" do
+    defp listen do
+      pid = start_supervised!(PathDispatch.child_spec(port: 0, roles: [:edge], acceptors: 2))
+      {:ok, {_, port}} = ThousandIsland.listener_info(pid)
+      {:ok, s} = :gen_tcp.connect(~c"127.0.0.1", port, [:binary, active: false])
+      s
+    end
+
+    test "a bad header key is 401 before the body is read" do
+      s = listen()
+
+      req =
+        "POST /i/v1/batch HTTP/1.1\r\nhost: x\r\nauthorization: Bearer nope\r\ncontent-length: 1000\r\n\r\n"
+
+      :ok = :gen_tcp.send(s, req)
+      # no body is ever sent: reading it first would wait the 5 s read_timeout
+      assert {:ok, "HTTP/1.1 401" <> _} = :gen_tcp.recv(s, 0, 2000)
+    end
+
+    test "a dripped chunked body is cut off at the body deadline and its slot released", %{pk: pk} do
+      put_ingest(:body_deadline_ms, 200)
+      s = listen()
+
+      :ok =
+        :gen_tcp.send(
+          s,
+          "POST /i/v1/batch HTTP/1.1\r\nhost: x\r\nauthorization: Bearer #{pk}\r\n" <>
+            "content-type: #{@kpk}\r\ntransfer-encoding: chunked\r\n\r\n"
+        )
+
+      # one byte per 50 ms never trips the per-receive timeout; the total deadline must close the socket
+      closed =
+        Enum.find_value(1..100, fn _ ->
+          _ = :gen_tcp.send(s, "1\r\na\r\n")
+          match?({:error, :closed}, :gen_tcp.recv(s, 0, 50))
+        end)
+
+      assert closed
+      assert Inflight.inflight() == 0
+    end
+
+    test "deadline kills the caller and gives its slot back exactly once" do
+      parent = self()
+
+      {pid, mon} =
+        spawn_monitor(fn ->
+          Inflight.run(fn ->
+            send(parent, :in)
+            Inflight.deadline(50, fn -> Process.sleep(:infinity) end)
+          end)
+        end)
+
+      assert_receive :in
+      assert_receive {:DOWN, ^mon, _, ^pid, :killed}, 2000
+      assert Inflight.inflight() == 0
+      assert Inflight.run(fn -> Inflight.deadline(1000, fn -> :ok end) end) == :ok
+      assert Inflight.inflight() == 0
+    end
+  end
+
+  describe "rate limit buckets" do
+    test "a client over its IP allowance does not drain the key bucket" do
+      put_ingest(:rates, %{pk: {1, 5}, ip: {1, 2}})
+      auth = %{kind: :pk, key_id: "k1"}
+      assert RateLimit.check(auth, "1.1.1.1", 2) == :ok
+      for _ <- 1..5, do: assert({:error, _} = RateLimit.check(auth, "1.1.1.1", 1))
+      # the key still has 3 of its 5: another client gets them
+      assert RateLimit.check(auth, "2.2.2.2", 2) == :ok
+      assert RateLimit.check(auth, "3.3.3.3", 1) == :ok
+      assert {:error, _} = RateLimit.check(auth, "4.4.4.4", 1)
+    end
+
+    test "IPv6 shares a bucket per /64, IPv4 and mapped IPv4 per address" do
+      assert RateLimit.ip_bucket("2001:db8:1:2::1") == RateLimit.ip_bucket("2001:db8:1:2:ffff::9")
+      assert RateLimit.ip_bucket("2001:db8:1:2::1") != RateLimit.ip_bucket("2001:db8:1:3::1")
+      assert RateLimit.ip_bucket("::ffff:1.2.3.4") != RateLimit.ip_bucket("::ffff:1.2.3.5")
+      assert RateLimit.ip_bucket("1.2.3.4") == "1.2.3.4"
+    end
+  end
+
   describe "dedup cap" do
     test "at the cap the oldest slice of the window goes first" do
       put_ingest(:dedup_max, 4)
@@ -240,6 +320,13 @@ defmodule KetWeb.Edge.AdmissionTest do
       assert Ket.Ingest.client_ip({0, 0, 0, 0, 0, 0, 0, 1}, "9.9.9.9") == "9.9.9.9"
       assert Ket.Ingest.client_ip({11, 0, 0, 1}, "1.2.3.4") == "11.0.0.1"
       assert Ket.Ingest.client_ip({10, 0, 0, 1}, nil) == "10.0.0.1"
+    end
+
+    test "trusted hops are skipped right to left; client-supplied entries are never used" do
+      put_ingest(:trusted_proxies, ["10.0.0.0/8"])
+      # CDN 10.1.1.1 -> LB 10.0.0.2 -> Ket: the client is the first untrusted entry from the right
+      assert Ket.Ingest.client_ip({10, 0, 0, 2}, "6.6.6.6, 1.2.3.4, 10.1.1.1") == "1.2.3.4"
+      assert Ket.Ingest.client_ip({10, 0, 0, 2}, "10.1.1.1, 10.2.2.2") == "10.1.1.1"
     end
   end
 

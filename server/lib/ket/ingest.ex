@@ -52,7 +52,7 @@ defmodule Ket.Ingest do
   @typedoc """
   `endpoint`: `:batch | :event | :import | :posthog | {:segment, type}`. `token` is the key from the
   `Authorization`/`?k=` request (`nil` for PostHog bodies, which carry `api_key`). `user_token` is the optional
-  `ket-user-token` header. Optional consent facts: `region` (`Ket.Ingest.Region`), `user_agent`, `gpc` (`Sec-GPC: 1`).
+  `ket-user-token` header. `auth`, when present, is `early_auth/2` of `token` already done by the caller. Optional consent facts: `region` (`Ket.Ingest.Region`), `user_agent`, `gpc` (`Sec-GPC: 1`).
   """
   @type request :: %{
           required(:endpoint) => atom() | {:segment, String.t()},
@@ -61,6 +61,7 @@ defmodule Ket.Ingest do
           required(:content_type) => String.t() | nil,
           required(:encoding) => String.t() | nil,
           required(:body) => binary(),
+          optional(:auth) => map() | nil,
           optional(:user_token) => String.t() | nil,
           optional(:region) => String.t() | nil,
           optional(:user_agent) => String.t() | nil,
@@ -189,8 +190,18 @@ defmodule Ket.Ingest do
 
   # -- auth: a key from the header or `?k=` is checked before anything is parsed
 
-  defp early_auth(%{token: nil}), do: {:ok, nil}
-  defp early_auth(req), do: authenticate(req.token, req.endpoint)
+  # the router authenticates the header/`?k=` key before reading the body and passes the result as `auth`
+  defp early_auth(%{auth: auth}), do: {:ok, auth}
+  defp early_auth(req), do: early_auth(req.token, req.endpoint)
+
+  @doc """
+  Checks the `Authorization`/`?k=` key of a request before its body is read: `{:ok, nil}` when there is none (the
+  key is then in the body), `{:ok, auth}` to pass as the request's `auth`, or the 401/403 error.
+  """
+  @spec early_auth(String.t() | nil, atom() | {:segment, String.t()}) ::
+          {:ok, map() | nil} | {:error, Error.t()}
+  def early_auth(nil, _endpoint), do: {:ok, nil}
+  def early_auth(token, endpoint), do: authenticate(token, endpoint)
 
   defp late_auth(nil, p, req), do: authenticate(p.token, req.endpoint)
   defp late_auth(auth, _p, _req), do: {:ok, auth}
@@ -396,14 +407,35 @@ defmodule Ket.Ingest do
   defp wire_error(:body_too_large), do: Error.new(:payload_too_large, "the body is too large")
   defp wire_error(code) when is_atom(code), do: Error.new(code, "invalid request: #{code}")
 
-  @doc "The client address: the socket peer, or the rightmost `X-Forwarded-For` entry when the peer is a trusted proxy (IP or CIDR)."
+  @doc """
+  The client address: the socket peer, or, when the peer is a trusted proxy (IP or CIDR), the rightmost
+  `X-Forwarded-For` entry that is not itself a trusted proxy (so CDN -> LB chains work). Entries left of it are
+  client-supplied and never used. Behind an ingress set `KET_INGEST_TRUSTED_PROXIES`, or every client shares the
+  ingress address's per-IP rate bucket.
+  """
   @spec client_ip(:inet.ip_address(), String.t() | nil) :: String.t()
   def client_ip(remote_ip, forwarded_for) do
     peer = remote_ip |> :inet.ntoa() |> to_string()
 
     if forwarded_for not in [nil, ""] and trusted_peer?(remote_ip),
-      do: forwarded_for |> String.split(",") |> List.last() |> String.trim(),
+      do: forwarded_for |> String.split(",") |> Enum.map(&String.trim/1) |> untrusted(peer),
       else: peer
+  end
+
+  # walks right to left past trusted hops; all trusted: the leftmost is the best known
+  defp untrusted(hops, peer) do
+    hops
+    |> Enum.reverse()
+    |> Enum.reduce_while(peer, fn hop, _ ->
+      if trusted_hop?(hop), do: {:cont, hop}, else: {:halt, hop}
+    end)
+  end
+
+  defp trusted_hop?(hop) do
+    case :inet.parse_address(to_charlist(hop)) do
+      {:ok, ip} -> trusted_peer?(ip)
+      _ -> false
+    end
   end
 
   @doc "Whether the socket peer is in `config :ket, :ingest, trusted_proxies` (IPs or CIDRs)."
