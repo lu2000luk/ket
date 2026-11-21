@@ -99,7 +99,7 @@ defmodule Ket.Ops.InsightsQueryTest do
 
   test "an invalid AST is invalid_input with the schema errors", c do
     assert {:error, %Error{code: :invalid_input, details: %{errors: [_ | _]}}} =
-             trends(c, %{"kind" => "funnel"})
+             trends(c, %{"kind" => "bogus"})
 
     assert {:error, %Error{code: :invalid_input}} = trends(c, %{"series" => []})
   end
