@@ -11,7 +11,7 @@ defmodule Ket.Repo.Migrations.CreateTenancy do
       add :deleted_at, :utc_datetime_usec
     end
 
-    create unique_index(:orgs, [:slug])
+    create unique_index(:orgs, [:slug], where: "deleted_at IS NULL")
 
     create table(:projects) do
       add :org_id, references(:orgs), null: false
@@ -23,7 +23,7 @@ defmodule Ket.Repo.Migrations.CreateTenancy do
       add :deleted_at, :utc_datetime_usec
     end
 
-    create unique_index(:projects, [:org_id, :slug])
+    create unique_index(:projects, [:org_id, :slug], where: "deleted_at IS NULL")
 
     create table(:environments) do
       add :project_id, references(:projects), null: false
@@ -41,7 +41,7 @@ defmodule Ket.Repo.Migrations.CreateTenancy do
       add :deleted_at, :utc_datetime_usec
     end
 
-    create unique_index(:environments, [:project_id, :slug])
+    create unique_index(:environments, [:project_id, :slug], where: "deleted_at IS NULL")
 
     create table(:clients) do
       add :project_id, references(:projects), null: false
@@ -82,7 +82,7 @@ defmodule Ket.Repo.Migrations.CreateTenancy do
       add :env_id, references(:environments)
       add :client_id, references(:clients)
       add :member_id, references(:members)
-      add :kind, :text, null: false
+      enum(:kind, [:pk, :sk, :vk, :pat, :sat, :mcp, :agt], null: false)
       add :name, :text, null: false
       add :display_prefix, :text, null: false
       add :token_hash, :binary, null: false

@@ -31,7 +31,7 @@ defmodule Ket.Tenancy do
   def delete_org(%Org{} = org), do: soft_delete(org)
 
   @spec create_project(map()) :: result(struct())
-  def create_project(attrs), do: Repo.insert(Project.changeset(%Project{}, attrs))
+  def create_project(attrs), do: Repo.insert(Project.create_changeset(%Project{}, attrs))
   def get_project(id), do: fetch(Project, id)
   def list_projects(org_id), do: list(Project, org_id: org_id)
 
