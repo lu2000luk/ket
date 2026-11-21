@@ -14,14 +14,12 @@ defmodule Ket.HealthJobsTest do
     Repo.update_all(from(j in Oban.Job, where: j.id == ^job.id), set: [scheduled_at: at])
   end
 
-  test "jobs is down while a job waits in available past the lag, exports excepted" do
-    assert :ok = Ket.Health.jobs(1_800)
-
-    insert(:default, 60)
-    insert(:exports, 7_200)
-    assert :ok = Ket.Health.jobs(1_800)
-
+  test "jobs is up while this node's Oban runs, whatever the backlog; down when it does not" do
+    insert(:cohorts, 7_200)
     insert(:default, 7_200)
-    assert {:error, %{late_jobs: 1}} = Ket.Health.jobs(1_800)
+    assert :ok = Ket.Health.jobs()
+
+    stop_supervised!(Oban)
+    assert {false, %{jobs: :down}} = Ket.Health.ready(jobs: &Ket.Health.jobs/0)
   end
 end

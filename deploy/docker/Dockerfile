@@ -23,7 +23,9 @@ RUN case "$TARGETARCH" in       amd64|"") a=64; sum=ea2c2fa9849666d460a572f02d21
 # bundled GeoIP (02 §3.4, OD-35): DB-IP City Lite + ASN Lite, CC BY 4.0 (attribution in NOTICE); refreshed at runtime
 # by Ket.Ingest.Jobs.RefreshGeoIP when KET_GEOIP_AUTO_UPDATE=true
 ARG GEOIP_MONTH=2026-11
-RUN mkdir -p /geoip && for e in city asn; do       curl -sSfL "https://download.db-ip.com/free/dbip-$e-lite-$GEOIP_MONTH.mmdb.gz" | gunzip > /geoip/dbip-$e-lite.mmdb;     done
+# each file must download, decompress and carry the mmdb metadata marker, or the build fails
+# shortcut: no sha256 pin per GEOIP_MONTH, add one when the monthly bump is scripted
+RUN mkdir -p /geoip && for e in city asn; do       curl -sSfL -o /tmp/$e.gz "https://download.db-ip.com/free/dbip-$e-lite-$GEOIP_MONTH.mmdb.gz"       && gunzip -c /tmp/$e.gz > /geoip/dbip-$e-lite.mmdb && grep -q MaxMind.com /geoip/dbip-$e-lite.mmdb       && rm /tmp/$e.gz || exit 1;     done
 
 FROM debian:trixie-20261104-slim
 RUN apt-get update && apt-get install -y --no-install-recommends libstdc++6 libssl3t64 libncurses6 ca-certificates \

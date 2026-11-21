@@ -63,6 +63,25 @@ defmodule Ket.Ingest.Geo do
     end
   end
 
+  @doc """
+  The consent region (`Ket.Ingest.Region`) of a client IP string: `"CC-SUB"` (ISO 3166-2 code of the first
+  subdivision) or `"CC"`, nil when unknown or no database is loaded. Never raises.
+  """
+  @spec consent_region(String.t() | term(), atom()) :: String.t() | nil
+  def consent_region(ip, db \\ @city) do
+    with true <- is_binary(ip),
+         {:ok, addr} <- :inet.parse_address(String.to_charlist(ip)),
+         %{} = entry <- find(db, addr),
+         cc when is_binary(cc) <- str(get_in(entry, ["country", "iso_code"])) do
+      case entry["subdivisions"] do
+        [%{"iso_code" => sub} | _] when is_binary(sub) and sub != "" -> "#{cc}-#{sub}"
+        _ -> cc
+      end
+    else
+      _ -> nil
+    end
+  end
+
   @doc "The autonomous system number of `ip`, or nil. Never raises."
   @spec asn(:inet.ip_address() | term(), atom()) :: non_neg_integer() | nil
   def asn(ip, db \\ @asn) do

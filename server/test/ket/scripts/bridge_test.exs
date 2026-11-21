@@ -188,6 +188,29 @@ defmodule Ket.Scripts.BridgeTest do
     assert {404, _, %{"code" => "not_found"}} = post(sock, "/elsewhere", inv, %{})
   end
 
+  test "bridge call metrics label unknown and malformed op names as invalid", %{sock: sock} do
+    pid = self()
+    id = "bridge-label-#{System.unique_integer([:positive])}"
+
+    :telemetry.attach(
+      id,
+      [:ket, :scripts, :bridge, :call, :stop],
+      fn _, _, meta, _ ->
+        send(pid, {:label, meta.op})
+      end,
+      nil
+    )
+
+    on_exit(fn -> :telemetry.detach(id) end)
+    inv = invocation()
+    op(sock, inv, "nope.nothing", %{})
+    assert_receive {:label, "invalid"}
+    op(sock, inv, "Bad-Op", %{})
+    assert_receive {:label, "invalid"}
+    op(sock, inv, "test.echo", %{})
+    assert_receive {:label, "test.echo"}
+  end
+
   test "a body over 1 MiB is rejected", %{sock: sock} do
     inv = invocation()
     big = Jason.encode!(%{args: %{s: String.duplicate("x", 1_100_000)}})

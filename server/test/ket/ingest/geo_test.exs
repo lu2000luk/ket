@@ -2,7 +2,7 @@ defmodule Ket.Ingest.GeoTest do
   # MaxMind's published test databases (test/fixtures/geoip, see NOTICE) under loader ids of their own
   use ExUnit.Case, async: true
 
-  alias Ket.Ingest.Geo
+  alias Ket.Ingest.{Geo, Region}
 
   @fixtures Path.expand("../../fixtures/geoip", __DIR__)
   @empty %{country_code: nil, region: nil, city: nil}
@@ -54,6 +54,20 @@ defmodule Ket.Ingest.GeoTest do
     assert Geo.lookup({81, 2, 69, 142}) == @empty
     assert Geo.lookup({81, 2, 69, 142}, :geo_never_started) == @empty
     assert Geo.asn({89, 160, 20, 112}) == nil
+  end
+
+  test "consent_region: the consent region code of an IP string, from the City database" do
+    region = &Geo.consent_region(&1, :geo_test_city)
+    assert region.("81.2.69.142") == "GB-ENG"
+    assert region.("216.160.83.56") == "US-WA"
+    assert region.("::ffff:81.2.69.142") == "GB-ENG"
+    # a country-only network
+    assert region.("149.101.100.1") == "US"
+    for ip <- ["10.0.0.1", "not an ip", "", nil, {81, 2, 69, 142}], do: assert(region.(ip) == nil)
+    assert Geo.consent_region("81.2.69.142", :geo_never_started) == nil
+
+    # Ket.Ingest.Region falls back to it: no header, no region_lookup, no default database in tests
+    assert Region.resolve({10, 0, 0, 1}, [], "81.2.69.142") == nil
   end
 
   test "asn" do

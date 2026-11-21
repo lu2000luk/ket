@@ -49,9 +49,12 @@ defmodule Ket.Scripts.Bridge.Dispatch do
 
   @doc "Runs `op` with `args` (a decoded JSON object) for `call`."
   def run(call, op, args) do
-    :telemetry.span([:ket, :scripts, :bridge, :call], %{op: op}, fn ->
+    # metric label: only known op names, so a script cannot grow the series without bound
+    label = if valid_op(op) == :ok and match?({:ok, _}, lookup(op)), do: op, else: "invalid"
+
+    :telemetry.span([:ket, :scripts, :bridge, :call], %{op: label}, fn ->
       result = execute(call, op, args)
-      {result, %{op: op, status: status(result)}}
+      {result, %{op: label, status: status(result)}}
     end)
   end
 
