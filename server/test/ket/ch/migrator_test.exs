@@ -1,0 +1,54 @@
+defmodule Ket.CH.MigratorTest do
+  use ExUnit.Case, async: true
+
+  alias Ket.CH.Migrator
+
+  @path Path.expand("../../support/ch_migrations", __DIR__)
+  @host System.get_env("KET_DEPS_HOST", "127.0.0.1")
+  @conn [hostname: @host, port: 18123, username: "ket", password: "ket"]
+
+  @moduletag :tmp_dir
+
+  test "render expands single-node and cluster variables" do
+    sql = "{engine}MergeTree {on_cluster} {database} {cluster}"
+    assert Migrator.render(sql, Migrator.vars("d", nil)) == "MergeTree  d "
+    assert Migrator.render(sql, Migrator.vars("d", "c")) == "ReplicatedMergeTree ON CLUSTER c d c"
+  end
+
+  test "rejects unsafe identifiers" do
+    assert_raise ArgumentError, fn -> Migrator.run(self(), database: "a; DROP", path: @path) end
+  end
+
+  test "comment-only statements are skipped", %{tmp_dir: dir} do
+    File.write!(Path.join(dir, "0001_a.sql"), "-- header\nSELECT 1;\n-- trailing\n")
+    db = "r7_stmt_#{System.unique_integer([:positive])}"
+    {:ok, conn} = Ch.start_link(@conn)
+    on_exit(fn -> drop(db) end)
+    assert Migrator.run(conn, database: db, path: dir) == [1]
+  end
+
+  test "applies on a single node with plain engines and is idempotent" do
+    db = "r7_ch_#{System.unique_integer([:positive])}"
+    {:ok, conn} = Ch.start_link(@conn)
+    on_exit(fn -> drop(db) end)
+
+    assert Migrator.run(conn, database: db, path: @path) == [1]
+    assert Migrator.run(conn, database: db, path: @path) == []
+
+    assert %{rows: [[1]]} = Ch.query!(conn, "SELECT count() FROM #{db}.probe")
+
+    assert %{rows: [["ReplacingMergeTree"]]} =
+             Ch.query!(
+               conn,
+               "SELECT engine FROM system.tables WHERE database = '#{db}' AND name = 'probe'"
+             )
+
+    assert %{rows: [[1, "template_probe"]]} =
+             Ch.query!(conn, "SELECT version, name FROM #{db}.schema_migrations")
+  end
+
+  defp drop(db) do
+    {:ok, conn} = Ch.start_link(@conn)
+    Ch.query!(conn, "DROP DATABASE IF EXISTS #{db}")
+  end
+end

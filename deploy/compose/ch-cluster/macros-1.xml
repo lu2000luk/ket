@@ -1,0 +1,1 @@
+<clickhouse><macros><cluster>ket_cluster</cluster><shard>01</shard><replica>ch1</replica></macros></clickhouse>

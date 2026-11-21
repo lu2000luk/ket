@@ -35,4 +35,4 @@ Ecto.Migrator.run(repo, [Ecto.Migrator.migrations_path(repo), "test/support/migr
 
 if repo == Ket.Repo.PG, do: Ecto.Adapters.SQL.Sandbox.mode(repo, :manual)
 
-ExUnit.start(exclude: if(System.get_env("KET_TEST_TURSO_URL"), do: [], else: [:turso]))
+ExUnit.start(exclude: [:ch_cluster] ++ if(System.get_env("KET_TEST_TURSO_URL"), do: [], else: [:turso]))
