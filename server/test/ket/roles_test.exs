@@ -1,14 +1,24 @@
 defmodule Ket.RolesTest do
-  use ExUnit.Case, async: true
+  # stops the application's role subtrees while it starts its own: role children register names
+  use ExUnit.Case, async: false
+
+  setup do
+    ids = for {{:role, _} = id, _, _, _} <- Supervisor.which_children(Ket.Supervisor), do: id
+    Enum.each(ids, &(:ok = Supervisor.terminate_child(Ket.Supervisor, &1)))
+    on_exit(fn -> Enum.each(ids, &Supervisor.restart_child(Ket.Supervisor, &1)) end)
+  end
 
   defp started(roles) do
     {:ok, sup} = Supervisor.start_link(Ket.Roles.child_specs(roles), strategy: :one_for_one)
 
-    for {{:role, r}, pid, :supervisor, _} <- Supervisor.which_children(sup) do
-      assert is_pid(pid)
-      r
-    end
-    |> Enum.sort()
+    started =
+      for {{:role, r}, pid, :supervisor, _} <- Supervisor.which_children(sup) do
+        assert is_pid(pid)
+        r
+      end
+
+    Supervisor.stop(sup)
+    Enum.sort(started)
   end
 
   for role <- Ket.Config.roles() do

@@ -2,7 +2,7 @@ defmodule Ket.Roles do
   @moduledoc """
   One supervision subtree per `KET_ROLES` role. Later steps add children to `children/1`.
   """
-  use Boundary, deps: [], exports: []
+  use Boundary, deps: [Ket.Shard], exports: []
 
   @doc "Child specs for the given roles: one supervisor per role."
   def child_specs(roles) do
@@ -15,6 +15,6 @@ defmodule Ket.Roles do
     end
   end
 
-  # No role has children yet.
+  defp children(:state), do: [Ket.Shard]
   defp children(_role), do: []
 end

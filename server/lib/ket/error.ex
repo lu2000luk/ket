@@ -19,7 +19,8 @@ defmodule Ket.Error do
     forbidden: 403,
     not_found: 404,
     conflict: 409,
-    confirmation_required: 409
+    confirmation_required: 409,
+    unavailable: 503
   }
 
   @spec new(atom(), String.t(), map()) :: t()
