@@ -473,7 +473,7 @@ Per-invocation limits, enforced in `:ket_inflight` counters. They exist so a bug
   5. Add `Idempotency-Key: <inv idempotency key>:<seq>` on non-GET requests from durable invocations, unless the script sets one.
   6. Telemetry and per-env egress counters. Optionally write `$script_fetch` debug rows when tracing is on. Logs, traces and error messages record the URL and headers with every substituted secret re-masked (`https://ket-secret.invalid/<name>`).
 - There is no host allowlist: under R-1 a script may call any host. What remains is what protects the server and the logs.
-- Webhook helpers (`discordWebhook`, `slackWebhook`, `webhook`) are pure JS in the shim that build the request (multipart for `files`) and call the `net.fetch` bridge op with `url_ref`. `utils.webhook({sign})` adds Standard Webhooks headers, computed in Elixir from the named secret (the secret never enters JS).
+- Webhook helpers (`discordWebhook`, `slackWebhook`, `webhook`) are pure JS in the shim that build the request (multipart for Discord `files`; Slack `attachments` are `KetFile`s sent through Slack's external file-upload API with the message's `botToken`, R-13) and call the `net.fetch` bridge op with `url_ref`. `utils.webhook({sign})` adds Standard Webhooks headers, computed in Elixir from the named secret (the secret never enters JS).
 - Contract test: owner example 3 verbatim (§8) against real workerd and a mock Discord.
 
 ### 5.6 Latency budget for one bridge call (target p50 200 µs / p99 1.5 ms)
@@ -1249,7 +1249,12 @@ declare global {
       allowedMentions?: { parse?: ReadonlyArray<"everyone" | "users" | "roles">; users?: string[]; roles?: string[] };
       threadId?: string;
     }
-    interface SlackMessage { text?: string; blocks?: ReadonlyArray<JsonObject>; attachments?: ReadonlyArray<JsonObject>; threadTs?: string }
+    interface SlackMessage {
+      text?: string; blocks?: ReadonlyArray<JsonObject>; threadTs?: string;
+      /** Uploaded as Slack files (files.getUploadURLExternal + files.completeUploadExternal), shared to `channel`. Incoming-webhook URLs can't carry files, so attachments need `botToken` (files:write) and `channel`. */
+      attachments?: ReadonlyArray<KetFile>;
+      botToken?: SecretRef; channel?: string;
+    }
     interface WebhookResult { readonly ok: boolean; readonly status: number; readonly body: string }
 
     // ───────── smartDecide ─────────

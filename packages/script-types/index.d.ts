@@ -614,7 +614,12 @@ declare global {
       allowedMentions?: { parse?: ReadonlyArray<"everyone" | "users" | "roles">; users?: string[]; roles?: string[] };
       threadId?: string;
     }
-    interface SlackMessage { text?: string; blocks?: ReadonlyArray<JsonObject>; attachments?: ReadonlyArray<JsonObject>; threadTs?: string }
+    interface SlackMessage {
+      text?: string; blocks?: ReadonlyArray<JsonObject>; threadTs?: string;
+      /** Uploaded as Slack files (files.getUploadURLExternal + files.completeUploadExternal), shared to `channel`. Incoming-webhook URLs can't carry files, so attachments need `botToken` (files:write) and `channel`. */
+      attachments?: ReadonlyArray<KetFile>;
+      botToken?: SecretRef; channel?: string;
+    }
     interface WebhookResult { readonly ok: boolean; readonly status: number; readonly body: string }
 
     // ───────── smartDecide ─────────
