@@ -45,7 +45,7 @@ defmodule Ket.Computed do
       Ket.Types.JSON,
       Ket.Webhooks
     ],
-    exports: [Auth, Cache, Definition]
+    exports: [Auth, Cache, Definition, Results]
 
   import Ecto.Query, only: [from: 2]
 

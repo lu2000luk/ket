@@ -66,7 +66,7 @@ defmodule KetWeb.Edge.Router do
   defp cors(conn, _) do
     conn
     |> put_resp_header("access-control-allow-origin", "*")
-    |> put_resp_header("access-control-allow-methods", "GET, POST, PUT, OPTIONS")
+    |> put_resp_header("access-control-allow-methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
     |> put_resp_header(
       "access-control-allow-headers",
       "authorization, content-type, content-encoding, ket-user-token, if-none-match, if-match, last-event-id, " <>

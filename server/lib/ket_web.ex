@@ -13,6 +13,7 @@ defmodule KetWeb do
       Ket.Ingest,
       Ket.Keys,
       Ket.Ops,
+      Ket.Scripts,
       Ket.UserKV
     ],
     exports: [Admin, PathDispatch]
