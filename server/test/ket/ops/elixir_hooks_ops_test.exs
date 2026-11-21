@@ -34,7 +34,12 @@ defmodule Ket.Ops.ElixirHooksOpsTest do
     {:ok, prj} = Tenancy.create_project(%{org_id: org.id, slug: "app", name: "App"})
 
     {:ok, env} =
-      Tenancy.create_environment(%{project_id: prj.id, slug: "dev", name: "dev", kind: :development})
+      Tenancy.create_environment(%{
+        project_id: prj.id,
+        slug: "dev",
+        name: "dev",
+        kind: :development
+      })
 
     member = fn email, role ->
       m = Repo.insert!(%Member{email: email})
@@ -69,7 +74,8 @@ defmodule Ket.Ops.ElixirHooksOpsTest do
     assert {:ok, %{versions: []}} =
              Ops.run("elixir_hooks.list", c.admin, %{"project_id" => c.prj, "slug" => "other"})
 
-    assert {:ok, %{id: ^id}} = Ops.run("elixir_hooks.get", c.admin, %{"project_id" => c.prj, "id" => id})
+    assert {:ok, %{id: ^id}} =
+             Ops.run("elixir_hooks.get", c.admin, %{"project_id" => c.prj, "id" => id})
 
     assert {:ok, %{loaded: true, loaded_here: true}} =
              Ops.run("elixir_hooks.load", c.admin, %{"project_id" => c.prj, "id" => id})
@@ -88,11 +94,13 @@ defmodule Ket.Ops.ElixirHooksOpsTest do
     assert {:ok, %{loaded: false, loaded_here: false}} =
              Ops.run("elixir_hooks.unload", c.admin, %{"project_id" => c.prj, "id" => id})
 
-    assert {:ok, _} = Ops.run("elixir_hooks.delete", c.admin, %{"project_id" => c.prj, "id" => id})
+    assert {:ok, _} =
+             Ops.run("elixir_hooks.delete", c.admin, %{"project_id" => c.prj, "id" => id})
 
     ops = Repo.all(from(e in Entry, where: e.org_id == ^c.org.id, select: e.op))
 
-    for op <- ~w(elixir_hooks.create elixir_hooks.load elixir_hooks.test elixir_hooks.unload elixir_hooks.delete),
+    for op <-
+          ~w(elixir_hooks.create elixir_hooks.load elixir_hooks.test elixir_hooks.unload elixir_hooks.delete),
         do: assert(op in ops, op)
   end
 
@@ -111,7 +119,9 @@ defmodule Ket.Ops.ElixirHooksOpsTest do
 
     for actor <- [c.project_admin, key, script] do
       assert {:error, %{code: :forbidden}} = Ops.run("elixir_hooks.create", actor, params)
-      assert {:error, %{code: :forbidden}} = Ops.run("plugins.reload", actor, %{"org_id" => c.org.id})
+
+      assert {:error, %{code: :forbidden}} =
+               Ops.run("plugins.reload", actor, %{"org_id" => c.org.id})
     end
 
     assert Repo.aggregate(ElixirHooks.Version, :count) == 0

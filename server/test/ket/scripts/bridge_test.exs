@@ -372,12 +372,15 @@ defmodule Ket.Scripts.BridgeTest do
       )
 
     for name <-
-          ~w(config.get appdb.query ext.call jobs.enqueue ai.smart_decide ai.complete secrets.get flags.set_state offers.grant offers.revoke journeys.enroll),
+          ~w(config.get appdb.query jobs.enqueue ai.smart_decide ai.complete secrets.get flags.set_state offers.grant offers.revoke journeys.enroll),
         do:
           assert(
             {503, _, %{"code" => "unavailable", "detail" => "not available yet: " <> _}} =
               op(sock, inv, name, %{})
           )
+
+    # ext.call is served by loaded Elixir hook modules (#60): an unknown name is not_found
+    assert {404, _, %{"code" => "not_found"}} = op(sock, inv, "ext.call", %{"name" => "nope"})
 
     assert {403, _, _} = op(sock, invocation(capabilities: []), "flags.evaluate", %{})
   end

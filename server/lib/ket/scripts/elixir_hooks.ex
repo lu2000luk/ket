@@ -68,7 +68,9 @@ defmodule Ket.Scripts.ElixirHooks do
   defp enabled do
     if enabled?(),
       do: :ok,
-      else: {:error, Error.new(:unavailable, "Elixir hooks are turned off (KET_PLUGINS_ENABLED=false)")}
+      else:
+        {:error,
+         Error.new(:unavailable, "Elixir hooks are turned off (KET_PLUGINS_ENABLED=false)")}
   end
 
   # --- versions ----------------------------------------------------------------------------------------------
@@ -99,30 +101,33 @@ defmodule Ket.Scripts.ElixirHooks do
         diagnostics: []
       }
 
-      case Build.run(id, files) do
-        {:ok, b} ->
-          with {:ok, _} <- store(b) do
-            Repo.insert(%{
-              base
-              | status: "ready",
-                elixir_module: b.namespace,
-                bundle_sha256: b.sha256,
-                bundle_bytes: b.bytes,
-                manifest: b.manifest,
-                diagnostics: b.diagnostics
-            })
-          end
-
-        {:failed, diagnostics} ->
-          Repo.insert(%{base | status: "failed", diagnostics: diagnostics})
-      end
+      id |> Build.run(files) |> insert(base)
     end
   end
+
+  defp insert({:ok, b}, base) do
+    with {:ok, _} <- store(b) do
+      Repo.insert(%{
+        base
+        | status: "ready",
+          elixir_module: b.namespace,
+          bundle_sha256: b.sha256,
+          bundle_bytes: b.bytes,
+          manifest: b.manifest,
+          diagnostics: b.diagnostics
+      })
+    end
+  end
+
+  defp insert({:failed, diagnostics}, base),
+    do: Repo.insert(%{base | status: "failed", diagnostics: diagnostics})
 
   defp check_slug(slug) do
     if is_binary(slug) and Regex.match?(@slug, slug),
       do: :ok,
-      else: {:error, Error.new(:invalid_input, "slug must be lowercase letters, digits, - or _ (max 63)")}
+      else:
+        {:error,
+         Error.new(:invalid_input, "slug must be lowercase letters, digits, - or _ (max 63)")}
   end
 
   defp next_number(prj, slug) do
@@ -132,7 +137,9 @@ defmodule Ket.Scripts.ElixirHooks do
   end
 
   defp source_sha(files) when is_map(files),
-    do: :crypto.hash(:sha256, :erlang.term_to_binary(Enum.sort(files))) |> Base.encode16(case: :lower)
+    do:
+      :crypto.hash(:sha256, :erlang.term_to_binary(Enum.sort(files)))
+      |> Base.encode16(case: :lower)
 
   defp source_sha(_), do: :crypto.hash(:sha256, "") |> Base.encode16(case: :lower)
 
@@ -140,8 +147,11 @@ defmodule Ket.Scripts.ElixirHooks do
 
   defp store(b) do
     case Storage.put(bundle_key(b.sha256), b.archive) do
-      {:ok, _} = ok -> ok
-      {:error, reason} -> {:error, Error.new(:unavailable, "could not store the build: #{inspect(reason)}")}
+      {:ok, _} = ok ->
+        ok
+
+      {:error, reason} ->
+        {:error, Error.new(:unavailable, "could not store the build: #{inspect(reason)}")}
     end
   end
 
@@ -152,10 +162,13 @@ defmodule Ket.Scripts.ElixirHooks do
       {:ok, bin} ->
         if :crypto.hash(:sha256, bin) |> Base.encode16(case: :lower) == sha,
           do: {:ok, bin},
-          else: {:error, Error.new(:script_load_error, "stored archive #{sha} does not match its hash")}
+          else:
+            {:error,
+             Error.new(:script_load_error, "stored archive #{sha} does not match its hash")}
 
       {:error, reason} ->
-        {:error, Error.new(:script_load_error, "archive #{sha} is not in storage (#{inspect(reason)})")}
+        {:error,
+         Error.new(:script_load_error, "archive #{sha} is not in storage (#{inspect(reason)})")}
     end
   end
 
@@ -194,7 +207,9 @@ defmodule Ket.Scripts.ElixirHooks do
          {:ok, _entry} <- Loader.load(v.id, archive, %{sha256: v.bundle_sha256}),
          {:ok, v} <- Repo.update(Ecto.Changeset.change(v, loaded: true)) do
       Repo.after_commit(fn ->
-        broadcast({:elixir_hooks, :load, v.id, %{sha256: v.bundle_sha256}, %{sha256: v.bundle_sha256}})
+        broadcast(
+          {:elixir_hooks, :load, v.id, %{sha256: v.bundle_sha256}, %{sha256: v.bundle_sha256}}
+        )
       end)
 
       {:ok, v}
@@ -210,7 +225,8 @@ defmodule Ket.Scripts.ElixirHooks do
   Unloads a version on every node and clears its loaded flag. With `delay_ms` (at most 24 h) nodes keep it that
   long first (03 §13: after its last deployment ends). In-flight invocations finish on the code they started on.
   """
-  @spec unload(String.t(), String.t(), non_neg_integer()) :: {:ok, Version.t()} | {:error, Error.t()}
+  @spec unload(String.t(), String.t(), non_neg_integer()) ::
+          {:ok, Version.t()} | {:error, Error.t()}
   def unload(prj, id, delay_ms \\ 0) do
     with :ok <- check_delay(delay_ms),
          {:ok, v} <- get(prj, id),
@@ -228,17 +244,17 @@ defmodule Ket.Scripts.ElixirHooks do
   @spec delete(String.t(), String.t()) :: {:ok, Version.t()} | {:error, Error.t()}
   def delete(prj, id) do
     with {:ok, v} <- get(prj, id),
-         :ok <- if(v.loaded, do: {:error, Error.new(:conflict, "unload the version first")}, else: :ok),
+         :ok <-
+           if(v.loaded, do: {:error, Error.new(:conflict, "unload the version first")}, else: :ok),
          {:ok, v} <- Repo.delete(v) do
-      if v.bundle_sha256 do
-        Repo.after_commit(fn ->
-          shared = Repo.exists?(from(o in Version, where: o.bundle_sha256 == ^v.bundle_sha256))
-          unless shared, do: Storage.delete(bundle_key(v.bundle_sha256))
-        end)
-      end
-
+      if v.bundle_sha256, do: Repo.after_commit(fn -> drop_archive(v.bundle_sha256) end)
       {:ok, v}
     end
+  end
+
+  defp drop_archive(sha) do
+    unless Repo.exists?(from(o in Version, where: o.bundle_sha256 == ^sha)),
+      do: Storage.delete(bundle_key(sha))
   end
 
   @doc "Whether `key` (a version id or `plugin:<app>`) is loaded on this node."
@@ -277,14 +293,22 @@ defmodule Ket.Scripts.ElixirHooks do
   rescue
     e ->
       # the app DB may still be migrating: back off and retry (at most every 30 s)
-      if attempt == 0, do: Logger.warning("Elixir hooks wait for the app DB: #{Exception.message(e)}")
+      if attempt == 0,
+        do: Logger.warning("Elixir hooks wait for the app DB: #{Exception.message(e)}")
+
       Process.sleep(min(1_000 * (attempt + 1), 30_000))
       boot_load(attempt + 1)
   end
 
   defp broadcast(msg) do
     if Process.whereis(Ket.PubSub),
-      do: Phoenix.PubSub.broadcast_from(Ket.PubSub, Process.whereis(Loader) || self(), Loader.topic(), msg)
+      do:
+        Phoenix.PubSub.broadcast_from(
+          Ket.PubSub,
+          Process.whereis(Loader) || self(),
+          Loader.topic(),
+          msg
+        )
 
     :ok
   end
@@ -343,7 +367,14 @@ defmodule Ket.Scripts.ElixirHooks do
   defp script_name(%{kind: :plugin, app: app}), do: app
   defp script_name(%{key: key}), do: key
 
-  @atoms %{"closed" => :closed, "open" => :open, "log" => :log, "sk" => :sk, "pk" => :pk, "pk_verified" => :pk_verified}
+  @atoms %{
+    "closed" => :closed,
+    "open" => :open,
+    "log" => :log,
+    "sk" => :sk,
+    "pk" => :pk,
+    "pk_verified" => :pk_verified
+  }
 
   defp handler_options(o) do
     for {k, key} <- [
@@ -442,7 +473,9 @@ defmodule Ket.Scripts.ElixirHooks do
     do: base(r, us) |> Map.merge(%{status: "error", error: err})
 
   defp report({:ok, r}, variant, us) do
-    effects_ok = match?({:ok, _}, Effects.apply(variant.effects_allowed, r["effects"] || [], :return))
+    effects_ok =
+      match?({:ok, _}, Effects.apply(variant.effects_allowed, r["effects"] || [], :return))
+
     result_ok = Result.valid?(variant.result_schema, r["result"])
 
     status =
@@ -490,16 +523,17 @@ defmodule Ket.Scripts.ElixirHooks do
   @doc "Unloads every plugin and loads `KET_PLUGINS_DIR` again, on this node and every other one."
   @spec reload_plugins() :: {:ok, [map()]} | {:error, Error.t()}
   def reload_plugins do
-    with :ok <- enabled() do
-      case plugins_dir() do
-        nil ->
-          {:error, Error.new(:unavailable, "no plugin directory is configured (KET_PLUGINS_DIR)")}
+    with :ok <- enabled(),
+         dir when is_binary(dir) <- plugins_dir() do
+      reports = Loader.reload_plugins(dir)
+      Repo.after_commit(fn -> broadcast({:elixir_hooks, :reload_plugins, dir}) end)
+      {:ok, reports}
+    else
+      nil ->
+        {:error, Error.new(:unavailable, "no plugin directory is configured (KET_PLUGINS_DIR)")}
 
-        dir ->
-          reports = Loader.reload_plugins(dir)
-          Repo.after_commit(fn -> broadcast({:elixir_hooks, :reload_plugins, dir}) end)
-          {:ok, reports}
-      end
+      error ->
+        error
     end
   end
 

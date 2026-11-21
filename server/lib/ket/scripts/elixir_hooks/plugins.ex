@@ -23,16 +23,38 @@ defmodule Ket.Scripts.ElixirHooks.Plugins do
             do: load(ebin)
 
       {:error, reason} ->
-        [%{status: "error", key: nil, app: nil, path: dir, error: "cannot read #{dir}: #{reason}"}]
+        [
+          %{
+            status: "error",
+            key: nil,
+            app: nil,
+            path: dir,
+            error: "cannot read #{dir}: #{reason}"
+          }
+        ]
     end
   end
 
   defp load(ebin) do
-    base = %{status: "error", key: nil, app: nil, vsn: nil, path: ebin, hooks: [], ext_functions: []}
+    base = %{
+      status: "error",
+      key: nil,
+      app: nil,
+      vsn: nil,
+      path: ebin,
+      hooks: [],
+      ext_functions: []
+    }
 
     case app_file(ebin) do
       {:ok, app, props} ->
-        base = %{base | app: Atom.to_string(app), key: "plugin:#{app}", vsn: to_string(props[:vsn])}
+        base = %{
+          base
+          | app: Atom.to_string(app),
+            key: "plugin:#{app}",
+            vsn: to_string(props[:vsn])
+        }
+
         load(ebin, app, props, base)
 
       {:error, msg} ->
@@ -86,8 +108,11 @@ defmodule Ket.Scripts.ElixirHooks.Plugins do
     case Path.wildcard(Path.join(ebin, "*.app")) do
       [file] ->
         case :file.consult(String.to_charlist(file)) do
-          {:ok, [{:application, app, props}]} when is_atom(app) and is_list(props) -> {:ok, app, props}
-          _ -> {:error, "#{Path.basename(file)} is not an application resource file"}
+          {:ok, [{:application, app, props}]} when is_atom(app) and is_list(props) ->
+            {:ok, app, props}
+
+          _ ->
+            {:error, "#{Path.basename(file)} is not an application resource file"}
         end
 
       [] ->
@@ -132,7 +157,9 @@ defmodule Ket.Scripts.ElixirHooks.Plugins do
         end)
 
     cond do
-      mod == nil -> {:error, "no module implements Ket.Hooks (set ket_hooks in the .app env)"}
+      mod == nil ->
+        {:error, "no module implements Ket.Hooks (set ket_hooks in the .app env)"}
+
       not (function_exported?(mod, :hooks, 0) and function_exported?(mod, :handle, 3)) ->
         {:error, "#{inspect(mod)} must define hooks/0 and handle/3"}
 

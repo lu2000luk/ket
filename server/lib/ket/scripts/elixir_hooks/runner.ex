@@ -46,17 +46,21 @@ defmodule Ket.Scripts.ElixirHooks.Runner do
         ref = make_ref()
         api = api(inv, hook, deadline, ref, opts)
 
-        task =
-          Task.Supervisor.async_nolink(@sup, fn ->
-            Process.flag(:max_heap_size, %{size: @max_heap_words, kill: true, error_logger: false})
-            Logger.metadata(ket_invocation: inv, ket_hook: hook)
-            guarded(fn -> mod.handle(hook, ctx, api) end)
-          end)
-
-        out = Task.yield(task, max(deadline_ms, 0)) || Task.shutdown(task, :brutal_kill)
+        out = limited(fn -> mod.handle(hook, ctx, api) end, deadline_ms)
         {logs, would_do} = drain(ref)
         answer(out, logs, would_do, opts)
     end
+  end
+
+  # runs `fun` in its own process under the heap limit and `timeout_ms`: `{:ok, value}`, `{:exit, reason}` or nil
+  defp limited(fun, timeout_ms) do
+    task =
+      Task.Supervisor.async_nolink(@sup, fn ->
+        Process.flag(:max_heap_size, %{size: @max_heap_words, kill: true, error_logger: false})
+        guarded(fun)
+      end)
+
+    Task.yield(task, max(timeout_ms, 0)) || Task.shutdown(task, :brutal_kill)
   end
 
   defp guarded(fun) do
@@ -208,26 +212,32 @@ defmodule Ket.Scripts.ElixirHooks.Runner do
         {:error, Error.new(:not_found, "no ext function #{name} is loaded")}
 
       fun ->
-        remaining = max((call[:deadline_mono_ms] || now_ms() + 1_000) - now_ms(), 0)
+        remaining = (call[:deadline_mono_ms] || now_ms() + 1_000) - now_ms()
 
-        task =
-          Task.Supervisor.async_nolink(@sup, fn ->
-            Process.flag(:max_heap_size, %{size: @max_heap_words, kill: true, error_logger: false})
-            guarded(fn -> fun.(Map.get(args, "args", %{})) end)
-          end)
-
-        case Task.yield(task, remaining) || Task.shutdown(task, :brutal_kill) do
-          {:ok, {:ok, value}} -> json_value(value)
-          {:ok, {:error, reason}} -> {:error, Error.new(:invalid_input, brief(reason))}
-          {:ok, {:raised, _}} -> {:error, Error.new(:script_error, "ext function #{name} raised")}
-          {:ok, other} -> {:error, Error.new(:script_error, "ext function returned #{brief(other)}")}
-          nil -> {:error, Error.new(:deadline_exceeded, "ext function #{name} timed out")}
-          {:exit, _} -> {:error, Error.new(:script_error, "ext function #{name} was killed")}
-        end
+        fn -> fun.(Map.get(args, "args", %{})) end
+        |> limited(remaining)
+        |> ext_answer(name)
     end
   end
 
   def ext_call(_call, _args), do: {:error, Error.new(:invalid_input, "ext.call needs name")}
+
+  defp ext_answer({:ok, {:ok, value}}, _name), do: json_value(value)
+
+  defp ext_answer({:ok, {:error, reason}}, _name),
+    do: {:error, Error.new(:invalid_input, brief(reason))}
+
+  defp ext_answer({:ok, {:raised, _}}, name),
+    do: {:error, Error.new(:script_error, "ext function #{name} raised")}
+
+  defp ext_answer({:ok, other}, _name),
+    do: {:error, Error.new(:script_error, "ext function returned #{brief(other)}")}
+
+  defp ext_answer(nil, name),
+    do: {:error, Error.new(:deadline_exceeded, "ext function #{name} timed out")}
+
+  defp ext_answer({:exit, _}, name),
+    do: {:error, Error.new(:script_error, "ext function #{name} was killed")}
 
   defp json_value(value) do
     case Jason.encode(value) do
@@ -265,5 +275,7 @@ defmodule Ket.Scripts.ElixirHooks.Runner do
   end
 
   defp now_ms, do: System.monotonic_time(:millisecond)
-  defp brief(term), do: if(is_binary(term), do: term, else: inspect(term, limit: 5, printable_limit: 200))
+
+  defp brief(term),
+    do: if(is_binary(term), do: term, else: inspect(term, limit: 5, printable_limit: 200))
 end

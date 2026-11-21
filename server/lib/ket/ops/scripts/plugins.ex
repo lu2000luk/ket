@@ -8,7 +8,11 @@ defmodule Ket.Ops.Plugins.Schemas do
     type: :object,
     properties: %{
       app: %Schema{type: :string, nullable: true, description: "OTP application name"},
-      key: %Schema{type: :string, nullable: true, description: "load key `plugin:<app>` (handler version_key)"},
+      key: %Schema{
+        type: :string,
+        nullable: true,
+        description: "load key `plugin:<app>` (handler version_key)"
+      },
       vsn: %Schema{type: :string, nullable: true},
       path: %Schema{type: :string, description: "the app's ebin directory"},
       status: %Schema{type: :string, enum: ["loaded", "error"]},

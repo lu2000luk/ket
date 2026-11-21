@@ -2,6 +2,7 @@ defmodule Ket.Ops.ElixirHooks.Schemas do
   @moduledoc false
   # shared schemas of the elixir_hooks.* Ops (03 §13)
   require OpenApiSpex
+  alias Ket.Scripts.ElixirHooks
   alias OpenApiSpex.Schema
 
   @fields ~w(id project_id slug number status elixir_module bundle_sha256 bundle_bytes source_sha256 manifest
@@ -19,7 +20,8 @@ defmodule Ket.Ops.ElixirHooks.Schemas do
       elixir_module: %Schema{
         type: :string,
         nullable: true,
-        description: "generated namespace, e.g. Elixir.KetHooks.V3f2a…; the entry module is <namespace>.Hooks"
+        description:
+          "generated namespace, e.g. Elixir.KetHooks.V3f2a…; the entry module is <namespace>.Hooks"
       },
       bundle_sha256: %Schema{type: :string, nullable: true},
       bundle_bytes: %Schema{type: :integer, nullable: true},
@@ -50,7 +52,7 @@ defmodule Ket.Ops.ElixirHooks.Schemas do
       v
       |> Map.take(@fields)
       |> Map.merge(%{
-        loaded_here: Ket.Scripts.ElixirHooks.loaded?(v.id),
+        loaded_here: ElixirHooks.loaded?(v.id),
         created_at: v.inserted_at,
         updated_at: v.updated_at
       })
@@ -91,7 +93,10 @@ defmodule Ket.Ops.ElixirHooks.Schemas do
       title: title,
       type: :object,
       properties:
-        Map.merge(%{project_id: %Schema{type: :string, description: "Project id (`prj_...`)"}}, extra),
+        Map.merge(
+          %{project_id: %Schema{type: :string, description: "Project id (`prj_...`)"}},
+          extra
+        ),
       required: [:project_id | required],
       additionalProperties: false
     }
@@ -106,6 +111,7 @@ end
 defmodule Ket.Ops.ElixirHooks.Create do
   @moduledoc "Op `elixir_hooks.create` (03 §13 Authoring and Build)."
   alias Ket.Ops.ElixirHooks.Schemas
+  alias Ket.Scripts.ElixirHooks
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -120,7 +126,8 @@ defmodule Ket.Ops.ElixirHooks.Create do
           files: %Schema{
             type: :object,
             additionalProperties: %Schema{type: :string},
-            description: "file name (lowercase, .ex) => Elixir source; ≤ 50 files, ≤ 1 MB in total"
+            description:
+              "file name (lowercase, .ex) => Elixir source; ≤ 50 files, ≤ 1 MB in total"
           },
           message: %Schema{type: :string, maxLength: 1000}
         },
@@ -169,7 +176,11 @@ defmodule Ket.Ops.ElixirHooks.Create do
   @impl true
   def run(actor, input, opts) do
     with {:ok, v} <-
-           Ket.Scripts.ElixirHooks.create(opts[:target], Map.from_struct(input), actor.id || "system") do
+           ElixirHooks.create(
+             opts[:target],
+             Map.from_struct(input),
+             actor.id || "system"
+           ) do
       {:ok, Schemas.render(v), %{id: [nil, v.id], slug: [nil, v.slug], status: [nil, v.status]}}
     end
   end
@@ -179,6 +190,7 @@ defmodule Ket.Ops.ElixirHooks.List do
   @moduledoc "Op `elixir_hooks.list` (03 §13)."
   alias Ket.Ops.ElixirHooks.Schemas
   alias Ket.Ops.Page
+  alias Ket.Scripts.ElixirHooks
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -230,7 +242,7 @@ defmodule Ket.Ops.ElixirHooks.List do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, {vs, next}} <-
-           Ket.Scripts.ElixirHooks.page(
+           ElixirHooks.page(
              opts[:target].project_id,
              Page.opts(input) ++ [slug: input.slug]
            ),
@@ -241,6 +253,7 @@ end
 defmodule Ket.Ops.ElixirHooks.Get do
   @moduledoc "Op `elixir_hooks.get` (03 §13)."
   alias Ket.Ops.ElixirHooks.Schemas
+  alias Ket.Scripts.ElixirHooks
 
   defmodule Input do
     @moduledoc false
@@ -264,7 +277,10 @@ defmodule Ket.Ops.ElixirHooks.Get do
     toolset: :scripts,
     examples: [
       %{
-        input: %{project_id: "prj_01h455vb4pex5vsknk084sn02q", id: "scv_01h455vb4pex5vsknk084sn02q"},
+        input: %{
+          project_id: "prj_01h455vb4pex5vsknk084sn02q",
+          id: "scv_01h455vb4pex5vsknk084sn02q"
+        },
         output: Schemas.example(),
         note: "one version"
       }
@@ -272,7 +288,7 @@ defmodule Ket.Ops.ElixirHooks.Get do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, v} <- Ket.Scripts.ElixirHooks.get(opts[:target].project_id, input.id),
+    with {:ok, v} <- ElixirHooks.get(opts[:target].project_id, input.id),
          do: {:ok, Schemas.render(v)}
   end
 end
@@ -280,6 +296,7 @@ end
 defmodule Ket.Ops.ElixirHooks.Load do
   @moduledoc "Op `elixir_hooks.load` (03 §13 Loading)."
   alias Ket.Ops.ElixirHooks.Schemas
+  alias Ket.Scripts.ElixirHooks
 
   defmodule Input do
     @moduledoc false
@@ -308,7 +325,10 @@ defmodule Ket.Ops.ElixirHooks.Load do
     undo: {:inverse, "elixir_hooks.unload"},
     examples: [
       %{
-        input: %{project_id: "prj_01h455vb4pex5vsknk084sn02q", id: "scv_01h455vb4pex5vsknk084sn02q"},
+        input: %{
+          project_id: "prj_01h455vb4pex5vsknk084sn02q",
+          id: "scv_01h455vb4pex5vsknk084sn02q"
+        },
         output: Schemas.example(%{loaded: true, loaded_here: true}),
         note: "load everywhere"
       }
@@ -316,7 +336,7 @@ defmodule Ket.Ops.ElixirHooks.Load do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, v} <- Ket.Scripts.ElixirHooks.load(opts[:target].project_id, input.id),
+    with {:ok, v} <- ElixirHooks.load(opts[:target].project_id, input.id),
          do: {:ok, Schemas.render(v), Schemas.changed(v, :loaded, false)}
   end
 end
@@ -324,6 +344,7 @@ end
 defmodule Ket.Ops.ElixirHooks.Unload do
   @moduledoc "Op `elixir_hooks.unload` (03 §13 Loading)."
   alias Ket.Ops.ElixirHooks.Schemas
+  alias Ket.Scripts.ElixirHooks
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -367,7 +388,10 @@ defmodule Ket.Ops.ElixirHooks.Unload do
     undo: {:inverse, "elixir_hooks.load"},
     examples: [
       %{
-        input: %{project_id: "prj_01h455vb4pex5vsknk084sn02q", id: "scv_01h455vb4pex5vsknk084sn02q"},
+        input: %{
+          project_id: "prj_01h455vb4pex5vsknk084sn02q",
+          id: "scv_01h455vb4pex5vsknk084sn02q"
+        },
         output: Schemas.example(),
         note: "unload now"
       }
@@ -376,7 +400,7 @@ defmodule Ket.Ops.ElixirHooks.Unload do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, v} <-
-           Ket.Scripts.ElixirHooks.unload(opts[:target].project_id, input.id, input.delay_ms || 0),
+           ElixirHooks.unload(opts[:target].project_id, input.id, input.delay_ms || 0),
          do: {:ok, Schemas.render(v), Schemas.changed(v, :loaded, true)}
   end
 end
@@ -384,11 +408,15 @@ end
 defmodule Ket.Ops.ElixirHooks.Delete do
   @moduledoc "Op `elixir_hooks.delete` (03 §13)."
   alias Ket.Ops.ElixirHooks.Schemas
+  alias Ket.Scripts.ElixirHooks
 
   defmodule Input do
     @moduledoc false
     require OpenApiSpex
-    OpenApiSpex.schema(Schemas.project_input("ElixirHooksDeleteInput", %{id: Schemas.id()}, [:id]))
+
+    OpenApiSpex.schema(
+      Schemas.project_input("ElixirHooksDeleteInput", %{id: Schemas.id()}, [:id])
+    )
   end
 
   use Ket.Op,
@@ -409,7 +437,10 @@ defmodule Ket.Ops.ElixirHooks.Delete do
     toolset: :scripts,
     examples: [
       %{
-        input: %{project_id: "prj_01h455vb4pex5vsknk084sn02q", id: "scv_01h455vb4pex5vsknk084sn02q"},
+        input: %{
+          project_id: "prj_01h455vb4pex5vsknk084sn02q",
+          id: "scv_01h455vb4pex5vsknk084sn02q"
+        },
         output: Schemas.example(),
         note: "drop a version"
       }
@@ -417,13 +448,14 @@ defmodule Ket.Ops.ElixirHooks.Delete do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, v} <- Ket.Scripts.ElixirHooks.delete(opts[:target].project_id, input.id),
+    with {:ok, v} <- ElixirHooks.delete(opts[:target].project_id, input.id),
          do: {:ok, Schemas.render(v), %{id: [v.id, nil]}}
   end
 end
 
 defmodule Ket.Ops.ElixirHooks.Test do
   @moduledoc "Op `elixir_hooks.test` (03 §13 Testing): a dry run of one hook."
+  alias Ket.Scripts.ElixirHooks
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -434,16 +466,26 @@ defmodule Ket.Ops.ElixirHooks.Test do
       title: "ElixirHooksTestInput",
       type: :object,
       properties: %{
-        env_id: %Schema{type: :string, description: "Environment id (`env_...`) whose data reads see"},
+        env_id: %Schema{
+          type: :string,
+          description: "Environment id (`env_...`) whose data reads see"
+        },
         id: %Schema{type: :string, description: "`scv_` id of the Elixir hook version"},
-        hook: %Schema{type: :string, description: "hook id the version handles, e.g. crash.report"},
+        hook: %Schema{
+          type: :string,
+          description: "hook id the version handles, e.g. crash.report"
+        },
         ctx: %Schema{type: :object, description: "the ctx snapshot to run with (string keys)"},
         capabilities: %Schema{
           type: :array,
           items: %Schema{type: :string},
           description: "granted capabilities (default: the manifest's)"
         },
-        timeout_ms: %Schema{type: :integer, minimum: 1, description: "bounded by the hook's maximum"}
+        timeout_ms: %Schema{
+          type: :integer,
+          minimum: 1,
+          description: "bounded by the hook's maximum"
+        }
       },
       required: [:env_id, :id, :hook],
       additionalProperties: false
@@ -519,7 +561,7 @@ defmodule Ket.Ops.ElixirHooks.Test do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, r} <-
-           Ket.Scripts.ElixirHooks.test(opts[:target], input.id,
+           ElixirHooks.test(opts[:target], input.id,
              hook: input.hook,
              ctx: input.ctx,
              capabilities: input.capabilities,

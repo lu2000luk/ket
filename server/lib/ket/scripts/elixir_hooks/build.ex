@@ -7,6 +7,7 @@ defmodule Ket.Scripts.ElixirHooks.Build do
   # Namespacing is an AST rewrite, not a textual wrapper: every top-level `defmodule X…` of the version and every
   # alias whose first segment is such an `X` become `KetHooks.V<hex>.X…`, so references between the version's
   # modules resolve in any order and nested modules keep Elixir's own aliasing.
+  alias Ket.Scripts.Bridge.Catalog
   alias Ket.Scripts.HookCatalog
 
   @timeout_ms 10_000
@@ -80,7 +81,8 @@ defmodule Ket.Scripts.ElixirHooks.Build do
         {:failed, [diag("error", "files must map file names to source strings")]}
 
       bad = Enum.find(Map.keys(files), &(not Regex.match?(@file_name, &1) or &1 =~ "..")) ->
-        {:failed, [diag("error", "invalid file name #{inspect(bad)} (lowercase path ending .ex)")]}
+        {:failed,
+         [diag("error", "invalid file name #{inspect(bad)} (lowercase path ending .ex)")]}
 
       files |> Map.values() |> Enum.map(&byte_size/1) |> Enum.sum() > @max_bytes ->
         {:failed, [diag("error", "the sources are over 1 MB")]}
@@ -171,23 +173,23 @@ defmodule Ket.Scripts.ElixirHooks.Build do
     case Enum.find(tops, &reserved?/1) do
       nil ->
         block = {:__block__, [], Enum.map(quoted, fn {_, ast} -> rewrite(ast, ns, tops) end)}
-        modules = Code.compile_quoted(block, "hooks")
-
-        entry = Module.concat(ns, Hooks)
-
-        cond do
-          not Enum.any?(modules, &(elem(&1, 0) == entry)) ->
-            {:error, "the entry module Hooks is missing (defmodule Hooks do use Ket.Hooks ...)"}
-
-          not (function_exported?(entry, :hooks, 0) and function_exported?(entry, :handle, 3)) ->
-            {:error, "Hooks must define hooks/0 and handle/3 (use Ket.Hooks)"}
-
-          true ->
-            with {:ok, manifest} <- manifest(entry), do: {:ok, modules, manifest}
-        end
+        block |> Code.compile_quoted("hooks") |> entry(Module.concat(ns, Hooks))
 
       root ->
         {:error, "a top-level module may not be named #{root} (it shadows an existing module)"}
+    end
+  end
+
+  defp entry(modules, entry) do
+    cond do
+      not Enum.any?(modules, &(elem(&1, 0) == entry)) ->
+        {:error, "the entry module Hooks is missing (defmodule Hooks do use Ket.Hooks ...)"}
+
+      not (function_exported?(entry, :hooks, 0) and function_exported?(entry, :handle, 3)) ->
+        {:error, "Hooks must define hooks/0 and handle/3 (use Ket.Hooks)"}
+
+      true ->
+        with {:ok, manifest} <- manifest(entry), do: {:ok, modules, manifest}
     end
   end
 
@@ -223,16 +225,15 @@ defmodule Ket.Scripts.ElixirHooks.Build do
 
   defp hooks(entry) do
     case entry.hooks() do
-      list when is_list(list) ->
-        Enum.reduce_while(list, {:ok, []}, fn item, {:ok, acc} ->
-          case hook(item, acc) do
-            {:ok, h} -> {:cont, {:ok, acc ++ [h]}}
-            {:error, _} = e -> {:halt, e}
-          end
-        end)
+      list when is_list(list) -> Enum.reduce_while(list, {:ok, []}, &add_hook/2)
+      _ -> {:error, "hooks/0 must return a list of {hook_id, opts}"}
+    end
+  end
 
-      _ ->
-        {:error, "hooks/0 must return a list of {hook_id, opts}"}
+  defp add_hook(item, {:ok, acc}) do
+    case hook(item, acc) do
+      {:ok, h} -> {:cont, {:ok, acc ++ [h]}}
+      {:error, _} = e -> {:halt, e}
     end
   end
 
@@ -255,7 +256,9 @@ defmodule Ket.Scripts.ElixirHooks.Build do
   end
 
   defp unique(id, acc) do
-    if Enum.any?(acc, &(&1["id"] == id)), do: {:error, "hooks/0: #{id} is listed twice"}, else: :ok
+    if Enum.any?(acc, &(&1["id"] == id)),
+      do: {:error, "hooks/0: #{id} is listed twice"},
+      else: :ok
   end
 
   defp options(id, parsed, opts) do
@@ -269,6 +272,13 @@ defmodule Ket.Scripts.ElixirHooks.Build do
       opts[:durable] == true and parsed.variant != :background ->
         {:error, "hooks/0: durable is only for .background hooks (#{id})"}
 
+      true ->
+        numbers(id, opts)
+    end
+  end
+
+  defp numbers(id, opts) do
+    cond do
       not valid_number?(opts[:priority], &is_integer/1) ->
         {:error, "hooks/0: priority of #{id} must be an integer"}
 
@@ -287,51 +297,47 @@ defmodule Ket.Scripts.ElixirHooks.Build do
   defp valid_number?(v, check), do: check.(v)
 
   defp ext_names(entry) do
-    if function_exported?(entry, :ext_functions, 0) do
-      case entry.ext_functions() do
-        list when is_list(list) ->
-          names = for {name, fun} <- list, is_binary(name), is_function(fun, 1), do: name
+    if function_exported?(entry, :ext_functions, 0),
+      do: check_ext(entry.ext_functions()),
+      else: {:ok, []}
+  end
 
-          cond do
-            length(names) != length(list) ->
-              {:error, "ext_functions/0 must return [{name, fn args -> ... end}]"}
+  defp check_ext(list) when is_list(list) do
+    names = for {name, fun} <- list, is_binary(name), is_function(fun, 1), do: name
 
-            bad = Enum.find(names, &(not Regex.match?(@ext_name, &1))) ->
-              {:error, "ext_functions/0: invalid name #{inspect(bad)}"}
+    cond do
+      length(names) != length(list) ->
+        {:error, "ext_functions/0 must return [{name, fn args -> ... end}]"}
 
-            length(Enum.uniq(names)) != length(names) ->
-              {:error, "ext_functions/0: duplicate names"}
+      bad = Enum.find(names, &(not Regex.match?(@ext_name, &1))) ->
+        {:error, "ext_functions/0: invalid name #{inspect(bad)}"}
 
-            true ->
-              {:ok, names}
-          end
+      length(Enum.uniq(names)) != length(names) ->
+        {:error, "ext_functions/0: duplicate names"}
 
-        _ ->
-          {:error, "ext_functions/0 must return a list"}
-      end
-    else
-      {:ok, []}
+      true ->
+        {:ok, names}
     end
   end
+
+  defp check_ext(_), do: {:error, "ext_functions/0 must return a list"}
 
   defp capabilities(entry) do
-    if function_exported?(entry, :capabilities, 0) do
-      case entry.capabilities() do
-        caps when is_list(caps) ->
-          if Enum.all?(caps, &(is_binary(&1) and capability?(&1))),
-            do: {:ok, Enum.uniq(caps)},
-            else: {:error, "capabilities/0 must list permissions such as kv:read"}
-
-        _ ->
-          {:error, "capabilities/0 must return a list"}
-      end
-    else
-      {:ok, []}
-    end
+    if function_exported?(entry, :capabilities, 0),
+      do: check_caps(entry.capabilities()),
+      else: {:ok, []}
   end
 
+  defp check_caps(caps) when is_list(caps) do
+    if Enum.all?(caps, &(is_binary(&1) and capability?(&1))),
+      do: {:ok, Enum.uniq(caps)},
+      else: {:error, "capabilities/0 must list permissions such as kv:read"}
+  end
+
+  defp check_caps(_), do: {:error, "capabilities/0 must return a list"}
+
   # a permission, or a capability a bridge op asks for (kv:read, ...)
-  defp capability?(cap), do: Ket.Authz.valid?(cap) or cap in Ket.Scripts.Bridge.Catalog.capabilities()
+  defp capability?(cap), do: Ket.Authz.valid?(cap) or cap in Catalog.capabilities()
 
   defp json(map, id) do
     case Jason.encode(map) do
@@ -368,11 +374,21 @@ defmodule Ket.Scripts.ElixirHooks.Build do
         _ -> {nil, nil}
       end
 
-    %{diag("error", Exception.message(e) |> String.slice(0, 2_000)) | "file" => file, "line" => line}
+    %{
+      diag("error", Exception.message(e) |> String.slice(0, 2_000))
+      | "file" => file,
+        "line" => line
+    }
   end
 
   defp diag(severity, message),
-    do: %{"severity" => severity, "message" => message, "file" => nil, "line" => nil, "column" => nil}
+    do: %{
+      "severity" => severity,
+      "message" => message,
+      "file" => nil,
+      "line" => nil,
+      "column" => nil
+    }
 
   defp brief(term), do: inspect(term, limit: 5, printable_limit: 100)
 end

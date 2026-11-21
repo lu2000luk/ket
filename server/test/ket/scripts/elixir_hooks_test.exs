@@ -4,6 +4,7 @@ defmodule Ket.Scripts.ElixirHooksTest do
   # and the code server are node-global: not async.
   use Ket.RepoCase, async: false
 
+  alias Ket.Scripts.Bridge.Catalog
   alias Ket.Scripts.{Dispatch, ElixirHooks}
   alias Ket.Scripts.ElixirHooks.{Build, Loader, Runner}
   alias Ket.Tenancy
@@ -26,7 +27,12 @@ defmodule Ket.Scripts.ElixirHooksTest do
     {:ok, prj} = Tenancy.create_project(%{org_id: org.id, slug: "app", name: "App"})
 
     {:ok, env} =
-      Tenancy.create_environment(%{project_id: prj.id, slug: "dev", name: "dev", kind: :development})
+      Tenancy.create_environment(%{
+        project_id: prj.id,
+        slug: "dev",
+        name: "dev",
+        kind: :development
+      })
 
     %{
       target: %{org_id: org.id, project_id: prj.id, env_id: nil},
@@ -101,7 +107,8 @@ defmodule Ket.Scripts.ElixirHooksTest do
     do: Runner.invoke(key, hook, ctx, Keyword.merge([deadline_ms: 2_000], opts))
 
   describe "build" do
-    test "a ready version: namespaced modules, manifest, archive in storage, nothing left loaded", c do
+    test "a ready version: namespaced modules, manifest, archive in storage, nothing left loaded",
+         c do
       v = create!(c.target, files())
 
       assert v.status == "ready"
@@ -131,7 +138,10 @@ defmodule Ket.Scripts.ElixirHooksTest do
     test "failed builds keep their diagnostics", c do
       bad = create!(c.target, %{"hooks.ex" => "defmodule Hooks do\n  def x(, do: 1\nend\n"})
       assert bad.status == "failed"
-      assert [%{"severity" => "error", "file" => "hooks.ex", "line" => line} | _] = bad.diagnostics
+
+      assert [%{"severity" => "error", "file" => "hooks.ex", "line" => line} | _] =
+               bad.diagnostics
+
       assert is_integer(line)
 
       undefined =
@@ -214,7 +224,12 @@ defmodule Ket.Scripts.ElixirHooksTest do
           hooks: hooks
         })
 
-      run = fn n -> Dispatch.run(c.env, "crash.report", fn -> %{"n" => n} end, trigger_id: "crs_#{n}", inline: true) end
+      run = fn n ->
+        Dispatch.run(c.env, "crash.report", fn -> %{"n" => n} end,
+          trigger_id: "crs_#{n}",
+          inline: true
+        )
+      end
 
       assert {:ok, %{effects: [%{"t" => "crash.set_priority", "v" => 103}]}} = run.(2)
 
@@ -231,7 +246,13 @@ defmodule Ket.Scripts.ElixirHooksTest do
 
     test "two versions of a script run side by side; a reload replaces the code", c do
       v1 = create!(c.target, files())
-      v2 = create!(c.target, files(String.replace(@hooks, "Lib.Deep.bonus()", "Lib.Deep.bonus() * 2")))
+
+      v2 =
+        create!(
+          c.target,
+          files(String.replace(@hooks, "Lib.Deep.bonus()", "Lib.Deep.bonus() * 2"))
+        )
+
       {:ok, _} = ElixirHooks.load(c.target.project_id, v1.id)
       {:ok, _} = ElixirHooks.load(c.target.project_id, v2.id)
 
@@ -253,7 +274,12 @@ defmodule Ket.Scripts.ElixirHooksTest do
       {:ok, _} = ElixirHooks.load(c.target.project_id, v.id)
 
       me = self()
-      task = Task.async(fn -> invoke(v.id, "crash.issueCreated", %{"mode" => "block", "pid" => me}) end)
+
+      task =
+        Task.async(fn ->
+          invoke(v.id, "crash.issueCreated", %{"mode" => "block", "pid" => me})
+        end)
+
       assert_receive {:running, pid}, 2_000
 
       {:ok, _} = ElixirHooks.unload(c.target.project_id, v.id)
@@ -375,7 +401,10 @@ defmodule Ket.Scripts.ElixirHooksTest do
       assert r.logs == [%{"lvl" => "info", "msg" => "crash 1"}]
 
       assert r.would_do == [
-               %{"op" => "user.kv.cas", "args" => %{"user" => "usr_x", "key" => "k", "idem" => "i"}}
+               %{
+                 "op" => "user.kv.cas",
+                 "args" => %{"user" => "usr_x", "key" => "k", "idem" => "i"}
+               }
              ]
 
       # loaded for the test only
@@ -389,7 +418,10 @@ defmodule Ket.Scripts.ElixirHooksTest do
                )
 
       assert {:ok, %{status: "error", error: %{"name" => "Exception"}}} =
-               ElixirHooks.test(c.env_target, v.id, hook: "crash.issueCreated", ctx: %{"mode" => "raise"})
+               ElixirHooks.test(c.env_target, v.id,
+                 hook: "crash.issueCreated",
+                 ctx: %{"mode" => "raise"}
+               )
 
       assert {:error, %{code: :invalid_input}} =
                ElixirHooks.test(c.env_target, v.id, hook: "crash.regressed", ctx: %{})
@@ -422,9 +454,11 @@ defmodule Ket.Scripts.ElixirHooksTest do
           hooks: hooks
         })
 
-      assert {:ok, %{"n" => 4}} = Runner.ext_call(call, %{"name" => "double", "args" => %{"n" => 2}})
+      assert {:ok, %{"n" => 4}} =
+               Runner.ext_call(call, %{"name" => "double", "args" => %{"n" => 2}})
+
       assert {:error, %{code: :invalid_input}} = Runner.ext_call(call, %{})
-      assert {:ok, {nil, {Runner, :ext_call}}} = Ket.Scripts.Bridge.Catalog.fetch("ext.call")
+      assert {:ok, {nil, {Runner, :ext_call}}} = Catalog.fetch("ext.call")
     end
   end
 
@@ -433,6 +467,7 @@ defmodule Ket.Scripts.ElixirHooksTest do
       ebin = Path.join([dir, "#{app}-1.0.0", "ebin"])
       File.mkdir_p!(ebin)
       mod = Module.concat([Macro.camelize(Atom.to_string(app)), Hooks])
+
       # the previous build autoloads from the plugin's ebin when compile_string looks for a conflict
       Code.put_compiler_option(:ignore_module_conflict, true)
       on_exit(fn -> Code.put_compiler_option(:ignore_module_conflict, false) end)
@@ -454,7 +489,12 @@ defmodule Ket.Scripts.ElixirHooksTest do
         Path.join(ebin, "#{app}.app"),
         :io_lib.format("~p.~n", [
           {:application, app,
-           [vsn: ~c"1.0.0", modules: [mod], applications: [:kernel, :stdlib], env: [ket_plugin_api: api]]}
+           [
+             vsn: ~c"1.0.0",
+             modules: [mod],
+             applications: [:kernel, :stdlib],
+             env: [ket_plugin_api: api]
+           ]}
         ])
       )
 
@@ -495,8 +535,12 @@ defmodule Ket.Scripts.ElixirHooksTest do
              ] = Enum.sort_by(reports, & &1.app)
 
       assert ElixirHooks.plugins() == reports
-      assert {:ok, %{"effects" => [%{"v" => 6}]}} = invoke("plugin:ket_eh_plugin", "crash.report", %{"n" => 2})
-      assert {:ok, %{"crash.report" => [%{script: "ket_eh_plugin"}]}} = ElixirHooks.handlers("plugin:ket_eh_plugin")
+
+      assert {:ok, %{"effects" => [%{"v" => 6}]}} =
+               invoke("plugin:ket_eh_plugin", "crash.report", %{"n" => 2})
+
+      assert {:ok, %{"crash.report" => [%{script: "ket_eh_plugin"}]}} =
+               ElixirHooks.handlers("plugin:ket_eh_plugin")
 
       # plugins answer ext.call from any environment
       call = %{env_id: nil, deadline_mono_ms: System.monotonic_time(:millisecond) + 1_000}
@@ -504,11 +548,16 @@ defmodule Ket.Scripts.ElixirHooksTest do
 
       ^mod = plugin!(dir, :ket_eh_plugin, 1, 5)
       assert {:ok, _} = ElixirHooks.reload_plugins()
-      assert {:ok, %{"effects" => [%{"v" => 10}]}} = invoke("plugin:ket_eh_plugin", "crash.report", %{"n" => 2})
+
+      assert {:ok, %{"effects" => [%{"v" => 10}]}} =
+               invoke("plugin:ket_eh_plugin", "crash.report", %{"n" => 2})
 
       File.rm_rf!(Path.join(dir, "ket_eh_plugin-1.0.0"))
       assert {:ok, [%{status: "error"}]} = ElixirHooks.reload_plugins()
-      assert {:error, %{code: :script_unavailable}} = invoke("plugin:ket_eh_plugin", "crash.report", %{"n" => 2})
+
+      assert {:error, %{code: :script_unavailable}} =
+               invoke("plugin:ket_eh_plugin", "crash.report", %{"n" => 2})
+
       refute :code.is_loaded(mod)
     end
 

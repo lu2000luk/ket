@@ -93,7 +93,8 @@ defmodule Ket.Scripts.ElixirHooks.Loader do
     end
   end
 
-  def handle_call({:unload, key, 0}, _from, st), do: {:reply, :ok, drop(cancel_timer(st, key), key)}
+  def handle_call({:unload, key, 0}, _from, st),
+    do: {:reply, :ok, drop(cancel_timer(st, key), key)}
 
   def handle_call({:unload, key, delay}, _from, st) when is_integer(delay) and delay > 0 do
     st = cancel_timer(st, key)
@@ -154,7 +155,10 @@ defmodule Ket.Scripts.ElixirHooks.Loader do
       {:noreply, st}
     else
       other ->
-        Logger.error("could not load Elixir hook #{key} from storage: #{inspect(other, limit: 3)}")
+        Logger.error(
+          "could not load Elixir hook #{key} from storage: #{inspect(other, limit: 3)}"
+        )
+
         {:noreply, st}
     end
   end
@@ -176,8 +180,11 @@ defmodule Ket.Scripts.ElixirHooks.Loader do
   # the archive is ours (written by Build, sha-checked by the caller): it may create atoms
   defp decode(archive) when is_binary(archive) do
     case :erlang.binary_to_term(archive) do
-      %{v: 1, namespace: ns, modules: [_ | _] = modules} when is_atom(ns) -> {:ok, %{namespace: ns, modules: modules}}
-      _ -> :error
+      %{v: 1, namespace: ns, modules: [_ | _] = modules} when is_atom(ns) ->
+        {:ok, %{namespace: ns, modules: modules}}
+
+      _ ->
+        :error
     end
   rescue
     ArgumentError -> :error
@@ -223,21 +230,18 @@ defmodule Ket.Scripts.ElixirHooks.Loader do
   end
 
   defp manifest(entry_mod) do
-    try do
-      case Build.manifest(entry_mod) do
-        {:ok, m} -> {:ok, m}
-        {:error, msg} -> {:error, msg}
-      end
-    rescue
-      e -> {:error, Exception.message(e)}
-    end
+    Build.manifest(entry_mod)
+  rescue
+    e -> {:error, Exception.message(e)}
   end
 
   @doc false
   def ext(mod) do
     if function_exported?(mod, :ext_functions, 0) do
       try do
-        for {name, fun} <- mod.ext_functions(), is_binary(name), is_function(fun, 1),
+        for {name, fun} <- mod.ext_functions(),
+            is_binary(name),
+            is_function(fun, 1),
             into: %{},
             do: {name, fun}
       rescue
@@ -312,10 +316,18 @@ defmodule Ket.Scripts.ElixirHooks.Loader do
   defp atoms do
     count = :erlang.system_info(:atom_count)
     limit = :erlang.system_info(:atom_limit)
-    :telemetry.execute([:ket, :scripts, :elixir, :atoms], %{count: count, ratio: count / limit}, %{})
+
+    :telemetry.execute(
+      [:ket, :scripts, :elixir, :atoms],
+      %{count: count, ratio: count / limit},
+      %{}
+    )
 
     if count * 2 >= limit,
-      do: Logger.warning("atom table #{count}/#{limit}: unload unused Elixir hook versions and restart")
+      do:
+        Logger.warning(
+          "atom table #{count}/#{limit}: unload unused Elixir hook versions and restart"
+        )
   end
 
   defp now_ms, do: System.monotonic_time(:millisecond)
