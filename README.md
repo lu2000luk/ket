@@ -85,7 +85,7 @@ cd server && KET_TEST_DB=postgres mix test     # needs dev-deps; Windows: MIX_EN
 
 Tear down each with `docker compose -f <file> down -v`. The `turso` tag runs only when `KET_TEST_TURSO_URL` is set.
 
-**Rust NIF** (`server/native/ket_wire`; `mix compile` builds it). Checks, from that directory (on Windows run them in the `ket-dev:2` image that `scripts/dmix` builds):
+**Rust NIF** (`server/native/ket_wire`; `mix compile` builds it). Checks, from that directory (on Windows run them in the `ket-dev:3` image that `scripts/dmix` builds):
 
 ```sh
 cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
