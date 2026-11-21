@@ -2,6 +2,7 @@
 // CompressionStream. Flags default to stale-while-revalidate without a stream (05 §6.5: isolates are
 // short-lived); request scopes use `AsyncLocalStorage` where the runtime exposes it globally.
 import {
+  crashRequest,
   createServerClient,
   type KetServer,
   type RequestScope,
@@ -10,7 +11,7 @@ import {
 } from "./server.ts";
 
 export type * from "./server.ts";
-export { LIB_VERSION, requestMeta } from "./server.ts";
+export { crashRequest, LIB_VERSION, requestMeta } from "./server.ts";
 export { mintUserToken } from "./token.ts";
 
 type Als = new () => ScopeStore;
@@ -47,7 +48,12 @@ export function wrapFetch<Env, Ctx extends WaitUntilContext | undefined>(
         try {
           return await handler(req, env, ctx);
         } catch (e) {
-          ket.captureException(e, { handled: false, mechanism: "edge.fetch" });
+          // explicit: runtimes without AsyncLocalStorage lose the scope across awaits
+          ket.captureException(e, {
+            handled: false,
+            mechanism: "edge.fetch",
+            request: crashRequest(req),
+          });
           throw e;
         } finally {
           if (waitUntil) waitUntil(ket.flush());

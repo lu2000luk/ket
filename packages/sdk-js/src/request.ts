@@ -31,7 +31,8 @@ export interface RequestMetaOptions {
 
 const header = (r: AnyRequest, name: string): string | undefined => {
   const h = r.headers as { get?: unknown };
-  if (typeof h.get === "function") return (h.get as (n: string) => string | null)(name) ?? undefined;
+  if (typeof h.get === "function")
+    return (h.get as (n: string) => string | null)(name) ?? undefined;
   const v = (r.headers as Record<string, string | string[] | undefined>)[name];
   return Array.isArray(v) ? v[0] : v;
 };
@@ -60,4 +61,14 @@ export function requestMeta(r: AnyRequest, o: RequestMetaOptions = {}): RequestM
       ...(raw ? { url: raw.split("?")[0] } : {}),
     },
   };
+}
+
+/** A crash's `request` for `r` (06 §2.2.2): method, URL without the query, user agent. */
+export function crashRequest(r: AnyRequest): {
+  method?: string;
+  url?: string;
+  headers?: Record<string, string>;
+} {
+  const m = requestMeta(r, { trustProxy: false });
+  return { ...m.request, ...(m.userAgent ? { headers: { "user-agent": m.userAgent } } : {}) };
 }

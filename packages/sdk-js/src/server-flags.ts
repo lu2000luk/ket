@@ -374,7 +374,8 @@ export function createServerFlags(o: ServerFlagsOptions | false | undefined, d: 
     return revalidating;
   };
   const stale = () => {
-    if (swr && !closed && loaded && Date.now() - fetchedAt >= swrMs) void revalidate();
+    // also before the first rules: a failed first fetch is retried, at most once per swrMs
+    if (swr && !closed && Date.now() - fetchedAt >= swrMs) void revalidate();
   };
 
   const fetchRules = async (): Promise<boolean> => {

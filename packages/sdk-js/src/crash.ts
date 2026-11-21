@@ -289,7 +289,14 @@ export function createCrashes(o: CrashOptions | false | undefined, d: CrashDeps)
       const res = await post(body);
       const status = res ? res.status : 0;
       await res?.body?.cancel().catch(() => {});
-      if (res?.ok || (status >= 400 && status < 500 && !RETRYABLE.has(status) && status !== 401 && status !== 403)) {
+      if (
+        res?.ok ||
+        (status >= 400 &&
+          status < 500 &&
+          !RETRYABLE.has(status) &&
+          status !== 401 &&
+          status !== 403)
+      ) {
         if (!res?.ok) d.log(`crash rejected with ${status}`);
         q.shift();
         attempts = 0;
@@ -367,7 +374,8 @@ export function createCrashes(o: CrashOptions | false | undefined, d: CrashDeps)
       }
       const read = opts.sourceContext ? d.readSource : undefined;
       if (read)
-        for (const x of event.exception) for (const f of x.stacktrace?.frames ?? []) addContext(f, read);
+        for (const x of event.exception)
+          for (const f of x.stacktrace?.frames ?? []) addContext(f, read);
       let out: CrashEvent | null = event;
       if (opts.beforeSend) {
         try {

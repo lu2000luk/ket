@@ -19,7 +19,7 @@ import { DAY, sesForm, timeoutSignal, tm, uuidv7 } from "./util.ts";
 export type { KpkEvent, Props } from "@ket/wire";
 export type { CaptureExceptionOptions, CrashEvent, CrashOptions } from "./crash.ts";
 export type { AnyRequest, RequestMeta, RequestMetaOptions } from "./request.ts";
-export { requestMeta } from "./request.ts";
+export { crashRequest, requestMeta } from "./request.ts";
 export type {
   FlagKind,
   FlagPayload,
@@ -172,7 +172,11 @@ export interface KetServer {
   ai: {
     mintUserToken(appUserId: string, o?: MintOptions): Promise<string>;
     /** The `ket-user-id`, `ket-session-id` and `ket-conversation-id` headers of 04 §2.2 (scope ids by default). */
-    headers(o?: { userId?: string; sessionId?: string; conversationId?: string }): Record<string, string>;
+    headers(o?: {
+      userId?: string;
+      sessionId?: string;
+      conversationId?: string;
+    }): Record<string, string>;
   };
   /** Local evaluation (05 §6.3, §19); `shutdown()` closes it. */
   flags: KetServerFlags;
@@ -249,7 +253,7 @@ export function createServerClient(
   const counters: Counters = { dropped: 0, retries: 0, dropped_values: 0 };
   let queue: KpkEvent[] = [];
   /** Frozen frames, oldest first; up to `maxInFlight` of them in flight. */
-  let frames: Frame[] = [];
+  const frames: Frame[] = [];
   const busy = new Set<Frame>();
   /** Batch ids already posted once: a resend sets the RETRY flag. */
   const sent = new Set<string>();
@@ -739,10 +743,14 @@ export function createServerClient(
     withContext,
     withRequest,
     getContext: () => scopes.getStore(),
-    middleware: (m = {}) => (req, _res, next) =>
-      withRequest(req, next, { trustProxy: m.trustProxy, ...m.identify?.(req) }),
-    hono: (m = {}) => (c, next) =>
-      withRequest(c.req.raw, next, { trustProxy: m.trustProxy, ...m.identify?.(c) }),
+    middleware:
+      (m = {}) =>
+      (req, _res, next) =>
+        withRequest(req, next, { trustProxy: m.trustProxy, ...m.identify?.(req) }),
+    hono:
+      (m = {}) =>
+      (c, next) =>
+        withRequest(c.req.raw, next, { trustProxy: m.trustProxy, ...m.identify?.(c) }),
     errorHandler: () => (err, _req, _res, next) => {
       captureException(err, { handled: false, mechanism: "express" });
       next(err);
@@ -766,7 +774,8 @@ export function createServerClient(
       }
       if (persist) saveNow(); // what is left is sent by the next process
       const lost = queue.length + frames.reduce((n, f) => n + f.events.length, 0);
-      if (lost) log(`shutdown: ${lost} events not delivered${persist ? " (kept in the queue file)" : ""}`);
+      if (lost)
+        log(`shutdown: ${lost} events not delivered${persist ? " (kept in the queue file)" : ""}`);
     },
     debug(on = true) {
       dbg = on;
@@ -781,9 +790,7 @@ export function createServerClient(
         return {
           ...(uid ? { "ket-user-id": uid } : {}),
           // the browser sends the `ses_` form; a canonical uuid is converted to it
-          ...(ses
-            ? { "ket-session-id": /^[0-9a-f-]{36}$/i.test(ses) ? sesForm(ses) : ses }
-            : {}),
+          ...(ses ? { "ket-session-id": /^[0-9a-f-]{36}$/i.test(ses) ? sesForm(ses) : ses } : {}),
           ...(h.conversationId ? { "ket-conversation-id": h.conversationId } : {}),
         };
       },

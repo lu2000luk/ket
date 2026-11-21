@@ -17,7 +17,7 @@ import {
 } from "./server.ts";
 
 export type * from "./server.ts";
-export { LIB_VERSION, requestMeta } from "./server.ts";
+export { crashRequest, LIB_VERSION, requestMeta } from "./server.ts";
 export { mintUserToken } from "./token.ts";
 
 export interface NodeServerOptions extends ServerOptions {
@@ -55,7 +55,8 @@ export function fileQueue(path: string, log: (...a: unknown[]) => void = () => {
         const j = JSON.parse(readFileSync(path, "utf8"));
         return j?.v === 1 ? (j as PersistedQueue) : null;
       } catch (e) {
-        if ((e as { code?: string }).code !== "ENOENT") log("queue file unreadable; starting empty", e);
+        if ((e as { code?: string }).code !== "ENOENT")
+          log("queue file unreadable; starting empty", e);
         return null;
       }
     },
