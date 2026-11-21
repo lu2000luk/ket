@@ -23,6 +23,7 @@ defmodule Ket.Ops do
       Ket.Compliance,
       Ket.Error,
       Ket.Flags,
+      Ket.Identity,
       Ket.Insights,
       Ket.Op,
       Ket.Query,
@@ -44,6 +45,7 @@ defmodule Ket.Ops do
     Ket.Ops.Environments.IdentityGet,
     Ket.Ops.Environments.IdentityRotate,
     Ket.Ops.Environments.IdentityUpdate,
+    Ket.Ops.Environments.SetIdentityLink,
     Ket.Ops.Flags.ValidateExpression,
     Ket.Ops.Insights.Query,
     Ket.Ops.Registries.List,
@@ -53,7 +55,9 @@ defmodule Ket.Ops do
     Ket.Ops.Users.KvGet,
     Ket.Ops.Users.KvList,
     Ket.Ops.Users.KvSet,
-    Ket.Ops.Users.Merge
+    Ket.Ops.Users.LinkedGet,
+    Ket.Ops.Users.Merge,
+    Ket.Ops.Users.Unmerge
   ]
 
   @by_name Enum.reduce(@ops, %{}, fn mod, acc ->

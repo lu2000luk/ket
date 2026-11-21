@@ -1,7 +1,7 @@
 defmodule Ket.Tenancy.Environment do
   @moduledoc false
   use Ket.ID.Schema, prefix: "env"
-  import Ecto.Query, only: [from: 2]
+  import Ecto.Query, only: [from: 2, or_where: 3]
 
   schema "environments" do
     field :project_id, Ket.ID.Type, prefix: "prj"
@@ -42,14 +42,35 @@ defmodule Ket.Tenancy.Environment do
     link = get_change(cs, :identity_link_env_id)
     project_id = get_field(cs, :project_id)
 
-    if link && (link == cs.data.id || !live_env_in?(link, project_id)),
-      do:
+    cond do
+      is_nil(link) ->
+        cs
+
+      link == cs.data.id || !live_env_in?(link, project_id) ->
         add_error(
           cs,
           :identity_link_env_id,
           "must be another live environment of the same project"
-        ),
-      else: cs
+        )
+
+      # 02 §8.6: no chains, in either direction
+      chained?(link, cs.data.id) ->
+        add_error(cs, :identity_link_env_id, "links cannot be chained")
+
+      true ->
+        cs
+    end
+  end
+
+  defp chained?(link, id) do
+    q = from e in __MODULE__, where: e.id == ^link and not is_nil(e.identity_link_env_id)
+
+    q =
+      if id,
+        do: or_where(q, [e], e.identity_link_env_id == ^id and is_nil(e.deleted_at)),
+        else: q
+
+    Ket.Repo.exists?(q)
   end
 
   defp live_env_in?(id, project_id) do

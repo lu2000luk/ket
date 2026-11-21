@@ -1,0 +1,134 @@
+defmodule Ket.Identity.UnmergeTest do
+  # `users.unmerge` end to end on ClickHouse: merge, squash, unmerge, and the events come back apart.
+  use Ket.RepoCase, async: false
+
+  alias Ket.{Actor, Error, Identity, Ops, Tenancy}
+  alias Ket.Identity.Squash
+  alias Ket.QueryFixture, as: F
+  alias Ket.Tenancy.{Member, ProjectGrant}
+
+  setup do
+    fx = F.setup_db()
+    on_exit(fn -> F.drop(fx) end)
+
+    {:ok, org} = Tenancy.create_org(%{slug: "acme", name: "Acme"})
+    {:ok, p} = Tenancy.create_project(%{org_id: org.id, slug: "app", name: "App"})
+
+    {:ok, env} =
+      Tenancy.create_environment(%{
+        project_id: p.id,
+        slug: "prod",
+        name: "Prod",
+        kind: :production
+      })
+
+    dev = Repo.insert!(%Member{email: "d@b.c"})
+    viewer = Repo.insert!(%Member{email: "v@b.c"})
+    Repo.insert!(%ProjectGrant{project_id: p.id, member_id: dev.id, role: "developer"})
+    Repo.insert!(%ProjectGrant{project_id: p.id, member_id: viewer.id, role: "viewer"})
+    actor = &%Actor{kind: :member, id: &1.id, org_id: org.id, request_id: "r"}
+
+    {:ok, e} = Identity.uuid(env.id, "env")
+    anon = Ket.ID.derive_user(env.id, :anonymous, "anon-1")
+    app = Ket.ID.derive_user(env.id, :app_user, "app-1")
+    {:ok, a} = Identity.uuid(anon, "usr")
+    {:ok, u} = Identity.uuid(app, "usr")
+
+    # anon-1 browsed, then logged in as app-1 (the identify override a → u)
+    Ch.query!(fx.w, """
+    INSERT INTO #{fx.db}.events (env_id, ts, event, uuid, distinct_id, user_id, anonymous_id, app_user_id, retention_days, received_at)
+    SELECT toUUID('#{e}'), toDateTime64('2026-08-0' || toString(number + 1), 3, 'UTC'), 'view', generateUUIDv4(number),
+      if(number < 3, 'anon-1', 'app-1'), if(number < 3, toUUID('#{a}'), toUUID('#{u}')), 'anon-1',
+      if(number < 3, '', 'app-1'), 365, now64(3)
+    FROM numbers(5)
+    """)
+
+    Ch.query!(fx.w, """
+    INSERT INTO #{fx.db}.user_id_overrides (env_id, from_user_id, to_user_id, from_distinct_id, reason, version, created_at)
+    VALUES ('#{e}', '#{a}', '#{u}', 'anon-1', 'identify', 1, now64(3) - INTERVAL 2 HOUR)
+    """)
+
+    Ch.query!(fx.w, "SYSTEM RELOAD DICTIONARY #{fx.db}.user_overrides_dict")
+
+    %{
+      fx: fx,
+      env: env,
+      dev: actor.(dev),
+      viewer: actor.(viewer),
+      anon: anon,
+      app: app,
+      a: a,
+      u: u,
+      ch: [conn: fx.w, database: fx.db]
+    }
+  end
+
+  defp users(c),
+    do:
+      Ch.query!(c.fx.w, """
+      SELECT groupUniqArray(toString(user_id)), uniqExact(#{c.fx.canon}(user_id)) FROM #{c.fx.db}.events
+      """).rows
+
+  defp unmerge(c, actor, user),
+    do: Ops.run("users.unmerge", actor, %{"env_id" => c.env.id, "user_id" => user}, c.ch)
+
+  defp settle(c) do
+    # the Op's mutation is async (mutations_sync = 0); the dictionary refreshes on its own within LIFETIME
+    :idle = wait_idle(c)
+    Ch.query!(c.fx.w, "SYSTEM RELOAD DICTIONARY #{c.fx.db}.user_overrides_dict")
+  end
+
+  defp wait_idle(c, tries \\ 100) do
+    case Squash.status(Identity.ch(c.ch, nil)) do
+      :busy when tries > 0 -> Process.sleep(50) && wait_idle(c, tries - 1)
+      other -> other
+    end
+  end
+
+  test "registered as a destructive users:write Op that agents must confirm" do
+    assert {:ok, op} = Ops.fetch("users.unmerge")
+
+    assert {op.permission, op.scope, op.risk, op.confirm} ==
+             {"users:write", :environment, :destructive, :destructive}
+  end
+
+  test "after a squash, unmerge splits the user again and is idempotent", c do
+    assert {:ok, %{statements: 1}} = Squash.run(c.ch ++ [poll_ms: 20])
+    assert [[[u], 1]] = users(c)
+    assert u == c.u
+
+    assert {:ok, %{user_id: anon, merged_into: app, events_restored: true}} =
+             unmerge(c, c.dev, c.anon)
+
+    assert {anon, app} == {c.anon, c.app}
+    settle(c)
+    assert [[ids, 2]] = users(c)
+    assert Enum.sort(ids) == Enum.sort([c.a, c.u])
+
+    # retry-safe, and the squash leaves an unmerged id alone
+    assert {:ok, _} = unmerge(c, c.dev, c.anon)
+    settle(c)
+    assert {:ok, %{statements: 0}} = Squash.run(c.ch ++ [poll_ms: 20])
+    assert [[_, 2]] = users(c)
+
+    assert [audit] = Repo.all(from a in Ket.Audit.Entry, where: a.op == "users.unmerge", limit: 1)
+    assert audit.actor_id == c.dev.id
+  end
+
+  test "before a squash, unmerge only needs the tombstone", c do
+    assert [[_, 1]] = users(c)
+    assert {:ok, _} = unmerge(c, c.dev, c.anon)
+    settle(c)
+    assert [[_, 2]] = users(c)
+  end
+
+  test "not merged, wrong id, no permission, agent without confirmation", c do
+    assert {:error, %Error{code: :not_found}} = unmerge(c, c.dev, c.app)
+    assert {:error, %Error{code: :invalid_id}} = unmerge(c, c.dev, c.env.id)
+    assert {:error, %Error{code: :forbidden}} = unmerge(c, c.viewer, c.anon)
+
+    agent = %{c.dev | kind: :agent, on_behalf_of: c.dev.id, id: "agt"}
+    assert {:error, %Error{code: :confirmation_required}} = unmerge(c, agent, c.anon)
+    assert [[_, 1]] = users(c)
+  end
+end
