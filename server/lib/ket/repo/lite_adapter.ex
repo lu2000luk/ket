@@ -73,7 +73,11 @@ defmodule Ket.Repo.Lite.Adapter.Conn do
   def handle_begin(opts, state) do
     case EctoLibSql.Native.begin(state, behavior: Keyword.get(opts, :behavior, :deferred)) do
       {:ok, new_state} -> {:ok, :begin, new_state}
-      {:error, reason} -> {:error, reason, state}
+      {:error, reason} -> {:error, as_exception(reason), state}
     end
   end
+
+  # DBConnection needs an exception; the NIF returns bare strings
+  defp as_exception(reason) when is_exception(reason), do: reason
+  defp as_exception(reason), do: %RuntimeError{message: "begin failed: #{inspect(reason)}"}
 end

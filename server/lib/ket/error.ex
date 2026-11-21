@@ -14,6 +14,7 @@ defmodule Ket.Error do
   @status %{
     invalid_input: 400,
     invalid_id: 400,
+    input_required: 400,
     unauthenticated: 401,
     forbidden: 403,
     not_found: 404,

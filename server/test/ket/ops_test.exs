@@ -10,8 +10,33 @@ defmodule Ket.OpsTest.Input do
         slug: %OpenApiSpex.Schema{type: :string},
         secret: %OpenApiSpex.Schema{type: :string}
       },
-      required: [:project_id]
+      required: [:project_id],
+      additionalProperties: false
     },
+    derive?: false
+  )
+end
+
+defmodule Ket.OpsTest.EnvInput do
+  @moduledoc false
+  require OpenApiSpex
+
+  OpenApiSpex.schema(
+    %{
+      type: :object,
+      properties: %{env_id: %OpenApiSpex.Schema{type: :string}},
+      required: [:env_id],
+      additionalProperties: false
+    },
+    derive?: false
+  )
+end
+
+defmodule Ket.OpsTest.Open do
+  @moduledoc false
+  require OpenApiSpex
+
+  OpenApiSpex.schema(%{type: :object, properties: %{a: %OpenApiSpex.Schema{type: :string}}},
     derive?: false
   )
 end
@@ -75,6 +100,61 @@ defmodule Ket.OpsTest.Ops do
     def run(_actor, _input, _opts), do: {:ok, %{}}
   end
 
+  defmodule Boom do
+    @moduledoc false
+    use Ket.Op, [name: "test.boom", risk: :write] ++ Common.common()
+
+    @impl true
+    def run(_actor, _input, _opts), do: {:error, :boom}
+  end
+
+  defmodule Raises do
+    @moduledoc false
+    use Ket.Op, [name: "test.raises", risk: :write] ++ Common.common()
+
+    @impl true
+    def run(_actor, _input, _opts), do: raise("select * from secrets where v = 'hunter2'")
+  end
+
+  defmodule Nested do
+    @moduledoc false
+    use Ket.Op,
+        [name: "test.nested", risk: :write, sensitive_inputs: [:secret]] ++ Common.common()
+
+    @impl true
+    def run(_actor, _input, _opts) do
+      changes = %{
+        "cfg" => %{"secret" => "s1", "list" => [%{secret: "s2"}], "ok" => "visible"},
+        "pair" => [%{"secret" => "old"}, %{"secret" => "new"}]
+      }
+
+      {:ok, %{id: "n_1"}, changes}
+    end
+  end
+
+  # one Op per risk x confirm, scoped to an environment (07 §4.7 matrix)
+  for risk <- [:read, :write, :destructive, :egress, :irreversible],
+      confirm <- [:never, :destructive, :production, :always] do
+    opts =
+      [name: "test.m", risk: risk, confirm: confirm] ++
+        Keyword.merge(Common.common(),
+          scope: :environment,
+          input: Ket.OpsTest.EnvInput,
+          output: Ket.OpsTest.EnvInput,
+          http: {:post, "/api/v1/environments/:env_id/m"}
+        )
+
+    Module.create(
+      Module.concat(__MODULE__, "M_#{risk}_#{confirm}"),
+      quote do
+        use Ket.Op, unquote(Macro.escape(opts))
+        @impl true
+        def run(_actor, _input, _opts), do: {:ok, %{}}
+      end,
+      Macro.Env.location(__ENV__)
+    )
+  end
+
   defmodule Read do
     @moduledoc false
     use Ket.Op, [name: "test.read", risk: :read] ++ Common.common()
@@ -103,14 +183,13 @@ defmodule Ket.OpsTest do
     %{org: org, p: p, mem: mem, actor: actor}
   end
 
-  defp create(c, params, actor \\ nil),
+  defp create(c, params, actor \\ nil, opts \\ []),
     do:
       Ops.run(
         "environments.create",
         actor || c.actor,
         Map.merge(%{"project_id" => c.p.id, "name" => "Staging", "kind" => "staging"}, params),
-        ip: "10.0.0.1",
-        user_agent: "test"
+        Keyword.merge([ip: "10.0.0.1", user_agent: "test"], opts)
       )
 
   defp audits, do: Repo.all(Entry)
@@ -148,6 +227,7 @@ defmodule Ket.OpsTest do
         schema = op.input.schema()
         id = Map.fetch!(%{org: :org_id, project: :project_id, environment: :env_id}, op.scope)
         assert id in schema.required, "#{op.name}: input must require #{id}"
+        assert schema.additionalProperties == false, "#{op.name}: additionalProperties: false"
         assert Enum.all?(op.sensitive_inputs, &Map.has_key?(schema.properties, &1)), op.name
 
         {_method, path} = op.http
@@ -170,6 +250,10 @@ defmodule Ket.OpsTest do
 
       assert_raise ArgumentError, ~r/name/, fn ->
         Ket.Op.build!(M, Keyword.put(base, :name, "Bad"))
+      end
+
+      assert_raise ArgumentError, ~r/additionalProperties/, fn ->
+        Ket.Op.build!(M, Keyword.put(base, :input, Ket.OpsTest.Open))
       end
 
       assert_raise NimbleOptions.ValidationError, fn ->
@@ -261,9 +345,131 @@ defmodule Ket.OpsTest do
 
       assert {:error, %Ket.Error{code: :confirmation_required}} = Ops.run(T.Always, mcp, params)
       assert {:ok, _} = Ops.run(T.Always, c.actor, params)
-      # a write Op with confirm: :never runs for mcp
-      assert {:ok, _} = create(c, %{"slug" => "staging"}, mcp)
-      assert length(audits()) == 2
+      # a project-scoped write is not env-specific: confirmed like production
+      assert {:error, %Ket.Error{code: :confirmation_required}} =
+               create(c, %{"slug" => "staging"}, mcp)
+
+      assert length(audits()) == 1
+    end
+
+    test "redaction is recursive over maps, lists and diff pairs", c do
+      assert {:ok, _} = Ops.run(T.Nested, c.actor, %{"project_id" => c.p.id})
+      assert [%{changes: changes}] = audits()
+
+      assert changes == %{
+               "cfg" => %{
+                 "secret" => "[redacted]",
+                 "list" => [%{"secret" => "[redacted]"}],
+                 "ok" => "visible"
+               },
+               "pair" => [%{"secret" => "[redacted]"}, %{"secret" => "[redacted]"}]
+             }
+    end
+
+    test "agent and mcp actors cannot pass sensitive inputs", c do
+      params = %{"project_id" => c.p.id, "secret" => "hunter2"}
+
+      for kind <- [:agent, :mcp] do
+        actor = %Actor{kind: kind, id: "key_x", org_id: c.org.id, on_behalf_of: c.mem.id}
+
+        assert {:error, %Ket.Error{code: :input_required, details: %{fields: [:secret]}}} =
+                 Ops.run(T.Secret, actor, params)
+      end
+
+      assert audits() == []
+      assert {:ok, _} = Ops.run(T.Secret, c.actor, params)
+    end
+
+    test "unexpected results and exceptions become a generic internal error", c do
+      params = %{"project_id" => c.p.id}
+
+      ExUnit.CaptureLog.capture_log(fn ->
+        assert {:error, %Ket.Error{code: :internal, status: 500, message: "internal error"}} =
+                 Ops.run(T.Boom, c.actor, params)
+      end)
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          assert {:error, %Ket.Error{code: :internal, message: "internal error", details: d}} =
+                   Ops.run(T.Raises, c.actor, params)
+
+          assert d == %{}
+        end)
+
+      assert log =~ "test.raises"
+      assert audits() == []
+    end
+
+    test "a failing audit insert is an internal error and rolls the Op back", c do
+      ExUnit.CaptureLog.capture_log(fn ->
+        assert {:error, %Ket.Error{code: :internal}} =
+                 create(c, %{"slug" => "x"}, nil, ip: 123)
+      end)
+
+      assert envs() == []
+      assert audits() == []
+    end
+
+    test "unregistered ops by name are not_found", c do
+      assert {:error, %Ket.Error{code: :not_found}} = Ops.run("test.boom", c.actor, %{})
+    end
+
+    test "an Op failing inside an outer transaction keeps the outer work", c do
+      assert {:ok, :done} =
+               Repo.transact(fn ->
+                 {:ok, _} =
+                   Tenancy.create_environment(%{
+                     project_id: c.p.id,
+                     slug: "outer",
+                     name: "Outer",
+                     kind: :custom
+                   })
+
+                 assert {:error, %Ket.Error{code: :conflict}} =
+                          Ops.run(T.FailAfterWrite, c.actor, %{
+                            "project_id" => c.p.id,
+                            "slug" => "inner"
+                          })
+
+                 assert {:ok, _} = create(c, %{"slug" => "inner-ok"})
+                 {:ok, :done}
+               end)
+
+      assert Enum.sort(Enum.map(envs(), & &1.slug)) == ["inner-ok", "outer"]
+      assert length(audits()) == 1
+    end
+
+    # 07 §4.7 for :agent/:mcp: D, E, I always; W in production (project-scope Ops have no env: production);
+    # `confirm: :always` always; `:production` only in production
+    test "confirmation matrix", c do
+      mk = fn slug, kind ->
+        {:ok, env} =
+          Tenancy.create_environment(%{project_id: c.p.id, slug: slug, name: slug, kind: kind})
+
+        env
+      end
+
+      mcp = %Actor{kind: :mcp, id: "key_x", org_id: c.org.id, on_behalf_of: c.mem.id}
+
+      envs = [{mk.("dev", :development), false}, {mk.("prod", :production), true}]
+
+      for risk <- [:read, :write, :destructive, :egress, :irreversible],
+          confirm <- [:never, :destructive, :production, :always],
+          {env, production} <- envs do
+        needed =
+          confirm == :always or risk in [:destructive, :egress, :irreversible] or
+            (production and (risk == :write or confirm == :production))
+
+        mod = Module.concat(T, "M_#{risk}_#{confirm}")
+        label = inspect({risk, confirm, env.kind})
+        result = Ops.run(mod, mcp, %{"env_id" => env.id})
+
+        if needed,
+          do: assert({:error, %Ket.Error{code: :confirmation_required}} = result, label),
+          else: assert({:ok, _} = result, label)
+
+        assert {:ok, _} = Ops.run(mod, c.actor, %{"env_id" => env.id})
+      end
     end
 
     test "read Ops are authorized but not audited", c do
