@@ -1,0 +1,36 @@
+# Ket — notes for agents
+
+Layout (docs/plan/01-architecture.md §3.1): `server/` is the single Mix project (OTP app `:ket`, contexts in `lib/ket/`, transport in `lib/ket_web/`); `apps/web` is the TanStack Start SPA; `packages/*` and `runtime/*` are pnpm workspace packages; `deploy/` holds Docker/compose/Helm; `docs/` is markdown only. Empty directories carry a one-line README naming the roadmap step (docs/plan/09-roadmap.md) that fills them.
+
+## Toolchain
+
+- `mise install` installs the pinned versions in `mise.toml` (Erlang 29.1.2, Elixir 1.20.5-otp-29, Node 24.22.3, pnpm 10.34.9, Rust 1.100.0, just, workerd; ClickHouse binary on Linux/macOS only).
+- Run tools through mise (`mise x -- <cmd>`) or an activated shell; a global pnpm may not match the pin.
+
+## Commands
+
+- Fetch and compile server: `cd server && mix deps.get && mix compile --warnings-as-errors`
+- Server tests: `cd server && mix test`
+- JS deps (repo root): `pnpm i`; web build: `pnpm --filter web build`; JS lint: `pnpm lint`; typecheck: `pnpm typecheck`
+- Dev deps: `docker compose -f deploy/compose/dev-deps.yml up -d --wait` (stop: `... down`)
+  - Postgres 17.12: `postgres://ket:ket@127.0.0.1:15432/ket_dev`
+  - ClickHouse 25.8.33.6 HTTP: `http://ket:ket@127.0.0.1:18123`
+- Task wrappers: `just dev | test | bench | lint | release` (see `justfile`).
+
+## Windows
+
+`argon2_elixir` needs a C toolchain (on Windows: MSVC `nmake`/`cl`) and `muontrap` is POSIX only, so `mix compile` of the server does not complete on plain Windows. Build and test the server on Linux (CI, WSL, or the `hexpm/elixir:1.20.5-erlang-29.1.2-*` image).
+
+## Owner rulings (docs/plan/10-decisions.md Part 2, binding)
+
+- Self-host only, trusted: one owner per install, all script authors and members are trusted admins; no cloud, billing or tenant sandboxing. End users of customer apps stay untrusted.
+- No MVP tier: only v1 and later.
+- Every feature usable by scripts or the dashboard is also in the app API (same Op registry).
+- Docs are markdown in the repo only; no docs site. Docker is the only distribution.
+- License AGPL-3.0.
+
+## Rules
+
+- Every context declares a Boundary: a top module with `use Boundary, deps: [...], exports: [...]`. A cross-context call needs the callee in `deps` and the module in its `exports`; `mix compile --warnings-as-errors` fails otherwise (proved by `server/test/ket/boundary_test.exs`).
+- Pin exact versions; verify they exist before adding them.
+- Do not edit `docs/plan/*` unless the task is a plan change.

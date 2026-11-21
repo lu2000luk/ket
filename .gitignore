@@ -1,0 +1,19 @@
+# Elixir
+/server/_build/
+/server/deps/
+erl_crash.dump
+*.ez
+
+# Node
+node_modules/
+dist/
+.turbo/
+
+# Rust
+target/
+
+# Local env
+.env
+.env.*
+!.env.example
+.tanstack/

@@ -1,0 +1,67 @@
+defmodule Ket.MixProject do
+  use Mix.Project
+
+  def project do
+    [
+      app: :ket,
+      version: "0.1.0",
+      elixir: "~> 1.20",
+      compilers: [:boundary] ++ Mix.compilers(),
+      start_permanent: Mix.env() == :prod,
+      deps: deps()
+    ]
+  end
+
+  def application do
+    [
+      mod: {Ket.Application, []},
+      extra_applications: [:logger]
+    ]
+  end
+
+  defp deps do
+    [
+      # web
+      {:phoenix, "~> 1.8.17"},
+      {:bandit, "~> 1.15.0"},
+      {:open_api_spex, "~> 3.22.4"},
+      # http client
+      {:finch, "~> 0.25.0"},
+      # app db (§5)
+      {:ecto_sql, "~> 3.14.0"},
+      {:postgrex, "~> 0.22.4"},
+      {:ecto_libsql, "~> 0.9.1"},
+      # clickhouse (§6)
+      {:ch, "~> 0.9.3"},
+      {:ecto_ch, "~> 0.11.1"},
+      # jobs, cluster, cache, processes
+      {:oban, "~> 2.24.2"},
+      {:libcluster, "~> 3.6.0"},
+      {:cachex, "~> 4.1.1"},
+      {:muontrap, "~> 2.0.1"},
+      # config, auth
+      {:nimble_options, "~> 1.2.0"},
+      {:argon2_elixir, "~> 4.1.3"},
+      # native (ket_wire NIF); ecto_libsql's optional rustler requirement caps this at 0.37.x
+      {:rustler, "~> 0.37.3", runtime: false},
+      # observability (§12)
+      {:telemetry, "~> 1.4.3"},
+      {:telemetry_metrics, "~> 1.2.0"},
+      {:telemetry_poller, "~> 1.3.0"},
+      {:logger_json, "~> 7.0.4"},
+      {:opentelemetry, "~> 1.7.0"},
+      {:opentelemetry_api, "~> 1.5.0"},
+      {:opentelemetry_exporter, "~> 1.11.0"},
+      {:opentelemetry_phoenix, "~> 2.0.1"},
+      {:opentelemetry_bandit, "~> 0.3.0"},
+      {:opentelemetry_ecto, "~> 1.2.0"},
+      {:opentelemetry_oban, "~> 1.2.0"},
+      # build-time checks
+      {:boundary, "~> 0.12.0", runtime: false},
+      {:credo, "~> 1.7.19", only: [:dev, :test], runtime: false},
+      {:sobelow, "~> 0.19.0", only: [:dev, :test], runtime: false},
+      {:mix_audit, "~> 2.1.5", only: [:dev, :test], runtime: false},
+      {:benchee, "~> 1.5.1", only: [:dev, :test]}
+    ]
+  end
+end

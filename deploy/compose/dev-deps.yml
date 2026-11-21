@@ -1,0 +1,42 @@
+# Dev/test dependencies only (not the product stack): docker compose -f deploy/compose/dev-deps.yml up -d --wait
+# Host ports are offset (15432, 18123) to avoid local installs and Windows/Hyper-V reserved ranges around 8123.
+name: ket-dev-deps
+
+services:
+  postgres:
+    image: postgres:17.12
+    environment:
+      POSTGRES_USER: ket
+      POSTGRES_PASSWORD: ket
+      POSTGRES_DB: ket_dev
+    ports:
+      - "127.0.0.1:15432:5432"
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "ket", "-d", "ket_dev"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.8.33.6 # LTS floor (OD-32)
+    environment:
+      CLICKHOUSE_USER: ket
+      CLICKHOUSE_PASSWORD: ket
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    ports:
+      - "127.0.0.1:18123:8123"
+    volumes:
+      - clickhouse:/var/lib/clickhouse
+    ulimits:
+      nofile: { soft: 262144, hard: 262144 }
+    healthcheck:
+      test: ["CMD", "clickhouse-client", "--user", "ket", "--password", "ket", "-q", "SELECT 1"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres:
+  clickhouse:

@@ -1,0 +1,12 @@
+# Ket
+
+> Self-hosted analytics and marketing suite: events, crash reporting, feedback, feature flags, an AI gateway and marketing automation in one Elixir server, automated with JavaScript hooks in workerd.
+
+## Docs
+
+- [Guides](docs/guides/README.md): hand-written guides
+- [Reference](docs/reference/README.md): generated script API, REST, MCP, errors and config references
+
+## Optional
+
+- [Implementation plan](docs/plan/00-overview.md): repository only, not served by installs

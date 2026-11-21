@@ -1,0 +1,2 @@
+# TLS terminates at the reverse proxy / ingress by default (01 §13); revisit when KetWeb.Endpoint lands (roadmap #10).
+[exit: "low", ignore: ["Config.HTTPS"]]
