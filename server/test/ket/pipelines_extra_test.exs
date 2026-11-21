@@ -72,7 +72,15 @@ defmodule Ket.PipelinesExtraTest do
       )
     )
 
-    %{admin: admin, env: env.id, other: other.id, ch: ch, prefix: "#{ch.db}/x", dir: dir}
+    %{
+      admin: admin,
+      prj: prj.id,
+      env: env.id,
+      other: other.id,
+      ch: ch,
+      prefix: "#{ch.db}/x",
+      dir: dir
+    }
   end
 
   defp uuid(env_id) do
@@ -671,6 +679,55 @@ defmodule Ket.PipelinesExtraTest do
         assert adhoc(id) == :ok, inspect(Repo.get!(AdhocExport, id).error)
         assert %AdhocExport{status: :succeeded, rows: 4} = Repo.get!(AdhocExport, id)
       end
+    end
+
+    test "a KetQL export resolves cohort names and typed properties as sql.query does", c do
+      Repo.insert!(%Ket.Cohorts.Cohort{
+        project_id: c.prj,
+        name: "Power users",
+        kind: :static,
+        definition: %{}
+      })
+
+      {:ok, %{id: id}} =
+        Ops.run("exports.create", c.admin, %{
+          env_id: c.env,
+          source: %{
+            kind: "sql",
+            query:
+              "SELECT countIf(inCohort('Power users')) AS p, countIf(properties.n > 2) AS n FROM events"
+          },
+          format: "csv"
+        })
+
+      assert adhoc(id) == :ok, inspect(Repo.get!(AdhocExport, id).error)
+      x = Repo.get!(AdhocExport, id)
+      assert x.status == :succeeded, inspect(x.error)
+      assert {:ok, ~s("p","n"\r\n0,1\r\n)} = Storage.get(x.storage_key)
+    end
+
+    test "data:export alone cannot run a query: SQL needs sql:read, an insight insights:read",
+         c do
+      only_export = %{c.admin | scopes: ["data:export"]}
+
+      for {source, format} <- [
+            {%{kind: "sql", query: "SELECT 1"}, "csv"},
+            {%{kind: "insight", query: %{"kind" => "trends"}}, "json"}
+          ] do
+        assert {:error, %{code: :forbidden}} =
+                 Ops.run("exports.create", only_export, %{
+                   env_id: c.env,
+                   source: source,
+                   format: format
+                 })
+      end
+
+      assert {:ok, _} =
+               Ops.run("exports.create", %{only_export | scopes: ["data:export", "sql:read"]}, %{
+                 env_id: c.env,
+                 source: %{kind: "sql", query: "SELECT 1"},
+                 format: "csv"
+               })
     end
 
     test "a bad query fails without retry; the row limit applies; cancel stops it", c do

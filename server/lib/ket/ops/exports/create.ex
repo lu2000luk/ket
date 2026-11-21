@@ -88,9 +88,23 @@ defmodule Ket.Ops.Exports.Create do
   def run(actor, input, opts) do
     attrs = %{source: input.source, format: input.format, filename: input.filename}
 
-    with {:ok, x} <- Ket.Pipelines.create_adhoc(opts[:target], actor, attrs),
+    with :ok <- source_permission(actor, input.source, opts[:target]),
+         {:ok, x} <- Ket.Pipelines.create_adhoc(opts[:target], actor, attrs),
          do:
            {:ok, Adhoc.render(x),
             %{format: [nil, input.format], source_kind: [nil, x.source["kind"]]}}
   end
+
+  # the export runs the query, so the caller also needs the permission that runs it directly (as insights.run does)
+  defp source_permission(actor, source, target) do
+    perm = if source_kind(source) == "insight", do: "insights:read", else: "sql:read"
+
+    if Ket.Authz.can?(actor, perm, target),
+      do: :ok,
+      else: {:error, Ket.Error.new(:forbidden, "this export needs #{perm}")}
+  end
+
+  defp source_kind(%{kind: k}), do: k
+  defp source_kind(%{"kind" => k}), do: k
+  defp source_kind(_), do: nil
 end
