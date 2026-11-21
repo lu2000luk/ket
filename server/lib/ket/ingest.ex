@@ -10,7 +10,7 @@ defmodule Ket.Ingest do
   Enrichment (02 §6.5) and RowBinary encoding sit between the limits step and the WAL and are not built yet.
   """
   use Boundary,
-    deps: [Ket.Keys, Ket.Wire, Ket.Error, Ket.ID, Ket.Cluster],
+    deps: [Ket.Keys, Ket.Wire, Ket.Error, Ket.ID, Ket.Cluster, Ket.Users],
     exports: [WAL, FanOut, RateLimit, Dedup, Tables, JSON, Compat, Inflight]
 
   alias Ket.Error

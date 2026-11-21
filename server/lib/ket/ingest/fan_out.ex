@@ -5,15 +5,20 @@ defmodule Ket.Ingest.FanOut do
     * `sync/2` runs after the WAL fsync and before the 200: sync event hooks (R-5, `Ket.Shard.dispatch_events/4`
       with a deadline). Return `nil`, or the `%{ok:, timed_out:, failed:}` map the response reports as `hooks`.
     * `after_ack/2` runs in the request process after the response is sent: background hooks,
-      `Ket.Shard.record_activity/2`, the in-memory handoff to the batcher, the tail.
+      `Ket.Shard.record_activity/2`, the in-memory handoff to the batcher, the tail, and identity processing (`Ket.Users.Identity.process/3`).
 
   `ctx` is `%{env_id, key_id, key_kind, batch_id, received_at, import?}`; `events` are the accepted normalized events.
   """
+  alias Ket.Users.Identity
 
   @spec sync(map(), [Ket.Ingest.event()]) ::
           nil | %{ok: integer(), timed_out: integer(), failed: integer()}
   def sync(_ctx, _events), do: nil
 
   @spec after_ack(map(), [Ket.Ingest.event()]) :: :ok
-  def after_ack(_ctx, _events), do: :ok
+  def after_ack(ctx, events) do
+    # identity merges (02 §8.3); failures are counted and logged there, the reconcile replay repairs them
+    Identity.process(ctx.env_id, events, ctx)
+    :ok
+  end
 end
