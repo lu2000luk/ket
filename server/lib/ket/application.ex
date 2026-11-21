@@ -36,10 +36,12 @@ defmodule Ket.Application do
   @doc false
   # admin first: liveness must answer (and readiness report `migrations: pending`) while boot migrates
   def children(boot) do
+    # after Ket.PubSub: the result cache subscribes to overrides changes
     admin(boot) ++
       Ket.Boot.child_specs(boot) ++
-      [Ket.Cluster, Ket.Insights] ++
+      [Ket.Cluster] ++
       keys(boot) ++
+      [Ket.Insights] ++
       Ket.Jobs.child_specs(boot, jobs()) ++
       Ket.Roles.child_specs(Keyword.fetch!(boot, :roles)) ++ public(boot)
   end

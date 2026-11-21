@@ -5,6 +5,7 @@ defmodule Ket.Users.IdentityTest do
 
   alias Ket.{Actor, Ops, Shard, Tenancy, UserKV}
   alias Ket.Ingest.FanOut
+  alias Ket.Insights.Cache
   alias Ket.QueryFixture
   alias Ket.Tenancy.{Member, ProjectGrant}
   alias Ket.Users.{Identity, Unmerge}
@@ -132,6 +133,14 @@ defmodule Ket.Users.IdentityTest do
                  identify("anon1", "u2"),
                  identify(nil, "u3")
                ])
+    end
+
+    test "a stored merge tells the insight result cache", c do
+      :ok = Phoenix.PubSub.subscribe(Ket.PubSub, Cache.topic())
+      {:ok, %{status: :merged}} = Identity.merge(c.env, u(c.env, "u1"), u(c.env, "u2"))
+      {:ok, bin} = Ket.ID.decode(c.env, "env")
+      env = Ecto.UUID.load!(bin)
+      assert_receive {:overrides_changed, ^env}
     end
 
     test "identifying into a user that was merged goes straight to the canonical user", c do

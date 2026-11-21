@@ -16,9 +16,12 @@ defmodule Ket.Ops.Insights.Query do
       title: "InsightsQueryInput",
       type: :object,
       properties:
-        Map.put(@ast.properties, :env_id, %Schema{
-          type: :string,
-          description: "Environment id (`env_...`)"
+        Map.merge(@ast.properties, %{
+          env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
+          refresh: %Schema{
+            type: :boolean,
+            description: "Skip the result cache read and store the new result (default false)"
+          }
         }),
       required: [:env_id | @ast.required],
       additionalProperties: false
@@ -41,7 +44,8 @@ defmodule Ket.Ops.Insights.Query do
         compare: %Schema{type: :array, items: %Schema{type: :object}, nullable: true},
         meta: %Schema{
           type: :object,
-          description: "query_ms, rows_read, bytes_read, plans, rollup, sampled, cached"
+          description:
+            "query_ms, rows_read, bytes_read, plans, rollup, sampled, cached, computed_at (the query clock of the result)"
         }
       },
       required: [:kind, :timezone, :series, :meta]
@@ -60,8 +64,8 @@ defmodule Ket.Ops.Insights.Query do
     property values with `odds_ratio` and `p_value`), `stickiness` (users by number of active windows),
     `lifecycle` (one series; `new`, `returning`, `resurrecting`, negative `dormant` per window), `paths` (no
     `series`; `paths` options; session `nodes` and `edges` per level). `aggregation_group_type` counts groups,
-    not users. `meta` reports
-    query time, rows read, the plan and the sampling fraction. Invalid queries: `invalid_input` with
+    not users. `meta` reports query time, rows read, the plan, the sampling fraction, and
+    `cached`/`computed_at` (per-node cache; `refresh: true` recomputes). Invalid queries: `invalid_input` with
     `details.errors`.
     """,
     permission: "insights:read",
@@ -87,11 +91,13 @@ defmodule Ket.Ops.Insights.Query do
   @impl true
   def run(actor, input, opts) do
     target = opts[:target]
-    ast = input |> Op.params() |> Map.delete(:env_id)
+    params = Op.params(input)
 
     Insights.run(
-      ast,
+      Map.drop(params, [:env_id, :refresh]),
       Keyword.merge(Keyword.take(opts, [:conn]),
+        cache: if(params[:refresh], do: :refresh, else: true),
+        config_version: target.env.config_version,
         env_id: target.env_id,
         timezone: Tenancy.get_project(target.project_id).timezone,
         group_types: Ket.Groups.type_indexes(target.project_id),

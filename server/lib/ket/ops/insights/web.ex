@@ -91,6 +91,8 @@ defmodule Ket.Ops.Insights.Web do
       input |> Op.params() |> Map.delete(:env_id),
       # `:canon_fn`: tests migrate their own function name
       Keyword.merge(Keyword.take(opts, [:conn, :canon_fn]),
+        cache: true,
+        config_version: target.env.config_version,
         env_id: target.env_id,
         timezone: Tenancy.get_project(target.project_id).timezone,
         database: Query.database(),

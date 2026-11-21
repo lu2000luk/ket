@@ -144,5 +144,8 @@ defmodule Ket.Users.Unmerge do
       %{},
       settings: [mutations_sync: 0]
     )
+
+    # the restored events change insight results again (the squash path calls this without `invalidate/2`)
+    Identity.overrides_changed(env)
   end
 end
