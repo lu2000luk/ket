@@ -1,0 +1,67 @@
+defmodule Ket.Ops.Cohorts.Update do
+  @moduledoc "Op `cohorts.update` (02 §15)."
+
+  alias Ket.Ops.Cohorts.Cohort
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+    alias Ket.Ops.Cohorts.Cohort
+
+    OpenApiSpex.schema(%{
+      title: "CohortsUpdateInput",
+      type: :object,
+      properties:
+        Map.merge(Cohort.project_properties(), %{
+          name: %Schema{type: :string, minLength: 1, maxLength: 200},
+          description: %Schema{type: :string, maxLength: 1000},
+          definition: Cohort.definition_schema()
+        }),
+      required: [:project_id, :id],
+      additionalProperties: false
+    })
+  end
+
+  use Ket.Op,
+    name: "cohorts.update",
+    summary: "Update a cohort",
+    description: """
+    Changes a cohort's name, description or definition (the kind is fixed); fields not passed are kept. A new
+    definition is materialized again in every environment in the background.
+    """,
+    permission: "cohorts:write",
+    scope: :project,
+    input: Input,
+    output: Cohort,
+    http: {:patch, "/api/v1/projects/:project_id/cohorts/:id"},
+    risk: :write,
+    toolset: :cohorts,
+    idempotent: true,
+    examples: [
+      %{
+        input: %{
+          project_id: "prj_01h455vb4pex5vsknk084sn02q",
+          id: "coh_01h455vb4pex5vsknk084sn02q",
+          name: "Power users (EU)"
+        },
+        note: "rename"
+      }
+    ]
+
+  @impl true
+  def run(_actor, input, opts) do
+    project_id = opts[:target].project_id
+    attrs = input |> Ket.Op.params() |> Map.drop([:project_id, :id])
+
+    with {:ok, old} <- Ket.Cohorts.get(project_id, input.id),
+         {:ok, c} <- Ket.Cohorts.update(project_id, input.id, attrs) do
+      changes =
+        Map.new(attrs, fn {k, _} ->
+          {k, Enum.map([Map.get(old, k), Map.get(c, k)], &Cohort.summary/1)}
+        end)
+
+      {:ok, Cohort.render(c), changes}
+    end
+  end
+end

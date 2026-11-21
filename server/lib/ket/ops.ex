@@ -22,6 +22,7 @@ defmodule Ket.Ops do
       Ket.Actor,
       Ket.Audit,
       Ket.Authz,
+      Ket.Cohorts,
       Ket.Computed,
       Ket.Compliance,
       Ket.Error,
@@ -42,6 +43,13 @@ defmodule Ket.Ops do
   alias Ket.{Actor, Error, Op, Repo, Tenancy}
 
   @ops [
+    Ket.Ops.Cohorts.Create,
+    Ket.Ops.Cohorts.Delete,
+    Ket.Ops.Cohorts.Get,
+    Ket.Ops.Cohorts.List,
+    Ket.Ops.Cohorts.Materialize,
+    Ket.Ops.Cohorts.Members,
+    Ket.Ops.Cohorts.Update,
     Ket.Ops.Computed.Define,
     Ket.Ops.Computed.Delete,
     Ket.Ops.Computed.Get,
