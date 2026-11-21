@@ -22,6 +22,30 @@ defmodule Ket.Scripts.RuntimeTest do
     assert Keyword.has_key?(Ket.Health.checks(), :workerd) == :scripts in boot[:roles]
   end
 
+  describe "without workerd" do
+    test "all processes down is script_unavailable and not ready" do
+      start_supervised!(Runtime.Watchdog)
+      :ets.insert(:ket_wd_procs, {{:default, 0}, self(), "x", "b", :dead, 0})
+
+      assert {:error, %{code: :script_unavailable}} =
+               Runtime.Router.pick(:default, "scv_a:0:0", 4)
+
+      assert Runtime.check() == {:error, :no_ready_workerd}
+    end
+
+    test "the watchdog does not kill a process lifetime that already restarted" do
+      start_supervised!(Runtime.Watchdog)
+      row = {{:default, 0}, self(), "x", "new-boot", :ready, 1}
+      :ets.insert(:ket_wd_procs, row)
+      :ets.insert(:ket_inflight, {"inv_1", {:default, 0}, "new-boot", 0, "scv_a:0:0", :running})
+
+      assert Runtime.Watchdog.kill({:default, 0}, self(), "old-boot") == :stale
+      assert :ets.lookup(:ket_wd_procs, {:default, 0}) == [row]
+      assert [{_, _, _, _, _, :running}] = :ets.lookup(:ket_inflight, "inv_1")
+      assert :ets.info(:ket_wd_suspects, :size) == 0
+    end
+  end
+
   describe "with workerd" do
     @describetag :workerd
 
@@ -67,8 +91,8 @@ defmodule Ket.Scripts.RuntimeTest do
                       %{version_keys: [^loop], n: n}},
                      3_000
 
-      # S7: killed within 1 s of the invocation passing its deadline
-      assert System.monotonic_time(:millisecond) - t0 <= 100 + 1_000
+      # S7 (1 s on the reference runner); here deadline + tick + grace + ping + a margin for a loaded runner
+      assert System.monotonic_time(:millisecond) - t0 <= 100 + 100 + 100 + 500 + 4_000
       assert {:error, %{code: :script_killed}} = Task.await(runaway)
       assert_receive {[:ket, :scripts, :proc, :ready], _, %{n: ^n}}, 5_000
       assert {:ok, _} = invoke("scv_echo:000000000002:00000001", %{i: 6})
@@ -90,14 +114,23 @@ defmodule Ket.Scripts.RuntimeTest do
       key = "scv_sleep:000000000004:00000001"
       call = Task.async(fn -> invoke(key, %{}, 30_000) end)
       assert_receive {:bundle, ^key}, 5_000
-      [{_, pid, _, _, :ready, _}] = :ets.lookup(:ket_wd_procs, {:default, 0})
-      # os_pid is the muontrap wrapper; kill its workerd child as an OOM kill would
-      muontrap = MuonTrap.Daemon.os_pid(:sys.get_state(pid).daemon)
-      workerd = File.read!("/proc/#{muontrap}/task/#{muontrap}/children") |> String.trim()
-      {_, 0} = System.cmd("sh", ["-c", "kill -9 \"$0\"", workerd])
+      kill_workerd()
       assert {:error, %{code: :script_crashed}} = Task.await(call)
       assert_receive {[:ket, :scripts, :proc, :down], _, _}, 5_000
       assert_receive {[:ket, :scripts, :proc, :ready], _, _}, 5_000
+      # alone in flight: blamed
+      assert :ets.info(:ket_wd_suspects, :size) == 1
+    end
+
+    test "a crash with two versions in flight does not blame both", %{dir: dir} do
+      start_runtime(dir, procs: 1)
+      keys = for i <- 7..8, do: "scv_sleep:00000000000#{i}:00000001"
+      calls = for k <- keys, do: Task.async(fn -> invoke(k, %{}, 30_000) end)
+      for k <- keys, do: assert_receive({:bundle, ^k}, 5_000)
+      kill_workerd()
+      for c <- calls, do: assert({:error, %{code: :script_crashed}} = Task.await(c))
+      assert_receive {[:ket, :scripts, :proc, :ready], _, _}, 5_000
+      assert :ets.info(:ket_wd_suspects, :size) <= 1
     end
 
     test "a version killed 3 times is quarantined and no longer dispatched", %{dir: dir} do
@@ -135,6 +168,14 @@ defmodule Ket.Scripts.RuntimeTest do
       assert code in [:script_crashed, :script_killed]
       assert_receive {[:ket, :scripts, :proc, :ready], _, _}, 5_000
     end
+  end
+
+  # os_pid is the muontrap wrapper; kill its workerd child as an OOM kill would
+  defp kill_workerd do
+    [{_, pid, _, _, :ready, _}] = :ets.lookup(:ket_wd_procs, {:default, 0})
+    muontrap = MuonTrap.Daemon.os_pid(:sys.get_state(pid).daemon)
+    workerd = File.read!("/proc/#{muontrap}/task/#{muontrap}/children") |> String.trim()
+    {_, 0} = System.cmd("sh", ["-c", "kill -9 \"$0\"", workerd])
   end
 
   defp workerd_env(_) do

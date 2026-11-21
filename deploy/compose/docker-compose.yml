@@ -19,6 +19,8 @@ services:
       KET_CH_USER: ket
       KET_CH_PASSWORD: ${KET_CH_PASSWORD:?set KET_CH_PASSWORD in .env}
       KET_AUTO_MIGRATE: "true"
+      # the non-root image cannot create cgroups; see README "Resource limits for scripts"
+      KET_WORKERD_MODE: ${KET_WORKERD_MODE:-nocgroup}
     ports:
       # the public listener (8080/8081) is not served yet; only the admin port is published, to loopback
       - "127.0.0.1:${KET_ADMIN_HOST_PORT:-9090}:9090"

@@ -42,8 +42,7 @@ defmodule Ket.Scripts.Runtime do
 
   @impl true
   def init(boot) do
-    dir = boot[:runtime_dir] || Path.join(System.tmp_dir!(), "ket-#{System.pid()}")
-    File.mkdir_p!(dir)
+    dir = runtime_dir(boot[:runtime_dir])
     max_inflight = Keyword.fetch!(boot, :scripts_max_inflight)
     :persistent_term.put({__MODULE__, :max_inflight}, max_inflight)
 
@@ -79,6 +78,38 @@ defmodule Ket.Scripts.Runtime do
     )
   end
 
+  # sockets and configs live here: a fresh private dir, or an explicit one that only this user can write
+  defp runtime_dir(nil) do
+    dir =
+      Path.join(
+        System.tmp_dir!(),
+        "ket-" <> Base.encode16(:crypto.strong_rand_bytes(8), case: :lower)
+      )
+
+    safe_path!(dir)
+    :ok = File.mkdir(dir)
+    File.chmod!(dir, 0o700)
+    dir
+  end
+
+  defp runtime_dir(dir) do
+    safe_path!(dir)
+    File.mkdir_p!(dir)
+    %{uid: uid, mode: mode} = File.stat!(dir)
+    {me, _} = System.cmd("id", ["-u"])
+
+    if Integer.to_string(uid) != String.trim(me) or Bitwise.band(mode, 0o022) != 0,
+      do: raise("runtime_dir #{dir} must be owned by this user and not group/world-writable")
+
+    dir
+  end
+
+  # the path is rendered into the workerd capnp config
+  defp safe_path!(dir) do
+    unless dir =~ ~r/^[\w\/.\-]+$/,
+      do: raise("runtime_dir #{inspect(dir)} has unsupported characters")
+  end
+
   defp cgroup(boot) do
     with :process <- Keyword.fetch!(boot, :workerd_mode),
          :ok <- Cgroup.delegate() do
@@ -95,8 +126,9 @@ defmodule Ket.Scripts.Runtime do
 
       {:error, reason} ->
         Logger.warning(
-          "workerd runs without cgroup limits: cannot delegate a cgroup v2 subtree (#{reason}); " <>
-            "grant CAP_SYS_ADMIN with a private cgroup namespace or set KET_WORKERD_MODE=nocgroup"
+          "workerd runs WITHOUT cgroup limits: cannot delegate a cgroup v2 subtree (#{reason}). " <>
+            "Run as root with --cgroupns=private --cap-add SYS_ADMIN, or set KET_WORKERD_MODE=nocgroup " <>
+            "to run unlimited on purpose and silence this (README: Resource limits for scripts)"
         )
 
         nil
@@ -143,7 +175,7 @@ defmodule Ket.Scripts.Runtime do
       try do
         sock
         |> Proc.request(:post, "/invoke", headers, json, deadline_ms + @slack_ms)
-        |> reply(inv, key, boot)
+        |> reply(inv, id, key, boot)
       after
         :ets.delete(@inflight, inv)
         :ets.update_counter(@procs, id, {6, -1})
@@ -165,26 +197,26 @@ defmodule Ket.Scripts.Runtime do
     end
   end
 
-  defp reply({:ok, %{status: 200, body: b}}, _inv, _key, _boot) do
+  defp reply({:ok, %{status: 200, body: b}}, _, _, _, _) do
     case Jason.decode(b) do
       {:ok, map} when is_map(map) -> {:ok, map}
       _ -> {:error, Error.new(:script_host_error, "host answered invalid JSON")}
     end
   end
 
-  defp reply({:ok, %{status: 422}}, _, _, _),
+  defp reply({:ok, %{status: 422}}, _, _, _, _),
     do: {:error, Error.new(:script_load_error, "version could not be loaded")}
 
-  defp reply({:ok, %{status: 503}}, _, _, _),
+  defp reply({:ok, %{status: 503}}, _, _, _, _),
     do: {:error, Error.new(:script_overloaded, "workerd process is overloaded")}
 
-  defp reply({:ok, %{status: 504}}, _, _, _),
+  defp reply({:ok, %{status: 504}}, _, _, _, _),
     do: {:error, Error.new(:script_timeout, "deadline exceeded")}
 
-  defp reply({:ok, %{status: s}}, _, _, _),
+  defp reply({:ok, %{status: s}}, _, _, _, _),
     do: {:error, Error.new(:script_host_error, "host answered #{s}")}
 
-  defp reply({:error, e}, inv, key, boot) do
+  defp reply({:error, e}, inv, id, key, boot) do
     killed? = match?([{_, _, _, _, _, :killed}], :ets.lookup(@inflight, inv))
     reason = Map.get(e, :reason)
 
@@ -192,9 +224,14 @@ defmodule Ket.Scripts.Runtime do
       killed? ->
         {:error, Error.new(:script_killed, "killed by the watchdog")}
 
+      reason == :too_large ->
+        {:error, Error.new(:script_host_error, "host response is over 8 MiB")}
+
       reason in [:closed, :econnreset, :epipe] ->
-        # the process died under this call (OOM, crash); one point per version per process lifetime
-        Watchdog.suspect(key, boot)
+        # the process died under this call (OOM, crash). Blame only a version that was alone in flight on this
+        # lifetime; with co-located versions the culprit is unknown (shortcut: a sibling that already finished its
+        # reply is not seen, so a late survivor can be blamed alone).
+        if sole_version?(id, boot, key), do: Watchdog.suspect(key, boot)
         {:error, Error.new(:script_crashed, "workerd process exited during the call")}
 
       reason == :timeout ->
@@ -203,6 +240,11 @@ defmodule Ket.Scripts.Runtime do
       true ->
         {:error, Error.new(:script_unavailable, "workerd process unreachable")}
     end
+  end
+
+  defp sole_version?(id, boot, key) do
+    keys = :ets.select(@inflight, [{{:_, id, boot, :_, :"$1", :_}, [], [:"$1"]}])
+    Enum.uniq(keys) == [key]
   end
 
   defp status({:ok, _}), do: :ok

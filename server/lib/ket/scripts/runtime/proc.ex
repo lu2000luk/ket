@@ -17,6 +17,7 @@ defmodule Ket.Scripts.Runtime.Proc do
   @backoff_ms [0, 100, 1_000, 5_000]
   @stable_ms 10_000
   @boot_timeout_ms 10_000
+  @max_response 8 * 1024 * 1024
 
   @template Path.expand("../../../../../runtime/capnp/ket.capnp.eex", __DIR__)
   @host Path.expand("../../../../../runtime/host/host.js", __DIR__)
@@ -38,14 +39,33 @@ defmodule Ket.Scripts.Runtime.Proc do
     else
       _ -> {:error, :unhealthy}
     end
+  catch
+    # a failed ping is just "unhealthy", never a crash of the caller
+    _, _ -> {:error, :unhealthy}
   end
 
-  @doc false
+  @doc "HTTP over the process socket; a response body over 8 MiB aborts with `{:error, %{reason: :too_large}}`."
   def request(sock, method, path, headers, body, timeout) do
-    method
-    |> Finch.build("http://wd" <> path, headers, body, unix_socket: sock)
-    |> Finch.request(Ket.Scripts.Runtime.Finch, receive_timeout: timeout, pool_timeout: timeout)
+    req = Finch.build(method, "http://wd" <> path, headers, body, unix_socket: sock)
+    opts = [receive_timeout: timeout, pool_timeout: timeout]
+
+    case Finch.stream_while(req, Ket.Scripts.Runtime.Finch, {nil, [], 0}, &collect/2, opts) do
+      {:ok, {:too_large, _, _}} -> {:error, %{reason: :too_large}}
+      {:ok, {status, chunks, _}} -> {:ok, %{status: status, body: IO.iodata_to_binary(chunks)}}
+      {:error, e, _} -> {:error, e}
+    end
   end
+
+  defp collect({:status, s}, {_, c, n}), do: {:cont, {s, c, n}}
+  defp collect({:headers, _}, acc), do: {:cont, acc}
+
+  defp collect({:data, d}, {s, c, n}) do
+    if n + byte_size(d) > @max_response,
+      do: {:halt, {:too_large, [], 0}},
+      else: {:cont, {s, [c | d], n + byte_size(d)}}
+  end
+
+  defp collect(_, acc), do: {:cont, acc}
 
   @impl true
   def init(opts) do

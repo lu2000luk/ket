@@ -70,9 +70,19 @@ defmodule Ket.Scripts.Runtime.Watchdog do
     end
   end
 
-  defp kill({pool, n} = id, pid, boot) do
-    :ets.update_element(@procs, id, {5, :dead})
+  @doc false
+  # Atomic ready -> dead on the exact lifetime: a process that restarted since the ping is left alone.
+  def kill(id, pid, boot) do
+    ms = [
+      {{:"$1", :"$2", :"$3", :"$4", :ready, :"$5"},
+       [{:"=:=", :"$1", {:const, id}}, {:"=:=", :"$2", {:const, pid}}, {:"=:=", :"$4", boot}],
+       [{{:"$1", :"$2", :"$3", :"$4", :dead, :"$5"}}]}
+    ]
 
+    if :ets.select_replace(@procs, ms) == 1, do: do_kill(id, pid, boot), else: :stale
+  end
+
+  defp do_kill({pool, n} = id, pid, boot) do
     rows =
       :ets.select(@inflight, [{{:"$1", id, boot, :_, :"$2", :running}, [], [{{:"$1", :"$2"}}]}])
 

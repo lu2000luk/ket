@@ -34,6 +34,10 @@ docker compose down -v                  # stop and wipe all data (ket-data, ch-d
 
 The admin port is published to loopback only (`127.0.0.1:9090`). Migrations run on boot (`KET_AUTO_MIGRATE=true`).
 
+### Resource limits for scripts
+
+The image runs as the non-root user `ket`, which cannot create cgroups, so it defaults to `KET_WORKERD_MODE=nocgroup`: workerd processes run without memory/CPU/pids limits (the watchdog still kills runaways). To enforce limits, set `KET_WORKERD_MODE=process` and run the container as root with a private cgroup namespace and `SYS_ADMIN` (`docker run --user root --cgroupns=private --cap-add SYS_ADMIN ...`), or give the container a delegated cgroup v2 subtree. If delegation fails, Ket logs a warning and runs without limits.
+
 ## Develop
 
 Prerequisites: Docker, [mise](https://mise.jdx.dev), and on Windows Git Bash (the scripts are POSIX shell).

@@ -21,7 +21,11 @@ defmodule Ket.Scripts.Runtime.Cgroup do
 
   defp do_delegate(base) do
     if File.touch(Path.join(@root, "cgroup.procs")) != :ok do
-      {_, 0} = System.cmd("mount", ["-o", "remount,rw", @root], stderr_to_stdout: true)
+      mount =
+        System.find_executable("mount") ||
+          raise "no mount binary to remount the cgroup fs read-write"
+
+      {_, 0} = System.cmd(mount, ["-o", "remount,rw", @root], stderr_to_stdout: true)
     end
 
     File.mkdir_p!(Path.join(@root, "init"))
