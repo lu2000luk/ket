@@ -33,6 +33,8 @@ defmodule Ket.Config do
     scripts_sandbox_procs: [type: :non_neg_integer, default: 1],
     scripts_wal_hook_max_bytes: [type: :pos_integer, default: 2 * 1024 * 1024 * 1024],
     scripts_wal_hook_max_lag_s: [type: :pos_integer, default: 3600],
+    plugins_enabled: [type: :boolean, default: true],
+    plugins_dir: [type: {:or, [:string, nil]}],
     http_acceptors: [type: :pos_integer, default: 256],
     http_max_connections: [type: :pos_integer, default: 16_384],
     ingest_max_inflight: [type: :pos_integer, default: 4096],
@@ -80,6 +82,9 @@ defmodule Ket.Config do
     # hook WAL consumer budget (03 §10.1): past it, durable event hook invocations spill to Oban
     {:scripts_wal_hook_max_bytes, "KET_SCRIPTS_WAL_HOOK_MAX_BYTES", :pos_int, false},
     {:scripts_wal_hook_max_lag_s, "KET_SCRIPTS_WAL_HOOK_MAX_LAG_S", :pos_int, false},
+    # Elixir hook modules and compiled plugins loaded into the BEAM by admins (03 §13, OD-08)
+    {:plugins_enabled, "KET_PLUGINS_ENABLED", :bool, false},
+    {:plugins_dir, "KET_PLUGINS_DIR", :string, false},
     # public listener (02 §6.2) and ingest admission control (02 §6.3, §6.5)
     {:http_acceptors, "KET_HTTP_ACCEPTORS", :pos_int, false},
     {:http_max_connections, "KET_HTTP_MAX_CONNECTIONS", :pos_int, false},

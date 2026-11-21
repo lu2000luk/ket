@@ -8,7 +8,9 @@ defmodule Ket.Scripts do
   call-site `Ket.Scripts.Dispatch.DurableBuffer` and the edge's hook WAL consumer `Ket.Scripts.Dispatch.WalConsumer`.
   `Ket.Scripts.DeadLetters`: the discarded jobs of the `scripts` and `scripts_spill` queues (03 §10.2).
   `Ket.Scripts.Schedules`: cron schedules (`schedules.cron:<name>`, roadmap #61), fired by the per-minute
-  `Ket.Scripts.Jobs.Scheduler` as `Ket.Scripts.Jobs.Cron` jobs. The control plane arrives with later roadmap steps.
+  `Ket.Scripts.Jobs.Scheduler` as `Ket.Scripts.Jobs.Cron` jobs. `Ket.Scripts.ElixirHooks`: Elixir hook modules and
+  plugins compiled and loaded into the running BEAM without a restart (03 §13, roadmap #60). The control plane arrives
+  with later roadmap steps.
   """
   use Boundary,
     deps: [
@@ -20,11 +22,13 @@ defmodule Ket.Scripts do
       Ket.Egress,
       Ket.Error,
       Ket.Flags,
+      Ket.Hooks,
       Ket.ID,
       Ket.Ingest,
       Ket.Repo,
       Ket.Shard,
       Ket.Storage,
+      Ket.Types.JSON,
       Ket.UserKV
     ],
     exports: [
@@ -34,6 +38,8 @@ defmodule Ket.Scripts do
       Dispatch.DurableBuffer,
       Dispatch.Registry,
       Dispatch.WalConsumer,
+      ElixirHooks,
+      ElixirHooks.Version,
       HookCatalog,
       Jobs.Cron,
       Jobs.Invoke,

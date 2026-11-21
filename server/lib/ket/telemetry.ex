@@ -170,6 +170,11 @@ defmodule Ket.Telemetry do
         event_name: [:ket, :scripts, :wal_consumer, :lag],
         measurement: :inflight
       ),
+      # 03 §13: module atoms of Elixir hook versions are never reclaimed (warns at 50 % of the table)
+      last_value("ket.scripts.elixir.atoms",
+        event_name: [:ket, :scripts, :elixir, :atoms],
+        measurement: :count
+      ),
       distribution("ket.scripts.invoke.duration.ms",
         event_name: [:ket, :scripts, :invoke, :stop],
         measurement: :duration,

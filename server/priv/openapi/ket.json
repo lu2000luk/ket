@@ -357,6 +357,78 @@
         "x-struct": "Elixir.Ket.Query.Ast.PathPoint",
         "x-validate": null
       },
+      "ElixirHooksTestOutput": {
+        "properties": {
+          "duration_us": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "effects": {
+            "items": {
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error": {
+            "description": "{name, message}",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "logs": {
+            "items": {
+              "description": "{lvl, msg}",
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "result": {
+            "description": "the handler's result (JSON)",
+            "nullable": true,
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "error",
+              "timeout",
+              "killed",
+              "invalid_result",
+              "effect_rejected"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "would_do": {
+            "description": "writes the hook tried, not performed",
+            "items": {
+              "description": "{op, args}",
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ElixirHooksTestOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ElixirHooks.Test.Output",
+        "x-validate": null
+      },
       "ComputedDeleteOutput": {
         "properties": {
           "deleted": {
@@ -392,6 +464,35 @@
         "title": "CohortsMemberOfOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Cohorts.MemberOf.Output",
+        "x-validate": null
+      },
+      "PluginsReloadOutput": {
+        "properties": {
+          "dir": {
+            "description": "KET_PLUGINS_DIR",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "enabled": {
+            "description": "KET_PLUGINS_ENABLED",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "plugins": {
+            "items": {
+              "$ref": "#/components/schemas/Plugin"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "PluginsReloadOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Plugins.Reload.Output",
         "x-validate": null
       },
       "GroupType": {
@@ -649,6 +750,35 @@
         "title": "EnvFlag",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Flags.EnvFlag",
+        "x-validate": null
+      },
+      "PluginsListOutput": {
+        "properties": {
+          "dir": {
+            "description": "KET_PLUGINS_DIR",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "enabled": {
+            "description": "KET_PLUGINS_ENABLED",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "plugins": {
+            "items": {
+              "$ref": "#/components/schemas/Plugin"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "PluginsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Plugins.List.Output",
         "x-validate": null
       },
       "ScriptHandlersStatsOutput": {
@@ -3506,6 +3636,76 @@
         "x-struct": "Elixir.Ket.Ops.ExportDestinations.Test.Output",
         "x-validate": null
       },
+      "Plugin": {
+        "properties": {
+          "app": {
+            "description": "OTP application name",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ext_functions": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "hooks": {
+            "items": {
+              "description": "{id, options}",
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key": {
+            "description": "load key `plugin:<app>` (handler version_key)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "path": {
+            "description": "the app's ebin directory",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "loaded",
+              "error"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "vsn": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "Plugin",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Plugins.Schemas",
+        "x-validate": null
+      },
       "SqlTranslateOutput": {
         "properties": {
           "params": {
@@ -4387,6 +4587,145 @@
         "title": "IncomingWebhooksListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.IncomingWebhooks.List.Output",
+        "x-validate": null
+      },
+      "ElixirHooksListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/ElixirHookVersion"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ElixirHooksListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ElixirHooks.List.Output",
+        "x-validate": null
+      },
+      "ElixirHookVersion": {
+        "properties": {
+          "bundle_bytes": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "bundle_sha256": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "diagnostics": {
+            "items": {
+              "description": "{severity: error|warning, message, file, line, column}",
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "elixir_module": {
+            "description": "generated namespace, e.g. Elixir.KetHooks.V3f2a…; the entry module is <namespace>.Hooks",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`scv_` id; also the version's load key",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "loaded": {
+            "description": "every node loads it (now and at boot)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "loaded_here": {
+            "description": "loaded on the node that answered",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "manifest": {
+            "description": "{hooks: [{id, options}], ext_functions: [name], capabilities: [permission]}",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "message": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "number": {
+            "description": "1, 2, 3… per slug",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "slug": {
+            "description": "the script's slug",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source_sha256": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "ready",
+              "failed"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ElixirHookVersion",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ElixirHooks.Schemas",
         "x-validate": null
       },
       "InsightSeries": {
@@ -6255,6 +6594,181 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/elixir_hooks": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "The Elixir hook versions of the project, oldest first, `limit` per page (default 50; pass `next` as `after`),\noptionally of one script `slug`. Each shows its status, manifest (hook ids, ext functions, capabilities),\ndiagnostics, whether every node loads it (`loaded`) and whether the answering node has it loaded.\n",
+        "operationId": "elixir_hooks.list",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only this script",
+            "in": "query",
+            "name": "slug",
+            "required": false,
+            "schema": {
+              "description": "only this script",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElixirHooksListOutput"
+                }
+              }
+            },
+            "description": "List Elixir hook versions"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List Elixir hook versions",
+        "tags": [
+          "scripts"
+        ]
+      },
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Compiles Elixir source files into a new version of an Elixir hook script (operator-only trusted code, no\nsandbox). The entry module `Hooks` does `use Ket.Hooks` and defines hooks/0 ([{hook_id, opts}], the same hook\nids and options as JS), handle/3 (hook_id, ctx, api -> {:ok, result, effects} | {:error, reason}) and optionally\next_functions/0 and capabilities/0. Modules are namespaced per version (KetHooks.V<hex>.*), so versions run side\nby side. Allowed dependencies: the Ket release (Ket.Hooks.API, Elixir/OTP, Jason, Finch); no Hex installs.\nA compile error or invalid manifest stores the version with status failed and its diagnostics. Load it with\nelixir_hooks.load.\n",
+        "operationId": "elixir_hooks.create",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "files": {
+                    "additionalProperties": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "file name (lowercase, .ex) => Elixir source; ≤ 50 files, ≤ 1 MB in total",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "message": {
+                    "maxLength": 1000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "slug": {
+                    "description": "script slug, e.g. ldap-sync",
+                    "maxLength": 63,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "slug",
+                  "files"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.ElixirHooks.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElixirHookVersion"
+                }
+              }
+            },
+            "description": "Build an Elixir hook version"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Build an Elixir hook version",
+        "tags": [
+          "scripts"
+        ]
+      }
+    },
     "/api/v1/orgs/{org_id}/webhooks/{id}/deliveries/{delivery_id}/redeliver": {
       "post": {
         "callbacks": {},
@@ -7263,6 +7777,54 @@
         "summary": "Read-through computed value",
         "tags": [
           "edge"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org_id}/plugins": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "The compiled Elixir plugins of this install: OTP apps in KET_PLUGINS_DIR (built against this release's\nOTP/Elixir, .app env ket_plugin_api: 1) as the answering node loaded them, each with its status, load error,\nhook ids and ext functions. Plugins are trusted operator code inside the server; they run one version at a\ntime (stable track only).\n",
+        "operationId": "plugins.list",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginsListOutput"
+                }
+              }
+            },
+            "description": "List compiled plugins"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List compiled plugins",
+        "tags": [
+          "scripts"
         ]
       }
     },
@@ -13603,6 +14165,114 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/elixir_hooks/{id}/test": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Runs one hook of an Elixir hook version once with the given ctx in this environment, under the hook's deadline\nand heap limit, through a dry-run API: reads (users, KV, flags, cohorts, ...) run against the environment,\nwrites (KV, events, props, flag overrides, net.fetch, ...) are not performed but returned as would_do. Returns\nthe status (ok, error, timeout, killed, invalid_result, effect_rejected), the result and effects (checked like\na real invocation), logs and duration. A version not loaded on the answering node is loaded for the call only.\nKet functions the module calls directly are not intercepted: they run for real.\n",
+        "operationId": "elixir_hooks.test",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`) whose data reads see",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`) whose data reads see",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`scv_` id of the Elixir hook version",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`scv_` id of the Elixir hook version",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "capabilities": {
+                    "description": "granted capabilities (default: the manifest's)",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ctx": {
+                    "description": "the ctx snapshot to run with (string keys)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "hook": {
+                    "description": "hook id the version handles, e.g. crash.report",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "timeout_ms": {
+                    "description": "bounded by the hook's maximum",
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "hook"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.ElixirHooks.Test.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElixirHooksTestOutput"
+                }
+              }
+            },
+            "description": "Dry-run an Elixir hook"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Dry-run an Elixir hook",
+        "tags": [
+          "scripts"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/users/merge": {
       "post": {
         "callbacks": {},
@@ -14964,6 +15634,66 @@
         "summary": "Translate KetQL to ClickHouse SQL",
         "tags": [
           "insights"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/elixir_hooks/{id}/load": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Loads a ready Elixir hook version into the running server on every node (`:code.load_binary`, no restart) and\nmarks it loaded, so nodes also load it when they start. The answering node loads it before replying: a load\nerror fails the call; other nodes load it right after. Loading an already loaded version reloads it. Loaded\ncode runs inside the server with full access (trusted, no sandbox); handlers reach it through the environment's\nhook registry.\n",
+        "operationId": "elixir_hooks.load",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`scv_` id of the Elixir hook version",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`scv_` id of the Elixir hook version",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElixirHookVersion"
+                }
+              }
+            },
+            "description": "Load an Elixir hook version"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Load an Elixir hook version",
+        "tags": [
+          "scripts"
         ]
       }
     },
@@ -17845,6 +18575,89 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/elixir_hooks/{id}/unload": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Unloads an Elixir hook version from every node without a restart and clears its loaded flag: new invocations\nfail as unavailable (the hook's fail mode applies), invocations in flight finish on the code they started on,\nthen its modules are purged. `delay_ms` keeps it loaded that long first, e.g. 600000 after its last deployment\nends. The version stays stored and can be loaded again.\n",
+        "operationId": "elixir_hooks.unload",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`scv_` id of the Elixir hook version",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`scv_` id of the Elixir hook version",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "delay_ms": {
+                    "description": "keep it loaded this long first (default 0)",
+                    "maximum": 86400000,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.ElixirHooks.Unload.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElixirHookVersion"
+                }
+              }
+            },
+            "description": "Unload an Elixir hook version"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Unload an Elixir hook version",
+        "tags": [
+          "scripts"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/adhoc_exports/{id}/cancel": {
       "post": {
         "callbacks": {},
@@ -18414,6 +19227,54 @@
         "summary": "Ingest a batch of events",
         "tags": [
           "edge"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org_id}/plugins/reload": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Unloads every compiled plugin and loads KET_PLUGINS_DIR again on every node, without a restart: copy a new\nbuild of a plugin app into the directory, then call this. Invocations in flight finish on the old code. Returns\nthe answering node's plugin reports (status and load error per app). Unavailable when no directory is set or\nKET_PLUGINS_ENABLED is false.\n",
+        "operationId": "plugins.reload",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginsReloadOutput"
+                }
+              }
+            },
+            "description": "Reload compiled plugins"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Reload compiled plugins",
+        "tags": [
+          "scripts"
         ]
       }
     },
@@ -21854,6 +22715,124 @@
         "summary": "Restore an archived flag",
         "tags": [
           "flags"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/elixir_hooks/{id}": {
+      "delete": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Deletes an Elixir hook version and its stored compiled archive for good. A loaded version is a conflict:\nunload it first.\n",
+        "operationId": "elixir_hooks.delete",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`scv_` id of the Elixir hook version",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`scv_` id of the Elixir hook version",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElixirHookVersion"
+                }
+              }
+            },
+            "description": "Delete an Elixir hook version"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete an Elixir hook version",
+        "tags": [
+          "scripts"
+        ]
+      },
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "One Elixir hook version of the project: status, generated module namespace, archive hash and size, manifest,\nbuild diagnostics (compile errors and warnings with file and line), and its load state.\n",
+        "operationId": "elixir_hooks.get",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`scv_` id of the Elixir hook version",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`scv_` id of the Elixir hook version",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ElixirHookVersion"
+                }
+              }
+            },
+            "description": "Get an Elixir hook version"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an Elixir hook version",
+        "tags": [
+          "scripts"
         ]
       }
     },

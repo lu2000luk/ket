@@ -37,7 +37,7 @@ defmodule Ket.Scripts.Bridge.Catalog do
     "sql.query" => {"sql:read", {:op, "sql.query"}},
     "appdb.query" => {"connectors:read", {:unavailable, "connectors, #55"}},
     "net.fetch" => {nil, {Ket.Scripts.Bridge.NetFetch, :run}},
-    "ext.call" => {nil, {:unavailable, "Elixir hook modules, #60"}},
+    "ext.call" => {nil, {Ket.Scripts.ElixirHooks.Runner, :ext_call}},
     "computed.get" => {"computed:read", {H, :computed_get}},
     "computed.set" => {"computed:write", {H, :computed_set}},
     "computed.delete" => {"computed:write", {H, :computed_delete}},
@@ -65,6 +65,9 @@ defmodule Ket.Scripts.Bridge.Catalog do
       found -> found
     end
   end
+
+  @doc "Every capability an op of this table needs (`kv:read`, `users:write`, ...)."
+  def capabilities, do: for({_, {cap, _}} <- @catalog, cap != nil, uniq: true, do: cap)
 
   @doc "Every op name served by this table."
   def names, do: Map.keys(@catalog)
