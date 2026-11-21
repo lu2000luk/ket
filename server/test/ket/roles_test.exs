@@ -1,0 +1,29 @@
+defmodule Ket.RolesTest do
+  use ExUnit.Case, async: true
+
+  defp started(roles) do
+    {:ok, sup} = Supervisor.start_link(Ket.Roles.child_specs(roles), strategy: :one_for_one)
+
+    for {{:role, r}, pid, :supervisor, _} <- Supervisor.which_children(sup) do
+      assert is_pid(pid)
+      r
+    end
+    |> Enum.sort()
+  end
+
+  for role <- Ket.Config.roles() do
+    test "role #{role} starts only its subtree" do
+      assert started([unquote(role)]) == [unquote(role)]
+    end
+  end
+
+  test "all starts every role" do
+    assert started(Ket.Config.roles()) == Enum.sort(Ket.Config.roles())
+  end
+
+  test "the application starts the configured roles" do
+    boot = Application.fetch_env!(:ket, :boot)
+    ids = for {{:role, r}, _, _, _} <- Supervisor.which_children(Ket.Supervisor), do: r
+    assert Enum.sort(ids) == Enum.sort(boot[:roles])
+  end
+end

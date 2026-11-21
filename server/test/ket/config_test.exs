@@ -1,0 +1,60 @@
+defmodule Ket.ConfigTest do
+  use ExUnit.Case, async: true
+
+  @secret String.duplicate("s", 64)
+
+  test "defaults to all roles and default ports" do
+    assert {:ok, c} = Ket.Config.from_env(%{})
+    assert c[:roles] == Ket.Config.roles()
+    assert {c[:http_port], c[:admin_port], c[:app_db_pool_size]} == {8080, 9090, 20}
+  end
+
+  test "parses roles, implying state for edge and scripts" do
+    assert {:ok, c} = Ket.Config.from_env(%{"KET_ROLES" => "api, edge"})
+    assert c[:roles] == [:api, :edge, :state]
+    assert {:ok, c} = Ket.Config.from_env(%{"KET_ROLES" => "jobs"})
+    assert c[:roles] == [:jobs]
+  end
+
+  test "errors name the var, expectation and given value" do
+    assert {:error, msg} = Ket.Config.from_env(%{"KET_ROLES" => "edge,bogus"})
+    assert msg =~ "KET_ROLES: expected a comma list of all,edge"
+    assert msg =~ ~s(got "edge,bogus")
+
+    assert {:error, ~s(KET_HTTP_PORT: expected an integer port between 0 and 65535, got "70000")} =
+             Ket.Config.from_env(%{"KET_HTTP_PORT" => "70000"})
+
+    assert {:error, "KET_CH_URL: expected a URL" <> _} =
+             Ket.Config.from_env(%{"KET_CH_URL" => "nope"})
+
+    assert {:error, "KET_SECRET_KEY_BASE: expected at least 64 bytes" <> _} =
+             Ket.Config.from_env(%{"KET_SECRET_KEY_BASE" => "short"})
+  end
+
+  test "prod requires secrets and URLs" do
+    assert {:error, "KET_PUBLIC_URL: required in production" <> _} =
+             Ket.Config.from_env(%{}, prod?: true)
+
+    env = %{
+      "KET_PUBLIC_URL" => "https://ket.example.com",
+      "KET_SECRET_KEY_BASE" => @secret,
+      "KET_APP_DB_URL" => "postgres://ket:pw@db/ket",
+      "KET_CH_URL" => "http://ket:pw@ch:8123/ket"
+    }
+
+    assert {:ok, _} = Ket.Config.from_env(env, prod?: true)
+  end
+
+  test "redact masks secrets and URL passwords" do
+    {:ok, c} =
+      Ket.Config.from_env(%{
+        "KET_SECRET_KEY_BASE" => @secret,
+        "KET_APP_DB_URL" => "postgres://ket:hunter2@db/ket"
+      })
+
+    dump = c |> Ket.Config.redact() |> inspect()
+    refute dump =~ "hunter2"
+    refute dump =~ @secret
+    assert dump =~ "postgres://ket:[REDACTED]@db/ket"
+  end
+end
