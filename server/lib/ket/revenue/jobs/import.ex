@@ -37,7 +37,12 @@ defmodule Ket.Revenue.Jobs.Import do
     end
   end
 
-  defp normalize(%{provider: :stripe} = src, p), do: {:ok, Stripe.normalize(src, p)}
+  defp normalize(%{provider: :stripe} = src, p) do
+    case Stripe.normalize(src, p) do
+      {:error, _} = error -> error
+      n -> {:ok, n}
+    end
+  end
 
   defp normalize(%{provider: :app_store} = src, p) do
     state = Revenue.subscription_state(src, get_in(p, ["transaction", "originalTransactionId"]))

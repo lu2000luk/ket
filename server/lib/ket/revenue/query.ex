@@ -3,7 +3,8 @@ defmodule Ket.Revenue.Query do
   Revenue metrics over `revenue_events` (02 §7.8), Op `revenue.query`. Every statement reads `FINAL` (a redelivered
   event counts once, 02 §7.1), is scoped to one env, binds every value, runs under the insight limits, concurrency
   slots and result cache (`Ket.Insights.run_compiled/4`), and buckets in the query's time zone like insights.
-  Amounts are micros of the env's reporting currency (converted at ingest). Customers are canonical users
+  Amounts are micros of the env's reporting currency (converted at ingest; a row converted into an earlier
+  reporting currency is re-converted into the current one at query time with today's rates). Customers are canonical users
   (`ket_canon`), so merged identities and several subscriptions of one person count as one customer.
 
   Metrics (`metric`):
@@ -43,6 +44,7 @@ defmodule Ket.Revenue.Query do
 
   alias Ket.Error
   alias Ket.Query.{Ast, Compiled, Ctx, Filter, Limits, Params, Range, Validate, Vocab}
+  alias Ket.Revenue.Money
   alias OpenApiSpex.Schema
 
   @metrics ~w(dashboard mrr arr subscriptions churn revenue refunds arpu trial_conversion ltv cohort_revenue)
@@ -66,6 +68,9 @@ defmodule Ket.Revenue.Query do
   }
   @fmt "'%Y-%m-%dT%H:%i:%S%z'"
   @reversals "('refund_reversal', 'chargeback_reversal')"
+  # same-millisecond states of a subscription (Stripe's `created` has 1 s resolution, event ids no order) follow
+  # the status lifecycle, then the key; unknown statuses (0) first
+  @status_rank "indexOf(['incomplete', 'trialing', 'active', 'past_due', 'unpaid', 'on_hold', 'paused', 'canceled', 'incomplete_expired', 'expired'], status)"
 
   defmodule Where do
     @moduledoc false
@@ -209,7 +214,8 @@ defmodule Ket.Revenue.Query do
          from: from,
          to: to,
          where: where,
-         alias: asked
+         alias: asked,
+         fx: fx(Ket.Revenue.settings(Ket.ID.encode("env", Ecto.UUID.dump!(ctx.env_id))))
        }}
     end
   end
@@ -230,6 +236,15 @@ defmodule Ket.Revenue.Query do
     do: {:error, Error.new(:invalid_input, "cohort_revenue needs cohort_ids")}
 
   defp cohorts(_, _), do: {:ok, []}
+
+  # each currency a row may have been converted into at ingest, and its factor into the current reporting currency
+  defp fx(settings) do
+    cur = settings.reporting_currency
+    rates = settings.fx_rates || %{}
+    codes = Enum.uniq([cur | Map.keys(Money.default_usd())] ++ Map.keys(rates))
+    pairs = for c <- codes, r = Money.rate(rates, c, cur), do: {c, r}
+    {Enum.map(pairs, &elem(&1, 0)), Enum.map(pairs, &elem(&1, 1))}
+  end
 
   defp check(true, _), do: :ok
   defp check(false, msg), do: {:error, Error.new(:invalid_input, msg)}
@@ -279,10 +294,14 @@ defmodule Ket.Revenue.Query do
     bd = if opts[:breakdown] != false and q.breakdown, do: "toString(#{q.breakdown})", else: "''"
     keep = if keep == [], do: "1", else: Enum.join(keep, " AND ")
     upper = if opts[:upto] == :now, do: "now_ts + toIntervalMillisecond(1)", else: "to_ts"
+    {codes, params} = Params.bind(params, elem(prep.fx, 0), "Array(String)")
+    {factors, params} = Params.bind(params, elem(prep.fx, 1), "Array(Float64)")
+    fx = "transform(reporting_currency, #{codes}, #{factors}, toFloat64(0))"
 
     sql = """
-    SELECT source_id, subscription_id, event_key, kind, ts, #{ctx.canon_fn}(user_id) AS u, has_mrr, mrr_micros,
-           status, is_trial, reporting_amount_micros AS amt, #{bd} AS bd, toUInt8(#{keep}) AS keep
+    SELECT source_id, subscription_id, event_key, kind, ts, #{ctx.canon_fn}(user_id) AS u, has_mrr,
+           toInt64(round(mrr_micros * #{fx})) AS mrr, status, #{@status_rank} AS rk, is_trial,
+           toInt64(round(reporting_amount_micros * #{fx})) AS amt, #{bd} AS bd, toUInt8(#{keep}) AS keep
     FROM #{ctx.database}.revenue_events FINAL
     WHERE env_id = {env:UUID} AND ts < #{upper}#{Enum.map_join(preds, "", &(" AND " <> &1))}
     """
@@ -296,16 +315,16 @@ defmodule Ket.Revenue.Query do
     {r, params} = base(q, prep, ctx, params, opts)
 
     w =
-      "PARTITION BY source_id, subscription_id ORDER BY ts, event_key ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW"
+      "PARTITION BY source_id, subscription_id ORDER BY ts, rk, event_key ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW"
 
-    cw = "PARTITION BY u, bd ORDER BY ts, event_key, idx"
+    cw = "PARTITION BY u, bd ORDER BY ts, rk, event_key, idx"
 
     sql = """
     ,
     r AS (#{r}),
     s AS (
-      SELECT u, ts, event_key, bd AS b0, keep AS k0, toInt64(mrr_micros) AS m, toInt64(is_trial = 1 AND status = 'trialing') AS tr,
-             lagInFrame(toInt64(mrr_micros), 1, toInt64(0)) OVER (#{w}) AS pm,
+      SELECT u, ts, rk, event_key, bd AS b0, keep AS k0, mrr AS m, toInt64(is_trial = 1 AND status = 'trialing') AS tr,
+             lagInFrame(mrr, 1, toInt64(0)) OVER (#{w}) AS pm,
              lagInFrame(toInt64(is_trial = 1 AND status = 'trialing'), 1, toInt64(0)) OVER (#{w}) AS ptr,
              lagInFrame(bd, 1, '') OVER (#{w}) AS pbd,
              lagInFrame(keep, 1, toUInt8(0)) OVER (#{w}) AS pkeep,
@@ -313,7 +332,7 @@ defmodule Ket.Revenue.Query do
       FROM r WHERE has_mrr = 1
     ),
     d AS (
-      SELECT u, ts, event_key, tupleElement(x, 1) AS idx, tupleElement(x, 2) AS bd, tupleElement(x, 3) AS dm,
+      SELECT u, ts, rk, event_key, tupleElement(x, 1) AS idx, tupleElement(x, 2) AS bd, tupleElement(x, 3) AS dm,
              tupleElement(x, 4) AS da, tupleElement(x, 5) AS dt
       FROM s
       ARRAY JOIN arrayFilter(y -> tupleElement(y, 6) = 1,
@@ -458,11 +477,14 @@ defmodule Ket.Revenue.Query do
     unit = Range.interval_sql(prep.interval) |> String.downcase()
     periods = q.periods || 12
 
+    # the signup cohort takes the same customer filters as the revenue it is divided into
+    {preds, params} = Enum.map_reduce(q.filters, params, &Filter.sql(&1, ctx, &2))
+
     first =
       if q.cohort_by == "signup",
         do: """
         SELECT #{ctx.canon_fn}(user_id) AS u, min(ts) AS first FROM #{ctx.database}.events
-        WHERE env_id = {env:UUID} AND ts < to_ts AND is_bot = 0 GROUP BY u
+        WHERE env_id = {env:UUID} AND ts < to_ts AND is_bot = 0#{Enum.map_join(preds, "", &(" AND " <> &1))} GROUP BY u
         """,
         else:
           "SELECT u, minIf(ts, amt > 0) AS first FROM p GROUP BY u HAVING countIf(amt > 0) > 0"

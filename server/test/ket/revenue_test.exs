@@ -15,7 +15,7 @@ defmodule Ket.RevenueTest do
   alias Ket.Ingest.{Batcher, RateLimit}
   alias Ket.Ingest.WAL.{Disk, Log}
   alias Ket.QueryFixture, as: F
-  alias Ket.Revenue.Play
+  alias Ket.Revenue.{Money, Play, Source}
   alias Ket.RevenueFakes, as: Fake
   alias Ket.Tenancy.{Member, Membership, ProjectGrant}
 
@@ -173,8 +173,10 @@ defmodule Ket.RevenueTest do
        "t=#{ts},v1=#{hex(:crypto.mac(:hmac, :sha256, secret, "#{ts}.#{body}"))}"}
     ]
 
-  defp stripe!(src, name) do
-    body = "stripe/#{name}.json" |> Fake.fixture() |> Jason.encode!()
+  defp stripe!(src, name), do: stripe_raw!(src, Fake.fixture("stripe/#{name}.json"))
+
+  defp stripe_raw!(src, evt) do
+    body = Jason.encode!(evt)
     assert post(src.id, body, stripe_headers(body)).status == 202
   end
 
@@ -525,6 +527,87 @@ defmodule Ket.RevenueTest do
     assert feb.new + feb.expansion == 14_990_000 and feb.expansion > 0
   end
 
+  test "same-second states follow the status lifecycle, filtered signup cohorts, a reporting currency change",
+       c do
+    src = source!(c, c.env, "stripe")
+    sign = fn evt -> stripe_raw!(src, evt) end
+    a01 = Fake.fixture("stripe/a01_sub_created.json")
+
+    # Checkout's created (incomplete) and updated (active) in one second; the updated event id sorts first
+    sign.(%{
+      a01
+      | "id" => "evt_zz_created",
+        "data" => put_in(a01["data"], ["object", "status"], "incomplete")
+    })
+
+    sign.(%{
+      a01
+      | "id" => "evt_aa_updated",
+        "type" => "customer.subscription.updated",
+        "data" => Map.put(a01["data"], "previous_attributes", %{"status" => "incomplete"})
+    })
+
+    stripe!(src, "a02_invoice_paid")
+    # bob's trial: a $revenue event of another (stand-in) user in January
+    stripe!(src, "b01_sub_trialing")
+
+    # automatic links: the first user wins, a later metadata user does not move the customer
+    for {evt, u} <- [{"evt_cus_1", "first"}, {"evt_cus_2", "second"}] do
+      sign.(%{
+        "id" => evt,
+        "type" => "customer.updated",
+        "created" => 1_767_571_200,
+        "data" => %{"object" => %{"id" => "cus_Q", "metadata" => %{"ket_user_id" => u}}}
+      })
+
+      drain()
+    end
+
+    settle(c)
+
+    {:ok, %{customers: cs}} =
+      Ops.run("revenue_customers.list", c.admin, %{"env_id" => c.env.id, "source_id" => src.id})
+
+    assert %{app_user_id: "first"} = Enum.find(cs, &(&1.customer_id == "cus_Q"))
+
+    {:ok, m} = query(c, c.env, %{"metric" => "mrr"})
+    p = hd(m.series).data
+    assert col(p, :mrr) == List.duplicate(10_000_000, 5)
+    assert col(p, :new) == [10_000_000, 0, 0, 0, 0]
+    assert col(p, :churned) == [0, 0, 0, 0, 0]
+
+    # the signup cohort takes the filters: alice only, not bob's stand-in
+    cohort = Ket.ID.generate("coh")
+    {:ok, cbin} = Ket.ID.decode(cohort, "coh")
+
+    Ch.query!(@pool, """
+    INSERT INTO cohort_members (env_id, cohort_id, user_id, version, is_deleted)
+    VALUES ('#{env_uuid(c.env)}', '#{Ecto.UUID.cast!(cbin)}', '#{usr(c.env, :app_user, "alice")}', 1, 0)
+    """)
+
+    ltv = %{"metric" => "ltv", "cohort_by" => "signup", "periods" => 2}
+    {:ok, all} = query(c, c.env, ltv)
+    assert hd(all.cohorts).size == 2
+    filter = [%{"scope" => "cohort", "op" => "in", "value" => cohort}]
+    {:ok, only} = query(c, c.env, Map.put(ltv, "filters", filter))
+    assert hd(only.cohorts).size == 1
+
+    # USD rows re-convert into EUR at today's rate instead of mixing with EUR rows
+    {:ok, _} =
+      Ops.run("revenue_settings.update", c.admin, %{
+        "env_id" => c.env.id,
+        "reporting_currency" => "EUR"
+      })
+
+    eur = &round(&1 * Money.rate(%{}, "USD", "EUR"))
+    {:ok, m} = query(c, c.env, %{"metric" => "mrr", "refresh" => true})
+    p = hd(m.series).data
+    assert col(p, :mrr) == List.duplicate(eur.(10_000_000), 5)
+    assert col(p, :contraction) == [0, 0, 0, 0, 0]
+    {:ok, r} = query(c, c.env, %{"metric" => "revenue", "refresh" => true})
+    assert hd(r.series).totals.gross == eur.(10_000_000)
+  end
+
   # ---- verification at the edge ---------------------------------------------------------------------------------
 
   describe "verification" do
@@ -829,6 +912,27 @@ defmodule Ket.RevenueTest do
                  ["subscription_start", "stripe:bf:sub:sub_A1:start", 0, 10_000_000, "US"],
                  ["purchase", "stripe:inv:in_A1", 10_000_000, 0, "US"]
                ]
+    end
+
+    test "a backfill never stays running: its source going away ends it, a lost job does not block",
+         c do
+      src = source!(c, c.env, "stripe", %{"api_key" => "rk_test_" <> String.duplicate("a", 24)})
+      args = %{"env_id" => c.env.id, "id" => src.id}
+
+      # `running` with no job left (discarded after a crash): a new backfill starts
+      Source
+      |> Repo.get!(src.id)
+      |> Ecto.Changeset.change(backfill_status: "running")
+      |> Repo.update!()
+
+      assert {:ok, %{backfill_status: "running"}} =
+               Ops.run("revenue_sources.backfill", c.admin, args)
+
+      {:ok, _} = Ops.run("revenue_sources.update", c.admin, Map.put(args, "enabled", false))
+      drain()
+
+      assert {:ok, %{backfill_status: "failed", backfill_error: "source_unavailable"}} =
+               Ops.run("revenue_sources.get", c.admin, args)
     end
   end
 end

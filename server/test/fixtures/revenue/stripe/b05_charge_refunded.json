@@ -20,22 +20,6 @@
       "object": "charge",
       "paid": true,
       "refunded": true,
-      "refunds": {
-        "data": [
-          {
-            "amount": 2000,
-            "charge": "ch_B2",
-            "created": 1772323200,
-            "currency": "eur",
-            "id": "re_B2",
-            "object": "refund",
-            "reason": "requested_by_customer",
-            "status": "succeeded"
-          }
-        ],
-        "has_more": false,
-        "object": "list"
-      },
       "status": "succeeded"
     },
     "previous_attributes": {
