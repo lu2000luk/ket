@@ -10,7 +10,7 @@ defmodule Ket.CH.MigratorClusterTest do
   @conn [hostname: @host, username: "ket", password: "ket"]
 
   test "applies on a 3-replica cluster with replicated engines" do
-    db = "r7_cl_#{System.unique_integer([:positive])}"
+    db = "r7_cl_#{Base.encode16(:crypto.strong_rand_bytes(5), case: :lower)}"
 
     [c1, c2, c3] =
       for port <- 19_123..19_125, do: elem(Ch.start_link(Keyword.put(@conn, :port, port)), 1)

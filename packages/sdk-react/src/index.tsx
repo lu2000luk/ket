@@ -7,20 +7,24 @@ import {
   type KetOptions,
   type Props,
 } from "@ket/js";
+import { type AIMessage, type AIMessageIds, message } from "@ket/js/ai";
 import {
   Component,
   createContext,
   type ErrorInfo,
+  type HTMLAttributes,
   type ReactNode,
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
 
 export type { EvaluationDetails, FlagValue, Ket, KetOptions } from "@ket/js";
+export type { AIMessageIds } from "@ket/js/ai";
 
 const KetContext = createContext<Ket | null>(null);
 /** What the server rendered from: `bootstrap.flags` only. Hydration reads it, so markup matches. */
@@ -247,4 +251,31 @@ export class KetErrorBoundary extends Component<KetErrorBoundaryProps, BoundaryS
     const { fallback = null } = this.props;
     return typeof fallback === "function" ? fallback(this.state.error, this.reset) : fallback;
   }
+}
+
+export interface UseAIMessage
+  extends Pick<AIMessage, "thumbs" | "rate" | "regenerated" | "edited" | "stopped"> {
+  /** Attach to the message element: copy, dwell (visibility) and abandon (unmount) capture. */
+  ref: (el: Element | null) => void;
+}
+
+/** `$ai_interaction` signals for one assistant message (04 §13.2). */
+export function useAIMessage({ messageId, conversationId }: AIMessageIds): UseAIMessage {
+  const ket = useKet();
+  const m = useMemo(
+    () => message(ket, { messageId, conversationId }),
+    [ket, messageId, conversationId],
+  );
+  const [el, ref] = useState<Element | null>(null);
+  useEffect(() => (el ? m.observe(el) : undefined), [m, el]);
+  const { thumbs, rate, regenerated, edited, stopped } = m;
+  return { ref, thumbs, rate, regenerated, edited, stopped };
+}
+
+export interface KetAIMessageProps extends AIMessageIds, HTMLAttributes<HTMLDivElement> {}
+
+/** A `<div>` around an assistant message: copy, dwell and abandon capture (04 §13.2). */
+export function KetAIMessage({ messageId, conversationId, ...rest }: KetAIMessageProps) {
+  const { ref } = useAIMessage({ messageId, conversationId });
+  return <div ref={ref} {...rest} />;
 }

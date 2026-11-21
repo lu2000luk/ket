@@ -37,18 +37,27 @@ defmodule Ket.Users.Identity.Store do
     |> mappings()
   end
 
-  @doc "Rows are `[env, from, to, from_distinct_id, reason_code, version, squashed, is_deleted, created_at]`."
+  @doc """
+  Rows are `[env, from, to, from_distinct_id, reason_code, version, squashed, is_deleted, created_at]`. Server-side
+  batched (`async_insert`) across the concurrent identity callers, and it returns once the rows are in a part, so a
+  decision is durable and readable when this returns.
+  """
   def insert!([]), do: :ok
 
   def insert!(rows) do
-    Ch.query!(pool(:write), @insert, rows, types: @types)
+    Ch.query!(pool(:write), @insert, rows,
+      types: @types,
+      settings: [async_insert: 1, wait_for_async_insert: 1]
+    )
+
     :ok
   end
 
-  @doc "`$identify` / `$create_alias` events received in `[since_ms, until_ms)`, oldest first."
+  @doc "`$identify` / `$create_alias` events received in `[since_ms, until_ms)`, oldest first (+ received_at µs)."
   def identity_events!(env, since_ms, until_ms) do
     sql = """
-    SELECT event, anonymous_id, app_user_id, toString(properties), identity_verified
+    SELECT event, anonymous_id, app_user_id, toString(properties), identity_verified,
+      toUnixTimestamp64Micro(received_at)
     FROM events
     WHERE env_id = {env:UUID} AND event IN ('$identify', '$create_alias')
       AND received_at >= fromUnixTimestamp64Milli({since:Int64})

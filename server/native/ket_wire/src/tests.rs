@@ -288,7 +288,8 @@ fn nesting_is_capped() {
 /// 02 §4.14: a string referenced over and over must not expand into GBs of JSON (review bomb).
 #[test]
 fn output_is_bounded_by_body_size() {
-    let big = "x".repeat(100_000);
+    // under the 64 KiB string limit, so refs expand it whole
+    let big = "x".repeat(60_000);
     let s = strings(&["ev", "k", "a", &big]);
     let schema = section(SCHEMAS, &[1, 0, 1, 1, ANY]);
     let refs = |n: usize| [vec![ARRAY], uv(n as u64), [STR_REF, 3].repeat(n)].concat();
@@ -298,25 +299,25 @@ fn output_is_bounded_by_body_size() {
     };
     let run = |b: &[u8]| decode_all(b, [0; 16]).map(|(e, _)| e.len());
 
-    // 102 KB in; uncapped this wrote 100 MB of properties.
+    // 62 KB in; uncapped this wrote 60 MB of properties.
     let bomb = body(&[s.clone(), schema.clone(), events(1, &refs(1000))]);
-    assert!(bomb.len() < 103_000);
+    assert!(bomb.len() < 63_000);
     assert_eq!(run(&bomb), Err(Error::OutputBudget));
     // The same through a context, rejected while the tables are parsed.
     let ctx = section(CONTEXTS, &[vec![1, 1, 1], refs(1000)].concat());
     let b = body(&[s.clone(), ctx, schema.clone(), events(1, &[NULL])]);
     assert_eq!(run(&b), Err(Error::OutputBudget));
-    // 200 KB per event fits the 256 KiB event cap; 40 of them pass 64 × body_len.
-    let one = body(&[s.clone(), schema.clone(), events(1, &refs(2))]);
+    // 180 KB per event fits the 256 KiB event cap; 40 of them pass 64 × body_len.
+    let one = body(&[s.clone(), schema.clone(), events(1, &refs(3))]);
     assert_eq!(run(&one), Ok(1));
-    let many = body(&[s, schema, events(40, &refs(2))]);
+    let many = body(&[s, schema, events(40, &refs(3))]);
     assert_eq!(run(&many), Err(Error::OutputBudget));
-    // The normal-scheduler budget is 8 × body_len: 12 events of ~200 KB expand ~24× the body.
+    // The normal-scheduler budget is 8 × body_len: 12 events of ~180 KB expand ~35× the body.
     let s = strings(&["ev", "k", "a", &big]);
     let mid = body(&[
         s,
         section(SCHEMAS, &[1, 0, 1, 1, ANY]),
-        events(12, &refs(2)),
+        events(12, &refs(3)),
     ]);
     let events_of = |per_byte| {
         let mut batch = decode_with(&mid, [0; 16], None, per_byte).unwrap();
@@ -592,4 +593,68 @@ fn frames() {
         err([header(0, None), body[1..].to_vec()].concat()),
         Some(Error::InvalidFrame)
     );
+}
+
+/// 02 §2.2 as on the JSON path: long strings truncated, long keys dropped, 512 keys per map.
+#[test]
+fn edge_limits_are_warnings() {
+    // "x" + 35,000 "é": the 64 KiB cut lands inside a character and backs up one byte
+    let long = format!("x{}", "é".repeat(35_000));
+    let inline = [uv(long.len() as u64), long.clone().into_bytes()].concat();
+    let (e, w) = decode_all(&single_field(INLINE_STR, &inline), [0; 16]).unwrap();
+    let v: &str = &e[0].properties[6..e[0].properties.len() - 2];
+    assert_eq!((v.len(), w.string_truncated), (65_535, 1));
+    assert!(long.starts_with(v));
+
+    let b = body(&[
+        strings(&["ev", "k", "a", &long]),
+        section(SCHEMAS, &[1, 0, 1, 1, STR_REF]),
+        section(EVENTS, &[1, 0, 0, 0, 3, 0, 0, 0, 0, 0, 1, 3]),
+    ]);
+    let (e, w) = decode_all(&b, [0; 16]).unwrap();
+    assert_eq!((e[0].properties.len(), w.string_truncated), (65_535 + 8, 1));
+
+    // a 201-byte key, top level and nested, is dropped with its value
+    let key = "q".repeat(201);
+    let nested = [&[OBJECT, 2, 3, INT][..], &sv(1), &[4, INT], &sv(2)].concat();
+    let b = body(&[
+        strings(&["ev", "k", "a", &key, "ok"]),
+        section(SCHEMAS, &[1, 0, 3, 3, INT, 4, INT, 1, ANY]),
+        section(
+            EVENTS,
+            &[
+                &[1, 0, 0, 0, 3, 0, 0, 0, 0, 0, 7][..],
+                &sv(1),
+                &sv(2),
+                &nested,
+            ]
+            .concat(),
+        ),
+    ]);
+    let (e, w) = decode_all(&b, [0; 16]).unwrap();
+    assert_eq!(e[0].properties, r#"{"ok":2,"k":{"ok":2}}"#);
+    assert_eq!(w.key_too_long, 2);
+
+    // 600 extra keys: the first 512 are kept, one warning
+    let names: Vec<String> = (0..600).map(|i| format!("p{i}")).collect();
+    let mut list = vec!["ev", "k", "a"];
+    list.extend(names.iter().map(String::as_str));
+    let mut extra = uv(600);
+    for i in 0..600u64 {
+        extra.extend(uv(3 + i));
+        extra.push(INT);
+        extra.extend(sv(i as i64));
+    }
+    let b = body(&[
+        strings(&list),
+        section(SCHEMAS, &[1, 0, 0]),
+        section(
+            EVENTS,
+            &[&[1, HAS_EXTRA, 0, 0, 3, 0, 0, 0, 0, 0][..], &extra].concat(),
+        ),
+    ]);
+    let (e, w) = decode_all(&b, [0; 16]).unwrap();
+    assert_eq!(e[0].properties.matches(':').count(), 512);
+    assert!(e[0].properties.ends_with(r#""p511":511}"#));
+    assert_eq!(w.properties_truncated, 1);
 }

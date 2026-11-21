@@ -4,17 +4,19 @@ defmodule Ket.Query.Retention do
   the start event), each with its own filters; `interval` is the cohort period (any window unit, 01 §4.9);
   `retention: %{type, periods}`:
 
-    * `first_time` (default): a user's cohort is the period of their first-ever start event, if that falls in
-      `date_range`; `recurring`: the user joins the cohort of every period in the range with a start event.
+    * `first_time` (default): a user's cohort is the period of their first start event within `date_range`
+      (02 §10.3: earlier history is not read, so the cost follows the range, not the env's age);
+      `recurring`: the user joins the cohort of every period in the range with a start event.
     * `periods` (default 8): columns 0..periods-1. Period 0 is the cohort size; period k counts cohort users
       with a return event k periods after the cohort period.
 
   One statement: per canonical user (`ket_canon`) the start periods and the set of return periods, as integer
   period indexes (calendar-aligned in the timezone), then one row per cohort with `sumForEach` over the
-  per-user hit arrays, `WITH FILL` so every cohort of the range exists.
+  per-user hit arrays, `WITH FILL` so every cohort of the range exists. Return periods are a per-user bitmap,
+  so a lookup costs O(log) per (start, period) instead of a scan of the user's return periods.
 
-  Output columns: `ts` (cohort start, epoch seconds), `cohort` (local ISO 8601), `avail` (periods that have
-  started by `now`; later cells are incomplete) and `cnt` (`Array(UInt64)`, `[]` for an empty cohort).
+  Output columns: `ts` (cohort start, epoch seconds), `cohort` (local ISO 8601), `started` (periods that have
+  started by `now`, the last of them still running) and `cnt` (`Array(UInt64)`, `[]` for an empty cohort).
   """
   alias Ket.Error
   alias Ket.Query.{Ast, Compiled, Ctx, Filter, Limits, Params, Range}
@@ -58,36 +60,32 @@ defmodule Ket.Query.Retention do
     {rc, params} = event_cond(ret, ctx, params)
     {where, params} = where(ast, prep, ctx, params)
 
-    {lower, starts, extra} =
+    starts =
       case type do
         "first_time" ->
-          f = "minIf(ts, #{sc})"
-
-          {"(#{sc} OR (#{rc} AND ts >= from_ts))",
-           "if(first >= from_ts AND first < to_ts, [(#{pidx(unit, "first")}, #{Range.bucket_sql(unit, "first")})], [])",
-           "#{f} AS first,\n      "}
+          "if(first >= from_ts AND first < to_ts, [(#{pidx(unit, "first")}, #{Range.bucket_sql(unit, "first")})], [])"
 
         "recurring" ->
-          {"ts >= from_ts AND (#{sc} OR #{rc})",
-           "groupUniqArrayIf((#{pidx(unit, "ts")}, #{Range.bucket_sql(unit, "ts")}), #{sc} AND ts >= from_ts AND ts < to_ts)",
-           ""}
+          "groupUniqArrayIf((#{pidx(unit, "ts")}, #{Range.bucket_sql(unit, "ts")}), #{sc} AND ts < to_ts)"
       end
 
     sql = """
     WITH #{with_sql},
          least(toTimeZone(toTimeZone(to_ts, {tz:String}) + INTERVAL #{n} #{u}, 'UTC'), now_ts + toIntervalMillisecond(1)) AS ret_to
     SELECT toUnixTimestamp(c) AS ts, formatDateTime(c, '%Y-%m-%dT%H:%i:%S%z', {tz:String}) AS cohort,
-           least(toInt64(#{n}), #{pidx(unit, "now_ts")} - #{pidx(unit, "c")} + 1) AS avail, cnt
+           #{pidx(unit, "now_ts")} - #{pidx(unit, "c")} + 1 AS started, cnt
     FROM (
       SELECT c, sumForEach(hits) AS cnt FROM (
-        SELECT st.2 AS c, arrayMap(k -> toUInt64(k = 0 OR has(rets, st.1 + k)), range(#{n})) AS hits
+        SELECT st.2 AS c,
+               arrayMap(k -> toUInt64(k = 0 OR bitmapContains(rets, toUInt32(st.1 + k))), range(#{n})) AS hits
         FROM (
           SELECT #{ctx.canon_fn}(user_id) AS u,
-          #{extra}#{starts} AS starts,
-          groupUniqArrayIf(#{pidx(unit, "ts")}, #{rc} AND ts >= from_ts) AS rets
+          minIf(ts, #{sc}) AS first,
+          #{starts} AS starts,
+          groupBitmapStateIf(toUInt32(#{pidx(unit, "ts")}), #{rc}) AS rets
           FROM #{ctx.database}.events
           WHERE #{where}
-            AND ts < ret_to AND #{lower}
+            AND ts >= from_ts AND ts < ret_to AND (#{sc} OR #{rc})
           GROUP BY u
         ) ARRAY JOIN starts AS st
       )
@@ -111,14 +109,17 @@ defmodule Ket.Query.Retention do
      }}
   end
 
-  # the event name and its own filters, as one predicate
-  defp event_cond(s, ctx, params) do
+  @doc false
+  # the event name and its own filters, as one predicate (shared with stickiness and lifecycle)
+  def event_cond(s, ctx, params) do
     {e, params} = Params.bind(params, s.event, "String")
     {preds, params} = Enum.map_reduce(s.filters, params, &Filter.sql(&1, ctx, &2))
     {"(" <> Enum.join(["event = #{e}" | preds], " AND ") <> ")", params}
   end
 
-  defp where(ast, prep, ctx, params) do
+  @doc false
+  # env scope, bots, global and test-account filters (shared with stickiness and lifecycle)
+  def where(ast, prep, ctx, params) do
     base = ["env_id = {env:UUID}"] ++ if(ast.exclude_bots, do: ["is_bot = 0"], else: [])
     {preds, params} = Enum.map_reduce(ast.filters, params, &Filter.sql(&1, ctx, &2))
 
@@ -135,14 +136,15 @@ defmodule Ket.Query.Retention do
     {Enum.join(base ++ preds ++ tests, "\n        AND "), params}
   end
 
+  @doc false
   # integer index of the calendar period holding `x`, so "k periods later" is `+ k` in every unit
-  defp pidx("minute", x), do: "toInt64(intDiv(toUnixTimestamp(toDateTime(#{x})), 60))"
-  defp pidx("hour", x), do: "toInt64(intDiv(toUnixTimestamp(toDateTime(#{x})), 3600))"
-  defp pidx("day", x), do: "toInt64(toRelativeDayNum(#{x}, {tz:String}))"
+  def pidx("minute", x), do: "toInt64(intDiv(toUnixTimestamp(toDateTime(#{x})), 60))"
+  def pidx("hour", x), do: "toInt64(intDiv(toUnixTimestamp(toDateTime(#{x})), 3600))"
+  def pidx("day", x), do: "toInt64(toRelativeDayNum(#{x}, {tz:String}))"
 
-  defp pidx("week", x),
+  def pidx("week", x),
     do: "toInt64(intDiv(toRelativeDayNum(toStartOfWeek(#{x}, 1, {tz:String})), 7))"
 
-  defp pidx("month", x), do: "toInt64(toRelativeMonthNum(#{x}, {tz:String}))"
-  defp pidx("year", x), do: "toInt64(toYear(#{x}, {tz:String}))"
+  def pidx("month", x), do: "toInt64(toRelativeMonthNum(#{x}, {tz:String}))"
+  def pidx("year", x), do: "toInt64(toYear(#{x}, {tz:String}))"
 end

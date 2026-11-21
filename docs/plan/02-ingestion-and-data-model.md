@@ -151,6 +151,8 @@ Call → normalized event mapping:
 | Event age | ≤ env `retention_days` | older dropped + warning; > 7 d → warning only |
 | Future ts | > received + 1 h after correction | `ts := received_at`, `$ts_adjusted=true` |
 
+KPK: nesting depth and the 256 KiB event size are wire rules (packages/wire/SPEC.md §5, §9): conforming SDK encoders stringify deeper subtrees and drop oversized events, so a KPK frame that breaks them is `invalid_frame`. Every other limit is applied to KPK events as on JSON.
+
 Open questions: none. Decided here: there is no PostHog-style `$merge_dangerously` from clients; merging two identified users needs `alias` with `ket_sk_` or `users.merge` (§8.2), because public keys are held by untrusted end users.
 
 Risks
@@ -236,7 +238,7 @@ Taken from `$current_url`: `host`, `pathname`, and the UTM params `utm_source/me
 
 ### 3.7 AI interaction capture **[added]** (feeds satisfaction estimation)
 
-`$ai_interaction` events carry: `$ai_conversation_id` (`cnv_` or the app's id), `$ai_message_id`, `$ai_interaction_type` ∈ `view | copy | regenerate | edit_prompt | thumbs_up | thumbs_down | abandon | dwell | follow_up | share`, `$ai_dwell_ms`, `$ai_scroll_pct`, `$ai_chars_copied`. Sources: `ket.ai.trackInteraction()` in all client SDKs, and the React `<KetAIMessage>` wrapper (v1), which captures view/dwell/copy/scroll automatically. The AI plan's satisfaction model consumes these. This plan only guarantees capture and storage (`events` table, `event` in sort key, so reads by conversation are cheap through the `ai_conversation_id` bloom index, §7.2).
+`$ai_interaction` events carry the props of the AI plan (04 §13.2, the single source): `$ai_conversation_id` (`cnv_` or the app's id), `$ai_message_id`, `signal` ∈ `thumbs | rating | sentiment | copy | share | regenerate | edit | stop | abandon | dwell`, and per signal `value`, `comment`, `chars`, `ms` or `ms_after_end`. Sources: `ket.ai` message handles (`@ket/js/ai`), `useAIMessage` and the React `<KetAIMessage>` wrapper (v1), which captures dwell, copy and abandon automatically. The AI plan's satisfaction model consumes these. This plan only guarantees capture and storage (`events` table, `event` in sort key, so reads by conversation are cheap through the `ai_conversation_id` bloom index, §7.2).
 
 ### 3.8 Privacy modes at ingest
 

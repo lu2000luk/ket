@@ -296,7 +296,7 @@ defmodule Ket.UserKVTest do
     @sql Path.expand("../../priv/ch/migrations/0003_user_store.sql", __DIR__)
 
     setup do
-      db = "a28_ukv_#{System.unique_integer([:positive])}"
+      db = "a28_ukv_#{Base.encode16(:crypto.strong_rand_bytes(5), case: :lower)}"
       conn_opts = [hostname: @host, port: 18_123, username: "ket", password: "ket"]
       {:ok, admin} = Ch.start_link(conn_opts)
 

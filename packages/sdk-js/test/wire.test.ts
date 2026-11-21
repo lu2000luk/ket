@@ -1,10 +1,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { KpkBatch } from "@ket/wire";
+import { encodeBody, encodeFrame, type KpkBatch } from "@ket/wire";
 import { decodeFrame, deriveUuid as refDerive } from "@ket/wire/decode";
 import { describe, expect, test } from "vitest";
 import { decompress } from "../../wire/scripts/decompress.ts";
 import { buildFrame } from "../src/frame.ts";
+import { nodeZip } from "../src/node-zip.ts";
 import { deriveUuid, uuidv7 } from "../src/util.ts";
 import { frameOf, mk, mockEdge, stubLocks } from "./helpers.ts";
 
@@ -37,6 +38,24 @@ describe("golden vectors through the SDK frame builder", () => {
       if (r === "big") throw new Error("big");
       const expected = new Uint8Array(readFileSync(join(dir, f.replace(".json", ".kpk"))));
       expect(Buffer.from(r.frame.bytes).equals(Buffer.from(expected))).toBe(true);
+    });
+  }
+
+  // SDK_SPEC §5.1: a compressed frame is checked by decoding it; compressors differ in their bytes.
+  for (const { f, v } of vectors) {
+    test(`${f} as a @ket/js/node zstd frame`, async () => {
+      const input = v.input as KpkBatch;
+      const body = encodeBody(input);
+      const [codec, data] = await nodeZip(body);
+      expect(codec).toBe(3);
+      const frame = encodeFrame(body, {
+        batchId: v.frame.batch_id,
+        sentAt: v.frame.sent_at_ms,
+        eventCount: input.events.length,
+        codec,
+        data,
+      });
+      expect(decodeFrame(frame, decompress)).toEqual(v.expected);
     });
   }
 });

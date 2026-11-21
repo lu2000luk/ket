@@ -8,7 +8,10 @@ defmodule Ket.Application do
     deps: [
       Ket.Boot,
       Ket.Cluster,
+      Ket.Cohorts,
+      Ket.Compliance,
       Ket.Computed,
+      Ket.Insights,
       Ket.Jobs,
       Ket.Keys,
       Ket.Roles,
@@ -35,7 +38,7 @@ defmodule Ket.Application do
   def children(boot) do
     admin(boot) ++
       Ket.Boot.child_specs(boot) ++
-      [Ket.Cluster] ++
+      [Ket.Cluster, Ket.Insights] ++
       keys(boot) ++
       Ket.Jobs.child_specs(boot, jobs()) ++
       Ket.Roles.child_specs(Keyword.fetch!(boot, :roles)) ++ public(boot)
@@ -70,7 +73,8 @@ defmodule Ket.Application do
 
   @doc false
   # every context's Oban queues and crontab (`Ket.Jobs`)
-  def jobs, do: [Ket.Users.jobs(), Ket.Webhooks.jobs()]
+  def jobs,
+    do: [Ket.Users.jobs(), Ket.Webhooks.jobs(), Ket.Compliance.jobs(), Ket.Cohorts.jobs()]
 
   # tests exercise the plug directly; the listener would collide on the fixed port
   defp admin(boot) do

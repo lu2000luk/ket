@@ -23,7 +23,7 @@ defmodule Ket.Spikes.SI3JsonTest do
   @escape [json_type_escape_dots_in_keys: 1]
 
   setup do
-    db = "si3_#{System.unique_integer([:positive])}"
+    db = "si3_#{Base.encode16(:crypto.strong_rand_bytes(5), case: :lower)}"
     {:ok, conn} = Ch.start_link(hostname: @host, port: @port, username: "ket", password: "ket")
     Identity.setup!(conn, db)
 

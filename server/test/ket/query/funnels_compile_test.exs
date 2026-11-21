@@ -49,7 +49,11 @@ defmodule Ket.Query.FunnelsCompileTest do
     c = compile!(%{"funnel" => %{"window" => %{"value" => 5, "unit" => "minute"}}})
     assert c.sql =~ "toIntervalMillisecond(300000)"
 
-    refute compile!(%{"funnel" => %{"order" => "strict"}}).sql =~ "event IN ("
+    strict = compile!(%{"funnel" => %{"order" => "strict"}}).sql
+    refute strict =~ "event IN ("
+    # bounded: only entering users are read, and runs of non-step events collapse to one
+    assert strict =~ "ket_canon(user_id) IN (SELECT ket_canon(user_id)"
+    assert strict =~ "lagInFrame(m, 1, 0)"
     assert compile!(%{"funnel" => %{"order" => "unordered"}}).sql =~ "minIf("
   end
 

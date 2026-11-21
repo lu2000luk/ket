@@ -4,11 +4,10 @@ defmodule Ket.Compliance.Cookieless do
 
   The salt is 32 random bytes per env per UTC day in `cookieless_salts`, created insert-if-absent by the first node
   that needs it (so every node derives the same id) and cached per node in ETS. Salts older than yesterday are
-  deleted, so an id cannot be recomputed after 48 h, even by the operator.
-
-  shortcut: old salts are deleted when any node fetches a new day's salt (the first cookieless event of an env per
-  day), not by the `Ket.Compliance.Jobs.RotateSalts` cron job; an install with no cookieless traffic at all keeps its
-  last salts until it gets some. Move the prune to the job once Oban cron runs.
+  deleted from the app DB by the `Ket.Compliance.Jobs.RotateSalts` cron job (every 15 min) and from each edge node's
+  cache by the `Ket.Ingest.Tables` sweep, traffic or not, so an id cannot be recomputed after 48 h, even by the
+  operator (app DB backups and replicas keep a salt as long as they are kept: the compliance kit must say so).
+  A failed salt read is cached for 2 s, so an app DB outage costs one attempt per env and node, not one per event.
   """
   import Ecto.Query, only: [from: 2]
   require Logger
@@ -29,6 +28,8 @@ defmodule Ket.Compliance.Cookieless do
   end
 
   @table :ket_cookieless_salts
+  # an unreachable app DB is retried at most this often per env and node, not once per event
+  @fail_ms 2_000
 
   @doc false
   def create,
@@ -44,17 +45,40 @@ defmodule Ket.Compliance.Cookieless do
     end
   end
 
+  @doc """
+  Deletes the salts older than yesterday (UTC) from the app DB and this node's cache
+  (`Ket.Compliance.Jobs.RotateSalts`).
+  """
+  @spec prune(Date.t()) :: :ok
+  def prune(today \\ Date.utc_today()) do
+    oldest = oldest(today)
+    Repo.delete_all(from s in Salt, where: s.day < ^oldest)
+    prune_cache(oldest)
+    :ok
+  end
+
+  @doc "Drops this node's cached salts older than yesterday (UTC); the edge sweep calls it, traffic or not."
+  @spec sweep(Date.t()) :: :ok
+  def sweep(today \\ Date.utc_today()) do
+    prune_cache(oldest(today))
+    :ok
+  end
+
+  defp oldest(today), do: Date.to_iso8601(Date.add(today, -1))
+
   defp salt(env_id, day) do
     key = {env_id, Date.to_iso8601(day)}
 
     case cached(key) do
-      nil -> fetch(key, Date.to_iso8601(Date.add(day, -1)))
+      nil -> fetch(key)
+      :error -> :error
       salt -> {:ok, salt}
     end
   end
 
   defp cached(key) do
     case :ets.lookup(@table, key) do
+      [{_, {:error, until}}] -> if until > System.monotonic_time(:millisecond), do: :error
       [{_, salt}] -> salt
       [] -> nil
     end
@@ -62,7 +86,7 @@ defmodule Ket.Compliance.Cookieless do
     ArgumentError -> nil
   end
 
-  defp fetch({env_id, day} = key, oldest) do
+  defp fetch({env_id, day} = key) do
     now = DateTime.utc_now()
 
     Repo.insert_all(
@@ -73,20 +97,19 @@ defmodule Ket.Compliance.Cookieless do
     )
 
     salt = Repo.one!(from s in Salt, where: s.env_id == ^env_id and s.day == ^day, select: s.salt)
-    Repo.delete_all(from s in Salt, where: s.day < ^oldest)
-    prune_cache(oldest)
-
-    try do
-      :ets.insert(@table, {key, salt})
-    rescue
-      ArgumentError -> :ok
-    end
-
+    cache(key, salt)
     {:ok, salt}
   rescue
     e ->
       Logger.warning("cookieless salt of #{env_id} unavailable: #{Exception.message(e)}")
+      cache(key, {:error, System.monotonic_time(:millisecond) + @fail_ms})
       :error
+  end
+
+  defp cache(key, value) do
+    :ets.insert(@table, {key, value})
+  rescue
+    ArgumentError -> true
   end
 
   defp prune_cache(oldest) do

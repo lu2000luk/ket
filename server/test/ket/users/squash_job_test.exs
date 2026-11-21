@@ -20,10 +20,18 @@ defmodule Ket.Users.Jobs.SquashJobTest do
     assert opts[:engine] ==
              if(Ket.Repo.dialect() == :postgres, do: Oban.Engines.Basic, else: Oban.Engines.Lite)
 
-    assert opts[:queues] == [default: 10, ch_maint: 2, webhooks: 20]
+    assert opts[:queues] == [default: 10, ch_maint: 2, webhooks: 20, cohorts: 1]
 
-    assert [{"0 3 * * *", Squash}, {"*/5 * * * *", Ket.Users.Jobs.Reconcile}] =
+    assert [
+             {"0 3 * * *", Squash},
+             {"*/5 * * * *", Ket.Users.Jobs.Reconcile},
+             {"*/15 * * * *", Ket.Compliance.Jobs.RotateSalts},
+             {"*/15 * * * *", Ket.Cohorts.Jobs.Materialize}
+           ] =
              Keyword.fetch!(opts[:plugins], Oban.Cron)[:crontab]
+
+    # a squash may run past the default 60 min: Lifeline must not rescue it into a second copy
+    assert Keyword.fetch!(opts[:plugins], Oban.Plugins.Lifeline)[:rescue_after] == :timer.hours(3)
 
     other = Ket.Jobs.options(false, Ket.Application.jobs())
     assert {other[:queues], other[:plugins], other[:peer]} == {[], [], false}

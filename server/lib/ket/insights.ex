@@ -15,12 +15,17 @@ defmodule Ket.Insights do
                 sampled: nil | 0.1, cached: false}}
 
   `total` is the sum of the buckets for `total` and `sum` (additive) and nil for the rest, because summing
-  per-bucket uniques or averages is wrong. Counting maths fill empty buckets with 0, property aggregates with nil.
+  per-bucket uniques or averages is wrong. Counting maths fill empty buckets with 0, property aggregates with nil
+  (`Ch` decodes ClickHouse inf/nan as nil); a `total` that overflows Float64 is nil.
+
+  With a breakdown, each series picks its own top values, so a formula pairs series by breakdown value and is
+  nil where a value is in only some of them; `compare` carries series only (no formula), and the previous
+  period picks its own top values too.
   """
   use Boundary, deps: [Ket.Query, Ket.Error], exports: []
 
   alias Ket.Error
-  alias Ket.Insights.Funnels
+  alias Ket.Insights.{Correlation, Funnels, Lifecycle, Paths, Stickiness}
   alias Ket.Query
   alias Ket.Query.{Formula, Result, Validate}
 
@@ -45,31 +50,91 @@ defmodule Ket.Insights do
     end
   end
 
+  @doc """
+  Runs the web analytics tiles (`Ket.Query.Web`, shaped by `Ket.Insights.Web`). Same options as `run/2`.
+  """
+  @spec web(map, keyword) :: {:ok, map} | {:error, Error.t()}
+  def web(query, opts) do
+    {exec, ctx_opts} = Keyword.split(opts, [:conn])
+    conn = Keyword.get(exec, :conn, Ket.CH.Read)
+
+    with {:ok, q, prep, ctx} <-
+           Query.Web.prepare(query, Keyword.put_new(ctx_opts, :op, "insights.web")),
+         {:ok, ctx} <- rollup_tz(ctx, prep, conn),
+         compiled = Query.Web.compile(q, prep, ctx),
+         {:ok, results} <- execute_all(compiled, ctx, conn) do
+      {:ok, Ket.Insights.Web.shape(q, prep, Enum.zip(compiled, results))}
+    end
+  end
+
+  @slots Ket.Insights.Slots
+
+  @doc false
+  # the concurrency slots (02 §10.5): one registry entry per running statement, gone when its process dies
+  def child_spec(_), do: Registry.child_spec(keys: :duplicate, name: @slots)
+
   defp execute_all(compiled, ctx, conn) do
     compiled
     |> Task.async_stream(
       fn c ->
-        id = if ctx.request_id, do: "#{ctx.request_id}-#{c.period}"
-        Query.execute(c, conn: conn, query_id: id)
+        # unique per statement: a script's calls share one request id, and ClickHouse rejects a running id
+        id =
+          if ctx.request_id,
+            do: "#{ctx.request_id}-#{c.period}-#{System.unique_integer([:positive])}"
+
+        with_slot(ctx, fn -> Query.execute(c, conn: conn, query_id: id) end)
       end,
       timeout: :infinity,
+      # one request never queues on its own statements past the per-env slot limit
+      max_concurrency: ctx.limits.max_env_concurrency,
       ordered: true
     )
     |> Enum.reduce_while({:ok, []}, fn
-      {:ok, {:ok, r}}, {:ok, acc} ->
-        {:cont, {:ok, [r | acc]}}
-
-      {:ok, {:error, e}}, _ ->
-        {:halt, {:error, e}}
-
-      {:exit, reason}, _ ->
-        {:halt,
-         {:error, Error.new(:unavailable, "query worker exited", %{reason: inspect(reason)})}}
+      {:ok, {:ok, r}}, {:ok, acc} -> {:cont, {:ok, [r | acc]}}
+      {:ok, {:error, e}}, _ -> {:halt, {:error, e}}
     end)
     |> then(fn
       {:ok, acc} -> {:ok, Enum.reverse(acc)}
       error -> error
     end)
+  end
+
+  defp with_slot(ctx, fun) do
+    deadline = System.monotonic_time(:millisecond) + ctx.limits.queue_wait_ms
+
+    with :ok <- acquire(ctx, deadline) do
+      try do
+        fun.()
+      after
+        release(ctx)
+      end
+    end
+  end
+
+  # register first, then count: two racing callers may both back off, but the limit is never exceeded
+  defp acquire(ctx, deadline) do
+    {:ok, _} = Registry.register(@slots, {:env, ctx.env_id}, nil)
+    {:ok, _} = Registry.register(@slots, :node, nil)
+
+    cond do
+      Registry.count_match(@slots, {:env, ctx.env_id}, :_) <= ctx.limits.max_env_concurrency and
+          Registry.count_match(@slots, :node, :_) <= ctx.limits.max_node_concurrency ->
+        :ok
+
+      System.monotonic_time(:millisecond) >= deadline ->
+        release(ctx)
+        {:error, %{Error.new(:query_concurrency, "too many concurrent queries") | status: 429}}
+
+      true ->
+        release(ctx)
+        Process.sleep(10 + :rand.uniform(40))
+        acquire(ctx, deadline)
+    end
+  end
+
+  defp release(ctx) do
+    Registry.unregister(@slots, {:env, ctx.env_id})
+    Registry.unregister(@slots, :node)
   end
 
   # ---- timezone check for the rollup planner ----
@@ -112,6 +177,13 @@ defmodule Ket.Insights do
   defp shape(%{kind: "funnel"} = ast, prep, pairs),
     do: Funnels.shape(ast, prep, pairs)
 
+  defp shape(%{kind: "funnel_correlation"} = ast, prep, pairs),
+    do: Correlation.shape(ast, prep, pairs)
+
+  defp shape(%{kind: "stickiness"} = ast, prep, pairs), do: Stickiness.shape(ast, prep, pairs)
+  defp shape(%{kind: "lifecycle"} = ast, prep, pairs), do: Lifecycle.shape(ast, prep, pairs)
+  defp shape(%{kind: "paths"} = ast, prep, pairs), do: Paths.shape(ast, prep, pairs)
+
   # retention: one row per cohort; cells of periods that have not started yet are nil
   defp shape(%{kind: "retention"} = ast, prep, [{cur, %Result{rows: rows} = res}]) do
     n = ast.retention.periods
@@ -146,14 +218,15 @@ defmodule Ket.Insights do
     }
   end
 
-  defp cohort_row([ts, cohort, avail, cnt], n) do
+  # `started`: periods begun by now; the last of them is still running, so its cell is `incomplete`
+  defp cohort_row([ts, cohort, started, cnt], n) do
     size = Enum.at(cnt, 0, 0)
 
     data =
       for k <- 0..(n - 1) do
-        users = if k < avail, do: Enum.at(cnt, k, 0)
+        users = if k < started, do: Enum.at(cnt, k, 0)
         pct = if users && size > 0, do: Float.round(users * 100 / size, 2)
-        %{period: k, users: users, pct: pct}
+        %{period: k, users: users, pct: pct, incomplete: k == started - 1}
       end
 
     %{cohort: iso_offset(cohort), ts: ts, size: size, data: data}
@@ -184,16 +257,20 @@ defmodule Ket.Insights do
         event: spec.event,
         math: spec.math,
         breakdown: if(ast.breakdown, do: bd),
-        total:
-          if(spec.math in @additive,
-            do: data |> Enum.map(& &1.value) |> Enum.reject(&is_nil/1) |> Enum.sum()
-          ),
+        total: if(spec.math in @additive, do: total(data)),
         data: data
       }
     end)
     |> Enum.sort_by(fn r ->
       {r.series, r.breakdown == "$other", -(r.total || 0), r.breakdown || ""}
     end)
+  end
+
+  # a Float64 sum can overflow; the total is then unknown, not an error
+  defp total(data) do
+    data |> Enum.map(& &1.value) |> Enum.reject(&is_nil/1) |> Enum.sum()
+  rescue
+    ArithmeticError -> nil
   end
 
   defp label(%{event: e, math: "total"}), do: e
