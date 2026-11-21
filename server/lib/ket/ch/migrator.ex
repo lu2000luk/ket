@@ -1,0 +1,98 @@
+defmodule Ket.CH.Migrator do
+  @moduledoc """
+  Forward-only ClickHouse migrator over `priv/ch/migrations/NNNN_<name>.sql` (01 §6.4).
+
+  Applied versions are tracked in `<database>.schema_migrations`. Migrations are templates; variables:
+
+    * `{database}`   - target database
+    * `{cluster}`    - cluster name (cluster mode only)
+    * `{on_cluster}` - `ON CLUSTER <cluster>` in cluster mode, empty on a single node
+    * `{engine}`     - `Replicated` in cluster mode, empty on a single node; write `ENGINE = {engine}MergeTree`
+
+  A file holds several statements separated by `;` at a line end. No concurrency guard: run from one place (the jobs leader).
+  """
+
+  @ident ~r/^[A-Za-z_][A-Za-z0-9_]*$/
+
+  @doc """
+  Applies pending migrations through `conn` (a `Ch` pool) and returns the applied versions.
+  Options: `:database` (required), `:cluster` (nil = single node), `:path` (default `priv/ch/migrations`).
+  """
+  @spec run(GenServer.server(), keyword) :: [pos_integer]
+  def run(conn, opts) do
+    db = Keyword.fetch!(opts, :database)
+    cluster = opts[:cluster]
+    path = opts[:path] || Application.app_dir(:ket, "priv/ch/migrations")
+
+    for ident <- [db, cluster],
+        ident != nil,
+        not Regex.match?(@ident, ident),
+        do: raise(ArgumentError, "bad identifier #{inspect(ident)}")
+
+    vars = vars(db, cluster)
+    exec(conn, "CREATE DATABASE IF NOT EXISTS {database} {on_cluster}", vars)
+    exec(conn, bookkeeping_ddl(), vars)
+
+    applied =
+      conn
+      |> Ch.query!("SELECT version FROM #{db}.schema_migrations")
+      |> Map.fetch!(:rows)
+      |> List.flatten()
+
+    for {version, name, file} <- migrations(path), version not in applied do
+      file |> File.read!() |> statements() |> Enum.each(&exec(conn, &1, vars))
+
+      Ch.query!(
+        conn,
+        "INSERT INTO #{db}.schema_migrations (version, name) SELECT {v:UInt32}, {n:String}",
+        %{"v" => version, "n" => name}
+      )
+
+      version
+    end
+  end
+
+  @doc "Expands the template variables."
+  @spec render(String.t(), map) :: String.t()
+  def render(sql, vars),
+    do: Enum.reduce(vars, sql, fn {k, v}, acc -> String.replace(acc, "{#{k}}", v) end)
+
+  @doc false
+  def vars(db, nil), do: %{"database" => db, "cluster" => "", "on_cluster" => "", "engine" => ""}
+
+  def vars(db, cluster),
+    do: %{
+      "database" => db,
+      "cluster" => cluster,
+      "on_cluster" => "ON CLUSTER #{cluster}",
+      "engine" => "Replicated"
+    }
+
+  defp bookkeeping_ddl do
+    """
+    CREATE TABLE IF NOT EXISTS {database}.schema_migrations {on_cluster}
+    (version UInt32, name String, applied_at DateTime DEFAULT now())
+    ENGINE = {engine}MergeTree ORDER BY version
+    """
+  end
+
+  defp exec(conn, sql, vars), do: Ch.query!(conn, render(sql, vars))
+
+  defp migrations(path) do
+    path
+    |> Path.join("*.sql")
+    |> Path.wildcard()
+    |> Enum.sort()
+    |> Enum.map(fn file ->
+      [version, name] = file |> Path.basename(".sql") |> String.split("_", parts: 2)
+      {String.to_integer(version), name, file}
+    end)
+  end
+
+  # shortcut: splits on `;` at a line end, so a literal containing that sequence breaks; upgrade if a migration needs one.
+  defp statements(sql) do
+    sql
+    |> String.split(~r/;[ \t]*(?:\n|$)/)
+    |> Enum.reject(&(&1 |> String.replace(~r/--.*$/m, "") |> String.trim() == ""))
+  end
+end

@@ -1,0 +1,58 @@
+# 3-replica ClickHouse cluster (one shard) + ClickHouse Keeper for migrator and cluster-mode tests:
+#   docker compose -f deploy/compose/ch-cluster.yml up -d --wait   (cluster name: ket_cluster)
+# Host HTTP ports 19123/19124/19125 (user ket / password ket); everything else stays inside the compose network.
+name: ket-ch-cluster
+
+x-ch: &ch
+  image: ${KET_CH_IMAGE:-clickhouse/clickhouse-server:25.8.33.6} # same pin as dev-deps.yml (LTS floor, OD-32)
+  environment:
+    CLICKHOUSE_USER: ket
+    CLICKHOUSE_PASSWORD: ket
+    CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+  ulimits:
+    nofile: { soft: 262144, hard: 262144 }
+  depends_on:
+    keeper: { condition: service_healthy }
+  healthcheck:
+    test: ["CMD", "clickhouse-client", "--user", "ket", "--password", "ket", "-q", "SELECT 1"]
+    interval: 2s
+    timeout: 3s
+    retries: 30
+
+services:
+  keeper:
+    image: clickhouse/clickhouse-keeper:${KET_CH_KEEPER_TAG:-25.8.33.6}
+    volumes:
+      - ./ch-cluster/keeper.xml:/etc/clickhouse-keeper/keeper_config.xml:ro
+    healthcheck:
+      test: ["CMD-SHELL", "echo ruok | nc -w 1 127.0.0.1 9181 | grep -q imok"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  ch1:
+    <<: *ch
+    hostname: ch1
+    ports:
+      - "127.0.0.1:19123:8123"
+    volumes:
+      - ./ch-cluster/cluster.xml:/etc/clickhouse-server/config.d/cluster.xml:ro
+      - ./ch-cluster/macros-1.xml:/etc/clickhouse-server/config.d/macros.xml:ro
+
+  ch2:
+    <<: *ch
+    hostname: ch2
+    ports:
+      - "127.0.0.1:19124:8123"
+    volumes:
+      - ./ch-cluster/cluster.xml:/etc/clickhouse-server/config.d/cluster.xml:ro
+      - ./ch-cluster/macros-2.xml:/etc/clickhouse-server/config.d/macros.xml:ro
+
+  ch3:
+    <<: *ch
+    hostname: ch3
+    ports:
+      - "127.0.0.1:19125:8123"
+    volumes:
+      - ./ch-cluster/cluster.xml:/etc/clickhouse-server/config.d/cluster.xml:ro
+      - ./ch-cluster/macros-3.xml:/etc/clickhouse-server/config.d/macros.xml:ro

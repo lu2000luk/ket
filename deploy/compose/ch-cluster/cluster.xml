@@ -1,0 +1,14 @@
+<clickhouse>
+  <zookeeper><node><host>keeper</host><port>9181</port></node></zookeeper>
+  <remote_servers>
+    <ket_cluster>
+      <secret>ket</secret>
+      <shard>
+        <internal_replication>true</internal_replication>
+        <replica><host>ch1</host><port>9000</port></replica>
+        <replica><host>ch2</host><port>9000</port></replica>
+        <replica><host>ch3</host><port>9000</port></replica>
+      </shard>
+    </ket_cluster>
+  </remote_servers>
+</clickhouse>
