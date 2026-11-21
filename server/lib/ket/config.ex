@@ -24,7 +24,13 @@ defmodule Ket.Config do
     ch_cluster: [type: {:or, [:string, nil]}],
     ch_user: [type: {:or, [:string, nil]}],
     ch_password: [type: {:or, [:string, nil]}],
-    auto_migrate: [type: :boolean, default: true]
+    auto_migrate: [type: :boolean, default: true],
+    workerd_bin: [type: :string, default: "workerd"],
+    workerd_procs: [type: :pos_integer, default: 1],
+    workerd_memory_max: [type: :pos_integer, default: 1_073_741_824],
+    workerd_mode: [type: {:in, [:process, :nocgroup]}, default: :process],
+    scripts_max_inflight: [type: :pos_integer, default: 256],
+    scripts_sandbox_procs: [type: :non_neg_integer, default: 1]
   ]
 
   # {key, env var, parser, required in prod?}
@@ -43,7 +49,14 @@ defmodule Ket.Config do
     # override the userinfo of KET_CH_URL(S), so a password needs no URL escaping
     {:ch_user, "KET_CH_USER", :string, false},
     {:ch_password, "KET_CH_PASSWORD", :secret_any, false},
-    {:auto_migrate, "KET_AUTO_MIGRATE", :bool, false}
+    {:auto_migrate, "KET_AUTO_MIGRATE", :bool, false},
+    # scripts runtime (03 §3.1): binary path or name on PATH, processes, cgroup memory.max in bytes
+    {:workerd_bin, "KET_WORKERD_BIN", :string, false},
+    {:workerd_procs, "KET_WORKERD_PROCS", :pos_int, false},
+    {:workerd_memory_max, "KET_WORKERD_MEMORY_MAX", :pos_int, false},
+    {:workerd_mode, "KET_WORKERD_MODE", :workerd_mode, false},
+    {:scripts_max_inflight, "KET_SCRIPTS_MAX_INFLIGHT", :pos_int, false},
+    {:scripts_sandbox_procs, "KET_SCRIPTS_SANDBOX_PROCS", :non_neg_int, false}
   ]
 
   @unechoed [:secret, :secret_any, :url, :db_url]
@@ -125,6 +138,17 @@ defmodule Ket.Config do
       _ -> {:error, "a positive integer"}
     end
   end
+
+  defp parse(:non_neg_int, raw) do
+    case Integer.parse(raw) do
+      {n, ""} when n >= 0 -> {:ok, n}
+      _ -> {:error, "a non-negative integer"}
+    end
+  end
+
+  # sidecar (k8s, 01 §10.2) arrives with the Helm chart
+  defp parse(:workerd_mode, raw) when raw in ~w(process nocgroup), do: {:ok, String.to_atom(raw)}
+  defp parse(:workerd_mode, _raw), do: {:error, "process or nocgroup"}
 
   defp parse(:url, raw) do
     case URI.new(raw) do

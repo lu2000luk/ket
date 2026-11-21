@@ -9,6 +9,30 @@ defmodule Ket.ConfigTest do
     assert {c[:http_port], c[:admin_port], c[:app_db_pool_size]} == {8080, 9090, 20}
   end
 
+  test "scripts runtime vars (03 §3.1)" do
+    assert {:ok, c} = Ket.Config.from_env(%{})
+
+    assert {c[:workerd_bin], c[:workerd_procs], c[:workerd_mode], c[:scripts_sandbox_procs]} ==
+             {"workerd", 1, :process, 1}
+
+    assert {:ok, c} =
+             Ket.Config.from_env(%{
+               "KET_WORKERD_BIN" => "/opt/wd",
+               "KET_WORKERD_PROCS" => "4",
+               "KET_WORKERD_MODE" => "nocgroup",
+               "KET_SCRIPTS_SANDBOX_PROCS" => "0"
+             })
+
+    assert {c[:workerd_bin], c[:workerd_procs], c[:workerd_mode], c[:scripts_sandbox_procs]} ==
+             {"/opt/wd", 4, :nocgroup, 0}
+
+    assert {:error, "KET_WORKERD_MODE: expected process or nocgroup" <> _} =
+             Ket.Config.from_env(%{"KET_WORKERD_MODE" => "sidecar"})
+
+    assert {:error, "KET_WORKERD_PROCS: expected a positive integer" <> _} =
+             Ket.Config.from_env(%{"KET_WORKERD_PROCS" => "0"})
+  end
+
   test "parses roles, implying state for edge and scripts" do
     assert {:ok, c} = Ket.Config.from_env(%{"KET_ROLES" => "api, edge"})
     assert c[:roles] == [:api, :edge, :state]
