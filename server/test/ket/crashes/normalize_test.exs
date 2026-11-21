@@ -194,6 +194,10 @@ defmodule Ket.Crashes.NormalizeTest do
             "headers" => %{
               "Cookie" => "s=1",
               "Authorization" => "Bearer x",
+              "Forwarded" => "for=1.2.3.4",
+              "CF-Connecting-IP" => "1.2.3.4",
+              "True-Client-IP" => "1.2.3.4",
+              "Referer" => "https://shop.example/reset?token=secret",
               "Accept" => "text/html"
             },
             "cookies" => "s=1",
@@ -211,7 +215,7 @@ defmodule Ket.Crashes.NormalizeTest do
       assert e["request"] == %{
                "method" => "POST",
                "url" => "https://shop.example/checkout",
-               "headers" => %{"Accept" => "text/html"}
+               "headers" => %{"Accept" => "text/html", "Referer" => "https://shop.example/reset"}
              }
 
       assert e["user"] == %{"app_user_id" => "42", "anonymous_id" => nil}
@@ -222,6 +226,22 @@ defmodule Ket.Crashes.NormalizeTest do
         )
 
       assert k["user"] == %{"app_user_id" => "u", "anonymous_id" => "a"}
+    end
+
+    test "breadcrumb URLs lose their query like request.url" do
+      crumbs = [
+        %{"category" => "navigation", "data" => %{"from" => "/reset?token=t", "to" => "/home#x"}},
+        %{
+          "category" => "fetch",
+          "data" => %{"url" => "https://api.example/v1?key=k", "status_code" => 200}
+        }
+      ]
+
+      assert [%{"data" => nav}, %{"data" => fetch}] =
+               event(%{"breadcrumbs" => crumbs})["breadcrumbs"]
+
+      assert nav == %{"from" => "/reset", "to" => "/home"}
+      assert fetch == %{"url" => "https://api.example/v1", "status_code" => 200}
     end
 
     test "time: Sentry seconds, RFC 3339 and ket.crash ms; skew correction; future and old clamps" do

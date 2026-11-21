@@ -205,6 +205,17 @@ defmodule Ket.Crashes.EnvelopeTest do
       assert {:ok, %{items: [%{payload: @event}]}} =
                parse(gz, "gzip", prefix: ~s({}\n{"type":"event"}\n))
     end
+
+    test "with :rest the prefixed event ends only with the body (pretty-printed /store/ JSON)" do
+      pretty = ~s({\n  "message": "hi",\n  "level": "error"\n}\n)
+      prefix = ~s({}\n{"type":"event"}\n)
+
+      assert {:ok, %{items: [%{payload: ^pretty}], warnings: %{}}} =
+               parse(pretty, nil, prefix: prefix, rest: true)
+
+      assert {:ok, %{items: [], warnings: %{item_too_large: 1}}} =
+               parse(String.duplicate(" ", 1_100_000), nil, prefix: prefix, rest: true)
+    end
   end
 
   describe "hostile input" do
@@ -322,6 +333,19 @@ defmodule Ket.Crashes.EnvelopeTest do
       :zlib.close(z)
       assert {:error, :payload_too_large, p} = result
       assert p.bytes_out > 120 * 1024 * 1024 and p.bytes_in < 25 * 1024 * 1024
+    end
+
+    test "corruption after an attachment opened aborts it (the error carries the latest parser)" do
+      data = String.duplicate("a", 1_000_000)
+      att = ~s({"type":"attachment","length":2000000,"filename":"f"})
+      z = :zlib.open()
+      :ok = :zlib.deflateInit(z, :default, :deflated, 31, 8, :default)
+      gz = IO.iodata_to_binary(:zlib.deflate(z, env([att, data]), :sync))
+      :zlib.close(z)
+
+      # 0xFF starts a deflate block of the reserved type 11: a data error after the attachment's bytes
+      assert parse(gz <> <<0xFF, 0xFF, 0xFF, 0xFF>>, "gzip") == {:error, :invalid_encoding}
+      assert_received {:aborted, "f"}
     end
 
     test "corrupt compressed data is an encoding error" do

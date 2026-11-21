@@ -78,16 +78,25 @@ defmodule Ket.Crashes.Envelope do
   A parser for a body with `Content-Encoding` `encoding`. Options: `:sink` (see the moduledoc), `:on_header`
   (`(map -> {:ok, ctx} | {:error, term})`, called once with the envelope header before any item is read; an
   error stops the request as `{:rejected, term}`), `:prefix` (inflated bytes parsed before the body: the legacy
-  `/store/` endpoint wraps its bare event this way).
+  `/store/` endpoint wraps its bare event this way), `:rest` (true: the payload the prefix opens, an item without
+  `length`, ends only with the body, so a pretty-printed `/store/` event keeps its newlines).
   """
   @spec new(String.t() | nil, keyword()) :: {:ok, t()} | {:error, reason() | :unsupported_codec}
   def new(encoding, opts \\ []) do
     with {:ok, codec, z} <- codec(encoding) do
       p = %__MODULE__{codec: codec, z: z, sink: opts[:sink], on_header: opts[:on_header]}
 
+      rest? = opts[:rest] == true
+
       case parse(p, opts[:prefix] || "") do
-        {:ok, p} -> {:ok, p}
-        {:error, reason, _p} -> {:error, reason}
+        {:ok, %{stage: {:take_line, limit}} = p} when rest? ->
+          {:ok, %{p | stage: {:take_rest, limit}}}
+
+        {:ok, p} ->
+          {:ok, p}
+
+        {:error, reason, _p} ->
+          {:error, reason}
       end
     end
   end
@@ -198,25 +207,31 @@ defmodule Ket.Crashes.Envelope do
 
   defp inflate(%{codec: :identity} = p, chunk), do: out(p, chunk)
 
-  defp inflate(%{codec: :zlib, z: z} = p, chunk) do
-    zlib_loop(p, :zlib.safeInflate(z, chunk))
+  defp inflate(%{codec: :zlib, z: z} = p, chunk),
+    do: zlib_loop(p, decode(:zlib, :safeInflate, [z, chunk]))
+
+  defp inflate(%{codec: :zstd, z: z} = p, chunk),
+    do: zstd_loop(p, decode(:zstd, :stream, [z, chunk]))
+
+  # only the codec call is guarded: the error must carry the latest parser, which knows the open spool handle and
+  # the attachments already closed in this chunk, so `discard/1` removes them
+  defp decode(m, f, args) do
+    apply(m, f, args)
   catch
-    :error, _ -> {:error, :invalid_encoding, p}
+    :error, _ -> :invalid_encoding
   end
 
-  defp inflate(%{codec: :zstd, z: z} = p, chunk) do
-    zstd_loop(p, :zstd.stream(z, chunk))
-  catch
-    :error, _ -> {:error, :invalid_encoding, p}
-  end
+  defp zlib_loop(p, :invalid_encoding), do: {:error, :invalid_encoding, p}
 
   defp zlib_loop(p, {status, data}) do
     with {:ok, p} <- out(p, IO.iodata_to_binary(data)) do
       if status == :continue and p.stage != :halt,
-        do: zlib_loop(p, :zlib.safeInflate(p.z, [])),
+        do: zlib_loop(p, decode(:zlib, :safeInflate, [p.z, []])),
         else: {:ok, p}
     end
   end
+
+  defp zstd_loop(p, :invalid_encoding), do: {:error, :invalid_encoding, p}
 
   defp zstd_loop(p, result) do
     {rest, data} =
@@ -230,7 +245,7 @@ defmodule Ket.Crashes.Envelope do
     with {:ok, p} <- out(p, data) do
       if (data == "" and IO.iodata_length(rest) == 0) or p.stage == :halt,
         do: {:ok, p},
-        else: zstd_loop(p, :zstd.stream(p.z, rest))
+        else: zstd_loop(p, decode(:zstd, :stream, [p.z, rest]))
     end
   end
 
@@ -293,6 +308,13 @@ defmodule Ket.Crashes.Envelope do
         {:ok, %{p | acc: [p.acc | data], acc_size: n + byte_size(data)}}
     end
   end
+
+  defp parse(%{stage: {:take_rest, limit}, acc_size: n} = p, data)
+       when n + byte_size(data) > limit,
+       do: {:ok, halt(p, :item_too_large)}
+
+  defp parse(%{stage: {:take_rest, _}, acc_size: n} = p, data),
+    do: {:ok, %{p | acc: [p.acc | data], acc_size: n + byte_size(data)}}
 
   defp parse(%{stage: {:skip, left}} = p, data) when byte_size(data) < left,
     do: {:ok, %{p | stage: {:skip, left - byte_size(data)}}}
@@ -462,7 +484,7 @@ defmodule Ket.Crashes.Envelope do
   end
 
   # a last payload without `length` ends with the body (Sentry JS writes no final "\n")
-  defp end_stage(%{stage: {:take_line, _}} = p),
+  defp end_stage(%{stage: {tag, _}} = p) when tag in [:take_line, :take_rest],
     do: {:ok, %{keep(p, IO.iodata_to_binary(p.acc)) | stage: :done}}
 
   # a last item header without its newline: complete only when its payload is empty

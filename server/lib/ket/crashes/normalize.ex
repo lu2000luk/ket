@@ -59,7 +59,9 @@ defmodule Ket.Crashes.Normalize do
                     instruction_addr symbol_addr image_addr addr_mode context_line)
   @image_keys ~w(type debug_id debug_file code_id code_file image_addr image_size image_vmaddr arch uuid name)
   @dropped_headers ~w(cookie authorization proxy-authorization set-cookie x-sentry-auth x-forwarded-for
-                      x-real-ip ket-user-token)
+                      x-real-ip forwarded cf-connecting-ip true-client-ip ket-user-token)
+  # breadcrumb `data` keys holding URLs (navigation from/to, fetch/xhr url): their query is dropped like request.url
+  @url_keys ~w(url from to)
 
   @doc """
   Normalizes a decoded item payload. `type` is `"event"` or `"ket.crash"`, `header` the envelope header, `received_at`
@@ -287,7 +289,7 @@ defmodule Ket.Crashes.Normalize do
         "category" => short(b["category"]),
         "level" => short(b["level"]),
         "message" => text(b["message"]),
-        "data" => bound(b["data"], 3)
+        "data" => b["data"] |> bound(3) |> strip_urls()
       }
     end
   end
@@ -341,18 +343,24 @@ defmodule Ket.Crashes.Normalize do
           String.downcase(k) not in @dropped_headers,
           s = scalar(v),
           into: %{},
-          do: {short(k), text(s)}
+          do:
+            {short(k),
+             if(String.downcase(k) == "referer", do: strip_query(text(s)), else: text(s))}
 
-    url =
-      case r["url"] do
-        u when is_binary(u) -> u |> String.split(["?", "#"], parts: 2) |> hd() |> text()
-        _ -> nil
-      end
+    url = if is_binary(r["url"]), do: r["url"] |> strip_query() |> text()
 
     %{"method" => short(r["method"]), "url" => url, "headers" => headers}
   end
 
   defp request(_), do: nil
+
+  defp strip_query(u) when is_binary(u), do: u |> String.split(["?", "#"], parts: 2) |> hd()
+  defp strip_query(v), do: v
+
+  defp strip_urls(%{} = d),
+    do: Map.new(d, fn {k, v} -> {k, if(k in @url_keys, do: strip_query(v), else: v)} end)
+
+  defp strip_urls(d), do: d
 
   # Sentry `user.id` → app_user_id; Ket SDKs send app_user_id / anonymous_id; everything else is not kept
   defp user(%{} = u, "event"),
