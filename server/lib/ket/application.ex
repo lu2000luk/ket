@@ -10,6 +10,7 @@ defmodule Ket.Application do
       Ket.Cluster,
       Ket.Compliance,
       Ket.Computed,
+      Ket.Flags,
       Ket.Insights,
       Ket.Jobs,
       Ket.Keys,
@@ -66,6 +67,8 @@ defmodule Ket.Application do
       # identity hot map: owners and every reader of canonical ids (02 §8.3, §8.5)
       Ket.Users,
       Ket.Computed.Cache,
+      # flag snapshots: the edge evaluates, the API serves flags.evaluate (05 §6.1)
+      Ket.Flags.Snapshot,
       KetWeb.Edge.ComputedStream
     ]
   end

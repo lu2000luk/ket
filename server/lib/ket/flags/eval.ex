@@ -14,7 +14,11 @@ defmodule Ket.Flags.Eval do
 
   Opts: `:default` (caller default, served on any error), `:type` (typed accessor: `"boolean" | "string" |
   "number" | "integer" | "enum" | "json"`; a value of another type, or for `enum` a value or default outside the
-  members, gives the default with `ERROR`/`TYPE_MISMATCH`), `:now` (epoch ms for `now()`, default the clock).
+  members, gives the default with `ERROR`/`TYPE_MISMATCH`), `:now` (epoch ms for `now()`, default the clock),
+  `:unverified` (01 §4.7: a pk caller without a valid user token; every `server`-locality flag, which includes
+  every flag honouring per-user overrides, serves its env default (the off variant when disabled, else the fixed
+  default serve, else the off variant) with reason `UNVERIFIED` and `track: false`). `evaluate_all/3` also takes
+  `:keys` (evaluate only these, prerequisites included, and return only these).
   """
 
   alias Ket.Flags.{Hash, KIR}
@@ -37,7 +41,8 @@ defmodule Ket.Flags.Eval do
             flag_id: String.t() | nil,
             experiment_id: String.t() | nil,
             unit: String.t() | nil,
-            track: boolean()
+            track: boolean(),
+            members: [String.t()] | nil
           }
     defstruct [
       :key,
@@ -51,8 +56,32 @@ defmodule Ket.Flags.Eval do
       :flag_id,
       :experiment_id,
       :unit,
+      :members,
       track: false
     ]
+
+    @doc """
+    The wire form of `/f/v1/evaluate` and the `flags.evaluate` Op: `value` always, `variant`, `reason`, `reasonDetail`,
+    `ruleId`, `fv`, `id` (flag id), `experimentId`, `errorCode` and `enum` (enum flags: the declared member list, the
+    05 §4.3 name, R-14) when set.
+    """
+    @spec json(t()) :: map()
+    def json(%__MODULE__{} = r) do
+      [
+        {"variant", r.variant},
+        {"reason", r.reason},
+        {"reasonDetail", r.reason_detail},
+        {"ruleId", r.rule_id},
+        {"fv", r.flag_version},
+        {"id", r.flag_id},
+        {"experimentId", r.experiment_id},
+        {"errorCode", r.error_code},
+        {"enum", r.members}
+      ]
+      |> Enum.reject(&is_nil(elem(&1, 1)))
+      |> Map.new()
+      |> Map.put("value", r.value)
+    end
   end
 
   defmodule Loaded do
@@ -81,10 +110,9 @@ defmodule Ket.Flags.Eval do
 
   def evaluate_all(%Loaded{} = l, ctx, opts) do
     env = env(l, ctx, opts)
-
-    l.flags
-    |> Map.keys()
-    |> Enum.reduce(%{}, fn k, memo -> memo(env, k, memo, 0) |> elem(1) end)
+    keys = opts[:keys] || Map.keys(l.flags)
+    memo = Enum.reduce(keys, %{}, fn k, memo -> memo(env, k, memo, 0) |> elem(1) end)
+    if opts[:keys], do: Map.take(memo, keys), else: memo
   end
 
   def evaluate_all(payload, ctx, opts), do: evaluate_all(load(payload), ctx, opts)
@@ -110,7 +138,9 @@ defmodule Ket.Flags.Eval do
       track: f["track"] != false,
       exp: f["exp"],
       archived: f["archived"] == true,
-      overrides: f["overrides"] == true
+      overrides: f["overrides"] == true,
+      server: f["locality"] == "server",
+      client_visible: f["clientVisible"] != false
     }
   end
 
@@ -148,7 +178,8 @@ defmodule Ket.Flags.Eval do
       flags: l.flags,
       ctx: ctx,
       now: opts[:now] || System.os_time(:millisecond),
-      default: opts[:default]
+      default: opts[:default],
+      unverified: opts[:unverified] == true
     }
 
   defp run(env, key), do: memo(env, key, %{}, 0) |> elem(0)
@@ -170,6 +201,12 @@ defmodule Ket.Flags.Eval do
 
   defp step(env, %{stub: true} = f, key, memo, _),
     do: {error(key, f.fv, env.default, "NEEDS_REMOTE"), memo}
+
+  # 01 §4.7: no per-user state for an unverified pk caller
+  defp step(%{unverified: true} = env, %{server: true} = f, _key, memo, _) do
+    v = if f.enabled and is_binary(f.default.serve), do: f.default.serve, else: f.off
+    {%{hit(f, v, "UNVERIFIED", nil, nil, unit(f.bucket_by, env.ctx)) | track: false}, memo}
+  end
 
   defp step(env, f, _key, memo, depth) do
     unit = unit(f.bucket_by, env.ctx)
@@ -272,7 +309,8 @@ defmodule Ket.Flags.Eval do
       flag_id: f.id,
       experiment_id: experiment(f.exp, rule_id),
       unit: unit,
-      track: f.track
+      track: f.track,
+      members: f.enum
     }
   end
 

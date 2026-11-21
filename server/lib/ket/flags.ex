@@ -7,7 +7,17 @@ defmodule Ket.Flags do
   Conformance vectors shared with every SDK: `packages/flag-vectors`.
   """
   use Boundary,
-    deps: [Ket.Actor, Ket.Error, Ket.ID, Ket.Repo, Ket.Tenancy, Ket.Types.JSON],
+    deps: [
+      Ket.Actor,
+      Ket.Error,
+      Ket.ID,
+      Ket.Keys,
+      Ket.Repo,
+      Ket.Shard,
+      Ket.Tenancy,
+      Ket.Types.JSON,
+      Ket.UserKV
+    ],
     exports: [
       Check,
       EnvFlag,
@@ -20,6 +30,7 @@ defmodule Ket.Flags do
       KIR,
       KIR.Eval,
       Payload,
+      Snapshot,
       Store
     ]
 end
