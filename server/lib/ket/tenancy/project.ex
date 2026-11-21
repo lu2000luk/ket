@@ -14,10 +14,18 @@ defmodule Ket.Tenancy.Project do
 
   def changeset(project, attrs) do
     project
-    |> cast(attrs, [:org_id, :slug, :name, :timezone, :settings])
-    |> validate_required([:org_id, :slug, :name])
+    |> cast(attrs, [:slug, :name, :timezone, :settings])
+    |> validate_required([:slug, :name])
     |> Ket.Tenancy.validate_slug()
-    |> foreign_key_constraint(:org_id)
     |> unique_constraint(:slug, name: :projects_org_id_slug_index)
+  end
+
+  # org_id is fixed at creation: api keys, grants and audit rows keep the old org otherwise.
+  def create_changeset(project, attrs) do
+    project
+    |> changeset(attrs)
+    |> cast(attrs, [:org_id])
+    |> validate_required([:org_id])
+    |> foreign_key_constraint(:org_id)
   end
 end

@@ -97,14 +97,12 @@ defmodule Ket.IDTest do
       assert id != ID.derive_user(ID.generate("env"), :app_user, "42")
     end
 
-    test "usr matches the formula in 02 §8.1", %{env: env} do
-      {:ok, env_bin} = ID.decode(env, "env")
-
-      <<a::48, _::4, b::12, _::2, c::62, _::binary>> =
-        :crypto.hash(:sha256, ["ket:usr:v1", env_bin, "u", "alice"])
-
-      assert ID.derive_user(env, :app_user, "alice") ==
-               ID.encode("usr", <<a::48, 8::4, b::12, 2::2, c::62>>)
+    # Known-answer vectors (02 8.1): other implementations must reproduce these exactly.
+    test "known-answer vectors" do
+      env = "env_01jdc3v6p8fq2t9x7n4k5m3w2a"
+      assert ID.derive_user(env, :anonymous, "42") == "usr_2vkqwetsp2gqfv7q0avvdbsnvc"
+      assert ID.derive_user(env, :app_user, "alice") == "usr_0xe6d1jyv3hzka3mjg3zcawg2c"
+      assert ID.derive_issue(env, "fp1") == "iss_5660qhh42yh0r8zmhd966e0vjb"
     end
 
     test "iss is deterministic and version 8", %{env: env} do

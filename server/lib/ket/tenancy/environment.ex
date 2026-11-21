@@ -1,9 +1,8 @@
 defmodule Ket.Tenancy.Environment do
   @moduledoc false
   use Ket.ID.Schema, prefix: "env"
+  import Ecto.Query, only: [from: 2]
 
-  # Inspect would otherwise print the secrets into logs.
-  @derive {Inspect, except: [:identity_secrets]}
   schema "environments" do
     field :project_id, Ket.ID.Type, prefix: "prj"
     field :slug, :string
@@ -12,7 +11,7 @@ defmodule Ket.Tenancy.Environment do
     field :config_version, :integer, default: 0
     field :retention_days, :integer, default: 365
     field :identity_link_env_id, Ket.ID.Type, prefix: "env"
-    field :identity_secrets, Ket.Types.JSON, default: []
+    field :identity_secrets, Ket.Types.JSON, default: [], redact: true
     field :settings, Ket.Types.JSON, default: %{}
     timestamps()
     field :deleted_at, :utc_datetime_usec
@@ -25,16 +24,39 @@ defmodule Ket.Tenancy.Environment do
     |> validate_number(:retention_days, greater_than: 0)
     |> Ket.Tenancy.validate_slug()
     |> foreign_key_constraint(:identity_link_env_id)
+    |> validate_identity_link()
     |> unique_constraint(:slug, name: :environments_project_id_slug_index)
   end
 
   def create_changeset(env, attrs) do
     env
-    |> changeset(attrs)
     |> cast(attrs, [:project_id])
+    |> changeset(attrs)
     |> validate_required([:project_id])
     |> foreign_key_constraint(:project_id)
     |> put_change(:identity_secrets, [new_secret()])
+  end
+
+  # 01 4.1: the linked env must be another live env of the same project.
+  defp validate_identity_link(cs) do
+    link = get_change(cs, :identity_link_env_id)
+    project_id = get_field(cs, :project_id)
+
+    if link && (link == cs.data.id || !live_env_in?(link, project_id)),
+      do:
+        add_error(
+          cs,
+          :identity_link_env_id,
+          "must be another live environment of the same project"
+        ),
+      else: cs
+  end
+
+  defp live_env_in?(id, project_id) do
+    Ket.Repo.exists?(
+      from e in __MODULE__,
+        where: e.id == ^id and e.project_id == ^project_id and is_nil(e.deleted_at)
+    )
   end
 
   # 01 4.7: HS256 key plus the kid that names it in a token header.

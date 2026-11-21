@@ -2,6 +2,7 @@ defmodule Ket.TenancyTest do
   use Ket.RepoCase, async: true
 
   alias Ket.{ID, Tenancy}
+  alias Ket.Tenancy.Environment
 
   defp org!(slug \\ "acme"), do: elem(Tenancy.create_org(%{slug: slug, name: "Acme"}), 1)
 
@@ -100,6 +101,82 @@ defmodule Ket.TenancyTest do
     end
   end
 
+  describe "review fixes" do
+    test "identity link must be another live env of the same project" do
+      org = org!()
+      p = project!(org)
+      other = project!(org, "other")
+      env = env!(p)
+      sibling = env!(p, "staging")
+      foreign = env!(other, "prod")
+
+      msg = ["must be another live environment of the same project"]
+      assert {:ok, _} = Tenancy.update_environment(env, %{identity_link_env_id: sibling.id})
+
+      for bad <- [foreign.id, env.id, ID.generate("env")] do
+        assert {:error, cs} = Tenancy.update_environment(env, %{identity_link_env_id: bad})
+        assert %{identity_link_env_id: ^msg} = errors_on(cs)
+      end
+
+      {:ok, _} = Tenancy.delete_environment(sibling)
+      assert {:error, cs} = Tenancy.update_environment(env, %{identity_link_env_id: sibling.id})
+      assert %{identity_link_env_id: ^msg} = errors_on(cs)
+
+      assert {:error, cs} =
+               Tenancy.create_environment(%{
+                 project_id: p.id,
+                 slug: "x",
+                 name: "X",
+                 kind: :custom,
+                 identity_link_env_id: foreign.id
+               })
+
+      assert %{identity_link_env_id: ^msg} = errors_on(cs)
+    end
+
+    test "changeset inspect does not print secrets" do
+      p = project!(org!())
+
+      cs =
+        Environment.create_changeset(%Environment{}, %{
+          project_id: p.id,
+          slug: "x",
+          name: "X",
+          kind: :custom
+        })
+
+      [%{"secret" => secret}] = cs.changes.identity_secrets
+      refute inspect(cs) =~ secret
+    end
+
+    test "a project cannot change org" do
+      a = org!("a")
+      p = project!(a)
+      b = org!("b")
+      assert {:ok, _} = Tenancy.update_project(p, %{org_id: b.id, name: "N"})
+      assert Tenancy.get_project(p.id).org_id == a.id
+    end
+
+    test "slugs are reusable after soft delete" do
+      org = org!()
+      {:ok, _} = Tenancy.delete_org(org)
+      org2 = org!()
+      p = project!(org2)
+      {:ok, _} = Tenancy.delete_project(p)
+      p2 = project!(org2)
+      env = env!(p2)
+      {:ok, _} = Tenancy.delete_environment(env)
+
+      assert {:ok, _} =
+               Tenancy.create_environment(%{
+                 project_id: p2.id,
+                 slug: "prod",
+                 name: "P",
+                 kind: :production
+               })
+    end
+  end
+
   describe "environments" do
     test "crud, with an identity secret created with the env" do
       p = project!(org!())
@@ -183,6 +260,26 @@ defmodule Ket.TenancyTest do
 
       assert catch_error(Repo.insert_all("environments", [row]))
       # a pg failure aborts the sandbox transaction, so nothing more runs here
+    end
+
+    test "the api_keys.kind CHECK is enforced by the database" do
+      org = org!()
+      {:ok, org_id} = ID.decode(org.id, "org")
+      {:ok, {_, id}} = ID.decode(ID.generate("env"))
+      now = DateTime.utc_now()
+
+      row = %{
+        id: id,
+        org_id: org_id,
+        kind: "bogus",
+        name: "k",
+        display_prefix: "x",
+        token_hash: "h",
+        scopes: ["all"],
+        inserted_at: now
+      }
+
+      assert catch_error(Repo.insert_all("api_keys", [row]))
     end
   end
 
