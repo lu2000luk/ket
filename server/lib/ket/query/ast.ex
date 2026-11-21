@@ -155,6 +155,57 @@ defmodule Ket.Query.Ast do
     })
   end
 
+  defmodule PathPoint do
+    @moduledoc false
+    require OpenApiSpex
+    alias OpenApiSpex.Schema
+
+    OpenApiSpex.schema(%{
+      title: "InsightPathPoint",
+      type: :object,
+      description:
+        "a path node: `type` event (event name), page (`$pageview` pathname) or screen (`$screen` screen_name)",
+      properties: %{
+        type: %Schema{type: :string, enum: ~w(event page screen)},
+        name: %Schema{type: :string, maxLength: 1024}
+      },
+      required: [:type, :name],
+      additionalProperties: false
+    })
+  end
+
+  defmodule Paths do
+    @moduledoc false
+    require OpenApiSpex
+    alias Ket.Query.Ast.PathPoint
+    alias OpenApiSpex.Schema
+
+    OpenApiSpex.schema(%{
+      title: "InsightPaths",
+      type: :object,
+      description:
+        "kind paths (takes no series): per session, the time-ordered nodes with consecutive repeats collapsed. " <>
+          "`types` (default all): event = every event but `$pageview`/`$screen`, page = `$pageview` by " <>
+          "pathname, screen = `$screen` by screen_name. `start`: paths begin at the session's first `start`; " <>
+          "`end`: paths stop at the first `end` (sessions without it are dropped); with only `end`, the last " <>
+          "`steps` nodes up to it. `steps` (2..20, default 5), `edge_limit` (1..50, default 50) top edges and " <>
+          "nodes per level, the rest fold into `$other`.",
+      properties: %{
+        types: %Schema{
+          type: :array,
+          items: %Schema{type: :string, enum: ~w(event page screen)},
+          minItems: 1,
+          nullable: true
+        },
+        start: %{PathPoint.schema() | nullable: true},
+        end: %{PathPoint.schema() | nullable: true},
+        steps: %Schema{type: :integer, minimum: 2, maximum: 20, nullable: true},
+        edge_limit: %Schema{type: :integer, minimum: 1, maximum: 50, nullable: true}
+      },
+      additionalProperties: false
+    })
+  end
+
   OpenApiSpex.schema(%{
     title: "InsightQuery",
     type: :object,
@@ -221,6 +272,7 @@ defmodule Ket.Query.Ast do
         },
         additionalProperties: false
       },
+      paths: %{Paths.schema() | nullable: true},
       sampling: %Schema{
         type: :number,
         minimum: 0.01,
@@ -229,7 +281,8 @@ defmodule Ket.Query.Ast do
         description: "explicit sample fraction; only for math total and sum (scaled back up)"
       }
     },
-    required: [:kind, :date_range, :series],
+    # series: required by every kind but paths (checked in `Ket.Query.Validate`)
+    required: [:kind, :date_range],
     additionalProperties: false
   })
 

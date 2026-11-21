@@ -1,4 +1,4 @@
-# Insight benchmark runner (02 §16 Q2, Q3, Q4, Q7): runs the plan's insight ASTs through Ket.Insights.run/2 on the
+# Insight benchmark runner (02 §16 Q2, Q3, Q4, Q5, Q7): runs the plan's insight ASTs through Ket.Insights.run/2 on the
 # generated database and prints p50 / p95 wall time against the plan's budgets. WRITE ONLY: do not run it for a
 # measurement until the benchmark is scheduled (see README.md).
 #
@@ -62,6 +62,14 @@ defmodule InsightBench.Run do
        "date_range" => %{"from" => "-30d"},
        "interval" => "day",
        "series" => [%{"event" => "e_1"}]
+     }},
+    # Q5 is "sampled default" (02 §10.3); the planner does not sample on its own yet, so the AST asks for it
+    {"paths_top50_7d", "Q5", 20_000,
+     %{
+       "kind" => "paths",
+       "date_range" => %{"from" => "-7d"},
+       "paths" => %{"edge_limit" => 50},
+       "sampling" => 0.1
      }}
   ]
 

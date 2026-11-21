@@ -58,7 +58,8 @@ defmodule Ket.Ops.Insights.Query do
     `exclude_test_accounts` (no effect yet). Kinds: `trends` (`breakdown`, `formula`, `compare`; `data` buckets and
     `total` for additive maths), `funnel`, `retention`, `funnel_correlation` (a funnel plus `correlation`; events or
     property values with `odds_ratio` and `p_value`), `stickiness` (users by number of active windows),
-    `lifecycle` (one series; `new`, `returning`, `resurrecting`, negative `dormant` per window). `meta` reports
+    `lifecycle` (one series; `new`, `returning`, `resurrecting`, negative `dormant` per window), `paths` (no
+    `series`; `paths` options; session `nodes` and `edges` per level). `meta` reports
     query time, rows read, the plan and the sampling fraction. Invalid queries: `invalid_input` with
     `details.errors`.
     """,

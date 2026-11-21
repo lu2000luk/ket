@@ -18,6 +18,7 @@ defmodule Ket.Query.Validate do
     Formula,
     Funnels,
     Lifecycle,
+    Paths,
     Prop,
     Range,
     Retention,
@@ -69,6 +70,8 @@ defmodule Ket.Query.Validate do
     end
   end
 
+  defp kind(%{kind: "paths"} = ast), do: Paths.validate(ast)
+  defp kind(%{series: nil}), do: bad("series is required")
   defp kind(%{kind: "retention"} = ast), do: Retention.validate(ast)
   defp kind(%{kind: "funnel_correlation"} = ast), do: Correlation.validate(ast)
   defp kind(%{kind: "stickiness"} = ast), do: Stickiness.validate(ast)
@@ -224,6 +227,8 @@ defmodule Ket.Query.Validate do
   defp kind(%{kind: k} = ast, series, _buckets, _breakdown, limits)
        when k in ~w(funnel funnel_correlation),
        do: Funnels.check(ast, series, limits)
+
+  defp kind(%{kind: "paths"}, _series, _buckets, _breakdown, _limits), do: {:ok, nil}
 
   defp kind(_ast, series, buckets, breakdown, limits) do
     with :ok <- bucket_limit(buckets, length(series), breakdown, limits), do: {:ok, nil}
