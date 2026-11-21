@@ -1,0 +1,234 @@
+-- SQL editor objects of one environment (02 §10.7.4, spike S3 fallback model plus the #33 hardening), applied lazily
+-- by Ket.Query.SQL.Users as the Ket admin user; every statement is idempotent. Vars: {database} (the base database),
+-- {env_id} (UUID), {env_hex} (UUID without dashes), {password}, {version} (template hash).
+--
+-- The env user ket_sql_{env_hex} holds SELECT on its own view database only. The views run as the env's own
+-- definer ket_sqld_{env_hex} (cannot log in), which holds SELECT on the exposed base tables and a literal row policy
+-- on each of them. Two filters, both literal:
+--   * the row policy: ClickHouse applies it as the first read step, before any predicate of the user's query, so a
+--     throwing expression (throwIf, a failing cast) pushed down into the read never sees another env's rows. A
+--     WHERE alone does not stop that: the pushed-down predicate is evaluated in the same step (found in #33);
+--   * WHERE env_id = toUUID('{env_id}') in every view that reads a base table (CI ch-row-policy lints it).
+-- LowCardinality columns are cast to plain types: functions on a LowCardinality column run over its dictionary, which
+-- holds values of rows the row policy filtered out (an error oracle over other envs' values, found in #33).
+-- A base read needs a grant here AND the row policy (users_without_row_policies_can_read_rows = true lets a definer
+-- without a policy read every row): add a new exposed table to both.
+
+CREATE USER IF NOT EXISTS ket_sqld_{env_hex} IDENTIFIED WITH no_password HOST NONE;
+CREATE ROW POLICY IF NOT EXISTS ket_sql_{env_hex} ON {database}.events, {database}.user_id_overrides,
+  {database}.users, {database}.user_properties, {database}.user_kv_changes, {database}.sessions,
+  {database}.user_event_counts, {database}.user_devices, {database}.group_properties, {database}.cohort_members,
+  {database}.crash_occurrences, {database}.feedback, {database}.ai_requests, {database}.flag_exposures
+  USING env_id = toUUID('{env_id}') TO ket_sqld_{env_hex};
+GRANT SELECT ON {database}.events TO ket_sqld_{env_hex};
+GRANT SELECT ON {database}.user_id_overrides TO ket_sqld_{env_hex};
+GRANT SELECT ON {database}.users TO ket_sqld_{env_hex};
+GRANT SELECT ON {database}.user_properties TO ket_sqld_{env_hex};
+GRANT SELECT ON {database}.user_kv_changes TO ket_sqld_{env_hex};
+GRANT SELECT ON {database}.sessions TO ket_sqld_{env_hex};
+GRANT SELECT ON {database}.user_event_counts TO ket_sqld_{env_hex};
+GRANT SELECT ON {database}.user_devices TO ket_sqld_{env_hex};
+GRANT SELECT ON {database}.group_properties TO ket_sqld_{env_hex};
+GRANT SELECT ON {database}.cohort_members TO ket_sqld_{env_hex};
+GRANT SELECT ON {database}.crash_occurrences TO ket_sqld_{env_hex};
+GRANT SELECT ON {database}.feedback TO ket_sqld_{env_hex};
+GRANT SELECT ON {database}.ai_requests TO ket_sqld_{env_hex};
+GRANT SELECT ON {database}.flag_exposures TO ket_sqld_{env_hex};
+
+CREATE DATABASE IF NOT EXISTS ket_sql_{env_hex} COMMENT '{version}';
+-- views over views
+GRANT SELECT ON ket_sql_{env_hex}.* TO ket_sqld_{env_hex};
+
+-- latest override per merged id (02 §10.7.4 item 4: no dictGet, dictionaries ignore row policies)
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.user_id_overrides DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+SELECT o.from_user_id AS from_user_id, o.to_user_id AS to_user_id
+FROM {database}.user_id_overrides AS o FINAL
+WHERE o.env_id = toUUID('{env_id}');
+
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.events_all DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+SELECT e.uuid AS uuid, CAST(e.event, 'String') AS event, e.ts AS timestamp,
+  if(o.to_user_id = toUUID('00000000-0000-0000-0000-000000000000'), e.user_id, o.to_user_id) AS user_id,
+  e.distinct_id AS distinct_id, e.anonymous_id AS anonymous_id, e.app_user_id AS app_user_id,
+  e.session_id AS session_id, e.device_id AS device_id, e.client_id AS client_id,
+  CAST(e.os, 'String') AS os, CAST(e.os_version, 'String') AS os_version, CAST(e.browser, 'String') AS browser,
+  CAST(e.browser_version, 'String') AS browser_version, CAST(e.device_type, 'String') AS device_type,
+  CAST(e.device_model, 'String') AS device_model, CAST(e.device_manufacturer, 'String') AS device_manufacturer,
+  CAST(e.app_version, 'String') AS app_version, CAST(e.app_build, 'String') AS app_build,
+  CAST(e.lib, 'String') AS lib, CAST(e.lib_version, 'String') AS lib_version, CAST(e.locale, 'String') AS locale,
+  CAST(e.timezone, 'String') AS timezone, CAST(e.country_code, 'String') AS country_code,
+  CAST(e.region, 'String') AS region, CAST(e.city, 'String') AS city, e.url AS url, CAST(e.host, 'String') AS host,
+  e.pathname AS pathname, e.referrer AS referrer, CAST(e.referring_domain, 'String') AS referring_domain,
+  CAST(e.utm_source, 'String') AS utm_source, CAST(e.utm_medium, 'String') AS utm_medium,
+  CAST(e.utm_campaign, 'String') AS utm_campaign, CAST(e.utm_content, 'String') AS utm_content,
+  CAST(e.utm_term, 'String') AS utm_term, CAST(e.screen_name, 'String') AS screen_name,
+  e.group_0 AS group_0, e.group_1 AS group_1, e.group_2 AS group_2, e.group_3 AS group_3, e.group_4 AS group_4,
+  e.properties AS properties, e.identity_verified AS identity_verified, e.consent AS consent, e.is_bot AS is_bot,
+  e.received_at AS received_at
+FROM {database}.events AS e
+LEFT JOIN ket_sql_{env_hex}.user_id_overrides AS o ON o.from_user_id = e.user_id
+WHERE e.env_id = toUUID('{env_id}');
+
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.events DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+SELECT * FROM ket_sql_{env_hex}.events_all WHERE is_bot = 0;
+
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.users DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+SELECT if(o.to_user_id = toUUID('00000000-0000-0000-0000-000000000000'), u.user_id, o.to_user_id) AS user_id,
+  min(u.first_seen) AS first_seen, max(u.last_seen) AS last_seen, sum(u.event_count) AS event_count,
+  argMaxIfMerge(u.app_user_id) AS app_user_id, CAST(argMaxMerge(u.last_country), 'String') AS last_country,
+  CAST(argMaxMerge(u.last_os), 'String') AS last_os,
+  CAST(argMaxMerge(u.last_app_version), 'String') AS last_app_version,
+  CAST(argMinMerge(u.initial_referring_domain), 'String') AS initial_referring_domain,
+  CAST(argMinMerge(u.initial_utm_source), 'String') AS initial_utm_source
+FROM {database}.users AS u
+LEFT JOIN ket_sql_{env_hex}.user_id_overrides AS o ON o.from_user_id = u.user_id
+WHERE u.env_id = toUUID('{env_id}')
+GROUP BY user_id;
+
+-- value is the JSON-encoded value (02 §9.2)
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.user_properties_latest DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+SELECT if(o.to_user_id = toUUID('00000000-0000-0000-0000-000000000000'), p.user_id, o.to_user_id) AS user_id,
+  p.key AS key, argMax(p.value, p.version) AS value,
+  CAST(argMax(p.value_type, p.version), 'String') AS value_type, max(p.ts) AS updated_at
+FROM {database}.user_properties AS p FINAL
+LEFT JOIN ket_sql_{env_hex}.user_id_overrides AS o ON o.from_user_id = p.user_id
+WHERE p.env_id = toUUID('{env_id}')
+GROUP BY user_id, key;
+
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.user_kv_latest DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+SELECT if(o.to_user_id = toUUID('00000000-0000-0000-0000-000000000000'), k.user_id, o.to_user_id) AS user_id,
+  k.key AS key, argMax(k.value, k.version) AS value, max(k.ts) AS updated_at
+FROM {database}.user_kv_changes AS k
+LEFT JOIN ket_sql_{env_hex}.user_id_overrides AS o ON o.from_user_id = k.user_id
+WHERE k.env_id = toUUID('{env_id}')
+GROUP BY user_id, key;
+
+-- 02 §7.4 derived columns: duration (s), duration_ms, bounce
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.sessions DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+SELECT s.session_id AS session_id,
+  if(o.to_user_id = toUUID('00000000-0000-0000-0000-000000000000'), s.raw_user_id, o.to_user_id) AS user_id,
+  s.start_timestamp AS start_timestamp, s.end_timestamp AS end_timestamp,
+  dateDiff('second', s.start_timestamp, s.end_timestamp) AS duration,
+  dateDiff('millisecond', s.start_timestamp, s.end_timestamp) AS duration_ms,
+  toUInt8(s.pageview_count + s.screen_count <= 1 AND duration_ms < 10000) AS bounce,
+  s.event_count AS event_count, s.pageview_count AS pageview_count, s.screen_count AS screen_count,
+  s.autocapture_count AS autocapture_count, s.rageclick_count AS rageclick_count, s.entry_url AS entry_url,
+  s.exit_url AS exit_url, s.entry_pathname AS entry_pathname, s.referring_domain AS referring_domain,
+  s.utm_source AS utm_source, s.utm_medium AS utm_medium, s.utm_campaign AS utm_campaign,
+  s.country_code AS country_code, s.device_type AS device_type, s.os AS os, s.browser AS browser,
+  s.app_version AS app_version, s.client_id AS client_id, s.is_bot AS is_bot
+FROM (
+  SELECT x.session_id AS session_id, any(x.user_id) AS raw_user_id, min(x.start_ts) AS start_timestamp,
+    max(x.end_ts) AS end_timestamp, sum(x.event_count) AS event_count, sum(x.pageview_count) AS pageview_count,
+    sum(x.screen_count) AS screen_count, sum(x.autocapture_count) AS autocapture_count,
+    sum(x.rageclick_count) AS rageclick_count, argMinMerge(x.entry_url) AS entry_url,
+    argMaxMerge(x.exit_url) AS exit_url, argMinMerge(x.entry_pathname) AS entry_pathname,
+    CAST(argMinMerge(x.referring_domain), 'String') AS referring_domain,
+    CAST(argMinMerge(x.utm_source), 'String') AS utm_source, CAST(argMinMerge(x.utm_medium), 'String') AS utm_medium,
+    CAST(argMinMerge(x.utm_campaign), 'String') AS utm_campaign,
+    CAST(argMinMerge(x.country_code), 'String') AS country_code,
+    CAST(argMinMerge(x.device_type), 'String') AS device_type, CAST(argMinMerge(x.os), 'String') AS os,
+    CAST(argMinMerge(x.browser), 'String') AS browser, CAST(argMaxMerge(x.app_version), 'String') AS app_version,
+    any(x.client_id) AS client_id, max(x.is_bot) AS is_bot
+  FROM {database}.sessions AS x
+  WHERE x.env_id = toUUID('{env_id}')
+  GROUP BY x.session_id
+) AS s
+LEFT JOIN ket_sql_{env_hex}.user_id_overrides AS o ON o.from_user_id = s.raw_user_id;
+
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.user_event_counts DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+SELECT if(o.to_user_id = toUUID('00000000-0000-0000-0000-000000000000'), c.user_id, o.to_user_id) AS user_id,
+  CAST(c.event, 'String') AS event, c.day AS day, sum(c.count) AS count
+FROM {database}.user_event_counts AS c
+LEFT JOIN ket_sql_{env_hex}.user_id_overrides AS o ON o.from_user_id = c.user_id
+WHERE c.env_id = toUUID('{env_id}')
+GROUP BY user_id, event, day;
+
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.user_devices DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+SELECT if(o.to_user_id = toUUID('00000000-0000-0000-0000-000000000000'), d.user_id, o.to_user_id) AS user_id,
+  d.device_id AS device_id, min(d.first_seen) AS first_seen, max(d.last_seen) AS last_seen,
+  sum(d.event_count) AS event_count, any(d.client_id) AS client_id, CAST(argMaxMerge(d.os), 'String') AS os,
+  CAST(argMaxMerge(d.os_version), 'String') AS os_version, CAST(argMaxMerge(d.browser), 'String') AS browser,
+  CAST(argMaxMerge(d.device_type), 'String') AS device_type,
+  CAST(argMaxMerge(d.device_model), 'String') AS device_model,
+  CAST(argMaxMerge(d.app_version), 'String') AS app_version
+FROM {database}.user_devices AS d
+LEFT JOIN ket_sql_{env_hex}.user_id_overrides AS o ON o.from_user_id = d.user_id
+WHERE d.env_id = toUUID('{env_id}')
+GROUP BY user_id, device_id;
+
+-- latest group property per (type index, group, key); value is JSON-encoded
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.groups DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+SELECT g.group_type_index AS group_type_index, g.group_key AS group_key, g.key AS key,
+  argMax(g.value, g.version) AS value, CAST(argMax(g.value_type, g.version), 'String') AS value_type,
+  max(g.ts) AS updated_at
+FROM {database}.group_properties AS g FINAL
+WHERE g.env_id = toUUID('{env_id}')
+GROUP BY group_type_index, group_key, key;
+
+-- members are canonical ids already (02 §10.6)
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.cohort_members DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+SELECT m.cohort_id AS cohort_id, m.user_id AS user_id, m.version AS version, m.is_deleted AS is_deleted
+FROM {database}.cohort_members AS m FINAL
+WHERE m.env_id = toUUID('{env_id}');
+
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.crashes DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+SELECT c.uuid AS uuid, c.ts AS timestamp, c.issue_id AS issue_id, hex(c.fingerprint) AS fingerprint,
+  if(o.to_user_id = toUUID('00000000-0000-0000-0000-000000000000'), c.user_id, o.to_user_id) AS user_id,
+  c.distinct_id AS distinct_id, c.session_id AS session_id, c.device_id AS device_id, c.client_id AS client_id,
+  CAST(c.release, 'String') AS release, CAST(c.platform, 'String') AS platform, CAST(c.level, 'String') AS level,
+  c.priority AS priority, c.handled AS handled, CAST(c.exception_type, 'String') AS exception_type,
+  c.message AS message, c.frames AS frames, CAST(c.os, 'String') AS os, CAST(c.os_version, 'String') AS os_version,
+  CAST(c.device_model, 'String') AS device_model, CAST(c.app_version, 'String') AS app_version,
+  CAST(c.country_code, 'String') AS country_code, c.symbolicated AS symbolicated, c.properties AS properties,
+  c.received_at AS received_at
+FROM {database}.crash_occurrences AS c
+LEFT JOIN ket_sql_{env_hex}.user_id_overrides AS o ON o.from_user_id = c.user_id
+WHERE c.env_id = toUUID('{env_id}');
+
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.feedback DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+SELECT f.uuid AS uuid, f.ts AS timestamp,
+  if(o.to_user_id = toUUID('00000000-0000-0000-0000-000000000000'), f.user_id, o.to_user_id) AS user_id,
+  f.distinct_id AS distinct_id, f.session_id AS session_id, f.client_id AS client_id,
+  CAST(f.source, 'String') AS source, f.survey_id AS survey_id, CAST(f.question_id, 'String') AS question_id,
+  f.rating AS rating, f.rating_scale AS rating_scale, CAST(f.sentiment_value, 'String') AS sentiment_value,
+  f.sentiment_score AS sentiment_score, f.text AS text, CAST(f.tags, 'Array(String)') AS tags,
+  f.ai_conversation_id AS ai_conversation_id, f.ai_message_id AS ai_message_id, f.estimated AS estimated,
+  f.confidence AS confidence, f.properties AS properties, f.received_at AS received_at
+FROM {database}.feedback AS f
+LEFT JOIN ket_sql_{env_hex}.user_id_overrides AS o ON o.from_user_id = f.user_id
+WHERE f.env_id = toUUID('{env_id}');
+
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.ai_requests DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+SELECT a.uuid AS uuid, a.ts AS timestamp, a.conversation_id AS conversation_id, a.message_id AS message_id,
+  if(o.to_user_id = toUUID('00000000-0000-0000-0000-000000000000'), a.user_id, o.to_user_id) AS user_id,
+  a.app_user_id AS app_user_id, a.client_id AS client_id, a.virtual_key_id AS virtual_key_id,
+  CAST(a.provider, 'String') AS provider, a.provider_connection_id AS provider_connection_id,
+  CAST(a.requested_model, 'String') AS requested_model, CAST(a.model_alias, 'String') AS model_alias,
+  CAST(a.resolved_model, 'String') AS resolved_model, CAST(a.route_reason, 'String') AS route_reason,
+  CAST(a.status, 'String') AS status, a.http_status AS http_status, CAST(a.error_code, 'String') AS error_code,
+  a.stream AS stream, a.input_tokens AS input_tokens, a.output_tokens AS output_tokens,
+  a.cache_read_tokens AS cache_read_tokens, a.cache_write_tokens AS cache_write_tokens,
+  a.reasoning_tokens AS reasoning_tokens, a.cost_micros AS cost_micros, a.latency_ms AS latency_ms,
+  a.ttft_ms AS ttft_ms, a.upstream_ms AS upstream_ms, a.cache AS cache, a.properties AS properties,
+  a.received_at AS received_at
+FROM {database}.ai_requests AS a
+LEFT JOIN ket_sql_{env_hex}.user_id_overrides AS o ON o.from_user_id = a.user_id
+WHERE a.env_id = toUUID('{env_id}');
+
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.flag_exposures DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+SELECT CAST(x.flag_key, 'String') AS flag_key, x.day AS day,
+  if(o.to_user_id = toUUID('00000000-0000-0000-0000-000000000000'), x.user_id, o.to_user_id) AS user_id,
+  CAST(x.variant, 'String') AS variant, any(x.flag_id) AS flag_id, any(x.experiment_id) AS experiment_id,
+  min(x.first_ts) AS first_ts, max(x.last_ts) AS last_ts, sum(x.exposures) AS exposures,
+  any(x.distinct_id) AS distinct_id, any(x.rule_id) AS rule_id, max(x.flag_version) AS flag_version
+FROM {database}.flag_exposures AS x
+LEFT JOIN ket_sql_{env_hex}.user_id_overrides AS o ON o.from_user_id = x.user_id
+WHERE x.env_id = toUUID('{env_id}')
+GROUP BY flag_key, day, user_id, variant;
+
+CREATE USER IF NOT EXISTS ket_sql_{env_hex} IDENTIFIED WITH sha256_password BY '{password}'
+  DEFAULT DATABASE ket_sql_{env_hex} SETTINGS PROFILE 'ket_sql';
+-- a changed KET_SECRET_KEY_BASE takes effect on the next boot
+ALTER USER ket_sql_{env_hex} IDENTIFIED WITH sha256_password BY '{password}'
+  DEFAULT DATABASE ket_sql_{env_hex} SETTINGS PROFILE 'ket_sql';
+GRANT SELECT ON ket_sql_{env_hex}.* TO ket_sql_{env_hex};

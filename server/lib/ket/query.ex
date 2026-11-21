@@ -14,10 +14,11 @@ defmodule Ket.Query do
     * `Ket.Query.Validate.run/2` holds the shared limits; add the kind's own checks there or in its module;
     * shaping a `%Result{}` into the response lives in `Ket.Insights`.
 
-  Cache and singleflight (02 §10.1, #31), cohorts and KetQL are not here.
+  Cache and singleflight (02 §10.1, #31) and cohorts are not here. The SQL editor's front end is `Ket.Query.KetQL`,
+  its ClickHouse users `Ket.Query.SQL.Users`.
   """
   use Boundary,
-    deps: [Ket.Error, Ket.ID],
+    deps: [Ket.CH, Ket.Error, Ket.ID],
     exports: [
       Ast,
       Ast.Breakdown,
@@ -29,6 +30,7 @@ defmodule Ket.Query do
       Executor,
       Filter,
       Formula,
+      KetQL,
       Limits,
       Params,
       Plan,
@@ -36,6 +38,7 @@ defmodule Ket.Query do
       Range,
       Result,
       Retention,
+      SQL.Users,
       Validate,
       Vocab
     ]
