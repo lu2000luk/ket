@@ -23,4 +23,9 @@ config :ua_inspector, init: {Ket.Ingest.UA, :configure}
 # GeoIP loader (Ket.Ingest.Geo): load failures only, never addresses
 config :locus, log_level: :error
 
+# ingest's event hooks (03 §6.3): the scripts context, by config (it depends on ingest); stored-history counter
+# bootstrap from ClickHouse
+config :ket, Ket.Ingest.FanOut, event_hooks: Ket.Scripts.EventHooks
+config :ket, Ket.Scripts.EventHooks, counts_source: Ket.Scripts.EventHooks.StoredCounts
+
 import_config "#{config_env()}.exs"

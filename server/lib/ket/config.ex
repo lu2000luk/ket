@@ -36,6 +36,7 @@ defmodule Ket.Config do
     ingest_max_inflight: [type: :pos_integer, default: 4096],
     ingest_trusted_proxies: [type: {:list, :string}, default: []],
     ingest_skew_threshold_ms: [type: :non_neg_integer, default: 60_000],
+    ingest_sync_hook_max_ms: [type: :pos_integer, default: 1_000],
     ingest_region_header: [type: {:or, [:string, nil]}],
     ingest_region_subdivision_header: [type: {:or, [:string, nil]}],
     geoip_db: [type: :string, default: "/var/lib/ket/geoip/dbip-city-lite.mmdb"],
@@ -81,6 +82,8 @@ defmodule Ket.Config do
     {:ingest_max_inflight, "KET_INGEST_MAX_INFLIGHT", :pos_int, false},
     {:ingest_trusted_proxies, "KET_INGEST_TRUSTED_PROXIES", :cidrs, false},
     {:ingest_skew_threshold_ms, "KET_INGEST_SKEW_THRESHOLD_MS", :non_neg_int, false},
+    # how long the edge waits for sync event hooks before the 200 (02 §6.9)
+    {:ingest_sync_hook_max_ms, "KET_INGEST_SYNC_HOOK_MAX_MS", :pos_int, false},
     # consent region from a trusted proxy's geo header, e.g. cf-ipcountry / cf-region-code (Ket.Ingest.Region)
     {:ingest_region_header, "KET_INGEST_REGION_HEADER", :string, false},
     {:ingest_region_subdivision_header, "KET_INGEST_REGION_SUBDIVISION_HEADER", :string, false},

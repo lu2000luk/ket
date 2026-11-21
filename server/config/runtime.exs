@@ -15,6 +15,7 @@ case result do
       max_inflight: boot[:ingest_max_inflight],
       trusted_proxies: boot[:ingest_trusted_proxies],
       skew_threshold_ms: boot[:ingest_skew_threshold_ms],
+      sync_hook_max_ms: boot[:ingest_sync_hook_max_ms],
       region_header: boot[:ingest_region_header],
       region_subdivision_header: boot[:ingest_region_subdivision_header],
       geoip_db: boot[:geoip_db],

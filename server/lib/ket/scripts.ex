@@ -28,7 +28,10 @@ defmodule Ket.Scripts do
       DeadLetters,
       Dispatch,
       Dispatch.Registry,
+      EventHooks,
+      EventHooks.StoredCounts,
       HookCatalog,
+      HookUser,
       Jobs.WebhookReceive,
       Runtime
     ]

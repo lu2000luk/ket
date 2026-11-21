@@ -19,3 +19,6 @@ config :ket, :ingest, wal: Ket.IngestWALMemory
 
 # the flag snapshot recheck (anti-entropy) would query the sandboxed DB from its own process; tests call recheck/0
 config :ket, Ket.Flags.Snapshot, recheck_ms: :infinity
+
+# no ClickHouse counter bootstrap in tests (Ket.Scripts.EventHooksTest sets a fake source)
+config :ket, Ket.Scripts.EventHooks, counts_source: nil

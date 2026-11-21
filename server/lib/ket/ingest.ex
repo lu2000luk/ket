@@ -285,7 +285,7 @@ defmodule Ket.Ingest do
   # WAL form `{event, columns}`: hooks and identity get the events, the tail the rows (promoted columns included)
   defp respond(ctx, rows, rejected, warnings, cfg_version) do
     events = Enum.map(rows, &elem(&1, 0))
-    hooks = if events != [] and not ctx.import?, do: FanOut.sync(ctx, events)
+    hooks = if events != [] and not ctx.import?, do: FanOut.sync(ctx, rows)
 
     response =
       %{accepted: length(events), rejected: rejected, duplicate: false, cfg_version: cfg_version}
