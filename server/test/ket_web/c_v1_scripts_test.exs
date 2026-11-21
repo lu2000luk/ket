@@ -8,7 +8,7 @@ defmodule KetWeb.CV1ScriptsTest do
   import Plug.Test
 
   alias Ket.{Actor, Computed, Keys, Tenancy}
-  alias Ket.Ingest.RateLimit
+  alias Ket.Ingest.{Inflight, RateLimit}
   alias Ket.Scripts.{Bridge, Dispatch, Runtime}
   alias KetWeb.Edge.Compute
 
@@ -619,6 +619,55 @@ defmodule KetWeb.CV1ScriptsTest do
              } = user
 
       assert is_boolean(user["propsLoaded"]) and is_map(user["props"]) and is_map(user["counts"])
+    end
+
+    test "a dripped body is cut off at the body deadline and its in-flight slot released", c do
+      install!(c, %{"http.route:POST /drip" => [h("shop", "scv_echo:drip", %{auth: :pk})]})
+
+      Application.put_env(
+        :ket,
+        :ingest,
+        Keyword.put(Application.get_env(:ket, :ingest, []), :body_deadline_ms, 200)
+      )
+
+      pid =
+        start_supervised!(KetWeb.PathDispatch.child_spec(port: 0, roles: [:edge], acceptors: 2))
+
+      {:ok, {_, port}} = ThousandIsland.listener_info(pid)
+      {:ok, s} = :gen_tcp.connect(~c"127.0.0.1", port, [:binary, active: false])
+
+      :ok =
+        :gen_tcp.send(
+          s,
+          "POST /c/v1/fn/shop/drip HTTP/1.1\r\nhost: x\r\nauthorization: Bearer #{c.pk}\r\n" <>
+            "transfer-encoding: chunked\r\n\r\n"
+        )
+
+      closed =
+        Enum.find_value(1..100, fn _ ->
+          _ = :gen_tcp.send(s, "1\r\na\r\n")
+          match?({:error, :closed}, :gen_tcp.recv(s, 0, 50))
+        end)
+
+      assert closed
+      assert Inflight.inflight() == 0
+      refute_received {:invoked, "scv_echo:drip", _, _}
+    end
+
+    test "CORS preflight reflects the Origin and the requested headers on script routes" do
+      conn =
+        call(:options, "/c/v1/fn/shop/items", nil, [
+          {"origin", "https://app.example"},
+          {"access-control-request-headers", "authorization, x-client-version"}
+        ])
+
+      assert conn.status == 204
+      assert get_resp_header(conn, "access-control-allow-origin") == ["https://app.example"]
+      assert get_resp_header(conn, "access-control-allow-credentials") == ["true"]
+
+      assert get_resp_header(conn, "access-control-allow-headers") == [
+               "authorization, x-client-version"
+             ]
     end
 
     test "CORS preflight allows every route method" do

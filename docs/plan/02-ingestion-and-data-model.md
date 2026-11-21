@@ -627,7 +627,7 @@ Compat bodies that carry their key (PostHog `api_key`/`token`, Segment `writeKey
 ### 6.5 Enrichment rules (order matters)
 
 1. `received_at = System.os_time(:millisecond)` at request start.
-2. Clock skew: `offset = received_at − sent_at_ms`. **Applied only if `|offset| ≥ KET_INGEST_SKEW_THRESHOLD_MS`** (default 60000 ms, 01 §10.4). Honest clocks then produce identical `ts` across retries, which keeps the dedup key stable (§6.7). `ts = client_ts + offset`. `sk` requests may send `"trust_timestamps": true` (or `/i/v1/import`) to skip correction. The applied offset is stored in `ts_offset_ms` for debugging.
+2. Clock skew: `offset = received_at − sent_at_ms`. **Applied only if `|offset| ≥ KET_INGEST_SKEW_THRESHOLD_MS`** (default 60000 ms, 01 §10.4). Honest clocks then produce identical `ts` across retries, which keeps the dedup key stable (§6.7). `ts = client_ts + offset`. `sk` requests may send `"trust_timestamps": true` (or `/i/v1/import`) to skip correction. The applied offset is stored in `ts_offset_ms` for debugging. As built (Milestone B): compat bodies feed the same step, PostHog's `sent_at` (or posthog-js's `?_=<ms>`) and Segment's `sentAt`.
 3. Bounds: `ts > received_at + 1 h` → `ts = received_at`, `$ts_adjusted=true`, warning `future_timestamp`. `ts < received_at − retention` → drop, warning `too_old`.
 4. Identity: `distinct_id = app_user_id ?? anonymous_id`; `user_id = Ket.Users.Id.derive(env_id, kind, distinct_id)` (§8.1), memoized per request (one SHA-256 per distinct id per batch).
 5. Client: the `client_id` from the key binding, else `$client` context slug resolved through the project's client snapshot, else zero UUID.

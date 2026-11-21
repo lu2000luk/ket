@@ -55,7 +55,7 @@ defmodule KetWeb.Edge.Router do
   plug(:dispatch)
 
   options _ do
-    send_resp(conn, 204, "")
+    conn |> preflight() |> send_resp(204, "")
   end
 
   get "/i/v1/capabilities" do
@@ -111,6 +111,27 @@ defmodule KetWeb.Edge.Router do
     |> put_resp_header("access-control-max-age", "86400")
   end
 
+  # a preflight carries no key, so it grants what it asks: the actual response decides what a page may read (a
+  # script route through its own `cors`, which may allow credentials and custom headers)
+  defp preflight(conn) do
+    conn =
+      case get_req_header(conn, "access-control-request-headers") do
+        [h | _] -> put_resp_header(conn, "access-control-allow-headers", h)
+        [] -> conn
+      end
+
+    case {conn.path_info, get_req_header(conn, "origin")} do
+      {["c", "v1", "fn" | _], [origin | _]} ->
+        conn
+        |> put_resp_header("access-control-allow-origin", origin)
+        |> put_resp_header("access-control-allow-credentials", "true")
+        |> put_resp_header("vary", "origin")
+
+      _ ->
+        conn
+    end
+  end
+
   defp request_id(conn, _) do
     id =
       case header(conn, "x-request-id") do
@@ -144,8 +165,10 @@ defmodule KetWeb.Edge.Router do
   defp close(conn, e),
     do: conn |> put_resp_header("connection", "close") |> KetWeb.Problem.send(e)
 
+  # Bandit's read_timeout is per receive; this bounds the whole body (a content-length body already needs each
+  # 256 KiB read within 5 s, so 20 s rejects nothing that would otherwise pass)
   defp do_ingest(conn, endpoint, token, auth) do
-    case Inflight.deadline(body_deadline(), fn -> read(conn) end) do
+    case Inflight.deadline(Inflight.body_deadline(), fn -> read(conn) end) do
       {:ok, body, conn} ->
         conn |> request(endpoint, body, token, auth) |> Ingest.ingest() |> respond(conn)
 
@@ -153,10 +176,6 @@ defmodule KetWeb.Edge.Router do
         {close(conn, e), fn -> :ok end}
     end
   end
-
-  # Bandit's read_timeout is per receive; this bounds the whole body (a content-length body already needs each
-  # 256 KiB read within 5 s, so 20 s rejects nothing that would otherwise pass)
-  defp body_deadline, do: Application.get_env(:ket, :ingest, [])[:body_deadline_ms] || 20_000
 
   defp request(conn, endpoint, body, token, auth) do
     ip = Ingest.client_ip(conn.remote_ip, header(conn, "x-forwarded-for"))
@@ -173,9 +192,20 @@ defmodule KetWeb.Edge.Router do
       region: Ingest.Region.resolve(conn.remote_ip, conn.req_headers, ip),
       user_agent: header(conn, "user-agent"),
       gpc: header(conn, "sec-gpc") == "1",
-      origin: header(conn, "origin")
+      origin: header(conn, "origin"),
+      sent_at: query_sent_at(conn, endpoint)
     }
   end
+
+  # posthog-js stamps its send time as `?_=<unix ms>`
+  defp query_sent_at(conn, :posthog) do
+    case Integer.parse(fetch_query_params(conn).query_params["_"] || "") do
+      {ms, ""} when ms > 0 -> ms
+      _ -> nil
+    end
+  end
+
+  defp query_sent_at(_conn, _endpoint), do: nil
 
   # posthog-js marks a gzipped body with `?compression=gzip-js` instead of a Content-Encoding header
   defp encoding(conn, :posthog) do

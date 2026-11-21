@@ -73,7 +73,7 @@ defmodule KetWeb.Edge.CompatTest do
     gz = :zlib.gzip(fixture("posthog_js_e.json", pk))
 
     conn =
-      call("/i/v1/compat/posthog/e/?compression=gzip-js&ver=1.194.3&_=1763715600200", gz, [
+      call("/i/v1/compat/posthog/e/?compression=gzip-js&ver=1.194.3&_=1795251600200", gz, [
         {"content-type", "text/plain"}
       ])
 
@@ -111,6 +111,46 @@ defmodule KetWeb.Edge.CompatTest do
 
     assert :json.decode(elem(identify, 9)) == %{"name" => "Grace", "role" => "admin"}
     assert elem(order, 12) == [{"company", "acme"}]
+  end
+
+  describe "clock skew from the compat send time" do
+    defp iso(ms), do: ms |> DateTime.from_unix!(:millisecond) |> DateTime.to_iso8601()
+
+    # the client clock is 1 h behind: every event is shifted by received_at - sent_at (rounded to seconds)
+    defp assert_shifted(sent) do
+      [ev] = appended()
+      off = cols(ev).ts_offset_ms
+      assert off in 3_598_000..3_602_000
+      assert elem(ev, 1) == sent - 1000 + off
+    end
+
+    test "posthog sent_at, posthog-js ?_= and Segment sentAt", %{pk: pk} do
+      sent = System.os_time(:millisecond) - 3_600_000
+      ev = %{"event" => "x", "distinct_id" => "u1", "timestamp" => iso(sent - 1000)}
+
+      raw = Jason.encode!(%{"api_key" => pk, "sent_at" => iso(sent), "batch" => [ev]})
+      assert %{"accepted" => 1} = body(call("/i/v1/compat/posthog/batch/", raw, []))
+      assert_shifted(sent)
+
+      IngestWALMemory.reset()
+      raw = Jason.encode!([Map.put(ev, "properties", %{"token" => pk})])
+      assert %{"accepted" => 1} = body(call("/i/v1/compat/posthog/e/?_=#{sent}", raw, []))
+      assert_shifted(sent)
+
+      IngestWALMemory.reset()
+
+      raw =
+        Jason.encode!(%{
+          "writeKey" => pk,
+          "event" => "x",
+          "anonymousId" => "a1",
+          "timestamp" => iso(sent - 1000),
+          "sentAt" => iso(sent)
+        })
+
+      assert %{"accepted" => 1} = body(call("/i/v1/compat/segment/v1/track", raw, []))
+      assert_shifted(sent)
+    end
   end
 
   test "Segment fixture accepted: analytics.js track with the writeKey in the body", %{pk: pk} do
