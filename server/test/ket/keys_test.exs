@@ -1,6 +1,7 @@
 defmodule Ket.KeysTest do
   use Ket.RepoCase, async: true
 
+  alias Ecto.Adapters.SQL.Sandbox
   alias Ket.{Keys, Tenancy}
 
   setup do
@@ -134,7 +135,7 @@ defmodule Ket.KeysTest do
     {:ok, _} = Keys.authenticate(token)
     # the cache process writes, so it borrows this test's sandbox connection
     if Repo.dialect() == :postgres,
-      do: Ecto.Adapters.SQL.Sandbox.allow(Repo.impl(), self(), Keys.Cache)
+      do: Sandbox.allow(Repo.impl(), self(), Keys.Cache)
 
     assert Keys.Cache.flush() >= 1
     assert %{last_used_at: %DateTime{}} = Repo.get!(Keys.Key, key.id)
