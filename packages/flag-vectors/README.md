@@ -1,0 +1,105 @@
+# flag-vectors
+
+Language-neutral conformance vectors for Ket flag evaluation (docs/plan/05-flags-targeting-marketing.md §3.8). The
+Elixir server (`server/test/ket/flags/vectors_test.exs`) and every SDK evaluator (`packages/flags-core` for JS, later
+Go, Kotlin/JVM, Python, Elixir SDK) must pass every vector. A change to KEX or KIR semantics is a change to these
+files first.
+
+| File | Contents |
+|---|---|
+| `hash.json` | MurmurHash3 x86_32 and bucket vectors (§4.1) |
+| `kex.json` | KEX source → KIR, and KIR + context → result |
+| `flags.json` | full flag payload vectors; added with flag evaluation (roadmap #63/#65) |
+
+## hash.json
+
+```json
+{"murmur3": [{"input": "hello", "h": 613153351}],
+ "bucket":  [{"salt": "k7Qz2mPa", "purpose": "r", "unit": "user-42", "input": "ket1.k7Qz2mPa.r.user-42", "h": 3966519986, "bucket": 92352}]}
+```
+
+`h = murmur3_x86_32(utf8(input), seed 0)` as an unsigned 32-bit integer; `bucket = floor(h * 100000 / 2^32)` with
+`input = "ket1." + salt + "." + purpose + "." + unit`. Inputs cover every tail length (0–3 bytes past a block) and
+multi-byte UTF-8.
+
+## kex.json
+
+```json
+{
+  "version": 1,
+  "now": 1800000000000,
+  "contexts": {"u": {"user": {"props": {"plan": "free"}}}},
+  "cases": [
+    {"name": "eq string", "source": "user.props.plan == 'free'", "kir": ["==", ["v", "user.props.plan"], "free"],
+     "context": "u", "expect": true}
+  ],
+  "serverCases": [],
+  "compileErrors": [{"source": "1 == 'a'", "line": 1, "col": 3, "message": "can never be equal"}]
+}
+```
+
+Run each entry of `cases`: build the payload from `payload` (optional: `sets`, `regex`, `segments`), evaluate `kir`
+against `contexts[context]` with `now()` = the top-level `now` and the bucketing unit = `unit` (absent = no unit).
+The result is `true`/`false` when the value is a bool, `"error"` on any runtime error or a non-bool result. It
+must equal `expect`.
+
+- `source` is informative for SDKs (they never compile KEX); the server checks that compiling it yields exactly
+  `kir` and `payload.regex`, and that its locality is `local`.
+- `serverCases` hold `srv` nodes (geo, KV, cohorts, request…) that only Ket evaluates; SDKs skip them.
+- `rejects` (`{name, kir, payload?}`) are trees the loader must refuse (Elixir `KIR.load`, JS `load` + `validate`) even when the bad part is never evaluated.
+- `compileErrors` are server-only: compiling `source` fails at `line`/`col` (1-based, columns in code points) with a
+  message containing `message`.
+
+The server regenerates `kir`/`payload.regex` with
+`KET_UPDATE_VECTORS=1 mix test test/ket/flags/vectors_test.exs` (one case per line; biome skips these files).
+
+## KIR (05 §3.6)
+
+A node is a JSON scalar (`null`, bool, number, string: a literal) or an array `[opcode, ...args]`. Anything else, an
+unknown opcode or a wrong arity is an error, raised at load (the server validates the whole tree) or at the latest
+when the node is evaluated (`flags-core`); the vectors only hold malformed nodes that are always evaluated.
+
+| Node | Meaning |
+|---|---|
+| `["v", path]` | variable; `path` is a dot path `"user.props.plan"` or, when a key holds `.` or is empty, an array `["user","props","a.b"]`. Missing → `null`. Walking into a non-object (string, list, null) → `null`. Only own keys count (JS: no prototype keys). A first segment bound by `exists`/`all` resolves to the element. |
+| `["has", path]` | the value at `path` is not `null`/missing |
+| `["list", a, …]` | list literal |
+| `["==", a, b]` `["!=", a, b]` | total deep equality: never an error; different types are unequal; numbers compare by value (`1 == 1.0`); lists element-wise; objects by key set and values |
+| `["<", a, b]` `<=` `>` `>=` | number×number or string×string (by Unicode code point, not UTF-16 unit), else error |
+| `["v<", a, b]` `v<=` `v>` `v>=` `v==` | SemVer 2.0 precedence of two strings; an invalid version is an error |
+| `["in", a, l]` | `l` evaluates to a list: deep-equality membership; else error. `["in", a, ["set", id]]`: membership in payload `sets[id]` (`set` is valid only there) |
+| `["and", …]` `["or", …]` | ≥ 1 operand, left to right, short-circuit; every evaluated operand must be a bool |
+| `["not", a]`, `["?:", c, a, b]` | `a`/`c` must be bool; only the chosen branch is evaluated |
+| `["+", a, b]` `-` `*` `/` `%`, `["neg", a]` | numbers are IEEE-754 doubles; `+` also joins two strings; `/` or `%` by zero, `%` on non-integers, and a non-finite result are errors; `%` truncates (sign of the dividend) |
+| `["fn", name, …args]` | `size(s\|l)` (code points / length), `startsWith(s,p)`, `endsWith(s,p)`, `contains(s,p)`, `lower(s)`, `upper(s)`, `now()` |
+| `["re", s, id]` | `s` (string) has a match of payload `regex[id]` anywhere (search, not full match) |
+| `["exists", l, "x", body]` `["all", l, "x", body]` | `l` must be a list of ≤ 100 elements; `body` (bool) is evaluated with `x` bound to each element, left to right, stopping at the first deciding element |
+| `["bucket", salt]` | `bucket(salt, "b", unit)`; no unit → error |
+| `["layer", salt, start, end]` | `start ≤ bucket(salt, "l", unit) < end`; no unit → error |
+| `["seg", id]` | evaluate payload `segments[id]` (an inlined property cohort) |
+| `["srv", kind, …]` | server-only lookup; an SDK treats it as an error (such flags have `server` locality and are never sent to SDKs) |
+
+Cost caps every implementation enforces: KIR depth 600; 5000 nodes after `seg` references expand (load error); an evaluation budget of 10000 node visits and `matches()` subjects of at most 1024 code points (runtime errors, so the rule does not match); integer literals past the double range are a load error. The server compiler additionally limits regexes (no alternation or repeat inside a repeated group, at most 3 unbounded quantifiers).
+
+Errors abort the whole condition (no CEL-style error absorption): the rule does not match (OD-47).
+
+Normative details that every implementation must copy:
+
+- **Numbers**: one type. Implementations with integers must round values past 2^53 like a double, and compute `+ - *`
+  so the result equals the IEEE double result.
+- **lower/upper**: per code point, Unicode default case mapping, no locale; a mapping that expands to several code
+  points (`ß` → `SS`, `İ` → `i̇`) leaves the code point unchanged. No final-sigma context rule.
+- **Regex**: payload regexes are already canonical (the server validates the portable subset and rewrites `\d \w
+  \s .` to explicit ASCII classes and `[^\n]`, and always escapes metacharacters). Compile them with no flags as
+  ECMAScript with `u`, RE2 as is, PCRE with UTF-8 and `dollar_endonly`. `java.util.regex` and Python `re` also
+  match `$` before a final `\n`: there, translate the anchor `$` (in the canonical form: every `$` that is neither
+  escaped nor inside `[...]`) to `\z` (Java) or `\Z` (Python).
+- **SemVer**: strict 2.0 (no `v` prefix, exactly three numeric parts, no leading zeros in numeric identifiers); build
+  metadata is ignored; numeric identifiers of any size compare by (length, digits).
+
+## Context shape
+
+The evaluation context is the JSON object whose paths KIR reads: `user.appId`, `user.anonymousId`, `user.props.*`,
+`group.<type>.id`, `group.<type>.props.*`, `device.*`, `app.version`, `app.build`, `client`, `env`, `ctx.*` (§3.5).
+The server additionally fills `user.id`, `user.kv`, `user.counts`, `user.profile`, `user.cohorts` (list of cohort
+keys), `user.firstSeen`, `user.lastSeen`, `geo` and `request` for `srv` nodes.

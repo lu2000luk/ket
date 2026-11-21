@@ -1,0 +1,27 @@
+{
+  "name": "@ket/flags-core",
+  "version": "0.1.0",
+  "description": "KIR evaluator and bucketing hash for Ket feature flags (local evaluation in server SDKs)",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/conformance.test.ts",
+    "lint": "biome check ."
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "typescript": "6.0.3"
+  }
+}

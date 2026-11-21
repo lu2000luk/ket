@@ -8,6 +8,7 @@
       "!**/routeTree.gen.ts",
       "!packages/script-types/index.d.ts",
       "!packages/wire/vectors",
+      "!packages/flag-vectors/*.json",
       "!apps/web/src/components/ui",
       "!apps/web/src/lib/utils.ts"
     ]

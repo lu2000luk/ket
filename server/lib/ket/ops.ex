@@ -16,7 +16,7 @@ defmodule Ket.Ops do
   Every error is a `%Ket.Error{}` (01 §9.2).
   """
   use Boundary,
-    deps: [Ket.Actor, Ket.Audit, Ket.Authz, Ket.Error, Ket.Op, Ket.Repo, Ket.Tenancy],
+    deps: [Ket.Actor, Ket.Audit, Ket.Authz, Ket.Error, Ket.Flags, Ket.Op, Ket.Repo, Ket.Tenancy],
     exports: []
 
   require Logger
@@ -25,6 +25,7 @@ defmodule Ket.Ops do
 
   @ops [
     Ket.Ops.Environments.Create,
+    Ket.Ops.Flags.ValidateExpression,
     Ket.Ops.Registries.List,
     Ket.Ops.Registries.Upsert,
     Ket.Ops.Registries.Archive
