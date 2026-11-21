@@ -64,7 +64,12 @@ defmodule Ket.Ops.Groups.ListTypes do
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"},
         output: %{
           group_types: [
-            %{name: "company", index: 0, display_name: "Company", display_name_plural: "Companies"}
+            %{
+              name: "company",
+              index: 0,
+              display_name: "Company",
+              display_name_plural: "Companies"
+            }
           ]
         },
         note: "all group types"

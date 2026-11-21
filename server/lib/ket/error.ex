@@ -20,7 +20,6 @@ defmodule Ket.Error do
     identity_unverified: 403,
     not_found: 404,
     conflict: 409,
-    gone: 410,
     confirmation_required: 409,
     unavailable: 503,
     # script-backed edge routes (03 Â§6.2)

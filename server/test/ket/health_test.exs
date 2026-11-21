@@ -2,7 +2,6 @@ defmodule Ket.HealthTest do
   use ExUnit.Case, async: true
   import Plug.Test
 
-
   alias KetWeb.Admin
 
   defp get(path, checks) do

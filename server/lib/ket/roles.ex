@@ -24,8 +24,7 @@ defmodule Ket.Roles do
           id: {:role, role},
           type: :supervisor,
           restart: :transient,
-          start:
-            {Supervisor, :start_link, [children(role), [strategy: :one_for_one]]}
+          start: {Supervisor, :start_link, [children(role), [strategy: :one_for_one]]}
         }
       end
 
@@ -61,7 +60,12 @@ defmodule Ket.Roles do
   defp children(:edge),
     do:
       [UA | Geo.children()] ++
-        [Ket.Ingest.Tables, Ket.Ingest.Warnings, Ket.Flags.StreamHub, Ket.Crashes.Janitor | WAL.children()]
+        [
+          Ket.Ingest.Tables,
+          Ket.Ingest.Warnings,
+          Ket.Flags.StreamHub,
+          Ket.Crashes.Janitor | WAL.children()
+        ]
 
   # UserKV keys persist per key, every other shard key in `shard_state` (Ket.UserKV.Store delegates)
   defp children(:state),
