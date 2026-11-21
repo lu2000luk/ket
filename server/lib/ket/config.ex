@@ -70,15 +70,17 @@ defmodule Ket.Config do
           {:cont, {:ok, acc}}
 
         raw ->
-          case parse(type, raw) do
-            {:ok, value} ->
-              {:cont, {:ok, [{key, value} | acc]}}
-
-            {:error, expected} ->
-              {:halt, {:error, "#{var}: expected #{expected}, got #{inspect(raw)}"}}
-          end
+          handle_parsed(parse(type, raw), key, var, raw, acc)
       end
     end)
+  end
+
+  defp handle_parsed({:ok, value}, key, _var, _raw, acc) do
+    {:cont, {:ok, [{key, value} | acc]}}
+  end
+
+  defp handle_parsed({:error, expected}, _key, var, raw, _acc) do
+    {:halt, {:error, "#{var}: expected #{expected}, got #{inspect(raw)}"}}
   end
 
   defp parse(:roles, raw) do
@@ -99,7 +101,7 @@ defmodule Ket.Config do
 
   defp parse(:port, raw) do
     case Integer.parse(raw) do
-      {n, ""} when n in 0..65535 -> {:ok, n}
+      {n, ""} when n in 0..65_535 -> {:ok, n}
       _ -> {:error, "an integer port between 0 and 65535"}
     end
   end

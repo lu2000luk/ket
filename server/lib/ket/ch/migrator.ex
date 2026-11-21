@@ -89,7 +89,7 @@ defmodule Ket.CH.Migrator do
     end)
   end
 
-  # shortcut: splits on `;` at a line end, so a literal containing that sequence breaks; upgrade if a migration needs one.
+  # shortcut: splits on `;` at a line end, so a literal with that sequence breaks; upgrade if a migration needs one.
   defp statements(sql) do
     sql
     |> String.split(~r/;[ \t]*(?:\n|$)/)

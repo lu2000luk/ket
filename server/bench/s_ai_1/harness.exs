@@ -8,8 +8,15 @@ defmodule SAI1 do
 
   # Self-signed ECDSA cert for the mock "provider" (needs openssl in the image); Bandit's https scheme wants files.
   def write_certs(dir) do
-    args = ~w(req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 1 -subj /CN=localhost)
-    {_, 0} = System.cmd("openssl", args ++ ["-keyout", Path.join(dir, "key.pem"), "-out", Path.join(dir, "cert.pem")], stderr_to_stdout: true)
+    args =
+      ~w(req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 1 -subj /CN=localhost)
+
+    {_, 0} =
+      System.cmd(
+        "openssl",
+        args ++ ["-keyout", Path.join(dir, "key.pem"), "-out", Path.join(dir, "cert.pem")],
+        stderr_to_stdout: true
+      )
   end
 end
 
@@ -36,7 +43,13 @@ defmodule SAI1.Mock do
 
     # Plain listener: the direct-to-mock TTFT baseline.
     {:ok, plain} =
-      Bandit.start_link(plug: __MODULE__, scheme: :http, port: SAI1.direct_port(), startup_log: false, thousand_island_options: ti)
+      Bandit.start_link(
+        plug: __MODULE__,
+        scheme: :http,
+        port: SAI1.direct_port(),
+        startup_log: false,
+        thousand_island_options: ti
+      )
 
     Enum.each([tls, plain], &Process.unlink/1)
   end
@@ -95,11 +108,19 @@ defmodule SAI1.Proxy do
       conn_opts: [transport_opts: [verify: :verify_none]]
     ]
 
-    {:ok, _} = Finch.start_link(name: @finch, pools: %{"https://127.0.0.1:#{SAI1.tls_port()}" => pool})
+    {:ok, _} =
+      Finch.start_link(name: @finch, pools: %{"https://127.0.0.1:#{SAI1.tls_port()}" => pool})
+
     ti = [num_acceptors: 100, transport_options: [backlog: 4096]]
 
     {:ok, _} =
-      Bandit.start_link(plug: __MODULE__, scheme: :http, port: SAI1.proxy_port(), startup_log: false, thousand_island_options: ti)
+      Bandit.start_link(
+        plug: __MODULE__,
+        scheme: :http,
+        port: SAI1.proxy_port(),
+        startup_log: false,
+        thousand_island_options: ti
+      )
 
     :ok
   end
@@ -167,7 +188,12 @@ defmodule SAI1.Client do
   end
 
   defp stream(parent, counters) do
-    with {:ok, s} <- :gen_tcp.connect(~c"127.0.0.1", SAI1.proxy_port(), [:binary, active: false, nodelay: true]),
+    with {:ok, s} <-
+           :gen_tcp.connect(~c"127.0.0.1", SAI1.proxy_port(), [
+             :binary,
+             active: false,
+             nodelay: true
+           ]),
          :ok <- :gen_tcp.send(s, req("")),
          {:ok, d} <- :gen_tcp.recv(s, 0, 60_000) do
       send(parent, {:first, :ok})
@@ -211,7 +237,10 @@ defmodule SAI1.Client do
   defp wait_data(s, acc) do
     {:ok, d} = :gen_tcp.recv(s, 0, 10_000)
     acc = acc <> d
-    if :binary.match(acc, "data:") == :nomatch, do: wait_data(s, acc), else: System.monotonic_time(:microsecond)
+
+    if :binary.match(acc, "data:") == :nomatch,
+      do: wait_data(s, acc),
+      else: System.monotonic_time(:microsecond)
   end
 
   defp drain(s), do: if(match?({:ok, _}, :gen_tcp.recv(s, 0, 10_000)), do: drain(s), else: :ok)

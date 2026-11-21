@@ -10,6 +10,8 @@ defmodule Mix.Tasks.Ket.Ch.Migrate do
   use Mix.Task
   use Boundary, classify_to: Ket.CH
 
+  alias Ket.CH.Migrator
+
   @impl true
   def run(args) do
     {opts, _} = OptionParser.parse!(args, strict: [database: :string, cluster: :string])
@@ -26,8 +28,7 @@ defmodule Mix.Tasks.Ket.Ch.Migrate do
         password: pass
       )
 
-    applied =
-      Ket.CH.Migrator.run(conn, database: opts[:database] || "ket", cluster: opts[:cluster])
+    applied = Migrator.run(conn, database: opts[:database] || "ket", cluster: opts[:cluster])
 
     Mix.shell().info("applied #{length(applied)} ClickHouse migration(s)")
   end

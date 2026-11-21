@@ -16,8 +16,8 @@ for v in deps build; do
     fi
   fi
 done
-# pass every set KET_TEST_* var (KET_TEST_DB, KET_TEST_PG_DB, KET_TEST_TURSO_URL) through by name
-test_env=$(env | sed -n 's/^\(KET_TEST_[A-Za-z0-9_]*\)=.*/-e \1/p')
+# pass every set KET_* var through by name (KET_DEPS_HOST is fixed below)
+test_env=$(env | sed -n 's/^\(KET_[A-Za-z0-9_]*\)=.*/-e \1/p' | grep -v KET_DEPS_HOST || true)
 MSYS_NO_PATHCONV=1 exec docker run --rm -i $test_env \
   -v "$root:/repo" -v "ket-deps-$key:/repo/server/deps" -v "ket-build-$key:/repo/server/_build" \
   -v ket-hex:/root/.hex -v ket-cargo:/usr/local/cargo/registry \

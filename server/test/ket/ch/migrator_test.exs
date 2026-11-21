@@ -5,7 +5,7 @@ defmodule Ket.CH.MigratorTest do
 
   @path Path.expand("../../support/ch_migrations", __DIR__)
   @host System.get_env("KET_DEPS_HOST", "127.0.0.1")
-  @conn [hostname: @host, port: 18123, username: "ket", password: "ket"]
+  @conn [hostname: @host, port: 18_123, username: "ket", password: "ket"]
 
   @moduletag :tmp_dir
 

@@ -2,6 +2,8 @@ defmodule Ket.CH.MigratorClusterTest do
   # Needs deploy/compose/ch-cluster.yml: mix test --include ch_cluster
   use ExUnit.Case, async: true
 
+  alias Ket.CH.Migrator
+
   @moduletag :ch_cluster
 
   @host System.get_env("KET_DEPS_HOST", "127.0.0.1")
@@ -11,17 +13,17 @@ defmodule Ket.CH.MigratorClusterTest do
     db = "r7_cl_#{System.unique_integer([:positive])}"
 
     [c1, c2, c3] =
-      for port <- 19123..19125, do: elem(Ch.start_link(Keyword.put(@conn, :port, port)), 1)
+      for port <- 19_123..19_125, do: elem(Ch.start_link(Keyword.put(@conn, :port, port)), 1)
 
     path = Path.expand("../../support/ch_migrations", __DIR__)
 
     on_exit(fn ->
-      {:ok, c} = Ch.start_link(Keyword.put(@conn, :port, 19123))
+      {:ok, c} = Ch.start_link(Keyword.put(@conn, :port, 19_123))
       Ch.query!(c, "DROP DATABASE IF EXISTS #{db} ON CLUSTER ket_cluster SYNC")
     end)
 
-    assert Ket.CH.Migrator.run(c1, database: db, cluster: "ket_cluster", path: path) == [1]
-    assert Ket.CH.Migrator.run(c1, database: db, cluster: "ket_cluster", path: path) == []
+    assert Migrator.run(c1, database: db, cluster: "ket_cluster", path: path) == [1]
+    assert Migrator.run(c1, database: db, cluster: "ket_cluster", path: path) == []
 
     for conn <- [c2, c3] do
       Ch.query!(conn, "SYSTEM SYNC REPLICA #{db}.probe")

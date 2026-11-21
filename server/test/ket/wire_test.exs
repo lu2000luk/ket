@@ -175,6 +175,12 @@ defmodule Ket.WireTest do
     end
   end
 
+  defp assert_uuid(e, uuid) do
+    if e[:uuid],
+      do: assert(uuid == e.uuid),
+      else: assert(<<_::48, 7::4, _::12, 2::2, _::62>> = uuid)
+  end
+
   defp assert_decoded(events, %Batch{} = batch) do
     assert length(batch.events) == length(events)
     assert batch.warnings == []
@@ -195,9 +201,7 @@ defmodule Ket.WireTest do
       assert unset == (e[:unset] || [])
       assert groups == (e[:groups] || [])
 
-      if e[:uuid],
-        do: assert(uuid == e.uuid),
-        else: assert(<<_::48, 7::4, _::12, 2::2, _::62>> = uuid)
+      assert_uuid(e, uuid)
     end
 
     uuids = Enum.map(batch.events, &elem(&1, 7))
