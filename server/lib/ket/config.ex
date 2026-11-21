@@ -37,6 +37,9 @@ defmodule Ket.Config do
     plugins_enabled: [type: :boolean, default: true],
     plugins_dir: [type: {:or, [:string, nil]}],
     scripts_allow_http: [type: :boolean, default: false],
+    esbuild_bin: [type: :string, default: "esbuild"],
+    tsc_bin: [type: :string, default: "tsc"],
+    esm_url: [type: :string, default: "https://esm.sh"],
     http_acceptors: [type: :pos_integer, default: 256],
     http_max_connections: [type: :pos_integer, default: 16_384],
     ingest_max_inflight: [type: :pos_integer, default: 4096],
@@ -92,6 +95,10 @@ defmodule Ket.Config do
     {:plugins_dir, "KET_PLUGINS_DIR", :string, false},
     # script net.fetch may send plain http:// (03 §5.5)
     {:scripts_allow_http, "KET_SCRIPTS_ALLOW_HTTP", :bool, false},
+    # script builds (03 §9.2): esbuild and the TS 7 native tsc (path or name on PATH), the esm.sh base for npm imports
+    {:esbuild_bin, "KET_ESBUILD_BIN", :string, false},
+    {:tsc_bin, "KET_TSC_BIN", :string, false},
+    {:esm_url, "KET_ESM_URL", :url, false},
     # public listener (02 §6.2) and ingest admission control (02 §6.3, §6.5)
     {:http_acceptors, "KET_HTTP_ACCEPTORS", :pos_int, false},
     {:http_max_connections, "KET_HTTP_MAX_CONNECTIONS", :pos_int, false},

@@ -12,11 +12,17 @@ defmodule Ket.Scripts do
   plugins compiled and loaded into the running BEAM without a restart (03 §13, roadmap #60). `Ket.Scripts.Observe`:
   `script_invocations`, `script_logs`, bridge spans, the live tail and ctx capture; `Ket.Scripts.Replay`:
   `scripts.test` and the replay of captured invocations (03 §14, roadmap #57). `Ket.Scripts.EgressPolicy`: a project's
-  `net.fetch` egress settings (03 §5.5, roadmap #48). The control plane arrives with later roadmap steps.
+  `net.fetch` egress settings (03 §5.5, roadmap #48).
+
+  Control plane (roadmap #52, 03 §9): `Ket.Scripts.Store` (scripts and versions), `Ket.Scripts.Build` (the build
+  pipeline: esbuild, `Ket.Scripts.Deps` for esm.sh imports, the manifest via `Ket.Scripts.Manifest`, artifacts in
+  `Ket.Scripts.Bundles`), `Ket.Scripts.Deployments` (deploy, rollback, promote, pause, resume, the registry source)
+  and `Ket.Scripts.Capabilities` (validation, escalation, bridge grants).
   """
   use Boundary,
     deps: [
       Ket.Actor,
+      Ket.Audit,
       Ket.Authz,
       Ket.CH,
       Ket.Cluster,
@@ -40,7 +46,13 @@ defmodule Ket.Scripts do
     ],
     exports: [
       Bridge,
+      Build,
+      Bundles,
+      Capabilities,
       DeadLetters,
+      Deployment,
+      Deployments,
+      Deps,
       Dispatch,
       Dispatch.DurableBuffer,
       EgressPolicy,
@@ -57,6 +69,7 @@ defmodule Ket.Scripts do
       Jobs.PruneCaptures,
       Jobs.Scheduler,
       Jobs.WebhookReceive,
+      Manifest,
       Observe,
       Observe.Read,
       Observe.Redact,
@@ -65,10 +78,26 @@ defmodule Ket.Scripts do
       Replay,
       Runtime,
       Schedules,
-      Schedules.Schedule
+      Schedules.Schedule,
+      Script,
+      Store,
+      Version
     ]
 
+  alias Ket.Scripts.{Build, Deployments}
   alias Ket.Scripts.Jobs.PruneCaptures
+
+  @doc "Per-node children: the build task supervisor and registry, the esm.sh client pool, the quarantine hook."
+  def child_specs,
+    do:
+      Build.child_specs() ++
+        [
+          %{
+            id: :scripts_quarantine_hook,
+            start: {Deployments, :attach, []},
+            restart: :temporary
+          }
+        ]
 
   @doc """
   Oban queues and crontab run by `Ket.Jobs` on `jobs` nodes (03 §10.2, §14.3, 01 §7.5): `scripts` (durable

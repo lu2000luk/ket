@@ -8,6 +8,7 @@
       "!**/routeTree.gen.ts",
       "!packages/script-types/index.d.ts",
       "!runtime/host/host.js",
+      "!server/priv/runtime/script-runtime",
       "!packages/wire/vectors",
       "!packages/flag-vectors/*.json",
       "!packages/script-types/hooks.json",

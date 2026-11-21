@@ -18,8 +18,9 @@ defmodule Ket.Scripts.Bridge do
   `capabilities`, and the per-invocation call cap (`quota_exceeded`) must not be used up. The environment comes from the
   context only, never from the call's arguments.
 
-  Bundles: `GET /bridge/v1/bundle/<key>` serves `put_bundle/2` entries, or the module given as
-  `config :ket, Ket.Scripts.Bridge, bundle_source: mod` (`fetch(key) :: {:ok, map} | :error`; #52 plugs its store in).
+  Bundles: `GET /bridge/v1/bundle/<key>` serves `put_bundle/2` entries, then the module given as
+  `config :ket, Ket.Scripts.Bridge, bundle_source: mod` (`fetch(key) :: {:ok, map} | :error`, tests), then the
+  built versions' store (`Ket.Scripts.Bundles`, #52).
 
   Telemetry: `[:ket, :scripts, :bridge, :call, :start | :stop | :exception]` (meta `op`, `status` = `:ok` or the error
   code), `[:ket, :scripts, :bridge, :bundle]` (meta `key`, `found`), `[:ket, :scripts, :invocation, :complete]`
@@ -51,6 +52,10 @@ defmodule Ket.Scripts.Bridge do
   @doc "Whether the bridge's tables exist on this node (in-BEAM Elixir hooks call ops through them)."
   @spec running?() :: boolean()
   def running?, do: :ets.whereis(:ket_bridge_calls) != :undefined
+
+  @doc "Stops serving the `put_bundle/2` entry of `key`."
+  @spec drop_bundle(String.t()) :: :ok
+  def drop_bundle(key), do: Registry.drop_bundle(key)
 
   @impl true
   def init(opts) do

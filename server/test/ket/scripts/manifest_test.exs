@@ -1,0 +1,213 @@
+defmodule Ket.Scripts.ManifestTest do
+  # Manifest validation (03 §9.2 step 7) and the capability model (03 §9.4): pure functions.
+  use ExUnit.Case, async: true
+
+  alias Ket.Scripts.{Build, Capabilities, Manifest}
+
+  defp m(hooks, extra \\ %{}),
+    do:
+      Map.merge(
+        %{"apiVersion" => "2026-11", "hooks" => hooks, "capabilities" => %{}, "schedules" => []},
+        extra
+      )
+
+  defp h(id, opts \\ %{}), do: %{"id" => id, "options" => opts}
+
+  test "a valid manifest gives the stored manifest and the script_hooks rows" do
+    raw =
+      m(
+        [
+          h("crash.report", %{"priority" => 3}),
+          h("events.trigger.background:signup", %{"durable" => true, "maxAttempts" => 7}),
+          h("schedules.cron:daily", %{"catchUp" => true}),
+          h("http.route:GET /x/:id", %{
+            "auth" => "pk",
+            "cors" => %{"origins" => ["https://a.example"]},
+            "rateLimit" => %{"perSecond" => 5}
+          })
+        ],
+        %{
+          "capabilities" => %{"kv" => "write", "jobs" => false},
+          "schedules" => [%{"name" => "daily", "cron" => "0 9 * * *"}]
+        }
+      )
+
+    assert {:ok, manifest, rows, []} = Manifest.check(raw)
+    assert manifest["capabilities"] == %{"kv" => "write"}
+    assert manifest["schedules"] == [%{"name" => "daily", "cron" => "0 9 * * *", "tz" => "UTC"}]
+    assert length(manifest["hooks"]) == 4
+
+    by_id = Map.new(rows, &{&1.hook_id, &1})
+    assert %{priority: 3, durable: false, timeout_ms: t} = by_id["crash.report"]
+    assert is_integer(t) and t > 0
+
+    assert %{durable: true, priority: 100, timeout_ms: dt} =
+             by_id["events.trigger.background:signup"]
+
+    assert dt > t
+  end
+
+  test "hook ids and option ranges are checked" do
+    bad = [
+      {h("nope.hook"), "unknown hook"},
+      {h("events.trigger"), "needs a key"},
+      {h("crash.report", %{"durable" => true}), "durable is only for .background"},
+      {h("crash.report", %{"timeoutMs" => 10_000_000}), "timeoutMs must be"},
+      {h("crash.report", %{"sample" => 2}), "sample must be 0..1"},
+      {h("crash.report", %{"onError" => "closed"}), "onError"},
+      {h("crash.report", %{"auth" => "pk"}), "http.route"},
+      {h("crash.report", %{"catchUp" => true}), "schedules.cron"},
+      {h("crash.report", %{"maxAttempts" => 99}), "maxAttempts must be 1..20"},
+      {h("http.route:GET /a", %{"rateLimit" => %{"perSecond" => 0}}), "rateLimit"},
+      {%{"options" => %{}}, "string id"}
+    ]
+
+    for {hook, msg} <- bad do
+      assert {:error, [%{"severity" => "error", "message" => got}]} = Manifest.check(m([hook])),
+             msg
+
+      assert got =~ msg, "#{inspect(hook)}: #{got}"
+    end
+
+    assert {:error, [%{"message" => "a hook id is registered twice"}]} =
+             Manifest.check(m([h("crash.report"), h("crash.report")]))
+
+    assert {:ok, _, _, _} =
+             Manifest.check(m([h("ai.onRequest.beforeSend", %{"onError" => "closed"})]))
+  end
+
+  test "unknown options, `when` and orphan schedules are warnings" do
+    raw =
+      m(
+        [
+          h("crash.report", %{"when" => "user.verified", "colour" => "red"}),
+          h("schedules.cron:lonely")
+        ],
+        %{
+          "schedules" => [%{"name" => "unused", "cron" => "@daily", "tz" => "Europe/Rome"}]
+        }
+      )
+
+    assert {:ok, _, _, warnings} = Manifest.check(raw)
+    msgs = Enum.map(warnings, & &1["message"])
+    assert Enum.any?(msgs, &(&1 =~ "unknown hook option colour"))
+    assert Enum.any?(msgs, &(&1 =~ "not evaluated yet"))
+    assert Enum.any?(msgs, &(&1 =~ "schedule unused has no schedules.cron:unused handler"))
+    assert Enum.any?(msgs, &(&1 =~ "schedules.cron:lonely has no schedule"))
+  end
+
+  test "capabilities and schedules are validated" do
+    assert {:error, [%{"message" => m1}]} =
+             Manifest.check(m([], %{"capabilities" => %{"net" => "write"}}))
+
+    assert m1 =~ "capabilities.net: unknown capability"
+
+    assert {:error, [%{"message" => m2}]} =
+             Manifest.check(m([], %{"capabilities" => %{"kv" => "admin"}}))
+
+    assert m2 =~ "expected one of read, write"
+
+    assert {:error, [%{"message" => m3}]} =
+             Manifest.check(m([], %{"schedules" => [%{"name" => "x", "cron" => "nope"}]}))
+
+    assert m3 =~ "invalid cron"
+
+    assert {:error, [%{"message" => m4}]} =
+             Manifest.check(
+               m([], %{
+                 "schedules" => [
+                   %{"name" => "x", "cron" => "@daily"},
+                   %{"name" => "x", "cron" => "@daily"}
+                 ]
+               })
+             )
+
+    assert m4 =~ "declared twice"
+    assert {:error, _} = Manifest.check("nope")
+  end
+
+  test "capabilities: validation, escalation diff and bridge grants" do
+    assert {:ok, caps} =
+             Capabilities.validate(%{
+               "kv" => "write",
+               "events" => ["b", "a", "a"],
+               "connectors" => %{"main" => "read"},
+               "ai" => ["decide"],
+               "flags" => "override",
+               "pii" => true,
+               "offers" => false
+             })
+
+    assert caps["events"] == ["a", "b"]
+    refute Map.has_key?(caps, "offers")
+    assert {:error, _} = Capabilities.validate(%{"connectors" => %{"main" => "admin"}})
+    assert {:error, _} = Capabilities.validate(%{"ai" => ["think"]})
+    assert {:error, _} = Capabilities.validate([])
+
+    assert Capabilities.grants(caps) ==
+             ["ai:read", "connectors:read", "events:write", "flags:write", "kv:write", "pii:read"]
+
+    assert Capabilities.escalation(nil, %{}) == []
+    assert Capabilities.escalation(%{"kv" => "write"}, %{"kv" => "read"}) == []
+    assert Capabilities.escalation(%{"kv" => "read"}, %{"kv" => "write"}) == ["kv: write"]
+    assert Capabilities.escalation(%{"events" => "*"}, %{"events" => ["signup"]}) == []
+
+    assert Capabilities.escalation(%{"events" => ["a"]}, %{"events" => ["a", "b"]}) == [
+             "events: b"
+           ]
+
+    assert Capabilities.escalation(%{"flags" => "override"}, %{"flags" => "write"}) == [
+             "flags: write"
+           ]
+
+    assert Capabilities.escalation(%{}, %{"jobs" => true, "connectors" => %{"x" => "read"}}) == [
+             "connectors.x: read",
+             "jobs: true"
+           ]
+  end
+
+  test "esbuild and tsc diagnostics are parsed with locations" do
+    esbuild = """
+    ✘ [ERROR] Could not resolve "./nope"
+
+        src/index.ts:2:7:
+          2 │ import "./nope";
+            ╵        ~~~~~~~~
+
+    ▲ [WARNING] Comparison with -0 using the "===" operator will also match 0 [equals-negative-zero]
+
+        src/util.ts:1:4:
+          1 │ if (x === -0) {}
+
+    1 warning and 1 error
+    """
+
+    assert [
+             %{
+               "severity" => "error",
+               "message" => ~s|Could not resolve "./nope"|,
+               "file" => "index.ts",
+               "line" => 2,
+               "column" => 7
+             },
+             %{"severity" => "warning", "file" => "util.ts", "line" => 1, "column" => 4}
+           ] = Build.parse_esbuild(esbuild)
+
+    tsc =
+      "src/index.ts(3,7): error TS2322: Type 'string' is not assignable to type 'number'.\n  more detail\n"
+
+    assert [
+             %{
+               "source" => "tsc",
+               "severity" => "warning",
+               "code" => "TS2322",
+               "file" => "index.ts",
+               "line" => 3,
+               "message" => msg
+             }
+           ] =
+             Build.parse_tsc(tsc, "warning")
+
+    assert msg =~ "not assignable" and msg =~ "more detail"
+  end
+end

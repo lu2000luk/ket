@@ -137,14 +137,18 @@ function load(env: HostEnv, ctx: { exports: Exports }, key: string) {
       failed.add(key);
       throw new Error(`bundle fetch answered ${res.status}`);
     }
-    const { mainModule, modules, limits } = (await res.json()) as {
-      mainModule: string;
-      modules: Record<string, unknown>;
-      limits?: unknown;
-    };
+    const { mainModule, modules, limits, compatibilityDate, compatibilityFlags } =
+      (await res.json()) as {
+        mainModule: string;
+        modules: Record<string, unknown>;
+        limits?: unknown;
+        compatibilityDate?: string; // baked into the version at build time (03 §9.6)
+        compatibilityFlags?: string[];
+      };
     const props = { scv: keyScv(key), envId: keyEnv(key) };
     return {
-      compatibilityDate: env.PROC.compat,
+      compatibilityDate: compatibilityDate ?? env.PROC.compat,
+      ...(compatibilityFlags ? { compatibilityFlags } : {}),
       mainModule,
       modules,
       env: { KET: ctx.exports.Bridge({ props }) },

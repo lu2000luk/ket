@@ -47,5 +47,9 @@ ExUnit.start(
         do: [],
         else: [:workerd]
       ) ++
-      if(System.get_env("KET_TEST_CGROUP") == "1", do: [], else: [:cgroup])
+      if(System.get_env("KET_TEST_CGROUP") == "1", do: [], else: [:cgroup]) ++
+      if(System.find_executable(System.get_env("KET_ESBUILD_BIN", "esbuild")),
+        do: [],
+        else: [:esbuild]
+      )
 )

@@ -12,10 +12,7 @@ defmodule Ket.Scripts.Runtime.Router do
   @spec pick(atom(), String.t(), pos_integer()) ::
           {:ok, {atom(), non_neg_integer()}, String.t(), String.t()} | {:error, Error.t()}
   def pick(pool, version_key, max_inflight) do
-    ranked =
-      @procs
-      |> :ets.match_object({{pool, :_}, :_, :_, :_, :ready, :_})
-      |> Enum.sort_by(&:erlang.phash2({version_key, elem(&1, 0)}), :desc)
+    ranked = ranked(pool, version_key)
 
     case {ranked, ranked |> candidates() |> Enum.find(&(elem(&1, 5) < max_inflight))} do
       {[], _} ->
@@ -29,6 +26,14 @@ defmodule Ket.Scripts.Runtime.Router do
         :ets.update_counter(@procs, id, {6, 1})
         {:ok, id, sock, boot}
     end
+  end
+
+  @doc "The ready processes of `pool` in rendezvous order for `version_key` (rows of `:ket_wd_procs`)."
+  @spec ranked(atom(), String.t()) :: [tuple()]
+  def ranked(pool, version_key) do
+    @procs
+    |> :ets.match_object({{pool, :_}, :_, :_, :_, :ready, :_})
+    |> Enum.sort_by(&:erlang.phash2({version_key, elem(&1, 0)}), :desc)
   end
 
   defp candidates([a, b | rest]) when elem(a, 5) > elem(b, 5), do: [b, a | Enum.take(rest, 1)]

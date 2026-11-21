@@ -89,10 +89,11 @@ function load(env, ctx, key) {
       failed.add(key);
       throw new Error(`bundle fetch answered ${res.status}`);
     }
-    const { mainModule, modules, limits } = await res.json();
+    const { mainModule, modules, limits, compatibilityDate, compatibilityFlags } = await res.json();
     const props = { scv: keyScv(key), envId: keyEnv(key) };
     return {
-      compatibilityDate: env.PROC.compat,
+      compatibilityDate: compatibilityDate ?? env.PROC.compat,
+      ...compatibilityFlags ? { compatibilityFlags } : {},
       mainModule,
       modules,
       env: { KET: ctx.exports.Bridge({ props }) },

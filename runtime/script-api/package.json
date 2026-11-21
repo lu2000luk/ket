@@ -10,6 +10,7 @@
     "./entry": "./src/entry.ts"
   },
   "scripts": {
+    "build": "node build.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "lint": "biome check ."
@@ -19,6 +20,7 @@
   },
   "devDependencies": {
     "@types/node": "24.19.2",
+    "esbuild": "0.28.2",
     "typescript": "6.0.3",
     "vitest": "5.1.1"
   }

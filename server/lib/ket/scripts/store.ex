@@ -1,0 +1,378 @@
+defmodule Ket.Scripts.Store do
+  @moduledoc """
+  Scripts and their versions (03 §9.1, §9.2): CRUD of `scripts`, `create_version/3` (stores the sources, inserts the
+  `building` row and starts `Ket.Scripts.Build` after commit), reads with an optional long-poll on the build
+  (`get_version/3` `wait_ms`, over PubSub `scv:<id>`), and `diff/3` between two versions.
+  """
+  import Ecto.Query
+
+  alias Ket.{Error, Repo}
+  alias Ket.Repo.Page
+  alias Ket.Scripts.{Build, Bundles, Capabilities, Deployment, Deployments, Hook, Script, Version}
+  alias Ket.Scripts.Runtime.Proc
+
+  # a build whose node died never finishes: after this it is reported failed
+  @stale_s 900
+
+  # --- scripts -----------------------------------------------------------------------------------------------
+
+  def list_scripts(project_id, opts) do
+    from(s in Script, where: s.project_id == ^project_id and is_nil(s.deleted_at))
+    |> Page.query([asc: :slug, asc: :id], opts[:limit], opts[:after])
+  end
+
+  @doc "A live script of the project by `scr_` id or slug."
+  def get_script(project_id, id_or_slug) when is_binary(id_or_slug) do
+    q = from(s in Script, where: s.project_id == ^project_id and is_nil(s.deleted_at))
+
+    found =
+      case Ket.ID.decode(id_or_slug, "scr") do
+        {:ok, _} -> Repo.one(from(s in q, where: s.id == ^id_or_slug))
+        :error -> Repo.one(from(s in q, where: s.slug == ^id_or_slug))
+      end
+
+    if found, do: {:ok, found}, else: {:error, Error.new(:not_found, "script not found")}
+  end
+
+  def create_script(attrs), do: Repo.insert(Script.changeset(%Script{}, attrs))
+
+  @doc "Updates name, slug or description; a new slug is re-installed in the registry of every env that runs it."
+  def update_script(%Script{} = s, attrs) do
+    with {:ok, u} <-
+           Repo.update(Script.changeset(s, Map.take(attrs, [:name, :description, :slug]))) do
+      if u.slug != s.slug, do: reload_after_commit(live_envs(s.id, [:active]))
+      {:ok, u}
+    end
+  end
+
+  @doc "Soft-deletes the script and ends its live deployments (status `superseded`), reloading those envs."
+  def delete_script(%Script{} = s, actor_id) do
+    now = DateTime.utc_now()
+    envs = live_envs(s.id, Deployment.live())
+
+    from(d in Deployment, where: d.script_id == ^s.id and d.status in ^Deployment.live())
+    |> Repo.update_all(
+      set: [status: :superseded, ended_at: now, reason: "script deleted by #{actor_id}"]
+    )
+
+    with {:ok, s} <- Repo.update(Ecto.Changeset.change(s, deleted_at: now)) do
+      for env <- envs, do: Ket.Tenancy.bump_config_version(env)
+      reload_after_commit(envs)
+      {:ok, s}
+    end
+  end
+
+  defp live_envs(script_id, statuses) do
+    Repo.all(
+      from(d in Deployment,
+        where: d.script_id == ^script_id and d.status in ^statuses,
+        select: d.env_id,
+        distinct: true
+      )
+    )
+  end
+
+  defp reload_after_commit(envs),
+    do: Repo.after_commit(fn -> Enum.each(envs, &Deployments.changed/1) end)
+
+  # --- versions ----------------------------------------------------------------------------------------------
+
+  @doc """
+  Creates version `number + 1` of `script` from `input` (`files`, `entry`, `package_json`, `lock`, `update_deps`,
+  `message`, `api_version`) as `building` and starts its build once the caller's transaction commits.
+  """
+  @spec create_version(Script.t(), map(), String.t()) :: {:ok, Version.t()} | {:error, Error.t()}
+  def create_version(%Script{} = s, input, created_by) do
+    entry = input[:entry] || "index.ts"
+    api = input[:api_version] || hd(Build.api_versions())
+
+    with :ok <- runtime(s),
+         :ok <- Build.validate_files(input[:files], entry),
+         :ok <- package_json(input[:package_json]),
+         :ok <- api_version(api),
+         {:ok, src_sha} <- store_source(input),
+         {:ok, v} <- insert_version(s, api, src_sha, input, created_by) do
+      build = %{
+        files: input.files,
+        entry: entry,
+        package_json: input[:package_json],
+        lock: input[:lock] || previous_lock(s.id),
+        update_deps: input[:update_deps] == true,
+        require_typecheck: require_typecheck?(s.project_id)
+      }
+
+      Repo.after_commit(fn -> Build.start(v, build) end)
+      {:ok, v}
+    end
+  end
+
+  defp store_source(input) do
+    case Bundles.put(:source, Bundles.encode_source(input.files, input[:package_json])) do
+      {:ok, sha} ->
+        {:ok, sha}
+
+      {:error, r} ->
+        {:error, Error.new(:unavailable, "storing the sources failed: #{inspect(r)}")}
+    end
+  end
+
+  defp insert_version(s, api, src_sha, input, created_by) do
+    number =
+      (Repo.one(from(v in Version, where: v.script_id == ^s.id, select: max(v.number))) || 0) + 1
+
+    Repo.insert(
+      Ecto.Changeset.change(%Version{}, %{
+        script_id: s.id,
+        project_id: s.project_id,
+        number: number,
+        status: :building,
+        api_version: api,
+        compat_date: Proc.compat_date(),
+        source_sha256: src_sha,
+        message: input[:message],
+        created_by: created_by
+      })
+    )
+  end
+
+  defp runtime(%Script{runtime: :js}), do: :ok
+
+  defp runtime(_),
+    do:
+      {:error,
+       Error.new(
+         :invalid_input,
+         "Elixir hook modules are built by the plugin loader (roadmap #60)"
+       )}
+
+  defp package_json(nil), do: :ok
+  defp package_json(%{"dependencies" => nil}), do: :ok
+
+  defp package_json(%{"dependencies" => %{} = d}),
+    do: if(Enum.all?(d, &ranges?/1), do: :ok, else: bad_pkg())
+
+  defp package_json(%{"dependencies" => _}), do: bad_pkg()
+  defp package_json(%{}), do: :ok
+  defp package_json(_), do: bad_pkg()
+
+  defp ranges?({k, r}), do: is_binary(k) and is_binary(r)
+
+  defp bad_pkg,
+    do:
+      {:error,
+       Error.new(:invalid_input, "package_json.dependencies must map package names to ranges")}
+
+  defp api_version(api) do
+    if api in Build.api_versions(),
+      do: :ok,
+      else:
+        {:error,
+         Error.new(
+           :invalid_input,
+           "api_version must be one of #{Enum.join(Build.api_versions(), ", ")}"
+         )}
+  end
+
+  # the newest ready version's lock: a rebuild keeps its pins (03 §9.2 step 2.2)
+  defp previous_lock(script_id) do
+    Repo.one(
+      from(v in Version,
+        where: v.script_id == ^script_id and v.status == :ready,
+        order_by: [desc: v.number],
+        limit: 1,
+        select: v.deps
+      )
+    )
+  end
+
+  defp require_typecheck?(project_id) do
+    case Ket.Tenancy.get_project(project_id) do
+      %{settings: %{} = st} ->
+        get_in(st, ["scripts", "require_typecheck"]) == true or
+          st["scripts.require_typecheck"] == true
+
+      _ ->
+        false
+    end
+  end
+
+  def list_versions(project_id, script_id, opts) do
+    from(v in Version, where: v.project_id == ^project_id and v.script_id == ^script_id)
+    |> then(&if(opts[:status], do: where(&1, [v], v.status == ^opts[:status]), else: &1))
+    |> Page.query([desc: :number, desc: :id], opts[:limit], opts[:after])
+    |> case do
+      {:ok, {vs, next}} -> {:ok, {Enum.map(vs, &expire/1), next}}
+      e -> e
+    end
+  end
+
+  @doc "A version of the project; with `wait_ms` > 0 a `building` one is awaited up to that long."
+  def get_version(project_id, id, wait_ms \\ 0) do
+    case fetch_version(project_id, id) do
+      {:ok, %Version{status: :building}} when wait_ms > 0 ->
+        Phoenix.PubSub.subscribe(Ket.PubSub, Build.topic(id))
+
+        try do
+          # re-read after subscribing: the build may have finished in between
+          with {:ok, %Version{status: :building}} <- fetch_version(project_id, id) do
+            receive do
+              {:script_version, ^id, s} when s in [:ready, :failed] -> :ok
+            after
+              wait_ms -> :ok
+            end
+
+            fetch_version(project_id, id)
+          end
+        after
+          Phoenix.PubSub.unsubscribe(Ket.PubSub, Build.topic(id))
+        end
+
+      other ->
+        other
+    end
+  end
+
+  defp fetch_version(project_id, id) do
+    case Ket.ID.decode(id, "scv") do
+      {:ok, _} ->
+        case Repo.one(from(v in Version, where: v.id == ^id and v.project_id == ^project_id)) do
+          nil -> {:error, Error.new(:not_found, "script version not found")}
+          v -> {:ok, expire(v)}
+        end
+
+      :error ->
+        {:error, Error.new(:not_found, "script version not found")}
+    end
+  end
+
+  defp expire(%Version{status: :building, inserted_at: at} = v) do
+    if DateTime.diff(DateTime.utc_now(), at) > @stale_s and
+         Registry.lookup(Ket.Scripts.Build.Registry, v.id) == [] do
+      diag = %{
+        "source" => "build",
+        "severity" => "error",
+        "message" => "the build was interrupted"
+      }
+
+      {:ok, v} =
+        Repo.update(
+          Ecto.Changeset.change(v, status: :failed, diagnostics: v.diagnostics ++ [diag])
+        )
+
+      v
+    else
+      v
+    end
+  end
+
+  defp expire(v), do: v
+
+  @doc "The hooks a version registers (`script_hooks` rows)."
+  def hooks(version_id),
+    do: Repo.all(from(h in Hook, where: h.script_version_id == ^version_id, order_by: h.hook_id))
+
+  # --- diff --------------------------------------------------------------------------------------------------
+
+  @doc """
+  What changed from version `from` to `to` of the same script: per file `added`/`removed`/`changed` with a unified
+  line diff (3 lines of context), hooks added/removed, the capability escalation (what a deploy of `to` over `from`
+  would need `scripts:grant` for) and the removed capabilities, and dependency versions that changed.
+  """
+  def diff(project_id, from_id, to_id) do
+    with {:ok, a} <- fetch_version(project_id, from_id),
+         {:ok, b} <- fetch_version(project_id, to_id),
+         :ok <- same_script(a, b),
+         {:ok, sa} <- source(a),
+         {:ok, sb} <- source(b) do
+      paths = Enum.sort(Enum.uniq(Map.keys(sa.files) ++ Map.keys(sb.files)))
+
+      files =
+        for p <- paths, sa.files[p] != sb.files[p], do: file_diff(p, sa.files[p], sb.files[p])
+
+      ha = hook_ids(a)
+      hb = hook_ids(b)
+      ca = a.manifest["capabilities"]
+      cb = b.manifest["capabilities"]
+
+      {:ok,
+       %{
+         from: a.id,
+         to: b.id,
+         files: files,
+         package_json_changed: sa.package_json != sb.package_json,
+         hooks: %{added: hb -- ha, removed: ha -- hb},
+         capabilities: %{
+           escalation: Capabilities.escalation(ca, cb),
+           removed: Capabilities.escalation(cb, ca)
+         },
+         deps: dep_changes(a.deps, b.deps)
+       }}
+    end
+  end
+
+  defp file_diff(p, nil, y), do: %{path: p, status: "added", patch: patch("", y)}
+  defp file_diff(p, x, nil), do: %{path: p, status: "removed", patch: patch(x, "")}
+  defp file_diff(p, x, y), do: %{path: p, status: "changed", patch: patch(x, y)}
+
+  defp same_script(%{script_id: s}, %{script_id: s}), do: :ok
+
+  defp same_script(_, _),
+    do: {:error, Error.new(:invalid_input, "both versions must belong to the same script")}
+
+  defp source(v) do
+    case Bundles.source(v) do
+      {:ok, s} ->
+        {:ok, s}
+
+      {:error, _} ->
+        {:error, Error.new(:unavailable, "the sources of #{v.id} are not in storage")}
+    end
+  end
+
+  defp hook_ids(v), do: Enum.map(v.manifest["hooks"] || [], & &1["id"])
+
+  defp dep_changes(a, b) do
+    for p <- Enum.sort(Enum.uniq(Map.keys(a || %{}) ++ Map.keys(b || %{}))),
+        version(a, p) != version(b, p),
+        do: %{package: p, from: version(a, p), to: version(b, p)}
+  end
+
+  defp version(lock, pkg) do
+    case lock do
+      %{^pkg => %{"version" => v}} -> v
+      _ -> nil
+    end
+  end
+
+  @context 3
+
+  @doc false
+  def patch(a, b) do
+    ops = List.myers_difference(String.split(a, "\n"), String.split(b, "\n"))
+
+    lines =
+      Enum.flat_map(ops, fn
+        {:eq, ls} -> Enum.map(ls, &{:eq, &1})
+        {:del, ls} -> Enum.map(ls, &{:del, &1})
+        {:ins, ls} -> Enum.map(ls, &{:ins, &1})
+      end)
+
+    changed = for {{k, _}, i} <- Enum.with_index(lines), k != :eq, do: i
+
+    keep =
+      MapSet.new(for i <- changed, j <- (i - @context)..(i + @context)//1, j >= 0, do: j)
+
+    lines
+    |> Enum.with_index()
+    |> Enum.chunk_by(fn {_, i} -> i in keep end)
+    |> Enum.filter(fn [{_, i} | _] -> i in keep end)
+    |> Enum.map(fn hunk -> Enum.map(hunk, &elem(&1, 0)) end)
+    |> Enum.map_join("\n...\n", fn hunk ->
+      Enum.map_join(hunk, "\n", fn
+        {:eq, l} -> " " <> l
+        {:del, l} -> "-" <> l
+        {:ins, l} -> "+" <> l
+      end)
+    end)
+  end
+end

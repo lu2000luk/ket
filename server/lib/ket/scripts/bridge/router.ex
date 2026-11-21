@@ -5,6 +5,7 @@ defmodule Ket.Scripts.Bridge.Router do
   import Plug.Conn
 
   alias Ket.Scripts.Bridge.{Dispatch, Registry}
+  alias Ket.Scripts.Bundles
 
   @max_body 1_048_576
   @batch 2..32
@@ -28,7 +29,11 @@ defmodule Ket.Scripts.Bridge.Router do
   def call(%{method: "GET", path_info: ["bridge", "v1", "bundle", key]} = conn, _opts) do
     key = URI.decode(key)
     source = Application.get_env(:ket, Ket.Scripts.Bridge, [])[:bundle_source]
-    found = if source, do: source.fetch(key), else: Registry.bundle(key)
+
+    found =
+      with :error <- Registry.bundle(key),
+           :error <- if(source, do: source.fetch(key), else: :error),
+           do: Bundles.fetch(key)
 
     :telemetry.execute([:ket, :scripts, :bridge, :bundle], %{}, %{
       key: key,

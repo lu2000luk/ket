@@ -90,11 +90,14 @@ defmodule Ket.Application do
       # durable .background hooks fired on this node become Oban jobs, batched (03 §10.1)
       Ket.Scripts.Dispatch.DurableBuffer,
       # every node loads Elixir hook modules and plugins: they run where the hook is dispatched (03 §13)
-      {Ket.Scripts.ElixirHooks, boot: boot, load: boot[:app_db_url] != nil},
-      KetWeb.Edge.ComputedStream,
-      # every node: edge nodes publish the live tail, api nodes hold the viewers (02 §6.9)
-      Ket.Ingest.Tail
-    ]
+      {Ket.Scripts.ElixirHooks, boot: boot, load: boot[:app_db_url] != nil}
+    ] ++
+      Ket.Scripts.child_specs() ++
+      [
+        KetWeb.Edge.ComputedStream,
+        # every node: edge nodes publish the live tail, api nodes hold the viewers (02 §6.9)
+        Ket.Ingest.Tail
+      ]
   end
 
   @doc false

@@ -25,6 +25,29 @@
         "x-struct": "Elixir.Ket.Ops.Crashes.List.Output",
         "x-validate": null
       },
+      "ScriptVersionsListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/ScriptVersion"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ScriptVersionsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ScriptVersions.List.Output",
+        "x-validate": null
+      },
       "ScriptDeadLettersRetryOutput": {
         "description": "{id, state}",
         "properties": {},
@@ -98,6 +121,23 @@
         "title": "InsightsCacheStatsOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Insights.CacheStats.Output",
+        "x-validate": null
+      },
+      "ScriptDeployResult": {
+        "properties": {
+          "deployment": {
+            "$ref": "#/components/schemas/ScriptDeployment"
+          },
+          "ready": {
+            "description": "true: committed, the handler registry is installed on every node and the version was prewarmed",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ScriptDeployResult",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Scripts.DeployResult",
         "x-validate": null
       },
       "CohortsListOutput": {
@@ -266,6 +306,29 @@
         "title": "FlagsListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Flags.List.Output",
+        "x-validate": null
+      },
+      "ScriptsListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "scripts": {
+            "items": {
+              "$ref": "#/components/schemas/Script"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ScriptsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Scripts.List.Output",
         "x-validate": null
       },
       "InsightsListOutput": {
@@ -3689,6 +3752,146 @@
         "x-struct": "Elixir.Ket.Ops.Connectors.Test.Output",
         "x-validate": null
       },
+      "ScriptVersionsDiffOutput": {
+        "properties": {
+          "capabilities": {
+            "properties": {
+              "escalation": {
+                "description": "what deploying `to` over `from` needs scripts:grant for, e.g. connectors.main: write",
+                "items": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "removed": {
+                "items": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "deps": {
+            "items": {
+              "properties": {
+                "from": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "package": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "to": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "files": {
+            "items": {
+              "properties": {
+                "patch": {
+                  "description": "unified line diff, 3 lines of context, hunks split by ...",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "path": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "status": {
+                  "enum": [
+                    "added",
+                    "removed",
+                    "changed"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "from": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "hooks": {
+            "properties": {
+              "added": {
+                "items": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "removed": {
+                "items": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "package_json_changed": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "to": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ScriptVersionsDiffOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ScriptVersions.Diff.Output",
+        "x-validate": null
+      },
       "CrashOccurrenceDetail": {
         "properties": {
           "app_version": {
@@ -4100,6 +4303,88 @@
         "title": "Plugin",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Plugins.Schemas",
+        "x-validate": null
+      },
+      "Script": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "description": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`scr_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "live": {
+            "description": "scripts.get only: live deployments per environment",
+            "items": {
+              "$ref": "#/components/schemas/ScriptDeployment"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "origin": {
+            "enum": [
+              "dashboard",
+              "cli",
+              "agent",
+              "template",
+              "git"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "runtime": {
+            "enum": [
+              "js",
+              "elixir"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "slug": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "Script",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Scripts.Script",
         "x-validate": null
       },
       "SqlTranslateOutput": {
@@ -4715,6 +5000,29 @@
         "x-struct": "Elixir.Ket.Ops.Flags.Diff.Output",
         "x-validate": null
       },
+      "ScriptDeploymentsListOutput": {
+        "properties": {
+          "deployments": {
+            "items": {
+              "$ref": "#/components/schemas/ScriptDeployment"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ScriptDeploymentsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ScriptDeployments.List.Output",
+        "x-validate": null
+      },
       "SqlQueryOutput": {
         "properties": {
           "columns": {
@@ -4777,6 +5085,118 @@
         "title": "SqlQueryOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.SQL.Query.Output",
+        "x-validate": null
+      },
+      "ScriptDeployment": {
+        "properties": {
+          "approved_by": {
+            "description": "who approved a capability escalation",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "auto_rollback": {
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "branch": {
+            "description": "'' = the environment's own set",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ended_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "granted_caps": {
+            "description": "the capabilities approved for this deployment",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`dpl_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "previous_id": {
+            "description": "the deployment this one replaced",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "reason": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rollout_bp": {
+            "description": "canary share in basis points (10000 = all)",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "script_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "active",
+              "paused",
+              "superseded",
+              "rolled_back",
+              "quarantined"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "track": {
+            "enum": [
+              "stable",
+              "canary"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version_id": {
+            "description": "`scv_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ScriptDeployment",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Scripts.Deployment",
         "x-validate": null
       },
       "UsersUnmergeResult": {
@@ -5006,6 +5426,145 @@
         "title": "SqlDownloadOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.SQL.Download.Output",
+        "x-validate": null
+      },
+      "ScriptVersion": {
+        "properties": {
+          "api_version": {
+            "description": "script API version, e.g. 2026-11",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "build_ms": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "bundle_bytes": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "bundle_sha256": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "compat_date": {
+            "description": "workerd compatibility date baked into the version",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "deps": {
+            "description": "pinned npm imports: {pkg: {version, range, entries: {specifier: esm path}, files: {esm path: sha256}, types}}",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "diagnostics": {
+            "description": "{source: esbuild|tsc|deps|manifest|build, severity, message, file?, line?, column?, hook?, package?}",
+            "items": {
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "git_sha": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "hooks": {
+            "description": "script_versions.get only: {hook_id, durable, timeout_ms, priority, options}",
+            "items": {
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`scv_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "manifest": {
+            "description": "{hooks: [{id, options}], capabilities, schedules: [{name, cron, tz}]}",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "message": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "number": {
+            "description": "1, 2, 3... per script",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "script_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source_sha256": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sourcemap_sha256": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "building",
+              "ready",
+              "failed"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ScriptVersion",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Scripts.Version",
         "x-validate": null
       },
       "IncomingWebhooksListOutput": {
@@ -9435,6 +9994,121 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/scripts/{script_id}/deploy": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Makes a ready version the live one of its script in the environment: stable (replaces the current stable) or\ncanary (a share of users, sticky per user, rollout_bp basis points; needs a stable first). If the version asks\nfor capabilities beyond the current grant (for example connectors.main: write), the caller needs scripts:grant\nand agents get confirmation_required listing them. In-flight invocations finish on the old version; new ones\nuse the new one. Returns once every node runs it. Undo with scripts.rollback.\n",
+        "operationId": "scripts.deploy",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`scr_` id or slug of the script",
+            "in": "path",
+            "name": "script_id",
+            "required": true,
+            "schema": {
+              "description": "`scr_` id or slug of the script",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "auto_rollback": {
+                    "description": "canary policy: {max_error_rate_x, min_invocations, p99_x, steps: [percent], step_every_s}",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "reason": {
+                    "description": "why, kept on the deployment and in audit",
+                    "maxLength": 500,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "rollout_bp": {
+                    "description": "canary share in basis points (default 1000 for a canary)",
+                    "maximum": 10000,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "track": {
+                    "description": "default stable",
+                    "enum": [
+                      "stable",
+                      "canary"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "version_id": {
+                    "description": "`scv_` id of a ready version",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "version_id"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Scripts.Deploy.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptDeployResult"
+                }
+              }
+            },
+            "description": "Deploy a script version"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Deploy a script version",
+        "tags": [
+          "scripts"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/export_destinations/{id}/resume": {
       "post": {
         "callbacks": {},
@@ -13241,6 +13915,88 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/scripts/{script_id}/promote": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Makes the active canary deployment the stable one for every user, in one step: the old stable deployment is\nsuperseded (and stays the rollback target). Schedules switch to the promoted version.\n",
+        "operationId": "scripts.promote",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`scr_` id or slug of the script",
+            "in": "path",
+            "name": "script_id",
+            "required": true,
+            "schema": {
+              "description": "`scr_` id or slug of the script",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "reason": {
+                    "description": "why, kept on the deployment and in audit",
+                    "maxLength": 500,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Scripts.Promote.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptDeployResult"
+                }
+              }
+            },
+            "description": "Promote a canary to stable"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Promote a canary to stable",
+        "tags": [
+          "scripts"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/environments": {
       "post": {
         "callbacks": {},
@@ -13762,6 +14518,104 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/scripts/{script_id}/rollback": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Stable track: deploys an earlier version again (to_version_id, default the one the current deployment\nreplaced) and marks the current deployment rolled_back. No build runs: the version's stored bundle is reused,\nso it is live on every node within about 2 s. Canary track: ends the canary (rolled_back); all users get the\nstable version. A version with more capabilities than the current grant needs scripts:grant.\n",
+        "operationId": "scripts.rollback",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`scr_` id or slug of the script",
+            "in": "path",
+            "name": "script_id",
+            "required": true,
+            "schema": {
+              "description": "`scr_` id or slug of the script",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "reason": {
+                    "description": "why, kept on the deployment and in audit",
+                    "maxLength": 500,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "to_version_id": {
+                    "description": "`scv_` id to go back to (default: the version the current deployment replaced)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "track": {
+                    "description": "default stable",
+                    "enum": [
+                      "stable",
+                      "canary"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Scripts.Rollback.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptDeployResult"
+                }
+              }
+            },
+            "description": "Roll a script back"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Roll a script back",
+        "tags": [
+          "scripts"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/crashes": {
       "get": {
         "callbacks": {},
@@ -13902,11 +14756,191 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/scripts": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "The project's scripts (not deleted), by slug, `limit` per page (default 50); pass `next` as `after` for the next\npage. Versions are listed with script_versions.list and deployments per environment with\nscript_deployments.list.\n",
+        "operationId": "scripts.list",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptsListOutput"
+                }
+              }
+            },
+            "description": "List scripts"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List scripts",
+        "tags": [
+          "scripts"
+        ]
+      },
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Creates an empty script in the project. Upload its code with script_versions.create (built on the server),\nthen deploy a ready version per environment with scripts.deploy. A slug in use by a live script is a conflict.\n",
+        "operationId": "scripts.create",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "description": {
+                    "maxLength": 2000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "origin": {
+                    "description": "default from the caller: agent for agents, cli for API keys, else dashboard",
+                    "enum": [
+                      "dashboard",
+                      "cli",
+                      "agent",
+                      "template",
+                      "git"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "runtime": {
+                    "description": "default js",
+                    "enum": [
+                      "js",
+                      "elixir"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "slug": {
+                    "description": "unique in the project: lowercase, digits, - and _",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "slug",
+                  "name"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Scripts.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Script"
+                }
+              }
+            },
+            "description": "Create a script"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create a script",
+        "tags": [
+          "scripts"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/scripts/handlers/reload": {
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Re-reads the environment's compiled hook registry from the deployments store and installs it on every node\n(they keep the newer version). Use it after a node restart or when a node serves stale handlers; deploys do it\nthemselves. Returns the installed version and number of hook ids. Fails with unavailable before deployments\nexist on this install.\n",
+        "description": "Re-reads the environment's compiled hook registry from the deployments store and installs it on every node\n(they keep the newer version). Use it after a node restart or when a node serves stale handlers; deploys do it\nthemselves. Returns the installed version (the environment's config version; null when nothing is deployed)\nand number of hook ids.\n",
         "operationId": "script_handlers.reload",
         "parameters": [
           {
@@ -17731,6 +18765,125 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/scripts/deployments": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "The environment's script deployments, newest first, live and ended (superseded, rolled_back): who deployed\nwhich version on which track, the granted capabilities and the rollback chain (previous_id). Filter by script,\nstatus or track; `limit` per page (default 50), pass `next` as `after`.\n",
+        "operationId": "script_deployments.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`scr_` id or slug of the script",
+            "in": "query",
+            "name": "script_id",
+            "required": false,
+            "schema": {
+              "description": "`scr_` id or slug of the script",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "active",
+                "paused",
+                "superseded",
+                "rolled_back",
+                "quarantined"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "default stable",
+            "in": "query",
+            "name": "track",
+            "required": false,
+            "schema": {
+              "description": "default stable",
+              "enum": [
+                "stable",
+                "canary"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptDeploymentsListOutput"
+                }
+              }
+            },
+            "description": "List script deployments"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List script deployments",
+        "tags": [
+          "scripts"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/connectors/{id}/query": {
       "post": {
         "callbacks": {},
@@ -20999,6 +22152,78 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/script_versions/{from}/diff/{to}": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "What changed between two versions of one script: files added, removed or changed with a unified diff, whether\npackage.json changed, hooks added and removed, the capability escalation a deploy would need scripts:grant for\n(and capabilities dropped), and npm packages whose pinned version changed.\n",
+        "operationId": "script_versions.diff",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`scv_` id of the older version",
+            "in": "path",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "description": "`scv_` id of the older version",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`scv_` id of the newer version",
+            "in": "path",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "description": "`scv_` id of the newer version",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptVersionsDiffOutput"
+                }
+              }
+            },
+            "description": "Diff two script versions"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Diff two script versions",
+        "tags": [
+          "scripts"
+        ]
+      }
+    },
     "/i/v1/envelope": {
       "post": {
         "callbacks": {},
@@ -21976,6 +23201,98 @@
         "summary": "Stream an environment's live events",
         "tags": [
           "events"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/scripts/{script_id}/resume": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Runs a paused deployment again, or one the watchdog quarantined after repeated kills (the quarantine is lifted\non every scripts node). Fix the version first when it was quarantined: a still-looping version is quarantined\nagain.\n",
+        "operationId": "scripts.resume",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`scr_` id or slug of the script",
+            "in": "path",
+            "name": "script_id",
+            "required": true,
+            "schema": {
+              "description": "`scr_` id or slug of the script",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "reason": {
+                    "description": "why, kept on the deployment and in audit",
+                    "maxLength": 500,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "track": {
+                    "description": "default stable",
+                    "enum": [
+                      "stable",
+                      "canary"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Scripts.Resume.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptDeployResult"
+                }
+              }
+            },
+            "description": "Resume a script"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Resume a script",
+        "tags": [
+          "scripts"
         ]
       }
     },
@@ -23890,6 +25207,230 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/scripts/{script_id}/versions": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "The versions of a script, newest first (`limit` per page, default 50; pass `next` as `after`), optionally only\none status. Each has its manifest, pinned deps and build diagnostics.\n",
+        "operationId": "script_versions.list",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`scr_` id or slug of the script",
+            "in": "path",
+            "name": "script_id",
+            "required": true,
+            "schema": {
+              "description": "`scr_` id or slug of the script",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "building",
+                "ready",
+                "failed"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptVersionsListOutput"
+                }
+              }
+            },
+            "description": "List a script's versions"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List a script's versions",
+        "tags": [
+          "scripts"
+        ]
+      },
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Uploads a script's source files (entry index.ts, any npm package imported by name: resolved through esm.sh and\npinned in the version's deps) and starts the server-side build: bundle, type-check (advisory unless the project\nrequires it), manifest extraction in a sandbox (hooks, capabilities, schedules). Returns at once with status\nbuilding; poll script_versions.get with wait_ms until ready or failed (diagnostics say why). A rebuild reuses\nthe previous version's pinned imports while they satisfy the ranges; update_deps re-resolves them.\n",
+        "operationId": "script_versions.create",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`scr_` id or slug of the script",
+            "in": "path",
+            "name": "script_id",
+            "required": true,
+            "schema": {
+              "description": "`scr_` id or slug of the script",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "api_version": {
+                    "description": "script API version (default: the newest)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "entry": {
+                    "description": "entry file in `files` (default index.ts)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "files": {
+                    "additionalProperties": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "path => source text (.ts/.js/.mts/.mjs/.tsx/.jsx/.json, <= 1 MB together, <= 200 files)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "lock": {
+                    "description": "a deps lock to reuse (as `ket dev` writes it, or a version's `deps`); default: the previous version's",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "message": {
+                    "maxLength": 500,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "package_json": {
+                    "description": "optional package.json; `dependencies` give the npm ranges (else latest)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "update_deps": {
+                    "description": "re-resolve every npm import instead of reusing the lock",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "files"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.ScriptVersions.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptVersion"
+                }
+              }
+            },
+            "description": "Upload and build a script version"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Upload and build a script version",
+        "tags": [
+          "scripts"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/insights/{id}/run": {
       "post": {
         "callbacks": {},
@@ -24165,6 +25706,215 @@
         "summary": "List your recent SQL queries",
         "tags": [
           "insights"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/scripts/{id}": {
+      "delete": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Deletes a script: its live deployments in every environment end (status superseded) and its handlers stop at\nonce; versions and deployment history are kept. The slug can be reused afterwards.\n",
+        "operationId": "scripts.delete",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`scr_` id or slug of the script",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`scr_` id or slug of the script",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Script"
+                }
+              }
+            },
+            "description": "Delete a script"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete a script",
+        "tags": [
+          "scripts"
+        ]
+      },
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "One script by `scr_` id or slug, with `live`: its live deployments (active, paused or quarantined) in every\nenvironment of the project, per track.\n",
+        "operationId": "scripts.get",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`scr_` id or slug of the script",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`scr_` id or slug of the script",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Script"
+                }
+              }
+            },
+            "description": "Get a script"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a script",
+        "tags": [
+          "scripts"
+        ]
+      },
+      "patch": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Renames a script or changes its slug or description. Code changes are new versions (script_versions.create);\nthe runtime cannot change. Hook handlers keep running under the new slug after the next registry reload.\n",
+        "operationId": "scripts.update",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`scr_` id or slug of the script",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`scr_` id or slug of the script",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "description": {
+                    "maxLength": 2000,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "slug": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Scripts.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Script"
+                }
+              }
+            },
+            "description": "Update a script"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Update a script",
+        "tags": [
+          "scripts"
         ]
       }
     },
@@ -25620,6 +27370,98 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/scripts/{script_id}/pause": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Stops the script's live deployment of a track (default stable) in the environment: its hooks no longer run\n(a paused canary leaves everyone on stable; a paused stable leaves only an active canary). Resume with\nscripts.resume.\n",
+        "operationId": "scripts.pause",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`scr_` id or slug of the script",
+            "in": "path",
+            "name": "script_id",
+            "required": true,
+            "schema": {
+              "description": "`scr_` id or slug of the script",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "reason": {
+                    "description": "why, kept on the deployment and in audit",
+                    "maxLength": 500,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "track": {
+                    "description": "default stable",
+                    "enum": [
+                      "stable",
+                      "canary"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Scripts.Pause.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptDeployResult"
+                }
+              }
+            },
+            "description": "Pause a script"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Pause a script",
+        "tags": [
+          "scripts"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/scripts/schedules": {
       "get": {
         "callbacks": {},
@@ -26333,6 +28175,80 @@
         "summary": "Rotate an environment's identity secret",
         "tags": [
           "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/script_versions/{id}": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "One version with its status, manifest, pinned deps, diagnostics and the hooks it registers. With wait_ms a\nbuilding version is awaited up to that long (at most 60 s), so a caller can create then wait in two calls.\nType-check diagnostics may be attached shortly after ready.\n",
+        "operationId": "script_versions.get",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`scv_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`scv_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "while the version is building, wait up to this long for the build to finish",
+            "in": "query",
+            "name": "wait_ms",
+            "required": false,
+            "schema": {
+              "description": "while the version is building, wait up to this long for the build to finish",
+              "maximum": 60000,
+              "minimum": 0,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptVersion"
+                }
+              }
+            },
+            "description": "Get a script version"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a script version",
+        "tags": [
+          "scripts"
         ]
       }
     },
