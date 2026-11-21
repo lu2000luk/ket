@@ -45,16 +45,7 @@ defmodule Ket.Crashes.Occurrences do
           {[clause | cs], Map.put(p, name, cast.(v))}
         end)
 
-      {conds, params} =
-        case cursor do
-          nil ->
-            {conds, params}
-
-          {at, uuid} ->
-            {[
-               "(ts, uuid) < (fromUnixTimestamp64Milli({c_ts:Int64}, 'UTC'), {c_id:UUID})" | conds
-             ], Map.merge(params, %{"c_ts" => at, "c_id" => uuid})}
-        end
+      {conds, params} = seek(cursor, conds, params)
 
       where = Enum.join(["env_id = {env:UUID}" | conds], " AND ")
 
@@ -63,18 +54,23 @@ defmodule Ket.Crashes.Occurrences do
       ORDER BY ts DESC, uuid DESC LIMIT {limit:UInt32}
       """
 
-      with {:ok, rows} <- query(opts, sql, Map.put(params, "limit", limit + 1)) do
-        page = rows |> Enum.take(limit) |> Enum.map(&row(&1, opts))
-
-        next =
-          if length(rows) > limit,
-            do: encode_cursor(List.last(page)),
-            else: nil
-
-        {:ok, %{occurrences: page, next: next}}
-      end
+      with {:ok, rows} <- query(opts, sql, Map.put(params, "limit", limit + 1)),
+           do: {:ok, page(rows, limit, opts)}
     end
   end
+
+  defp page(rows, limit, opts) do
+    page = rows |> Enum.take(limit) |> Enum.map(&row(&1, opts))
+    next = if length(rows) > limit, do: encode_cursor(List.last(page))
+    %{occurrences: page, next: next}
+  end
+
+  defp seek(nil, conds, params), do: {conds, params}
+
+  defp seek({at, uuid}, conds, params),
+    do:
+      {["(ts, uuid) < (fromUnixTimestamp64Milli({c_ts:Int64}, 'UTC'), {c_id:UUID})" | conds],
+       Map.merge(params, %{"c_ts" => at, "c_id" => uuid})}
 
   @doc "One occurrence of `env_id` by its event id (UUID), with `payload` (the normalized event)."
   @spec get(String.t(), String.t(), keyword()) :: {:ok, map()} | {:error, Error.t()}

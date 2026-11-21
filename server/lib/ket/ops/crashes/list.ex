@@ -1,6 +1,8 @@
 defmodule Ket.Ops.Crashes.List do
   @moduledoc "Op `crashes.list` (06 §2.12, 07 §3): raw ungrouped crash occurrences of an environment."
 
+  alias Ket.Crashes.Occurrences
+
   alias Ket.Ops.Crashes.Occurrence
   alias Ket.Ops.Insights.Query
   alias OpenApiSpex.Schema
@@ -97,7 +99,7 @@ defmodule Ket.Ops.Crashes.List do
     filters =
       Map.take(Ket.Op.params(input), [:from, :to, :platform, :level, :release, :limit, :after])
 
-    Ket.Crashes.Occurrences.list(
+    Occurrences.list(
       target.env_id,
       filters,
       Keyword.take(opts, [:conn]) ++

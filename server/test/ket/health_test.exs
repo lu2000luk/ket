@@ -2,6 +2,8 @@ defmodule Ket.HealthTest do
   use ExUnit.Case, async: true
   import Plug.Test
 
+  alias Ket.Health.Batchers
+
   alias KetWeb.Admin
 
   defp get(path, checks) do
@@ -64,14 +66,14 @@ defmodule Ket.HealthTest do
 
     name = Atom.to_string(table)
 
-    for _ <- 2..Ket.Health.Batchers.failing_after(), do: insert.(:error)
-    refute match?({:error, %{^name => _}}, Ket.Health.Batchers.check())
+    for _ <- 2..Batchers.failing_after(), do: insert.(:error)
+    refute match?({:error, %{^name => _}}, Batchers.check())
 
     insert.(:error)
-    assert {:error, %{^name => "failing"}} = Ket.Health.Batchers.check()
+    assert {:error, %{^name => "failing"}} = Batchers.check()
 
     insert.(:ok)
-    refute match?({:error, %{^name => _}}, Ket.Health.Batchers.check())
+    refute match?({:error, %{^name => _}}, Batchers.check())
   end
 
   test "live is 503 naming the roles the keeper gave up on" do
@@ -120,6 +122,29 @@ defmodule Ket.HealthTest do
 
   test "default checks pass in the test app (roles up, migrations done)" do
     assert {true, _} = Ket.Health.ready()
+  end
+
+  test "/_admin/config dumps the boot config redacted, to loopback only" do
+    config = [
+      roles: [:edge, :state],
+      secret_key_base: String.duplicate("q", 64),
+      ch_url: "http://ket:hunter2@ch:8123/ket"
+    ]
+
+    get = fn ip ->
+      conn = :get |> conn("/_admin/config") |> Map.put(:remote_ip, ip)
+      conn = Admin.call(conn, Admin.init(config: config))
+      {conn.status, conn.resp_body}
+    end
+
+    assert {200, body} = get.({127, 0, 0, 1})
+    refute body =~ "hunter2"
+    refute body =~ String.duplicate("q", 64)
+
+    assert %{"secret_key_base" => "[REDACTED]", "ch_url" => "http://ket:[REDACTED]@ch:8123/ket"} =
+             Jason.decode!(body)
+
+    assert {403, _} = get.({10, 0, 0, 5})
   end
 
   test "unknown paths are 404" do

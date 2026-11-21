@@ -1,6 +1,8 @@
 defmodule Ket.Ops.Flags.List do
   @moduledoc "Op `flags.list` (05 §16)."
 
+  alias Ket.Ops.Page
+
   alias Ket.Flags.Store
   alias Ket.Ops.Flags.EnvFlag
   alias OpenApiSpex.Schema
@@ -13,7 +15,7 @@ defmodule Ket.Ops.Flags.List do
       title: "FlagsListInput",
       type: :object,
       properties:
-        Map.merge(Ket.Ops.Page.input(), %{
+        Map.merge(Page.input(), %{
           env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
           archived: %Schema{type: :boolean, description: "include archived flags"}
         }),
@@ -29,7 +31,7 @@ defmodule Ket.Ops.Flags.List do
     OpenApiSpex.schema(%{
       title: "FlagsListOutput",
       type: :object,
-      properties: %{flags: %Schema{type: :array, items: EnvFlag}, next: Ket.Ops.Page.next()}
+      properties: %{flags: %Schema{type: :array, items: EnvFlag}, next: Page.next()}
     })
   end
 

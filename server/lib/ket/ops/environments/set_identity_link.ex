@@ -1,6 +1,8 @@
 defmodule Ket.Ops.Environments.SetIdentityLink do
   @moduledoc "Op `environments.set_identity_link` (02 §8.6, 01 §4.1, OD-31)."
 
+  alias Ket.Ops.Environments.Create.Output, as: EnvOutput
+
   alias Ket.Error
   alias Ket.Users.Links
   alias OpenApiSpex.Schema
@@ -78,7 +80,7 @@ defmodule Ket.Ops.Environments.SetIdentityLink do
     else
       with {:ok, updated} <- Links.set(env, link),
            do:
-             {:ok, Ket.Ops.Environments.Create.Output.render(updated),
+             {:ok, EnvOutput.render(updated),
               %{identity_link_env_id: [env.identity_link_env_id, link]}}
     end
   end

@@ -4,6 +4,8 @@ defmodule Ket.Ops.Crashes.SpoolStatus do
   per install (not per environment), so the Op is org-scoped and needs `instance:read` (org owner/admin).
   """
 
+  alias Ket.Crashes.Spool
+
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -82,5 +84,5 @@ defmodule Ket.Ops.Crashes.SpoolStatus do
     ]
 
   @impl true
-  def run(_actor, _input, _opts), do: {:ok, %{nodes: Ket.Crashes.Spool.cluster_status()}}
+  def run(_actor, _input, _opts), do: {:ok, %{nodes: Spool.cluster_status()}}
 end

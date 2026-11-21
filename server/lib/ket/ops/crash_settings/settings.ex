@@ -1,6 +1,8 @@
 defmodule Ket.Ops.CrashSettings.Settings do
   @moduledoc false
   require OpenApiSpex
+  alias Ket.Crashes.Settings, as: CrashSettings
+
   alias OpenApiSpex.Schema
 
   OpenApiSpex.schema(%{
@@ -21,7 +23,7 @@ defmodule Ket.Ops.CrashSettings.Settings do
 
   @doc false
   def view(env) do
-    s = Ket.Crashes.Settings.effective(env.settings)
+    s = CrashSettings.effective(env.settings)
 
     %{
       env_id: env.id,

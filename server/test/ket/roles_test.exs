@@ -2,6 +2,8 @@ defmodule Ket.RolesTest do
   # stops the application's role subtrees while it starts its own: role children register names
   use ExUnit.Case, async: false
 
+  alias Ket.Roles.Keeper
+
   setup do
     ids = for {{:role, _} = id, _, _, _} <- Supervisor.which_children(Ket.Supervisor), do: id
     Enum.each(ids, &(:ok = Supervisor.terminate_child(Ket.Supervisor, &1)))
@@ -81,18 +83,18 @@ defmodule Ket.RolesTest do
     :ok = Supervisor.terminate_child(sup, {:role, :jobs})
     tick.()
     assert is_pid(role_pid(sup, :jobs))
-    assert Ket.Roles.Keeper.failed(keeper) == []
+    assert Keeper.failed(keeper) == []
 
     :ok = Supervisor.terminate_child(sup, {:role, :jobs})
     tick.()
     assert role_pid(sup, :jobs) == :undefined
-    assert Ket.Roles.Keeper.failed(keeper) == [:jobs]
+    assert Keeper.failed(keeper) == [:jobs]
 
     # an explicit restart brings it back and clears the failed mark
     assert :ok = Ket.Roles.restart(:jobs, sup)
-    Ket.Roles.Keeper.reset(:jobs, keeper)
+    Keeper.reset(:jobs, keeper)
     assert is_pid(role_pid(sup, :jobs))
-    assert Ket.Roles.Keeper.failed(keeper) == []
+    assert Keeper.failed(keeper) == []
     assert {:error, :not_found} = Ket.Roles.restart(:edge, sup)
   end
 

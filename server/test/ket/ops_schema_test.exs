@@ -69,7 +69,7 @@ defmodule Ket.OpsSchemaTest do
   defp check(_value, nil, _path), do: []
 
   defp check(nil, %Schema{} = s, path),
-    do: if(s.nullable or is_nil(s.type), do: [], else: ["#{path}: null"])
+    do: if(s.nullable == true or is_nil(s.type), do: [], else: ["#{path}: null"])
 
   defp check(value, %Schema{oneOf: [_ | _] = alts}, path), do: any_of(value, alts, path)
   defp check(value, %Schema{anyOf: [_ | _] = alts}, path), do: any_of(value, alts, path)
@@ -93,24 +93,28 @@ defmodule Ket.OpsSchemaTest do
       Enum.flat_map(value, fn {k, v} ->
         key = to_string(k)
 
-        case {Map.fetch(known, key), s.additionalProperties} do
-          {{:ok, sub}, _} ->
-            check(v, sub, "#{path}/#{key}")
-
-          {:error, extra} when extra in [nil, false] and props != %{} ->
-            ["#{path}: unknown key #{key}"]
-
-          {:error, %Schema{} = extra} ->
-            check(v, extra, "#{path}/#{key}")
-
-          {:error, extra} when is_atom(extra) and extra not in [nil, true, false] ->
-            check(v, extra, "#{path}/#{key}")
-
-          _ ->
-            []
-        end
+        check_key(
+          v,
+          Map.fetch(known, key),
+          s.additionalProperties,
+          props != %{},
+          "#{path}/#{key}"
+        )
       end)
   end
+
+  defp check_key(v, {:ok, sub}, _extra, _props?, path), do: check(v, sub, path)
+
+  defp check_key(_v, :error, extra, true, path) when extra in [nil, false],
+    do: [String.replace(path, ~r{/([^/]*)\z}, ": unknown key \\1")]
+
+  defp check_key(v, :error, %Schema{} = extra, _props?, path), do: check(v, extra, path)
+
+  defp check_key(v, :error, extra, _props?, path)
+       when is_atom(extra) and extra not in [nil, true, false],
+       do: check(v, extra, path)
+
+  defp check_key(_v, _found, _extra, _props?, _path), do: []
 
   defp check(value, %Schema{type: :array, items: items}, path) when is_list(value),
     do:

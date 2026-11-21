@@ -6,6 +6,8 @@ defmodule Ket.Roles do
     deps: [Ket.Crashes, Ket.Flags, Ket.Health, Ket.Shard, Ket.Scripts, Ket.Ingest, Ket.UserKV],
     exports: []
 
+  alias Ket.Roles.Keeper
+
   alias Ket.Ingest.WAL
   alias Ket.Scripts.{Dispatch, Runtime}
 
@@ -43,7 +45,7 @@ defmodule Ket.Roles do
 
     with :ok <- Supervisor.terminate_child(sup, id),
          {:ok, _pid} <- Supervisor.restart_child(sup, id) do
-      Ket.Roles.Keeper.reset(role)
+      Keeper.reset(role)
       :ok
     else
       {:error, :not_found} -> {:error, :not_found}
@@ -53,7 +55,7 @@ defmodule Ket.Roles do
 
   @doc "Roles the keeper gave up on (liveness fails while any is listed)."
   @spec failed() :: [atom()]
-  def failed, do: Ket.Roles.Keeper.failed()
+  def failed, do: Keeper.failed()
 
   defp health(:edge), do: [Ket.Health.Batchers]
   defp health(_role), do: []

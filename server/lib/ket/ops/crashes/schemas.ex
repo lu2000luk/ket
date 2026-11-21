@@ -36,13 +36,14 @@ end
 defmodule Ket.Ops.Crashes.OccurrenceDetail do
   @moduledoc false
   require OpenApiSpex
+  alias Ket.Ops.Crashes.Occurrence
   alias OpenApiSpex.Schema
 
   OpenApiSpex.schema(%{
     title: "CrashOccurrenceDetail",
     type: :object,
     properties:
-      Map.put(Ket.Ops.Crashes.Occurrence.fields(), :payload, %Schema{
+      Map.put(Occurrence.fields(), :payload, %Schema{
         type: :object,
         description:
           "the normalized crash event (06 §2.2.2): exception, threads, breadcrumbs, contexts, tags, " <>

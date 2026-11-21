@@ -25,6 +25,8 @@ defmodule Ket.Health do
 
   import Ecto.Query, only: [from: 2]
 
+  alias Ket.Health.Batchers
+
   alias Ket.Ingest.WAL
   alias Ket.Keys.Cache
   alias Ket.Scripts.Runtime
@@ -37,26 +39,29 @@ defmodule Ket.Health do
   @spec checks() :: [{atom, (-> :ok | {:error, term})}]
   def checks do
     boot = Application.get_env(:ket, :boot, [])
-    roles = Keyword.get(boot, :roles, [])
-    has? = &(&1 in roles)
+
+    boot
+    |> groups(Keyword.get(boot, :roles, []))
+    |> Enum.flat_map(fn {on?, checks} -> if on?, do: checks, else: [] end)
+  end
+
+  # {enabled on this node?, checks}
+  defp groups(boot, roles) do
+    db? = boot[:app_db_url] != nil
 
     [
-      migrations: fn -> if Ket.Boot.migrated?(), do: :ok, else: {:error, :pending} end,
-      roles: &roles/0
-    ] ++
-      if(boot[:app_db_url], do: [app_db: &app_db/0, keys: &Cache.check/0], else: []) ++
-      if(boot[:ch_url] && Enum.any?([:api, :query, :jobs], has?),
-        do: [clickhouse: &clickhouse/0],
-        else: []
-      ) ++
-      if(has?.(:edge), do: [wal: &wal/0, batchers: &Ket.Health.Batchers.check/0], else: []) ++
-      if(has?.(:jobs) and boot[:app_db_url] != nil, do: [jobs: &jobs/0], else: []) ++
-      if(has?.(:state), do: [state: &state/0], else: []) ++
-      if(has?.(:scripts) and Runtime.enabled?(),
-        do: [workerd: &Runtime.check/0],
-        else: []
-      )
+      {true, [migrations: &migrations/0, roles: &roles/0]},
+      {db?, [app_db: &app_db/0, keys: &Cache.check/0]},
+      {boot[:ch_url] != nil and Enum.any?([:api, :query, :jobs], &(&1 in roles)),
+       [clickhouse: &clickhouse/0]},
+      {:edge in roles, [wal: &wal/0, batchers: &Batchers.check/0]},
+      {db? and :jobs in roles, [jobs: &jobs/0]},
+      {:state in roles, [state: &state/0]},
+      {:scripts in roles and Runtime.enabled?(), [workerd: &Runtime.check/0]}
+    ]
   end
+
+  defp migrations, do: if(Ket.Boot.migrated?(), do: :ok, else: {:error, :pending})
 
   @doc "Runs the checks concurrently, each bounded to #{@timeout} ms. Returns `{ready?, %{name => :ok | :down}}`."
   @spec ready([{atom, (-> :ok | {:error, term})}]) :: {boolean, %{atom => :ok | :down}}

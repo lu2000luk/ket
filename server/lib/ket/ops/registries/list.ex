@@ -1,6 +1,8 @@
 defmodule Ket.Ops.Registries.List do
   @moduledoc "Op `registries.list` (01 §4.8)."
 
+  alias Ket.Ops.Registries.Entry
+
   alias Ket.Ops.Page
   alias OpenApiSpex.Schema
 
@@ -79,6 +81,6 @@ defmodule Ket.Ops.Registries.List do
              opts[:target].project_id,
              [kind: input.kind] ++ Page.opts(input)
            ),
-         do: {:ok, %{entries: Enum.map(entries, &Ket.Ops.Registries.Entry.render/1), next: next}}
+         do: {:ok, %{entries: Enum.map(entries, &Entry.render/1), next: next}}
   end
 end

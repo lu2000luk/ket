@@ -1,6 +1,8 @@
 defmodule Ket.Ops.Registries.Archive do
   @moduledoc "Op `registries.archive` (01 §4.8)."
 
+  alias Ket.Ops.Registries.Entry
+
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -56,7 +58,7 @@ defmodule Ket.Ops.Registries.Archive do
   def run(_actor, input, opts) do
     case Ket.Tenancy.archive_registry(opts[:target].project_id, input.kind, input.key) do
       nil -> {:error, Ket.Error.new(:not_found, "registry entry not found")}
-      {:ok, e} -> {:ok, Ket.Ops.Registries.Entry.render(e)}
+      {:ok, e} -> {:ok, Entry.render(e)}
       error -> error
     end
   end

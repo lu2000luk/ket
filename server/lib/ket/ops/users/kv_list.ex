@@ -1,6 +1,8 @@
 defmodule Ket.Ops.Users.KvList do
   @moduledoc "Op `users.kv_list` (02 §15)."
 
+  alias Ket.Ops.Page
+
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -11,7 +13,7 @@ defmodule Ket.Ops.Users.KvList do
       title: "UsersKvListInput",
       type: :object,
       properties:
-        Map.merge(Ket.Ops.Page.input(), %{
+        Map.merge(Page.input(), %{
           env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
           user_id: %Schema{type: :string, description: "User id (`usr_...`)"},
           prefix: %Schema{
@@ -34,7 +36,7 @@ defmodule Ket.Ops.Users.KvList do
       type: :object,
       properties: %{
         entries: %Schema{type: :array, items: Ket.Ops.Users.KvEntry},
-        next: Ket.Ops.Page.next()
+        next: Page.next()
       },
       required: [:entries]
     })

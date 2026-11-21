@@ -5,7 +5,16 @@ defmodule KetWeb.ApiSpecTest do
 
   setup_all do
     spec = KetWeb.ApiSpec.spec()
-    %{spec: spec, json: spec |> Jason.encode!() |> Jason.decode!()}
+
+    # the same map the `openapi.spec.json` task writes (vendor extensions such as x-struct included)
+    %{
+      spec: spec,
+      json:
+        spec
+        |> OpenApiSpex.OpenApi.to_map(vendor_extensions: true)
+        |> Jason.encode!()
+        |> Jason.decode!()
+    }
   end
 
   test "one operation per Op, at its http method and path", %{json: json} do

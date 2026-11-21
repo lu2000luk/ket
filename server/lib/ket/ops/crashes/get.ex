@@ -1,6 +1,8 @@
 defmodule Ket.Ops.Crashes.Get do
   @moduledoc "Op `crashes.get` (06 §2.12, 07 §3): one raw crash occurrence with its normalized event."
 
+  alias Ket.Crashes.Occurrences
+
   alias Ket.Ops.Crashes.OccurrenceDetail
   alias Ket.Ops.Insights.Query
   alias OpenApiSpex.Schema
@@ -76,7 +78,7 @@ defmodule Ket.Ops.Crashes.Get do
   def run(actor, input, opts) do
     target = opts[:target]
 
-    Ket.Crashes.Occurrences.get(
+    Occurrences.get(
       target.env_id,
       input.id,
       Keyword.take(opts, [:conn]) ++

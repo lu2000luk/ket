@@ -70,6 +70,21 @@ defmodule KetWeb.Admin do
     end
   end
 
+  # 01 §10.4: the boot config with secrets and URL credentials redacted; loopback only like the restart command
+  def call(%{method: "GET", path_info: ["_admin", "config"]} = conn, opts) do
+    if loopback?(conn.remote_ip) do
+      config =
+        opts
+        |> Keyword.get_lazy(:config, fn -> Application.get_env(:ket, :boot, []) end)
+        |> Ket.Config.redact()
+        |> Map.new(fn {k, v} -> {k, if(is_tuple(v), do: inspect(v), else: v)} end)
+
+      send_json(conn, 200, config)
+    else
+      send_json(conn, 403, %{error: "the config dump is served to loopback only"})
+    end
+  end
+
   def call(conn, _opts), do: send_resp(conn, 404, "")
 
   # never String.to_atom on request input
