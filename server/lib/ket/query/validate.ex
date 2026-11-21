@@ -59,7 +59,9 @@ defmodule Ket.Query.Validate do
   defp kind(%{kind: "retention"} = ast), do: Retention.validate(ast)
   defp kind(ast), do: {:ok, ast}
 
-  defp range(dr, interval, ctx, limits) do
+  @doc false
+  # also used by `Ket.Query.Web`
+  def range(dr, interval, ctx, limits) do
     with {:ok, f} <- parse_side(dr.from, "from"),
          {:ok, t} <- parse_side(dr.to, "to") do
       from = Range.approx(f, :from, ctx.now)
@@ -151,7 +153,8 @@ defmodule Ket.Query.Validate do
     if prop in [nil, ""], do: :ok, else: bad("math #{math} takes no prop")
   end
 
-  defp filters(filters, limits) do
+  @doc false
+  def filters(filters, limits) do
     if length(filters) > limits.max_filters do
       bad("more than #{limits.max_filters} filters", %{max_filters: limits.max_filters})
     else

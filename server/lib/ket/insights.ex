@@ -50,6 +50,23 @@ defmodule Ket.Insights do
     end
   end
 
+  @doc """
+  Runs the web analytics tiles (`Ket.Query.Web`, shaped by `Ket.Insights.Web`). Same options as `run/2`.
+  """
+  @spec web(map, keyword) :: {:ok, map} | {:error, Error.t()}
+  def web(query, opts) do
+    {exec, ctx_opts} = Keyword.split(opts, [:conn])
+    conn = Keyword.get(exec, :conn, Ket.CH.Read)
+
+    with {:ok, q, prep, ctx} <-
+           Query.Web.prepare(query, Keyword.put_new(ctx_opts, :op, "insights.web")),
+         {:ok, ctx} <- rollup_tz(ctx, prep, conn),
+         compiled = Query.Web.compile(q, prep, ctx),
+         {:ok, results} <- execute_all(compiled, ctx, conn) do
+      {:ok, Ket.Insights.Web.shape(q, prep, Enum.zip(compiled, results))}
+    end
+  end
+
   @slots Ket.Insights.Slots
 
   @doc false
@@ -68,6 +85,8 @@ defmodule Ket.Insights do
         with_slot(ctx, fn -> Query.execute(c, conn: conn, query_id: id) end)
       end,
       timeout: :infinity,
+      # one request never queues on its own statements past the per-env slot limit
+      max_concurrency: ctx.limits.max_env_concurrency,
       ordered: true
     )
     |> Enum.reduce_while({:ok, []}, fn

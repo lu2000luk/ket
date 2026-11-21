@@ -91,15 +91,17 @@ defmodule Ket.Ops.Insights.Query do
       Keyword.merge(Keyword.take(opts, [:conn]),
         env_id: target.env_id,
         timezone: Tenancy.get_project(target.project_id).timezone,
-        database: database(Application.get_env(:ket, :boot, [])),
+        database: database(),
         request_id: actor.request_id
       )
     )
   end
 
-  # the database `Ket.CH.Migrator` created for the URL's path (`KET_CH_URL`); `ket` when the URL names none
-  defp database(boot) do
-    case boot |> Keyword.get(:ch_url) |> then(&(&1 && URI.parse(&1).path)) do
+  @doc "The database `Ket.CH.Migrator` created for the URL's path (`KET_CH_URL`); `ket` when the URL names none."
+  def database do
+    case Application.get_env(:ket, :boot, [])
+         |> Keyword.get(:ch_url)
+         |> then(&(&1 && URI.parse(&1).path)) do
       p when p in [nil, "", "/"] -> "ket"
       p -> String.trim_leading(p, "/")
     end
