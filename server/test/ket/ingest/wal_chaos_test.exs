@@ -60,7 +60,7 @@ defmodule Ket.Ingest.WALChaosTest do
   end
 
   setup do
-    db = "wal_chaos_#{System.unique_integer([:positive])}"
+    db = "wal_chaos_#{Base.encode16(:crypto.strong_rand_bytes(5), case: :lower)}"
     {:ok, c} = Ch.start_link(@conn)
 
     Migrator.run(c,

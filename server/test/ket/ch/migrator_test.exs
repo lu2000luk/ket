@@ -30,14 +30,14 @@ defmodule Ket.CH.MigratorTest do
 
   test "comment-only statements are skipped", %{tmp_dir: dir} do
     File.write!(Path.join(dir, "0001_a.sql"), "-- header\nSELECT 1;\n-- trailing\n")
-    db = "r7_stmt_#{System.unique_integer([:positive])}"
+    db = "r7_stmt_#{Base.encode16(:crypto.strong_rand_bytes(5), case: :lower)}"
     {:ok, conn} = Ch.start_link(@conn)
     on_exit(fn -> drop(db) end)
     assert Migrator.run(conn, database: db, path: dir) == [1]
   end
 
   test "applies on a single node with plain engines and is idempotent" do
-    db = "r7_ch_#{System.unique_integer([:positive])}"
+    db = "r7_ch_#{Base.encode16(:crypto.strong_rand_bytes(5), case: :lower)}"
     {:ok, conn} = Ch.start_link(@conn)
     on_exit(fn -> drop(db) end)
 
@@ -61,7 +61,7 @@ defmodule Ket.CH.MigratorTest do
 SELECT * FROM nonexistent_t;
 SELECT 1;
 ")
-    db = "r7_co_#{System.unique_integer([:positive])}"
+    db = "r7_co_#{Base.encode16(:crypto.strong_rand_bytes(5), case: :lower)}"
     {:ok, conn} = Ch.start_link(@conn)
     on_exit(fn -> drop(db) end)
     assert Migrator.run(conn, database: db, path: dir) == [1]
@@ -75,7 +75,7 @@ CREATE TABLE IF NOT EXISTS {database}.t (x UInt8) ENGINE = Memory;
 "
     )
 
-    db = "r7_co2_#{System.unique_integer([:positive])}"
+    db = "r7_co2_#{Base.encode16(:crypto.strong_rand_bytes(5), case: :lower)}"
     {:ok, conn} = Ch.start_link(@conn)
     on_exit(fn -> drop(db) end)
     assert Migrator.run(conn, database: db, path: dir) == [1]
@@ -90,7 +90,7 @@ CREATE TABLE IF NOT EXISTS {database}.t (x UInt8) ENGINE = Memory;
   test "a failing statement does not leak the dictionary password", %{tmp_dir: dir} do
     File.write!(Path.join(dir, "0001_a.sql"), "SELECT '{dict_password}' FROM nonexistent_t;
 ")
-    db = "r7_pw_#{System.unique_integer([:positive])}"
+    db = "r7_pw_#{Base.encode16(:crypto.strong_rand_bytes(5), case: :lower)}"
     {:ok, conn} = Ch.start_link(@conn)
     on_exit(fn -> drop(db) end)
 

@@ -160,6 +160,7 @@ defmodule Ket.Insights do
 
   defp shape(%{kind: "funnel_correlation"} = ast, prep, pairs),
     do: Correlation.shape(ast, prep, pairs)
+
   defp shape(%{kind: "stickiness"} = ast, prep, pairs), do: Stickiness.shape(ast, prep, pairs)
   defp shape(%{kind: "lifecycle"} = ast, prep, pairs), do: Lifecycle.shape(ast, prep, pairs)
   defp shape(%{kind: "paths"} = ast, prep, pairs), do: Paths.shape(ast, prep, pairs)

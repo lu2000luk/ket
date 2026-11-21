@@ -21,7 +21,7 @@ defmodule Ket.QueryFixture do
     do: "00000000-0000-0000-0000-" <> String.pad_leading(Integer.to_string(n, 16), 12, "0")
 
   def setup_db do
-    db = "a30_q_#{System.unique_integer([:positive])}"
+    db = "a30_q_#{Base.encode16(:crypto.strong_rand_bytes(5), case: :lower)}"
     canon = "ket_canon_#{db}"
     {:ok, w} = Ch.start_link(@conn)
 

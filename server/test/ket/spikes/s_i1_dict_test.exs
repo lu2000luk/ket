@@ -13,7 +13,7 @@ defmodule Ket.Spikes.SI1DictTest do
   @fast [lifetime: {1, 1}, update_lag: 1]
 
   setup do
-    db = "si1_#{System.unique_integer([:positive])}"
+    db = "si1_#{Base.encode16(:crypto.strong_rand_bytes(5), case: :lower)}"
     {:ok, conn} = Ch.start_link(hostname: @host, port: @port, username: "ket", password: "ket")
     Identity.setup!(conn, db)
 
