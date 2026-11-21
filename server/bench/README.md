@@ -5,3 +5,9 @@ on Windows `KET_WAL_CHAOS_OUTAGE_S=600 KET_WAL_CHAOS_PAUSE_MS=50 MIX_ENV=test sc
 The normal suite runs the same test with a 3 s outage.
 
 `enrich_pipeline.exs`: `Ket.Ingest.Enrich.run/3` µs per event on KPK-decoded web batches (#24, part of I4). `cd server && MIX_ENV=test mix run --no-start bench/enrich_pipeline.exs` (Windows: `MIX_ENV=test scripts/dmix run --no-start bench/enrich_pipeline.exs`).
+
+`native/`: native offload harnesses, one per 01 §11.4 candidate (R-17, #147): `geoip`, `rowbinary_encode`, `murmur3`,
+`ch_result_decode`, `git_pack`, `behavior_kernels` (B6). Not part of the `bench-micro` gate (it runs `bench/*.exs`
+only) and run only when a developer is deciding a move: `just bench native`, or one script with
+`cd server && MIX_ENV=test mix run --no-start bench/native/<name>.exs [quick]` (Windows: `MIX_ENV=test scripts/dmix run
+--no-start bench/native/<name>.exs`). Recipe and decision rules: `docs/guides/self-hosting/profiling.md`.

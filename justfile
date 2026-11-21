@@ -12,9 +12,12 @@ test:
     cd server && mix test
     pnpm turbo run test
 
-# Benchee scripts in server/bench
-bench:
-    cd server && ls bench/*.exs 2>/dev/null | xargs -r -n1 mix run
+# Benchee scripts in server/bench; `just bench native` runs the native offload harnesses in server/bench/native
+# (01 §11.4, R-17: only when a developer asks; results go to docs/performance.md and 10-decisions)
+bench suite="":
+    cd server && if [ "{{suite}}" = native ]; then \
+      for f in bench/native/*.exs; do MIX_ENV=test mix run --no-start "$f" || exit 1; done; \
+    else ls bench/{{suite}}/*.exs 2>/dev/null | xargs -r -n1 mix run; fi
 
 # Same checks as the CI lint jobs
 lint:
