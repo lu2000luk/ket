@@ -1,0 +1,14 @@
+{
+  "message_id": "15000000004",
+  "notification": {
+    "eventTimeMillis": "1775001600000",
+    "packageName": "com.example.app",
+    "version": "1.0",
+    "voidedPurchaseNotification": {
+      "orderId": "GPA.3333-4444-5555-66667",
+      "productType": 1,
+      "purchaseToken": "tok2",
+      "refundType": 1
+    }
+  }
+}

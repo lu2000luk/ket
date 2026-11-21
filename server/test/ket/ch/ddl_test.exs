@@ -22,7 +22,7 @@ defmodule Ket.CH.DDLTest do
 
   @tables ~w(user_id_overrides events user_properties users user_event_counts user_devices group_properties
              cohort_members user_kv_changes sessions event_hourly web_hourly crash_occurrences feedback
-             ai_requests flag_exposures ingest_warnings heatmap_points)
+             ai_requests flag_exposures ingest_warnings heatmap_points revenue_events)
 
   test "applies on a single node, is idempotent, dedups, keeps sentinels, rolls up" do
     db = "a25_ddl_#{Base.encode16(:crypto.strong_rand_bytes(5), case: :lower)}"

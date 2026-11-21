@@ -10,12 +10,17 @@ defmodule KetWeb.Edge.Hooks do
   5. the `webhooks.receive` job is inserted (`Ket.Scripts.Jobs.WebhookReceive`), then `202 {"status":"accepted"}`.
      A replayed or redelivered request within the scheme's window gets the same 202 and no second job.
 
+  A `rev_` id is a revenue source (`Ket.Revenue`, 02 §7.8): the same steps, verified by `Ket.Revenue.receive/3`
+  (Stripe signature, App Store JWS chain, Play OIDC token) and imported by a `Ket.Revenue.Jobs.Import` job; a
+  notification Ket ignores (the other App Store environment) is a 202 without a job.
+
   Nothing here logs headers or the body.
   """
   import Plug.Conn
 
   alias Ket.Error
   alias Ket.Ingest.{Inflight, RateLimit}
+  alias Ket.Revenue
   alias Ket.Scripts.Jobs.WebhookReceive
   alias Ket.Webhooks
   alias KetWeb.Problem
@@ -26,7 +31,7 @@ defmodule KetWeb.Edge.Hooks do
   @spec call(Plug.Conn.t(), String.t()) :: Plug.Conn.t()
   def call(conn, id) do
     with :ok <- declared_size(conn),
-         {:ok, e} <- Webhooks.incoming_endpoint(id),
+         {:ok, e} <- endpoint(id),
          :ok <- rate(e),
          %Plug.Conn{} = conn <- Inflight.run(fn -> receive_body(conn, e) end) do
       conn
@@ -37,6 +42,22 @@ defmodule KetWeb.Edge.Hooks do
       {:error, %Error{} = err} ->
         close(conn, err)
     end
+  end
+
+  defp endpoint("rev_" <> _ = id), do: Revenue.hook_source(id)
+  defp endpoint(id), do: Webhooks.incoming_endpoint(id)
+
+  defp accept(%Revenue.Source{} = src, conn, body) do
+    case Revenue.receive(src, conn.req_headers, body) do
+      {:ok, args} -> Revenue.enqueue(args)
+      :ignore -> {:ok, :ignored}
+      error -> error
+    end
+  end
+
+  defp accept(e, conn, body) do
+    with {:ok, args, period} <- Webhooks.receive_incoming(e, conn.req_headers, body),
+         do: WebhookReceive.enqueue(args, period)
   end
 
   defp declared_size(conn) do
@@ -59,12 +80,12 @@ defmodule KetWeb.Edge.Hooks do
   defp receive_body(conn, e) do
     case Inflight.deadline(body_deadline(), fn -> read(conn) end) do
       {:ok, body, conn} ->
-        with {:ok, args, period} <- Webhooks.receive_incoming(e, conn.req_headers, body),
-             {:ok, _job} <- WebhookReceive.enqueue(args, period) do
-          conn
-          |> put_resp_content_type("application/json")
-          |> send_resp(202, ~s({"status":"accepted"}))
-        else
+        case accept(e, conn, body) do
+          {:ok, _job} ->
+            conn
+            |> put_resp_content_type("application/json")
+            |> send_resp(202, ~s({"status":"accepted"}))
+
           {:error, %Error{} = err} ->
             Problem.send(conn, err)
 

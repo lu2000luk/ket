@@ -1,0 +1,30 @@
+{
+  "acknowledgementState": "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED",
+  "externalAccountIdentifiers": {
+    "obfuscatedExternalAccountId": "erin"
+  },
+  "kind": "androidpublisher#subscriptionPurchaseV2",
+  "latestOrderId": "GPA.3333-4444-5555-66669",
+  "lineItems": [
+    {
+      "autoRenewingPlan": {
+        "autoRenewEnabled": true,
+        "recurringPrice": {
+          "currencyCode": "USD",
+          "nanos": 990000000,
+          "units": "9"
+        }
+      },
+      "expiryTime": "2026-05-15T00:00:00Z",
+      "offerDetails": {
+        "basePlanId": "monthly-plus",
+        "offerTags": []
+      },
+      "productId": "premium"
+    }
+  ],
+  "linkedPurchaseToken": "tok1",
+  "regionCode": "IT",
+  "startTime": "2026-03-15T00:00:00Z",
+  "subscriptionState": "SUBSCRIPTION_STATE_ACTIVE"
+}

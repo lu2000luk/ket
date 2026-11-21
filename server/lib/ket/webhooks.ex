@@ -32,7 +32,7 @@ defmodule Ket.Webhooks do
   """
   use Boundary,
     deps: [Ket.Actor, Ket.Egress, Ket.Error, Ket.ID, Ket.Repo, Ket.Tenancy, Ket.Types.JSON],
-    exports: [Delivery, Endpoint, Incoming]
+    exports: [Delivery, Endpoint, Incoming, Verify]
 
   import Ecto.Query, only: [from: 2]
 

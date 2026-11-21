@@ -1,0 +1,55 @@
+{
+  "api_version": "2024-06-20",
+  "created": 1772323200,
+  "data": {
+    "object": {
+      "amount": 2000,
+      "amount_captured": 2000,
+      "amount_refunded": 2000,
+      "billing_details": {
+        "address": {
+          "country": "DE"
+        }
+      },
+      "created": 1771891200,
+      "currency": "eur",
+      "customer": "cus_B",
+      "id": "ch_B2",
+      "invoice": "in_B2",
+      "metadata": {},
+      "object": "charge",
+      "paid": true,
+      "refunded": true,
+      "refunds": {
+        "data": [
+          {
+            "amount": 2000,
+            "charge": "ch_B2",
+            "created": 1772323200,
+            "currency": "eur",
+            "id": "re_B2",
+            "object": "refund",
+            "reason": "requested_by_customer",
+            "status": "succeeded"
+          }
+        ],
+        "has_more": false,
+        "object": "list"
+      },
+      "status": "succeeded"
+    },
+    "previous_attributes": {
+      "amount_refunded": 0,
+      "refunded": false
+    }
+  },
+  "id": "evt_b05",
+  "livemode": false,
+  "object": "event",
+  "pending_webhooks": 1,
+  "request": {
+    "id": null,
+    "idempotency_key": null
+  },
+  "type": "charge.refunded"
+}

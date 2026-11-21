@@ -1,0 +1,78 @@
+{
+  "api_version": "2024-06-20",
+  "created": 1771891200,
+  "data": {
+    "object": {
+      "amount_due": 2000,
+      "amount_paid": 2000,
+      "amount_remaining": 0,
+      "billing_reason": "subscription_cycle",
+      "charge": "ch_B2",
+      "created": 1771891200,
+      "currency": "eur",
+      "customer": "cus_B",
+      "customer_address": {
+        "country": "DE"
+      },
+      "id": "in_B2",
+      "lines": {
+        "data": [
+          {
+            "amount": 2000,
+            "currency": "eur",
+            "id": "il_B2",
+            "object": "line_item",
+            "period": {
+              "end": 1774483200,
+              "start": 1771891200
+            },
+            "price": {
+              "active": true,
+              "billing_scheme": "per_unit",
+              "currency": "eur",
+              "id": "price_eur",
+              "livemode": false,
+              "nickname": "Plus EUR",
+              "object": "price",
+              "product": "prod_app",
+              "recurring": {
+                "interval": "month",
+                "interval_count": 1,
+                "usage_type": "licensed"
+              },
+              "type": "recurring",
+              "unit_amount": 2000,
+              "unit_amount_decimal": "2000"
+            },
+            "proration": false,
+            "quantity": 1,
+            "type": "subscription"
+          }
+        ],
+        "has_more": false,
+        "object": "list"
+      },
+      "livemode": false,
+      "object": "invoice",
+      "paid": true,
+      "status": "paid",
+      "status_transitions": {
+        "finalized_at": 1771891200,
+        "paid_at": 1771891200
+      },
+      "subscription": "sub_B",
+      "subscription_details": {
+        "metadata": {}
+      }
+    }
+  },
+  "id": "evt_b04",
+  "livemode": false,
+  "object": "event",
+  "pending_webhooks": 1,
+  "request": {
+    "id": null,
+    "idempotency_key": null
+  },
+  "type": "invoice.paid"
+}

@@ -83,6 +83,25 @@ defmodule Ket.Insights do
     end
   end
 
+  @doc """
+  Runs statements another context compiled with the `Ket.Query` helpers (`Ket.Revenue.Query`) under the same
+  concurrency slots, result cache and singleflight as `run/2`: `prep` needs `range` and `to` (`Validate.range/4`),
+  `opts` are `run/2`'s `:conn`, `:cache`, `:config_version`, `:executor`. Results in statement order.
+  """
+  @spec run_compiled([Ket.Query.Compiled.t()], map, Ket.Query.Ctx.t(), keyword) ::
+          {:ok, [Result.t()]} | {:error, Error.t()}
+  def run_compiled(compiled, prep, ctx, opts) do
+    conn = Keyword.get(opts, :conn, Ket.CH.Read)
+    executor = Keyword.get(opts, :executor, &Query.execute/2)
+
+    execute_all(
+      compiled,
+      ctx,
+      &executor.(&1, conn: conn, query_id: &2),
+      cache_opts(opts, prep, ctx)
+    )
+  end
+
   # every kind: `cached` when every statement came from the cache, `computed_at` of the oldest of them
   defp cache_meta(shaped, results) do
     metas = Enum.map(results, & &1.meta)

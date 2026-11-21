@@ -1,0 +1,27 @@
+{
+  "api_version": "2024-06-20",
+  "created": 1773964800,
+  "data": {
+    "object": {
+      "amount": 12000,
+      "charge": "ch_C1",
+      "created": 1773964800,
+      "currency": "usd",
+      "id": "dp_C",
+      "livemode": false,
+      "object": "dispute",
+      "payment_intent": "pi_C1",
+      "reason": "fraudulent",
+      "status": "needs_response"
+    }
+  },
+  "id": "evt_c03",
+  "livemode": false,
+  "object": "event",
+  "pending_webhooks": 1,
+  "request": {
+    "id": null,
+    "idempotency_key": null
+  },
+  "type": "charge.dispute.created"
+}

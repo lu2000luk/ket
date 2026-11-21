@@ -1,0 +1,48 @@
+{
+  "data": {
+    "appAppleId": 1234567890,
+    "bundleId": "com.example.app",
+    "bundleVersion": "42",
+    "environment": "Production",
+    "signedRenewalInfo": {
+      "autoRenewProductId": "pro.monthly",
+      "autoRenewStatus": 0,
+      "currency": "USD",
+      "environment": "Production",
+      "originalTransactionId": "2000000001",
+      "productId": "pro.monthly",
+      "recentSubscriptionStartDate": 0,
+      "renewalDate": 0,
+      "renewalPrice": 9990,
+      "signedDate": 0
+    },
+    "signedTransactionInfo": {
+      "appAccountToken": "6f1c8d4e-0b5a-4c1e-9a7d-3e2f1a0b9c8d",
+      "bundleId": "com.example.app",
+      "currency": "USD",
+      "environment": "Production",
+      "expiresDate": 1774137600000,
+      "inAppOwnershipType": "PURCHASED",
+      "originalPurchaseDate": 1771718400000,
+      "originalTransactionId": "2000000001",
+      "price": 9990,
+      "productId": "pro.monthly",
+      "purchaseDate": 1771718400000,
+      "quantity": 1,
+      "signedDate": 1771718400000,
+      "storefront": "USA",
+      "storefrontId": "143441",
+      "subscriptionGroupIdentifier": "21000000",
+      "transactionId": "2000000003",
+      "transactionReason": "RENEWAL",
+      "type": "Auto-Renewable Subscription",
+      "webOrderLineItemId": "6000000003"
+    },
+    "status": 1
+  },
+  "notificationType": "DID_CHANGE_RENEWAL_STATUS",
+  "notificationUUID": "0b7e1f8a-1111-4c6e-9a1b-000000000004",
+  "signedDate": 1772323200000,
+  "subtype": "AUTO_RENEW_DISABLED",
+  "version": "2.0"
+}

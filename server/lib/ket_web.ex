@@ -13,6 +13,7 @@ defmodule KetWeb do
       Ket.Ingest,
       Ket.Keys,
       Ket.Ops,
+      Ket.Revenue,
       Ket.Scripts,
       Ket.UserKV,
       Ket.Webhooks

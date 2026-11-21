@@ -1,0 +1,50 @@
+{
+  "data": {
+    "appAppleId": 1234567890,
+    "bundleId": "com.example.app",
+    "bundleVersion": "42",
+    "environment": "Production",
+    "signedRenewalInfo": {
+      "autoRenewProductId": "pro.yearly",
+      "autoRenewStatus": 0,
+      "currency": "USD",
+      "environment": "Production",
+      "originalTransactionId": "3000000001",
+      "productId": "pro.yearly",
+      "recentSubscriptionStartDate": 0,
+      "renewalDate": 0,
+      "renewalPrice": 9990,
+      "signedDate": 0
+    },
+    "signedTransactionInfo": {
+      "appAccountToken": "0a9b8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d",
+      "bundleId": "com.example.app",
+      "currency": "USD",
+      "environment": "Production",
+      "expiresDate": 1802217600000,
+      "inAppOwnershipType": "PURCHASED",
+      "originalPurchaseDate": 1770681600000,
+      "originalTransactionId": "3000000001",
+      "price": 59990,
+      "productId": "pro.yearly",
+      "purchaseDate": 1770681600000,
+      "quantity": 1,
+      "revocationDate": 1771545600000,
+      "revocationReason": 0,
+      "signedDate": 1770681600000,
+      "storefront": "USA",
+      "storefrontId": "143441",
+      "subscriptionGroupIdentifier": "21000000",
+      "transactionId": "3000000001",
+      "transactionReason": "PURCHASE",
+      "type": "Auto-Renewable Subscription",
+      "webOrderLineItemId": "6000000001"
+    },
+    "status": 1
+  },
+  "notificationType": "REFUND",
+  "notificationUUID": "0b7e1f8a-2222-4c6e-9a1b-000000000002",
+  "signedDate": 1771545600000,
+  "subtype": null,
+  "version": "2.0"
+}
