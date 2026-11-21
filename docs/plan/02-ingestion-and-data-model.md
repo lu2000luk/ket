@@ -1506,6 +1506,14 @@ SELECT level, count() AS users FROM (
 - User-property filters: `ket_canon(user_id) IN (SELECT ket_canon(user_id) FROM ket.user_properties WHERE env_id = … AND key = … GROUP BY user_id HAVING argMax(value, version) = …)`.
 - Cohort filters: `ket_canon(user_id) IN (SELECT user_id FROM ket.cohort_members FINAL WHERE env_id = … AND cohort_id = … AND is_deleted = 0)`.
 
+Options beyond the examples above (designed after PostHog and Amplitude; each module doc in `Ket.Query.*` has the details):
+- Trends: maths `per_user_avg|min|max|median|p90|p95|p99` (per bucket, each actor's count or, with `prop`, property sum), `first_time` (first-ever matching event in the bucket; reads the event's history before `to`) and `p75`; `trends.display: cumulative` (running totals; distinct actors so far for `unique_users`/`dau`) and `trends.smoothing` (trailing moving average). DAU/MAU is the formula `A / B` over `dau` and `mau`. `compare_to: "-1y"` compares with the range shifted back (trends, funnel, stickiness, lifecycle).
+- Funnels: `funnel.viz` `time_to_convert` (histogram of seconds between `from_step` and `to_step`, `bins` or `bin_seconds`) and `trends` (entered and converted per `interval` bucket of the first step); `breakdown_attribution` `first_touch` (default), `last_touch` or `step` (`attribution_step`).
+- Funnel correlation: `max_p_value`, `exclude` (property values or whole properties), `target_step`, type `user_properties` (every user property over the `max_props` most common keys), breakdown and sampling.
+- Retention: `cumulative` (returned in period k or later), `brackets` (columns of several periods), breakdown by the first start event's value or a user/group property, and an `average` row (mean and weighted).
+- Paths: `cleaning` (regex → alias), wildcard `groupings`, `exclude` nodes, `per: user`, `window` from the start (or before the end), `min_edge_weight`/`max_edge_weight`, drop-off per node, and paths around a funnel (`funnel_step`, `funnel_mode` between, dropoff, after, before; one path per user).
+- Stickiness and lifecycle take `compare`; stickiness takes a breakdown (actors by windows with that value), lifecycle a user-property breakdown.
+
 ### 10.4 Planner choices
 
 | Condition | Plan |
@@ -1516,6 +1524,8 @@ SELECT level, count() AS users FROM (
 | otherwise | raw `events` |
 
 The row estimate comes from `event_hourly` counts (cheap) before compiling the raw query.
+
+It applies to the kinds that may be sampled (trends of `total`/`sum` not served by the rollup, funnel, funnel correlation, paths), only when the `insights.query` Op runs it (`Ket.Query.Sampling`); an AST opts out with `auto_sampling: false` and `meta.auto_sampled` says it happened. The threshold is `Ket.Query.Limits` `sampling_threshold` until an env setting exists.
 
 ### 10.5 Execution limits (per 01 §6.2, tightened)
 
