@@ -144,6 +144,8 @@ SDK rules (all platforms):
 - `beforeSend(event) => event | null` hook in the SDK, plus `sampleRate` (default 1.0) and `ignoreErrors: (string|RegExp)[]`.
 - Identity on crashes follows consent (§5.3). With `analytics` denied, crashes are sent without `anonymous_id`/`app_user_id`, and the edge drops the IP.
 
+Node / edge, as built **[added]**: one `uncaughtException` listener also sees unhandled rejections in Node's default mode (origin `unhandledRejection`); after capturing it prints the error and exits 1 once the crash is sent (at most 2 s), unless another listener exists. `unhandledRejections: "capture"` adds an `unhandledRejection` listener instead (the process keeps running). Server crashes carry the request scope's ids and request (method, path without query, user agent) and `extra.$active_flags` (flags read in the scope, else in the process, ≤ 50). Source context is off by default. Delivery keeps 30 envelopes in memory and reports drops in a `client_report` item. The Workers wrapper is `wrapFetch` in `@ket/js/edge` (`@ket/js/workers` is an alias entry).
+
 ### 2.2 Wire format
 
 #### 2.2.1 Envelope framing (shared by Ket SDKs and Sentry SDKs)
