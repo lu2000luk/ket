@@ -71,7 +71,11 @@ const cookieOf = (req: Request, name: string): string | undefined => {
   for (const part of (req.headers.get("cookie") ?? "").split(";")) {
     const i = part.indexOf("=");
     if (i > 0 && part.slice(0, i).trim() === name)
-      return decodeURIComponent(part.slice(i + 1).trim());
+      try {
+        return decodeURIComponent(part.slice(i + 1).trim());
+      } catch {
+        return undefined; // malformed: treated as no cookie, so a fresh one replaces it
+      }
   }
   return undefined;
 };

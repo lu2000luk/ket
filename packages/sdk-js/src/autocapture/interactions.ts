@@ -21,6 +21,14 @@ const EVENT_ATTR = "data-ket-event";
 const PROP_ATTR = "data-ket-prop-";
 const VALUE_ATTR = "data-ket-capture-value";
 
+/** decodeURIComponent, or the raw text when it is malformed (`%E0`). */
+const decodeSafe = (s: string) => {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+};
 const q = (s: string) => s.slice(0, 200).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 
 const nth = (el: Element) => {
@@ -160,8 +168,7 @@ export function interactionsPlugin(api: KetPluginApi): () => void {
     if (downloads && (file || a.hasAttribute("download")))
       api.capture("$file_download", {
         $href: cleanUrl(u.href),
-        $file_name:
-          a.getAttribute("download") || decodeURIComponent(u.pathname.split("/").pop() ?? ""),
+        $file_name: a.getAttribute("download") || decodeSafe(u.pathname.split("/").pop() ?? ""),
         ...(file ? { $file_ext: file[1].toLowerCase() } : {}),
         $current_url: here(),
       });
