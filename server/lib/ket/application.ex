@@ -1,7 +1,7 @@
 defmodule Ket.Application do
   @moduledoc false
   use Application
-  use Boundary, deps: [Ket.Boot, Ket.Cluster, Ket.Keys, Ket.Roles, KetWeb]
+  use Boundary, deps: [Ket.Boot, Ket.Cluster, Ket.Keys, Ket.Roles, Ket.Users, KetWeb]
 
   @impl true
   def start(_type, _args) do
@@ -39,7 +39,9 @@ defmodule Ket.Application do
   defp keys(boot) do
     [
       {Phoenix.PubSub, name: Ket.PubSub},
-      {Ket.Keys.Cache, load: boot[:app_db_url] != nil}
+      {Ket.Keys.Cache, load: boot[:app_db_url] != nil},
+      # identity hot map: owners and every reader of canonical ids (02 §8.3, §8.5)
+      Ket.Users
     ]
   end
 

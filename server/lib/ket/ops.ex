@@ -28,7 +28,8 @@ defmodule Ket.Ops do
       Ket.Query,
       Ket.Repo,
       Ket.Tenancy,
-      Ket.UserKV
+      Ket.UserKV,
+      Ket.Users
     ],
     exports: []
 
@@ -51,7 +52,8 @@ defmodule Ket.Ops do
     Ket.Ops.Users.KvDelete,
     Ket.Ops.Users.KvGet,
     Ket.Ops.Users.KvList,
-    Ket.Ops.Users.KvSet
+    Ket.Ops.Users.KvSet,
+    Ket.Ops.Users.Merge
   ]
 
   @by_name Enum.reduce(@ops, %{}, fn mod, acc ->

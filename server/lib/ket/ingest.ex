@@ -17,7 +17,7 @@ defmodule Ket.Ingest do
   sit between the limits step and the WAL and are not built yet.
   """
   use Boundary,
-    deps: [Ket.Keys, Ket.Wire, Ket.Error, Ket.ID, Ket.Cluster, Ket.Compliance],
+    deps: [Ket.Keys, Ket.Wire, Ket.Error, Ket.ID, Ket.Cluster, Ket.Compliance, Ket.Users],
     exports: [WAL, FanOut, RateLimit, Dedup, Tables, JSON, Compat, Inflight, Region]
 
   alias Ket.Compliance.Consent

@@ -54,6 +54,29 @@ defmodule Ket.UserKV.State do
       else: {{:ok, dropped}, state |> Map.put(:kv, kv) |> Map.put(:kvv, vv(state) + 1)}
   end
 
+  @doc "Empties the live entries and returns them (the source half of `Ket.UserKV.merge/4`)."
+  def take(state, now) do
+    case state |> kv() |> Map.filter(fn {_, e} -> live?(e, now) end) do
+      live when live == %{} -> {{:ok, %{}}, state}
+      live -> {{:ok, live}, state |> Map.put(:kv, %{}) |> Map.put(:kvv, vv(state) + 1)}
+    end
+  end
+
+  @doc "Copies taken entries whose key the user lacks, with new versions, while the per-user limits allow (02 §9.5)."
+  def absorb(state, taken, now) do
+    kv = state |> kv() |> Map.filter(fn {_, e} -> live?(e, now) end)
+
+    {kv, vv} =
+      taken
+      |> Enum.sort()
+      |> Enum.reduce({kv, vv(state)}, fn {k, {value, _, exp, size, actor}}, {kv, vv} ->
+        kv2 = Map.put(kv, k, {value, vv + 1, exp, size, actor})
+        if is_map_key(kv, k) or limits(kv2) != :ok, do: {kv, vv}, else: {kv2, vv + 1}
+      end)
+
+    {{:ok, :merged}, state |> Map.put(:kv, kv) |> Map.put(:kvv, vv)}
+  end
+
   defp kv(state), do: Map.get(state, :kv, %{})
   defp vv(state), do: Map.get(state, :kvv, 0)
 
