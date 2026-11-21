@@ -99,4 +99,29 @@ defmodule Ket.ConfigTest do
     refute dump =~ @secret
     assert dump =~ "postgres://ket:[REDACTED]@db/ket"
   end
+
+  test "placeholder secrets are rejected" do
+    assert {:error, "KET_SECRET_KEY_BASE: expected a real secret" <> _} =
+             Ket.Config.from_env(%{"KET_SECRET_KEY_BASE" => "change-me-" <> @secret})
+
+    assert {:error, "KET_CH_PASSWORD: expected a real secret" <> _} =
+             Ket.Config.from_env(%{"KET_CH_PASSWORD" => "change-me"})
+  end
+
+  test "KET_CH_USER / KET_CH_PASSWORD override the URL userinfo, any characters" do
+    pw = "p/a#s?s%40 w:d"
+
+    assert {:ok, c} =
+             Ket.Config.from_env(%{
+               "KET_CH_URL" => "http://old:old@ch:8123/ket",
+               "KET_CH_USER" => "ket",
+               "KET_CH_PASSWORD" => pw
+             })
+
+    assert [username: "ket", password: ^pw] =
+             Keyword.take(Ket.CH.conn_opts(c[:ch_url]), [:username, :password])
+
+    assert Ket.CH.conn_opts(c[:ch_url])[:hostname] == "ch"
+    refute inspect(Ket.Config.redact(c)) =~ "p/a#s"
+  end
 end

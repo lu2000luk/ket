@@ -9,7 +9,10 @@ defmodule Ket.CH.Migrator do
     * `{on_cluster}` - `ON CLUSTER <cluster>` in cluster mode, empty on a single node
     * `{engine}`     - `Replicated` in cluster mode, empty on a single node; write `ENGINE = {engine}MergeTree`
 
-  A file holds several statements separated by `;` at a line end. No concurrency guard: run from one place (the jobs leader).
+  A file holds several statements separated by `;` at a line end. A version is recorded only after all
+  its statements ran, so a failure part-way re-runs the earlier statements: every statement must be
+  idempotent (`IF NOT EXISTS`, `IF EXISTS`, ...). No concurrency guard here: `Ket.Boot` serializes
+  runs with a cluster-wide lock.
   """
 
   @ident ~r/^[A-Za-z_][A-Za-z0-9_]*$/
@@ -33,13 +36,7 @@ defmodule Ket.CH.Migrator do
     exec(conn, "CREATE DATABASE IF NOT EXISTS {database} {on_cluster}", vars)
     exec(conn, bookkeeping_ddl(), vars)
 
-    applied =
-      conn
-      |> Ch.query!("SELECT version FROM #{db}.schema_migrations")
-      |> Map.fetch!(:rows)
-      |> List.flatten()
-
-    for {version, name, file} <- migrations(path), version not in applied do
+    for {version, name, file} <- pending_migrations(conn, db, path) do
       file |> File.read!() |> statements() |> Enum.each(&exec(conn, &1, vars))
 
       Ch.query!(
@@ -50,6 +47,25 @@ defmodule Ket.CH.Migrator do
 
       version
     end
+  end
+
+  @doc "Versions not yet applied; raises when the database or bookkeeping table does not exist."
+  @spec pending(GenServer.server(), keyword) :: [pos_integer]
+  def pending(conn, opts) do
+    path = opts[:path] || Application.app_dir(:ket, "priv/ch/migrations")
+
+    for {version, _, _} <- pending_migrations(conn, Keyword.fetch!(opts, :database), path),
+        do: version
+  end
+
+  defp pending_migrations(conn, db, path) do
+    applied =
+      conn
+      |> Ch.query!("SELECT version FROM #{db}.schema_migrations")
+      |> Map.fetch!(:rows)
+      |> List.flatten()
+
+    for {version, _, _} = m <- migrations(path), version not in applied, do: m
   end
 
   @doc "Expands the template variables."
