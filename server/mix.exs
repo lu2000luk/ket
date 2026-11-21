@@ -66,7 +66,8 @@ defmodule Ket.MixProject do
       {:credo, "~> 1.7.19", only: [:dev, :test], runtime: false},
       {:sobelow, "~> 0.19.0", only: [:dev, :test], runtime: false},
       {:mix_audit, "~> 2.1.5", only: [:dev, :test], runtime: false},
-      {:benchee, "~> 1.5.1", only: [:dev, :test]}
+      {:benchee, "~> 1.5.1", only: [:dev, :test]},
+      {:stream_data, "~> 1.4.0", only: [:dev, :test]}
     ]
   end
 end
