@@ -332,7 +332,27 @@ defmodule Ket.GroupsMoreTest do
 
     assert b.changes == %{"display_name_plural" => ["Organizations", "Orgs"]}
 
-    assert {:error, %Error{code: :not_found}} =
-             Ops.run("groups.update_type", c.admin, %{input | "group_type" => "nope"})
+    # an unknown type is created (public-key events cannot register one), up to 5
+    assert {:ok, %{name: "plan", index: 2, display_name: "Organization"}} =
+             Ops.run("groups.update_type", c.admin, %{input | "group_type" => "plan"})
+
+    for t <- ~w(t4 t5), do: {:ok, _} = Groups.register(c.project.id, t)
+
+    assert {:error, %Error{code: :invalid_input, details: %{reason: "group_type_limit"}}} =
+             Ops.run("groups.update_type", c.admin, %{input | "group_type" => "t6"})
+  end
+
+  test "group read Ops default to the Ket.CH.Read pool when no :conn is given", c do
+    unless Process.whereis(Ket.CH.Read),
+      do: start_supervised!({Ch, F.conn() ++ [name: Ket.CH.Read]})
+
+    identify(c, [ev("$groupidentify", 1_793_000_000_000, set: ~s({"seats":1}))])
+    input = %{"env_id" => c.env.id, "group_type" => "company"}
+
+    assert {:ok, [%{key: "seats"}]} =
+             Ops.run("groups.property_definitions", c.viewer, input, canon_fn: c.fx.canon)
+
+    assert {:ok, %{groups: _}} =
+             Ops.run("groups.list", c.viewer, input, canon_fn: c.fx.canon)
   end
 end

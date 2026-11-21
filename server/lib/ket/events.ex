@@ -77,8 +77,9 @@ defmodule Ket.Events do
     where(q, [d], d.hidden == ^hidden)
   end
 
-  # LIKE wildcards in a search are literal; both databases treat `\` as the escape only with ESCAPE, so drop them
-  defp escape(s), do: String.replace(s, ["%", "_", "\\"], "")
+  # `%` and `\` are dropped (both databases treat `\` as the escape only with ESCAPE); `_` stays: as a one-character
+  # wildcard it still matches itself, so snake_case names are found
+  defp escape(s), do: String.replace(s, ["%", "\\"], "")
 
   defp page(q, filters) do
     q
@@ -261,12 +262,17 @@ defmodule Ket.Events do
   defp upsert({schema, field, replace}, project_id, found, now, row) do
     names = found |> Map.keys() |> Enum.filter(&(byte_size(&1) in 1..@max_name))
 
+    # chunked: SQLite binds one variable per `in` element (at most 32,766), and dynamic keys exceed that
     existing =
-      from(d in schema,
-        where: d.project_id == ^project_id and field(d, ^field) in ^names,
-        select: field(d, ^field)
-      )
-      |> Repo.all()
+      names
+      |> Enum.chunk_every(1000)
+      |> Enum.flat_map(fn chunk ->
+        from(d in schema,
+          where: d.project_id == ^project_id and field(d, ^field) in ^chunk,
+          select: field(d, ^field)
+        )
+        |> Repo.all()
+      end)
       |> MapSet.new()
 
     room = max(@max_defs - count(schema, project_id), 0)

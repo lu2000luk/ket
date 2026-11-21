@@ -48,7 +48,8 @@ defmodule Ket.GroupsTest do
 
   defp ev(name, groups, opts \\ []) do
     {name, @ts, "anon-1", nil, nil, nil, 0, :crypto.strong_rand_bytes(16),
-     Keyword.get(opts, :props, "{}"), opts[:set], nil, [], groups, false}
+     Keyword.get(opts, :props, "{}"), opts[:set], nil, [], groups,
+     Keyword.get(opts, :verified, true)}
   end
 
   defp column(row, name), do: Enum.at(row, Enum.find_index(Rows.columns(:events), &(&1 == name)))
@@ -83,6 +84,21 @@ defmodule Ket.GroupsTest do
 
     [row] = Rows.rows(:events, c.env.id, {e, cols})
     assert {column(row, "group_0"), column(row, "group_1")} == {"acme", nil}
+  end
+
+  test "enrich: an unverified (public-key) event uses existing types only", c do
+    {:ok, 0} = Groups.register(c.project.id, "company")
+
+    {[{_, cols}], ws} =
+      Groups.enrich(c.env.id, [ev("view", [{"company", "acme"}, {"junk", "x"}], verified: false)])
+
+    assert cols == %{group_0: "acme"}
+    assert ws == %{group_type_unknown: 1}
+    assert Groups.type_indexes(c.project.id) == %{"company" => 0}
+
+    # a trusted event registers it
+    {[{_, cols}], %{}} = Groups.enrich(c.env.id, [ev("view", [{"junk", "x"}])])
+    assert cols == %{group_1: "x"}
   end
 
   test "$groupidentify writes group_properties; the Ops read them per env", c do

@@ -20,7 +20,8 @@ defmodule Ket.Ingest.Warnings do
     (`[:ket, :ingest, :warnings, :overflow]`). Samples are ≤ 2 KiB, so the table stays under ~25 MiB.
 
   Codes in use: edge `future_timestamp`, `too_old`, `old_timestamp`, `invalid_batch_id`, `name_too_long`,
-  `distinct_id_too_long`, `consent_dropped`, `cookieless_unavailable`, `group_type_limit`; enrichment
+  `distinct_id_too_long`, `consent_dropped`, `cookieless_unavailable`, `group_type_limit`,
+  `group_type_unknown`; enrichment
   `bot_dropped`, `blocked_event`, `pii_hashed`, `unknown_builtin`, `missing_builtin_property`,
   `unknown_registry_value`, `invalid_device_id`, `invalid_session_id`; identity `identify_conflict`; decoders
   `missing_distinct_id`, `string_truncated` (plan `value_truncated`), `properties_truncated` (plan

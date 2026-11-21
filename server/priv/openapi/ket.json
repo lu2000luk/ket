@@ -8981,7 +8981,7 @@
       "patch": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Sets the dashboard labels of a group type (for example `company` shown as \"Organization\" /\n\"Organizations\"). The type's name, which events use in `groups` and `group()`, never changes. Fields not\npassed are kept. not_found for an unknown type.\n",
+        "description": "Sets the dashboard labels of a group type (for example `company` shown as \"Organization\" /\n\"Organizations\"). The type's name, which events use in `groups` and `group()`, never changes. Fields not\npassed are kept. An unknown type is created (it takes the lowest free index; invalid_input with reason\ngroup_type_limit past 5 types): public-key (browser, mobile) events only use existing types, so an app\nwithout a secret-key or verified event defines its types here first.\n",
         "operationId": "groups.update_type",
         "parameters": [
           {
@@ -9047,7 +9047,7 @@
                 }
               }
             },
-            "description": "Set a group type's display names"
+            "description": "Create a group type or set its display names"
           },
           "default": {
             "content": {
@@ -9060,7 +9060,7 @@
             "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
           }
         },
-        "summary": "Set a group type's display names",
+        "summary": "Create a group type or set its display names",
         "tags": [
           "users"
         ]

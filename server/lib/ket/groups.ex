@@ -3,16 +3,18 @@ defmodule Ket.Groups do
   Groups (accounts, 02 §2.1, §7.3): the per-project group type registry, the ingest step that maps an event's
   `groups` to the `events.group_0..4` columns (02 §6.5 step 7), and reads of one group's properties.
 
-  A project has at most 5 group types. A type gets the lowest free index the first time an event names it
-  and keeps it for good, so the `group_<index>` column of stored events never changes meaning. Events naming a
-  sixth type keep their other groups and count an ingestion warning `group_type_limit`.
+  A project has at most 5 group types. A type gets the lowest free index the first time a trusted event names it
+  (secret key, or a verified user token) or `update_type/3` creates it, and keeps it for good, so the
+  `group_<index>` column of stored events never changes meaning. Events naming a sixth type keep their other
+  groups and count an ingestion warning `group_type_limit`; an untrusted (public-key) event naming a type that
+  does not exist yet counts `group_type_unknown`, so end users cannot use up the 5 slots.
 
   `$groupidentify` (`group(type, key, props)`) also writes its `set` map to `group_properties` (one row per key,
   `version` = event time in ms, so the latest event wins), `set_once` keys (the earliest wins, a `set` beats
   them) and `unset` keys (deleted). Values are JSON text, like `user_properties`.
 
   A type's `name` never changes (ingest matches events by it); `update_type/3` sets its dashboard labels
-  `display_name` and `display_name_plural`. Reads over ClickHouse beyond `get/5` are in `Ket.Groups.Read`.
+  `display_name` and `display_name_plural`, creating the type when it is new. Reads over ClickHouse beyond `get/5` are in `Ket.Groups.Read`.
   """
   use Boundary, deps: [Ket.Error, Ket.ID, Ket.Query, Ket.Repo, Ket.Tenancy], exports: [Type]
 
@@ -118,15 +120,18 @@ defmodule Ket.Groups do
         {ev, acc}
 
       pairs ->
-        {cols, acc} = Enum.reduce(pairs, {%{}, acc}, &column/2)
+        # only trusted events (secret key, verified user token: element 14) register a new type, so public-key
+        # end users cannot fill the project's 5 slots for good
+        new? = elem(ev, 13) == true
+        {cols, acc} = Enum.reduce(pairs, {%{}, acc}, &column(&1, &2, new?))
         {with_identify(ev, cols, elem(acc, 0)), acc}
     end
   end
 
-  defp column({type, key}, {cols, {snap, ws}}) do
-    case index(snap, type) do
+  defp column({type, key}, {cols, {snap, ws}}, new?) do
+    case index(snap, type, new?) do
       {:ok, i, snap} -> {Map.put(cols, elem(@columns, i), key), {snap, ws}}
-      {:error, snap} -> {cols, {snap, Map.update(ws, :group_type_limit, 1, &(&1 + 1))}}
+      {:error, code, snap} -> {cols, {snap, Map.update(ws, code, 1, &(&1 + 1))}}
     end
   end
 
@@ -174,18 +179,21 @@ defmodule Ket.Groups do
     _, _ -> nil
   end
 
-  defp index({project_id, types} = snap, type) do
+  defp index({project_id, types} = snap, type, new?) do
     case types do
       %{^type => i} ->
         {:ok, i, snap}
 
       _ when map_size(types) >= @max_types ->
-        {:error, snap}
+        {:error, :group_type_limit, snap}
+
+      _ when not new? ->
+        {:error, :group_type_unknown, snap}
 
       _ ->
         case register(project_id, type) do
           {:ok, i} -> {:ok, i, {project_id, Map.put(types, type, i)}}
-          {:error, _} -> {:error, snap}
+          {:error, _} -> {:error, :group_type_limit, snap}
         end
     end
   end
@@ -251,7 +259,7 @@ defmodule Ket.Groups do
 
       params = %{"e" => env, "t" => i, "k" => key}
 
-      case Ch.query(Keyword.get(opts, :conn, Ket.CH.Read), sql, params) do
+      case Ch.query(opts[:conn] || Ket.CH.Read, sql, params) do
         {:ok, %{rows: []}} ->
           {:error, Error.new(:not_found, "group not found")}
 
@@ -280,14 +288,15 @@ defmodule Ket.Groups do
 
   @doc """
   Sets a type's `display_name` / `display_name_plural` (`attrs`, 1..64 chars; nil clears). Returns
-  `{:ok, old, new}`; `not_found` for an unknown type.
+  `{:ok, old, new}`. An unknown type is created first (lowest free index; `group_type_limit` past 5), so
+  public-key apps can define the types their events use.
   """
   @spec update_type(String.t(), String.t(), map) ::
           {:ok, struct(), struct()} | {:error, Error.t() | Ecto.Changeset.t()}
   def update_type(project_id, name, attrs) do
     case Repo.one(from t in Type, where: t.project_id == ^project_id and t.name == ^name) do
       nil ->
-        {:error, Error.new(:not_found, "unknown group type")}
+        with {:ok, _} <- register(project_id, name), do: update_type(project_id, name, attrs)
 
       old ->
         changeset =

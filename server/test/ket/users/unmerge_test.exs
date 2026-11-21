@@ -123,6 +123,27 @@ defmodule Ket.Users.UnmergeTest do
     assert audit.actor_id == c.dev.id
   end
 
+  test "a resumed squash restores ids unmerged since the job started, not since its last attempt",
+       c do
+    at = DateTime.utc_now()
+    assert {:ok, %{statements: 1}} = Squash.run(c.ch ++ [poll_ms: 20])
+    assert {:ok, _} = unmerge(c, c.dev, c.anon)
+    settle(c)
+
+    # an attempt before a snooze: its mutation, from pairs found before the unmerge, lands after the restore
+    {:ok, e} = Conn.uuid(c.env.id, "env")
+    [[part]] = Ch.query!(c.fx.w, "SELECT DISTINCT _partition_id FROM #{c.fx.db}.events").rows
+    Ch.query!(c.fx.w, Squash.statement(c.fx.db, part, [{e, c.a, c.u}]))
+    settle(c)
+    assert [[[_], _]] = users(c)
+
+    # the resumed attempt (same job, same inserted_at) puts them back
+    assert {:ok, %{statements: 0}} = Squash.run([at: at] ++ c.ch ++ [poll_ms: 20])
+    settle(c)
+    assert [[ids, 2]] = users(c)
+    assert Enum.sort(ids) == Enum.sort([c.a, c.u])
+  end
+
   test "unmerge tells the insight result cache: the tombstone and the event restore", c do
     :ok = Phoenix.PubSub.subscribe(Ket.PubSub, Cache.topic())
     assert {:ok, %{statements: 1}} = Squash.run(c.ch ++ [poll_ms: 20])
