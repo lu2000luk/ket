@@ -15,7 +15,7 @@ defmodule Ket.Spikes.S8SquashTest do
   @merges 400
 
   setup do
-    db = "s8_#{System.unique_integer([:positive])}"
+    db = "s8_#{Base.encode16(:crypto.strong_rand_bytes(5), case: :lower)}"
 
     conns =
       for port <- 19_123..19_125, do: elem(Ch.start_link(Keyword.put(@conn, :port, port)), 1)

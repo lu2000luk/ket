@@ -14,7 +14,9 @@ defmodule KetWeb.Edge.ComputedSocket do
   | `{"op":"value","key","user","value","version","updated_at","expires_at"}` | `value: null` for a missing or deleted value |
   | `{"op":"error","code","message","key"?,"user"?}` | a rejected frame or `sub` (nothing subscribed), or a pair dropped later (`token_expired`, `forbidden`); a failed `auth` closes the socket (1008) |
 
-  The server pings every heartbeat; a connection with no frame (pong included) for 90 s is closed.
+  The server pings every heartbeat; a connection with no frame (pong included) for 90 s is closed. A connection that
+  sends data frames faster than `frame_rate` per second (burst `frame_burst`), or an invalid frame before `auth`, is
+  closed (1008). A `sub`/`unsub` lists at most 100 keys.
   """
   @behaviour WebSock
 
@@ -35,18 +37,48 @@ defmodule KetWeb.Edge.ComputedSocket do
   @impl true
   def init(state) do
     Process.send_after(self(), :ket_cmp_auth_timeout, Stream.config(:auth_timeout_ms))
-    {:ok, Map.merge(state, %{stream: nil, started: System.monotonic_time()})}
+
+    {:ok,
+     Map.merge(state, %{
+       stream: nil,
+       started: System.monotonic_time(),
+       tokens: Stream.config(:frame_burst),
+       at: System.monotonic_time(:millisecond)
+     })}
   end
 
   @impl true
-  def handle_in({text, opcode: :text}, st) do
-    case Jason.decode(text) do
-      {:ok, %{"op" => op} = frame} -> op(op, frame, st)
-      _ -> reply([error(:invalid_input, "frames are JSON objects with an op")], st)
+  def handle_in(frame, st) do
+    case take(st) do
+      {:ok, st} -> handle_frame(frame, st)
+      :error -> close(error(:rate_limited, "too many frames"), st)
     end
   end
 
-  def handle_in(_binary, st), do: reply([error(:invalid_input, "frames are JSON text")], st)
+  defp handle_frame({text, opcode: :text}, st) do
+    case Jason.decode(text) do
+      {:ok, %{"op" => op} = frame} -> op(op, frame, st)
+      _ -> invalid_frame("frames are JSON objects with an op", st)
+    end
+  end
+
+  defp handle_frame(_binary, st), do: invalid_frame("frames are JSON text", st)
+
+  defp invalid_frame(msg, %{stream: nil} = st), do: close(error(:invalid_input, msg), st)
+  defp invalid_frame(msg, st), do: reply([error(:invalid_input, msg)], st)
+
+  # token bucket: `frame_rate` frames per second, at most `frame_burst` banked
+  defp take(st) do
+    now = System.monotonic_time(:millisecond)
+
+    tokens =
+      min(
+        Stream.config(:frame_burst),
+        st.tokens + (now - st.at) * Stream.config(:frame_rate) / 1000
+      )
+
+    if tokens >= 1, do: {:ok, %{st | tokens: tokens - 1, at: now}}, else: :error
+  end
 
   @impl true
   def handle_control(_pong, st), do: {:ok, st}
@@ -70,8 +102,8 @@ defmodule KetWeb.Edge.ComputedSocket do
       {:close, err} ->
         close(Map.put(err, :op, "error"), st)
 
-      {s, errors} ->
-        reply([{:ping, ""} | Enum.map(errors, &frame({:error, &1}))], %{st | stream: s})
+      {s, out} ->
+        reply([{:ping, ""} | Enum.map(out, &frame/1)], %{st | stream: s})
     end
   end
 
@@ -79,7 +111,7 @@ defmodule KetWeb.Edge.ComputedSocket do
 
   @impl true
   def terminate(_reason, %{stream: %{auth: auth}} = st),
-    do: Stream.release(auth, st.ip, :ws, st.started)
+    do: Stream.release(auth, :ws, st.started)
 
   def terminate(_reason, _st), do: :ok
 
@@ -90,8 +122,8 @@ defmodule KetWeb.Edge.ComputedSocket do
 
     with {:ok, k} <- Keys.authenticate_public(key),
          auth = Map.merge(k, %{token: key, user_token: token}),
-         :ok <- authenticate(st, auth) do
-      {:ok, %{st | stream: next(st.stream, auth)}}
+         {:ok, s, out} <- authenticate(st, auth) do
+      reply(Enum.map(out, &frame/1), %{st | stream: s})
     else
       {:error, %Ket.Error{} = e} -> close(error(e.code, e.message), st)
       _ -> close(error(:unauthenticated, "a ket_pk_ or ket_sk_ key is required"), st)
@@ -119,31 +151,30 @@ defmodule KetWeb.Edge.ComputedSocket do
 
   defp op(_op, _f, st), do: reply([error(:invalid_input, "unknown op")], st)
 
-  # the first auth admits the connection; a later one must stay in the same env
-  defp authenticate(%{stream: nil} = st, auth), do: Stream.admit(auth, st.ip, :ws)
+  # the first auth admits the connection; a later one must stay in the same env and is admitted again for its key
+  defp authenticate(%{stream: nil} = st, auth) do
+    with :ok <- Stream.admit(auth, st.ip, :ws) do
+      Stream.heartbeat()
+      {:ok, Stream.new(auth), []}
+    end
+  end
 
-  defp authenticate(%{stream: s}, auth) do
+  defp authenticate(%{stream: s} = st, auth) do
     if auth.env_id == s.auth.env_id,
-      do: :ok,
+      do: Stream.reauth(s, auth, st.ip),
       else: {:error, Ket.Error.new(:forbidden, "a socket stays in one environment")}
   end
 
-  defp next(nil, auth) do
-    Stream.heartbeat()
-    Stream.new(auth)
-  end
-
-  defp next(s, auth), do: Stream.reauth(s, auth)
-
-  defp pairs(%{"keys" => keys} = f) when is_list(keys) do
+  defp pairs(%{"keys" => keys} = f) when is_list(keys) and length(keys) <= 100 do
     user = f["user"]
 
-    if is_nil(user) or is_binary(user),
+    if is_nil(user) or (is_binary(user) and byte_size(user) in 1..512),
       do: {:ok, Enum.map(keys, &{&1, user})},
-      else: {:error, Ket.Error.new(:invalid_input, "user must be a string")}
+      else: {:error, Ket.Error.new(:invalid_input, "user must be an app user id (1..512 bytes)")}
   end
 
-  defp pairs(_f), do: {:error, Ket.Error.new(:invalid_input, "keys must be a list")}
+  defp pairs(_f),
+    do: {:error, Ket.Error.new(:invalid_input, "keys must be a list of at most 100 keys")}
 
   defp frame({:value, p}), do: {:text, Jason.encode!(Map.put(p, :op, "value"))}
   defp frame({:error, err}), do: {:text, Jason.encode!(Map.put(err, :op, "error"))}

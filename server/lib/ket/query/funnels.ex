@@ -112,24 +112,9 @@ defmodule Ket.Query.Funnels do
   # ---- compilation ----
 
   @spec compile(Ast.t(), map, Ctx.t(), :current | :previous) :: {:ok, Compiled.t()}
-  def compile(%Ast{funnel: f} = ast, prep, %Ctx{} = ctx, period \\ :current) do
-    params = Params.new(ctx.env_id, prep.timezone, ctx.now)
-    {with_sql, params} = Range.with_sql(prep.range, prep.interval, period, params)
+  def compile(%Ast{} = ast, prep, %Ctx{} = ctx, period \\ :current) do
+    {with_sql, per_user, params} = outcome(ast, prep, ctx, period)
     n = length(ast.series)
-
-    {raw, params} = Enum.map_reduce(ast.series, params, &cond_sql(&1, ctx, &2))
-    {excl, params} = Enum.map_reduce(f.exclusions, params, &cond_sql(&1, ctx, &2))
-    # entering: the first step must happen in the date range
-    steps = List.update_at(raw, 0, fn {e, c} -> {e, "(#{c} AND ts < to_ts)"} end)
-    {where, params} = where(ast, prep, ctx, f, raw ++ excl, params)
-    bdx = bd_expr(ast.breakdown, ctx)
-
-    {inner, level, times} =
-      if f.order == "unordered",
-        do: unordered(ast, ctx, f, raw, bdx, where),
-        else: sequential(ast, ctx, f, steps, excl, bdx, where)
-
-    {per_user, params} = per_user(ast.breakdown, ctx, inner, level, times, params)
     top = if ast.breakdown, do: ast.breakdown.limit, else: 1
 
     sql = """
@@ -167,6 +152,38 @@ defmodule Ket.Query.Funnels do
        plans: [:raw]
      }}
   end
+
+  @doc """
+  The per-user funnel outcome, shared with `Ket.Query.Correlation`: `{with_sql, per_user_sql, params}`, where
+  `per_user_sql` returns one row per entering canonical user: `u`, `bd` (breakdown value, `''` without one),
+  `level` (steps reached, >= 1) and `times` (ms of each reached step). `with_sql` defines `from_ts`, `to_ts`.
+  """
+  @spec outcome(Ast.t(), map, Ctx.t(), :current | :previous) ::
+          {String.t(), String.t(), Params.t()}
+  def outcome(%Ast{funnel: f} = ast, prep, %Ctx{} = ctx, period) do
+    params = Params.new(ctx.env_id, prep.timezone, ctx.now)
+    {with_sql, params} = Range.with_sql(prep.range, prep.interval, period, params)
+
+    {raw, params} = Enum.map_reduce(ast.series, params, &cond_sql(&1, ctx, &2))
+    {excl, params} = Enum.map_reduce(f.exclusions, params, &cond_sql(&1, ctx, &2))
+    # entering: the first step must happen in the date range
+    steps = List.update_at(raw, 0, fn {e, c} -> {e, "(#{c} AND ts < to_ts)"} end)
+    {where, params} = where(ast, prep, ctx, f, raw ++ excl, params)
+    bdx = bd_expr(ast.breakdown, ctx)
+
+    {inner, level, times} =
+      if f.order == "unordered",
+        do: unordered(ast, ctx, f, raw, bdx, where),
+        else: sequential(ast, ctx, f, steps, excl, bdx, where)
+
+    {per_user, params} = per_user(ast.breakdown, ctx, inner, level, times, params)
+    {with_sql, per_user, params}
+  end
+
+  @doc "The funnel's event scope without the step-event filter: env, read range, bots, global and test filters."
+  @spec scope_where(Ast.t(), map, Ctx.t(), Params.t()) :: {String.t(), Params.t()}
+  def scope_where(%Ast{funnel: f} = ast, prep, ctx, params),
+    do: where(ast, prep, ctx, %{f | order: "strict"}, [], params)
 
   # {bound event placeholder, `event = e AND <filters>`}
   defp cond_sql(s, ctx, params) do
@@ -333,7 +350,7 @@ defmodule Ket.Query.Funnels do
     {sub, params} = Filter.user_prop_sql(ctx, params, prop, "ub_u", "ub_sx")
 
     {"""
-     SELECT if(ifNull(ub.ub_sx, '') = '', '$none', ub.ub_sx) AS bd, #{level} AS level, #{times} AS times
+     SELECT p.u AS u, if(ifNull(ub.ub_sx, '') = '', '$none', ub.ub_sx) AS bd, #{level} AS level, #{times} AS times
          FROM (#{inner}) AS p LEFT JOIN (#{sub}) AS ub ON p.u = ub.ub_u
      """, params}
   end
@@ -350,7 +367,7 @@ defmodule Ket.Query.Funnels do
 
   defp per_user(breakdown, _ctx, inner, level, times, params) do
     bd = if breakdown, do: "if(b0 = '', '$none', b0)", else: "''"
-    {"SELECT #{bd} AS bd, #{level} AS level, #{times} AS times FROM (#{inner})", params}
+    {"SELECT u, #{bd} AS bd, #{level} AS level, #{times} AS times FROM (#{inner})", params}
   end
 
   defp join(list), do: Enum.join(list, ", ")

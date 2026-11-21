@@ -4,8 +4,8 @@ defmodule Ket.Ingest.Rows do
 
   Routing by event name: `$heatmap` explodes into `heatmap_points` (02 §3.1), `$flag_exposure` goes to
   `flag_exposures` (05 §F5), everything else to `events`. A `$groupidentify` that `Ket.Groups.enrich/2` resolved
-  (columns `group_type_index`, `group_key`) also writes its `set` keys to `group_properties` (02 §7.3). Column lists are in migration order with the type
-  each value is encoded as; `properties` is sent as JSON text (`input_format_binary_read_json_as_string`,
+  (columns `group_type_index`, `group_key`) also writes its `set` keys to `group_properties` (02 §7.3).
+  Column lists are in migration order with the type each value is encoded as; `properties` is sent as JSON text (`input_format_binary_read_json_as_string`,
   spike S-I3). Absent values are the zero UUID / empty string / 0 sentinels (OD-65), never NULL.
 
   A WAL event is the 14-tuple of `Ket.Ingest` (its last element, `identity_verified`, fills that column), or
@@ -20,6 +20,8 @@ defmodule Ket.Ingest.Rows do
   @retention_days 365
   # DateTime64(3) range ClickHouse reads back (1900..2299); out-of-range client clocks are clamped, not fatal
   @max_ms 10_413_791_999_999
+  # `Date` is UInt16 days since 1970
+  @max_day ~D[2149-06-06]
   @viewports [320, 375, 414, 768, 1024, 1280, 1440, 1920]
 
   @lc "LowCardinality(String)"
@@ -127,12 +129,26 @@ defmodule Ket.Ingest.Rows do
   @spec encode(table(), String.t(), [Ket.Ingest.event() | {Ket.Ingest.event(), map()}]) ::
           {non_neg_integer(), binary()}
   def encode(table, env_id, events) do
-    env = env_bin(env_id)
+    rows = encode_each(table, env_id, events)
+    {length(rows), IO.iodata_to_binary(rows)}
+  end
 
-    rows =
-      for ev <- events, routed?(ev, table), row <- rows(table, env_id, env, ev), do: row
+  @doc "Like `encode/3`, one RowBinary binary per row (the batcher bisects a rejected batch by row)."
+  @spec encode_each(table(), String.t(), [Ket.Ingest.event() | {Ket.Ingest.event(), map()}]) ::
+          [binary()]
+  def encode_each(table, env_id, events) do
+    case Enum.filter(events, &routed?(&1, table)) do
+      [] ->
+        []
 
-    {length(rows), rows |> Ch.RowBinary.encode_rows(types(table)) |> IO.iodata_to_binary()}
+      mine ->
+        env = env_bin(env_id)
+        types = types(table)
+
+        for ev <- mine,
+            row <- rows(table, env_id, env, ev),
+            do: [row] |> Ch.RowBinary.encode_rows(types) |> IO.iodata_to_binary()
+    end
   end
 
   defp routed?({_, %{group_key: _}}, :group_properties), do: true
@@ -207,7 +223,7 @@ defmodule Ket.Ingest.Rows do
         base = %{
           env_id: env,
           flag_key: key,
-          day: DateTime.to_date(at),
+          day: Enum.min([DateTime.to_date(at), @max_day], Date),
           user_id: user_id(env_id, anon, app),
           variant: text(p["$variant"]),
           flag_id: uuid(p["$flag_id"]),
@@ -288,11 +304,12 @@ defmodule Ket.Ingest.Rows do
 
   defp dt(ms), do: ms |> max(0) |> min(@max_ms) |> DateTime.from_unix!(:millisecond)
 
-  defp user_set(nil, nil, []), do: ""
+  defp user_set(set, once, []) when not is_binary(set) and not is_binary(once), do: ""
 
+  # `set` / `set_once` are JSON object text or absent; anything else in an old WAL record is ignored
   defp user_set(set, once, unset) do
     ops =
-      for {k, v} <- [{"set", set}, {"set_once", once}], v != nil, do: [?", k, "\":", v]
+      for {k, v} <- [{"set", set}, {"set_once", once}], is_binary(v), do: [?", k, "\":", v]
 
     ops = if unset == [], do: ops, else: ops ++ [["\"unset\":", :json.encode(unset)]]
     IO.iodata_to_binary([?{, Enum.intersperse(ops, ?,), ?}])

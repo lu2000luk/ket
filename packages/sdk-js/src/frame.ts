@@ -1,4 +1,4 @@
-import { compress, encodeBody, encodeFrame, type KpkEvent, markRetry } from "@ket/wire";
+import { type Codec, compress, encodeBody, encodeFrame, type KpkEvent, markRetry } from "@ket/wire";
 import type { Frame } from "./store.ts";
 import { deriveUuid } from "./util.ts";
 
@@ -8,6 +8,9 @@ const MAX_DATA = 1024 * 1024;
 const MAX_STRINGS = 65_536;
 /** Bodies under 4 KiB go uncompressed (SDK_SPEC.md §3.6). */
 const COMPRESS_OVER = 4096;
+
+/** A compressor for codecs 1-3. The default is deflate-raw through `CompressionStream`. */
+export type Zip = (body: Uint8Array) => Promise<[Codec, Uint8Array]>;
 
 export type Identity = { app_user_id: string; token: string }[];
 
@@ -31,8 +34,9 @@ export interface BuildOptions {
   identity: Identity;
   stats: Record<string, number> | null;
   now: number;
-  /** Allow codec 1 (deflate-raw); false forces codec 0 (a 415, or no CompressionStream). */
+  /** Allow compression; false forces codec 0 (a 415, or no compressor). */
   deflate: boolean;
+  zip?: Zip;
 }
 
 /** The frame for `events`, or "big" when a limit says the batch has to be split. */
@@ -50,12 +54,17 @@ export async function buildFrame(
     report,
   );
   if (body.length > MAX_BODY || stringCount(body) > MAX_STRINGS) return "big";
-  let codec: 0 | 1 = 0;
+  let codec: Codec = 0;
   let data: Uint8Array | undefined;
-  if (o.deflate && body.length >= COMPRESS_OVER && typeof CompressionStream !== "undefined") {
+  const zip =
+    o.zip ??
+    (typeof CompressionStream !== "undefined"
+      ? async (b: Uint8Array): Promise<[Codec, Uint8Array]> => [1, await compress(b, "deflate-raw")]
+      : undefined);
+  if (o.deflate && zip && body.length >= COMPRESS_OVER) {
     try {
-      const z = await compress(body, "deflate-raw");
-      if (z.length < body.length) [codec, data] = [1, z];
+      const z = await zip(body);
+      if (z[1].length < body.length) [codec, data] = z;
     } catch {
       // No usable compressor: send the body as it is.
     }

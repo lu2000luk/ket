@@ -1,6 +1,7 @@
 defmodule Ket.Ops.Users.Merge do
   @moduledoc "Op `users.merge` (02 §8.2, §15)."
 
+  alias Ket.Error
   alias Ket.Users.Identity
   alias OpenApiSpex.Schema
 
@@ -67,6 +68,9 @@ defmodule Ket.Ops.Users.Merge do
     ]
 
   @impl true
+  def run(_actor, %{from_user_id: same, to_user_id: same}, _opts),
+    do: {:error, Error.new(:invalid_input, "from_user_id and to_user_id must differ")}
+
   def run(_actor, input, opts) do
     with {:ok, r} <-
            Identity.merge(opts[:target].env_id, input.from_user_id, input.to_user_id) do

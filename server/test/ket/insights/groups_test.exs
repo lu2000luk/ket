@@ -184,6 +184,56 @@ defmodule Ket.Insights.GroupsTest do
     assert [%{size: 1, data: [%{users: 1}, %{users: 1}]}] = r.cohorts
   end
 
+  test "stickiness aggregated by group", %{fx: fx} do
+    st = %{"kind" => "stickiness", "series" => [%{"event" => "view"}]}
+    hist = &Enum.map(hd(&1.series).data, fn d -> d.users end)
+
+    # users: 1 on both days, 2, 3, 4 on one; groups: acme on both, beta on one
+    assert hist.(trends(fx, st)) == [3, 1]
+    assert hist.(trends(fx, Map.put(st, "aggregation_group_type", "company"))) == [1, 1]
+  end
+
+  test "lifecycle, paths and funnel_correlation take no aggregation_group_type", %{fx: fx} do
+    range = %{"from" => "2026-03-02", "to" => "2026-03-03", "timezone" => "UTC"}
+
+    for {kind, extra} <- [
+          {"lifecycle", %{"series" => [%{"event" => "view"}]}},
+          {"paths", %{"paths" => %{}}},
+          {"funnel_correlation",
+           %{
+             "series" => [%{"event" => "f_a"}, %{"event" => "f_b"}],
+             "correlation" => %{"min_users" => 1}
+           }}
+        ] do
+      ast =
+        Map.merge(extra, %{
+          "kind" => kind,
+          "date_range" => range,
+          "aggregation_group_type" => "company"
+        })
+
+      assert {:error, %Ket.Error{code: :invalid_input, details: %{kind: ^kind}}} = run(fx, ast),
+             kind
+    end
+
+    # group property filters still work there, e.g. lifecycle of users in pro companies
+    pro = %{
+      "scope" => "group",
+      "group_type" => "company",
+      "prop" => "plan",
+      "op" => "eq",
+      "value" => "pro"
+    }
+
+    assert {:ok, %{kind: "lifecycle"}} =
+             run(fx, %{
+               "kind" => "lifecycle",
+               "date_range" => range,
+               "series" => [%{"event" => "view"}],
+               "filters" => [pro]
+             })
+  end
+
   test "unknown group types are invalid input", %{fx: fx} do
     base = %{
       "kind" => "trends",

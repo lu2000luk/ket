@@ -102,13 +102,12 @@ defmodule Ket.Ingest.JSON do
       get(e, "properties") |> obj() |> Map.merge(ctx, fn _, event_value, _ -> event_value end)
 
     {props, w1} = clamp_props(props)
-    {set, w2} = clamp_props(obj(get(e, "set")))
-    {set_once, w3} = clamp_props(obj(get(e, "set_once")))
+    {set_json, w2} = user_ops(get(e, "set"))
+    {set_once_json, w3} = user_ops(get(e, "set_once"))
     props_json = encode(props)
-    set_json = get(e, "set") && encode(set)
-    set_once_json = get(e, "set_once") && encode(set_once)
     {session, w4} = optional_uuid(get(e, "session_id"), "ses", :invalid_session_id)
-    {uuid, w5} = event_uuid(get(e, "uuid"), batch_id, ts, i)
+    # no client ts: derive from 0, not the receive time, so a retry gets the same uuid (02 §4.9)
+    {uuid, w5} = event_uuid(get(e, "uuid"), batch_id, if(get(e, "ts"), do: ts, else: 0), i)
 
     size = byte_size(props_json) + byte_size(set_json || "") + byte_size(set_once_json || "")
 
@@ -123,6 +122,14 @@ defmodule Ket.Ingest.JSON do
 
     {slot, w1 ++ w2 ++ w3 ++ w4 ++ w5}
   end
+
+  # only an object is a user-property op; anything else (`false`, a string, a list) is absent
+  defp user_ops(%{} = m) do
+    {m, w} = clamp_props(m)
+    {encode(m), w}
+  end
+
+  defp user_ops(_), do: {nil, []}
 
   defp name(n) when is_binary(n) and n != "", do: {:ok, n}
   defp name(_), do: {:error, :invalid_event}

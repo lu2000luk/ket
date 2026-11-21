@@ -5,7 +5,7 @@ defmodule Ket.Users.UnmergeTest do
   alias Ket.{Actor, Error, Ops, Tenancy}
   alias Ket.QueryFixture, as: F
   alias Ket.Tenancy.{Member, ProjectGrant}
-  alias Ket.Users.{Conn, Identity}
+  alias Ket.Users.{Conn, Identity, Unmerge}
   alias Ket.Users.Jobs.Squash
 
   setup do
@@ -131,6 +131,70 @@ defmodule Ket.Users.UnmergeTest do
     assert Identity.canonical(c.env.id, c.anon) == {:ok, c.anon}
     settle(c)
     assert [[_, 2]] = users(c)
+  end
+
+  # the user ids holding the events of `distinct_id`
+  defp holders(c, distinct_id) do
+    [[ids]] =
+      Ch.query!(
+        c.fx.w,
+        "SELECT groupUniqArray(toString(user_id)) FROM #{c.fx.db}.events WHERE distinct_id = {d:String}",
+        %{"d" => distinct_id}
+      ).rows
+
+    ids
+  end
+
+  defp app2(c) do
+    {:ok, v} = Conn.uuid(Ket.ID.derive_user(c.env.id, :app_user, "app-2"), "usr")
+    v
+  end
+
+  defp override!(c, from, to, did, reason, version, created \\ "now64(3)", deleted \\ 0) do
+    {:ok, e} = Conn.uuid(c.env.id, "env")
+
+    Ch.query!(c.fx.w, """
+    INSERT INTO #{c.fx.db}.user_id_overrides (env_id, from_user_id, to_user_id, from_distinct_id, reason, version, created_at, is_deleted)
+    VALUES ('#{e}', '#{from}', '#{to}', '#{did}', '#{reason}', #{version}, #{created}, #{deleted})
+    """)
+  end
+
+  test "after the merge target moved (chain_flatten), unmerge still restores the id's squashed events",
+       c do
+    {:ok, %{statements: 1}} = Squash.run(c.ch ++ [poll_ms: 20])
+    assert holders(c, "anon-1") == [c.u]
+
+    # app-1 was then merged into app-2: anon-1's override now points at app-2, its rows still sit on app-1
+    override!(c, c.a, app2(c), "anon-1", "chain_flatten", 3)
+
+    assert {:ok, %{events_restored: true, merged_into: into}} = unmerge(c, c.dev, c.anon)
+    assert into == Ket.ID.derive_user(c.env.id, :app_user, "app-2")
+    settle(c)
+    assert holders(c, "anon-1") == [c.a]
+  end
+
+  test "unmerge of a users.merge id (no distinct id on the override) finds it in the events", c do
+    override!(c, c.u, app2(c), "", "merge", 1, "now64(3) - INTERVAL 2 HOUR")
+    {:ok, _} = Squash.run(c.ch ++ [poll_ms: 20])
+    assert holders(c, "app-1") == [app2(c)]
+
+    assert {:ok, %{events_restored: true}} = unmerge(c, c.dev, c.app)
+    settle(c)
+    assert holders(c, "app-1") == [c.u]
+  end
+
+  test "a squash restores ids unmerged while it ran (its mutation may have passed their restore)",
+       c do
+    {:ok, %{statements: 1}} = Squash.run(c.ch ++ [poll_ms: 20])
+    ch = Conn.ch(c.ch, nil)
+    [[t0]] = Ch.query!(c.fx.w, "SELECT toUnixTimestamp64Milli(now64(3))").rows
+    # the unmerge's own restore found nothing to move: the squash had not rewritten the rows yet
+    override!(c, c.a, c.u, "anon-1", "identify", 10, "now64(3)", 1)
+
+    assert Unmerge.restore_since(ch, t0) == 1
+    settle(c)
+    assert holders(c, "anon-1") == [c.a]
+    assert Unmerge.restore_since(ch, t0 + 60_000) == 0
   end
 
   test "not merged, wrong id, no permission, agent without confirmation", c do

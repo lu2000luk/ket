@@ -3,7 +3,8 @@ defmodule Ket.Jobs do
   The app's one Oban instance (01 §7.5, D8), the default `Oban` name, so `Oban.insert/1` works on every node.
 
     * Started by `Ket.Application` on every node with an app DB: any node inserts jobs.
-    * Only a `jobs`-role node runs queues and plugins (`Oban.Plugins.Pruner` 7 d, `Oban.Plugins.Lifeline`,
+    * Only a `jobs`-role node runs queues and plugins (`Oban.Plugins.Pruner` 7 d, `Oban.Plugins.Lifeline` after 3 h,
+      longer than a squash may run, so a running job is never rescued into a second copy;
       `Oban.Cron` with the contexts' crontab) and takes part in leadership (`Oban.Peers.Global`).
     * Engine by dialect: `Oban.Engines.Basic` on Postgres, `Oban.Engines.Lite` on the SQLite family (spike S1);
       `Oban.Notifiers.PG`.
@@ -53,7 +54,7 @@ defmodule Ket.Jobs do
           queues: @base_queues ++ Enum.flat_map(contributions, &Keyword.get(&1, :queues, [])),
           plugins: [
             {Oban.Plugins.Pruner, max_age: 7 * 86_400},
-            {Oban.Plugins.Lifeline, []},
+            {Oban.Plugins.Lifeline, rescue_after: :timer.hours(3)},
             {Oban.Cron, crontab: Enum.flat_map(contributions, &Keyword.get(&1, :crontab, []))}
           ]
         ],

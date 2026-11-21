@@ -59,6 +59,7 @@ defmodule Ket.Ops do
     Ket.Ops.Groups.Get,
     Ket.Ops.Groups.ListTypes,
     Ket.Ops.Insights.Query,
+    Ket.Ops.Insights.Web,
     Ket.Ops.Registries.List,
     Ket.Ops.Registries.Upsert,
     Ket.Ops.Registries.Archive,

@@ -9,7 +9,22 @@ defmodule Ket.Query.Validate do
   `from`/`to` are estimates (within a day) of the resolved range; ClickHouse resolves the exact bounds.
   """
   alias Ket.Error
-  alias Ket.Query.{Ast, Ctx, Filter, Formula, Funnels, Groups, Prop, Range, Retention}
+
+  alias Ket.Query.{
+    Ast,
+    Correlation,
+    Ctx,
+    Filter,
+    Formula,
+    Funnels,
+    Groups,
+    Lifecycle,
+    Paths,
+    Prop,
+    Range,
+    Retention,
+    Stickiness
+  }
 
   @prop_maths ~w(sum avg min max median p90 p95 p99)
   @rolling ~w(dau wau mau)
@@ -57,10 +72,17 @@ defmodule Ket.Query.Validate do
     end
   end
 
+  defp kind(%{kind: "paths"} = ast), do: Paths.validate(ast)
+  defp kind(%{series: nil}), do: bad("series is required")
   defp kind(%{kind: "retention"} = ast), do: Retention.validate(ast)
+  defp kind(%{kind: "funnel_correlation"} = ast), do: Correlation.validate(ast)
+  defp kind(%{kind: "stickiness"} = ast), do: Stickiness.validate(ast)
+  defp kind(%{kind: "lifecycle"} = ast), do: Lifecycle.validate(ast)
   defp kind(ast), do: {:ok, ast}
 
-  defp range(dr, interval, ctx, limits) do
+  @doc false
+  # also used by `Ket.Query.Web`
+  def range(dr, interval, ctx, limits) do
     with {:ok, f} <- parse_side(dr.from, "from"),
          {:ok, t} <- parse_side(dr.to, "to") do
       from = Range.approx(f, :from, ctx.now)
@@ -152,7 +174,8 @@ defmodule Ket.Query.Validate do
     if prop in [nil, ""], do: :ok, else: bad("math #{math} takes no prop")
   end
 
-  defp filters(filters, limits) do
+  @doc false
+  def filters(filters, limits) do
     if length(filters) > limits.max_filters do
       bad("more than #{limits.max_filters} filters", %{max_filters: limits.max_filters})
     else
@@ -206,8 +229,11 @@ defmodule Ket.Query.Validate do
   end
 
   # per-kind checks; returns the kind's normalized options
-  defp kind(%{kind: "funnel"} = ast, series, _buckets, _breakdown, limits),
-    do: Funnels.check(ast, series, limits)
+  defp kind(%{kind: k} = ast, series, _buckets, _breakdown, limits)
+       when k in ~w(funnel funnel_correlation),
+       do: Funnels.check(ast, series, limits)
+
+  defp kind(%{kind: "paths"}, _series, _buckets, _breakdown, _limits), do: {:ok, nil}
 
   defp kind(_ast, series, buckets, breakdown, limits) do
     with :ok <- bucket_limit(buckets, length(series), breakdown, limits), do: {:ok, nil}

@@ -19,7 +19,7 @@ defmodule Ket.IngestWALLogFake do
   def start_link(owner),
     do:
       Agent.start_link(
-        fn -> %{owner: owner, recs: [], n: 0, cps: %{}, subs: [], crash: 0} end,
+        fn -> %{owner: owner, recs: [], n: 0, cps: %{}, subs: [], crash: {0, nil, false}} end,
         name: __MODULE__
       )
 
@@ -58,13 +58,30 @@ defmodule Ket.IngestWALLogFake do
   def checkpoint(consumer, pos) do
     owner =
       Agent.get_and_update(__MODULE__, fn
-        %{crash: n} = s when n > 0 -> {:crash, %{s | crash: n - 1}}
-        s -> {s.owner, %{s | cps: Map.put(s.cps, consumer, pos)}}
+        %{crash: {n, c, hold}} = s when n > 0 and (c == nil or c == consumer) ->
+          {{:crash, hold && s.owner}, %{s | crash: {n - 1, c, hold}}}
+
+        s ->
+          {s.owner, %{s | cps: Map.put(s.cps, consumer, pos)}}
       end)
 
-    if owner == :crash, do: raise("simulated crash between insert and checkpoint")
-    send(owner, {:checkpoint, consumer, pos})
-    :ok
+    case owner do
+      {:crash, hold} ->
+        # held: the owner appends more records while the caller waits for :go, then it dies
+        if hold do
+          send(hold, {:crashing, self()})
+
+          receive do
+            :go -> :ok
+          end
+        end
+
+        raise "simulated crash between insert and checkpoint"
+
+      owner ->
+        send(owner, {:checkpoint, consumer, pos})
+        :ok
+    end
   end
 
   def checkpoints, do: Agent.get(__MODULE__, & &1.cps)
@@ -72,6 +89,10 @@ defmodule Ket.IngestWALLogFake do
   def subscribe(pid),
     do: Agent.get_and_update(__MODULE__, &{{:ok, head(&1)}, %{&1 | subs: [pid | &1.subs]}})
 
-  @doc "Makes the next `n` checkpoint calls raise (the caller crashes after its insert)."
-  def crash_checkpoints(n), do: Agent.update(__MODULE__, &%{&1 | crash: n})
+  @doc """
+  Makes the next `n` checkpoint calls (of `consumer`, or any) raise (the caller crashes after its insert). With
+  `hold`, the caller first sends the owner `{:crashing, pid}` and waits for `:go`.
+  """
+  def crash_checkpoints(n, consumer \\ nil, hold \\ false),
+    do: Agent.update(__MODULE__, &%{&1 | crash: {n, consumer, hold}})
 end

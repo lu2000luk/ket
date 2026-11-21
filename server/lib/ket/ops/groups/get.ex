@@ -73,7 +73,7 @@ defmodule Ket.Ops.Groups.Get do
       input.group_type,
       input.group_key,
       Keyword.take(opts, [:conn]) ++
-        [database: Query.database(Application.get_env(:ket, :boot, []))]
+        [database: Query.database()]
     )
   end
 end

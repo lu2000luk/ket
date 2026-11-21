@@ -3,8 +3,10 @@ defmodule Ket.Ingest.Compat do
   PostHog and Segment payloads (02 §5.1) rewritten to the Ket JSON batch (02 §5.2), so they share its limits, uuids
   and warnings. Both return `{:ok, token | nil, events}` with the key found in the body.
 
-  PostHog: an event with `$anon_distinct_id` (or `$identify`) names an identified user, its `distinct_id` is the
-  `app_user_id`; any other `distinct_id` is the `anonymous_id`. Segment: `userId` / `anonymousId`.
+  PostHog: an event with `$anon_distinct_id`, `$identify` or `properties.$is_identified == true` (what posthog-js sends
+  on every event after `identify`) names an identified user, its `distinct_id` is the `app_user_id`; any other
+  `distinct_id` is the `anonymous_id` (a client that identifies without these markers is split per kind). The key is
+  `api_key` or `token`. Segment: `userId` / `anonymousId`. Numeric ids are stringified.
   """
 
   alias Ket.Ingest.JSON
@@ -15,18 +17,20 @@ defmodule Ket.Ingest.Compat do
 
   @spec posthog(term()) :: {:ok, String.t() | nil, [map()]} | :error
   def posthog(%{"batch" => batch} = body) when is_list(batch),
-    do: {:ok, g(body, "api_key"), Enum.map(batch, &posthog_event(&1, g(body, "api_key")))}
+    do: {:ok, key(body), Enum.map(batch, &posthog_event/1)}
 
-  def posthog(%{} = body), do: {:ok, g(body, "api_key"), [posthog_event(body, nil)]}
+  def posthog(%{} = body), do: {:ok, key(body), [posthog_event(body)]}
   def posthog(_), do: :error
 
-  defp posthog_event(%{} = e, _) do
+  defp key(body), do: g(body, "api_key") || g(body, "token")
+
+  defp posthog_event(%{} = e) do
     props = if is_map(g(e, "properties")), do: g(e, "properties"), else: %{}
-    anon = g(props, "$anon_distinct_id")
-    did = g(e, "distinct_id") || g(props, "distinct_id")
+    anon = id(g(props, "$anon_distinct_id"))
+    did = id(g(e, "distinct_id") || g(props, "distinct_id"))
 
     ids =
-      if anon != nil or g(e, "event") == "$identify",
+      if anon != nil or g(e, "event") == "$identify" or g(props, "$is_identified") == true,
         do: %{"app_user_id" => did, "anonymous_id" => anon},
         else: %{"anonymous_id" => did}
 
@@ -40,15 +44,25 @@ defmodule Ket.Ingest.Compat do
     })
   end
 
-  defp posthog_event(other, _), do: other
+  defp posthog_event(other), do: other
+
+  defp id(n) when is_integer(n), do: Integer.to_string(n)
+  defp id(v), do: v
+
+  @segment_types ~w(track identify page screen group alias)
 
   @doc "Segment call `type` (`track`, `identify`, `page`, `screen`, `group`, `alias`, `batch`) with an sk as write key."
   @spec segment(String.t(), term()) :: {:ok, [map()]} | :error
   def segment("batch", %{"batch" => batch}) when is_list(batch) do
-    {:ok, for(%{"type" => t} = m <- batch, is_binary(t), do: segment_event(t, m))}
+    # a malformed entry stays in place (rejected `invalid_event`), so `rejected[].index` is the client's index
+    {:ok,
+     Enum.map(batch, fn
+       %{"type" => t} = m when t in @segment_types -> segment_event(t, m)
+       _ -> :invalid
+     end)}
   end
 
-  def segment(type, %{} = m) when type in ~w(track identify page screen group alias),
+  def segment(type, %{} = m) when type in @segment_types,
     do: {:ok, [segment_event(type, m)]}
 
   def segment(_, _), do: :error
@@ -58,8 +72,8 @@ defmodule Ket.Ingest.Compat do
     traits = if is_map(g(m, "traits")), do: g(m, "traits"), else: %{}
 
     base = %{
-      "app_user_id" => g(m, "userId"),
-      "anonymous_id" => g(m, "anonymousId"),
+      "app_user_id" => id(g(m, "userId")),
+      "anonymous_id" => id(g(m, "anonymousId")),
       "ts" => g(m, "timestamp"),
       "uuid" => g(m, "messageId"),
       "context" => if(is_map(g(m, "context")), do: g(m, "context")),

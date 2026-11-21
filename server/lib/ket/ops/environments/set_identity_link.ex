@@ -40,6 +40,8 @@ defmodule Ket.Ops.Environments.SetIdentityLink do
     output: Ket.Ops.Environments.Create.Output,
     http: {:put, "/api/v1/environments/:env_id/identity_link"},
     risk: :write,
+    # exposes the linked (production) env's end users: an agent always asks first (07 §4.7)
+    confirm: :always,
     idempotent: true,
     toolset: :projects,
     examples: [

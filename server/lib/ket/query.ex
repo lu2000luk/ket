@@ -37,7 +37,8 @@ defmodule Ket.Query do
       Result,
       Retention,
       Validate,
-      Vocab
+      Vocab,
+      Web
     ]
 
   alias Ket.Error
@@ -45,12 +46,16 @@ defmodule Ket.Query do
   alias Ket.Query.{
     Ast,
     Compiled,
+    Correlation,
     Ctx,
     Executor,
     Funnels,
     Groups,
+    Lifecycle,
+    Paths,
     Result,
     Retention,
+    Stickiness,
     Trends,
     Validate
   }
@@ -83,8 +88,19 @@ defmodule Ket.Query do
   defp compile_kind("trends", ast, prep, ctx, period), do: Trends.compile(ast, prep, ctx, period)
   defp compile_kind("funnel", ast, prep, ctx, period), do: Funnels.compile(ast, prep, ctx, period)
 
+  defp compile_kind("funnel_correlation", ast, prep, ctx, period),
+    do: Correlation.compile(ast, prep, ctx, period)
+
   defp compile_kind("retention", ast, prep, ctx, period),
     do: Retention.compile(ast, prep, ctx, period)
+
+  defp compile_kind("stickiness", ast, prep, ctx, period),
+    do: Stickiness.compile(ast, prep, ctx, period)
+
+  defp compile_kind("lifecycle", ast, prep, ctx, period),
+    do: Lifecycle.compile(ast, prep, ctx, period)
+
+  defp compile_kind("paths", ast, prep, ctx, period), do: Paths.compile(ast, prep, ctx, period)
 
   @doc "Runs one compiled statement. Options: `:conn` (a `Ch` pool, default `Ket.CH.Read`), `:query_id`."
   @spec execute(Compiled.t(), keyword) :: {:ok, Result.t()} | {:error, Error.t()}

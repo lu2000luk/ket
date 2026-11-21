@@ -52,15 +52,17 @@ defmodule Ket.Ops.Insights.Query do
     name: "insights.query",
     summary: "Run an insight query",
     description: """
-    Runs an insight AST (the same JSON the dashboard sends) against one environment's events and returns the
-    series. Stage 1 supports `kind: "trends"`: `series` (event, `math`, optional `prop`, `filters`, `label`),
-    `date_range` (`from`/`to` as relative (`-30d`), a date or a datetime; `timezone` optional, default the
-    project's), `interval`, `breakdown`, `formula` over series letters (`A / B`), `compare: "previous_period"`,
-    `exclude_bots`, `exclude_test_accounts` (no effect yet: environments have no test-account filters to
-    configure), `sampling`. `aggregation_group_type` (a group type name, see `groups.list_types`) counts unique
-    groups instead of users; filters and breakdowns with `scope: "group"` and `group_type` use group properties. Each series returns `data` buckets with `value`, plus
-    `total` for additive maths only (`total`, `sum`). `meta` reports the query time, rows read, the plan
-    (`rollup` or `raw`) and the sampling fraction. Invalid queries: `invalid_input` with `details.errors`.
+    Runs an insight AST (the same JSON the dashboard sends) against one environment's events. Common fields:
+    `kind`, `series` (event, `math`, optional `prop`, `filters`, `label`), `date_range` (`from`/`to` relative like
+    `-30d`, a date or a datetime; optional `timezone`), `interval`, `exclude_bots`, `sampling`,
+    `exclude_test_accounts` (no effect yet). Kinds: `trends` (`breakdown`, `formula`, `compare`; `data` buckets and
+    `total` for additive maths), `funnel`, `retention`, `funnel_correlation` (a funnel plus `correlation`; events or
+    property values with `odds_ratio` and `p_value`), `stickiness` (users by number of active windows),
+    `lifecycle` (one series; `new`, `returning`, `resurrecting`, negative `dormant` per window), `paths` (no
+    `series`; `paths` options; session `nodes` and `edges` per level). `aggregation_group_type` counts groups,
+    not users. `meta` reports
+    query time, rows read, the plan and the sampling fraction. Invalid queries: `invalid_input` with
+    `details.errors`.
     """,
     permission: "insights:read",
     scope: :environment,
@@ -93,16 +95,17 @@ defmodule Ket.Ops.Insights.Query do
         env_id: target.env_id,
         timezone: Tenancy.get_project(target.project_id).timezone,
         group_types: Ket.Groups.type_indexes(target.project_id),
-        database: database(Application.get_env(:ket, :boot, [])),
+        database: database(),
         request_id: actor.request_id
       )
     )
   end
 
-  @doc false
-  # the database `Ket.CH.Migrator` created for the URL's path (`KET_CH_URL`); `ket` when the URL names none
-  def database(boot) do
-    case boot |> Keyword.get(:ch_url) |> then(&(&1 && URI.parse(&1).path)) do
+  @doc "The database `Ket.CH.Migrator` created for the URL's path (`KET_CH_URL`); `ket` when the URL names none."
+  def database do
+    case Application.get_env(:ket, :boot, [])
+         |> Keyword.get(:ch_url)
+         |> then(&(&1 && URI.parse(&1).path)) do
       p when p in [nil, "", "/"] -> "ket"
       p -> String.trim_leading(p, "/")
     end

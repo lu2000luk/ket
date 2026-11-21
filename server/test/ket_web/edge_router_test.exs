@@ -53,6 +53,7 @@ defmodule KetWeb.Edge.RouterTest do
     do: post(path, Jason.encode!(body), key, [{"content-type", "application/json"} | headers])
 
   defp body(conn), do: Jason.decode!(conn.resp_body)
+
   # events with groups are stored as `{event, group columns}` (Ket.Groups.enrich/2); compare the events
   defp appended,
     do:
@@ -148,6 +149,16 @@ defmodule KetWeb.Edge.RouterTest do
              body(conn)
 
     assert warnings == %{"missing_distinct_id" => 1}
+  end
+
+  test "KPK: an event's groups reach the WAL as group_<i> columns of the project's types", %{
+    sk: sk
+  } do
+    kpk = File.read!(Path.join(@vectors, "0007-value-types.kpk"))
+    assert kpk(kpk, sk).status == 200
+
+    stored = IngestWALMemory.appended() |> Enum.flat_map(&elem(&1, 1))
+    assert {_ev, %{group_0: "acme", group_1: "core"}} = Enum.find(stored, &match?({_, %{}}, &1))
   end
 
   describe "auth" do
@@ -298,7 +309,8 @@ defmodule KetWeb.Edge.RouterTest do
       assert {conn.status, body(conn)["code"]} == {415, "unsupported_codec"}
     end
 
-    test "malformed JSON is 400 invalid_frame, deep nesting does not hurt the node", %{sk: sk} do
+    test "malformed JSON is 400 invalid_frame, deep nesting is 413 and does not hurt the node",
+         %{sk: sk} do
       assert body(post("/i/v1/batch", "{not json", sk, []))["code"] == "invalid_frame"
       assert post("/i/v1/batch", "[]", sk, []).status == 400
       assert post("/i/v1/batch", ~s({"events": []}), sk, []).status == 400
@@ -310,7 +322,7 @@ defmodule KetWeb.Edge.RouterTest do
                ~s({"events": [{"event": "x", "properties": {"d": #{deep}}}]}),
                sk,
                []
-             ).status == 400
+             ).status == 413
     end
 
     test "more than 1000 events is 400 batch_too_large", %{sk: sk} do
@@ -383,6 +395,97 @@ defmodule KetWeb.Edge.RouterTest do
       assert %{"d" => d} = :json.decode(elem(deep_ev, 8))
       assert [text] = List.flatten(d)
       assert is_binary(text)
+    end
+
+    test "KPK applies the same value limits as warnings and stores what JSON stores", %{sk: sk} do
+      long = "x" <> String.duplicate("é", 35_000)
+      key = String.duplicate("k", 201)
+      many = for i <- 1..600, into: %{}, do: {"p#{i}", i}
+      limited = %{"s" => long, key => 1, "nest" => %{key => 2, "s" => long}}
+
+      events =
+        for {p, i} <- Enum.with_index([many, limited]),
+            do: %{
+              event: "e#{i}",
+              ts: 1_795_168_800_000 + i,
+              anonymous_id: "a",
+              consent: 0,
+              properties: p
+            }
+
+      conn = kpk(KPK.frame(events), sk)
+      assert conn.status == 200, conn.resp_body
+      via_kpk = appended()
+      warnings = body(conn)["warnings"]
+
+      assert warnings == %{
+               "properties_truncated" => 1,
+               "string_truncated" => 2,
+               "key_too_long" => 2
+             }
+
+      IngestWALMemory.reset()
+      :ets.delete_all_objects(:ket_ingest_dedup)
+
+      json_events =
+        for e <- events,
+            do: %{
+              "event" => e.event,
+              "ts" => e.ts,
+              "anonymous_id" => "a",
+              "properties" => e.properties
+            }
+
+      conn = json(%{"batch_id" => KPK.uuid_string(KPK.batch_id()), "events" => json_events}, sk)
+      assert body(conn)["warnings"] == warnings
+      assert Enum.map(appended(), &comparable/1) == Enum.map(via_kpk, &comparable/1)
+    end
+
+    # regression: `"set": false` was appended as `false` and crash-looped the events batcher
+    test "set and set_once that are not objects are absent", %{pk: pk} do
+      events = [
+        %{"event" => "x", "anonymous_id" => "a", "set" => false, "set_once" => "s"},
+        %{"event" => "y", "anonymous_id" => "a", "set" => [1], "set_once" => true}
+      ]
+
+      assert %{"accepted" => 2} = json(%{"events" => events}, pk) |> body()
+
+      assert [
+               {_, _, _, _, _, _, _, _, _, nil, nil, _, _, _},
+               {_, _, _, _, _, _, _, _, _, nil, nil, _, _, _}
+             ] =
+               appended()
+    end
+
+    test "timestamps are bounded: future is the receive time, too old is clamped", %{sk: sk} do
+      now = System.os_time(:millisecond)
+
+      events = [
+        %{"event" => "future", "anonymous_id" => "a", "ts" => now + 86_400_000},
+        %{"event" => "old", "anonymous_id" => "a", "ts" => 1},
+        %{"event" => "ok", "anonymous_id" => "a", "ts" => now - 1000}
+      ]
+
+      conn = json(%{"events" => events}, sk)
+      assert %{"future_timestamp" => 1, "too_old" => 1} = body(conn)["warnings"]
+      [future, old, ok] = appended()
+
+      assert elem(future, 1) in now..System.os_time(:millisecond)
+      assert %{"$ts_adjusted" => true} = :json.decode(elem(future, 8))
+      assert elem(old, 1) >= now - 367 * 86_400_000 and rem(elem(old, 1), 86_400_000) == 0
+      assert elem(ok, 1) == now - 1000
+    end
+
+    test "a malformed batch_id is a warning, not a failure", %{sk: sk} do
+      batch = %{"batch_id" => "nope", "events" => [%{"event" => "x", "anonymous_id" => "a"}]}
+
+      assert %{"accepted" => 1, "warnings" => %{"invalid_batch_id" => 1}} =
+               json(batch, sk) |> body()
+    end
+
+    test "import takes KPK", %{sk: sk} do
+      assert %{"accepted" => 2} =
+               KPK.frame(KPK.web_events(2)) |> kpk(sk, "/i/v1/import") |> body()
     end
   end
 
@@ -585,6 +688,50 @@ defmodule KetWeb.Edge.RouterTest do
 
       assert [{_, _, _, "u1", _, _, _, <<_::128>> = uuid, _, _, _, _, _, true} | _] = appended()
       assert KPK.uuid_string(uuid) == "019aa0f1-2c3d-7a11-9b22-334455667788"
+    end
+
+    test "PostHog: $is_identified events are the app user; token and numeric ids", %{pk: pk} do
+      batch = %{
+        "token" => pk,
+        "batch" => [
+          %{
+            "event" => "after",
+            "distinct_id" => "alice@x.com",
+            "properties" => %{"$is_identified" => true}
+          },
+          %{"event" => "anon", "distinct_id" => 42}
+        ]
+      }
+
+      assert %{"accepted" => 2} =
+               call(:post, "/i/v1/compat/posthog/batch", Jason.encode!(batch), []) |> body()
+
+      assert [{"after", nil, "alice@x.com"}, {"anon", "42", nil}] ==
+               Enum.map(appended(), &{elem(&1, 0), elem(&1, 2), elem(&1, 3)})
+    end
+
+    test "Segment batch: a malformed entry keeps its index", %{sk: sk} do
+      batch = %{
+        "batch" => [
+          "junk",
+          %{"type" => "nope"},
+          %{"type" => "track", "event" => "e", "userId" => 7}
+        ]
+      }
+
+      conn =
+        call(:post, "/i/v1/compat/segment/v1/batch", Jason.encode!(batch), [
+          {"authorization", "Basic " <> Base.encode64(sk <> ":")}
+        ])
+
+      assert %{"accepted" => 1, "rejected" => rejected} = body(conn)
+
+      assert rejected == [
+               %{"index" => 0, "code" => "invalid_event"},
+               %{"index" => 1, "code" => "invalid_event"}
+             ]
+
+      assert [{"e", nil, "7"}] == Enum.map(appended(), &{elem(&1, 0), elem(&1, 2), elem(&1, 3)})
     end
   end
 

@@ -1,7 +1,7 @@
 {
   "name": "@ket/js",
   "version": "0.1.0",
-  "description": "Ket browser SDK: events, identity, consent, offline queue, KPK transport and remote-evaluated flags",
+  "description": "Ket JS SDK: browser (events, identity, consent, offline queue, KPK transport, remote flags) plus the Node and edge server clients",
   "license": "AGPL-3.0-only",
   "type": "module",
   "sideEffects": false,
@@ -13,6 +13,14 @@
     "./ai": {
       "types": "./dist/ai.d.ts",
       "default": "./dist/ai.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "default": "./dist/node.js"
+    },
+    "./edge": {
+      "types": "./dist/edge.d.ts",
+      "default": "./dist/edge.js"
     }
   },
   "files": [

@@ -3,7 +3,7 @@ defmodule Ket.Query.Groups do
   Group analytics in the insight AST (02 §10.2): group types are named in the AST and resolved to the project's
   `group_<index>` column through `ctx.group_types` (`%{name => index}`, filled by the caller from `Ket.Groups`).
 
-    * `aggregation_group_type` - trends, funnels and retention count unique groups of that type instead of
+    * `aggregation_group_type` - trends, funnels, retention and stickiness count unique groups of that type instead of
       canonical users: `actor/1` is the one actor expression all three compilers use, and events without that
       group are left out (`actor_where/1`);
     * a filter or breakdown with `scope: "group"` and `group_type` reads the group property `prop` from
@@ -23,6 +23,14 @@ defmodule Ket.Query.Groups do
       t = Enum.find(names(ast), &(&1 != nil and not Map.has_key?(types, &1))) ->
         {:error, Error.new(:invalid_input, "unknown group type", %{group_type: t})}
 
+      # lifecycle needs per-actor first_seen (users only); paths are per session; correlation joins
+      # user properties by user id
+      ast.aggregation_group_type != nil and ast.kind in ~w(lifecycle paths funnel_correlation) ->
+        {:error,
+         Error.new(:invalid_input, "#{ast.kind} takes no aggregation_group_type", %{
+           kind: ast.kind
+         })}
+
       ast.kind == "funnel" and ast.aggregation_group_type != nil and
           match?(%{scope: "user"}, ast.breakdown) ->
         {:error,
@@ -41,7 +49,7 @@ defmodule Ket.Query.Groups do
     exclusions = if ast.funnel, do: ast.funnel.exclusions || [], else: []
 
     filters =
-      Enum.flat_map(ast.series ++ exclusions, &(&1.filters || [])) ++ (ast.filters || [])
+      Enum.flat_map((ast.series || []) ++ exclusions, &(&1.filters || [])) ++ (ast.filters || [])
 
     [ast.aggregation_group_type, ast.breakdown && ast.breakdown.group_type] ++
       Enum.map(filters, & &1.group_type)

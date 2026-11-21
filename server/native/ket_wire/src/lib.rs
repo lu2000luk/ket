@@ -57,6 +57,12 @@ pub struct Warnings {
     pub timestamp_out_of_range: u32,
     /// Events with neither `anon` nor `app_user`, skipped.
     pub missing_distinct_id: u32,
+    /// String values over 64 KiB, truncated (02 §2.2).
+    pub string_truncated: u32,
+    /// Keys over 200 B, dropped with their value (02 §2.2).
+    pub key_too_long: u32,
+    /// Top-level maps (properties, set, set_once) past 512 keys; the rest is dropped (02 §2.2).
+    pub properties_truncated: u32,
 }
 
 const STRINGS: u8 = 0x01;
@@ -86,6 +92,8 @@ const MAX_STRINGS: usize = 65_536;
 const MAX_TOKEN: usize = 4096;
 /// 02 §2.2 "single event encoded": properties + set + set_once of one event, and one context.
 const MAX_EVENT_JSON: usize = 256 * 1024;
+/// 02 §2.2: keys per top-level map (properties including context keys, set, set_once).
+const MAX_KEYS: usize = 512;
 
 /// A STRINGS entry, UTF-8 validated once.
 struct Str<'a> {
@@ -493,15 +501,11 @@ impl<'a> Batch<'a> {
         out.clear();
         out.push(b'{');
         self.stamp += 1;
-        let mut map = TopMap {
-            seen: &mut self.seen,
-            stamp: self.stamp,
-            first: true,
-        };
+        let mut map = TopMap::new(&mut self.seen, self.stamp);
         for (i, &(key, ty)) in fields.iter().enumerate() {
             if presence.get(i / 8).is_some_and(|b| b >> (i % 8) & 1 == 1) {
                 let mark = out.len();
-                let fresh = map.key(out, t, key)?;
+                let fresh = map.key(out, t, key, json.warnings)?;
                 json.typed(ty, r, out, 0)?;
                 if !fresh {
                     out.truncate(mark);
@@ -513,7 +517,7 @@ impl<'a> Batch<'a> {
         }
         if let Some(c) = ev.context {
             for (key, value) in t.context(c)? {
-                if map.key(out, t, *key)? {
+                if map.key(out, t, *key, json.warnings)? {
                     out.extend_from_slice(
                         t.ctx_json.get(value.clone()).ok_or(Error::InvalidFrame)?,
                     );
@@ -529,12 +533,7 @@ impl<'a> Batch<'a> {
                 json.cap = cap - used;
                 out.push(b'{');
                 self.stamp += 1;
-                TopMap {
-                    seen: &mut self.seen,
-                    stamp: self.stamp,
-                    first: true,
-                }
-                .members(&mut json, r, out)?;
+                TopMap::new(&mut self.seen, self.stamp).members(&mut json, r, out)?;
                 out.push(b'}');
                 charge(&mut used, out.len(), cap)?;
             }
@@ -577,15 +576,46 @@ struct TopMap<'s> {
     seen: &'s mut [u32],
     stamp: u32,
     first: bool,
+    /// Keys written so far, against `MAX_KEYS`.
+    keys: usize,
 }
 
-impl TopMap<'_> {
-    /// Writes `"key":` and returns true, or writes nothing and returns false for a repeated key.
-    fn key(&mut self, out: &mut Vec<u8>, t: &Tables, key: usize) -> Result<bool, Error> {
+impl<'s> TopMap<'s> {
+    fn new(seen: &'s mut [u32], stamp: u32) -> Self {
+        TopMap {
+            seen,
+            stamp,
+            first: true,
+            keys: 0,
+        }
+    }
+
+    /// Writes `"key":` and returns true, or writes nothing and returns false for a repeated key,
+    /// a key over 200 B or one past the 512th (02 §2.2); the caller then drops the value.
+    fn key(
+        &mut self,
+        out: &mut Vec<u8>,
+        t: &Tables,
+        key: usize,
+        warnings: &mut Warnings,
+    ) -> Result<bool, Error> {
         let slot = self.seen.get_mut(key).ok_or(Error::InvalidFrame)?;
         if *slot == self.stamp {
             return Ok(false);
         }
+        if t.string(key)?.s.len() > json::MAX_KEY {
+            warnings.key_too_long += 1;
+            return Ok(false);
+        }
+        if self.keys >= MAX_KEYS {
+            // one warning per map, as on the JSON path
+            if self.keys == MAX_KEYS {
+                warnings.properties_truncated += 1;
+                self.keys += 1;
+            }
+            return Ok(false);
+        }
+        self.keys += 1;
         *slot = self.stamp;
         if !self.first {
             out.push(b',');
@@ -606,7 +636,7 @@ impl TopMap<'_> {
         for _ in 0..r.count(2)? {
             let key = r.index()?;
             let mark = out.len();
-            let fresh = self.key(out, json.tables, key)?;
+            let fresh = self.key(out, json.tables, key, json.warnings)?;
             json.value(r, out, 0)?;
             if !fresh {
                 out.truncate(mark);

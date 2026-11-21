@@ -21,7 +21,7 @@ defmodule Ket.QueryFixture do
     do: "00000000-0000-0000-0000-" <> String.pad_leading(Integer.to_string(n, 16), 12, "0")
 
   def setup_db do
-    db = "a30_q_#{System.unique_integer([:positive])}"
+    db = "a30_q_#{Base.encode16(:crypto.strong_rand_bytes(5), case: :lower)}"
     canon = "ket_canon_#{db}"
     {:ok, w} = Ch.start_link(@conn)
 
@@ -50,7 +50,7 @@ defmodule Ket.QueryFixture do
 
   @doc """
   Inserts events. A row is `{id, user_n, event, "2026-03-01 10:00:00", opts}`; `opts`: `props` (map),
-  `env`, `session` (uuid n), `bot`, `os`, `country`, `group0`, `group1`.
+  `env`, `session` (uuid n), `bot`, `os`, `country`, `group0`, `group1`, `path` (pathname), `screen` (screen_name).
   """
   def events(%{db: db, w: w}, rows) do
     selects =
@@ -62,7 +62,8 @@ defmodule Ket.QueryFixture do
           reinterpretAsUUID(sipHash128('#{id}')), '#{id}', toUUID('#{uuid(user)}'),
           toUUID('#{uuid(opts[:session] || 0)}'), #{opts[:bot] || 0}, 365, toDateTime64('#{ts}', 3, 'UTC'),
           #{lit(opts[:os] || "")}, #{lit(opts[:country] || "")}, #{lit(opts[:group0] || "")},
-          #{lit(opts[:group1] || "")}, CAST(#{props} AS JSON)
+          #{lit(opts[:group1] || "")}, #{lit(Keyword.get(opts, :path, ""))}, #{lit(Keyword.get(opts, :screen, ""))},
+          CAST(#{props} AS JSON)
         """
       end
 
@@ -70,7 +71,7 @@ defmodule Ket.QueryFixture do
       w,
       """
       INSERT INTO #{db}.events (env_id, ts, event, uuid, distinct_id, user_id, session_id, is_bot,
-        retention_days, received_at, os, country_code, group_0, group_1, properties)
+        retention_days, received_at, os, country_code, group_0, group_1, pathname, screen_name, properties)
       #{Enum.join(selects, "UNION ALL\n")}
       """,
       [],

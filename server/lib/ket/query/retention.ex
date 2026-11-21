@@ -109,14 +109,17 @@ defmodule Ket.Query.Retention do
      }}
   end
 
-  # the event name and its own filters, as one predicate
-  defp event_cond(s, ctx, params) do
+  @doc false
+  # the event name and its own filters, as one predicate (shared with stickiness and lifecycle)
+  def event_cond(s, ctx, params) do
     {e, params} = Params.bind(params, s.event, "String")
     {preds, params} = Enum.map_reduce(s.filters, params, &Filter.sql(&1, ctx, &2))
     {"(" <> Enum.join(["event = #{e}" | preds], " AND ") <> ")", params}
   end
 
-  defp where(ast, prep, ctx, params) do
+  @doc false
+  # env scope, bots, global and test-account filters (shared with stickiness and lifecycle)
+  def where(ast, prep, ctx, params) do
     base =
       ["env_id = {env:UUID}"] ++
         if(ast.exclude_bots, do: ["is_bot = 0"], else: []) ++ Groups.actor_where(ctx)
@@ -136,14 +139,15 @@ defmodule Ket.Query.Retention do
     {Enum.join(base ++ preds ++ tests, "\n        AND "), params}
   end
 
+  @doc false
   # integer index of the calendar period holding `x`, so "k periods later" is `+ k` in every unit
-  defp pidx("minute", x), do: "toInt64(intDiv(toUnixTimestamp(toDateTime(#{x})), 60))"
-  defp pidx("hour", x), do: "toInt64(intDiv(toUnixTimestamp(toDateTime(#{x})), 3600))"
-  defp pidx("day", x), do: "toInt64(toRelativeDayNum(#{x}, {tz:String}))"
+  def pidx("minute", x), do: "toInt64(intDiv(toUnixTimestamp(toDateTime(#{x})), 60))"
+  def pidx("hour", x), do: "toInt64(intDiv(toUnixTimestamp(toDateTime(#{x})), 3600))"
+  def pidx("day", x), do: "toInt64(toRelativeDayNum(#{x}, {tz:String}))"
 
-  defp pidx("week", x),
+  def pidx("week", x),
     do: "toInt64(intDiv(toRelativeDayNum(toStartOfWeek(#{x}, 1, {tz:String})), 7))"
 
-  defp pidx("month", x), do: "toInt64(toRelativeMonthNum(#{x}, {tz:String}))"
-  defp pidx("year", x), do: "toInt64(toYear(#{x}, {tz:String}))"
+  def pidx("month", x), do: "toInt64(toRelativeMonthNum(#{x}, {tz:String}))"
+  def pidx("year", x), do: "toInt64(toYear(#{x}, {tz:String}))"
 end
