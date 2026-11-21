@@ -9,7 +9,7 @@ type Timing = PerformanceEntry & { interactionId?: number };
  */
 export const vitalsPlugin: KetPlugin = (api) => {
   if (!api.autocapture.webVitals || typeof PerformanceObserver === "undefined") return;
-  const url = location.href;
+  const url = window.location.href;
   let lcp: number | undefined;
   let fcp: number | undefined;
   // CLS: the largest session window (gaps < 1 s, windows <= 5 s), as web.dev defines it.

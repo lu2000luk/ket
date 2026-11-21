@@ -15,8 +15,8 @@ const RAGE_PX = 30;
 export const heatmapsPlugin: KetPlugin = (api) => {
   if (!api.autocapture.heatmaps || typeof window === "undefined") return;
   let pts: Point[] = [];
-  let url = location.href;
-  let width = innerWidth;
+  let url = window.location.href;
+  let width = window.innerWidth;
   let recent: { t: number; x: number; y: number }[] = [];
 
   const flush = () => {
@@ -28,14 +28,14 @@ export const heatmapsPlugin: KetPlugin = (api) => {
         $heatmap_points: pts,
       });
     pts = [];
-    url = location.href;
-    width = innerWidth;
+    url = window.location.href;
+    width = window.innerWidth;
   };
 
   const onClick = (e: MouseEvent) => {
     if ((e.target as Element | null)?.closest?.("[data-ket-no-capture], .ket-no-capture")) return;
     // A new page or breakpoint starts a new buffer, so points never mix pages or widths.
-    if (location.href !== url || innerWidth !== width) flush();
+    if (window.location.href !== url || window.innerWidth !== width) flush();
     const t = api.now();
     recent = recent.filter(
       (c) =>
@@ -45,7 +45,7 @@ export const heatmapsPlugin: KetPlugin = (api) => {
     );
     recent.push({ t, x: e.clientX, y: e.clientY });
     const x = Math.min(1000, Math.max(0, Math.round((e.clientX / (width || 1)) * 1000)));
-    pts.push([x, Math.max(0, Math.round(e.clientY + scrollY)), recent.length >= 3 ? 2 : 1]);
+    pts.push([x, Math.max(0, Math.round(e.clientY + window.scrollY)), recent.length >= 3 ? 2 : 1]);
     if (pts.length >= MAX_POINTS) flush();
   };
 
