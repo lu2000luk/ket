@@ -78,7 +78,9 @@ defmodule KetWeb.OFREPTest do
 
   defp exposed(env_id) do
     for {^env_id, events} <- IngestWALMemory.appended(),
-        ev <- events,
+        entry <- events,
+        # exposures pass through enrichment and reach the WAL as `{event, columns}`
+        ev = with({e, %{}} <- entry, do: e),
         do: Jason.decode!(elem(ev, 8))["$flag"]
   end
 
