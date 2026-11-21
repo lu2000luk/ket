@@ -1,8 +1,19 @@
 defmodule Ket.Application do
   @moduledoc false
   use Application
+
   use Boundary,
-    deps: [Ket.Boot, Ket.Cluster, Ket.Computed, Ket.Jobs, Ket.Keys, Ket.Roles, Ket.Users, Ket.Webhooks, KetWeb]
+    deps: [
+      Ket.Boot,
+      Ket.Cluster,
+      Ket.Computed,
+      Ket.Jobs,
+      Ket.Keys,
+      Ket.Roles,
+      Ket.Users,
+      Ket.Webhooks,
+      KetWeb
+    ]
 
   @impl true
   def start(_type, _args) do
