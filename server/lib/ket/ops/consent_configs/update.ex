@@ -58,7 +58,8 @@ defmodule Ket.Ops.ConsentConfigs.Update do
 
   @impl true
   def run(_actor, input, opts) do
-    env = opts[:target].env
+    # re-read under lock: `settings` is rewritten whole, a stale copy would revert a concurrent identity_update
+    env = Ket.Tenancy.lock_environment(opts[:target].env)
     o = Ket.Op.params(input)
     old = Consent.stored(env.settings)
 

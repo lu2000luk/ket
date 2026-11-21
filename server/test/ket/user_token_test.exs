@@ -63,6 +63,16 @@ defmodule Ket.UserTokenTest do
     assert invalid(env, UserToken.mint(env, "u", ttl: 0)) == :bad_claims
   end
 
+  test "float NumericDates are floored; nbf is honoured; crit is refused", %{env: env} do
+    now = System.os_time(:second)
+    floats = %{"iat" => now + 0.5, "exp" => (now + 3600) * 1.0}
+    assert {:ok, "u"} = verify(env, UserToken.mint(env, "u", claims: floats))
+    assert {:ok, "u"} = verify(env, UserToken.mint(env, "u", claims: %{"nbf" => now - 10}))
+    assert invalid(env, UserToken.mint(env, "u", claims: %{"nbf" => now + 600})) == :not_yet_valid
+    assert invalid(env, UserToken.mint(env, "u", claims: %{"nbf" => "now"})) == :bad_claims
+    assert invalid(env, UserToken.mint(env, "u", header: %{"crit" => ["exp"]})) == :malformed
+  end
+
   test "bad signature, wrong alg, malformed, bad claims", %{env: env} do
     token = UserToken.mint(env, "u")
     [h, p, s] = String.split(token, ".")
@@ -104,6 +114,21 @@ defmodule Ket.UserTokenTest do
     assert Enum.map(env.identity_secrets, & &1["kid"]) == [newer["kid"], new["kid"]]
     assert invalid(env, UserToken.mint(env, "u", secret: old)) == :unknown_kid
     assert invalid(env, UserToken.mint(env, "u", secret: old, kid_in: :none)) == :bad_signature
+    assert {:ok, "u"} = verify(env, UserToken.mint(env, "u", secret: new))
+  end
+
+  test "rotation reads the stored secrets, not the caller's stale struct", %{env: env} do
+    {:ok, _, a} = Tenancy.rotate_identity_secret(env)
+    # same pre-rotation struct (a concurrent or double-clicked rotation): a stays the grace secret
+    {:ok, env, b} = Tenancy.rotate_identity_secret(env)
+    assert Enum.map(env.identity_secrets, & &1["kid"]) == [b["kid"], a["kid"]]
+    assert {:ok, "u"} = verify(env, UserToken.mint(env, "u", secret: a))
+  end
+
+  test "an older identity broadcast never replaces a newer row", %{env: env} do
+    {:ok, env, new} = Tenancy.rotate_identity_secret(env)
+    stale = {env.id, [{"old", "s"}], true, env.config_version - 1}
+    Keys.Cache.apply_change({:identity, stale})
     assert {:ok, "u"} = verify(env, UserToken.mint(env, "u", secret: new))
   end
 

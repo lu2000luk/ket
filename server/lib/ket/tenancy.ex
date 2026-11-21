@@ -88,16 +88,19 @@ defmodule Ket.Tenancy do
   @doc """
   Rotates the identity secret (01 §4.7): a new `kid` becomes the newest, the previous one stays valid (two active
   `kid`s, the grace period until the next rotation), older ones are dropped. Returns the env and the new secret
-  map (`kid`, `secret`, `created_at`), the only time that secret is returned.
+  map (`kid`, `secret`, `created_at`), the only time that secret is returned. Run it in a write transaction
+  (`lock_environment/1`).
   """
   @spec rotate_identity_secret(struct()) :: {:ok, struct(), map()} | {:error, Ecto.Changeset.t()}
   def rotate_identity_secret(%Environment{} = env) do
+    env = lock_environment(env)
     secret = Environment.new_secret()
 
     with {:ok, env} <-
            env
            |> Ecto.Changeset.change(
-             identity_secrets: [secret | Enum.take(env.identity_secrets, 1)]
+             identity_secrets: [secret | Enum.take(env.identity_secrets, 1)],
+             config_version: env.config_version + 1
            )
            |> Repo.update(force: true),
          {:ok, env} <- publish_identity(env) do
@@ -108,10 +111,13 @@ defmodule Ket.Tenancy do
   @doc "Sets the env setting `require_verified_identity` (01 §4.7; default on, OD-19)."
   @spec set_require_verified_identity(struct(), boolean()) :: result(struct())
   def set_require_verified_identity(%Environment{} = env, on?) when is_boolean(on?) do
+    env = lock_environment(env)
+
     with {:ok, env} <-
            env
            |> Ecto.Changeset.change(
-             settings: Map.put(env.settings, "require_verified_identity", on?)
+             settings: Map.put(env.settings, "require_verified_identity", on?),
+             config_version: env.config_version + 1
            )
            |> Repo.update(force: true) do
       publish_identity(env)
@@ -119,8 +125,19 @@ defmodule Ket.Tenancy do
   end
 
   defp publish_identity(env) do
-    Ket.Keys.put_identity(env.id, env.identity_secrets, env.settings)
+    Ket.Keys.put_identity(env.id, env.identity_secrets, env.settings, env.config_version)
     {:ok, env}
+  end
+
+  @doc """
+  Re-reads `env` for a read-modify-write of its `identity_secrets` / `settings`: `FOR UPDATE` on Postgres; on SQLite
+  the caller's `Repo.transact_write/2` (IMMEDIATE) already serializes writers. Call it inside a write transaction
+  (every write Op is), else two concurrent writers both compute from the same stale value and one change is lost.
+  """
+  @spec lock_environment(struct()) :: struct()
+  def lock_environment(%Environment{id: id}) do
+    q = from(e in Environment, where: e.id == ^id)
+    Repo.one!(if Repo.dialect() == :postgres, do: lock(q, "FOR UPDATE"), else: q)
   end
 
   def get_environment(id), do: fetch(Environment, id)

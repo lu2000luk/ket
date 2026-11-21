@@ -53,7 +53,7 @@ defmodule Ket.Ops.Environments.IdentityRotate do
 
   @impl true
   def run(_actor, _input, opts) do
-    env = opts[:target].env
+    env = Ket.Tenancy.lock_environment(opts[:target].env)
     before = Enum.map(env.identity_secrets, & &1["kid"])
 
     with {:ok, env, secret} <- Ket.Tenancy.rotate_identity_secret(env) do

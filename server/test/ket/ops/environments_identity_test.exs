@@ -82,4 +82,44 @@ defmodule Ket.Ops.EnvironmentsIdentityTest do
              |> Repo.all()
              |> Enum.map(& &1.changes["require_verified_identity"])
   end
+
+  describe "agent and mcp actors" do
+    setup c do
+      {:ok, stg} =
+        Tenancy.create_environment(%{project_id: c.p.id, slug: "stg", name: "S", kind: :staging})
+
+      %Actor{id: mem} = member(c, "project_admin")
+      %{stg: stg, mem: mem}
+    end
+
+    defp model(c, kind),
+      do: %Actor{kind: kind, id: "key_x", org_id: c.org.id, on_behalf_of: c.mem}
+
+    test "cannot rotate (exposure: [:rest]) even outside production", c do
+      for kind <- [:agent, :mcp] do
+        assert {:error, %Ket.Error{code: :forbidden}} =
+                 Ops.run("environments.identity_rotate", model(c, kind), %{"env_id" => c.stg.id})
+      end
+
+      assert Tenancy.get_environment(c.stg.id).identity_secrets == c.stg.identity_secrets
+      assert Repo.all(Entry) == []
+    end
+
+    test "turning verified identity off needs approval in every env; on does not", c do
+      params = %{"env_id" => c.stg.id, "require_verified_identity" => false}
+
+      for kind <- [:agent, :mcp] do
+        assert {:error, %Ket.Error{code: :confirmation_required}} =
+                 Ops.run("environments.identity_update", model(c, kind), params)
+      end
+
+      assert Keys.require_verified_identity?(c.stg.id)
+
+      assert {:ok, %{require_verified_identity: true}} =
+               Ops.run("environments.identity_update", model(c, :agent), %{
+                 params
+                 | "require_verified_identity" => true
+               })
+    end
+  end
 end

@@ -7,7 +7,8 @@ defmodule Ket.Ops do
   2. resolve the target from the scope's id field (`org_id`, `project_id`, `env_id`; `not_found` if not live); an
      `:org` Op whose input also has `env_id` set targets that environment of the org instead
   3. `Ket.Authz.can?/3` (`forbidden`, nothing audited)
-  4. for `:agent`/`:mcp` actors: `sensitive_inputs` are refused (`input_required`, 07 §2.1) and the confirmation
+  4. for `:agent`/`:mcp` actors: Ops whose `exposure` lacks that kind are refused first (`forbidden`, 07 §2.2),
+     `sensitive_inputs` are refused (`input_required`, 07 §2.1) and the confirmation
      gate follows the 07 §4.7 matrix (`confirmation_required`; approvals arrive with MCP/agent)
   5. the Op's `run/3` (it gets the resolved target as `opts[:target]`), then one `audit_entries` row with `sensitive_inputs` redacted
 
@@ -116,7 +117,8 @@ defmodule Ket.Ops do
   defp execute(op, actor, params, opts) do
     :telemetry.span([:ket, :op], %{op: op.name, actor_kind: actor.kind}, fn ->
       result =
-        with {:ok, input} <- cast(op, params),
+        with :ok <- check_exposure(actor, op),
+             {:ok, input} <- cast(op, params),
              :ok <- check_sensitive(actor, op, input),
              do: dispatch(op, actor, input, opts)
 
@@ -131,6 +133,15 @@ defmodule Ket.Ops do
       do: Repo.savepoint(fn -> call(op, actor, input, opts) end),
       else: Repo.transact_write(fn -> call(op, actor, input, opts) end)
   end
+
+  # 07 §2.2: human-only Ops (`exposure` without `:agent`/`:mcp`) are refused to models whatever the surface
+  defp check_exposure(%Actor{kind: kind}, op) when kind in [:agent, :mcp] do
+    if kind in op.exposure,
+      do: :ok,
+      else: {:error, Error.new(:forbidden, "#{op.name} is not available to #{kind} actors")}
+  end
+
+  defp check_exposure(_actor, _op), do: :ok
 
   # 07 §2.1: a model never passes secrets
   defp check_sensitive(%Actor{kind: kind}, op, input) when kind in [:agent, :mcp] do
