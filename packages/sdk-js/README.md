@@ -12,7 +12,7 @@ ket.reset(); // on logout (OD-41)
 if (ket.flags.isEnabled("new-checkout")) {}
 ```
 
-What is here (roadmap #39, stage 1): the API of `docs/plan/02-ingestion-and-data-model.md` §14.3 minus `computed.*`, `feedback`, `ai.trackInteraction` (#41) and `captureException` (crash plan); events, identity, sessions, consent states, the offline queue and KPK transport of `packages/wire/SDK_SPEC.md` §4, and remote flag evaluation with bootstrap, a persisted cache and `cfg_version` refresh. Local evaluation is #64.
+What is here (roadmap #39, stage 1): the API of `docs/plan/02-ingestion-and-data-model.md` §14.3 minus `computed.*`, `feedback` and `captureException` (crash plan); events, identity, sessions, consent states, the offline queue and KPK transport of `packages/wire/SDK_SPEC.md` §4, and remote flag evaluation with bootstrap, a persisted cache and `cfg_version` refresh. Local evaluation is #64.
 
 Behaviour worth knowing:
 
@@ -34,3 +34,30 @@ On by default (`autocapture: false` turns it off; an object turns single switche
 Plugin point: `src/autocapture-hook.ts` exports `loadAutocapture()`; `init` calls it when any switch is on and installs the result with `ket.use(plugin)`.
 
 A plugin is `(api: KetPluginApi) => void | (() => void)`: it gets the resolved switches (`api.autocapture`), `api.capture(name, props)` (accepts `$`-names, unlike `track`), `api.onHide(cb)` (runs before the page-hide flush, for `$pageleave`, heatmap and web-vitals events) and returns its teardown. Apps can also pass `plugins: [...]` or call `ket.use(...)` themselves.
+
+## AI interaction capture (`@ket/js/ai`)
+
+A separate subpath (roadmap #41, 04 §13.2), so apps that do not import it ship none of it. Each call sends one `$ai_interaction` event with `$ai_message_id`, `$ai_conversation_id` and `signal`, through the normal queue and consent (nothing after `optOut()`). Message text is never captured.
+
+```ts
+import { message } from "@ket/js/ai";
+
+// messageId: the proxy response header `ket-message-id`, or one the app minted and sent as `ket-message-id`.
+const m = message(ket, { messageId, conversationId });
+m.streamStarted(); m.streamEnded();
+m.copied({ chars: 120 }); m.regenerated(); m.edited(); m.stopped(); m.shared();
+m.thumbs("down", { comment: "wrong API" }); m.rate(4); m.sentiment("meh");
+const dispose = m.observe(element); // call on unmount
+```
+
+| Call | `signal` | Other props |
+|---|---|---|
+| `thumbs(v, {comment})` | `thumbs` | `value` `up`/`down`, `comment` |
+| `rate(n, {comment})` | `rating` | `value`, `comment` |
+| `sentiment(v, {comment})` | `sentiment` | `value` (a configured option value), `comment` |
+| `copied({chars})`, or a DOM `copy` in the observed element | `copy` | `chars` (length of the selection only) |
+| `shared()` / `regenerated()` / `edited()` / `stopped()` | `share` / `regenerate` / `edit` / `stop` | — |
+| observed: time at ≥ 50 % visible (IntersectionObserver), paused while the page is hidden | `dwell` | `ms`; sent on page hide and on dispose |
+| observed: page hide or dispose within 10 s of stream end with no signal above | `abandon` | `ms_after_end`; once per message |
+
+Stream end is `streamEnded()`, or the time `observe` starts when streaming was never marked.

@@ -31,6 +31,8 @@ const BUDGETS = [
     budget: 4 * KB,
   },
   { name: "+ web vitals", entry: "autocapture/vitals.ts", without: [], budget: 2 * KB },
+  // 04 §13.2: the @ket/js/ai subpath, outside the core budget.
+  { name: "+ ai ($ai_interaction capture)", entry: "ai.ts", without: [], budget: 2 * KB },
 ];
 
 const norm = (p) => p.replace(/\\/g, "/");

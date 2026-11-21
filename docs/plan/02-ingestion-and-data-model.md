@@ -236,7 +236,7 @@ Taken from `$current_url`: `host`, `pathname`, and the UTM params `utm_source/me
 
 ### 3.7 AI interaction capture **[added]** (feeds satisfaction estimation)
 
-`$ai_interaction` events carry: `$ai_conversation_id` (`cnv_` or the app's id), `$ai_message_id`, `$ai_interaction_type` ∈ `view | copy | regenerate | edit_prompt | thumbs_up | thumbs_down | abandon | dwell | follow_up | share`, `$ai_dwell_ms`, `$ai_scroll_pct`, `$ai_chars_copied`. Sources: `ket.ai.trackInteraction()` in all client SDKs, and the React `<KetAIMessage>` wrapper (v1), which captures view/dwell/copy/scroll automatically. The AI plan's satisfaction model consumes these. This plan only guarantees capture and storage (`events` table, `event` in sort key, so reads by conversation are cheap through the `ai_conversation_id` bloom index, §7.2).
+`$ai_interaction` events carry the props of the AI plan (04 §13.2, the single source): `$ai_conversation_id` (`cnv_` or the app's id), `$ai_message_id`, `signal` ∈ `thumbs | rating | sentiment | copy | share | regenerate | edit | stop | abandon | dwell`, and per signal `value`, `comment`, `chars`, `ms` or `ms_after_end`. Sources: `ket.ai` message handles (`@ket/js/ai`), `useAIMessage` and the React `<KetAIMessage>` wrapper (v1), which captures dwell, copy and abandon automatically. The AI plan's satisfaction model consumes these. This plan only guarantees capture and storage (`events` table, `event` in sort key, so reads by conversation are cheap through the `ai_conversation_id` bloom index, §7.2).
 
 ### 3.8 Privacy modes at ingest
 
