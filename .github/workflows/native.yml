@@ -1,0 +1,58 @@
+name: native
+
+# ket_wire NIF checks (docs/plan/01 §3.4 `native`, 02 §4.14).
+on:
+  pull_request:
+    paths: ["server/native/**", "packages/wire/**", ".github/workflows/native.yml"]
+  push:
+    branches: [main, master]
+    paths: ["server/native/**", "packages/wire/**", ".github/workflows/native.yml"]
+  schedule:
+    - cron: "29 3 * * *" # nightly: 1 h fuzz per target
+  workflow_dispatch:
+
+concurrency:
+  group: native-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: server/native/ket_wire
+    env:
+      FUZZ_SECONDS: ${{ github.event_name == 'schedule' && 3600 || 300 }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.2.10
+        with:
+          install_args: rust
+      - run: rustup component add rustfmt clippy
+      - uses: taiki-e/install-action@v2.90.3
+        with:
+          tool: cargo-audit@0.23.0,cargo-fuzz@0.13.2
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
+      - run: cargo audit
+      - name: Fuzz each target
+        env:
+          # lets the pinned stable toolchain take cargo-fuzz's -Z flags (docs/spikes/S4.md)
+          RUSTC_BOOTSTRAP: "1"
+        run: |
+          for t in $(cargo fuzz list); do
+            mkdir -p "fuzz/corpus/$t"
+            cargo fuzz run "$t" "fuzz/corpus/$t" fuzz/seeds -- -dict="fuzz/$t.dict" -max_total_time="$FUZZ_SECONDS"
+          done
+      # A crash input becomes a regression vector (02 §4.14).
+      - if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: fuzz-artifacts-${{ github.run_id }}
+          path: server/native/ket_wire/fuzz/artifacts
+          if-no-files-found: ignore

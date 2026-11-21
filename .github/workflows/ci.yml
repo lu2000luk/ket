@@ -95,7 +95,8 @@ jobs:
       - run: docker compose -f deploy/compose/ch-cluster.yml up -d --wait
       - run: mix deps.get
         working-directory: server
-      - run: mix test --include ch_cluster
+      # Only the cluster tests: the rest of the suite needs the single-node CH this job does not start.
+      - run: mix test --only ch_cluster
         working-directory: server
       - if: failure()
         run: docker compose -f deploy/compose/ch-cluster.yml logs --no-color
@@ -106,7 +107,8 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       MIX_ENV: test
-      KET_TEST_DB: turso_remote
+      # The turso-tagged tests run on top of the libsql suite when KET_TEST_TURSO_URL is set.
+      KET_TEST_DB: libsql
       KET_TEST_TURSO_URL: ${{ secrets.KET_TEST_TURSO_URL }}
     steps:
       - if: env.KET_TEST_TURSO_URL == ''

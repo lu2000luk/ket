@@ -29,6 +29,8 @@ pub struct Json<'t, 'a> {
     pub tables: &'t Tables<'a>,
     pub base_ts: u64,
     pub warnings: &'t mut Warnings,
+    /// Max length of `out` (02 §4.14): string refs and arrays could otherwise expand without bound.
+    pub cap: usize,
 }
 
 impl<'a> Json<'_, 'a> {
@@ -113,6 +115,9 @@ impl<'a> Json<'_, 'a> {
             UUID_REF => write_uuid(out, &self.tables.uuid(r.index()?)?),
             ANY => self.value(r, out, depth)?,
             _ => return Err(Error::UnsupportedValue),
+        }
+        if out.len() > self.cap {
+            return Err(Error::InvalidFrame);
         }
         Ok(())
     }

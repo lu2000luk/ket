@@ -17,7 +17,8 @@ permissions:
 
 jobs:
   bench-micro:
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'perf')
+    # Off until a `ket-bench` runner is registered and repo variable KET_BENCH_RUNNER=true (bench/README.md).
+    if: vars.KET_BENCH_RUNNER == 'true' && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'perf'))
     runs-on: [self-hosted, ket-bench]
     timeout-minutes: 60
     env:
