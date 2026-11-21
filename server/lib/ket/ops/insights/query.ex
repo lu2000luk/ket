@@ -52,19 +52,15 @@ defmodule Ket.Ops.Insights.Query do
     name: "insights.query",
     summary: "Run an insight query",
     description: """
-    Runs an insight AST (the same JSON the dashboard sends) against one environment's events and returns the
-    series. Stage 1 supports `kind: "trends"`: `series` (event, `math`, optional `prop`, `filters`, `label`),
-    `date_range` (`from`/`to` as relative (`-30d`), a date or a datetime; `timezone` optional, default the
-    project's), `interval`, `breakdown`, `formula` over series letters (`A / B`), `compare: "previous_period"`,
-    `exclude_bots`, `exclude_test_accounts` (no effect yet: environments have no test-account filters to
-    configure), `sampling`. Each series returns `data` buckets with `value`, plus
-    `total` for additive maths only (`total`, `sum`). `meta` reports the query time, rows read, the plan
-    (`rollup` or `raw`) and the sampling fraction. `kind: "funnel_correlation"` takes a funnel (`series`,
-    `funnel`) plus `correlation` and returns the events or property values that go with converting or dropping
-    off (`odds_ratio`, `p_value`, user counts). `kind: "stickiness"` returns per series the users by
-    number of active `interval` windows in the range (`data: [{intervals, users}]`); `kind: "lifecycle"`
-    (one series) returns per window `new`, `returning`, `resurrecting` and `dormant` (negative) users, with
-    `incomplete` on the window still running. Invalid queries: `invalid_input` with `details.errors`.
+    Runs an insight AST (the same JSON the dashboard sends) against one environment's events. Common fields:
+    `kind`, `series` (event, `math`, optional `prop`, `filters`, `label`), `date_range` (`from`/`to` relative like
+    `-30d`, a date or a datetime; optional `timezone`), `interval`, `exclude_bots`, `sampling`,
+    `exclude_test_accounts` (no effect yet). Kinds: `trends` (`breakdown`, `formula`, `compare`; `data` buckets and
+    `total` for additive maths), `funnel`, `retention`, `funnel_correlation` (a funnel plus `correlation`; events or
+    property values with `odds_ratio` and `p_value`), `stickiness` (users by number of active windows),
+    `lifecycle` (one series; `new`, `returning`, `resurrecting`, negative `dormant` per window). `meta` reports
+    query time, rows read, the plan and the sampling fraction. Invalid queries: `invalid_input` with
+    `details.errors`.
     """,
     permission: "insights:read",
     scope: :environment,
