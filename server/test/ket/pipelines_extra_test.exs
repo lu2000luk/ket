@@ -220,7 +220,12 @@ defmodule Ket.PipelinesExtraTest do
             {%{columns: %{"events" => ["bad name"]}}, "columns"},
             {%{columns: %{"nope" => ["x"]}}, "columns"},
             {%{filters: %{"events" => [%{column: "x", op: "in", value: []}]}}, "filters"},
-            {%{format: "csv", kind: "http", url: "http://localhost:8123/"}, "compression"},
+            {%{format: "csv", kind: "http", url: "http://localhost:8123/", compression: "zstd"},
+             "compression"},
+            {%{tables: ["events", "users"], path_template: "dt={date}/hour={hour}"},
+             "path_template"},
+            {%{path_template: "{table}/dt={date}"}, "path_template"},
+            {%{interval: "day", path_template: "{table}/{year}/{month}"}, "path_template"},
             {%{
                kind: "gcs",
                url: "https://s3.amazonaws.com/b",
@@ -811,6 +816,132 @@ defmodule Ket.PipelinesExtraTest do
           do: assert(body =~ "series,breakdown,bucket,value\r\n"),
           else: assert(%{"series" => [_ | _]} = Jason.decode!(body))
       end
+    end
+  end
+
+  describe "review fixes" do
+    test "an http csv/jsonl destination defaults to no compression; templates need their directories",
+         c do
+      assert {:ok, %{compression: :none}} =
+               create(c, %{kind: "http", url: "http://localhost:8123/", format: "jsonl"})
+
+      assert {:ok, _} =
+               create(c, %{interval: "day", path_template: "{table}/{year}/{month}/{day}"})
+
+      assert {:ok, _} = create(c, %{path_template: "x/dt={date}/h={hour}"})
+    end
+
+    test "cluster mode reads every shard", _c do
+      assert Export.source("db", "events", nil) == {:ok, "db.events"}
+      assert Export.source("db", "user_properties_latest", nil) == {:ok, "db.user_properties"}
+      assert Export.source("db", "events", "main") == {:ok, "db.events_dist"}
+      assert Export.source("db", "sessions", "main") == {:ok, "cluster('main', db.sessions)"}
+      assert Export.source("db", "sessions", "x'); DROP") == {:error, :invalid_identifier}
+    end
+
+    test "statement limits never pass the run's deadline", _c do
+      now = System.monotonic_time(:millisecond)
+      assert {3_600, _} = Export.limits(nil)
+      assert {s, t} = Export.limits(now + 10_000)
+      assert s <= 10 and t == s * 1000 + 100_000
+      assert {1, _} = Export.limits(now - 5_000)
+      assert {3_600, _} = Export.limits(now + :timer.hours(5))
+    end
+
+    test "a filter value that is not a number or time fails the run as a setting error", c do
+      fixture(c)
+
+      assert {:ok, _} =
+               create(c, %{
+                 filters: %{"events" => [%{column: "received_at", op: "gte", value: "yesterday"}]}
+               })
+
+      run = first_run(c)
+      assert {:cancel, :invalid_config} = perform(run.id)
+      assert %Run{status: :failed, error: error} = Repo.get!(Run, run.id)
+      assert error =~ "received_at"
+    end
+
+    test "changing the interval keeps windows aligned; backfill skips windows overlapping other runs",
+         c do
+      assert {:ok, fresh} = create(c, %{})
+
+      assert {:ok, %{interval: :day, next_window_at: ~U[2026-03-01 00:00:00.000000Z]}} =
+               Ops.run("export_destinations.update", c.admin, %{
+                 env_id: c.env,
+                 id: fresh.id,
+                 interval: "day"
+               })
+
+      day = %{DateTime.utc_now() | hour: 0, minute: 0, second: 0, microsecond: {0, 6}}
+      assert {:ok, d} = create(c, %{start_at: DateTime.to_iso8601(day)})
+      yesterday = DateTime.add(day, -1, :day)
+
+      assert {:ok, %{created: 24}} =
+               Ops.run("exports.backfill", c.admin, %{
+                 env_id: c.env,
+                 id: d.id,
+                 from: DateTime.to_iso8601(yesterday),
+                 to: DateTime.to_iso8601(day)
+               })
+
+      # a cursor off the new interval's boundary is refused once there are runs
+      Repo.update_all(from(x in Destination, where: x.id == ^d.id),
+        set: [next_window_at: DateTime.add(day, 13, :hour)]
+      )
+
+      assert {:error, %{code: :invalid_input}} =
+               Ops.run("export_destinations.update", c.admin, %{
+                 env_id: c.env,
+                 id: d.id,
+                 interval: "day"
+               })
+
+      Repo.update_all(from(x in Destination, where: x.id == ^d.id), set: [next_window_at: day])
+
+      assert {:ok, %{interval: :day}} =
+               Ops.run("export_destinations.update", c.admin, %{
+                 env_id: c.env,
+                 id: d.id,
+                 interval: "day"
+               })
+
+      assert {:ok, %{created: 1, skipped: 1, requeued: 0}} =
+               Ops.run("exports.backfill", c.admin, %{
+                 env_id: c.env,
+                 id: d.id,
+                 from: DateTime.to_iso8601(DateTime.add(day, -2, :day)),
+                 to: DateTime.to_iso8601(day),
+                 rerun: true
+               })
+    end
+
+    test "a run left running by a lost attempt can be retried and runs again", c do
+      fixture(c)
+      assert {:ok, _} = create(c, %{})
+      run = first_run(c)
+      Repo.update_all(from(r in Run, where: r.id == ^run.id), set: [status: :running])
+
+      # its job is still queued: not orphaned
+      assert {:error, %{code: :conflict}} =
+               Ops.run("exports.retry", c.admin, %{env_id: c.env, id: run.id})
+
+      Repo.delete_all(Oban.Job)
+
+      assert {:ok, %{status: :pending}} =
+               Ops.run("exports.retry", c.admin, %{env_id: c.env, id: run.id})
+
+      assert [_] = jobs(Ket.Pipelines.Jobs.Export)
+
+      # an attempt that finds the run running ends the orphaned statements first
+      Repo.update_all(from(r in Run, where: r.id == ^run.id), set: [status: :running])
+      assert :ok = perform(run.id, 2)
+      assert %Run{status: :succeeded} = Repo.get!(Run, run.id)
+    end
+
+    test "egress-capable Ops are labelled egress", _c do
+      for m <- [Ket.Ops.ExportDestinations.Test, Ket.Ops.Exports.Backfill],
+          do: assert(m.__op__().risk == :egress)
     end
   end
 end

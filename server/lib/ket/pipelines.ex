@@ -33,7 +33,8 @@ defmodule Ket.Pipelines do
 
   Credentials: stored like the webhook signing secret, in plain columns until `Ket.Vault` exists (01 §13), never
   rendered, logged (`Inspect` and `redact`), audited (`sensitive_inputs`) or put in job args; ClickHouse gets
-  them as bound query parameters, which `system.query_log` does not record.
+  them as bound query parameters in a multipart POST body, which neither `system.query_log` nor the request URI
+  that ClickHouse and proxies log carries.
 
   Egress: ClickHouse makes the outbound request, so the destination host passes `Ket.Egress.resolve/2` when it is
   stored and before each run: loopback, link-local and metadata always blocked, private ranges unless
@@ -200,12 +201,36 @@ defmodule Ket.Pipelines do
     end
   end
 
-  @doc "Updates a destination; changing `kind` or `url` needs the credentials again when they change too."
+  @doc """
+  Updates a destination; changing `kind` or `url` needs the credentials again when they change too. Changing
+  `interval` needs the cursor on a boundary of the new interval once the destination has runs (a misaligned
+  cursor would give windows overlapping the exported ones); without runs the cursor is floored to it.
+  """
   @spec update_destination(target(), String.t(), map()) ::
           {:ok, Destination.t()} | {:error, Error.t()}
   def update_destination(target, id, attrs) do
     with {:ok, d} <- get_destination(target, id),
-         do: d |> Destination.changeset(json_attrs(attrs)) |> Repo.update() |> changeset_result()
+         cs = Destination.changeset(d, json_attrs(attrs)),
+         {:ok, cs} <- realign(d, cs) do
+      cs |> Repo.update() |> changeset_result()
+    end
+  end
+
+  defp realign(d, cs) do
+    with interval when interval in [:hour, :day] <-
+           cs.valid? && Ecto.Changeset.get_change(cs, :interval),
+         at = floor_window(d.next_window_at, interval),
+         false <- DateTime.compare(at, d.next_window_at) == :eq do
+      if Repo.exists?(from r in Run, where: r.destination_id == ^d.id),
+        do:
+          invalid(
+            "the next window starts at #{DateTime.to_iso8601(d.next_window_at)}, not on a #{interval} boundary; " <>
+              "change the interval when it does, or create a new destination"
+          ),
+        else: {:ok, Ecto.Changeset.put_change(cs, :next_window_at, at)}
+    else
+      _ -> {:ok, cs}
+    end
   end
 
   @doc "Pauses scheduling (`enabled: false`); queued runs still run."
@@ -323,56 +348,97 @@ defmodule Ket.Pipelines do
   end
 
   defp cancel(%Run{status: s} = r) when s in [:pending, :running] do
-    result = finish(r, :cancelled, %{})
-    if s == :running, do: Repo.after_commit(fn -> kill(r.id <> "-") end)
-    emit(r, :cancelled, 0, 0)
-    result
+    case set_if_running(r, status: :cancelled, finished_at: DateTime.utc_now()) do
+      {0, _} ->
+        conflict("the run finished meanwhile")
+
+      _ ->
+        cancelled(r, s)
+    end
   end
 
   defp cancel(_r), do: conflict("only a pending or running run can be cancelled")
 
+  defp cancelled(r, was) do
+    if was == :running, do: Repo.after_commit(fn -> kill(r.id <> "-") end)
+    emit(r, :cancelled, 0, 0)
+    {:ok, Repo.get!(Run, r.id)}
+  end
+
   # KILL QUERY on the batch pool, where the export's statements run; a missing query is fine
   defp kill(prefix) do
-    conn = Keyword.get(Application.get_env(:ket, __MODULE__, []), :conn, Ket.CH.Batch)
-
-    Task.start(fn ->
-      try do
-        Ch.query(conn, "KILL QUERY WHERE startsWith(query_id, {p:String}) ASYNC", %{"p" => prefix})
-      catch
-        :exit, _ -> :ok
-      end
-    end)
-
+    Task.start(fn -> kill_now(prefix, "ASYNC") end)
     :ok
   end
 
-  @doc "Queues a failed or cancelled run again (same window, same files)."
+  defp kill_now(prefix, mode) do
+    conn = Keyword.get(Application.get_env(:ket, __MODULE__, []), :conn, Ket.CH.Batch)
+
+    Ch.query(conn, "KILL QUERY WHERE startsWith(query_id, {p:String}) #{mode}", %{"p" => prefix},
+      timeout: 60_000
+    )
+
+    :ok
+  catch
+    :exit, _ -> :ok
+  end
+
+  @doc """
+  Queues a failed or cancelled run again (same window, same files), or a `running` one whose job is gone (its
+  Oban job timed out or was discarded mid-run); its leftover statements are killed first.
+  """
   @spec retry_run(target(), String.t()) :: {:ok, Run.t()} | {:error, Error.t()}
   def retry_run(target, id) do
     with {:ok, r} <- get_run(target, id),
          :ok <- retryable(r) do
+      if r.status == :running, do: kill_now(r.id <> "-", "SYNC")
       {:ok, requeue(r)}
     end
   end
 
+  # the run row and its job move together: a pending run always has a job
   defp requeue(r) do
     {:ok, r} =
-      r
-      |> Ecto.Changeset.change(status: :pending, attempts: 0, error: nil, finished_at: nil)
-      |> Repo.update()
+      Repo.transact_write(fn ->
+        {:ok, r} =
+          r
+          |> Ecto.Changeset.change(status: :pending, attempts: 0, error: nil, finished_at: nil)
+          |> Repo.update()
 
-    {:ok, _} = Oban.insert(Jobs.Export.new(%{run_id: r.id}, priority: priority(r)))
+        {:ok, _} = Oban.insert(Jobs.Export.new(%{run_id: r.id}, priority: priority(r)))
+        {:ok, r}
+      end)
+
     r
   end
 
-  defp retryable(%Run{status: s} = r) when s in [:failed, :cancelled] do
-    case Repo.get(Destination, r.destination_id) do
-      %Destination{deleted_at: nil} -> :ok
-      _ -> conflict("the destination is deleted")
+  defp retryable(%Run{status: s} = r) when s in [:failed, :cancelled, :running] do
+    cond do
+      s == :running and live_job?(r.id) ->
+        conflict("the run is still running")
+
+      match?(%Destination{deleted_at: nil}, Repo.get(Destination, r.destination_id)) ->
+        :ok
+
+      true ->
+        conflict("the destination is deleted")
     end
   end
 
-  defp retryable(_), do: conflict("only a failed or cancelled run can be retried")
+  defp retryable(_),
+    do: conflict("only a failed, cancelled or orphaned running run can be retried")
+
+  # literal states (the Postgres column is an enum)
+  defp live_job?(run_id) do
+    from(j in Oban.Job,
+      where:
+        j.worker == "Ket.Pipelines.Jobs.Export" and
+          j.state in ["available", "scheduled", "executing", "retryable"],
+      select: j.args
+    )
+    |> Repo.all()
+    |> Enum.any?(&(&1["run_id"] == run_id))
+  end
 
   defp priority(%Run{backfill: true}), do: 5
   defp priority(_), do: 0
@@ -390,22 +456,18 @@ defmodule Ket.Pipelines do
          {:ok, from} <- backfill_time(from, "from"),
          {:ok, to} <- backfill_time(to, "to"),
          {:ok, windows} <- backfill_windows(d, from, to) do
+      # every run overlapping the range: a run of another interval (before an interval change) counts too
       existing =
-        Map.new(
-          Repo.all(
-            from r in Run,
-              where:
-                r.destination_id == ^d.id and r.window_start >= ^elem(hd(windows), 0) and
-                  r.window_start <= ^elem(List.last(windows), 0)
-          ),
-          &{DateTime.to_unix(&1.window_start, :microsecond), &1}
+        Repo.all(
+          from r in Run,
+            where:
+              r.destination_id == ^d.id and r.window_start < ^elem(List.last(windows), 1) and
+                r.window_end > ^elem(hd(windows), 0)
         )
 
       counts =
-        Enum.reduce(windows, %{created: 0, requeued: 0, skipped: 0}, fn {s, _} = w, acc ->
-          outcome =
-            backfill_window(d, w, existing[DateTime.to_unix(s, :microsecond)], attrs[:rerun])
-
+        Enum.reduce(windows, %{created: 0, requeued: 0, skipped: 0}, fn w, acc ->
+          outcome = backfill_window(d, w, overlapping(existing, w), attrs[:rerun])
           Map.update!(acc, outcome, &(&1 + 1))
         end)
 
@@ -417,8 +479,27 @@ defmodule Ket.Pipelines do
     end
   end
 
+  # the run of exactly this window, nil when none overlaps it, :overlap for runs of other windows
+  defp overlapping(runs, {s, e}) do
+    case Enum.filter(
+           runs,
+           &(DateTime.before?(&1.window_start, e) and DateTime.after?(&1.window_end, s))
+         ) do
+      [] ->
+        nil
+
+      [r] ->
+        if DateTime.compare(r.window_start, s) == :eq and DateTime.compare(r.window_end, e) == :eq,
+          do: r,
+          else: :overlap
+
+      _ ->
+        :overlap
+    end
+  end
+
   defp backfill_window(d, w, nil, _rerun?) do
-    create_run(d, w, true)
+    {:ok, _} = Repo.transact_write(fn -> {:ok, create_run(d, w, true)} end)
     :created
   end
 
@@ -546,6 +627,10 @@ defmodule Ket.Pipelines do
   def perform(run_id, attempt, max_attempts) do
     case Repo.get(Run, run_id) do
       %Run{status: s} = run when s in [:pending, :running] ->
+        # a run left `running` lost its last attempt mid-statement: end the orphaned statements, whose query ids
+        # this attempt reuses
+        if s == :running, do: kill_now(run.id <> "-", "SYNC")
+
         case Repo.get(Destination, run.destination_id) do
           %Destination{deleted_at: nil, env_id: env_id} = d when env_id == run.env_id ->
             attempt(run, d, attempt, max_attempts)
@@ -656,8 +741,11 @@ defmodule Ket.Pipelines do
     end
   end
 
+  # the run's statements end 10 min before the 2 h Oban timeout of `Jobs.Export`, however many tables it has
+  @run_budget_ms :timer.minutes(110)
+
   defp export_tables(run, d) do
-    ctx = ctx(d)
+    ctx = Map.put(ctx(d), :deadline, System.monotonic_time(:millisecond) + @run_budget_ms)
 
     Enum.reduce_while(d.tables, {:ok, %{}}, fn table, {:ok, acc} ->
       # cancelled meanwhile: stop before the next table
@@ -680,6 +768,7 @@ defmodule Ket.Pipelines do
       conn: Keyword.get(conf, :conn, Ket.CH.Batch),
       database: Keyword.get(conf, :database) || database(),
       canon_fn: Keyword.get(conf, :canon_fn, "ket_canon"),
+      cluster: Keyword.get(conf, :cluster, Application.get_env(:ket, :boot, [])[:ch_cluster]),
       env: env
     }
   end
