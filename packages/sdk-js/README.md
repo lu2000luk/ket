@@ -1,6 +1,6 @@
 # @ket/js
 
-Ket browser SDK (TypeScript, ESM, one runtime dependency: the workspace `@ket/wire` encoder). Node and workers entrypoints are roadmap #40.
+Ket JS SDK (TypeScript, ESM, one runtime dependency: the workspace `@ket/wire` encoder). The default entry is the browser SDK; `@ket/js/node` and `@ket/js/edge` are the server clients (see [Server SDK](#server-sdk-ketjsnode-ketjsedge)).
 
 ```ts
 import { init } from "@ket/js";
@@ -34,3 +34,32 @@ On by default (`autocapture: false` turns it off; an object turns single switche
 Plugin point: `src/autocapture-hook.ts` exports `loadAutocapture()`; `init` calls it when any switch is on and installs the result with `ket.use(plugin)`.
 
 A plugin is `(api: KetPluginApi) => void | (() => void)`: it gets the resolved switches (`api.autocapture`), `api.capture(name, props)` (accepts `$`-names, unlike `track`), `api.onHide(cb)` (runs before the page-hide flush, for `$pageleave`, heatmap and web-vitals events) and returns its teardown. Apps can also pass `plugins: [...]` or call `ket.use(...)` themselves.
+
+## Server SDK (`@ket/js/node`, `@ket/js/edge`)
+
+A stateless client for backends (02 §14.1, SDK_SPEC.md §4), authenticated with an env `ket_sk_` key. It is a separate entry: the browser bundle never imports it. `@ket/js/node` compresses with zstd from `node:zlib` (codec 3; deflate-raw where zstd is missing, before Node 22.15); `@ket/js/edge` (Cloudflare Workers, Deno, Bun) uses only Web APIs and deflate-raw through `CompressionStream` (codec 1).
+
+```ts
+import { init } from "@ket/js/node"; // or "@ket/js/edge"
+
+const ket = init("ket_sk_…", {
+  host: "https://ket.example.com",
+  identitySecret: { env: "env_…", kid: "…", secret: "…" }, // only for users.mintToken
+});
+ket.capture({ event: "order_paid", userId: "u_42", properties: { total: 42.5 }, groups: { company: "acme" } });
+ket.identify({ userId: "u_42", anonymousId: "anon_…", set: { plan: "pro" } });
+ket.alias({ userId: "u_43", previousId: "u_42" });
+ket.group({ userId: "u_42", groupType: "company", groupKey: "acme", properties: { tier: "gold" } });
+
+// The Ket user token for the browser SDK's identify(…, { userToken }) (01 §4.7); ket.ai.mintUserToken is an alias.
+const userToken = await ket.users.mintToken("u_42", { ttlS: 86_400 });
+
+await ket.shutdown(); // before the process exits: drains the queue, waiting out backoffs for up to 30 s
+```
+
+- Events: `capture({ event, userId | distinctId, anonymousId, properties, set, setOnce, unset, timestamp, uuid, sessionId, groups })`. Every event needs `userId` (or its synonym `distinctId`) or `anonymousId`; the SDK_SPEC §2 limits apply and `beforeSend` runs last. There is no session unless `sessionId` is passed (a browser session uuid forwarded by the app).
+- Queue: memory only, at most `maxQueue` events (10,000; the oldest are dropped and counted in `SDK_STATS.dropped`). A batch goes out at `flushAt` events (500) or every `flushIntervalMs` (1 s), up to 1000 events per frame, one request in flight. Each request times out after `timeoutMs` (10 s). Retries, 413 split, 415 re-encode, JSON fallback and the 1 h pause on 401/403 follow SDK_SPEC §4, like the browser SDK. Timers are unref'd, so call `shutdown()` (or `flush()`) before exit.
+- Edge runtimes: a Worker may be frozen once its response is sent, so pass the flush to the runtime: `ctx.waitUntil(ket.flush())`.
+- `users.mintToken(appUserId, { ttlS })`: HS256 compact JWS with `kid` in the header and the claims, `ttlS` 1 s to 7 days (default 24 h), via WebCrypto. `mintUserToken(identitySecret, appUserId, opts)` is the same without a client.
+
+Not here yet: local flag evaluation (#64), `uncaughtException` / `unhandledRejection` capture (crash plan), the OpenAI/Anthropic client helper, the optional file queue, and more than one request in flight.
