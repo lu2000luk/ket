@@ -321,7 +321,10 @@ defmodule Ket.Scripts.Dispatch.WalConsumer do
     props = decode(props)
     id = uuid(uuid)
     user = user_id(env_id, anon, app)
-    origin = Dispatch.origin(props)
+
+    # shortcut: the WAL record has no key kind, so identity-verified stands in for sk (a pk event with a valid
+    # user token is trusted too); carry the key kind in the WAL columns if end users must never set an origin
+    origin = Dispatch.origin(props, if(verified == true, do: :sk, else: :pk))
 
     ctx = %{
       "event" => %{

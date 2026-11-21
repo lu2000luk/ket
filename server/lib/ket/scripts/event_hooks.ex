@@ -294,7 +294,7 @@ defmodule Ket.Scripts.EventHooks do
       app_user_id: app,
       # the bridge acts for the app user only on verified events (01 §4.7)
       app_user: if(app && verified, do: app),
-      origin: Dispatch.origin(props),
+      origin: Dispatch.origin(props, ctx[:key_kind]),
       user: user && Map.merge(user, %{anonymous_id: anon, verified: verified}),
       ctx: %{
         event: %{
