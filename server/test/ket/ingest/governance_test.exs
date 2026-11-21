@@ -34,10 +34,52 @@ defmodule Ket.Ingest.GovernanceTest do
       assert [{:blocked_event, dropped}] = ws
       assert elem(dropped, 0) == "spam"
 
+      # built-ins pass the allowlist (identity, exposures); blocked_events still drops them
       c = cfg(event_allowlist: MapSet.new(["checkout"]))
-      {rows, ws} = run([ev("checkout", %{}), ev("other", %{}), ev("$pageview", %{})], c)
-      assert Enum.map(rows, &elem(elem(&1, 0), 0)) == ["checkout"]
-      assert codes(ws) == [:blocked_event, :blocked_event]
+
+      {rows, ws} =
+        run([ev("checkout", %{}), ev("other", %{}), ev("$identify", %{"$set" => %{}})], c)
+
+      assert Enum.map(rows, &elem(elem(&1, 0), 0)) == ["checkout", "$identify"]
+      assert codes(ws) == [:blocked_event]
+
+      c =
+        cfg(event_allowlist: MapSet.new(["checkout"]), blocked_events: MapSet.new(["$identify"]))
+
+      assert {[], [{:blocked_event, _}]} = run([ev("$identify", %{})], c)
+    end
+
+    test "the PII policy reaches promoted columns; a governed URL derives nothing" do
+      url = "https://a.b/reset?email=x%40y.z&utm_source=mail&gclid=g1"
+
+      props = %{
+        "$current_url" => url,
+        "$referrer" => "https://r.example/q?email=x",
+        "$screen_name" => "Reset",
+        "utm_campaign" => "c1"
+      }
+
+      c =
+        cfg(
+          pii_key: "k",
+          pii: %{"$current_url" => :drop, "$referrer" => :hash, "utm_campaign" => :hash}
+        )
+
+      {[{ev, cols}], _} = run([ev("$pageview", props)], c)
+      refute Map.has_key?(cols, :url)
+      refute Map.has_key?(cols, :host)
+      refute Map.has_key?(cols, :pathname)
+      refute Map.has_key?(cols, :utm_source)
+      refute Map.has_key?(cols, :referring_domain)
+      assert cols.referrer =~ ~r/\A[0-9a-f]{64}\z/
+      assert cols.utm_campaign =~ ~r/\A[0-9a-f]{64}\z/
+      assert cols.screen_name == "Reset"
+      refute Map.has_key?(props({ev, cols}), "$gclid")
+      refute inspect(cols) =~ "x%40y.z"
+
+      # no policy: the columns are derived as before
+      {[{_, cols}], _} = run([ev("$pageview", props)], cfg([]))
+      assert %{url: ^url, host: "a.b", pathname: "/reset", utm_source: "mail"} = cols
     end
 
     test "strict_schema flags names that are neither verified nor built-in" do

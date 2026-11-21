@@ -150,6 +150,40 @@ defmodule Ket.Ingest.WarningsTest do
     assert [] = list(c, %{"to" => "2001-01-01T00:00:00Z"})
   end
 
+  test "past max_env_keys an env's new keys collapse into event *; other envs keep their names" do
+    Application.put_env(
+      :ket,
+      Warnings,
+      Keyword.put(Application.get_env(:ket, Warnings), :max_env_keys, 2)
+    )
+
+    on_exit(fn ->
+      Application.put_env(
+        :ket,
+        Warnings,
+        Keyword.delete(Application.get_env(:ket, Warnings, []), :max_env_keys)
+      )
+    end)
+
+    [a, b] = for _ <- 1..2, do: Ket.ID.generate("env")
+    rows = collapsed(a, b)
+    bin = &elem(Ket.ID.decode(&1, "env"), 1)
+    names = fn env -> for [^env, _, _, e, n, _, _] <- rows, do: {e, n} end
+
+    assert Enum.sort(names.(bin.(a))) == [{"$e1", 1}, {"$e2", 1}, {"*", 2}]
+    assert names.(bin.(b)) == [{"$e9", 1}]
+  end
+
+  # recorded within one window, so the per-window cap applies to all of them
+  defp collapsed(a, b) do
+    w = div(System.os_time(:millisecond), 10_000)
+    Warnings.take(true)
+    for e <- ~w($e1 $e2 $e3 $e4), do: Warnings.record(a, :unknown_builtin, e)
+    Warnings.record(b, :unknown_builtin, "$e9")
+    rows = Warnings.take(true)
+    if div(System.os_time(:millisecond), 10_000) == w, do: rows, else: collapsed(a, b)
+  end
+
   test "the aggregation table is bounded", c do
     Application.put_env(
       :ket,

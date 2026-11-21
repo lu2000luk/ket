@@ -160,6 +160,33 @@ defmodule KetWeb.EdgeGovernanceTest do
       assert :ets.lookup(:ket_ingest_env_config, c.env.id) == []
       assert EnvConfig.get(c.env.id).retention_days == 30
     end
+
+    test "an app DB failure keeps the last loaded config; with none, ingest is refused", c do
+      {:ok, _} = settings(c, %{"pii_props" => %{"email" => "hash"}})
+      cfg = EnvConfig.get(c.env.id)
+      watcher = Map.fetch!(:sys.get_state(Ket.Ingest.Tables), c.env.id)
+      ref = make_ref()
+      send(watcher, {:sync, self(), ref})
+      assert_receive {^ref, :ok}
+
+      # an expired entry, then every load fails (a table the load reads is gone)
+      :ets.insert(:ket_ingest_env_config, {c.env.id, cfg, 0})
+      Repo.query!("ALTER TABLE registries RENAME TO registries_off")
+
+      if Repo.dialect() != :postgres,
+        do: on_exit(fn -> Repo.query!("ALTER TABLE registries_off RENAME TO registries") end)
+
+      assert {:ok, %{pii: %{"email" => :hash}}} = EnvConfig.fetch(c.env.id)
+      EnvConfig.invalidate(c.env.id)
+      assert {:error, %Ket.Error{code: :unavailable}} = EnvConfig.fetch(c.env.id)
+
+      assert {:error, %Ket.Error{code: :unavailable}} =
+               Ket.Ingest.ingest_internal(c.env.id, %{
+                 "events" => [ev("x", %{"email" => "a@b.c"})]
+               })
+
+      assert rows() == []
+    end
   end
 
   describe "governance through the edge" do
@@ -225,6 +252,12 @@ defmodule KetWeb.EdgeGovernanceTest do
                Enum.find(ws, &match?({"pii_hashed", _, _, _, "web"}, &1))
 
       refute Enum.any?(ws, fn {_, _, _, sample, _} -> sample =~ "a@b.c" end)
+
+      # blocked names are recorded under their name, not as a nameless per-batch count
+      assert ws
+             |> Enum.filter(&match?({"blocked_event", "spam", _, _, _}, &1))
+             |> Enum.map(&elem(&1, 2))
+             |> Enum.sum() == 2
     end
 
     test "events older than 7 days warn; /import does not; the response has the env's cfg_version",

@@ -242,8 +242,9 @@ defmodule KetWeb.EventsTail do
   defp compare("eq", have, want), do: same?(have, want)
   defp compare("neq", have, want), do: not same?(have, want)
 
-  defp compare("contains", have, want) when is_binary(have),
-    do: String.contains?(String.downcase(have), String.downcase(to_string(want)))
+  defp compare("contains", have, want)
+       when is_binary(have) and (is_binary(want) or is_number(want) or is_boolean(want)),
+       do: String.contains?(String.downcase(have), String.downcase(to_string(want)))
 
   defp compare(op, have, want) when is_number(have) and is_number(want) do
     case op do
