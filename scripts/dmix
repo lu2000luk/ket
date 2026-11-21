@@ -19,4 +19,4 @@ done
 MSYS_NO_PATHCONV=1 exec docker run --rm -i \
   -v "$root:/repo" -v "ket-deps-$key:/repo/server/deps" -v "ket-build-$key:/repo/server/_build" \
   -v ket-hex:/root/.hex -v ket-cargo:/usr/local/cargo/registry \
-  -w /repo/server -e MIX_ENV -e KET_DEPS_HOST=host.docker.internal $img mix "$@"
+  $DMIX_DOCKER_ARGS -w /repo/server -e MIX_ENV -e KET_DEPS_HOST=host.docker.internal $img mix "$@"
