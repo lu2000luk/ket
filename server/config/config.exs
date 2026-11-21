@@ -23,4 +23,7 @@ config :ua_inspector, init: {Ket.Ingest.UA, :configure}
 # GeoIP loader (Ket.Ingest.Geo): load failures only, never addresses
 config :locus, log_level: :error
 
+# script cron schedules run in IANA time zones (Ket.Scripts.Schedules)
+config :elixir, :time_zone_database, Tz.TimeZoneDatabase
+
 import_config "#{config_env()}.exs"

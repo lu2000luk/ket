@@ -44,6 +44,8 @@ defmodule Ket.MixProject do
       {:libcluster, "~> 3.6.0"},
       {:cachex, "~> 4.1.1"},
       {:muontrap, "~> 2.0.1"},
+      # IANA time zones for script cron schedules (03 §6.2); the data ships in the package, no runtime download
+      {:tz, "~> 0.28.4"},
       # ingest enrichment (02 §3.4, §3.5): in-memory mmdb reader, UA parser over Matomo device-detector data
       {:locus, "~> 2.3.17"},
       {:ua_inspector, "~> 3.12.0"},
