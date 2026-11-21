@@ -20,11 +20,16 @@ RUN mix release --path /out
 # workerd for the scripts runtime (03 §3), pinned with the tarball's sha256 (03 §16 supply chain)
 ARG TARGETARCH
 RUN case "$TARGETARCH" in       amd64|"") a=64; sum=ea2c2fa9849666d460a572f02d21b3e057a0ebaba23af49386e9b4dee5ef7faf ;;       arm64) a=arm64; sum=2680e5abc2498bb8e44506666d870c97aa6585c7f7e39bb5dbcf5b0b6857f35f ;;       *) echo "unsupported TARGETARCH $TARGETARCH" >&2; exit 1 ;;     esac  && curl -sSfL -o /tmp/wd.tgz "https://registry.npmjs.org/@cloudflare/workerd-linux-$a/-/workerd-linux-$a-1.20261120.1.tgz"  && echo "$sum  /tmp/wd.tgz" | sha256sum -c -  && tar xzf /tmp/wd.tgz -C /usr/local/bin --strip-components=2 package/bin/workerd
+# bundled GeoIP (02 §3.4, OD-35): DB-IP City Lite + ASN Lite, CC BY 4.0 (attribution in NOTICE); refreshed at runtime
+# by Ket.Ingest.Jobs.RefreshGeoIP when KET_GEOIP_AUTO_UPDATE=true
+ARG GEOIP_MONTH=2026-11
+RUN mkdir -p /geoip && for e in city asn; do       curl -sSfL "https://download.db-ip.com/free/dbip-$e-lite-$GEOIP_MONTH.mmdb.gz" | gunzip > /geoip/dbip-$e-lite.mmdb;     done
 
 FROM debian:trixie-20261104-slim
 RUN apt-get update && apt-get install -y --no-install-recommends libstdc++6 libssl3t64 libncurses6 ca-certificates \
  && rm -rf /var/lib/apt/lists/* && useradd --system --create-home --home-dir /var/lib/ket ket
 COPY --from=build /out /opt/ket
+COPY --from=build --chown=ket:ket /geoip /var/lib/ket/geoip
 COPY --from=build /usr/local/bin/workerd /usr/local/bin/workerd
 USER ket
 # the image runs as non-root, which cannot delegate a cgroup subtree; see README "Resource limits for scripts"
