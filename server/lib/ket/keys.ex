@@ -18,36 +18,122 @@ defmodule Ket.Keys do
 
   @doc """
   Creates a key and returns its plaintext (shown once). Needs `:kind`, `:org_id`, `:name`; `:env_id` for
-  `pk`/`sk`/`vk`. Optional `:scopes`, `:expires_at`, `:member_id`, `:client_id`, `:created_by`.
+  `pk`/`sk`/`vk`; `:member_id` for `pat`/`mcp`/`mcr`/`agt`, which also need `:expires_at` within their lifetime
+  (`pat` 1 y, `mcp` 1 h, `mcr` 30 d, `agt` 2 h). Optional `:scopes`, `:client_id`, `:created_by`. The
+  environment, member and client must belong to `:org_id`. `mcr` rows are stored but never authenticate (01 4.3).
   """
   @spec issue(map()) :: {:ok, String.t(), Key.t()} | {:error, Ecto.Changeset.t() | :not_live}
   def issue(attrs) do
     changeset = Key.changeset(%Key{}, attrs)
 
-    with {:ok, kind} <- Ecto.Changeset.fetch_change(changeset, :kind) |> or_error(changeset) do
+    if changeset.valid? do
+      kind = Ecto.Changeset.get_field(changeset, :kind)
       token = generate(kind)
 
-      changeset =
+      insert =
         Ecto.Changeset.change(changeset,
           token_hash: hash(token),
           display_prefix: binary_part(token, 0, 12)
         )
 
-      with {:ok, key} <- Repo.insert(changeset),
-           [row] <- load(key.id) do
-        Cache.put(row)
-        broadcast({:put, row})
-        {:ok, token, key}
-      else
-        # the org, environment or project is deleted: not a usable key
-        [] -> {:error, :not_live}
-        error -> error
-      end
+      insert |> insert_tx() |> publish(token)
+    else
+      {:error, %{changeset | action: :insert}}
     end
   end
 
-  defp or_error({:ok, v}, _), do: {:ok, v}
-  defp or_error(:error, changeset), do: {:error, %{changeset | action: :insert}}
+  defp insert_tx(insert) do
+    case Repo.transact_write(fn -> insert_live(insert) end) do
+      {:error, %Ecto.Changeset{} = cs} ->
+        # the hash and prefix must not leave with a failed changeset
+        {:error, %{cs | changes: Map.drop(cs.changes, [:token_hash, :display_prefix])}}
+
+      result ->
+        result
+    end
+  end
+
+  defp publish({:ok, {key, row}}, token) do
+    if row do
+      Cache.put(row)
+      broadcast({:put, row})
+    end
+
+    {:ok, token, key}
+  end
+
+  defp publish(error, _token), do: error
+
+  # one transaction: insert, same-org check, liveness. A rollback leaves no row behind.
+  defp insert_live(changeset) do
+    with {:ok, key} <- Repo.insert(changeset),
+         :ok <- same_org(key, changeset),
+         {:ok, row} <- live_row(key) do
+      {:ok, {key, row}}
+    else
+      {:error, _} = error -> error
+    end
+  end
+
+  defp same_org(key, changeset) do
+    checks = [
+      env_id:
+        from(k in Key,
+          join: e in "environments",
+          on: e.id == k.env_id,
+          join: p in "projects",
+          on: p.id == e.project_id,
+          where: p.org_id == k.org_id
+        ),
+      client_id:
+        from(k in Key,
+          join: c in "clients",
+          on: c.id == k.client_id,
+          join: p in "projects",
+          on: p.id == c.project_id,
+          where: p.org_id == k.org_id
+        ),
+      member_id:
+        from(k in Key,
+          join: m in "memberships",
+          on: m.member_id == k.member_id and m.org_id == k.org_id
+        )
+    ]
+
+    bad =
+      for {field, q} <- checks,
+          not is_nil(Map.fetch!(key, field)),
+          not Repo.exists?(from k in q, where: k.id == ^key.id),
+          do: field
+
+    case bad do
+      [] ->
+        :ok
+
+      fields ->
+        cs =
+          Enum.reduce(
+            fields,
+            changeset,
+            &Ecto.Changeset.add_error(&2, &1, "does not belong to the org")
+          )
+
+        {:error, %{cs | action: :insert}}
+    end
+  end
+
+  # `mcr` never enters the cache (it cannot authenticate), so only its own row is checked
+  defp live_row(%{kind: :mcr} = key) do
+    if live_keys(key.id) == [], do: {:error, :not_live}, else: {:ok, nil}
+  end
+
+  defp live_row(key) do
+    case load(key.id) do
+      [row] -> {:ok, row}
+      # the org, environment or project is deleted: not a usable key
+      [] -> {:error, :not_live}
+    end
+  end
 
   @doc "ETS-only authentication: the actor, or `:error` for anything unusable (unknown, revoked, expired, malformed)."
   @spec authenticate(term()) :: {:ok, Ket.Actor.t()} | :error
@@ -57,7 +143,7 @@ defmodule Ket.Keys do
          {:ok, actor, key_id, expires_at} <- Cache.fetch(digest),
          false <- expired?(expires_at) do
       Cache.touch(key_id)
-      {:ok, actor}
+      {:ok, %{actor | key_id: key_id}}
     else
       _ -> :error
     end
@@ -94,6 +180,12 @@ defmodule Ket.Keys do
   @doc false
   # Live keys with the ids the cache needs: keys of a revoked key, a deleted org, environment or project are left out.
   def load(key_id \\ nil) do
+    for {key, project_id} <- live_keys(key_id),
+        key.kind != :mcr,
+        do: Cache.row(key, project_id && Ket.ID.encode("prj", project_id))
+  end
+
+  defp live_keys(key_id) do
     base =
       from k in Key,
         join: o in "orgs",
@@ -109,8 +201,7 @@ defmodule Ket.Keys do
 
     query = if key_id, do: from([k] in base, where: k.id == ^key_id), else: base
 
-    for {key, project_id} <- Repo.all(query),
-        do: Cache.row(key, project_id && Ket.ID.encode("prj", project_id))
+    Repo.all(query)
   end
 
   @doc false
@@ -120,7 +211,8 @@ defmodule Ket.Keys do
   def broadcast(msg), do: Phoenix.PubSub.broadcast(Ket.PubSub, Cache.topic(), msg)
 
   @alphabet "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
-  @kinds Enum.map(Key.kinds(), &Atom.to_string/1)
+  # mcr is a refresh token: it only mints mcp tokens and never authenticates an API call
+  @kinds Key.kinds() |> List.delete(:mcr) |> Enum.map(&Atom.to_string/1)
 
   defp generate(kind) do
     body = "ket_#{kind}_" <> random_base62(30)

@@ -11,7 +11,18 @@ defmodule Ket.KeysReloadTest do
     %{org: org}
   end
 
-  defp pat(org), do: Keys.issue(%{kind: :pat, org_id: org.id, name: "p"})
+  defp pat(org) do
+    mem = Repo.insert!(%Ket.Tenancy.Member{email: "a#{System.unique_integer([:positive])}@b.c"})
+    Repo.insert!(%Ket.Tenancy.Membership{org_id: org.id, member_id: mem.id, role: "owner"})
+
+    Keys.issue(%{
+      kind: :pat,
+      org_id: org.id,
+      member_id: mem.id,
+      name: "p",
+      expires_at: DateTime.add(DateTime.utc_now(), 3600)
+    })
+  end
 
   test "a revocation that missed its broadcast is applied by a reload", %{org: org} do
     {:ok, token, key} = pat(org)

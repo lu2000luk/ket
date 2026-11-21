@@ -28,6 +28,25 @@ defmodule Ket.KeysTest do
     {token, key}
   end
 
+  defp member(org) do
+    mem = Repo.insert!(%Tenancy.Member{email: "m#{System.unique_integer([:positive])}@b.c"})
+    Repo.insert!(%Tenancy.Membership{org_id: org.id, member_id: mem.id, role: "owner"})
+    mem
+  end
+
+  defp pat_attrs(org, extra \\ %{}) do
+    Map.merge(
+      %{
+        kind: :pat,
+        org_id: org.id,
+        member_id: member(org).id,
+        name: "p",
+        expires_at: DateTime.add(DateTime.utc_now(), 3600)
+      },
+      extra
+    )
+  end
+
   defp query_events, do: [[:ket, :repo, :pg, :query], [:ket, :repo, :lite, :query]]
 
   test "token format, stored hash and the actor", ctx do
@@ -58,8 +77,97 @@ defmodule Ket.KeysTest do
   end
 
   test "pat acts as its member, org-wide", ctx do
-    {:ok, token, _} = Keys.issue(%{kind: :pat, org_id: ctx.org.id, name: "cli"})
-    assert {:ok, %{kind: :member, env_ids: :all}} = Keys.authenticate(token)
+    {:ok, token, key} = Keys.issue(pat_attrs(ctx.org))
+    assert {:ok, %{kind: :member, env_ids: :all} = actor} = Keys.authenticate(token)
+    assert actor.id == key.member_id and actor.key_id == key.id
+    {sk_token, sk} = sk(ctx)
+    assert {:ok, %{key_id: key_id}} = Keys.authenticate(sk_token)
+    assert key_id == sk.id
+  end
+
+  test "env, member and client must belong to the org", ctx do
+    {:ok, org2} = Tenancy.create_org(%{slug: "other", name: "O"})
+    {:ok, prj2} = Tenancy.create_project(%{org_id: org2.id, slug: "p2", name: "P2"})
+    {:ok, cli} = Tenancy.create_client(%{project_id: prj2.id, slug: "web", platform: :web})
+
+    assert {:error, %{errors: [env_id: _]}} =
+             Keys.issue(%{kind: :sk, org_id: org2.id, env_id: ctx.env.id, name: "x"})
+
+    assert {:error, %{errors: [member_id: _]}} =
+             Keys.issue(pat_attrs(org2, %{member_id: member(ctx.org).id}))
+
+    assert {:error, %{errors: [client_id: _]}} =
+             Keys.issue(%{
+               kind: :sk,
+               org_id: ctx.org.id,
+               env_id: ctx.env.id,
+               client_id: cli.id,
+               name: "x"
+             })
+
+    assert Repo.aggregate(Keys.Key, :count) == 0
+  end
+
+  test "expiry rules per kind", ctx do
+    at = fn secs -> DateTime.add(DateTime.utc_now(), secs) end
+    day = 86_400
+
+    assert {:error, %{errors: [expires_at: _]}} =
+             Keys.issue(pat_attrs(ctx.org, %{expires_at: nil}))
+
+    assert {:error, %{errors: [expires_at: _]}} =
+             Keys.issue(pat_attrs(ctx.org, %{expires_at: at.(-5)}))
+
+    assert {:error, %{errors: [expires_at: _]}} =
+             Keys.issue(pat_attrs(ctx.org, %{expires_at: at.(366 * day)}))
+
+    assert {:ok, _, _} = Keys.issue(pat_attrs(ctx.org, %{expires_at: at.(364 * day)}))
+
+    assert {:error, %{errors: [member_id: _]}} = Keys.issue(pat_attrs(ctx.org, %{member_id: nil}))
+
+    for {kind, ok, bad} <- [
+          {:mcp, 3_000, 3_700},
+          {:agt, 7_000, 7_300},
+          {:mcr, 29 * day, 31 * day}
+        ] do
+      assert {:ok, _, _} = Keys.issue(pat_attrs(ctx.org, %{kind: kind, expires_at: at.(ok)}))
+
+      assert {:error, %{errors: [expires_at: _]}} =
+               Keys.issue(pat_attrs(ctx.org, %{kind: kind, expires_at: at.(bad)}))
+
+      assert {:error, %{errors: [member_id: _]}} =
+               Keys.issue(pat_attrs(ctx.org, %{kind: kind, member_id: nil}))
+    end
+  end
+
+  test "a refresh token (mcr) is stored but never authenticates", ctx do
+    {:ok, token, key} =
+      Keys.issue(
+        pat_attrs(ctx.org, %{kind: :mcr, expires_at: DateTime.add(DateTime.utc_now(), 86_400)})
+      )
+
+    assert token =~ ~r/\Aket_mcr_/
+    assert Keys.authenticate(token) == :error
+    assert Keys.load() |> Enum.all?(fn {_, %{id: id}, _, _, _, _, _} -> id != key.id end)
+  end
+
+  test "a deleted environment leaves no row behind", ctx do
+    {:ok, _} = Tenancy.delete_environment(ctx.env)
+
+    assert {:error, :not_live} =
+             Keys.issue(%{kind: :sk, org_id: ctx.org.id, env_id: ctx.env.id, name: "x"})
+
+    assert Repo.aggregate(Keys.Key, :count) == 0
+  end
+
+  test "secrets stay out of inspect, also on a failed changeset", ctx do
+    {token, key} = sk(ctx)
+    refute inspect(key) =~ key.display_prefix
+    refute inspect(key) =~ "token_hash"
+
+    assert {:error, cs} = Keys.issue(%{kind: :sk, org_id: ctx.org.id, name: "x"})
+    refute Map.has_key?(cs.changes, :token_hash) or Map.has_key?(cs.changes, :display_prefix)
+    refute inspect(cs) =~ binary_part(token, 0, 8)
   end
 
   test "revoked and expired keys do not authenticate", ctx do
@@ -88,7 +196,7 @@ defmodule Ket.KeysTest do
     assert Keys.authenticate(t2) == :error
 
     {:ok, org2} = Tenancy.create_org(%{slug: "other", name: "O"})
-    {:ok, t3, _} = Keys.issue(%{kind: :pat, org_id: org2.id, name: "p"})
+    {:ok, t3, _} = Keys.issue(pat_attrs(org2))
     assert {:ok, _} = Keys.authenticate(t3)
     {:ok, _} = Tenancy.delete_org(org2)
     assert Keys.authenticate(t3) == :error

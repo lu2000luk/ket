@@ -2,8 +2,13 @@ defmodule Ket.Keys.Key do
   @moduledoc false
   use Ket.ID.Schema, prefix: "key"
 
-  @kinds [:pk, :sk, :vk, :pat, :sat, :mcp, :agt]
+  @kinds [:pk, :sk, :vk, :pat, :sat, :mcp, :mcr, :agt]
   @env_kinds [:pk, :sk, :vk]
+  # kinds acting for a member, and the longest lifetime (seconds) of the kinds that must expire (01 4.3)
+  @member_kinds [:pat, :mcp, :mcr, :agt]
+  @max_ttl %{pat: 365 * 86_400, mcp: 3_600, mcr: 30 * 86_400, agt: 7_200}
+
+  @derive {Inspect, except: [:token_hash, :display_prefix]}
 
   schema "api_keys" do
     field :org_id, Ket.ID.Type, prefix: "org"
@@ -41,6 +46,8 @@ defmodule Ket.Keys.Key do
     ])
     |> validate_required([:org_id, :kind, :name])
     |> validate_env()
+    |> validate_member()
+    |> validate_expiry()
     |> foreign_key_constraint(:org_id)
     |> foreign_key_constraint(:env_id)
   end
@@ -49,5 +56,28 @@ defmodule Ket.Keys.Key do
     if get_field(cs, :kind) in @env_kinds and is_nil(get_field(cs, :env_id)),
       do: add_error(cs, :env_id, "is required for this kind"),
       else: cs
+  end
+
+  defp validate_member(cs) do
+    if get_field(cs, :kind) in @member_kinds and is_nil(get_field(cs, :member_id)),
+      do: add_error(cs, :member_id, "is required for this kind"),
+      else: cs
+  end
+
+  defp validate_expiry(cs) do
+    case @max_ttl[get_field(cs, :kind)] do
+      nil -> cs
+      ttl -> check_expiry(cs, get_field(cs, :expires_at), ttl, DateTime.utc_now())
+    end
+  end
+
+  defp check_expiry(cs, nil, _, _), do: add_error(cs, :expires_at, "is required for this kind")
+
+  defp check_expiry(cs, at, ttl, now) do
+    cond do
+      DateTime.compare(at, now) != :gt -> add_error(cs, :expires_at, "must be in the future")
+      DateTime.diff(at, now) > ttl -> add_error(cs, :expires_at, "is too far in the future")
+      true -> cs
+    end
   end
 end
