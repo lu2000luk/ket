@@ -89,13 +89,18 @@ defmodule KetWeb.Edge.Router do
   end
 
   defp request(conn, endpoint, body) do
+    ip = Ingest.client_ip(conn.remote_ip, header(conn, "x-forwarded-for"))
+
     %{
       endpoint: endpoint,
       token: token(conn),
-      ip: Ingest.client_ip(conn.remote_ip, header(conn, "x-forwarded-for")),
+      ip: ip,
       content_type: header(conn, "content-type"),
       encoding: conn |> header("content-encoding") |> downcase(),
-      body: body
+      body: body,
+      region: Ingest.Region.resolve(conn.remote_ip, conn.req_headers, ip),
+      user_agent: header(conn, "user-agent"),
+      gpc: header(conn, "sec-gpc") == "1"
     }
   end
 

@@ -1,7 +1,11 @@
 defmodule Ket.Ingest.Tables do
-  @moduledoc "Owner of the edge ETS tables (rate buckets, batch-id cache) and their periodic sweep. Edge role child."
+  @moduledoc """
+  Owner of the edge ETS tables (rate buckets, batch-id cache, consent configs, cookieless salts) and their periodic
+  sweep; clears a cached consent config on its change message. Edge role child.
+  """
   use GenServer
 
+  alias Ket.Compliance.{Consent, Cookieless}
   alias Ket.Ingest.{Dedup, Inflight, RateLimit}
 
   @sweep_ms 30_000
@@ -13,6 +17,9 @@ defmodule Ket.Ingest.Tables do
     RateLimit.create()
     Dedup.create()
     Inflight.create()
+    Consent.create()
+    Cookieless.create()
+    :ok = Phoenix.PubSub.subscribe(Ket.PubSub, Consent.topic())
     # the edge count that splits the rate limits (02 §6.3)
     :ok = Ket.Cluster.join(:edge)
     Process.send_after(self(), :sweep, @sweep_ms)
@@ -24,6 +31,11 @@ defmodule Ket.Ingest.Tables do
     RateLimit.sweep()
     Dedup.sweep()
     Process.send_after(self(), :sweep, @sweep_ms)
+    {:noreply, state}
+  end
+
+  def handle_info({:consent_config, env_id}, state) do
+    Consent.invalidate(env_id)
     {:noreply, state}
   end
 end

@@ -31,7 +31,9 @@ defmodule KetWeb.Edge.AdmissionTest do
         project_id: prj.id,
         slug: "prod",
         name: "P",
-        kind: :production
+        kind: :production,
+        # these suites test the wire path; consent enforcement has its own (Ket.Compliance.ConsentTest)
+        settings: %{"consent" => %{"enforcement" => "trust_sdk"}}
       })
 
     {:ok, pk, _} = Keys.issue(%{kind: :pk, org_id: org.id, env_id: env.id, name: "pk"})
