@@ -1,4 +1,6 @@
+import { CSPProvider } from "@base-ui/react/csp-provider";
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
+import appCss from "../styles.css?url";
 
 export const Route = createRootRoute({
   head: () => ({
@@ -7,6 +9,7 @@ export const Route = createRootRoute({
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "Ket" },
     ],
+    links: [{ rel: "stylesheet", href: appCss }],
   }),
   component: RootComponent,
 });
@@ -18,7 +21,9 @@ function RootComponent() {
         <HeadContent />
       </head>
       <body>
-        <Outlet />
+        <CSPProvider disableStyleElements>
+          <Outlet />
+        </CSPProvider>
         <Scripts />
       </body>
     </html>

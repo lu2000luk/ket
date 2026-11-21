@@ -1,5 +1,10 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/")({
-  component: () => <h1>Ket</h1>,
+  component: () => (
+    <main>
+      <h1>Ket</h1>
+      <Link to="/spike/gallery">Gallery</Link>
+    </main>
+  ),
 });
