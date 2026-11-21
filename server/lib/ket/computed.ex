@@ -35,7 +35,16 @@ defmodule Ket.Computed do
   `etag` and `deleted`, with `value` only when it encodes to at most 16 KiB.
   """
   use Boundary,
-    deps: [Ket.Actor, Ket.Error, Ket.ID, Ket.Repo, Ket.Tenancy, Ket.Types.JSON, Ket.Webhooks],
+    deps: [
+      Ket.Actor,
+      Ket.Error,
+      Ket.ID,
+      Ket.Keys,
+      Ket.Repo,
+      Ket.Tenancy,
+      Ket.Types.JSON,
+      Ket.Webhooks
+    ],
     exports: [Auth, Cache, Definition]
 
   import Ecto.Query, only: [from: 2]

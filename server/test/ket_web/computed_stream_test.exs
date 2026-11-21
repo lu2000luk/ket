@@ -14,11 +14,11 @@ defmodule KetWeb.ComputedStreamTest do
            [^env_id, sub] <- String.split(rest, ":", parts: 2) do
         {:ok, sub}
       else
-        _ -> :error
+        _ -> {:error, :malformed}
       end
     end
 
-    def verify_user_token(_env_id, _token), do: :error
+    def verify_user_token(_env_id, _token), do: {:error, :malformed}
   end
 
   @script %Actor{kind: :script, id: "scv_test"}

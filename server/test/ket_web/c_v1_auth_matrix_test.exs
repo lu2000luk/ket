@@ -7,18 +7,19 @@ defmodule KetWeb.CV1AuthMatrixTest do
   import Plug.Test
 
   alias Ket.{Actor, Computed, Keys, Tenancy, UserKV}
+  alias Ket.Fixtures.UserToken
 
   defmodule Verifier do
     @moduledoc false
-    # stands in for #21's Ket.Keys.verify_user_token/2: "ok:<env_id>:<app_user_id>" is valid
+    # stands in for Ket.Keys.verify_user_token/2: "ok:<env_id>:<app_user_id>" is valid
     def verify_user_token(env_id, "ok:" <> rest) do
       case String.split(rest, ":", parts: 2) do
         [^env_id, sub] -> {:ok, sub}
-        _ -> :error
+        _ -> {:error, :malformed}
       end
     end
 
-    def verify_user_token(_env_id, _token), do: :error
+    def verify_user_token(_env_id, _token), do: {:error, :malformed}
   end
 
   @script %Actor{kind: :script, id: "scv_test"}
@@ -51,7 +52,7 @@ defmodule KetWeb.CV1AuthMatrixTest do
 
     {:ok, _} = UserKV.set(@script, env.id, alice, "plan", "pro")
 
-    %{org: org.id, env: env.id, prj: prj.id, pk: pk, sk: sk, alice: alice}
+    %{org: org.id, env_struct: env, env: env.id, prj: prj.id, pk: pk, sk: sk, alice: alice}
   end
 
   defp call(method, path, key, headers \\ [], body \\ "") do
@@ -234,14 +235,16 @@ defmodule KetWeb.CV1AuthMatrixTest do
              status(call(:put, "/c/v1/users/alice/kv/plan", c.sk, [], ~s({"v": 1})))
   end
 
-  test "without a configured verifier every token is rejected", c do
+  test "the default verifier accepts a real Ket user token", c do
     Application.delete_env(:ket, Ket.Computed.Auth)
-    token = [{"ket-user-token", "ok:#{c.env}:alice"}]
+    path = "/c/v1/users/alice/values?keys=user_public_verified"
+    token = fn sub -> [{"ket-user-token", UserToken.mint(c.env_struct, sub)}] end
+
+    assert 200 == status(call(:get, path, c.pk, token.("alice")))
+    assert {403, "identity_unverified"} == status(call(:get, path, c.pk, token.("bob")))
 
     assert {403, "identity_unverified"} ==
-             status(call(:get, "/c/v1/users/alice/values?keys=user_public_verified", c.pk, token))
-
-    assert 200 == status(call(:get, "/c/v1/users/alice/values?keys=user_public", c.pk, token))
+             status(call(:get, path, c.pk, [{"ket-user-token", "ok:#{c.env}:alice"}]))
   end
 
   test "unknown /c/v1 routes are 404", c do
