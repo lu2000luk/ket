@@ -3099,7 +3099,7 @@
         "decide_max_timeout_ms": null,
         "fail_mode": "closed",
         "allow_fail_closed": false,
-        "fanout": "all",
+        "fanout": "pick",
         "waits_before": "the response",
         "result_schema": "Response | JsonValue",
         "effects_allowed": []
@@ -3472,7 +3472,7 @@
         "decide_max_timeout_ms": null,
         "fail_mode": "open",
         "allow_fail_closed": false,
-        "fanout": "all",
+        "fanout": "pick",
         "waits_before": "the tile result",
         "result_schema": "InsightTransformResult",
         "effects_allowed": []
@@ -3503,7 +3503,7 @@
         "decide_max_timeout_ms": null,
         "fail_mode": "retry",
         "allow_fail_closed": false,
-        "fanout": "all",
+        "fanout": "pick",
         "waits_before": "the fit uses the target",
         "result_schema": "PolicyTargetResult | undefined",
         "effects_allowed": []
@@ -3594,7 +3594,7 @@
         "decide_max_timeout_ms": null,
         "fail_mode": "retry",
         "allow_fail_closed": false,
-        "fanout": "all",
+        "fanout": "pick",
         "waits_before": "the batch is written",
         "result_schema": "Record<string, PolicyAssignment | null> | undefined",
         "effects_allowed": []

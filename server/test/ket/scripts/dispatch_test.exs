@@ -211,19 +211,22 @@ defmodule Ket.Scripts.DispatchTest do
     ctx = %{"n" => 0}
     chain = fn ctx, %{"n" => n}, [] -> %{ctx | "n" => n + 1} end
 
-    task =
-      Dispatch.run(env, "events.transform", fn -> ctx end, trigger_id: "batch_1", chain: chain)
-
+    # events.transform is request-path in the catalog: it runs in the caller
     assert {:ok, %{results: [%{"k" => "scv_ok:a", "n" => 0}, %{"k" => "scv_ok:b", "n" => 1}]}} =
-             Task.await(task)
+             Dispatch.run(env, "events.transform", fn -> ctx end,
+               trigger_id: "batch_1",
+               chain: chain
+             )
 
     # an effect outside the closed set fails that handler only (fail-open), the next one still runs
     ctx = %{"n" => 0, "fx" => %{"scv_ok:a" => fx.("a")}}
 
-    task =
-      Dispatch.run(env, "events.transform", fn -> ctx end, trigger_id: "batch_2", chain: chain)
+    assert {:ok, %{results: [%{"k" => "scv_ok:b", "n" => 0}], effects: []}} =
+             Dispatch.run(env, "events.transform", fn -> ctx end,
+               trigger_id: "batch_2",
+               chain: chain
+             )
 
-    assert {:ok, %{results: [%{"k" => "scv_ok:b", "n" => 0}], effects: []}} = Task.await(task)
     assert_received {:dispatched, %{script: "a", status: :effect_rejected}}
   end
 
@@ -248,6 +251,33 @@ defmodule Ket.Scripts.DispatchTest do
 
     assert_received {:invoked, %{deadline_ms: d}, _}
     assert d <= 200 and d > 100
+  end
+
+  test "decide handlers get the longer AI deadline", %{env: env} do
+    install!(env, %{"ai.onRequest.initialPickModel" => [h("a", "scv_slow:a", %{decide: true})]})
+
+    assert {:ok, %{results: []}} =
+             Dispatch.run(env, "ai.onRequest.initialPickModel", fn -> %{} end,
+               trigger_id: "air_1"
+             )
+
+    assert_received {:invoked, %{deadline_ms: d}, _}
+    assert d <= 400 and d > 300
+  end
+
+  test "a handler's onError closed applies only where the family allows it", %{env: env} do
+    closed = %{fail_mode: :closed}
+
+    install!(env, %{
+      "ai.onRequest.beforeSend" => [h("a", "scv_throw:a", closed)],
+      "flags.evaluate:beta" => [h("b", "scv_throw:b", closed)]
+    })
+
+    assert {:error, %Ket.Error{code: :hook_failed, details: %{status: :error}}} =
+             Dispatch.run(env, "ai.onRequest.beforeSend", fn -> %{} end, trigger_id: "air_1")
+
+    assert {:ok, %{results: []}} =
+             Dispatch.run(env, "flags.evaluate:beta", fn -> %{} end, trigger_id: "fev_1")
   end
 
   test ".background is never awaited, runs at most once and applies its effects via the call site",

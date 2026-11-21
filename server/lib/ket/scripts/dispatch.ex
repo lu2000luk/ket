@@ -12,12 +12,13 @@ defmodule Ket.Scripts.Dispatch do
       until roadmap #51 adds the WAL consumer and Oban path (03 §10).
 
   Sync outcome: `{:ok, %{results: [result], effects: [effect]}}`, results (non-null ones) and effects in handler
-  order. Multiple handlers run as 03 §6.2 rule 1 says: "pick" hooks stop at the first defined result, "effect"
-  hooks run one after the other (opt `:chain` builds the next handler's ctx from the previous one's result), all
-  others run concurrently. One shared deadline: the largest handler timeout (family default unless the handler
-  sets `timeout_ms`), bounded by the family max and the caller's `:deadline_ms`. A failed handler (error, timeout,
-  killed, effect_rejected, circuit_open, shed, rejected) contributes nothing, so fail-open and logged hooks see the
-  defaults; under fail mode `:closed` (the family's, or the handler's `fail_mode`) the run is
+  order. Multiple handlers run by the catalog's `fanout` (03 §6.2 rule 1): `:pick` / `:single` stop at the first
+  defined result, `:chain` runs them one after the other (opt `:chain` builds the next handler's ctx from the
+  previous one's result), `:all` concurrently. One shared deadline: the largest handler timeout (family default, or
+  the decide default for `decide: true` handlers, unless the handler sets `timeout_ms`), bounded by the family max
+  and the caller's `:deadline_ms`. A failed handler (error, timeout, killed, effect_rejected, circuit_open, shed,
+  rejected) contributes nothing, so `open` and `log` hooks see the defaults; under fail mode `:closed` (the
+  family's, or a handler's `fail_mode: :closed` where the family has `allow_fail_closed?`) the run is
   `{:error, %Ket.Error{code: :hook_failed, details: %{status, script}}}`.
 
   Load shedding (03 §6.3) on the `:default` pool: `.background` keeps a quarter of the pool's in-flight slots free
@@ -29,8 +30,8 @@ defmodule Ket.Scripts.Dispatch do
       %{script: "slug", script_id: "scr_…", priority: 0,
         stable: target, canary: target | nil, canary_bp: 0..10_000,
         prefilter: (ctx -> boolean) | nil,       # compiled KEX `when` (03 §6.2 rule 2)
-        sample: 0.0..1.0 | nil, timeout_ms: pos_integer | nil,
-        fail_mode: :open | :closed | nil, durable: boolean}
+        sample: 0.0..1.0 | nil, timeout_ms: pos_integer | nil, decide: boolean,   # ai: ["decide"]
+        fail_mode: :closed | nil, durable: boolean}
       target = %{deployment_id, version_key, scv_id, capabilities: [cap], on_behalf_of: member_id | nil}
   """
   use Supervisor
@@ -41,9 +42,6 @@ defmodule Ket.Scripts.Dispatch do
   alias Ket.Scripts.{HookCatalog, Runtime}
 
   @background Ket.Scripts.Dispatch.Background
-  # 03 §6.2 rule 1
-  @pick ~w(ai.onRequest.initialPickModel ai.onRequest.onError flags.evaluate computed.compute)
-  @sequential ~w(ai.onRequest.beforeSend crash.beforeGroup events.transform ai.conversation.newMessage)
   # 03 §6.2 rule 6. shortcut: p50(hook) is not tracked yet (#57), so the floor is the fixed 2 ms
   @min_budget_ms 2
 
@@ -126,9 +124,8 @@ defmodule Ket.Scripts.Dispatch do
 
     timeout =
       handlers
-      |> Enum.map(&(&1[:timeout_ms] || v.default_timeout_ms))
+      |> Enum.map(&sync_timeout(&1, v))
       |> Enum.max()
-      |> min(v.max_timeout_ms)
       |> min(s.opts[:deadline_ms] || v.max_timeout_ms)
 
     s =
@@ -142,14 +139,20 @@ defmodule Ket.Scripts.Dispatch do
     ctx = ctx_fun.()
 
     outs =
-      cond do
-        s.family.id in @pick -> pick(handlers, ctx, s)
-        s.family.id in @sequential -> sequential(handlers, ctx, s)
-        true -> concurrent(handlers, ctx, s)
+      case v.fanout do
+        f when f in [:pick, :single] -> pick(handlers, ctx, s)
+        :chain -> sequential(handlers, ctx, s)
+        :all -> concurrent(handlers, ctx, s)
       end
 
-    fold(outs, v.fail_mode)
+    fold(outs, v)
   end
+
+  # scripts declaring `ai: ["decide"]` get the longer AI deadlines (03 §6.2)
+  defp sync_timeout(h, %{decide_default_timeout_ms: dd} = v) when dd != nil and h.decide == true,
+    do: min(h[:timeout_ms] || dd, v.decide_max_timeout_ms)
+
+  defp sync_timeout(h, v), do: min(h[:timeout_ms] || v.default_timeout_ms, v.max_timeout_ms)
 
   defp pick([], _ctx, _s), do: []
 
@@ -180,14 +183,15 @@ defmodule Ket.Scripts.Dispatch do
     |> Task.await_many(:infinity)
   end
 
-  defp fold(outs, fail_mode) do
+  defp fold(outs, v) do
     Enum.reduce_while(outs, {:ok, %{results: [], effects: []}}, fn
       {_, {:ok, r, e}}, {:ok, acc} ->
         results = if r == nil, do: acc.results, else: acc.results ++ [r]
         {:cont, {:ok, %{results: results, effects: acc.effects ++ e}}}
 
       {h, {:error, status}}, acc ->
-        if (h[:fail_mode] || fail_mode) == :closed,
+        # `hook({onError: "closed"})` only where the family allows it
+        if v.fail_mode == :closed or (h[:fail_mode] == :closed and v.allow_fail_closed?),
           do: {:halt, {:error, failed(h, status)}},
           else: {:cont, acc}
 

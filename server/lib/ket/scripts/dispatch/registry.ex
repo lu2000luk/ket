@@ -28,12 +28,10 @@ defmodule Ket.Scripts.Dispatch.Registry do
           hooks:
             Map.new(parsed, fn {id, hs, {:ok, x}} ->
               {id,
-               {x.family.id, x.variant, Enum.sort_by(hs, &{Map.get(&1, :priority, 0), &1.script})}}
+               {x.family, x.variant, Enum.sort_by(hs, &{Map.get(&1, :priority, 0), &1.script})}}
             end),
           events:
-            MapSet.new(
-              for {_, _, {:ok, %{family: %{id: "events.trigger"}, key: k}}} <- parsed, do: k
-            )
+            MapSet.new(for {_, _, {:ok, %{family: "events.trigger", key: k}}} <- parsed, do: k)
         }
 
         :ets.insert(@table, {{:scripts, env_id}, v, compiled})

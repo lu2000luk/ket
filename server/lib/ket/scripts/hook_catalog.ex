@@ -59,6 +59,7 @@ defmodule Ket.Scripts.HookCatalog do
   # {index, id, api, call_site, fires, waits_before, {default_ms, max_ms}, fail_mode, ctx_schema, result_schema,
   #  effects, opts}; opts: keyed, request_path, always_durable, no_background, fanout, decide, allow_fail_closed,
   #  provider, ops, tier. Indexes are stable: append new families, never renumber.
+  # fanout :pick on http.route, insights.transform, policies.*: the plan is silent; the first non-nil wins
   @rows [
     {0, "events.trigger", "events.event(name).trigger", :ingest,
      "after WAL ack, for each matching event, at the user's shard owner", @lane, {5_000, 30_000},
@@ -163,7 +164,7 @@ defmodule Ket.Scripts.HookCatalog do
      keyed: true, request_path: true, fanout: :pick},
     {33, "http.route", "http.route(spec).handle", :computed,
      "/c/v1/fn/<script>/<path> (computed edge)", "the response", {1_000, 10_000}, :closed,
-     "HttpContext", "Response | JsonValue", [], keyed: true, request_path: true},
+     "HttpContext", "Response | JsonValue", [], keyed: true, request_path: true, fanout: :pick},
     {34, "webhooks.receive", "webhooks.incoming(name).receive", :pipelines,
      "POST /i/v1/hooks/<whk_id> after the signature is verified; request persisted, then 202",
      "the job finishes", {30_000, 900_000}, :retry, "IncomingWebhookContext", nil, [],
@@ -179,15 +180,16 @@ defmodule Ket.Scripts.HookCatalog do
     {37, "insights.transform", "insights.transform(name).run", :insights,
      "an SQL insight or view tile using the transform renders, or insights.transforms.test (02 §10.9); " <>
        "sandbox pool", "the tile result", {2_000, 10_000}, :open, "InsightTransformContext",
-     "InsightTransformResult", [], keyed: true, no_background: true, ops: []},
+     "InsightTransformResult", [], keyed: true, no_background: true, ops: [], fanout: :pick},
     {38, "policies.target", "policies.policy(key).target", :policies,
      "each fit of the policy, for its targets of kind script (05 §8.6)",
      "the fit uses the target", {30_000, 900_000}, :retry, "PolicyTargetContext",
-     "PolicyTargetResult | undefined", [], keyed: true, always_durable: true},
+     "PolicyTargetResult | undefined", [], keyed: true, always_durable: true, fanout: :pick},
     {39, "policies.decide", "policies.policy(key).decide", :policies,
      "each assignment batch of up to 1000 users (05 §8.6)", "the batch is written",
      {30_000, 900_000}, :retry, "PolicyDecideContext",
-     "Record<string, PolicyAssignment | null> | undefined", [], keyed: true, always_durable: true}
+     "Record<string, PolicyAssignment | null> | undefined", [],
+     keyed: true, always_durable: true, fanout: :pick}
   ]
 
   # ai.provider.*: keyed by slug, request path, sync only, one handler (the provider's attached script)
