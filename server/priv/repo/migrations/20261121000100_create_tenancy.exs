@@ -66,14 +66,14 @@ defmodule Ket.Repo.Migrations.CreateTenancy do
     create table(:memberships, primary_key: false) do
       add :org_id, references(:orgs), null: false, primary_key: true
       add :member_id, references(:members), null: false, primary_key: true
-      add :role, :text, null: false
+      enum(:role, [:owner, :admin, :member, :viewer], null: false)
       timestamps(updated_at: false)
     end
 
     create table(:project_grants, primary_key: false) do
       add :project_id, references(:projects), null: false, primary_key: true
       add :member_id, references(:members), null: false, primary_key: true
-      add :role, :text, null: false
+      enum(:role, [:project_admin, :developer, :analyst, :viewer], null: false)
       timestamps(updated_at: false)
     end
 

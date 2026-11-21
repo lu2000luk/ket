@@ -44,10 +44,18 @@ defmodule Ket.Authz do
   @spec can?(Actor.t(), String.t(), map()) :: boolean()
   def can?(%Actor{kind: :system}, permission, _resource), do: valid?(permission)
 
-  def can?(%Actor{} = actor, permission, %{org_id: org_id} = resource) do
-    valid?(permission) and actor.org_id == org_id and scoped?(actor.scopes, permission) and
-      env_allowed?(actor.env_ids, resource) and kind_grants?(actor, permission, resource)
+  def can?(%Actor{} = actor, permission, %{org_id: org_id} = resource) when is_binary(org_id) do
+    # org/project/env come from the stored records, never from the caller's word; deleted or mismatched: no
+    with true <- valid?(permission) and actor.org_id == org_id,
+         {:ok, res} <- Ket.Tenancy.resolve_scope(resource) do
+      scoped?(actor.scopes, permission) and env_allowed?(actor.env_ids, res) and
+        kind_grants?(actor, permission, res)
+    else
+      _ -> false
+    end
   end
+
+  def can?(_actor, _permission, _resource), do: false
 
   defp kind_grants?(%Actor{kind: :member, id: id}, perm, res), do: member_grants?(id, perm, res)
 
@@ -56,7 +64,7 @@ defmodule Ket.Authz do
 
   # org-level Ops need a member token (01 §4.3)
   defp kind_grants?(%Actor{kind: :api_key, key_kind: :sk}, perm, res),
-    do: res[:project_id] != nil and not org_only?(perm)
+    do: res.project_id != nil and not org_only?(perm)
 
   # shortcut: service accounts have no stored role and scripts no capability list yet; add them with those steps
   defp kind_grants?(_actor, _perm, _res), do: false
@@ -66,27 +74,40 @@ defmodule Ket.Authz do
 
   defp member_grants?(member_id, perm, res) do
     member_id
-    |> Ket.Tenancy.member_roles(res.org_id, res[:project_id])
+    |> Ket.Tenancy.member_roles(res.org_id, res.project_id)
     |> Enum.any?(&role_grants?(&1, perm))
   end
 
+  # Only `project_admin` (and org owner/admin) get these: the plans give developer just flags/experiments/offers/
+  # messaging write (05 §17) and issues/feedback/artifacts/releases/alerts write (06 §10), and analyst/viewer read.
+  @project_admin_only ~w(projects keys secrets compliance)
+
   @doc """
-  The built-in role matrix (01 §4.5, rows from 05 §17 and 06 §10). Org roles: `owner`, `admin`, `member`,
-  `viewer`; project roles: `project_admin`, `developer`, `analyst`, `viewer`. Org `member` grants nothing by itself:
-  its project access comes from project grants.
+  The built-in role matrix (01 §4.5). Org roles: `owner`, `admin` (everything), `member` (nothing by itself, its
+  project access comes from project grants), `viewer`; project roles: `project_admin`, `developer`, `analyst`,
+  `viewer`. `Ket.Tenancy.member_roles/3` only returns a role at its own level.
+
+    * `project_admin`: everything but org-level permissions (05 §17 "project_admin gets everything"; 06 §10).
+    * `developer`: read + write + deploy (05 §17 write, `messaging:write` but not `send`; 06 §10 write; no plan
+      grants delete), no `projects`/`keys`/`secrets`/`compliance`, no specials.
+    * `analyst`: read (06 §10 "read perms") plus `experiments:write` (05 §17).
+    * `viewer`: read.
   """
   @spec role_grants?(String.t(), String.t()) :: boolean()
   def role_grants?(role, _perm) when role in ["owner", "admin"], do: true
   def role_grants?("project_admin", perm), do: not org_only?(perm)
 
   def role_grants?("developer", perm),
-    do: plain_action(perm) in ~w(read write delete deploy) and not org_only?(perm)
+    do: plain_action(perm) in ~w(read write deploy) and not restricted?(perm)
 
   def role_grants?("analyst", "experiments:write"), do: true
   def role_grants?(role, perm) when role in ["analyst", "viewer"], do: read?(perm)
   def role_grants?(_role, _perm), do: false
 
-  defp read?(perm), do: plain_action(perm) == "read" and not org_only?(perm)
+  defp read?(perm), do: plain_action(perm) == "read" and not restricted?(perm)
+
+  defp restricted?(perm),
+    do: org_only?(perm) or hd(String.split(perm, ":")) in @project_admin_only
 
   # the action of a `<resource>:<action>` permission; nil for specials (pii:read, messaging:send, ...)
   defp plain_action(perm) when perm in @specials, do: nil
@@ -99,13 +120,16 @@ defmodule Ket.Authz do
   defp scoped?(scopes, perm), do: Enum.any?(scopes, &covers?(&1, perm))
 
   @implies %{
-    "*" => ~w(admin delete write read),
-    "admin" => ~w(admin delete write read),
     "delete" => ~w(delete write read),
     "write" => ~w(write read)
   }
 
-  @doc "Whether scope `granted` covers `needed` (07 §4.11): admin ⊃ delete ⊃ write ⊃ read, deploy ⊃ write for scripts and flags, `<resource>:*` = admin."
+  # A bare `*` is not a scope in 07 §4.11 (only `<resource>:*`), so it covers nothing.
+  @doc """
+  Whether scope `granted` covers `needed` (07 §4.11): admin ⊃ delete ⊃ write ⊃ read, deploy ⊃ write for scripts and
+  flags, `<resource>:*` = admin. shortcut: admin also covers the resource's `deploy` and specials (members:manage,
+  scripts:grant, ...), the plan only says "admin"; split them out when a plan wants narrower admin scopes.
+  """
   @spec covers?(String.t(), String.t()) :: boolean()
   def covers?(granted, needed) do
     granted == needed or
@@ -116,6 +140,12 @@ defmodule Ket.Authz do
   end
 
   defp implied(r, "deploy") when r in ["scripts", "flags"], do: ~w(deploy write read)
+
+  defp implied(r, admin) when admin in ["admin", "*"] do
+    ~w(admin delete write read deploy) ++
+      for s <- @specials, [^r, a] <- [String.split(s, ":")], do: a
+  end
+
   defp implied(_r, action), do: Map.get(@implies, action, [])
 
   defp env_allowed?(:all, _res), do: true
@@ -123,7 +153,7 @@ defmodule Ket.Authz do
 
   # a project-level resource is in reach of an env-restricted actor when one of its envs is in that project
   defp env_allowed?(env_ids, %{project_id: project_id}) when is_binary(project_id),
-    do: Enum.any?(env_ids, &match?(%{project_id: ^project_id}, Ket.Tenancy.get_environment(&1)))
+    do: Ket.Tenancy.any_env_in_project?(env_ids, project_id)
 
   defp env_allowed?(_env_ids, _res), do: false
 end

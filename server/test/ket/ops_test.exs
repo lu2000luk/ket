@@ -240,8 +240,6 @@ defmodule Ket.OpsTest do
     end
 
     test "an Op failing after its write leaves neither the write nor an audit row", c do
-      Repo.update_all(ProjectGrant, set: [role: "developer"])
-
       assert {:error, %Ket.Error{code: :conflict, message: "late failure"}} =
                Ops.run(T.FailAfterWrite, c.actor, %{"project_id" => c.p.id, "slug" => "x"})
 
