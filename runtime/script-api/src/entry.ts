@@ -40,7 +40,7 @@ export default class KetEntrypoint extends WorkerEntrypoint<{ KET: BridgeEnv }> 
         const slot = registry.get(call.hook);
         if (!slot) throw new KetError("not_found", `no handler registered for ${call.hook}`);
         const ctx = await buildCtx(inv, call);
-        result = await toResult(await slot.handler(ctx));
+        result = await toResult(await slot.handler(ctx), call.hook);
         // .background and durable hooks answer only when their bridge work is done
         if (isBackground(call.hook)) await inv.settle(call.deadline);
       } catch (e) {
