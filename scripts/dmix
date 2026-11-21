@@ -6,7 +6,7 @@
 set -e
 root=$(cd "$(dirname "$0")/.." && (pwd -W 2>/dev/null || pwd))
 key=$(basename "$root" | tr -c 'a-zA-Z0-9_.\n-' '-')
-img=ket-dev:3  # bump when dev.Dockerfile changes
+img=ket-dev:4  # bump when dev.Dockerfile changes
 docker image inspect $img >/dev/null 2>&1 || docker build -q -t $img -f "$(dirname "$0")/dev.Dockerfile" "$(dirname "$0")" >/dev/null
 for v in deps build nif target; do
   if ! docker volume inspect "ket-$v-$key" >/dev/null 2>&1; then

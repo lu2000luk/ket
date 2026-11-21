@@ -31,6 +31,9 @@ defmodule Ket.Config do
     workerd_mode: [type: {:in, [:process, :nocgroup]}, default: :process],
     scripts_max_inflight: [type: :pos_integer, default: 256],
     scripts_sandbox_procs: [type: :non_neg_integer, default: 1],
+    esbuild_bin: [type: :string, default: "esbuild"],
+    tsc_bin: [type: :string, default: "tsc"],
+    esm_url: [type: :string, default: "https://esm.sh"],
     http_acceptors: [type: :pos_integer, default: 256],
     http_max_connections: [type: :pos_integer, default: 16_384],
     ingest_max_inflight: [type: :pos_integer, default: 4096],
@@ -75,6 +78,10 @@ defmodule Ket.Config do
     {:workerd_mode, "KET_WORKERD_MODE", :workerd_mode, false},
     {:scripts_max_inflight, "KET_SCRIPTS_MAX_INFLIGHT", :pos_int, false},
     {:scripts_sandbox_procs, "KET_SCRIPTS_SANDBOX_PROCS", :non_neg_int, false},
+    # script builds (03 §9.2): esbuild and the TS 7 native tsc (path or name on PATH), the esm.sh base for npm imports
+    {:esbuild_bin, "KET_ESBUILD_BIN", :string, false},
+    {:tsc_bin, "KET_TSC_BIN", :string, false},
+    {:esm_url, "KET_ESM_URL", :url, false},
     # public listener (02 §6.2) and ingest admission control (02 §6.3, §6.5)
     {:http_acceptors, "KET_HTTP_ACCEPTORS", :pos_int, false},
     {:http_max_connections, "KET_HTTP_MAX_CONNECTIONS", :pos_int, false},
