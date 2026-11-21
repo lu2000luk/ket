@@ -45,7 +45,7 @@ defmodule Ket.Application do
       Ket.Boot.child_specs(boot) ++
       [Ket.Cluster] ++
       keys(boot) ++
-      [Ket.Insights] ++
+      [Ket.Insights, Ket.Cohorts] ++
       Ket.Jobs.child_specs(boot, jobs()) ++
       Ket.Roles.child_specs(Keyword.fetch!(boot, :roles)) ++ public(boot)
   end

@@ -10,9 +10,18 @@ defmodule Ket.Cohorts.Definition do
     * `%{"scope" => "behavior", "event" => e, "op" => op, "value" => n, "days" => d}`: the event in the last `d`
       days (today, UTC, included): `op` `gte | gt | lt | lte | eq` compares the count with `n` (`lt 1` / `eq 0` is
       "did not do"); `first` (no `value`) means the user's first `e` ever falls in those days
+    * `%{"scope" => "behavior", "op" => "sequence", "event" => a, "then" => b, "within_days" => n, "days" => d}`:
+      did `a`, then `b` at most `n` days later, both in the last `d` days (a two-step `windowFunnel` over raw
+      events, bots excluded). Not in 02 §10.6; PostHog's "completed a sequence" cohort criterion.
 
-  Static: `%{"id_type" => "app_user_id" | "distinct_id", "ids" => [id]}` (1..100 000 distinct ids), derived to user
-  ids at each materialization (`Ket.ID.derive_user/3`), so a later merge moves them to the canonical id.
+  Static: `%{"id_type" => "app_user_id" | "distinct_id" | "user_id", "ids" => [id]}` (1..100 000 distinct ids),
+  derived to user ids at each materialization (`Ket.ID.derive_user/3`; `user_id` takes `usr_` ids as they are),
+  so a later merge moves them to the canonical id.
+
+  Static from an insight ("save as cohort", `Ket.Cohorts.Actors`): `%{"insight" => %{"env_id", "query", "select",
+  "now"}}`: the actors of one trends bucket, funnel step or retention cell of `query` in env `env_id`, with the
+  clock frozen at `now` (epoch ms) so a relative range keeps meaning the range the user saw. It has members in that
+  env only.
 
   The SELECT runs over the env's known users (`users`) and yields canonical user ids (`ket_canon`). All values are
   bound params (`Ket.Query.Params`).
@@ -51,15 +60,33 @@ defmodule Ket.Cohorts.Definition do
 
     with :ok <- only(d, ~w(id_type ids)),
          :ok <-
-           ensure(type in ~w(app_user_id distinct_id), "id_type is app_user_id or distinct_id"),
+           ensure(
+             type in ~w(app_user_id distinct_id user_id),
+             "id_type is app_user_id, distinct_id or user_id"
+           ),
          :ok <- ensure(ids != [] and length(ids) <= @max_static, "1..#{@max_static} ids"),
          :ok <-
            ensure(
              Enum.all?(ids, &(is_binary(&1) and byte_size(&1) in 1..200)),
              "ids are strings of 1..200 bytes"
+           ),
+         :ok <-
+           ensure(
+             type != "user_id" or Enum.all?(ids, &match?({:ok, _}, Ket.ID.decode(&1, "usr"))),
+             "user_id ids are usr_ ids"
            ) do
       {:ok, %{"id_type" => type, "ids" => ids}}
     end
+  end
+
+  defp do_check(%{"insight" => %{} = i} = d, :static) do
+    with :ok <- only(d, ~w(insight)),
+         :ok <- only(i, ~w(env_id query select now)),
+         :ok <- ensure(match?({:ok, _}, Ecto.UUID.cast(i["env_id"])), "insight.env_id is a UUID"),
+         :ok <-
+           ensure(is_map(i["query"]) and is_map(i["select"]), "insight needs query and select"),
+         :ok <- ensure(is_integer(i["now"]) and i["now"] > 0, "insight.now is epoch ms"),
+         do: {:ok, %{"insight" => i}}
   end
 
   defp do_check(_, :dynamic), do: bad("a dynamic definition needs rules")
@@ -87,6 +114,15 @@ defmodule Ket.Cohorts.Definition do
          do: {:ok, r}
   end
 
+  defp rule(%{"scope" => "behavior", "op" => "sequence"} = r) do
+    with :ok <- only(r, ~w(scope event then within_days op days)),
+         :ok <- event(r["event"]),
+         :ok <- event(r["then"]),
+         :ok <- days(r["days"]),
+         :ok <- ensure(r["within_days"] in 1..365, "within_days is 1..365"),
+         do: {:ok, r}
+  end
+
   defp rule(%{"scope" => "behavior", "op" => op, "value" => n} = r) when op in @counts do
     with :ok <- only(r, ~w(scope event op value days)),
          :ok <- event(r["event"]),
@@ -96,7 +132,10 @@ defmodule Ket.Cohorts.Definition do
   end
 
   defp rule(%{"scope" => "behavior"}),
-    do: bad("a behavior rule takes event, op (gte gt lt lte eq with value, or first) and days")
+    do:
+      bad(
+        "a behavior rule takes event, op (gte gt lt lte eq with value, first, or sequence with then and within_days) and days"
+      )
 
   defp rule(_), do: bad("a rule's scope is user, cohort or behavior")
 
@@ -131,6 +170,24 @@ defmodule Ket.Cohorts.Definition do
     """
 
     {sql, params.map}
+  end
+
+  # did `event`, then `then` within `within_days`, inside the last `days` days
+  defp rule_sql(%{"scope" => "behavior", "op" => "sequence"} = r, ctx, params) do
+    {a, params} = Params.bind(params, r["event"], "String")
+    {b, params} = Params.bind(params, r["then"], "String")
+    {w, params} = Params.bind(params, r["within_days"] * 86_400, "UInt64")
+    {d, params} = Params.bind(params, r["days"], "Int64")
+    since = "subtractDays(toDate(fromUnixTimestamp64Milli({now:Int64}), 'UTC'), #{d})"
+
+    sub = """
+    SELECT #{ctx.canon_fn}(user_id) FROM #{ctx.database}.events
+    WHERE env_id = {env:UUID} AND event IN (#{a}, #{b}) AND toDate(ts, 'UTC') > #{since} AND is_bot = 0
+    GROUP BY #{ctx.canon_fn}(user_id)
+    HAVING windowFunnel(#{w})(toDateTime(ts), event = #{a}, event = #{b}) = 2
+    """
+
+    {"user_id IN (#{sub})", params}
   end
 
   defp rule_sql(%{"scope" => "behavior"} = r, ctx, params) do

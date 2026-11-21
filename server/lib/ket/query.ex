@@ -30,6 +30,7 @@ defmodule Ket.Query do
       Executor,
       Filter,
       Formula,
+      Funnels,
       KetQL,
       Limits,
       Params,
