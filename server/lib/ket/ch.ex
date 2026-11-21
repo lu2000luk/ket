@@ -72,7 +72,12 @@ defmodule Ket.CH do
     {:ok, conn} = Ch.start_link(Keyword.put(opts, :database, "default"))
 
     try do
-      Migrator.run(conn, database: opts[:database], cluster: cluster)
+      Migrator.run(conn,
+        database: opts[:database],
+        cluster: cluster,
+        dict_user: opts[:username],
+        dict_password: opts[:password]
+      )
     after
       GenServer.stop(conn)
     end

@@ -47,6 +47,17 @@ defmodule Ket.CH.MigratorTest do
              Ch.query!(conn, "SELECT version, name FROM #{db}.schema_migrations")
   end
 
+  test "cluster_only statements are skipped on a single node", %{tmp_dir: dir} do
+    File.write!(Path.join(dir, "0001_a.sql"), "-- ket:cluster_only
+SELECT * FROM nonexistent_t;
+SELECT 1;
+")
+    db = "r7_co_#{System.unique_integer([:positive])}"
+    {:ok, conn} = Ch.start_link(@conn)
+    on_exit(fn -> drop(db) end)
+    assert Migrator.run(conn, database: db, path: dir) == [1]
+  end
+
   defp drop(db) do
     {:ok, conn} = Ch.start_link(@conn)
     Ch.query!(conn, "DROP DATABASE IF EXISTS #{db}")

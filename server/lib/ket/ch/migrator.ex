@@ -8,6 +8,10 @@ defmodule Ket.CH.Migrator do
     * `{cluster}`    - cluster name (cluster mode only)
     * `{on_cluster}` - `ON CLUSTER <cluster>` in cluster mode, empty on a single node
     * `{engine}`     - `Replicated` in cluster mode, empty on a single node; write `ENGINE = {engine}MergeTree`
+    * `{dict_user}`, `{dict_password}` - credentials the local `CLICKHOUSE` dictionary source connects with
+      (SQL-escaped; options `:dict_user` default `default`, `:dict_password` default empty)
+
+  A statement containing the line `-- ket:cluster_only` is skipped on a single node (for example `Distributed` tables).
 
   A file holds several statements separated by `;` at a line end. A version is recorded only after all
   its statements ran, so a failure part-way re-runs the earlier statements: every statement must be
@@ -19,7 +23,8 @@ defmodule Ket.CH.Migrator do
 
   @doc """
   Applies pending migrations through `conn` (a `Ch` pool) and returns the applied versions.
-  Options: `:database` (required), `:cluster` (nil = single node), `:path` (default `priv/ch/migrations`).
+  Options: `:database` (required), `:cluster` (nil = single node), `:path` (default `priv/ch/migrations`),
+  `:dict_user`, `:dict_password`.
   """
   @spec run(GenServer.server(), keyword) :: [pos_integer]
   # Reads migration files from the compiled-in priv dir at migrate time; no request input reaches `path`.
@@ -34,12 +39,21 @@ defmodule Ket.CH.Migrator do
         not Regex.match?(@ident, ident),
         do: raise(ArgumentError, "bad identifier #{inspect(ident)}")
 
-    vars = vars(db, cluster)
+    vars =
+      Map.merge(vars(db, cluster), %{
+        "dict_user" => lit(opts[:dict_user] || "default"),
+        "dict_password" => lit(opts[:dict_password] || "")
+      })
+
     exec(conn, "CREATE DATABASE IF NOT EXISTS {database} {on_cluster}", vars)
     exec(conn, bookkeeping_ddl(), vars)
 
     for {version, name, file} <- pending_migrations(conn, db, path) do
-      file |> File.read!() |> statements() |> Enum.each(&exec(conn, &1, vars))
+      file
+      |> File.read!()
+      |> statements()
+      |> Enum.reject(&(cluster == nil and String.contains?(&1, "-- ket:cluster_only")))
+      |> Enum.each(&exec(conn, &1, vars))
 
       Ch.query!(
         conn,
@@ -85,6 +99,8 @@ defmodule Ket.CH.Migrator do
       "on_cluster" => "ON CLUSTER #{cluster}",
       "engine" => "Replicated"
     }
+
+  defp lit(v), do: v |> String.replace("\\", "\\\\") |> String.replace("'", "\\'")
 
   defp bookkeeping_ddl do
     """
