@@ -1,0 +1,551 @@
+defmodule Ket.WebhooksTest do
+  # Oban (named Oban), the app env allowlist and the computed cache are node-global: not async
+  use Ket.RepoCase, async: false
+
+  import ExUnit.CaptureLog
+
+  alias Ket.{Actor, Computed, Egress, Error, Ops, Tenancy, Webhooks}
+  alias Ket.Tenancy.{Member, Membership}
+  alias Ket.Webhooks.{Deliver, Delivery, Dispatch, Endpoint}
+  alias Oban.Job
+
+  defmodule Receiver do
+    @moduledoc false
+    @behaviour Plug
+
+    @impl true
+    def init(opts), do: opts
+
+    # answers with the next status of the script (then 200), and reports every request to the test
+    @impl true
+    def call(conn, %{test: test, script: script}) do
+      {:ok, body, conn} = Plug.Conn.read_body(conn)
+
+      status =
+        Agent.get_and_update(script, fn
+          [s | rest] -> {s, rest}
+          [] -> {200, []}
+        end)
+
+      send(test, {:hook, Map.new(conn.req_headers), body})
+      Plug.Conn.send_resp(conn, status, "status #{status}")
+    end
+  end
+
+  setup do
+    {:ok, org} = Tenancy.create_org(%{slug: "acme", name: "Acme"})
+    {:ok, prj} = Tenancy.create_project(%{org_id: org.id, slug: "app", name: "App"})
+
+    {:ok, env} =
+      Tenancy.create_environment(%{
+        project_id: prj.id,
+        slug: "prod",
+        name: "P",
+        kind: :production
+      })
+
+    {:ok, other} =
+      Tenancy.create_environment(%{
+        project_id: prj.id,
+        slug: "dev",
+        name: "D",
+        kind: :development
+      })
+
+    mem = Repo.insert!(%Member{email: "a@b.c"})
+    Repo.insert!(%Membership{org_id: org.id, member_id: mem.id, role: "admin"})
+    admin = %Actor{kind: :member, id: mem.id, org_id: org.id}
+
+    engine = if Repo.dialect() == :postgres, do: Oban.Engines.Basic, else: Oban.Engines.Lite
+
+    start_supervised!(
+      {Oban, repo: Repo.impl(), engine: engine, notifier: Oban.Notifiers.PG, testing: :manual}
+    )
+
+    script = start_supervised!({Agent, fn -> [] end})
+
+    bandit =
+      start_supervised!(
+        {Bandit,
+         plug: {Receiver, %{test: self(), script: script}},
+         port: 0,
+         ip: :loopback,
+         startup_log: false}
+      )
+
+    {:ok, {_, port}} = ThousandIsland.listener_info(bandit)
+
+    previous = Application.get_env(:ket, Webhooks)
+    Application.put_env(:ket, Webhooks, allow_hosts: ["127.0.0.1"])
+    on_exit(fn -> restore_env(previous) end)
+
+    {:ok, _} = Computed.define(prj.id, %{key: "price", webhook: true})
+
+    %{
+      org: org,
+      prj: prj,
+      env: env.id,
+      other: other.id,
+      admin: admin,
+      url: "http://127.0.0.1:#{port}/hook",
+      port: port,
+      script: script
+    }
+  end
+
+  defp restore_env(nil), do: Application.delete_env(:ket, Webhooks)
+  defp restore_env(value), do: Application.put_env(:ket, Webhooks, value)
+
+  @writer %Actor{kind: :script, id: "scv_test"}
+
+  defp create(c, params) do
+    {:ok, e} =
+      Ops.run(
+        "webhooks.create",
+        c.admin,
+        Map.merge(
+          %{org_id: c.org.id, env_id: c.env, url: c.url, events: ["computed.updated"]},
+          params
+        )
+      )
+
+    e
+  end
+
+  defp drain, do: Oban.drain_queue(queue: :webhooks, with_scheduled: true, with_recursion: true)
+
+  defp jobs(worker),
+    do: Repo.all(from j in Job, where: j.worker == ^inspect(worker), order_by: j.id)
+
+  defp deliveries, do: Repo.all(from d in Delivery, order_by: d.inserted_at)
+
+  # Standard Webhooks verification, written from the spec (not with Ket.Webhooks.sign/4)
+  defp verify!(headers, body, "whsec_" <> b64) do
+    id = headers["webhook-id"]
+    ts = headers["webhook-timestamp"]
+
+    expected =
+      Base.encode64(:crypto.mac(:hmac, :sha256, Base.decode64!(b64), "#{id}.#{ts}.#{body}"))
+
+    signatures = for "v1," <> sig <- String.split(headers["webhook-signature"], " "), do: sig
+    assert expected in signatures
+    assert abs(String.to_integer(ts) - System.os_time(:second)) < 60
+  end
+
+  describe "computed.updated" do
+    test "a webhook key's write is delivered, signed per Standard Webhooks", c do
+      e = create(c, %{})
+      assert "whsec_" <> _ = e.secret
+
+      {:ok, %{version: 1}} = Computed.put(@writer, c.env, "price", %{"eur" => 9})
+      assert %{success: 2} = drain()
+
+      assert_receive {:hook, headers, body}
+      verify!(headers, body, e.secret)
+      assert headers["content-type"] == "application/json"
+      assert headers["user-agent"] == "Ket-Webhooks/1"
+      assert "wdl_" <> _ = headers["webhook-id"]
+
+      assert %{
+               "id" => id,
+               "type" => "computed.updated",
+               "api_version" => "v1",
+               "org_id" => org_id,
+               "project_id" => prj_id,
+               "env_id" => env_id,
+               "actor" => %{"kind" => "script", "id" => "scv_test"},
+               "data" => %{
+                 "object" => %{
+                   "key" => "price",
+                   "scope" => "global",
+                   "user_id" => nil,
+                   "version" => 1,
+                   "etag" => ~s("1"),
+                   "deleted" => false,
+                   "value" => %{"eur" => 9}
+                 }
+               }
+             } = Jason.decode!(body)
+
+      assert {id, org_id, prj_id, env_id} == {headers["webhook-id"], c.org.id, c.prj.id, c.env}
+
+      assert {:ok, %{deliveries: [%{status: :succeeded, attempts: 1, response_status: 200}]}} =
+               Ops.run("webhooks.deliveries", c.admin, %{
+                 org_id: c.org.id,
+                 env_id: c.env,
+                 id: e.id
+               })
+    end
+
+    test "deletes are delivered without a value; large values are left out", c do
+      create(c, %{})
+      big = String.duplicate("x", 17 * 1024)
+      {:ok, _} = Computed.put(@writer, c.env, "price", big)
+      drain()
+      assert_receive {:hook, _, body}
+      object = Jason.decode!(body)["data"]["object"]
+      refute Map.has_key?(object, "value")
+
+      {:ok, true} = Computed.delete(@writer, c.env, "price")
+      drain()
+      assert_receive {:hook, _, body}
+      assert %{"deleted" => true, "version" => 2} = object = Jason.decode!(body)["data"]["object"]
+      refute Map.has_key?(object, "value")
+    end
+
+    test "the job commits with the write (durable without PubSub or a running queue)", c do
+      create(c, %{})
+      {:ok, _} = Computed.put(@writer, c.env, "price", 1)
+
+      # nothing has run the queue, yet the job is in the app DB: a node restart cannot lose it
+      assert [%Job{state: "scheduled", args: %{"type" => "computed.updated", "env_id" => env}}] =
+               jobs(Dispatch)
+
+      assert env == c.env
+
+      # a write that rolls back leaves no job
+      {:error, :rollback} =
+        Repo.transact_write(fn ->
+          {:ok, _} = Computed.put(@writer, c.env, "price", 2)
+          {:error, :rollback}
+        end)
+
+      assert [%Job{args: %{"object" => %{"value" => 1}}}] = jobs(Dispatch)
+    end
+
+    test "writes within a second coalesce into one event with the latest version", c do
+      create(c, %{})
+      for v <- 1..3, do: {:ok, _} = Computed.put(@writer, c.env, "price", v)
+
+      assert [%Job{args: %{"object" => %{"version" => 3, "value" => 3}}}] = jobs(Dispatch)
+      drain()
+      assert_receive {:hook, _, body}
+      assert %{"version" => 3} = Jason.decode!(body)["data"]["object"]
+      refute_receive {:hook, _, _}
+    end
+
+    test "no delivery for keys without webhook, other environments or unsubscribed endpoints",
+         c do
+      {:ok, _} = Computed.define(c.prj.id, %{key: "quiet"})
+      create(c, %{})
+      create(c, %{org_id: c.org.id, env_id: c.other})
+
+      {:ok, _} = Computed.put(@writer, c.env, "quiet", 1)
+      assert jobs(Dispatch) == []
+
+      {:ok, _} = Computed.put(@writer, c.other, "price", 1)
+      drain()
+      assert_receive {:hook, _, body}
+      assert Jason.decode!(body)["env_id"] == c.other
+      refute_receive {:hook, _, _}
+
+      assert {:error, %Error{code: :invalid_input}} =
+               Ops.run("webhooks.create", c.admin, %{
+                 org_id: c.org.id,
+                 env_id: c.env,
+                 url: c.url,
+                 events: ["flag.created"]
+               })
+    end
+
+    test "org-level endpoints receive computed.updated of every environment", c do
+      {:ok, org_e} =
+        Ops.run("webhooks.create", c.admin, %{
+          org_id: c.org.id,
+          url: c.url,
+          events: ["computed.updated"]
+        })
+
+      assert org_e.env_id == nil
+      {:ok, _} = Computed.put(@writer, c.other, "price", 1)
+      drain()
+      assert_receive {:hook, headers, body}
+      verify!(headers, body, org_e.secret)
+
+      assert {:ok, %{endpoints: [%{id: id}]}} =
+               Ops.run("webhooks.list", c.admin, %{org_id: c.org.id})
+
+      assert id == org_e.id
+
+      assert {:ok, %{endpoints: []}} =
+               Ops.run("webhooks.list", c.admin, %{org_id: c.org.id, env_id: c.env})
+    end
+  end
+
+  describe "delivery" do
+    test "retries on the 08 §3.3 schedule, then succeeds with the same webhook-id", c do
+      e = create(c, %{})
+      Agent.update(c.script, fn _ -> [500, 503] end)
+      {:ok, _} = Computed.put(@writer, c.env, "price", 1)
+      drain()
+
+      assert_receive {:hook, %{"webhook-id" => id}, _}
+      assert_receive {:hook, %{"webhook-id" => ^id}, _}
+      assert_receive {:hook, %{"webhook-id" => ^id} = headers, body}
+      verify!(headers, body, e.secret)
+
+      assert [%Delivery{status: :succeeded, attempts: 3, response_status: 200, error: nil}] =
+               deliveries()
+
+      assert [%Job{state: "completed", attempt: 3, errors: [_, _]}] = jobs(Deliver)
+
+      assert Deliver.schedule() == [5, 300, 1_800, 7_200, 18_000, 36_000, 36_000]
+
+      assert for(n <- 1..7, do: Deliver.backoff(%Job{attempt: n})) == Deliver.schedule()
+      assert Deliver.__opts__()[:max_attempts] == 8
+    end
+
+    test "a delivery failing every attempt ends failed", c do
+      create(c, %{})
+      Agent.update(c.script, fn _ -> List.duplicate(500, 20) end)
+      {:ok, _} = Computed.put(@writer, c.env, "price", 1)
+      drain()
+
+      for _ <- 1..8, do: assert_receive({:hook, _, _})
+      refute_receive {:hook, _, _}
+
+      assert [%Delivery{status: :failed, attempts: 8, response_status: 500, error: "http 500"}] =
+               deliveries()
+
+      assert [%Job{state: "discarded"}] = jobs(Deliver)
+    end
+
+    test "an endpoint failing for 5 days is disabled and gets nothing more", c do
+      e = create(c, %{})
+      six_days_ago = DateTime.add(DateTime.utc_now(), -6, :day)
+
+      Repo.update_all(from(x in Endpoint, where: x.id == ^e.id),
+        set: [failing_since: six_days_ago]
+      )
+
+      Agent.update(c.script, fn _ -> [500] end)
+
+      {:ok, _} = Computed.put(@writer, c.env, "price", 1)
+      drain()
+      assert_receive {:hook, _, _}
+      refute_receive {:hook, _, _}
+
+      assert {:ok, %{enabled: false, disabled_reason: "failing for 5 days"}} =
+               Ops.run("webhooks.get", c.admin, %{org_id: c.org.id, env_id: c.env, id: e.id})
+
+      assert [%Delivery{status: :failed}] = deliveries()
+      assert [%Job{state: "cancelled"}] = jobs(Deliver)
+
+      {:ok, _} = Computed.put(@writer, c.env, "price", 2)
+      drain()
+      refute_receive {:hook, _, _}
+
+      # re-enabling clears the failure state
+      assert {:ok, %{enabled: true, disabled_reason: nil}} =
+               Ops.run("webhooks.update", c.admin, %{
+                 org_id: c.org.id,
+                 env_id: c.env,
+                 id: e.id,
+                 enabled: true
+               })
+
+      assert Repo.get!(Endpoint, e.id).failing_since == nil
+    end
+
+    test "a success resets the failure streak", c do
+      e = create(c, %{})
+      Agent.update(c.script, fn _ -> [500] end)
+      {:ok, _} = Computed.put(@writer, c.env, "price", 1)
+      [job] = jobs(Dispatch)
+      Oban.Testing.perform_job(Dispatch, job.args, repo: Repo.impl())
+      [deliver] = jobs(Deliver)
+      assert {:error, "http 500"} = Deliver.perform(%{deliver | attempt: 1})
+      assert %DateTime{} = Repo.get!(Endpoint, e.id).failing_since
+      assert :ok = Deliver.perform(%{deliver | attempt: 2})
+      assert Repo.get!(Endpoint, e.id).failing_since == nil
+    end
+
+    test "private, loopback and metadata targets are refused without a retry", c do
+      for url <- [
+            "http://10.1.2.3:9/hook",
+            "http://169.254.169.254/latest/meta-data",
+            "http://localhost:#{c.port}/hook"
+          ] do
+        create(c, %{url: url})
+      end
+
+      {:ok, _} = Computed.put(@writer, c.env, "price", 1)
+      drain()
+      refute_receive {:hook, _, _}
+
+      errors = deliveries() |> Enum.map(&{&1.status, &1.error}) |> Enum.sort()
+
+      assert errors == [
+               {:failed, "egress blocked: link_local address"},
+               {:failed, "egress blocked: loopback address"},
+               {:failed, "egress blocked: private address"}
+             ]
+
+      assert Enum.all?(jobs(Deliver), &(&1.state == "cancelled" and &1.attempt == 1))
+    end
+
+    test "webhooks.test queues a signed webhook.test delivery", c do
+      e = create(c, %{})
+
+      assert {:ok, %{status: :pending, type: "webhook.test", id: id}} =
+               Ops.run("webhooks.test", c.admin, %{org_id: c.org.id, env_id: c.env, id: e.id})
+
+      drain()
+      assert_receive {:hook, %{"webhook-id" => ^id} = headers, body}
+      verify!(headers, body, e.secret)
+
+      assert %{"type" => "webhook.test", "data" => %{"object" => %{"endpoint_id" => eid}}} =
+               Jason.decode!(body)
+
+      assert eid == e.id
+    end
+  end
+
+  describe "endpoints" do
+    test "the secret is shown once and never logged, audited or stored in jobs", c do
+      # prod logs at :info (config/prod.exs: Ecto's :debug query log prints params, secrets included)
+      previous = Logger.level()
+      Logger.configure(level: :info)
+      on_exit(fn -> Logger.configure(level: previous) end)
+
+      log =
+        capture_log([level: :info], fn ->
+          e = create(c, %{})
+          send(self(), {:secret, e.secret, e.id})
+          Agent.update(c.script, fn _ -> [500] end)
+          {:ok, _} = Computed.put(@writer, c.env, "price", 1)
+          drain()
+        end)
+
+      assert_receive {:secret, secret, id}
+      refute log =~ secret
+      refute log =~ String.replace_prefix(secret, "whsec_", "")
+
+      assert {:ok, got} =
+               Ops.run("webhooks.get", c.admin, %{org_id: c.org.id, env_id: c.env, id: id})
+
+      refute Map.has_key?(got, :secret)
+
+      assert {:ok, %{endpoints: [listed]}} =
+               Ops.run("webhooks.list", c.admin, %{org_id: c.org.id, env_id: c.env})
+
+      refute Map.has_key?(listed, :secret)
+      refute inspect(Repo.get!(Endpoint, id)) =~ secret
+
+      stored = inspect({Repo.all(Ket.Audit.Entry), Repo.all(Job), deliveries()})
+      refute stored =~ secret
+    end
+
+    test "a provided secret must be whsec_ base64; models cannot pass one", c do
+      secret = "whsec_" <> Base.encode64(:crypto.strong_rand_bytes(32))
+      assert create(c, %{secret: secret}).secret == secret
+
+      assert {:error, %Error{details: %{reason: "invalid_secret"}}} =
+               Ops.run("webhooks.create", c.admin, %{
+                 org_id: c.org.id,
+                 env_id: c.env,
+                 url: c.url,
+                 events: ["computed.updated"],
+                 secret: "plain"
+               })
+
+      mcp = %Actor{kind: :mcp, id: "key_x", org_id: c.org.id, on_behalf_of: c.admin.id}
+
+      assert {:error, %Error{code: :input_required}} =
+               Ops.run("webhooks.create", mcp, %{
+                 org_id: c.org.id,
+                 env_id: c.env,
+                 url: c.url,
+                 events: ["computed.updated"],
+                 secret: secret
+               })
+    end
+
+    test "CRUD, scoping and permissions", c do
+      e = create(c, %{description: "billing"})
+
+      assert {:ok, %{url: "https://example.com/x"}} =
+               Ops.run("webhooks.update", c.admin, %{
+                 org_id: c.org.id,
+                 env_id: c.env,
+                 id: e.id,
+                 url: "https://example.com/x"
+               })
+
+      assert {:error, %Error{code: :invalid_input}} =
+               Ops.run("webhooks.update", c.admin, %{
+                 org_id: c.org.id,
+                 env_id: c.env,
+                 id: e.id,
+                 url: "ftp://x"
+               })
+
+      # an endpoint is only reachable through its own environment
+      assert {:error, %Error{code: :not_found}} =
+               Ops.run("webhooks.get", c.admin, %{org_id: c.org.id, env_id: c.other, id: e.id})
+
+      assert {:error, %Error{code: :invalid_input}} = Ops.run("webhooks.list", c.admin, %{})
+
+      # env_id must belong to org_id
+      {:ok, org2} = Tenancy.create_org(%{slug: "other", name: "Other"})
+
+      assert {:error, %Error{code: :not_found}} =
+               Ops.run("webhooks.list", c.admin, %{org_id: org2.id, env_id: c.env})
+
+      reader = %Actor{
+        kind: :script,
+        id: "scv_x",
+        org_id: c.org.id,
+        scopes: ["pipelines:read"],
+        env_ids: [c.env]
+      }
+
+      assert {:ok, %{endpoints: [_]}} =
+               Ops.run("webhooks.list", reader, %{org_id: c.org.id, env_id: c.env})
+
+      assert {:error, %Error{code: :forbidden}} =
+               Ops.run("webhooks.delete", reader, %{org_id: c.org.id, env_id: c.env, id: e.id})
+
+      assert {:ok, _} =
+               Ops.run("webhooks.delete", c.admin, %{org_id: c.org.id, env_id: c.env, id: e.id})
+
+      assert {:ok, %{endpoints: []}} =
+               Ops.run("webhooks.list", c.admin, %{org_id: c.org.id, env_id: c.env})
+
+      assert ~w(webhooks.create webhooks.delete webhooks.update) ==
+               Repo.all(from a in Ket.Audit.Entry, select: a.op, distinct: true, order_by: a.op)
+    end
+  end
+
+  describe "egress guard" do
+    test "address classes" do
+      assert Egress.blocked({127, 0, 0, 1}, true) == :loopback
+      assert Egress.blocked({0, 0, 0, 0}, true) == :loopback
+      assert Egress.blocked({169, 254, 169, 254}, true) == :link_local
+      assert Egress.blocked({224, 0, 0, 1}, true) == :reserved
+      assert Egress.blocked({10, 0, 0, 1}, false) == :private
+      assert Egress.blocked({172, 20, 0, 1}, false) == :private
+      assert Egress.blocked({192, 168, 1, 1}, false) == :private
+      assert Egress.blocked({100, 64, 0, 1}, false) == :private
+      assert Egress.blocked({10, 0, 0, 1}, true) == nil
+      assert Egress.blocked({8, 8, 8, 8}, false) == nil
+      assert Egress.blocked({0, 0, 0, 0, 0, 0, 0, 1}, true) == :loopback
+      assert Egress.blocked({0xFE80, 0, 0, 0, 0, 0, 0, 1}, true) == :link_local
+      assert Egress.blocked({0xFD00, 0xEC2, 0, 0, 0, 0, 0, 0x254}, true) == :link_local
+      assert Egress.blocked({0xFD12, 0, 0, 0, 0, 0, 0, 1}, false) == :private
+      # IPv4-mapped IPv6 is judged as IPv4
+      assert Egress.blocked({0, 0, 0, 0, 0, 0xFFFF, 0x7F00, 1}, true) == :loopback
+      assert Egress.blocked({0x2606, 0x4700, 0, 0, 0, 0, 0, 0x1111}, false) == nil
+    end
+
+    test "the response body read is bounded", c do
+      Agent.update(c.script, fn _ -> [200] end)
+
+      assert {:ok, %{status: 200, body: "stat"}} =
+               Egress.request("POST", c.url, [], "{}", max_body: 4, allow_hosts: ["127.0.0.1"])
+
+      assert {:error, {:blocked, :loopback}} = Egress.request("POST", c.url, [], "{}")
+      assert {:error, :invalid_url} = Egress.request("POST", "file:///etc/passwd", [], "")
+    end
+  end
+end
