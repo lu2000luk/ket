@@ -10,6 +10,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   globalThis.indexedDB = new IDBFactory();
+  if (typeof document === "undefined") return; // a node-environment test
   localStorage.clear();
   sessionStorage.clear();
   for (const c of document.cookie.split(";")) {

@@ -205,6 +205,8 @@ export interface Platform {
   persist?: Persist;
   scope?: ScopeStore;
   crash?: Pick<CrashDeps, "platform" | "contexts" | "readSource">;
+  /** No fetch, timer or random value at construction (Workers global scope). */
+  lazy?: boolean;
 }
 
 const tsOf = (t: Date | number | undefined) =>
@@ -660,6 +662,7 @@ export function createServerClient(
     log,
     onRead: noteRead,
     waitUntil: () => scopes.getStore()?.waitUntil,
+    lazy: platform.lazy,
   });
 
   const crashes = createCrashes(o.crashes, {

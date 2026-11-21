@@ -125,6 +125,11 @@ export interface FlagsDeps {
   onRead?(key: string, variant: string | undefined): void;
   /** The current request's `waitUntil`, so background refetches outlive the response (edge). */
   waitUntil?(): ((p: Promise<unknown>) => void) | undefined;
+  /**
+   * Start fetching on first use (`ready()`, a read, `bootstrap`), not at construction: Workers forbid
+   * fetch, timers and random values in global scope, where `init()` usually runs (edge).
+   */
+  lazy?: boolean;
 }
 
 const MINUTE = 60_000;
@@ -176,7 +181,7 @@ const pub = <T>(r: Result): EvaluationDetails<T> => {
 export function createServerFlags(o: ServerFlagsOptions | false | undefined, d: FlagsDeps) {
   const auth = { authorization: `Bearer ${d.key}` };
   const ttl = (o || undefined)?.serverFlagTtlMs ?? 30_000;
-  const proc = newAnonymousId(); // the summary event's id: it is about this process, not a user
+  let proc: string | undefined; // the summary event's id: it is about this process, not a user
 
   let loaded: LoadedFlags | null = null;
   let defs = new Map<string, FlagDef>();
@@ -475,23 +480,26 @@ export function createServerFlags(o: ServerFlagsOptions | false | undefined, d: 
     });
   };
 
+  let started = false;
+  const start = () => {
+    if (started || closed || o === false || o?.rules) return;
+    started = true;
+    tm(settle, o?.initTimeoutMs ?? 2000);
+    if (swr)
+      void (async () => {
+        const c = await readCache();
+        if (c && put(c.payload)) {
+          etag = c.etag;
+          fetchedAt = c.at;
+        }
+        if (Date.now() - fetchedAt >= swrMs) await revalidate();
+      })();
+    else void fetchRules().then(stream);
+  };
   if (o === false) settle();
   else if (o?.rules) {
     if (!install(o.rules)) settle();
-  } else if (swr) {
-    tm(settle, o?.initTimeoutMs ?? 2000);
-    void (async () => {
-      const c = await readCache();
-      if (c && put(c.payload)) {
-        etag = c.etag;
-        fetchedAt = c.at;
-      }
-      if (Date.now() - fetchedAt >= swrMs) await revalidate();
-    })();
-  } else {
-    tm(settle, o?.initTimeoutMs ?? 2000);
-    void fetchRules().then(stream);
-  }
+  } else if (!d.lazy) start();
 
   // --- exposures (§7.1) and eval counts (§6.3) ---
   const exposed = new Map<string, number>();
@@ -511,7 +519,7 @@ export function createServerFlags(o: ServerFlagsOptions | false | undefined, d: 
     // shortcut: one event, so past 256 KB (thousands of flag × variant pairs) the limits drop it; split it then
     d.capture(
       "$flag_eval_summary",
-      { anonymousId: proc, timestamp: sumStart - (sumStart % MINUTE) },
+      { anonymousId: (proc ??= newAnonymousId()), timestamp: sumStart - (sumStart % MINUTE) },
       { $evals: evals },
     );
   };
@@ -559,6 +567,7 @@ export function createServerFlags(o: ServerFlagsOptions | false | undefined, d: 
   // --- evaluation ---
   /** No side effects but fetching a missing server-locality flag. */
   const resolve = (ctx: EvalContext, key: string, def: unknown, type?: Typed) => {
+    start();
     stale();
     if (!loaded)
       return { r: { key, value: def, reason: "ERROR", errorCode: "NOT_READY" } as Result, src: "" };
@@ -598,6 +607,7 @@ export function createServerFlags(o: ServerFlagsOptions | false | undefined, d: 
     ctx: EvalContext,
     opts?: { keys?: string[]; clientOnly?: boolean },
   ): Promise<KetBootstrap> => {
+    start();
     const clientOnly = opts?.clientOnly !== false;
     const l = loaded;
     const flags: KetBootstrap["flags"] = {};
@@ -677,7 +687,10 @@ export function createServerFlags(o: ServerFlagsOptions | false | undefined, d: 
   };
 
   const api: KetServerFlags = {
-    ready: () => readyP,
+    ready: () => {
+      start();
+      return readyP;
+    },
     evaluate: (ctx, key, def, kind) => read(ctx, key, def, kind),
     async evaluateAsync<T extends FlagValue>(
       ctx: EvalContext,
@@ -685,7 +698,7 @@ export function createServerFlags(o: ServerFlagsOptions | false | undefined, d: 
       def: T,
       kind?: FlagKind,
     ) {
-      if (!loaded) await readyP;
+      if (!loaded) await api.ready();
       let x = resolve(ctx, key, def, kind);
       if (x.r.errorCode === "NEEDS_REMOTE" && loaded) {
         const ck = JSON.stringify(ctx);
