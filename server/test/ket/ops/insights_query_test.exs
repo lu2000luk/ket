@@ -82,6 +82,18 @@ defmodule Ket.Ops.InsightsQueryTest do
     assert [%{value: 3}] = s.data
   end
 
+  test "a repeated load hits the result cache; refresh recomputes and replaces it", c do
+    {:ok, a} = trends(c)
+    {:ok, b} = trends(c)
+    assert {a.meta.cached, b.meta.cached} == {false, true}
+    assert b.series == a.series and b.meta.computed_at == a.meta.computed_at
+
+    {:ok, r} = trends(c, %{"refresh" => true})
+    assert r.meta.cached == false
+    {:ok, d} = trends(c)
+    assert d.meta.cached and d.meta.computed_at == r.meta.computed_at
+  end
+
   test "missing permission is forbidden", c do
     assert {:error, %Error{code: :forbidden}} =
              Ops.run(

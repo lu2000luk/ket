@@ -118,8 +118,12 @@ defmodule Ket.Users.Identity do
     {:ok, env} = env_bin(env_id)
     ids = for u <- user_ids, {:ok, b} <- [usr_bin(u)], do: b
     :erpc.multicall([node() | Node.list()], Hot, :delete, [env, ids], 5_000)
-    :ok
+    overrides_changed(env_id)
   end
+
+  # insight results over unique users are stale now (`Ket.Insights.Cache` overrides_epoch, 02 §10.8)
+  defp overrides_changed(env_id),
+    do: Phoenix.PubSub.broadcast(Ket.PubSub, "insights:overrides", {:overrides_changed, env_id})
 
   @doc "The envs with identity events received in `[since_ms, until_ms)` (the reconcile job's work list)."
   @spec identity_envs(integer(), integer()) :: {:ok, [String.t()]} | {:error, Error.t()}
@@ -228,6 +232,7 @@ defmodule Ket.Users.Identity do
     with {:ok, results, merges} <- Shard.run({env_id, {:identity, p}}, op, safe: true) do
       # shard merges are durable app DB writes: never inside the caller's transaction (SQLite has one writer)
       Ket.Repo.after_commit(fn -> merge_states(env_id, merges) end)
+
       {:ok, results}
     end
   catch
@@ -242,6 +247,8 @@ defmodule Ket.Users.Identity do
   end
 
   defp merge_states(env_id, merges) do
+    if merges != [], do: overrides_changed(env_id)
+
     for {from, to} <- merges do
       idem = "idn:" <> Base.encode16(from) <> Base.encode16(to)
       {f, t} = {usr(from), usr(to)}
