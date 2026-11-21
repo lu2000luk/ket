@@ -4,13 +4,22 @@ defmodule Ket.Ingest.RateLimit do
   for pk (300/1,500; IPv6 per /64). A request costs its event count (at least 1). Buckets hold millitokens and are updated by compare-and-swap
   (`:ets.select_replace/2` on the exact old row), so concurrent requests never double-spend.
 
+  Incoming webhook endpoints (`POST /i/v1/hooks/<whk_id>`, 03 §10.1) have a bucket each: 50 requests/s, 200 burst
+  (`check_webhook/1`).
+
   Limits are per node: the `limit / edge_count` split without Valkey (01 §7.4) is not applied.
-  Override with `config :ket, :ingest, rates: %{pk: {rate, burst}, sk: ..., ip: ...}`.
+  Override with `config :ket, :ingest, rates: %{pk: {rate, burst}, sk: ..., ip: ..., webhook: ...}`.
   """
 
   @table :ket_ingest_rate
   @idle_ms 60_000
-  @defaults %{pk: {2_000, 10_000}, sk: {20_000, 100_000}, ip: {300, 1_500}, crash: {1_000, 5_000}}
+  @defaults %{
+    pk: {2_000, 10_000},
+    sk: {20_000, 100_000},
+    ip: {300, 1_500},
+    crash: {1_000, 5_000},
+    webhook: {50, 200}
+  }
 
   @doc false
   def table, do: @table
@@ -45,9 +54,19 @@ defmodule Ket.Ingest.RateLimit do
   Crash envelopes use only this bucket, not the key and IP event buckets. `{:error, seconds}` is the `Retry-After`.
   """
   @spec check_crash(String.t(), pos_integer()) :: :ok | {:error, pos_integer()}
-  def check_crash(env_id, cost \\ 1) do
+  def check_crash(env_id, cost \ 1) do
     {rate, burst} = limit(:crash)
     take({:crash, env_id}, cost, rate, burst)
+  rescue
+    e in ArgumentError ->
+      if :ets.whereis(@table) == :undefined, do: :ok, else: reraise(e, __STACKTRACE__)
+  end
+
+  @doc "Takes one request from incoming webhook endpoint `id`'s bucket. `{:error, seconds}` is the `Retry-After`."
+  @spec check_webhook(String.t()) :: :ok | {:error, pos_integer()}
+  def check_webhook(id) do
+    {rate, burst} = limit(:webhook)
+    take({:whk, id}, 1, rate, burst)
   rescue
     e in ArgumentError ->
       if :ets.whereis(@table) == :undefined, do: :ok, else: reraise(e, __STACKTRACE__)

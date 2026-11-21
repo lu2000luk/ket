@@ -20,7 +20,14 @@ defmodule Ket.Users.Jobs.SquashJobTest do
     assert opts[:engine] ==
              if(Ket.Repo.dialect() == :postgres, do: Oban.Engines.Basic, else: Oban.Engines.Lite)
 
-    assert opts[:queues] == [default: 10, ch_maint: 2, webhooks: 20, cohorts: 1, exports: 2]
+    assert opts[:queues] == [
+             default: 10,
+             ch_maint: 2,
+             webhooks: 20,
+             cohorts: 1,
+             exports: 2,
+             scripts: 10
+           ]
 
     assert [
              {"0 3 * * *", Squash},
