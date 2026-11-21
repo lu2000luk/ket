@@ -37,6 +37,9 @@ defmodule Ket.Ops do
 
   @ops [
     Ket.Ops.Environments.Create,
+    Ket.Ops.Environments.IdentityGet,
+    Ket.Ops.Environments.IdentityRotate,
+    Ket.Ops.Environments.IdentityUpdate,
     Ket.Ops.Flags.ValidateExpression,
     Ket.Ops.Insights.Query,
     Ket.Ops.Registries.List,
