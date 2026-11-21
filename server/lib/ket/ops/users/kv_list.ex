@@ -1,0 +1,59 @@
+defmodule Ket.Ops.Users.KvList do
+  @moduledoc "Op `users.kv_list` (02 §15)."
+
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "UsersKvListInput",
+      type: :object,
+      properties: %{
+        env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
+        user_id: %Schema{type: :string, description: "User id (`usr_...`)"},
+        prefix: %Schema{
+          type: :string,
+          maxLength: 200,
+          description: "only keys starting with this"
+        }
+      },
+      required: [:env_id, :user_id],
+      additionalProperties: false
+    })
+  end
+
+  use Ket.Op,
+    name: "users.kv_list",
+    summary: "List a user's User Store keys",
+    description: """
+    Lists the user's live User Store entries (at most 1000), optionally only the keys starting with `prefix`, sorted
+    by key. Reserved `$` keys are included.
+    """,
+    permission: "users:read",
+    scope: :environment,
+    input: Input,
+    output: Ket.Ops.Users.KvEntry,
+    http: {:get, "/api/v1/environments/:env_id/users/:user_id/kv"},
+    risk: :read,
+    toolset: :users,
+    examples: [
+      %{
+        input: %{
+          env_id: "env_01h455vb4pex5vsknk084sn02q",
+          user_id: "usr_01h455vb4pex5vsknk084sn02q",
+          prefix: "suggested"
+        },
+        note: "keys with a prefix"
+      }
+    ]
+
+  @impl true
+  def run(_actor, input, opts) do
+    with {:ok, entries} <-
+           Ket.UserKV.list(opts[:target].env_id, input.user_id, input.prefix || "") do
+      {:ok, %{entries: entries}}
+    end
+  end
+end

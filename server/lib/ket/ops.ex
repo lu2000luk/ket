@@ -16,7 +16,17 @@ defmodule Ket.Ops do
   Every error is a `%Ket.Error{}` (01 §9.2).
   """
   use Boundary,
-    deps: [Ket.Actor, Ket.Audit, Ket.Authz, Ket.Error, Ket.Flags, Ket.Op, Ket.Repo, Ket.Tenancy],
+    deps: [
+      Ket.Actor,
+      Ket.Audit,
+      Ket.Authz,
+      Ket.Error,
+      Ket.Flags,
+      Ket.Op,
+      Ket.Repo,
+      Ket.Tenancy,
+      Ket.UserKV
+    ],
     exports: []
 
   require Logger
@@ -28,7 +38,11 @@ defmodule Ket.Ops do
     Ket.Ops.Flags.ValidateExpression,
     Ket.Ops.Registries.List,
     Ket.Ops.Registries.Upsert,
-    Ket.Ops.Registries.Archive
+    Ket.Ops.Registries.Archive,
+    Ket.Ops.Users.KvDelete,
+    Ket.Ops.Users.KvGet,
+    Ket.Ops.Users.KvList,
+    Ket.Ops.Users.KvSet
   ]
 
   @by_name Enum.reduce(@ops, %{}, fn mod, acc ->
