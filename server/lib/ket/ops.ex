@@ -6,16 +6,20 @@ defmodule Ket.Ops do
   1. cast `params` to the Op's `input` schema (`invalid_input` with `details.errors [{path, message}]`)
   2. resolve the target from the scope's id field (`org_id`, `project_id`, `env_id`; `not_found` if not live)
   3. `Ket.Authz.can?/3` (`forbidden`, nothing audited)
-  4. confirmation gate for `:agent`/`:mcp` actors (`confirmation_required`; approvals arrive with MCP/agent)
-  5. the Op's `run/3`, then one `audit_entries` row with `sensitive_inputs` redacted
+  4. for `:agent`/`:mcp` actors: `sensitive_inputs` are refused (`input_required`, 07 §2.1) and the confirmation
+     gate follows the 07 §4.7 matrix (`confirmation_required`; approvals arrive with MCP/agent)
+  5. the Op's `run/3` (it gets the resolved target as `opts[:target]`), then one `audit_entries` row with `sensitive_inputs` redacted
 
   Write Ops run 2-5 in one `Ket.Repo.transact_write/2` transaction (IMMEDIATE on SQLite): the change and its audit
-  row commit or roll back together. Read Ops (`risk: :read`) run without a transaction and are not audited.
+  row commit or roll back together. Called inside an outer transaction, the Op runs in a SAVEPOINT instead, so its
+  failure rolls back only its own work. Read Ops (`risk: :read`) run without a transaction and are not audited.
   Every error is a `%Ket.Error{}` (01 §9.2).
   """
   use Boundary,
     deps: [Ket.Actor, Ket.Audit, Ket.Authz, Ket.Error, Ket.Op, Ket.Repo, Ket.Tenancy],
     exports: []
+
+  require Logger
 
   alias Ket.{Actor, Error, Op, Repo, Tenancy}
 
@@ -38,7 +42,7 @@ defmodule Ket.Ops do
   def fetch(name), do: Map.fetch(@by_name, name)
 
   @doc """
-  Calls the Op named `name` (or the `Ket.Op` module, for Ops not in the registry, e.g. in tests) as `actor`.
+  Calls the registered Op named `name` as `actor` (in the test env also a `Ket.Op` module, for unregistered test Ops).
   Opts: `:ip`, `:user_agent` (audit), the rest is passed to the Op's `run/3`.
   """
   @spec run(String.t() | module(), Actor.t(), map(), keyword()) ::
@@ -52,20 +56,66 @@ defmodule Ket.Ops do
     end
   end
 
-  def run(module, %Actor{} = actor, params, opts) when is_atom(module),
-    do: execute(module.__op__(), actor, params, opts)
+  if Mix.env() == :test do
+    def run(module, %Actor{} = actor, params, opts) when is_atom(module),
+      do: execute(module.__op__(), actor, params, opts)
+  end
+
+  def run(name, %Actor{}, _params, _opts),
+    do: {:error, Error.new(:not_found, "unknown op #{inspect(name)}")}
 
   defp execute(op, actor, params, opts) do
     :telemetry.span([:ket, :op], %{op: op.name, actor_kind: actor.kind}, fn ->
-      result = with {:ok, input} <- cast(op, params), do: dispatch(op, actor, input, opts)
+      result =
+        with {:ok, input} <- cast(op, params),
+             :ok <- check_sensitive(actor, op, input),
+             do: dispatch(op, actor, input, opts)
+
       {result, %{op: op.name, actor_kind: actor.kind, ok: match?({:ok, _}, result)}}
     end)
   end
 
   defp dispatch(%{risk: :read} = op, actor, input, opts), do: call(op, actor, input, opts)
 
-  defp dispatch(op, actor, input, opts),
-    do: Repo.transact_write(fn -> call(op, actor, input, opts) end)
+  defp dispatch(op, actor, input, opts) do
+    if Repo.in_transaction?(),
+      do: savepoint(fn -> call(op, actor, input, opts) end),
+      else: Repo.transact_write(fn -> call(op, actor, input, opts) end)
+  end
+
+  # Ecto has no nested rollback: a failing nested transaction poisons the outer one, so use a SAVEPOINT by hand
+  defp savepoint(fun) do
+    Repo.query!("SAVEPOINT ket_op")
+
+    case fun.() do
+      {:ok, _} = ok ->
+        Repo.query!("RELEASE SAVEPOINT ket_op")
+        ok
+
+      other ->
+        Repo.query!("ROLLBACK TO SAVEPOINT ket_op")
+        Repo.query!("RELEASE SAVEPOINT ket_op")
+        other
+    end
+  end
+
+  # 07 §2.1: a model never passes secrets
+  defp check_sensitive(%Actor{kind: kind}, op, input) when kind in [:agent, :mcp] do
+    params = Op.params(input)
+
+    case Enum.filter(op.sensitive_inputs, &Map.has_key?(params, &1)) do
+      [] ->
+        :ok
+
+      fields ->
+        {:error,
+         Error.new(:input_required, "#{op.name}: sensitive inputs must be entered by a human", %{
+           fields: fields
+         })}
+    end
+  end
+
+  defp check_sensitive(_actor, _op, _input), do: :ok
 
   defp cast(op, params) do
     case OpenApiSpex.cast_value(params, op.input.schema()) do
@@ -88,7 +138,7 @@ defmodule Ket.Ops do
     with {:ok, target} <- resolve(op.scope, input),
          :ok <- authorize(actor, op, target),
          :ok <- confirm(actor, op, target),
-         {:ok, result, changes} <- run_op(op, actor, input, opts),
+         {:ok, result, changes} <- run_op(op, actor, input, Keyword.put(opts, :target, target)),
          :ok <- audit(op, actor, target, result, changes, opts) do
       {:ok, result}
     end
@@ -122,12 +172,13 @@ defmodule Ket.Ops do
          Error.new(:forbidden, "missing permission #{op.permission}", %{permission: op.permission})}
   end
 
-  # 01 §9.3 confirm gate + 07 §2.1 (egress and irreversible always need a human)
+  # 01 §9.3 confirm gate, 07 §4.7 matrix. Ops not scoped to an environment have no env kind: treated as production.
   defp confirm(%Actor{kind: kind}, op, target) when kind in [:agent, :mcp] do
+    production = is_nil(target.env) or target.env.kind == :production
+
     needed =
-      op.risk in [:egress, :irreversible] or op.confirm == :always or
-        (op.confirm == :destructive and op.risk == :destructive) or
-        (op.confirm == :production and match?(%{kind: :production}, target.env))
+      op.confirm == :always or op.risk in [:destructive, :egress, :irreversible] or
+        (production and (op.risk == :write or op.confirm == :production))
 
     if needed,
       do: {:error, Error.new(:confirmation_required, "#{op.name} needs a human approval")},
@@ -142,41 +193,57 @@ defmodule Ket.Ops do
       {:ok, _result, _changes} = ok -> ok
       {:error, %Ecto.Changeset{} = cs} -> {:error, Error.from_changeset(cs)}
       {:error, %Error{}} = error -> error
+      other -> internal(op, "unexpected result #{inspect(other, limit: 3, printable_limit: 80)}")
     end
+  rescue
+    # the exception can carry SQL or secrets: it goes to the log, never to the caller (params are not logged)
+    e -> internal(op, Exception.format(:error, e, __STACKTRACE__))
+  end
+
+  defp internal(op, detail) do
+    Logger.error("op #{op.name} failed: #{detail}")
+    {:error, Error.new(:internal, "internal error")}
   end
 
   defp audit(%{risk: :read}, _actor, _target, _result, _changes, _opts), do: :ok
 
   defp audit(op, actor, target, result, changes, opts) do
-    # a failing audit insert is a bug (e.g. an actor without id): raising rolls the Op back
-    {:ok, _} =
-      Ket.Audit.record(%{
-        org_id: target.org_id,
-        project_id: target.project_id,
-        env_id: target.env_id,
-        actor_kind: Atom.to_string(actor.kind),
-        actor_id: actor.id,
-        on_behalf_of: actor.on_behalf_of,
-        op: op.name,
-        resource_type: op.name |> String.split(".") |> hd(),
-        resource_id: resource_id(result),
-        changes: redact(changes, op.sensitive_inputs),
-        request_id: actor.request_id,
-        ip: opts[:ip],
-        user_agent: opts[:user_agent]
-      })
+    # a failing audit insert is a bug (e.g. an actor without id): the error rolls the Op back
+    attrs = %{
+      org_id: target.org_id,
+      project_id: target.project_id,
+      env_id: target.env_id,
+      actor_kind: Atom.to_string(actor.kind),
+      actor_id: actor.id,
+      on_behalf_of: actor.on_behalf_of,
+      op: op.name,
+      resource_type: op.name |> String.split(".") |> hd(),
+      resource_id: resource_id(result),
+      changes: redact(changes, op.sensitive_inputs),
+      request_id: actor.request_id,
+      ip: opts[:ip],
+      user_agent: opts[:user_agent]
+    }
 
-    :ok
+    case Ket.Audit.record(attrs) do
+      {:ok, _} -> :ok
+      {:error, _} -> internal(op, "audit insert failed")
+    end
   end
 
   defp resource_id(%{id: id}) when is_binary(id), do: id
   defp resource_id(_result), do: nil
 
-  defp redact(changes, fields) do
-    Map.new(changes, fn {k, v} ->
+  defp redact(%{__struct__: _} = struct, _fields), do: struct
+
+  defp redact(map, fields) when is_map(map) do
+    Map.new(map, fn {k, v} ->
       if Enum.any?(fields, &(&1 == k or Atom.to_string(&1) == k)),
         do: {k, "[redacted]"},
-        else: {k, v}
+        else: {k, redact(v, fields)}
     end)
   end
+
+  defp redact(list, fields) when is_list(list), do: Enum.map(list, &redact(&1, fields))
+  defp redact(other, _fields), do: other
 end

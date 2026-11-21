@@ -95,6 +95,10 @@ defmodule Ket.Op do
       :rest not in op.exposure ->
         raise ArgumentError, "#{inspect(module)}: exposure must include :rest"
 
+      # unknown fields must be rejected, not silently dropped
+      op.input.schema().additionalProperties != false ->
+        raise ArgumentError, "#{inspect(module)}: input schema needs additionalProperties: false"
+
       String.length(op.description) > 1200 ->
         raise ArgumentError, "#{inspect(module)}: description over 1200 chars"
 

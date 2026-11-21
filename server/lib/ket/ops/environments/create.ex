@@ -72,5 +72,10 @@ defmodule Ket.Ops.Environments.Create do
     ]
 
   @impl true
-  def run(_actor, input, _opts), do: Ket.Tenancy.create_environment(Ket.Op.params(input))
+  def run(_actor, input, opts) do
+    # the project comes from the resolved target, not from the input id
+    Ket.Tenancy.create_environment(
+      Map.put(Ket.Op.params(input), :project_id, opts[:target].project_id)
+    )
+  end
 end

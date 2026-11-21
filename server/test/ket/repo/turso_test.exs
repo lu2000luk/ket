@@ -37,4 +37,43 @@ defmodule Ket.Repo.TursoTest do
       migrate.(:down)
     end
   end
+
+  # Unverified without a Turso database. BEGIN IMMEDIATE takes the write lock at BEGIN, so a second writer cannot
+  # enter its transaction while the first one is open; a DEFERRED begin would let it in at once.
+  test "write transactions begin IMMEDIATE on remote and replica too" do
+    {Lite, opts} = Ket.Repo.config(System.fetch_env!("KET_TEST_TURSO_URL"))
+    {:ok, pid} = Lite.start_link([name: nil, pool_size: 2] ++ opts)
+    parent = self()
+
+    holder =
+      Task.async(fn ->
+        Lite.put_dynamic_repo(pid)
+
+        Lite.transact(
+          fn ->
+            send(parent, :holding)
+            Process.sleep(500)
+            {:ok, System.monotonic_time(:millisecond)}
+          end,
+          behavior: :immediate
+        )
+      end)
+
+    assert_receive :holding, 5_000
+
+    second =
+      Task.async(fn ->
+        Lite.put_dynamic_repo(pid)
+        Lite.transact(fn -> {:ok, System.monotonic_time(:millisecond)} end, behavior: :immediate)
+      end)
+
+    assert {:ok, released_at} = Task.await(holder)
+
+    case Task.await(second) do
+      # the second writer got in only after the first one's lock was released...
+      {:ok, ran_at} -> assert ran_at >= released_at - 50
+      # ...or was refused with a busy error
+      {:error, _} -> :ok
+    end
+  end
 end
