@@ -17,7 +17,7 @@ defmodule Ket.MixProject do
   def application do
     [
       mod: {Ket.Application, []},
-      extra_applications: [:logger]
+      extra_applications: [:logger, :os_mon]
     ]
   end
 

@@ -4,6 +4,7 @@ defmodule Ket.Roles do
   """
   use Boundary, deps: [Ket.Shard, Ket.Scripts, Ket.Ingest, Ket.UserKV], exports: []
 
+  alias Ket.Ingest.WAL
   alias Ket.Scripts.Runtime
 
   @doc "Child specs for the given roles: one supervisor per role."
@@ -17,7 +18,7 @@ defmodule Ket.Roles do
     end
   end
 
-  defp children(:edge), do: [Ket.Ingest.Tables]
+  defp children(:edge), do: [Ket.Ingest.Tables | WAL.children()]
 
   # UserKV keys persist per key, every other shard key in `shard_state` (Ket.UserKV.Store delegates)
   defp children(:state),

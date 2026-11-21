@@ -14,4 +14,7 @@ defmodule Ket.Wire.Native do
 
   def decode(_body, _batch_id, _crc, _event_count), do: :erlang.nif_error(:nif_not_loaded)
   def decode_dirty(_body, _batch_id, _crc, _event_count), do: :erlang.nif_error(:nif_not_loaded)
+  def crc32c(_data), do: :erlang.nif_error(:nif_not_loaded)
+  def crc32c_dirty(_data), do: :erlang.nif_error(:nif_not_loaded)
+  def fsync_dir(_path), do: :erlang.nif_error(:nif_not_loaded)
 end

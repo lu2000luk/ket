@@ -35,7 +35,10 @@ defmodule Ket.Config do
     http_max_connections: [type: :pos_integer, default: 16_384],
     ingest_max_inflight: [type: :pos_integer, default: 4096],
     ingest_trusted_proxies: [type: {:list, :string}, default: []],
-    ingest_skew_threshold_ms: [type: :non_neg_integer, default: 60_000]
+    ingest_skew_threshold_ms: [type: :non_neg_integer, default: 60_000],
+    wal_dir: [type: :string, default: "/var/lib/ket/wal"],
+    wal_max_bytes: [type: :pos_integer, default: 20 * 1024 * 1024 * 1024],
+    wal_fsync: [type: {:in, [:group, :interval_10ms, :none]}, default: :group]
   ]
 
   # {key, env var, parser, required in prod?}
@@ -67,7 +70,11 @@ defmodule Ket.Config do
     {:http_max_connections, "KET_HTTP_MAX_CONNECTIONS", :pos_int, false},
     {:ingest_max_inflight, "KET_INGEST_MAX_INFLIGHT", :pos_int, false},
     {:ingest_trusted_proxies, "KET_INGEST_TRUSTED_PROXIES", :cidrs, false},
-    {:ingest_skew_threshold_ms, "KET_INGEST_SKEW_THRESHOLD_MS", :non_neg_int, false}
+    {:ingest_skew_threshold_ms, "KET_INGEST_SKEW_THRESHOLD_MS", :non_neg_int, false},
+    # edge WAL (01 §6.3): directory on durable storage, disk cap (the pressure gate is 80 %), fsync mode
+    {:wal_dir, "KET_WAL_DIR", :string, false},
+    {:wal_max_bytes, "KET_WAL_MAX_BYTES", :pos_int, false},
+    {:wal_fsync, "KET_WAL_FSYNC", :wal_fsync, false}
   ]
 
   @unechoed [:secret, :secret_any, :url, :db_url]
@@ -160,6 +167,11 @@ defmodule Ket.Config do
   # sidecar (k8s, 01 §10.2) arrives with the Helm chart
   defp parse(:workerd_mode, raw) when raw in ~w(process nocgroup), do: {:ok, String.to_atom(raw)}
   defp parse(:workerd_mode, _raw), do: {:error, "process or nocgroup"}
+
+  defp parse(:wal_fsync, raw) when raw in ~w(group interval_10ms none),
+    do: {:ok, String.to_atom(raw)}
+
+  defp parse(:wal_fsync, _raw), do: {:error, "group, interval_10ms or none"}
 
   defp parse(:url, raw) do
     case URI.new(raw) do
