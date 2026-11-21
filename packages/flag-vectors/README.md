@@ -55,7 +55,8 @@ The server regenerates `kir`/`payload.regex` with
 ## KIR (05 §3.6)
 
 A node is a JSON scalar (`null`, bool, number, string: a literal) or an array `[opcode, ...args]`. Anything else, an
-unknown opcode or a wrong arity is an error.
+unknown opcode or a wrong arity is an error, raised at load (the server validates the whole tree) or at the latest
+when the node is evaluated (`flags-core`); the vectors only hold malformed nodes that are always evaluated.
 
 | Node | Meaning |
 |---|---|
