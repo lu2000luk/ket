@@ -79,8 +79,49 @@ defmodule Ket.Tenancy do
 
   @doc "Creates an environment with a fresh identity secret (01 §4.7)."
   @spec create_environment(map()) :: result(struct())
-  def create_environment(attrs),
-    do: Repo.insert(Environment.create_changeset(%Environment{}, attrs))
+  def create_environment(attrs) do
+    with {:ok, env} <- Repo.insert(Environment.create_changeset(%Environment{}, attrs)) do
+      publish_identity(env)
+    end
+  end
+
+  @doc """
+  Rotates the identity secret (01 §4.7): a new `kid` becomes the newest, the previous one stays valid (two active
+  `kid`s, the grace period until the next rotation), older ones are dropped. Returns the env and the new secret
+  map (`kid`, `secret`, `created_at`), the only time that secret is returned.
+  """
+  @spec rotate_identity_secret(struct()) :: {:ok, struct(), map()} | {:error, Ecto.Changeset.t()}
+  def rotate_identity_secret(%Environment{} = env) do
+    secret = Environment.new_secret()
+
+    with {:ok, env} <-
+           env
+           |> Ecto.Changeset.change(
+             identity_secrets: [secret | Enum.take(env.identity_secrets, 1)]
+           )
+           |> Repo.update(force: true),
+         {:ok, env} <- publish_identity(env) do
+      {:ok, env, secret}
+    end
+  end
+
+  @doc "Sets the env setting `require_verified_identity` (01 §4.7; default on, OD-19)."
+  @spec set_require_verified_identity(struct(), boolean()) :: result(struct())
+  def set_require_verified_identity(%Environment{} = env, on?) when is_boolean(on?) do
+    with {:ok, env} <-
+           env
+           |> Ecto.Changeset.change(
+             settings: Map.put(env.settings, "require_verified_identity", on?)
+           )
+           |> Repo.update(force: true) do
+      publish_identity(env)
+    end
+  end
+
+  defp publish_identity(env) do
+    Ket.Keys.put_identity(env.id, env.identity_secrets, env.settings)
+    {:ok, env}
+  end
 
   def get_environment(id), do: fetch(Environment, id)
   def list_environments(project_id), do: list(Environment, project_id: project_id)
