@@ -262,7 +262,13 @@ defmodule Ket.Scripts.Bridge.Handlers do
 
     for line <- Enum.take(logs, @max_lines), is_map(line) do
       level = Map.get(@levels, line["lvl"], :info)
-      msg = line["msg"] |> to_string() |> Observe.Redact.scrub() |> String.slice(0, @max_line)
+
+      msg =
+        Secrets.scrub(
+          call.inv,
+          line["msg"] |> to_string() |> Observe.Redact.scrub() |> String.slice(0, @max_line)
+        )
+
       Logger.log(level, "script #{call.inv}: " <> msg)
     end
 
@@ -298,7 +304,9 @@ defmodule Ket.Scripts.Bridge.Handlers do
     :ok
   end
 
-  defp late(call, logs, errors, spans), do: Observe.late(call, logs, errors, spans)
+  # 03 §11: persisted script_logs never carry a secret value this invocation received
+  defp late(call, logs, errors, spans),
+    do: Observe.late(call, Secrets.scrub(call.inv, logs), Secrets.scrub(call.inv, errors), spans)
 
   defp list(l) when is_list(l), do: l
   defp list(_), do: []

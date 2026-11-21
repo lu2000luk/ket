@@ -1971,6 +1971,51 @@
         "x-struct": "Elixir.Ket.Ops.ScriptLogs.Query.Output",
         "x-validate": null
       },
+      "ScriptEgressSettings": {
+        "properties": {
+          "allow_hosts": {
+            "description": "when non-empty, the only targets scripts may reach; a matching target may also be private",
+            "items": {
+              "maxLength": 253,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "maxItems": 200,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "block_private_network": {
+            "description": "refuse RFC 1918, CGNAT and ULA targets (default false, OD-29)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "deny_hosts": {
+            "description": "targets scripts never reach, checked first",
+            "items": {
+              "maxLength": 253,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "maxItems": 200,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ScriptEgressSettings",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ScriptEgress.Settings",
+        "x-validate": null
+      },
       "RevenueQueryOutput": {
         "properties": {
           "breakdown": {
@@ -4759,6 +4804,29 @@
         "x-struct": "Elixir.Ket.Ops.Users.Unmerge.Output",
         "x-validate": null
       },
+      "SecretsListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "secrets": {
+            "items": {
+              "$ref": "#/components/schemas/Secret"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "SecretsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Secrets.List.Output",
+        "x-validate": null
+      },
       "Environment": {
         "properties": {
           "config_version": {
@@ -5366,6 +5434,40 @@
         "x-struct": "Elixir.Ket.Ops.Cohorts.Members.Output",
         "x-validate": null
       },
+      "SecretsRevealOutput": {
+        "properties": {
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`sec_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "value": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "SecretsRevealOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Secrets.Reveal.Output",
+        "x-validate": null
+      },
       "FlagsStaleReportOutput": {
         "properties": {
           "flags": {
@@ -5936,6 +6038,95 @@
         "title": "FlagsUploadCodeRefsOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Flags.UploadCodeRefs.Output",
+        "x-validate": null
+      },
+      "Secret": {
+        "description": "a project secret's metadata; the value is never part of it",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "description": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`sec_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "values": {
+            "description": "the current version of each environment's value",
+            "items": {
+              "properties": {
+                "created_by": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "env_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "fingerprint": {
+                  "description": "first 8 hex chars of sha256(value): shows a change, never the value",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "kid": {
+                  "description": "the keyring key that wraps it",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "updated_at": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "version": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "Secret",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Secrets.Secret",
         "x-validate": null
       },
       "FlagsListRevisionsOutput": {
@@ -9076,6 +9267,171 @@
         "summary": "List a user's groups",
         "tags": [
           "users"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/secrets": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Lists the project's secrets by name, `limit` per page (default 50; pass `next` as `after`), each with the\ncurrent version, fingerprint and keyring kid of its value in every environment. Values are never returned\n(secrets.reveal, human-only).\n",
+        "operationId": "secrets.list",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretsListOutput"
+                }
+              }
+            },
+            "description": "List project secrets"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List project secrets",
+        "tags": [
+          "scripts"
+        ]
+      },
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Creates a named secret of the project, optionally with a value per environment (`values: {env_id: value}`).\nValues are encrypted at rest (Ket.Vault) and per environment, so staging scripts only ever see staging values.\nScripts use it as `secrets.ref(\"NAME\")` (substituted by net.fetch at egress, the plaintext never enters JS) or\n`secrets.get(\"NAME\")`. The value is never returned; the result lists versions and fingerprints. Needs a keyring\n(KET_ENCRYPTION_KEYS), else unavailable. A model cannot pass values (sensitive input).\n",
+        "operationId": "secrets.create",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "description": {
+                    "maxLength": 1000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "description": "`[A-Za-z_][A-Za-z0-9_-]{0,63}`",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "values": {
+                    "additionalProperties": {
+                      "description": "the plaintext (write-only)",
+                      "maxLength": 65536,
+                      "minLength": 1,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "initial values: `{env_id: value}` (write-only; set more later with secrets.rotate)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Secrets.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Secret"
+                }
+              }
+            },
+            "description": "Create a project secret"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create a project secret",
+        "tags": [
+          "scripts"
         ]
       }
     },
@@ -19584,6 +19940,146 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/scripts/egress": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "The project's net.fetch egress settings (OD-29): block_private_network (default false: private ranges are\nreachable, loopback, link-local and metadata never), allow_hosts (empty = any host) and deny_hosts.\n",
+        "operationId": "script_egress.get",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptEgressSettings"
+                }
+              }
+            },
+            "description": "Read a project's script egress settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read a project's script egress settings",
+        "tags": [
+          "scripts"
+        ]
+      },
+      "patch": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Sets the project's net.fetch egress policy; omitted fields are kept. block_private_network refuses RFC 1918,\nCGNAT and ULA targets. allow_hosts, when non-empty, limits scripts to those targets (and lets a listed private\ntarget through even when private networks are blocked). deny_hosts are never reached. Entries: a host, *.domain,\nIP or CIDR, at most 200 per list. Loopback, link-local and metadata addresses stay blocked whatever is set.\nEvery scripts node applies the change within seconds; redirects are checked hop by hop.\n",
+        "operationId": "script_egress.update",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "allow_hosts": {
+                    "description": "`api.example.com`, `*.example.com` (subdomains), an IP or a CIDR such as `10.0.0.0/8`",
+                    "items": {
+                      "maxLength": 253,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 200,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "block_private_network": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "deny_hosts": {
+                    "description": "`api.example.com`, `*.example.com` (subdomains), an IP or a CIDR such as `10.0.0.0/8`",
+                    "items": {
+                      "maxLength": 253,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 200,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.ScriptEgress.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptEgressSettings"
+                }
+              }
+            },
+            "description": "Change a project's script egress settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change a project's script egress settings",
+        "tags": [
+          "scripts"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/flags/{key}": {
       "patch": {
         "callbacks": {},
@@ -20645,6 +21141,157 @@
         "summary": "Preview a webhook request",
         "tags": [
           "webhooks"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/secrets/{name}/reveal": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Returns the plaintext of the secret in one environment (the current version, or `version` while it is within its\n24 h grace). Needs secrets:reveal; every reveal is audited (the audit row never holds the value). Human-only:\nnever available to the agent or MCP.\n",
+        "operationId": "secrets.reveal",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the secret's name, `[A-Za-z_][A-Za-z0-9_-]{0,63}` (or its `sec_` id); scripts use `secrets.ref(name)`",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "description": "the secret's name, `[A-Za-z_][A-Za-z0-9_-]{0,63}` (or its `sec_` id); scripts use `secrets.ref(name)`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "env_id": {
+                    "description": "Environment id (`env_...`) of the value",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "version": {
+                    "description": "a replaced version within its 24 h grace; default the current one",
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "env_id"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Secrets.Reveal.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretsRevealOutput"
+                }
+              }
+            },
+            "description": "Reveal a secret's value"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Reveal a secret's value",
+        "tags": [
+          "scripts"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/secrets/{name}": {
+      "delete": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Deletes the secret and erases every value of it in every environment; scripts referencing it get not_found\nfrom then on (net.fetch with its ref, secrets.get). The name can be created again. Cannot be undone.\n",
+        "operationId": "secrets.delete",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the secret's name, `[A-Za-z_][A-Za-z0-9_-]{0,63}` (or its `sec_` id); scripts use `secrets.ref(name)`",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "description": "the secret's name, `[A-Za-z_][A-Za-z0-9_-]{0,63}` (or its `sec_` id); scripts use `secrets.ref(name)`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Secret"
+                }
+              }
+            },
+            "description": "Delete a project secret"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete a project secret",
+        "tags": [
+          "scripts"
         ]
       }
     },
@@ -26446,6 +27093,99 @@
         "summary": "Sample values of a SQL view column",
         "tags": [
           "insights"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/secrets/{name}/rotate": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Stores a new value of the secret for one environment as the next version (the first value is version 1). Every\nreader gets the new value at once: script caches on every node are cleared after commit. The replaced version\nstays revealable for 24 h for in-flight work, then it is revoked. The value is write-only; the result shows the\nnew version and fingerprint. A model cannot pass the value (sensitive input).\n",
+        "operationId": "secrets.rotate",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the secret's name, `[A-Za-z_][A-Za-z0-9_-]{0,63}` (or its `sec_` id); scripts use `secrets.ref(name)`",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "description": "the secret's name, `[A-Za-z_][A-Za-z0-9_-]{0,63}` (or its `sec_` id); scripts use `secrets.ref(name)`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "env_id": {
+                    "description": "Environment id (`env_...`) of the value",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "value": {
+                    "description": "the plaintext (write-only)",
+                    "maxLength": 65536,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "env_id",
+                  "value"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Secrets.Rotate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Secret"
+                }
+              }
+            },
+            "description": "Set a new value of a secret in an environment"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Set a new value of a secret in an environment",
+        "tags": [
+          "scripts"
         ]
       }
     },
