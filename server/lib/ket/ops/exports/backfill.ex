@@ -61,7 +61,7 @@ defmodule Ket.Ops.Exports.Backfill do
     input: Input,
     output: Output,
     http: {:post, "/api/v1/environments/:env_id/export_destinations/:id/backfill"},
-    risk: :write,
+    risk: :egress,
     toolset: :exports,
     long_running: true,
     examples: [

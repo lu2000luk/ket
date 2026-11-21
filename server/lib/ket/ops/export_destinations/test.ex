@@ -57,7 +57,7 @@ defmodule Ket.Ops.ExportDestinations.Test do
     http: {:post, "/api/v1/environments/:env_id/export_destinations/:id/test"},
     # :read so the probe (network time) runs outside a write transaction; it stores nothing. Models still need
     # a human approval (confirm: :always) because ClickHouse sends a request to the destination.
-    risk: :read,
+    risk: :egress,
     confirm: :always,
     toolset: :exports,
     examples: [

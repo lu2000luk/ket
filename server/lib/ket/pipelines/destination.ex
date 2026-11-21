@@ -22,7 +22,10 @@ defmodule Ket.Pipelines.Destination do
   (`CSVWithNames`) or `jsonl` (`JSONEachRow`), whose `compression` (`none`, `gzip`, `zstd`) is the file's
   (`.csv.gz`, `.jsonl.zst`; ClickHouse picks the codec from the extension). `path_template` (default
   `{table}/dt={date}/hour={hour}`) places the files under the prefix; placeholders `{table}`, `{date}`, `{year}`,
-  `{month}`, `{day}`, `{hour}`, `{env_id}`, `{interval}`, otherwise plain path characters.
+  `{month}`, `{day}`, `{hour}`, `{env_id}`, `{interval}`, otherwise plain path characters. Every window and table
+  needs its own directory (the files and `_manifest.json` are named by run, not table), so a template must hold
+  `{table}` when more than one table is exported, the window's date (`{date}` or `{year}`, `{month}` and `{day}`)
+  and, for an hourly destination, `{hour}`. An `http` csv/jsonl destination defaults `compression` to `none`.
 
   Selection: `columns` (`%{table => [column]}`) exports only those columns of a table; `filters`
   (`%{table => [%{column, op, value}]}`, ops `eq neq in not_in gt gte lt lte contains`) keeps only matching rows.
@@ -127,6 +130,7 @@ defmodule Ket.Pipelines.Destination do
     end)
     |> validate_change(:columns, &validate_columns/2)
     |> validate_change(:filters, &validate_filters/2)
+    |> default_http_compression()
     |> put_family()
     |> validate_target()
   end
@@ -137,6 +141,14 @@ defmodule Ket.Pipelines.Destination do
       nil -> cs
       _ -> put_change(cs, :family, :s3)
     end
+  end
+
+  # http sends csv / jsonl uncompressed: an unset compression means none there, not the zstd default
+  defp default_http_compression(cs) do
+    if get_field(cs, :kind) == :http and get_field(cs, :format) != :parquet and
+         not Map.has_key?(cs.params || %{}, "compression"),
+       do: put_change(cs, :compression, :none),
+       else: cs
   end
 
   defp template?(t) when is_binary(t) do
@@ -201,7 +213,7 @@ defmodule Ket.Pipelines.Destination do
   defp validate_target(cs) do
     d = apply_changes(cs)
 
-    case setting_error(d) do
+    case setting_error(d) || template_error(d) do
       {field, message} ->
         add_error(cs, field, message)
 
@@ -233,6 +245,29 @@ defmodule Ket.Pipelines.Destination do
     do: {:compression, "an http destination sends csv and jsonl uncompressed"}
 
   defp setting_error(_d), do: nil
+
+  # http has no path; elsewhere two tables or windows in one directory overwrite each other's files and manifest
+  defp template_error(%{kind: :http}), do: nil
+
+  defp template_error(%{path_template: t, tables: tables, interval: interval}) do
+    t = t || default_template()
+    has = &String.contains?(t, "{" <> &1 <> "}")
+    date? = has.("date") or Enum.all?(~w(year month day), has)
+
+    cond do
+      length(tables) > 1 and not has.("table") ->
+        {:path_template, "must contain {table} when more than one table is exported"}
+
+      not date? ->
+        {:path_template, "must contain {date} or {year}, {month} and {day}"}
+
+      interval == :hour and not has.("hour") ->
+        {:path_template, "must contain {hour} for an hourly destination"}
+
+      true ->
+        nil
+    end
+  end
 
   @doc """
   Checks the destination address before it is stored and again before every run (ClickHouse makes the request,

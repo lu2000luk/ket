@@ -11,6 +11,18 @@ defmodule Ket.Pipelines.Export do
   `_manifest.json` beside it (rows, min/max watermark, schema hash, format, columns). Writes truncate, so a retry
   of the same run overwrites its files. An `http` destination gets the data file POSTed to its URL and no
   manifest. Every statement carries the query id `<run_id>-<table>-<step>`, so `cancel/2` can kill it.
+
+  Cluster mode (`KET_CH_CLUSTER`): `events` is read through `events_dist` and every other table through
+  `cluster('<name>', db.table)`, so a run covers every shard.
+
+  Statements go as `multipart/form-data` POSTs, so the bound credentials never sit in the request URI (which
+  ClickHouse logs at trace level and proxies log too).
+
+  Late data: a raw table's window is closed `received_at`-wise 10 min after it ends; a row that reaches ClickHouse
+  later (an edge or batcher stuck behind the WAL for longer) is in no file, and aggregate tables are windowed by
+  event time, so an offline batch flushed hours late does not re-export its merged user, session or exposure row.
+  Re-run such windows with `exports.backfill` (`rerun: true`).
+  shortcut: no ingest watermark gates the window yet; hold windows on the batchers' checkpoints when one exists.
   """
 
   alias Ket.Pipelines.{Destination, Sign}
@@ -28,26 +40,26 @@ defmodule Ket.Pipelines.Export do
   @to "fromUnixTimestamp64Milli({to:Int64}, 'UTC')"
 
   # {SELECT, watermark column}. Raw tables: rows received in the window with the canonical user id. Aggregates:
-  # merged rows whose last activity falls in the window, so a row that changes again is exported again later.
+  # merged rows whose last activity falls in the window, so a row with newer activity is exported again later.
   # Heatmap points have no received_at: their click time is the watermark (points arriving later than the
   # 10 min lateness are not exported). The outer SELECT (`outer/4`) turns UUID and JSON columns into strings.
-  defp query(table, db, canon) when table in @raw do
+  defp query(table, src, canon) when table in @raw do
     {"""
      SELECT * EXCEPT (user_id), #{canon}(user_id) AS user_id
-     FROM #{db}.#{table}
+     FROM #{src}
      WHERE env_id = {env:UUID} AND received_at >= #{@from} AND received_at < #{@to}
      """, "received_at"}
   end
 
-  defp query("heatmap_points", db, canon) do
+  defp query("heatmap_points", src, canon) do
     {"""
      SELECT * EXCEPT (user_id), #{canon}(user_id) AS user_id
-     FROM #{db}.heatmap_points
+     FROM #{src}
      WHERE env_id = {env:UUID} AND ts >= #{@from} AND ts < #{@to}
      """, "ts"}
   end
 
-  defp query("users", db, canon) do
+  defp query("users", src, canon) do
     {"""
      SELECT env_id, #{canon}(user_id) AS user_id, min(first_seen) AS first_seen, max(last_seen) AS last_seen,
        sum(event_count) AS event_count, argMaxIfMerge(app_user_id) AS app_user_id,
@@ -55,13 +67,13 @@ defmodule Ket.Pipelines.Export do
        argMaxMerge(last_app_version) AS last_app_version,
        argMinMerge(initial_referring_domain) AS initial_referring_domain,
        argMinMerge(initial_utm_source) AS initial_utm_source
-     FROM #{db}.users WHERE env_id = {env:UUID}
+     FROM #{src} WHERE env_id = {env:UUID}
      GROUP BY env_id, user_id
      HAVING last_seen >= #{@from} AND last_seen < #{@to}
      """, "last_seen"}
   end
 
-  defp query("sessions", db, canon) do
+  defp query("sessions", src, canon) do
     {"""
      SELECT env_id, session_id, #{canon}(any(user_id)) AS user_id, min(start_ts) AS start_ts,
        max(end_ts) AS end_ts, sum(event_count) AS event_count, sum(pageview_count) AS pageview_count,
@@ -73,57 +85,60 @@ defmodule Ket.Pipelines.Export do
        argMinMerge(country_code) AS country_code, argMinMerge(device_type) AS device_type,
        argMinMerge(os) AS os, argMinMerge(browser) AS browser, argMaxMerge(app_version) AS app_version,
        any(client_id) AS client_id, max(is_bot) AS is_bot
-     FROM #{db}.sessions WHERE env_id = {env:UUID}
+     FROM #{src} WHERE env_id = {env:UUID}
      GROUP BY env_id, session_id
      HAVING end_ts >= #{@from} AND end_ts < #{@to}
      """, "end_ts"}
   end
 
-  defp query("user_properties_latest", db, canon) do
+  defp query("user_properties_latest", src, canon) do
     {"""
      SELECT env_id, #{canon}(user_id) AS user_id, key, argMax(value, version) AS value,
        toString(argMax(value_type, version)) AS value_type, max(ts) AS ts
-     FROM #{db}.user_properties WHERE env_id = {env:UUID}
+     FROM #{src} WHERE env_id = {env:UUID}
      GROUP BY env_id, user_id, key
      HAVING argMax(is_deleted, version) = 0 AND ts >= #{@from} AND ts < #{@to}
      """, "ts"}
   end
 
-  defp query("group_properties_latest", db, _canon) do
+  defp query("group_properties_latest", src, _canon) do
     {"""
      SELECT env_id, group_type_index, group_key, key, argMax(value, version) AS value,
        toString(argMax(value_type, version)) AS value_type, max(ts) AS ts
-     FROM #{db}.group_properties WHERE env_id = {env:UUID}
+     FROM #{src} WHERE env_id = {env:UUID}
      GROUP BY env_id, group_type_index, group_key, key
      HAVING argMax(is_deleted, version) = 0 AND ts >= #{@from} AND ts < #{@to}
      """, "ts"}
   end
 
-  defp query("flag_exposures", db, canon) do
+  defp query("flag_exposures", src, canon) do
     {"""
      SELECT env_id, flag_key, day, #{canon}(user_id) AS user_id, variant, any(flag_id) AS flag_id,
        any(experiment_id) AS experiment_id, min(first_ts) AS first_ts, max(last_ts) AS last_ts,
        sum(exposures) AS exposures, any(distinct_id) AS distinct_id, any(rule_id) AS rule_id,
        max(flag_version) AS flag_version
-     FROM #{db}.flag_exposures WHERE env_id = {env:UUID}
+     FROM #{src} WHERE env_id = {env:UUID}
      GROUP BY env_id, flag_key, day, user_id, variant
      HAVING last_ts >= #{@from} AND last_ts < #{@to}
      """, "last_ts"}
   end
 
   @doc """
-  Exports `table` for `run` to `dest`. `ctx`: `conn`, `database`, `canon_fn`, `env` (UUID string). Returns the
-  manifest it wrote. `{:error, {:config, message}}` is a destination setting that cannot work (a column the
+  Exports `table` for `run` to `dest`. `ctx`: `conn`, `database`, `canon_fn`, `env` (UUID string), optional
+  `cluster` (the ClickHouse cluster name) and `deadline` (monotonic ms the run's statements must end by). Returns
+  the manifest it wrote. `{:error, {:config, message}}` is a destination setting that cannot work (a column the
   table does not have): retrying does not help.
   """
   @spec table(String.t(), map(), map(), map()) :: {:ok, map()} | {:error, term()}
   def table(table, dest, run, ctx) when table in @tables do
     with :ok <- ident(ctx.database),
-         :ok <- ident(ctx.canon_fn) do
-      {inner, watermark} = query(table, ctx.database, ctx.canon_fn)
+         :ok <- ident(ctx.canon_fn),
+         {:ok, src} <- source(ctx.database, table, ctx[:cluster]) do
+      {inner, watermark} = query(table, src, ctx.canon_fn)
       dir = dir(dest, table, run)
       file = "#{run.id}-0.#{ext(dest)}"
       qid = &"#{run.id}-#{table}-#{&1}"
+      lim = fn -> limits(ctx[:deadline]) end
 
       params = %{
         "env" => ctx.env,
@@ -135,7 +150,8 @@ defmodule Ket.Pipelines.Export do
            {:ok, filtered, fparams} <- filtered(inner, columns, rules(dest.filters, table)),
            params = Map.merge(params, fparams),
            {:ok, select, out_cols} <- outer(filtered, columns, rules(dest.columns, table), dest),
-           {:ok, stats} <- stats(ctx.conn, filtered, watermark, params, out_cols, qid.("stats")),
+           {:ok, stats} <-
+             stats(ctx.conn, filtered, watermark, params, out_cols, qid.("stats"), lim.()),
            :ok <-
              write(
                ctx.conn,
@@ -144,13 +160,37 @@ defmodule Ket.Pipelines.Export do
                params,
                stats,
                dest,
-               qid.("data")
+               {qid.("data"), lim.()}
              ),
            manifest = manifest(table, run, stats, select, [file], dest, out_cols),
-           :ok <- write_manifest(ctx.conn, dest, join(dir, "_manifest.json"), manifest, qid) do
+           :ok <-
+             write_manifest(ctx.conn, dest, join(dir, "_manifest.json"), manifest, qid, lim.()) do
         {:ok, manifest}
       end
     end
+  end
+
+  @doc false
+  # the table a run reads: in cluster mode the Distributed `events_dist`, or every shard through cluster()
+  def source(db, table, nil), do: {:ok, "#{db}.#{base_table(table)}"}
+  def source(db, "events", _cluster), do: {:ok, "#{db}.events_dist"}
+
+  def source(db, table, cluster) do
+    with :ok <- ident(cluster), do: {:ok, "cluster('#{cluster}', #{db}.#{base_table(table)})"}
+  end
+
+  defp base_table("user_properties_latest"), do: "user_properties"
+  defp base_table("group_properties_latest"), do: "group_properties"
+  defp base_table(t), do: t
+
+  @doc false
+  # {max_execution_time s, client timeout ms} for one statement: at most 3,600 s, and never past the run's
+  # deadline, so a run of many tables ends before its Oban job times out
+  def limits(nil), do: {3_600, timeout()}
+
+  def limits(deadline) do
+    s = (deadline - System.monotonic_time(:millisecond)) |> div(1000) |> min(3_600) |> max(1)
+    {s, s * 1000 + 100_000}
   end
 
   defp ident(v),
@@ -209,14 +249,11 @@ defmodule Ket.Pipelines.Export do
     filters
     |> Enum.with_index()
     |> Enum.reduce_while({:ok, [], %{}}, fn {f, i}, {:ok, conds, params} ->
-      case Map.fetch(types, f["column"]) do
-        {:ok, type} ->
-          {cond, p} = condition(f["column"], base_type(type), f["op"], f["value"], "f#{i}")
-          {:cont, {:ok, [cond | conds], Map.merge(params, p)}}
-
-        :error ->
-          {:halt,
-           {:error, {:config, "filter column #{f["column"]} is not a column of this table"}}}
+      with {:ok, type} <- column_type(types, f["column"]),
+           {:ok, cond, p} <- condition(f["column"], base_type(type), f["op"], f["value"], "f#{i}") do
+        {:cont, {:ok, [cond | conds], Map.merge(params, p)}}
+      else
+        error -> {:halt, error}
       end
     end)
     |> case do
@@ -226,6 +263,13 @@ defmodule Ket.Pipelines.Export do
 
       error ->
         error
+    end
+  end
+
+  defp column_type(types, col) do
+    case Map.fetch(types, col) do
+      {:ok, type} -> {:ok, type}
+      :error -> {:error, {:config, "filter column #{col} is not a column of this table"}}
     end
   end
 
@@ -244,77 +288,99 @@ defmodule Ket.Pipelines.Export do
 
   # one filter as SQL with its parameter; only fixed SQL and the checked column name are interpolated
   defp condition(col, kind, op, value, name) when op in ~w(in not_in) do
-    {expr, type, values} = typed(col, kind, value)
-    sql_op = if op == "in", do: "IN", else: "NOT IN"
-    {"#{expr} #{sql_op} {#{name}:Array(#{type})}", %{name => values}}
-  end
-
-  defp condition(col, _kind, "contains", value, name),
-    do: {"position(toString(`#{col}`), {#{name}:String}) > 0", %{name => to_string(value)}}
-
-  defp condition(col, kind, op, value, name) do
-    {expr, type, v} = typed(col, kind, value)
-
-    sql_op =
-      Map.fetch!(
-        %{"eq" => "=", "neq" => "!=", "gt" => ">", "gte" => ">=", "lt" => "<", "lte" => "<="},
-        op
-      )
-
-    {"#{expr} #{sql_op} {#{name}:#{type}}", %{name => v}}
-  end
-
-  defp typed(col, :number, value), do: {"toFloat64(`#{col}`)", "Float64", num(value)}
-
-  defp typed(col, :time, value),
-    do: {"toUnixTimestamp64Milli(toDateTime64(`#{col}`, 3, 'UTC'))", "Int64", time(value)}
-
-  defp typed(col, :string, value), do: {"toString(`#{col}`)", "String", str(value)}
-
-  defp num(l) when is_list(l), do: Enum.map(l, &num/1)
-  defp num(true), do: 1.0
-  defp num(false), do: 0.0
-  defp num(n) when is_number(n), do: n / 1
-
-  defp num(s) when is_binary(s) do
-    case Float.parse(s) do
-      {f, ""} -> f
-      _ -> 0.0
+    with {:ok, expr, type, values} <- typed(col, kind, value) do
+      sql_op = if op == "in", do: "IN", else: "NOT IN"
+      {:ok, "#{expr} #{sql_op} {#{name}:Array(#{type})}", %{name => values}}
     end
   end
 
-  defp time(l) when is_list(l), do: Enum.map(l, &time/1)
-  defp time(n) when is_integer(n), do: n
+  defp condition(col, _kind, "contains", value, name),
+    do: {:ok, "position(toString(`#{col}`), {#{name}:String}) > 0", %{name => to_string(value)}}
+
+  defp condition(col, kind, op, value, name) do
+    with {:ok, expr, type, v} <- typed(col, kind, value) do
+      sql_op =
+        Map.fetch!(
+          %{"eq" => "=", "neq" => "!=", "gt" => ">", "gte" => ">=", "lt" => "<", "lte" => "<="},
+          op
+        )
+
+      {:ok, "#{expr} #{sql_op} {#{name}:#{type}}", %{name => v}}
+    end
+  end
+
+  # a value that is not a number / time fails the run as a setting error, never a silent 0
+  defp typed(col, :number, value),
+    do: convert(col, value, &num/1, "a number", {"toFloat64(`#{col}`)", "Float64"})
+
+  defp typed(col, :time, value),
+    do:
+      convert(
+        col,
+        value,
+        &time/1,
+        "an RFC 3339 time, a date or epoch milliseconds",
+        {"toUnixTimestamp64Milli(toDateTime64(`#{col}`, 3, 'UTC'))", "Int64"}
+      )
+
+  defp typed(col, :string, value), do: {:ok, "toString(`#{col}`)", "String", str(value)}
+
+  defp convert(col, value, fun, what, {expr, type}) do
+    converted = value |> List.wrap() |> Enum.map(fun)
+
+    cond do
+      :error in converted -> {:error, {:config, "filter value for #{col} is not #{what}"}}
+      is_list(value) -> {:ok, expr, type, Enum.map(converted, &elem(&1, 1))}
+      true -> {:ok, expr, type, elem(hd(converted), 1)}
+    end
+  end
+
+  defp num(true), do: {:ok, 1.0}
+  defp num(false), do: {:ok, 0.0}
+  defp num(n) when is_number(n), do: {:ok, n / 1}
+
+  defp num(s) when is_binary(s) do
+    case Float.parse(s) do
+      {f, ""} -> {:ok, f}
+      _ -> :error
+    end
+  end
+
+  defp num(_), do: :error
+
+  defp time(n) when is_integer(n), do: {:ok, n}
+  defp time(f) when is_float(f), do: {:ok, trunc(f)}
 
   defp time(s) when is_binary(s) do
     case DateTime.from_iso8601(s) do
       {:ok, at, _} ->
-        DateTime.to_unix(at, :millisecond)
+        {:ok, DateTime.to_unix(at, :millisecond)}
 
       _ ->
         case Date.from_iso8601(s) do
-          {:ok, d} -> DateTime.to_unix(DateTime.new!(d, ~T[00:00:00]), :millisecond)
-          _ -> 0
+          {:ok, d} -> {:ok, DateTime.to_unix(DateTime.new!(d, ~T[00:00:00]), :millisecond)}
+          _ -> :error
         end
     end
   end
 
-  defp time(_), do: 0
+  defp time(_), do: :error
 
   defp str(l) when is_list(l), do: Enum.map(l, &str/1)
   defp str(v), do: to_string(v)
 
   # shortcut: the stats scan reads the window a second time; take written_rows from the insert summary and
   # min/max from the minmax index when exports of large windows get slow
-  defp stats(conn, select, watermark, params, out_cols, qid) do
+  defp stats(conn, select, watermark, params, out_cols, qid, {max_s, timeout}) do
     sql = """
     SELECT count(), toUnixTimestamp64Milli(min(#{watermark})), toUnixTimestamp64Milli(max(#{watermark}))
     FROM (#{select})
     """
 
     case Ch.query(conn, sql, params,
-           settings: [query_id: qid] ++ settings(nil),
-           timeout: timeout()
+           settings: [query_id: qid] ++ settings(nil, max_s),
+           timeout: timeout,
+           multipart: true
          ) do
       {:ok, %{rows: [[n, min, max]]}} ->
         hash = out_cols |> Enum.map(fn {n, t} -> [n, " ", t, "\n"] end) |> sha256()
@@ -330,7 +396,8 @@ defmodule Ket.Pipelines.Export do
   # the result columns of the inner SELECT, as ClickHouse types them
   defp describe(conn, select, params, qid) do
     case Ch.query(conn, "DESCRIBE TABLE (#{select})", params,
-           settings: [query_id: qid] ++ settings(nil)
+           settings: [query_id: qid] ++ settings(nil),
+           multipart: true
          ) do
       {:ok, %{rows: rows}} -> {:ok, for([name, type | _] <- rows, do: {name, type})}
       {:error, reason} -> {:error, reason}
@@ -377,19 +444,20 @@ defmodule Ket.Pipelines.Export do
   # an empty window writes only its manifest
   defp write(_conn, _sink, _select, _params, %{rows: 0}, _dest, _qid), do: :ok
 
-  defp write(conn, {sink, sink_params}, select, params, _stats, dest, qid),
+  defp write(conn, {sink, sink_params}, select, params, _stats, dest, {qid, {max_s, timeout}}),
     do:
       exec(
         conn,
         "INSERT INTO FUNCTION #{sink} #{select}",
         Map.merge(params, sink_params),
-        settings(dest),
-        qid
+        settings(dest, max_s),
+        qid,
+        timeout
       )
 
-  defp write_manifest(_conn, %{kind: :http}, _path, _manifest, _qid), do: :ok
+  defp write_manifest(_conn, %{kind: :http}, _path, _manifest, _qid, _lim), do: :ok
 
-  defp write_manifest(conn, dest, path, manifest, qid) do
+  defp write_manifest(conn, dest, path, manifest, qid, {max_s, timeout}) do
     {sink, sink_params} = sink(dest, path, "RawBLOB")
     sql = "INSERT INTO FUNCTION #{sink} SELECT {manifest:String}"
 
@@ -397,13 +465,19 @@ defmodule Ket.Pipelines.Export do
       conn,
       sql,
       Map.put(sink_params, "manifest", Jason.encode!(manifest)),
-      settings(dest),
-      qid.("manifest")
+      settings(dest, max_s),
+      qid.("manifest"),
+      timeout
     )
   end
 
-  defp exec(conn, sql, params, settings, qid) do
-    case Ch.query(conn, sql, params, settings: [query_id: qid] ++ settings, timeout: timeout()) do
+  # multipart: the bound parameters (credentials among them) go in the POST body, not the request URI
+  defp exec(conn, sql, params, settings, qid, timeout \\ timeout()) do
+    case Ch.query(conn, sql, params,
+           settings: [query_id: qid] ++ settings,
+           timeout: timeout,
+           multipart: true
+         ) do
       {:ok, _} -> :ok
       {:error, reason} -> {:error, reason}
     end
@@ -488,13 +562,13 @@ defmodule Ket.Pipelines.Export do
   end
 
   @doc false
-  def settings(dest) do
+  def settings(dest, max_s \\ 3_600) do
     [
       # the dt=/hour= directories are plain names, not hive partition columns
       use_hive_partitioning: 0,
       # exports share the batch pool with rollups and cohorts (02 §12.1 risk): fewer threads, a longer limit
       max_threads: 2,
-      max_execution_time: 3_600
+      max_execution_time: max_s
     ] ++ sink_settings(dest)
   end
 
