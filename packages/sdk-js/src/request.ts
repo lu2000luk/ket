@@ -1,0 +1,63 @@
+// What a backend forwards about the end user behind a request: `$ip` (honoured for `ket_sk_` keys
+// only, 02 §3.4) and the user agent, read from a Fetch `Request`, a Node `IncomingMessage`, or a
+// framework request that carries `headers` (Express, Fastify, Koa).
+
+/** A Fetch `Request`, or any object with Node-style `headers` (and `socket` / `ip`). */
+export type AnyRequest =
+  | { headers: { get(name: string): string | null }; method?: string; url?: string }
+  | {
+      headers: Record<string, string | string[] | undefined>;
+      method?: string;
+      url?: string;
+      originalUrl?: string;
+      ip?: string;
+      socket?: { remoteAddress?: string };
+    };
+
+export interface RequestMeta {
+  ip?: string;
+  userAgent?: string;
+  request: { method?: string; url?: string };
+}
+
+export interface RequestMetaOptions {
+  /**
+   * Read the client IP from `x-forwarded-for` (first entry), `x-real-ip`, `cf-connecting-ip` or
+   * `fly-client-ip` before the socket address. Default true: most apps sit behind a proxy. Set false
+   * when the app faces the internet directly, since a client can send any of these headers.
+   */
+  trustProxy?: boolean;
+}
+
+const header = (r: AnyRequest, name: string): string | undefined => {
+  const h = r.headers as { get?: unknown };
+  if (typeof h.get === "function") return (h.get as (n: string) => string | null)(name) ?? undefined;
+  const v = (r.headers as Record<string, string | string[] | undefined>)[name];
+  return Array.isArray(v) ? v[0] : v;
+};
+
+const PROXY = ["x-forwarded-for", "x-real-ip", "cf-connecting-ip", "fly-client-ip"];
+
+/** The end user's IP, user agent, method and URL (without the query, which can carry tokens). */
+export function requestMeta(r: AnyRequest, o: RequestMetaOptions = {}): RequestMeta {
+  let ip: string | undefined;
+  if (o.trustProxy !== false)
+    for (const h of PROXY) {
+      const v = header(r, h)?.split(",")[0]?.trim();
+      if (v) {
+        ip = v;
+        break;
+      }
+    }
+  const n = r as { ip?: string; socket?: { remoteAddress?: string } };
+  ip ??= n.socket?.remoteAddress ?? (typeof n.ip === "string" ? n.ip : undefined);
+  const raw = (r as { originalUrl?: string }).originalUrl ?? r.url;
+  return {
+    ...(ip ? { ip: ip.replace(/^::ffff:/, "") } : {}),
+    ...(header(r, "user-agent") ? { userAgent: header(r, "user-agent") } : {}),
+    request: {
+      ...(r.method ? { method: r.method } : {}),
+      ...(raw ? { url: raw.split("?")[0] } : {}),
+    },
+  };
+}

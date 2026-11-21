@@ -21,6 +21,10 @@
     "./edge": {
       "types": "./dist/edge.d.ts",
       "default": "./dist/edge.js"
+    },
+    "./workers": {
+      "types": "./dist/edge.d.ts",
+      "default": "./dist/edge.js"
     }
   },
   "files": [
