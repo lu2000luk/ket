@@ -1,7 +1,7 @@
 defmodule Ket.Application do
   @moduledoc false
   use Application
-  use Boundary, deps: [Ket.Boot, Ket.Cluster, Ket.Computed, Ket.Keys, Ket.Roles, KetWeb]
+  use Boundary, deps: [Ket.Boot, Ket.Cluster, Ket.Computed, Ket.Keys, Ket.Repo, Ket.Roles, KetWeb]
 
   @impl true
   def start(_type, _args) do
@@ -17,7 +17,31 @@ defmodule Ket.Application do
     admin(boot) ++
       Ket.Boot.child_specs(boot) ++
       [Ket.Cluster] ++
-      keys(boot) ++ Ket.Roles.child_specs(Keyword.fetch!(boot, :roles)) ++ public(boot)
+      keys(boot) ++
+      oban(boot) ++ Ket.Roles.child_specs(Keyword.fetch!(boot, :roles)) ++ public(boot)
+  end
+
+  # every node with an app DB inserts jobs; `jobs` nodes also run the queues and plugins (01 §7)
+  defp oban(boot) do
+    if boot[:app_db_url],
+      do: [%{id: Oban, start: {__MODULE__, :start_oban, [:jobs in boot[:roles]]}}],
+      else: []
+  end
+
+  @doc false
+  # the repo module is known only once Ket.Repo has started
+  def start_oban(jobs?) do
+    repo = Ket.Repo.impl()
+
+    Oban.start_link(
+      repo: repo,
+      engine:
+        if(Ket.Repo.dialect(repo) == :postgres, do: Oban.Engines.Basic, else: Oban.Engines.Lite),
+      notifier: Oban.Notifiers.PG,
+      peer: Oban.Peers.Global,
+      queues: if(jobs?, do: [webhooks: 20], else: []),
+      plugins: if(jobs?, do: [Oban.Plugins.Lifeline, Oban.Plugins.Pruner], else: false)
+    )
   end
 
   # last, so it stops first; every node with a request-serving role answers the public prefixes (01 §2.3)
