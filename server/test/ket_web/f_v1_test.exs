@@ -389,6 +389,7 @@ defmodule KetWeb.FV1Test do
 
     test "POST /f/v1/exposures: valid items appended after the WAL ack, deduplicated", c do
       {:ok, _} = Store.update_definition(c.prj, "b", %{client_visible: false}, @sys)
+      ts = System.os_time(:millisecond) - 60_000
 
       body = %{
         context: %{"user" => %{"anonymousId" => "an1"}},
@@ -399,9 +400,11 @@ defmodule KetWeb.FV1Test do
             ruleId: "r1",
             reason: "TARGETING_MATCH",
             fv: 7,
-            ts: 1_800_000_000_000
+            ts: ts
           },
           %{key: "a", variant: "nope"},
+          # track_exposures false (a json flag's default): never recorded, not even when sent
+          %{key: "cfg", variant: "x"},
           %{key: "nope", variant: "on"},
           %{key: "b", variant: "on"}
         ]
@@ -410,7 +413,7 @@ defmodule KetWeb.FV1Test do
       post = &call(:post, "/f/v1/exposures", &1, [], Jason.encode!(&2))
       assert Jason.decode!(post.(c.pk, body).resp_body) == %{"accepted" => 1}
       assert [ev] = exposures(c.env)
-      assert elem(ev, 1) == 1_800_000_000_000
+      assert elem(ev, 1) == ts
 
       assert %{
                "$flag" => "a",
@@ -432,6 +435,44 @@ defmodule KetWeb.FV1Test do
         assert {400, "invalid_input"} == status(post.(c.sk, bad)), inspect(bad)
       end
     end
+  end
+
+  test "POST /f/v1/exposures applies the batch bounds to client ts and ids", c do
+    create!(c, "a")
+    create!(c, "b")
+    create!(c, "d")
+    now = System.os_time(:millisecond)
+    post = &call(:post, "/f/v1/exposures", c.pk, [], Jason.encode!(&1))
+
+    body = %{
+      context: %{"user" => %{"anonymousId" => "an1"}},
+      exposures: [
+        %{key: "a", variant: "on", ts: now + 10 * 86_400_000},
+        %{key: "b", variant: "on", ts: 1}
+      ]
+    }
+
+    assert post.(body).status == 200
+    # the future ts becomes now, the one older than retention is dropped
+    assert [ev] = exposures(c.env)
+    assert Jason.decode!(elem(ev, 8))["$flag"] == "a"
+    assert elem(ev, 1) in now..(now + 60_000)
+
+    long = %{
+      context: %{"user" => %{"anonymousId" => String.duplicate("x", 201)}},
+      exposures: [%{key: "d", variant: "on"}]
+    }
+
+    assert post.(long).status == 200
+    assert length(exposures(c.env)) == 1
+  end
+
+  test "a result of an untracked flag says track: false", c do
+    create!(c, "a")
+    create!(c, "cfg", %{value_type: "json", variants: [%{key: "x", value: 1}]})
+    f = flags(c.sk, alice())
+    assert f["cfg"]["track"] == false
+    refute Map.has_key?(f["a"], "track")
   end
 
   test "bad requests", c do

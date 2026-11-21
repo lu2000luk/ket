@@ -13,6 +13,10 @@ defmodule Ket.UserKV do
 
   Write options: `ttl_ms:` (set/cas/incr; `incr` keeps the expiry when omitted), `idem:` (a retry with the same id
   never applies twice; the owner remembers the last 64 per user, 02 §9.5), `durable: true`, `timeout:`.
+  A successful write of a `$flags.` or `$offer.` key broadcasts `{:uflag_changed, env_id, user_id}` on
+  `flag_topic/2` (`uflag:<env_id>:<usr_id>`, 05 §8), which open client flag streams of that user follow; a TTL
+  expiry broadcasts nothing (the evaluator checks `expiresAt` itself).
+
   Not done yet: the 24 h age limit of idem keys.
   """
   use Boundary,
@@ -26,6 +30,8 @@ defmodule Ket.UserKV do
   @max_value 16_384
   @update_tries 5
   @write_opts [:idem, :durable, :timeout]
+  # 05 §8: writes of these namespaces reach the user's open flag streams
+  @notify ["$flags.", "$offer."]
 
   @type entry :: %{
           key: String.t(),
@@ -162,12 +168,28 @@ defmodule Ket.UserKV do
 
   defp read(env_id, user_id, op), do: Shard.read(shard_key(env_id, user_id), op)
 
-  defp write(env_id, user_id, args, opts),
-    do:
+  defp write(env_id, user_id, [key | _] = args, opts) do
+    result =
       Shard.run(
         shard_key(env_id, user_id),
         {State, :write, args},
         Keyword.take(opts, @write_opts)
+      )
+
+    if match?({:ok, _}, result) and String.starts_with?(key, @notify), do: notify(env_id, user_id)
+    result
+  end
+
+  @doc "The topic of a user's flag-relevant changes (`$flags.` / `$offer.` writes): `{:uflag_changed, env_id, user_id}`."
+  @spec flag_topic(String.t(), String.t()) :: String.t()
+  def flag_topic(env_id, user_id), do: "uflag:" <> env_id <> ":" <> user_id
+
+  defp notify(env_id, user_id),
+    do:
+      Phoenix.PubSub.broadcast(
+        Ket.PubSub,
+        flag_topic(env_id, user_id),
+        {:uflag_changed, env_id, user_id}
       )
 
   defp set_op(value) do

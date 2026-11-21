@@ -63,7 +63,7 @@ defmodule Ket.Flags.Eval do
     @doc """
     The wire form of `/f/v1/evaluate` and the `flags.evaluate` Op: `value` always, `variant`, `reason`, `reasonDetail`,
     `ruleId`, `fv`, `id` (flag id), `experimentId`, `errorCode` and `enum` (enum flags: the declared member list, the
-    05 §4.3 name, R-14) when set.
+    05 §4.3 name, R-14) when set; `track: false` when no exposure may be logged for it (not on `ERROR`).
     """
     @spec json(t()) :: map()
     def json(%__MODULE__{} = r) do
@@ -76,7 +76,9 @@ defmodule Ket.Flags.Eval do
         {"id", r.flag_id},
         {"experimentId", r.experiment_id},
         {"errorCode", r.error_code},
-        {"enum", r.members}
+        {"enum", r.members},
+        # SDKs log no exposure for an untracked flag (05 §4.4 step 10)
+        {"track", if(r.track == false and r.reason != "ERROR", do: false)}
       ]
       |> Enum.reject(&is_nil(elem(&1, 1)))
       |> Map.new()
@@ -198,7 +200,7 @@ defmodule Ket.Flags.Eval do
           unit == nil ->
             {:halt, {[%{step: "target", variant: v, outcome: "missing_unit"} | acc], false}}
 
-          MapSet.member?(set, unit) ->
+          member?(set, unit) ->
             {:halt, {[%{step: "target", variant: v, outcome: "match"} | acc], true}}
 
           true ->
@@ -379,11 +381,15 @@ defmodule Ket.Flags.Eval do
 
   # 6 individual targets
   defp targets(env, f, unit) do
-    case unit && Enum.find(f.targets, fn {_, set} -> MapSet.member?(set, unit) end) do
+    case unit && Enum.find(f.targets, fn {_, set} -> member?(set, unit) end) do
       {v, _} -> hit(f, v, "TARGETING_MATCH", "TARGET", nil, unit)
       _ -> rules(env, f, unit, f.rules, false)
     end
   end
+
+  # a target set: a MapSet, or the snapshot's ETS copy (`Ket.Flags.Snapshot`)
+  defp member?(%MapSet{} = set, unit), do: MapSet.member?(set, unit)
+  defp member?({:ets, table, ref}, unit), do: :ets.member(table, {ref, unit})
 
   # 7 rules in order; 8 the default. `missed`: a matching rule needed the unit (rollout/split) but it is missing
   defp rules(env, f, unit, [r | rest], missed) do

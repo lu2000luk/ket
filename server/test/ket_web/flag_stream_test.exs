@@ -3,9 +3,10 @@ defmodule KetWeb.FlagStreamTest do
   # StreamHub: not async. Heartbeats are driven by sending the stream process its ping message.
   use Ket.RepoCase, async: false
 
-  alias Ket.{Actor, Keys, Ops, Tenancy}
+  alias Ket.{Actor, ID, Keys, Ops, Tenancy, UserKV}
   alias Ket.Fixtures.UserToken
   alias Ket.Flags.{Eval, Expr, Payload, Snapshot, StreamHub}
+  alias Ket.Ingest.RateLimit
 
   setup do
     on_exit(fn -> Application.delete_env(:ket, StreamHub) end)
@@ -367,6 +368,56 @@ defmodule KetWeb.FlagStreamTest do
     send(pid, :ket_flag_ping)
     {%{"event" => "error", "data" => %{"code" => "unauthenticated"}}, s} = next(s)
     {{:done, 200, ""}, _} = next(s)
+  end
+
+  test "POST: the stream evaluates with the edge's request facts, like /f/v1/evaluate", c do
+    {:ok, rule} = Expr.compile(~s|request.userAgent == "KetTest/1"|)
+    r = %{"id" => "r1", "kir" => rule.kir, "regex" => rule.regex, "serve" => "on"}
+    snap(c, 2, [row("ua", %{rules: [r]})])
+
+    s = open!(client(c, %{}, [{"user-agent", "KetTest/1"}]))
+    {%{"event" => "values", "data" => %{"flags" => %{"ua" => ua}}}, _} = next(s)
+    assert %{"value" => true, "ruleId" => "r1"} = ua
+  end
+
+  test "POST: an override for the stream's user reaches it without a config change", c do
+    snap(c, 2, [row("o", %{allow_user_overrides: true})])
+    usr = ID.derive_user(c.env, :app_user, "alice")
+    # the shard owner must not need the (sandbox) DB while the stream holds it
+    {:ok, _} = UserKV.list(c.env, usr)
+
+    s = open!(client(c, %{user: %{appId: "alice"}}, [], c.sk))
+    {%{"event" => "values", "data" => %{"flags" => %{"o" => %{"value" => false}}}}, s} = next(s)
+
+    {:ok, _} = UserKV.put_reserved(c.env, usr, "$flags.o", %{"variant" => "on"})
+    {%{"event" => "changed", "data" => %{"flags" => %{"o" => o}}}, _} = next(s)
+    assert %{"value" => true, "reasonDetail" => "OVERRIDE"} = o
+  end
+
+  test "a connect takes a flag-bucket token", c do
+    old = Application.get_env(:ket, :ingest)
+    on_exit(fn -> Application.put_env(:ket, :ingest, old) end)
+    rates = %{flags_pk: {1, 1}}
+    Application.put_env(:ket, :ingest, Keyword.put(old || [], :rates, rates))
+    :ets.delete_all_objects(RateLimit.table())
+
+    s = open!(client(c, %{}))
+    assert {429, "rate_limited"} == status(client(c, %{}))
+    Mint.HTTP.close(s.conn)
+  end
+
+  test "target sets live in their own table: a flag row holds no set; a replaced set's rows go",
+       c do
+    {:ok, 1, %{targets: [{"on", {:ets, table, ref}}]}} = Snapshot.flag(c.env, "b")
+    assert :ets.member(table, {ref, "u1"})
+
+    assert {:ok, 1, %{"b" => %{variant: "on", reason: "TARGETING_MATCH"}}} =
+             Snapshot.evaluate_all(c.env, %{"user" => %{"appId" => "u1"}}, keys: ["b"])
+
+    snap(c, 2, [row("a"), row("b", %{targets: %{"on" => ["u2"]}})])
+    {:ok, 2, %{targets: [{"on", {:ets, ^table, ref2}}]}} = Snapshot.flag(c.env, "b")
+    assert ref2 != ref and :ets.member(table, {ref2, "u2"})
+    assert :ets.select_count(table, [{{{ref, :_}}, [], [true]}]) == 0
   end
 
   # --- end to end ----------------------------------------------------------------------------------------------

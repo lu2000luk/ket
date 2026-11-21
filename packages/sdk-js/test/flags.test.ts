@@ -296,6 +296,16 @@ describe("exposures", () => {
     ket.flags.isEnabled("o");
     expect(await exposures(edge, ket)).toHaveLength(0);
   });
+
+  test("a flag Ket marks track: false logs no exposure", async () => {
+    const edge = mockEdge((r) =>
+      r.path === EVAL ? flagsBody({ cfg: { ...checkout, track: false } }) : undefined,
+    );
+    const ket = mk({ consent: "granted" });
+    await ket.flags.ready();
+    ket.flags.isEnabled("cfg");
+    expect(await exposures(edge, ket)).toHaveLength(0);
+  });
 });
 
 describe("bootstrap", () => {

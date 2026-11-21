@@ -13,8 +13,11 @@ defmodule KetWeb.Edge.FlagStream do
     with only the flags whose value, variant, reason or version changed for this context, and each flag gone for it
     as `{"value": null, "reason": "ERROR", "errorCode": "FLAG_NOT_FOUND"}`. As for `POST /f/v1/evaluate` (§6.2): a
     pk sees `client_visible` flags only (an sk too with `"client_only": true`), and the identity rule and context
-    filling are `Ket.Flags.Snapshot.evaluate_all/3`'s (an sk is trusted). `exposures` in the
-    body is accepted and ignored (streams record none). `ping` as above.
+    filling are `Ket.Flags.Snapshot.evaluate_all/3`'s (an sk is trusted), with the edge's `request` and `geo` facts
+    taken at connect. A verified stream follows its user's `uflag:<env_id>:<usr_id>` topic (`$flags.` overrides,
+    `$offer.` writes, 05 §8) and re-evaluates on it. `exposures` in the body is accepted and ignored (streams record
+    none). `ping` as above.
+  - Each connect takes one token of the flag bucket (`KetWeb.Edge.Flags.rate/3`), as an evaluation does.
   - Both open with a 2 KB padding comment (for proxies that buffer `text/event-stream`). Each heartbeat checks the
     key again, and the user token when it verified at connect; a failure sends `event: error` (`{"code","message"}`,
     `token_expired` for the token) and ends the stream.
@@ -24,10 +27,10 @@ defmodule KetWeb.Edge.FlagStream do
   """
   import Plug.Conn
 
-  alias Ket.{Error, Keys}
+  alias Ket.{Error, ID, Keys, UserKV}
   alias Ket.Flags.Eval.Result
   alias Ket.Flags.{Snapshot, StreamHub}
-  alias KetWeb.Edge.ComputedSubscriptions
+  alias KetWeb.Edge.{ComputedSubscriptions, Flags}
   alias KetWeb.Problem
 
   @max_body 4_096
@@ -50,7 +53,18 @@ defmodule KetWeb.Edge.FlagStream do
       app = get_in(ctx, ["user", "appId"])
       verified = a.kind == :sk or (is_binary(app) and Keys.verified?(a, a.user_token, app))
       client_only = a.kind == :pk or body["client_only"] == true
-      client = %{ctx: ctx, app: app, verified: verified, client_only: client_only, values: %{}}
+      user = if is_map(ctx["user"]), do: ctx["user"], else: %{}
+
+      client = %{
+        ctx: ctx,
+        app: app,
+        verified: verified,
+        client_only: client_only,
+        values: %{},
+        request: Flags.facts(conn),
+        usr: if(verified, do: usr(a, user))
+      }
+
       stream(conn, %{auth: a, last: nil, client: client})
     else
       {:error, e} -> Problem.send(conn, e)
@@ -64,6 +78,16 @@ defmodule KetWeb.Edge.FlagStream do
       {:ok, Map.merge(key, %{token: token, user_token: header(conn, "ket-user-token")})}
     else
       _ -> {:error, Error.new(:unauthenticated, "a ket_pk_ or ket_sk_ key is required")}
+    end
+  end
+
+  # the user Snapshot.evaluate_all/3 fills for this context (a trusted caller may name its own `user.id`)
+  defp usr(%{kind: kind, env_id: env}, user) do
+    case {kind, user["id"], user["appId"], user["anonymousId"]} do
+      {:sk, id, _, _} when is_binary(id) and id != "" -> id
+      {_, _, app, _} when is_binary(app) and app != "" -> ID.derive_user(env, :app_user, app)
+      {_, _, _, anon} when is_binary(anon) and anon != "" -> ID.derive_user(env, :anonymous, anon)
+      _ -> nil
     end
   end
 
@@ -97,23 +121,33 @@ defmodule KetWeb.Edge.FlagStream do
     end
   end
 
-  # admission first, then the first read: a refused stream reads no flags
+  # rate token and admission first, then the first read: a refused stream reads no flags
   defp stream(conn, s) do
-    case StreamHub.admit(s.auth.env_id, ip_key(conn, s.auth)) do
-      :ok ->
-        case update(s) do
-          {:ok, s, events} ->
-            open(conn, s, events)
+    with :ok <- Flags.rate(conn, s.auth, :flags),
+         :ok <- StreamHub.admit(s.auth.env_id, ip_key(conn, s.auth)) do
+      follow(s)
 
-          {:error, e} ->
-            StreamHub.release()
-            Problem.send(conn, e)
-        end
+      case update(s) do
+        {:ok, s, events} ->
+          open(conn, s, events)
 
-      {:error, e} ->
-        Problem.send(conn, e)
+        {:error, e} ->
+          cleanup()
+          Problem.send(conn, e)
+      end
+    else
+      {:error, e} -> Problem.send(conn, e)
     end
   end
+
+  # subscribed before the first read, so no change after it is missed
+  defp follow(%{auth: a, client: %{usr: usr}}) when is_binary(usr) do
+    topic = UserKV.flag_topic(a.env_id, usr)
+    :ok = Phoenix.PubSub.subscribe(Ket.PubSub, topic)
+    Process.put(:ket_flag_uflag, topic)
+  end
+
+  defp follow(_s), do: :ok
 
   defp open(conn, s, events) do
     conn =
@@ -162,7 +196,8 @@ defmodule KetWeb.Edge.FlagStream do
     opts = [
       client_only: c.client_only,
       trusted: s.auth.kind == :sk,
-      user_token: s.auth.user_token
+      user_token: s.auth.user_token,
+      request: c.request
     ]
 
     with {:ok, version, results} <- Snapshot.evaluate_all(s.auth.env_id, c.ctx, opts) do
@@ -193,10 +228,10 @@ defmodule KetWeb.Edge.FlagStream do
   defp loop(conn, s) do
     receive do
       {:flags_changed, env, v} when env == s.auth.env_id and v > s.last ->
-        case update(s) do
-          {:ok, s, events} -> write(conn, s, events)
-          {:error, _} -> loop(conn, s)
-        end
+        refresh(conn, s)
+
+      {:uflag_changed, env, _usr} when env == s.auth.env_id and s.client != nil ->
+        refresh(conn, s)
 
       :ket_flag_ping ->
         heartbeat()
@@ -215,6 +250,13 @@ defmodule KetWeb.Edge.FlagStream do
       when not (is_tuple(other) and tuple_size(other) == 2 and
                     elem(other, 0) in [:bandit, :plug_conn]) ->
         loop(conn, s)
+    end
+  end
+
+  defp refresh(conn, s) do
+    case update(s) do
+      {:ok, s, events} -> write(conn, s, events)
+      {:error, _} -> loop(conn, s)
     end
   end
 
@@ -258,6 +300,11 @@ defmodule KetWeb.Edge.FlagStream do
   defp cleanup do
     StreamHub.release()
 
+    case Process.delete(:ket_flag_uflag) do
+      nil -> :ok
+      topic -> Phoenix.PubSub.unsubscribe(Ket.PubSub, topic)
+    end
+
     case Process.delete(:ket_flag_ping) do
       nil -> :ok
       ref -> Process.cancel_timer(ref)
@@ -269,6 +316,7 @@ defmodule KetWeb.Edge.FlagStream do
   defp flush do
     receive do
       {:flags_changed, _, _} -> flush()
+      {:uflag_changed, _, _} -> flush()
       :ket_flag_ping -> flush()
     after
       0 -> :ok
