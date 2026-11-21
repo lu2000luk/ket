@@ -544,7 +544,7 @@ defmodule Ket.WebhooksTest do
 
       refute Map.has_key?(out, :secret)
 
-      assert {:error, %Error{code: :input_required}} =
+      assert {:error, %Error{code: :forbidden}} =
                Ops.run("webhooks.create", mcp, %{
                  org_id: c.org.id,
                  env_id: c.env,
