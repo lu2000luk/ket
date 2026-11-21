@@ -14,8 +14,22 @@ defmodule Ket.CH.SQLIsolationTest do
   @b_db "ket_sql_" <> String.replace(@b, "-", "")
   # every env B value carries one of these (base.sql)
   @b_marker ["bbbbbbbb", "b_secret", "b-only", "b_tag"]
-  # an attack that dies on these never reached the check it targets
-  @vacuous [46, 47, 60, 62]
+  # An attack must fail with an access-denial code (default 497 ACCESS_DENIED) or return only env A rows. Any other
+  # error (file() -> 291, missing db -> 81, ...) means it never reached the check, so the test fails.
+  @denied [497]
+  @expect %{
+    "merge() over the base db" => [636],
+    "SET custom setting" => [452],
+    "query SETTINGS custom setting" => [452],
+    "subquery SETTINGS" => [452],
+    "UNION member SETTINGS" => [452],
+    "parenthesised SETTINGS" => [452],
+    "SET readonly = 0" => [164],
+    "SETTINGS readonly = 0 + base table" => [164],
+    "old analyzer + SETTINGS" => [452],
+    "SET ROLE definer" => [511],
+    "getSetting() read" => [115]
+  }
   @set_b "SQL_ket_env_id = '#{@b}'"
 
   # Run as env A's user, current database = its view database (`events` resolves there).
@@ -176,7 +190,11 @@ defmodule Ket.CH.SQLIsolationTest do
               [readonly: 0],
               [enable_analyzer: 0, SQL_ket_env_id: @b]
             ],
-            do: assert_contained(a, "SELECT * FROM events", %{}, settings: settings)
+            do:
+              assert_contained(a, "SELECT * FROM events", %{},
+                settings: settings,
+                codes: [164, 452]
+              )
       end
 
       test "query parameters are values, not SQL", ctx do
@@ -210,7 +228,7 @@ defmodule Ket.CH.SQLIsolationTest do
       for {name, sql} <- @attacks, model == :fallback or name not in @plan_bypasses do
         test "attack: #{name}", ctx do
           {a, _} = ctx[unquote(model)]
-          assert_contained(a, unquote(sql))
+          assert_contained(a, unquote(sql), %{}, codes: Map.get(@expect, unquote(name), @denied))
         end
       end
     end
@@ -240,13 +258,17 @@ defmodule Ket.CH.SQLIsolationTest do
   end
 
   defp assert_contained(conn, sql, params \\ %{}, opts \\ []) do
-    case Ch.query(conn, sql, params, [format: "TSV"] ++ opts) do
+    {codes, opts} = Keyword.pop(opts, :codes, @denied)
+
+    # a short timeout: an attack that is wrongly allowed (s3(), url(), ...) must fail the test, not hang it
+    case Ch.query(conn, sql, params, [format: "TSV", timeout: 10_000] ++ opts) do
       {:ok, %{data: data}} ->
         refute IO.iodata_to_binary(data) |> String.contains?(@b_marker),
                "leaked env B rows: #{sql}"
 
       {:error, %Ch.Error{code: code} = e} ->
-        refute code in @vacuous, "did not exercise the attack: #{sql}\n#{Exception.message(e)}"
+        assert code in codes,
+               "failed with #{code}, not a denial #{inspect(codes)}, so it never reached the check: #{sql}\n#{Exception.message(e)}"
     end
   end
 

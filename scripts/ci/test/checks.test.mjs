@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { checkRowPolicy } from "../ch-row-policy.mjs";
+import { checkRowPolicy, checkViews } from "../ch-row-policy.mjs";
 import { checkRegistry } from "../plan-registry.mjs";
 import { checkTypes } from "../plan-types.mjs";
 
@@ -21,13 +21,22 @@ test("plan-registry fails on unregistered prefix, env var and permission", () =>
   for (const s of ["`zzz_`", "KET_NOT_REGISTERED", "`bogus`"]) assert.ok(errs.includes(s), errs);
 });
 
-test("ch-row-policy fails on missing headers and exposed table without policy", () => {
+test("ch-row-policy fails on missing headers", () => {
   const errs = checkRowPolicy(fx("bad-ch"), fx("bad-ch/migrations")).join("\n");
   assert.match(errs, /ket\.a: missing "-- ket:dsr/);
-  assert.match(errs, /ket\.a: exposed but no ket_sql_env row policy/);
   assert.match(errs, /ket\.b: missing "-- ket:sql_exposed/);
 });
 
 test("ch-row-policy accepts a compliant migration", () => {
   assert.deepEqual(checkRowPolicy(fx("good-ch"), fx("good-ch/migrations")), []);
+});
+
+test("ch-row-policy fails on a view missing the literal env filter", () => {
+  const errs = checkViews(fx("bad-ch"), [fx("bad-ch/views")]).join("\n");
+  assert.match(errs, /view ket_sql_\{env_hex\}\.v: reads 2 base table\(s\) but has 1/);
+});
+
+test("ch-row-policy accepts filtered views, and the real repo's view templates", () => {
+  assert.deepEqual(checkViews(fx("good-ch"), [fx("good-ch/views")]), []);
+  assert.deepEqual(checkViews(repo), []);
 });

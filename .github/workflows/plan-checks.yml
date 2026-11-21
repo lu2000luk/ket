@@ -7,6 +7,8 @@ on:
       - "docs/**"
       - "packages/script-types/**"
       - "server/priv/ch/migrations/**"
+      - "server/priv/ch/sql_views/**"
+      - "server/test/support/ch_s3/**"
       - "scripts/ci/**"
       - ".github/workflows/plan-checks.yml"
   push:
@@ -15,6 +17,8 @@ on:
       - "docs/**"
       - "packages/script-types/**"
       - "server/priv/ch/migrations/**"
+      - "server/priv/ch/sql_views/**"
+      - "server/test/support/ch_s3/**"
       - "scripts/ci/**"
       - ".github/workflows/plan-checks.yml"
 
