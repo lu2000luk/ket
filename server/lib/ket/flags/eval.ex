@@ -117,6 +117,134 @@ defmodule Ket.Flags.Eval do
 
   def evaluate_all(payload, ctx, opts), do: evaluate_all(load(payload), ctx, opts)
 
+  @doc """
+  `evaluate/4` plus the step-by-step trace of 05 §4.4 (`flags.explain`): `{result, steps}`, each step a map with
+  `step` (`flag`, `identity`, `enabled`, `prerequisite`, `override`, `target`, `rule`, `default`, `archived`) and
+  `outcome`, plus what the step looked at: `prerequisite` has `flag`, `variant`, `allowed`; `override` the stored
+  `variant` and `expires_at`; `target` the `variant`; `rule` its `id`, the bucketing `unit`, `bucket` and `rollout`
+  (rollouts), `variant` and `error` (a runtime error). The trace ends at the deciding step; the result is
+  exactly what `evaluate/4` returns. Outcomes: `pass`, `fail`, `match`, `no_match`, `skip` (the step does not
+  apply), `missing_unit`, `not_in_rollout`, `invalid`, `error`, `expired`, `disabled`, `not_found`,
+  `needs_remote`, `unverified`, `static`.
+  """
+  @spec explain(Loaded.t() | map(), String.t(), map(), keyword()) :: {Result.t(), [map()]}
+  def explain(loaded, key, ctx, opts \\ [])
+
+  def explain(%Loaded{} = l, key, ctx, opts) do
+    env = env(l, ctx, opts)
+    {evaluate(l, key, ctx, opts), trace(env, l.flags[key])}
+  end
+
+  def explain(payload, key, ctx, opts), do: explain(load(payload), key, ctx, opts)
+
+  defp trace(_env, nil), do: [%{step: "flag", outcome: "not_found"}]
+  defp trace(_env, %{stub: true}), do: [%{step: "flag", outcome: "needs_remote"}]
+
+  defp trace(%{unverified: true}, %{server: true}),
+    do: [%{step: "identity", outcome: "unverified"}]
+
+  defp trace(env, f) do
+    unit = unit(f.bucket_by, env.ctx)
+
+    steps =
+      if f.enabled,
+        do: [%{step: "enabled", outcome: "pass"} | trace_prereqs(env, f, unit, f.prereq)],
+        else: [%{step: "enabled", outcome: "disabled"}]
+
+    if f.archived, do: steps ++ [%{step: "archived", outcome: "static"}], else: steps
+  end
+
+  defp trace_prereqs(env, f, unit, [{k, allowed} | rest]) do
+    {r, _} = memo(env, k, %{}, 1)
+    ok = r.variant in allowed
+    step = %{step: "prerequisite", flag: k, variant: r.variant, allowed: allowed}
+
+    if ok,
+      do: [Map.put(step, :outcome, "pass") | trace_prereqs(env, f, unit, rest)],
+      else: [Map.put(step, :outcome, "fail")]
+  end
+
+  defp trace_prereqs(env, f, unit, []), do: trace_override(env, f, unit)
+
+  defp trace_override(env, f, unit) do
+    o = f.overrides && get(env.ctx, ["user", "kv", "$flags." <> f.key])
+
+    step =
+      case o do
+        %{"variant" => v} = o when is_map_key(f.variants, v) ->
+          expired = is_integer(o["expiresAt"]) and o["expiresAt"] <= env.now
+
+          %{
+            variant: v,
+            expires_at: o["expiresAt"],
+            outcome: if(expired, do: "expired", else: "match")
+          }
+
+        %{} ->
+          %{outcome: "invalid"}
+
+        _ ->
+          %{outcome: if(f.overrides, do: "no_match", else: "skip")}
+      end
+
+    step = Map.put(step, :step, "override")
+    if step.outcome == "match", do: [step], else: [step | trace_targets(env, f, unit)]
+  end
+
+  defp trace_targets(env, f, unit) do
+    {steps, hit} =
+      Enum.reduce_while(f.targets, {[], false}, fn {v, set}, {acc, _} ->
+        cond do
+          unit == nil ->
+            {:halt, {[%{step: "target", variant: v, outcome: "missing_unit"} | acc], false}}
+
+          MapSet.member?(set, unit) ->
+            {:halt, {[%{step: "target", variant: v, outcome: "match"} | acc], true}}
+
+          true ->
+            {:cont, {[%{step: "target", variant: v, outcome: "no_match"} | acc], false}}
+        end
+      end)
+
+    steps = Enum.reverse(steps)
+    if hit, do: steps, else: steps ++ trace_rules(env, f, unit, f.rules)
+  end
+
+  defp trace_rules(env, f, unit, [r | rest]) do
+    step = Map.merge(%{step: "rule", id: r.id}, trace_rule(env, f, r, unit))
+    if step.outcome == "match", do: [step], else: [step | trace_rules(env, f, unit, rest)]
+  end
+
+  defp trace_rules(_env, f, unit, []) do
+    [Map.merge(%{step: "default"}, trace_serve(f, f.default, unit))]
+  end
+
+  defp trace_rule(_env, _f, %{cond: :invalid}, _unit), do: %{outcome: "invalid"}
+
+  defp trace_rule(env, f, r, unit) do
+    case KEval.eval_condition(r.cond, env.ctx, now: env.now, unit: unit) do
+      {:ok, true} -> trace_serve(f, r, unit)
+      {:ok, false} -> %{outcome: "no_match"}
+      {:error, reason} -> %{outcome: "error", error: reason}
+    end
+  end
+
+  defp trace_serve(_f, %{serve: v}, _unit) when is_binary(v), do: %{outcome: "match", variant: v}
+  defp trace_serve(_f, _r, nil), do: %{outcome: "missing_unit"}
+
+  defp trace_serve(f, r, unit) do
+    b = Hash.bucket(r.salt || f.salt, "r", unit)
+    base = %{unit: unit, bucket: b, rollout: r.rollout}
+
+    if b < r.rollout,
+      do:
+        Map.merge(base, %{
+          outcome: "match",
+          variant: split(r.split, Hash.bucket(f.salt, "v", unit), 0)
+        }),
+      else: Map.put(base, :outcome, "not_in_rollout")
+  end
+
   # --- load ---
 
   defp flag(%{"variants" => variants} = f, refs) do

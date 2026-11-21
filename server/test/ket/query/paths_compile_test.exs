@@ -28,7 +28,8 @@ defmodule Ket.Query.PathsCompileTest do
     assert c.sql =~ "env_id = {env:UUID}"
     assert c.sql =~ "ket_canon(user_id)"
     assert c.sql =~ "groupArraySorted(1000)"
-    assert c.sql =~ "arrayCompact("
+    # consecutive repeats collapse to their first event
+    assert c.sql =~ "x.2 != a0[i - 1].2"
     assert c.sql =~ "arraySlice(c, 1, 5)"
     assert c.sql =~ "rk <= 50"
     assert c.sql =~ "is_bot = 0"

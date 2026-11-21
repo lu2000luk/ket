@@ -2,6 +2,9 @@ import Config
 
 config :logger, level: :warning
 
+# the edge role's GeoIP loaders find no database in tests (Ket.Ingest.GeoTest loads the fixtures)
+config :locus, log_level: :none
+
 config :ket, start_admin: false
 
 # runtime tests start their own Ket.Scripts.Runtime against the workerd binary (test/ket/scripts)
@@ -13,3 +16,6 @@ config :ket, start_public: false
 # tests stop and restart role subtrees themselves; Ket.Roles.Keeper would race them
 config :ket, start_role_keeper: false
 config :ket, :ingest, wal: Ket.IngestWALMemory
+
+# the flag snapshot recheck (anti-entropy) would query the sandboxed DB from its own process; tests call recheck/0
+config :ket, Ket.Flags.Snapshot, recheck_ms: :infinity

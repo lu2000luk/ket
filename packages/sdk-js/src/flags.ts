@@ -5,7 +5,7 @@ import { hash, isObj, storage, timeoutSignal, tm } from "./util.ts";
 
 type Details = EvaluationDetails<FlagValue>;
 type Source = "bootstrap" | "cache" | "remote";
-type Kind = "int" | "enum";
+type Kind = "int" | "enum" | "config";
 
 export interface FlagDeps {
   host: string;
@@ -20,6 +20,10 @@ export interface FlagDeps {
   bootstrap?: KetOptions["bootstrap"];
   /** Logs `$flag_exposure` through the event queue. */
   expose(props: Props): void;
+  /** False while opted out: no exposure is logged or recorded in the dedupe LRU. */
+  mayExpose(): boolean;
+  /** True while flags are off (`flags.disableWhenOptedOut` and opted out): no requests, defaults. */
+  disabled(): boolean;
   log(...a: unknown[]): void;
 }
 
@@ -220,6 +224,7 @@ export function createFlags(d: FlagDeps): FlagsInternal {
   };
 
   const run = async () => {
+    if (d.disabled()) return;
     const ctx = ctxKey();
     try {
       const res = await post("evaluate", timeoutSignal());
@@ -273,6 +278,8 @@ export function createFlags(d: FlagDeps): FlagsInternal {
   /** (Re)opens the stream for the current context; the first `values` event replaces an evaluate. */
   const start = () => {
     stop?.();
+    stop = undefined;
+    if (d.disabled()) return settle();
     const ctx = ctxKey();
     let s: (() => void) | undefined;
     let gone = false;
@@ -314,7 +321,7 @@ export function createFlags(d: FlagDeps): FlagsInternal {
   if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisible);
 
   const expose = (f: Details) => {
-    if (f.reason === "OVERRIDE" || /^(ERROR|UNVERIFIED)/.test(f.reason)) return;
+    if (f.reason === "OVERRIDE" || /^(ERROR|UNVERIFIED)/.test(f.reason) || !d.mayExpose()) return;
     const { anon, uid } = d.identity();
     const unit = uid ?? anon;
     const id = `${unit}|${f.key}|${f.variant ?? JSON.stringify(f.value)}`;
@@ -339,6 +346,9 @@ export function createFlags(d: FlagDeps): FlagsInternal {
 
   const fits = (key: string, v: FlagValue, def: FlagValue, kind?: Kind) => {
     if (kind === "int") return Number.isSafeInteger(v);
+    // 05 §9 remote config: an object (or array, matching the default) of a json flag
+    if (kind === "config")
+      return typeof v === "object" && v !== null && Array.isArray(v) === Array.isArray(def);
     if (kind === "enum") {
       // R-14: the value and the caller's default must both be members (flag-vectors README).
       const m = key in overrides ? undefined : members.get(key);
@@ -353,6 +363,7 @@ export function createFlags(d: FlagDeps): FlagsInternal {
     log: boolean,
     kind?: Kind,
   ): EvaluationDetails<T> => {
+    if (d.disabled() && !(key in overrides)) return { key, value: def, reason: "DISABLED" };
     const f = find(key);
     // Error codes are spelled as in packages/flag-vectors (FLAG_NOT_FOUND, TYPE_MISMATCH, ...).
     if (!f)
@@ -381,7 +392,10 @@ export function createFlags(d: FlagDeps): FlagsInternal {
     getDetails: (key, def) => read(key, def, true),
     getInt: (key, def) => read(key, def, true, "int").value,
     getEnum: (key, def) => read(key, def, true, "enum").value,
+    getConfig: <T extends object>(key: string, def: T) =>
+      read(key, def as unknown as FlagValue, true, "config").value as unknown as T,
     peek: (key, def, kind) => read(key, def, false, kind).value,
+    peekDetails: (key, def) => read(key, def, false),
     getAll: effective,
     onChange(key, cb) {
       const s = listeners.get(key) ?? new Set();
@@ -409,6 +423,7 @@ export function createFlags(d: FlagDeps): FlagsInternal {
       if (cfg !== undefined && v !== cfg) void refresh();
       cfg = v;
     },
+    // Also called when `disabled()` may have changed (opt-in / opt-out).
     reopen: start,
     active: () => Object.fromEntries(read1),
     destroy() {

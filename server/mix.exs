@@ -44,6 +44,11 @@ defmodule Ket.MixProject do
       {:libcluster, "~> 3.6.0"},
       {:cachex, "~> 4.1.1"},
       {:muontrap, "~> 2.0.1"},
+      # ingest enrichment (02 §3.4, §3.5): in-memory mmdb reader, UA parser over Matomo device-detector data
+      {:locus, "~> 2.3.17"},
+      {:ua_inspector, "~> 3.12.0"},
+      # ua_inspector pins hackney 1.x for its database downloader, which Ket never runs; 4.x has the advisory fixes
+      {:hackney, "~> 4.11.1", override: true},
       # config, auth
       {:nimble_options, "~> 1.2.0"},
       {:argon2_elixir, "~> 4.1.3"},
@@ -68,7 +73,8 @@ defmodule Ket.MixProject do
       {:credo, "~> 1.7.19", only: [:dev, :test], runtime: false},
       {:sobelow, "~> 0.19.0", only: [:dev, :test], runtime: false},
       {:mix_audit, "~> 2.1.5", only: [:dev, :test], runtime: false},
-      {:benchee, "~> 1.5.1", only: [:dev, :test]}
+      {:benchee, "~> 1.5.1", only: [:dev, :test]},
+      {:stream_data, "~> 1.4.0", only: [:dev, :test]}
     ]
   end
 end

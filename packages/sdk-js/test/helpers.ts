@@ -86,6 +86,7 @@ export function mk(o: Partial<KetOptions> = {}, key: `ket_pk_${string}` = newKey
     host: "https://ket.test",
     flushIntervalMs: 3_600_000,
     autocapture: false,
+    crashes: false,
     ...o,
   });
   made.push(k);

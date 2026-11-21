@@ -1,10 +1,13 @@
-Android (Kotlin) SDK `dev.ket:ket-android` (roadmap #42): events, identity, consent, offline queue with KPK transport, and remote-evaluated flags.
+Kotlin/JVM SDKs: the Android SDK `dev.ket:ket-android` (roadmap #42: events, identity, consent, offline queue with KPK transport, remote-evaluated flags, crashes, computed values) and the JVM server SDK `dev.ket:ket-server` for Java and Kotlin (roadmap #44: events, local flag evaluation, crashes, user tokens, computed values), plus an OpenFeature provider.
 
 ## Modules
 
 - `:wire`: KPK v1 encoder (`dev.ket.wire`), pure Kotlin/JVM, Java 11 bytecode, no runtime dependencies. Follows `packages/wire/SPEC.md` and `SDK_SPEC.md`.
-- `:flags`: Kotlin/JVM port of flags-core (`dev.ket.flags`: murmur3 bucketing, KIR load/validate/eval, semver); `:core` uses only its JSON reader.
+- `:wire`: also the crash envelope framing and `Throwable` → `ket.crash` `exception` list (06 §2.2).
+- `:flags`: Kotlin/JVM port of flags-core (`dev.ket.flags`: murmur3 bucketing, KIR load/validate/eval, semver, and flag payload evaluation `loadFlags` / `evaluateFlag` / `evaluateAllFlags` / `checkType` with typed results, 05 §4.3–§4.4, R-14). `:server` evaluates with it; `:core` uses its JSON reader and typed check.
 - `:core`: the whole SDK in plain Kotlin (`dev.ket`), behind small interfaces (`QueueStore`, `KeyValueStore`, `HttpTransport`, `Clock`, `Scheduler`), so it is tested on the JVM. Mirrors `@ket/js` (`packages/sdk-js`).
+- `:server`: the JVM server SDK (`dev.ket.server`), plain JVM, Java 11 bytecode, no dependency beyond the Kotlin stdlib (`java.net.http` transport).
+- `:openfeature`: `dev.ket.openfeature.KetProvider`, an OpenFeature provider over `:server`'s local evaluation; the only module that depends on the OpenFeature Java SDK (`dev.openfeature:sdk:1.23.0`, Apache-2.0).
 - `:sdk`: the Android library (`dev.ket.android`, minSdk 21): a raw `SQLiteOpenHelper` queue, SharedPreferences, `ActivityLifecycleCallbacks`, and `Ket.init(context, …)`. No dependencies beyond the Kotlin stdlib.
 
 ## Usage
@@ -30,13 +33,63 @@ ket.flush()
 if (ket.flags.getBool("new-checkout", false)) { … }   // logs $flag_exposure
 ket.flags.getString / getNumber / getInt / getEnum / getJson(key, default)
 val off = ket.flags.onChange("*") { d -> … }           // called on an SDK thread
+ket.flags.getDetails("size", "small", FlagType.ENUM)  // FlagResult with errorCode, no exposure
+ket.captureException(e, mapOf("screen" to "cart"))  // handled crash, with $active_flags
+ket.computed.getValue("price") { v, err -> … }       // /c/v1 values (ETag revalidated); getUserValues(keys) for the current user
+ket.shutdown()                                       // flush, stop threads, remove the crash handler
 ```
 
-`KetConfig` options: `consent` (`AUTO` = granted with no recorded decision, `GRANTED`, `PENDING`, `DENIED`), `persistence`, `flushAt` (50), `flushIntervalMs` (30 s), `sessionIdleMinutes` (30), `appVersion`, `client`, `wire` (`KPK` / `JSON`), `debug`, `userToken`, `userTokenProvider` (called with the app user id when no token is set or it expires within a minute, 10 s timeout), `beforeSend`, `captureLifecycle` (on: `$app_installed`, `$app_updated`, `$app_opened`, `$app_backgrounded`, `$deep_link_opened`), `captureScreens` (off: `$screen` per resumed Activity, named after its class).
+Crashes (06 §2.1): uncaught exceptions are written to `filesDir/<name>-crashes` on the crashing thread and sent to `POST /i/v1/envelope` on the next start (at most 30 envelopes / 5 MB, oldest dropped); an ANR watchdog reports a main looper blocked for more than 5 s (not while a debugger is attached); on API 30+ `ApplicationExitInfo` reports ANRs and native crashes of earlier runs (the first run only marks the history). Crashes carry `extra.$active_flags` (the flags read, ≤ 50, 05 §7.1) and identify the user only with consent granted. `cookieless = true` stores nothing (memory queue, no crash files), sets consent bit 15 and disables identify/alias.
+
+`KetConfig` options: `consent` (`AUTO` = granted with no recorded decision, `GRANTED`, `PENDING`, `DENIED`), `persistence`, `flushAt` (50), `flushIntervalMs` (30 s), `sessionIdleMinutes` (30), `appVersion`, `client`, `wire` (`KPK` / `JSON`), `debug`, `userToken`, `userTokenProvider` (called with the app user id when no token is set or it expires within a minute, 10 s timeout), `beforeSend`, `captureLifecycle` (on: `$app_installed`, `$app_updated`, `$app_opened`, `$app_backgrounded`, `$deep_link_opened`), `captureScreens` (off: `$screen` per resumed Activity, named after its class), `cookieless` (off), `captureCrashes` (on).
 
 Behaviour follows `packages/wire/SDK_SPEC.md`: every event is persisted on capture with an explicit uuid; batches of up to 1000 events are frozen into KPK frames (deflate-raw at 4 KiB and up) and resent byte-identically with full-jitter backoff (1 s to 5 min, `Retry-After`, 7-day cap); 413 splits, 415 re-encodes uncompressed, `unsupported_wire_version` falls back to JSON, 401/403 pause for an hour; queue caps 50k events / 20 MB; drops and retries are reported in `SDK_STATS`. Flags come from `POST /f/v1/evaluate` and are cached per identity in SharedPreferences, so an offline start serves the last values; with nothing cached every getter returns its default. A changed `cfg_version`, identify/reset and returning to the foreground (after 60 s) refetch.
 
-Not in this SDK yet: crash and ANR capture (crash track), local flag evaluation, in-app messages, `computed`, `ai.trackInteraction`, cookieless mode, and publishing to Maven.
+Not in the Android SDK yet: NDK minidumps, local flag evaluation, in-app messages, computed streams (`/c/v1/stream`; values are read on demand), `ai.trackInteraction`, and publishing to Maven.
+
+## JVM server SDK (`:server`, `dev.ket.server`)
+
+A stateless client for app servers, authenticated with an env `ket_sk_` key; usable from Java and Kotlin (Java 11+). It mirrors `@ket/js/node` (`packages/sdk-js/src/server.ts`).
+
+```java
+KetServerOptions o = new KetServerOptions("https://ket.example.internal");   // host is required (OD-75)
+o.setIdentitySecret(new IdentitySecret("env_…", "kid_…", "ket_idsec_…"));
+KetServer ket = new KetServer("ket_sk_…", o);
+
+ket.capture("u_42", "order_paid", Map.of("total", 42.5));
+Capture c = new Capture("signup"); c.setAnonymousId("anon_1"); ket.capture(c);   // timestamp, uuid, groups, set, setOnce, unset, sessionId
+ket.identify("u_42", Map.of("plan", "pro"), null, "anon_1");                     // links the anonymous id
+ket.alias("u_43", "u_42");
+ket.group("u_42", "company", "acme", Map.of("name", "Acme"));
+String token = ket.mintUserToken("u_42");            // also UserTokens.mint(secret, appUserId, ttlS, nowS)
+
+Map<String, Object> ctx = Map.of("user", Map.of("appId", "u_42", "props", Map.of("plan", "pro")));
+boolean on = ket.getFlags().getBool(ctx, "new-checkout", false);                 // getString/getNumber/getInt/getEnum/getJson
+FlagResult r = ket.getFlags().evaluate(ctx, "size", "small", FlagType.ENUM);     // value, variant, reason, errorCode, …
+
+ket.captureException(e, "u_42");                     // uncaught exceptions are reported by default
+ComputedValue v = ket.getComputed().getValue("price");                           // /c/v1, blocking; getUserValues, getUserKv, setUserKv
+ket.flush();
+ket.shutdown();                                       // drains, waiting out backoffs for up to 30 s
+```
+
+Events: a memory queue of 10,000 events (oldest dropped and counted), batches at 500 events or 1 s, at most 1000 events per KPK frame, one request in flight on a daemon thread (`flush()` runs on the caller), 10 s request timeout, and the SDK_SPEC §4 response table (full-jitter backoff 1 s to 5 min with `Retry-After`, 7-day cap, 413 split, 415 re-encode, JSON fallback on `unsupported_wire_version`, 1 h pause on 401/403, SDK_STATS). Frames over 4 KiB are compressed with deflate-raw (codec 1): the JDK has no zstd and the SDK takes no dependency for it.
+
+Flags are evaluated locally (05 §6.3): the first access of `flags` starts `GET /f/v1/rules` (gzip, ETag) and `GET /f/v1/stream` on a daemon thread (`put`, `patch`, a `put` mid-stream replaces everything, a patch on another base refetches the rules; reconnect with jittered backoff 0.5 s → 30 s, also after 60 s without data; after 3 failed connects the rules are polled with `If-None-Match` every 30 s). Until the first payload, evaluations wait up to `initTimeoutMs` (2 s) from start, then return the default with `ERROR` / `NOT_READY`; `awaitReady()` waits explicitly. `server`-locality flags go to `POST /f/v1/evaluate` (all of them, once per context), cached for `serverFlagTtlMs` (30 s) and invalidated by stream changes that touch them, with a `remoteTimeoutMs` of 50 ms (`ERROR` / `REMOTE_TIMEOUT`). Reads log `$flag_exposure` on the event queue, deduplicated per (unit, flag, variant) for 1 h in a 50k LRU. `rulesPath` evaluates from a payload file with no network. `evaluateAll(ctx)` gives every local result without exposures.
+
+Crashes: `captureException` and (with `captureUncaught`, default on) a chained default uncaught-exception handler send `ket.crash` envelopes to `POST /i/v1/envelope` before queued events, with the same retry rules; `release`, `crashSampleRate`, `ignoreErrors` (regexes on `Type: message`) and `beforeSendCrash` shape them. A server handles many users, so crashes carry no `$active_flags`.
+
+Options (`KetServerOptions` setters): `flushAt`, `flushIntervalMs`, `maxQueue`, `timeoutMs`, `identitySecret`, `beforeSend`, `debug`, `logger`, `transport` (default `JdkHttpTransport`), `clock`, `scheduler`, `random`, `initTimeoutMs`, `serverFlagTtlMs`, `remoteTimeoutMs`, `rulesPath`, `captureUncaught`, `release`, `crashSampleRate`, `ignoreErrors`, `beforeSendCrash`.
+
+### OpenFeature (`:openfeature`)
+
+```java
+OpenFeatureAPI.getInstance().setProviderAndWait(new KetProvider(ket));
+Client client = OpenFeatureAPI.getInstance().getClient();
+client.getBooleanValue("new-checkout", false, new MutableContext("u_42").add("plan", "pro"));
+```
+
+The targeting key is `user.appId`, `anonymousId` is `user.anonymousId`, the attributes `user`, `group`, `device`, `app`, `ctx`, `env` and `client` are Ket context roots, and any other attribute is `user.props.<name>`. Ket's reasons are OpenFeature's; flag metadata carries `ruleId`, `reasonDetail`, `flagId`, `flagVersion` and `experimentId`.
 
 ## Build and test
 
@@ -49,4 +102,4 @@ export JAVA_HOME="/c/Program Files/Java/jdk-21.0.11" ANDROID_HOME="$LOCALAPPDATA
 ./gradlew --stop
 ```
 
-`:wire:test` runs every golden vector in `packages/wire/vectors` in place: encode vectors must match byte for byte; decode and reject vectors are decoder-only and show as skipped. `:flags:test` runs `packages/flag-vectors`. `:core:test` covers the queue (batching, restart persistence, retry/backoff, 413/415/400/401, caps, drop accounting), identity and reset, consent, and flags (typed getters, cache, exposures, listeners) with fake storage, transport and a manual clock. The SQLite store has no test of its own (no Robolectric or instrumented tests); it implements the same `QueueStore` contract as `MemoryQueueStore`, which the core tests run against.
+`:wire:test` runs every golden vector in `packages/wire/vectors` in place: encode vectors must match byte for byte; decode and reject vectors are decoder-only and show as skipped. `:flags:test` runs `packages/flag-vectors`. `:flags:test` also runs every SDK case of `flags.json`. `:server:test` covers the queue and retry table, the golden user token, rules/stream/polling, server-locality flags, exposures, crashes and computed reads with a fake transport and clock, plus a Java source test of the public API. `:openfeature:test` runs the provider through the OpenFeature client. `:core:test` covers the queue (batching, restart persistence, retry/backoff, 413/415/400/401, caps, drop accounting), identity and reset, consent, cookieless mode, shutdown, crashes (disk store, next-start send, consent), computed reads, and flags (typed getters, cache, exposures, listeners) with fake storage, transport and a manual clock. The SQLite store has no test of its own (no Robolectric or instrumented tests); it implements the same `QueueStore` contract as `MemoryQueueStore`, which the core tests run against.

@@ -3,18 +3,27 @@ defmodule Ket.Flags.Snapshot do
   Per-node flag snapshot of every environment in use (05 §6.1): the server-form payload loaded for remote
   evaluation (`Ket.Flags.Eval.load/1`) and the pre-rendered SDK payload (`/f/v1/rules`) with its etag and gzip.
 
-  ETS `:ket_flags_snapshot`, one row per env: `{env_id, config_version, %Eval.Loaded{}, sdk}`. A miss loads in
-  the caller (the env's `cfg:` subscription is taken first, so no change between the read and the subscription is
-  missed). A `{:cfg_changed, :flags, _}` on `"cfg:" <> env_id` reloads the env after a 10 ms debounce (01 §5.5) in
-  this process, then broadcasts `{:flags_snapshot, env_id, version}` node-locally on `"flags_snapshot:" <> env_id`.
-  A row is never replaced by an older version.
+  ETS layout (one row per flag, so evaluating one flag copies one flag):
+  - `:ket_flags_snapshot` (set), one row per env: `{env_id, config_version, index, sdk}`; `index` maps each flag
+    key to `{client_visible, server_locality}` (what `evaluate_all/3` filters on before reading flags);
+  - `:ket_flags` (ordered_set), one row per flag: `{{env_id, key}, compiled_flag}` (`Ket.Flags.Eval`'s map).
+  An evaluation reads the env row, then the requested flags and, transitively, their prerequisites. Only this
+  process writes: flag rows first, then the env row, then deletes of removed flags, so a reader racing a reload may
+  see a flag one version newer than the index, never a flag missing from it but still live.
 
-  Simplified against §6.1: one row per env instead of `:ket_cfg` + one row per flag + `:ket_flag_sets` (an
-  evaluation copies the env's compiled flags out of ETS); every change recompiles the env (no toggle-only patch);
-  no `Ket.Cache.Snapshot` behaviour (it does not exist yet). Property cohorts (`segments`) are not loaded: no cohort
-  store exists yet, so `seg` rules never match.
-  shortcut: no anti-entropy reload, so a broadcast lost in a netsplit leaves the env stale until its next change;
-  add a periodic version check once `Ket.Cache.Snapshot` exists.
+  A miss builds in the caller and is written by this process (the env's `cfg:` subscription is taken first, so no
+  change between the read and the subscription is missed). A `{:cfg_changed, :flags, version}` on `"cfg:" <> env_id` newer than the row
+  reloads the env after a 10 ms debounce (01 §5.5). A `{:flag_toggled, ...}` (`Ket.Flags.Store.toggle/4`) whose
+  config version directly follows the row's patches that one flag in place, without recompiling (05 §4.4 kill
+  switch fast path): `enabled` and `fv` in the compiled flag and in the SDK payload (re-encoded, new etag); the
+  `:cfg_changed` that follows is then already covered. Every new version is announced node-locally as
+  `{:flags_snapshot, env_id, version}` on `"flags_snapshot:" <> env_id`. A row is never replaced by an older one.
+
+  Anti-entropy: every `recheck_ms` (default 30 s, `config :ket, #{inspect(__MODULE__)}, recheck_ms:`; `:infinity`
+  turns it off) each loaded env's `config_version` is compared with the database and a stale env is reloaded, so a
+  node that missed a broadcast converges. `recheck/0` runs one pass now.
+
+  Property cohorts (`segments`) are not loaded: no cohort store exists yet, so `seg` rules never match.
   """
   use GenServer
   require Logger
@@ -23,7 +32,9 @@ defmodule Ket.Flags.Snapshot do
   alias Ket.Flags.{Eval, Payload, Store}
 
   @table :ket_flags_snapshot
+  @flags :ket_flags
   @debounce_ms 10
+  @recheck_ms 30_000
   # 05 §6.2: the profile fill waits at most this long, then request props are used
   @profile_ms 5
   # user context fields only Ket may fill (KEX `srv` data); a pk caller cannot supply them
@@ -46,7 +57,14 @@ defmodule Ket.Flags.Snapshot do
   @doc "The loaded server-form payload: `flags` maps a key to `Ket.Flags.Eval`'s compiled flag (`:id`, `:variants`, `:client_visible`, `:exp`, ...)."
   @spec loaded(String.t()) :: {:ok, integer(), Eval.Loaded.t()} | {:error, Error.t()}
   def loaded(env_id) do
-    with {:ok, {_, version, loaded, _}} <- fetch(env_id), do: {:ok, version, loaded}
+    with {:ok, {_, version, _, _}} <- fetch(env_id),
+         do: {:ok, version, %Eval.Loaded{flags: all(env_id), version: version}}
+  end
+
+  @doc "One compiled flag of the env (`nil` when it has none of that key)."
+  @spec flag(String.t(), String.t()) :: {:ok, integer(), map() | nil} | {:error, Error.t()}
+  def flag(env_id, key) do
+    with {:ok, {_, version, _, _}} <- fetch(env_id), do: {:ok, version, one(env_id, key)}
   end
 
   @doc """
@@ -57,7 +75,9 @@ defmodule Ket.Flags.Snapshot do
   `user.profile`, `user.cohorts`, `user.firstSeen`, `user.lastSeen`, `geo` and `request` are dropped from `ctx` and
   the identity rule below applies), `user_token` (the `ket-user-token` of a pk caller), `keys` (nil = all; unknown or
   invisible keys are left out of the result), `now` (epoch ms), `request` (a map merged into `ctx` after the
-  drop: the edge's `geo` and `request` facts).
+  drop: the edge's `geo` and `request` facts), `loaded` (`{version, %Eval.Loaded{}}` to evaluate instead of the
+  snapshot, e.g. a previewed change), `explain` (a key: return `{:ok, version, {result, steps}}` of
+  `Ket.Flags.Eval.explain/4` for that one flag instead).
 
   Identity (01 §4.7): an untrusted (pk) caller is verified when its user token's `sub` is `ctx.user.appId`, or when the env
   opted out of `require_verified_identity`; an unverified one gets `UNVERIFIED` for `server`-locality flags. When a
@@ -68,36 +88,93 @@ defmodule Ket.Flags.Snapshot do
   set for an untrusted caller and set when missing for a trusted one.
   """
   @spec evaluate_all(String.t(), map(), keyword()) ::
-          {:ok, integer(), %{String.t() => Eval.Result.t()}} | {:error, Error.t()}
+          {:ok, integer(), %{String.t() => Eval.Result.t()} | {Eval.Result.t(), [map()]}}
+          | {:error, Error.t()}
   def evaluate_all(env_id, ctx, opts \\ []) do
-    with {:ok, version, l} <- loaded(env_id) do
+    with {:ok, version, index, source} <- source(env_id, opts) do
       client_only? = opts[:client_only] == true
       pk? = not Keyword.get(opts, :trusted, not client_only?)
-      keys = visible(l, opts[:keys], client_only?)
-      ctx = context(env_id, l, keys, ctx, opts, pk?)
+      keys = if opts[:explain], do: [opts[:explain]], else: opts[:keys]
+      keys = visible(index, keys, client_only?)
+      all? = opts[:keys] == nil and opts[:explain] == nil
+      l = %Eval.Loaded{flags: flags(source, keys, all?), version: version}
+      ctx = context(env_id, index, keys, ctx, opts, pk?)
+      eval_opts = [keys: keys, now: opts[:now], unverified: not ctx.verified]
 
-      results =
-        Eval.evaluate_all(l, ctx.ctx, keys: keys, now: opts[:now], unverified: not ctx.verified)
-
-      {:ok, version, results}
+      case opts[:explain] do
+        nil -> {:ok, version, Eval.evaluate_all(l, ctx.ctx, eval_opts)}
+        key -> {:ok, version, Eval.explain(l, key, ctx.ctx, eval_opts)}
+      end
     end
   end
 
-  defp visible(l, keys, client_only?) do
-    (keys || Map.keys(l.flags))
+  # {version, index, flag source}: the snapshot rows, or a caller's own loaded payload
+  defp source(env_id, opts) do
+    case opts[:loaded] do
+      {version, %Eval.Loaded{flags: flags}} ->
+        {:ok, version, Map.new(flags, fn {k, f} -> {k, index_entry(f)} end), {:map, flags}}
+
+      nil ->
+        with {:ok, {_, version, index, _}} <- fetch(env_id),
+             do: {:ok, version, index, {:ets, env_id}}
+    end
+  end
+
+  defp visible(index, keys, client_only?) do
+    (keys || Map.keys(index))
     |> Enum.uniq()
     |> Enum.filter(fn k ->
-      match?(%{}, l.flags[k]) and (not client_only? or l.flags[k].client_visible)
+      case index do
+        %{^k => {client_visible, _}} -> not client_only? or client_visible
+        _ -> false
+      end
     end)
   end
 
-  defp context(env_id, l, keys, ctx, opts, pk?) do
+  # the requested flags and, transitively, their prerequisites
+  defp flags({:map, flags}, keys, _all?), do: closure(keys, %{}, &Map.get(flags, &1))
+  defp flags({:ets, env_id}, _keys, true), do: all(env_id)
+  defp flags({:ets, env_id}, keys, false), do: closure(keys, %{}, &one(env_id, &1))
+
+  defp closure([], acc, _get), do: acc
+  defp closure([k | rest], acc, get) when is_map_key(acc, k), do: closure(rest, acc, get)
+
+  defp closure([k | rest], acc, get) do
+    case get.(k) do
+      nil ->
+        closure(rest, acc, get)
+
+      f ->
+        closure(Enum.map(Map.get(f, :prereq, []), &elem(&1, 0)) ++ rest, Map.put(acc, k, f), get)
+    end
+  end
+
+  defp one(env_id, key) do
+    case :ets.lookup(@flags, {env_id, key}) do
+      [{_, f}] -> f
+      [] -> nil
+    end
+  rescue
+    ArgumentError -> nil
+  end
+
+  defp all(env_id) do
+    @flags
+    |> :ets.select([{{{env_id, :"$1"}, :"$2"}, [], [{{:"$1", :"$2"}}]}])
+    |> Map.new()
+  rescue
+    ArgumentError -> %{}
+  end
+
+  defp index_entry(f), do: {Map.get(f, :client_visible, false), Map.get(f, :server, false)}
+
+  defp context(env_id, index, keys, ctx, opts, pk?) do
     {ctx, user} = split(ctx, pk?)
     app = str(user["appId"])
     usr = usr(env_id, app, str(user["anonymousId"]))
     user = if pk?, do: Map.put(user, "id", usr), else: Map.put_new(user, "id", usr)
     verified = not pk? or verified?(env_id, app, opts[:user_token])
-    server? = Enum.any?(keys, &l.flags[&1][:server])
+    server? = Enum.any?(keys, &match?({_, true}, index[&1]))
     user = if server? and verified and is_binary(user["id"]), do: fill(env_id, user), else: user
     %{ctx: ctx |> facts(opts[:request] || %{}, pk?) |> Map.put("user", user), verified: verified}
   end
@@ -156,6 +233,23 @@ defmodule Ket.Flags.Snapshot do
   defp put_new(m, _k, nil), do: m
   defp put_new(m, k, v), do: Map.put_new(m, k, v)
 
+  @doc """
+  Compiles the env's current flags into a `%Eval.Loaded{}` without touching the snapshot (inside a transaction it
+  sees that transaction's writes: `Ket.Flags.Store.preview/2`). `{:ok, config_version, loaded}`.
+  """
+  @spec compile(String.t()) :: {:ok, integer(), Eval.Loaded.t()} | {:error, Error.t()}
+  def compile(env_id) do
+    with {:ok, {_, version, loaded, _}} <- build(env_id), do: {:ok, version, loaded}
+  end
+
+  @doc false
+  # tests: installs a built row `{env_id, version, %Eval.Loaded{}, sdk}` as a reload would
+  def install(built), do: GenServer.call(__MODULE__, {:put, built})
+
+  @doc "Runs one anti-entropy pass now; returns the envs it reloaded."
+  @spec recheck() :: [String.t()]
+  def recheck, do: GenServer.call(__MODULE__, :recheck, 60_000)
+
   # --- rows ---
 
   defp fetch(env_id) do
@@ -163,12 +257,11 @@ defmodule Ket.Flags.Snapshot do
       [row] ->
         {:ok, row}
 
+      # built in the caller (its DB connection), written by this process, which serializes writes
       [] ->
         with :ok <- GenServer.call(__MODULE__, {:watch, env_id}),
-             {:ok, row} <- build(env_id) do
-          put(row)
-          {:ok, row}
-        end
+             {:ok, built} <- build(env_id),
+             do: {:ok, GenServer.call(__MODULE__, {:put, built})}
     end
   end
 
@@ -202,16 +295,29 @@ defmodule Ket.Flags.Snapshot do
     end
   end
 
-  # insert, or replace a row whose version is not newer (atomic)
-  defp put({env_id, version, loaded, sdk} = row) do
-    unless :ets.insert_new(@table, row) do
-      :ets.select_replace(@table, [
-        {{env_id, :"$1", :_, :_}, [{:"=<", :"$1", version}],
-         [{{{:const, env_id}, version, {:const, loaded}, {:const, sdk}}}]}
-      ])
-    end
+  # writes a built env unless a newer one is in; returns the stored env row
+  defp put({env_id, version, %Eval.Loaded{flags: flags}, sdk}) do
+    case lookup(env_id) do
+      [{_, current, _, _} = row] when current > version ->
+        row
 
-    :ok
+      old ->
+        for {k, f} <- flags, do: :ets.insert(@flags, {{env_id, k}, f})
+        row = {env_id, version, Map.new(flags, fn {k, f} -> {k, index_entry(f)} end), sdk}
+        :ets.insert(@table, row)
+
+        for [{_, _, old_index, _}] <- [old],
+            k <- Map.keys(old_index),
+            not is_map_key(flags, k),
+            do: :ets.delete(@flags, {env_id, k})
+
+        row
+    end
+  end
+
+  defp drop(env_id) do
+    :ets.delete(@table, env_id)
+    :ets.match_delete(@flags, {{env_id, :_}, :_})
   end
 
   # --- server ---
@@ -219,27 +325,43 @@ defmodule Ket.Flags.Snapshot do
   @impl true
   def init(_) do
     :ets.new(@table, [:set, :public, :named_table, read_concurrency: true])
+    :ets.new(@flags, [:ordered_set, :public, :named_table, read_concurrency: true])
+    schedule_recheck()
     {:ok, %{watched: MapSet.new(), timers: %{}}}
   end
 
   @impl true
-  def handle_call({:watch, env_id}, _from, s) do
-    if MapSet.member?(s.watched, env_id) do
-      {:reply, :ok, s}
-    else
-      relay(env_id)
-      {:reply, :ok, %{s | watched: MapSet.put(s.watched, env_id)}}
+  def handle_call({:watch, env_id}, _from, s), do: {:reply, :ok, watch(s, env_id)}
+
+  def handle_call({:put, built}, _from, s), do: {:reply, put(built), s}
+
+  def handle_call(:recheck, _from, s), do: {:reply, do_recheck(), s}
+
+  @impl true
+  def handle_info({:changed, env_id, version}, s) do
+    cond do
+      Map.has_key?(s.timers, env_id) ->
+        {:noreply, s}
+
+      match?([{_, v, _, _}] when v >= version, lookup(env_id)) ->
+        {:noreply, s}
+
+      true ->
+        ref = Process.send_after(self(), {:reload, env_id}, @debounce_ms)
+        {:noreply, put_in(s.timers[env_id], ref)}
     end
   end
 
-  @impl true
-  def handle_info({:changed, env_id}, s) do
-    if Map.has_key?(s.timers, env_id) do
-      {:noreply, s}
-    else
-      ref = Process.send_after(self(), {:reload, env_id}, @debounce_ms)
-      {:noreply, put_in(s.timers[env_id], ref)}
+  def handle_info({:toggled, env_id, key, enabled, fv, version}, s) do
+    with false <- Map.has_key?(s.timers, env_id),
+         [{_, v, index, sdk}] when v == version - 1 <- lookup(env_id),
+         %{fv: old_fv} = f when old_fv == fv - 1 <- one(env_id, key) do
+      :ets.insert(@flags, {{env_id, key}, %{f | fv: fv} |> patch_enabled(enabled)})
+      :ets.insert(@table, {env_id, version, index, patch_sdk(sdk, key, enabled, fv, version)})
+      announce(env_id, version)
     end
+
+    {:noreply, s}
   end
 
   def handle_info({:reload, env_id}, s) do
@@ -247,22 +369,92 @@ defmodule Ket.Flags.Snapshot do
     {:noreply, %{s | timers: Map.delete(s.timers, env_id)}}
   end
 
+  def handle_info(:recheck_tick, s) do
+    do_recheck()
+    schedule_recheck()
+    {:noreply, s}
+  end
+
+  # a stub (server locality in the SDK form) has no `enabled`
+  defp patch_enabled(%{stub: false} = f, enabled), do: %{f | enabled: enabled}
+  defp patch_enabled(f, _enabled), do: f
+
+  defp patch_sdk(sdk, key, enabled, fv, version) do
+    flags =
+      for f <- sdk.payload["flags"] do
+        cond do
+          f["key"] != key -> f
+          Map.has_key?(f, "enabled") -> %{f | "fv" => fv, "enabled" => enabled}
+          true -> %{f | "fv" => fv}
+        end
+      end
+
+    body = %{Map.delete(sdk.payload, "generatedAt") | "flags" => flags, "version" => version}
+    payload = Map.put(body, "generatedAt", System.os_time(:millisecond))
+
+    %{
+      version: version,
+      etag: Payload.etag(body),
+      payload: payload,
+      gzip: :zlib.gzip(Jason.encode!(payload))
+    }
+  end
+
   defp reload(env_id) do
     case build(env_id) do
-      {:ok, {_, version, _, _} = row} ->
-        put(row)
-
-        Phoenix.PubSub.local_broadcast(
-          Ket.PubSub,
-          topic(env_id),
-          {:flags_snapshot, env_id, version}
-        )
+      {:ok, built} ->
+        {_, version, _, _} = put(built)
+        announce(env_id, version)
 
       {:error, _} ->
-        :ets.delete(@table, env_id)
+        drop(env_id)
     end
   rescue
     e -> Logger.warning("flag snapshot reload of #{env_id} failed: #{Exception.message(e)}")
+  end
+
+  defp announce(env_id, version),
+    do:
+      Phoenix.PubSub.local_broadcast(
+        Ket.PubSub,
+        topic(env_id),
+        {:flags_snapshot, env_id, version}
+      )
+
+  defp do_recheck do
+    rows = :ets.select(@table, [{{:"$1", :"$2", :_, :_}, [], [{{:"$1", :"$2"}}]}])
+
+    for {env_id, version} <- rows, stale?(env_id, version) do
+      reload(env_id)
+      env_id
+    end
+  end
+
+  defp stale?(env_id, version) do
+    case Tenancy.get_environment(env_id) do
+      nil -> true
+      env -> env.config_version > version
+    end
+  rescue
+    e ->
+      Logger.warning("flag snapshot recheck of #{env_id} failed: #{Exception.message(e)}")
+      false
+  end
+
+  defp schedule_recheck do
+    case Keyword.get(Application.get_env(:ket, __MODULE__, []), :recheck_ms, @recheck_ms) do
+      :infinity -> :ok
+      ms -> Process.send_after(self(), :recheck_tick, ms)
+    end
+  end
+
+  defp watch(s, env_id) do
+    if MapSet.member?(s.watched, env_id) do
+      s
+    else
+      relay(env_id)
+      %{s | watched: MapSet.put(s.watched, env_id)}
+    end
   end
 
   # `{:cfg_changed, kind, version}` names no env, so each env's subscription is its own small process
@@ -284,7 +476,8 @@ defmodule Ket.Flags.Snapshot do
 
   defp relay_loop(parent, env_id) do
     receive do
-      {:cfg_changed, :flags, _version} -> send(parent, {:changed, env_id})
+      {:cfg_changed, :flags, version} -> send(parent, {:changed, env_id, version})
+      {:flag_toggled, ^env_id, k, e, fv, v} -> send(parent, {:toggled, env_id, k, e, fv, v})
       _ -> :ok
     end
 

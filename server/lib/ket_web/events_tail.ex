@@ -1,7 +1,8 @@
 defmodule KetWeb.EventsTail do
   @moduledoc """
-  Live event tail over SSE (02 §15 `events.tail`, 08 §2.7): `GET /api/v1/environments/:env_id/events/tail
-  [?event=<name>|event[]=a&event[]=b][&user=<distinct id>]` with `authorization: Bearer <member token | ket_sk_…>`.
+  Live tail over SSE (02 §15 `events.tail`, 08 §2.7): `GET /api/v1/environments/:env_id/events/tail
+  [?event=<name>|event[]=a&event[]=b][&user=<distinct id | usr_ id>][&props=<JSON [[key, op, value], ...]>]
+  [&stream=events|warnings|crashes]` with `authorization: Bearer <member token | ket_sk_…>`.
 
       retry: 2000
 
@@ -22,7 +23,7 @@ defmodule KetWeb.EventsTail do
   import Plug.Conn
 
   alias Ket.{Error, Keys, Ops}
-  alias Ket.Ingest.Tail
+  alias Ket.Ingest.{Enrich, Tail}
   alias KetWeb.Problem
 
   @defaults [rate: 1000, flush_ms: 100, heartbeat_ms: 25_000]
@@ -36,16 +37,24 @@ defmodule KetWeb.EventsTail do
   def call(conn, env_id) do
     conn = fetch_query_params(conn)
     token = bearer(conn)
-    params = conn.query_params |> wrap("event") |> Map.put("env_id", env_id)
+
+    params =
+      conn.query_params |> wrap("event") |> json_param("props") |> Map.put("env_id", env_id)
 
     with {:ok, actor} <- authorize(token),
          {:ok, filter} <- run(actor, params),
-         :ok <- Tail.admit(filter.env_id, {actor.kind, actor.id}) do
+         :ok <- Tail.admit(filter.env_id, {actor.kind, actor.id}, filter.stream) do
       stream(conn, %{
         token: token,
         params: params,
         filter: filter,
         cap: max(div(config(:rate) * config(:flush_ms), 1000), 1),
+        # the message key of `Ket.Ingest.Tail`: the env for events, `{env, stream}` for the other streams
+        key:
+          if(filter.stream == "events",
+            do: filter.env_id,
+            else: {filter.env_id, filter.stream}
+          ),
         buf: [],
         n: 0,
         dropped: 0,
@@ -61,6 +70,16 @@ defmodule KetWeb.EventsTail do
   defp wrap(q, key) do
     case q do
       %{^key => v} when is_binary(v) -> Map.put(q, key, [v])
+      _ -> q
+    end
+  end
+
+  # `props` travels as JSON text in the query; anything that does not parse is left for the Op to reject
+  defp json_param(q, key) do
+    with %{^key => v} when is_binary(v) <- q,
+         {:ok, decoded} <- Jason.decode(v) do
+      Map.put(q, key, decoded)
+    else
       _ -> q
     end
   end
@@ -108,7 +127,7 @@ defmodule KetWeb.EventsTail do
 
   defp loop(conn, st) do
     receive do
-      {:ket_tail, env, rows, skipped} when env == st.filter.env_id ->
+      {:ket_tail, key, rows, skipped} when key == st.key ->
         loop(conn, add(st, rows, skipped))
 
       :ket_tail_flush ->
@@ -169,13 +188,89 @@ defmodule KetWeb.EventsTail do
       else: st
   end
 
-  defp keep?(%{event: events, user: user}, row) do
-    (events == nil or row.event in events) and
-      (user == nil or user in [row.distinct_id, row.anonymous_id, row.app_user_id])
+  defp keep?(filter, row) do
+    (filter.event == nil or row[:event] in filter.event) and
+      (filter.user == nil or filter.user in user_ids(row)) and
+      Enum.all?(filter.props, &prop?(&1, row))
   end
 
-  defp json_row(%{properties: nil} = row), do: row
-  defp json_row(row), do: %{row | properties: Jason.Fragment.new(row.properties)}
+  defp user_ids(row),
+    do: [row[:distinct_id], row[:anonymous_id], row[:app_user_id], row[:user_id]]
+
+  # 08 §2.7 props filters: a promoted `$` key reads the row's columns, any other key its properties
+  defp prop?({key, op, want}, row) do
+    have =
+      case Map.fetch(promoted(), key) do
+        {:ok, col} -> get_in(row, [:columns, col])
+        :error -> property(row, key)
+      end
+
+    compare(op, have, want)
+  end
+
+  # the enrichment columns are addressable by their `$` name too
+  @geo %{
+    "$country_code" => :country_code,
+    "$region" => :region,
+    "$city" => :city,
+    "$referring_domain" => :referring_domain
+  }
+  defp promoted, do: Map.merge(Enrich.promoted(), @geo)
+
+  defp property(%{properties: text}, key) when is_binary(text) do
+    case Jason.decode(text) do
+      {:ok, %{} = props} ->
+        case Map.fetch(props, key) do
+          {:ok, v} -> v
+          :error -> get_path(props, String.split(key, "."))
+        end
+
+      _ ->
+        nil
+    end
+  end
+
+  defp property(_row, _key), do: nil
+
+  defp get_path(v, []), do: v
+  defp get_path(%{} = m, [k | rest]), do: get_path(Map.get(m, k), rest)
+  defp get_path(_, _), do: nil
+
+  defp compare("is_set", have, _), do: have != nil
+  defp compare("is_not_set", have, _), do: have == nil
+  defp compare(_op, nil, _want), do: false
+  defp compare("eq", have, want), do: same?(have, want)
+  defp compare("neq", have, want), do: not same?(have, want)
+
+  defp compare("contains", have, want) when is_binary(have),
+    do: String.contains?(String.downcase(have), String.downcase(to_string(want)))
+
+  defp compare(op, have, want) when is_number(have) and is_number(want) do
+    case op do
+      "gt" -> have > want
+      "gte" -> have >= want
+      "lt" -> have < want
+      "lte" -> have <= want
+      _ -> false
+    end
+  end
+
+  defp compare(_op, _have, _want), do: false
+
+  # a filter value typed in a query string compares to a number or boolean by its text
+  defp same?(have, want) when is_binary(want) and not is_binary(have),
+    do: Jason.encode!(have) == want
+
+  defp same?(have, want), do: have == want
+
+  defp json_row(row) do
+    Enum.reduce([:properties, :set, :set_once], row, fn k, row ->
+      case row do
+        %{^k => text} when is_binary(text) -> %{row | k => Jason.Fragment.new(text)}
+        _ -> row
+      end
+    end)
+  end
 
   # the refs stay in the process dictionary so the stream can cancel them before its process serves another request
   defp timer(msg, ms) do

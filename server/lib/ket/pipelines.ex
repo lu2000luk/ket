@@ -964,7 +964,11 @@ defmodule Ket.Pipelines do
         env_id: x.env_id,
         database: Keyword.get(conf, :database) || database(),
         secret: boot[:secret_key_base],
-        request_id: x.id
+        cluster: boot[:ch_cluster],
+        request_id: x.id,
+        # what sql.query resolves from the project: saved views, group types, cohort names
+        views: Ket.Insights.Saved.views(x.project_id),
+        group_types: Ket.Groups.type_indexes(x.project_id)
       ] ++ Keyword.take(conf, [:admin_conn])
 
     with {:ok, vars} <- variables(src["variables"]),

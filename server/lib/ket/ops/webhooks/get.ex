@@ -21,7 +21,9 @@ defmodule Ket.Ops.Webhooks.Get do
     name: "webhooks.get",
     summary: "Get a webhook endpoint",
     description:
-      "Reads one endpoint (url, events, enabled, disabled_reason). The secret is never returned.",
+      "Reads one endpoint (url, events, enabled, disabled_reason) and its delivery health: the last 24 h " <>
+        "counts per status, success rate, last success and failure, and failing_since (endpoints failing 5 " <>
+        "days are disabled). The secret is never returned.",
     permission: "pipelines:read",
     scope: :org,
     input: Input,
@@ -55,6 +57,6 @@ defmodule Ket.Ops.Webhooks.Get do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, e} <- Ket.Webhooks.get_endpoint(opts[:target], input.id),
-         do: {:ok, Endpoint.render(e)}
+         do: {:ok, Map.put(Endpoint.render(e), :health, Ket.Webhooks.health(e))}
   end
 end

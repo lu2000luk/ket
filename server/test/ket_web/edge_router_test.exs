@@ -11,6 +11,8 @@ defmodule KetWeb.Edge.RouterTest do
 
   @vectors Path.expand("../../../packages/wire/vectors", __DIR__)
   @kpk "application/vnd.ket.kpk"
+  # a client ts inside the default 365-day retention
+  @ts System.os_time(:millisecond) - 86_400_000
 
   setup do
     {:ok, org} = Tenancy.create_org(%{slug: "acme", name: "Acme"})
@@ -32,6 +34,17 @@ defmodule KetWeb.Edge.RouterTest do
     IngestWALMemory.reset()
     :ets.delete_all_objects(RateLimit.table())
     :ets.delete_all_objects(:ket_ingest_dedup)
+
+    # the fixtures carry fixed timestamps and sent_at: no clock-skew shift (KetWeb.EdgeEnrichTest covers it)
+    old = Application.get_env(:ket, :ingest, [])
+
+    Application.put_env(
+      :ket,
+      :ingest,
+      Keyword.put(old, :skew_threshold_ms, 100 * 365 * 86_400_000)
+    )
+
+    on_exit(fn -> Application.put_env(:ket, :ingest, old) end)
 
     %{pk: pk, sk: sk, pk_key: pk_key, env: env, org: org}
   end
@@ -225,7 +238,7 @@ defmodule KetWeb.Edge.RouterTest do
         Keyword.put(Application.get_env(:ket, :ingest), :rates, %{sk: {2, 100}})
       )
 
-      events = for i <- 1..3, do: %{"event" => "e#{i}", "anonymous_id" => "a", "ts" => 1}
+      events = for i <- 1..3, do: %{"event" => "e#{i}", "anonymous_id" => "a", "ts" => @ts}
 
       # three events cost min(3, rate 2) = 2 with no burst, so the second import finds the bucket empty
       assert json(%{"events" => events}, sk, "/i/v1/import").status == 200
@@ -289,7 +302,7 @@ defmodule KetWeb.Edge.RouterTest do
     test "gzip and zstd JSON bodies are inflated within the 4 MiB bound", %{sk: sk} do
       b = %{
         "batch_id" => "019aa0f1-2c3d-7a11-9b22-334455667788",
-        "events" => [%{"event" => "x", "anonymous_id" => "a", "ts" => 1}]
+        "events" => [%{"event" => "x", "anonymous_id" => "a", "ts" => @ts}]
       }
 
       raw = Jason.encode!(b)
@@ -338,16 +351,16 @@ defmodule KetWeb.Edge.RouterTest do
       deep = Enum.reduce(1..10, 1, fn _, acc -> [acc] end)
 
       events = [
-        %{"event" => "ok", "anonymous_id" => "a", "ts" => 1},
-        %{"event" => String.duplicate("n", 201), "anonymous_id" => "a", "ts" => 1},
-        %{"event" => "who", "anonymous_id" => String.duplicate("i", 201), "ts" => 1},
-        %{"event" => "nobody", "ts" => 1},
+        %{"event" => "ok", "anonymous_id" => "a", "ts" => @ts},
+        %{"event" => String.duplicate("n", 201), "anonymous_id" => "a", "ts" => @ts},
+        %{"event" => "who", "anonymous_id" => String.duplicate("i", 201), "ts" => @ts},
+        %{"event" => "nobody", "ts" => @ts},
         %{"anonymous_id" => "a"},
         %{"event" => "bad_ts", "anonymous_id" => "a", "ts" => "yesterday"},
         %{
           "event" => "huge",
           "anonymous_id" => "a",
-          "ts" => 1,
+          "ts" => @ts,
           "properties" => %{
             "a" => String.duplicate("x", 60_000),
             "b" => String.duplicate("y", 60_000),
@@ -356,14 +369,14 @@ defmodule KetWeb.Edge.RouterTest do
             "e" => String.duplicate("v", 60_000)
           }
         },
-        %{"event" => "many", "anonymous_id" => "a", "ts" => 1, "properties" => many},
+        %{"event" => "many", "anonymous_id" => "a", "ts" => @ts, "properties" => many},
         %{
           "event" => "long",
           "anonymous_id" => "a",
-          "ts" => 1,
+          "ts" => @ts,
           "properties" => %{"s" => String.duplicate("é", 40_000), String.duplicate("k", 201) => 1}
         },
-        %{"event" => "deep", "anonymous_id" => "a", "ts" => 1, "properties" => %{"d" => deep}}
+        %{"event" => "deep", "anonymous_id" => "a", "ts" => @ts, "properties" => %{"d" => deep}}
       ]
 
       conn = json(%{"events" => events}, sk)
@@ -457,7 +470,9 @@ defmodule KetWeb.Edge.RouterTest do
                appended()
     end
 
-    test "timestamps are bounded: future is the receive time, too old is clamped", %{sk: sk} do
+    test "timestamps are bounded: future is the receive time, past retention is dropped", %{
+      sk: sk
+    } do
       now = System.os_time(:millisecond)
 
       events = [
@@ -468,11 +483,10 @@ defmodule KetWeb.Edge.RouterTest do
 
       conn = json(%{"events" => events}, sk)
       assert %{"future_timestamp" => 1, "too_old" => 1} = body(conn)["warnings"]
-      [future, old, ok] = appended()
+      [future, ok] = appended()
 
       assert elem(future, 1) in now..System.os_time(:millisecond)
       assert %{"$ts_adjusted" => true} = :json.decode(elem(future, 8))
-      assert elem(old, 1) >= now - 367 * 86_400_000 and rem(elem(old, 1), 86_400_000) == 0
       assert elem(ok, 1) == now - 1000
     end
 
@@ -511,7 +525,7 @@ defmodule KetWeb.Edge.RouterTest do
     test "a retried batch_id answers duplicate without a second append", %{sk: sk} do
       batch = %{
         "batch_id" => "019aa0f1-2c3d-7a11-9b22-334455667788",
-        "events" => [%{"event" => "a", "anonymous_id" => "x", "ts" => 1}]
+        "events" => [%{"event" => "a", "anonymous_id" => "x", "ts" => @ts}]
       }
 
       assert %{"accepted" => 1, "duplicate" => false} = batch |> json(sk) |> body()
@@ -524,7 +538,7 @@ defmodule KetWeb.Edge.RouterTest do
     end
 
     test "events without a uuid or batch_id still get distinct v7 uuids", %{sk: sk} do
-      events = for n <- 1..2, do: %{"event" => "e#{n}", "anonymous_id" => "x", "ts" => 1}
+      events = for n <- 1..2, do: %{"event" => "e#{n}", "anonymous_id" => "x", "ts" => @ts}
       assert json(%{"events" => events}, sk).status == 200
       assert [<<_::48, 7::4, _::12, 2::2, _::62>> = a, b] = appended() |> Enum.map(&elem(&1, 7))
       assert a != b

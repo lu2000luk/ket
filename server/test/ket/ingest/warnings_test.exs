@@ -121,6 +121,32 @@ defmodule Ket.Ingest.WarningsTest do
 
     assert [%{code: "future_timestamp"}] = list(c, %{"code" => ["future_timestamp"]})
     assert [%{event: "view"}] = list(c, %{"event" => "view"})
+  end
+
+  test "enrichment's per-event warnings and dropped events name their event, never with the IP",
+       c do
+    events = [
+      %{
+        "event" => "old",
+        "anonymous_id" => "a",
+        "ts" => 1,
+        "properties" => %{"$ip" => "198.51.100.7"}
+      },
+      %{
+        "event" => "tv",
+        "anonymous_id" => "a",
+        "properties" => %{"$device_type" => "watch", "$ip" => "198.51.100.7"}
+      }
+    ]
+
+    assert post(c, Jason.encode!(%{"events" => events})).status == 200
+    ws = Map.new(list(c), &{{&1.code, &1.event}, &1})
+
+    assert %{count: 1, sample: old} = ws[{"too_old", "old"}]
+    assert %{count: 1, sample: tv} = ws[{"unknown_registry_value", "tv"}]
+    refute old =~ "198.51.100"
+    refute tv =~ "198.51.100"
+    refute Map.has_key?(ws, {"too_old", ""})
     assert [] = list(c, %{"to" => "2001-01-01T00:00:00Z"})
   end
 

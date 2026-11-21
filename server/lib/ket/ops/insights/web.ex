@@ -16,9 +16,13 @@ defmodule Ket.Ops.Insights.Web do
       title: "InsightsWebInput",
       type: :object,
       properties:
-        Map.put(@web.properties, :env_id, %Schema{
-          type: :string,
-          description: "Environment id (`env_...`)"
+        Map.merge(@web.properties, %{
+          env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
+          refresh: %Schema{
+            type: :boolean,
+            nullable: true,
+            description: "Skip the result cache read and store the new result (default false)"
+          }
         }),
       required: [:env_id | @web.required],
       additionalProperties: false
@@ -28,6 +32,7 @@ defmodule Ket.Ops.Insights.Web do
   defmodule Output do
     @moduledoc false
     require OpenApiSpex
+    alias Ket.Query.Web
 
     OpenApiSpex.schema(%{
       title: "InsightsWebOutput",
@@ -44,9 +49,11 @@ defmodule Ket.Ops.Insights.Web do
         tables: %Schema{
           type: :object,
           description:
-            "pages, entry_pages, exit_pages, referrers, utm_sources, utm_mediums, utm_campaigns, " <>
-              "device_types, browsers, os, countries"
+            "pages, outbound_links, not_found_pages and the session tables " <>
+              Enum.join(Web.dims(), ", ")
         },
+        vitals: %Schema{type: :object, description: "lcp, inp, cls, fcp, ttfb percentiles; pages"},
+        engagement: %Schema{type: :object, description: "scroll depth and time on page; pages"},
         compare: %Schema{type: :object, nullable: true},
         meta: %Schema{type: :object}
       },
@@ -58,16 +65,15 @@ defmodule Ket.Ops.Insights.Web do
     name: "insights.web",
     summary: "Web analytics dashboard",
     description: """
-    The web analytics tiles of one environment over `date_range` (`from`/`to` as in `insights.query`):
-    `overview` (visitors, pageviews, sessions, bounce rate, average session duration in seconds), a `series`
-    per `interval` bucket (visitors, pageviews, sessions) and `tables` of the top `limit` values (default 10):
-    `pages` by pageviews and visitors, and per session entry and exit pages, referring domains, UTM sources,
-    mediums and campaigns, device types, browsers, OS and countries with visitors, sessions and bounce rate.
-    Visitors are merged users (a cookieless visitor counts once per day). A session belongs to the period it
-    started in; it bounces with at most one pageview or screen and under 10 s. `filters` (insight filters)
-    select the `$pageview` events, and the sessions with a matching pageview. `compare: "previous_period"`
-    adds the previous period's overview and series. `meta.rollup` is `web_hourly` when the hourly rollup
-    answered pageviews and visitors (its visitors are not merged).
+    Web analytics of one environment over `date_range` (as in `insights.query`): `overview` (visitors,
+    pageviews, sessions, bounce rate, avg session duration s), `series` per `interval`, `tables` of the top
+    `limit` (default 10): pages, outbound links, 404 pages (title has 404 / not found) and per session entry
+    and exit page, referrer, channel type, UTM source/medium/campaign/content/term, device, browser, OS, screen
+    size, country, region, city, language, hostname; `vitals` (LCP INP CLS FCP TTFB p50-p99, ratings, per
+    page) and `engagement` (scroll depth, time on page). Visitors are merged users. `filters` (insight
+    filters, `$channel_type` too) and `path_prefix` select the events of every tile. `goals` (event or path
+    glob) add conversions to the overview and session tables. `bots`: exclude/include/only.
+    `compare: "previous_period"` repeats every tile for the previous period. `refresh` skips the cache.
     """,
     permission: "insights:read",
     scope: :environment,
@@ -104,10 +110,11 @@ defmodule Ket.Ops.Insights.Web do
     target = opts[:target]
 
     Insights.web(
-      input |> Op.params() |> Map.delete(:env_id),
+      input |> Op.params() |> Map.drop([:env_id, :refresh]),
       # `:canon_fn`: tests migrate their own function name
       Keyword.merge(Keyword.take(opts, [:conn, :canon_fn]),
-        cache: true,
+        cache: if(input.refresh, do: :refresh, else: true),
+        group_types: Ket.Groups.type_indexes(target.project_id),
         config_version: target.env.config_version,
         env_id: target.env_id,
         timezone: Tenancy.get_project(target.project_id).timezone,

@@ -26,6 +26,8 @@ defmodule Ket.Error do
     # script-backed edge routes (03 Â§6.2)
     compute_failed: 503,
     script_error: 500,
+    method_not_allowed: 405,
+    gone: 410,
     # edge ingest (02 §5.3, packages/wire/SPEC.md §9)
     invalid_frame: 400,
     unsupported_wire_version: 400,

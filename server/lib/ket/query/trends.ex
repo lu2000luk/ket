@@ -7,14 +7,67 @@ defmodule Ket.Query.Trends do
   only identifiers that reach the text are the database and canonical-id function names (validated by
   `Ket.Query.Ctx`), promoted column names (a fixed list) and whitelisted JSON keys (`Ket.Query.Prop`).
 
+  Maths beyond 02 §10.2 (designed like the mature products, PostHog "count per user" and "first time"):
+
+    * `per_user_avg|min|max|median|p90|p95|p99`: per bucket, each actor's event count (or, with `prop`, the
+      sum of that numeric property, missing values as 0), then that aggregate over the actors;
+    * `first_time`: actors whose first-ever matching event (series filters apply) is in the bucket. It reads
+      the series event's whole history before `to` (pruned by the `(env, event)` sort key), not only the
+      range; a breakdown value is the one of that first event;
+    * `p75` of a numeric property, like the other percentiles.
+
+  Stickiness ratios (DAU/MAU) are a formula over two series: `dau` and `mau` of one event, `A / B`.
+
+  Display options (`trends: %{display, smoothing}`) are applied by `Ket.Insights.Trends` after the query;
+  `display: "cumulative"` with `unique_users` or `dau` instead counts each actor in the first bucket it is
+  active in (per breakdown value), so the running total is the distinct actors so far.
+
   Output columns: `s` (series index), `bd` (breakdown value, `''` without breakdown), `ts` (bucket start,
   epoch seconds), `bucket` (local ISO 8601 with offset) and `v` (Float64, NULL for an empty bucket of a
   property aggregate).
   """
+  alias Ket.Error
   alias Ket.Query.{Ast, Compiled, Ctx, Filter, Groups, Limits, Params, Plan, Prop, Range}
 
   @zero_uuid "toUUID('00000000-0000-0000-0000-000000000000')"
-  @quantiles %{"median" => "0.5", "p90" => "0.9", "p95" => "0.95", "p99" => "0.99"}
+  @quantiles %{
+    "median" => "0.5",
+    "p75" => "0.75",
+    "p90" => "0.9",
+    "p95" => "0.95",
+    "p99" => "0.99"
+  }
+  @per_user %{
+    "per_user_avg" => "avg(c)",
+    "per_user_min" => "min(c)",
+    "per_user_max" => "max(c)",
+    "per_user_median" => "quantile(0.5)(c)",
+    "per_user_p90" => "quantile(0.9)(c)",
+    "per_user_p95" => "quantile(0.95)(c)",
+    "per_user_p99" => "quantile(0.99)(c)"
+  }
+  @cumulative_maths ~w(total sum unique_users dau first_time)
+
+  @doc "Trends-only checks; fills the `trends` display defaults."
+  @spec validate(Ast.t()) :: {:ok, Ast.t()} | {:error, Error.t()}
+  def validate(%Ast{} = ast) do
+    t = ast.trends || %{}
+    display = t[:display] || "linear"
+
+    if display == "cumulative" and
+         Enum.any?(ast.series, &((&1.math || "total") not in @cumulative_maths)),
+       do:
+         {:error,
+          Error.new(
+            :invalid_input,
+            "cumulative display takes math #{Enum.join(@cumulative_maths, ", ")}"
+          )},
+       else: {:ok, %{ast | trends: %{display: display, smoothing: t[:smoothing] || 1}}}
+  end
+
+  @doc false
+  def cumulative?(%{trends: %{display: "cumulative"}}), do: true
+  def cumulative?(_), do: false
 
   @spec compile(Ast.t(), map, Ctx.t(), :current | :previous) :: {:ok, Compiled.t()}
   def compile(%Ast{} = ast, prep, %Ctx{} = ctx, period \\ :current) do
@@ -85,31 +138,51 @@ defmodule Ket.Query.Trends do
     {where, params} = where(s, e, ast, prep, ctx, params)
     {bd, from, params} = breakdown(ast.breakdown, ctx, sample_tbl(ctx, ast), params)
 
-    if s.math in ~w(wau mau) do
-      rolling(s, i, ast, ctx, bd, from, where, params)
-    else
-      {top, params} = top_n(ast.breakdown, s, ctx, bd, from, where, params)
-      {agg, params} = agg(s, ast, ctx, params)
-      bd_sql = bd_value(bd, top)
+    src = {bd, from, where}
 
-      sql = """
-        SELECT toUInt8(#{i}) AS s, #{bd_sql} AS bd, #{Range.bucket_sql(prep.interval, "ts")} AS b, #{agg} AS v
-        FROM #{from}
-        WHERE #{where}
-        GROUP BY bd, b
-      """
+    cond do
+      s.math in ~w(wau mau) ->
+        rolling(s, i, ast, ctx, bd, from, where, params)
 
-      {sql, params}
+      s.math == "first_time" ->
+        first_time(i, ast, prep, ctx, src, params)
+
+      s.math in ~w(unique_users dau) and cumulative?(ast) ->
+        first_active(s, i, ast, prep, ctx, src, params)
+
+      is_map_key(@per_user, s.math) ->
+        per_user(s, i, ast, prep, ctx, src, params)
+
+      true ->
+        plain(s, i, ast, prep, ctx, src, params)
     end
+  end
+
+  defp plain(s, i, ast, prep, ctx, {bd, from, where}, params) do
+    {top, params} = top_n(ast.breakdown, s, ctx, bd, from, where, params)
+    {agg, params} = agg(s, ast, ctx, params)
+    bd_sql = bd_value(bd, top)
+
+    sql = """
+      SELECT toUInt8(#{i}) AS s, #{bd_sql} AS bd, #{Range.bucket_sql(prep.interval, "ts")} AS b, #{agg} AS v
+      FROM #{from}
+      WHERE #{where}
+      GROUP BY bd, b
+    """
+
+    {sql, params}
   end
 
   defp where(s, e, ast, prep, ctx, params) do
     base = ["env_id = {env:UUID}", "event = #{e}", "ts >= from_ts", "ts < to_ts"]
 
     base =
-      if s.math in ~w(wau mau),
-        do: List.replace_at(base, 2, "ts >= #{lookback(s.math)}"),
-        else: base
+      case s.math do
+        m when m in ~w(wau mau) -> List.replace_at(base, 2, "ts >= #{lookback(s.math)}")
+        # first-ever activity: no lower bound
+        "first_time" -> List.delete_at(base, 2)
+        _ -> base
+      end
 
     base = if ast.exclude_bots, do: base ++ ["is_bot = 0"], else: base
     base = base ++ Groups.actor_where(ctx)
@@ -138,32 +211,35 @@ defmodule Ket.Query.Trends do
     "subtractDays(toStartOfDay(from_ts, {tz:String}), #{n})"
   end
 
-  # {string expression for the breakdown value (`''` = none), FROM clause (with a JOIN for user scope), params}
-  defp breakdown(nil, _ctx, tbl, params), do: {"''", tbl, params}
+  @doc false
+  # {string expression for the breakdown value (`''` = none), FROM clause (with a JOIN for user scope), params};
+  # shared with stickiness, retention and lifecycle
+  def breakdown(nil, _ctx, tbl, params), do: {"''", tbl, params}
 
-  defp breakdown(%{scope: "user", prop: prop}, ctx, tbl, params) do
+  def breakdown(%{scope: "user", prop: prop}, ctx, tbl, params) do
     {sub, params} = Filter.user_prop_sql(ctx, params, prop, "ub_u", "ub_sx")
     from = "#{tbl} LEFT JOIN (#{sub}) AS ub ON #{ctx.canon_fn}(user_id) = ub.ub_u"
     {"ifNull(ub.ub_sx, '')", from, params}
   end
 
-  defp breakdown(%{scope: "group", group_type: t, prop: prop}, ctx, tbl, params)
-       when is_binary(t) do
+  def breakdown(%{scope: "group", group_type: t, prop: prop}, ctx, tbl, params)
+      when is_binary(t) do
     i = Groups.index!(ctx, t)
     {sub, params} = Groups.prop_sql(ctx, params, i, prop, "gb_g", "gb_sx")
     from = "#{tbl} LEFT JOIN (#{sub}) AS gb ON group_#{i} = gb.gb_g"
     {"ifNull(gb.gb_sx, '')", from, params}
   end
 
-  defp breakdown(%{scope: scope, prop: prop}, _ctx, tbl, params) do
+  def breakdown(%{scope: scope, prop: prop}, _ctx, tbl, params) do
     {:ok, ref} = Prop.resolve(scope, prop)
     {sx, _, _} = Prop.exprs(ref)
     {sx, tbl, params}
   end
 
-  defp sample_tbl(ctx, %{sampling: nil}), do: "#{ctx.database}.events"
+  @doc false
+  def sample_tbl(ctx, %{sampling: nil}), do: "#{ctx.database}.events"
   # the fraction is a validated float: SAMPLE needs a literal, not a param
-  defp sample_tbl(ctx, %{sampling: f}), do: "#{ctx.database}.events SAMPLE #{f}"
+  def sample_tbl(ctx, %{sampling: f}), do: "#{ctx.database}.events SAMPLE #{f}"
 
   defp none(raw), do: "if(#{raw} = '', '$none', #{raw})"
 
@@ -181,9 +257,22 @@ defmodule Ket.Query.Trends do
     {sql, params}
   end
 
-  defp bd_value("''", nil), do: "''"
-  defp bd_value(bd, nil), do: none(bd)
-  defp bd_value(bd, top), do: "if(#{none(bd)} IN (#{top}), #{none(bd)}, '$other')"
+  @doc false
+  # the final breakdown value of an event row: `$none` when missing, `$other` outside the top values
+  def bd_value("''", nil), do: "''"
+  def bd_value(bd, nil), do: none(bd)
+  def bd_value(bd, top), do: "if(#{none(bd)} IN (#{top}), #{none(bd)}, '$other')"
+
+  @doc false
+  # phase 1 of the top-N by unique actors (stickiness, retention, lifecycle): the best `limit` values
+  def top_actors(nil, _ctx, _bd, _from, _where), do: nil
+
+  def top_actors(b, ctx, bd, from, where) do
+    """
+    SELECT #{none(bd)} AS bdv FROM #{from} WHERE #{where}
+        GROUP BY bdv ORDER BY uniq(#{canon(ctx)}) DESC, bdv ASC LIMIT #{b.limit}
+    """
+  end
 
   # ---- aggregates ----
 
@@ -207,8 +296,8 @@ defmodule Ket.Query.Trends do
       "unique_sessions" ->
         {"toFloat64(uniqIf(session_id, session_id != #{@zero_uuid}))", params}
 
-      "per_user_avg" ->
-        {"toFloat64(count()) / uniq(#{canon(ctx)})", params}
+      m when is_map_key(@per_user, m) ->
+        {"toFloat64(#{per_user_val(s)}) / uniq(#{canon(ctx)})", params}
 
       "sum" ->
         {"toFloat64(sum(#{nx(s)}))#{scale}", params}
@@ -221,7 +310,8 @@ defmodule Ket.Query.Trends do
     end
   end
 
-  # what the top-N ranks by: the series' own aggregate; rolling uniques rank by uniques over the range
+  # what the top-N ranks by: the series' own aggregate; rolling uniques rank by uniques over the range;
+  # per-user maths by the per-user average over the range
   defp rank_agg(%{math: m} = s, ctx, params) do
     if m in ~w(wau mau),
       do: {"uniq(#{canon(ctx)})", params},
@@ -230,6 +320,76 @@ defmodule Ket.Query.Trends do
 
   # the counted actor: canonical user, or a group key with `aggregation_group_type`
   defp canon(ctx), do: Groups.actor(ctx)
+
+  defp per_user_val(%{prop: p}) when p in [nil, ""], do: "count()"
+  defp per_user_val(s), do: "sum(ifNull(#{nx(s)}, 0))"
+
+  # ---- count per actor: the per-bucket aggregate of each actor's count (or property sum) ----
+
+  defp per_user(s, i, ast, prep, ctx, {bd, from, where}, params) do
+    {top, params} = top_n(ast.breakdown, s, ctx, bd, from, where, params)
+
+    sql = """
+      SELECT toUInt8(#{i}) AS s, bd, b, toNullable(toFloat64(#{@per_user[s.math]})) AS v FROM (
+        SELECT #{bd_value(bd, top)} AS bd, #{Range.bucket_sql(prep.interval, "ts")} AS b, #{canon(ctx)} AS u,
+               toFloat64(#{per_user_val(s)}) AS c
+        FROM #{from}
+        WHERE #{where}
+        GROUP BY bd, b, u
+      )
+      GROUP BY bd, b
+    """
+
+    {sql, params}
+  end
+
+  # ---- first-time actors: first-ever matching event in the bucket ----
+
+  defp first_time(i, ast, prep, ctx, {bd, from, where}, params) do
+    bv = if bd == "''", do: "''", else: none("argMin(#{bd}, ts)")
+
+    sql = """
+      SELECT toUInt8(#{i}) AS s, #{fold_ranked(ast.breakdown)} AS bd, #{Range.bucket_sql(prep.interval, "first")} AS b,
+             toNullable(toFloat64(count())) AS v
+      FROM (
+        SELECT u, first, bv, dense_rank() OVER (ORDER BY bc DESC, bv ASC) AS rk FROM (
+          SELECT u, first, bv, count() OVER (PARTITION BY bv) AS bc FROM (
+            SELECT #{canon(ctx)} AS u, min(ts) AS first, #{bv} AS bv
+            FROM #{from}
+            WHERE #{where}
+            GROUP BY u
+            HAVING first >= from_ts
+          )
+        )
+      )
+      GROUP BY bd, b
+    """
+
+    {sql, params}
+  end
+
+  defp fold_ranked(nil), do: "bv"
+  defp fold_ranked(b), do: "if(rk <= #{b.limit}, bv, '$other')"
+
+  # ---- cumulative uniques: each actor once, in the first bucket it is active in (per breakdown value) ----
+
+  defp first_active(s, i, ast, prep, ctx, {bd, from, where}, params) do
+    {top, params} = top_n(ast.breakdown, s, ctx, bd, from, where, params)
+
+    sql = """
+      SELECT toUInt8(#{i}) AS s, bd, #{Range.bucket_sql(prep.interval, "first")} AS b,
+             toNullable(toFloat64(count())) AS v
+      FROM (
+        SELECT #{bd_value(bd, top)} AS bd, #{canon(ctx)} AS u, min(ts) AS first
+        FROM #{from}
+        WHERE #{where}
+        GROUP BY bd, u
+      )
+      GROUP BY bd, b
+    """
+
+    {sql, params}
+  end
 
   defp nx(s) do
     {:ok, ref} = Prop.resolve("event", s.prop)

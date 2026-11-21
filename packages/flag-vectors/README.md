@@ -83,7 +83,10 @@ The payload is what `/f/v1/rules` serves (05 §4.3, built by `Ket.Flags.Payload.
 (`[[key, value], …]`), `off` (variant key), `prereq` (`[[flag, [allowed variants]], …]`), `targets`
 (`[[variant, ["set", id]], …]`, ids into `sets`), `rules` (`{id, if: KIR, serve}` or `{id, if, rollout, split,
 salt?}`), `default` (`{serve}` or `{rollout, split}`), `bucketBy`, `track`, `locality`, `exp` (`{id, rule}` or null),
-`archived` (true while an archived flag is still served). A stub is `{key, type, fv, locality: "server", enum?}`.
+`archived` (true while an archived flag is still served), `clientVisible` (whether a pk caller may see it; on every
+flag, stubs included, so a server SDK builds a browser bootstrap locally with only these flags, 05 §6.5). A stub is
+`{key, type, fv, locality: "server", enum?, clientVisible}`. Evaluation ignores `clientVisible`; payloads without it
+(older servers) are valid.
 
 Evaluation (05 §4.4), first match wins:
 

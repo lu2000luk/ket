@@ -38,6 +38,9 @@ defmodule Ket.Config do
     ingest_skew_threshold_ms: [type: :non_neg_integer, default: 60_000],
     ingest_region_header: [type: {:or, [:string, nil]}],
     ingest_region_subdivision_header: [type: {:or, [:string, nil]}],
+    geoip_db: [type: :string, default: "/var/lib/ket/geoip/dbip-city-lite.mmdb"],
+    geoip_asn_db: [type: :string, default: "/var/lib/ket/geoip/dbip-asn-lite.mmdb"],
+    geoip_auto_update: [type: :boolean, default: true],
     wal_dir: [type: :string, default: "/var/lib/ket/wal"],
     wal_max_bytes: [type: :pos_integer, default: 20 * 1024 * 1024 * 1024],
     wal_fsync: [type: {:in, [:group, :interval_10ms, :none]}, default: :group],
@@ -81,6 +84,10 @@ defmodule Ket.Config do
     # consent region from a trusted proxy's geo header, e.g. cf-ipcountry / cf-region-code (Ket.Ingest.Region)
     {:ingest_region_header, "KET_INGEST_REGION_HEADER", :string, false},
     {:ingest_region_subdivision_header, "KET_INGEST_REGION_SUBDIVISION_HEADER", :string, false},
+    # GeoIP mmdb files (02 §3.4, OD-35; a MaxMind file is accepted) and the RefreshGeoIP job for the default paths
+    {:geoip_db, "KET_GEOIP_DB", :string, false},
+    {:geoip_asn_db, "KET_GEOIP_ASN_DB", :string, false},
+    {:geoip_auto_update, "KET_GEOIP_AUTO_UPDATE", :bool, false},
     # edge WAL (01 §6.3): directory on durable storage, disk cap (the pressure gate is 80 %), fsync mode
     {:wal_dir, "KET_WAL_DIR", :string, false},
     {:wal_max_bytes, "KET_WAL_MAX_BYTES", :pos_int, false},

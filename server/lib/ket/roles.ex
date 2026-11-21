@@ -3,12 +3,12 @@ defmodule Ket.Roles do
   One supervision subtree per `KET_ROLES` role. Later steps add children to `children/1`.
   """
   use Boundary,
-    deps: [Ket.Crashes, Ket.Flags, Ket.Health, Ket.Shard, Ket.Scripts, Ket.Ingest, Ket.UserKV],
+    deps: [Ket.Crashes, Ket.Flags, Ket.Shard, Ket.Scripts, Ket.Ingest, Ket.UserKV],
     exports: []
 
   alias Ket.Roles.Keeper
 
-  alias Ket.Ingest.WAL
+  alias Ket.Ingest.{Geo, UA, WAL}
   alias Ket.Scripts.{Dispatch, Runtime}
 
   @doc """
@@ -25,7 +25,7 @@ defmodule Ket.Roles do
           type: :supervisor,
           restart: :transient,
           start:
-            {Supervisor, :start_link, [health(role) ++ children(role), [strategy: :one_for_one]]}
+            {Supervisor, :start_link, [children(role), [strategy: :one_for_one]]}
         }
       end
 
@@ -57,16 +57,11 @@ defmodule Ket.Roles do
   @spec failed() :: [atom()]
   def failed, do: Keeper.failed()
 
-  defp health(:edge), do: [Ket.Health.Batchers]
-  defp health(_role), do: []
-
+  # the UA cache owner and the GeoIP loaders before the tables and WAL (02 §6.1)
   defp children(:edge),
-    do: [
-      Ket.Ingest.Tables,
-      Ket.Ingest.Warnings,
-      Ket.Flags.StreamHub,
-      Ket.Crashes.Janitor | WAL.children()
-    ]
+    do:
+      [UA | Geo.children()] ++
+        [Ket.Ingest.Tables, Ket.Ingest.Warnings, Ket.Flags.StreamHub, Ket.Crashes.Janitor | WAL.children()]
 
   # UserKV keys persist per key, every other shard key in `shard_state` (Ket.UserKV.Store delegates)
   defp children(:state),

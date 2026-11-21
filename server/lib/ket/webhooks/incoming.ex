@@ -2,12 +2,32 @@ defmodule Ket.Webhooks.Incoming do
   @moduledoc """
   An incoming webhook endpoint (`webhook_incoming`, 03 §6.2): `POST /i/v1/hooks/<id>` runs `webhooks.receive:<name>`
   of its environment after `Ket.Webhooks.Verify` accepts the request under `scheme`.
+
+  `allowed_cidrs` (optional, at most 50 IPv4/IPv6 CIDRs or addresses): only requests from these client addresses
+  are verified at all (others get the 401 of a bad signature). `handlers` (optional, at most 50 script slugs): only
+  those scripts' `webhooks.receive:<name>` handlers run for this endpoint (two endpoints of one name, e.g. one per
+  provider, can feed different scripts).
   """
   use Ket.ID.Schema, prefix: "whk"
 
+  alias Ket.Webhooks.Verify
+
   @type t :: %__MODULE__{}
 
-  @schemes [:standard_webhooks, :stripe, :github, :hmac, :none]
+  @schemes [
+    :standard_webhooks,
+    :stripe,
+    :github,
+    :gitlab,
+    :gitea,
+    :slack,
+    :shopify,
+    :twilio,
+    :jwt,
+    :basic,
+    :hmac,
+    :none
+  ]
 
   @doc "The verification schemes."
   def schemes, do: @schemes
@@ -24,6 +44,8 @@ defmodule Ket.Webhooks.Incoming do
     field :signature_header, :string
     field :description, :string
     field :enabled, :boolean, default: true
+    field :allowed_cidrs, Ket.Types.JSON
+    field :handlers, Ket.Types.JSON
     timestamps()
     field :deleted_at, :utc_datetime_usec
   end
@@ -34,7 +56,7 @@ defmodule Ket.Webhooks.Incoming do
 
   def changeset(e, attrs, :update) do
     e
-    |> cast(attrs, [:name, :signature_header, :description, :enabled])
+    |> cast(attrs, [:name, :signature_header, :description, :enabled, :allowed_cidrs, :handlers])
     |> validate_required([:name, :scheme])
     |> validate_format(:name, ~r/\A[A-Za-z0-9_.-]{1,100}\z/,
       message: "must be 1-100 of A-Z a-z 0-9 _ . -"
@@ -44,6 +66,24 @@ defmodule Ket.Webhooks.Incoming do
       message: "must be an HTTP header name"
     )
     |> validate_length(:description, max: 1000)
+    |> validate_change(:allowed_cidrs, &cidrs/2)
+    |> validate_change(:handlers, &handlers/2)
     |> unique_constraint(:name, name: :webhook_incoming_env_id_name_index)
   end
+
+  @slug ~r/\A[a-z0-9][a-z0-9_-]{0,99}\z/
+
+  defp cidrs(:allowed_cidrs, v) do
+    if v == nil or (is_list(v) and length(v) <= 50 and Enum.all?(v, &Verify.cidr?/1)),
+      do: [],
+      else: [allowed_cidrs: "must be at most 50 IPv4/IPv6 CIDRs, e.g. 192.0.2.0/24"]
+  end
+
+  defp handlers(:handlers, v) do
+    if v == nil or (is_list(v) and length(v) <= 50 and Enum.all?(v, &slug?/1)),
+      do: [],
+      else: [handlers: "must be at most 50 script slugs"]
+  end
+
+  defp slug?(s), do: is_binary(s) and Regex.match?(@slug, s)
 end

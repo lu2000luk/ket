@@ -58,9 +58,12 @@ class FakeHttp : HttpTransport {
     val batch = ArrayDeque<(Req) -> HttpResponse?>()
     var flags: (Req) -> HttpResponse? = { ok("{\"flags\":{}}") }
     var caps: (Req) -> HttpResponse? = { ok("{\"kpk_versions\":[1],\"codecs\":[\"none\",\"deflate-raw\"]}") }
+    var envelope: (Req) -> HttpResponse? = { ok("{\"accepted\":1}") }
+    var computed: (Req) -> HttpResponse? = { ok("{}") }
 
     val batches get() = requests.filter { it.url.endsWith("/i/v1/batch") }
     val evaluations get() = requests.filter { it.url.endsWith("/f/v1/evaluate") }
+    val envelopes get() = requests.filter { it.url.endsWith("/i/v1/envelope") }
 
     override fun request(method: String, url: String, headers: Map<String, String>, body: ByteArray?): HttpResponse {
         val r = Req(method, url, headers, body)
@@ -69,6 +72,8 @@ class FakeHttp : HttpTransport {
             url.endsWith("/i/v1/batch") -> (batch.removeFirstOrNull() ?: { _: Req -> ok("{}") })(r)
             url.endsWith("/f/v1/evaluate") -> flags(r)
             url.endsWith("/i/v1/capabilities") -> caps(r)
+            url.endsWith("/i/v1/envelope") -> envelope(r)
+            "/c/v1/" in url -> computed(r)
             else -> ok("{}")
         }
         return res ?: throw IOException("network down")
@@ -97,7 +102,7 @@ class Env(val store: QueueStore = MemoryQueueStore(), val prefs: MapPrefs = MapP
     val http = FakeHttp()
     val logs = ArrayList<String>()
 
-    fun ket(config: KetConfig = KetConfig(host = HOST)): Ket = Ket(
+    fun ket(config: KetConfig = KetConfig(host = HOST), crashDir: java.io.File? = null): Ket = Ket(
         "ket_pk_test",
         config,
         KetPlatform(
@@ -110,6 +115,7 @@ class Env(val store: QueueStore = MemoryQueueStore(), val prefs: MapPrefs = MapP
             context = mapOf("\$lib" to "test"),
             logger = { logs.add(it) },
             random = { 0.5 },
+            crashDir = crashDir,
         ),
     ).also { s.run() }
 

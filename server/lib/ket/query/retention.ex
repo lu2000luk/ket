@@ -15,11 +15,22 @@ defmodule Ket.Query.Retention do
   per-user hit arrays, `WITH FILL` so every cohort of the range exists. Return periods are a per-user bitmap,
   so a lookup costs O(log) per (start, period) instead of a scan of the user's return periods.
 
-  Output columns: `ts` (cohort start, epoch seconds), `cohort` (local ISO 8601), `started` (periods that have
-  started by `now`, the last of them still running) and `cnt` (`Array(UInt64)`, `[]` for an empty cohort).
+  Options beyond 02 §10.3 (designed like PostHog and Amplitude):
+
+    * `cumulative: true` ("unbounded" retention): a cohort user counts for period k when they returned in
+      period k or any later period read (up to `periods` after the range);
+    * `brackets: [b1, b2, ...]`: the columns after period 0 cover b1, b2, ... periods each (`[1, 2, 4]` =
+      periods 1, 2-3, 4-7); a user counts for a bracket when they returned in any of its periods;
+    * `breakdown` (event, user or group scope): the value of the user's first start event in the range (one
+      value per user, so a user is in one breakdown's cohorts only); the top `limit` values by users and
+      `$other`, like trends.
+
+  Output columns: `bd` (breakdown value, `''` without one), `ts` (cohort start, epoch seconds), `cohort`
+  (local ISO 8601), `started` (periods that have started by `now`, the last of them still running) and `cnt`
+  (`Array(UInt64)`, one per column, `[]` for an empty cohort).
   """
   alias Ket.Error
-  alias Ket.Query.{Ast, Compiled, Ctx, Filter, Groups, Limits, Params, Range}
+  alias Ket.Query.{Ast, Compiled, Ctx, Filter, Groups, Limits, Params, Range, Trends}
 
   @default_periods 8
   @max_periods 100
@@ -28,27 +39,53 @@ defmodule Ket.Query.Retention do
   @spec validate(Ast.t()) :: {:ok, Ast.t()} | {:error, Error.t()}
   def validate(%Ast{} = ast) do
     r = ast.retention || %{}
-    periods = r[:periods] || @default_periods
+    brackets = r[:brackets]
+    periods = if brackets, do: length(brackets) + 1, else: r[:periods] || @default_periods
+    bounds = bounds(brackets, periods)
 
     checks = [
       {length(ast.series) <= 2,
        "retention takes a start event and an optional return event in series"},
       {Enum.all?(ast.series, &(&1.math in [nil, "total"] and &1.prop in [nil, ""])),
        "retention series take no math or prop"},
-      {Enum.all?([ast.breakdown, ast.formula, ast.compare, ast.sampling], &is_nil/1),
-       "retention takes no breakdown, formula, compare or sampling"},
-      {periods in 1..@max_periods//1, "retention periods must be 1..#{@max_periods}"}
+      {Enum.all?([ast.formula, ast.compare, ast.sampling], &is_nil/1),
+       "retention takes no formula, compare or sampling"},
+      {periods in 1..@max_periods//1, "retention periods must be 1..#{@max_periods}"},
+      {elem(List.last(bounds), 1) <= @max_periods,
+       "retention brackets cover at most #{@max_periods} periods"}
     ]
 
     case Enum.find(checks, &(not elem(&1, 0))) do
-      nil -> {:ok, %{ast | retention: %{type: r[:type] || "first_time", periods: periods}}}
-      {_, msg} -> {:error, Error.new(:invalid_input, msg)}
+      nil ->
+        {:ok,
+         %{
+           ast
+           | retention: %{
+               type: r[:type] || "first_time",
+               periods: periods,
+               cumulative: r[:cumulative] == true,
+               brackets: brackets,
+               bounds: bounds
+             }
+         }}
+
+      {_, msg} ->
+        {:error, Error.new(:invalid_input, msg)}
     end
+  end
+
+  # `[{lo, hi}]` per column: the periods after the cohort period it covers, `lo <= k < hi`
+  defp bounds(nil, n), do: for(k <- 0..(n - 1)//1, do: {k, k + 1})
+
+  defp bounds(brackets, _) do
+    [{0, 1} | Enum.scan(brackets, {0, 1}, fn b, {_, hi} -> {hi, hi + b} end)]
   end
 
   @spec compile(Ast.t(), map, Ctx.t(), :current | :previous) :: {:ok, Compiled.t()}
   def compile(%Ast{} = ast, prep, %Ctx{} = ctx, period \\ :current) do
-    %{type: type, periods: n} = ast.retention
+    %{type: type, bounds: bounds} = ast.retention
+    # periods read after the range: up to the end of the last column
+    n = bounds |> List.last() |> elem(1)
     unit = prep.interval
     u = Range.interval_sql(unit)
     params = Params.new(ctx.env_id, prep.timezone, ctx.now)
@@ -59,6 +96,10 @@ defmodule Ket.Query.Retention do
     {sc, params} = event_cond(start, ctx, params)
     {rc, params} = event_cond(ret, ctx, params)
     {where, params} = where(ast, prep, ctx, params)
+    {bd, from, params} = Trends.breakdown(ast.breakdown, ctx, "#{ctx.database}.events", params)
+    in_range = "#{where} AND ts >= from_ts AND ts < to_ts AND #{sc}"
+    bv = Trends.bd_value(bd, Trends.top_actors(ast.breakdown, ctx, bd, from, in_range))
+    bd_sel = if bv == "''", do: "''", else: "argMinIf(#{bv}, ts, #{sc} AND ts < to_ts)"
 
     starts =
       case type do
@@ -72,25 +113,25 @@ defmodule Ket.Query.Retention do
     sql = """
     WITH #{with_sql},
          least(toTimeZone(toTimeZone(to_ts, {tz:String}) + INTERVAL #{n} #{u}, 'UTC'), now_ts + toIntervalMillisecond(1)) AS ret_to
-    SELECT toUnixTimestamp(c) AS ts, formatDateTime(c, '%Y-%m-%dT%H:%i:%S%z', {tz:String}) AS cohort,
+    SELECT bd, toUnixTimestamp(c) AS ts, formatDateTime(c, '%Y-%m-%dT%H:%i:%S%z', {tz:String}) AS cohort,
            #{pidx(unit, "now_ts")} - #{pidx(unit, "c")} + 1 AS started, cnt
     FROM (
-      SELECT c, sumForEach(hits) AS cnt FROM (
-        SELECT st.2 AS c,
-               arrayMap(k -> toUInt64(k = 0 OR bitmapContains(rets, toUInt32(st.1 + k))), range(#{n})) AS hits
+      SELECT bd, c, sumForEach(hits) AS cnt FROM (
+        SELECT bd, st.2 AS c, #{hits(ast.retention)} AS hits
         FROM (
           SELECT #{Groups.actor(ctx)} AS u,
           minIf(ts, #{sc}) AS first,
+          #{bd_sel} AS bd,
           #{starts} AS starts,
           groupBitmapStateIf(toUInt32(#{pidx(unit, "ts")}), #{rc}) AS rets
-          FROM #{ctx.database}.events
+          FROM #{from}
           WHERE #{where}
             AND ts >= from_ts AND ts < ret_to AND (#{sc} OR #{rc})
           GROUP BY u
         ) ARRAY JOIN starts AS st
       )
-      GROUP BY c
-      ORDER BY c WITH FILL FROM from_fill TO to_fill STEP INTERVAL 1 #{u}
+      GROUP BY bd, c
+      ORDER BY bd, c WITH FILL FROM from_fill TO to_fill STEP INTERVAL 1 #{u}
     )
     """
 
@@ -108,6 +149,24 @@ defmodule Ket.Query.Retention do
        plans: [:raw]
      }}
   end
+
+  # per column, 1 when the cohort user `st` counts: period 0 always; else a return in the column's periods
+  # (cumulative: in any period from its first one on)
+  defp hits(%{brackets: nil, cumulative: false, periods: n}),
+    do: "arrayMap(k -> toUInt64(k = 0 OR bitmapContains(rets, toUInt32(st.1 + k))), range(#{n}))"
+
+  defp hits(%{brackets: nil, cumulative: true, periods: n}),
+    do: "arrayMap(k -> toUInt64(k = 0 OR bitmapMax(rets) >= toUInt64(st.1 + k)), range(#{n}))"
+
+  defp hits(%{bounds: bounds, cumulative: cum}),
+    do: "[" <> Enum.map_join(bounds, ", ", &hit(&1, cum)) <> "]"
+
+  defp hit({0, _}, _), do: "toUInt64(1)"
+  defp hit({lo, _}, true), do: "toUInt64(bitmapMax(rets) >= toUInt64(st.1 + #{lo}))"
+
+  defp hit({lo, hi}, false),
+    do:
+      "toUInt64(bitmapCardinality(bitmapSubsetInRange(rets, toUInt32(st.1 + #{lo}), toUInt32(st.1 + #{hi}))) > 0)"
 
   @doc false
   # the event name and its own filters, as one predicate (shared with stickiness and lifecycle)

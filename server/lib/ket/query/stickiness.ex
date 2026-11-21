@@ -7,10 +7,16 @@ defmodule Ket.Query.Stickiness do
   One branch per series (math total, its own filters), `UNION ALL`. Each branch aggregates without `GROUP BY`,
   so it returns exactly one row even when no user matched.
 
-  Output columns: `s` (series index), `n` (N), `ks` (window counts that occur) and `vs` (users per count).
+  `compare`/`compare_to` run the same histogram over the earlier range. A `breakdown` (event, user or group
+  scope, like trends) splits each series: per value, the actors by the number of windows in which they did the
+  event with that value (an actor can count under several values); the top `limit` values by actors and
+  `$other`. Then each series also returns one row with `bd = ''` that only carries N.
+
+  Output columns: `s` (series index), `bd` (breakdown value, `''` without one), `n` (N), `ks` (window counts
+  that occur) and `vs` (users per count).
   """
   alias Ket.Error
-  alias Ket.Query.{Ast, Compiled, Ctx, Groups, Limits, Params, Range, Retention}
+  alias Ket.Query.{Ast, Compiled, Ctx, Groups, Limits, Params, Range, Retention, Trends}
 
   @doc "Stickiness-only checks."
   @spec validate(Ast.t()) :: {:ok, Ast.t()} | {:error, Error.t()}
@@ -18,8 +24,8 @@ defmodule Ket.Query.Stickiness do
     checks = [
       {Enum.all?(ast.series, &(&1.math in [nil, "total"] and &1.prop in [nil, ""])),
        "stickiness series take no math or prop"},
-      {Enum.all?([ast.breakdown, ast.formula, ast.compare, ast.sampling], &is_nil/1),
-       "stickiness takes no breakdown, formula, compare or sampling"}
+      {Enum.all?([ast.formula, ast.sampling], &is_nil/1),
+       "stickiness takes no formula or sampling"}
     ]
 
     case Enum.find(checks, &(not elem(&1, 0))) do
@@ -40,18 +46,25 @@ defmodule Ket.Query.Stickiness do
       |> Enum.with_index()
       |> Enum.map_reduce(params, fn {s, i}, params ->
         {cond, params} = Retention.event_cond(s, ctx, params)
+        b = ast.breakdown
+        {bd, from, params} = Trends.breakdown(b, ctx, "#{ctx.database}.events", params)
+        w = "#{where}\n            AND ts >= from_ts AND ts < to_ts AND #{cond}"
+        bv = Trends.bd_value(bd, Trends.top_actors(b, ctx, bd, from, w))
 
         sql = """
-          SELECT toUInt8(#{i}) AS s, n_int AS n, h.1 AS ks, h.2 AS vs FROM (
-            SELECT sumMap([c], [toUInt64(1)]) AS h FROM (
-              SELECT #{Groups.actor(ctx)} AS u, toUInt64(uniqExact(#{Range.bucket_sql(unit, "ts")})) AS c
-              FROM #{ctx.database}.events
-              WHERE #{where}
-                AND ts >= from_ts AND ts < to_ts AND #{cond}
-              GROUP BY u
+          SELECT toUInt8(#{i}) AS s, bd, n_int AS n, h.1 AS ks, h.2 AS vs FROM (
+            SELECT #{if b, do: "bd", else: "'' AS bd"}, sumMap([c], [toUInt64(1)]) AS h FROM (
+              SELECT #{Groups.actor(ctx)} AS u, #{bv} AS bd, toUInt64(uniqExact(#{Range.bucket_sql(unit, "ts")})) AS c
+              FROM #{from}
+              WHERE #{w}
+              GROUP BY u, bd
             )
+            #{if b, do: "GROUP BY bd", else: "-- one row even when no actor matched"}
           )
         """
+
+        # with a breakdown, a series without actors has no rows: this one carries N
+        sql = if b, do: sql <> "  UNION ALL SELECT toUInt8(#{i}), '', n_int, [], []\n", else: sql
 
         {sql, params}
       end)
@@ -61,10 +74,10 @@ defmodule Ket.Query.Stickiness do
     sql = """
     WITH #{with_sql},
          toUInt64(#{Retention.pidx(unit, last)} - #{Retention.pidx(unit, "from_ts")} + 1) AS n_int
-    SELECT s, n, ks, vs FROM (
+    SELECT s, bd, n, ks, vs FROM (
     #{Enum.join(branches, "\n  UNION ALL\n")}
     )
-    ORDER BY s
+    ORDER BY s, bd
     """
 
     comment = Jason.encode!(%{env_id: ctx.env_id, op: ctx.op, request_id: ctx.request_id})

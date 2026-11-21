@@ -1,7 +1,8 @@
 defmodule Ket.Ops.Flags.Explain do
   @moduledoc """
-  Op `flags.explain` (05 §16): one flag for a context or a real user, with every result field. Not yet a step trace
-  (which prerequisite, target or rule was tried): the evaluator reports only the deciding step.
+  Op `flags.explain` (05 §16): one flag for a context or a real user, with every result field and the step trace
+  of 05 §4.4 (`Ket.Flags.Eval.explain/4`: each prerequisite, the override, each target list and rule tried, with
+  its outcome, up to the deciding step).
   """
 
   alias Ket.Flags.Snapshot
@@ -51,7 +52,13 @@ defmodule Ket.Ops.Flags.Explain do
         experiment_id: %Schema{type: :string, nullable: true},
         unit: %Schema{type: :string, nullable: true, description: "the bucketing unit used"},
         track: %Schema{type: :boolean, description: "an SDK read would log an exposure"},
-        members: %Schema{type: :array, items: %Schema{type: :string}, nullable: true}
+        members: %Schema{type: :array, items: %Schema{type: :string}, nullable: true},
+        steps: %Schema{
+          type: :array,
+          items: %Schema{type: :object},
+          description:
+            "the 05 §4.4 steps tried, in order: {step, outcome, ...} (see Ket.Flags.Eval.explain/4)"
+        }
       },
       required: [:version, :key, :reason]
     })
@@ -64,8 +71,10 @@ defmodule Ket.Ops.Flags.Explain do
     Evaluates one flag like flags.evaluate (secret-key semantics: overrides and User Store data of the user are
     used) and returns every result field: value, variant, reason and reason_detail, the matching rule_id, the
     bucketing unit, flag_version, flag_id, experiment_id and whether an SDK read would log an exposure. Pass
-    app_user_id to explain it for a real user, or a full context. An unknown key gives reason ERROR with error_code
-    FLAG_NOT_FOUND. The result names the deciding step only, not every rule tried.
+    app_user_id to explain it for a real user, or a full context. steps lists every evaluation step tried in
+    order (enabled, each prerequisite with its variant, the per-user override, each target list, each rule
+    with match / no_match / not_in_rollout (bucket vs rollout) / missing_unit / error, the default) up to the
+    deciding one. An unknown key gives reason ERROR, error_code FLAG_NOT_FOUND.
     """,
     permission: "flags:read",
     scope: :environment,
@@ -111,13 +120,9 @@ defmodule Ket.Ops.Flags.Explain do
           Map.update(ctx, "user", %{"appId" => input.app_user_id}, &user(&1, input.app_user_id)),
         else: ctx
 
-    with {:ok, version, results} <-
-           Snapshot.evaluate_all(opts[:target].env_id, ctx, keys: [input.key]) do
-      r =
-        results[input.key] ||
-          %Ket.Flags.Eval.Result{key: input.key, reason: "ERROR", error_code: "FLAG_NOT_FOUND"}
-
-      {:ok, r |> Map.from_struct() |> Map.put(:version, version)}
+    with {:ok, version, {r, steps}} <-
+           Snapshot.evaluate_all(opts[:target].env_id, ctx, explain: input.key) do
+      {:ok, r |> Map.from_struct() |> Map.merge(%{version: version, steps: steps})}
     end
   end
 

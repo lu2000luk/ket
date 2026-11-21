@@ -438,11 +438,13 @@ defmodule Ket.Flags.StoreTest do
   end
 
   describe "archive, rename, variant removal" do
-    test "archived flags leave the payload and refuse changes; restore brings them back", c do
+    test "archived flags stay in the payload (30 d, OD-49) and refuse changes; restore brings them back",
+         c do
       create!(c)
       create!(c, %{key: "g"})
       assert {:ok, %{archived_at: %DateTime{}}} = Store.archive(c.p.id, "f", @sys)
-      assert Enum.map(Store.list_for_payload(c.prod), & &1.key) == ["g"]
+      assert [%{key: "f", archived_at: %DateTime{}}, %{key: "g"}] = Store.list_for_payload(c.prod)
+      assert Enum.map(Store.list(c.prod), & &1.key) == ["g"]
       assert Enum.map(Store.list(c.prod, archived: true), & &1.key) == ["f", "g"]
       assert {:ok, %{archived_at: %DateTime{}}} = Store.get(c.prod, "f")
       assert {:error, %Error{code: :conflict}} = Store.toggle(c.prod, "f", true, @sys)

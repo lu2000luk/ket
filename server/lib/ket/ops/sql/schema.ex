@@ -34,7 +34,17 @@ defmodule Ket.Ops.SQL.Schema do
         properties: %Schema{
           type: :array,
           items: %Schema{type: :object},
-          description: "property definitions (none recorded yet)"
+          description: "[{scope: event | user, key, type}] inferred from recent data"
+        },
+        group_types: %Schema{
+          type: :array,
+          items: %Schema{type: :object},
+          description: "[{name, index}]"
+        },
+        cohorts: %Schema{
+          type: :array,
+          items: %Schema{type: :object},
+          description: "[{id, name}] for inCohort"
         }
       },
       required: [:views, :properties]
@@ -45,8 +55,10 @@ defmodule Ket.Ops.SQL.Schema do
     name: "sql.schema",
     summary: "List the SQL editor's views",
     description: """
-    Lists the views `sql.query` can read in this environment and their columns with ClickHouse types, for editor
-    completion and for writing queries.
+    Lists the views `sql.query` can read in this environment and their columns with ClickHouse types, the event
+    and user property keys with their inferred types (what `properties.<key>` and `user.properties.<key>` cast
+    to), the project's group types and the cohort names `inCohort` takes, for editor completion and for writing
+    queries. sql.column_values gives sample values of a column.
     """,
     permission: "sql:read",
     scope: :environment,
@@ -75,5 +87,15 @@ defmodule Ket.Ops.SQL.Schema do
     ]
 
   @impl true
-  def run(actor, _input, opts), do: SQL.schema(Common.opts(actor, opts))
+  def run(actor, _input, opts) do
+    t = opts[:target]
+
+    SQL.schema(
+      Common.opts(actor, opts) ++
+        [
+          group_types: Ket.Groups.type_indexes(t.project_id),
+          cohorts: Enum.map(Ket.Cohorts.list(t.project_id), &%{id: &1.id, name: &1.name})
+        ]
+    )
+  end
 end

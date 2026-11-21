@@ -3,6 +3,8 @@ defmodule Ket.Scripts.Bridge.Handlers do
   # Bridge op handlers backed by contexts that exist today. `call` is the invocation context (see
   # `Ket.Scripts.Bridge`); the environment always comes from it, never from `args`.
   alias Ket.Error
+  alias Ket.Flags.Eval.Result
+  alias Ket.Flags.Snapshot
   alias Ket.Scripts.Bridge.Dispatch
 
   require Logger
@@ -141,6 +143,93 @@ defmodule Ket.Scripts.Bridge.Handlers do
     do: {:ok, Ket.ID.derive_user(call.env_id, :app_user, app_id)}
 
   defp computed_user(_call, user), do: user_id(user)
+
+  # users.in_cohort (03 §5.4 #25): `{user, cohort}` -> `{member}`, `cohort` a coh_ id or the cohort's name
+  def users_in_cohort(call, %{"user" => user, "cohort" => cohort})
+      when is_binary(cohort) and cohort != "" do
+    with {:ok, id} <- computed_user(call, user),
+         {:ok, member} <- Ket.Cohorts.member?(call.env_id, call.project_id, cohort, id),
+         do: {:ok, %{member: member}}
+  end
+
+  def users_in_cohort(_call, _args), do: invalid("users.in_cohort needs user and cohort")
+
+  # flags.evaluate (#15): `{key, user?}` -> `{value, variant, reason, ...}` with secret-key semantics (05 §6.2): the
+  # invocation runs server side, so server-locality flags and per-user overrides apply; no exposure is recorded
+  def flags_evaluate(call, %{"key" => key} = args) when is_binary(key) do
+    with {:ok, user} <- flag_user(call, args["user"]),
+         {:ok, _version, results} <-
+           Snapshot.evaluate_all(call.env_id, %{"user" => user},
+             keys: [key],
+             trusted: true
+           ) do
+      case results do
+        %{^key => r} -> {:ok, Result.json(r)}
+        _ -> {:error, Error.new(:not_found, "no flag #{key} in this environment")}
+      end
+    end
+  end
+
+  def flags_evaluate(_call, _args), do: invalid("flags.evaluate needs key")
+
+  # the ctx user of the invocation is known by its app id; any other usr_ id is evaluated by id only
+  defp flag_user(_call, nil), do: {:ok, %{}}
+
+  defp flag_user(_call, %{"app_id" => app}) when is_binary(app) and app != "",
+    do: {:ok, %{"appId" => app, "verified" => true}}
+
+  defp flag_user(call, user) do
+    with {:ok, id} <- user_id(user) do
+      app = call[:app_user]
+
+      if is_binary(app) and Ket.ID.derive_user(call.env_id, :app_user, app) == id,
+        do: {:ok, %{"appId" => app, "id" => id, "verified" => true}},
+        else: {:ok, %{"id" => id}}
+    end
+  end
+
+  # flags.override (#16): `{key, user, variant | null, ttl_ms?}`; the only writer of the reserved `$flags.` KV
+  # namespace, read back by `Ket.Flags.Eval` (05 §10) for flags whose env state allows user overrides
+  def flags_override(call, %{"key" => key, "user" => user} = args) when is_binary(key) do
+    variant = args["variant"]
+    ttl = args["ttl_ms"]
+
+    with true <-
+           is_nil(variant) or (is_binary(variant) and variant != "") or
+             invalid("variant must be a variant key or null"),
+         true <-
+           is_nil(ttl) or (is_integer(ttl) and ttl > 0) or invalid("ttl_ms must be positive"),
+         {:ok, id} <- computed_user(call, user),
+         :ok <- flag_exists(call.env_id, key) do
+      kv_key = "$flags." <> key
+      system = %Ket.Actor{kind: :system, id: "system"}
+
+      result =
+        if is_nil(variant),
+          do: Ket.UserKV.delete(system, call.env_id, id, kv_key, timeout: remaining(call)),
+          else:
+            Ket.UserKV.put_reserved(
+              call.env_id,
+              id,
+              kv_key,
+              %{"variant" => variant, "expiresAt" => ttl && System.os_time(:millisecond) + ttl},
+              ttl_ms: ttl,
+              timeout: remaining(call)
+            )
+
+      with {:ok, _} <- result, do: {:ok, %{}}
+    end
+  end
+
+  def flags_override(_call, _args), do: invalid("flags.override needs key and user")
+
+  defp flag_exists(env_id, key) do
+    case Snapshot.evaluate_all(env_id, %{}, keys: [key], trusted: true) do
+      {:ok, _, %{^key => _}} -> :ok
+      {:ok, _, _} -> {:error, Error.new(:not_found, "no flag #{key} in this environment")}
+      {:error, _} = e -> e
+    end
+  end
 
   def log_flush(call, %{"lines" => lines}) when is_list(lines) do
     for line <- Enum.take(lines, @max_lines), is_map(line) do

@@ -4,7 +4,9 @@ defmodule Ket.Scripts.Jobs.WebhookReceive do
   (`POST /i/v1/hooks/<whk_id>`) before its 202, with the args of `Ket.Webhooks.receive_incoming/3`. It runs the
   env's handlers with `Ket.Scripts.Dispatch.run_job/4`; a failed handler fails the job, so the 03 §10.2 backoff and
   5 attempts apply, then the dead letter (`discarded`, telemetry `[:ket, :scripts, :dead_letter]`). The handler's
-  `ctx.invocation.idempotencyKey` comes from the job id, so retries dedupe their bridge writes.
+  `ctx.invocation.idempotencyKey` comes from the job id, so retries dedupe their bridge writes. An endpoint with a
+  `handlers` list runs only those scripts' handlers. Exhausted jobs are the dead letters of
+  `Ket.Scripts.DeadLetters`.
 
   shortcut: one job per request runs every handler, so a retry re-runs the ones that already succeeded (their writes
   dedupe by the idempotency key); split failures into one `Ket.Scripts.Jobs.Invoke` per handler with roadmap #51.
@@ -49,8 +51,15 @@ defmodule Ket.Scripts.Jobs.WebhookReceive do
       }
     end
 
-    case Dispatch.run_job(a["env"], "webhooks.receive:" <> a["name"], ctx,
-           trigger_id: "job:#{job.id}"
+    # the endpoint's handler filter (`Ket.Webhooks.Incoming` `handlers`): only those scripts run
+    filter =
+      if is_list(a["handlers"]) and a["handlers"] != [], do: [script: a["handlers"]], else: []
+
+    case Dispatch.run_job(
+           a["env"],
+           "webhooks.receive:" <> a["name"],
+           ctx,
+           [trigger_id: "job:#{job.id}"] ++ filter
          ) do
       {:error, e} ->
         if job.attempt >= job.max_attempts,

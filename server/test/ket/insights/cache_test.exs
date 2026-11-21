@@ -220,7 +220,10 @@ defmodule Ket.Insights.CacheTest do
     end
 
     :ok = Cache.prune(30_000)
-    sizes = :ets.select(:ket_insights_results, [{{:entry, :_, {:"$1", :_}, :_, :_}, [], [:"$1"]}])
+
+    sizes =
+      :ets.select(:ket_insights_results, [{{:entry, :_, {:"$1", :_, :_}, :_, :_}, [], [:"$1"]}])
+
     assert sizes != [] and Enum.sum(sizes) <= 30_000
   end
 end

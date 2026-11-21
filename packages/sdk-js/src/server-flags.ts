@@ -25,9 +25,29 @@ export interface ServerFlagsOptions {
   serverFlagTtlMs?: number;
   /** A §4.3 payload (`ket flags export`) to evaluate offline: no download, no stream. */
   rules?: FlagPayload;
+  /**
+   * Keep the rules current with `GET /f/v1/stream` (default true on Node, false on edge). Without a
+   * stream the rules are revalidated in the background on the first read after `swrMs` (05 §6.5).
+   */
+  stream?: boolean;
+  /** Without a stream: how long the rules are served before a background refetch; default 30,000 ms. */
+  swrMs?: number;
+  /**
+   * Without a stream: a shared cache for the rules payload across isolates (a Workers KV namespace
+   * fits as is). Read at init and before each refetch; written when the rules change.
+   */
+  cache?: RulesCache;
 }
 
-type Typed = "boolean" | "string" | "number" | "integer" | "enum" | "json";
+/** A key-value store for the rules payload: Workers KV, or any wrapper of the same two methods. */
+export interface RulesCache {
+  get(key: string): Promise<string | null> | string | null;
+  put(key: string, value: string, o?: { expirationTtl?: number }): Promise<unknown> | unknown;
+}
+
+/** The typed check a read applies (R-14); none means any value. */
+export type FlagKind = "boolean" | "string" | "number" | "integer" | "enum" | "json";
+type Typed = FlagKind;
 
 export interface KetServerFlags {
   /** Resolves on the first rules payload, or after `initTimeoutMs`. */
@@ -41,13 +61,23 @@ export interface KetServerFlags {
     ctx: EvalContext,
     key: string,
     defaultValue: T,
+    kind?: FlagKind,
   ): EvaluationDetails<T>;
   /** As `evaluate`, but waits up to 50 ms for a server-locality flag (`REMOTE_TIMEOUT` past it). */
   evaluateAsync<T extends FlagValue>(
     ctx: EvalContext,
     key: string,
     defaultValue: T,
+    kind?: FlagKind,
   ): Promise<EvaluationDetails<T>>;
+  /** A flag's declared type, enum members and locality, from the rules; undefined when unknown. */
+  info(key: string): { type: string; enum?: string[]; locality: string } | undefined;
+  /**
+   * Called with the keys whose rules changed after each rules update (a `put`, `patch` or refetch);
+   * the first rules and a change to shared tables (sets, segments, regexes) list every flag.
+   * Returns an unsubscribe.
+   */
+  onChange(cb: (keys: string[]) => void): () => void;
   /** Typed reads (R-14): a value of another type gives the default (`TYPE_MISMATCH`). */
   getBool(ctx: EvalContext, key: string, defaultValue: boolean): boolean;
   getString(ctx: EvalContext, key: string, defaultValue: string): string;
@@ -55,6 +85,20 @@ export interface KetServerFlags {
   getInt(ctx: EvalContext, key: string, defaultValue: number): number;
   getEnum<T extends string>(ctx: EvalContext, key: string, defaultValue: T): T;
   getJson<T extends FlagValue>(ctx: EvalContext, key: string, defaultValue: T): T;
+  /** Remote config (05 §9): a json flag's object (or array, like the default); anything else: the default. */
+  getConfig<T extends object>(ctx: EvalContext, key: string, defaultValue: T): T;
+  /**
+   * Serves `user` the variant `variant` of `key` (05 §19; `POST /f/v1/overrides`, audited as this key).
+   * Honoured while the flag allows user overrides in the env. `ttlMs`: expiry. Rejects on an error answer.
+   */
+  setUserOverride(
+    user: { appId: string },
+    key: string,
+    variant: string,
+    opts?: { ttlMs?: number },
+  ): Promise<void>;
+  /** Removes `user`'s override of `key`. */
+  clearUserOverride(user: { appId: string }, key: string): Promise<void>;
   /**
    * The blob for the browser's `bootstrap` option (05 §6.5); logs no exposure (the browser does).
    * Only client-visible flags unless `clientOnly: false`.
@@ -77,6 +121,10 @@ export interface FlagsDeps {
     props: Props,
   ): void;
   log(...a: unknown[]): void;
+  /** Every read that served a value (for `$active_flags`). */
+  onRead?(key: string, variant: string | undefined): void;
+  /** The current request's `waitUntil`, so background refetches outlive the response (edge). */
+  waitUntil?(): ((p: Promise<unknown>) => void) | undefined;
 }
 
 const MINUTE = 60_000;
@@ -224,17 +272,36 @@ export function createServerFlags(o: ServerFlagsOptions | false | undefined, d: 
   };
 
   // --- rules ---
+  const listeners = new Set<(keys: string[]) => void>();
   const install = (p: FlagPayload): boolean => {
+    const was = loaded;
     try {
       loaded = loadFlags(p);
     } catch (e) {
       d.log("flag rules rejected", e);
       return false;
     }
+    const old = defs;
+    const oldTables = listeners.size ? JSON.stringify(tables) : "";
     defs = new Map(p.flags.map((f) => [f.key, f]));
     tables = { sets: p.sets ?? {}, regex: p.regex ?? {}, segments: p.segments ?? {} };
     if (typeof p.version === "number") version = p.version;
     settle();
+    if (listeners.size) {
+      // the first rules list every flag
+      const all = [...new Set([...old.keys(), ...defs.keys()])];
+      const keys =
+        !was || oldTables !== JSON.stringify(tables)
+          ? all
+          : all.filter((k) => JSON.stringify(old.get(k)) !== JSON.stringify(defs.get(k)));
+      if (keys.length)
+        for (const cb of listeners)
+          try {
+            cb(keys);
+          } catch (e) {
+            d.log("flags.onChange listener threw", e);
+          }
+    }
     return true;
   };
 
@@ -271,6 +338,60 @@ export function createServerFlags(o: ServerFlagsOptions | false | undefined, d: 
     return ok;
   };
 
+  // --- stale-while-revalidate without a stream (05 §6.5), with an optional shared cache ---
+  const swr = !!o && o.stream === false && !o.rules;
+  const swrMs = (o || undefined)?.swrMs ?? 30_000;
+  const rc = (o || undefined)?.cache;
+  const cacheKey = `ket:flags:rules:${hash(d.key)}`;
+  let fetchedAt = 0;
+  let revalidating: Promise<unknown> | null = null;
+
+  type Cached = { at: number; etag: string | null; payload: unknown };
+  const readCache = async (): Promise<Cached | null> => {
+    try {
+      const v = rc ? await rc.get(cacheKey) : null;
+      const j = v ? JSON.parse(v) : null;
+      return isObj(j) && typeof j.at === "number" && isObj(j.payload) ? (j as Cached) : null;
+    } catch (e) {
+      d.log("rules cache read failed", e);
+      return null;
+    }
+  };
+  const writeCache = (payload: unknown) => {
+    if (!rc) return;
+    const p = Promise.resolve()
+      .then(() =>
+        rc.put(cacheKey, JSON.stringify({ at: fetchedAt, etag, payload }), {
+          expirationTtl: 86_400,
+        }),
+      )
+      .catch((e) => d.log("rules cache write failed", e));
+    d.waitUntil?.()?.(p);
+  };
+
+  /** Newer rules from the shared cache when another isolate refetched them, else from Ket. */
+  const revalidate = () => {
+    revalidating ??= (async () => {
+      const c = await readCache();
+      if (c && c.at > fetchedAt && Date.now() - c.at < swrMs) {
+        if ((c.payload as { version?: unknown }).version !== version) put(c.payload);
+        etag = c.etag;
+        fetchedAt = c.at;
+        return;
+      }
+      await fetchRules();
+      fetchedAt = Date.now();
+    })().finally(() => {
+      revalidating = null;
+    });
+    d.waitUntil?.()?.(revalidating);
+    return revalidating;
+  };
+  const stale = () => {
+    // also before the first rules: a failed first fetch is retried, at most once per swrMs
+    if (swr && !closed && Date.now() - fetchedAt >= swrMs) void revalidate();
+  };
+
   const fetchRules = async (): Promise<boolean> => {
     try {
       const res = await fetch(`${d.host}/f/v1/rules`, {
@@ -283,8 +404,15 @@ export function createServerFlags(o: ServerFlagsOptions | false | undefined, d: 
         d.log(`flag rules answered ${res.status}`);
         return false;
       }
-      const ok = put(await res.json());
-      if (ok) etag = res.headers.get("etag");
+      const j = await res.json();
+      const ok = put(j);
+      if (ok) {
+        etag = res.headers.get("etag");
+        if (swr) {
+          fetchedAt = Date.now();
+          writeCache(j);
+        }
+      }
       return ok;
     } catch (e) {
       d.log("flag rules failed", e);
@@ -350,6 +478,16 @@ export function createServerFlags(o: ServerFlagsOptions | false | undefined, d: 
   if (o === false) settle();
   else if (o?.rules) {
     if (!install(o.rules)) settle();
+  } else if (swr) {
+    tm(settle, o?.initTimeoutMs ?? 2000);
+    void (async () => {
+      const c = await readCache();
+      if (c && put(c.payload)) {
+        etag = c.etag;
+        fetchedAt = c.at;
+      }
+      if (Date.now() - fetchedAt >= swrMs) await revalidate();
+    })();
   } else {
     tm(settle, o?.initTimeoutMs ?? 2000);
     void fetchRules().then(stream);
@@ -421,6 +559,7 @@ export function createServerFlags(o: ServerFlagsOptions | false | undefined, d: 
   // --- evaluation ---
   /** No side effects but fetching a missing server-locality flag. */
   const resolve = (ctx: EvalContext, key: string, def: unknown, type?: Typed) => {
+    stale();
     if (!loaded)
       return { r: { key, value: def, reason: "ERROR", errorCode: "NOT_READY" } as Result, src: "" };
     const opts = { default: def, type };
@@ -440,6 +579,7 @@ export function createServerFlags(o: ServerFlagsOptions | false | undefined, d: 
     if (x.src) {
       count(x.r, x.src);
       expose(ctx, x.r, x.src);
+      if (x.r.reason !== "ERROR") d.onRead?.(x.r.key, x.r.variant);
     }
     return pub<T>(x.r);
   };
@@ -508,19 +648,52 @@ export function createServerFlags(o: ServerFlagsOptions | false | undefined, d: 
     };
   };
 
+  const override = async (
+    user: { appId: string },
+    key: string,
+    variant: string | null,
+    ttlMs?: number,
+  ) => {
+    const res = await fetch(`${d.host}/f/v1/overrides`, {
+      method: "POST",
+      headers: { ...auth, "content-type": "application/json" },
+      body: JSON.stringify({
+        user: { appId: user.appId },
+        key,
+        variant,
+        ...(ttlMs ? { ttlMs } : {}),
+      }),
+      signal: timeoutSignal(d.timeoutMs),
+    });
+    if (!res.ok) {
+      const detail = await res.text().catch(() => "");
+      throw new Error(
+        `flag override answered ${res.status}${detail ? `: ${detail.slice(0, 200)}` : ""}`,
+      );
+    }
+    await res.body?.cancel().catch(() => {});
+    // the override makes this user's cached server-locality values stale
+    invalidate([key]);
+  };
+
   const api: KetServerFlags = {
     ready: () => readyP,
-    evaluate: (ctx, key, def) => read(ctx, key, def),
-    async evaluateAsync<T extends FlagValue>(ctx: EvalContext, key: string, def: T) {
+    evaluate: (ctx, key, def, kind) => read(ctx, key, def, kind),
+    async evaluateAsync<T extends FlagValue>(
+      ctx: EvalContext,
+      key: string,
+      def: T,
+      kind?: FlagKind,
+    ) {
       if (!loaded) await readyP;
-      let x = resolve(ctx, key, def);
+      let x = resolve(ctx, key, def, kind);
       if (x.r.errorCode === "NEEDS_REMOTE" && loaded) {
         const ck = JSON.stringify(ctx);
         const ok = await Promise.race([
           remote(ck, ctx, key),
           new Promise<null>((r) => tm(() => r(null), REMOTE_BUDGET)),
         ]);
-        x = resolve(ctx, key, def);
+        x = resolve(ctx, key, def, kind);
         if (x.r.errorCode === "NEEDS_REMOTE" && ok !== true)
           x.r = { ...x.r, errorCode: ok === null ? "REMOTE_TIMEOUT" : "REMOTE_ERROR" };
       }
@@ -532,6 +705,22 @@ export function createServerFlags(o: ServerFlagsOptions | false | undefined, d: 
     getInt: (ctx, key, def) => read(ctx, key, def, "integer").value,
     getEnum: (ctx, key, def) => read(ctx, key, def, "enum").value,
     getJson: (ctx, key, def) => read(ctx, key, def, "json").value,
+    info(key) {
+      const f = defs.get(key);
+      return f && { type: f.type, ...(f.enum ? { enum: [...f.enum] } : {}), locality: f.locality };
+    },
+    onChange(cb) {
+      listeners.add(cb);
+      return () => void listeners.delete(cb);
+    },
+    getConfig<T extends object>(ctx: EvalContext, key: string, def: T): T {
+      const v = read(ctx, key, def as unknown as FlagValue, "json").value as unknown;
+      return typeof v === "object" && v !== null && Array.isArray(v) === Array.isArray(def)
+        ? (v as T)
+        : def;
+    },
+    setUserOverride: (user, key, variant, o) => override(user, key, variant, o?.ttlMs),
+    clearUserOverride: (user, key) => override(user, key, null),
     bootstrap,
     async close() {
       closed = true;

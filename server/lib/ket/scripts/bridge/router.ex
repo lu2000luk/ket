@@ -41,20 +41,73 @@ defmodule Ket.Scripts.Bridge.Router do
     end
   end
 
-  def call(%{method: "POST", path_info: ["bridge", "v1", op]} = conn, _opts) do
+  # a plain fetch() from the host Egress entrypoint (03 §5.5): any method, the target in ket-target-url, the
+  # request and the upstream answer passed through as HTTP instead of the JSON envelope
+  def call(%{path_info: ["bridge", "v1", "net.fetch"]} = conn, _opts) do
+    case get_req_header(conn, "ket-target-url") do
+      [url | _] -> raw_fetch(conn, url)
+      [] when conn.method == "POST" -> post(conn, "net.fetch")
+      [] -> problem(conn, :not_found, "no such route")
+    end
+  end
+
+  def call(%{method: "POST", path_info: ["bridge", "v1", op]} = conn, _opts), do: post(conn, op)
+
+  def call(conn, _opts), do: problem(conn, :not_found, "no such route")
+
+  defp post(conn, op) do
     with {:ok, body, conn} <- body(conn),
          {:ok, call} <- authorize(conn, op) do
       case op do
         "batch" -> batch(conn, call, body)
-        "invocation.complete" -> single(conn, op, body, &Dispatch.complete(call, &1))
-        _ -> single(conn, op, body, &Dispatch.run(call, op, &1))
+        "invocation.complete" -> single(conn, call, op, body, &Dispatch.complete(call, &1))
+        _ -> single(conn, call, op, body, &Dispatch.run(call, op, &1))
       end
     else
       {:error, conn, code, msg} -> problem(conn, code, msg)
     end
   end
 
-  def call(conn, _opts), do: problem(conn, :not_found, "no such route")
+  # request headers a raw fetch must not forward: hop-by-hop ones and the host's own
+  @hop ~w(connection keep-alive proxy-connection transfer-encoding upgrade te trailer host content-length)
+
+  defp raw_fetch(conn, url) do
+    with {:ok, body, conn} <- body(conn),
+         {:ok, call} <- authorize(conn, "net.fetch") do
+      headers =
+        for {k, v} <- conn.req_headers,
+            k not in @hop and not String.starts_with?(k, "ket-") and k != "x-request-id",
+            into: %{},
+            do: {k, v}
+
+      args = %{
+        "url_ref" => url,
+        "method" => conn.method,
+        "headers" => headers,
+        "body_b64" => if(body == "", do: nil, else: Base.encode64(body))
+      }
+
+      raw_reply(conn, call, Dispatch.run(call, "net.fetch", args))
+    else
+      {:error, conn, code, msg} -> problem(conn, code, msg)
+    end
+  end
+
+  defp raw_reply(conn, call, {:ok, %{status: status, headers: hs, body_b64: b64}}) do
+    out = Base.decode64!(b64 || "")
+
+    case Dispatch.account_bytes(call, byte_size(out)) do
+      :ok ->
+        hs
+        |> Enum.reduce(conn, fn {k, v}, c -> put_resp_header(c, k, v) end)
+        |> send_resp(status, out)
+
+      {:error, code, msg, details} ->
+        problem(conn, code, msg, details)
+    end
+  end
+
+  defp raw_reply(conn, _call, {:error, code, msg, details}), do: problem(conn, code, msg, details)
 
   defp authorize(conn, op) do
     inv = conn |> get_req_header("ket-invocation") |> List.first()
@@ -75,20 +128,30 @@ defmodule Ket.Scripts.Bridge.Router do
     end
   end
 
-  defp single(conn, op, raw, run) do
-    with {:ok, args} <- args(op, raw, get_req_header(conn, "ket-target-url")),
+  defp single(conn, call, op, raw, run) do
+    with {:ok, args} <- args(op, raw),
          {:ok, data} <- run.(args) do
-      json(conn, 200, %{ok: true, data: data})
+      metered_json(conn, call, %{ok: true, data: data})
     else
       {:error, code, msg, details} -> problem(conn, code, msg, details)
     end
   end
 
-  # a plain fetch() from Egress (ket-target-url) is a raw HTTP pass-through (03 §5.5), not our JSON envelope;
-  # utils.fetch sends net.fetch as a normal {args} call
-  defp args("net.fetch", _raw, [_ | _]), do: {:ok, %{}}
+  # 03 §5.4 "response bytes in": what the bridge hands back to the invocation counts against its limit
+  defp metered_json(conn, call, body) do
+    case Jason.encode(body) do
+      {:ok, out} ->
+        case Dispatch.account_bytes(call, byte_size(out)) do
+          :ok -> conn |> put_resp_content_type("application/json") |> send_resp(200, out)
+          {:error, code, msg, details} -> problem(conn, code, msg, details)
+        end
 
-  defp args(_op, raw, _target) do
+      {:error, _} ->
+        problem(conn, :upstream_error, "result is not JSON-encodable")
+    end
+  end
+
+  defp args(_op, raw) do
     case Jason.decode(raw) do
       {:ok, %{} = doc} -> {:ok, Map.get(doc, "args", %{})}
       _ -> {:error, :invalid_input, "body must be a JSON object", nil}
@@ -98,7 +161,7 @@ defmodule Ket.Scripts.Bridge.Router do
   defp batch(conn, call, raw) do
     case Jason.decode(raw) do
       {:ok, %{"ops" => ops}} when is_list(ops) and length(ops) in @batch ->
-        json(conn, 200, %{results: Enum.map(ops, &batch_op(call, &1))})
+        metered_json(conn, call, %{results: Enum.map(ops, &batch_op(call, &1))})
 
       {:ok, %{"ops" => ops}} when is_list(ops) ->
         problem(conn, :invalid_input, "a batch has 2 to 32 ops, got #{length(ops)}")

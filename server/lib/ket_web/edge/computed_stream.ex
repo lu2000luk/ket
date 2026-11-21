@@ -17,7 +17,9 @@ defmodule KetWeb.Edge.ComputedStream do
   - On connect (and so on every reconnect, `Last-Event-ID` or not) the current value of every subscribed key comes
     first; a key with no value has `"value": null, "version": null`. A client never needs replay history: it gets
     the latest versions only. A delete is a `value` event with `"value": null` and the new version; an expiry is
-    noticed at the next heartbeat and sent as `"value": null` with the expired value's version.
+    noticed at the next heartbeat and sent as `"value": null` with the expired value's version. A key with
+    `computed.compute` handlers whose value is missing at subscribe or has expired is computed in the background
+    (`KetWeb.Edge.Compute.refresh/3`); its write-through arrives as an ordinary `value` push.
   - Access follows `Ket.Computed.Auth` at subscribe (a failed check fails the whole request, like a list read) and
     again on every push and heartbeat; the check runs before the value is read. A key a pk may not read (`secret`)
     reads like an undefined key (`"value": null`) and is never pushed, so key names do not leak. A pk subscribing to
@@ -43,6 +45,7 @@ defmodule KetWeb.Edge.ComputedStream do
 
   alias Ket.{Computed, Error, Keys}
   alias Ket.Computed.Auth
+  alias KetWeb.Edge.Compute
   alias KetWeb.Edge.ComputedSubscriptions, as: Subscriptions
   alias KetWeb.Problem
 
@@ -141,8 +144,14 @@ defmodule KetWeb.Edge.ComputedStream do
 
       if map_size(Map.merge(s.subs, Map.new(pairs, &{id(s.auth, &1), &1}))) > @max_pairs,
         do: {:error, invalid("at most #{@max_pairs} (key, user) subscriptions per connection")},
-        else: pairs |> Enum.map(&{&1, visible(fetch(s.auth, &1))}) |> add(s)
+        else: read_and_add(s, pairs)
     end
+  end
+
+  defp read_and_add(s, pairs) do
+    results = Enum.map(pairs, &{&1, fetch(s.auth, &1)})
+    refresh(s.auth, results)
+    results |> Enum.map(fn {pair, r} -> {pair, visible(r)} end) |> add(s)
   end
 
   defp add(results, s) do
@@ -156,6 +165,12 @@ defmodule KetWeb.Edge.ComputedStream do
         {:ok, %{s | subs: subs, flushed_at: now()},
          for({pair, {:ok, e}} <- results, do: payload(pair, e))}
     end
+  end
+
+  # a readable pair without a value whose key has compute handlers: compute it now; the write-through is pushed
+  defp refresh(a, results) do
+    for {{key, user}, {:ok, nil}} <- results, do: Compute.refresh(a.env_id, key, user)
+    :ok
   end
 
   defp visible(:hidden), do: {:ok, nil}
@@ -292,6 +307,8 @@ defmodule KetWeb.Edge.ComputedStream do
     else
       case fetch(a, pair) do
         {:ok, e} when e == nil or e.version <= last ->
+          refresh(a, [{pair, {:ok, e}}])
+
           {%{s | subs: Map.put(s.subs, id, sub(pair, e, last))},
            [{:value, payload(pair, e, last)} | out]}
 

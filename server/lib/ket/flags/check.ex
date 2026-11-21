@@ -7,7 +7,7 @@ defmodule Ket.Flags.Check do
   """
 
   alias Ket.Error
-  alias Ket.Flags.Expr
+  alias Ket.Flags.{Expr, Schema}
 
   # `branch` (R-15) arrives with roadmap #160
   @types ~w(boolean string number integer enum json)
@@ -108,10 +108,12 @@ defmodule Ket.Flags.Check do
              "value_schema",
              "is a JSON Schema object, json flags only"
            ),
+         :ok <- schema(d.value_schema),
          :ok <- tags(d.tags),
          :ok <- check(is_boolean(d.client_visible), "client_visible", "must be a boolean"),
          {:ok, expires_on} <- date(d.expires_on),
-         {:ok, variants} <- variants(d.variants || default_variants(d.value_type), d) do
+         {:ok, variants} <- variants(d.variants || default_variants(d.value_type), d),
+         :ok <- schema_values(d.value_schema, variants) do
       {:ok,
        %{
          d
@@ -121,6 +123,29 @@ defmodule Ket.Flags.Check do
            variants: variants
        }}
     end
+  end
+
+  # 05 §9: the schema is the `Ket.Flags.Schema` subset; every variant value must satisfy it
+  defp schema(nil), do: :ok
+
+  defp schema(s) do
+    case Schema.check(s) do
+      :ok -> :ok
+      {:error, {ptr, msg}} -> err("value_schema" <> ptr, msg)
+    end
+  end
+
+  defp schema_values(nil, _variants), do: :ok
+
+  defp schema_values(s, variants) do
+    variants
+    |> Enum.with_index()
+    |> Enum.find_value(:ok, fn {v, i} ->
+      case Schema.validate(s, v["value"]) do
+        :ok -> nil
+        {:error, {ptr, msg}} -> err("variants[#{i}].value" <> ptr, "#{msg} (value_schema)")
+      end
+    end)
   end
 
   defp default_variants("boolean"), do: @bool_variants
@@ -418,19 +443,23 @@ defmodule Ket.Flags.Check do
     do: 1 |> Stream.iterate(&(&1 + 1)) |> Stream.map(&"r#{&1}") |> Enum.find(&(&1 not in taken))
 
   defp targets(t, keys) when is_map(t) do
-    ids = t |> Map.values() |> List.flatten()
+    {sets, lists} = t |> Map.values() |> Enum.split_with(&is_map/1)
+    ids = List.flatten(lists)
 
     cond do
       Enum.any?(Map.keys(t), &(&1 not in keys)) ->
         err("targets", "keys must be variant keys")
 
-      not Enum.all?(Map.values(t), &is_list/1) or
+      not Enum.all?(sets, &set_ref?/1) ->
+        err("targets", ~s(a large list is {"set": id} as flags.upload_targets stores it))
+
+      not Enum.all?(lists, &is_list/1) or
           not Enum.all?(ids, &(is_binary(&1) and byte_size(&1) in 1..256)) ->
         err("targets", "each variant maps to a list of ids (1 to 256 bytes)")
 
-      # shortcut: larger lists need flag_target_sets (05 §2.1), not built yet; add them with the set upload
+      # larger lists are target sets (05 §2.1): flags.upload_targets
       length(ids) > @max_targets ->
-        err("targets", "at most #{@max_targets} ids in total")
+        err("targets", "at most #{@max_targets} ids in total inline; upload larger lists")
 
       true ->
         :ok
@@ -438,6 +467,10 @@ defmodule Ket.Flags.Check do
   end
 
   defp targets(_t, _keys), do: err("targets", "must be an object {variant: [ids]}")
+
+  # a target set reference; `Ket.Flags.Store` checks that it names a committed upload of this flag and env
+  defp set_ref?(%{"set" => id} = m) when is_binary(id), do: Map.keys(m) -- ["set", "count"] == []
+  defp set_ref?(_), do: false
 
   defp prerequisites([], _key, _graph), do: :ok
 

@@ -1,0 +1,73 @@
+defmodule Ket.Ops.Flags.SetUserOverride do
+  @moduledoc """
+  Op `flags.set_user_override` (05 §10.4, OD-53). The write goes through the user's shard owner outside the Op
+  transaction (as `users.kv_set`): the Op syncs it to disk after its commit.
+  """
+
+  alias Ket.Flags.Overrides
+  alias Ket.Ops.Flags.{Definition, OverrideView}
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "FlagsSetUserOverrideInput",
+      type: :object,
+      properties:
+        Map.merge(OverrideView.user_properties(), %{
+          env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
+          key: Definition.key_property(),
+          variant: %Schema{type: :string, description: "the variant key to serve this user"},
+          ttl_ms: %Schema{type: :integer, minimum: 1, description: "expiry (at most 365 days)"}
+        }),
+      required: [:env_id, :key, :variant],
+      additionalProperties: false
+    })
+  end
+
+  use Ket.Op,
+    name: "flags.set_user_override",
+    summary: "Serve one user a chosen variant of a flag",
+    description: """
+    Sets a per-user override: the user (app_user_id, or user_id usr_...) gets `variant` of the flag in this
+    environment, optionally for ttl_ms. Overrides are honoured only while the flag has allow_user_overrides in
+    the environment (which makes Ket evaluate it, not SDKs locally); they can be set either way. Returns the
+    stored override; the audit row records the old and new variant.
+    """,
+    permission: "flags:write",
+    scope: :environment,
+    input: Input,
+    output: OverrideView,
+    http: {:post, "/api/v1/environments/:env_id/flags/:key/overrides"},
+    risk: :write,
+    toolset: :flags,
+    examples: [
+      %{
+        input: %{
+          env_id: "env_01h455vb4pex5vsknk084sn02q",
+          key: "new-checkout",
+          app_user_id: "u_42",
+          variant: "on",
+          ttl_ms: 86_400_000
+        },
+        note: "one user sees the new checkout for a day"
+      }
+    ]
+
+  @impl true
+  def run(actor, input, opts) do
+    env_id = opts[:target].env_id
+    user = OverrideView.user(input)
+
+    with {:ok, usr} <- Overrides.user_id(env_id, user),
+         {:ok, old, new} <-
+           Overrides.set(env_id, input.key, user, input.variant, [ttl_ms: input.ttl_ms], actor) do
+      Ket.Repo.after_commit(fn -> Overrides.sync(env_id, user) end)
+
+      {:ok, OverrideView.render(env_id, input.key, usr, new),
+       %{user_id: [nil, usr], variant: [old && old["variant"], new["variant"]]}}
+    end
+  end
+end

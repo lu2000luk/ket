@@ -7,7 +7,8 @@ defmodule Ket.Health do
   (`Ket.Keys.Cache.check/1`), each only when configured, plus the checks of this node's roles:
 
     * `edge`: the WAL is writable (running, not shedding, `Ket.Ingest.WAL.pressure/0`) and no batcher keeps failing
-      (`Ket.Health.Batchers`: 5 or more consecutive failed inserts of one table; the detail names the tables). An
+      (`Ket.Ingest.batcher_health/1`: work pending for over 120 s without a completed insert; the detail names
+      the stuck tables, `{"events": "stuck"}`). An
       edge node does not check `Ket.CH.Read`: ClickHouse being down must not take ingest out of the load balancer,
       the WAL buffers it.
     * `api`, `query`, `jobs`: the ClickHouse read pool answers (`clickhouse`).
@@ -21,11 +22,9 @@ defmodule Ket.Health do
   """
   use Boundary,
     deps: [Ket.Boot, Ket.Cluster, Ket.Keys, Ket.Repo, Ket.CH, Ket.Scripts, Ket.Ingest, Ket.Jobs],
-    exports: [Batchers]
+    exports: []
 
   import Ecto.Query, only: [from: 2]
-
-  alias Ket.Health.Batchers
 
   alias Ket.Ingest.WAL
   alias Ket.Keys.Cache
@@ -54,11 +53,20 @@ defmodule Ket.Health do
       {db?, [app_db: &app_db/0, keys: &Cache.check/0]},
       {boot[:ch_url] != nil and Enum.any?([:api, :query, :jobs], &(&1 in roles)),
        [clickhouse: &clickhouse/0]},
-      {:edge in roles, [wal: &wal/0, batchers: &Batchers.check/0]},
+      {:edge in roles, [wal: &wal/0, batchers: &batchers/0]},
       {db? and :jobs in roles, [jobs: &jobs/0]},
       {:state in roles, [state: &state/0]},
       {:scripts in roles and Runtime.enabled?(), [workerd: &Runtime.check/0]}
     ]
+  end
+
+  @doc false
+  # the stuck ingest batchers as a check result
+  def batchers(health \\ Ket.Ingest.batcher_health()) do
+    case health do
+      :ok -> :ok
+      {:stuck, tables} -> {:error, Map.new(tables, &{to_string(&1), "stuck"})}
+    end
   end
 
   defp migrations, do: if(Ket.Boot.migrated?(), do: :ok, else: {:error, :pending})
@@ -143,53 +151,4 @@ defmodule Ket.Health do
       true -> {:error, :not_member}
     end
   end
-end
-
-defmodule Ket.Health.Batchers do
-  @moduledoc """
-  Tracks consecutive failed inserts per ingest batcher table from `[:ket, :ingest, :batcher, :insert]` (edge role
-  subtree; the ETS table goes with it). A success resets the table's count; `check/0` is down once a table reaches
-  `failing_after/0` consecutive failures and names it (`%{"events" => "failing"}`).
-  """
-  use GenServer
-
-  @table :ket_health_batchers
-  @failing_after 5
-  @handler {__MODULE__, :insert}
-
-  def start_link(_), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
-
-  @doc "Consecutive failures after which a table counts as failing."
-  def failing_after, do: @failing_after
-
-  @doc "`:ok`, or `{:error, %{table => \"failing\"}}`; `:ok` when the tracker does not run."
-  @spec check() :: :ok | {:error, map()}
-  def check do
-    failing =
-      for {table, n} <- :ets.tab2list(@table), n >= @failing_after, into: %{} do
-        {to_string(table), "failing"}
-      end
-
-    if failing == %{}, do: :ok, else: {:error, failing}
-  rescue
-    ArgumentError -> :ok
-  end
-
-  @impl true
-  def init(nil) do
-    :ets.new(@table, [:named_table, :public, :set, write_concurrency: true])
-    :telemetry.attach(@handler, [:ket, :ingest, :batcher, :insert], &__MODULE__.handle/4, nil)
-    {:ok, nil}
-  end
-
-  @impl true
-  def terminate(_reason, _state), do: :telemetry.detach(@handler)
-
-  @doc false
-  # telemetry handler: one ETS write per insert attempt (batch level, not per event)
-  def handle(_event, _measurements, %{table: table, result: :ok}, _),
-    do: :ets.delete(@table, table)
-
-  def handle(_event, _measurements, %{table: table}, _),
-    do: :ets.update_counter(@table, table, 1, {table, 0})
 end

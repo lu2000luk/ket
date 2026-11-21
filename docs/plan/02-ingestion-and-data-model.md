@@ -172,9 +172,11 @@ Risks
 | `submit`, `change` on forms | v1 | delegated listeners | field names only |
 | Rage clicks (≥ 3 clicks within 1 s within 30 px) | v1 | in-memory ring | — |
 | Heatmap points: **every** click (interactive or not), plus rage clicks | v1 | the same delegated listener records `(x_pct, y_px, type)`; points are buffered per pageview and sent as one `$heatmap` event every 10 s and at `pagehide` (≤ 200 points per event) | coordinates only: no text, no element chain, no selector. `data-ket-no-capture` subtrees are excluded |
-| Dead clicks (no DOM mutation/navigation within 2.5 s) | later | `MutationObserver` | — |
+| Dead clicks (no DOM mutation/navigation within 2.5 s) | v1 (built early) | `MutationObserver`; `$dead_click` with `$elements_chain` | — |
 | `$web_vitals` | v1 | `PerformanceObserver` (LCP, INP, CLS, TTFB, FCP), 1 event per pageview at `pagehide` | — |
 | Exceptions | v1 | owned by crash plan (`window.onerror`, `unhandledrejection`) | — |
+
+Browser autocapture beyond the table **[added]**: `$outbound_click` (`$href`, `$link_domain`) for links to another host; `$file_download` (`$href`, `$file_name`, `$file_ext`) for links with `download` or a file extension; `$scroll_depth` (`$scroll_pct` 25/50/75/100, once per page, on scroll); `data-ket-event="Name"` plus `data-ket-prop-<k>` attributes send an app event on click or submit; `data-ket-capture-value` opts one field's value into the submit's `$form_values` (never passwords or masked fields). `$web_vitals` is one event per page view including SPA views (the load's view has LCP/FCP/TTFB; each SPA view its own CLS and INP). Each has its own `autocapture` switch (`outboundLinks`, `downloads`, `scrollDepth`, `deadClicks`), on by default.
 
 Element chain: `$elements_chain` string. Each element is `tag.class1.class2:attr="v"nth-child="n"`, elements are joined with `;`, innermost first, depth ≤ 10, ≤ 1 KiB. It is stored as a normal property, and the query layer exposes `elements_chain` matching via `match()` on a `tokenbf_v1` index (§7.2).
 
@@ -212,6 +214,7 @@ The context keys below are promoted to `events` columns. All other context keys 
 | `$user_agent` | not stored (parsed then dropped) | `navigator.userAgent` (sent once per batch in the context table) | — |
 
 `app_version` is the join key to crash **releases**. The query layer offers a "release adoption" insight **[added]**: share of active users per `app_version` per day.
+Release adoption (Op `insights.release_adoption`): each canonical user counts once per bucket with the `app_version` of their last event in it (users without a version are left out); the top `limit` versions by user-buckets are listed, the rest are `$other`, and each version gets `users` and `share` of the bucket.
 
 ### 3.4 Geo-IP
 
@@ -228,13 +231,15 @@ The context keys below are promoted to `events` columns. All other context keys 
 - Bot signals, combined into `is_bot UInt8` (0 = human, 1 = known bot UA, 2 = automation flag, 3 = datacenter ASN, 4 = behavioral):
   1. UA bot list (v1).
   2. SDK context `$webdriver = navigator.webdriver` and `$headless` heuristics (v1).
-  3. DB-IP ASN Lite (CC BY 4.0) datacenter ASN list (v1).
+  3. DB-IP ASN Lite (CC BY 4.0) datacenter ASN list (v1). Built: DB-IP ASN Lite gives the ASN; which ASNs are datacenters is a curated list in `Ket.Ingest.Bots` (~50 cloud/VPS/hosting networks, no CDNs or consumer VPN relays), since no maintained hosting-ASN classification is published under a bundleable licence; operators add their own with `config :ket, :ingest, datacenter_asns:`.
   4. Behavioral (later): a session with > 300 events/min, or zero interaction with > 50 pageviews.
 - Env policy `bot_policy`: `tag` (default: stored with `is_bot>0`; insights filter `is_bot = 0` by default with a toggle) or `drop` (counted in `ingest_warnings`, not stored). Script hooks do not fire for `is_bot>0` unless the hook opts in.
 
 ### 3.6 URL, UTM, and referrer parsing (v1, at edge)
 
 Taken from `$current_url`: `host`, `pathname`, and the UTM params `utm_source/medium/campaign/content/term`, plus click ids `gclid, gbraid, wbraid, fbclid, msclkid, ttclid, li_fat_id, twclid` (stored in properties as `$gclid` etc.). From `$referrer`: `referring_domain`. Channel classification (`$channel_type`: direct/organic search/paid search/social/email/referral) is computed at query time from a versioned list in `Ket.Query.Channels` (v1), so reclassification never needs a backfill. The SDK sets first-touch user properties via `set_once`: `$initial_referrer`, `$initial_referring_domain`, `$initial_utm_*`, `$initial_current_url`.
+
+Channel rules (v1, `Ket.Query.Channels`, after the GA4 default channel group, first match wins): Direct (no referrer, source, medium or click id), Paid Shopping, Paid Search (`gclid`/`gbraid`/`wbraid`/`msclkid`, or a search source with a paid medium `^(.*cp.*|ppc|retargeting|paid.*)$`), Paid Social (`ttclid`/`li_fat_id`/`twclid`, or social and paid), Paid Video, Display, Paid Other, Organic Shopping, Organic Social (also an `fbclid`), Organic Video, Organic Search, Email, Affiliate, SMS, Push, Referral, Unknown. Sources match by brand (first domain label after `www.`/`m.`/`l.`/... of `utm_source` or `referring_domain`) against built-in lists. `$channel_type` is also an event property for filters and breakdowns (the event's own touch).
 
 ### 3.7 AI interaction capture **[added]** (feeds satisfaction estimation)
 
@@ -592,6 +597,7 @@ Supervision (edge role subtree, `Ket.Ingest.Supervisor`, `:rest_for_one` where o
 - `Bandit` with `thousand_island_options: [num_acceptors: 256, num_connections: 16_384]`, HTTP/1.1 keep-alive plus HTTP/2 when TLS is terminated at Ket. Behind an ingress, HTTP/1.1 is enough.
 - `read_body` with `length: 1_048_576, read_length: 262_144, read_timeout: 5_000`. Bodies over the limit → 413 without reading the rest (the connection is closed).
 - CORS: `OPTIONS` answered from the router with `access-control-max-age: 86400`. `allowed_origins` per key from the key snapshot (empty = any).
+- Built: a key's `allowed_origins` and its own `rate`/`burst` are the env setting `key_settings` (key id → settings, `ingest.update_settings`), read from the env snapshot (`Ket.Ingest.EnvConfig`) rather than the key cache. Entries are exact origins, `scheme://*.domain` (subdomains only) or `*`. A publishable key's request whose `Origin` is not listed gets 403 `forbidden`; a request without `Origin` (not a browser) passes, since the check is only a browser guard. Every edge response carries `x-request-id` (the client's, when it is 1–128 characters of `A-Za-z0-9._:-`, else a new one). `GET /i/v1/capabilities` also lists the §2.2 limits, the uncompressed body cap, the JSON content encodings and the endpoint paths.
 - No `Plug.Parsers`, sessions, CSRF, or `Plug.Telemetry` per request. Telemetry is emitted manually with pre-built metadata (01 §11.2).
 
 ### 6.3 Admission control and backpressure (every bound has a shed policy)
@@ -609,6 +615,8 @@ Supervision (edge role subtree, `Ket.Ingest.Supervisor`, `:rest_for_one` where o
 
 Without Valkey, rate limits are per node with `limit ÷ edge_count` (01 §7.4).
 
+Compat bodies that carry their key (PostHog `api_key`/`token`, Segment `writeKey`) are authenticated before the JSON decoder runs: the inflated body is scanned for a Ket key (at most 3 candidates, ETS lookups), and the decoded body's key must then be the authenticated one. An unauthenticated body costs its decompression only.
+
 ### 6.4 Decode → row encoding
 
 - `Ket.Wire.decode/2` takes `(frame, opts)`: it parses the 36-byte header in Elixir, decompresses with OTP, calls `Ket.Wire.Native.decode/3` or `decode_dirty/3` (§4.14), and returns `{:ok, %Ket.Wire.Batch{batch_id, sent_at, base_ts, contexts, events :: [event_tuple], warnings}}`. UTF-8 validation, context merge, promotion, PII and the `properties` JSON text all happen inside the NIF, so promoted keys are never stored twice.
@@ -619,13 +627,15 @@ Without Valkey, rate limits are per node with `limit ÷ edge_count` (01 §7.4).
 ### 6.5 Enrichment rules (order matters)
 
 1. `received_at = System.os_time(:millisecond)` at request start.
-2. Clock skew: `offset = received_at − sent_at_ms`. **Applied only if `|offset| ≥ 1000 ms`** (`KET_INGEST_SKEW_THRESHOLD_MS`). Honest clocks then produce identical `ts` across retries, which keeps the dedup key stable (§6.7). `ts = client_ts + offset`. `sk` requests may send `"trust_timestamps": true` (or `/i/v1/import`) to skip correction. The applied offset is stored in `ts_offset_ms` for debugging.
+2. Clock skew: `offset = received_at − sent_at_ms`. **Applied only if `|offset| ≥ KET_INGEST_SKEW_THRESHOLD_MS`** (default 60000 ms, 01 §10.4). Honest clocks then produce identical `ts` across retries, which keeps the dedup key stable (§6.7). `ts = client_ts + offset`. `sk` requests may send `"trust_timestamps": true` (or `/i/v1/import`) to skip correction. The applied offset is stored in `ts_offset_ms` for debugging.
 3. Bounds: `ts > received_at + 1 h` → `ts = received_at`, `$ts_adjusted=true`, warning `future_timestamp`. `ts < received_at − retention` → drop, warning `too_old`.
 4. Identity: `distinct_id = app_user_id ?? anonymous_id`; `user_id = Ket.Users.Id.derive(env_id, kind, distinct_id)` (§8.1), memoized per request (one SHA-256 per distinct id per batch).
 5. Client: the `client_id` from the key binding, else `$client` context slug resolved through the project's client snapshot, else zero UUID.
 6. Geo (skipped if `$geoip_disable=true`), UA (browser only, when `$os` is absent), bot classification, URL/UTM/referrer parsing.
 7. Hot-property promotion (the §3.3 table + `$current_url`, `$pathname`, `$host`, `$referrer`, `$screen_name`; done by the NIF on the KPK path). Group keys map to `group_0..4` columns by the project's group-type index snapshot.
 8. Governance: blocked event → drop; PII hash/drop (in the NIF on the KPK path); event/property allowlist.
+   Built in Elixir on both paths (`Ket.Ingest.Enrich`), not in the NIF: enrichment already decodes the `properties` JSON text for promotion, so the policy runs once on that map for KPK and JSON alike, and the NIF stays a decoder with no env state. `set`/`set_once` get the same PII policy. A built-in name without one of its required properties warns `missing_builtin_property`; a `$device_id` that is not a string of 1–200 bytes is dropped (`invalid_device_id`); a `session_id` that is not a UUIDv7 or started more than 1 h after / 25 h before the event warns `invalid_session_id`. A trusted proxy's country header (`KET_INGEST_REGION_HEADER`) sets `country_code` for publishable keys and wins over the GeoIP answer.
+   A skewed batch's offset (step 2) is rounded to the second and memoized per `(env, batch_id)` for 1 h (`Ket.Ingest.Skew`), so a retry of a skewed batch, which arrives later, gets the same `ts`.
 9. `$heatmap` events are turned into `heatmap_points` rows and leave the `events` row set (§3.1).
 10. `retention_days` from the env snapshot.
 
@@ -678,6 +688,7 @@ Async inserts stay available only for operator tooling. Ket never relies on them
 - Background hooks: for names in `background_hooked_events`, the edge casts the same call with `mode: :background` after the response, one cast per user per batch. The owner dedupes by uuid, increments the per-user counter, builds ctx with the post-increment `userTriggerCount` and dispatches the hook (03 §6.3). Durable background hooks are read by the **edge-local** hook WAL consumer (`Ket.Ingest.WAL.consumer/3`, own checkpoint and retention budget, spill to Oban; 03 §10.1), which routes through the same owner path.
 - `Ket.Shard.record_activity(env_id, [{user_id, event, count, last_ts}])`: a cast with an aggregate per request for **non-hooked** names and last-seen. It is lossy on crash and repaired from `user_event_counts` on cold load (§9.3). Hooked-name counters are owned by `dispatch_events` so count and invocation cannot race.
 - Tail: `Phoenix.PubSub.broadcast("tail:<env_id>:events", sample)` (cluster-wide: the viewer may hold its stream on an `api` node, 01 §7.2) only when `:pg` reports subscribers. Sampled to ≤ 1k events/s per env per edge node.
+  - Built: the same endpoint serves the other streams with `?stream=` (`warnings`: each counted ingestion warning; `crashes`: each accepted crash; `ai_requests`, `invocations`, `feedback` for their owners). Event rows also carry `user_id` (`usr_`), the promoted context `columns`, `set` and `set_once`; the 08 §2.7 `props` filter (`[key, op, value]`, ops `eq neq contains gt gte lt lte is_set is_not_set`, `$` context keys read the columns) and a `usr_` user filter run in the viewer process. The per-credential cap (5) and a per-env cap of 100 are cluster-wide (`:pg` groups); the 20 per env per node stays per node.
 
 Open questions: none. Answered: the WAL is not replicated between edge nodes (OD-40). The docs say "put the WAL on durable storage" (NVMe or local SSD, or a replicated PVC on Kubernetes).
 
@@ -937,6 +948,8 @@ ORDER BY (env_id, cohort_id, user_id);
 
 Aggregating tables have no `TTL` on aggregated time columns. Instead, `Ket.Compliance.Jobs.Retention` runs a nightly `DELETE FROM … WHERE env_id = ? AND last_seen < now() - retention` (lightweight delete) per env **[verify TTL support on SimpleAggregateFunction columns; if supported, use TTL instead]**.
 
+Groups **[added]**: `$groupidentify` also writes `set_once` keys (a version below every `set` row's that falls with time, so a `set` wins and the earliest `set_once` wins) and `unset` keys (`is_deleted = 1`); PostHog's `$group_set` is its `set`. `ket.group_activity` (AggregatingMergeTree by `(env_id, group_type_index, group_key)`: `first_seen`, `last_seen`, `event_count`, a `uniq` users sketch; fed by an MV over the `group_0..4` columns of non-bot events) serves `groups.list` sorted by last seen and first-seen-per-group (lifecycle by group). A group type keeps its name for good; `display_name` / `display_name_plural` are dashboard labels (`groups.update_type`). Ops: `groups.list` (paged, group-property filters, key search), `groups.get`, `groups.users`, `groups.of_user` (merged identities), `groups.property_definitions`, `groups.list_types`, `groups.update_type`.
+
 ### 7.4 Sessions
 
 ```sql
@@ -989,6 +1002,8 @@ GROUP BY env_id, session_id;
 ```
 
 Query-time derived: `duration_ms = end_ts - start_ts`, `bounce = pageview_count + screen_count <= 1 AND duration_ms < 10000`. Reads use `GROUP BY session_id` with `-Merge` combinators. Sessions whose ids are not valid v7 (from compat endpoints) are re-keyed by the edge to a v7 derived from the first event ts.
+
+Added columns (migration 0075) **[added]**: first-touch `utm_content`, `utm_term`, `region`, `city`, `locale`, `host`, `screen` (`$screen_width`x`$screen_height`), `click_id` (the first paid click id name), and `entry_page` / `exit_page` over `$pageview` paths and `$screen` names only, so a backend event at the end of a session does not become its exit page.
 
 ### 7.5 Rollups
 
@@ -1506,6 +1521,14 @@ SELECT level, count() AS users FROM (
 - User-property filters: `ket_canon(user_id) IN (SELECT ket_canon(user_id) FROM ket.user_properties WHERE env_id = … AND key = … GROUP BY user_id HAVING argMax(value, version) = …)`.
 - Cohort filters: `ket_canon(user_id) IN (SELECT user_id FROM ket.cohort_members FINAL WHERE env_id = … AND cohort_id = … AND is_deleted = 0)`.
 
+Options beyond the examples above (designed after PostHog and Amplitude; each module doc in `Ket.Query.*` has the details):
+- Trends: maths `per_user_avg|min|max|median|p90|p95|p99` (per bucket, each actor's count or, with `prop`, property sum), `first_time` (first-ever matching event in the bucket; reads the event's history before `to`) and `p75`; `trends.display: cumulative` (running totals; distinct actors so far for `unique_users`/`dau`) and `trends.smoothing` (trailing moving average). DAU/MAU is the formula `A / B` over `dau` and `mau`. `compare_to: "-1y"` compares with the range shifted back (trends, funnel, stickiness, lifecycle).
+- Funnels: `funnel.viz` `time_to_convert` (histogram of seconds between `from_step` and `to_step`, `bins` or `bin_seconds`) and `trends` (entered and converted per `interval` bucket of the first step); `breakdown_attribution` `first_touch` (default), `last_touch` or `step` (`attribution_step`).
+- Funnel correlation: `max_p_value`, `exclude` (property values or whole properties), `target_step`, type `user_properties` (every user property over the `max_props` most common keys), breakdown and sampling.
+- Retention: `cumulative` (returned in period k or later), `brackets` (columns of several periods), breakdown by the first start event's value or a user/group property, and an `average` row (mean and weighted).
+- Paths: `cleaning` (regex → alias), wildcard `groupings`, `exclude` nodes, `per: user`, `window` from the start (or before the end), `min_edge_weight`/`max_edge_weight`, drop-off per node, and paths around a funnel (`funnel_step`, `funnel_mode` between, dropoff, after, before; one path per user).
+- Stickiness and lifecycle take `compare`; stickiness takes a breakdown (actors by windows with that value), lifecycle a user-property breakdown.
+
 ### 10.4 Planner choices
 
 | Condition | Plan |
@@ -1517,6 +1540,10 @@ SELECT level, count() AS users FROM (
 
 The row estimate comes from `event_hourly` counts (cheap) before compiling the raw query.
 
+It applies to the kinds that may be sampled (trends of `total`/`sum` not served by the rollup, funnel, funnel correlation, paths), only when the `insights.query` Op runs it (`Ket.Query.Sampling`); an AST opts out with `auto_sampling: false` and `meta.auto_sampled` says it happened. The threshold is `Ket.Query.Limits` `sampling_threshold` until an env setting exists.
+
+Web dashboard tiles **[added]** (`insights.web`, `Ket.Query.Web`): overview, series, pages, session tables (entry/exit page, referrer, channel type, UTM source/medium/campaign/content/term, device, browser, OS, screen size, country, region, city, language, hostname), web vitals (LCP/INP/CLS/FCP/TTFB p50/p75/p90/p99 with the web.dev Good / Needs improvement / Poor shares, overall and per page), engagement from `$pageleave` (average scroll depth, share scrolled ≥ 75 %, time on page), outbound links (`$autocapture` clicks whose `href` is on another domain), 404 pages (`$title` with `404` or "not found"; the SDK sends no status), and conversion goals (an event name or a `$pageview` path glob; converting visitors in the overview, `conversions` per session table row). Filters and `path_prefix` apply to the events of every tile; `bots` is `exclude` (default), `include` or `only`; `compare` repeats every tile; `refresh` and the cache metadata work as in `insights.query`. Sessions are found through their pageview events, so a skewed client clock in the session id's UUIDv7 time does not drop them. `insights.web_live` counts current visitors (any non-bot event), sessions and pageviews in the last 1–60 minutes (default 5) with top pages, referrers and countries; it is never cached.
+
 ### 10.5 Execution limits (per 01 §6.2, tightened)
 
 These limits protect the server from expensive queries, not envs from each other (R-1).
@@ -1524,6 +1551,7 @@ These limits protect the server from expensive queries, not envs from each other
 - Per-env interactive concurrency is 4, and per CH node it is 8 (2 × vCPU on the reference). Overflow waits up to 2 s, then `429 query_concurrency`.
 - Long queries: if not done in 5 s, the REST call returns `202 {query_id}`. Dashboard clients get the result on `/socket` topic `query:<query_id>`; app API clients (`ket_sk_`) poll `GET /api/v1/environments/:env_id/queries/:query_id` (same Op, `insights.query_result`). A client disconnect, or `DELETE` on that URL, triggers `KILL QUERY WHERE query_id = …`.
 - Dashboards: tiles whose last run was > 10 s are refreshed by `Ket.Insights.Jobs.RefreshDashboard` (Oban, `rollups` queue) every N minutes (default 15 min, 1 min for "live" tiles), not on page load (01 §6.5).
+- As built (Milestone A): `insights.query` and `sql.query` take `async` and `wait_ms` (default 5000); a query still running then answers `{status: "running", query_id: "qry_…"}`, which REST maps to `202`. `insights.query_result` / `sql.query_result` return `running` (with progress: rows read of ClickHouse's estimate, elapsed), `done` (the result), `failed` or `cancelled`; `insights.query_cancel` / `sql.query_cancel` kill the statements by their query-id prefix. Handles answer only their own env and kind, results are kept 10 minutes, and the node that runs the query holds them (other nodes forward by the node hash in the handle). Until dashboards exist, the refresh above is a per-node background refresh of every insight whose statements took > 10 s (§10.8), on a node timer rather than Oban, because the result cache it warms is per node.
 
 ### 10.6 Cohorts
 
@@ -1531,6 +1559,7 @@ These limits protect the server from expensive queries, not envs from each other
 - Materialization: `Ket.Cohorts.Jobs.Materialize` every 15 min per env (and on save) runs `INSERT INTO ket.cohort_members SELECT … ` with the new `version`, then a tombstone insert for members that left (an anti-join of the previous version). Target: 10M users ≤ 4 min on the 4 vCPU CH reference (Q12, estimate). Runs go through the `Ket.CH.Batch` pool one at a time per CH node, so with many large cohorts the effective interval stretches beyond 15 min; the cohort page shows the last materialization time.
 - Static cohorts: CSV upload (app_user_id or distinct_id list) → derived ids → `cohort_members`.
 - Consumers: query filters, flags targeting (through `profile_for_eval.cohorts`), messaging segments, exports.
+- Added (Milestone A completeness): a behavioral `sequence` rule ("did A, then B within N days", a two-step `windowFunnel`); static cohorts by `usr_` id (`id_type: user_id`); CSV upload (`cohorts.import_csv`: create, replace or append; ≤ 100 000 ids, 8 MiB; rejected rows reported by line); `cohorts.duplicate`; "save as cohort" from an insight (`cohorts.create_from_insight`: the users of a trends point, a funnel step or drop-off, or a retention cell, with the insight's clock frozen, materialized in that env only); `cohorts.size_history` (one row per successful run, 400 days); `cohorts.export` (members with up to 20 user properties, JSON or CSV pages); `cohorts.member_of` and `Ket.Cohorts.member_of/3` (§17.2), answered from a per-node cache that every finished materialization retires cluster-wide, so membership is as of the latest materialization. A materialization of one cohort in one env holds a cluster-wide lock (`:global`), so two jobs nodes never run it at once; edits and one-cohort runs bump the env's `config_version`, so cached insight results filtered on the cohort recompute. Lifecycle-stage cohorts are not built (`first` covers "new").
 
 ### 10.7 SQL editor: KetQL over ClickHouse SQL (v1, OD-42)
 
@@ -1579,6 +1608,7 @@ Under R-1 every member is trusted, so this is not tenant isolation. It keeps a q
   6. Profile `ket_sql`: `readonly=2`, `max_execution_time=60`, `max_result_rows=100000`, `max_memory_usage=2G`, `max_bytes_before_external_group_by=1G`, `max_rows_to_read=5e9`, all with `CONST`/`max` constraints, so `SETTINGS` clauses in user SQL cannot raise them. These protect the server from a runaway query (memory sized for the 8 GB reference, OD-39).
 - Elixir-side checks (defense in depth, not the boundary): for KetQL the parser accepts only one `SELECT`/`WITH` statement; raw mode must start with `SELECT`/`WITH` after comments are stripped and be a single statement. Both have a 64 KiB max length and a forced `LIMIT 10000` wrap for UI display (full results via export).
 - If spike S3 shows that `getSetting` does not see the invoker's setting inside DEFINER views, item 3's fallback applies (one DEFINER view set per env with the env id as a literal). The editor ships in v1 either way.
+- Added (Milestone A completeness): `{filters}` takes every filter scope; `user`, `kv`, `cohort`, `session` and `group` become `IN (SELECT …)` over the env's own views, so they need neither a base table nor `ket_canon`. Property types for the sugar's casts are inferred per env from the latest 10 000 events (`JSONAllPathsWithTypes`) and `user_properties_latest.value_type`, cached 10 minutes; group types and cohort names come from the project. `sql.schema` returns those properties, group types and cohorts; `sql.column_values` gives the most frequent values of one column (or `properties` key). `sql.estimate` runs `EXPLAIN ESTIMATE` of the translated SQL as the env user and returns totals only (rows, marks, parts; no table names): the views filter on `env_id`, the first sort-key column, so the selected granules are the env's own. `sql.download` returns up to 99 999 rows as CSV or JSON (one row under the profile's `max_result_rows`, to tell a truncated result). `sql.history` lists the caller's own runs (text, status, time, rows; never results; 500 kept per caller and env). `heatmap_points` is exposed (§10.7.1) with its row policy. Cluster mode: every statement of the per-env objects runs `ON CLUSTER`, and the events views read `events_dist`, which gets the row policy too.
 
 ### 10.8 Caching
 
@@ -1587,6 +1617,7 @@ Under R-1 every member is trusted, so this is not tenant isolation. It keeps a q
 - Singleflight: identical concurrent queries wait on one CH execution (an ETS entry keyed by cache key → waiting pids).
 - Incremental refresh **[added]**: trends results are cached per bucket. On refresh, only buckets ≥ `now - 2 × interval` are recomputed and merged.
 - KetQL results use the same cache; the key is built from the translated SQL, so two KetQL spellings of one query share an entry.
+- As built (Milestone A): incremental refresh applies to trends without breakdown or comparison whose range is relative and ends now; the kept buckets live 24 h, and the full range's first bucket is read from ClickHouse's range expressions. KetQL entries live 60 s. Every caller of an entry is registered as a waiter; when none is left, the running statement is killed (`KILL QUERY`) and stopped. Telemetry `[:ket, :insights, :cache]` counts hits, misses and refreshes; `insights.cache_stats` shows an env's entries, bytes and counters per node and `insights.cache_clear` drops them on every node (a PubSub broadcast; `config_version` and `overrides_epoch` in the key already invalidate cluster-wide).
 
 Open questions: none. Answered: HogQL-style sugar is in v1 as KetQL (OD-42, §10.7).
 
@@ -1638,6 +1669,8 @@ CREATE TABLE report_runs (
 A run freezes every tile's result (viewable at `/reports/$reportId/runs/$runId`, shareable through public links, 08 §2.14) and delivers a markdown/HTML summary (stat tiles and tables inline, charts as a link to the frozen run) through the `Ket.Alerts` channels. Chart images in reports are later (they need a server renderer). Prompt → insight authoring is 07 §5.10. Ops in §15; budgets Q15, Q16.
 
 Failure modes: transform error or timeout → the tile shows the untransformed table plus the error; a runaway transform kills only a sandbox process; the env CH semaphore (4) queues report runs in the `rollups` queue while dashboard reads keep priority.
+
+As built (Milestone A): saved insights (`insights` table, `insights.create/update/delete/get/list`, and `insights.run` to run one in an env; a SQL insight also needs `sql:read`). A KetQL SQL insight with `view_name` is a saved SQL view: KetQL queries of the project that name it get it (and the views it names, ≤ 3 levels) as a leading CTE, translated with the query and run as the same env user, so it adds no access path. `transform` and `viz` are stored; transforms, view tiles, dashboards and reports wait for script deploys (#52) and `Ket.Storage`.
 
 ---
 
@@ -1762,6 +1795,9 @@ Risks
 - `ingest_warnings` (§7.6) is aggregated at the edge per `(env, code, event)` per 10 s with one sample payload (truncated to 2 KiB, PII-hashed). Codes: `name_too_long, missing_distinct_id, future_timestamp, too_old, value_truncated, too_many_properties, depth_exceeded, identify_conflict, invalid_session_id, unknown_builtin, blocked_event, pii_hashed, bot_dropped, unknown_registry_value`. UI and Op: `ingest.list_warnings`.
 - Event and property definitions: `Ket.Events.Jobs.Discover` runs hourly and reads new event names from `event_hourly` and property paths/types via `distinctJSONPathsAndTypes(properties)` per event over the last hour **[verify function name]**. It upserts `event_definitions` (project_id, name, first_seen, last_seen, volume_30d, description, tags, verified, hidden) and `property_definitions` (project_id, key, inferred type, pii tag, description). These feed the AST editor autocomplete, the MCP resource `ket://env/<env_id>/schema`, and the agent.
 - Edge enforcement: the env snapshot carries `blocked_events` (a set), `pii_props` (key → `hash|drop`), and optionally `strict_schema` (unknown events → stored but flagged `$unverified=true`).
+- Built: the settings are `environments.settings` keys (`blocked_events`, `event_allowlist`, `property_allowlist`, `pii_props`, `strict_schema`, with `store_ip`, `bot_policy` and `key_settings`), set with `ingest.update_settings` (`events:write`) and read with `ingest.get_settings`. An event allowlist drops every other name (`blocked_event`); a property allowlist removes other keys except `$` ones (SDK context). The effective PII map is the project's `pii`-tagged property definitions overlaid by the env's `pii_props`; hashing is `HMAC-SHA256(key, value)` hex with `key = HMAC-SHA256(secret_key_base, "ket:pii:v1" ‖ env uuid)`, derived on every node and stored nowhere (rotating the secret changes later hashes). "Unknown" under `strict_schema` means neither a `verified` definition nor a built-in. Each change bumps `config_version` and broadcasts `cfg:<env_id>`; every edge node drops its cached snapshot on any `{:cfg_changed, _, _}` of that env (10 s TTL as backstop). Warning samples and tail rows are of the governed event.
+- Built: definitions are keyed by name (`event_definitions` PK `(project_id, name)`, `property_definitions` `(project_id, key)`, at most 10,000 each per project). `events.update_definition` / `events.update_property` create a missing one, so a schema can be declared before the first event. Discovery sums envs per project; the property pass reads ≤ 100,000 rows of the last hour per run; types map to `string number boolean datetime array object mixed`. Extra Ops: `events.get_definition` (with the built-in's expected and required properties), `events.list_properties`, `events.update_property` (`pii: hash | drop | none`, `confirm: :production` for agents), `events.volume` (counts and approximate users per name per hour/day/total from `event_hourly`) and `events.capture` (the app API's event append through `Ket.Ingest.ingest_internal/3`; `historical: true` = `/i/v1/import` semantics, the bulk backfill helper).
+- Built: warning codes beyond the list: `old_timestamp` (older than 7 days, within retention, not on `/import`), `missing_builtin_property`, `invalid_device_id`; `identify_conflict` is counted from `Ket.Users.Identity` results. The plan's `value_truncated` / `too_many_properties` are filter aliases of the stored SDK-facing `string_truncated` / `properties_truncated`. Each warning row carries the event's `lib`, and the key is `(env, code, event, lib)`.
 - There are no event quotas (R-1). Abuse through public keys is bounded by the per-key and per-IP rate limits (§6.3); volume per env is shown from `event_hourly`.
 
 Open questions — none.
@@ -1790,6 +1826,8 @@ Risks — Discovery queries over JSON paths on big envs. Mitigation: run them pe
 | Unity, .NET, Java, PHP, Ruby | community tier | later | JSON + gzip allowed (KPK optional) | memory | remote eval | basic | — | — |
 
 01 lists the Python/Go/Swift/Kotlin SDKs as v1 and Flutter/RN as later. This table keeps those tiers, orders the native SDKs Android first, then iOS (OD-11), and adds Elixir v1 (Ket dogfoods its own events with it, and §4.14's property test uses its encoder) and Rust later. Until a native SDK ships, mobile crashes reach Ket through Sentry SDK compatibility (06, OD-11).
+
+**Node / edge server client, as built [added].** Up to 4 batch requests in flight (`maxInFlight`; a backoff holds all of them). After a JSON or codec-0 fallback it asks `GET /i/v1/capabilities` once a day and goes back when Ket lists KPK v1 / a codec. The optional file queue (`queuePath`, Node) rewrites a JSON snapshot `{v: 1, events, frames: [{id, created, events, stats}]}` (temp file + rename, at most every 250 ms and at shutdown); frames are rebuilt with the same `batch_id` on load and queued events carry explicit uuids. Backends that proxy end-user events pass `ip` / `userAgent`, sent as the context keys `$ip` (§3.4, sk only) and `$user_agent`. Request scopes (`withContext`, `AsyncLocalStorage` on Node) give events, crashes and AI headers their defaults; Express/Fastify/Hono middlewares set them from the request (proxy headers trusted unless `trustProxy: false`). Node flushes on `beforeExit`; `handleSignals()` drains on SIGTERM/SIGINT, then re-raises the signal. `@ket/next` keeps the anonymous id in a `ket_aid` cookie set by its middleware helper, so the SSR bootstrap and the browser share one unit.
 
 ### 14.2 SDK contract (`packages/wire/SDK_SPEC.md`), summary
 
@@ -1851,7 +1889,10 @@ export type AIInteractionType = "view" | "copy" | "regenerate" | "edit_prompt" |
 export function init(key: `ket_pk_${string}`, opts: KetOptions): Ket;
 ```
 
+Browser SDK additions **[added]**: `setOnce`, `unset`, `registerOnce`, `superProperties`, `groups`/`resetGroups`, `hasOptedIn`, `consent`, `sessionHeaders()` (the `x-ket-session` helper of §3.2), `captureMessage`, `addBreadcrumb`; `sampleRate` (per session from the session uuid; identity events always sent, sampled events carry `$sample_rate`); `computed.get(key, {user})` and `subscribe(keys, cb, {user})` (`user: true` reads the identified user's value); `ai.trackInteraction` maps `thumbs_up`/`thumbs_down` to signal `thumbs` with value `up`/`down` and `edit_prompt` to `edit` (04 §13.2), other types pass as signals. Flags keep evaluating while opted out but log no exposures and persist no cache; `flags.disableWhenOptedOut` turns them off instead (defaults, reason `DISABLED`). User tokens are never persisted with queued batches (the IDENTITY section is added at send); a JSON batch with two identified users is split, since the JSON form carries one `user_token`; the unload beacon is the JSON form as `text/plain`.
+
 ### 14.4 Size and resource budgets
+
 
 | SDK | Budget | Gate |
 |---|---|---|
@@ -1860,6 +1901,7 @@ export function init(key: `ket_pk_${string}`, opts: KetOptions): Ket;
 | + computed subscribe (fetch-streamed SSE) | ≤ 1 KB gz (lazy chunk) | size-limit |
 | + flags | ≤ 4 KB gz | size-limit |
 | + web vitals | ≤ 2 KB gz | size-limit |
+| + crash capture (lazy chunk, 06 §2.1) **[added]** | ≤ 4 KB gz | size-limit |
 | KPK encoder alone | ≤ 2 KB gz | size-limit |
 | Browser encode 50 events | ≤ 1 ms p95 on 4× CPU throttle (Playwright, Moto-G-class profile) | `sdk-js/bench` |
 | iOS SDK binary | ≤ 600 KB added to app (arm64) | CI size report |
@@ -1892,14 +1934,27 @@ App API parity (R-3): every Op below is generated from the one Op registry into 
 | `cohorts.create/update/delete/get/list/materialize`, `cohorts.members` | `cohorts:write/read` | project/env | | |
 | `sql.query`, `sql.translate` | `sql:read` | env | `POST /api/v1/environments/:env_id/sql` (`dialect: "ketql" \| "clickhouse"`), `POST …/sql/translate` | KetQL or raw (§10.7); `translate` returns the CH SQL without running it |
 | `sql.schema` | `sql:read` | env | `GET /api/v1/environments/:env_id/schema` | editor completion |
+| `insights.query_cancel` | `insights:read` | env | `DELETE /api/v1/environments/:env_id/queries/:query_id` | §10.5 |
+| `insights.cache_stats`, `insights.cache_clear` | `insights:read`, `insights:write` | env | `GET`/`DELETE /api/v1/environments/:env_id/query_cache` | §10.8 |
+| `insights.run` | `insights:read` (+ `sql:read` for SQL insights) | env | `POST /api/v1/environments/:env_id/insights/:id/run` | runs a saved insight |
+| `sql.query_result`, `sql.query_cancel` | `sql:read` | env | `GET`/`DELETE /api/v1/environments/:env_id/sql/queries/:query_id` | §10.5 |
+| `sql.download`, `sql.estimate`, `sql.column_values`, `sql.history` | `sql:read` | env | `POST …/sql/download`, `POST …/sql/estimate`, `GET …/schema/values`, `GET …/sql/history` | §10.7 |
+| `cohorts.duplicate`, `cohorts.import_csv`, `cohorts.create_from_insight` | `cohorts:write` | project/env | | §10.6 |
+| `cohorts.size_history`, `cohorts.export`, `cohorts.member_of` | `cohorts:read` | env | `GET …/cohorts/:id/size_history`, `GET …/cohorts/:id/export`, `GET …/users/:user_id/cohorts` | §10.6 |
 | `insights.transforms.deploy`, `insights.transforms.test` | `insights:write`, `insights:read` | env | `/api/v1/environments/:env_id/transforms…` | transform scripts only (§10.9); test runs on the sandbox pool against a real result |
 | `dashboards.variables_update` | `insights:write` | project | | dashboard-level variables (§10.9) |
 | `reports.create/update/delete/get/list`, `reports.run_now`, `reports.runs.list/get` | `insights:write/read` (`run_now`: write) | env | `/api/v1/environments/:env_id/reports…` | §10.9 |
-| `events.capture` | `events:write` | env | `/i/v1/*` with `ket_sk_` (§5) | the bridge's `events.trigger` is the same Op (`Ket.Ingest.ingest_internal`) |
+| `events.capture` | `events:write` | env | `/i/v1/*` with `ket_sk_` (§5); built as `POST /api/v1/environments/:env_id/events` (`historical: true` = backfill) | the bridge's `events.trigger` is the same Op (`Ket.Ingest.ingest_internal`) |
 | `events.list_definitions`, `events.update_definition` | `events:read/write` | project | | |
+| `events.get_definition`, `events.list_properties`, `events.update_property` **[added]** | `events:read/write` | project | `/api/v1/projects/:project_id/{event,property}-definitions…` | §13 |
+| `events.volume` **[added]** | `events:read` | env | `GET /api/v1/environments/:env_id/events/volume` | from `event_hourly` |
+| `ingest.get_settings`, `ingest.update_settings` **[added]** | `events:read/write` | env | `/api/v1/environments/:env_id/ingest/settings` | §13 governance, `store_ip`, `bot_policy`, `key_settings` |
 | `events.tail` | `events:read` | env | `/socket` topic for the dashboard; `GET /api/v1/environments/:env_id/events/tail` (SSE) for keys | live debugger |
 | `users.list` / `users.get` / `users.timeline` / `users.event_counts` / `users.devices` / `users.behavior` | `users:read`; without `pii:read`, PII-tagged property values are masked (OD-26) | env | `/api/v1/environments/:env_id/users…` | `source: "linked"` reads the linked env (§8.6) |
 | `users.set_properties` | `users:write` | env | | writes a `$set` event via `Ket.Ingest.ingest_internal` |
+| `insights.web`, `insights.web_live`, `insights.release_adoption` | `insights:read` | env | `POST /api/v1/environments/:env_id/web`, `GET …/web/live`, `POST …/release_adoption` | web dashboard tiles and realtime (§10.4), release adoption (§3.3) **[added]** |
+| `groups.list` / `groups.get` / `groups.users` / `groups.of_user` / `groups.property_definitions` / `groups.list_types` | `users:read` | env | `/api/v1/environments/:env_id/groups…`, `…/group_types…`, `…/users/:user_id/groups` | §7.3 **[added]** |
+| `groups.update_type` | `users:write` | project | `PATCH /api/v1/projects/:project_id/group_types/:group_type` | display names only (§7.3) **[added]** |
 | `users.merge`, `users.unmerge` | `users:write`, confirm `:destructive` | env | | §8.2 |
 | `users.kv_get/kv_set/kv_delete/kv_list` | `users:read/write` | env | `/api/v1/…/users/:id/kv…`; `/c/v1/users/:id/kv` is the edge fast path | User Store; `kv_set` takes `if_match` (CAS) and `idem` |
 | `computed.define/get/set/delete/list` | `computed:read/write` | project/env | `/api/v1/…/computed…`; `/c/v1` is the edge fast path | |

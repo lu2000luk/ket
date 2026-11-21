@@ -2,7 +2,6 @@ defmodule Ket.HealthTest do
   use ExUnit.Case, async: true
   import Plug.Test
 
-  alias Ket.Health.Batchers
 
   alias KetWeb.Admin
 
@@ -44,36 +43,20 @@ defmodule Ket.HealthTest do
     assert {503, body} =
              get("/_health/ready",
                ok: fn -> :ok end,
-               batchers: fn -> {:error, %{"events" => "failing"}} end,
+               batchers: fn -> {:error, %{"events" => "stuck"}} end,
                state: fn -> {:error, :not_member} end,
                opaque: fn -> {:error, {:econnrefused, ~c"x"}} end
              )
 
-    assert body["details"] == %{"batchers" => %{"events" => "failing"}, "state" => "not_member"}
+    assert body["details"] == %{"batchers" => %{"events" => "stuck"}, "state" => "not_member"}
     assert body["checks"]["opaque"] == "down"
   end
 
-  test "a batcher that keeps failing is unhealthy, named by table, until an insert succeeds" do
-    # the edge role of the test app runs the tracker
-    assert Process.whereis(Ket.Health.Batchers)
-    table = :"health_test_#{System.unique_integer([:positive])}"
+  test "stuck batchers (Ket.Ingest.batcher_health/1) are down, named by table" do
+    assert Ket.Health.batchers(:ok) == :ok
 
-    insert =
-      &:telemetry.execute([:ket, :ingest, :batcher, :insert], %{rows: 1, bytes: 1}, %{
-        table: table,
-        result: &1
-      })
-
-    name = Atom.to_string(table)
-
-    for _ <- 2..Batchers.failing_after(), do: insert.(:error)
-    refute match?({:error, %{^name => _}}, Batchers.check())
-
-    insert.(:error)
-    assert {:error, %{^name => "failing"}} = Batchers.check()
-
-    insert.(:ok)
-    refute match?({:error, %{^name => _}}, Batchers.check())
+    assert Ket.Health.batchers({:stuck, [:events, :sessions]}) ==
+             {:error, %{"events" => "stuck", "sessions" => "stuck"}}
   end
 
   test "live is 503 naming the roles the keeper gave up on" do

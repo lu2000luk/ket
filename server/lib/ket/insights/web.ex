@@ -4,15 +4,26 @@ defmodule Ket.Insights.Web do
 
       %{kind: "web", interval: "day", timezone: "Europe/Rome",
         overview: %{visitors: 7, pageviews: 13, sessions: 7, bounce_rate: 0.2857 | nil,
-                    avg_session_duration: 324.1 | nil},          # seconds; nil without sessions
+                    avg_session_duration: 324.1 | nil,          # seconds; nil without sessions
+                    goals: [%{name: "Signup", visitors: 2, conversions: 3, conversion_rate: 0.28}]},  # with goals
         series: [%{bucket: "2026-03-10T00:00:00+01:00", ts: 1773097200, visitors: 5, pageviews: 8, sessions: 5}],
         tables: %{pages: [%{value: "/", visitors: 5, pageviews: 5}],
-                  entry_pages: [%{value: "/", visitors: 3, sessions: 3, bounce_rate: 0.333}], ...},
-        compare: nil | %{overview: ..., series: ...},           # the previous period
-        meta: %{query_ms, rows_read, bytes_read, plans, rollup: "web_hourly" | nil, sampled: nil, cached: false}}
+                  entry_pages: [%{value: "/", visitors: 3, sessions: 3, bounce_rate: 0.333,
+                                  conversions: 1, conversion_rate: 0.333}],   # conversions with goals
+                  regions: [%{value: "Lombardy", country: "IT", visitors: 1, ...}], ...,
+                  outbound_links: [%{value: "https://x.com/a", visitors: 1, clicks: 2}],
+                  not_found_pages: [%{value: "/old", visitors: 1, pageviews: 1}]},
+        vitals: %{samples: 4, lcp: %{p50, p75, p90, p99, samples, good, needs_improvement, poor, rating}, inp: ...,
+                  pages: [%{value: "/", samples: 2, lcp: 1800.0, inp: ..., cls: ..., fcp: ..., ttfb: ...}]},  # p75s
+        engagement: %{pageleaves: 5, avg_scroll_pct: 62.5, deep_scroll_rate: 0.4, avg_time_on_page: 31.2,
+                      pages: [%{value: "/", pageleaves: 2, ...}]},
+        compare: nil | %{overview: ..., series: ..., tables: ..., vitals: ..., engagement: ...},  # previous period
+        meta: %{query_ms, rows_read, bytes_read, plans, rollup: "web_hourly" | nil, sampled: nil, cached, computed_at}}
 
   Series visitors are per bucket (not additive). An empty value in a table is the empty string (direct traffic,
-  unknown device, ...). `tables` has every key of `Ket.Query.Web.dims/0` plus `pages`.
+  unknown device, ...). `tables` has every key of `Ket.Query.Web.dims/0` plus `pages`, `outbound_links` and
+  `not_found_pages`. Rates, shares and averages are nil without a denominator. A vitals rating is the p75's:
+  `good`, `needs_improvement` or `poor`.
   """
   alias Ket.Query.Result
   alias Ket.Query.Web
@@ -21,21 +32,31 @@ defmodule Ket.Insights.Web do
     by = Map.new(pairs, fn {c, r} -> {{c.kind, c.period}, r} end)
     plans = pairs |> Enum.flat_map(fn {c, _} -> c.plans end) |> Enum.uniq()
 
+    Map.merge(
+      %{
+        kind: "web",
+        interval: prep.interval,
+        timezone: prep.timezone,
+        compare: if(q.compare, do: period(q, by, :previous)),
+        meta: meta(pairs, plans)
+      },
+      period(q, by, :current)
+    )
+  end
+
+  defp period(q, by, p) do
+    r = &Map.fetch!(by, {&1, p})
+    overview = overview(r.(:web_overview))
+
+    overview =
+      if q.goals == [], do: overview, else: Map.put(overview, :goals, goals(q, r, overview))
+
     %{
-      kind: "web",
-      interval: prep.interval,
-      timezone: prep.timezone,
-      overview: overview(by[{:web_overview, :current}]),
-      series: series(by[{:web_series, :current}]),
-      tables: tables(by[{:web_pages, :current}], by[{:web_tables, :current}]),
-      compare:
-        if(q.compare,
-          do: %{
-            overview: overview(by[{:web_overview, :previous}]),
-            series: series(by[{:web_series, :previous}])
-          }
-        ),
-      meta: meta(pairs, plans)
+      overview: overview,
+      series: series(r.(:web_series)),
+      tables: tables(q, r),
+      vitals: vitals(r.(:web_vitals)),
+      engagement: engagement(r.(:web_engagement))
     }
   end
 
@@ -49,38 +70,122 @@ defmodule Ket.Insights.Web do
     }
   end
 
-  defp series(%Result{rows: rows}) do
-    for [ts, bucket, pvs, vis, ses] <- rows,
+  defp goals(q, r, overview) do
+    %Result{rows: [row]} = r.(:web_goals)
+
+    for {g, [vis, n]} <- Enum.zip(q.goals, Enum.chunk_every(row, 2)),
         do: %{
-          bucket: Regex.replace(~r/([+-]\d\d)(\d\d)\z/, bucket, "\\1:\\2"),
-          ts: ts,
+          name: g.name,
           visitors: vis,
-          pageviews: pvs,
-          sessions: ses
+          conversions: n,
+          conversion_rate: rate(vis, overview.visitors)
         }
   end
 
-  defp tables(%Result{rows: pages}, %Result{rows: rows}) do
-    by_dim = Enum.group_by(rows, &hd/1)
+  defp series(%Result{rows: rows}) do
+    for [ts, bucket, pvs, vis, ses] <- rows,
+        do: %{bucket: iso(bucket), ts: ts, visitors: vis, pageviews: pvs, sessions: ses}
+  end
+
+  defp tables(q, r) do
+    by_dim = Enum.group_by(r.(:web_tables).rows, &hd/1)
 
     dims =
       Map.new(Web.dims(), fn d ->
-        rows =
-          for [_, value, vis, ses, bounces] <- Map.get(by_dim, d, []),
-              do: %{value: value, visitors: vis, sessions: ses, bounce_rate: rate(bounces, ses)}
-
+        rows = for row <- Map.get(by_dim, d, []), do: dim_row(d, row, q.goals != [])
         {String.to_atom(d), rows}
       end)
 
-    Map.put(
-      dims,
-      :pages,
-      for([v, vis, pvs] <- pages, do: %{value: v, visitors: vis, pageviews: pvs})
-    )
+    Map.merge(dims, %{
+      pages:
+        for([v, vis, pvs] <- r.(:web_pages).rows, do: %{value: v, visitors: vis, pageviews: pvs}),
+      outbound_links:
+        for([v, vis, n] <- r.(:web_outbound).rows, do: %{value: v, visitors: vis, clicks: n}),
+      not_found_pages:
+        for(
+          [v, vis, pvs] <- r.(:web_not_found).rows,
+          do: %{value: v, visitors: vis, pageviews: pvs}
+        )
+    })
+  end
+
+  defp dim_row(d, [_, value, vis, ses, bounces, convs], goals?) do
+    row = %{value: value, visitors: vis, sessions: ses, bounce_rate: rate(bounces, ses)}
+
+    row =
+      if d in Web.country_dims() do
+        [country, name] = String.split(value, "\t", parts: 2)
+        %{row | value: name} |> Map.put(:country, country)
+      else
+        row
+      end
+
+    if goals?,
+      do: Map.merge(row, %{conversions: convs, conversion_rate: rate(convs, ses)}),
+      else: row
+  end
+
+  defp vitals(%Result{rows: rows}) do
+    {[[_, _, n | all]], pages} = Enum.split_with(rows, &(hd(&1) == 1))
+    metrics = Enum.zip(Web.vitals(), Enum.chunk_every(all, 4))
+
+    overall =
+      Map.new(metrics, fn {{m, good_max, poor_min}, [qs, cnt, good, poor]} ->
+        p75 = Enum.at(qs, 1)
+
+        {String.to_atom(m),
+         %{
+           p50: Enum.at(qs, 0),
+           p75: p75,
+           p90: Enum.at(qs, 2),
+           p99: Enum.at(qs, 3),
+           samples: cnt,
+           good: rate(good, cnt),
+           needs_improvement: rate(cnt - good - poor, cnt),
+           poor: rate(poor, cnt),
+           rating: rating(cnt, p75, good_max, poor_min)
+         }}
+      end)
+
+    page_rows =
+      for [_, value, pn | aggs] <- pages do
+        p75s =
+          Map.new(Enum.zip(Web.vitals(), Enum.chunk_every(aggs, 4)), fn {{m, _, _}, [qs, cnt | _]} ->
+            {String.to_atom(m), if(cnt > 0, do: Enum.at(qs, 1))}
+          end)
+
+        Map.merge(p75s, %{value: value, samples: pn})
+      end
+
+    Map.merge(overall, %{samples: n, pages: page_rows})
+  end
+
+  defp rating(0, _, _, _), do: nil
+  defp rating(_, nil, _, _), do: nil
+  defp rating(_, p75, good, _) when p75 <= good, do: "good"
+  defp rating(_, p75, _, poor) when p75 > poor, do: "poor"
+  defp rating(_, _, _, _), do: "needs_improvement"
+
+  defp engagement(%Result{rows: rows}) do
+    {[overall], pages} = Enum.split_with(rows, &(hd(&1) == 1))
+
+    row = fn [_, value, n, avg, deep, cnt, dur] ->
+      %{
+        value: value,
+        pageleaves: n,
+        avg_scroll_pct: avg,
+        deep_scroll_rate: rate(deep, cnt),
+        avg_time_on_page: dur
+      }
+    end
+
+    overall |> row.() |> Map.delete(:value) |> Map.put(:pages, Enum.map(pages, row))
   end
 
   defp rate(_, 0), do: nil
   defp rate(n, d), do: n / d
+
+  defp iso(bucket), do: Regex.replace(~r/([+-]\d\d)(\d\d)\z/, bucket, "\\1:\\2")
 
   defp meta(pairs, plans) do
     metas = Enum.map(pairs, fn {_, %Result{meta: m}} -> m end)
@@ -94,6 +199,71 @@ defmodule Ket.Insights.Web do
       rollup: if(:rollup in plans, do: "web_hourly"),
       sampled: nil,
       cached: false
+    }
+  end
+
+  @doc """
+  Realtime: `%{minutes: 5, visitors: 3, sessions: 2, pageviews: 4, pages: [%{value, visitors, pageviews}],
+  referrers: [...], countries: [...], meta: %{...}}`.
+  """
+  def shape_live(minutes, pairs) do
+    by = Map.new(pairs, fn {c, r} -> {c.kind, r} end)
+    %Result{rows: [[vis, ses, pvs]]} = by.web_live
+    by_dim = Enum.group_by(by.web_live_tables.rows, &hd/1)
+
+    tables =
+      Map.new(~w(pages referrers countries), fn d ->
+        {String.to_atom(d),
+         for(
+           [_, v, vis, n] <- Map.get(by_dim, d, []),
+           do: %{value: v, visitors: vis, pageviews: n}
+         )}
+      end)
+
+    Map.merge(tables, %{
+      minutes: minutes,
+      visitors: vis,
+      sessions: ses,
+      pageviews: pvs,
+      meta: meta(pairs, [:raw])
+    })
+  end
+
+  @doc """
+  Release adoption: `%{kind: "release_adoption", interval, timezone, versions: ["2.1.0", ..., "$other"],
+  buckets: [%{bucket, ts, users: 10, versions: [%{version: "2.1.0", users: 7, share: 0.7}]}], meta}`; `users` is the
+  bucket's active users with a version, and buckets without any are absent.
+  """
+  def shape_releases(prep, [{c, %Result{rows: rows}} = pair]) do
+    buckets =
+      rows
+      |> Enum.chunk_by(fn [ts | _] -> ts end)
+      |> Enum.map(fn [[ts, bucket | _] | _] = rs ->
+        total = rs |> Enum.map(&List.last/1) |> Enum.sum()
+
+        %{
+          bucket: iso(bucket),
+          ts: ts,
+          users: total,
+          versions: for([_, _, v, n] <- rs, do: %{version: v, users: n, share: n / total})
+        }
+      end)
+
+    totals =
+      rows
+      |> Enum.group_by(&Enum.at(&1, 2), &List.last/1)
+      |> Enum.map(fn {v, ns} -> {v, Enum.sum(ns)} end)
+
+    versions =
+      totals |> Enum.sort_by(fn {v, n} -> {v == "$other", -n, v} end) |> Enum.map(&elem(&1, 0))
+
+    %{
+      kind: "release_adoption",
+      interval: c.interval,
+      timezone: prep.timezone,
+      versions: versions,
+      buckets: buckets,
+      meta: meta([pair], [:raw])
     }
   end
 end

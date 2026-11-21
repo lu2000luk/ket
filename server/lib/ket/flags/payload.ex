@@ -14,7 +14,11 @@ defmodule Ket.Flags.Payload do
   Opts: `:env` (env id), `:version` (`environments.config_version`), `:generated_at` (epoch ms, default now),
   `:now` (epoch ms for the archive cutoff, default `:generated_at`), `:segments` (`%{cohort_key => kir}` for the
   property cohorts rules reference with `seg`), `:server` (true: Ket's own form, where `server`-locality flags are
-  complete and carry `overrides`/`hook`/`clientVisible`; default false: the SDK form, where they are stubs).
+  complete and carry `overrides`/`hook`; default false: the SDK form, where they are stubs).
+
+  Every flag, stubs included and in both forms, carries `clientVisible` (`flags.client_visible`; always false for
+  branch flags, R-15), so a server SDK can build a browser bootstrap (05 §6.5) locally with exactly the flags a pk
+  caller would see.
 
   Output is deterministic: flags are sorted by key, set and regex ids are numbered in that order, so equal input
   gives an equal payload (except `generatedAt`) and an equal etag.
@@ -111,6 +115,7 @@ defmodule Ket.Flags.Payload do
       %{"key" => f.key, "type" => f.value_type, "fv" => f.version}
       |> put_if("enum", f[:value_type] == "enum", f[:enum_values])
       |> Map.put("locality", if(server_locality?, do: "server", else: "local"))
+      |> Map.put("clientVisible", f[:client_visible] != false and f[:value_type] != "branch")
 
     if server_locality? and not server?,
       do: {base, acc},
@@ -153,8 +158,7 @@ defmodule Ket.Flags.Payload do
         do:
           Map.merge(out, %{
             "overrides" => f[:allow_user_overrides] == true,
-            "hook" => f[:hook_enabled] == true,
-            "clientVisible" => f[:client_visible] != false
+            "hook" => f[:hook_enabled] == true
           }),
         else: out
 
@@ -217,7 +221,8 @@ defmodule Ket.Flags.Payload do
   defp put_if(m, _k, false, _v), do: m
   defp put_if(m, k, true, v), do: Map.put(m, k, v)
 
-  defp etag(body),
+  @doc "The etag of a payload body without `generatedAt` (a hash of its deterministic term)."
+  def etag(body),
     do:
       :crypto.hash(:sha256, :erlang.term_to_binary(body, [:deterministic]))
       |> binary_part(0, 16)

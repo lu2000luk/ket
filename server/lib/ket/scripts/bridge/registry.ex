@@ -1,6 +1,7 @@
 defmodule Ket.Scripts.Bridge.Registry do
   @moduledoc false
-  # Owns the bridge tables: `:ket_bridge_ctx` `{inv, ctx, put_at_ms}`, `:ket_bridge_calls` `{inv, n}`,
+  # Owns the bridge tables: `:ket_bridge_ctx` `{inv, ctx, put_at_ms}`,
+  # `:ket_bridge_calls` `{inv, calls, net_fetch, appdb_query, response_bytes}` (03 §5.3 counters),
   # `:ket_bridge_bundles` `{key, bundle}`. Rows of finished invocations are swept (the in-flight row is gone).
   use GenServer
 
@@ -32,8 +33,14 @@ defmodule Ket.Scripts.Bridge.Registry do
     end
   end
 
+  @counters %{bridge_calls: 2, net_fetch: 3, appdb_query: 4, response_bytes: 5}
+
   @doc "Counts one call of `inv` and returns the new total."
-  def count_call(inv), do: :ets.update_counter(@calls, inv, 1, {inv, 0})
+  def count_call(inv), do: count(inv, :bridge_calls, 1)
+
+  @doc "Adds `by` to counter `name` (#{inspect(Map.keys(@counters))}) of `inv`; returns the new total."
+  def count(inv, name, by),
+    do: :ets.update_counter(@calls, inv, {Map.fetch!(@counters, name), by}, {inv, 0, 0, 0, 0})
 
   def put_bundle(key, bundle) do
     :ets.insert(@bundles, {key, bundle})
@@ -65,7 +72,7 @@ defmodule Ket.Scripts.Bridge.Registry do
     end
 
     # a call counted just after its context was swept leaves a counter with no context
-    for {inv, _} <- :ets.tab2list(@calls),
+    for {inv, _, _, _, _} <- :ets.tab2list(@calls),
         not :ets.member(@ctx, inv),
         not live?(inv),
         do: :ets.delete(@calls, inv)

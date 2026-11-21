@@ -75,7 +75,7 @@ defmodule KetWeb.FlagStreamTest do
     %{payload: p, etag: etag} = Payload.build(rows, opts)
     %{payload: server} = Payload.build(rows, [server: true] ++ opts)
     sdk = %{version: version, etag: etag, payload: p, gzip: :zlib.gzip(Jason.encode!(p))}
-    :ets.insert(:ket_flags_snapshot, {c.env, version, Eval.load(server), sdk})
+    Snapshot.install({c.env, version, Eval.load(server), sdk})
 
     Phoenix.PubSub.local_broadcast(
       Ket.PubSub,

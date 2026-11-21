@@ -521,7 +521,7 @@ Registered prefixes (all plan files MUST use these; add new ones here):
 | `bsp` | behavior space (02 §9.6) | `pol` | behavior policy (05 §8.6) |
 | `plm` | policy model (05 §8.6) | `rpt` | scheduled report (02 §10.9) |
 | `repo` | git repository, one per project (03 §21) | `rmt` | linked git remote (03 §21.6) |
-| `dpr` | deploy request: a deploy waiting for env approval (03 §21.4) | | |
+| `dpr` | deploy request: a deploy waiting for env approval (03 §21.4) | `sqh` | SQL editor query history entry (02 §10.7) |
 
 CI lint `plan-registry` (§3.4) greps `docs/plan/*.md` for `` `[a-z]{2,4}_` `` id prefixes in code spans and `KET_[A-Z_]+` env vars and fails when one is not registered in this file.
 
@@ -977,7 +977,8 @@ Without Valkey, rate limits are per node with limit ÷ `length(Ket.Cluster.membe
 - Queues (concurrency per `jobs` node, configurable): `default: 10`, `ch_maint: 2`, `rollups: 4`, `symbolicate: 8`, `scripts: 20` (cron, `jobs.enqueue`, retries of failed durable invocations), `scripts_spill: 10` (durable event-hook invocations spilled by the edge hook WAL consumer when over budget; durable event hooks normally do **not** create Oban rows, D16), `ai_async: 10` (satisfaction, evals), `messaging: 20`, `webhooks: 20`, `exports: 2`, `agent: 5`, `compliance: 2`.
 - Uniqueness via Oban `unique:`; no advisory locks.
 - Job args: JSON, ≤ 64 KB; larger payloads go to object storage and the job carries the key.
-- Pruning: `Oban.Plugins.Pruner` 7 d (completed), 30 d (discarded). Cron via `Oban.Plugins.Cron` for static jobs; per-script cron schedules are rows in `script_schedules` evaluated by a single `Ket.Scripts.Jobs.Scheduler` cron job every minute (Oban OSS has no dynamic cron).
+- Queues contributed today (`Ket.Jobs`; the rest arrive with their contexts): `default: 10` (base, `Ket.Jobs.Prune`), `ch_maint: 2` (users squash and reconcile), `cohorts: 1` (materialization, one at a time, 02 §10.6), `exports: 2`, `webhooks: 20` (outbound delivery, `Ket.Webhooks.Maintenance`), `scripts: 20` (`webhooks.receive`).
+- Pruning: `Ket.Jobs.Prune` (hourly cron; OSS `Oban.Plugins.Pruner` has one `max_age`): 7 d (completed, cancelled), 30 d (discarded). Cron via `Oban.Plugins.Cron` for static jobs; per-script cron schedules are rows in `script_schedules` evaluated by a single `Ket.Scripts.Jobs.Scheduler` cron job every minute (Oban OSS has no dynamic cron).
 - Throughput targets on the reference hardware (P25): SQLite family ≥ 500 jobs/s; Postgres ≥ 2.5k jobs/s (est.).
 
 ### 7.6 Object storage
@@ -1189,14 +1190,14 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_CLUSTER_STRATEGY` / `KET_CLUSTER_QUERY` / `KET_ERLANG_COOKIE` | `none` | `gossip`, `k8s_dns`, `epmd` |
 | `KET_WAL_DIR` / `KET_WAL_MAX_BYTES` | `/var/lib/ket/wal` / 20 GiB | §6.3 |
 | `KET_WORKERD_BIN` / `KET_WORKERD_PROCS` / `KET_WORKERD_MEMORY_MAX` | `workerd` on `PATH` (the image bundles it) / **1** (OD-74) / 1 GiB | workerd binary, processes per scripts node, cgroup `memory.max` per process |
-| `KET_GEOIP_DB` | bundled DB-IP Lite **[verify license/attribution]** | mmdb path; a MaxMind GeoLite2/GeoIP2 mmdb is accepted (OD-35) |
+| `KET_GEOIP_DB` / `KET_GEOIP_ASN_DB` | `/var/lib/ket/geoip/dbip-city-lite.mmdb` / `/var/lib/ket/geoip/dbip-asn-lite.mmdb` (DB-IP City Lite / ASN Lite, CC BY 4.0, attribution in `NOTICE`) | mmdb paths, reloaded when the file changes; a MaxMind GeoLite2/GeoIP2 City / ASN mmdb is accepted (OD-35); no file = no geo and no datacenter-ASN bot signal (02 §3.4, §3.5) |
 | `KET_SMTP_URL` | — | dashboard emails + messaging (v1) |
 | `KET_TELEMETRY_OTLP_ENDPOINT` | — | export Ket's own traces/metrics |
 | `KET_LOG_FORMAT` / `KET_LOG_LEVEL` | `json` / `info` | |
 | `KET_INGEST_MAX_INFLIGHT` / `KET_INGEST_TRUSTED_PROXIES` / `KET_INGEST_SKEW_THRESHOLD_MS` | 4096 / — / 60000 | 02 §6.3, §6.5 |
 | `KET_INGEST_REGION_HEADER` / `KET_INGEST_REGION_SUBDIVISION_HEADER` | — | consent region from a trusted proxy's geo header, e.g. `cf-ipcountry` / `cf-region-code` (02 §6.5) |
 | `KET_WAL_FSYNC` | `group` | `group`, `interval_10ms`, `none` (02 §6.9; `none` logs a boot warning: acks are not durable) |
-| `KET_GEOIP_AUTO_UPDATE` | `true` | monthly DB-IP Lite refresh |
+| `KET_GEOIP_AUTO_UPDATE` | `true` | monthly DB-IP Lite refresh (`Ket.Ingest.Jobs.RefreshGeoIP`, jobs node) of the files at the default paths; a custom path is never overwritten |
 | `KET_SCRIPTS_MAX_INFLIGHT` / `KET_SCRIPTS_MAX_ISOLATES_PER_PROC` / `KET_SCRIPTS_SANDBOX_PROCS` | 256 / 128 / 1 | 03 §3 |
 | `KET_SCRIPTS_ALLOW_HTTP` | `false` | allow plain `http://` egress from scripts (03 §5.5) |
 | `KET_SCRIPTS_WAL_HOOK_MAX_BYTES` / `KET_SCRIPTS_WAL_HOOK_MAX_LAG_S` | 2 GiB / 3600 | hook WAL consumer budget (D16) |

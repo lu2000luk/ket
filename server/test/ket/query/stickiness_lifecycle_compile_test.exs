@@ -64,8 +64,6 @@ defmodule Ket.Query.StickinessLifecycleCompileTest do
     for kind <- ~w(stickiness lifecycle) do
       assert error(kind, %{"series" => [%{"event" => "a", "math" => "dau"}]})
       assert error(kind, %{"series" => [%{"event" => "a", "math" => "sum", "prop" => "n"}]})
-      assert error(kind, %{"breakdown" => %{"scope" => "event", "prop" => "$os"}})
-      assert error(kind, %{"compare" => "previous_period"})
       assert error(kind, %{"sampling" => 0.1})
       assert error(kind, %{"formula" => "A"})
       assert error(kind, %{"interval" => "minute"}).message =~ "24 hours"
@@ -73,5 +71,10 @@ defmodule Ket.Query.StickinessLifecycleCompileTest do
 
     assert error("lifecycle", %{"series" => [%{"event" => "a"}, %{"event" => "b"}]}).message =~
              "exactly one"
+
+    assert error("lifecycle", %{"breakdown" => %{"scope" => "event", "prop" => "$os"}}).message =~
+             "scope user only"
+
+    assert error("stickiness", %{"compare_to" => "-1x"}).message =~ "relative amount"
   end
 end

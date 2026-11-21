@@ -25,6 +25,11 @@ defmodule Ket.Ops.Webhooks.Endpoint do
         type: :string,
         description: "`whsec_` signing secret; only in the create result"
       },
+      health: %Schema{
+        type: :object,
+        description:
+          "webhooks.get only: {last_24h: {succeeded, failed, pending}, success_rate, last_success_at, last_failure_at, failing_since}"
+      },
       created_at: %Schema{type: :string, format: :"date-time"},
       updated_at: %Schema{type: :string, format: :"date-time"}
     }

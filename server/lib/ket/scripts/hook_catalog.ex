@@ -41,6 +41,9 @@ defmodule Ket.Scripts.HookCatalog do
                           ai.block ai.tag ai.set_log_mode ai.set_abort_behavior)
 
   @ops Enum.sort(Ops.names())
+  # §9.4: request-path sync hooks never toggle flags (the call site waits on them; flags.set_state is audited and
+  # confirm-gated); every other variant gets the whole table, `insights.transform` none (§6.2)
+  @request_path_denied ["flags.set_state"]
 
   # §6.2 .background timeouts {default, max}, plain and with hook({durable: true})
   @bg_timeouts {5_000, 30_000}
@@ -206,7 +209,11 @@ defmodule Ket.Scripts.HookCatalog do
                opts = if opts[:provider], do: @provider, else: opts
                rp = Keyword.get(opts, :request_path, false)
                {dd, dm} = Keyword.get(opts, :decide, {nil, nil})
-               ops = Keyword.get(opts, :ops, @ops)
+
+               ops =
+                 Keyword.get(opts, :ops, if(rp, do: @ops -- @request_path_denied, else: @ops))
+
+               bg_ops = Keyword.get(opts, :ops, @ops)
                no_bg = Keyword.get(opts, :no_background, false)
                durable = Keyword.get(opts, :always_durable, false)
 
@@ -243,7 +250,10 @@ defmodule Ket.Scripts.HookCatalog do
                  },
                  background: if(no_bg, do: nil, else: %{effects_allowed: bg_fx}),
                  ctx_schema: ctx,
-                 ops_allowed: %{sync: ops, background: if(no_bg, do: nil, else: ops)},
+                 ops_allowed: %{
+                   sync: ops,
+                   background: if(no_bg, do: nil, else: if(durable, do: ops, else: bg_ops))
+                 },
                  max_handlers: Keyword.get(opts, :max_handlers, if(rp, do: 3, else: 20)),
                  tier: Keyword.get(opts, :tier, :v1)
                }
@@ -257,6 +267,10 @@ defmodule Ket.Scripts.HookCatalog do
 
   @spec family(String.t()) :: {:ok, family()} | :error
   def family(id), do: Map.fetch(@by_id, id)
+
+  @doc "The §5.4 per-invocation limits of `class` (`:request_path`, `:sync`, `:background` or `:durable`)."
+  @spec limits(:request_path | :sync | :background | :durable) :: map()
+  def limits(class), do: Map.fetch!(@limits, class)
 
   @doc "The closed set of effect names (03 §4.1)."
   @spec effects() :: [String.t()]

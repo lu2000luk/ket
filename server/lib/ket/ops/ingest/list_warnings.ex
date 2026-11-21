@@ -29,6 +29,11 @@ defmodule Ket.Ops.Ingest.ListWarnings do
           description: "only these codes"
         },
         event: %Schema{type: :string, maxLength: 200, description: "only this event name"},
+        lib: %Schema{
+          type: :string,
+          maxLength: 64,
+          description: "only warnings from this SDK (`$lib`)"
+        },
         limit: %Schema{type: :integer, minimum: 1, maximum: 1000, default: 100}
       },
       required: [:env_id],
@@ -54,7 +59,12 @@ defmodule Ket.Ops.Ingest.ListWarnings do
               count: %Schema{type: :integer},
               first_seen: %Schema{type: :string, format: :"date-time"},
               last_seen: %Schema{type: :string, format: :"date-time"},
-              sample: %Schema{type: :string, description: "the latest sample (≤ 2 KiB), or empty"}
+              sample: %Schema{type: :string, description: "the latest sample (≤ 2 KiB), or empty"},
+              libs: %Schema{
+                type: :array,
+                items: %Schema{type: :string},
+                description: "the SDKs (`$lib`) it came from"
+              }
             }
           }
         }
@@ -70,7 +80,8 @@ defmodule Ket.Ops.Ingest.ListWarnings do
     Ingestion warnings (truncated values, adjusted timestamps, rejected events, malformed batches, consent drops, ...)
     of one environment in a time range (default the last 24 h; kept 30 days), aggregated per `code` and `event` with
     the total `count`, `first_seen`/`last_seen` and the latest sample, most frequent first. Per-batch warnings have
-    an empty `event`. Filters: `code` (list), `event`, `limit` (≤ 1000).
+    an empty `event`. Filters: `code` (list; the plan names value_truncated and too_many_properties also match
+    string_truncated and properties_truncated), `event`, `lib` (SDK), `limit` (≤ 1000).
     """,
     permission: "events:read",
     scope: :environment,
@@ -112,6 +123,7 @@ defmodule Ket.Ops.Ingest.ListWarnings do
       to: to,
       code: input.code,
       event: input.event,
+      lib: input.lib,
       limit: input.limit || 100
     }
 

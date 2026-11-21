@@ -74,6 +74,12 @@ declare global {
       catchUp?: boolean;
       /** ai.* hooks only: include full request messages in ctx.request.messages (else []; lastUserMessage is always present). Keeps invoke bodies <= 16 KB. */
       needs?: ReadonlyArray<"messages">;
+      /** http.route only: who may call it (default "sk"; "pk_verified" needs a ket-user-token for a pk). */
+      auth?: "sk" | "pk" | "pk_verified";
+      /** http.route only: CORS of the actual response (Origin echoed when listed; preflights are answered by the edge). */
+      cors?: { origins: ReadonlyArray<string>; credentials?: boolean; expose?: ReadonlyArray<string> };
+      /** http.route only: a token bucket per caller on top of the key's limit; 429 with Retry-After when empty. */
+      rateLimit?: { perSecond: number; burst?: number; by?: "ip" | "key" | "user" };
     }
     interface Capabilities {
       kv?: "read" | "write";
@@ -552,7 +558,10 @@ declare global {
     interface HttpApi { route(spec: `${HttpMethod} /${string}`): { get handle(): HookPoint<HttpContext>; set handle(h: HookSlot<HttpContext, Response | JsonValue>) } }
     interface IncomingWebhookContext extends BaseContext {
       readonly webhook: { readonly id: string; readonly name: string; readonly receivedAt: EpochMs; readonly headers: Readonly<Record<string, string>>;
-                          readonly body: string; json<T = JsonValue>(): T; readonly verified: "stripe" | "github" | "hmac" | "none" };
+                          readonly body: string; json<T = JsonValue>(): T;
+                          /** The scheme that verified the request (incoming_webhooks.create `scheme`). */
+                          readonly verified: "standard_webhooks" | "stripe" | "github" | "gitlab" | "gitea" | "slack" | "shopify"
+                                           | "twilio" | "jwt" | "basic" | "hmac" | "none" };
     }
     interface WebhooksApi { incoming(name: string): { get receive(): HookPoint<IncomingWebhookContext>; set receive(h: HookSlot<IncomingWebhookContext>) } }
 

@@ -19,8 +19,8 @@ java {
 
 dependencies {
     api(project(":wire"))
-    // Only for its JSON reader; local flag evaluation is not used by the client SDK.
-    implementation(project(":flags"))
+    // Its JSON reader, and the typed check (R-14) and FlagResult of the flag getters.
+    api(project(":flags"))
     testImplementation(kotlin("test"))
     testImplementation(platform("org.junit:junit-bom:5.14.4"))
     testImplementation("org.junit.jupiter:junit-jupiter")

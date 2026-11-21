@@ -7,6 +7,10 @@ defmodule Ket.Ingest.RateLimit do
   Incoming webhook endpoints (`POST /i/v1/hooks/<whk_id>`, 03 §10.1) have a bucket each: 50 requests/s, 200 burst
   (`check_webhook/1`).
 
+  Flag evaluation (`/f/v1/evaluate`, `/f/v1/rules`, OFREP; 05 §6.2) has its own buckets (`check_flags/2`), so
+  evaluation traffic and event ingest never starve each other: per key pk 10,000/s (burst 50,000), sk 20,000/s
+  (100,000), and per client IP for pk 200/s (1,000); rates `flags_pk`, `flags_sk`, `flags_ip`.
+
   Limits are per node: the `limit / edge_count` split without Valkey (01 §7.4) is not applied.
   Override with `config :ket, :ingest, rates: %{pk: {rate, burst}, sk: ..., ip: ..., webhook: ...}`.
   """
@@ -18,7 +22,11 @@ defmodule Ket.Ingest.RateLimit do
     sk: {20_000, 100_000},
     ip: {300, 1_500},
     crash: {1_000, 5_000},
-    webhook: {50, 200}
+    webhook: {50, 200},
+    flags_pk: {10_000, 50_000},
+    flags_sk: {20_000, 100_000},
+    flags_ip: {200, 1_000},
+    webhook_unknown: {5, 20}
   }
 
   @doc false
@@ -29,12 +37,18 @@ defmodule Ket.Ingest.RateLimit do
 
   @doc """
   Takes `cost` events from the key's bucket (and the IP's, for pk). `import?` removes the burst allowance
-  (`/i/v1/import`, 02 §5.1). `{:error, seconds}` is the `Retry-After`.
+  (`/i/v1/import`, 02 §5.1). An `auth.rate` `{rate, burst}` (the key's own limit, env setting `key_settings`)
+  replaces the kind's default for the key bucket. `{:error, seconds}` is the `Retry-After`.
   """
   @spec check(%{kind: :pk | :sk, key_id: String.t()}, String.t(), pos_integer(), boolean()) ::
           :ok | {:error, pos_integer()}
-  def check(%{kind: kind, key_id: key_id}, ip, cost, import? \\ false) do
-    {rate, burst} = limit(kind)
+  def check(%{kind: kind, key_id: key_id} = auth, ip, cost, import? \\ false) do
+    {rate, burst} =
+      case auth do
+        %{rate: {_, _} = own} -> share(own, max(length(Ket.Cluster.members(:edge)), 1))
+        _ -> limit(kind)
+      end
+
     burst = if import?, do: rate, else: burst
     # an empty batch still costs a token
     cost = max(cost, 1)
@@ -47,6 +61,24 @@ defmodule Ket.Ingest.RateLimit do
     # the table owner is restarting: fail open, the key was authenticated and the WAL still bounds the node
     e in ArgumentError ->
       if :ets.whereis(@table) == :undefined, do: :ok, else: reraise(e, __STACKTRACE__)
+  end
+
+  @doc "Takes one flag evaluation request from the key's flag bucket (and the IP's, for pk). `{:error, seconds}` is the `Retry-After`."
+  @spec check_flags(%{kind: :pk | :sk, key_id: String.t()}, String.t()) ::
+          :ok | {:error, pos_integer()}
+  def check_flags(%{kind: kind, key_id: key_id}, ip) do
+    with :ok <- if(kind == :pk, do: take_flags_ip(ip), else: :ok) do
+      {rate, burst} = limit(if kind == :pk, do: :flags_pk, else: :flags_sk)
+      take({:flags, key_id}, 1, rate, burst)
+    end
+  rescue
+    e in ArgumentError ->
+      if :ets.whereis(@table) == :undefined, do: :ok, else: reraise(e, __STACKTRACE__)
+  end
+
+  defp take_flags_ip(ip) do
+    {rate, burst} = limit(:flags_ip)
+    take({:flags_ip, ip_bucket(ip)}, 1, rate, burst)
   end
 
   @doc """
@@ -67,6 +99,33 @@ defmodule Ket.Ingest.RateLimit do
   def check_webhook(id) do
     {rate, burst} = limit(:webhook)
     take({:whk, id}, 1, rate, burst)
+  rescue
+    e in ArgumentError ->
+      if :ets.whereis(@table) == :undefined, do: :ok, else: reraise(e, __STACKTRACE__)
+  end
+
+  @doc """
+  Takes `cost` from bucket `key` (any term; callers namespace it, e.g. `{:route, env_id, hook, who}`) at
+  `{rate, burst}` per second, split across edge nodes like the others. `{:error, seconds}` is the `Retry-After`.
+  """
+  @spec check_bucket(term(), pos_integer(), {pos_integer(), pos_integer()}) ::
+          :ok | {:error, pos_integer()}
+  def check_bucket(key, cost, rate_burst) do
+    {rate, burst} = share(rate_burst, max(length(Ket.Cluster.members(:edge)), 1))
+    take({:custom, key}, cost, rate, burst)
+  rescue
+    e in ArgumentError ->
+      if :ets.whereis(@table) == :undefined, do: :ok, else: reraise(e, __STACKTRACE__)
+  end
+
+  @doc """
+  Takes one request from the per-IP bucket of webhook requests that name no live endpoint (03 §10.1: probing for
+  endpoint ids), 5/s with a burst of 20 per IP (IPv6 per /64); `rates: %{webhook_unknown: ...}` overrides.
+  """
+  @spec check_unknown_webhook(String.t()) :: :ok | {:error, pos_integer()}
+  def check_unknown_webhook(ip) do
+    {rate, burst} = limit(:webhook_unknown)
+    take({:whk_ip, ip_bucket(ip)}, 1, rate, burst)
   rescue
     e in ArgumentError ->
       if :ets.whereis(@table) == :undefined, do: :ok, else: reraise(e, __STACKTRACE__)

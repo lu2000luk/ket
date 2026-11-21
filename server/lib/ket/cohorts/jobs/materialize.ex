@@ -8,8 +8,9 @@ defmodule Ket.Cohorts.Jobs.Materialize do
 
   Failures are kept on the cohort's state (`last_error`); the next cron run is the retry. A job waiting with the same
   args absorbs a new one; a running one does not, so a save during a run still gets its own run.
-  shortcut: two `jobs` nodes can run the same cohort at once (Oban OSS has no global queue limit); the later run
-  wins and the next one repairs any interleaving.
+  Two `jobs` nodes never run the same cohort in the same env at once: `Ket.Cohorts.materialize/3` holds a
+  cluster-wide `:global` lock per (env, cohort), and the later run waits for it (Oban OSS has no global queue limit).
+  A one-cohort run bumps the env's `config_version` (cached insights filtered on it recompute).
   """
   use Oban.Worker,
     queue: :cohorts,
@@ -21,7 +22,7 @@ defmodule Ket.Cohorts.Jobs.Materialize do
 
   @impl Oban.Worker
   def perform(%Oban.Job{args: %{"env_id" => env_id, "cohort_id" => id}}) do
-    case Ket.Cohorts.materialize(env_id, id) do
+    case Ket.Cohorts.materialize(env_id, id, bump: true) do
       {:ok, _} -> :ok
       {:error, e} -> {:error, e.code}
     end
