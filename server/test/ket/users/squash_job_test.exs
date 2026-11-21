@@ -26,7 +26,8 @@ defmodule Ket.Users.Jobs.SquashJobTest do
              webhooks: 20,
              cohorts: 1,
              exports: 2,
-             scripts: 20
+             scripts: 20,
+             revenue: 5
            ]
 
     assert [

@@ -15,12 +15,27 @@ defmodule Ket.Ingest.Rows do
 
   A `{:crash_raw, record}` entry (`Ket.Crashes.Ingest`, 06 §2.3) goes to `crash_occurrences`: its columns were
   computed at the edge; `payload` is stored as JSON text (zstd in the WAL).
+
+  A `{:revenue, columns}` entry (`Ket.Revenue.Record`, 02 §7.8) goes to `revenue_events`: every column but `env_id`
+  was computed by the revenue import job.
   """
 
   @type table ::
-          :events | :heatmap_points | :flag_exposures | :group_properties | :crash_occurrences
+          :events
+          | :heatmap_points
+          | :flag_exposures
+          | :group_properties
+          | :crash_occurrences
+          | :revenue_events
 
-  @tables [:events, :heatmap_points, :flag_exposures, :group_properties, :crash_occurrences]
+  @tables [
+    :events,
+    :heatmap_points,
+    :flag_exposures,
+    :group_properties,
+    :crash_occurrences,
+    :revenue_events
+  ]
   @retention_days 365
   # DateTime64(3) range ClickHouse reads back (1900..2299); out-of-range client clocks are clamped, not fatal
   @max_ms 10_413_791_999_999
@@ -101,7 +116,23 @@ defmodule Ket.Ingest.Rows do
         [handled: "UInt8", exception_type: @lc, message: "String", frames: "String", os: @lc] ++
         [os_version: @lc, device_model: @lc, app_version: @lc, country_code: @lc] ++
         [dump_key: "String", symbolicated: "UInt8", properties: "String", received_at: @dt] ++
-        [retention_days: "UInt16", payload: "String", identity_verified: "UInt8"]
+        [retention_days: "UInt16", payload: "String", identity_verified: "UInt8"],
+    # 0090
+    revenue_events:
+      [
+        env_id: "UUID",
+        source_id: "String",
+        provider: @lc,
+        event_key: "String",
+        kind: @lc,
+        ts: @dt
+      ] ++
+        [user_id: "UUID", distinct_id: "String", customer_id: "String", subscription_id: "String"] ++
+        [transaction_id: "String", product: @lc, plan: @lc, interval: @lc] ++
+        [interval_count: "UInt16", quantity: "UInt32", currency: @lc, amount_micros: "Int64"] ++
+        [reporting_currency: @lc, reporting_amount_micros: "Int64", has_mrr: "UInt8"] ++
+        [mrr_micros: "Int64", status: @lc, is_trial: "UInt8", period_start: @dt, period_end: @dt] ++
+        [country: @lc, platform: @lc, properties: "String", received_at: @dt, version: "UInt64"]
   }
 
   @names Map.new(@columns, fn {t, cs} -> {t, Enum.map(cs, fn {c, _} -> Atom.to_string(c) end)} end)
@@ -134,6 +165,7 @@ defmodule Ket.Ingest.Rows do
   @doc "The table an event is stored in."
   @spec table(Ket.Ingest.event() | {Ket.Ingest.event(), map()}) :: table()
   def table({:crash_raw, _}), do: :crash_occurrences
+  def table({:revenue, _}), do: :revenue_events
   def table({ev, %{}}), do: table(ev)
   def table(ev) when elem(ev, 0) == "$heatmap", do: :heatmap_points
   def table(ev) when elem(ev, 0) == "$flag_exposure", do: :flag_exposures
@@ -178,6 +210,9 @@ defmodule Ket.Ingest.Rows do
     row = Map.merge(rec.columns, %{env_id: env, payload: payload})
     [values(:crash_occurrences, row, %{})]
   end
+
+  defp rows(:revenue_events, _env_id, env, {:revenue, columns}),
+    do: [values(:revenue_events, Map.put(columns, :env_id, env), %{})]
 
   defp rows(table, env_id, env, {ev, %{} = extra}), do: rows(table, env_id, env, ev, extra)
   defp rows(table, env_id, env, ev), do: rows(table, env_id, env, ev, %{})

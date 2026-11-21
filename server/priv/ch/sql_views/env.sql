@@ -21,7 +21,7 @@ CREATE ROW POLICY IF NOT EXISTS ket_sql_{env_hex} {on_cluster} ON {database}.eve
   {database}.users, {database}.user_properties, {database}.user_kv_changes, {database}.sessions,
   {database}.user_event_counts, {database}.user_devices, {database}.group_properties, {database}.cohort_members,
   {database}.crash_occurrences, {database}.feedback, {database}.ai_requests, {database}.flag_exposures,
-  {database}.heatmap_points{dist_policy}
+  {database}.heatmap_points, {database}.revenue_events{dist_policy}
   USING env_id = toUUID('{env_id}') TO ket_sqld_{env_hex};
 GRANT {on_cluster} SELECT ON {database}.events TO ket_sqld_{env_hex};
 GRANT {on_cluster} SELECT ON {database}.user_id_overrides TO ket_sqld_{env_hex};
@@ -38,6 +38,7 @@ GRANT {on_cluster} SELECT ON {database}.feedback TO ket_sqld_{env_hex};
 GRANT {on_cluster} SELECT ON {database}.ai_requests TO ket_sqld_{env_hex};
 GRANT {on_cluster} SELECT ON {database}.flag_exposures TO ket_sqld_{env_hex};
 GRANT {on_cluster} SELECT ON {database}.heatmap_points TO ket_sqld_{env_hex};
+GRANT {on_cluster} SELECT ON {database}.revenue_events TO ket_sqld_{env_hex};
 GRANT {on_cluster} SELECT ON {database}.{events} TO ket_sqld_{env_hex};
 
 CREATE DATABASE IF NOT EXISTS ket_sql_{env_hex} {on_cluster} COMMENT '{version}';
@@ -189,6 +190,23 @@ SELECT c.uuid AS uuid, c.ts AS timestamp, c.issue_id AS issue_id, hex(c.fingerpr
 FROM {database}.crash_occurrences AS c
 LEFT JOIN ket_sql_{env_hex}.user_id_overrides AS o ON o.from_user_id = c.user_id
 WHERE c.env_id = toUUID('{env_id}');
+
+-- revenue events (02 §7.8), each once (FINAL), amounts in micros
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.revenue {on_cluster} DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+SELECT r.event_key AS event_key, r.ts AS timestamp,
+  if(o.to_user_id = toUUID('00000000-0000-0000-0000-000000000000'), r.user_id, o.to_user_id) AS user_id,
+  r.distinct_id AS distinct_id, r.source_id AS source_id, CAST(r.provider, 'String') AS provider,
+  CAST(r.kind, 'String') AS kind, r.customer_id AS customer_id, r.subscription_id AS subscription_id,
+  r.transaction_id AS transaction_id, CAST(r.product, 'String') AS product, CAST(r.plan, 'String') AS plan,
+  CAST(r.interval, 'String') AS interval, r.interval_count AS interval_count, r.quantity AS quantity,
+  CAST(r.currency, 'String') AS currency, r.amount_micros AS amount_micros,
+  CAST(r.reporting_currency, 'String') AS reporting_currency, r.reporting_amount_micros AS reporting_amount_micros,
+  r.has_mrr AS has_mrr, r.mrr_micros AS mrr_micros, CAST(r.status, 'String') AS status, r.is_trial AS is_trial,
+  r.period_start AS period_start, r.period_end AS period_end, CAST(r.country, 'String') AS country,
+  CAST(r.platform, 'String') AS platform, r.properties AS properties, r.received_at AS received_at
+FROM {database}.revenue_events AS r FINAL
+LEFT JOIN ket_sql_{env_hex}.user_id_overrides AS o ON o.from_user_id = r.user_id
+WHERE r.env_id = toUUID('{env_id}');
 
 CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.feedback {on_cluster} DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
 SELECT f.uuid AS uuid, f.ts AS timestamp,

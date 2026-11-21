@@ -13,6 +13,11 @@ defmodule KetWeb.Edge.Hooks do
   6. the `webhooks.receive` job is inserted (`Ket.Scripts.Jobs.WebhookReceive`), then `202 {"status":"accepted"}`.
      A replayed or redelivered request within the scheme's window gets the same 202 and no second job.
 
+  A `rev_` id is a revenue source (`Ket.Revenue`, 02 §7.8): the same steps, verified by `Ket.Revenue.receive/3`
+  (Stripe signature, App Store JWS chain, Play OIDC token) and imported by a `Ket.Revenue.Jobs.Import` job; a
+  notification Ket ignores (the other App Store environment) is a 202 without a job. Unknown `rev_` ids share the
+  per-IP bucket; revenue sources have no `allowed_cidrs` and no delivery log rows (their job is the record).
+
   Every request to a known endpoint gets a delivery log row (`Ket.Webhooks.log_incoming/3`: received, duplicate or
   rejected with the reason, client IP and body size). Nothing here logs headers or the body.
   """
@@ -20,6 +25,7 @@ defmodule KetWeb.Edge.Hooks do
 
   alias Ket.Error
   alias Ket.Ingest.{Inflight, RateLimit}
+  alias Ket.Revenue
   alias Ket.Scripts.Jobs.WebhookReceive
   alias Ket.Webhooks
   alias KetWeb.Problem
@@ -33,7 +39,7 @@ defmodule KetWeb.Edge.Hooks do
 
     with :ok <- declared_size(conn),
          {:ok, e} <- endpoint(id, ip),
-         :ok <- Webhooks.source_allowed(e, ip),
+         :ok <- source_allowed(e, ip),
          :ok <- rate(e),
          %Plug.Conn{} = conn <- Inflight.run(fn -> receive_body(conn, e, ip) end) do
       conn
@@ -46,6 +52,25 @@ defmodule KetWeb.Edge.Hooks do
     end
   end
 
+  # revenue sources have no CIDR list or delivery log (their providers sign every request)
+  defp source_allowed(%Revenue.Source{}, _ip), do: :ok
+  defp source_allowed(e, ip), do: Webhooks.source_allowed(e, ip)
+
+  defp accept(%Revenue.Source{} = src, conn, body, _ip) do
+    case Revenue.receive(src, conn.req_headers, body) do
+      {:ok, args} -> Revenue.enqueue(args)
+      :ignore -> {:ok, :ignored}
+      error -> error
+    end
+  end
+
+  defp accept(e, conn, body, ip) do
+    opts = [url: signed_url(conn, e), ip: ip]
+
+    with {:ok, args, period} <- Webhooks.receive_incoming(e, conn.req_headers, body, opts),
+         do: WebhookReceive.enqueue(args, period)
+  end
+
   defp declared_size(conn) do
     case Integer.parse(List.first(get_req_header(conn, "content-length")) || "0") do
       {n, _} when n > @max_body -> {:error, too_large()}
@@ -53,8 +78,11 @@ defmodule KetWeb.Edge.Hooks do
     end
   end
 
+  defp lookup("rev_" <> _ = id), do: Revenue.hook_source(id)
+  defp lookup(id), do: Webhooks.incoming_endpoint(id)
+
   defp endpoint(id, ip) do
-    case Webhooks.incoming_endpoint(id) do
+    case lookup(id) do
       {:ok, e} ->
         {:ok, e}
 
@@ -100,12 +128,13 @@ defmodule KetWeb.Edge.Hooks do
   defp receive_body(conn, e, ip) do
     case Inflight.deadline(body_deadline(), fn -> read(conn) end) do
       {:ok, body, conn} ->
-        opts = [url: signed_url(conn, e), ip: ip]
+        case accept(e, conn, body, ip) do
+          {:ok, :ignored} ->
+            accepted_resp(conn)
 
-        with {:ok, args, period} <- Webhooks.receive_incoming(e, conn.req_headers, body, opts),
-             {:ok, job} <- WebhookReceive.enqueue(args, period) do
-          accepted(conn, e, job, ip: ip, bytes: byte_size(body))
-        else
+          {:ok, %Oban.Job{} = job} ->
+            accepted(conn, e, job, ip: ip, bytes: byte_size(body))
+
           {:error, %Error{} = err} ->
             Problem.send(conn, err)
 
@@ -119,14 +148,19 @@ defmodule KetWeb.Edge.Hooks do
   end
 
   # a duplicate (inside the scheme's replay window) shares the first request's job
+  defp accepted(conn, %Revenue.Source{}, _job, _log), do: accepted_resp(conn)
+
   defp accepted(conn, e, job, log) do
     status = if job.conflict?, do: :duplicate, else: :received
     Webhooks.log_incoming(e, status, Keyword.put(log, :job_id, job.id))
-
-    conn
-    |> put_resp_content_type("application/json")
-    |> send_resp(202, ~s({"status":"accepted"}))
+    accepted_resp(conn)
   end
+
+  defp accepted_resp(conn),
+    do:
+      conn
+      |> put_resp_content_type("application/json")
+      |> send_resp(202, ~s({"status":"accepted"}))
 
   defp read(conn) do
     case read_body(conn, @read_opts) do

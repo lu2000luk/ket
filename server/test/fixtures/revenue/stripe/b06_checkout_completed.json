@@ -1,0 +1,34 @@
+{
+  "api_version": "2024-06-20",
+  "created": 1768003200,
+  "data": {
+    "object": {
+      "amount_total": 0,
+      "client_reference_id": "bob",
+      "currency": "eur",
+      "customer": "cus_B",
+      "customer_details": {
+        "address": {
+          "country": "DE"
+        },
+        "email": "bob@example.com"
+      },
+      "id": "cs_test_B",
+      "livemode": false,
+      "mode": "subscription",
+      "object": "checkout.session",
+      "payment_status": "no_payment_required",
+      "status": "complete",
+      "subscription": "sub_B"
+    }
+  },
+  "id": "evt_b06",
+  "livemode": false,
+  "object": "event",
+  "pending_webhooks": 1,
+  "request": {
+    "id": null,
+    "idempotency_key": null
+  },
+  "type": "checkout.session.completed"
+}

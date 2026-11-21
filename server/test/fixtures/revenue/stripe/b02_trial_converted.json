@@ -1,0 +1,69 @@
+{
+  "api_version": "2024-06-20",
+  "created": 1769212800,
+  "data": {
+    "object": {
+      "cancel_at": null,
+      "cancel_at_period_end": false,
+      "canceled_at": null,
+      "collection_method": "charge_automatically",
+      "created": 1768003200,
+      "currency": "eur",
+      "current_period_end": 1770595200,
+      "current_period_start": 1768003200,
+      "customer": "cus_B",
+      "discount": null,
+      "ended_at": null,
+      "id": "sub_B",
+      "items": {
+        "data": [
+          {
+            "id": "si_B",
+            "object": "subscription_item",
+            "plan": null,
+            "price": {
+              "active": true,
+              "billing_scheme": "per_unit",
+              "currency": "eur",
+              "id": "price_eur",
+              "livemode": false,
+              "nickname": "Plus EUR",
+              "object": "price",
+              "product": "prod_app",
+              "recurring": {
+                "interval": "month",
+                "interval_count": 1,
+                "usage_type": "licensed"
+              },
+              "type": "recurring",
+              "unit_amount": 2000,
+              "unit_amount_decimal": "2000"
+            },
+            "quantity": 1
+          }
+        ],
+        "has_more": false,
+        "object": "list"
+      },
+      "livemode": false,
+      "metadata": {},
+      "object": "subscription",
+      "start_date": 1768003200,
+      "status": "active",
+      "trial_end": 1769212800,
+      "trial_start": 1768003200
+    },
+    "previous_attributes": {
+      "status": "trialing"
+    }
+  },
+  "id": "evt_b02",
+  "livemode": false,
+  "object": "event",
+  "pending_webhooks": 1,
+  "request": {
+    "id": null,
+    "idempotency_key": null
+  },
+  "type": "customer.subscription.updated"
+}

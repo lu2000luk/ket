@@ -1,0 +1,14 @@
+{
+  "message_id": "15000000003",
+  "notification": {
+    "eventTimeMillis": "1773532800000",
+    "packageName": "com.example.app",
+    "subscriptionNotification": {
+      "notificationType": 4,
+      "purchaseToken": "tok2",
+      "subscriptionId": "premium",
+      "version": "1.0"
+    },
+    "version": "1.0"
+  }
+}

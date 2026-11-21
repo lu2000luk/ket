@@ -1,0 +1,80 @@
+{
+  "api_version": "2024-06-20",
+  "created": 1770249600,
+  "data": {
+    "object": {
+      "amount_due": 1000,
+      "amount_paid": 1000,
+      "amount_remaining": 0,
+      "billing_reason": "subscription_cycle",
+      "charge": "ch_A2",
+      "created": 1770249600,
+      "currency": "usd",
+      "customer": "cus_A",
+      "customer_address": {
+        "country": "US"
+      },
+      "id": "in_A2",
+      "lines": {
+        "data": [
+          {
+            "amount": 1000,
+            "currency": "usd",
+            "id": "il_A2",
+            "object": "line_item",
+            "period": {
+              "end": 1772841600,
+              "start": 1770249600
+            },
+            "price": {
+              "active": true,
+              "billing_scheme": "per_unit",
+              "currency": "usd",
+              "id": "price_basic",
+              "livemode": false,
+              "nickname": "Basic",
+              "object": "price",
+              "product": "prod_app",
+              "recurring": {
+                "interval": "month",
+                "interval_count": 1,
+                "usage_type": "licensed"
+              },
+              "type": "recurring",
+              "unit_amount": 1000,
+              "unit_amount_decimal": "1000"
+            },
+            "proration": false,
+            "quantity": 1,
+            "type": "subscription"
+          }
+        ],
+        "has_more": false,
+        "object": "list"
+      },
+      "livemode": false,
+      "object": "invoice",
+      "paid": true,
+      "status": "paid",
+      "status_transitions": {
+        "finalized_at": 1770249600,
+        "paid_at": 1770249600
+      },
+      "subscription": "sub_A1",
+      "subscription_details": {
+        "metadata": {
+          "ket_user_id": "alice"
+        }
+      }
+    }
+  },
+  "id": "evt_a03",
+  "livemode": false,
+  "object": "event",
+  "pending_webhooks": 1,
+  "request": {
+    "id": null,
+    "idempotency_key": null
+  },
+  "type": "invoice.paid"
+}
