@@ -8,6 +8,7 @@ defmodule Ket.WebhooksTest do
   alias Ket.Ops.Webhooks.Create
   alias Ket.Tenancy.{Member, Membership}
   alias Ket.Webhooks.{Deliver, Delivery, Dispatch, Endpoint}
+  alias Ket.Webhooks.Maintenance
   alias Oban.Job
 
   defmodule Receiver do
@@ -527,8 +528,8 @@ defmodule Ket.WebhooksTest do
 
       mcp = %Actor{kind: :mcp, id: "key_x", org_id: c.org.id, on_behalf_of: c.admin.id}
 
-      # the plaintext secret never reaches a model: not exposed to MCP/agents, and never in their result
-      assert {:ok, %{exposure: [:rest]}} = Ops.fetch("webhooks.create")
+      # the plaintext secret never reaches a model: models may create endpoints, never pass or see a secret
+      assert {:ok, %{exposure: [:rest, :mcp, :agent]}} = Ops.fetch("webhooks.create")
 
       assert {:ok, out, _} =
                Create.run(
@@ -544,13 +545,22 @@ defmodule Ket.WebhooksTest do
 
       refute Map.has_key?(out, :secret)
 
-      assert {:error, %Error{code: :forbidden}} =
+      assert {:error, %Error{code: :input_required}} =
                Ops.run("webhooks.create", mcp, %{
                  org_id: c.org.id,
                  env_id: c.env,
                  url: c.url,
                  events: ["computed.updated"],
                  secret: secret
+               })
+
+      # egress: a model's create waits for a human approval (07 §4.7), it is no longer refused outright
+      assert {:error, %Error{code: :confirmation_required}} =
+               Ops.run("webhooks.create", mcp, %{
+                 org_id: c.org.id,
+                 env_id: c.other,
+                 url: c.url,
+                 events: ["computed.updated"]
                })
     end
 
@@ -666,6 +676,153 @@ defmodule Ket.WebhooksTest do
                Egress.request("POST", "http://[::1]:#{c.port}/hook", [], "{}")
 
       assert {:error, :invalid_url} = Egress.request("POST", "file:///etc/passwd", [], "")
+    end
+  end
+
+  describe "operations" do
+    test "webhooks.redeliver sends a stored delivery again with the same webhook-id", c do
+      e = create(c, %{})
+      {:ok, _} = Computed.put(@writer, c.env, "price", 1)
+      drain()
+      assert_receive {:hook, %{"webhook-id" => id}, body}
+      [%Delivery{status: :succeeded} = d] = deliveries()
+
+      params = %{org_id: c.org.id, env_id: c.env, id: e.id, delivery_id: d.id}
+
+      assert {:ok, %{status: :pending, attempts: 0, id: ^id}} =
+               Ops.run("webhooks.redeliver", c.admin, params)
+
+      drain()
+      assert_receive {:hook, %{"webhook-id" => ^id} = headers, ^body}
+      verify!(headers, body, e.secret)
+      assert [%Delivery{status: :succeeded, attempts: 1}] = deliveries()
+
+      assert {:error, %{code: :not_found}} =
+               Ops.run("webhooks.redeliver", c.admin, %{
+                 params
+                 | delivery_id: Ket.ID.generate("wdl")
+               })
+
+      other = create(c, %{url: c.url <> "?o"})
+
+      assert {:error, %{code: :not_found}} =
+               Ops.run("webhooks.redeliver", c.admin, %{params | id: other.id})
+
+      {:ok, _} =
+        Ops.run("webhooks.update", c.admin, %{
+          org_id: c.org.id,
+          env_id: c.env,
+          id: e.id,
+          enabled: false
+        })
+
+      assert {:error, %{code: :conflict}} = Ops.run("webhooks.redeliver", c.admin, params)
+    end
+
+    test "webhooks.get reports the endpoint's delivery health", c do
+      e = create(c, %{})
+      Agent.update(c.script, fn _ -> [200, 500] end)
+      {:ok, _} = Computed.put(@writer, c.env, "price", 1)
+      drain()
+      failed_delivery(e, DateTime.utc_now())
+
+      {:ok, got} = Ops.run("webhooks.get", c.admin, %{org_id: c.org.id, env_id: c.env, id: e.id})
+
+      assert %{last_24h: %{succeeded: 1, failed: 1, pending: 0}, success_rate: 0.5} = got.health
+      assert %DateTime{} = got.health.last_success_at
+      assert %DateTime{} = got.health.last_failure_at
+
+      fresh = create(c, %{url: c.url <> "?f"})
+
+      {:ok, got} =
+        Ops.run("webhooks.get", c.admin, %{org_id: c.org.id, env_id: c.env, id: fresh.id})
+
+      assert got.health.success_rate == nil and got.health.last_success_at == nil
+    end
+
+    test "webhooks.event_types and webhooks.preview (signed, nothing sent)", c do
+      assert {:ok, %{event_types: types}} =
+               Ops.run("webhooks.event_types", c.admin, %{org_id: c.org.id})
+
+      assert %{subscribable: true, example: %{key: "pricing"}} =
+               Enum.find(types, &(&1.type == "computed.updated"))
+
+      assert %{subscribable: false} = Enum.find(types, &(&1.type == "webhook.test"))
+
+      e = create(c, %{})
+      params = %{org_id: c.org.id, env_id: c.env, id: e.id, type: "computed.updated"}
+      assert {:ok, p} = Ops.run("webhooks.preview", c.admin, params)
+      assert p.url == c.url and p.subscribed
+      verify!(p.headers, p.body, e.secret)
+
+      assert %{
+               "type" => "computed.updated",
+               "id" => wid,
+               "data" => %{"object" => %{"key" => "pricing"}}
+             } =
+               Jason.decode!(p.body)
+
+      assert wid == p.headers["webhook-id"]
+
+      assert {:ok, p} =
+               Ops.run("webhooks.preview", c.admin, Map.put(params, :object, %{"key" => "k"}))
+
+      assert %{"data" => %{"object" => %{"key" => "k"}}} = Jason.decode!(p.body)
+
+      assert {:error, %{code: :invalid_input}} =
+               Ops.run("webhooks.preview", c.admin, %{params | type: "nope.nope"})
+
+      drain()
+      refute_receive {:hook, _, _}
+      assert deliveries() == []
+    end
+
+    test "maintenance re-queues deliveries a dead node left pending, fails exhausted ones, prunes old logs",
+         c do
+      e = create(c, %{})
+      now = DateTime.utc_now()
+      long_ago = DateTime.add(now, -15 * 3_600)
+
+      pending = fn attempts, at ->
+        Repo.insert!(%Delivery{
+          endpoint_id: e.id,
+          event_id: "evt_#{System.unique_integer([:positive])}",
+          type: "computed.updated",
+          body: "{}",
+          status: :pending,
+          attempts: attempts,
+          inserted_at: at,
+          updated_at: at
+        })
+      end
+
+      stuck = pending.(3, long_ago)
+      lost = pending.(8, long_ago)
+      recent = pending.(1, now)
+
+      old =
+        failed_delivery(e, now)
+        |> Ecto.Changeset.change(inserted_at: DateTime.add(now, -31 * 86_400))
+        |> Repo.update!()
+
+      assert %{requeued: 1, failed: 1, pruned: 1} = Maintenance.run(now)
+      assert [%Job{args: %{"delivery_id" => sid}}] = jobs(Deliver)
+      assert sid == stuck.id
+
+      assert %Delivery{status: :failed, error: "delivery attempt lost"} =
+               Repo.get!(Delivery, lost.id)
+
+      assert %Delivery{status: :pending} = Repo.get!(Delivery, recent.id)
+      assert Repo.get(Delivery, old.id) == nil
+
+      # a second run within the hour queues no second job for the same delivery
+      Repo.update_all(from(d in Delivery, where: d.id == ^stuck.id), set: [updated_at: long_ago])
+      Maintenance.run(now)
+      assert [_] = jobs(Deliver)
+
+      assert {"17 * * * *", Maintenance} = Maintenance.cron()
+      drain()
+      assert_receive {:hook, %{"webhook-id" => ^sid}, _}
     end
   end
 end

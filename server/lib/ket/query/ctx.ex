@@ -13,6 +13,7 @@ defmodule Ket.Query.Ctx do
     * `:request_id`, `:op` - go into the ClickHouse `log_comment`
     * `:limits` - see `Ket.Query.Limits`
     * `:group_types` - the project's group types, `%{name => index}` (`Ket.Query.Groups`)
+    * `:auto_sample` - automatic sampling above `limits.sampling_threshold` (`Ket.Query.Sampling`), default off
     * `:actor` - set by `Ket.Query.compile_prepared/3`: the counted actor's SQL (nil = canonical user)
   """
   alias Ket.Query.Limits
@@ -29,6 +30,7 @@ defmodule Ket.Query.Ctx do
             op: "insights.query",
             limits: %{},
             group_types: %{},
+            auto_sample: false,
             actor: nil
 
   @type t :: %__MODULE__{}

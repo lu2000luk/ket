@@ -21,7 +21,13 @@ defmodule Ket.Ops.Insights.Query do
           refresh: %Schema{
             type: :boolean,
             description: "Skip the result cache read and store the new result (default false)"
-          }
+          },
+          async: %Schema{
+            type: :boolean,
+            description:
+              "Return {status: running, query_id} (REST 202) when not done after wait_ms; poll insights.query_result"
+          },
+          wait_ms: %Schema{type: :integer, minimum: 0, maximum: 30_000, default: 5000}
         }),
       required: [:env_id | @ast.required],
       additionalProperties: false
@@ -66,7 +72,8 @@ defmodule Ket.Ops.Insights.Query do
     `series`; `paths` options; session `nodes` and `edges` per level). `aggregation_group_type` counts groups,
     not users. `meta` reports query time, rows read, the plan, the sampling fraction, and
     `cached`/`computed_at` (per-node cache; `refresh: true` recomputes). Invalid queries: `invalid_input` with
-    `details.errors`.
+    `details.errors`. Per-kind options (funnel `viz`, retention `brackets`, paths `cleaning`, `compare_to`) are
+    in the input schema.
     """,
     permission: "insights:read",
     scope: :environment,
@@ -92,19 +99,28 @@ defmodule Ket.Ops.Insights.Query do
   def run(actor, input, opts) do
     target = opts[:target]
     params = Op.params(input)
+    ast = Map.drop(params, [:env_id, :refresh, :async, :wait_ms])
 
-    Insights.run(
-      Map.drop(params, [:env_id, :refresh]),
-      Keyword.merge(Keyword.take(opts, [:conn]),
+    run_opts =
+      Keyword.merge(Keyword.take(opts, [:conn, :executor]),
         cache: if(params[:refresh], do: :refresh, else: true),
         config_version: target.env.config_version,
         env_id: target.env_id,
         timezone: Tenancy.get_project(target.project_id).timezone,
         group_types: Ket.Groups.type_indexes(target.project_id),
         database: database(),
-        request_id: actor.request_id
+        request_id: actor.request_id,
+        auto_sample: true
       )
-    )
+
+    if params[:async] do
+      case Insights.run_async(ast, run_opts, params[:wait_ms] || 5000) do
+        {:running, id} -> {:ok, %{status: "running", query_id: id}}
+        other -> other
+      end
+    else
+      Insights.run(ast, run_opts)
+    end
   end
 
   @doc "The database `Ket.CH.Migrator` created for the URL's path (`KET_CH_URL`); `ket` when the URL names none."

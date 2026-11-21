@@ -327,10 +327,14 @@ defmodule Ket.Ingest.BatcherTest do
       assert Log.checkpoints()[:ch_events] == {0, 0}
       st = :sys.get_state(pid)
       assert st.inflight.batch.rows == 3 and st.buf.rows == 3
+      # readiness: busy without a completed insert past the threshold
+      assert {:stuck, stuck} = Batcher.health(1)
+      assert :events in stuck
 
       Ch.query!(@pool, @restore)
       await_checkpoint(:ch_events, Log.head())
       assert count(ctx) == 10
+      assert Batcher.health(60_000) == :ok
       Ch.query!(@pool, "OPTIMIZE TABLE events FINAL")
       assert count(ctx) == 10
     end

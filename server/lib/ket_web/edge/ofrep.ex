@@ -10,8 +10,9 @@ defmodule KetWeb.Edge.OFREP do
   | `POST /ofrep/v1/evaluate/flags` | `{"context"}` → `{"flags": [item], "metadata": {"version"}}`; `ETag`, `If-None-Match` → 304 |
 
   Auth, admission and evaluation are `/f/v1/evaluate`'s (`KetWeb.Edge.Flags`): a `ket_pk_` or `ket_sk_` key in
-  `authorization: Bearer …` (401 without), an optional `ket-user-token` (01 §4.7), one rate token (429 with
-  `Retry-After`) and an in-flight slot (503); a pk sees only client-visible flags, and a flag it may not see answers
+  `authorization: Bearer …` or, OFREP's API-key scheme, in `x-api-key` (401 without), an optional
+  `ket-user-token` (01 §4.7), one token of the flag rate bucket (429 with `Retry-After`) and an in-flight slot
+  (503); a pk sees only client-visible flags, and a flag it may not see answers
   exactly like a missing one (404 `FLAG_NOT_FOUND`; left out of the bulk list). Those transport errors, a too-large or
   timed-out body and snapshot failures are `application/problem+json` (the OFREP schemas for them have no required
   field).
@@ -47,9 +48,9 @@ defmodule KetWeb.Edge.OFREP do
 
   @doc "Serves `POST /ofrep/v1/evaluate/flags/{key}` (`key`) or `POST /ofrep/v1/evaluate/flags` (`nil`)."
   def call(conn, key) do
-    case Flags.authenticate(conn) do
+    case Flags.authenticate(conn, api_key: true) do
       {:ok, a} ->
-        Flags.admit(conn, a, 1, &evaluate(&1, &2, key))
+        Flags.admit(conn, a, :flags, &evaluate(&1, &2, key))
 
       :error ->
         Problem.send(conn, Error.new(:unauthenticated, "a ket_pk_ or ket_sk_ key is required"))

@@ -15,12 +15,17 @@ defmodule Ket.Query.Lifecycle do
   the env, `min(first_seen)` per canonical user), so it costs the env's user count, not its event count.
   `users` holds non-bot users only: with `exclude_bots: false` a bot's first activity is its first event read.
 
-  Output columns: `ts` (window start, epoch seconds), `bucket` (local ISO 8601), `c_new`, `c_ret`
+  `compare`/`compare_to` classify the earlier range the same way. A `breakdown` takes scope `user` only (an
+  event property would change between a user's windows, and `dormant` has no event): each user's current
+  property value, the top `limit` values by active users and `$other`.
+
+  Output columns: `bd` (breakdown value, `''` without one), `ts` (window start, epoch seconds), `bucket`
+  (local ISO 8601), `c_new`, `c_ret`
   (returning), `c_res` (resurrecting), `c_dor` (dormant, positive here) and `running` (1 for the window holding `now`,
   still in progress: its `dormant` count can still shrink).
   """
   alias Ket.Error
-  alias Ket.Query.{Ast, Compiled, Ctx, Limits, Params, Range, Retention}
+  alias Ket.Query.{Ast, Compiled, Ctx, Limits, Params, Range, Retention, Trends}
 
   @doc "Lifecycle-only checks."
   @spec validate(Ast.t()) :: {:ok, Ast.t()} | {:error, Error.t()}
@@ -29,8 +34,10 @@ defmodule Ket.Query.Lifecycle do
       {length(ast.series) == 1, "lifecycle takes exactly one series"},
       {Enum.all?(ast.series, &(&1.math in [nil, "total"] and &1.prop in [nil, ""])),
        "lifecycle series take no math or prop"},
-      {Enum.all?([ast.breakdown, ast.formula, ast.compare, ast.sampling], &is_nil/1),
-       "lifecycle takes no breakdown, formula, compare or sampling"}
+      {Enum.all?([ast.formula, ast.sampling], &is_nil/1),
+       "lifecycle takes no formula or sampling"},
+      {ast.breakdown == nil or ast.breakdown.scope == "user",
+       "lifecycle takes a breakdown of scope user only"}
     ]
 
     case Enum.find(checks, &(not elem(&1, 0))) do
@@ -47,6 +54,10 @@ defmodule Ket.Query.Lifecycle do
     {with_sql, params} = Range.with_sql(prep.range, unit, period, params)
     {where, params} = Retention.where(ast, prep, ctx, params)
     {cond, params} = Retention.event_cond(hd(ast.series), ctx, params)
+    {bd, from, params} = Trends.breakdown(ast.breakdown, ctx, "#{ctx.database}.events", params)
+    w = "#{where}\n              AND ts >= read_from AND ts < to_ts AND #{cond}"
+    in_range = "#{where} AND ts >= from_ts AND ts < to_ts AND #{cond}"
+    bv = Trends.bd_value(bd, Trends.top_actors(ast.breakdown, ctx, bd, from, in_range))
 
     # interval arithmetic in the timezone keeps local midnight across DST; arrays and tuples drop the
     # column timezone, so it is set again before every step
@@ -58,31 +69,31 @@ defmodule Ket.Query.Lifecycle do
     WITH #{with_sql},
          from_fill - INTERVAL 1 #{u} AS read_from,
          #{Range.bucket_sql(unit, "now_ts")} AS run_b
-    SELECT toUnixTimestamp(b) AS ts, formatDateTime(b, '%Y-%m-%dT%H:%i:%S%z', {tz:String}) AS bucket,
+    SELECT bd, toUnixTimestamp(b) AS ts, formatDateTime(b, '%Y-%m-%dT%H:%i:%S%z', {tz:String}) AS bucket,
            c_new, c_ret, c_res, c_dor, toUInt8(b = run_b) AS running
     FROM (
-      SELECT toTimeZone(st.1, {tz:String}) AS b, countIf(st.2 = 1) AS c_new, countIf(st.2 = 2) AS c_ret,
+      SELECT bd, toTimeZone(st.1, {tz:String}) AS b, countIf(st.2 = 1) AS c_new, countIf(st.2 = 2) AS c_ret,
              countIf(st.2 = 3) AS c_res, countIf(st.2 = 4) AS c_dor
       FROM (
-        SELECT arrayConcat(
+        SELECT bd, arrayConcat(
                  arrayMap(x -> (x, if(x = fb, 1, if(has(bs, #{prev}), 2, 3))),
                           arrayFilter(x -> x >= from_fill, bs)),
                  arrayMap(x -> (#{next}, 4),
                           arrayFilter(x -> #{next} >= from_fill AND #{next} < to_ts AND NOT has(bs, #{next}), bs))
                ) AS sts
         FROM (
-          SELECT u, groupUniqArrayArray(ab) AS bs, #{Range.bucket_sql(unit, "min(first)")} AS fb
+          SELECT u, groupUniqArrayArray(ab) AS bs, #{Range.bucket_sql(unit, "min(first)")} AS fb,
+                 anyIf(bd0, bd0 != '') AS bd
           FROM (
             SELECT #{ctx.canon_fn}(user_id) AS u, groupUniqArray(#{Range.bucket_sql(unit, "ts")}) AS ab,
-                   min(ts) AS first
-            FROM #{ctx.database}.events
-            WHERE #{where}
-              AND ts >= read_from AND ts < to_ts AND #{cond}
+                   min(ts) AS first, any(#{bv}) AS bd0
+            FROM #{from}
+            WHERE #{w}
             GROUP BY u
             UNION ALL
             -- the typed empty array keeps both branches' columns the same type
             SELECT #{ctx.canon_fn}(user_id) AS u, groupUniqArrayIf(#{Range.bucket_sql(unit, "first_seen")}, 0) AS ab,
-                   min(first_seen) AS first
+                   min(first_seen) AS first, '' AS bd0
             FROM #{ctx.database}.users
             WHERE env_id = {env:UUID} AND first_seen < to_ts
             GROUP BY u
@@ -92,8 +103,8 @@ defmodule Ket.Query.Lifecycle do
         )
       )
       ARRAY JOIN sts AS st
-      GROUP BY b
-      ORDER BY b WITH FILL FROM from_fill TO to_fill STEP INTERVAL 1 #{u}
+      GROUP BY bd, b
+      ORDER BY bd, b WITH FILL FROM from_fill TO to_fill STEP INTERVAL 1 #{u}
     )
     """
 

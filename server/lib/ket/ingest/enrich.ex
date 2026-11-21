@@ -1,0 +1,477 @@
+defmodule Ket.Ingest.Enrich do
+  @moduledoc """
+  Per-event enrichment between consent and the WAL (02 §6.5). Pure apart from the ETS reads of the lookups
+  (`Ket.Ingest.Geo`, `Ket.Ingest.UA`, `Ket.Ingest.Bots`).
+
+  Done earlier in `Ket.Ingest`: `received_at` (step 1), the skew shift (step 2, `offset/3` computes it), the
+  timestamp bounds and the retention drop (step 3). Identity columns (step 4) and the `$heatmap` split (step 9)
+  belong to `Ket.Ingest.Rows`. Here, per event:
+
+    * client (step 5): the key's bound client, else the `$client` slug through the project's clients;
+    * IP (§3.4): the client address the edge resolved (socket peer, or `X-Forwarded-For` past trusted proxies);
+      `$ip` replaces it only for `ket_sk_` traffic. Stored per `store_ip`: `none` (default), `full`, `truncated`
+      (/24, /48). `$ip` never stays in `properties`;
+    * geo unless `$geoip_disable` is true; UA parse when `$os` is absent, from `$user_agent` or, for publishable
+      keys (browsers), the request UA; bot class through `Ket.Ingest.Bots` (`$webdriver`/`$headless` count as
+      `automation`), `bot_policy: drop` drops it (`bot_dropped`). A server key's socket peer is the customer
+      backend, so it is never bot-classified by IP;
+    * URL parsing (§3.6): `host`, `pathname`, `utm_*` from `$current_url` (an explicit `$host`/`$pathname`/`utm_*`
+      property wins), click ids into `properties.$gclid` etc., `referring_domain` from `$referrer`;
+    * promotion (step 7, §3.3): the context keys become columns and leave `properties`; `$user_agent` is dropped.
+      `device_type` is lower-cased and checked against the project registry (01 §4.8): unknown values are kept,
+      pattern violations stored as `other`, both with warning `unknown_registry_value`;
+    * built-ins (`Ket.Events.Builtin`): an unknown `$` name warns `unknown_builtin`, a built-in without a required
+      property `missing_builtin_property`; ids: a `$device_id` that is not a non-empty string of at most 200 bytes
+      is dropped with `invalid_device_id`, a `session_id` that is not a UUIDv7 or whose start is more than 1 h after
+      the event or 25 h before it warns `invalid_session_id` (kept);
+    * geo from a trusted proxy's country header (`Ket.Ingest.Region`, publishable keys only): it wins over the IP
+      database; a different database country drops that database's region and city;
+    * governance (step 8, §13, `Ket.Ingest.EnvConfig`), here on both formats (the KPK path hands decoded JSON text,
+      so one Elixir implementation serves both and the NIF stays a decoder): a `blocked_events` name or one outside
+      `event_allowlist` is dropped (`blocked_event`); keys outside `property_allowlist` leave `properties` (`$`
+      keys always stay: SDK context); `pii` keys of `properties`, `set` and `set_once` are replaced by
+      `HMAC-SHA256(pii_key, value)` (hex; a non-string value is hashed as its JSON text) or removed, warning
+      `pii_hashed` once per event; under `strict_schema` a name neither verified nor built-in gets
+      `properties.$unverified = true`. Warning samples and live-tail rows come from these governed events;
+      `redact/2` governs the events dropped before enrichment;
+    * `retention_days` (step 10), `received_at`, `ts_offset_ms`.
+
+  Input events may already be `{event, group columns}` from `Ket.Groups.enrich/2` (step 7's group keys); those
+  columns are kept. The output is the WAL form `{event, columns}` of `Ket.Ingest.Rows`.
+  """
+  import Bitwise
+
+  alias Ket.Events.Builtin
+  alias Ket.Ingest.{Bots, EnvConfig, Geo, JSON, UA}
+
+  @promoted %{
+    "$os" => :os,
+    "$os_version" => :os_version,
+    "$browser" => :browser,
+    "$browser_version" => :browser_version,
+    "$device_type" => :device_type,
+    "$device_model" => :device_model,
+    "$device_manufacturer" => :device_manufacturer,
+    "$app_version" => :app_version,
+    "$app_build" => :app_build,
+    "$app_namespace" => :app_namespace,
+    "$lib" => :lib,
+    "$lib_version" => :lib_version,
+    "$locale" => :locale,
+    "$timezone" => :timezone,
+    "$current_url" => :url,
+    "$host" => :host,
+    "$pathname" => :pathname,
+    "$referrer" => :referrer,
+    "$screen_name" => :screen_name
+  }
+  # read here, never stored as properties
+  @stripped Map.keys(@promoted) ++ ~w($device_id $ip $user_agent $geoip_disable)
+  @utm ~w(utm_source utm_medium utm_campaign utm_content utm_term)a
+  @click_ids ~w(gclid gbraid wbraid fbclid msclkid ttclid li_fat_id twclid)
+  @ua_fields [:browser, :browser_version, :os, :os_version, :device_type]
+  @geo_fields [:country_code, :region, :city]
+  @registry_key ~r/\A[a-z][a-z0-9_]{0,31}\z/
+  @int32 2_147_483_647
+  @max_ip_text 64
+  @max_id 200
+  @hour_ms 3_600_000
+  # a session rotates at 24 h (§3.2); an hour of slack for clocks
+  @max_session_ms 25 * 3_600_000
+
+  @typedoc """
+  Request facts: `ip` the resolved client address (text), `user_agent` the request header, `received_at` epoch ms,
+  `ts_offset_ms` the skew shift already applied to every `ts`.
+  """
+  @type meta :: %{
+          required(:env_id) => String.t(),
+          required(:key_kind) => :pk | :sk,
+          required(:received_at) => integer(),
+          optional(:key_id) => String.t(),
+          optional(:ip) => String.t() | nil,
+          optional(:user_agent) => String.t() | nil,
+          optional(:ts_offset_ms) => integer(),
+          optional(:region) => String.t() | nil
+        }
+
+  @doc """
+  Skew correction (02 §6.5 step 2): `received_at - sent_at` when it is at least `threshold` ms either way, else 0,
+  so an honest clock's `ts` is the same on every retry (§6.7). No `sent_at`: 0.
+  """
+  @spec offset(integer(), integer() | nil, non_neg_integer()) :: integer()
+  def offset(received_at, sent_at, threshold) when is_integer(sent_at) and sent_at > 0 do
+    o = received_at - sent_at
+    if abs(o) >= threshold, do: o, else: 0
+  end
+
+  def offset(_received_at, _sent_at, _threshold), do: 0
+
+  @doc "The promoted context keys and their `events` columns (§3.3, step 7)."
+  @spec promoted() :: %{String.t() => atom()}
+  def promoted, do: @promoted
+
+  @doc """
+  Enriches the accepted events of one request: the WAL rows in order and the per-event warnings `{code, event}`
+  (for a dropped event, the event as `redact/2` leaves it, so warning samples never carry the IP or PII). Never
+  raises.
+  Option `geo_db`: the `locus` loader id of the City database (default `Ket.Ingest.Geo`'s; tests load fixtures).
+  """
+  @spec run([Ket.Ingest.event()], EnvConfig.t(), meta(), keyword()) ::
+          {[{Ket.Ingest.event(), map()}], [{atom(), Ket.Ingest.event()}]}
+  def run(events, cfg, meta, opts \\ []) do
+    req = cfg |> request(meta) |> Map.put(:geo_db, opts[:geo_db])
+
+    {rows, ws} =
+      Enum.reduce(events, {[], []}, fn ev, {rows, ws} ->
+        case event(ev, cfg, req) do
+          {:drop, code, ev} -> {rows, [{code, redact(ev, cfg)} | ws]}
+          {{ev, _} = row, codes} -> {[row | rows], for(c <- codes, do: {c, ev}) ++ ws}
+        end
+      end)
+
+    {Enum.reverse(rows), Enum.reverse(ws)}
+  end
+
+  @doc "`ev` without the request facts enrichment reads from its properties (`$ip`, `$user_agent`)."
+  @spec scrub(Ket.Ingest.event()) :: Ket.Ingest.event()
+  def scrub(ev) do
+    props = decode(elem(ev, 8))
+    clean = Map.drop(props, ~w($ip $user_agent))
+    if clean == props, do: ev, else: put_elem(ev, 8, encode(clean))
+  end
+
+  @doc "`scrub/1`, then the env's PII policy on `properties`, `set` and `set_once` (for warning samples)."
+  @spec redact(Ket.Ingest.event(), EnvConfig.t()) :: Ket.Ingest.event()
+  def redact(ev, cfg) do
+    ev = scrub(ev)
+    if cfg.pii == %{}, do: ev, else: elem(pii_event(ev, decode(elem(ev, 8)), cfg), 0)
+  end
+
+  defp request(cfg, meta) do
+    {:ok, env} = Ket.ID.decode(meta.env_id, "env")
+
+    %{
+      sk?: meta.key_kind == :sk,
+      # a trusted proxy's country (publishable keys: the request is the end user's)
+      header_country: if(meta.key_kind == :pk, do: country(meta[:region])),
+      env: env,
+      ip: parse_ip(meta[:ip]),
+      # a server key's request UA is its SDK's, not the end user's
+      ua: if(meta.key_kind == :pk, do: str(meta[:user_agent])),
+      client: Map.get(cfg.key_clients, meta[:key_id]),
+      common: %{
+        received_at: DateTime.from_unix!(meta.received_at, :millisecond),
+        ts_offset_ms: (meta[:ts_offset_ms] || 0) |> max(-@int32 - 1) |> min(@int32),
+        retention_days: min(cfg.retention_days, 0xFFFF)
+      }
+    }
+  end
+
+  # `Ket.Groups.enrich/2` ran first: its group columns join ours
+  defp event({ev, %{} = groups}, cfg, req) do
+    case event(ev, cfg, req) do
+      {{ev, cols}, codes} -> {{ev, Map.merge(cols, groups)}, codes}
+      drop -> drop
+    end
+  end
+
+  defp event(ev, cfg, req) do
+    if blocked?(elem(ev, 0), cfg), do: {:drop, :blocked_event, ev}, else: enrich(ev, cfg, req)
+  end
+
+  defp blocked?(name, cfg) do
+    MapSet.member?(cfg.blocked_events, name) or
+      (cfg.event_allowlist != nil and not MapSet.member?(cfg.event_allowlist, name))
+  end
+
+  defp enrich(ev, cfg, req) do
+    props = decode(elem(ev, 8))
+    {ip, user_ip?} = event_ip(props, req)
+    ua = str(props["$user_agent"]) || req.ua
+    is_bot = bot(props, ua, if(user_ip?, do: ip))
+
+    if is_bot > 0 and cfg.bot_policy == :drop do
+      {:drop, :bot_dropped, ev}
+    else
+      page = url(props["$current_url"])
+      query = query(page)
+      slug_client = if req.client == nil, do: Map.get(cfg.clients, props["$client"])
+
+      {cols, codes} =
+        ua_columns(props, ua)
+        |> Map.merge(url_columns(page, query, props))
+        |> Map.merge(property_columns(props))
+        |> Map.merge(geo(props, ip, req))
+        |> Map.reject(fn {_, v} -> v == nil end)
+        |> device_type(cfg)
+
+      {device_id, device_codes} = device(props, req.env)
+
+      cols =
+        cols
+        |> Map.merge(req.common)
+        |> Map.merge(%{
+          is_bot: is_bot,
+          ip: stored_ip(ip, cfg.store_ip),
+          client_id: req.client || slug_client,
+          device_id: device_id
+        })
+        |> Map.reject(fn {_, v} -> v == nil end)
+
+      stripped = if slug_client, do: ["$client" | @stripped], else: @stripped
+
+      clean =
+        props
+        |> Map.drop(stripped)
+        |> Map.merge(click_ids(query), fn _, v, _ -> v end)
+        |> allowlist(cfg.property_allowlist)
+        |> unverified(elem(ev, 0), cfg)
+
+      ev = if clean == props, do: ev, else: put_elem(ev, 8, encode(clean))
+      {ev, pii_codes} = pii_event(ev, clean, cfg)
+
+      codes =
+        codes ++
+          device_codes ++
+          pii_codes ++ session(elem(ev, 4), elem(ev, 1)) ++ builtin(elem(ev, 0), props)
+
+      {{ev, cols}, codes}
+    end
+  end
+
+  # -- IP (§3.4): the stored form is IPv6 (IPv4-mapped)
+
+  defp event_ip(%{"$ip" => v}, %{sk?: true}), do: {parse_ip(v), true}
+  defp event_ip(_props, %{sk?: sk?, ip: ip}), do: {ip, not sk?}
+
+  defp parse_ip(v) when is_binary(v) and byte_size(v) <= @max_ip_text do
+    case :inet.parse_strict_address(:erlang.binary_to_list(v)) do
+      {:ok, {0, 0, 0, 0, 0, 0xFFFF, a, b}} -> {a >>> 8, a &&& 0xFF, b >>> 8, b &&& 0xFF}
+      {:ok, ip} -> ip
+      _ -> nil
+    end
+  end
+
+  defp parse_ip(_), do: nil
+
+  defp stored_ip(_ip, :none), do: nil
+  defp stored_ip(nil, _mode), do: nil
+  defp stored_ip({a, b, c, d}, :full), do: v6({a, b, c, d})
+  defp stored_ip({a, b, c, _}, :truncated), do: v6({a, b, c, 0})
+  defp stored_ip({a, b, c, _, _, _, _, _}, :truncated), do: {a, b, c, 0, 0, 0, 0, 0}
+  defp stored_ip(ip, :full), do: ip
+
+  defp v6({a, b, c, d}), do: {0, 0, 0, 0, 0, 0xFFFF, a <<< 8 ||| b, c <<< 8 ||| d}
+
+  # -- lookups (step 6)
+
+  # the SDK automation flags rank like a headless UA: below a known bot, above a datacenter IP
+  defp bot(props, ua, ip) do
+    reason = Bots.classify(ua, ip)
+    flagged? = props["$webdriver"] == true or props["$headless"] == true
+    Bots.code(if flagged? and reason in [nil, "datacenter"], do: "automation", else: reason)
+  end
+
+  # a trusted proxy's country wins; a database answer for another country keeps none of its region and city
+  defp geo(%{"$geoip_disable" => true}, _ip, _req), do: %{}
+
+  defp geo(props, ip, %{header_country: c, geo_db: db}) when is_binary(c) do
+    case geo_columns(props, ip, db) do
+      %{country_code: ^c} = g -> g
+      _ -> %{country_code: c}
+    end
+  end
+
+  defp geo(props, ip, req), do: geo_columns(props, ip, req.geo_db)
+
+  defp country(<<c::binary-2>>) when c not in ["XX", "T1"], do: c
+  defp country(<<c::binary-2, "-", _::binary>>) when c not in ["XX", "T1"], do: c
+  defp country(_), do: nil
+
+  defp geo_columns(%{"$geoip_disable" => true}, _ip, _db), do: %{}
+  defp geo_columns(_props, nil, _db), do: %{}
+  defp geo_columns(_props, ip, nil), do: ip |> Geo.lookup() |> Map.take(@geo_fields)
+  defp geo_columns(_props, ip, db), do: ip |> Geo.lookup(db) |> Map.take(@geo_fields)
+
+  defp ua_columns(%{"$os" => _}, _ua), do: %{}
+  defp ua_columns(_props, nil), do: %{}
+  defp ua_columns(_props, ua), do: ua |> UA.parse() |> Map.take(@ua_fields)
+
+  # -- URL, UTM and referrer (§3.6)
+
+  defp url(v) when is_binary(v), do: URI.parse(v)
+  defp url(_), do: nil
+
+  defp query(%URI{query: q}) when is_binary(q) do
+    case :uri_string.dissect_query(q) do
+      # the first occurrence of a parameter wins
+      pairs when is_list(pairs) ->
+        for {k, v} <- Enum.reverse(pairs), is_binary(k) and is_binary(v), into: %{}, do: {k, v}
+
+      _ ->
+        %{}
+    end
+  catch
+    _, _ -> %{}
+  end
+
+  defp query(_), do: %{}
+
+  defp url_columns(page, query, props) do
+    referrer = url(props["$referrer"])
+
+    for(c <- @utm, v = str(query[Atom.to_string(c)]), into: %{}, do: {c, v})
+    |> Map.merge(%{
+      host: page && str(page.host),
+      pathname: page && str(page.path),
+      referring_domain: referrer && str(referrer.host)
+    })
+  end
+
+  defp click_ids(query), do: for(k <- @click_ids, v = str(query[k]), into: %{}, do: {"$" <> k, v})
+
+  # -- promotion (step 7)
+
+  defp property_columns(props) do
+    promoted = for {k, c} <- @promoted, v = scalar(props[k]), into: %{}, do: {c, v}
+    for c <- @utm, v = scalar(props[Atom.to_string(c)]), into: promoted, do: {c, v}
+  end
+
+  defp device_type(%{device_type: t} = cols, cfg) when is_binary(t) do
+    t = String.downcase(t)
+
+    cond do
+      not Regex.match?(@registry_key, t) ->
+        {%{cols | device_type: "other"}, [:unknown_registry_value]}
+
+      cfg.device_types != nil and not MapSet.member?(cfg.device_types, t) ->
+        {%{cols | device_type: t}, [:unknown_registry_value]}
+
+      true ->
+        {%{cols | device_type: t}, []}
+    end
+  end
+
+  defp device_type(cols, _cfg), do: {cols, []}
+
+  defp device(props, env) when is_map(props) do
+    case props["$device_id"] do
+      nil -> {nil, []}
+      v when is_binary(v) and v != "" and byte_size(v) <= @max_id -> {device(v, env), []}
+      _ -> {nil, [:invalid_device_id]}
+    end
+  end
+
+  # a `dev_` id or a UUID as is; any other string hashed to a UUIDv8 (02 §2.1)
+  defp device(v, env) when is_binary(v) and v != "" do
+    case JSON.uuid(v, "dev") do
+      {:ok, bin} ->
+        bin
+
+      :error ->
+        <<a::48, _::4, b::12, _::2, c::62, _::binary>> =
+          :crypto.hash(:sha256, ["ket:dev:v1", env, v])
+
+        <<a::48, 8::4, b::12, 2::2, c::62>>
+    end
+  end
+
+  defp device(_v, _env), do: nil
+
+  # -- ids and built-ins
+
+  defp session(<<start::48, 7::4, _::76>>, ts)
+       when start <= ts + @hour_ms and ts - start <= @max_session_ms,
+       do: []
+
+  defp session(<<_::128>>, _ts), do: [:invalid_session_id]
+  defp session(_, _ts), do: []
+
+  defp builtin(name, props) do
+    case Builtin.check(name, props) do
+      nil -> []
+      code -> [code]
+    end
+  end
+
+  # -- governance (step 8)
+
+  defp allowlist(props, nil), do: props
+
+  defp allowlist(props, allowed),
+    do:
+      Map.filter(props, fn {k, _} ->
+        String.starts_with?(k, "$") or MapSet.member?(allowed, k)
+      end)
+
+  defp unverified(props, name, %{strict_schema: true} = cfg) do
+    if Builtin.builtin?(name) or MapSet.member?(cfg.known_events, name),
+      do: props,
+      else: Map.put(props, "$unverified", true)
+  end
+
+  defp unverified(props, _name, _cfg), do: props
+
+  # `props` is the decoded `properties` of `ev`; `set` / `set_once` are decoded only when a policy exists
+  defp pii_event(ev, _props, %{pii: pii}) when pii == %{}, do: {ev, []}
+
+  defp pii_event(ev, props, cfg) do
+    {new_props, a?} = pii(props, cfg)
+    {set, b?} = pii_text(elem(ev, 9), cfg)
+    {once, c?} = pii_text(elem(ev, 10), cfg)
+
+    if a? or b? or c? do
+      ev = ev |> put_elem(9, set) |> put_elem(10, once)
+      {if(a?, do: put_elem(ev, 8, encode(new_props)), else: ev), [:pii_hashed]}
+    else
+      {ev, []}
+    end
+  end
+
+  defp pii_text(text, cfg) when is_binary(text) do
+    case pii(decode(text), cfg) do
+      {m, true} -> {encode(m), true}
+      {_, false} -> {text, false}
+    end
+  end
+
+  defp pii_text(other, _cfg), do: {other, false}
+
+  defp pii(map, cfg) do
+    Enum.reduce(cfg.pii, {map, false}, fn {k, mode}, {m, hit?} ->
+      case Map.fetch(m, k) do
+        {:ok, _} when mode == :drop -> {Map.delete(m, k), true}
+        {:ok, v} -> {Map.put(m, k, hash(cfg.pii_key, v)), true}
+        :error -> {m, hit?}
+      end
+    end)
+  end
+
+  defp hash(key, v) when is_binary(v),
+    do: :hmac |> :crypto.mac(:sha256, key, v) |> Base.encode16(case: :lower)
+
+  defp hash(key, v), do: hash(key, encode(v))
+
+  # -- helpers
+
+  defp scalar(v) when is_binary(v) and v != "", do: v
+  defp scalar(v) when is_integer(v), do: Integer.to_string(v)
+  defp scalar(v) when is_float(v), do: Float.to_string(v)
+  defp scalar(_), do: nil
+
+  defp str(v) when is_binary(v) and v != "", do: v
+  defp str(_), do: nil
+
+  defp decode(nil), do: %{}
+
+  defp decode(text) do
+    case :json.decode(text) do
+      %{} = m -> m
+      _ -> %{}
+    end
+  catch
+    _, _ -> %{}
+  end
+
+  defp encode(v), do: v |> :json.encode() |> IO.iodata_to_binary()
+end

@@ -20,34 +20,91 @@ defmodule Ket.Webhooks do
   Egress: loopback, link-local and metadata targets are always refused, private ranges unless
   `KET_WEBHOOKS_ALLOW_PRIVATE_NETWORK=true`; `config :ket, Ket.Webhooks, allow_hosts: [...]` exempts exact hosts.
 
-  Not yet (08 §3.3): secret rotation (two signatures for 24 h), manual replay, delivery-log pruning after 30 days,
-  the auto-disable email.
+  Operations: `redeliver/3` sends a stored delivery again (a new attempt series, same `webhook-id`); `health/1`
+  summarizes an endpoint's last 24 h; `event_type_catalog/0` describes every subscribable type with an example;
+  `preview/3` renders the body and headers a delivery would carry, without sending it.
+  `Ket.Webhooks.Maintenance` (hourly cron) re-queues or fails deliveries left `pending` by a node that died during
+  an attempt, and prunes both delivery logs after 30 days.
+
+  Not yet (08 §3.3): secret rotation of outbound endpoints (two signatures for 24 h), the auto-disable email (needs
+  the mailer).
 
   Incoming webhooks (03 §6.2, §10.1): per-environment `Ket.Webhooks.Incoming` endpoints. The edge
   (`POST /i/v1/hooks/<whk_id>`) finds the endpoint with `incoming_endpoint/1` before it reads the body, then
-  `receive_incoming/3` verifies the raw body (`Ket.Webhooks.Verify`) and returns the job args the edge persists
-  before its 202. A failed check emits `[:ket, :webhooks, :incoming, :rejected]` (meta `endpoint_id`, `reason`;
-  never the body) and is the same 401 as an unknown or disabled endpoint. Rotating a secret keeps the old one valid
+  `receive_incoming/4` checks the client address against the endpoint's `allowed_cidrs`, verifies the raw body
+  (`Ket.Webhooks.Verify`) and returns the job args the edge persists before its 202. A failed check emits
+  `[:ket, :webhooks, :incoming, :rejected]` (meta `endpoint_id`, `reason`; never the body), is logged in the
+  endpoint's delivery log (`Ket.Webhooks.IncomingDelivery`) and is the same 401 as an unknown or disabled endpoint.
+  `log_incoming/3` records accepted requests; `list_incoming_deliveries/3` reads the log and `replay_source/3` the
+  stored job args of a received delivery for `incoming_webhooks.replay`. Rotating a secret keeps the old one valid
   for 24 h.
   """
   use Boundary,
     deps: [Ket.Actor, Ket.Egress, Ket.Error, Ket.ID, Ket.Repo, Ket.Tenancy, Ket.Types.JSON],
-    exports: [Delivery, Endpoint, Incoming, Verify]
+    exports: [Delivery, Endpoint, Incoming, IncomingDelivery, Maintenance, Verify]
 
   import Ecto.Query, only: [from: 2]
 
+  require Logger
+
   alias Ket.{Actor, Error, Repo}
-  alias Ket.Webhooks.{Deliver, Delivery, Dispatch, Endpoint, Incoming, Verify}
+
+  alias Ket.Webhooks.{
+    Deliver,
+    Delivery,
+    Dispatch,
+    Endpoint,
+    Incoming,
+    IncomingDelivery,
+    Maintenance,
+    Verify
+  }
 
   # the subscribable event catalog; later steps add their types here
   @event_types ~w(computed.updated)
+
+  @catalog %{
+    "computed.updated" => %{
+      description:
+        "A computed value of a webhook-enabled key was set, deleted or expired early (02 §11.3); at most one per " <>
+          "(environment, key, subject) and second, carrying the latest version. `value` is left out above 16 KiB.",
+      example: %{
+        key: "pricing",
+        user_id: nil,
+        scope: "global",
+        version: 7,
+        etag: ~s("7"),
+        deleted: false,
+        value: %{"plan" => "pro"},
+        updated_at: "2026-11-21T10:00:00.000000Z",
+        expires_at: nil
+      }
+    },
+    "webhook.test" => %{
+      description:
+        "Sent by webhooks.test only; every endpoint receives it regardless of its events.",
+      example: %{endpoint_id: "whk_01h455vb4pex5vsknk084sn02q"}
+    }
+  }
 
   @doc "Event types an endpoint can subscribe to."
   @spec event_types() :: [String.t()]
   def event_types, do: @event_types
 
-  @doc "Oban queues run by `Ket.Jobs` on `jobs` nodes."
-  def jobs, do: [queues: [webhooks: 20]]
+  @doc "Every event type with its description and an example `data.object` (`webhook.test` included)."
+  @spec event_type_catalog() :: [map()]
+  def event_type_catalog do
+    for {type, c} <- Enum.sort(@catalog),
+        do: %{
+          type: type,
+          subscribable: type in @event_types,
+          description: c.description,
+          example: c.example
+        }
+  end
+
+  @doc "Oban queues and crontab run by `Ket.Jobs` on `jobs` nodes."
+  def jobs, do: [queues: [webhooks: 20], crontab: [Maintenance.cron()]]
 
   @type target :: %{org_id: String.t(), env_id: String.t() | nil}
 
@@ -67,6 +124,136 @@ defmodule Ket.Webhooks do
   @spec list_endpoints(target()) :: [Endpoint.t()]
   def list_endpoints(target),
     do: Repo.all(from e in owned(target), order_by: [e.inserted_at, e.id])
+
+  @doc """
+  An endpoint's delivery health over the last 24 h: counts per status, the success rate of finished deliveries
+  (nil without any), the last success and failure times, and the failure streak start (`failing_since`, the
+  auto-disable clock).
+  """
+  @spec health(Endpoint.t()) :: map()
+  def health(%Endpoint{} = e) do
+    since = DateTime.add(DateTime.utc_now(), -86_400)
+
+    counts =
+      Repo.all(
+        from d in Delivery,
+          where: d.endpoint_id == ^e.id and d.inserted_at >= ^since,
+          group_by: d.status,
+          select: {d.status, count(d.id)}
+      )
+      |> Map.new()
+
+    ok = Map.get(counts, :succeeded, 0)
+    failed = Map.get(counts, :failed, 0)
+
+    %{
+      last_24h: %{succeeded: ok, failed: failed, pending: Map.get(counts, :pending, 0)},
+      success_rate: if(ok + failed > 0, do: Float.round(ok / (ok + failed), 4)),
+      last_success_at: last_attempt(e, :succeeded),
+      last_failure_at: last_attempt(e, :failed),
+      failing_since: e.failing_since
+    }
+  end
+
+  defp last_attempt(e, status),
+    do:
+      Repo.one(
+        from d in Delivery,
+          where: d.endpoint_id == ^e.id and d.status == ^status,
+          order_by: [desc: d.last_attempt_at],
+          limit: 1,
+          select: d.last_attempt_at
+      )
+
+  @doc """
+  Sends delivery `delivery_id` of endpoint `id` again: back to `pending` with its attempts reset and a new Deliver
+  job (the body and `webhook-id` are the stored ones, the timestamp and signature new). A disabled or deleted
+  endpoint is `conflict`.
+  """
+  @spec redeliver(target(), String.t(), String.t()) :: {:ok, Delivery.t()} | {:error, Error.t()}
+  def redeliver(target, id, delivery_id) do
+    with {:ok, e} <- get_endpoint(target, id),
+         :ok <-
+           if(e.enabled,
+             do: :ok,
+             else: {:error, Error.new(:conflict, "the endpoint is disabled")}
+           ),
+         %Delivery{} = d <- delivery(e, delivery_id) do
+      d =
+        d
+        |> Ecto.Changeset.change(
+          status: :pending,
+          attempts: 0,
+          error: nil,
+          response_status: nil,
+          response_body: nil
+        )
+        |> Repo.update!()
+
+      {:ok, _} = Oban.insert(Deliver.new(%{delivery_id: d.id}))
+      {:ok, d}
+    else
+      nil -> {:error, Error.new(:not_found, "webhook delivery not found")}
+      error -> error
+    end
+  end
+
+  defp delivery(e, delivery_id) do
+    case Ecto.Type.cast(Delivery.__schema__(:type, :id), delivery_id) do
+      {:ok, did} when is_binary(did) ->
+        Repo.one(from d in Delivery, where: d.id == ^did and d.endpoint_id == ^e.id)
+
+      _ ->
+        nil
+    end
+  end
+
+  @doc """
+  What a delivery of `type` to endpoint `id` would look like, without sending: the body (the 08 §3.3 envelope with
+  the type's example object, or `object` when given) and the request headers, signed with the endpoint's secret.
+  """
+  @spec preview(target(), String.t(), String.t(), map() | nil) ::
+          {:ok, map()} | {:error, Error.t()}
+  def preview(target, id, type, object \\ nil) do
+    with {:ok, e} <- get_endpoint(target, id),
+         {:ok, c} <- catalog_entry(type) do
+      did = Ket.ID.generate("wdl")
+      ts = System.os_time(:second)
+
+      envelope =
+        envelope(type, DateTime.utc_now(), ids(e), %{kind: "system", id: "preview"}, %{
+          object: object || c.example
+        })
+
+      body = Jason.encode!(Map.put(envelope, :id, did))
+
+      {:ok,
+       %{
+         url: e.url,
+         method: "POST",
+         headers: %{
+           "content-type" => "application/json",
+           "user-agent" => "Ket-Webhooks/1",
+           "webhook-id" => did,
+           "webhook-timestamp" => Integer.to_string(ts),
+           "webhook-signature" => sign(e.secret, did, ts, body)
+         },
+         body: body,
+         subscribed: type in e.events or type == "webhook.test"
+       }}
+    end
+  end
+
+  defp catalog_entry(type) do
+    case Map.fetch(@catalog, type) do
+      {:ok, c} ->
+        {:ok, c}
+
+      :error ->
+        {:error,
+         Error.new(:invalid_input, "unknown event type #{type}", %{reason: "unknown_type"})}
+    end
+  end
 
   @spec get_endpoint(target(), String.t()) :: {:ok, Endpoint.t()} | {:error, Error.t()}
   def get_endpoint(target, id) do
@@ -215,6 +402,23 @@ defmodule Ket.Webhooks do
     end
   end
 
+  @doc false
+  # the delivery row, and its job unless one is already queued for it
+  def requeue(%Delivery{} = d) do
+    {:ok, _} =
+      Oban.insert(
+        Deliver.new(%{delivery_id: d.id},
+          unique: [
+            keys: [:delivery_id],
+            period: 3_600,
+            states: [:available, :scheduled, :executing, :retryable]
+          ]
+        )
+      )
+
+    :ok
+  end
+
   @doc "Queues a `webhook.test` delivery to the endpoint, sent like any other delivery."
   @spec send_test(target(), String.t(), Actor.t()) :: {:ok, Delivery.t()} | {:error, Error.t()}
   def send_test(target, id, %Actor{} = actor) do
@@ -271,9 +475,10 @@ defmodule Ket.Webhooks do
 
   @doc """
   Creates an incoming endpoint of environment `target.env_id`: `name` (the `webhooks.receive:<name>` key), `scheme`
-  and `secret` (`standard_webhooks`: `whsec_<base64 of 24..64 bytes>`, generated when absent; `stripe`: required,
-  the endpoint's signing secret from Stripe; `github` / `hmac`: 16..512 chars, generated when absent; `none`: no
-  secret).
+  and `secret` (`standard_webhooks`: `whsec_<base64 of 24..64 bytes>`, generated when absent; `stripe`, `slack`,
+  `shopify`, `twilio`: required, the provider's signing secret / auth token; `basic`: `user:password`, generated
+  when absent; `github`, `gitlab`, `gitea`, `jwt`, `hmac`: 16..512 chars, generated when absent; `none`: no
+  secret), optional `allowed_cidrs` and `handlers` (`Ket.Webhooks.Incoming`).
   """
   @spec create_incoming(target(), map()) :: {:ok, Incoming.t()} | {:error, Error.t()}
   def create_incoming(target, attrs) do
@@ -338,34 +543,50 @@ defmodule Ket.Webhooks do
   end
 
   @doc """
-  Verifies one request to `e` over the raw `body` (`req_headers` as Plug gives them) and returns the args of its
-  `webhooks.receive` job: `%{whk, env, name, verified, received_at, headers, body_b64, dedupe}`, with the seconds
-  during which deliveries with the same `dedupe` key collapse into one job (`nil`: no dedupe, scheme `none`).
-  Nothing is kept on failure.
+  Whether client address `ip` may call `e` (its `allowed_cidrs`); a refused address is logged and answered like a
+  bad signature. The edge checks it before reading the body.
   """
-  @spec receive_incoming(Incoming.t(), [{String.t(), String.t()}], binary()) ::
+  @spec source_allowed(Incoming.t(), String.t()) :: :ok | {:error, Error.t()}
+  def source_allowed(%Incoming{} = e, ip) do
+    if Verify.source_allowed?(e.allowed_cidrs, ip),
+      do: :ok,
+      else: rejected(e, :source_ip, ip: ip)
+  end
+
+  @doc """
+  Verifies one request to `e` over the raw `body` (`req_headers` as Plug gives them) and returns the args of its
+  `webhooks.receive` job: `%{whk, env, name, verified, received_at, headers, body_b64, dedupe, handlers}`, with the
+  seconds during which deliveries with the same `dedupe` key collapse into one job (`nil`: no dedupe). Nothing but
+  the log row is kept on failure. `opts`: `:url` (the URL the sender signed, Twilio), `:ip` (logged).
+  """
+  @spec receive_incoming(Incoming.t(), [{String.t(), String.t()}], binary(), keyword()) ::
           {:ok, map(), pos_integer() | nil} | {:error, Error.t()}
-  def receive_incoming(%Incoming{} = e, req_headers, body) do
+  def receive_incoming(%Incoming{} = e, req_headers, body, opts \\ []) do
     headers =
       Enum.reduce(req_headers, %{}, fn {k, v}, acc ->
         Map.update(acc, k, v, &(&1 <> ", " <> v))
       end)
 
-    case Verify.check(e, headers, body, System.os_time(:second)) do
-      {:ok, replay} -> accept(e, headers, body, replay)
-      {:error, reason} -> rejected(e, reason)
+    case Verify.check(e, headers, body, System.os_time(:second), url: opts[:url]) do
+      {:ok, replay} -> accept(e, headers, body, replay, opts)
+      {:error, reason} -> rejected(e, reason, Keyword.put(opts, :bytes, byte_size(body)))
     end
   end
 
-  defp accept(e, headers, body, replay) do
+  defp accept(e, headers, body, replay, opts) do
+    log = Keyword.put(opts, :bytes, byte_size(body))
+
     cond do
       byte_size(body) > @inline_body ->
+        log_incoming(e, :rejected, Keyword.put(log, :reason, "payload_too_large"))
+
         {:error,
          Error.new(:payload_too_large, "incoming webhook bodies are limited to 48 KiB", %{
            max_bytes: @inline_body
          })}
 
       not String.valid?(body) ->
+        log_incoming(e, :rejected, Keyword.put(log, :reason, "invalid_body"))
         {:error, Error.new(:invalid_input, "the body must be UTF-8 text")}
 
       true ->
@@ -379,21 +600,96 @@ defmodule Ket.Webhooks do
           received_at: System.os_time(:millisecond),
           headers: headers,
           body_b64: Base.encode64(body),
-          dedupe: dedupe
+          dedupe: dedupe,
+          handlers: e.handlers
         }
 
         {:ok, args, dedupe && Verify.replay_period(e.scheme)}
     end
   end
 
-  defp rejected(e, reason) do
+  defp rejected(e, reason, log \\ []) do
     :telemetry.execute([:ket, :webhooks, :incoming, :rejected], %{count: 1}, %{
       endpoint_id: e && e.id,
       env_id: e && e.env_id,
       reason: reason
     })
 
+    if e, do: log_incoming(e, :rejected, Keyword.put(log, :reason, Atom.to_string(reason)))
     {:error, Error.new(:unauthenticated, "webhook verification failed")}
+  end
+
+  @doc """
+  Records one request to `e` in its delivery log: `status` `:received` / `:duplicate` / `:rejected`, `opts`
+  `:reason`, `:ip`, `:bytes`, `:job_id`, `:replay_of`. Best effort: a failed insert is logged, never raised.
+  """
+  @spec log_incoming(Incoming.t(), atom(), keyword()) :: {:ok, IncomingDelivery.t()} | :error
+  def log_incoming(%Incoming{} = e, status, opts \\ []) do
+    %IncomingDelivery{
+      endpoint_id: e.id,
+      env_id: e.env_id,
+      status: status,
+      reason: opts[:reason],
+      ip: opts[:ip],
+      body_bytes: opts[:bytes],
+      job_id: opts[:job_id],
+      replay_of: opts[:replay_of]
+    }
+    |> Repo.insert()
+    |> case do
+      {:ok, d} ->
+        {:ok, d}
+
+      {:error, _} ->
+        Logger.warning("incoming webhook delivery log insert failed for #{e.id}")
+        :error
+    end
+  end
+
+  @doc "The newest delivery log rows of incoming endpoint `id` (at most `limit`, capped at 100), optionally of one `status`."
+  @spec list_incoming_deliveries(target(), String.t(), keyword()) ::
+          {:ok, [IncomingDelivery.t()]} | {:error, Error.t()}
+  def list_incoming_deliveries(target, id, opts \\ []) do
+    with {:ok, e} <- get_incoming(target, id) do
+      q =
+        from d in IncomingDelivery,
+          where: d.endpoint_id == ^e.id,
+          order_by: [desc: d.inserted_at, desc: d.id],
+          limit: ^min(opts[:limit] || 50, 100)
+
+      q = if s = opts[:status], do: from(d in q, where: d.status == ^s), else: q
+      {:ok, Repo.all(q)}
+    end
+  end
+
+  @doc """
+  The endpoint and stored job args of received delivery `delivery_id` of incoming endpoint `id`, for a replay:
+  `not_found` when the delivery is unknown or was not received, `gone` when its job (and with it the body) has
+  been pruned (7 days after it finished).
+  """
+  @spec replay_source(target(), String.t(), String.t()) ::
+          {:ok, Incoming.t(), IncomingDelivery.t(), map()} | {:error, Error.t()}
+  def replay_source(target, id, delivery_id) do
+    with {:ok, e} <- get_incoming(target, id),
+         {:ok, did} when is_binary(did) <-
+           Ecto.Type.cast(IncomingDelivery.__schema__(:type, :id), delivery_id),
+         %IncomingDelivery{status: :received, job_id: job_id} = d when is_integer(job_id) <-
+           Repo.one(from x in IncomingDelivery, where: x.id == ^did and x.endpoint_id == ^e.id) do
+      case Repo.one(from j in Oban.Job, where: j.id == ^job_id, select: j.args) do
+        nil ->
+          {:error,
+           Error.new(:gone, "the request body is no longer stored (jobs are kept 7 days)")}
+
+        args ->
+          {:ok, e, d, args}
+      end
+    else
+      {:error, %Error{}} = e ->
+        e
+
+      _ ->
+        {:error, Error.new(:not_found, "no received delivery #{delivery_id} for this endpoint")}
+    end
   end
 
   defp live_incoming(%{env_id: env_id}),
@@ -420,6 +716,18 @@ defmodule Ket.Webhooks do
 
   defp incoming_secret(:stripe, nil),
     do: bad_incoming_secret("stripe needs the endpoint's signing secret (whsec_...) from Stripe")
+
+  defp incoming_secret(scheme, nil) when scheme in [:slack, :shopify, :twilio],
+    do: bad_incoming_secret("#{scheme} needs the signing secret (auth token) the provider shows")
+
+  defp incoming_secret(:basic, nil),
+    do: {:ok, "ket:" <> Base.url_encode64(:crypto.strong_rand_bytes(24), padding: false)}
+
+  defp incoming_secret(:basic, s) when is_binary(s) and byte_size(s) in 3..512 do
+    if String.contains?(s, ":"),
+      do: {:ok, s},
+      else: bad_incoming_secret("basic needs user:password")
+  end
 
   defp incoming_secret(_scheme, nil), do: {:ok, generate_secret()}
   defp incoming_secret(_scheme, s) when is_binary(s) and byte_size(s) in 16..512, do: {:ok, s}

@@ -69,6 +69,55 @@ class ConformanceTest {
         }
     }
 
+    // numbers compare by value (the vectors parse to Doubles); everything else structurally
+    private fun same(a: Any?, b: Any?): Boolean = when {
+        a is Number && b is Number -> a.toDouble() == b.toDouble()
+        a is List<*> && b is List<*> -> a.size == b.size && a.indices.all { same(a[it], b[it]) }
+        a is Map<*, *> && b is Map<*, *> -> a.keys == b.keys && a.keys.all { same(a[it], b[it]) }
+        else -> a == b
+    }
+
+    @TestFactory
+    fun flagCases(): List<DynamicTest> {
+        val v = read("flags.json")
+        // only the payloads SDK cases use ("server" is Ket's own form)
+        val raw = v["payloads"] as Map<*, *>
+        val payloads = HashMap<Any?, LoadedFlags>()
+        val contexts = v["contexts"] as Map<*, *>
+        val now = (v["now"] as Double).toLong()
+        val cases = list(v, "cases").map { it as Map<*, *> }
+        assertTrue(cases.size > 50)
+        return cases.map { c ->
+            DynamicTest.dynamicTest(c["name"] as String) {
+                val type = (c["type"] as String?)?.let { FlagType.of(it) }
+                val r = evaluateFlag(payloads.getOrPut(c["payload"]) { loadFlags(raw[c["payload"]]) }, c["flag"] as String, contexts[c["context"]], c["default"], type, now)
+                val x = c["expect"] as Map<*, *>
+                val got = mapOf(
+                    "value" to r.value, "variant" to r.variant, "reason" to r.reason, "reasonDetail" to r.reasonDetail,
+                    "ruleId" to r.ruleId, "errorCode" to r.errorCode, "experimentId" to r.experimentId,
+                    "flagVersion" to r.flagVersion, "flagId" to r.flagId, "unit" to r.unit, "track" to r.track,
+                )
+                for (k in listOf("value", "variant", "reason", "reasonDetail", "ruleId", "errorCode", "experimentId") + x.keys) {
+                    assertTrue(same(x[k], got[k]), "${c["name"]}: $k expected ${x[k]}, got ${got[k]} in $r")
+                }
+                // strict: an integer read returns an integer
+                if (type == FlagType.INTEGER && r.reason != "ERROR") assertIs<Long>(r.value)
+            }
+        }
+    }
+
+    @Test
+    fun evaluateAllCoversEveryFlagAndStubs() {
+        val v = read("flags.json")
+        val l = loadFlags((v["payloads"] as Map<*, *>)["sdk"])
+        val all = evaluateAllFlags(l, (v["contexts"] as Map<*, *>)["pro"], (v["now"] as Double).toLong())
+        assertEquals(l.keys, all.keys)
+        assertEquals("NEEDS_REMOTE", all["remote"]!!.errorCode)
+        assertTrue("remote" in l.serverKeys && "bool-basic" !in l.serverKeys)
+        assertEquals(listOf("small", "medium", "large"), l.members("size"))
+        assertEquals(7L, l.version)
+    }
+
     @Test
     fun loadNeverThrowsOnMalformedPayloads() {
         for (bad in listOf(

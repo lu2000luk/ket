@@ -137,6 +137,125 @@ defmodule Ket.Insights.CorrelationTest do
     assert {r.converted, r.dropped, r.results} == {0, 0, []}
   end
 
+  describe "cutoffs, exclusions, target step, top properties, breakdown, sampling" do
+    test "max_p_value drops results above the cutoff", fx do
+      {:ok, all} = run(fx, %{})
+      {:ok, r} = run(fx, %{"max_p_value" => 0.05})
+      kept = for x <- all.results, elem(ref(x.converted, x.dropped), 1) <= 0.05, do: x.event
+      assert kept != [] and length(kept) < length(all.results)
+      assert Enum.map(r.results, & &1.event) == kept
+      assert {r.converted, r.dropped} == {5, 6}
+    end
+
+    test "exclude drops single values and whole properties", fx do
+      props = [%{"scope" => "event", "prop" => "plan"}, %{"scope" => "user", "prop" => "country"}]
+
+      {:ok, r} =
+        run(fx, %{
+          "type" => "properties",
+          "props" => props,
+          "exclude" => [
+            %{"scope" => "event", "prop" => "plan", "value" => "free"},
+            %{"scope" => "user", "prop" => "country"}
+          ]
+        })
+
+      assert Enum.map(r.results, &{&1.prop, &1.value}) == [{"plan", "pro"}]
+      check(hd(r.results), 4, 1)
+    end
+
+    test "target_step: reaching an intermediate step counts as converting", fx do
+      ast = fn corr ->
+        %{
+          "kind" => "funnel_correlation",
+          "date_range" => %{"from" => "2026-03-01", "to" => "2026-03-07", "timezone" => "UTC"},
+          "series" => [%{"event" => "c_a"}, %{"event" => "c_b"}, %{"event" => "never"}],
+          "funnel" => %{"window" => %{"value" => 1, "unit" => "day"}},
+          "correlation" => Map.merge(%{"min_users" => 1}, corr)
+        }
+      end
+
+      opts = [env_id: F.env(), database: fx.db, canon_fn: fx.canon, conn: fx.r, now: @now]
+      {:ok, r} = Insights.run(ast.(%{}), opts)
+      assert {r.converted, r.dropped, r.target_step} == {0, 11, 2}
+
+      {:ok, r} = Insights.run(ast.(%{"target_step" => 1}), opts)
+      assert {r.converted, r.dropped, r.target_step} == {5, 6, 1}
+      check(Map.new(r.results, &{&1.event, &1})["only_conv"], 4, 0)
+    end
+
+    test "user_properties: every user property, over the most common keys", fx do
+      {:ok, r} = run(fx, %{"type" => "user_properties"})
+      assert r.correlation_type == "user_properties"
+      res = Map.new(r.results, &{{&1.scope, &1.prop, &1.value}, &1})
+      assert map_size(res) == 2
+      check(res[{"user", "country", "IT"}], 3, 0)
+      check(res[{"user", "country", "DE"}], 0, 2)
+
+      {:ok, r} =
+        run(fx, %{
+          "type" => "user_properties",
+          "exclude" => [%{"scope" => "user", "prop" => "country", "value" => "DE"}]
+        })
+
+      assert Enum.map(r.results, & &1.value) == ["IT"]
+    end
+
+    test "breakdown: one correlation per value, with its own totals", fx do
+      {:ok, r} = run(fx, %{}, [])
+      assert r.breakdowns == nil
+
+      ast = %{
+        "kind" => "funnel_correlation",
+        "date_range" => %{"from" => "2026-03-01", "to" => "2026-03-07", "timezone" => "UTC"},
+        "series" => [%{"event" => "c_a"}, %{"event" => "c_b"}],
+        "funnel" => %{"window" => %{"value" => 1, "unit" => "day"}},
+        "breakdown" => %{"scope" => "event", "prop" => "plan"},
+        "correlation" => %{"min_users" => 1}
+      }
+
+      {:ok, r} =
+        Insights.run(ast,
+          env_id: F.env(),
+          database: fx.db,
+          canon_fn: fx.canon,
+          conn: fx.r,
+          now: @now
+        )
+
+      # pro: 101 102 103 112 converted, 105 dropped; free: 104 converted, 106..110 dropped
+      assert r.breakdowns == [
+               %{breakdown: "free", converted: 1, dropped: 5},
+               %{breakdown: "pro", converted: 4, dropped: 1}
+             ]
+
+      assert {r.converted, r.dropped} == {5, 6}
+      drop = Enum.find(r.results, &(&1.event == "only_drop" and &1.breakdown == "free"))
+      {odds, p} = ref(0, 3, 1, 5)
+      assert {drop.converted, drop.dropped} == {0, 3}
+      assert_in_delta drop.odds_ratio, odds, 1.0e-9
+      assert_in_delta drop.p_value, p, 1.0e-9
+    end
+
+    test "sampling is allowed and labeled", fx do
+      ast = %{
+        "kind" => "funnel_correlation",
+        "date_range" => %{"from" => "2026-03-01", "to" => "2026-03-07", "timezone" => "UTC"},
+        "series" => [%{"event" => "c_a"}, %{"event" => "c_b"}],
+        "sampling" => 0.5
+      }
+
+      opts = [env_id: F.env(), database: fx.db, canon_fn: fx.canon, conn: fx.r, now: @now]
+      assert {:ok, %{meta: %{sampled: 0.5}}} = Insights.run(ast, opts)
+
+      assert {:ok, %{meta: %{sampled: 0.1, auto_sampled: true}}} =
+               Insights.run(
+                 Map.delete(ast, "sampling"),
+                 opts ++ [auto_sample: true, limits: %{sampling_threshold: 1}]
+               )
+    end
+  end
+
   test "validation" do
     opts = [env_id: F.env(), now: @now]
     base = %{"kind" => "funnel_correlation", "date_range" => %{"from" => "-7d"}}
@@ -144,7 +263,14 @@ defmodule Ket.Insights.CorrelationTest do
 
     for {over, msg} <- [
           {%{"correlation" => %{"type" => "properties"}}, "needs props"},
-          {%{"breakdown" => %{"scope" => "event", "prop" => "plan"}}, "no breakdown"},
+          {%{"compare" => "previous_period"}, "no compare"},
+          {%{"correlation" => %{"target_step" => 2}}, "target_step must be 1..1"},
+          {%{
+             "correlation" => %{
+               "type" => "user_properties",
+               "props" => [%{"scope" => "user", "prop" => "x"}]
+             }
+           }, "takes no props"},
           {%{"series" => [%{"event" => "a"}]}, "at least 2 steps"}
         ] do
       ast = Map.merge(%{"series" => steps}, Map.merge(base, over))

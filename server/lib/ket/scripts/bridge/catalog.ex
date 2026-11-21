@@ -13,6 +13,7 @@ defmodule Ket.Scripts.Bridge.Catalog do
   `invocation.complete` and the bundle route are host-only plumbing (the router serves them), not in this table.
   `config :ket, :bridge_ops, %{...}` adds entries (tests; plugins).
   """
+  alias Ket.Scripts.Bridge.Events, as: Ev
   alias Ket.Scripts.Bridge.Handlers, as: H
 
   @catalog %{
@@ -22,22 +23,33 @@ defmodule Ket.Scripts.Bridge.Catalog do
     "user.kv.incr" => {"kv:write", {H, :user_kv_incr}},
     "users.get" => {"users:read", {H, :users_get}},
     "users.get_props" => {"users:read", {H, :users_get_props}},
-    "users.set_props" => {"users:write", {:unavailable, "user property ingest, #27"}},
+    "users.set_props" => {"users:write", {Ev, :users_set_props}},
     "users.event_count" => {"users:read", {H, :users_event_count}},
-    "users.in_cohort" => {"users:read", {:unavailable, "cohorts, #31"}},
-    "events.trigger" => {"events:write", {:unavailable, "server-side ingest append, #23"}},
+    "users.in_cohort" => {"users:read", {H, :users_in_cohort}},
+    "events.trigger" => {"events:write", {Ev, :events_trigger}},
+    "events.tail" => {"events:read", {:op, "events.tail"}},
+    "groups.get" => {"users:read", {:op, "groups.get"}},
+    "groups.list_types" => {"users:read", {:op, "groups.list_types"}},
+    "cohorts.list" => {"cohorts:read", {:op, "cohorts.list"}},
+    "cohorts.get" => {"cohorts:read", {:op, "cohorts.get"}},
+    "cohorts.members" => {"cohorts:read", {:op, "cohorts.members"}},
+    "insights.query" => {"insights:read", {:op, "insights.query"}},
+    "sql.query" => {"sql:read", {:op, "sql.query"}},
     "appdb.query" => {"connectors:read", {:unavailable, "connectors, #55"}},
-    "net.fetch" => {nil, {:unavailable, "egress, #48"}},
+    "net.fetch" => {nil, {Ket.Scripts.Bridge.NetFetch, :run}},
     "ext.call" => {nil, {:unavailable, "Elixir hook modules, #60"}},
     "computed.get" => {"computed:read", {H, :computed_get}},
     "computed.set" => {"computed:write", {H, :computed_set}},
     "computed.delete" => {"computed:write", {H, :computed_delete}},
+    "computed.list" => {"computed:read", {:op, "computed.list"}},
     "jobs.enqueue" => {"jobs:write", {:unavailable, "script jobs, #61"}},
     "ai.smart_decide" => {"ai:read", {:unavailable, "smartDecide, #76"}},
     "ai.complete" => {"ai:write", {:unavailable, "the AI proxy, #73"}},
     "secrets.get" => {nil, {:unavailable, "secrets, #53"}},
-    "flags.evaluate" => {"flags:read", {:unavailable, "flag evaluation, #63"}},
-    "flags.override" => {"flags:write", {:unavailable, "per-user flag overrides, #66"}},
+    "flags.evaluate" => {"flags:read", {H, :flags_evaluate}},
+    "flags.override" => {"flags:write", {H, :flags_override}},
+    "flags.get" => {"flags:read", {:op, "flags.get"}},
+    "flags.list" => {"flags:read", {:op, "flags.list"}},
     "flags.set_state" => {"flags:write", {:unavailable, "toggling flags from scripts, #67"}},
     "offers.active" => {"offers:read", {:unavailable, "offers, #119"}},
     "offers.grant" => {"offers:write", {:unavailable, "offers, #119"}},

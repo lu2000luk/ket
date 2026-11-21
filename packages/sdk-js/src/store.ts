@@ -1,7 +1,10 @@
 import type { KpkEvent } from "@ket/wire";
 import { b64, storage, unb64 } from "./util.ts";
 
-/** A frozen batch: the encoded frame next to its logical events (SDK_SPEC.md §4). */
+/**
+ * A frozen batch: the encoded frame next to its logical events (SDK_SPEC.md §4). The bytes have
+ * no IDENTITY section: user tokens are added in memory at send time and never persisted.
+ */
 export interface Frame {
   id: string;
   /** Epoch ms when the batch was frozen; the 7-day retry cap counts from here. */
@@ -9,7 +12,6 @@ export interface Frame {
   events: KpkEvent[];
   bytes: Uint8Array;
   codec: number;
-  identity: { app_user_id: string; token: string }[];
   /** The SDK_STATS delta written into the frame, handed back to the counters if it is dropped. */
   stats: Record<string, number> | null;
 }

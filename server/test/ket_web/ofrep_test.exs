@@ -77,8 +77,10 @@ defmodule KetWeb.OFREPTest do
   defp token(c, sub), do: [{"ket-user-token", UserToken.mint(c.env_struct, sub)}]
 
   defp exposed(env_id) do
+    # WAL entries are `{event, columns}` once enriched
     for {^env_id, events} <- IngestWALMemory.appended(),
-        ev <- events,
+        entry <- events,
+        ev = if(match?({_, %{}}, entry), do: elem(entry, 0), else: entry),
         do: Jason.decode!(elem(ev, 8))["$flag"]
   end
 
@@ -218,11 +220,19 @@ defmodule KetWeb.OFREPTest do
     # other methods and paths under /ofrep stay 404
     assert 404 == KetWeb.PathDispatch.call(conn(:get, path), KetWeb.PathDispatch.init([])).status
 
-    put_ingest(:rates, %{pk: {1, 1}})
+    put_ingest(:rates, %{flags_pk: {1, 1}})
     assert 200 == one(c.pk, "f").status
     conn = bulk(c.pk)
     assert {429, %{"code" => "rate_limited"}} = res(conn)
     assert [_] = get_resp_header(conn, "retry-after")
+  end
+
+  test "the key may come in x-api-key (OFREP's API-key scheme)", c do
+    create!(c, "f")
+    assert ok!(post("/ofrep/v1/evaluate/flags/f", nil, %{}, [{"x-api-key", c.sk}]))["key"] == "f"
+
+    assert 401 ==
+             post("/ofrep/v1/evaluate/flags/f", nil, %{}, [{"x-api-key", "ket_sk_nope"}]).status
   end
 
   test "bulk ETag and If-None-Match -> 304; it follows the results", c do

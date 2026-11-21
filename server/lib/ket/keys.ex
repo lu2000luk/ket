@@ -166,6 +166,17 @@ defmodule Ket.Keys do
     end
   end
 
+  @doc "The client each live key of `env_id` is bound to (02 §6.5 step 5): `%{key_id => client_id}`."
+  @spec client_bindings(String.t()) :: %{String.t() => String.t()}
+  def client_bindings(env_id) do
+    from(k in Key,
+      where: k.env_id == ^env_id and not is_nil(k.client_id) and is_nil(k.revoked_at),
+      select: {k.id, k.client_id}
+    )
+    |> Repo.all()
+    |> Map.new()
+  end
+
   # -- Ket user tokens (01 §4.7): the env identity secrets live in the same ETS snapshot as the keys
 
   @doc """

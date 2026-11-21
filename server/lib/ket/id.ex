@@ -9,7 +9,7 @@ defmodule Ket.ID do
   @prefixes ~w(agr air alr amm art asy att aud aut bdg bsp cfg chn cli cmp cnn cnv coh crs dev dig
     dlv dom dpl dpr dsh dsr dst enr env evl evr evt exp exr fbk fcl flg fnd frp fsc grd iam ins inv
     iss job jrn key kvk lnk lyr mdl mem met msg oac ofr org plm pmv pol prj prm prp prv ref rel repo
-    res rev rfp rmt rpt rtr scr scv sec ses srv sso stm sub tea tpl usr vk wdl whk)
+    res rev rfp rmt rpt rtr scr scv sec ses sqh srv sso stm sub tea tpl usr vk wdl whk)
 
   @alphabet ~c"0123456789abcdefghjkmnpqrstvwxyz"
   @encode @alphabet |> Enum.with_index() |> Map.new(fn {c, i} -> {i, c} end)
@@ -21,9 +21,13 @@ defmodule Ket.ID do
 
   @doc "A new UUIDv7 id with `prefix`; ids generated in different milliseconds sort by time."
   @spec generate(String.t()) :: String.t()
-  def generate(prefix) do
+  def generate(prefix), do: encode(prefix, uuid7())
+
+  @doc "A new UUIDv7 as its 16 raw bytes, for internal rows that have no public id (e.g. flag revisions)."
+  @spec uuid7() :: <<_::128>>
+  def uuid7 do
     <<rand_a::12, rand_b::62, _::6>> = :crypto.strong_rand_bytes(10)
-    encode(prefix, <<System.system_time(:millisecond)::48, 7::4, rand_a::12, 2::2, rand_b::62>>)
+    <<System.system_time(:millisecond)::48, 7::4, rand_a::12, 2::2, rand_b::62>>
   end
 
   @doc "Encodes 16 bytes as a prefixed id. Raises on an unregistered prefix."

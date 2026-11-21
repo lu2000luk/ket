@@ -3,9 +3,19 @@ defmodule Ket.Ops.Events.Tail do
   Op `events.tail` (02 §15, 08 §2.7): authorizes a live tail of an environment and returns its normalized filter. The
   stream itself is `GET /api/v1/environments/:env_id/events/tail` (SSE, `KetWeb.EventsTail`), which runs this Op at
   connect and on every heartbeat.
+
+  Filters (08 §2.7): `event` names, `user` (a distinct id, an app user id, an anonymous id or a `usr_` id) and
+  `props`, a list of `[key, op, value]` all of which must hold: `key` a property key (dotted for nested keys) or a
+  promoted context key (`$os`, `$browser`, `$country_code`-style column names are read from the row's `columns`),
+  `op` one of `eq neq contains gt gte lt lte is_set is_not_set`. A row whose properties were elided matches only
+  through its columns. `stream` picks `events` (default), `warnings` or `crashes` (and the streams other
+  subsystems publish).
   """
 
+  alias Ket.Error
   alias OpenApiSpex.Schema
+
+  @ops ~w(eq neq contains gt gte lt lte is_set is_not_set)
 
   defmodule Input do
     @moduledoc false
@@ -25,7 +35,19 @@ defmodule Ket.Ops.Events.Tail do
         user: %Schema{
           type: :string,
           maxLength: 200,
-          description: "only events whose distinct id, app user id or anonymous id is this"
+          description:
+            "only events whose distinct id, app user id, anonymous id or usr_ id is this"
+        },
+        props: %Schema{
+          type: :array,
+          maxItems: 10,
+          items: %Schema{type: :array, minItems: 2, maxItems: 3, items: %Schema{}},
+          description: "[key, op, value] property filters, all must hold"
+        },
+        stream: %Schema{
+          type: :string,
+          enum: ["events", "warnings", "crashes", "ai_requests", "invocations", "feedback"],
+          default: "events"
         }
       },
       required: [:env_id],
@@ -59,10 +81,12 @@ defmodule Ket.Ops.Events.Tail do
     name: "events.tail",
     summary: "Stream an environment's live events",
     description: """
-    Opens a live tail of the events an environment accepts (Server-Sent Events). Optional filters: `event` (names)
-    and `user` (a distinct id). The edge samples to 1,000 events/s per environment and each stream is capped at
-    1,000 rows/s; rows over the cap are counted in `dropped`. Properties over 1.5 kB are elided (`truncated`).
-    A stream, so it is not available to models.
+    Opens a live tail of what an environment accepts (Server-Sent Events): `stream` events (default), warnings
+    (ingestion warnings) or crashes. Optional filters: `event` (names), `user` (a distinct id or `usr_` id) and
+    `props` ([key, op, value] with op eq, neq, contains, gt, gte, lt, lte, is_set, is_not_set; `$os`-style keys
+    read the promoted columns). The edge samples to 1,000 rows/s per environment and stream, and each connection is
+    capped at 1,000 rows/s; rows over the cap are counted in `dropped`. Properties over 1.5 kB are elided
+    (`truncated`). A stream, so it is not available to models.
     """,
     permission: "events:read",
     scope: :environment,
@@ -80,6 +104,31 @@ defmodule Ket.Ops.Events.Tail do
     ]
 
   @impl true
-  def run(_actor, input, opts),
-    do: {:ok, %{env_id: opts[:target].env_id, event: input.event, user: input.user}}
+  def run(_actor, input, opts) do
+    with {:ok, props} <- props(input.props || []) do
+      {:ok,
+       %{
+         env_id: opts[:target].env_id,
+         event: input.event,
+         user: input.user,
+         props: props,
+         stream: input.stream || "events"
+       }}
+    end
+  end
+
+  defp props(filters) do
+    Enum.reduce_while(Enum.with_index(filters), {:ok, []}, fn
+      {[k, op | rest], _}, {:ok, acc}
+      when is_binary(k) and byte_size(k) in 1..200 and op in @ops ->
+        {:cont, {:ok, acc ++ [{k, op, List.first(rest)}]}}
+
+      {_, i}, _ ->
+        {:halt,
+         {:error,
+          Error.new(:invalid_input, "invalid property filter", %{
+            errors: [%{path: "/props/#{i}", message: "expected [key, op, value]"}]
+          })}}
+    end)
+  end
 end

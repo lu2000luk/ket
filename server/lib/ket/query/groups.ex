@@ -84,6 +84,21 @@ defmodule Ket.Query.Groups do
   @spec index!(Ctx.t(), String.t()) :: 0..4
   def index!(%Ctx{group_types: types}, t), do: Map.fetch!(types, t)
 
+  @doc """
+  First-ever activity per group of type index `i` (`group_activity`, non-bot events), as `u` (the group key, the
+  actor expression of an aggregated query) and `first` - the group counterpart of the `users` aggregate that
+  lifecycle reads for `new` users. `extra` is SQL selected alongside (it may use `first_seen`).
+  """
+  @spec first_seen_sql(Ctx.t(), 0..4, String.t()) :: String.t()
+  def first_seen_sql(ctx, i, extra \\ "") when i in 0..4 do
+    """
+    SELECT group_key AS u, min(first_seen) AS first#{if extra != "", do: ", " <> extra, else: ""}
+    FROM #{ctx.database}.group_activity
+    WHERE env_id = {env:UUID} AND group_type_index = #{i} AND first_seen < to_ts
+    GROUP BY u
+    """
+  end
+
   @doc "The group-property subquery (`ga` = group key, `sa` = string value), like `Filter.user_prop_sql/5`."
   @spec prop_sql(Ctx.t(), Params.t(), 0..4, String.t(), String.t(), String.t()) ::
           {String.t(), Params.t()}

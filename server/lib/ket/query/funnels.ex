@@ -25,8 +25,22 @@ defmodule Ket.Query.Funnels do
   Breakdown values are attributed to the user's first first-step event (`argMinIf`, §10.3); for user
   properties, to the user. The top `limit` values by entered users are kept and the rest fold into `$other`.
 
-  Output: one row per breakdown value `bd` (`''` without breakdown) with `counts` (users per step),
-  `avg_t` and `med_t` (seconds from the previous step, per step from the second; NULL when nobody converted).
+  `breakdown_attribution` (PostHog's attribution types) picks the event the value is read from: `first_touch`
+  (default, above), `last_touch` (the event of the last step the user's furthest attempt reached) or `step`
+  (`attribution_step`'s event in that attempt; `$none` when the attempt did not reach it). Unordered funnels
+  read a step's value from the user's first event of that step. User properties are per user either way.
+
+  `viz` (default `steps`) picks the statement:
+
+    * `steps` - one row per breakdown value `bd` (`''` without breakdown) with `counts` (users per step),
+      `avg_t` and `med_t` (seconds from the previous step, per step from the second; NULL when nobody
+      converted);
+    * `time_to_convert` - the histogram of seconds from step `from_step` (default 0) to `to_step` (default
+      the last) of the users who reached `to_step`: `bins` (default 10) equal bins from the fastest to the
+      slowest, or fixed `bin_seconds` bins from 0. Rows `[bin, users, low, width, avg, median]`;
+    * `trends` - per `interval` bucket of the furthest attempt's first step (breakdown values as in
+      `steps`), `entered` (users who reached `from_step`) and `converted` (reached `to_step`). Rows
+      `[bd, ts, bucket, entered, converted]`, every bucket of the range filled.
   """
   alias Ket.Error
   alias Ket.Query.{Ast, Compiled, Ctx, Filter, Groups, Limits, Params, Prop, Range}
@@ -35,20 +49,74 @@ defmodule Ket.Query.Funnels do
 
   # ---- validation (called from Ket.Query.Validate) ----
 
-  @doc "Funnel-only checks. Returns the normalized `funnel` options: `%{order, window: {value, unit}, window_ms, exclusions}`."
+  @doc """
+  Funnel-only checks. Returns the normalized `funnel` options: `%{order, window: {value, unit}, window_ms,
+  exclusions, viz, from_step, to_step, bins, bin_seconds, attribution, attribution_step}`.
+  """
   @spec check(Ast.t(), [map], map) :: {:ok, map} | {:error, Error.t()}
   def check(%Ast{} = ast, steps, limits) do
-    f = ast.funnel || %{order: nil, window: nil, exclusions: nil}
-    order = f.order || "ordered"
-    w = f.window || %{value: 14, unit: "day"}
-    window_ms = w.value * Range.unit_secs(w.unit) * 1000
+    n = length(steps)
+    o = options(ast.funnel || %Ast.Funnel{}, n)
 
     with :ok <- steps_ok(ast, steps),
-         :ok <- window_ok(window_ms, limits),
-         {:ok, ex} <- exclusions(f.exclusions || [], order, length(steps), limits) do
-      {:ok, %{order: order, window: {w.value, w.unit}, window_ms: window_ms, exclusions: ex}}
+         :ok <- window_ok(o.window_ms, limits),
+         :ok <- steps_range(o.from_step, o.to_step, n),
+         :ok <- viz_ok(o.viz, ast),
+         :ok <- attribution_ok(o.attribution, o.attribution_step, n),
+         {:ok, ex} <- exclusions(o.exclusions, o.order, n, limits) do
+      {:ok, %{o | exclusions: ex}}
     end
   end
+
+  @defaults %{
+    order: "ordered",
+    window: %{value: 14, unit: "day"},
+    exclusions: [],
+    viz: "steps",
+    from_step: 0,
+    bins: 10,
+    breakdown_attribution: "first_touch"
+  }
+
+  defp options(f, n) do
+    f =
+      Map.merge(@defaults, f |> Map.delete(:__struct__) |> Map.reject(fn {_, v} -> is_nil(v) end))
+
+    w = f.window
+
+    %{
+      order: f.order,
+      window: {w.value, w.unit},
+      window_ms: w.value * Range.unit_secs(w.unit) * 1000,
+      exclusions: f.exclusions,
+      viz: f.viz,
+      from_step: f.from_step,
+      to_step: Map.get(f, :to_step, n - 1),
+      bins: f.bins,
+      bin_seconds: f[:bin_seconds],
+      attribution: f.breakdown_attribution,
+      attribution_step: f[:attribution_step]
+    }
+  end
+
+  defp steps_range(from, to, n) do
+    if from < to and to < n,
+      do: :ok,
+      else: bad("funnel needs 0 <= from_step < to_step < #{n}")
+  end
+
+  defp viz_ok("time_to_convert", %{breakdown: b}) when b != nil,
+    do: bad("funnel viz time_to_convert takes no breakdown")
+
+  defp viz_ok(_, _), do: :ok
+
+  defp attribution_ok("step", k, n) when is_integer(k) and k < n, do: :ok
+
+  defp attribution_ok("step", _, n),
+    do: bad("breakdown_attribution step needs attribution_step < #{n}")
+
+  defp attribution_ok(_, nil, _), do: :ok
+  defp attribution_ok(_, _, _), do: bad("attribution_step needs breakdown_attribution step")
 
   defp steps_ok(ast, steps) do
     cond do
@@ -114,10 +182,85 @@ defmodule Ket.Query.Funnels do
   @spec compile(Ast.t(), map, Ctx.t(), :current | :previous) :: {:ok, Compiled.t()}
   def compile(%Ast{} = ast, prep, %Ctx{} = ctx, period \\ :current) do
     {with_sql, per_user, params} = outcome(ast, prep, ctx, period)
+    sql = viz_sql(ast.funnel.viz, ast, prep, with_sql, per_user)
+    comment = Jason.encode!(%{env_id: ctx.env_id, op: ctx.op, request_id: ctx.request_id})
+
+    {:ok,
+     %Compiled{
+       kind: :funnel,
+       sql: sql,
+       params: params.map,
+       settings: Limits.settings(ctx.limits, comment),
+       period: period,
+       interval: prep.interval,
+       timezone: prep.timezone,
+       plans: [:raw]
+     }}
+  end
+
+  defp viz_sql("time_to_convert", ast, _prep, with_sql, per_user) do
+    %{from_step: a, to_step: b, bins: bins, bin_seconds: bs} = ast.funnel
+
+    {low, width, bin} =
+      if bs,
+        do: {"0", "#{bs}", "toInt64(floor(d / #{bs}))"},
+        else:
+          {"mn", "greatest(1, ceil((mx - mn) / #{bins}))",
+           "least(toInt64(floor((d - mn) / w)), #{bins - 1})"}
+
+    """
+    WITH #{with_sql}
+    SELECT bin, toUInt64(count()) AS users, any(lo) AS low, any(w) AS width, any(av) AS avg_d, any(md) AS med_d
+    FROM (
+      SELECT d, lo, w, #{bin} AS bin, av, md FROM (
+        SELECT d, mn, #{low} AS lo, #{width} AS w, av, md FROM (
+          SELECT d, min(d) OVER () AS mn, max(d) OVER () AS mx, avg(d) OVER () AS av,
+                 quantile(0.5)(d) OVER () AS md
+          FROM (
+            SELECT (toInt64(times[#{b + 1}]) - toInt64(times[#{a + 1}])) / 1000 AS d
+            FROM (#{per_user})
+            WHERE level >= #{b + 1}
+          )
+        )
+      )
+    )
+    GROUP BY bin
+    ORDER BY bin
+    """
+  end
+
+  defp viz_sql("trends", ast, prep, with_sql, per_user) do
+    %{from_step: a, to_step: b} = ast.funnel
+    top = if ast.breakdown, do: ast.breakdown.limit, else: 1
+    first = "fromUnixTimestamp64Milli(toInt64(times[1]), 'UTC')"
+
+    """
+    WITH #{with_sql}
+    SELECT bdv, toUnixTimestamp(b) AS ts, formatDateTime(b, '%Y-%m-%dT%H:%i:%S%z', {tz:String}) AS bucket,
+           entered, converted
+    FROM (
+      SELECT bdv, b, toUInt64(countIf(level >= #{a + 1})) AS entered,
+             toUInt64(countIf(level >= #{b + 1})) AS converted
+      FROM (
+        SELECT if(rk <= #{top}, bd, '$other') AS bdv, b, level FROM (
+          SELECT bd, b, level, dense_rank() OVER (ORDER BY bc DESC, bd ASC) AS rk FROM (
+            SELECT bd, #{Range.bucket_sql(prep.interval, first)} AS b, level,
+                   count() OVER (PARTITION BY bd) AS bc
+            FROM (#{per_user})
+          )
+        )
+      )
+      GROUP BY bdv, b
+      ORDER BY bdv, b WITH FILL FROM from_fill TO to_fill STEP INTERVAL 1 #{Range.interval_sql(prep.interval)}
+    )
+    """
+  end
+
+  defp viz_sql("steps", ast, _prep, with_sql, per_user) do
     n = length(ast.series)
     top = if ast.breakdown, do: ast.breakdown.limit, else: 1
 
-    sql = """
+    """
     WITH #{with_sql}
     SELECT if(rk <= #{top}, bd, '$other') AS bdv,
            [#{join(for k <- 1..n, do: "toUInt64(sum(c#{k}))")}] AS counts,
@@ -137,20 +280,6 @@ defmodule Ket.Query.Funnels do
     GROUP BY bdv
     ORDER BY bdv = '$other', sum(c1) DESC, bdv
     """
-
-    comment = Jason.encode!(%{env_id: ctx.env_id, op: ctx.op, request_id: ctx.request_id})
-
-    {:ok,
-     %Compiled{
-       kind: :funnel,
-       sql: sql,
-       params: params.map,
-       settings: Limits.settings(ctx.limits, comment),
-       period: period,
-       interval: prep.interval,
-       timezone: prep.timezone,
-       plans: [:raw]
-     }}
   end
 
   @doc """
@@ -171,12 +300,16 @@ defmodule Ket.Query.Funnels do
     {where, params} = where(ast, prep, ctx, f, raw ++ excl, params)
     bdx = bd_expr(ast.breakdown, ctx)
 
-    {inner, level, times} =
+    {inner, level, times, b0} =
       if f.order == "unordered",
         do: unordered(ast, ctx, f, raw, bdx, where),
         else: sequential(ast, ctx, f, steps, excl, bdx, where)
 
-    {per_user, params} = per_user(ast.breakdown, ctx, inner, level, times, params)
+    # level, times, and the attributed breakdown value (which needs both)
+    inner =
+      "SELECT u, level, times, #{b0} AS b0 FROM (SELECT *, #{level} AS level, #{times} AS times FROM (#{inner}))"
+
+    {per_user, params} = per_user(ast.breakdown, ctx, inner, "level", "times", params)
     {with_sql, per_user, params}
   end
 
@@ -239,8 +372,8 @@ defmodule Ket.Query.Funnels do
   # the fraction is a validated float: SAMPLE needs a literal, not a param
   defp tbl(ctx, %{sampling: s}), do: "#{ctx.database}.events SAMPLE #{s}"
 
-  defp bd_col(nil, _), do: "'' AS b0"
-  defp bd_col(bdx, c), do: "argMinIf(#{bdx}, ts, #{c}) AS b0"
+  defp bd_col(nil, _), do: "'' AS b_first"
+  defp bd_col(bdx, c), do: "argMinIf(#{bdx}, ts, #{c}) AS b_first"
 
   # ordered and strict: an arrayFold state machine over (ts_ms, step/exclusion bitmask), see the moduledoc.
   # Only users with a first step in the range are read (memory scales with entering users, not all users);
@@ -276,17 +409,36 @@ defmodule Ket.Query.Funnels do
         """,
         else: rows
 
+    # the breakdown value rides along with each event only when an attribution needs it
+    {evs, b0} =
+      case {bdx, f.attribution} do
+        {nil, _} ->
+          {"arraySort(groupArray((toUInt64(toUnixTimestamp64Milli(ts)), m)))", "b_first"}
+
+        {_, "first_touch"} ->
+          {"arraySort(groupArray((toUInt64(toUnixTimestamp64Milli(ts)), m)))", "b_first"}
+
+        {_, "last_touch"} ->
+          {"arraySort(groupArray((toUInt64(toUnixTimestamp64Milli(ts)), m, bv)))",
+           "arrayFirst(x -> x.1 = times[level] AND bitTest(x.2, level - 1), evs).3"}
+
+        {_, "step"} ->
+          k = f.attribution_step
+
+          {"arraySort(groupArray((toUInt64(toUnixTimestamp64Milli(ts)), m, bv)))",
+           "if(level > #{k}, arrayFirst(x -> x.1 = times[#{k + 1}] AND bitTest(x.2, #{k}), evs).3, '')"}
+      end
+
     inner = """
-          SELECT u, argMinIf(bv, ts, bitTest(m, 0)) AS b0,
-            arrayFold((acc, x) -> [#{join(levels)}],
-              arraySort(groupArray((toUInt64(toUnixTimestamp64Milli(ts)), m))),
+          SELECT u, argMinIf(bv, ts, bitTest(m, 0)) AS b_first, #{evs} AS evs,
+            arrayFold((acc, x) -> [#{join(levels)}], evs,
               arrayResize(CAST([], '#{@state}'), #{n})) AS st
           FROM (#{rows})
           GROUP BY u
           HAVING countIf(bitTest(m, 0)) > 0
     """
 
-    {inner, "arrayCount(c -> notEmpty(c.2), st)", "st[level].2"}
+    {inner, "arrayCount(c -> notEmpty(c.2), st)", "st[level].2", b0}
   end
 
   # new (live, reached) for level i (1-based; level i = step i - 1 done)
@@ -330,10 +482,24 @@ defmodule Ket.Query.Funnels do
   defp unordered(ast, ctx, f, steps, bdx, where) do
     any = Enum.map_join(steps, " OR ", &elem(&1, 1))
     firsts = for {_, c} <- steps, do: "minIf(toUInt64(toUnixTimestamp64Milli(ts)), #{c})"
+    # per step, the value of the user's first event of that step
+    bvs = for {_, c} <- steps, do: "argMinIf(#{bdx || "''"}, ts, #{c})"
+
+    b0 =
+      case f.attribution do
+        "first_touch" ->
+          "b_first"
+
+        "last_touch" ->
+          "if(level = 0, '', bvs[indexOf(firsts, arrayMax(hits))])"
+
+        "step" ->
+          "if(has(hits, firsts[#{f.attribution_step + 1}]), bvs[#{f.attribution_step + 1}], '')"
+      end
 
     inner = """
           SELECT #{Groups.actor(ctx)} AS u, #{bd_col(bdx, "(#{any})")},
-            [#{join(firsts)}] AS firsts,
+            [#{join(firsts)}] AS firsts, [#{join(bvs)}] AS bvs,
             arrayMin(arrayFilter(t -> t > 0, firsts)) AS anchor,
             arrayFilter(t -> t > 0 AND t <= anchor + #{f.window_ms}, firsts) AS hits
           FROM #{tbl(ctx, ast)}
@@ -342,7 +508,7 @@ defmodule Ket.Query.Funnels do
           HAVING anchor > 0 AND anchor < toUInt64(toUnixTimestamp64Milli(to_ts))
     """
 
-    {inner, "length(hits)", "arraySort(hits)"}
+    {inner, "length(hits)", "arraySort(hits)", b0}
   end
 
   # per user: breakdown value `bd` ('$none' when missing), `level` (steps reached) and `times` (step ms)

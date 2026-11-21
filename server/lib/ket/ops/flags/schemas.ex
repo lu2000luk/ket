@@ -97,6 +97,16 @@ defmodule Ket.Ops.Flags.Definition do
   def key_property, do: %Schema{type: :string, description: "Flag key"}
 
   @doc false
+  # another environment an Op reads (copy source, diff/preview against it): same project, flags:read on it
+  def can_read(actor, target, env_id) do
+    resource = %{org_id: target.org_id, project_id: target.project_id, env_id: env_id}
+
+    if is_binary(env_id) and Ket.Authz.can?(actor, "flags:read", resource),
+      do: :ok,
+      else: {:error, Ket.Error.new(:not_found, "environment not found")}
+  end
+
+  @doc false
   # audit changes: {field => [old, new]} for the fields that changed
   def diff(old, new, fields) do
     for f <- fields,

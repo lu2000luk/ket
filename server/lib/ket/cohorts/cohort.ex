@@ -44,3 +44,19 @@ defmodule Ket.Cohorts.State do
     field :last_error, :string
   end
 end
+
+defmodule Ket.Cohorts.SizePoint do
+  @moduledoc "One successful materialization of a cohort in an env (`cohort_size_history`): its size over time."
+  use Ecto.Schema
+
+  @primary_key false
+  @type t :: %__MODULE__{}
+
+  schema "cohort_size_history" do
+    field :env_id, Ket.ID.Type, prefix: "env", primary_key: true
+    field :cohort_id, Ket.ID.Type, prefix: "coh", primary_key: true
+    field :version, :integer, primary_key: true
+    field :size, :integer
+    field :materialized_at, :utc_datetime_usec
+  end
+end

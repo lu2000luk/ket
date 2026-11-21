@@ -26,21 +26,27 @@ defmodule Ket.Users.Jobs.SquashJobTest do
              webhooks: 20,
              cohorts: 1,
              exports: 2,
-             scripts: 10,
+             scripts: 20,
              revenue: 5
            ]
 
     assert [
+             {"11 * * * *", Ket.Jobs.Prune},
              {"0 3 * * *", Squash},
              {"*/5 * * * *", Ket.Users.Jobs.Reconcile},
+             {"17 * * * *", Ket.Webhooks.Maintenance},
              {"*/15 * * * *", Ket.Compliance.Jobs.RotateSalts},
              {"*/15 * * * *", Ket.Cohorts.Jobs.Materialize},
-             {"*/5 * * * *", Ket.Pipelines.Jobs.Schedule}
+             {"*/5 * * * *", Ket.Pipelines.Jobs.Schedule},
+             {"17 4 * * *", Ket.Ingest.Jobs.RefreshGeoIP},
+             {"7 * * * *", Ket.Events.Jobs.Discover}
            ] =
              Keyword.fetch!(opts[:plugins], Oban.Cron)[:crontab]
 
     # a squash may run past the default 60 min: Lifeline must not rescue it into a second copy
     assert Keyword.fetch!(opts[:plugins], Oban.Plugins.Lifeline)[:rescue_after] == :timer.hours(3)
+    # retention is Ket.Jobs.Prune (7 d finished, 30 d dead letters), not the one-max_age Pruner
+    refute Keyword.has_key?(opts[:plugins], Oban.Plugins.Pruner)
 
     other = Ket.Jobs.options(false, Ket.Application.jobs())
     assert {other[:queues], other[:plugins], other[:peer]} == {[], [], false}

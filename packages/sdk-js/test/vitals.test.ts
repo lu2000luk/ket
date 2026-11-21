@@ -120,6 +120,32 @@ describe("web vitals", () => {
     expect(f.api.capture).not.toHaveBeenCalled();
   });
 
+  test("one event per SPA view: the load's view has LCP/FCP/TTFB, later views CLS and INP of their own", () => {
+    nav(100);
+    const f = fakeApi();
+    vitalsPlugin(f.api);
+    FakePO.emit("largest-contentful-paint", [{ startTime: 900 }]);
+    FakePO.emit("layout-shift", [{ startTime: 100, value: 0.1, hadRecentInput: false }]);
+    // The load's own pageview (same URL) starts nothing.
+    f.emit({ event: "$pageview", properties: { $current_url: location.href } });
+    expect(f.api.capture).not.toHaveBeenCalled();
+    // A first input ends LCP.
+    FakePO.emit("event", [{ interactionId: 1, duration: 120 }]);
+    FakePO.emit("largest-contentful-paint", [{ startTime: 5000 }]);
+    f.emit({ event: "$pageview", properties: { $current_url: "http://localhost:3000/b" } });
+    FakePO.emit("layout-shift", [{ startTime: 9000, value: 0.3, hadRecentInput: false }]);
+    FakePO.emit("event", [{ interactionId: 2, duration: 64 }]);
+    f.hide();
+    // Back after the hide: still observing, a later hide reports what came since.
+    FakePO.emit("event", [{ interactionId: 3, duration: 300 }]);
+    f.hide();
+    expect(f.api.capture.mock.calls.map((c) => c[1])).toEqual([
+      { $current_url: location.href, $lcp: 900, $ttfb: 100, $cls: 0.1, $inp: 120 },
+      { $current_url: "http://localhost:3000/b", $cls: 0.3, $inp: 64 },
+      { $current_url: "http://localhost:3000/b", $inp: 300 },
+    ]);
+  });
+
   test("teardown disconnects observers and the hide hook", () => {
     const f = fakeApi();
     const off = vitalsPlugin(f.api) as () => void;

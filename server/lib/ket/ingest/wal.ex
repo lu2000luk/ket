@@ -6,7 +6,7 @@ defmodule Ket.Ingest.WAL do
   The implementation is `config :ket, :ingest, wal: Module`: `Ket.Ingest.WAL.Disk` (the group-commit file log,
   `Ket.Ingest.WAL.Log`) in prod, `Ket.Ingest.WAL.Unavailable` when unset; tests use `Ket.IngestWALMemory`.
   `append/2` takes the node's normalized events (`t:Ket.Ingest.event/0`); the batchers encode them to RowBinary
-  (`Ket.Ingest.Rows`) when they read the log, and enrichment (02 §6.5) will sit in front of it.
+  (`Ket.Ingest.Rows`) when they read the log, `Ket.Ingest.Enrich` (02 §6.5) hands it `{event, columns}` pairs.
   """
 
   alias Ket.Ingest.{Batcher, Rows}

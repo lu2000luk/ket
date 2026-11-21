@@ -7,14 +7,17 @@ defmodule Ket.Query.Plan do
   (the rollup is MV-fed, 02 §7) and its user sketch holds pre-merge ids. In a non-UTC
   timezone it needs whole-hour offsets (`ctx.rollup_tz_ok`), because the rollup is hourly in UTC.
 
-  Not planned yet: `web_hourly` (web dashboard tiles, #66) and automatic sampling above 100M rows (needs a row
-  estimate from `event_hourly`); explicit `sampling` in the AST is honored on raw events.
+  Automatic sampling (02 §10.4, `Ket.Query.Sampling`) runs before compiling: when `ctx.auto_sample` is on, the
+  AST did not opt out (`auto_sampling: false`) or set `sampling`, the kind may be sampled and no series is
+  served by the rollup, an `event_hourly` row estimate over the range above `limits.sampling_threshold` sets
+  `sampling: 0.1`. Explicit `sampling` in the AST is honored on raw events. `web_hourly` is `Ket.Query.Web`'s.
   """
-  alias Ket.Query.{Ctx, Range}
+  alias Ket.Query.{Ctx, Range, Trends}
 
   @spec choose(struct, struct, map, Ctx.t()) :: :rollup | :raw
   def choose(series, ast, prep, %Ctx{} = ctx) do
     if ctx.prefer != :raw and series_ok?(series) and query_ok?(ast, prep) and
+         not (series.math == "dau" and Trends.cumulative?(ast)) and
          window_ok?(prep, ctx),
        do: :rollup,
        else: :raw

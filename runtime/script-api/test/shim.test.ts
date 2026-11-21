@@ -218,6 +218,31 @@ describe("invoke", () => {
     });
   });
 
+  test("http.route: a Request from ctx.request (base64 body), binary Responses as body_base64", async () => {
+    g.http.route("POST /img").handle = async (ctx: G) => {
+      const bytes = new Uint8Array(await ctx.request.arrayBuffer());
+      return new Response(bytes.reverse(), { headers: { "content-type": "image/png" } });
+    };
+    g.http.route("GET /hi").handle = (ctx: G) =>
+      new Response(`hi ${ctx.query.get("n")} ${ctx.request.method}`, { status: 201 });
+    const req = (method: string, path: string, body: object) => ({
+      method,
+      url: `https://ket.example/c/v1/fn/s${path}?n=7`,
+      path,
+      headers: {},
+      ...body,
+    });
+    const run = async (hook: string, r: object) =>
+      ((await entry(fake().env).e.invoke(call(hook, { ctx: { request: r } }))) as G).result;
+
+    const img = await run("http.route:POST /img", req("POST", "/img", { body_base64: "AP8B" }));
+    expect(img).toMatchObject({ status: 200, body_base64: "Af8A" });
+    expect(img.headers["content-type"]).toBe("image/png");
+
+    const hi = await run("http.route:GET /hi", req("GET", "/hi", { body: "" }));
+    expect(hi).toMatchObject({ status: 201, body: "hi 7 GET" });
+  });
+
   test("config by reference: cache hit, then config.get on a miss", async () => {
     g.crash.report = (ctx: G) => ctx.config;
     const full = { v: 7, vars: { x: 1 }, models: [], clients: [] };

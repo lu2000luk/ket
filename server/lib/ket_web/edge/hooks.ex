@@ -3,18 +3,23 @@ defmodule KetWeb.Edge.Hooks do
   `POST /i/v1/hooks/<whk_id>` (03 §6.2, §10.1): incoming webhooks from third parties, who hold no Ket key.
 
   1. a declared body over 1 MiB is 413 before anything else;
-  2. the endpoint must be live and enabled, else the 401 of a bad signature (the body is not read);
-  3. its rate limit (`Ket.Ingest.RateLimit.check_webhook/1`, 429 + Retry-After), then an in-flight slot
+  2. the endpoint must be live and enabled, else the 401 of a bad signature (the body is not read); requests naming
+     no live endpoint also take from a per-IP bucket (`check_unknown_webhook/1`, 429), so ids cannot be probed fast;
+  3. the client address must be in the endpoint's `allowed_cidrs` when it has some (else the same 401);
+  4. its rate limit (`Ket.Ingest.RateLimit.check_webhook/1`, 429 + Retry-After), then an in-flight slot
      (`Ket.Ingest.Inflight`, 503) around the body read (1 MiB, the ingest body deadline) and the insert;
-  4. `Ket.Webhooks.receive_incoming/3` verifies the raw body (401 `unauthenticated` on any failure, nothing kept);
-  5. the `webhooks.receive` job is inserted (`Ket.Scripts.Jobs.WebhookReceive`), then `202 {"status":"accepted"}`.
+  5. `Ket.Webhooks.receive_incoming/4` verifies the raw body (401 `unauthenticated` on any failure, nothing kept but
+     the log row); the signed URL for Twilio is `KET_PUBLIC_URL` + path + query, else the request URL;
+  6. the `webhooks.receive` job is inserted (`Ket.Scripts.Jobs.WebhookReceive`), then `202 {"status":"accepted"}`.
      A replayed or redelivered request within the scheme's window gets the same 202 and no second job.
 
   A `rev_` id is a revenue source (`Ket.Revenue`, 02 §7.8): the same steps, verified by `Ket.Revenue.receive/3`
   (Stripe signature, App Store JWS chain, Play OIDC token) and imported by a `Ket.Revenue.Jobs.Import` job; a
-  notification Ket ignores (the other App Store environment) is a 202 without a job.
+  notification Ket ignores (the other App Store environment) is a 202 without a job. Unknown `rev_` ids share the
+  per-IP bucket; revenue sources have no `allowed_cidrs` and no delivery log rows (their job is the record).
 
-  Nothing here logs headers or the body.
+  Every request to a known endpoint gets a delivery log row (`Ket.Webhooks.log_incoming/3`: received, duplicate or
+  rejected with the reason, client IP and body size). Nothing here logs headers or the body.
   """
   import Plug.Conn
 
@@ -30,10 +35,13 @@ defmodule KetWeb.Edge.Hooks do
 
   @spec call(Plug.Conn.t(), String.t()) :: Plug.Conn.t()
   def call(conn, id) do
+    ip = client_ip(conn)
+
     with :ok <- declared_size(conn),
-         {:ok, e} <- endpoint(id),
+         {:ok, e} <- endpoint(id, ip),
+         :ok <- source_allowed(e, ip),
          :ok <- rate(e),
-         %Plug.Conn{} = conn <- Inflight.run(fn -> receive_body(conn, e) end) do
+         %Plug.Conn{} = conn <- Inflight.run(fn -> receive_body(conn, e, ip) end) do
       conn
     else
       :full ->
@@ -44,10 +52,11 @@ defmodule KetWeb.Edge.Hooks do
     end
   end
 
-  defp endpoint("rev_" <> _ = id), do: Revenue.hook_source(id)
-  defp endpoint(id), do: Webhooks.incoming_endpoint(id)
+  # revenue sources have no CIDR list or delivery log (their providers sign every request)
+  defp source_allowed(%Revenue.Source{}, _ip), do: :ok
+  defp source_allowed(e, ip), do: Webhooks.source_allowed(e, ip)
 
-  defp accept(%Revenue.Source{} = src, conn, body) do
+  defp accept(%Revenue.Source{} = src, conn, body, _ip) do
     case Revenue.receive(src, conn.req_headers, body) do
       {:ok, args} -> Revenue.enqueue(args)
       :ignore -> {:ok, :ignored}
@@ -55,8 +64,10 @@ defmodule KetWeb.Edge.Hooks do
     end
   end
 
-  defp accept(e, conn, body) do
-    with {:ok, args, period} <- Webhooks.receive_incoming(e, conn.req_headers, body),
+  defp accept(e, conn, body, ip) do
+    opts = [url: signed_url(conn, e), ip: ip]
+
+    with {:ok, args, period} <- Webhooks.receive_incoming(e, conn.req_headers, body, opts),
          do: WebhookReceive.enqueue(args, period)
   end
 
@@ -65,6 +76,43 @@ defmodule KetWeb.Edge.Hooks do
       {n, _} when n > @max_body -> {:error, too_large()}
       _ -> :ok
     end
+  end
+
+  defp lookup("rev_" <> _ = id), do: Revenue.hook_source(id)
+  defp lookup(id), do: Webhooks.incoming_endpoint(id)
+
+  defp endpoint(id, ip) do
+    case lookup(id) do
+      {:ok, e} ->
+        {:ok, e}
+
+      {:error, err} ->
+        case RateLimit.check_unknown_webhook(ip) do
+          :ok ->
+            {:error, err}
+
+          {:error, secs} ->
+            {:error, Error.new(:rate_limited, "rate limit exceeded", %{retry_after: secs})}
+        end
+    end
+  end
+
+  defp client_ip(conn),
+    do:
+      Ket.Ingest.client_ip(
+        conn.remote_ip,
+        conn |> get_req_header("x-forwarded-for") |> List.first()
+      )
+
+  # what the sender signed (Twilio): the public URL when configured, else the URL this request came to
+  defp signed_url(conn, e) do
+    base =
+      case Keyword.get(Application.get_env(:ket, :boot, []), :public_url) do
+        url when is_binary(url) and url != "" -> Webhooks.incoming_url(e)
+        _ -> Plug.Conn.request_url(%{conn | query_string: ""})
+      end
+
+    if conn.query_string == "", do: base, else: base <> "?" <> conn.query_string
   end
 
   defp rate(e) do
@@ -77,14 +125,15 @@ defmodule KetWeb.Edge.Hooks do
     end
   end
 
-  defp receive_body(conn, e) do
+  defp receive_body(conn, e, ip) do
     case Inflight.deadline(body_deadline(), fn -> read(conn) end) do
       {:ok, body, conn} ->
-        case accept(e, conn, body) do
-          {:ok, _job} ->
-            conn
-            |> put_resp_content_type("application/json")
-            |> send_resp(202, ~s({"status":"accepted"}))
+        case accept(e, conn, body, ip) do
+          {:ok, :ignored} ->
+            accepted_resp(conn)
+
+          {:ok, %Oban.Job{} = job} ->
+            accepted(conn, e, job, ip: ip, bytes: byte_size(body))
 
           {:error, %Error{} = err} ->
             Problem.send(conn, err)
@@ -97,6 +146,21 @@ defmodule KetWeb.Edge.Hooks do
         close(conn, err)
     end
   end
+
+  # a duplicate (inside the scheme's replay window) shares the first request's job
+  defp accepted(conn, %Revenue.Source{}, _job, _log), do: accepted_resp(conn)
+
+  defp accepted(conn, e, job, log) do
+    status = if job.conflict?, do: :duplicate, else: :received
+    Webhooks.log_incoming(e, status, Keyword.put(log, :job_id, job.id))
+    accepted_resp(conn)
+  end
+
+  defp accepted_resp(conn),
+    do:
+      conn
+      |> put_resp_content_type("application/json")
+      |> send_resp(202, ~s({"status":"accepted"}))
 
   defp read(conn) do
     case read_body(conn, @read_opts) do

@@ -9,6 +9,7 @@ import {
   KetErrorBoundary,
   KetFeature,
   KetProvider,
+  useConfig,
   useFlag,
   useFlagEnum,
   useFlagInt,
@@ -215,6 +216,20 @@ describe("exposures and typed hooks", () => {
       </KetProvider>,
     );
     await waitFor(() => expect(screen.getByText("4/9/l")).toBeTruthy());
+  });
+
+  test("useConfig (05 §9) reads a json flag's object, else the default", async () => {
+    edge(() => ({ cfg: on({ limit: 3 }), bad: on("x") }));
+    const ket = make();
+    const Probe = () => (
+      <p>{`${useConfig("cfg", { limit: 1 }).limit}/${useConfig("bad", { limit: 9 }).limit}`}</p>
+    );
+    render(
+      <KetProvider client={ket}>
+        <Probe />
+      </KetProvider>,
+    );
+    await waitFor(() => expect(screen.getByText("3/9")).toBeTruthy());
   });
 
   test("hydration reads the bootstrap the server rendered from, not the client's own values", async () => {

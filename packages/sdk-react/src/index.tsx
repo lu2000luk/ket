@@ -1,4 +1,5 @@
 import {
+  type ComputedOptions,
   type EvaluationDetails,
   type FlagValue,
   init,
@@ -23,7 +24,7 @@ import {
   useSyncExternalStore,
 } from "react";
 
-export type { EvaluationDetails, FlagValue, Ket, KetOptions } from "@ket/js";
+export type { ComputedOptions, EvaluationDetails, FlagValue, Ket, KetOptions } from "@ket/js";
 export type { AIMessageIds } from "@ket/js/ai";
 
 const KetContext = createContext<Ket | null>(null);
@@ -44,8 +45,10 @@ function serverKet(o?: KetOptions): Ket {
     return isDetails(v) ? v : { key, value: v as FlagValue, reason: "STATIC" };
   };
   // The same rules as the browser client's reads (@ket/js flags.ts), so both render alike.
-  const fits = (k: string, v: FlagValue, d: FlagValue, kind?: "int" | "enum") => {
+  const fits = (k: string, v: FlagValue, d: FlagValue, kind?: Kind) => {
     if (kind === "int") return Number.isSafeInteger(v);
+    if (kind === "config")
+      return typeof v === "object" && v !== null && Array.isArray(v) === Array.isArray(d);
     if (kind !== "enum") return d === null || v === null || typeof v === typeof d;
     const b = boot[k];
     const m = isDetails(b)
@@ -53,11 +56,7 @@ function serverKet(o?: KetOptions): Ket {
       : 0;
     return typeof v === "string" && (!Array.isArray(m) || (m.includes(v) && m.includes(d)));
   };
-  const details = <T extends FlagValue>(
-    k: string,
-    d: T,
-    kind?: "int" | "enum",
-  ): EvaluationDetails<T> => {
+  const details = <T extends FlagValue>(k: string, d: T, kind?: Kind): EvaluationDetails<T> => {
     const f = det(k);
     if (!f) return { key: k, value: d, reason: "ERROR", errorCode: "FLAG_NOT_FOUND" };
     if (f.reason === "ERROR") return { ...f, value: d };
@@ -72,7 +71,10 @@ function serverKet(o?: KetOptions): Ket {
     getDetails: (k, d) => details(k, d),
     getInt: (k, d) => details(k, d, "int").value,
     getEnum: (k, d) => details(k, d, "enum").value,
+    getConfig: <T extends object>(k: string, d: T) =>
+      details(k, d as unknown as FlagValue, "config").value as unknown as T,
     peek: (k, d, kind) => details(k, d, kind).value,
+    peekDetails: (k, d) => details(k, d),
     getAll: () => Object.fromEntries(Object.keys(boot).map((k) => [k, det(k) as Details])),
     onChange: () => noop,
     setOverrides: noop,
@@ -85,12 +87,20 @@ function serverKet(o?: KetOptions): Ket {
     group: noop,
     page: noop,
     setUserProperties: noop,
+    setOnce: noop,
+    unset: noop,
     register: noop,
+    registerOnce: noop,
     unregister: noop,
+    superProperties: {},
+    groups: {},
+    resetGroups: noop,
     reset: noop,
     optIn: noop,
     optOut: noop,
     hasOptedOut: () => false,
+    hasOptedIn: () => false,
+    consent: "pending",
     flush: async () => {},
     shutdown: async () => {},
     debug: noop,
@@ -98,9 +108,14 @@ function serverKet(o?: KetOptions): Ket {
     anonymousId: o?.bootstrap?.anonymousId ?? "",
     appUserId: o?.bootstrap?.appUserId ?? null,
     sessionId: "",
+    sessionHeaders: () => ({}),
     flags,
-    ai: { headers: () => ({}) },
+    computed: { get: async () => null, subscribe: () => noop },
+    ai: { headers: () => ({}), trackInteraction: noop },
     use: () => noop,
+    captureException: noop,
+    captureMessage: noop,
+    addBreadcrumb: noop,
   };
 }
 
@@ -138,7 +153,7 @@ export function useKet(): Ket {
   return ket;
 }
 
-type Kind = "int" | "enum";
+type Kind = "int" | "enum" | "config";
 
 /**
  * The flag's value, kept current as flags change. Reads are exposures: logged after the render
@@ -163,7 +178,9 @@ function useValue<T extends FlagValue>(key: string, defaultValue: T, kind?: Kind
         ? f.getInt(key, def as unknown as number)
         : kind === "enum"
           ? f.getEnum(key, def as unknown as string)
-          : f.getValue(key, def));
+          : kind === "config"
+            ? f.getConfig(key, def as unknown as object)
+            : f.getValue(key, def));
     expose();
     return f.onChange(key, expose);
   }, [ket, key, def, kind]);
@@ -186,9 +203,47 @@ export function useFlagEnum<T extends string>(key: string, defaultValue: T): T {
   return useValue(key, defaultValue, "enum");
 }
 
+/** Remote config (05 §9, §19 `useConfig`): a json flag's object; another value gives the default. */
+export function useConfig<T extends object>(key: string, defaultValue: T): T {
+  return useValue(key, defaultValue as unknown as FlagValue, "config") as unknown as T;
+}
+
 /** A flag's payload: the JSON value of a config or multivariate flag. */
 export function useFlagPayload<T extends FlagValue>(key: string, defaultValue: T): T {
   return useValue(key, defaultValue);
+}
+
+/**
+ * Every flag's details, kept current (no exposures: use the single-flag hooks for reads that
+ * should count). The first render shows the bootstrap, like the server did.
+ */
+export function useFlags(): Record<string, EvaluationDetails<FlagValue>> {
+  const ket = useKet();
+  const boot = useContext(BootContext) ?? ket.flags;
+  const [all, setAll] = useState(() => boot.getAll());
+  useEffect(() => {
+    setAll(ket.flags.getAll());
+    return ket.flags.onChange("*", () => setAll(ket.flags.getAll()));
+  }, [ket]);
+  return all;
+}
+
+/**
+ * False until the client has its first flag values (bootstrap, cache or Ket). The server render
+ * and the first client render say true exactly when `bootstrap.flags` is set, so they agree.
+ */
+export function useFlagsReady(): boolean {
+  const ket = useKet();
+  const boot = useContext(BootContext) ?? ket.flags;
+  const [ready, setReady] = useState(() => Object.keys(boot.getAll()).length > 0);
+  useEffect(() => {
+    let live = true;
+    void ket.flags.ready().then(() => live && setReady(true));
+    return () => {
+      live = false;
+    };
+  }, [ket]);
+  return ready;
 }
 
 export interface KetFeatureProps {
@@ -197,23 +252,79 @@ export interface KetFeatureProps {
   /** Render only for this variant; otherwise for any truthy value. */
   variant?: string;
   fallback?: ReactNode;
+  /** Rendered until the first flag values are in; without it the fallback shows meanwhile. */
+  loading?: ReactNode;
   children?: ReactNode;
 }
 
 /** Renders its children when the flag is on (or on the given variant), else the fallback. */
-export function KetFeature({ flag, variant, fallback = null, children }: KetFeatureProps) {
+export function KetFeature({ flag, variant, fallback = null, loading, children }: KetFeatureProps) {
   const ket = useKet();
   const boot = useContext(BootContext) ?? ket.flags;
   const value = useValue<FlagValue>(flag, null);
+  const ready = useFlagsReady();
   const subscribe = useCallback((cb: () => void) => ket.flags.onChange(flag, cb), [ket, flag]);
-  // shortcut: getAll is O(flags) per render; fine below thousands of client-visible flags.
+  // One flag's details, no exposure (useValue logs it): a primitive snapshot, O(1) per render.
   const current = useSyncExternalStore(
     subscribe,
-    () => ket.flags.getAll()[flag]?.variant ?? null,
-    () => boot.getAll()[flag]?.variant ?? null,
+    () => ket.flags.peekDetails(flag, null).variant ?? null,
+    () => boot.peekDetails(flag, null).variant ?? null,
   );
+  if (loading !== undefined && !ready) return <>{loading}</>;
   const on = variant === undefined ? !!value : current === variant;
   return <>{on ? children : fallback}</>;
+}
+
+/**
+ * Identifies the signed-in user: `identify` when `appUserId` is set or changes, `reset()` when it
+ * goes from a user to null (logout). `undefined` means "not known yet" and does nothing.
+ */
+export function useKetIdentify(
+  appUserId: string | null | undefined,
+  opts?: { set?: Props; setOnce?: Props; userToken?: string },
+): void {
+  const ket = useKet();
+  const prev = useRef<string | null | undefined>(undefined);
+  const { set, setOnce, userToken } = opts ?? {};
+  // biome-ignore lint/correctness/useExhaustiveDependencies: identify again only when the id or token changes
+  useEffect(() => {
+    if (appUserId) ket.identify(appUserId, set, setOnce, userToken ? { userToken } : undefined);
+    else if (appUserId === null && prev.current) ket.reset();
+    prev.current = appUserId;
+  }, [ket, appUserId, userToken]);
+}
+
+/** A `$pageview` each time `path` changes, for apps that route without autocapture. */
+export function useKetPageview(path: string, properties?: Props): void {
+  const ket = useKet();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: one pageview per path
+  useEffect(() => ket.page(properties), [ket, path]);
+}
+
+/**
+ * A computed value (02 §11), live: null on the server and until the first value arrives, then
+ * every change from `/c/v1/stream` (or polling).
+ */
+export function useComputed<T = unknown>(key: string, opts?: ComputedOptions): T | null {
+  const ket = useKet();
+  const [value, setValue] = useState<T | null>(null);
+  const user = !!opts?.user;
+  useEffect(() => {
+    setValue(null);
+    return ket.computed.subscribe<T>([key], (_k, v) => setValue(() => v), { user });
+  }, [ket, key, user]);
+  return value;
+}
+
+/**
+ * React 19 root options (`createRoot(el, ketRootErrorHandlers(ket))`): uncaught render errors are
+ * reported as unhandled crashes, errors an error boundary caught as handled ones. A boundary that
+ * is a `<KetErrorBoundary>` reports too; the crash client drops the repeat (same error within 5 s).
+ */
+export function ketRootErrorHandlers(ket: Ket) {
+  const report = (handled: boolean) => (error: unknown, info: { componentStack?: string | null }) =>
+    ket.captureException(error, { handled, $component_stack: info.componentStack ?? "" });
+  return { onUncaughtError: report(false), onCaughtError: report(true) };
 }
 
 export interface KetErrorBoundaryProps {
@@ -228,10 +339,7 @@ interface BoundaryState {
   error: unknown;
 }
 
-/**
- * Catches render errors below it. When the SDK has `captureException` (the crash plan adds it)
- * the error is reported through it.
- */
+/** Catches render errors below it and reports them through `ket.captureException` (handled). */
 export class KetErrorBoundary extends Component<KetErrorBoundaryProps, BoundaryState> {
   static contextType = KetContext;
   declare context: Ket | null;
@@ -242,7 +350,7 @@ export class KetErrorBoundary extends Component<KetErrorBoundaryProps, BoundaryS
   }
 
   componentDidCatch(error: unknown, info: ErrorInfo) {
-    this.context?.captureException?.(error, {
+    this.context?.captureException(error, {
       $component_stack: info.componentStack ?? "",
     } as Props);
     this.props.onError?.(error, info);

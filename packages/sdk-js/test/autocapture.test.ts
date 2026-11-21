@@ -5,6 +5,7 @@ import { elementsChain } from "../src/autocapture/interactions.ts";
 import { cleanUrl } from "../src/autocapture/url.ts";
 import type { AutocaptureOptions, CaptureOptions, KetPluginApi } from "../src/types.ts";
 import { fake, mk, mockEdge } from "./helpers.ts";
+import { fakeApi } from "./plugin-api.ts";
 
 const OFF = {
   pageviews: false,
@@ -13,6 +14,10 @@ const OFF = {
   rageClicks: false,
   heatmaps: false,
   webVitals: false,
+  outboundLinks: false,
+  downloads: false,
+  scrollDepth: false,
+  deadClicks: false,
 };
 
 type Call = { event: string; props: Props; opts?: CaptureOptions };
@@ -31,7 +36,10 @@ function install(sw: AutocaptureOptions) {
       hides.add(cb);
       return () => void hides.delete(cb);
     },
+    onEvent: () => () => {},
     now: () => Date.now(),
+    state: () => fakeApi().api.state(),
+    log: () => {},
   } satisfies KetPluginApi;
   const off = autocapture(api) as () => void;
   return {
@@ -97,6 +105,7 @@ describe("pageviews", () => {
     window.dispatchEvent(new PopStateEvent("popstate"));
     history.replaceState(null, "", "/d"); // popstate after a real URL change
     window.dispatchEvent(new PopStateEvent("popstate"));
+    vi.advanceTimersByTime(0); // the last SPA $pageview waits one task for the new title
 
     expect(calls.map((c) => `${c.event} ${c.props.$current_url}`)).toEqual([
       "$pageview http://localhost:3000/start",

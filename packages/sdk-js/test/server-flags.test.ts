@@ -472,6 +472,22 @@ describe("bootstrap() (05 §6.5)", () => {
     expect(await h.events(k, "$flag_exposure")).toEqual([]);
   });
 
+  test("a payload marking every flag (05 §6.5): all-local flags need no Ket call at all", async () => {
+    const h = server(
+      payload(7, [
+        flag("pub", "b", { clientVisible: true }),
+        flag("secret", "b", { clientVisible: false }),
+        stub("hidden", { clientVisible: false }),
+      ]),
+    );
+    const k = mk();
+    await k.flags.ready();
+    const boot = await k.flags.bootstrap(CTX);
+    expect(Object.keys(boot.flags)).toEqual(["pub"]);
+    expect(boot.flags.pub.value).toBe("B");
+    expect(h.evals()).toEqual([]);
+  });
+
   test("rules that do not mark client visibility: the default blob stays remote, with client_only", async () => {
     const h = server(payload(7, [flag("pub", "b")]), (r) =>
       r.path === EVAL
@@ -489,5 +505,55 @@ describe("bootstrap() (05 §6.5)", () => {
     });
     await k.flags.bootstrap(CTX, { clientOnly: false }); // every flag is the sk's to see: local
     expect(h.evals()).toHaveLength(1);
+  });
+});
+
+describe("setUserOverride and getConfig (05 §19, §9)", () => {
+  test("POST /f/v1/overrides with the sk; null clears; an error answer rejects", async () => {
+    const h = server(payload(1, [flag("f", "a")]), (r) =>
+      r.path === "/f/v1/overrides"
+        ? JSON.parse(r.body as string).key === "nope"
+          ? { status: 404, body: { code: "not_found" } }
+          : { body: { key: "f", variant: "b" } }
+        : undefined,
+    );
+    const k = mk();
+    await k.flags.ready();
+    await k.flags.setUserOverride({ appId: "u_1" }, "f", "b", { ttlMs: 60_000 });
+    await k.flags.clearUserOverride({ appId: "u_1" }, "f");
+    await expect(k.flags.setUserOverride({ appId: "u_1" }, "nope", "b")).rejects.toThrow(/404/);
+    const reqs = h.edge.reqs.filter((r) => r.path === "/f/v1/overrides");
+    expect(reqs.map((r) => JSON.parse(r.body as string))).toEqual([
+      { user: { appId: "u_1" }, key: "f", variant: "b", ttlMs: 60_000 },
+      { user: { appId: "u_1" }, key: "f", variant: null },
+      { user: { appId: "u_1" }, key: "nope", variant: "b" },
+    ]);
+    expect(reqs[0].headers.authorization).toBe(`Bearer ${KEY}`);
+  });
+
+  test("getConfig: the object of a json flag, else the default", async () => {
+    server(
+      payload(1, [
+        flag("cfg", "a", {
+          type: "json",
+          variants: [
+            ["a", { limit: 3 }],
+            ["b", "text"],
+          ],
+        }),
+        flag("txt", "b", {
+          type: "json",
+          variants: [
+            ["a", { limit: 3 }],
+            ["b", "text"],
+          ],
+        }),
+      ]),
+    );
+    const k = mk();
+    await k.flags.ready();
+    expect(k.flags.getConfig(CTX, "cfg", { limit: 1 })).toEqual({ limit: 3 });
+    expect(k.flags.getConfig(CTX, "txt", { limit: 1 })).toEqual({ limit: 1 });
+    expect(k.flags.getConfig(CTX, "cfg", [0])).toEqual([0]);
   });
 });

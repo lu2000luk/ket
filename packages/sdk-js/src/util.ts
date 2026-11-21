@@ -1,5 +1,7 @@
 import type { Props } from "@ket/wire";
 
+/** The browser SDK version (`$lib_version`, the crash envelope `sdk.version`). */
+export const LIB_VERSION = "0.1.0";
 export const DAY = 86_400_000;
 const te = new TextEncoder();
 export const byteLen = (s: string) => te.encode(s).length;

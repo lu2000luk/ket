@@ -12,16 +12,15 @@ defmodule Ket.Ops.IncomingWebhooks.Create do
       title: "IncomingWebhooksCreateInput",
       type: :object,
       properties:
-        Map.merge(Endpoint.env_property(), %{
+        Endpoint.env_property()
+        |> Map.merge(Endpoint.filter_properties())
+        |> Map.merge(%{
           name: %Schema{type: :string, pattern: "^[A-Za-z0-9_.-]{1,100}$"},
-          scheme: %Schema{
-            type: :string,
-            enum: ["standard_webhooks", "stripe", "github", "hmac", "none"]
-          },
+          scheme: %Schema{type: :string, enum: Endpoint.schemes()},
           secret: %Schema{
             type: :string,
             description:
-              "standard_webhooks: whsec_<base64>; stripe: required; generated when absent"
+              "standard_webhooks: whsec_<base64>; stripe, slack, shopify, twilio: required; basic: user:password; generated when absent"
           },
           signature_header: %Schema{type: :string, maxLength: 100},
           description: %Schema{type: :string, maxLength: 1000}
@@ -36,10 +35,11 @@ defmodule Ket.Ops.IncomingWebhooks.Create do
     summary: "Create an incoming webhook endpoint",
     description: """
     Creates an endpoint third parties POST to (`url`, no Ket key): each request is verified in Ket over the raw
-    body by `scheme` (standard_webhooks, stripe, github, hmac, or none), stored, answered 202, and runs the
-    environment's `webhooks.incoming(name).receive` script handlers as a durable job. Stripe needs its signing
-    secret; the others generate one when absent. The secret is returned only here, and never to an agent or MCP
-    caller.
+    body by `scheme` (standard_webhooks, stripe, github, gitlab, gitea, slack, shopify, twilio, jwt, basic, hmac,
+    or none), stored, answered 202, and runs the environment's `webhooks.incoming(name).receive` script handlers
+    as a durable job. Stripe, Slack, Shopify and Twilio need the provider's signing secret; the others generate one
+    when absent. `allowed_cidrs` limits the callers' addresses, `handlers` the scripts that run. The secret is
+    returned only here, and never to an agent or MCP caller (they may create endpoints that generate one).
     """,
     permission: "pipelines:write",
     scope: :environment,
@@ -49,9 +49,8 @@ defmodule Ket.Ops.IncomingWebhooks.Create do
     risk: :write,
     toolset: :webhooks,
     undo: {:inverse, "incoming_webhooks.delete"},
+    # a model never passes a secret (07 §2.1) and never sees a generated one: run/3 leaves it out for them
     sensitive_inputs: [:secret],
-    # the result holds the plaintext secret: never handed to a model (07 §2.1)
-    exposure: [:rest],
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", name: "stripe", scheme: "stripe"},

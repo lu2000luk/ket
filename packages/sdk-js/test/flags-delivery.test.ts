@@ -111,24 +111,18 @@ describe("evaluate contract (05 §6.2)", () => {
     expect(f.getDetails("nope", 1)).toMatchObject({ value: 1, errorCode: "FLAG_NOT_FOUND" });
   });
 
-  test("$active_flags on $crash: the flags read, by variant", async () => {
+  test("$active_flags on crashes: the flags read, by variant", async () => {
     const edge = mockEdge((r) => (r.path === EVAL ? { body: RESPONSE } : undefined));
     const ket = mk({ consent: "granted" });
     await ket.flags.ready();
     ket.flags.isEnabled("new-checkout");
     ket.flags.peek("banner", "");
     ket.flags.getValue("limits", {});
-    let cap: ((e: string, p?: Record<string, unknown>) => void) | undefined;
-    ket.use((api) => {
-      cap = api.capture;
-    });
-    cap?.("$crash", { $exception_type: "TypeError" });
-    await ket.flush();
-    const crash = edge
-      .kpk()
-      .flatMap((d) => d.events)
-      .find((e) => e.event === "$crash");
-    expect(crash?.properties?.$active_flags).toEqual({ "new-checkout": "on", limits: "v" });
+    ket.captureException(new TypeError("boom"));
+    await vi.waitFor(() => expect(edge.reqs.some((r) => r.path === "/i/v1/envelope")).toBe(true));
+    const env = edge.reqs.find((r) => r.path === "/i/v1/envelope")?.body as string;
+    const crash = JSON.parse(env.split("\n")[2]);
+    expect(crash.extra.$active_flags).toEqual({ "new-checkout": "on", limits: "v" });
   });
 });
 

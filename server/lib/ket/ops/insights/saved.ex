@@ -1,0 +1,432 @@
+defmodule Ket.Ops.Insights.Insight do
+  @moduledoc false
+  # the saved insight (`ins_`) and the shared input fields of `insights.create/update/delete/get/list/run`
+  require OpenApiSpex
+  alias OpenApiSpex.Schema
+
+  OpenApiSpex.schema(%{
+    title: "Insight",
+    type: :object,
+    properties: %{
+      id: %Schema{type: :string, description: "`ins_` id"},
+      project_id: %Schema{type: :string},
+      name: %Schema{type: :string},
+      description: %Schema{type: :string, nullable: true},
+      query: %Schema{type: :object, description: "insight AST or SQL insight"},
+      view_name: %Schema{type: :string, nullable: true},
+      created_by: %Schema{type: :string, nullable: true},
+      created_at: %Schema{type: :string, format: :"date-time"},
+      updated_at: %Schema{type: :string, format: :"date-time"}
+    }
+  })
+
+  @fields [:id, :project_id, :name, :description, :query, :view_name, :created_by]
+
+  @doc false
+  def render(i),
+    do:
+      i |> Map.take(@fields) |> Map.merge(%{created_at: i.inserted_at, updated_at: i.updated_at})
+
+  @doc false
+  def query_schema,
+    do: %Schema{
+      type: :object,
+      description: """
+      an insight AST (as insights.query takes it, without env_id) or a SQL insight {"kind": "sql", "dialect":
+      "ketql"|"clickhouse", "query": "SELECT …", "params": {name: {type, default}}, "viz": {...}, "transform":
+      {"name"}}
+      """
+    }
+
+  @doc false
+  def view_name_schema,
+    do: %Schema{
+      type: :string,
+      nullable: true,
+      maxLength: 63,
+      description: "SQL insights: also a saved view KetQL queries can read by this name"
+    }
+end
+
+defmodule Ket.Ops.Insights.Create do
+  @moduledoc "Op `insights.create` (02 §15)."
+
+  alias Ket.Insights.Saved
+  alias Ket.Ops.Insights.Insight
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+    alias Ket.Ops.Insights.Insight
+
+    OpenApiSpex.schema(%{
+      title: "InsightsCreateInput",
+      type: :object,
+      properties: %{
+        project_id: %Schema{type: :string, description: "Project id (`prj_...`)"},
+        name: %Schema{type: :string, minLength: 1, maxLength: 200},
+        description: %Schema{type: :string, maxLength: 1000},
+        query: Insight.query_schema(),
+        view_name: Insight.view_name_schema()
+      },
+      required: [:project_id, :name, :query],
+      additionalProperties: false
+    })
+  end
+
+  use Ket.Op,
+    name: "insights.create",
+    summary: "Save an insight",
+    description: """
+    Saves an insight of the project: an insight AST (trends, funnel, retention, ...) or a SQL insight (KetQL or
+    raw ClickHouse SQL with declared params and a visualization, 02 §10.9). A SQL insight with `view_name` is also
+    a saved SQL view: KetQL queries of every environment of the project can read it by name (`FROM view_name`).
+    Run it with insights.run.
+    """,
+    permission: "insights:write",
+    scope: :project,
+    input: Input,
+    output: Insight,
+    http: {:post, "/api/v1/projects/:project_id/insights"},
+    risk: :write,
+    toolset: :insights,
+    undo: {:inverse, "insights.delete"},
+    examples: [
+      %{
+        input: %{
+          project_id: "prj_01h455vb4pex5vsknk084sn02q",
+          name: "Active users",
+          view_name: "active_users",
+          query: %{
+            kind: "sql",
+            query:
+              "SELECT DISTINCT user_id FROM events WHERE timestamp >= now() - INTERVAL 30 DAY"
+          }
+        },
+        note: "a saved SQL view"
+      }
+    ]
+
+  @impl true
+  def run(actor, input, opts) do
+    attrs = input |> Ket.Op.params() |> Map.delete(:project_id)
+
+    with {:ok, i} <- Saved.create(opts[:target].project_id, attrs, actor.id) do
+      {:ok, Insight.render(i), %{name: [nil, i.name], view_name: [nil, i.view_name]}}
+    end
+  end
+end
+
+defmodule Ket.Ops.Insights.Update do
+  @moduledoc "Op `insights.update` (02 §15)."
+
+  alias Ket.Insights.Saved
+  alias Ket.Ops.Insights.Insight
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+    alias Ket.Ops.Insights.Insight
+
+    OpenApiSpex.schema(%{
+      title: "InsightsUpdateInput",
+      type: :object,
+      properties: %{
+        project_id: %Schema{type: :string, description: "Project id (`prj_...`)"},
+        id: %Schema{type: :string, description: "`ins_` id"},
+        name: %Schema{type: :string, minLength: 1, maxLength: 200},
+        description: %Schema{type: :string, maxLength: 1000},
+        query: Insight.query_schema(),
+        view_name: Insight.view_name_schema()
+      },
+      required: [:project_id, :id],
+      additionalProperties: false
+    })
+  end
+
+  use Ket.Op,
+    name: "insights.update",
+    summary: "Update a saved insight",
+    description: """
+    Changes a saved insight's name, description, query or view_name; fields not passed are kept (`view_name: ""`
+    removes the view).
+    """,
+    permission: "insights:write",
+    scope: :project,
+    input: Input,
+    output: Insight,
+    http: {:patch, "/api/v1/projects/:project_id/insights/:id"},
+    risk: :write,
+    toolset: :insights,
+    idempotent: true,
+    examples: [
+      %{
+        input: %{
+          project_id: "prj_01h455vb4pex5vsknk084sn02q",
+          id: "ins_01h455vb4pex5vsknk084sn02q",
+          name: "Active users (30d)"
+        },
+        note: "rename"
+      }
+    ]
+
+  @impl true
+  def run(_actor, input, opts) do
+    project_id = opts[:target].project_id
+    attrs = input |> Ket.Op.params() |> Map.drop([:project_id, :id])
+
+    with {:ok, old} <- Saved.get(project_id, input.id),
+         {:ok, i} <- Saved.update(project_id, input.id, attrs) do
+      {:ok, Insight.render(i),
+       Map.new(attrs, fn {k, _} -> {k, [Map.get(old, k), Map.get(i, k)]} end)}
+    end
+  end
+end
+
+defmodule Ket.Ops.Insights.Delete do
+  @moduledoc "Op `insights.delete` (02 §15)."
+
+  alias Ket.Insights.Saved
+  alias Ket.Ops.Insights.Insight
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "InsightsDeleteInput",
+      type: :object,
+      properties: %{
+        project_id: %Schema{type: :string, description: "Project id (`prj_...`)"},
+        id: %Schema{type: :string, description: "`ins_` id"}
+      },
+      required: [:project_id, :id],
+      additionalProperties: false
+    })
+  end
+
+  use Ket.Op,
+    name: "insights.delete",
+    summary: "Delete a saved insight",
+    description: """
+    Deletes a saved insight; a saved SQL view goes with it, so KetQL queries naming it fail afterwards.
+    """,
+    permission: "insights:write",
+    scope: :project,
+    input: Input,
+    output: Insight,
+    http: {:delete, "/api/v1/projects/:project_id/insights/:id"},
+    risk: :destructive,
+    toolset: :insights,
+    undo: :soft_delete,
+    examples: [
+      %{
+        input: %{
+          project_id: "prj_01h455vb4pex5vsknk084sn02q",
+          id: "ins_01h455vb4pex5vsknk084sn02q"
+        },
+        note: "delete"
+      }
+    ]
+
+  @impl true
+  def run(_actor, input, opts) do
+    with {:ok, i} <- Saved.delete(opts[:target].project_id, input.id),
+         do: {:ok, Insight.render(i), %{deleted_at: [nil, i.deleted_at]}}
+  end
+end
+
+defmodule Ket.Ops.Insights.Get do
+  @moduledoc "Op `insights.get` (02 §15)."
+
+  alias Ket.Insights.Saved
+  alias Ket.Ops.Insights.{Delete, Insight}
+
+  use Ket.Op,
+    name: "insights.get",
+    summary: "Get a saved insight",
+    description: "Returns one saved insight of the project with its query.",
+    permission: "insights:read",
+    scope: :project,
+    input: Delete.Input,
+    output: Insight,
+    http: {:get, "/api/v1/projects/:project_id/insights/:id"},
+    risk: :read,
+    toolset: :insights,
+    examples: [
+      %{
+        input: %{
+          project_id: "prj_01h455vb4pex5vsknk084sn02q",
+          id: "ins_01h455vb4pex5vsknk084sn02q"
+        },
+        note: "one insight"
+      }
+    ]
+
+  @impl true
+  def run(_actor, input, opts) do
+    with {:ok, i} <- Saved.get(opts[:target].project_id, input.id), do: {:ok, Insight.render(i)}
+  end
+end
+
+defmodule Ket.Ops.Insights.List do
+  @moduledoc "Op `insights.list` (02 §15)."
+
+  alias Ket.Insights.Saved
+  alias Ket.Ops.Insights.Insight
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "InsightsListInput",
+      type: :object,
+      properties: %{
+        project_id: %Schema{type: :string, description: "Project id (`prj_...`)"},
+        kind: %Schema{
+          type: :string,
+          maxLength: 32,
+          description: "only this kind (sql, trends, ...)"
+        }
+      },
+      required: [:project_id],
+      additionalProperties: false
+    })
+  end
+
+  use Ket.Op,
+    name: "insights.list",
+    summary: "List saved insights",
+    description:
+      "Lists the project's saved insights, newest first; `kind` narrows to one kind (`sql` for saved queries).",
+    permission: "insights:read",
+    scope: :project,
+    input: Input,
+    output: Insight,
+    http: {:get, "/api/v1/projects/:project_id/insights"},
+    risk: :read,
+    toolset: :insights,
+    examples: [
+      %{
+        input: %{project_id: "prj_01h455vb4pex5vsknk084sn02q", kind: "sql"},
+        note: "saved queries"
+      }
+    ]
+
+  @impl true
+  def run(_actor, input, opts) do
+    {:ok,
+     %{insights: Enum.map(Saved.list(opts[:target].project_id, input.kind), &Insight.render/1)}}
+  end
+end
+
+defmodule Ket.Ops.Insights.Run do
+  @moduledoc "Op `insights.run`: runs a saved insight in one environment (kind `sql` through `sql.query`)."
+
+  alias Ket.{Authz, Error, Insights, Tenancy}
+  alias Ket.Insights.{Saved, SQL}
+  alias Ket.Ops.Insights.Query
+  alias Ket.Ops.SQL.Common
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "InsightsRunInput",
+      type: :object,
+      properties: %{
+        env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
+        id: %Schema{type: :string, description: "`ins_` id"},
+        params: %Schema{
+          type: :object,
+          additionalProperties: true,
+          description: "SQL insights: values of the declared params (defaults otherwise)"
+        },
+        variables: %Schema{
+          type: :object,
+          additionalProperties: true,
+          description: "SQL insights: {date_from}, {date_to}, {interval}, {filters}"
+        },
+        refresh: %Schema{type: :boolean}
+      },
+      required: [:env_id, :id],
+      additionalProperties: false
+    })
+  end
+
+  use Ket.Op,
+    name: "insights.run",
+    summary: "Run a saved insight",
+    description: """
+    Runs a saved insight in this environment and returns its result: an insight AST as insights.query does, a SQL
+    insight as sql.query does (as the environment's ClickHouse user; it also needs sql:read), with its declared
+    params (`params` overrides their defaults) and dashboard `variables`. Cached like the direct calls.
+    """,
+    permission: "insights:read",
+    scope: :environment,
+    input: Input,
+    output: Query.Output,
+    http: {:post, "/api/v1/environments/:env_id/insights/:id/run"},
+    risk: :read,
+    toolset: :insights,
+    examples: [
+      %{
+        input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", id: "ins_01h455vb4pex5vsknk084sn02q"},
+        note: "run with its defaults"
+      }
+    ]
+
+  @impl true
+  def run(actor, input, opts) do
+    t = opts[:target]
+
+    with {:ok, i} <- Saved.get(t.project_id, input.id) do
+      case i.query do
+        %{"kind" => "sql"} = q -> run_sql(actor, q, input, opts)
+        q -> run_ast(actor, q, input, opts)
+      end
+    end
+  end
+
+  defp run_sql(actor, q, input, opts) do
+    if Authz.can?(actor, "sql:read", opts[:target]) do
+      defaults = for {k, %{} = spec} <- q["params"] || %{}, into: %{}, do: {k, spec["default"]}
+
+      SQL.run(
+        %{
+          query: q["query"],
+          dialect: q["dialect"],
+          params: Map.merge(defaults, input.params || %{}),
+          variables: input.variables || %{}
+        },
+        Common.run_opts(actor, opts) ++ [cache: if(input.refresh, do: :refresh, else: true)]
+      )
+    else
+      {:error, Error.new(:forbidden, "a SQL insight needs sql:read")}
+    end
+  end
+
+  defp run_ast(actor, q, input, opts) do
+    t = opts[:target]
+
+    Insights.run(
+      q,
+      Keyword.merge(Keyword.take(opts, [:conn]),
+        cache: if(input.refresh, do: :refresh, else: true),
+        config_version: t.env.config_version,
+        env_id: t.env_id,
+        timezone: Tenancy.get_project(t.project_id).timezone,
+        group_types: Ket.Groups.type_indexes(t.project_id),
+        database: Query.database(),
+        request_id: actor.request_id
+      )
+    )
+  end
+end

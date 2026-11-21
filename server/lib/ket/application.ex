@@ -46,7 +46,7 @@ defmodule Ket.Application do
       Ket.Boot.child_specs(boot) ++
       [Ket.Cluster] ++
       keys(boot) ++
-      [Ket.Insights] ++
+      [Ket.Insights, Ket.Cohorts] ++
       Ket.Jobs.child_specs(boot, jobs()) ++
       Ket.Roles.child_specs(Keyword.fetch!(boot, :roles)) ++ public(boot)
   end
@@ -77,6 +77,8 @@ defmodule Ket.Application do
       Ket.Computed.Results,
       # flag snapshots: the edge evaluates, the API serves flags.evaluate (05 §6.1)
       Ket.Flags.Snapshot,
+      # every node reads hook handlers (edge routes, ingest); scripts nodes invoke them (03 §6.3)
+      Ket.Scripts.Dispatch.Registry,
       KetWeb.Edge.ComputedStream,
       # every node: edge nodes publish the live tail, api nodes hold the viewers (02 §6.9)
       Ket.Ingest.Tail
@@ -93,6 +95,7 @@ defmodule Ket.Application do
       Ket.Cohorts.jobs(),
       Ket.Pipelines.jobs(),
       Ket.Scripts.jobs(),
+      Ket.Ingest.jobs(),
       Ket.Revenue.jobs()
     ]
 

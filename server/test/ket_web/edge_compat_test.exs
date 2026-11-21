@@ -45,7 +45,7 @@ defmodule KetWeb.Edge.CompatTest do
   end
 
   defp body(conn), do: Jason.decode!(conn.resp_body)
-  # events with groups reach the WAL as `{event, columns}`
+  # the WAL rows are `{event, enrichment columns}`
   defp appended,
     do:
       IngestWALMemory.appended()
@@ -56,6 +56,17 @@ defmodule KetWeb.Edge.CompatTest do
       end)
 
   defp props(ev), do: :json.decode(elem(ev, 8))
+
+  # the enrichment columns of an appended event (promoted keys left its properties)
+  defp cols(ev) do
+    hd(
+      for {_, rows} <- IngestWALMemory.appended(),
+          {e, c} <- rows,
+          elem(e, 7) == elem(ev, 7),
+          do: c
+    )
+  end
+
   defp ids(ev), do: {elem(ev, 0), elem(ev, 2), elem(ev, 3)}
 
   test "posthog-js: a gzipped array to /e/ with the token in the properties", %{pk: pk} do
@@ -77,7 +88,7 @@ defmodule KetWeb.Edge.CompatTest do
 
     assert KPK.uuid_string(elem(view, 7)) == "019aa5c2-3c4d-7e5f-8a9b-0c1d2e3f4a5b"
     assert KPK.uuid_string(elem(view, 4)) == "019aa5c2-1111-7111-8111-111111111111"
-    assert props(view)["$current_url"] =~ "/pricing"
+    assert cols(view).url =~ "/pricing"
     refute Map.has_key?(props(view), "token")
     assert :json.decode(elem(identify, 9)) == %{"email" => "ada@example.com", "plan" => "pro"}
     assert :json.decode(elem(identify, 10)) == %{"$initial_referrer" => "$direct"}
@@ -110,9 +121,9 @@ defmodule KetWeb.Edge.CompatTest do
 
     assert ids(ev) == {"Signup Clicked", "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a", nil}
     p = props(ev)
-    assert p["$current_url"] == "https://shop.example.com/pricing?utm_source=google"
-    assert p["$pathname"] == "/pricing"
-    assert p["$lib"] == "analytics.js"
+    assert cols(ev).url == "https://shop.example.com/pricing?utm_source=google"
+    assert cols(ev).pathname == "/pricing"
+    assert cols(ev).lib == "analytics.js"
     assert p["plan"] == "pro"
 
     # the ajs- messageId is not a UUID: a retry maps it to the same uuid
@@ -149,10 +160,10 @@ defmodule KetWeb.Edge.CompatTest do
     assert ids(identify) == {"$identify", nil, "user_42"}
     assert :json.decode(elem(identify, 9)) == %{"email" => "ada@example.com", "plan" => "pro"}
     assert props(order)["revenue"] == 99.9
-    assert props(order)["$lib"] == "@segment/analytics-node"
+    assert cols(order).lib == "@segment/analytics-node"
     assert ids(page) == {"$pageview", "anon-1", nil}
-    assert props(page)["$current_url"] == "https://shop.example.com/"
-    assert props(screen)["$screen_name"] == "Checkout"
+    assert cols(page).url == "https://shop.example.com/"
+    assert cols(screen).screen_name == "Checkout"
     assert props(group)["$group_key"] == "acme-inc"
     assert props(alias_ev)["$previous_id"] == "anon-1"
     assert events |> Enum.map(&elem(&1, 7)) |> Enum.uniq() |> length() == 6

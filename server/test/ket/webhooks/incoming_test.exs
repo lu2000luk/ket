@@ -353,14 +353,27 @@ defmodule Ket.Webhooks.IncomingTest do
       assert %{name: "stripe"} = create(c, %{})
     end
 
-    test "agents never create one or pass a secret; a viewer cannot write", c do
+    test "agents create one without seeing its secret and never pass one; a viewer cannot write",
+         c do
       agent = %Actor{kind: :agent, id: "agr_1", org_id: c.org.id, on_behalf_of: c.admin.id}
 
-      assert {:error, %{code: :forbidden}} =
+      # (development: an agent's production writes wait for a human approval, 07 §4.7)
+      assert {:ok, made} =
                Ops.run("incoming_webhooks.create", agent, %{
-                 env_id: c.env,
+                 env_id: c.other,
                  name: "x",
                  scheme: "github"
+               })
+
+      refute Map.has_key?(made, :secret)
+      assert Repo.get!(Incoming, made.id).secret != nil
+
+      assert {:error, %{code: :input_required}} =
+               Ops.run("incoming_webhooks.create", agent, %{
+                 env_id: c.other,
+                 name: "y",
+                 scheme: "github",
+                 secret: String.duplicate("s", 20)
                })
 
       e = create(c, %{})
@@ -437,7 +450,7 @@ defmodule Ket.Webhooks.IncomingTest do
                "whk" => whk,
                "env" => env,
                "name" => "stripe",
-               "verified" => "hmac",
+               "verified" => "standard_webhooks",
                "headers" => %{"webhook-id" => "msg_1", "content-type" => "application/json"},
                "body_b64" => b64,
                "received_at" => at
@@ -577,7 +590,7 @@ defmodule Ket.Webhooks.IncomingTest do
                  "webhook" => %{
                    "id" => whk,
                    "name" => "stripe",
-                   "verified" => "hmac",
+                   "verified" => "standard_webhooks",
                    "body" => @body,
                    "headers" => %{"webhook-id" => "msg_1"},
                    "receivedAt" => at
@@ -630,16 +643,336 @@ defmodule Ket.Webhooks.IncomingTest do
              |> Enum.all?(&(&1 in 1..5))
     end
 
-    test "no handlers: the job completes; a node without the dispatcher retries", c do
+    test "no handlers: the job completes; without any scripts node it retries", c do
       e = create(c, %{})
       assert %{status: 202} = post(e.id, @body, std(e.secret, @body))
       assert %{success: 1} = drain()
       refute_received {:invoked, _}
 
+      install!(c, c.env, %{"webhooks.receive:stripe" => [handler("a", "scv_ok:a")]})
       stop_supervised!(Dispatch)
 
       assert {:error, %{code: :unavailable}} =
                Dispatch.run_job(c.env, "webhooks.receive:stripe", fn -> %{} end, trigger_id: "t")
     end
+
+    test "an endpoint's handlers list runs only those scripts", c do
+      e = create(c, %{handlers: ["a"]})
+
+      install!(c, c.env, %{
+        "webhooks.receive:stripe" => [handler("a", "scv_ok:a"), handler("b", "scv_ok:b")]
+      })
+
+      assert %{status: 202} = post(e.id, @body, std(e.secret, @body))
+      assert [%Job{args: %{"handlers" => ["a"]}}] = jobs()
+      assert %{success: 1} = drain()
+      assert_receive {:invoked, %{key: "scv_ok:a"}}
+      refute_receive {:invoked, _}, 50
+    end
+  end
+
+  # --- presets, sources, delivery log, replay -------------------------------------------------------------------
+
+  describe "verification presets (vectors computed from each provider's documented algorithm)" do
+    @secret "s3cr3t-signing-key-0123456789"
+
+    test "gitlab: the token header, compared as is; the event uuid dedupes" do
+      e = endpoint(:gitlab, @secret)
+      h = [{"x-gitlab-token", @secret}, {"x-gitlab-event-uuid", "u-1"}]
+      assert {:ok, "id:u-1"} = check(e, h, @body)
+      assert {:ok, nil} = check(e, [{"x-gitlab-token", @secret}], @body)
+      assert {:error, :bad_signature} = check(e, [{"x-gitlab-token", "nope"}], @body)
+      assert {:error, :missing_signature} = check(e, [], @body)
+    end
+
+    test "gitea and forgejo: hex HMAC-SHA256 of the body" do
+      e = endpoint(:gitea, @secret)
+      sig = hex(mac(@secret, @body))
+
+      assert {:ok, "id:d-1"} =
+               check(e, [{"x-gitea-signature", sig}, {"x-gitea-delivery", "d-1"}], @body)
+
+      assert {:ok, "sig:" <> ^sig} = check(e, [{"x-forgejo-signature", sig}], @body)
+      assert {:error, :bad_signature} = check(e, [{"x-gitea-signature", sig}], @body <> " ")
+    end
+
+    test "slack: v0=hex(HMAC-SHA256(secret, v0:ts:body)) within 5 minutes" do
+      e = endpoint(:slack, @secret)
+      body = "token=xyz&team_id=T1&command=%2Fweather"
+      ts = now()
+      sig = "v0=" <> hex(mac(@secret, "v0:#{ts}:#{body}"))
+      h = [{"x-slack-signature", sig}, {"x-slack-request-timestamp", "#{ts}"}]
+      assert {:ok, "sig:" <> _} = check(e, h, body)
+      assert {:error, :bad_signature} = check(e, h, body <> "&x=1")
+
+      old = ts - 301
+
+      stale = [
+        {"x-slack-signature", "v0=" <> hex(mac(@secret, "v0:#{old}:#{body}"))},
+        {"x-slack-request-timestamp", "#{old}"}
+      ]
+
+      assert {:error, :stale_timestamp} = check(e, stale, body)
+      assert {:error, :missing_signature} = check(e, [{"x-slack-signature", sig}], body)
+    end
+
+    test "shopify: base64 HMAC-SHA256 of the body; the webhook id dedupes" do
+      e = endpoint(:shopify, @secret)
+      sig = Base.encode64(mac(@secret, @body))
+      h = [{"x-shopify-hmac-sha256", sig}, {"x-shopify-webhook-id", "w-1"}]
+      assert {:ok, "id:w-1"} = check(e, h, @body)
+
+      assert {:error, :bad_signature} =
+               check(e, [{"x-shopify-hmac-sha256", hex(mac(@secret, @body))}], @body)
+    end
+
+    test "twilio: base64 HMAC-SHA1 of the URL and the sorted form parameters" do
+      e = endpoint(:twilio, "12345")
+      url = "https://mycompany.com/myapp.php?foo=1&bar=2"
+      body = "To=%2B18005551212&From=%2B14158675309&CallSid=CA1234567890ABCDE&Digits=1234"
+
+      data =
+        url <>
+          "CallSidCA1234567890ABCDE" <> "Digits1234" <> "From+14158675309" <> "To+18005551212"
+
+      sig = Base.encode64(:crypto.mac(:hmac, :sha, "12345", data))
+      h = %{"x-twilio-signature" => sig, "content-type" => "application/x-www-form-urlencoded"}
+      assert {:ok, "sig:" <> _} = Verify.check(e, h, body, now(), url: url)
+      assert {:error, :bad_signature} = Verify.check(e, h, body, now(), url: url <> "&x=1")
+      assert {:error, :missing_signature} = Verify.check(e, h, body, now(), [])
+
+      # a JSON body signs the URL alone
+      json_sig = Base.encode64(:crypto.mac(:hmac, :sha, "12345", url))
+      h = %{"x-twilio-signature" => json_sig, "content-type" => "application/json"}
+      assert {:ok, _} = Verify.check(e, h, @body, now(), url: url)
+    end
+
+    test "jwt: HS256/HS512 bearer tokens, exp and nbf, jti as replay key; alg none is refused" do
+      e = endpoint(:jwt, @secret)
+
+      jwt = fn header, claims, key ->
+        enc = &Base.url_encode64(Jason.encode!(&1), padding: false)
+        input = enc.(header) <> "." <> enc.(claims)
+        alg = %{"HS256" => :sha256, "HS512" => :sha512}[header["alg"]] || :sha256
+        input <> "." <> Base.url_encode64(:crypto.mac(:hmac, alg, key, input), padding: false)
+      end
+
+      bearer = &[{"authorization", "Bearer " <> &1}]
+
+      ok =
+        jwt.(%{"alg" => "HS256", "typ" => "JWT"}, %{"jti" => "j1", "exp" => now() + 60}, @secret)
+
+      assert {:ok, "id:j1"} = check(e, bearer.(ok), @body)
+
+      assert {:ok, "sig:" <> _} =
+               check(e, bearer.(jwt.(%{"alg" => "HS512"}, %{}, @secret)), @body)
+
+      assert {:error, :bad_signature} =
+               check(e, bearer.(jwt.(%{"alg" => "HS256"}, %{}, "other")), @body)
+
+      expired = jwt.(%{"alg" => "HS256"}, %{"exp" => now() - 120}, @secret)
+      assert {:error, :stale_timestamp} = check(e, bearer.(expired), @body)
+      early = jwt.(%{"alg" => "HS256"}, %{"nbf" => now() + 120}, @secret)
+      assert {:error, :stale_timestamp} = check(e, bearer.(early), @body)
+
+      [h, p, _] = String.split(ok, ".")
+      none = Base.url_encode64(~s({"alg":"none"}), padding: false) <> "." <> p <> "."
+      assert {:error, :missing_signature} = check(e, bearer.(none), @body)
+      assert {:error, :missing_signature} = check(e, bearer.(h <> "." <> p), @body)
+    end
+
+    test "basic: user:password" do
+      e = endpoint(:basic, "hook:pa55")
+
+      assert {:ok, nil} =
+               check(e, [{"authorization", "Basic " <> Base.encode64("hook:pa55")}], @body)
+
+      assert {:error, :bad_signature} =
+               check(e, [{"authorization", "Basic " <> Base.encode64("hook:x")}], @body)
+
+      assert {:error, :missing_signature} = check(e, [{"authorization", "Bearer x"}], @body)
+    end
+
+    test "source CIDRs: IPv4 and IPv6 prefixes and plain addresses" do
+      cidrs = ["192.0.2.0/24", "2001:db8::/32", "198.51.100.7"]
+      assert Verify.source_allowed?(cidrs, "192.0.2.200")
+      assert Verify.source_allowed?(cidrs, "2001:db8:1::5")
+      assert Verify.source_allowed?(cidrs, "198.51.100.7")
+      refute Verify.source_allowed?(cidrs, "198.51.100.8")
+      refute Verify.source_allowed?(cidrs, "192.0.3.1")
+      refute Verify.source_allowed?(cidrs, "not an ip")
+      assert Verify.source_allowed?(nil, "203.0.113.1")
+      assert Verify.cidr?("10.0.0.0/8") and Verify.cidr?("::1")
+      refute Verify.cidr?("10.0.0.0/33") or Verify.cidr?("x/8") or Verify.cidr?(7)
+    end
+  end
+
+  describe "edge: sources, unknown ids, delivery log and replay" do
+    test "new schemes need the provider's secret or generate one; basic needs user:password", c do
+      for scheme <- ~w(slack shopify twilio) do
+        assert {:error, %{code: :invalid_input}} =
+                 Ops.run("incoming_webhooks.create", c.admin, %{
+                   env_id: c.env,
+                   name: scheme,
+                   scheme: scheme
+                 })
+      end
+
+      b = create(c, %{name: "b", scheme: "basic"})
+      assert "ket:" <> _ = b.secret
+
+      assert {:error, %{code: :invalid_input}} =
+               Ops.run("incoming_webhooks.create", c.admin, %{
+                 env_id: c.env,
+                 name: "b2",
+                 scheme: "basic",
+                 secret: "no-colon-here"
+               })
+
+      for scheme <- ~w(gitlab gitea jwt),
+          do: assert(create(c, %{name: scheme, scheme: scheme}).secret)
+
+      assert {:error, %{code: :invalid_input}} =
+               Ops.run("incoming_webhooks.create", c.admin, %{
+                 env_id: c.env,
+                 name: "c",
+                 scheme: "github",
+                 allowed_cidrs: ["10.0.0.0/99"]
+               })
+    end
+
+    test "allowed_cidrs: other addresses get the 401 before the body is read, logged as source_ip",
+         c do
+      e = create(c, %{allowed_cidrs: ["10.1.0.0/16"]})
+      assert %{status: 401} = post(e.id, @body, std(e.secret, @body))
+      assert jobs() == []
+      assert_received {:telemetry, _, %{reason: :source_ip}}
+
+      {:ok, _} =
+        Ops.run("incoming_webhooks.update", c.admin, %{
+          env_id: c.env,
+          id: e.id,
+          allowed_cidrs: ["127.0.0.0/8"]
+        })
+
+      assert %{status: 202} = post(e.id, @body, std(e.secret, @body))
+
+      assert {:ok, %{deliveries: [ok, refused]}} =
+               Ops.run("incoming_webhooks.deliveries", c.admin, %{env_id: c.env, id: e.id})
+
+      assert {ok.status, refused.status, refused.reason} == {:received, :rejected, "source_ip"}
+      assert ok.ip == "127.0.0.1" and is_integer(ok.job_id)
+    end
+
+    test "unknown endpoint ids are rate-limited per IP", c do
+      put_rates(%{webhook_unknown: {1, 2}})
+      id = Ket.ID.generate("whk")
+      assert %{status: 401} = post(id, @body, [])
+      assert %{status: 401} = post(Ket.ID.generate("whk"), @body, [])
+      limited = post(id, @body, [])
+      assert limited.status == 429
+      assert get_resp_header(limited, "retry-after") != []
+      # a live endpoint is not affected
+      e = create(c, %{})
+      assert %{status: 202} = post(e.id, @body, std(e.secret, @body))
+    end
+
+    test "the delivery log: received, duplicate, rejected with reasons; no bodies; filters", c do
+      e = create(c, %{})
+      headers = std(e.secret, @body)
+      assert %{status: 202} = post(e.id, @body, headers)
+      assert %{status: 202} = post(e.id, @body, headers)
+      assert %{status: 401} = post(e.id, @body, std(@other_std, @body))
+      assert %{status: 401} = post(e.id, @body, [])
+      big = String.duplicate("y", 49_153)
+      assert %{status: 413} = post(e.id, big, std(e.secret, big, "big"))
+
+      {:ok, %{deliveries: ds}} =
+        Ops.run("incoming_webhooks.deliveries", c.admin, %{env_id: c.env, id: e.id})
+
+      assert Enum.map(ds, &{&1.status, &1.reason}) == [
+               {:rejected, "payload_too_large"},
+               {:rejected, "missing_signature"},
+               {:rejected, "bad_signature"},
+               {:duplicate, nil},
+               {:received, nil}
+             ]
+
+      [_, _, _, dup, first] = ds
+      assert dup.job_id == first.job_id
+      refute inspect(ds) =~ "invoice.paid"
+
+      assert {:ok, %{deliveries: [_, _, _]}} =
+               Ops.run("incoming_webhooks.deliveries", c.admin, %{
+                 env_id: c.env,
+                 id: e.id,
+                 status: "rejected"
+               })
+
+      # another environment's endpoint id is not found
+      assert {:error, %{code: :not_found}} =
+               Ops.run("incoming_webhooks.deliveries", c.admin, %{env_id: c.other, id: e.id})
+    end
+
+    test "replay runs a received request again as a new job; rejected or pruned ones cannot", c do
+      e = create(c, %{})
+      install!(c, c.env, %{"webhooks.receive:stripe" => [handler("a", "scv_ok:a")]})
+      assert %{status: 202} = post(e.id, @body, std(e.secret, @body))
+      assert %{status: 401} = post(e.id, @body, [])
+      assert %{success: 1} = drain()
+      assert_receive {:invoked, first}
+
+      {:ok, %{deliveries: [rejected, received]}} =
+        Ops.run("incoming_webhooks.deliveries", c.admin, %{env_id: c.env, id: e.id})
+
+      params = %{env_id: c.env, id: e.id, delivery_id: received.id}
+      assert {:ok, row} = Ops.run("incoming_webhooks.replay", c.admin, params)
+      assert row.replay_of == received.id and row.status == :received
+      assert [_, %Job{id: new_job}] = jobs()
+      assert new_job == row.job_id
+      assert %{success: 1} = drain()
+      assert_receive {:invoked, again}
+      assert again.ctx["webhook"]["body"] == @body
+      assert again.idem != first.idem
+
+      assert {:error, %{code: :not_found}} =
+               Ops.run("incoming_webhooks.replay", c.admin, %{params | delivery_id: rejected.id})
+
+      Repo.delete_all(from j in Job, where: j.id == ^received.job_id)
+
+      assert {:error, %{code: :gone}} = Ops.run("incoming_webhooks.replay", c.admin, params)
+
+      viewer = Repo.insert!(%Member{email: "v2@b.c"})
+      Repo.insert!(%Membership{org_id: c.org.id, member_id: viewer.id, role: "viewer"})
+      viewer = %Actor{kind: :member, id: viewer.id, org_id: c.org.id}
+      assert {:error, %{code: :forbidden}} = Ops.run("incoming_webhooks.replay", viewer, params)
+      assert Repo.exists?(from a in Entry, where: a.op == "incoming_webhooks.replay")
+    end
+
+    test "Twilio requests verify against the public URL with the query", c do
+      boot = Application.get_env(:ket, :boot, [])
+      Application.put_env(:ket, :boot, Keyword.put(boot, :public_url, "https://hooks.example"))
+      on_exit(fn -> Application.put_env(:ket, :boot, boot) end)
+
+      e = create(c, %{name: "tw", scheme: "twilio", secret: "twilio-auth-token-0123456789"})
+      body = "From=%2B1555&Body=hi"
+      url = "https://hooks.example/i/v1/hooks/#{e.id}?x=1"
+      data = url <> "Bodyhi" <> "From+1555"
+      sig = Base.encode64(:crypto.mac(:hmac, :sha, e.secret, data))
+
+      conn =
+        conn(:post, "/i/v1/hooks/#{e.id}?x=1", body)
+        |> put_req_header("content-type", "application/x-www-form-urlencoded")
+        |> put_req_header("x-twilio-signature", sig)
+        |> PathDispatch.call(PathDispatch.init([]))
+
+      assert conn.status == 202
+      assert [%Job{args: %{"verified" => "twilio"}}] = jobs()
+    end
+  end
+
+  defp put_rates(rates) do
+    ingest = Application.get_env(:ket, :ingest, [])
+    Application.put_env(:ket, :ingest, Keyword.put(ingest, :rates, rates))
   end
 end

@@ -4,7 +4,7 @@ defmodule Ket.Ingest.Rows do
 
   Routing by event name: `$heatmap` explodes into `heatmap_points` (02 §3.1), `$flag_exposure` goes to
   `flag_exposures` (05 §F5), everything else to `events`. A `$groupidentify` that `Ket.Groups.enrich/2` resolved
-  (columns `group_type_index`, `group_key`) also writes its `set` keys to `group_properties` (02 §7.3).
+  (columns `group_type_index`, `group_key`) also writes its `set`, `set_once` and `unset` keys to `group_properties` (02 §7.3).
   Column lists are in migration order with the type each value is encoded as; `properties` is sent as JSON text (`input_format_binary_read_json_as_string`,
   spike S-I3). Absent values are the zero UUID / empty string / 0 sentinels (OD-65), never NULL.
 
@@ -53,7 +53,7 @@ defmodule Ket.Ingest.Rows do
         [client_id: "UUID"] ++
         Enum.map(
           ~w(os os_version browser browser_version device_type device_model device_manufacturer
-             app_version app_build lib lib_version locale timezone country_code region city)a,
+             app_version app_build app_namespace lib lib_version locale timezone country_code region city)a,
           &{&1, @lc}
         ) ++
         [url: "String", host: @lc, pathname: "String", referrer: "String", referring_domain: @lc] ++
@@ -299,25 +299,35 @@ defmodule Ket.Ingest.Rows do
     end
   end
 
-  # one row per `set` key; keys over 200 bytes are skipped like user property keys
+  # one row per `set`, `set_once` and `unset` key; keys over 200 bytes are skipped like user property keys.
+  # `set` and `unset` rows have version = event time, so the latest wins; `set_once` rows a version below every
+  # `set` row's and falling with time (`once_version/1`), so a set beats them and the earliest set_once wins.
   defp rows(:group_properties, _env_id, env, ev, extra) do
-    {_, ts, _, _, _, _, _, _, _, set, _, _, _, _} = ev
+    {_, ts, _, _, _, _, _, _, _, set, set_once, unset, _, _} = ev
+    at = max(ts, 0)
 
     base = %{
       env_id: env,
       group_type_index: extra.group_type_index,
       group_key: extra.group_key,
-      version: max(ts, 0),
-      is_deleted: 0,
       ts: dt(ts)
     }
 
-    for {k, v} <- json(set), byte_size(k) in 1..200 do
-      values(
-        :group_properties,
-        Map.merge(base, %{key: k, value: text_json(v), value_type: vtype(v)}),
-        %{}
-      )
+    ops =
+      for({k, v} <- json(set_once), do: {k, v, once_version(at), 0}) ++
+        for({k, v} <- json(set), do: {k, v, at, 0}) ++
+        for(k <- List.wrap(unset), is_binary(k), do: {k, :null, at, 1})
+
+    for {k, v, version, del} <- ops, byte_size(k) in 1..200 do
+      row = %{
+        key: k,
+        value: text_json(v),
+        value_type: vtype(v),
+        version: version,
+        is_deleted: del
+      }
+
+      values(:group_properties, Map.merge(base, row), %{})
     end
   end
 
@@ -356,6 +366,11 @@ defmodule Ket.Ingest.Rows do
     {:ok, {_, bin}} = env_id |> Ket.ID.derive_user(kind, id) |> Ket.ID.decode()
     bin
   end
+
+  # shortcut: assumes `set` rows are stamped after 2020-09 (1.6e12 ms) and set_once rows before 2071 (3.2e12 ms);
+  # outside that a set_once may tie or beat a set. An unset is a `set` row, so a later set_once stays hidden.
+  @once_base 1_600_000_000_000
+  defp once_version(ms), do: max(1, 2 * @once_base - max(ms, @once_base))
 
   defp dt(ms), do: ms |> max(0) |> min(@max_ms) |> DateTime.from_unix!(:millisecond)
 

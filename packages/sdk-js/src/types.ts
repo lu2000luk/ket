@@ -59,8 +59,15 @@ export interface KetFlagsClient {
   getInt(key: string, defaultValue: number): number;
   /** Enum flags (R-14); a value outside the flag's members gives the default (TYPE_MISMATCH). Logs an exposure. */
   getEnum<T extends string>(key: string, defaultValue: T): T;
-  /** No exposure. `kind` applies the `getInt` / `getEnum` checks. */
-  peek<T extends FlagValue>(key: string, defaultValue: T, kind?: "int" | "enum"): T;
+  /**
+   * Remote config (05 §9): a json flag's object (or array, when the default is one); anything else gives
+   * the default (TYPE_MISMATCH). Logs an exposure (configs track none unless the flag enables it).
+   */
+  getConfig<T extends object>(key: string, defaultValue: T): T;
+  /** No exposure. `kind` applies the `getInt` / `getEnum` / `getConfig` checks. */
+  peek<T extends FlagValue>(key: string, defaultValue: T, kind?: "int" | "enum" | "config"): T;
+  /** `getDetails` without the exposure. */
+  peekDetails<T extends FlagValue>(key: string, defaultValue: T): EvaluationDetails<T>;
   /** No exposure. */
   getAll(): Record<string, EvaluationDetails<FlagValue>>;
   onChange(key: string | "*", cb: (d: EvaluationDetails<FlagValue>) => void): () => void;
@@ -77,6 +84,75 @@ export interface AutocaptureOptions {
   rageClicks?: boolean;
   heatmaps?: boolean;
   webVitals?: boolean;
+  /** `$outbound_click` for links to another host. */
+  outboundLinks?: boolean;
+  /** `$file_download` for links with `download` or a file extension. */
+  downloads?: boolean;
+  /** `$scroll_depth` at 25/50/75/100 % of each page, once per page, on scroll. */
+  scrollDepth?: boolean;
+  /** `$dead_click`: a click on an interactive element with no DOM change or navigation within 2.5 s. */
+  deadClicks?: boolean;
+}
+
+/** Crash capture (06 §2.1); `true` (the default) is every default switch on. */
+export interface CrashOptions {
+  /** `window.onerror` and `unhandledrejection`. Default true. */
+  globalHandlers?: boolean;
+  /** Also report `console.error` calls as crashes (level error). Default false. */
+  consoleErrors?: boolean;
+  /** Breadcrumbs: clicks, navigation, console, fetch/XHR status. Default true; the last 100 are kept. */
+  breadcrumbs?: boolean;
+  /** Share of crashes sent, 0..1. Default 1. */
+  sampleRate?: number;
+  /** Crashes whose `Type: message` matches (substring or RegExp) are not sent. */
+  ignoreErrors?: (string | RegExp)[];
+  /** Runs last on the `ket.crash` item; return null to drop it. */
+  beforeSend?: (crash: KetCrash) => KetCrash | null;
+}
+
+export interface CrashFrame {
+  function?: string;
+  abs_path?: string;
+  lineno?: number;
+  colno?: number;
+  in_app?: boolean;
+}
+
+export interface Breadcrumb {
+  ts: number;
+  type: "navigation" | "http" | "click" | "console" | "log" | "ui" | "custom" | "event";
+  category?: string;
+  level?: "debug" | "info" | "warning" | "error";
+  message?: string;
+  data?: Props;
+}
+
+/** The `ket.crash` item of 06 §2.2.2 as the browser builds it. */
+export interface KetCrash {
+  event_id: string;
+  timestamp: number;
+  platform: "javascript";
+  level: "debug" | "info" | "warning" | "error" | "fatal";
+  handled: boolean;
+  release?: string;
+  dist?: string;
+  environment?: string;
+  client?: string;
+  fingerprint?: string[];
+  exception?: {
+    type: string;
+    value: string;
+    mechanism: { type: string; handled: boolean };
+    stacktrace?: { frames: CrashFrame[] };
+  }[];
+  message?: string;
+  breadcrumbs: Breadcrumb[];
+  contexts: Record<string, Props>;
+  tags: Record<string, string>;
+  extra: Props;
+  request?: { url: string };
+  user?: { app_user_id?: string; anonymous_id?: string };
+  session_id?: string;
 }
 
 export interface KetOptions {
@@ -110,6 +186,24 @@ export interface KetOptions {
   };
   /** Runs last, for redaction; return null to drop the event. */
   beforeSend?: (e: KetEvent) => KetEvent | null;
+  /**
+   * Share of sessions whose events are sent, 0..1 (default 1), decided per session id. Identity
+   * events (`$identify`, `$create_alias`, `$set`, `$groupidentify`, `$opt_in`) are always sent;
+   * sampled events carry `$sample_rate`.
+   */
+  sampleRate?: number;
+  /** Crash capture (lazy chunk). Default true; with `false`, `captureException` still reports. */
+  crashes?: boolean | CrashOptions;
+  /** The crash `release`, e.g. "web@1.4.2"; default `appVersion`. */
+  release?: string;
+  /** The crash `dist` (build id). */
+  dist?: string;
+  /** Sent with crashes as their `environment` tag, e.g. "production". */
+  environment?: string;
+  flags?: {
+    /** While opted out, make no flag requests and answer every read with the default (reason DISABLED). */
+    disableWhenOptedOut?: boolean;
+  };
   /** Default "kpk". */
   wire?: "kpk" | "json";
   debug?: boolean;
@@ -134,13 +228,28 @@ export interface Ket {
   group(type: string, key: string, properties?: Props): void;
   page(properties?: Props): void;
   setUserProperties(set?: Props, setOnce?: Props, unset?: string[]): void;
+  /** `setUserProperties(undefined, props)`. */
+  setOnce(props: Props): void;
+  /** Removes user properties. */
+  unset(keys: string[]): void;
+  /** Super properties: sent with every event, persisted. */
   register(props: Props): void;
+  /** Like `register`, without overwriting keys already registered. */
+  registerOnce(props: Props): void;
   unregister(key: string): void;
+  readonly superProperties: Readonly<Props>;
+  /** The groups set with `group()`: type → key. */
+  readonly groups: Readonly<Record<string, string>>;
+  /** Forgets every group, or the one of `type`. */
+  resetGroups(type?: string): void;
   /** Call on logout: new anonymous id and session, no app user (OD-41). */
   reset(): void;
   optIn(): void;
   optOut(): void;
   hasOptedOut(): boolean;
+  /** True after `optIn()` (or with `consent: "granted"`). */
+  hasOptedIn(): boolean;
+  readonly consent: "granted" | "pending" | "denied";
   /** Sends everything queued; resolves when the queue is empty or sending is blocked. */
   flush(): Promise<void>;
   /** Flushes, then stops timers and listeners. */
@@ -152,14 +261,63 @@ export interface Ket {
   readonly appUserId: string | null;
   /** "ses_…" */
   readonly sessionId: string;
+  /** `{"x-ket-session": sessionId}`, so backend events join this session (02 §3.2). */
+  sessionHeaders(): Record<string, string>;
   readonly flags: KetFlagsClient;
+  /** Computed values (02 §11): reads and change delivery over `/c/v1` (lazy chunk). */
+  computed: KetComputed;
   ai: {
     headers(opts?: { conversationId?: string }): Record<string, string>;
+    /** One `$ai_interaction` event (04 §13.2); `@ket/js/ai` has the message handles. */
+    trackInteraction(i: AIInteraction): void;
   };
   /** Installs a plugin now (autocapture is one); returns an uninstall function. */
   use(plugin: KetPlugin): () => void;
-  /** Set by the crash plan; `<KetErrorBoundary>` calls it when present. */
-  captureException?(error: unknown, props?: Props): void;
+  /** Reports an error as a crash through `POST /i/v1/envelope` (06 §2.2); `handled` unless `props.handled` is false. */
+  captureException(error: unknown, props?: Props): void;
+  /** Reports a message as a crash item with `message` (06 §2.2.2). */
+  captureMessage(message: string, level?: KetCrash["level"]): void;
+  /** Adds a breadcrumb for the next crash. */
+  addBreadcrumb(b: Omit<Breadcrumb, "ts"> & { ts?: number }): void;
+}
+
+export interface ComputedOptions {
+  /** Read the current app user's value instead of the global one (a pk needs the user token). */
+  user?: boolean;
+}
+
+export interface KetComputed {
+  /** The value, or null when the key has none (or this key may not read it). */
+  get<T = unknown>(key: string, opts?: ComputedOptions): Promise<T | null>;
+  /** Current values first, then every change; returns unsubscribe (02 §11.3). */
+  subscribe<T = unknown>(
+    keys: string[],
+    cb: (key: string, value: T | null, version: number) => void,
+    opts?: ComputedOptions,
+  ): () => void;
+}
+
+/** 02 §14.3. The 04 §13.2 signal names (`thumbs`, `edit`, `stop`, ...) are accepted as they are. */
+export type AIInteractionType =
+  | "view"
+  | "copy"
+  | "regenerate"
+  | "edit_prompt"
+  | "thumbs_up"
+  | "thumbs_down"
+  | "abandon"
+  | "dwell"
+  | "follow_up"
+  | "share";
+
+export interface AIInteraction {
+  conversationId: string;
+  messageId?: string;
+  type: AIInteractionType | (string & {});
+  dwellMs?: number;
+  charsCopied?: number;
+  value?: string | number;
+  comment?: string;
 }
 
 /**
@@ -173,8 +331,29 @@ export interface KetPluginApi {
   readonly autocapture: Required<AutocaptureOptions>;
   capture(event: string, properties?: Props, opts?: CaptureOptions): void;
   onHide(cb: () => void): () => void;
+  /** Called with every event the client accepted (after `beforeSend`). */
+  onEvent(cb: (e: KetEvent) => void): () => void;
   /** Current time for events; same clock as the queue. */
   now(): number;
+  /** What the crash and computed chunks read from the core. */
+  state(): PluginState;
+  log(...a: unknown[]): void;
 }
+
+export interface PluginState {
+  host: string;
+  key: string;
+  consent: "granted" | "pending" | "denied";
+  /** The consent bitmask events carry (SDK_SPEC §2). */
+  consentBits: number;
+  anonymousId: string;
+  appUserId: string | null;
+  /** The canonical session uuid. */
+  sessionId: string;
+  userToken?: string;
+  /** `{key: variant}` of the flags read (05 §7.1). */
+  activeFlags: Record<string, string>;
+}
+
 // biome-ignore lint/suspicious/noConfusingVoidType: a plugin may return nothing
 export type KetPlugin = (api: KetPluginApi) => void | (() => void);

@@ -137,6 +137,27 @@ describe("remote evaluation", () => {
     expect(ex.map((e) => e.properties?.$flag).sort()).toEqual(["free", "n", "size"]);
   });
 
+  test("getConfig (05 §9): a json flag's object or array, else the default", async () => {
+    mockEdge((r) =>
+      r.path === EVAL
+        ? flagsBody({
+            cfg: { value: { limit: 3 }, reason: "X" },
+            list: { value: [1, 2], reason: "X" },
+            str: { value: "x", reason: "X" },
+            nil: { value: null, reason: "X" },
+          })
+        : undefined,
+    );
+    const ket = mk({ consent: "granted" });
+    await ket.flags.ready();
+    expect(ket.flags.getConfig("cfg", { limit: 1 })).toEqual({ limit: 3 });
+    expect(ket.flags.getConfig("list", [0])).toEqual([1, 2]);
+    expect(ket.flags.getConfig("list", { limit: 1 })).toEqual({ limit: 1 });
+    expect(ket.flags.getConfig("str", { a: 1 })).toEqual({ a: 1 });
+    expect(ket.flags.getConfig("nil", { a: 1 })).toEqual({ a: 1 });
+    expect(ket.flags.peek("cfg", { limit: 0 } as never, "config")).toEqual({ limit: 3 });
+  });
+
   test("a flag that disappears (reset, unpublished) notifies its listeners", async () => {
     let on = true;
     mockEdge((r) =>

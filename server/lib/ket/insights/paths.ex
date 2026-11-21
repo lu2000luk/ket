@@ -8,8 +8,10 @@ defmodule Ket.Insights.Paths do
         edges: [%{level: 1, source: %{type: "page", name: "/"}, target: %{type: "event", name: "buy"}, count: 4}],
         meta: %{query_ms, rows_read, bytes_read, plans: [:raw], rollup: nil, sampled, cached: false}}
 
-  Counts are sessions. A node is at step `level` of the path; an edge at `level` goes from step `level` to
-  `level + 1`. Per level, nodes and edges past `edge_limit` are summed into `%{type: "other", name: "$other"}`.
+  Counts are sessions (users with `per: "user"` or around a funnel). A node is at step `level` of the path;
+  an edge at `level` goes from step `level` to `level + 1`. Per level, nodes and edges past `edge_limit` are
+  summed into `%{type: "other", name: "$other"}`. Per node, `drop_off` counts the paths that end there and
+  `continued` the rest. The response also echoes `per`, `window`, `funnel_step` and `funnel_mode`.
   """
 
   @types %{"e:" => "event", "p:" => "page", "s:" => "screen"}
@@ -26,14 +28,18 @@ defmodule Ket.Insights.Paths do
       edge_limit: o.edge_limit,
       start: o.start,
       end: o.end,
+      per: o.per,
+      window: o.window,
+      funnel_step: o.funnel_step,
+      funnel_mode: if(o.funnel_step, do: o.funnel_mode),
       nodes:
-        for(
-          [_, l, s, _, c] <- nodes,
-          do: %{level: l, node: to_node(s), count: scale(c, ast.sampling)}
-        ),
+        for [_, l, s, _, c, dc] <- nodes do
+          {c, dc} = {scale(c, ast.sampling), scale(dc, ast.sampling)}
+          %{level: l, node: to_node(s), count: c, drop_off: dc, continued: c - dc}
+        end,
       edges:
         for(
-          [_, l, s, d, c] <- edges,
+          [_, l, s, d, c, _] <- edges,
           do: %{level: l, source: to_node(s), target: to_node(d), count: scale(c, ast.sampling)}
         ),
       meta:

@@ -22,6 +22,8 @@ defmodule Ket.Query.Limits do
     max_bytes_before_external_group_by: 1_000_000_000,
     max_bytes_before_external_sort: 1_000_000_000,
     max_rows_to_read: 5_000_000_000,
+    # automatic sampling (02 §10.4): estimated rows above this read SAMPLE 0.1
+    sampling_threshold: 100_000_000,
     # statements running at once (02 §10.5): per env, per node; a caller waits this long, then 429
     max_env_concurrency: 4,
     max_node_concurrency: 8,

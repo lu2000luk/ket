@@ -8,12 +8,13 @@ defmodule Ket.Revenue.Record do
      event's (02 §8.1), so queries resolve it with `ket_canon` and merged identities count once;
   2. converts amount and MRR to the env's reporting currency (`Ket.Revenue.Money.convert/4`; a missing rate is 0,
      `properties.fx_missing`, telemetry `[:ket, :revenue, :fx_missing]`);
-  3. appends one `{:revenue, columns}` entry per event (table `revenue_events`) and its `$revenue` event (table
-     `events`: the user's timeline, trends, funnels and experiment metrics: `revenue_micros` is the reporting
-     amount, `amount_micros` + `currency` the original) to the WAL, plus a `$identify` of the stand-in id for every
-     customer linked to a user for the first time, so the customer's earlier rows follow the user
-     (`Ket.Users.Identity`, the reconcile replay repairs a missed merge from the stored `$identify`);
-  4. after the append, stores the links and states, then runs the identity merges.
+  3. appends one `{:revenue, columns}` entry per event (table `revenue_events`) to the WAL, then ingests its `$revenue`
+     event (table `events`: the user's timeline, trends, funnels and experiment metrics: `revenue_micros` is the
+     reporting amount, `amount_micros` + `currency` the original) with `Ket.Ingest.ingest_internal/3` (historical,
+     provider timestamps kept), so governance, warnings and the post-ack fan-out apply, plus a `$identify` of the
+     stand-in id for every customer linked to a user for the first time: its fan-out merges the customer's earlier
+     rows into the user (`Ket.Users.Identity`; the reconcile replay repairs a missed merge from the stored event);
+  4. after both, stores the links and states.
 
   A retried job appends the same rows again: `event_key` dedupes `revenue_events` (ReplacingMergeTree, FINAL) and
   the `$revenue` uuid (a hash of env and key) dedupes `events`.
@@ -23,7 +24,6 @@ defmodule Ket.Revenue.Record do
   alias Ket.Ingest.WAL
   alias Ket.Repo
   alias Ket.Revenue.{Customer, Money, Source, Subscription}
-  alias Ket.Users.Identity
 
   @type normalized :: %{events: [map()], links: [map()], states: [map()]}
 
@@ -81,19 +81,34 @@ defmodule Ket.Revenue.Record do
     {known, changed, merges} = link(known, n.links)
     now = System.os_time(:millisecond)
 
-    entries =
-      Enum.flat_map(events, &entries(src, settings, known, &1, now)) ++
-        for {cid, user} <- merges, do: identify(src, cid, user, now)
+    {rows, timeline} =
+      events |> Enum.map(&entries(src, settings, known, &1, now)) |> Enum.unzip()
 
-    with :ok <- append(src.env_id, entries) do
+    identifies = for {cid, user} <- merges, do: identify(src, cid, user, now)
+
+    with :ok <- append(src.env_id, rows),
+         :ok <- ingest(src.env_id, timeline ++ identifies) do
       persist(src, changed, n.states)
-      identities(src, merges, now)
       :ok
     end
   end
 
   defp append(_env, []), do: :ok
   defp append(env, entries), do: WAL.append(env, entries)
+
+  # the timeline events go through the ingest path (governance, warnings, WAL, identity fan-out): server-built,
+  # historical and keeping their provider timestamps
+  defp ingest(_env, []), do: :ok
+
+  defp ingest(env, events) do
+    case Ket.Ingest.ingest_internal(env, %{"events" => events},
+           historical: true,
+           trust_timestamps: true
+         ) do
+      {:ok, _} -> :ok
+      error -> error
+    end
+  end
 
   # ---- customers ------------------------------------------------------------------------------------------------
 
@@ -146,12 +161,13 @@ defmodule Ket.Revenue.Record do
     now = System.os_time(:millisecond)
     merges = if old.app_user_id != user, do: [{cid, user}], else: []
 
-    with :ok <- append(src.env_id, for({c, u} <- merges, do: identify(src, c, u, now))) do
-      persist_customer(src, %{old | app_user_id: user, origin: "explicit"})
+    persist_customer(src, %{old | app_user_id: user, origin: "explicit"})
 
-      # the merge runs on the identity partitions, which write the app DB: never inside the Op's transaction
-      Repo.after_commit(fn -> identities(src, merges, now) end)
-    end
+    # the $identify (and its merge on the identity partitions, which write the app DB) runs after the Op's
+    # transaction; a failure there is repaired by the reconcile replay once the event is stored
+    Repo.after_commit(fn ->
+      ingest(src.env_id, for({c, u} <- merges, do: identify(src, c, u, now)))
+    end)
   end
 
   defp persist_customer(src, %Customer{} = c) do
@@ -203,21 +219,14 @@ defmodule Ket.Revenue.Record do
   @spec stand_in(Source.t(), String.t()) :: String.t()
   def stand_in(src, customer_id), do: "$rev:" <> src.id <> ":" <> customer_id
 
-  defp identify(src, cid, user, now),
-    do:
-      {"$identify", now, stand_in(src, cid), user, nil, nil, 0,
-       uuid(src.env_id, "identify:" <> src.id <> ":" <> cid <> ":" <> user), "{}", nil, nil, [],
-       [], true}
-
-  defp identities(_src, [], _now), do: :ok
-
-  # failures are counted and logged there; the reconcile replay repairs them from the stored $identify
-  defp identities(src, merges, now) do
-    events = for {cid, user} <- merges, do: identify(src, cid, user, now)
-    _ = Identity.process(src.env_id, events, %{key_kind: :sk})
-    :ok
-  catch
-    _, _ -> :ok
+  defp identify(src, cid, user, now) do
+    %{
+      "event" => "$identify",
+      "ts" => now,
+      "uuid" => uuid(src.env_id, "identify:" <> src.id <> ":" <> cid <> ":" <> user),
+      "anonymous_id" => stand_in(src, cid),
+      "app_user_id" => user
+    }
   end
 
   # ---- rows -----------------------------------------------------------------------------------------------------
@@ -261,7 +270,7 @@ defmodule Ket.Revenue.Record do
       version: System.os_time(:microsecond)
     }
 
-    [{:revenue, cols}, timeline(src, e, m, who)]
+    {{:revenue, cols}, timeline(src, e, m, who)}
   end
 
   # the Ket user of an event: its own, the customer's link, else the customer's stand-in id
@@ -303,7 +312,7 @@ defmodule Ket.Revenue.Record do
   # the `$revenue` event of the user's timeline
   defp timeline(src, e, m, who) do
     props =
-      Jason.encode!(%{
+      %{
         "kind" => e.kind,
         "revenue_micros" => m.amount,
         "amount_micros" => e.amount_micros,
@@ -317,10 +326,17 @@ defmodule Ket.Revenue.Record do
         "source_id" => src.id,
         "subscription_id" => e.subscription_id,
         "is_trial" => e.is_trial
-      })
+      }
+      |> Map.reject(fn {_, v} -> is_nil(v) end)
 
-    {"$revenue", e.ts, who.anon, who.app, nil, nil, 0, uuid(src.env_id, e.key), props, nil, nil,
-     [], [], true}
+    who_fields = if who.app, do: %{"app_user_id" => who.app}, else: %{"anonymous_id" => who.anon}
+
+    Map.merge(who_fields, %{
+      "event" => "$revenue",
+      "ts" => e.ts,
+      "uuid" => uuid(src.env_id, e.key),
+      "properties" => props
+    })
   end
 
   defp bit(true), do: 1
@@ -338,7 +354,10 @@ defmodule Ket.Revenue.Record do
     bin
   end
 
-  defp uuid(env_id, key), do: binary_part(:crypto.hash(:sha256, [env_id, 0, key]), 0, 16)
+  defp uuid(env_id, key) do
+    {:ok, s} = :crypto.hash(:sha256, [env_id, 0, key]) |> binary_part(0, 16) |> Ecto.UUID.load()
+    s
+  end
 
   defp dt(ms) when is_integer(ms),
     do: ms |> max(0) |> min(@max_ms) |> DateTime.from_unix!(:millisecond)

@@ -48,10 +48,11 @@ defmodule Ket.Ops.SQL.Query do
     `crashes`, `feedback`, `ai_requests`, `flag_exposures`); `sql.schema` lists their columns. `dialect: "ketql"`
     (default) is ClickHouse SQL plus sugar: `properties.$os`, `properties.plan`, `user.properties.plan`,
     `user.kv.key`, `session.duration`, `groups.<type>.properties.key`, `inCohort('coh_...')`, `'usr_...'` ids, and
-    `{date_from}`/`{date_to}`/`{interval}`/`{filters}` from `variables`. `dialect: "clickhouse"` runs the SQL
-    unchanged. Bind values as `{name:Type}` parameters with `params`. No SETTINGS, FORMAT, INTO OUTFILE or EXPLAIN;
-    at most 10000 rows come back (`meta.truncated`). Errors: `invalid_input` with `details.line`/`column`, or
-    `query_failed` with ClickHouse's message.
+    `{date_from}`/`{date_to}`/`{interval}`/`{filters}` (any filter scope) from `variables`, the project's saved
+    SQL views by name. `dialect: "clickhouse"` runs the SQL unchanged. Bind values as `{name:Type}` parameters with
+    `params`. No SETTINGS, FORMAT, INTO OUTFILE or EXPLAIN; at most 10000 rows come back (`meta.truncated`;
+    sql.download for more). Cached 60 s (`refresh`); `async` returns a query_id for sql.query_result when slow.
+    Errors: `invalid_input` with `details.line`/`column`, or `query_failed` with ClickHouse's message.
     """,
     permission: "sql:read",
     scope: :environment,
@@ -72,5 +73,17 @@ defmodule Ket.Ops.SQL.Query do
     ]
 
   @impl true
-  def run(actor, input, opts), do: SQL.run(Common.input(input), Common.opts(actor, opts))
+  def run(actor, input, opts) do
+    o =
+      Common.run_opts(actor, opts) ++ [cache: if(input.refresh, do: :refresh, else: true)]
+
+    if input.async do
+      case SQL.run_async(Common.input(input), o, input.wait_ms || 5000) do
+        {:running, id} -> {:ok, %{status: "running", query_id: id}}
+        other -> other
+      end
+    else
+      SQL.run(Common.input(input), o)
+    end
+  end
 end
