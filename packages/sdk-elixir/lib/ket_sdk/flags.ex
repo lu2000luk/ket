@@ -373,6 +373,8 @@ defmodule KetSdk.Flags do
       stream: nil,
       fails: 0,
       polling: false,
+      # the one live :poll timer; polling off leaves it to fire and stop, so a flap never starts a second loop
+      poll_t: nil,
       # the summary event's id: it is about this process, not a user
       proc: "anon_" <> Base.encode16(:crypto.strong_rand_bytes(16), case: :lower)
     }
@@ -402,9 +404,10 @@ defmodule KetSdk.Flags do
 
   @impl true
   def handle_info(:poll, %{polling: true} = s) do
-    Process.send_after(self(), :poll, s.poll)
-    {:noreply, fetch(s)}
+    {:noreply, fetch(%{s | poll_t: Process.send_after(self(), :poll, s.poll)})}
   end
+
+  def handle_info(:poll, s), do: {:noreply, %{s | poll_t: nil}}
 
   def handle_info(:reopen, s), do: {:noreply, if(s.stream, do: s, else: open(s))}
   def handle_info(:summary, s), do: {:noreply, summary(s, true)}
@@ -495,8 +498,9 @@ defmodule KetSdk.Flags do
   defp patch(_, _), do: nil
 
   defp polling(s, on) do
-    if on and not s.polling, do: Process.send_after(self(), :poll, s.poll)
-    %{s | polling: on}
+    if on and s.poll_t == nil,
+      do: %{s | polling: true, poll_t: Process.send_after(self(), :poll, s.poll)},
+      else: %{s | polling: on}
   end
 
   defp open(s) do

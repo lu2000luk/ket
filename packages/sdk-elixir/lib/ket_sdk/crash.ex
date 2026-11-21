@@ -327,7 +327,14 @@ defmodule KetSdk.Crash do
           drop(s, "ratelimit_backoff", 1)
 
         length(s.queue) >= @max_queue ->
-          %{drop(s, "queue_overflow", 1) | queue: tl(s.queue) ++ [item]}
+          # the head stays while it is in flight: result/2 pops it, so the oldest waiting one goes
+          queue =
+            case {s.inflight, s.queue} do
+              {nil, [_ | rest]} -> rest
+              {_, [head, _ | rest]} -> [head | rest]
+            end
+
+          %{drop(s, "queue_overflow", 1) | queue: queue ++ [item]}
 
         true ->
           %{s | queue: s.queue ++ [item]}

@@ -6,7 +6,7 @@ defmodule KetSdk.CrashTest do
 
   alias KetSdk.{FakeAdapter, TestJSON}
 
-  setup do
+  setup ctx do
     name = :"ket_crash_#{System.unique_integer([:positive])}"
 
     start_supervised!(
@@ -17,7 +17,7 @@ defmodule KetSdk.CrashTest do
        adapter: {FakeAdapter, self()},
        release: "api@1.2.3",
        environment: "production",
-       crash_rate: 2,
+       crash_rate: ctx[:crash_rate] || 2,
        flush_at: 1000,
        flush_interval: 600_000,
        shutdown_timeout: 100}
@@ -134,6 +134,28 @@ defmodule KetSdk.CrashTest do
     FakeAdapter.reply(from, {:ok, 200, [], "{}"})
     assert flush(name) == :ok
     assert stats(name) == %{queued: 0, dropped: %{}, inflight: false}
+  end
+
+  @tag crash_rate: 100
+  test "a full queue drops the oldest waiting crash, never the one in flight", %{name: name} do
+    for i <- 1..31, do: KetSdk.capture_message("m#{i}", name: name)
+    {from, {_, [{_, c1}]}} = next_crash()
+    assert c1["message"] == "m1"
+    # m1 is in flight; m31 overflowed the queue of 30, so m2 (waiting) is the one dropped
+    queue = :sys.get_state(Module.concat(name, "Crash")).queue
+    assert length(queue) == 30
+    assert [m1, m3 | _] = Enum.map(queue, fn {_, p} -> TestJSON.plain(p)["message"] end)
+    assert {m1, m3} == {"m1", "m3"}
+    FakeAdapter.reply(from, {:ok, 200, [], "{}"})
+
+    {from, {_, [{_, c3}, {_, report}]}} = next_crash()
+    assert c3["message"] == "m3"
+
+    assert report["discarded_events"] == [
+             %{"reason" => "queue_overflow", "category" => "error", "quantity" => 1}
+           ]
+
+    FakeAdapter.reply(from, {:ok, 200, [], "{}"})
   end
 
   test "KetSdk.Plug records the request without credentials or query", %{name: name} do
