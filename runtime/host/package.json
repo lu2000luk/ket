@@ -1,0 +1,22 @@
+{
+  "name": "@ket/host",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Trusted workerd host worker (03 §4.2). `pnpm build` writes host.js, which Ket.Scripts.Runtime.Proc embeds",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "build": "node build.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "biome check ."
+  },
+  "devDependencies": {
+    "@ket/script-runtime": "workspace:*",
+    "@types/node": "24.19.2",
+    "esbuild": "0.28.2",
+    "typescript": "6.0.3",
+    "vitest": "5.1.1",
+    "workerd": "1.20261120.1"
+  }
+}

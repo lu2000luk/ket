@@ -1,0 +1,871 @@
+// The script API over the bridge (03 §7, §5.4): per-user handles, ctx construction and the global objects.
+// Anything that needs a later issue (net.fetch #48, connectors #55, flags #63, ...) still maps to its bridge op;
+// the Elixir side answers `unavailable` until that issue lands.
+import { createHash } from "node:crypto";
+import { bucket, murmur3 } from "@ket/flags-core";
+import {
+  cur,
+  defs,
+  type Effect,
+  type Inv,
+  type Json,
+  KetError,
+  schedules as schedulesList,
+} from "./core.ts";
+
+type Obj = Record<string, unknown>;
+
+// ───────── users, KV, flags, offers ─────────
+/** A user is passed to the bridge by Ket id, or `{app_id}` when only the customer's id is known. */
+export function uref(u: unknown): unknown {
+  if (typeof u === "string") return u;
+  const o = (u ?? {}) as { id?: string; appId?: string };
+  if (o.id) return o.id;
+  if (o.appId) return { app_id: o.appId };
+  throw new KetError("invalid_input", "expected a user (usr_… id or appId)");
+}
+
+interface Cell {
+  v: unknown;
+  ver: number;
+}
+
+function kvApi(inv: Inv, user: unknown) {
+  const read = async (keys: string[]) =>
+    ((await inv.call<{ values: Record<string, Cell> }>("user.kv.get", { user, keys })).values ??
+      {}) as Record<string, Cell>;
+  const cas = (key: string, value: unknown, extra: Obj) =>
+    inv.call<{ ok: boolean; ver?: number }>("user.kv.cas", {
+      user,
+      key,
+      value,
+      idem: inv.nextIdem(),
+      ...extra,
+    });
+  return {
+    async get(key: string) {
+      return (await read([key]))[key]?.v;
+    },
+    async getMany(keys: string[]) {
+      const values = await read([...keys]);
+      return Object.fromEntries(Object.entries(values).map(([k, c]) => [k, c.v]));
+    },
+    async set(key: string, value: unknown, opts?: { ttlMs?: number }) {
+      const ttl_ms = opts?.ttlMs;
+      if (typeof value !== "function") {
+        await cas(key, value, { ttl_ms }); // no expect_ver: unconditional write
+        return value;
+      }
+      for (let i = 0; i < 5; i++) {
+        const cell = (await read([key]))[key];
+        const next = (value as (o: unknown) => unknown)(cell?.v);
+        if ((await cas(key, next, { expect_ver: cell?.ver ?? null, ttl_ms })).ok) return next;
+      }
+      throw new KetError("conflict", `kv.set("${key}"): compare-and-set kept losing`);
+    },
+    async incr(key: string, by = 1) {
+      return (
+        await inv.call<{ value: number }>("user.kv.incr", { user, key, by, idem: inv.nextIdem() })
+      ).value;
+    },
+    async delete(key: string) {
+      await cas(key, null, {});
+    },
+  };
+}
+
+function flagsApi(inv: Inv, user: unknown) {
+  const override = (key: string, variant: string | null, ttlMs?: number) =>
+    inv.call("flags.override", { key, user, variant, ttl_ms: ttlMs }).then(() => undefined);
+  return {
+    // the stored override lives in the reserved KV namespace; reading it is a plain KV read
+    async get(key: string) {
+      const r = await inv.call<{ values?: Record<string, Cell> }>("user.kv.get", {
+        user,
+        keys: [`$flags.${key}`],
+      });
+      const cell = r.values?.[`$flags.${key}`];
+      return cell?.v ?? null;
+    },
+    set: (key: string, variant: string, opts?: { ttlMs?: number }) =>
+      override(key, variant, opts?.ttlMs),
+    clear: (key: string) => override(key, null),
+    evaluate: (key: string) => inv.call("flags.evaluate", { key, user }),
+  };
+}
+
+function offersApi(inv: Inv, user: unknown) {
+  return {
+    active: () => inv.call<unknown[]>("offers.active", { user }),
+    async grant(key: string, opts: { value: unknown; ttlMs?: number; replace?: boolean }) {
+      return (
+        await inv.call<{ status: string }>("offers.grant", {
+          user,
+          key,
+          value: opts.value,
+          ttl_ms: opts.ttlMs,
+          replace: opts.replace,
+          idem: inv.nextIdem(),
+        })
+      ).status;
+    },
+    revoke: (key: string) => inv.call("offers.revoke", { user, key }).then(() => undefined),
+  };
+}
+
+/** User snapshot (from ctx or `users.get`) plus the handles bound to the invocation. */
+export function makeUser(inv: Inv, snap: Obj): Obj {
+  const user = uref(snap);
+  return {
+    counts: {},
+    spending: {},
+    ...snap,
+    kv: kvApi(inv, user),
+    flags: flagsApi(inv, user),
+    offers: offersApi(inv, user),
+    inCohort: async (cohort: string) =>
+      (await inv.call<{ member: boolean }>("users.in_cohort", { user, cohort })).member,
+    eventCount: async (name: string, opts?: { sinceMs?: number }) =>
+      (
+        await inv.call<{ count: number }>("users.event_count", {
+          user,
+          name,
+          since_ms: opts?.sinceMs,
+        })
+      ).count,
+    setProps: (set: Obj, opts?: { once?: boolean }) =>
+      inv
+        .call("users.set_props", opts?.once ? { user, set_once: set } : { user, set })
+        .then(() => undefined),
+    unsetProps: (keys: string[]) =>
+      inv.call("users.set_props", { user, unset: [...keys] }).then(() => undefined),
+  };
+}
+
+// ───────── effects installed on ctx by hook family (03 §6.2) ─────────
+type Fx = Record<string, (...a: never[]) => Effect>;
+const modelId = (m: unknown): unknown =>
+  typeof m === "string" ? m : ((m as Obj).alias ?? (m as Obj).id);
+const crashFx = {
+  setPriority: (v: number) => ({ t: "crash.set_priority", v }),
+  addTags: (tags: Obj) => ({ t: "crash.add_tags", tags }),
+  assign: (member: string) => ({ t: "crash.assign", member }),
+  ignore: (o?: { untilMs?: number }) => ({ t: "crash.ignore", until_ms: o?.untilMs }),
+  skipAlerts: () => ({ t: "crash.skip_alerts" }),
+};
+const FX: [RegExp, Fx][] = [
+  [/^crash\./, crashFx as unknown as Fx],
+  [
+    /^crash\.beforeGroup/,
+    {
+      setFingerprint: (parts: string[]) => ({ t: "crash.set_fingerprint", parts }),
+    } as unknown as Fx,
+  ],
+  [
+    /^feedback\.submitted/,
+    {
+      setCategory: (v: string) => ({ t: "feedback.set_category", v }),
+      addTags: (tags: string[]) => ({ t: "feedback.add_tags", tags }),
+      setSentiment: (v: string) => ({ t: "feedback.set_sentiment", v }),
+    } as unknown as Fx,
+  ],
+  [
+    /^ai\./,
+    {
+      setParams: (params: Obj) => ({ t: "ai.set_params", params }),
+      tag: (key: string, value: string) => ({ t: "ai.tag", key, value }),
+      logMode: (mode: string) => ({ t: "ai.set_log_mode", mode }),
+      setAbortBehavior: (v: string) => ({ t: "ai.set_abort_behavior", v }),
+    } as unknown as Fx,
+  ],
+  [
+    /^ai\.onRequest\.beforeSend/,
+    {
+      setMessages: (messages: unknown[]) => ({ t: "ai.set_messages", messages }),
+      addFallback: (m: unknown) => ({ t: "ai.add_fallback", model: modelId(m) }),
+      block: (o: Obj) => ({ t: "ai.block", ...o }),
+    } as unknown as Fx,
+  ],
+  [
+    /^journeys\.step/,
+    {
+      next: (node: string) => ({ t: "journeys.next", node }),
+      setVar: (key: string, value: unknown) => ({ t: "journeys.set_var", key, value }),
+    } as unknown as Fx,
+  ],
+  [
+    /^messaging\.beforeSend/,
+    {
+      cancel: (reason: string) => ({ t: "messaging.cancel", reason }),
+      setVar: (key: string, value: unknown) => ({ t: "messaging.set_var", key, value }),
+    } as unknown as Fx,
+  ],
+];
+const CONVERSATION_FX: Fx = {
+  setModel: (m: unknown) => ({ t: "ai.conversation.set_model", model: modelId(m) }),
+  setModelReasoningEffort: (v: unknown) => ({ t: "ai.conversation.set_model_reasoning_effort", v }),
+  setMetadata: (key: string, value: string) => ({ t: "ai.conversation.set_metadata", key, value }),
+  clearOverrides: () => ({ t: "ai.conversation.clear_overrides" }),
+} as unknown as Fx;
+
+function bind(inv: Inv, target: Obj, fx: Fx): void {
+  for (const [name, mk] of Object.entries(fx)) {
+    target[name] = (...a: never[]) => inv.effect(mk(...a));
+  }
+}
+
+// ───────── config, models, clients ─────────
+export interface Cfg {
+  v: number;
+  vars: Obj;
+  models: Obj[];
+  clients: string[];
+}
+const cfgCache = new Map<string, Cfg>(); // (env, v) → config; cleared with the isolate
+export async function resolveConfig(inv: Inv, env: string, ref: Obj | undefined): Promise<Cfg> {
+  const v = ref?.v as number;
+  const k = `${env}:${v}`;
+  let cfg = ref && "vars" in ref ? (ref as unknown as Cfg) : cfgCache.get(k);
+  cfg ??= await inv.call<Cfg>("config.get", { v }); // ref miss: the isolate was re-created
+  cfgCache.delete(k);
+  cfgCache.set(k, cfg);
+  if (cfgCache.size > 16) cfgCache.delete(cfgCache.keys().next().value as string);
+  return cfg;
+}
+
+function modelRegistry(models: Obj[]) {
+  const by = new Map(models.map((m) => [String(m.alias ?? m.id), m]));
+  const reg = (alias: string) => {
+    const m = by.get(alias);
+    if (!m) throw new KetError("unknown_model", `unknown model alias "${alias}"`);
+    return m;
+  };
+  const list = () => [...models];
+  reg.list = list;
+  reg.has = (alias: string) => by.has(alias);
+  reg.forDeciding = (f: { aliases?: string[]; tags?: string[]; requires?: string[] } = {}) => {
+    const sel = models.filter(
+      (m) =>
+        m.usageDescription &&
+        (!f.aliases || f.aliases.includes(m.alias as string)) &&
+        [...(f.tags ?? []), ...(f.requires ?? [])].every((t) => (m.tags as string[]).includes(t)),
+    );
+    return {
+      models: sel,
+      format: () => sel.map((m) => `- ${m.alias}: ${m.usageDescription}`).join("\n"),
+    };
+  };
+  return reg;
+}
+
+function clientRegistry(slugs: string[]) {
+  const reg = (slug: string) => {
+    if (!slugs.includes(slug)) throw new KetError("unknown_client", `unknown client "${slug}"`);
+    return slug;
+  };
+  reg.list = () => [...slugs];
+  return reg;
+}
+
+// ───────── ctx ─────────
+export interface Call {
+  hook: string;
+  inv: string;
+  deadline: number;
+  key?: string;
+  requestId?: string;
+  env?: string;
+  ctx?: Obj;
+  config?: Obj;
+}
+
+export async function buildCtx(inv: Inv, call: Call): Promise<Obj> {
+  const snap = call.ctx ?? {};
+  const cfg = await resolveConfig(inv, call.env ?? "", call.config);
+  const inSnap = (snap.invocation ?? {}) as Obj;
+  inv.idempotencyKey = (inSnap.idempotencyKey as string) ?? inv.id;
+  inv.timezone = ((snap.project as Obj | undefined)?.timezone as string) ?? "UTC";
+  const models = cfg.models as Obj[];
+  const ctx: Obj = {
+    ...snap,
+    invocation: {
+      id: inv.id,
+      hook: call.hook,
+      attempt: 1,
+      idempotencyKey: inv.idempotencyKey,
+      deadlineAt: call.deadline,
+      scriptVersion: call.key?.split(":")[0] ?? "",
+      deployment: null,
+      depth: 0,
+      dryRun: false,
+      ...inSnap,
+    },
+    config: cfg.vars,
+    models: modelRegistry(models),
+    clients: clientRegistry(cfg.clients),
+    data: snap.data ?? {},
+    user: snap.user ? makeUser(inv, snap.user as Obj) : null,
+    log: Object.fromEntries(
+      ["debug", "info", "warn", "error"].map((l) => [
+        l,
+        (msg: string, attrs?: unknown) => inv.log(l, msg, attrs),
+      ]),
+    ),
+    waitUntil: (p: Promise<unknown>) => inv.track(p),
+    toJSON: () => snap,
+  };
+  const id = call.hook.replace(/:.*$/, "");
+  for (const [re, fx] of FX) if (re.test(id)) bind(inv, ctx, fx);
+  if (ctx.conversation) bind(inv, ctx.conversation as Obj, CONVERSATION_FX);
+  if (ctx.request && (ctx.request as Obj).url && id.startsWith("http.route")) {
+    const r = ctx.request as {
+      method: string;
+      url: string;
+      headers?: Record<string, string>;
+      body?: string;
+    };
+    ctx.request = new Request(r.url, { method: r.method, headers: r.headers, body: r.body });
+    ctx.query = new URL(r.url).searchParams;
+  }
+  return ctx;
+}
+
+/** Handler results must be JSON; a Response from `http.route` becomes `{status, headers, body}`. */
+export async function toResult(r: unknown): Promise<unknown> {
+  if (r === undefined) return null;
+  if (r instanceof Response) {
+    return { status: r.status, headers: Object.fromEntries(r.headers), body: await r.text() };
+  }
+  return r;
+}
+
+// ───────── bytes ─────────
+const enc = new TextEncoder();
+const b64 = (b: Uint8Array): string => Buffer.from(b).toString("base64");
+const unb64 = (s: string): Uint8Array<ArrayBuffer> => new Uint8Array(Buffer.from(s, "base64"));
+type Body = string | ArrayBuffer | Uint8Array;
+const bytes = (b: Body): Uint8Array =>
+  typeof b === "string" ? enc.encode(b) : new Uint8Array(b as ArrayBuffer);
+
+// ───────── utils ─────────
+interface FetchInit {
+  method?: string;
+  headers?: Record<string, string>;
+  body?: Body;
+  json?: Json;
+  timeoutMs?: number;
+  sign?: { secret: string };
+}
+
+async function netFetch(url: string, init: FetchInit = {}): Promise<Response> {
+  const headers = { ...init.headers };
+  let body = init.body;
+  if (init.json !== undefined) {
+    body = JSON.stringify(init.json);
+    headers["content-type"] ??= "application/json";
+  }
+  const r = await cur().call<{
+    status: number;
+    headers?: Record<string, string>;
+    body_b64?: string;
+  }>("net.fetch", {
+    url_ref: url,
+    method: init.method ?? (body === undefined ? "GET" : "POST"),
+    headers,
+    body_b64: body === undefined ? undefined : b64(bytes(body)),
+    timeout_ms: init.timeoutMs,
+    sign: init.sign ? { secret: init.sign.secret } : undefined,
+  });
+  const data = r.body_b64 ? unb64(r.body_b64) : null;
+  return new Response(r.status === 204 || r.status === 304 ? null : data, {
+    status: r.status,
+    headers: r.headers,
+  });
+}
+
+async function hook2result(p: Promise<Response>) {
+  const res = await p;
+  return { ok: res.ok, status: res.status, body: await res.text() };
+}
+
+function discord(url: string, m: Obj) {
+  const payload = {
+    content: m.content,
+    username: m.username,
+    avatar_url: m.avatarUrl,
+    embeds: m.embeds,
+    allowed_mentions: m.allowedMentions,
+  };
+  if (typeof m.content === "string" && m.content.length > 2000) {
+    throw new KetError("invalid_input", "discord content is over 2000 characters");
+  }
+  const target = m.threadId ? `${url}${url.includes("?") ? "&" : "?"}thread_id=${m.threadId}` : url;
+  const files = (m.files ?? []) as { name: string; contentType: string; data: Uint8Array }[];
+  if (!files.length)
+    return hook2result(netFetch(target, { method: "POST", json: payload as Json }));
+  const fd = new FormData();
+  fd.set("payload_json", JSON.stringify(payload));
+  files.forEach((f, i) => {
+    fd.set(`files[${i}]`, new Blob([f.data as BlobPart], { type: f.contentType }), f.name);
+  });
+  const mp = new Response(fd); // serializes the multipart body and picks the boundary
+  return mp.arrayBuffer().then((body) =>
+    hook2result(
+      netFetch(target, {
+        method: "POST",
+        headers: { "content-type": mp.headers.get("content-type") as string },
+        body,
+      }),
+    ),
+  );
+}
+
+async function slack(url: string, m: Obj) {
+  const files = (m.attachments ?? []) as { name: string; contentType: string; data: Uint8Array }[];
+  if (!files.length) {
+    return hook2result(
+      netFetch(url, {
+        method: "POST",
+        json: { text: m.text, blocks: m.blocks, thread_ts: m.threadTs } as Json,
+      }),
+    );
+  }
+  if (!m.botToken || !m.channel)
+    throw new KetError("invalid_input", "slack attachments need botToken and channel");
+  const auth = { authorization: `Bearer ${m.botToken}` };
+  const api = (method: string, init: FetchInit) =>
+    netFetch(`https://slack.com/api/${method}`, { method: "POST", ...init });
+  const uploaded: { id: string; title: string }[] = [];
+  for (const f of files) {
+    const q = new URLSearchParams({ filename: f.name, length: String(f.data.byteLength) });
+    const up = (await (
+      await api("files.getUploadURLExternal", {
+        headers: { ...auth, "content-type": "application/x-www-form-urlencoded" },
+        body: q.toString(),
+      })
+    ).json()) as { ok: boolean; upload_url: string; file_id: string };
+    if (!up.ok) throw new KetError("upstream_error", "slack files.getUploadURLExternal failed");
+    await netFetch(up.upload_url, {
+      method: "POST",
+      headers: { "content-type": f.contentType },
+      body: f.data,
+    });
+    uploaded.push({ id: up.file_id, title: f.name });
+  }
+  return hook2result(
+    api("files.completeUploadExternal", {
+      headers: auth,
+      json: {
+        files: uploaded,
+        channel_id: m.channel,
+        initial_comment: m.text,
+        thread_ts: m.threadTs,
+      } as unknown as Json,
+    }),
+  );
+}
+
+async function verifyHmac(o: {
+  secret: string;
+  payload: string;
+  scheme?: string;
+  headers?: Record<string, string>;
+  signature?: string;
+  algo?: string;
+  encoding?: string;
+}): Promise<boolean> {
+  const secret = await secretsApi.get(o.secret);
+  const std = (o.scheme ?? "raw") === "standard-webhooks";
+  const key = await crypto.subtle.importKey(
+    "raw",
+    std && secret.startsWith("whsec_") ? unb64(secret.slice(6)) : enc.encode(secret),
+    { name: "HMAC", hash: o.algo === "sha1" ? "SHA-1" : "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const mac = async (s: string) =>
+    new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(s)));
+  const same = (a: string, b: string) =>
+    a.length === b.length &&
+    [...a].reduce((d, c, i) => d | (c.charCodeAt(0) ^ b.charCodeAt(i)), 0) === 0;
+  if (!std) {
+    const m = await mac(o.payload);
+    const want = o.encoding === "base64" ? b64(m) : Buffer.from(m).toString("hex");
+    return same(want, o.signature ?? "");
+  }
+  const h = Object.fromEntries(
+    Object.entries(o.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]),
+  );
+  const id = h["webhook-id"];
+  const ts = h["webhook-timestamp"];
+  if (!id || !ts || !h["webhook-signature"]) return false;
+  if (Math.abs(Date.now() / 1000 - Number(ts)) > 300) return false;
+  const want = b64(await mac(`${id}.${ts}.${o.payload}`));
+  return h["webhook-signature"]
+    .split(" ")
+    .some((s) => s.startsWith("v1,") && same(s.slice(3), want));
+}
+
+const startOfToday = (tz: string, now = Date.now()): number => {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: tz,
+    hourCycle: "h23",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).formatToParts(now);
+  const p = Object.fromEntries(parts.map((x) => [x.type, Number(x.value)]));
+  // shortcut: a DST change inside the current day moves this by an hour; use a tz library if that ever matters
+  return now - (((p.hour * 60 + p.minute) * 60 + p.second) * 1000 + (now % 1000));
+};
+
+function appDb(name: string) {
+  const q = (
+    kind_op: string,
+    payload: Obj,
+    o: { timeoutMs?: number; maxRows?: number; cacheTtlMs?: number } = {},
+  ) =>
+    cur().call("appdb.query", {
+      connector: name,
+      kind_op,
+      payload,
+      timeout_ms: o.timeoutMs,
+      max_rows: o.maxRows,
+      cache_ttl_ms: o.cacheTtlMs,
+    });
+  const collection = (c: string) =>
+    new Proxy(
+      {},
+      {
+        get:
+          (_t, m: string) =>
+          (...args: unknown[]) =>
+            q(`collection.${m}`, { collection: c, args }),
+      },
+    );
+  // sql: query(sql, params, opts); everything else (redis commands, http verbs) is `kind_op = method name`
+  return new Proxy(
+    {},
+    {
+      get: (_t, m: string) =>
+        m === "collection"
+          ? collection
+          : m === "query"
+            ? (sql: string, params: unknown[] = [], o?: Obj) => q("sql.query", { sql, params }, o)
+            : (...args: unknown[]) => q(m, { args }),
+    },
+  );
+}
+
+const duration = (ms: number) => (n: number) => n * ms;
+export const utils = {
+  now: () => Date.now(),
+  today: () => startOfToday(cur().timezone),
+  days: duration(86_400_000),
+  hours: duration(3_600_000),
+  minutes: duration(60_000),
+  seconds: duration(1_000),
+  time(v: unknown): number | null {
+    if (typeof v === "number" && Number.isFinite(v)) return v < 1e11 ? Math.round(v * 1000) : v;
+    if (typeof v !== "string" || !v.trim()) return null;
+    if (/^-?\d+(\.\d+)?$/.test(v.trim())) return utils.time(Number(v));
+    const t = Date.parse(v);
+    return Number.isNaN(t) ? null : t;
+  },
+  int(v: unknown, fallback = 0): number {
+    const n = Number.parseInt(String(v), 10);
+    return Number.isNaN(n) ? fallback : n;
+  },
+  float(v: unknown, fallback = 0): number {
+    const n = Number.parseFloat(String(v));
+    return Number.isNaN(n) ? fallback : n;
+  },
+  bool: (v: unknown): boolean =>
+    v === true ||
+    (typeof v === "string" ? ["true", "1", "yes", "on"].includes(v.toLowerCase()) : v === 1),
+  clamp: (n: number, min: number, max: number) => Math.min(max, Math.max(min, n)),
+  hash: (input: string, algo: "sha256" | "murmur3" = "sha256") =>
+    algo === "murmur3"
+      ? murmur3(input).toString(16).padStart(8, "0")
+      : createHash("sha256").update(input).digest("hex"),
+  bucket: (key: string, salt = "") => bucket(salt, "b", key),
+  uuid: () => crypto.randomUUID(),
+  app: { db: appDb },
+  fetch: netFetch,
+  discordWebhook: discord,
+  slackWebhook: slack,
+  webhook: (
+    url: string,
+    body: Json,
+    o: { method?: string; headers?: Record<string, string>; sign?: { secret: string } } = {},
+  ) =>
+    hook2result(
+      netFetch(url, { method: o.method ?? "POST", headers: o.headers, json: body, sign: o.sign }),
+    ),
+  file: (name: string, content: Body, contentType = "application/octet-stream") => ({
+    name,
+    contentType,
+    data: bytes(content),
+  }),
+  verifyHmac,
+  ext: new Proxy(
+    {},
+    {
+      get:
+        (_t, name: string) =>
+        (args: Obj = {}) =>
+          cur().call("ext.call", { name, args }),
+    },
+  ),
+  async smartDecide(req: Obj): Promise<unknown> {
+    const inv = cur();
+    const { mode, input, instructions, timeoutMs, cacheTtlMs } = req;
+    const sel =
+      mode === "pickModel"
+        ? { candidates: ((req.models as Obj).models ?? req.models) as Obj[] }
+        : mode === "classify"
+          ? { labels: req.labels }
+          : { question: req.question };
+    if (sel.candidates) sel.candidates = sel.candidates.map((m) => modelId(m) as never);
+    try {
+      const r = await inv.call<{ choice: unknown }>("ai.smart_decide", {
+        mode,
+        ...sel,
+        input,
+        instructions,
+        timeout_ms: timeoutMs,
+        cache_ttl_ms: cacheTtlMs,
+      });
+      return r.choice ?? undefined;
+    } catch (e) {
+      // "never throws for deadline": any failure of the decision is "no decision"
+      if (
+        e instanceof KetError &&
+        ["deadline_exceeded", "unavailable", "rate_limited"].includes(e.code)
+      )
+        return undefined;
+      throw e;
+    }
+  },
+};
+
+// ───────── globals ─────────
+export const secretsApi = {
+  ref: (name: string) => `https://ket-secret.invalid/${name}`,
+  get: async (name: string) => (await cur().call<{ value: string }>("secrets.get", { name })).value,
+};
+
+const rid = () => `evt_${crypto.randomUUID().replaceAll("-", "")}`;
+
+export const events = defs(
+  {
+    event: (name: string) => defs({}, { trigger: `events.trigger:${name}` }),
+    trigger(name: string, from: Obj = {}) {
+      const isCtx = typeof from.toJSON === "function";
+      const o = isCtx ? { user: from.user, data: (from.toJSON as () => Obj)() } : from;
+      return cur().call("events.trigger", {
+        name,
+        user: o.user ? uref(o.user) : undefined,
+        props: o.props,
+        data: o.data,
+        id: rid(),
+        ts: (o.ts as number) ?? Date.now(),
+      });
+    },
+  },
+  { transform: "events.transform" },
+);
+
+export const users = defs(
+  {
+    async get(ref: unknown): Promise<Obj | null> {
+      const inv = cur();
+      const u = uref(ref);
+      const snap = await inv.call<Obj | null>("users.get", {
+        ref: typeof u === "string" ? { id: u } : u,
+      });
+      return snap && makeUser(inv, snap);
+    },
+  },
+  {
+    created: "users.created",
+    identified: "users.identified",
+    merged: "users.merged",
+    deleted: "users.deleted",
+  },
+);
+
+export const sessions = defs({}, { ended: "sessions.ended" });
+export const cohorts = {
+  cohort: (k: string) => defs({}, { entered: `cohorts.entered:${k}`, left: `cohorts.left:${k}` }),
+};
+export const crash = defs(
+  {},
+  {
+    report: "crash.report",
+    issueCreated: "crash.issueCreated",
+    regressed: "crash.regressed",
+    beforeGroup: "crash.beforeGroup",
+  },
+);
+export const feedback = defs(
+  {},
+  { submitted: "feedback.submitted", surveyResponse: "feedback.surveyResponse" },
+);
+
+export const ai = defs(
+  {
+    provider: (slug: string) =>
+      defs(
+        {},
+        Object.fromEntries(
+          ["convertRequest", "convertResponse", "convertStream", "convertError"].map((n) => [
+            n,
+            `ai.provider.${n}:${slug}`,
+          ]),
+        ),
+      ),
+    onRequest: defs(
+      {},
+      {
+        initialPickModel: "ai.onRequest.initialPickModel",
+        beforeSend: "ai.onRequest.beforeSend",
+        onError: "ai.onRequest.onError",
+      },
+    ),
+    conversation: defs(
+      {},
+      {
+        newMessage: "ai.conversation.newMessage",
+        started: "ai.conversation.started",
+        ended: "ai.conversation.ended",
+      },
+    ),
+    eval: defs({}, { score: "ai.eval.score" }),
+    async complete(req: Obj): Promise<unknown> {
+      return cur().call("ai.complete", {
+        model_alias: modelId(req.model),
+        messages: req.messages,
+        params: {
+          max_tokens: req.maxTokens,
+          temperature: req.temperature,
+          reasoning_effort: req.reasoningEffort,
+          timeout_ms: req.timeoutMs,
+        },
+      });
+    },
+  },
+  {
+    onResponse: "ai.onResponse",
+    satisfactionEstimated: "ai.satisfactionEstimated",
+    budgetExceeded: "ai.budgetExceeded",
+  },
+);
+
+export const flags = {
+  flag: (key: string) =>
+    defs(
+      {
+        setState: (patch: {
+          enabled?: boolean;
+          rollout?: { ruleId?: string; percent: number };
+          comment: string;
+        }) =>
+          cur()
+            .call("flags.set_state", {
+              key,
+              enabled: patch.enabled,
+              rollout: patch.rollout && {
+                rule_id: patch.rollout.ruleId,
+                percent: patch.rollout.percent,
+              },
+              comment: patch.comment,
+            })
+            .then(() => undefined),
+      },
+      { evaluate: `flags.evaluate:${key}` },
+    ),
+  async get(key: string, user?: unknown) {
+    return (
+      await cur().call<{ value: unknown }>("flags.evaluate", {
+        key,
+        user: user ? uref(user) : undefined,
+      })
+    ).value;
+  },
+  override: (user: unknown, key: string, variant: string | null, opts?: { ttlMs?: number }) =>
+    flagsApi(cur(), uref(user)).set(key, variant as string, opts),
+};
+
+export const journeys = {
+  journey: (key: string) => ({
+    step: (node: string) => defs({}, { run: `journeys.step:${key}:${node}` }),
+  }),
+  async enroll(journey: string, user: unknown, vars?: Obj) {
+    return (
+      await cur().call<{ status: string }>("journeys.enroll", { journey, user: uref(user), vars })
+    ).status;
+  },
+};
+
+export const messaging = defs({}, { beforeSend: "messaging.beforeSend" });
+
+export const schedules = {
+  cron(name: string, expr: string, opts?: { timezone?: string }) {
+    schedulesList.push({ name, cron: expr, tz: opts?.timezone });
+    return defs({}, { run: `schedules.cron:${name}` });
+  },
+};
+
+export const jobs = {
+  job: (name: string) => defs({}, { run: `jobs.run:${name}` }),
+  enqueue(name: string, args: Obj = {}, o: Obj = {}) {
+    return cur().call("jobs.enqueue", {
+      name,
+      args,
+      delay_ms: o.delayMs,
+      run_at: o.runAt,
+      unique_key: o.uniqueKey,
+      max_attempts: o.maxAttempts,
+      user: o.user ? uref(o.user) : undefined,
+    });
+  },
+};
+
+export const computed = {
+  // shortcut: value()'s ttlMs option is not forwarded; the dispatcher (#49) owns the cache TTL
+  value: (key: string) => defs({}, { compute: `computed.compute:${key}` }),
+  set: (
+    key: string,
+    value: unknown,
+    o: { user?: unknown; ttlMs?: number; public?: boolean } = {},
+  ) =>
+    cur()
+      .call("computed.set", {
+        key,
+        value,
+        user: o.user ? uref(o.user) : undefined,
+        ttl_ms: o.ttlMs,
+        public: o.public,
+      })
+      .then(() => undefined),
+  async get(key: string, o: { user?: unknown } = {}) {
+    return (
+      (
+        await cur().call<{ value?: unknown }>("computed.get", {
+          key,
+          user: o.user ? uref(o.user) : undefined,
+        })
+      )?.value ?? undefined
+    );
+  },
+  delete: (key: string, o: { user?: unknown } = {}) =>
+    cur()
+      .call("computed.delete", { key, user: o.user ? uref(o.user) : undefined })
+      .then(() => undefined),
+};
+
+export const http = { route: (spec: string) => defs({}, { handle: `http.route:${spec}` }) };
+export const webhooks = {
+  incoming: (name: string) => defs({}, { receive: `webhooks.receive:${name}` }),
+};

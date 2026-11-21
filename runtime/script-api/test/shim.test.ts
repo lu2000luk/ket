@@ -1,0 +1,428 @@
+import { beforeEach, describe, expect, test } from "vitest";
+import "../src/globals.ts";
+import { type BridgeEnv, cur, Inv, type Res, resetRegistry, runIn } from "../src/core.ts";
+import Entry from "../src/entry.ts";
+
+// biome-ignore lint/suspicious/noExplicitAny: tests poke at loosely typed script globals and ctx objects
+type G = Record<string, any>;
+const g = globalThis as unknown as G;
+
+interface Seen {
+  kind: "call" | "batch";
+  op?: string;
+  args?: unknown;
+  ops?: { op: string; args: unknown }[];
+  inv: string;
+  meta: { deadline?: number; rid?: string };
+}
+
+/** Fake bridge: answers per op, records every wire call. */
+function fake(
+  answer: (op: string, args: G) => Res | Promise<Res> = () => ({ ok: true, data: {} }),
+) {
+  const seen: Seen[] = [];
+  const env: BridgeEnv = {
+    async call(inv, meta, op, args) {
+      seen.push({ kind: "call", op, args, inv, meta });
+      return answer(op, args as G);
+    },
+    async batch(inv, meta, ops) {
+      seen.push({ kind: "batch", ops, inv, meta });
+      return { results: await Promise.all(ops.map((o) => answer(o.op, o.args as G))) };
+    },
+  };
+  return { env, seen };
+}
+
+function entry(env: BridgeEnv) {
+  const waits: Promise<unknown>[] = [];
+  const e = new Entry(
+    { waitUntil: (p: Promise<unknown>) => waits.push(p), props: {} },
+    { KET: env },
+  );
+  return { e, waits };
+}
+
+const call = (hook: string, extra: object = {}) => ({
+  hook,
+  inv: "inv_1",
+  deadline: Date.now() + 5000,
+  env: "env_t",
+  ctx: { user: { id: "usr_1", appId: "a1" }, project: { timezone: "UTC" } },
+  config: { v: 1, vars: { greeting: "hi" }, models: [], clients: ["web"] },
+  ...extra,
+});
+
+beforeEach(() => resetRegistry());
+
+describe("bridge auto-batching", () => {
+  test("calls in one microtask turn become one batch; a lone call stays a call", async () => {
+    const { env, seen } = fake(() => ({ ok: true, data: { id: 1 } }));
+    const inv = new Inv(env, "inv_9", Date.now() + 1000, "req-1");
+    await runIn(inv, async () => {
+      await Promise.all([
+        g.users.get({ id: "usr_1" }),
+        g.users.get({ id: "usr_2" }),
+        g.secrets.get("x"),
+      ]);
+      await g.secrets.get("y");
+    });
+    expect(seen.map((s) => s.kind)).toEqual(["batch", "call"]);
+    expect(seen[0].ops?.map((o) => o.op)).toEqual(["users.get", "users.get", "secrets.get"]);
+    expect(seen[0].inv).toBe("inv_9");
+    expect(seen[0].meta.rid).toBe("req-1");
+    expect(inv.calls).toBe(4);
+  });
+
+  test("more than 32 ops are split into batches of at most 32", async () => {
+    const { env, seen } = fake();
+    const inv = new Inv(env, "inv_9", Date.now() + 1000);
+    await runIn(inv, () =>
+      Promise.all(Array.from({ length: 70 }, (_, i) => cur().call("config.get", { v: i }))),
+    );
+    expect(seen.map((s) => s.ops?.length)).toEqual([32, 32, 6]);
+  });
+
+  test("per-op errors reject only that op; a failed batch rejects all", async () => {
+    const { env } = fake((op) =>
+      op === "bad"
+        ? { ok: false, error: { code: "not_found", message: "nope" } }
+        : { ok: true, data: op },
+    );
+    const inv = new Inv(env, "inv_9", Date.now() + 1000);
+    const [a, b] = await runIn(inv, () =>
+      Promise.allSettled([cur().call("good", {}), cur().call("bad", {})]),
+    );
+    expect(a).toMatchObject({ status: "fulfilled", value: "good" });
+    expect(b).toMatchObject({
+      status: "rejected",
+      reason: { name: "KetError", code: "not_found" },
+    });
+
+    const ended = { ok: false, error: { code: "forbidden_capability", message: "ended" } } as const;
+    const down: BridgeEnv = { call: async () => ended, batch: async () => ended };
+    const inv2 = new Inv(down, "inv_9", Date.now() + 1000);
+    const rs = await runIn(inv2, () =>
+      Promise.allSettled([cur().call("a", {}), cur().call("b", {})]),
+    );
+    expect(rs.map((r) => (r as PromiseRejectedResult).reason.code)).toEqual([
+      "forbidden_capability",
+      "forbidden_capability",
+    ]);
+  });
+
+  test("outside an invocation a global handle fails with invocation_ended", async () => {
+    return expect(g.secrets.get("x")).rejects.toMatchObject({
+      code: "forbidden_capability",
+      details: { reason: "invocation_ended" },
+    });
+  });
+});
+
+describe("invoke", () => {
+  test("handler result, effects and logs", async () => {
+    g.crash.report = (ctx: G) => {
+      ctx.setPriority(5);
+      ctx.addTags({ a: "b" });
+      ctx.log.info("seen", { n: 1 });
+      return { ok: true, greeting: ctx.config.greeting, hook: ctx.invocation.hook };
+    };
+    const { env, seen } = fake();
+    const out = (await entry(env).e.invoke(call("crash.report"))) as G;
+    expect(out).toMatchObject({
+      result: { ok: true, greeting: "hi", hook: "crash.report" },
+      effects: [
+        { t: "crash.set_priority", v: 5 },
+        { t: "crash.add_tags", tags: { a: "b" } },
+      ],
+      pending: 0,
+      cpu_ms: null,
+      bridge: { calls: 0 },
+    });
+    expect(out.logs[0]).toMatchObject({ lvl: "info", msg: "seen", attrs: { n: 1 } });
+    expect(seen).toEqual([]);
+  });
+
+  test("a throw becomes {error} and discards effects", async () => {
+    g.crash.report = (ctx: G) => {
+      ctx.setPriority(5);
+      throw new TypeError("boom");
+    };
+    const out = (await entry(fake().env).e.invoke(call("crash.report"))) as G;
+    expect(out.error).toMatchObject({ name: "TypeError", message: "boom" });
+    expect(out.effects).toEqual([]);
+    expect(out.result).toBeUndefined();
+  });
+
+  test("an unregistered hook is an error response", async () => {
+    const out = (await entry(fake().env).e.invoke(call("crash.regressed"))) as G;
+    expect(out.error).toMatchObject({ code: "not_found" });
+  });
+
+  test("config by reference: cache hit, then config.get on a miss", async () => {
+    g.crash.report = (ctx: G) => ctx.config;
+    const full = { v: 7, vars: { x: 1 }, models: [], clients: [] };
+    const { env, seen } = fake(() => ({ ok: true, data: full }));
+    const { e } = entry(env);
+    await e.invoke(call("crash.report", { env: "env_c", config: full }));
+    const hit = (await e.invoke(call("crash.report", { env: "env_c", config: { v: 7 } }))) as G;
+    expect(hit.result).toEqual({ x: 1 });
+    expect(seen).toEqual([]);
+    const miss = (await e.invoke(
+      call("crash.report", { env: "env_other", config: { v: 7 } }),
+    )) as G;
+    expect(miss.result).toEqual({ x: 1 });
+    expect(seen.map((s) => s.op)).toEqual(["config.get"]);
+    expect(seen[0].args).toEqual({ v: 7 });
+  });
+
+  test("floating promises: sync hook returns at once, finishes under waitUntil and reports via invocation.complete", async () => {
+    g.crash.report = (ctx: G) => {
+      ctx.user.kv.incr("n").catch(() => {}); // not awaited
+      return "done";
+    };
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const { env, seen } = fake(async (op) => {
+      if (op !== "user.kv.incr") return { ok: true, data: {} };
+      await gate;
+      return { ok: false, error: { code: "unavailable", message: "late" } };
+    });
+    const { e, waits } = entry(env);
+    const out = (await e.invoke(call("crash.report"))) as G;
+    expect(out).toMatchObject({ result: "done", pending: 1 });
+    release();
+    await Promise.all(waits);
+    const done = seen.find((s) => s.op === "invocation.complete");
+    expect(done?.args).toMatchObject({ errors: [{ name: "KetError", message: "late" }] });
+  });
+
+  test(".background hooks answer only after their bridge work finished", async () => {
+    g.crash.report.background = (ctx: G) => {
+      ctx.user.kv.incr("n");
+    };
+    const { env, seen } = fake();
+    const out = (await entry(env).e.invoke(call("crash.report.background"))) as G;
+    expect(out.pending).toBe(0);
+    expect(out.bridge.calls).toBe(1);
+    expect(seen[0]).toMatchObject({ op: "user.kv.incr", args: { by: 1, key: "n", user: "usr_1" } });
+  });
+
+  test("effects are capped at 100", async () => {
+    g.crash.report = (ctx: G) => {
+      for (let i = 0; i < 101; i++) ctx.setPriority(1);
+    };
+    const out = (await entry(fake().env).e.invoke(call("crash.report"))) as G;
+    expect(out.error.code).toBe("invalid_input");
+  });
+});
+
+describe("user KV", () => {
+  test("get, getMany, set, delete and idempotency keys", async () => {
+    const { env, seen } = fake((op, args) =>
+      op === "user.kv.get"
+        ? {
+            ok: true,
+            data: {
+              values: Object.fromEntries(args.keys.map((k: string) => [k, { v: k, ver: 2 }])),
+            },
+          }
+        : { ok: true, data: { ok: true, ver: 3 } },
+    );
+    g.crash.report = async (ctx: G) => {
+      const one = await ctx.user.kv.get("a");
+      const many = await ctx.user.kv.getMany(["b", "c"]);
+      await ctx.user.kv.set("k", 5, { ttlMs: 1000 });
+      await ctx.user.kv.delete("k");
+      return { one, many };
+    };
+    const out = (await entry(env).e.invoke(
+      call("crash.report", {
+        ctx: { user: { id: "usr_1" }, invocation: { idempotencyKey: "idem" } },
+      }),
+    )) as G;
+    expect(out.result).toEqual({ one: "a", many: { b: "b", c: "c" } });
+    expect(seen.filter((s) => s.op === "user.kv.cas").map((s) => s.args)).toEqual([
+      { user: "usr_1", key: "k", value: 5, ttl_ms: 1000, idem: "idem:1" },
+      { user: "usr_1", key: "k", value: null, idem: "idem:2" },
+    ]);
+  });
+
+  test("updater form loops compare-and-set up to 5 times, then conflicts", async () => {
+    let ver = 1;
+    const { env, seen } = fake((op) =>
+      op === "user.kv.get"
+        ? { ok: true, data: { values: { n: { v: 10, ver: ver++ } } } }
+        : { ok: true, data: { ok: ver > 2 } },
+    );
+    g.crash.report = (ctx: G) => ctx.user.kv.set("n", (old: number) => old + 1);
+    const ok = (await entry(env).e.invoke(call("crash.report"))) as G;
+    expect(ok.result).toBe(11);
+    expect(seen.filter((s) => s.op === "user.kv.cas").map((s) => (s.args as G).expect_ver)).toEqual(
+      [1, 2],
+    );
+
+    const never = fake((op) =>
+      op === "user.kv.get" ? { ok: true, data: { values: {} } } : { ok: true, data: { ok: false } },
+    );
+    const bad = (await entry(never.env).e.invoke(call("crash.report"))) as G;
+    expect(bad.error.code).toBe("conflict");
+    expect(never.seen.filter((s) => s.op === "user.kv.cas")).toHaveLength(5);
+  });
+});
+
+describe("globals", () => {
+  test("events.trigger from a ctx forwards the user and ctx.toJSON() as data", async () => {
+    const { env, seen } = fake((op) => ({
+      ok: true,
+      data: op === "events.trigger" ? { id: "evt_x" } : {},
+    }));
+    g.crash.report = (ctx: G) => g.events.trigger("signup", ctx);
+    const out = (await entry(env).e.invoke(call("crash.report"))) as G;
+    expect(out.result).toEqual({ id: "evt_x" });
+    expect(seen[0].args).toMatchObject({
+      name: "signup",
+      user: "usr_1",
+      data: { user: { id: "usr_1", appId: "a1" } },
+    });
+    expect((seen[0].args as G).id).toMatch(/^evt_/);
+  });
+
+  test("hook registration: accessors, background, keyed ids, manifest", async () => {
+    g.crash.report = (ctx: G) => ctx;
+    g.crash.report.background = g.hook({ durable: true }, () => {});
+    g.events.event("signup").trigger = () => {};
+    g.flags.flag("f").evaluate.background = () => {};
+    g.journeys.journey("j").step("n").run = () => {};
+    g.schedules.cron("nightly", "0 3 * * *", { timezone: "UTC" }).run = () => {};
+    g.capabilities({ kv: "read" });
+    expect(() => {
+      g.ai.provider("p").convertRequest.background = () => {};
+    }).toThrowError(/no_background_variant/);
+    expect(() => {
+      g.crash.report = 5;
+    }).toThrowError(TypeError);
+    const m = (await entry(fake().env).e.manifest()) as G;
+    expect(m.hooks.map((h: G) => h.id).sort()).toEqual(
+      [
+        "crash.report",
+        "crash.report.background",
+        "events.trigger:signup",
+        "flags.evaluate.background:f",
+        "journeys.step:j:n",
+        "schedules.cron:nightly",
+      ].sort(),
+    );
+    expect(m.hooks.find((h: G) => h.id === "crash.report.background").options).toEqual({
+      durable: true,
+    });
+    expect(m.schedules).toEqual([{ name: "nightly", cron: "0 3 * * *", tz: "UTC" }]);
+    expect(m.capabilities).toEqual({ kv: "read" });
+    g.crash.report = undefined;
+    expect(((await entry(fake().env).e.manifest()) as G).hooks.map((h: G) => h.id)).not.toContain(
+      "crash.report",
+    );
+  });
+
+  test("secrets, utils.fetch (base64 wire), model registry and smartDecide", async () => {
+    const { env, seen } = fake((op, args) => {
+      if (op === "net.fetch") {
+        const body_b64 = Buffer.from('{"z":1}').toString("base64");
+        return { ok: true, data: { status: 201, headers: { "x-a": "b" }, body_b64 } };
+      }
+      if (op === "ai.smart_decide") return { ok: true, data: { choice: args.candidates[0] } };
+      return { ok: true, data: { value: "s3cret" } };
+    });
+    g.crash.report = async (ctx: G) => {
+      const ref: string = g.secrets.ref("hook");
+      const r = await g.utils.fetch(`${ref}/x`, {
+        method: "POST",
+        json: { a: 1 },
+        headers: { authorization: `Bearer ${g.secrets.ref("t")}` },
+      });
+      const pick = await g.utils.smartDecide({
+        mode: "pickModel",
+        models: ctx.models.forDeciding(),
+      });
+      return {
+        ref,
+        status: r.status,
+        body: await r.json(),
+        has: ctx.models.has("fast"),
+        same: Object.is(ctx.models("fast"), ctx.models("fast")),
+        pick,
+        plain: await g.secrets.get("n"),
+      };
+    };
+    const models = [{ alias: "fast", id: "mdl_1", usageDescription: "cheap", tags: [] }];
+    const out = (await entry(env).e.invoke(
+      call("crash.report", { config: { v: 1, vars: {}, models, clients: [] } }),
+    )) as G;
+    expect(out.result).toMatchObject({
+      ref: "https://ket-secret.invalid/hook",
+      status: 201,
+      body: { z: 1 },
+      has: true,
+      same: true,
+      pick: "fast",
+      plain: "s3cret",
+    });
+    const f = seen.find((s) => s.op === "net.fetch")?.args as G;
+    expect(f).toMatchObject({
+      url_ref: "https://ket-secret.invalid/hook/x",
+      method: "POST",
+      headers: { "content-type": "application/json" },
+    });
+    expect(Buffer.from(f.body_b64, "base64").toString()).toBe('{"a":1}');
+  });
+
+  test("utils helpers", async () => {
+    let u: G = {};
+    g.crash.report = () => {
+      u = g.utils;
+    };
+    await entry(fake().env).e.invoke(call("crash.report"));
+    expect(u.time("2026-01-01T00:00:00Z")).toBe(Date.UTC(2026, 0, 1));
+    expect(u.time(1_700_000_000)).toBe(1_700_000_000_000);
+    expect(u.time("nope")).toBeNull();
+    expect([u.int("12px"), u.int("x", 7), u.float("1.5e1"), u.bool("YES"), u.bool(0)]).toEqual([
+      12,
+      7,
+      15,
+      true,
+      false,
+    ]);
+    expect(u.clamp(9, 0, 5)).toBe(5);
+    expect(u.hash("a")).toBe("ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb");
+    expect(u.bucket("u1", "s")).toBe(u.bucket("u1", "s"));
+    expect(u.days(2)).toBe(172_800_000);
+  });
+
+  test("verifyHmac: standard-webhooks and raw", async () => {
+    const secret = `whsec_${Buffer.from("k3y").toString("base64")}`;
+    const { createHmac } = await import("node:crypto");
+    const ts = String(Math.floor(Date.now() / 1000));
+    const sig = createHmac("sha256", "k3y").update(`m1.${ts}.body`).digest("base64");
+    const raw = createHmac("sha256", secret).update("body").digest("hex");
+    const { env } = fake(() => ({ ok: true, data: { value: secret } }));
+    g.crash.report = async () => ({
+      std: await g.utils.verifyHmac({
+        secret: "s",
+        payload: "body",
+        scheme: "standard-webhooks",
+        headers: { "webhook-id": "m1", "webhook-timestamp": ts, "webhook-signature": `v1,${sig}` },
+      }),
+      stdBad: await g.utils.verifyHmac({
+        secret: "s",
+        payload: "bodyX",
+        scheme: "standard-webhooks",
+        headers: { "webhook-id": "m1", "webhook-timestamp": ts, "webhook-signature": `v1,${sig}` },
+      }),
+      raw: await g.utils.verifyHmac({ secret: "s", payload: "body", signature: raw }),
+    });
+    const out = (await entry(env).e.invoke(call("crash.report"))) as G;
+    expect(out.result).toEqual({ std: true, stdBad: false, raw: true });
+  });
+});
