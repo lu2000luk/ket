@@ -18,7 +18,7 @@ defmodule Ket.Ingest do
   `Ket.Ingest.Rows`.
   """
   use Boundary,
-    deps: [Ket.Keys, Ket.Wire, Ket.Error, Ket.ID, Ket.Cluster, Ket.Compliance, Ket.CH],
+    deps: [Ket.Keys, Ket.Wire, Ket.Error, Ket.ID, Ket.Cluster, Ket.Compliance, Ket.CH, Ket.Users],
     exports: [
       WAL,
       FanOut,

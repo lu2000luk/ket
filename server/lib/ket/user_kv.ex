@@ -13,7 +13,7 @@ defmodule Ket.UserKV do
 
   Write options: `ttl_ms:` (set/cas/incr; `incr` keeps the expiry when omitted), `idem:` (a retry with the same id
   never applies twice; the owner remembers the last 64 per user, 02 §9.5), `durable: true`, `timeout:`.
-  Not done yet: the 24 h age limit of idem keys and key copying on user merge.
+  Not done yet: the 24 h age limit of idem keys.
   """
   use Boundary,
     deps: [Ket.Actor, Ket.Error, Ket.ID, Ket.Repo, Ket.Shard],
@@ -124,6 +124,27 @@ defmodule Ket.UserKV do
 
   defp conflict?({:error, %Error{code: :conflict}}), do: true
   defp conflict?(_), do: false
+
+  @doc """
+  Moves `from`'s live keys into `to` on a user merge (02 §8.3): a key `to` already has wins, the others are copied
+  with new versions while the limits allow (the rest are dropped). Durable and idempotent under `idem:` (default
+  random) like `Ket.Shard.merge_user/4`, whose pinned-reply scheme it shares.
+  """
+  @spec merge(String.t(), String.t(), String.t(), keyword()) :: :ok | {:error, Error.t()}
+  def merge(env_id, from, to, opts \\ []) do
+    idem = Keyword.get_lazy(opts, :idem, fn -> Base.encode16(:crypto.strong_rand_bytes(8)) end)
+    o = [durable: true, keep: true]
+    {take, merge} = {"kvtake:" <> idem, "kvmerge:" <> idem}
+
+    with {:ok, taken} <-
+           Shard.run(shard_key(env_id, from), {State, :take, [now()]}, [{:idem, take} | o]),
+         {:ok, _} <-
+           Shard.run(shard_key(env_id, to), {State, :absorb, [taken, now()]}, [{:idem, merge} | o]) do
+      Shard.run(shard_key(env_id, from), {Shard.State, :forget, [take]}, safe: true)
+      Shard.run(shard_key(env_id, to), {Shard.State, :forget, [merge]}, safe: true)
+      :ok
+    end
+  end
 
   @doc "Writes a reserved (`$`) key; the entry point for Ket's own features, never for scripts."
   @spec put_reserved(String.t(), String.t(), String.t(), term(), keyword()) ::

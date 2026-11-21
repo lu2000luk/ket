@@ -28,7 +28,8 @@ defmodule Ket.Ops do
       Ket.Query,
       Ket.Repo,
       Ket.Tenancy,
-      Ket.UserKV
+      Ket.UserKV,
+      Ket.Users
     ],
     exports: []
 
@@ -43,6 +44,7 @@ defmodule Ket.Ops do
     Ket.Ops.Environments.IdentityGet,
     Ket.Ops.Environments.IdentityRotate,
     Ket.Ops.Environments.IdentityUpdate,
+    Ket.Ops.Environments.SetIdentityLink,
     Ket.Ops.Flags.ValidateExpression,
     Ket.Ops.Insights.Query,
     Ket.Ops.Registries.List,
@@ -51,7 +53,10 @@ defmodule Ket.Ops do
     Ket.Ops.Users.KvDelete,
     Ket.Ops.Users.KvGet,
     Ket.Ops.Users.KvList,
-    Ket.Ops.Users.KvSet
+    Ket.Ops.Users.KvSet,
+    Ket.Ops.Users.LinkedGet,
+    Ket.Ops.Users.Merge,
+    Ket.Ops.Users.Unmerge
   ]
 
   @by_name Enum.reduce(@ops, %{}, fn mod, acc ->

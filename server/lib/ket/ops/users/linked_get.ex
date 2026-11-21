@@ -1,0 +1,72 @@
+defmodule Ket.Ops.Users.LinkedGet do
+  @moduledoc "Op `users.linked_get` (02 §8.6, OD-31): read-only profile of a user in the linked environment."
+
+  alias Ket.Users.Links
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "UsersLinkedGetInput",
+      type: :object,
+      properties: %{
+        env_id: %Schema{type: :string, description: "The linking environment (`env_...`)"},
+        kind: %Schema{type: :string, enum: ["anonymous", "app_user"]},
+        distinct_id: %Schema{type: :string, minLength: 1, maxLength: 200}
+      },
+      required: [:env_id, :kind, :distinct_id],
+      additionalProperties: false
+    })
+  end
+
+  defmodule Output do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "UsersLinkedProfile",
+      type: :object,
+      properties: %{
+        env_id: %Schema{type: :string, description: "The linked environment read from"},
+        user_id: %Schema{
+          type: :string,
+          description: "Canonical user id in the linked environment"
+        },
+        properties: %Schema{type: :object, additionalProperties: true},
+        kv: %Schema{type: :array, items: Ket.Ops.Users.KvEntry}
+      }
+    })
+  end
+
+  use Ket.Op,
+    name: "users.linked_get",
+    summary: "Read a user's profile from the linked environment",
+    description: """
+    For an environment linked read-only to another environment of the project (for example staging linked to
+    production), reads the same person there: give the anonymous id or app user id as `distinct_id` and its `kind`.
+    Returns the linked environment's canonical user id, user properties and User Store entries (reserved `$` keys
+    excluded). Nothing is written. Fails with not_found when the environment has no link.
+    """,
+    permission: "users:read",
+    scope: :environment,
+    input: Input,
+    output: Output,
+    http: {:get, "/api/v1/environments/:env_id/users/linked/:kind/:distinct_id"},
+    risk: :read,
+    toolset: :users,
+    pii_output: true,
+    examples: [
+      %{
+        input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", kind: "app_user", distinct_id: "42"},
+        note: "staging reads the production profile of app user 42"
+      }
+    ]
+
+  @impl true
+  def run(_actor, input, opts) do
+    kind = String.to_existing_atom(input.kind)
+    Links.profile(opts[:target].env_id, kind, input.distinct_id, opts)
+  end
+end
