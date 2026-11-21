@@ -102,8 +102,45 @@ defmodule Ket.Config do
     prod? = Keyword.get(opts, :prod?, false)
 
     with {:ok, parsed} <- parse_vars(env, prod?),
-         {:ok, config} <- validate(parsed) do
+         {:ok, config} <- validate(parsed),
+         :ok <- distinct_ports(config) do
       {:ok, config |> Keyword.update!(:roles, &with_implied_state/1) |> put_ch_credentials()}
+    end
+  end
+
+  # port 0 is "any free port" (tests), so only a fixed equal pair collides
+  defp distinct_ports(config) do
+    if config[:http_port] == config[:admin_port] and config[:http_port] != 0,
+      do:
+        {:error,
+         "KET_HTTP_PORT and KET_ADMIN_PORT: expected different ports, both are #{config[:http_port]}"},
+      else: :ok
+  end
+
+  @doc """
+  Boot checks that touch the disk, run by config/runtime.exs in prod (where the edge uses the disk WAL): on an
+  `edge` node `KET_WAL_DIR` must be an absolute, writable directory (created if missing).
+  """
+  @spec preflight(keyword) :: :ok | {:error, String.t()}
+  def preflight(config) do
+    dir = config[:wal_dir]
+    probe = Path.join(dir, ".ket-write-probe")
+
+    cond do
+      :edge not in config[:roles] ->
+        :ok
+
+      Path.type(dir) != :absolute ->
+        {:error, "KET_WAL_DIR: expected an absolute path, got #{inspect(dir)}"}
+
+      true ->
+        with :ok <- File.mkdir_p(dir), :ok <- File.write(probe, ""), :ok <- File.rm(probe) do
+          :ok
+        else
+          {:error, reason} ->
+            {:error,
+             "KET_WAL_DIR: #{inspect(dir)} is not writable (#{:file.format_error(reason)})"}
+        end
     end
   end
 
@@ -147,7 +184,7 @@ defmodule Ket.Config do
         {:ok, @roles}
 
       true ->
-        {:ok, Enum.map(names, &String.to_existing_atom/1)}
+        {:ok, names |> Enum.uniq() |> Enum.map(&String.to_existing_atom/1)}
     end
   end
 

@@ -1,6 +1,13 @@
 import Config
 
-case Ket.Config.from_env(System.get_env(), prod?: config_env() == :prod) do
+prod? = config_env() == :prod
+
+result =
+  with {:ok, boot} <- Ket.Config.from_env(System.get_env(), prod?: prod?),
+       :ok <- if(prod?, do: Ket.Config.preflight(boot), else: :ok),
+       do: {:ok, boot}
+
+case result do
   {:ok, boot} ->
     config :ket, :boot, boot
 

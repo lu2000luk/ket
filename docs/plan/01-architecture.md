@@ -1181,25 +1181,29 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_APP_DB_URL` / `KET_APP_DB_READ_URL` / `KET_APP_DB_POOL_SIZE` | — / — / 20 | §5 |
 | `KET_JOBS_DB_URL` | = app DB | only for spike S1 fallback |
 | `KET_CH_URL` / `KET_CH_READ_URL` / `KET_CH_CLUSTER` | — | `http(s)://user:pass@host:8123/ket`; cluster name enables `{on_cluster}` |
+| `KET_CH_USER` | — | replaces the user in `KET_CH_URL(S)`, so credentials need no URL escaping (with `KET_CH_PASSWORD`) |
+| `KET_HTTP_ACCEPTORS` / `KET_HTTP_MAX_CONNECTIONS` | 256 / 16384 | public listener acceptor pool and connection cap (02 §6.2) |
 | `KET_STORAGE_URL` | `file:///var/lib/ket/objects` | or `s3://bucket?region=&endpoint=` |
 | `KET_VALKEY_URL` | — | optional |
 | `KET_CLUSTER_STRATEGY` / `KET_CLUSTER_QUERY` / `KET_ERLANG_COOKIE` | `none` | `gossip`, `k8s_dns`, `epmd` |
 | `KET_WAL_DIR` / `KET_WAL_MAX_BYTES` | `/var/lib/ket/wal` / 20 GiB | §6.3 |
-| `KET_WORKERD_BIN` / `KET_WORKERD_PROCS` / `KET_WORKERD_MEMORY_MAX` | bundled / **1** (OD-74) / 1 GiB | workerd binary, processes per scripts node, cgroup `memory.max` per process |
+| `KET_WORKERD_BIN` / `KET_WORKERD_PROCS` / `KET_WORKERD_MEMORY_MAX` | `workerd` on `PATH` (the image bundles it) / **1** (OD-74) / 1 GiB | workerd binary, processes per scripts node, cgroup `memory.max` per process |
 | `KET_GEOIP_DB` | bundled DB-IP Lite **[verify license/attribution]** | mmdb path; a MaxMind GeoLite2/GeoIP2 mmdb is accepted (OD-35) |
 | `KET_SMTP_URL` | — | dashboard emails + messaging (v1) |
 | `KET_TELEMETRY_OTLP_ENDPOINT` | — | export Ket's own traces/metrics |
 | `KET_LOG_FORMAT` / `KET_LOG_LEVEL` | `json` / `info` | |
 | `KET_INGEST_MAX_INFLIGHT` / `KET_INGEST_TRUSTED_PROXIES` / `KET_INGEST_SKEW_THRESHOLD_MS` | 4096 / — / 60000 | 02 §6.3, §6.5 |
-| `KET_WAL_FSYNC` | `group` | `group`, `interval_10ms`, `none` (02 §6.9) |
+| `KET_INGEST_REGION_HEADER` / `KET_INGEST_REGION_SUBDIVISION_HEADER` | — | consent region from a trusted proxy's geo header, e.g. `cf-ipcountry` / `cf-region-code` (02 §6.5) |
+| `KET_WAL_FSYNC` | `group` | `group`, `interval_10ms`, `none` (02 §6.9; `none` logs a boot warning: acks are not durable) |
 | `KET_GEOIP_AUTO_UPDATE` | `true` | monthly DB-IP Lite refresh |
-| `KET_SCRIPTS_MAX_INFLIGHT` / `KET_SCRIPTS_MAX_ISOLATES_PER_PROC` / `KET_SCRIPTS_SANDBOX_PROCS` | auto / 128 / 1 | 03 §3 |
+| `KET_SCRIPTS_MAX_INFLIGHT` / `KET_SCRIPTS_MAX_ISOLATES_PER_PROC` / `KET_SCRIPTS_SANDBOX_PROCS` | 256 / 128 / 1 | 03 §3 |
 | `KET_SCRIPTS_ALLOW_HTTP` | `false` | allow plain `http://` egress from scripts (03 §5.5) |
 | `KET_SCRIPTS_WAL_HOOK_MAX_BYTES` / `KET_SCRIPTS_WAL_HOOK_MAX_LAG_S` | 2 GiB / 3600 | hook WAL consumer budget (D16) |
 | `KET_PLUGINS_ENABLED` / `KET_PLUGINS_DIR` | `true` / — | Elixir hook modules loaded dynamically by admins (OD-08, 03 §13); `false` turns the feature off |
 | `KET_TSC_BIN` / `KET_ESBUILD_BIN` | bundled | script build (03 §9.2) |
 | `KET_CONNECTORS_ALLOW_LOCAL_FILES` | `false` | SQLite connector files (03 §12) |
-| `KET_WORKERD_MODE` | `process` | `process` (compose), `sidecar` (k8s), `nocgroup` (no cgroup delegation) |
+| `KET_WORKERD_MODE` | `process` (the image and compose set `nocgroup`) | `process`, `sidecar` (k8s, accepted once the Helm chart lands), `nocgroup` (no cgroup delegation; the non-root image) |
+| `KET_WEBHOOKS_ALLOW_PRIVATE_NETWORK` | `false` | outbound webhooks may reach RFC 1918 / CGNAT / ULA targets; loopback and metadata stay blocked (§13) |
 | `KET_DOCS_URL` | `<KET_PUBLIC_URL>/docs` | base of the bundled markdown docs for error `type` URLs and UI links (R-4, OD-75) |
 | `KET_AUTO_MIGRATE` | `true` | run app-DB/CH migrations at boot (08 §6) |
 | `KET_PHONE_HOME` | `off` | opt-in anonymous usage ping (08 §9.5) |

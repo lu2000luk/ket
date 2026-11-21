@@ -31,6 +31,21 @@ defmodule Ket.RolesTest do
     assert started(Ket.Config.roles()) == Enum.sort(Ket.Config.roles())
   end
 
+  test "state starts first; a role that gives up stays down without taking its parent along" do
+    assert [{:role, :state}, {:role, :edge}] =
+             Enum.map(Ket.Roles.child_specs([:edge, :state]), & &1.id)
+
+    {:ok, sup} = Supervisor.start_link(Ket.Roles.child_specs([:jobs]), strategy: :one_for_one)
+    [{_, role, _, _}] = Supervisor.which_children(sup)
+    ref = Process.monitor(role)
+    # a supervisor past its restart intensity exits :shutdown
+    :sys.terminate(role, :shutdown)
+    assert_receive {:DOWN, ^ref, :process, _, :shutdown}
+    assert [{{:role, :jobs}, :undefined, :supervisor, _}] = Supervisor.which_children(sup)
+    assert Process.alive?(sup)
+    Supervisor.stop(sup)
+  end
+
   test "the application starts the configured roles" do
     boot = Application.fetch_env!(:ket, :boot)
     ids = for {{:role, r}, _, _, _} <- Supervisor.which_children(Ket.Supervisor), do: r

@@ -1,6 +1,6 @@
 # Single node (01 §10.1): Ket (all roles) + ClickHouse, app DB = libSQL file on the ket-data volume.
 # Setup: cp .env.example .env, set KET_SECRET_KEY_BASE and KET_CH_PASSWORD, then docker compose up --build.
-# Host ports are overridable (KET_ADMIN_HOST_PORT); container ports keep the plan's values.
+# Host ports are overridable (KET_HTTP_HOST_PORT, KET_ADMIN_HOST_PORT); container ports keep the plan's values.
 name: ${COMPOSE_PROJECT_NAME:-ket}
 
 services:
@@ -22,7 +22,8 @@ services:
       # the non-root image cannot create cgroups; see README "Resource limits for scripts"
       KET_WORKERD_MODE: ${KET_WORKERD_MODE:-nocgroup}
     ports:
-      # the public listener (8080/8081) is not served yet; only the admin port is published, to loopback
+      # the public listener (SDKs, ingest, flags, AI; 01 §10.1); the admin port only to loopback
+      - "${KET_HTTP_HOST_PORT:-8080}:8080"
       - "127.0.0.1:${KET_ADMIN_HOST_PORT:-9090}:9090"
     volumes:
       # also holds the ingest WAL (KET_WAL_DIR=/var/lib/ket/wal), which is not replicated (OD-40): keep it on durable storage
