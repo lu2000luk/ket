@@ -53,6 +53,9 @@ export function subscribe<T>(
   const seen = new Map<string, number>();
   let etag = "";
   let pollT: ReturnType<typeof setTimeout> | undefined;
+  // one poll loop: `active` says whether it should go on, `busy` that a poll is in flight
+  let active = false;
+  let busy = false;
   let closed = false;
 
   const deliver = (e: Entry) => {
@@ -69,6 +72,7 @@ export function subscribe<T>(
 
   const poll = async () => {
     pollT = undefined;
+    busy = true;
     try {
       const h = { ...headers(api), ...(etag ? { "if-none-match": etag } : {}) };
       const res = u
@@ -93,10 +97,12 @@ export function subscribe<T>(
     } catch (e) {
       api.log("computed poll failed", e);
     }
-    if (!closed) pollT = tm(() => void poll(), POLL);
+    busy = false;
+    if (active && !closed) pollT = tm(() => void poll(), POLL);
   };
   const polling = (on: boolean) => {
-    if (on && !pollT) void poll();
+    active = on;
+    if (on && !pollT && !busy) void poll();
     if (!on) {
       clearTimeout(pollT);
       pollT = undefined;
