@@ -3,6 +3,7 @@ package dev.ket
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
@@ -91,6 +92,9 @@ public interface Scheduler {
     public fun execute(task: Runnable)
 
     public fun schedule(delayMs: Long, task: Runnable): Cancellable
+
+    /** Ends the thread after the queued tasks; later tasks are ignored. */
+    public fun close() {}
 }
 
 /** A [Scheduler] on one daemon thread. */
@@ -98,12 +102,23 @@ public class ExecutorScheduler(name: String) : Scheduler {
     private val ex = ScheduledThreadPoolExecutor(1) { r -> Thread(r, name).apply { isDaemon = true } }
 
     override fun execute(task: Runnable) {
-        ex.execute(task)
+        try {
+            ex.execute(task)
+        } catch (e: RejectedExecutionException) {
+            // closed
+        }
     }
 
-    override fun schedule(delayMs: Long, task: Runnable): Cancellable {
+    override fun schedule(delayMs: Long, task: Runnable): Cancellable = try {
         val f = ex.schedule(task, maxOf(0L, delayMs), TimeUnit.MILLISECONDS)
-        return Cancellable { f.cancel(false) }
+        Cancellable { f.cancel(false) }
+    } catch (e: RejectedExecutionException) {
+        Cancellable {}
+    }
+
+    override fun close() {
+        ex.executeExistingDelayedTasksAfterShutdownPolicy = false
+        ex.shutdown()
     }
 }
 

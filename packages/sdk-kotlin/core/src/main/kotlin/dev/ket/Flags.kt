@@ -1,5 +1,8 @@
 package dev.ket
 
+import dev.ket.flags.FlagResult
+import dev.ket.flags.FlagType
+import dev.ket.flags.checkType
 import java.util.concurrent.CopyOnWriteArraySet
 
 /** One flag's evaluation (05 §19 `EvaluationDetails`). JSON numbers are Doubles, objects Maps, arrays Lists. */
@@ -22,6 +25,7 @@ public fun interface FlagListener {
 
 private const val POLL_AFTER = 60_000L
 private const val EXPOSED_MAX = 50_000
+private const val ACTIVE_MAX = 50
 private const val RETRY_MIN = 2_000L
 private const val RETRY_MAX = 300_000L
 
@@ -47,6 +51,9 @@ public class KetFlags internal constructor(private val k: Ket.Internals) {
     private var retryMs = RETRY_MIN
     private var retryTask: Cancellable? = null
 
+    // `$active_flags` (05 §7.1): key → variant of the flags read, the first 50 keys
+    private val active = LinkedHashMap<String, String>()
+
     private fun ctxKey(): String = k.identity().let { (anon, uid) -> "$anon|${uid ?: ""}" }
 
     init {
@@ -71,6 +78,7 @@ public class KetFlags internal constructor(private val k: Ket.Internals) {
     public fun isEnabled(key: String, defaultValue: Boolean = false): Boolean {
         val f = find(key) ?: return defaultValue
         expose(f)
+        read(f)
         return when (val v = f.value) {
             null -> false
             is Boolean -> v
@@ -80,26 +88,53 @@ public class KetFlags internal constructor(private val k: Ket.Internals) {
         }
     }
 
-    public fun getBool(key: String, defaultValue: Boolean): Boolean = read(key, defaultValue) { it as? Boolean }
+    public fun getBool(key: String, defaultValue: Boolean): Boolean = typed(key, defaultValue, FlagType.BOOLEAN) as Boolean
 
-    public fun getString(key: String, defaultValue: String): String = read(key, defaultValue) { it as? String }
+    public fun getString(key: String, defaultValue: String): String = typed(key, defaultValue, FlagType.STRING) as String
 
-    public fun getNumber(key: String, defaultValue: Double): Double = read(key, defaultValue) { (it as? Number)?.toDouble() }
+    public fun getNumber(key: String, defaultValue: Double): Double = (typed(key, defaultValue, FlagType.NUMBER) as Number).toDouble()
 
     /** Integer flags (R-14): a value that is not a whole number in ±(2^53 − 1) returns the default. */
-    public fun getInt(key: String, defaultValue: Long): Long = read(key, defaultValue) {
-        val d = (it as? Number)?.toDouble()
-        if (d != null && d == Math.rint(d) && Math.abs(d) <= MAX_SAFE) d.toLong() else null
-    }
+    public fun getInt(key: String, defaultValue: Long): Long = (typed(key, defaultValue, FlagType.INTEGER) as Number).toLong()
 
-    /** Enum flags (R-14): a value outside the flag's declared members returns the default. */
-    public fun getEnum(key: String, defaultValue: String): String {
-        val m = synchronized(lock) { members[key] }
-        return read(key, defaultValue) { v -> (v as? String)?.takeIf { m == null || it in m } }
-    }
+    /** Enum flags (R-14): a value or default outside the flag's declared members returns the default. */
+    public fun getEnum(key: String, defaultValue: String): String = typed(key, defaultValue, FlagType.ENUM) as String
 
     /** JSON flags: an object (Map) or array (List) value, else the default. */
-    public fun getJson(key: String, defaultValue: Any?): Any? = read(key, defaultValue) { it.takeIf { v -> v is Map<*, *> || v is List<*> } }
+    public fun getJson(key: String, defaultValue: Any?): Any? =
+        typed(key, defaultValue, FlagType.JSON).takeIf { it is Map<*, *> || it is List<*> } ?: defaultValue
+
+    /**
+     * The details of [key] under the typed check of [type] (R-14, the evaluator's own `checkType`), without an
+     * exposure: a missing flag is `ERROR` / `FLAG_NOT_FOUND`, a mismatch `ERROR` / `TYPE_MISMATCH`, both with [defaultValue].
+     */
+    @JvmOverloads
+    public fun getDetails(key: String, defaultValue: Any?, type: FlagType? = null): FlagResult {
+        val f = find(key) ?: return FlagResult(key, defaultValue, reason = "ERROR", errorCode = "FLAG_NOT_FOUND")
+        return checkType(result(f), type, defaultValue, synchronized(lock) { members[key] })
+    }
+
+    private fun result(f: FlagDetails) =
+        FlagResult(f.key, f.value, f.variant, f.reason, ruleId = f.ruleId, flagVersion = f.flagVersion, errorCode = f.errorCode)
+
+    /** The value under the typed check, logging an exposure; else the default (not found, type mismatch, error). */
+    private fun typed(key: String, def: Any?, type: FlagType): Any? {
+        val f = find(key) ?: return def
+        val r = checkType(result(f), type, def, synchronized(lock) { members[key] })
+        if (r.reason == "ERROR") return def
+        expose(f)
+        read(f)
+        return r.value
+    }
+
+    private fun read(f: FlagDetails) {
+        synchronized(lock) {
+            if (active.size < ACTIVE_MAX || f.key in active) active[f.key] = f.variant ?: toJson(f.value)
+        }
+    }
+
+    /** `$active_flags` for crashes. */
+    internal fun active(): Map<String, String> = synchronized(lock) { LinkedHashMap(active) }
 
     /** Every value, without exposures. */
     public fun getAll(): Map<String, FlagDetails> = synchronized(lock) { vals }
@@ -122,14 +157,6 @@ public class KetFlags internal constructor(private val k: Ket.Internals) {
     }
 
     private fun find(key: String): FlagDetails? = synchronized(lock) { vals[key] }
-
-    /** The value when it has the getter's type, logging an exposure; else the default (type mismatch, not found). */
-    private inline fun <T> read(key: String, def: T, cast: (Any?) -> T?): T {
-        val f = find(key) ?: return def
-        val v = cast(f.value) ?: return def
-        expose(f)
-        return v
-    }
 
     private fun expose(f: FlagDetails) {
         if (f.reason == "OVERRIDE" || f.reason.startsWith("ERROR") || f.reason.startsWith("UNVERIFIED")) return
@@ -215,7 +242,7 @@ public class KetFlags internal constructor(private val k: Ket.Internals) {
                 ruleId = f["ruleId"] as? String,
                 flagVersion = (f["fv"] as? Number)?.toLong(),
             )
-            ((f["members"] ?: cacheMembers?.get(key)) as? List<*>)?.let { m -> mem[key] = m.filterIsInstance<String>() }
+            ((f["enum"] ?: f["members"] ?: cacheMembers?.get(key)) as? List<*>)?.let { m -> mem[key] = m.filterIsInstance<String>() }
         }
         val prev = synchronized(lock) {
             val p = vals
