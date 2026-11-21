@@ -7,6 +7,7 @@
       "!**/*.md",
       "!**/routeTree.gen.ts",
       "!packages/script-types/index.d.ts",
+      "!packages/flag-vectors/*.json",
       "!apps/web/src/components/ui",
       "!apps/web/src/lib/utils.ts"
     ]
