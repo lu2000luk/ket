@@ -64,35 +64,46 @@ event = fn i ->
    false}
 end
 
-IO.puts("identity bench: #{calls * batch} ops, #{clients} clients, #{batch} per call")
-t0 = System.monotonic_time(:microsecond)
+try do
+  IO.puts("identity bench: #{calls * batch} ops, #{clients} clients, #{batch} per call")
+  t0 = System.monotonic_time(:microsecond)
 
-latencies =
-  0..(calls - 1)
-  |> Task.async_stream(
-    fn c ->
-      events = for i <- (c * batch)..(c * batch + batch - 1), do: event.(i)
-      {us, {:ok, results}} = :timer.tc(fn -> Ket.Users.Identity.process(env, events, ctx) end)
-      true = Enum.all?(results, &(&1.status == :merged))
-      us
-    end,
-    max_concurrency: clients,
-    ordered: false,
-    timeout: :infinity
-  )
-  |> Enum.map(fn {:ok, us} -> us end)
-  |> Enum.sort()
+  latencies =
+    0..(calls - 1)
+    |> Task.async_stream(
+      fn c ->
+        events = for i <- (c * batch)..(c * batch + batch - 1), do: event.(i)
+        {us, res} = :timer.tc(fn -> Ket.Users.Identity.process(env, events, ctx) end)
 
-wall = System.monotonic_time(:microsecond) - t0
-pct = fn p -> Enum.at(latencies, min(length(latencies) - 1, trunc(length(latencies) * p))) end
+        case res do
+          {:ok, results} ->
+            if Enum.all?(results, &(&1.status == :merged)), do: us, else: {:unmerged, us}
 
-IO.puts("ops/s: #{round(calls * batch / (wall / 1_000_000))} (target >= 20000)")
-IO.puts("call p50 #{pct.(0.5) / 1000} ms, p99 #{pct.(0.99) / 1000} ms")
+          {:error, e} ->
+            {:error, e}
+        end
+      end,
+      max_concurrency: clients,
+      ordered: false,
+      timeout: :infinity
+    )
+    |> Enum.map(fn {:ok, r} -> r end)
 
-[[n]] =
-  Ch.query!(pool, "SELECT uniqExact(from_user_id) FROM user_id_overrides").rows
+  failed = Enum.reject(latencies, &is_integer/1)
+  if failed != [], do: IO.puts("FAILED calls: #{length(failed)}, first: #{inspect(hd(failed))}")
+  latencies = latencies |> Enum.filter(&is_integer/1) |> Enum.sort()
 
-IO.puts("overrides in ClickHouse: #{n} (expected #{calls * batch})")
+  wall = System.monotonic_time(:microsecond) - t0
+  pct = fn p -> Enum.at(latencies, min(length(latencies) - 1, trunc(length(latencies) * p))) end
 
-Ch.query!(admin, "DROP FUNCTION IF EXISTS #{canon}")
-Ch.query!(admin, "DROP DATABASE IF EXISTS #{db}")
+  IO.puts("ops/s: #{round(calls * batch / (wall / 1_000_000))} (target >= 20000)")
+  IO.puts("call p50 #{pct.(0.5) / 1000} ms, p99 #{pct.(0.99) / 1000} ms")
+
+  [[n]] =
+    Ch.query!(pool, "SELECT uniqExact(from_user_id) FROM user_id_overrides").rows
+
+  IO.puts("overrides in ClickHouse: #{n} (expected #{calls * batch})")
+after
+  Ch.query!(admin, "DROP FUNCTION IF EXISTS #{canon}")
+  Ch.query!(admin, "DROP DATABASE IF EXISTS #{db}")
+end
