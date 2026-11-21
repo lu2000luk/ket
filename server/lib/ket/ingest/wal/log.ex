@@ -6,9 +6,14 @@ defmodule Ket.Ingest.WAL.Log do
 
   Group commit: appends that arrive within the commit window (2 ms; 10 ms with `KET_WAL_FSYNC=interval_10ms`)
   or until 256 KiB is pending go out as one `:file.write/2` plus `:file.datasync/1`, and every caller is
-  answered only after it (`none` skips the datasync: survives a process crash, not a power loss). On start the
-  last segment is scanned and a torn or corrupt tail is cut off, keeping every record before it; older
-  segments were synced before rotation.
+  answered only after it (`none` skips the datasync: survives a process crash, not a power loss). A rotation
+  datasyncs the segment it closes, in every mode.
+
+  Recovery scans every segment from the slowest counted checkpoint's on (all of them without one). At the first
+  bad record it cuts the segment when that is a torn tail: no valid record follows it, or (last segment only)
+  the rest is no longer than one group commit plus one record (the unsynced commit, which page writeback may
+  have torn out of order). Anything else is corruption of acknowledged data: the log refuses to start
+  (`{:wal_corrupt, segment, offset}`, telemetry `[:ket, :ingest, :wal, :corrupt]`) rather than drop it.
 
   Positions: `{segment, offset}` is the byte offset where a record starts. Positions compare in term order, and
   `{s, size of s}` is the same place as `{s + 1, 0}`. A position used as a range end or a checkpoint is
@@ -18,17 +23,22 @@ defmodule Ket.Ingest.WAL.Log do
   `checkpoint/2`, the position to resume from; one process per consumer name. Segments every consumer has
   passed are deleted by `truncate_below_min_checkpoint/0`, which also runs on every rotation and every 30 s
   (so an idle log frees what its consumers caught up on); with no checkpoint nothing is deleted. A consumer
-  registers a checkpoint before it first reads, or truncation would not wait for it. `subscribe/1` answers the
+  registers a checkpoint before it first reads, or truncation would not wait for it. Truncation and pressure
+  count the stored checkpoints of the `consumers` option (every stored one when it is `nil`) and those written
+  in this run, so the file of a consumer a release removed no longer pins the log. At start a checkpoint past
+  the recovered data is clamped to it (and rewritten); an unreadable one counts as `{0, 0}`. `checkpoint/2`
+  refuses a position past the committed head. `subscribe/1` answers the
   committed head; after each commit subscribers get `{:wal_committed, from, to}` (the commit's first record, its
   exclusive end), so a consumer replays `[checkpoint, head)` and then follows the notifications with no gap or
   overlap.
 
   `pressure/0` is `:high` while the bytes behind the slowest checkpoint (every byte when there is none) reach
-  80 % of `KET_WAL_MAX_BYTES`, free disk is under `min_free_bytes` (sampled every 5 s), or the mailbox holds
-  over 10k messages (02 §6.3).
+  80 % of `KET_WAL_MAX_BYTES`, free disk is under `min_free_bytes` (sampled every 5 s off the writer), or the
+  log's mailbox holds over 2048 messages (02 §6.3; read by the caller, so it trips during a stalled fsync).
 
   Telemetry: `[:ket, :ingest, :wal, :commit]` (`records`, `bytes`, `backlog_bytes`, `duration` in native
-  units) and `[:ket, :ingest, :wal, :recover]` (`segments`, `truncated_bytes`).
+  units), `[:ket, :ingest, :wal, :recover]` (`segments`, `truncated_bytes`) and `[:ket, :ingest, :wal, :corrupt]`
+  (`bytes` from the bad record on; `segment`, `offset`).
 
   The WAL is not replicated (OD-40): `KET_WAL_DIR` belongs on durable storage.
   """
@@ -43,12 +53,15 @@ defmodule Ket.Ingest.WAL.Log do
   @header 8
   @commit_bytes 256 * 1024
   @gate 0.8
-  @max_mailbox 10_000
+  # half the default ingest_max_inflight (4096): appends are calls bounded by it, so 10k was never reached
+  @max_mailbox 2048
   @disk_check_ms 5_000
   @truncate_ms 30_000
   @read_ahead 1024 * 1024
   @call_timeout 10_000
   @max_payload 0xFFFFFFFF
+  # shortcut: assumes a record < 16 MiB (request bodies inflate to <= 4 MiB); raise it if records grow
+  @max_torn @commit_bytes + 16 * 1024 * 1024
 
   @defaults [
     max_bytes: 20 * 1024 * 1024 * 1024,
@@ -60,8 +73,8 @@ defmodule Ket.Ingest.WAL.Log do
 
   @doc """
   Options: `dir` (required), `max_bytes`, `fsync` (`:group | :interval_10ms | :none`), `segment_bytes`,
-  `min_free_bytes` and `disk_free` (`(dir -> free bytes | nil)`, `:disksup` by default). `nil` values take
-  the default.
+  `min_free_bytes`, `disk_free` (`(dir -> free bytes | nil)`, `:disksup` by default) and `consumers` (the
+  names whose stored checkpoints count, see the moduledoc; `nil`: all). `nil` values take the default.
   """
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
 
@@ -90,17 +103,26 @@ defmodule Ket.Ingest.WAL.Log do
     end
   end
 
-  @doc "Durably records that `consumer` is done with everything before `pos`. One process per consumer."
+  @doc """
+  Durably records that `consumer` is done with everything before `pos`, at most the committed head
+  (`{:error, :beyond_head}` otherwise). One process per consumer.
+  """
   @spec checkpoint(atom(), pos()) :: :ok | {:error, term()}
   def checkpoint(consumer, {seg, off} = pos)
       when is_atom(consumer) and is_integer(seg) and seg >= 0 and is_integer(off) and off >= 0 do
-    with {:ok, {dir, _, _}} <- lookup(:info),
-         ckpt_dir = Path.join(dir, "checkpoints"),
-         path = Path.join(ckpt_dir, "#{consumer}.ckpt"),
-         :ok <- File.write(path <> ".tmp", frame(:erlang.term_to_binary(pos)), [:sync]),
-         :ok <- File.rename(path <> ".tmp", path),
-         :ok <- Ket.Wire.fsync_dir(ckpt_dir) do
+    with {:ok, {dir, _, head}} <- lookup(:info),
+         :ok <- if(pos > head, do: {:error, :beyond_head}, else: :ok),
+         :ok <- write_checkpoint(Path.join(dir, "checkpoints"), consumer, pos) do
       call({:checkpoint, consumer, pos})
+    end
+  end
+
+  defp write_checkpoint(ckpt_dir, consumer, pos) do
+    path = Path.join(ckpt_dir, "#{consumer}.ckpt")
+
+    with :ok <- File.write(path <> ".tmp", frame(:erlang.term_to_binary(pos)), [:sync]),
+         :ok <- File.rename(path <> ".tmp", path) do
+      Ket.Wire.fsync_dir(ckpt_dir)
     end
   end
 
@@ -120,8 +142,11 @@ defmodule Ket.Ingest.WAL.Log do
   @doc "`:high` when ingest should shed (see the moduledoc), or when the log is not running."
   @spec pressure() :: :ok | :high
   def pressure do
-    case lookup(:pressure) do
-      {:ok, :ok} -> :ok
+    with {:ok, :ok} <- lookup(:pressure),
+         pid when is_pid(pid) <- Process.whereis(__MODULE__),
+         {:message_queue_len, n} when n <= @max_mailbox <- Process.info(pid, :message_queue_len) do
+      :ok
+    else
       _ -> :high
     end
   end
@@ -231,14 +256,24 @@ defmodule Ket.Ingest.WAL.Log do
     Process.flag(:trap_exit, true)
     opts = Keyword.merge(@defaults, Enum.reject(opts, fn {_, v} -> is_nil(v) end))
     dir = Keyword.fetch!(opts, :dir)
-    File.mkdir_p!(Path.join(dir, "checkpoints"))
-    sizes = recover(dir)
+    ckpt_dir = Path.join(dir, "checkpoints")
+    File.mkdir_p!(ckpt_dir)
+    all = load_checkpoints(ckpt_dir)
+    counted = counted(all, opts[:consumers])
+
+    case recover(dir, counted) do
+      {:ok, sizes} -> start(opts, dir, sizes, clamp(ckpt_dir, all, sizes), Map.keys(counted))
+      {:error, reason} -> {:stop, reason}
+    end
+  end
+
+  defp start(opts, dir, sizes, all, counted) do
     seg = sizes |> Map.keys() |> Enum.max()
     {:ok, fd} = open_segment(dir, seg)
     {:ok, _} = :file.position(fd, sizes[seg])
-    ckpts = load_checkpoints(Path.join(dir, "checkpoints"))
+    ckpts = Map.take(all, counted)
     :ets.new(__MODULE__, [:named_table, :protected, read_concurrency: true])
-    :ets.insert(__MODULE__, [{:checkpoints, ckpts}, {:pressure, :high}])
+    :ets.insert(__MODULE__, [{:checkpoints, all}, {:pressure, :high}])
     fsync = Keyword.fetch!(opts, :fsync)
 
     st = %{
@@ -250,6 +285,8 @@ defmodule Ket.Ingest.WAL.Log do
       sizes: sizes,
       total: sizes |> Map.values() |> Enum.sum(),
       behind: 0,
+      # every stored checkpoint (`checkpoints/0`); `ckpts`: the ones truncation and pressure count
+      all: all,
       ckpts: ckpts,
       pending: [],
       pending_bytes: 0,
@@ -261,6 +298,7 @@ defmodule Ket.Ingest.WAL.Log do
       min_free: Keyword.fetch!(opts, :min_free_bytes),
       disk_free: Keyword.fetch!(opts, :disk_free),
       free: nil,
+      sampling?: false,
       subs: %{},
       pressure: :high
     }
@@ -283,9 +321,9 @@ defmodule Ket.Ingest.WAL.Log do
   end
 
   def handle_call({:checkpoint, consumer, pos}, _from, st) do
-    ckpts = Map.put(st.ckpts, consumer, pos)
-    :ets.insert(__MODULE__, {:checkpoints, ckpts})
-    st = %{st | ckpts: ckpts}
+    all = Map.put(st.all, consumer, pos)
+    :ets.insert(__MODULE__, {:checkpoints, all})
+    st = %{st | all: all, ckpts: Map.put(st.ckpts, consumer, pos)}
     {:reply, :ok, refresh(%{st | behind: behind(st)})}
   end
 
@@ -304,10 +342,33 @@ defmodule Ket.Ingest.WAL.Log do
   # a stale timer after a size-triggered commit only commits the next window early
   def handle_info(:commit, st), do: commit(st)
 
+  # a slow or hung df must not stall commits: sample in another process, one sample at a time
   def handle_info(:check_disk, st) do
     Process.send_after(self(), :check_disk, @disk_check_ms)
-    {:noreply, refresh(%{st | free: st.disk_free.(st.dir)})}
+
+    if st.sampling? do
+      {:noreply, st}
+    else
+      %{dir: dir, disk_free: disk_free} = st
+      log = self()
+
+      spawn(fn ->
+        free =
+          try do
+            disk_free.(dir)
+          catch
+            _, _ -> nil
+          end
+
+        send(log, {:disk_free, free})
+      end)
+
+      {:noreply, %{st | sampling?: true}}
+    end
   end
+
+  def handle_info({:disk_free, free}, st),
+    do: {:noreply, refresh(%{st | free: free, sampling?: false})}
 
   def handle_info(:truncate, st) do
     Process.send_after(self(), :truncate, @truncate_ms)
@@ -385,7 +446,10 @@ defmodule Ket.Ingest.WAL.Log do
     reply_all(entries, {:error, reason})
     Logger.error("ket wal: commit failed: #{inspect(reason)}")
 
-    with {:ok, _} <- :file.position(st.fd, st.size), :ok <- :file.truncate(st.fd) do
+    # synced: a later rotation would otherwise leave the unacked bytes in a segment recovery treats as closed
+    with {:ok, _} <- :file.position(st.fd, st.size),
+         :ok <- :file.truncate(st.fd),
+         :ok <- :file.datasync(st.fd) do
       {:noreply, refresh(%{st | free: 0})}
     else
       {:error, cut} -> {:stop, {:wal_write, reason, cut}, st}
@@ -407,7 +471,9 @@ defmodule Ket.Ingest.WAL.Log do
   defp maybe_rotate(st, _bytes) do
     seg = st.seg + 1
 
-    with :ok <- :file.close(st.fd),
+    # in every mode: a closed segment is whole on disk before the next one exists
+    with :ok <- :file.datasync(st.fd),
+         :ok <- :file.close(st.fd),
          {:ok, fd} <- open_segment(st.dir, seg) do
       {:ok, truncate(%{st | fd: fd, seg: seg, size: 0, sizes: Map.put(st.sizes, seg, 0)})}
     else
@@ -428,14 +494,16 @@ defmodule Ket.Ingest.WAL.Log do
   defp truncate(%{ckpts: ckpts} = st) when map_size(ckpts) == 0, do: st
 
   defp truncate(st) do
-    {min_seg, _} = st.ckpts |> Map.values() |> Enum.min()
+    oldest = st.ckpts |> Map.values() |> Enum.min()
 
+    # a checkpoint at a segment's end ({s, size}, the same place as {s + 1, 0}) has passed it
     gone =
-      for {seg, _} <- st.sizes,
-          seg < min_seg and seg != st.seg,
+      for {seg, size} <- st.sizes,
+          {seg, size} <= oldest and seg != st.seg,
           File.rm(seg_path(st.dir, seg)) in [:ok, {:error, :enoent}],
           do: seg
 
+    if gone != [], do: Ket.Wire.fsync_dir(st.dir)
     sizes = Map.drop(st.sizes, gone)
     freed = st.sizes |> Map.take(gone) |> Map.values() |> Enum.sum()
     st = %{st | sizes: sizes, total: st.total - freed, first: sizes |> Map.keys() |> Enum.min()}
@@ -455,12 +523,11 @@ defmodule Ket.Ingest.WAL.Log do
     end)
   end
 
+  # the mailbox bound is checked by pressure/0 itself
   defp refresh(st) do
-    {:message_queue_len, queued} = Process.info(self(), :message_queue_len)
-
     high? =
       st.total - st.behind >= st.max_bytes * @gate or
-        (is_integer(st.free) and st.free < st.min_free) or queued > @max_mailbox
+        (is_integer(st.free) and st.free < st.min_free)
 
     pressure = if high?, do: :high, else: :ok
     if pressure != st.pressure, do: :ets.insert(__MODULE__, {:pressure, pressure})
@@ -471,7 +538,7 @@ defmodule Ket.Ingest.WAL.Log do
 
   ## recovery
 
-  defp recover(dir) do
+  defp recover(dir, counted) do
     segs =
       dir
       |> File.ls!()
@@ -484,34 +551,69 @@ defmodule Ket.Ingest.WAL.Log do
       |> Enum.sort()
 
     case segs do
-      [] ->
-        %{0 => 0}
-
-      _ ->
-        last = List.last(segs)
-        path = seg_path(dir, last)
-        {valid, size} = scan(path)
-        if valid < size, do: cut(path, valid, size)
-
-        :telemetry.execute(
-          [:ket, :ingest, :wal, :recover],
-          %{segments: length(segs), truncated_bytes: size - valid},
-          %{segment: last}
-        )
-
-        Map.new(segs, fn
-          ^last -> {last, valid}
-          seg -> {seg, File.stat!(seg_path(dir, seg)).size}
-        end)
+      [] -> {:ok, %{0 => 0}}
+      _ -> recover(dir, segs, counted)
     end
   end
 
-  defp scan(path) do
-    %File.Stat{size: size} = File.stat!(path)
+  # segments below the slowest counted checkpoint are consumed (the next truncation deletes them): not scanned
+  defp recover(dir, segs, counted) do
+    last = List.last(segs)
+
+    from =
+      if counted == %{}, do: 0, else: min(counted |> Map.values() |> Enum.min() |> elem(0), last)
+
+    sizes = Map.new(segs, &{&1, File.stat!(seg_path(dir, &1)).size})
+
+    result =
+      segs
+      |> Enum.filter(&(&1 >= from))
+      |> Enum.reduce_while({:ok, sizes, 0}, fn seg, {:ok, sizes, cut} ->
+        case check_segment(seg_path(dir, seg), seg, sizes[seg], seg == last) do
+          {:ok, valid} -> {:cont, {:ok, Map.put(sizes, seg, valid), cut + sizes[seg] - valid}}
+          {:error, _} = error -> {:halt, error}
+        end
+      end)
+
+    with {:ok, sizes, cut} <- result do
+      :telemetry.execute(
+        [:ket, :ingest, :wal, :recover],
+        %{segments: length(segs), truncated_bytes: cut},
+        %{segment: last}
+      )
+
+      {:ok, sizes}
+    end
+  end
+
+  defp check_segment(path, seg, size, last?) do
     {:ok, fd} = :file.open(path, [:read, :raw, :binary, {:read_ahead, @read_ahead}])
 
     try do
-      {scan_valid(fd, 0, size), size}
+      valid = scan_valid(fd, 0, size)
+      tail = size - valid
+
+      cond do
+        tail == 0 ->
+          {:ok, size}
+
+        (last? and tail <= @max_torn) or not frame_after?(fd, valid, tail) ->
+          cut(path, valid, size)
+          {:ok, valid}
+
+        true ->
+          Logger.error(
+            "ket wal: #{path} is corrupt at offset #{valid} and acknowledged records follow in the next " <>
+              "#{tail} bytes; refusing to start. Copy the file aside, then truncate it at #{valid} to drop them."
+          )
+
+          :telemetry.execute([:ket, :ingest, :wal, :corrupt], %{bytes: tail}, %{
+            segment: seg,
+            offset: valid
+          })
+
+          {:error, {:wal_corrupt, seg, valid}}
+      end
     after
       :file.close(fd)
     end
@@ -523,6 +625,22 @@ defmodule Ket.Ingest.WAL.Log do
       _ -> off
     end
   end
+
+  # every payload starts with the format byte and the external term tag 131
+  defp frame_after?(fd, off, len) do
+    {:ok, bin} = :file.pread(fd, off, len)
+
+    bin
+    |> :binary.matches(<<@format, 131>>)
+    |> Enum.any?(fn {p, _} ->
+      p >= @header and valid_frame?(binary_part(bin, p - @header, byte_size(bin) - p + @header))
+    end)
+  end
+
+  defp valid_frame?(<<len::32, crc::32, payload::binary-size(len), _::binary>>),
+    do: Ket.Wire.crc32c(payload) == crc
+
+  defp valid_frame?(_), do: false
 
   defp cut(path, valid, size) do
     Logger.warning(
@@ -536,23 +654,59 @@ defmodule Ket.Ingest.WAL.Log do
     :file.close(fd)
   end
 
-  defp load_checkpoints(dir) do
-    for name <- File.ls!(dir),
-        Path.extname(name) == ".ckpt",
-        {:ok, pos} <- [read_checkpoint(Path.join(dir, name))],
-        into: %{},
-        # the names are the consumer atoms this module wrote
-        do: {String.to_atom(Path.rootname(name)), pos}
+  defp counted(all, nil), do: all
+
+  defp counted(all, consumers) do
+    for {c, _} <- all,
+        c not in consumers,
+        do: Logger.warning("ket wal: ignoring the checkpoint of unregistered consumer #{c}")
+
+    Map.take(all, consumers)
   end
 
+  # a checkpoint past what recovery kept (a cut, or `none` lost unsynced data) would skip or split new records
+  defp clamp(ckpt_dir, all, sizes) do
+    last = sizes |> Map.keys() |> Enum.max()
+    head = {last, sizes[last]}
+
+    Map.new(all, fn {c, {s, o} = pos} ->
+      to =
+        cond do
+          pos > head -> head
+          is_map_key(sizes, s) and o > sizes[s] -> {s, sizes[s]}
+          true -> pos
+        end
+
+      if to != pos do
+        Logger.warning(
+          "ket wal: checkpoint of #{c} at #{inspect(pos)} is past the log, clamped to #{inspect(to)}"
+        )
+
+        :ok = write_checkpoint(ckpt_dir, c, to)
+      end
+
+      {c, to}
+    end)
+  end
+
+  defp load_checkpoints(dir) do
+    for name <- File.ls!(dir), Path.extname(name) == ".ckpt", into: %{} do
+      # the names are the consumer atoms this module wrote
+      {String.to_atom(Path.rootname(name)), read_checkpoint(Path.join(dir, name))}
+    end
+  end
+
+  # an unreadable checkpoint (disk fault) replays from the start rather than letting truncation run ahead of it
   defp read_checkpoint(path) do
     with {:ok, <<len::32, crc::32, payload::binary-size(len)>>} <- File.read(path),
          ^crc <- Ket.Wire.crc32c(payload),
          {seg, off} = pos when is_integer(seg) and is_integer(off) <-
            :erlang.binary_to_term(payload) do
-      {:ok, pos}
+      pos
     else
-      _ -> :error
+      _ ->
+        Logger.warning("ket wal: unreadable checkpoint #{path}, counted as {0, 0}")
+        {0, 0}
     end
   end
 end
