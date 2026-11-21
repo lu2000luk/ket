@@ -16,7 +16,9 @@ for v in deps build; do
     fi
   fi
 done
-MSYS_NO_PATHCONV=1 exec docker run --rm -i \
+# pass every set KET_TEST_* var (KET_TEST_DB, KET_TEST_PG_DB, KET_TEST_TURSO_URL) through by name
+test_env=$(env | sed -n 's/^\(KET_TEST_[A-Za-z0-9_]*\)=.*/-e \1/p')
+MSYS_NO_PATHCONV=1 exec docker run --rm -i $test_env \
   -v "$root:/repo" -v "ket-deps-$key:/repo/server/deps" -v "ket-build-$key:/repo/server/_build" \
   -v ket-hex:/root/.hex -v ket-cargo:/usr/local/cargo/registry \
   -w /repo/server -e MIX_ENV -e KET_DEPS_HOST=host.docker.internal $img mix "$@"

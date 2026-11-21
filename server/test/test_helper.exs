@@ -1,1 +1,38 @@
-ExUnit.start()
+# KET_TEST_DB=postgres|libsql (default libsql) picks the app DB adapter for the whole suite.
+{url, repo_opts} =
+  case System.get_env("KET_TEST_DB", "libsql") do
+    "postgres" ->
+      host = System.get_env("KET_DEPS_HOST", "127.0.0.1")
+      db = System.get_env("KET_TEST_PG_DB", "ket_test")
+      {"postgres://ket:ket@#{host}:15432/#{db}", pool: Ecto.Adapters.SQL.Sandbox}
+
+    "libsql" ->
+      dir = Path.join(Mix.Project.build_path(), "repo_test")
+      File.rm_rf!(dir)
+      File.mkdir_p!(dir)
+      # no sandbox, see Ket.RepoCase
+      {"file:" <> Path.join(dir, "app.db"), []}
+
+    other ->
+      raise "KET_TEST_DB must be postgres or libsql, got #{inspect(other)}"
+  end
+
+# Fresh schema every run: real migrations plus the test-only fixture migration.
+{repo, opts} = Ket.Repo.config(url)
+
+if repo == Ket.Repo.PG do
+  opts = Ecto.Repo.Supervisor.parse_url(opts[:url])
+  repo.__adapter__().storage_down(opts)
+  :ok = repo.__adapter__().storage_up(opts)
+end
+
+{:ok, _} = Ket.Repo.start_link([url: url] ++ repo_opts)
+
+Ecto.Migrator.run(repo, [Ecto.Migrator.migrations_path(repo), "test/support/migrations"], :up,
+  all: true,
+  log: false
+)
+
+if repo == Ket.Repo.PG, do: Ecto.Adapters.SQL.Sandbox.mode(repo, :manual)
+
+ExUnit.start(exclude: if(System.get_env("KET_TEST_TURSO_URL"), do: [], else: [:turso]))
