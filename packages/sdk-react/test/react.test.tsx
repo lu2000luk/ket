@@ -1,5 +1,6 @@
 // biome-ignore-all lint/correctness/noComponentHookFactories: test probes are defined next to the test that uses them
 import { init, type Ket, type KetEvent } from "@ket/js";
+import { init as serverInit } from "@ket/js/node";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
@@ -364,5 +365,52 @@ describe("server rendering", () => {
     expect(html).toContain("dark/true");
     expect(html).toContain("feature");
     expect(f).not.toHaveBeenCalled();
+  });
+
+  test("a server flags.bootstrap() blob renders on the server and hydrates without a mismatch", async () => {
+    const f = edge(() => ({
+      checkout: on(true),
+      size: { value: "l", variant: "l", reason: "SPLIT", enum: ["s", "l"] },
+    }));
+    const server = serverInit("ket_sk_react", { host: "https://ket.test" });
+    const boot = JSON.parse(
+      JSON.stringify(await server.flags.bootstrap({ user: { anonymousId: "anon_ssr" } })),
+    );
+    await server.shutdown(0);
+    const options = { host: "https://ket.test", bootstrap: boot };
+    const Probe = () => <p>{`${useFlag("checkout")}/${useFlagEnum("size", "s")}`}</p>;
+    const w = window;
+    vi.stubGlobal("window", undefined);
+    const html = renderToString(
+      <KetProvider apiKey="ket_pk_ssr" options={options}>
+        <Probe />
+      </KetProvider>,
+    );
+    vi.stubGlobal("window", w);
+    expect(html).toContain("true/l");
+
+    const ket = make({ bootstrap: boot });
+    expect(ket.anonymousId).toBe("anon_ssr");
+    const el = document.createElement("div");
+    el.innerHTML = html;
+    document.body.append(el);
+    const onRecoverableError = vi.fn();
+    let root: ReturnType<typeof hydrateRoot> | undefined;
+    await act(async () => {
+      root = hydrateRoot(
+        el,
+        <KetProvider client={ket} options={options}>
+          <Probe />
+        </KetProvider>,
+        { onRecoverableError },
+      );
+    });
+    expect(onRecoverableError).not.toHaveBeenCalled();
+    expect(el.textContent).toBe("true/l");
+    // The browser served the bootstrap: the only evaluate is the server's.
+    const evals = f.mock.calls.filter(([u]) => new URL(String(u)).pathname === "/f/v1/evaluate");
+    expect(evals).toHaveLength(1);
+    act(() => root?.unmount());
+    el.remove();
   });
 });

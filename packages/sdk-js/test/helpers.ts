@@ -16,7 +16,8 @@ export interface Req {
 export type Reply =
   | { status?: number; body?: unknown; headers?: Record<string, string> }
   | "network";
-export type Handler = (r: Req, n: number) => Reply | undefined;
+/** A `Response` is returned as is (e.g. an event stream). */
+export type Handler = (r: Req, n: number) => Reply | Response | undefined;
 
 const JSONH = { "content-type": "application/json" };
 
@@ -45,6 +46,7 @@ export function mockEdge(handler: Handler = () => undefined) {
     counts.set(r.path, n);
     const out = handler(r, n);
     if (out === "network") throw new TypeError("network down");
+    if (out instanceof Response) return out;
     if (out)
       return new Response(JSON.stringify(out.body ?? {}), {
         status: out.status ?? 200,
@@ -68,6 +70,7 @@ export function mockEdge(handler: Handler = () => undefined) {
         .filter((r) => r.path === "/i/v1/batch")
         .map((r) => decodeFrame(r.body as Uint8Array, decompress)),
     flagReqs: () => reqs.filter((r) => r.path === "/f/v1/evaluate"),
+    streamReqs: () => reqs.filter((r) => r.path === "/f/v1/stream"),
   };
 }
 
