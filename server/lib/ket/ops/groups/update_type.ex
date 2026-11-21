@@ -39,11 +39,13 @@ defmodule Ket.Ops.Groups.UpdateType do
 
   use Ket.Op,
     name: "groups.update_type",
-    summary: "Set a group type's display names",
+    summary: "Create a group type or set its display names",
     description: """
     Sets the dashboard labels of a group type (for example `company` shown as "Organization" /
     "Organizations"). The type's name, which events use in `groups` and `group()`, never changes. Fields not
-    passed are kept. not_found for an unknown type.
+    passed are kept. An unknown type is created (it takes the lowest free index; invalid_input with reason
+    group_type_limit past 5 types): public-key (browser, mobile) events only use existing types, so an app
+    without a secret-key or verified event defines its types here first.
     """,
     permission: "users:write",
     scope: :project,

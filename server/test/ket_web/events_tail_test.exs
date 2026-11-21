@@ -179,7 +179,11 @@ defmodule KetWeb.EventsTailTest do
 
   test "a grouped event shows its groups", c do
     s = open!(c)
-    ingest(c, [Map.put(ev("buy", "anon-1"), "groups", %{"company" => "acme", "team" => "t1"})])
+    # secret key: a public-key event cannot register the new group types (Ket.Groups)
+    ingest(%{c | pk: c.sk}, [
+      Map.put(ev("buy", "anon-1"), "groups", %{"company" => "acme", "team" => "t1"})
+    ])
+
     {%{"rows" => [row]}, _} = frame!(s, 1_000)
     assert %{"event" => "buy", "groups" => %{"company" => "acme", "team" => "t1"}} = row
     # the WAL got the group-column form of the same event

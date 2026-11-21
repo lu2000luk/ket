@@ -230,7 +230,7 @@ defmodule Ket.Groups.Read do
     comment = Jason.encode!(%{env_id: ctx.env_id, op: ctx.op})
     settings = Limits.settings(ctx.limits, comment)
 
-    case Ch.query(Keyword.get(opts, :conn, Ket.CH.Read), sql, params, settings: settings) do
+    case Ch.query(opts[:conn] || Ket.CH.Read, sql, params, settings: settings) do
       {:ok, %{rows: rows}} -> {:ok, rows}
       {:error, _} -> {:error, Error.new(:unavailable, "analytics store unavailable")}
     end

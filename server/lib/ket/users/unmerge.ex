@@ -12,7 +12,8 @@ defmodule Ket.Users.Unmerge do
 
   Steps 1-2 run after the caller's app DB transaction commits (an Op's), so ClickHouse and other nodes never hold it;
   only the reads that answer run inside. Idempotent: when the latest version is already deleted, only step 2 runs
-  again, so a caller retries after an error.
+  again, so a caller retries after an error. A step that fails after the commit (ClickHouse down) fails the call,
+  but the Op's audit row is already written: it records the request, and the retry completes it.
   Not undone: `user_properties` the squash already moved to the canonical id stay there (the split-off id has none),
   and ids flattened onto the canonical id through the unmerged one (`chain_flatten`) stay merged.
   """

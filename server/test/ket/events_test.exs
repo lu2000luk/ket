@@ -138,10 +138,37 @@ defmodule Ket.EventsTest do
                  "name" => "$pageview"
                })
 
-      assert Repo.aggregate(
-               from(a in "audit_entries", where: a.op == "events.update_definition"),
-               :count
-             ) == 2
+      assert [a, b] =
+               Repo.all(
+                 from e in Ket.Audit.Entry,
+                   where: e.op == "events.update_definition",
+                   order_by: e.id
+               )
+
+      # a nil or false old value is still a change
+      assert a.changes["verified"] == [nil, true]
+      assert a.changes["description"] == [nil, "Order placed"]
+      assert b.changes == %{"hidden" => [false, true]}
+
+      # `_` in a search matches itself
+      {:ok, _} =
+        op("events.update_definition", c.dev, %{"project_id" => c.prj, "name" => "checkout_done"})
+
+      assert {:ok, %{definitions: [%{name: "checkout_done"}]}} =
+               op("events.list_definitions", c.viewer, %{
+                 "project_id" => c.prj,
+                 "search" => "checkout_d"
+               })
+    end
+
+    test "discovery with more names than SQLite's bind limit records up to the bound", c do
+      seen = DateTime.utc_now()
+      props = Map.new(1..33_000, &{"k#{&1}", %{type: "int", last_seen: seen}})
+
+      assert %{events: 0, properties: 10_000} =
+               Ket.Events.record_discovered(c.prj, %{}, props)
+
+      assert %{properties: 10_000} = Ket.Events.record_discovered(c.prj, %{}, props)
     end
 
     test "strict_schema flags unverified names; a pii-tagged property is hashed at the edge", c do

@@ -74,10 +74,9 @@ defmodule Ket.Ops.Events.Schemas do
   # the audit diff of an update: the fields that changed, old and new
   def changes(old, new, fields) do
     for f <- fields,
-        o = old && Map.get(old, f),
-        Map.get(new, f) != o,
+        Map.get(new, f) != Map.get(old, f),
         into: %{},
-        do: {f, [o, Map.get(new, f)]}
+        do: {f, [Map.get(old, f), Map.get(new, f)]}
   end
 end
 

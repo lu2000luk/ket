@@ -13,9 +13,9 @@ defmodule Ket.Users.Jobs.Squash do
      PARTITION ID … WHERE (env_id, user_id) IN (…)` (≤ 50k pairs each, no `ON CLUSTER`: the Replicated table
      replicates the mutation, S8 finding 3).
   4. Wait for the mutations (`system.mutations`, every replica on a cluster); past the wait budget, snooze and
-     resume at 1. Then restore the ids unmerged since the run started (`Ket.Users.Unmerge.restore_since/2`): their
-     pairs may have been discovered before the unmerge, so this run's mutation moved rows the unmerge's restore had
-     already passed.
+     resume at 1. Then restore the ids unmerged since the cutoff (`Ket.Users.Unmerge.restore_since/2`; the cutoff
+     stays the same across snoozes, so it covers every attempt): their pairs may have been discovered before the
+     unmerge, so this run's mutation moved rows the unmerge's restore had already passed.
   5. `user_properties`: copy the merged ids' rows under the canonical id (same versions), lightweight-delete the old.
   6. Mark the pending overrides `squashed = 1` (a version + 1 row, same `created_at`, so the dictionary does not
      change), then `SYSTEM RELOAD DICTIONARY` to evict entries that left the window (S-I1).
@@ -57,11 +57,12 @@ defmodule Ket.Users.Jobs.Squash do
     poll = Keyword.get(opts, :poll_ms, 2_000)
 
     with :idle <- status(ch),
-         [[started]] = query!(ch, "SELECT toUnixTimestamp64Milli(now64(3))"),
          plan = discover(ch, cutoff),
          n = issue(ch, plan),
          :idle <- await(ch, poll, deadline) do
-      Unmerge.restore_since(ch, started)
+      # since the cutoff, not this attempt's start: an earlier attempt (before a snooze) may have issued a
+      # mutation built from pairs found before an unmerge; the hour before the job also absorbs clock skew
+      Unmerge.restore_since(ch, cutoff)
       squash_properties(ch, cutoff)
 
       {:ok,
