@@ -120,12 +120,14 @@ declare global {
     }
 
     // ───────── Registries ─────────
-    type ProviderKind = "openrouter" | "anthropic" | "gemini" | "openai_compatible";
+    /** The five adapters (04 §4.2). Providers themselves are registry data (baseUrl, apiKey, apiType), not an enum of vendors. */
+    type AiApiType = "openrouter" | "anthropic" | "google" | "openai" | "custom";
     /** Interned per invocation: ctx.models("x") === ctx.models("x"). Identity does not hold across invocations. */
     interface ModelRef {
       readonly alias: ModelAlias | null;   // null for raw passthrough models
       readonly id: string;                 // "mdl_…" or "raw:<provider>/<model>"
-      readonly provider: ProviderKind; readonly model: string;
+      readonly provider: string;           // provider slug in the registry (04 §4.1)
+      readonly apiType: AiApiType; readonly model: string;
       /** Usage description set in the dashboard; what forDeciding() feeds the decision model. */
       readonly usageDescription: string | null;
       readonly tags: ReadonlyArray<string>; readonly contextWindow: number;
@@ -330,10 +332,11 @@ declare global {
     }
     interface AiRequest {
       readonly id: string;                              // air_…
-      readonly api: "openai.chat" | "openai.responses" | "anthropic.messages" | "gemini.generate";
+      readonly api: AiClientFormat;
+      readonly kind: AiModelKind;                       // "chat" unless the request hit a non-chat endpoint (04 §24)
       readonly rawModel: string;                        // as sent by the app
       readonly messages: ReadonlyArray<AiMessage>;      // [] unless hook({needs:["messages"]}); then last 20 / 64 KB; full via conversation.messages()
-      readonly lastUserMessage: string | null;          // truncated to 4 KB; default smartDecide input
+      readonly lastUserMessage: string | null;          // truncated to 4 KB; default smartDecide input. For non-chat kinds: the prompt, input text or query
       readonly params: { readonly temperature?: number; readonly maxTokens?: number; readonly reasoningEffort?: ReasoningEffort; readonly tools: number; readonly stream: boolean };
       readonly hasImages: boolean;
       readonly metadata: Readonly<Record<string, string>>;
@@ -362,7 +365,7 @@ declare global {
       addFallback(m: ModelRef | ModelAlias): void;      // effect ai.add_fallback
       block(opts: { status?: 400 | 403 | 429; message: string }): void;   // effect ai.block
     }
-    interface AiErrorContext extends AiRequestContext { readonly model: ModelRef; readonly error: { readonly status: number; readonly code: string; readonly provider: ProviderKind; readonly attempt: number } }
+    interface AiErrorContext extends AiRequestContext { readonly model: ModelRef; readonly error: { readonly status: number; readonly code: string; readonly provider: string; readonly apiType: AiApiType; readonly attempt: number } }
     interface AiResponseContext extends AiRequestContext {
       readonly model: ModelRef;
       readonly response: { readonly status: number; readonly finishReason: string | null; readonly usage: Usage; readonly latencyMs: number; readonly ttftMs: number | null;
@@ -374,7 +377,60 @@ declare global {
     /** undefined keeps ctx.requestedModel; an array is a fallback chain tried in order (04 §7.7). */
     type ModelPick = ModelRef | ModelAlias | ReadonlyArray<ModelRef | ModelAlias> | undefined;
     interface EvalScoreContext extends AiResponseContext { readonly evaluator: { readonly id: string; readonly name: string }; readonly score: number | null; readonly label: string | null }
+    /** Model kinds the proxy serves (04 §24.1). */
+    type AiModelKind = "chat" | "embedding" | "rerank" | "image" | "video" | "tts" | "stt" | "decision";
+    /** The client-facing request shape a request arrived in (04 §2.1, §24). */
+    type AiClientFormat = "openai.chat" | "openai.responses" | "anthropic.messages" | "gemini.generate" | "openai.embeddings" | "openai.images"
+                        | "openai.speech" | "openai.transcriptions" | "ket.rerank" | "ket.videos" | "ket.decisions";
+    // ── custom apiType conversion (04 §4.4): the provider's attached script converts both directions ──
+    type AiProviderOperation = "chat" | "embeddings" | "rerank" | "images" | "speech" | "transcription" | "decisions" | "video.submit" | "video.poll" | "video.content";
+    /** Body of a conversion: JSON, UTF-8 text, or base64 bytes (inline payloads are capped at 1 MB per call). */
+    type AiPayload = JsonValue | { readonly base64: string; readonly contentType: string };
+    /** Units for accounting. Omit what the provider does not report; Ket estimates the rest and marks the row usage_estimated (04 §24.1). */
+    interface AiUsageReport {
+      inputTokens?: number; outputTokens?: number; cacheReadTokens?: number; cacheWriteTokens?: number; reasoningTokens?: number;
+      images?: number; audioSecondsIn?: number; audioSecondsOut?: number; videoSeconds?: number; inputChars?: number; searchUnits?: number;
+      /** Upstream-reported price in micro-USD; wins over catalog prices. */
+      costMicros?: number;
+    }
+    interface AiUpstreamRequest {
+      method?: "GET" | "POST" | "DELETE";
+      /** Absolute, or a path relative to the provider's baseUrl (default: baseUrl). */
+      url?: string;
+      /** Values may contain "{{apiKey}}", substituted after the hook so the key never enters the isolate. */
+      headers?: Record<string, string>;
+      body?: AiPayload;
+    }
+    interface AiClientResponse { status?: number; headers?: Record<string, string>; body: AiPayload; usage?: AiUsageReport }
+    interface AiStreamEvent { readonly event?: string | null; readonly data?: string; readonly base64?: string }
+    interface AiStreamResult { emit: ReadonlyArray<{ event?: string; data?: string; base64?: string }>; state?: JsonValue; usage?: AiUsageReport }
+    interface AiErrorVerdict { action: "retry" | "fallback" | "fatal"; code?: string; retryAfterMs?: number; message?: string }
+    interface AiProviderContext extends BaseContext {
+      readonly provider: { readonly id: string; readonly slug: string; readonly baseUrl: string; readonly settings: Readonly<JsonObject> };
+      readonly operation: AiProviderOperation;
+      readonly clientFormat: AiClientFormat;
+      readonly model: { readonly kind: AiModelKind; readonly upstreamModel: string };
+      /** The client's original request in clientFormat; nothing is translated first. */
+      readonly request: { readonly body: AiPayload; readonly stream: boolean; readonly headers: Readonly<Record<string, string>> };
+    }
+    interface AiUpstreamResponse { readonly status: number; readonly headers: Readonly<Record<string, string>>; readonly body: AiPayload }
+    interface AiProviderResponseContext extends AiProviderContext { readonly upstream: AiUpstreamResponse }
+    interface AiProviderStreamContext extends AiProviderContext {
+      readonly events: ReadonlyArray<AiStreamEvent>;     // coalesced batch of upstream events (04 §4.4)
+      readonly state: JsonValue;                         // what the previous call returned; null on the first call; <= 4 KB
+      readonly final: boolean;                           // true on the last call, after upstream ended
+    }
+    /** Hooks of one custom provider (ai.provider(slug)). convertRequest, convertResponse and, when the provider streams, convertStream are
+     *  required; convertError is optional. Sync only: a .background registration is a deploy error. Fail closed: errors → 502 provider_script_failed. */
+    interface AiProviderHooks {
+      get convertRequest(): HookPoint<AiProviderContext>; set convertRequest(h: HookSlot<AiProviderContext, AiUpstreamRequest>);
+      get convertResponse(): HookPoint<AiProviderResponseContext>; set convertResponse(h: HookSlot<AiProviderResponseContext, AiClientResponse>);
+      get convertStream(): HookPoint<AiProviderStreamContext>; set convertStream(h: HookSlot<AiProviderStreamContext, AiStreamResult>);
+      get convertError(): HookPoint<AiProviderResponseContext>; set convertError(h: HookSlot<AiProviderResponseContext, AiErrorVerdict>);
+    }
     interface AiApi {
+      /** Conversion hooks of the custom provider with this slug (04 §4.4). Ids: ai.provider.convertRequest:<slug>, … */
+      provider(slug: string): AiProviderHooks;
       onRequest: {
         get initialPickModel(): HookPoint<AiRequestContext>; set initialPickModel(h: HookSlot<AiRequestContext, ModelPick>);
         get beforeSend(): HookPoint<BeforeSendContext>; set beforeSend(h: HookSlot<BeforeSendContext>);

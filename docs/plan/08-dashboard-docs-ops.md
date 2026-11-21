@@ -286,7 +286,7 @@ URL scheme: `/:org/:project/:env/<area>/…` using slugs. Reserved first segment
 | `/ai/requests`, `/ai/requests/$requestId` | request log; detail with bodies (from object storage), routing decision trace, hook results | E | v1 |
 | `/ai/conversations`, `/ai/conversations/$conversationId` | conversation timeline, model switches, satisfaction | E | v1 |
 | `/ai/models` | model aliases (P) → mappings (E), usage descriptions for deciding, per-model raw-passthrough toggle (OD-57) | P+E | v1 |
-| `/ai/providers` | provider connections, health | E | v1 |
+| `/ai/providers` | provider registry (baseUrl, apiType, per-env key fingerprint), `custom` conversion-script test panel, health | E | v1 |
 | `/ai/routing` | decision model, fallbacks, retries, timeouts | E | v1 |
 | `/ai/keys` | virtual keys, budgets, model allowlist | E | v1 |
 | `/ai/prompts`, `/ai/prompts/$promptId` | prompt management | P | v1 |

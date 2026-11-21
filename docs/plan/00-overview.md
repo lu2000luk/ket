@@ -72,7 +72,8 @@ Source column: **owner** = in the owner's spec; **[added]** = added for competit
 | | Kill switch, prerequisites, revisions, explain, SSE streaming, SSR bootstrap, server-SDK local eval | v1 | [added] | 05 §6 |
 | | Guarded rollouts, scheduled changes, approvals, stale detection, OpenFeature/OFREP | v1 | [added] | 05 §5, §7 |
 | | Experiments (frequentist + sequential + CUPED, Bayesian, layers, holdouts) | v1 | [added] | 05 §8 |
-| AI | AI proxy: OpenRouter, Anthropic, Gemini, OpenAI-compatible targets | v1 | owner | 04 §4 |
+| AI | AI proxy: providers as registry data (`baseUrl`, `apiKey`, `apiType` openrouter/anthropic/google/openai/custom; `custom` = two-way conversion script) | v1 | owner | 04 §4 |
+| | Model kinds beyond chat: embeddings, rerank, image, video (async jobs), TTS, speech-to-text, decision models | v1 | owner | 04 §24 |
 | | Caching identical to OpenRouter (cache_control passthrough, sticky routing) | v1 | owner | 04 §8 |
 | | Smart routing: `initialPickModel` hook, `smartDecide`, aliases with usage descriptions | v1 | owner | 04 §7 |
 | | Conversations: length/usage, sticky model + effort overrides | v1 | owner | 04 §9 |

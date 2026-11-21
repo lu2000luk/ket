@@ -1,10 +1,10 @@
 # 04 — AI proxy / gateway
 
 Status: draft v2 · 2026-11-20 (owner answers of 10 Part 2 applied) · owner of this file: principal engineer (AI)
-Scope: everything under `Ket.AI.*` and `/ai/*`. That covers the ingress APIs, provider adapters, format translation, the model registry and aliases, smart routing, prompt-caching parity with OpenRouter, response and semantic caches, conversations, spend, budgets and rate limits, provider credentials, prompt logging with redaction, satisfaction estimation, guardrails, prompts, the playground and evals.
+Scope: everything under `Ket.AI.*` and `/ai/*`. That covers the ingress APIs, the provider registry and the apiType adapters, the model kinds beyond chat (§24), format translation, the model registry and aliases, smart routing, prompt-caching parity with OpenRouter, response and semantic caches, conversations, spend, budgets and rate limits, provider credentials, prompt logging with redaction, satisfaction estimation, guardrails, prompts, the playground and evals.
 Not in scope (interfaces only, §22): the script runtime and the final `.d.ts` (scripting plan), the ingest WAL and batchers (ingest plan), the KEX expression language (flags plan), Feedback storage (feedback plan), dashboard UI layout (UI plan), MCP transport (agent/MCP plan).
 
-Follows `01-architecture.md` (§15 naming, §16 glossary, §11 budgets) and the owner rulings in `10-decisions.md` Part 2. Ket is self-hosted only (R-1): every provider connection, alias and script is configured by a trusted admin of the one install, so nothing here isolates admins from each other. End users of the customer's app stay untrusted: `vk` keys, user tokens, rate limits, budgets, request validation and the SSRF guard on fetched URLs exist for them. Facts that must be re-checked before code depends on them are marked **[verify]**. Features that go beyond the owner's spec are marked **[added]**. Tiers are v1 / later (R-2).
+Follows `01-architecture.md` (§15 naming, §16 glossary, §11 budgets) and the owner rulings in `10-decisions.md` Part 2. Ket is self-hosted only (R-1): every provider, alias and script is configured by a trusted admin of the one install, so nothing here isolates admins from each other. End users of the customer's app stay untrusted: `vk` keys, user tokens, rate limits, budgets, request validation and the SSRF guard on fetched URLs exist for them. Facts that must be re-checked before code depends on them are marked **[verify]**. Features that go beyond the owner's spec are marked **[added]**. Tiers are v1 / later (R-2).
 
 ---
 
@@ -19,13 +19,16 @@ Follows `01-architecture.md` (§15 naming, §16 glossary, §11 budgets) and the 
 | A5 | Upstream HTTP | Finch. **HTTP/1.1 pools for streaming** (pull-based reads give real TCP backpressure). HTTP/2 only for non-streaming, because Finch HTTP/2 streaming has no backpressure ([Finch docs](https://finch.hexdocs.pm/Finch.html)). |
 | A6 | Streaming relay | The relay runs in the Bandit request process: `Finch.stream_while/5`, or `Mint.HTTP1` passive mode if spike S-AI-2 shows keepalive pings need it (§3.3). Each upstream chunk goes to `Plug.Conn.chunk/2` as the same binary (no copy, no re-encode). If the client disconnects, the abort behavior decides (OD-61, §3.6): `cancel` (default) halts and closes the upstream connection; `drain` reads the upstream to the end for exact usage and a complete log. |
 | A7 | Caching parity | We mirror OpenRouter's documented behavior: `cache_control` passthrough and translation, top-level automatic caching, `prompt_cache_key` / `prompt_cache_options` / `prompt_cache_breakpoint`, the same **sticky-routing key definition and activation rules**, and the same `usage` fields (`prompt_tokens_details.cached_tokens`, `cache_write_tokens`, `cost`, `cost_details`). Sticky placement is implemented statelessly with weighted rendezvous hashing (§8.4). |
-| A8 | Cache key rule (owner) | Every cache key (provider prompt cache affinity, response cache, semantic cache) includes `provider_connection + upstream_model`. Any change of model or provider is treated as a cache reset and reported (`cache_reset_reason`). |
+| A8 | Cache key rule (owner) | Every cache key (provider prompt cache affinity, response cache, semantic cache) includes `provider_id + upstream_model`. Any change of model or provider is treated as a cache reset and reported (`cache_reset_reason`). |
 | A9 | Routing pipeline | requested model → alias resolution → env routing rules → conversation override → `ai.onRequest.initialPickModel` sync hook (optional `utils.smartDecide`) → target selection (capability filter → health → sticky → weighted score) → attempt loop with pre-first-byte fallback. |
 | A10 | Conversation state | Owner-routed through `Ket.Shard` (hot), persisted in batches to app-DB `ai_conversations`. Hook effects (`setModel`, `setModelReasoningEffort`) are durable conversation overrides. `ai.conversation.newMessage` is sync (awaited before routing); `ai.conversation.newMessage.background` is the async variant (R-5, OD-05). |
 | A11 | Spend and limits | Per-node ETS counters, gossiped every 1 s and reconciled from the ClickHouse `ai_spend_daily` view. The default limit is soft (overshoot bounded by 1 s of spend). Per-key strict reservation mode is available. Scripts read `ctx.spending` (environment) and `ctx.user.spending` (that user) (OD-04). |
 | A12 | Logs | One row per request in CH `ai_requests` (through the shared WAL and batcher). Bodies go to `ai_bodies` (≤ 64 KB per side inline, larger in object storage) after redaction. Raw SSE is stored compressed and reconstructed when someone views it. Level: admin-set env default (`metadata` out of the box), overridable per request by scripts (`ctx.logMode("full")`) or by `sk` callers (`ket-log`) (OD-55). |
 | A13 | Satisfaction | All v1 (OD-12). SDK interaction signals are ordinary `$ai_interaction` events. Server-side features include follow-up similarity and finish reason. Scoring goes heuristic v0, then a per-project logistic model (Scholar), with an opt-in sampled LLM judge. Estimates are evaluated against explicit thumbs and ratings and are readable with a secret key only (OD-60). |
 | A14 | App API parity | Every AI capability that scripts or the dashboard use is also an Op in the registry and so a secret-key REST endpoint (R-3, ADR-31). The list is in §18.1; nothing in this plan is script-only or dashboard-only. |
+| A15 | Providers are data (R-8) | A provider is a registry row: `slug`, `name`, `baseUrl`, `apiKey` (a project secret, §11), `apiType` ∈ `openrouter \| anthropic \| google \| openai \| custom`, optional `headers`, and for `custom` an attached conversion script. There is no vendor enum. Groq, Together, vLLM, Ollama, Azure OpenAI, Bedrock Mantle and the like are `openai` or `anthropic` providers with a different `baseUrl` (dashboard presets prefill them; presets are data, not code). The four non-custom apiTypes are the four built-in adapters (§4.2). |
+| A16 | `custom` apiType (R-8) | A `custom` provider must have a script that converts **both directions**: the request from the selected client format to the provider's format, and the response (including stream chunks and usage for accounting) back to the client format. Hooks `ai.provider(slug).convertRequest / convertResponse / convertStream / convertError` (§4.4). They are sync hooks on the request path, fail closed, and outside the AI1/AI5 passthrough budgets (own rows AI23 to AI26, §19). |
+| A17 | Model kinds (R-9) | Besides chat, the proxy serves `embedding`, `rerank`, `image`, `video`, `tts`, `stt` and `decision` models (§24). Kind is a property of the catalog row and of the alias. Routing, budgets, hooks, logging and the Ops registry are shared; only the client endpoint, the translation and the usage units differ per kind. |
 
 Decided
 - Ingress placement (OD-86): one public hostname for ingest and the AI proxy, routed by path. The reverse proxy in front of Ket sends `/ai/*` to the AI listener (8080) and the edge paths (`/i/`, `/f/`, `/c/`) to the edge listener (8081). `vk` browser traffic therefore uses the same hostname as the SDKs; CORS for `vk` origins stays (§10.4) because the customer's app origin differs from Ket's.
@@ -47,16 +50,20 @@ Owner-listed items are unmarked. Everything else is **[added]**.
 | | OpenAI Responses `/ai/v1/responses` (stateless subset; no `store`) **[added]** | v1 | `KetWeb.AI.OpenAIResponses` | OpenRouter |
 | | `/ai/v1/models` (lists aliases + models with direct access on) **[added]** | v1 | `KetWeb.AI.Models` | OpenAI-compatible tools |
 | | Embeddings `/ai/v1/embeddings` **[added]** | v1 | `KetWeb.AI.Embeddings` | Portkey, LiteLLM |
+| | Rerank `/ai/v1/rerank` (§24.2) **[added]** | v1 | `KetWeb.AI.Rerank` | OpenRouter |
+| | Image generation `/ai/v1/images/generations` (§24.3) **[added]** | v1 | `KetWeb.AI.Images` | OpenAI, OpenRouter |
+| | Video generation, async jobs `/ai/v1/videos` (§24.4) **[added]** | v1 | `KetWeb.AI.Videos`, `Ket.AI.Jobs.Video` | OpenRouter |
+| | Text-to-speech `/ai/v1/audio/speech`, speech-to-text `/ai/v1/audio/transcriptions` (§24.5, §24.6) **[added]** | v1 | `KetWeb.AI.Audio` | OpenAI, OpenRouter |
+| | Decision models `/ai/v1/decisions` (§24.7) **[added]** | v1 | `KetWeb.AI.Decisions` | [OpenRouter Decisions / Jev](https://openrouter.ai/docs/guides/community/jev.md) |
 | | Gemini Interactions API ingress **[added]** | later | — | [Gemini Interactions](https://aistudio.google.com/docs/thinking) |
-| | Batch API passthrough, image/audio generation **[added]** | later | — | OpenRouter |
+| | Batch API passthrough, image edits/variations, audio translations **[added]** | later | — | OpenRouter |
 | | OpenRouter drop-in request extensions: `session_id`, `models[]` fallbacks, `reasoning{}` | v1 | `Ket.AI.Formats.OpenAIChat` | OpenRouter |
 | | OpenRouter `provider{}` object (order, only, ignore, allow_fallbacks, sort, max_price, zdr, data_collection, require_parameters) **[added]** | v1 | `Ket.AI.Router` | [OpenRouter provider routing](https://openrouter.ai/docs/guides/routing/provider-selection) |
-| Targets | OpenRouter, Anthropic, Gemini (AI Studio), any OpenAI-compatible endpoint (vLLM, Ollama, Together, Groq, DeepSeek, xAI, …) | v1 | `Ket.AI.Providers.*` | — |
-| | OpenAI first-party (an OpenAI-compatible preset with Responses support) **[added]** | v1 | `Ket.AI.Providers.OpenAICompat` | — |
-| | AWS Bedrock (Mantle endpoint: Anthropic Messages + OpenAI chat) **[added]** — Mantle first (OD-62) | v1 | `Ket.AI.Providers.Bedrock` | [AWS Mantle Messages](https://docs.aws.amazon.com/bedrock/latest/userguide/inference-messages-api.html) |
-| | AWS Bedrock Converse (`bedrock-runtime`) for models not on Mantle **[added]** (OD-62) | later | `Ket.AI.Providers.Bedrock` | — |
-| | Google Vertex AI (Gemini native, Claude rawPredict) **[added]** | v1 | `Ket.AI.Providers.Vertex` | — |
-| | Azure OpenAI / Foundry **[added]** | v1 | `Ket.AI.Providers.Azure` | — |
+| Targets | Provider registry: any provider is `{baseUrl, apiKey, apiType}` with `apiType` ∈ `openrouter \| anthropic \| google \| openai \| custom` (R-8). No vendor enum | v1 | `Ket.AI.Providers` | OpenRouter BYOK, LiteLLM |
+| | Four built-in apiType adapters: `openrouter`, `anthropic` (Messages), `google` (Gemini native), `openai` (Chat + Responses; covers OpenAI, vLLM, Ollama, Together, Groq, DeepSeek, xAI, Azure OpenAI v1, Bedrock Mantle, …) | v1 | `Ket.AI.Adapter.*` | — |
+| | `custom` apiType: attached script converts request and response/stream/usage in both directions (§4.4) | v1 | `Ket.AI.Adapter.Custom` | — |
+| | Presets and script templates: Azure OpenAI and Bedrock Mantle as `openai`/`anthropic` presets; Vertex AI and SigV4 Bedrock as shipped `custom` script templates (OD-62: Mantle first, Converse later) **[added]** | v1 | `priv/ai/presets.json`, `templates/ai-providers/` | [AWS Mantle Messages](https://docs.aws.amazon.com/bedrock/latest/userguide/inference-messages-api.html) |
+| | AWS Bedrock Converse (`bedrock-runtime`) for models not on Mantle **[added]** (OD-62) | later | `custom` template | — |
 | Streaming | SSE passthrough, backpressure, client-abort handling (`cancel` default \| `drain`, per model and per request, OD-61) | v1 | `Ket.AI.Relay` | — |
 | | Mid-stream error events in the ingress format, partial-usage estimation **[added]** | v1 | `Ket.AI.Relay` | — |
 | Translation | OA-chat ↔ Anthropic ↔ Gemini: text, images, PDFs, tools, tool results, structured output, reasoning, cache markers, usage, stop reasons | v1 | `Ket.AI.Translate` | OpenRouter |
@@ -78,7 +85,7 @@ Owner-listed items are unmarked. Everything else is **[added]**.
 | | Cache marker translation across formats | v1 | `Ket.AI.PromptCache` | OpenRouter |
 | | Sticky provider routing (OpenRouter key semantics) | v1 | `Ket.AI.Router.Sticky` | OpenRouter |
 | | Cache usage + cost + savings reporting | v1 | `Ket.AI.Observe` | OpenRouter |
-| | Gemini explicit cache (`cachedContents`) from `cache_control` | v1 | `Ket.AI.Providers.Gemini.CacheManager` | OpenRouter |
+| | Gemini explicit cache (`cachedContents`) from `cache_control` | v1 | `Ket.AI.Adapter.Google.CacheManager` | OpenRouter |
 | | Auto `prompt_cache_key` for OpenAI targets **[added]** | v1 | `Ket.AI.PromptCache` | — |
 | | Exact-match response cache **[added]** | v1 | `Ket.AI.Cache` | Helicone |
 | | Semantic cache **[added]** | later | `Ket.AI.Cache.Semantic` | Portkey |
@@ -88,7 +95,7 @@ Owner-listed items are unmarked. Everything else is **[added]**.
 | | Rate limits rpm/tpm/concurrency per key/user/env **[added]** | v1 | `Ket.AI.Budgets.RateLimit` | — |
 | | Virtual keys `ket_vk_` with alias allowlist + budget **[added]** | v1 | `Ket.AI.Budgets` | Portkey |
 | | Signed end-user tokens for client-side `vk` use **[added]** | v1 | `Ket.AI.Auth` | — |
-| Keys | Provider connections with the install's own credentials (encrypted), env-level or org-wide | v1 | `Ket.AI.Providers` | OpenRouter BYOK |
+| Keys | Provider `apiKey` stored as a project secret (`Ket.Vault`, per-env values), write-only through the API | v1 | `Ket.AI.Providers`, `Ket.Secrets` | OpenRouter BYOK |
 | Observability | Request log, cost, latency, TTFT, tokens, cache stats | v1 | `Ket.AI.Observe` | Helicone, Langfuse |
 | | Custom properties/tags, user attribution, per-user cost **[added]** | v1 | `Ket.AI.Observe` | Helicone |
 | | Traces/spans grouping (`ket-trace-id`, OTel GenAI attributes) **[added]** | v1 | `Ket.AI.Observe` | Langfuse |
@@ -129,7 +136,14 @@ Public addressing (OD-86): the AI proxy and ingest share one hostname, split by 
 | `POST /ai/v1/messages/count_tokens` | Anthropic | v1 | proxied to Anthropic-native targets. Other targets get an estimate with `ket-estimated: 1` |
 | `POST /ai/v1beta/models/{model}:generateContent` | Gemini | v1 | Google GenAI SDK `baseUrl = https://<ket>/ai`. New route prefix, see §22 |
 | `POST /ai/v1beta/models/{model}:streamGenerateContent?alt=sse` | Gemini | v1 | Only `alt=sse` is supported. JSON-array streaming → `400` |
-| `POST /ai/v1/embeddings` | OpenAI | v1 | |
+| `POST /ai/v1/embeddings` | OpenAI | v1 | kind `embedding` (§24.1) |
+| `POST /ai/v1/rerank` | Cohere/OpenRouter | v1 | kind `rerank` |
+| `POST /ai/v1/images/generations` | OpenAI | v1 | kind `image` |
+| `POST /ai/v1/videos`, `GET /ai/v1/videos/{id}`, `GET /ai/v1/videos/{id}/content`, `DELETE /ai/v1/videos/{id}` | OpenRouter-style async job | v1 | kind `video`; `{id}` is the `air_…` request id |
+| `POST /ai/v1/audio/speech` | OpenAI | v1 | kind `tts`; chunked raw audio |
+| `POST /ai/v1/audio/transcriptions` | OpenAI (multipart or JSON) | v1 | kind `stt` |
+| `POST /ai/v1/decisions` | OpenRouter Decisions | v1 | kind `decision` |
+| `GET /ai/v1/outputs/{air_id}/{index}` | binary | v1 | stored media output (§24.8); same auth as the request that made it |
 | `GET /ai/v1/models` | OpenAI list | v1 | aliases + `provider/model` entries with direct access on (§2.2) that the key may use |
 | `GET /ai/v1/generation?id=air_…` | OpenRouter-style stats | v1 | cost/usage lookup after the fact (reads CH; not hot path) |
 
@@ -159,7 +173,7 @@ Headers win over body fields. They are all optional.
 
 Model naming in the `model` field (or Gemini path segment):
 - `<alias_slug>`, for example `cheaper`, `default`, `getUserHookedIntoProduct__smarterModel`. Resolves through the env alias mapping.
-- `<provider_kind>/<upstream_model>`, for example `anthropic/claude-sonnet-5-5`, `openrouter/deepseek/deepseek-v3.2`. This is direct access: it goes to the first env connection of that kind, then the first org-wide one. It is allowed only for models whose **direct access** toggle is on in this env (OD-57): a per-model switch in the dashboard catalog browser, stored in `ai_direct_models` (§17.1), Op `ai.direct_models.set`, default off. A `vk` key additionally needs `allow_raw_models` (§10.4). Otherwise `403 model_not_allowed`.
+- `<provider_slug>/<upstream_model>`, for example `anthropic/claude-sonnet-5-5` or `openrouter/deepseek/deepseek-v3.2`, where the part before the first `/` is the `slug` of a provider in the registry (§4) and the rest is that provider's model id. This is direct access: it goes to that provider. It is allowed only for models whose **direct access** toggle is on in this env (OD-57): a per-model switch in the dashboard catalog browser, stored in `ai_direct_models` (§17.1), Op `ai.direct_models.set`, default off. A `vk` key additionally needs `allow_raw_models` (§10.4). Otherwise `403 model_not_allowed`.
 - `ket.auto`: smartDecide across all aliases that have a usage description, pinned per conversation (§8.4).
 - `ket/prompt:<slug>[@label]`: managed prompt (§15).
 - Empty or missing `model`: alias `default`. `ket.auto` is used only when named, or when a routing rule routes `default` to it.
@@ -177,7 +191,7 @@ Errors before the first byte use the ingress format's native error envelope, so 
 - Anthropic: `{"type":"error","error":{"type":"rate_limit_error","message"},"ket":{"code","request_id"}}`
 - Gemini: `{"error":{"code":429,"status":"RESOURCE_EXHAUSTED","message","details":[{"@type":"ket.dev/ErrorInfo","code","request_id"}]}}`
 
-New AI codes, to add to 01 §9.2: `budget_exceeded` (402), `model_not_allowed` (403), `unknown_model` (404), `unsupported_feature` (400), `guardrail_blocked` (400), `no_healthy_target` (503), `upstream_timeout` (504), `context_length_exceeded` (400), `provider_auth_failed` (502).
+New AI codes, to add to 01 §9.2: `budget_exceeded` (402), `model_not_allowed` (403), `unknown_model` (404), `unsupported_feature` (400), `guardrail_blocked` (400), `no_healthy_target` (503), `upstream_timeout` (504), `context_length_exceeded` (400), `provider_auth_failed` (502), `provider_script_failed` (502, a `custom` conversion script errored or timed out, §4.4).
 
 Decided
 - Raw `provider/model` access is a per-model, per-env dashboard toggle, default off (OD-57).
@@ -192,7 +206,7 @@ Risks
 ### 3.1 Process model
 
 - Bandit runs one process per connection, which handles the request. **No extra process per request.** The relay runs inside the Bandit process: `Finch.stream_while/5` runs its callback in the caller process ([Finch](https://finch.hexdocs.pm/Finch.html)), and `Plug.Conn.chunk/2` writes from that same process.
-- Finch pools: one pool per `(scheme, host, port)` per provider connection, under `Ket.AI.Finch`. HTTP/1 `size: ceil(KET_AI_MAX_CONNECTIONS / schedulers)` (3 000 on the 4 vCPU reference), `count: schedulers` for streaming hosts, so one provider host can carry every allowed stream. HTTP/2 pools are used only for non-streaming calls to hosts marked `h2_ok`. Pools are pre-started for active connections at snapshot load, so TLS handshakes stay off the first request. `conn_max_idle_time: 55_000` stays below typical provider idle cutoffs of 60 s **[verify per provider]**.
+- Finch pools: one pool per `(scheme, host, port)` per provider, under `Ket.AI.Finch`. HTTP/1 `size: ceil(KET_AI_MAX_CONNECTIONS / schedulers)` (3 000 on the 4 vCPU reference), `count: schedulers` for streaming hosts, so one provider host can carry every allowed stream. HTTP/2 pools are used only for non-streaming calls to hosts marked `h2_ok`. Pools are pre-started for active connections at snapshot load, so TLS handshakes stay off the first request. `conn_max_idle_time: 55_000` stays below typical provider idle cutoffs of 60 s **[verify per provider]**.
 - Long-lived per-node processes, all off the request path:
   - `Ket.AI.Router.Health` owns ETS `:ket_ai_health`, but counters are written with `:ets.update_counter` directly by request processes.
   - `Ket.AI.Budgets.Counters` handles spend gossip.
@@ -209,7 +223,7 @@ Timings are p50 for a 32 KB body.
 4. `Ket.AI.Budgets.check/2` checks ETS token buckets and spend counters. [≤ 10 µs]
 5. `Ket.AI.Router.plan/2` resolves alias, rules, conversation override, hook (only if a deployment exists, using the ETS bitmap), the target list, sticky and scoring. Without a hook it takes [≤ 50 µs]. With a hook it adds §7.4.
 6. `Ket.AI.Guardrails.pre/2` runs only if configured.
-7. `Ket.AI.Providers.<P>.build/3` builds URL, headers and auth (SigV4 or OAuth token from cache), and the body. The body is the original bytes with top-level fields patched (`model`, `stream_options`, injected `prompt_cache_key`), by re-encoding the map. If bench shows re-encode is a bottleneck we switch to a byte splicer (§19 lever L2). [100 µs]
+7. `Ket.AI.Adapter.<ApiType>.build/3` builds URL, headers and auth (API key, or an OAuth/SigV4 header produced by a `custom` conversion script, §4.4), and the body. For `custom` providers this step runs `ai.provider(slug).convertRequest` instead of patching the original bytes (§4.4). The body is the original bytes with top-level fields patched (`model`, `stream_options`, injected `prompt_cache_key`), by re-encoding the map. If bench shows re-encode is a bottleneck we switch to a byte splicer (§19 lever L2). [100 µs]
 8. `Finch.request/3` runs, bounded by the attempt deadline. Retry and fallback happen on a retryable error (§7.7).
 9. The response body is buffered (non-stream, cap 32 MB). `Ket.AI.Usage.extract/2` decodes only the `usage` / `usageMetadata` subtree: it locates the key with `:binary.match`, then decodes the whole body only if that fails. [≤ 50 µs]
 10. Response cache write (if eligible), conversation update (async cast to the shard owner), counters update, guardrail post-check (if configured).
@@ -273,43 +287,87 @@ Risks
 
 ## 4. Providers (targets)
 
-### 4.1 Behaviour
+### 4.1 Provider registry (R-8)
+
+A provider is **data**, not code. The dashboard, the Ops (`ai.providers.*`) and the app API create the same row:
+
+| Field | Meaning |
+|---|---|
+| `slug` | unique per project, `[a-z0-9][a-z0-9_-]{0,31}`, no `/`. The prefix of direct model names (`<slug>/<upstream_model>`, §2.2) |
+| `name` | display name |
+| `baseUrl` | upstream root, e.g. `https://openrouter.ai/api/v1`, `https://api.anthropic.com`, `https://generativelanguage.googleapis.com`, `http://vllm.lan:8000/v1`. Private-network hosts are allowed by default: providers are created by trusted admins (R-1, OD-29) |
+| `apiKey` | write-only. Stored as a project secret (`Ket.Secrets`, `Ket.Vault`, per-env values; §11). Optional for keyless local servers |
+| `apiType` | `openrouter \| anthropic \| google \| openai \| custom` (closed set; selects the adapter) |
+| `scriptId` | `scr_` id of the conversion script; **required iff** `apiType = custom` (§4.4) |
+| `headers` | optional static extra headers. Values may contain `{{apiKey}}`, which Elixir substitutes after any hook runs (so Azure's `api-key: {{apiKey}}` works without a script). `auth: "default" \| "none"` turns the apiType's default auth header off when `headers` carries its own |
+| `settings` | `region` (compliance tag, 06 §5.13), `api_version` (Anthropic `anthropic-version`), `supports_responses`, `h2_ok`, `zdr`, and for `custom`: `supports_stream` and `stream_batch_ms` (§4.4) |
+
+There is no vendor list anywhere in the code path. `priv/ai/presets.json` ships dashboard presets (OpenAI, Groq, Together, DeepSeek, xAI, Mistral, Fireworks, vLLM, Ollama, LM Studio, Azure OpenAI v1, Bedrock Mantle) that only prefill `{baseUrl, apiType, headers}`; a preset is never referenced again after the row is created.
+
+### 4.2 Adapters (one per apiType)
 
 ```elixir
-defmodule Ket.AI.Provider do
-  @type conn :: %Ket.AI.ProviderConnection{}         # compiled from ai_provider_connections
-  @callback kind() :: atom()                          # :openrouter | :anthropic | :gemini | :openai_compat | :bedrock | :vertex | :azure
-  @callback formats(conn, upstream_model :: String.t()) :: [Ket.AI.format()]   # native formats, preferred first
-  @callback build(conn, Ket.AI.Attempt.t(), body :: iodata()) ::
+defmodule Ket.AI.Adapter do
+  @type provider :: %Ket.AI.Provider{}                # compiled from ai_providers (§4.3)
+  @callback api_type() :: :openrouter | :anthropic | :google | :openai | :custom
+  @callback formats(provider, kind :: Ket.AI.kind(), upstream_model :: String.t()) :: [Ket.AI.format()]   # native formats, preferred first; [] = kind unsupported
+  @callback build(provider, Ket.AI.Attempt.t(), body :: iodata()) ::
               {:ok, %Finch.Request{}} | {:error, Ket.Error.t()}
   @callback classify_error(status :: pos_integer(), headers :: list(), body :: binary()) ::
               {:retry | :fallback | :fatal, code :: atom(), retry_after_ms :: non_neg_integer() | nil}
-  @callback cache_profile(conn, upstream_model :: String.t()) :: Ket.AI.PromptCache.profile()
-  @callback health_probe(conn) :: {:ok, latency_us} | {:error, term}   # cheap GET (models list) for half-open probes
+  @callback cache_profile(provider, upstream_model :: String.t()) :: Ket.AI.PromptCache.profile()
+  @callback health_probe(provider) :: {:ok, latency_us} | {:error, term}   # cheap GET (models list) for half-open probes
 end
 ```
 
-### 4.2 Targets
-
-| Kind | Native formats | Auth | Notes |
+| apiType | Native chat formats | Auth (default) | Notes |
 |---|---|---|---|
-| `openrouter` | `oa_chat`, `oa_resp`; `an_msg` **[verify OpenRouter Anthropic-compatible endpoint exists; else translate]** | Bearer | Ket forwards `session_id` so OpenRouter's own sticky routing works. Its `usage.cost` is taken as the authoritative upstream cost. Ket's `provider{}` fields are stripped (Ket routes) unless the alias target sets `forward_provider_prefs: true` |
-| `anthropic` | `an_msg` | `x-api-key` + `anthropic-version` | Client `anthropic-version` / `anthropic-beta` headers are forwarded on passthrough. Translation pins the connection's configured version |
-| `gemini` | `gm_gen` | `x-goog-api-key` | Native, not the OpenAI-compat endpoint, because native preserves thought signatures and cache control |
-| `openai_compat` | `oa_chat` (+ `oa_resp` if `supports_responses`) | Bearer or custom header | Presets: OpenAI, Groq, Together, DeepSeek, xAI, Mistral, Fireworks, vLLM, Ollama, LM Studio. Private-network base URLs (a LAN vLLM or Ollama) are allowed by default: connections are created by trusted admins (R-1, OD-29) |
-| `bedrock` v1 | `an_msg` for Claude, `oa_chat` for others, both on `bedrock-mantle.{region}.api.aws` | Bedrock API key (Bearer) or SigV4 | [AWS Messages on Mantle](https://docs.aws.amazon.com/bedrock/latest/userguide/inference-messages-api.html). SigV4 via `aws_signature` hex **[verify package/maintenance; fallback: ~150 LOC in-house SigV4]**. Mantle first (OD-62); Converse on `bedrock-runtime` for models not on Mantle is **later** |
-| `vertex` v1 | `gm_gen` (Gemini), `an_msg` (Claude via `:streamRawPredict`, model in URL, body `anthropic_version: "vertex-2023-10-16"`) **[verify]** | OAuth2 access token from a service account; `goth` hex **[verify maintenance]**; tokens cached in ETS, refreshed at 80 % TTL | |
-| `azure` v1 | `oa_chat`, `oa_resp` (`/openai/v1/…`) **[verify v1 path]** | `api-key` or Entra token | deployment name = upstream model |
+| `openrouter` | `oa_chat`, `oa_resp`; `an_msg` **[verify OpenRouter Anthropic-compatible endpoint exists; else translate]** | Bearer | Ket forwards `session_id` so OpenRouter's own sticky routing works. Its `usage.cost` is taken as the authoritative upstream cost. Ket's `provider{}` fields are stripped (Ket routes) unless the alias target sets `forward_provider_prefs: true`. OpenRouter's own routers (`openrouter/auto`, `typesafe/jev-router`) are ordinary model ids here; the model that actually served is read from the response `model` and recorded as `upstream_model_served` in the route trace |
+| `anthropic` | `an_msg` | `x-api-key` + `anthropic-version` | Client `anthropic-version` / `anthropic-beta` headers are forwarded on passthrough. Translation pins the provider's `api_version` setting. Also fits Bedrock Mantle (`bedrock-mantle.{region}.api.aws`, Bedrock API key **[verify header]**) |
+| `google` | `gm_gen` | `x-goog-api-key` | Gemini API, native, not the OpenAI-compat endpoint, because native preserves thought signatures and cache control. Vertex AI needs OAuth2 service-account tokens and a different URL layout, so it is a `custom` template |
+| `openai` | `oa_chat` (+ `oa_resp` if `supports_responses`) | Bearer, or `headers` + `auth: "none"` | Any OpenAI-compatible server: OpenAI itself, Groq, Together, DeepSeek, xAI, Mistral, Fireworks, vLLM, Ollama, LM Studio, Azure OpenAI (`/openai/v1/…`, `api-key` header, deployment name = upstream model **[verify v1 path]**), Bedrock Mantle OpenAI chat |
+| `custom` | whatever the script produces; Ket sends the **client's original format** to the script (§4.4) | script-defined (`{{apiKey}}` placeholder or its own signing) | no passthrough scanner, no IR translation (§5 is bypassed) |
 
-### 4.3 Provider connection snapshot
+The kinds each apiType can serve are in §24.1. Capability filtering (§7.6) uses `formats/3`, so an alias whose target is `anthropic` and whose kind is `embedding` is rejected when targets are set (`ai.aliases.set_targets` → `invalid_input:unsupported_kind`).
 
-`Ket.AI.ProviderConnection` is compiled into the env AI snapshot (`{:ai, env_id}` in `:ket_cfg`). It holds the decrypted credential as a binary kept only in that ETS entry; the snapshot loader runs `Ket.Vault.decrypt` once per load. The credential is never logged and is redacted from `:observer` with a `Ket.Redacted` wrapper struct that implements `Inspect`.
+### 4.3 Provider snapshot
+
+`Ket.AI.Provider` (the struct compiled from the `ai_providers` row) is part of the env AI snapshot (`{:ai, env_id}` in `:ket_cfg`). It holds the decrypted `apiKey` as a binary kept only in that ETS entry; the snapshot loader resolves the key secret's value for the env and runs `Ket.Vault.decrypt` once per load. An env with no value for the key secret has that provider disabled there (not an error unless a target uses it). The key is never logged and is redacted from `:observer` with a `Ket.Redacted` wrapper struct that implements `Inspect`.
+
+### 4.4 `custom` apiType: conversion scripts
+
+For anything that is not one of the four built-in shapes (a bespoke gateway, Vertex, SigV4 Bedrock, an in-house model server, a vendor with its own image or video API), the provider carries a script. Ket does not try to be a universal translator: it hands the script the request in the client's format and expects the provider's format back, and the reverse for responses.
+
+**Hooks** (ids follow the 03 §6 grammar: keyed family, key = provider slug; registration `ai.provider("my-llm").convertRequest = fn`, types in 03 §7):
+
+| Hook id | Fires when | Input (`ctx`) | Returns |
+|---|---|---|---|
+| `ai.provider.convertRequest:<slug>` | step 7 of §3.2, once per attempt | `provider`, `operation` (`chat`, `embeddings`, `rerank`, `images`, `speech`, `transcription`, `decisions`, `video.submit`, `video.poll`, `video.content`), `clientFormat`, `model {kind, upstreamModel}`, `request {body, stream, headers}` | `AiUpstreamRequest {method?, url?, headers?, body}`. `url` is absolute or relative to `baseUrl`. Header values may contain `{{apiKey}}` |
+| `ai.provider.convertResponse:<slug>` | non-streaming upstream response complete | the same plus `upstream {status, headers, body}` | `AiClientResponse {status?, headers?, body, usage?}`. `body` is in the **client format** |
+| `ai.provider.convertStream:<slug>` | streaming: a batch of upstream events arrived (and once more with `final: true`) | the same plus `events[]` (`{event?, data?, base64?}`), `state` (what the previous call returned, `null` first), `final` | `AiStreamResult {emit[], state?, usage?}`. `emit` events are already in the client's stream format; Ket frames and flushes them |
+| `ai.provider.convertError:<slug>` (optional) | upstream status ≥ 400 | the same plus `upstream` | `AiErrorVerdict {action: "retry" \| "fallback" \| "fatal", code?, retryAfterMs?, message?}`. Absent → default classification by HTTP status (§7.7) |
+
+Rules:
+- **Which script.** `scriptId` names a JS script (`runtime = 'js'`, 03 §9.1). The provider runs the script's active deployment in the env; with none deployed in an env the provider is unusable there (`no_healthy_target`) and the dashboard says why. Canary and rollback of 03 §9.5 therefore also cover conversion changes.
+- **Both directions are mandatory.** Deploy validation rejects a script attached to a `custom` provider unless it registers `convertRequest` and `convertResponse`. `convertStream` is required only if the provider sets `supports_stream: true`; without it, streaming client requests get a single synthesized stream from the non-stream response (TTFT = full latency, response header `ket-warning: stream_synthesized`).
+- **Usage for accounting** is part of the conversion output: `usage` in `AiClientResponse`, and in the last `AiStreamResult` (partial usage on abort is estimated as in §3.5). If the script returns no usage Ket falls back to estimation (`usage_estimated = 1`). Units: tokens, plus per-kind units (`images`, `audioSeconds`, `videoSeconds`, `searchUnits`, `inputChars`; §24.1), and `costMicros` if the provider reports a price.
+- **Same conventions as 03 §6.2.** Sync (awaited) and request-path; no `.background` variant (registering one is a deploy error, because the call site cannot continue without the result); handlers run in the workerd pool through `Ket.Scripts.Dispatch`; the bridge ops of the script's `capabilities()` apply (`kv` for token caches, `net.fetch` for OAuth token exchange, `secrets` for signing keys); `max_handlers = 1` (only the script attached to the provider runs, never fan-out). The result is validated against its schema; invalid is an error.
+- **Failure mode: fail closed.** Error or timeout → the attempt fails with `502 provider_script_failed` (counted by the breaker; the router moves to the next target, §7.7). Timeouts, default / max: `convertRequest` 50 ms / 500 ms, `convertResponse` 50 ms / 500 ms, `convertStream` 20 ms / 200 ms per batch, `convertError` 20 ms / 100 ms (**fail-open** to default classification). These rows join the 03 §6.2 catalog.
+- **Translation is bypassed.** The script sees the client's original body (OpenAI chat, Anthropic Messages, Gemini, Responses, or the kind-specific shape of §24), so nothing is lost in an IR round trip. `ai_requests.translated = 1`, `egress_format = 'custom'`. Cache markers, sticky routing and the parameter support matrix (§5.3) do not apply to custom providers; the script owns parameter mapping. Response-cache and conversation features work (they sit above the adapter).
+- **Binary payloads.** `body` and stream events carry JSON or UTF-8 text; binary uses `{base64: string, contentType: string}`. Inline conversion is capped at 1 MB per call; larger payloads (an STT upload, a long TTS body) return `400 unsupported_feature` for `custom` providers in v1. A custom TTS stream sends base64 chunks through `convertStream`.
+- **Dry run.** Op `ai.providers.simulate_convert` runs `convertRequest` on a sample client body (and `convertResponse`/`convertStream` on a sample upstream response) against the test workerd pool and returns the produced upstream request and client response without calling the provider. The dashboard Providers page uses it as the script's test button; the agent and the app API get the same Op (R-3).
+- **Secrets.** Header auth never needs the `apiKey` inside the script (`{{apiKey}}` is substituted after the hook). Signing schemes read the key's project secret by name with `secrets.get`; the usual scrub of 03 §11 applies.
+
+**Latency budget.** A `custom` call pays two sync invokes per non-stream request (convertRequest + convertResponse): about 2 + 2 ms p50 and 15 + 15 ms p99 on the AI3 profile, so roughly 4 ms p50 / 30 ms p99 added, against 2 ms / 10 ms for P9 (01 §11.1) and 0.8 ms / 3 ms for AI1. Custom providers are therefore **excluded from the P9, P10, AI1 and AI5 gates** and measured by their own rows AI23 to AI26 (§19); the docs say so next to the apiType. First stream chunk: one invoke (the first batch flushes immediately, no coalescing wait). Later chunks are coalesced for up to `stream_batch_ms` (default 25 ms, max 250) or 64 events per invoke, so the cost per chunk is amortized and the per-chunk CPU is workerd's, not the Elixir relay's. Per-stream script state is a JSON value ≤ 4 KB round-tripped each batch (isolates are stateless, 03 §4).
 
 Decided
-- Bedrock: Mantle in v1, Converse later (OD-62).
+- Bedrock: Mantle in v1 as a preset (`openai` or `anthropic` apiType), SigV4 Bedrock and Vertex as shipped `custom` templates, Converse later (OD-62, R-8).
+- apiType is a closed set of five. A new wire protocol is added by writing a `custom` script, not by changing Ket.
 
 Risks
 - Provider API drift (new params, new stream events). Mitigation: passthrough is format-agnostic beyond the scanner. Unknown SSE events are relayed verbatim in passthrough and dropped with a counter in translation. The hand-run live smoke suite runs before each release (§21).
+- A buggy conversion script can corrupt accounting or break streaming for one provider. Mitigation: deploy validation, `simulate_convert`, the per-`(dpl, hook)` breaker of 03 §6.2 rule 5, and `usage_estimated` marks rows where the script gave no usage.
+- Custom streaming throughput is workerd-bound (est. 100 to 250 concurrent streams per workerd process at 10 chunks/s each). Mitigation: batching, `KET_WORKERD_PROCS`, spike S-AI-3 (§19), and docs advice to use a built-in apiType whenever the server is compatible.
 
 ---
 
@@ -317,7 +375,7 @@ Risks
 
 ### 5.1 When translation happens
 
-`Ket.AI.Translate.pick_format(ingress, target_formats)` returns the ingress format if the target supports it natively (passthrough), else the target's preferred format (translate). Translation goes `ingress → IR → egress`, and the response goes `egress → IR → ingress`. Streams use a per-event state machine.
+`Ket.AI.Translate.pick_format(ingress, target_formats)` returns the ingress format if the target supports it natively (passthrough), else the target's preferred format (translate). Translation goes `ingress → IR → egress`, and the response goes `egress → IR → ingress`. Streams use a per-event state machine. This section covers the chat kinds between built-in apiTypes. `custom` providers bypass it (the script converts, §4.4), and the other model kinds have their own, much smaller translation tables (§24).
 
 ### 5.2 IR (canonical)
 
@@ -365,7 +423,7 @@ OA = OpenAI Chat, RS = OpenAI Responses, AN = Anthropic Messages, GM = Gemini ge
 
 **Parameter support matrix (generated).** `Ket.AI.Catalog` generates `priv/ai/param_matrix.json` per provider × model × API version from catalog flags; the docs page "Parameter support" and the translator both read it. Rows that matter for scripts (`setParams`, `ai.complete`, `smartDecide`) and for OpenAI-shaped clients hitting Anthropic. Facts re-verified at kickoff against provider docs **[verify]**; current Anthropic guidance for Opus 5.5 is that non-default `temperature`/`top_p`/`top_k` are rejected and effort levels are `low`…`max` ([Opus 5.5 migration guide](https://platform.claude.com/docs/en/models/opus-5-5/migration-guide)).
 
-| Parameter | OpenAI-compatible / OpenRouter | Anthropic (current models, API version pinned per connection) | Gemini | Ket behavior when unsupported |
+| Parameter | OpenAI-compatible / OpenRouter | Anthropic (current models, API version pinned per provider) | Gemini | Ket behavior when unsupported |
 |---|---|---|---|---|
 | `temperature`, `top_p`, `top_k` | passthrough | rejected on current models (catalog `sampling: false`) | passthrough | **dropped**; response header `x-ket-dropped-params: temperature,top_p`; `ai_requests.dropped_params` column; strict mode (`ket-translation: strict-params` or `provider.require_parameters`) → `400 unsupported_feature` |
 | `reasoning_effort` `none` / `minimal` | passthrough where the model lists them | no `none`/`minimal` | `thinkingLevel` nearest | **clamped** to the model's lowest level (Anthropic: `low`); header `x-ket-clamped-params: reasoning_effort=low` |
@@ -392,7 +450,7 @@ Stop-reason map: `end_turn|stop_sequence|STOP → stop`, `max_tokens|MAX_TOKENS 
 
 ### 5.5 Usage normalization (IR)
 
-`%Usage{input, output, cache_read, cache_write_5m, cache_write_1h, cache_write_30m, cache_write_12h, reasoning, audio_in, images_in, upstream_cost_micros}` plus a `usage_estimated` flag. The mapping:
+`%Usage{input, output, cache_read, cache_write_5m, cache_write_1h, cache_write_30m, cache_write_12h, reasoning, audio_in, images_in, upstream_cost_micros}` plus a `usage_estimated` flag, and the non-token units of the other model kinds: `images_out`, `audio_seconds_in`, `audio_seconds_out`, `video_seconds`, `input_chars`, `search_units` (§24.1). A `custom` script reports the same fields (03 §7 `AiUsageReport`). The mapping:
 - AN: `input = input_tokens`. `cache_read_input_tokens` and `cache_creation.ephemeral_{5m,1h}_input_tokens` are mapped separately. Total prompt = sum.
 - OA: `input = prompt_tokens - cached_tokens - cache_write_tokens`. `cache_write_tokens_details.ttl_30m_tokens/ttl_12h_tokens` if present ([OpenAI caching](https://developers.openai.com/api/docs/guides/prompt-caching)).
 - GM: `promptTokenCount - cachedContentTokenCount`, `thoughtsTokenCount → reasoning`.
@@ -410,9 +468,9 @@ Risks
 
 ### 6.1 Catalog (`Ket.AI.Catalog`)
 
-One row per `(provider_kind, upstream_model)`:
+One row per `(provider_id, upstream_model)` (the `provider_id` scope means two providers serving the same model id can price differently), with a `kind` (`chat | embedding | rerank | image | video | tts | stt | decision`, §24.1):
 - context window and max output
-- pricing in integer **micro-USD per million tokens**: `price_input`, `price_output`, `price_cache_read`, `price_cache_write_5m`, `price_cache_write_1h`, `price_cache_write_30m`, `price_cache_write_12h`, `price_request`, `price_image`
+- pricing in integer **micro-USD per million tokens**: `price_input`, `price_output`, `price_cache_read`, `price_cache_write_5m`, `price_cache_write_1h`, `price_cache_write_30m`, `price_cache_write_12h`, `price_request`, `price_image`, and the per-kind unit prices of §24.1 (`price_audio_second_in`, `price_audio_second_out`, `price_video_second`, `price_char_in`, `price_search_unit`, plus `unit_prices` for tiered prices by size/quality/resolution)
 - `cache_mode`: `explicit_markers | automatic | implicit | none`
 - `cache_min_tokens`
 - capabilities: `tools, vision, pdf, audio, json_schema, reasoning, effort_levels[], forced_tool_choice, sampling_params, mid_conversation_system, budget_tokens`
@@ -424,6 +482,7 @@ Sources, in priority order: per-org overrides (`ai_catalog_overrides`), then the
 
 - The definition `mdl_` holds:
   - `slug`, `description`, and `usage_description`: free text such as "Strong reasoning, slow, use for multi-step analysis". It feeds `ctx.models.forDeciding()` and `ket.auto`. Max 500 chars.
+  - `kind`: one of the model kinds (§24.1), default `chat`. An alias serves exactly one kind; all its targets must be able to serve it (§4.2 `formats/3`).
   - `requires` capabilities, for example `["tools","vision"]`.
   - `default_params`, for example `{reasoning_effort: "medium", max_tokens: 4000}`.
   - `tags` (`cheap`, `smart`).
@@ -491,9 +550,10 @@ Added latency = ctx build (≤ 100 µs) + invoke (P11 warm p99 5 ms) + bridge ca
 Implemented by `Ket.AI.Decide.run/2` on the Elixir side:
 1. Input: `{mode: "pickModel" | "classify" | "boolean", models?: DecidingSet, labels?: string[], question?: string, input?: string, instructions?: string, timeoutMs?: number}`. For `pickModel` the default `input` is ctx `lastUserMessage` plus summary fields (messages length, has tools/images, est tokens).
 2. Cache: Cachex key `sha256(env, mode, candidate_set_version, normalize(input), instructions)`, TTL 10 min. A hit returns in ≤ 1 ms (bridge round trip included).
-3. On miss it makes an internal proxy call to alias `ket.decider` (default mapping: the cheapest catalog model with `json_schema` capability in the env's connections; owner configures). It is non-streaming with structured output: schema `{"type":"object","properties":{"choice":{"enum":[…aliases]},"confidence":{"type":"number"}},"required":["choice"]}`, `max_tokens: 50`, effort `minimal` (clamped per target: `low` on Anthropic, §5.3). The system prompt lists candidates as `- <alias>: <usage_description> [cost: $, latency: fast|med|slow, caps]` (from `forDeciding()`). The decision call is logged as `ai_requests` with `origin = 'ket_feature'`, `purpose = 'decision'` and `parent_request_id`.
+3. On miss it makes an internal proxy call to alias `ket.decider` (default mapping: the cheapest catalog model with `json_schema` capability among the env's providers, or a `decision`-kind model when one is configured (below); owner configures). It is non-streaming with structured output: schema `{"type":"object","properties":{"choice":{"enum":[…aliases]},"confidence":{"type":"number"}},"required":["choice"]}`, `max_tokens: 50`, effort `minimal` (clamped per target: `low` on Anthropic, §5.3). The system prompt lists candidates as `- <alias>: <usage_description> [cost: $, latency: fast|med|slow, caps]` (from `forDeciding()`). The decision call is logged as `ai_requests` with `origin = 'ket_feature'`, `purpose = 'decision'` and `parent_request_id`.
 4. Deadline: `timeoutMs` default 300 ms, capped by the remaining hook deadline (≥ 400 ms by default for `ai:["decide"]` scripts, so the default fits). On timeout it resolves `undefined` (the script then keeps the requested model) and the invocation log records `decision=timeout`.
 5. Prompt caching: the candidate-list system prompt is byte-stable per `candidate_set_version`, so decision calls hit the provider prompt cache.
+6. **Decision-kind decider (§24.7).** If `ket.decider` (and the alias `ket.auto` uses) maps to a model of kind `decision` (for example OpenRouter's `typesafe/jev-1.14`), step 3 is a `POST /decisions` call instead of a structured-output chat call: `pickModel` becomes one `choice` question whose `criteria` are `alias → usage_description`, `classify` one `choice` over `labels`, `boolean` one `noul`. The answer's probabilities fill `confidence`, and a `confidence` below the env setting `ai_decide_min_confidence` (default 0, off) resolves `undefined` like a timeout. Cache, deadline and logging are unchanged (`purpose = 'decision'`). A decision-kind decider is the recommended default when available: one call, calibrated probabilities, input-token-only pricing.
 
 ### 7.6 Target selection and load balancing
 
@@ -513,7 +573,7 @@ This matches OpenRouter's documented "random weighted by share, inputs effective
 
 ### 7.7 Attempts, retries, fallbacks
 
-- Classification (`Provider.classify_error/3`):
+- Classification (`Adapter.classify_error/3`; for `custom` providers `ai.provider.convertError` first, §4.4):
   - `connect/TLS error`, `408`, `500`, `502`, `503`, `504`, `529` (AN overloaded) → `:fallback`, and the breaker records a failure.
   - `429` → `:fallback`. The target is throttled for `retry-after`, capped at 60 s. Same-target retry happens only if it is the only target and `retry-after ≤ 2 s`.
   - `400 context_length` → `:fallback` to a target with a larger context (v1), else fatal.
@@ -603,7 +663,7 @@ OA-format responses get the following. Non-stream: in the body. Stream: in the f
 ```
 
 - `cost` is USD as a float (OpenRouter compatibility), computed from catalog prices × normalized usage, or OpenRouter's own `cost` when the target is OpenRouter.
-- `is_byok` is always `true` (kept for OpenRouter-shaped clients): every connection uses the install's own provider credentials.
+- `is_byok` is always `true` (kept for OpenRouter-shaped clients): every provider uses the install's own credentials.
 - `cache_discount = uncached_cost − cost`. It is negative when writes cost more than reads saved **[verify sign convention against OpenRouter responses]**.
 - AN and GM responses are unchanged in the body, so native SDK types stay valid. Cost is exposed in headers `ket-cost-micros`, `ket-cache-read-tokens` and `ket-cache-write-tokens`. For streams these go in the trailing log row only, since headers are already sent; OA gets in-band usage.
 - Internally everything is micros in `ai_requests`: `cost_micros`, `uncached_cost_micros`, `cache_savings_micros`.
@@ -611,7 +671,7 @@ OA-format responses get the following. Non-stream: in the body. Stream: in the f
 
 ### 8.6 Gemini explicit cache manager (v1)
 
-`Ket.AI.Providers.Gemini.CacheManager`: when a request carries markers and targets a GM model with `cache_mode: explicit`:
+`Ket.AI.Adapter.Google.CacheManager`: when a request carries markers and targets a GM model with `cache_mode: explicit`:
 - key = `{prv_id, model, sha256(prefix up to last marker)}` (provider+model in key, per owner rule)
 - Cachex hit (TTL 4 min 30 s) → replace the prefix with `cachedContent: <name>`
 - miss → create `cachedContents` (ttl 300 s) synchronously only if the prefix ≥ catalog `cache_min_tokens`, otherwise send as-is
@@ -756,12 +816,14 @@ Risks
 
 ## 11. Provider credentials
 
-- Every connection uses the install's own provider credentials (there are no Ket-managed or resold keys, R-1; OD-58 moot). A connection is an `ai_provider_connections` row with an encrypted credential (`Ket.Vault` keyring, env-var default or KMS/Vault, OD-25; 01 §13). The credential is write-only through the API; `secrets:reveal` does not apply. Op `ai.providers.test` makes a cheap call (models list) and returns status and latency only.
-- Scope: `env_id` set → that environment only (keeps staging and production keys apart); `env_id NULL` → shared by every environment of the org.
-- Precedence: alias targets name an explicit `prv_` id, so there is no implicit precedence. `provider/model` direct access uses the env connection of that kind first, then the org-wide one.
+- Every provider uses the install's own credentials (there are no Ket-managed or resold keys, R-1; OD-58 moot). The `apiKey` of a provider (§4.1) is **a project secret** in the sense of 03 §11: `Ket.Secrets` rows `secrets` / `secret_values` with `Ket.Vault` envelope encryption (keyring `KET_ENCRYPTION_KEYS` by default, KMS/Vault optional, OD-25; 01 §13). Creating a provider with an `apiKey` creates (or rotates) the secret `ai_provider_<slug>_key` and stores its id in `ai_providers.api_key_secret_id`; the value is per environment, so staging and production use different keys behind one provider row. An existing project secret can be referenced instead (`api_key_secret_id`) so one key can serve several providers.
+- The key is write-only through the API: `ai.providers.get` returns `has_key` and the secret `fingerprint`, never the value. `secrets:reveal` applies to it like any secret (audited, excluded from agent tools). Op `ai.providers.test` makes a cheap call (models list, `health_probe/1`) and returns status and latency only.
+- Scope: providers are **project-level** definitions (like model aliases, §6.2). `ai_providers.env_id` is NULL for "every environment of the project" or set to restrict the provider to one environment. This replaces the earlier org-wide connection; use the same secret in several projects by creating the provider in each.
+- Precedence: alias targets name an explicit `prv_` id, so there is no implicit precedence. `provider/model` direct access resolves the `slug` in the env.
+- The AI snapshot loader decrypts the secret value for the env once per load (§4.3). Rotation (`secrets.rotate`) bumps the snapshot version, and the new key is used by the next attempt.
 
 Risks
-- One shared provider key across environments means staging traffic counts against production's provider rate limits. Mitigation: env-level connections for production, and the dashboard warns when production uses an org-wide connection.
+- One key secret shared across environments means staging traffic counts against production's provider rate limits. Mitigation: per-env secret values by default, and the dashboard warns when the same fingerprint is set in production and a non-production environment.
 
 ---
 
@@ -780,6 +842,7 @@ Levels: `none` (only counters) | `metadata` (the row, no bodies) | `full` (row +
 
 ### 12.2 Bodies
 
+- **Binary media is never stored inline** (§24.8). Base64 image/audio/video values inside JSON, multipart file parts and raw audio responses are replaced in the stored body by `{"$media": {"mime", "bytes", "sha256", "ref"?}}` before redaction and compression; `ref` is set only when media storage is on (`ai_store_media`, default off). The redactor runs on the remaining JSON strings as usual.
 - Captured in the request process: the request is the raw bytes; the response is the capture buffer (§3.3) or the full non-stream body. `Ket.AI.Observe.BodyWriter` (pool of 4 per node, bounded mailbox, shed with counter `ket_ai_body_dropped_total`) redacts, compresses (zstd level 3), and writes:
   - ≤ 64 KB per side → CH `ai_bodies` row via the WAL
   - larger → `Ket.Storage` key `org/prj/env/ai-bodies/yyyy/mm/air_….zst`, with the ref in the row
@@ -1004,27 +1067,57 @@ Risks
 ### 17.1 App DB (adapter-neutral per 01 §5.3; Postgres shown)
 
 ```sql
-CREATE TABLE ai_provider_connections (
-  id              uuid PRIMARY KEY,                    -- prv_
-  org_id          uuid NOT NULL REFERENCES orgs(id),
-  env_id          uuid REFERENCES environments(id),    -- NULL = shared by every env of the org
-  kind            text NOT NULL CHECK (kind IN ('openrouter','anthropic','gemini','openai_compat','bedrock','vertex','azure')),
-  name            text NOT NULL,
-  base_url        text,
-  credential_enc  bytea NOT NULL,                      -- Ket.Vault envelope
-  credential_kid  text NOT NULL,
-  settings        jsonb NOT NULL DEFAULT '{}',         -- region, api_version, extra headers, supports_responses, h2_ok, zdr
-  disabled_at     timestamp(6),
-  inserted_at     timestamp(6) NOT NULL,
-  updated_at      timestamp(6) NOT NULL,
-  deleted_at      timestamp(6)
+CREATE TABLE ai_providers (                            -- provider registry (R-8): data, not a vendor enum
+  id                 uuid PRIMARY KEY,                 -- prv_
+  project_id         uuid NOT NULL REFERENCES projects(id),
+  env_id             uuid REFERENCES environments(id), -- NULL = every env of the project
+  slug               text NOT NULL,                    -- direct-model prefix, no '/'
+  name               text NOT NULL,
+  base_url           text NOT NULL,
+  api_type           text NOT NULL CHECK (api_type IN ('openrouter','anthropic','google','openai','custom')),
+  api_key_secret_id  uuid REFERENCES secrets(id),      -- project secret, per-env values (03 §11); NULL = keyless
+  script_id          uuid REFERENCES scripts(id),      -- conversion script; REQUIRED when api_type = 'custom', NULL otherwise
+  headers            jsonb NOT NULL DEFAULT '{}',      -- static extra headers; values may contain {{apiKey}}
+  auth               text NOT NULL DEFAULT 'default' CHECK (auth IN ('default','none')),
+  settings           jsonb NOT NULL DEFAULT '{}',      -- region, api_version, supports_responses, h2_ok, zdr, supports_stream, stream_batch_ms
+  disabled_at        timestamp(6),
+  inserted_at        timestamp(6) NOT NULL,
+  updated_at         timestamp(6) NOT NULL,
+  deleted_at         timestamp(6),
+  UNIQUE (project_id, slug),
+  CHECK ((api_type = 'custom') = (script_id IS NOT NULL))
 );
-CREATE INDEX ai_provider_connections_env ON ai_provider_connections (env_id);
+CREATE INDEX ai_providers_env ON ai_providers (env_id);
+
+CREATE TABLE ai_jobs (                                 -- long-running generations (video, §24.4)
+  id                uuid PRIMARY KEY,                  -- air_ (same id as the request row)
+  env_id            uuid NOT NULL REFERENCES environments(id),
+  key_id            uuid NOT NULL,
+  user_id           uuid,
+  provider_id       uuid NOT NULL REFERENCES ai_providers(id),
+  kind              text NOT NULL,                     -- 'video'
+  upstream_model    text NOT NULL,
+  upstream_job_id   text,                              -- provider's job id (NULL until submit returns)
+  status            text NOT NULL,                     -- queued|in_progress|completed|failed|cancelled|expired
+  params            jsonb NOT NULL,                    -- redacted request params (no media)
+  callback_url      text,                              -- client webhook; SSRF-guarded on delivery
+  est_cost_micros   bigint NOT NULL DEFAULT 0,         -- reserved against budgets at submit
+  cost_micros       bigint,                            -- set at the terminal state
+  usage             jsonb,                             -- {video_seconds, …}
+  outputs           jsonb NOT NULL DEFAULT '[]',       -- [{index, mime, bytes, ref?}] ref = Ket.Storage key when ai_store_media
+  error             jsonb,
+  next_poll_at      timestamp(6),
+  expires_at        timestamp(6) NOT NULL,
+  inserted_at       timestamp(6) NOT NULL,
+  updated_at        timestamp(6) NOT NULL
+);
+CREATE INDEX ai_jobs_poll ON ai_jobs (next_poll_at) WHERE status IN ('queued','in_progress');
 
 CREATE TABLE ai_model_aliases (
   id                uuid PRIMARY KEY,                  -- mdl_
   project_id        uuid NOT NULL REFERENCES projects(id),
   slug              text NOT NULL,
+  kind              text NOT NULL DEFAULT 'chat' CHECK (kind IN ('chat','embedding','rerank','image','video','tts','stt','decision')),   -- §24.1
   description       text,
   usage_description text,                              -- ≤ 500 chars, for forDeciding()
   requires          jsonb NOT NULL DEFAULT '[]',
@@ -1052,11 +1145,11 @@ CREATE TABLE ai_alias_env_mappings (
 
 CREATE TABLE ai_direct_models (                         -- per-model direct access toggle, OD-57
   env_id          uuid NOT NULL REFERENCES environments(id),
-  provider_kind   text NOT NULL,
+  provider_id     uuid NOT NULL REFERENCES ai_providers(id),
   upstream_model  text NOT NULL,
   on_client_abort jsonb NOT NULL DEFAULT '"cancel"',
   updated_at      timestamp(6) NOT NULL,
-  PRIMARY KEY (env_id, provider_kind, upstream_model)    -- row present = direct access on
+  PRIMARY KEY (env_id, provider_id, upstream_model)    -- row present = direct access on
 );
 
 CREATE TABLE ai_routing_rules (
@@ -1125,12 +1218,12 @@ CREATE TABLE ai_conversations (
 );
 
 CREATE TABLE ai_catalog_overrides (
-  org_id        uuid NOT NULL REFERENCES orgs(id),
-  provider_kind text NOT NULL,
+  project_id    uuid NOT NULL REFERENCES projects(id),
+  provider_id   uuid NOT NULL REFERENCES ai_providers(id),
   upstream_model text NOT NULL,
-  data          jsonb NOT NULL,                        -- price/capability overrides
+  data          jsonb NOT NULL,                        -- kind, price/capability overrides (a model not in the shipped catalog, e.g. on a custom provider, is declared here)
   updated_at    timestamp(6) NOT NULL,
-  PRIMARY KEY (org_id, provider_kind, upstream_model)
+  PRIMARY KEY (project_id, provider_id, upstream_model)
 );
 
 CREATE TABLE ai_guardrails (                           -- v1
@@ -1183,8 +1276,9 @@ CREATE TABLE IF NOT EXISTS ket.ai_requests {on_cluster}
   translated           UInt8,
   requested_model      LowCardinality(String),
   alias_id             Nullable(UUID),
-  provider_conn_id     UUID,
-  provider_kind        LowCardinality(String),
+  provider_id          UUID,
+  api_type             LowCardinality(String),          -- adapter that served it
+  model_kind           LowCardinality(String),          -- chat|embedding|rerank|image|video|tts|stt|decision (§24.1)
   upstream_model       LowCardinality(String),
   route_reason         LowCardinality(String),
   route_trace          String CODEC(ZSTD(3)),           -- JSON
@@ -1209,6 +1303,13 @@ CREATE TABLE IF NOT EXISTS ket.ai_requests {on_cluster}
   tokens_cache_write_30m UInt32,
   tokens_cache_write_12h UInt32,
   tokens_reasoning     UInt32,
+  units_images         UInt32,                          -- non-token units (§24.1); 0 when not applicable
+  units_audio_s_in     Float32,
+  units_audio_s_out    Float32,
+  units_video_s        Float32,
+  units_chars          UInt32,
+  units_search         UInt32,
+  media_bytes_out      UInt64,                          -- generated media size (never stored inline, §12.2)
   usage_estimated      UInt8,
   cost_micros          UInt64,
   uncached_cost_micros UInt64,
@@ -1231,7 +1332,7 @@ CREATE TABLE IF NOT EXISTS ket.ai_requests {on_cluster}
 )
 ENGINE = {engine}
 PARTITION BY toYYYYMM(ts)
-ORDER BY (env_id, toDate(ts), provider_kind, upstream_model, ts, request_id)
+ORDER BY (env_id, toDate(ts), provider_id, upstream_model, ts, request_id)
 TTL toDateTime(ts) + toIntervalDay(retention_days);
 
 CREATE TABLE IF NOT EXISTS ket.ai_bodies {on_cluster}
@@ -1244,26 +1345,26 @@ TTL toDateTime(ts) + toIntervalDay(body_retention_days);
 
 CREATE TABLE IF NOT EXISTS ket.ai_requests_inflight {on_cluster}   -- crash accounting, §20
 ( env_id UUID, ts DateTime64(3,'UTC'), request_id UUID, node LowCardinality(String),
-  provider_conn_id UUID, upstream_model LowCardinality(String), key_id UUID, user_id Nullable(UUID),
+  provider_id UUID, upstream_model LowCardinality(String), key_id UUID, user_id Nullable(UUID),
   est_input_tokens UInt32, phase LowCardinality(String) )            -- 'start'|'end'
 ENGINE = {engine} PARTITION BY toDate(ts) ORDER BY (env_id, request_id, phase) TTL toDateTime(ts) + INTERVAL 2 DAY;
 
 CREATE TABLE IF NOT EXISTS ket.ai_spend_daily {on_cluster}
 ( env_id UUID, day Date, key_id UUID, user_id UUID, alias_id UUID,      -- zero UUID = none (OD-65)
-  provider_kind LowCardinality(String), upstream_model LowCardinality(String),
+  provider_id UUID, model_kind LowCardinality(String), upstream_model LowCardinality(String),
   requests SimpleAggregateFunction(sum, UInt64), tokens SimpleAggregateFunction(sum, UInt64),
   cost_micros SimpleAggregateFunction(sum, UInt64), cache_read SimpleAggregateFunction(sum, UInt64),
   saved_micros SimpleAggregateFunction(sum, UInt64) )
 ENGINE = {aggregating_engine} PARTITION BY toYYYYMM(day)
-ORDER BY (env_id, day, key_id, user_id, alias_id, provider_kind, upstream_model);
+ORDER BY (env_id, day, key_id, user_id, alias_id, provider_id, model_kind, upstream_model);
 CREATE MATERIALIZED VIEW IF NOT EXISTS ket.ai_spend_daily_mv {on_cluster} TO ket.ai_spend_daily AS
 SELECT env_id, toDate(ts) AS day, key_id,
        ifNull(user_id, toUUID('00000000-0000-0000-0000-000000000000')) AS user_id,
        ifNull(alias_id, toUUID('00000000-0000-0000-0000-000000000000')) AS alias_id,
-       provider_kind, upstream_model,
+       provider_id, model_kind, upstream_model,
        count() AS requests, sum(tokens_input + tokens_output + tokens_cache_read) AS tokens,
        sum(cost_micros) AS cost_micros, sum(tokens_cache_read) AS cache_read, sum(saved_micros) AS saved_micros
-FROM ket.ai_requests GROUP BY env_id, day, key_id, user_id, alias_id, provider_kind, upstream_model;
+FROM ket.ai_requests GROUP BY env_id, day, key_id, user_id, alias_id, provider_id, model_kind, upstream_model;
 
 CREATE TABLE IF NOT EXISTS ket.ai_satisfaction_estimates {on_cluster}
 ( env_id UUID, ts DateTime64(3,'UTC'), message_id UUID, conversation_id Nullable(UUID), user_id Nullable(UUID),
@@ -1289,10 +1390,12 @@ Parity (R-3, ADR-31): every row is also a secret-key REST endpoint generated fro
 
 | Op | Permission | Confirm |
 |---|---|---|
-| `ai.providers.list/get/create/update/delete/test` | `ai:read` / `ai:admin` | delete: `:destructive` |
+| `ai.providers.list/get/create/update/delete/test` (create/update take `baseUrl`, `apiKey` (sensitive, write-only), `apiType`, `scriptId` for `custom`, `headers`) | `ai:read` / `ai:admin` | delete: `:destructive` |
+| `ai.providers.simulate_convert` (§4.4 dry run of a `custom` script on sample bodies) | `ai:write` | — |
+| `ai.jobs.list/get/cancel` (video jobs, §24.4; the REST endpoints of §2.1 are the client surface) | `ai:read` / `ai:write` | — |
 | `ai.catalog.list/get/override/sync` | `ai:read` / `ai:admin` | — |
 | `ai.direct_models.list/set` (per-model direct access toggle + `on_client_abort`, OD-57) | `ai:read` / `ai:admin` | `:production` |
-| `ai.settings.get/update` (env AI settings: log level default, `auto_pin_ttl_min`, drain cap, judge sampling) | `ai:read` / `ai:admin` | `:production` |
+| `ai.settings.get/update` (env AI settings: log level default, `auto_pin_ttl_min`, drain cap, judge sampling, `ai_store_media`, `ai_media_retention_days`, `ai_video_job_ttl_min`, `ai_decide_min_confidence`) | `ai:read` / `ai:admin` | `:production` |
 | `ai.aliases.list/get/create/update/delete` | `ai:read` / `ai:write` | delete: `:destructive` |
 | `ai.aliases.set_targets` (env) | `ai:write` | `:production` |
 | `ai.routing_rules.list/create/update/delete/reorder` | `ai:write` | `:production` |
@@ -1329,9 +1432,9 @@ Every step is audited (01 §9.3).
 - AI overview: requests, cost, p50/p99 latency, TTFT, cache hit rate and savings, errors by provider.
 - Requests: log table with filters, plus request detail (route trace, attempts, usage/cost breakdown, body viewer with redaction markers, SSE reconstruction).
 - Conversations: list, timeline, overrides, satisfaction.
-- Models & aliases: alias editor with usage description, per-env targets editor with live health (incl. client-abort behavior), catalog browser with the per-model **direct access** toggle (OD-57).
+- Models & aliases: alias editor (with kind) with usage description, per-env targets editor with live health (incl. client-abort behavior), catalog browser with the per-model **direct access** toggle (OD-57).
 - AI settings: env log-level default, `ket.auto` pin TTL, drain cap, judge sampling.
-- Providers: connections, test button, live breaker status.
+- Providers: registry table (slug, baseUrl, apiType, key fingerprint per env), preset picker, test button, live breaker status, and for `custom` the attached script with its `simulate_convert` test panel.
 - Routing: rules editor (expression autocomplete from the flags plan), "why" simulator.
 - Budgets & limits, Virtual keys.
 - Satisfaction: overview and estimator quality.
@@ -1343,7 +1446,7 @@ Every step is audited (01 §9.3).
 All pages are markdown files in the repo's docs tree (08 §4 owns the layout); there is no docs site. `llms.txt` and the docs MCP serve them (07). Only the latest version is kept (OD-78).
 
 - **Quickstarts:** "Swap your base URL" for the OpenAI, Anthropic and Google SDKs, and for raw curl. Each has a copy-paste snippet tested in CI.
-- **Providers:** one page per target kind (credentials, regions, quirks).
+- **Providers:** the registry and the four apiTypes (what each adapter assumes), preset recipes (Azure OpenAI, Bedrock Mantle, vLLM, Ollama, Groq, …), the `custom` conversion-hook reference (generated from `@ket/script-types`) with worked templates (Vertex AI, SigV4 Bedrock), and the model-kind support matrix (§24.1).
 - **Concepts:** aliases and targets; routing pipeline (with the §7.1 diagram); smart routing scripts (hook reference generated from `@ket/script-types`); smartDecide; caching (OpenRouter-parity explanation, sticky routing, the provider+model cache-key rule, response cache); conversations; budgets and limits; virtual keys and client-side use; logging and privacy (what is stored, redaction list, opt-out); satisfaction estimation (signals, SDK, estimator, evaluation); guardrails; prompts; playground.
 - **Reference:**
   - `/ai/v1` OpenAPI including Ket headers and extensions, generated to markdown
@@ -1362,7 +1465,7 @@ Risks — the docs matrix drifting from behavior is prevented by generation. Pro
 
 ## 19. Performance budget
 
-Reference node: **4 vCPU / 8 GB / NVMe** (OD-39, 01 §11), client TLS terminated at the reverse proxy (OD-59). The provider is the `bench/mock-provider` (01 §11.3), extended with OA, AN and GM SSE modes, configurable TTFT, chunk rate, chunk size and error injection. This table **tightens** 01 P9/P10 and loosens nothing.
+Reference node: **4 vCPU / 8 GB / NVMe** (OD-39, 01 §11), client TLS terminated at the reverse proxy (OD-59). The provider is the `bench/mock-provider` (01 §11.3), extended with OA, AN and GM SSE modes, configurable TTFT, chunk rate, chunk size and error injection. For the built-in apiTypes this table **tightens** 01 P9/P10 and loosens nothing. `custom` providers run scripts on the path and are outside those gates; they have their own rows AI23 to AI25 (§4.4).
 
 **Every throughput and memory figure below is an estimate**, re-based from the earlier 8 vCPU / 16 GB targets and confirmed or corrected by the first benchmark run on the reference node. How each was re-based: per-request latencies (p50/p99 of one request's own work) are unchanged, because one request runs on one scheduler either way; CPU-bound throughput is halved (AI1, AI2, AI6, AI7, AI10, AI12, AI14, AI20); AI3 is bounded by the single default workerd process (OD-74), not by Elixir CPU; AI9 is re-derived from memory and from AI6's chunk rate; cache sizes are cut to fit 8 GB next to the other roles.
 
@@ -1390,6 +1493,10 @@ Reference node: **4 vCPU / 8 GB / NVMe** (OD-39, 01 §11), client TLS terminated
 | AI20 | Satisfaction final estimate after window close | 500 msgs/s/node | 15 s | 60 s | — | Oban `ai_async`, batched CH reads | `e2e/ai_satisfaction` |
 | AI21 | Semantic cache lookup (later) | — | 8 ms | 25 ms (deadline) | — | CH HNSW | `bench/ai_semantic` |
 | AI22 | Idle `ai` role overhead on a node | — | — | — | ≤ 40 MB (pools lazy, snapshot per active env) | lazy pools | `e2e/footprint` |
+| AI23 | `custom` provider, non-stream, trivial convert hooks (two sync invokes), 32 KB body. Excluded from AI1/P9 (§4.4) | 1k req/s per workerd process (est.) | 4 ms | 30 ms | — | ctx ≤ 16 KB, UDS keep-alive, bodies passed once each way | `k6/ai_custom_provider` |
+| AI24 | `custom` provider, first stream chunk overhead (one invoke, no batching wait). Excluded from AI5/P10 | at AI25 load | 2 ms | 15 ms | — | first batch flushes immediately | `k6/ai_custom_stream` (TTFB delta) |
+| AI25 | `custom` provider, concurrent streams per workerd process at 10 chunks/s each, `stream_batch_ms` 25 | **100 to 250** (est.; gated by spike S-AI-3) | — | — | ≤ 8 KB script state + batch buffers per stream | event batching, `KET_WORKERD_PROCS` | `bench/ai_custom_stream` |
+| AI26 | Non-chat kinds, non-stream passthrough (embeddings, rerank, decisions, images small, STT small): same as AI1 (§24) | 2.5k req/s | 0.8 ms | 3 ms | ≤ 2× body per in-flight req | same path as AI1 | `k6/ai_proxy_mock` (kind matrix) |
 
 AI9 is CPU-bound, not memory-bound, once streams are fast: streams/node ≈ 100k ÷ (chunks/s per stream). A provider sending 50 chunks/s per stream gives about 2k concurrent streams at full rate on the reference node; long reasoning streams with pauses average far fewer chunks/s. The published claim states the 10 chunks/s profile next to the number.
 
@@ -1403,6 +1510,10 @@ How the numbers are measured:
 Spike **S-AI-1** (first weeks of the AI track, gates AI9): on the reference node, measure per-connection memory of the upstream Erlang `:ssl` socket and the Bandit/Finch processes at 10k concurrent streams on OTP 29, client TLS terminated at the proxy.
 - Pass: ≤ 64 KB Ket-owned + documented upstream TLS overhead, total RSS ≤ 2 GB, and the 100k chunks/s of AI6 at ≤ 70 % CPU.
 - Fallback: tune `:ssl` buffer options; publish the measured number instead of 10k (owner sign-off).
+
+Spike **S-AI-3** (custom provider streaming, gates AI25): on the reference node with the shipped Vertex template and a mock upstream emitting 10 chunks/s per stream, measure scripts-pool invocations per second at batch windows of 10, 25 and 100 ms, TTFT overhead (AI24) and p99 convert latency under 50, 100 and 250 concurrent streams per workerd process.
+- Pass: AI25 holds with p99 `convertStream` ≤ 50 ms and no watchdog kills.
+- Fallback: publish the measured concurrency per workerd process, raise the default `KET_WORKERD_PROCS` guidance, and document the built-in apiTypes as the high-concurrency path.
 
 Spike **S-AI-2**: can `Finch.stream_while` survive a read timeout so keepalive pings work (§3.3 step 9), and what are its halt semantics on HTTP/1? If it cannot, `Ket.AI.Relay` uses `Mint.HTTP1` directly. It keeps a per-host idle-connection stash: an ETS table plus an owner process; the socket owner is handed back with `Mint.HTTP.controlling_process/2` on checkin. The stash caps idle connections at 256 per host, and reuse is measured (target ≥ 99 % of streams start without a TLS handshake).
 
@@ -1449,9 +1560,11 @@ Risks — `ai_requests_inflight` doubles small writes. If CH insert budget is ti
 
 - **Unit**: every matrix cell (§5.3/§5.4) has a golden test. It covers both directions: `fixtures/ai/<from>/<case>.json` → expected `<to>.json`, and streams as recorded SSE → expected SSE. CI fails on any diff.
 - **Property tests** (StreamData): the SSE parser on arbitrary chunk boundaries (split an event at every byte offset) produces the same events. Translation round trip `OA → IR → OA` is identity for supported features.
+- **Provider registry and custom providers**: a `custom` provider with a recorded fixture script is exercised for every `operation` (§4.4) against the mock provider, in both directions (request fixture → expected upstream request; upstream response/SSE fixture → expected client response/SSE with usage). Deploy validation tests cover a missing `convertResponse`, a `.background` registration, and a script attached to a non-custom provider. A conformance test per built-in apiType runs the kind matrix of §24.1 (supported cells pass the golden fixtures; unsupported cells return `unsupported_feature`).
+- **Model kinds**: golden fixtures for embeddings, rerank, images, TTS, STT and decisions in `fixtures/ai/<kind>/`, video job lifecycle tests (submit, poll to each terminal state, cancel, expiry, callback delivery with signature) against `bench/mock-provider` extended with an async job mode, and binary redaction tests (no base64 or audio bytes reach `ai_bodies`).
 - **Contract tests** against `bench/mock-provider` covering error classification, retries, breaker transitions and sticky determinism (same key → same target across 3 nodes in a `LocalCluster` test).
 - **SDK conformance**: official OpenAI (Node, Python), Anthropic (Node, Python) and Google GenAI (Node) SDKs pointed at Ket (mock upstream) in the `e2e` job. Each covers streaming and non-streaming, tools, and error parsing.
-- **Live smoke (hand-run, non-gating)**: CI spends nothing on live models, following OD-72. A developer runs `just ai-smoke` with their own provider keys before each release: one cheap model per provider kind, covering prompt caching (two identical requests → `cached_tokens > 0` on the second), streaming and tools. Its recorded transcripts refresh `bench/fixtures/ai/`.
+- **Live smoke (hand-run, non-gating)**: CI spends nothing on live models, following OD-72. A developer runs `just ai-smoke` with their own provider keys before each release: one cheap model per apiType (and per model kind where a cheap one exists), covering prompt caching (two identical requests → `cached_tokens > 0` on the second), streaming and tools. Its recorded transcripts refresh `bench/fixtures/ai/`.
 
 Open questions — none (live-smoke budget: $0 in CI, OD-72).
 Risks — recorded fixtures go stale between releases. The smoke run diffs new transcripts against the fixtures and flags new event types or fields.
@@ -1462,7 +1575,7 @@ Risks — recorded fixtures go stale between releases. The smoke run diffs new t
 
 | Subsystem | What this plan needs |
 |---|---|
-| **01 architecture (registry)** | Add ID prefixes `pmv` (prompt version), `rtr` (routing rule), `bdg` (budget), `grd` (guardrail), `stm` (satisfaction model), `dst` (dataset), `evl` (evaluator), `evr` (eval run). Add error codes from §2.4. Add permissions `ai:read/write/admin/debug`. Add route prefix `/ai/v1beta` (Gemini SDK compatibility). Add CH template vars `{aggregating_engine}`, `{replacing_engine}`. Add PubSub topics `ai_health:<prv_id>`, `ai_spend:<env_id>`, `ai_playground:<run_id>`. Hook ids `ai.onResponse`, `ai.onResponse.background` (v1) and `ai.eval.score` (later) are in 03 §6.2. Reserved alias namespace `ket.*` and the `ai_requests.origin` column are registered in 01 §15. 01 §2.3: one public hostname split by path (OD-86, §2.1), `ai.conversation.newMessage` sync. |
+| **01 architecture (registry)** | Add ID prefixes `pmv` (prompt version), `rtr` (routing rule), `bdg` (budget), `grd` (guardrail), `stm` (satisfaction model), `dst` (dataset), `evl` (evaluator), `evr` (eval run). Add error codes from §2.4 (including `provider_script_failed`). Add permissions `ai:read/write/admin/debug`. Add route prefix `/ai/v1beta` (Gemini SDK compatibility). Add CH template vars `{aggregating_engine}`, `{replacing_engine}`. Add PubSub topics `ai_health:<prv_id>`, `ai_spend:<env_id>`, `ai_playground:<run_id>`. Hook ids `ai.onResponse`, `ai.onResponse.background` (v1) and `ai.eval.score` (later) are in 03 §6.2, and the four `ai.provider.*` conversion hooks (§4.4) are added there as a keyed family with no `.background` variant (03 §6.2, §7). Reserved alias namespace `ket.*` and the `ai_requests.origin` column are registered in 01 §15. 01 §2.3: one public hostname split by path (OD-86, §2.1), `ai.conversation.newMessage` sync. |
 | **Scripting plan** | Merged into 03 (see §16): `needs: ["messages"]`, `timeoutMs`. Requested (§16): sync `ai.conversation.newMessage` + `.background` variant (R-5) replacing `mode: "sync"`; `ctx.logMode` / `ai.set_log_mode`; `ctx.setAbortBehavior` / `ai.set_abort_behavior`; `Spending` env-only on `ctx.spending` plus `ctx.user.spending` (OD-04). `BaseContext` with `user` (nullable, `props`, `verified`), `config`, `clients()`. Bridge op `ai.smart_decide` → `Ket.AI.Decide.run/2`. Effect types listed in §16 are passed back to `Ket.AI.Hooks.apply_effects/2`. Interned `ModelRef` objects in the host worker. Test workerd pool access for `ai.hooks.simulate`. `events.trigger(name, ctx)` carrying `ctx.data` and the user. |
 | **Ingest plan** | `Ket.Ingest.WAL.append/2` and batchers for tables `ai_requests`, `ai_bodies`, `ai_requests_inflight` (RowBinary built by `Ket.AI.Observe`). Event names `$ai_request` (if a lightweight copy into `events` is wanted for funnels: yes, a projection with key props) and `$ai_interaction` with props in §13.2. |
 | **Users / Shard** | `Ket.Shard` must accept generic keys (`{env_id, {:cnv, cnv_id}}`) besides `(env_id, user_id)`. Profile cache read `Ket.Users.cached_profile(env, app_user_id, deadline_ms)`. Async `app_user_id → usr_` resolution. |
@@ -1489,13 +1602,112 @@ Answered by the owner (10 Part 2)
 6. Prompts and playground are v1 (OD-14, R-2).
 7. Publish 10k streams/node with client TLS termination stated, re-measured on 4 vCPU (OD-59).
 8. LLM judge opt-in; estimates secret-key only (OD-60).
-Also applied: OD-12, OD-26, OD-29, OD-39, OD-45, OD-56, OD-57, OD-61, OD-62, OD-63, OD-64, OD-65, OD-66, OD-72, OD-78, OD-86, R-3, R-4.
+Also applied: OD-12, OD-26, OD-29, OD-39, OD-45, OD-56, OD-57, OD-61, OD-62, OD-63, OD-64, OD-65, OD-66, OD-72, OD-78, OD-86, R-3, R-4, R-8, R-9.
 
-Open questions — none.
+Open questions for the owner (raised 2026-11-21 with R-8, R-9; defaults apply until answered)
+1. Org-wide provider connections are replaced by project-level providers with per-env secret values (§11). Is sharing one provider across projects of an org needed?
+2. Which kind-specific cells are must-have for the first release: the plan ships every cell in §24.1 marked native or translate; Google image/TTS/STT and OpenRouter image routes are the least certain **[verify]**.
+3. Open questions of §24.
 
 Risks
 - **Translation correctness** is the largest engineering risk. Mitigation: passthrough first (most traffic is same-format), golden tests per cell, strict mode by default.
+- **Provider drift and vendor churn**: first-party video APIs were retired within two months of research (OpenAI Videos 2026-09-24, Gemini Veo 3.1 previews 2026-10-22; research/ai-modalities.md), and OpenRouter's Decisions API is alpha. Mitigation: the closed apiType set plus `custom` scripts means a vendor change is a config or script change, not a release; kind translations are small and fixture-tested; every `[verify]` in §24 is re-checked by the live smoke.
 - **Provider drift** (new params, signature rules like Gemini 3 thought signatures, Anthropic API versions rejecting sampling params). Mitigation: catalog capability flags, the pre-release live smoke, passthrough tolerance.
 - **Memory per stream on BEAM TLS** (S-AI-1).
 - **Cost accuracy** depends on catalog prices. Mitigation: OpenRouter-reported cost as cross-check, price effective dates, and a missing-price flag.
 - **Legal**: logging prompts is sensitive. The privacy-first default plus redaction and DSR mitigate it, and docs must be precise about what is stored.
+
+---
+
+## 24. Model kinds beyond chat (R-9)
+
+Research and sources: `docs/plan/research/ai-modalities.md` (2026-11-21). Everything marked **[verify]** is re-checked against the vendor docs by the live smoke before release (§21). Vendor APIs for these kinds change faster than the chat APIs (two first-party video APIs were retired within two months of this research), so each kind has a deliberately small Ket surface, a client shape copied from the de-facto standard (OpenAI where it exists, OpenRouter otherwise), and `custom` scripts as the escape hatch.
+
+### 24.1 Kinds, endpoints, apiType support, units
+
+`kind` is a property of the catalog row (§6.1) and of the alias (§6.2). A request to `/ai/v1/<endpoint>` resolves `model` the usual way (alias, or `<slug>/<model>` with direct access) and the resolved alias or catalog row must have the endpoint's kind, else `400 invalid_input:wrong_kind`. Target selection filters by `Adapter.formats/3` (§4.2): a (provider, kind) pair an adapter cannot serve never becomes a target.
+
+| Kind | Client endpoint (§2.1) | `openrouter` | `openai` | `anthropic` | `google` | Usage / cost units |
+|---|---|---|---|---|---|---|
+| `chat` | §2.1 | native | native | native | native | tokens (§5.5) |
+| `embedding` | `POST /ai/v1/embeddings` | native | native (any `/embeddings` server; Voyage-style `input_type` passes through) | none (Anthropic has no embedding model; docs point to Voyage) | translate to `:embedContent` / `:batchEmbedContents` | input tokens |
+| `rerank` | `POST /ai/v1/rerank` | native (`/rerank`) | only if the server exposes `/rerank` (Cohere/Jina/Voyage/vLLM-shaped; catalog flag `supports_rerank`) | none | none in the Gemini API **[verify]** | search units |
+| `image` | `POST /ai/v1/images/generations` | translate to OpenRouter's image route **[verify path; else Responses `openrouter:image_generation` or chat `modalities`]** | native | none | translate to `generateContent` image output / Imagen `:predict` **[verify]** | images (by size/quality), or tokens when the model bills tokens |
+| `video` | `POST /ai/v1/videos` (+ job routes) | native (`/videos`, async) | native for servers exposing the OpenAI Videos job API (first-party OpenAI retired its API 2026-09-24) | none | **`custom` only in v1** (Veo 3.1 previews retired 2026-10-22; successor uses the Interactions API **[verify]**) | seconds of generated video (by resolution) |
+| `tts` | `POST /ai/v1/audio/speech` | native | native | none | translate to the Interactions API; output `wav`/`l16` only, no transcoding | input characters, or tokens, or output seconds (per model `billing`) |
+| `stt` | `POST /ai/v1/audio/transcriptions` | native (JSON `input_audio` base64; multipart is converted) | native (multipart; a JSON `input_audio` request is converted) | none | translate to `generateContent` with an audio part; text only, no timestamps | seconds of input audio, or tokens |
+| `decision` | `POST /ai/v1/decisions` | native (`/api/alpha/decisions`; Jev) | none | none | none | input tokens (output free) |
+
+"none" means the built-in adapter refuses the kind at target-set time. Any cell can still be served by a `custom` provider whose script converts that `operation` (§4.4). `ket.auto` and smart routing are chat-only (a decision-kind model is used only as a decider, §7.5).
+
+**Non-token units.** `%Usage{}` carries `images_out`, `audio_seconds_in`, `audio_seconds_out`, `video_seconds`, `input_chars` and `search_units` next to the token fields (§5.5). Cost = tokens × token prices + units × the catalog's unit prices, in micro-USD: `price_image` (or `unit_prices.image["<size>:<quality>"]`), `price_video_second` (or `unit_prices.video_second["<resolution>"]`), `price_audio_second_in/out`, `price_char_in`, `price_search_unit`. An upstream-reported cost (OpenRouter `usage.cost`, or a `custom` script's `costMicros`) always wins and is stored as `upstream_cost_micros`. Units a provider does not report are measured or estimated by Ket and the row gets `usage_estimated = 1`: embedding tokens as bytes/4, rerank as `ceil(documents/100)` per request **[verify per vendor]**, audio seconds from the container header (WAV, MP3, OGG/Opus, M4A, WebM; no decoding, no ffmpeg), TTS characters from the request. The columns are in `ai_requests` (§17.2).
+
+**What stays identical for every kind**, because the pipeline is shared: key auth and `vk` allowlists (alias kinds are visible in `GET /ai/v1/models` as `ket_kind`), routing rules and the `initialPickModel` / `beforeSend` / `onResponse` hooks (`ctx.request.kind` and `ctx.request.api` tell them apart; `lastUserMessage` carries the prompt, input text or query so `smartDecide` and guardrails work; `messages` is empty), target weights, retries, fallbacks and breakers (§7.6 to §7.8), budgets and rate limits (rpm and cost always apply; `tpm` only counts tokens; `ai_spend_daily` gets a `model_kind` dimension), logging levels and `ket-log`, request headers (§2.2), response headers (§2.3). What does not apply: prompt-cache markers, sticky routing, conversations and satisfaction (no conversation is created unless the caller supplies a conversation id for a kind that allows it: none in v1), and the semantic cache. The exact-match response cache (§8.7) is allowed for `embedding`, `rerank` and `decision`, and ignored with a `ket-warning` for the others (generation is not meant to be deterministic, and outputs are large).
+
+### 24.2 Embeddings and rerank
+
+- **Embeddings.** OpenAI shape: `{model, input: string | string[] | number[] | number[][], dimensions?, encoding_format?}` → `{object:"list", data:[{index, embedding}], model, usage:{prompt_tokens,total_tokens}}`. Passthrough to `openai` and `openrouter`. For `google` the adapter maps `input[]` to `batchEmbedContents` (`output_dimensionality` from `dimensions`), returns `data[i].embedding = values`, and estimates usage. Token-array inputs and `encoding_format: "base64"` against Google → `400 unsupported_feature`. Vectors are not stored in logs (§24.8).
+- **Rerank.** Shape `{model, query, documents: (string | {text?, image?})[], top_n?, return_documents?}` → `{id?, model, results:[{index, relevance_score, document?}], usage:{search_units}}` (OpenRouter/Cohere/Jina convention). `openrouter` and `openai`-type servers that expose `/rerank` get passthrough with only `model` patched. Documents over the catalog `max_documents` → `400`. A `custom` provider is the way to put Voyage's reranker or Vertex ranking behind this endpoint.
+
+### 24.3 Image generation
+
+`POST /ai/v1/images/generations`: `{model, prompt, n?, size?, quality?, response_format?: "b64_json" | "url", background?, output_format?}` → `{created, data:[{b64_json? | url?, revised_prompt?}], usage?}`. Passthrough to `openai`. For `google`, the adapter builds a `generateContent` request asking for an image part (aspect ratio mapped from `size`), and converts `inlineData` to `b64_json`; `n > 1` becomes `n` sequential calls (capped at 4; usage is summed). `response_format: "url"` against a provider that returns base64 only works when media storage is on (§24.8; Ket serves `GET /ai/v1/outputs/{air_id}/{index}`), else `400 unsupported_feature`. Results are not cached. Image edits and variations are **later**. Large JSON bodies (a 4 MB base64 image) are the AI2 profile (1 MB budget class), not AI1.
+
+### 24.4 Video generation (async jobs)
+
+Video takes minutes, so it is a job, not a request, and it is the only kind with server state beyond the request row.
+
+```
+POST   /ai/v1/videos                  {model, prompt, duration?, resolution?, aspect_ratio?, generate_audio?, image?, callback_url?}
+  → 202 {id:"air_…", object:"video.job", status:"queued", polling_url:"/ai/v1/videos/air_…"}
+GET    /ai/v1/videos/{id}             → {id, status, progress?, outputs:[{index, mime, bytes}], usage?, error?}
+GET    /ai/v1/videos/{id}/content?index=0   → the video bytes (streamed; Range supported when the source supports it)
+DELETE /ai/v1/videos/{id}             → cancel (if running) and delete stored outputs
+```
+
+Status values follow OpenRouter: `queued | in_progress | completed | failed | cancelled | expired`. Sequence:
+1. **Submit.** Auth, budgets and routing run as for any request. The cost estimate (`duration × price_video_second[resolution]`) is **reserved** against the budgets (§10.2) and stored as `ai_jobs.est_cost_micros`. The adapter submits to the provider (`openrouter`: `POST /videos`; `openai`-type: `POST /videos`; `custom`: `convertRequest` with `operation = "video.submit"`) and the row in `ai_jobs` (§17.1, id = the `air_` id) is written. The client gets `202` after the provider accepted the job; a provider error before that returns synchronously and falls back to the next target like any attempt (§7.7). After acceptance there is no cross-provider fallback (the job lives at one provider).
+2. **Poll.** The Oban job `Ket.AI.Jobs.Video` (queue `ai_async`) polls the provider (`GET` the job; `custom`: `convertRequest` with `operation = "video.poll"`, whose `upstream` response goes through `convertResponse`) with backoff 2 s → 30 s, until a terminal state or `expires_at` (`ai_video_job_ttl_min`, default 120). Any node can resume a job (state is in `ai_jobs`; Oban uniqueness per job id). v1 has no provider-to-Ket webhook receiver: Ket polls.
+3. **Terminal.** On `completed`, Ket records the real usage (`video_seconds`; provider-reported, else the requested duration), computes cost, releases the reservation, updates spend counters, **emits the single `ai_requests` row** (ts = submit, `latency_ms` = to terminal) and, if `ai_store_media` is on, copies the outputs to object storage (§24.8). On `failed`, `cancelled` or `expired` the reservation is released and cost is the provider-reported amount or zero. Until then the in-flight start row in `ai_requests_inflight` (§20) covers node crashes.
+4. **Result delivery.** Polling `GET` or the client webhook. `callback_url` (sk keys only; a `vk` caller gets `400`) is called by `Ket.Egress` with the SSRF guard (01 §13) on every terminal state: body `{type: "video.generation.<completed|failed|cancelled|expired>", created_at, data: {id, status, usage, error, outputs}}`, headers `ket-signature: t=<ts>,v1=<hex HMAC-SHA256 over "ts,rawbody">` (the same scheme OpenRouter documents for its own video webhooks) and `ket-idempotency-key`, 5 retries with exponential backoff, signed with the project secret `ai_callback_secret` (created on first use). Receivers verify exactly as in OpenRouter's guide.
+5. **Content.** `GET …/content` streams from the stored copy if present, else proxies the provider's content URL with Ket's provider key (so provider credentials and expiring URLs never reach the client). If the provider URL has expired and nothing is stored: `410 gone` with `error.code = "output_expired"`.
+
+Ops: `ai.jobs.list/get/cancel` (§18.1). Scripts have no video-specific hooks in v1; the sync AI hooks fire once at submit and `ai.onResponse` fires at the terminal state with the final usage.
+
+### 24.5 Text-to-speech
+
+`POST /ai/v1/audio/speech`: `{model, input, voice, response_format?: "mp3" | "opus" | "aac" | "flac" | "wav" | "pcm", speed?, instructions?, stream_format?}` → raw audio bytes, `Transfer-Encoding: chunked`, `content-type` by format. Passthrough to `openai` and `openrouter`: the relay of §3.3 with **no SSE scanner** (bytes are relayed as they come, same backpressure, same client-abort policy; `drain` is not offered for TTS, abort always cancels). `google` is translated to the Interactions API (`response_format: {type:"audio"}`, `stream: true`); its streaming output is headerless 24 kHz mono PCM (`audio/l16`) and its unary output WAV, so `response_format` other than `wav`/`pcm` against a Google target → `400 unsupported_feature` (Ket does not transcode). Usage: input characters from the request (and tokens or seconds where the catalog's `billing` says so); output seconds estimated from bytes and the format's bitrate, flagged `usage_estimated`. Audio bytes are never stored (§24.8).
+
+### 24.6 Speech-to-text
+
+`POST /ai/v1/audio/transcriptions`: OpenAI multipart `{file, model, language?, prompt?, response_format?: json | text | verbose_json | srt | vtt, temperature?, timestamp_granularities?}` (a JSON body with `input_audio:{data (base64), format}` is also accepted, as OpenRouter's is) → `{text}` (or the chosen format). `openai` passes multipart through; `openrouter` receives the JSON form (Ket base64-encodes the file, or forwards multipart when the model supports it); `google` gets a `generateContent` call with an audio part and a "transcribe" instruction and returns `{text}` only, so `verbose_json`, `srt`, `vtt` and timestamps → `400 unsupported_feature` (lenient: dropped with `ket-warning`). The upload is buffered up to `ai_max_body_bytes` (32 MB, above provider limits of about 25 MB, which the provider enforces) and spooled to disk past 1 MB. Usage: audio seconds from the provider, else from the container header (§24.1). The transcript text is stored redacted at `full` log level like any response; the audio is not (§24.8). `audio/translations` is **later**.
+
+### 24.7 Decision models
+
+A decision model returns a typed answer with probabilities instead of text. The reference implementation is TypeSafe's **Jev** (`typesafe/jev-1.14`, alias `~typesafe/jev-latest`) on OpenRouter's Decisions API (research/ai-modalities.md §1).
+
+`POST /ai/v1/decisions` (pass-through of OpenRouter's shape, which is alpha upstream and may change): `{model, state: [text | {type:"image_url" | "input_audio" | "video_url", …}], questions: {<name>: {type: "choice" | "noul" | "score" | "box", instructions, criteria?}}, assets?}` → `{<name>: {type, …probabilities, confidence}, usage?}`. Question types: `choice` (one of named options, per-option probability), `noul` (probability of yes), `score` (ordered levels), `box` (image bounding box). The adapter for `openrouter` maps a `…/api/v1` base URL to `…/api/alpha/decisions`; no other built-in apiType serves the kind, and a `custom` script can put any classifier behind the same shape (this is also how an in-house model or a moderation classifier is exposed). Pricing is input tokens only (`price_output = 0`); upstream `usage.cost` is authoritative. Supported question and media types vary per model; an unsupported combination is a `400` from the provider, passed through.
+
+Two uses: apps call the endpoint directly for routing, moderation, scoring or labeling, with budgets, logs and hooks like any request; and `utils.smartDecide` / `ket.auto` use a decision-kind model as the decider (§7.5 step 6), which is cheaper and gives calibrated confidence. OpenRouter's own auto-routers (`openrouter/auto`, `typesafe/jev-router`) are different: they are chat models that pick the serving model internally, and are used as ordinary chat targets (§4.2).
+
+### 24.8 Binary payloads, logging and object storage
+
+- **Request path.** Bodies up to `ai_max_body_bytes` (32 MB) are read as today (§3.2 step 1); multipart uploads are parsed streaming, and audio parts past 1 MB spool to a temp file. Generated media returns to the client in the same request except video (§24.4).
+- **Logging and redaction.** At any log level, base64 media inside JSON (images in, images out, audio, video), multipart file parts, raw audio responses and embedding vectors are **not** stored in `ai_bodies`. `Ket.AI.Observe` replaces each with a placeholder (`{"$media":{"mime","bytes","sha256"}}`, `{"$vector":{"dims"}}`) before the redactor and compression run (§12.2); text fields (prompts, TTS input, transcripts, rerank query and documents) are redacted and stored as usual. The row keeps the units and sizes (`units_*`, `media_bytes_out`).
+- **Media storage (off by default).** Env setting `ai_store_media` (Op `ai.settings.update`, `:production` confirm) stores generated outputs (images, video, TTS audio) in `Ket.Storage` under `org/prj/env/ai-media/yyyy/mm/air_<id>/<index>.<ext>` and writes the `ref` into the placeholder, `ai_jobs.outputs` and the request's output list. Retention `ai_media_retention_days` (default 30) via the storage lifecycle job that already serves `ai-bodies`, capped by `ai_media_max_bytes` per object (default 512 MB; larger outputs are not stored and the row says `media_not_stored: too_large`). Stored outputs are readable at `GET /ai/v1/outputs/{air_id}/{index}` with a key that could have made the original request (an `sk` key, or the `vk` that created it); the dashboard reads them through the same Op (`ai.requests.get_body` extended to return an output ref, masked without `pii:read`). Inputs (uploaded audio, reference images) are never stored.
+- **DSR and compliance.** Media keys are listed in the row and deleted by the same DSR path as `ai-bodies` (§12.3). The subprocessor list (06 §5.13) includes every provider in the registry regardless of apiType.
+
+Decided
+- Client shapes follow OpenAI where an OpenAI shape exists (embeddings, images, speech, transcriptions), OpenRouter where it does not (rerank, videos, decisions); Ket does not invent a new one.
+- Video and decision endpoints are v1 even though their upstreams are young, because the owner asked for them; their isolation (small surface, `custom` fallback, `[verify]` smoke) is the mitigation.
+- No transcoding or audio decoding in v1.
+
+Open questions
+1. Should a `decision` alias be allowed to target a chat model with structured output (emulating Jev for providers that have none)? Default here: no, later.
+2. Provider-to-Ket video webhooks (instead of polling): later, needs a public URL per provider and a verifier per vendor.
+3. `vk` callers and `callback_url`: sk-only in v1; opening it needs a per-key host allowlist.
+
+Risks
+- Vendor churn in video and decision APIs (see §23). Mitigation above.
+- Unit-price catalogs for images, video and audio are less standardized than token prices, and OpenRouter's `/models` sync may not carry them **[verify]**. Mitigation: `ai_catalog_overrides`, upstream-reported cost preferred, missing-price flag on the row.
+- Buffering 32 MB uploads and multi-MB base64 results costs memory per request. Mitigation: the AI2 budget class, a per-node cap on concurrent large bodies (`ai_max_concurrent_large_bodies`, default 64), and `413` beyond it.

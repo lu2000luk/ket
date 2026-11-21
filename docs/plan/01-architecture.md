@@ -87,7 +87,7 @@ Owner-listed features are unmarked; features added for competitive parity are ma
 | | Experiments / A-B with stats: frequentist + sequential + CUPED, Bayesian available (OD-48) **[added]** | v1 | `Ket.Experiments` | Statsig, GrowthBook |
 | | Scheduled flag changes, approvals, flag lifecycle/stale detection **[added]** | v1 | `Ket.Flags` | LaunchDarkly |
 | | Remote config (= JSON flag) **[added]** | v1 | `Ket.Flags` | Firebase RC |
-| AI | AI proxy (OpenRouter, Anthropic, Gemini, OpenAI-compatible; Bedrock via Mantle first, Converse later, OD-62) | v1 | `Ket.AI.Proxy` | Helicone, Portkey, OpenRouter |
+| AI | AI proxy: provider registry (`baseUrl`, `apiKey`, `apiType` ∈ openrouter/anthropic/google/openai/custom, R-8) over chat, embeddings, rerank, image, video, TTS, STT and decision models (R-9); Bedrock Mantle as a preset, Converse later (OD-62) | v1 | `Ket.AI.Proxy` | Helicone, Portkey, OpenRouter |
 | | Smart routing via hooks / decision model | v1 | `Ket.AI.Router` | OpenRouter auto, Portkey |
 | | Prompt caching semantics identical to OpenRouter (cache_control passthrough, sticky provider routing) | v1 | `Ket.AI.Proxy` | [OpenRouter caching](https://openrouter.ai/docs/guides/features/prompt-caching) |
 | | LLM observability: traces, cost, latency, token usage **[added]** | v1 | `Ket.AI.Observe` | Helicone, Langfuse |
@@ -483,7 +483,7 @@ Registered prefixes (all plan files MUST use these; add new ones here):
 | `cnv` | AI conversation | `tpl` | message template |
 | `msg` | AI conversation message | `dlv` | message delivery |
 | `mdl` | model alias | `alr` | alert |
-| `prv` | provider connection | `agr` | agent run |
+| `prv` | AI provider (registry entry) | `agr` | agent run |
 | `vk` | AI virtual key | `aud` | audit entry |
 | `key` | API key / token record | `exr` | export job |
 | `dsr` | data subject request | `prm` | prompt (managed) |
@@ -1006,7 +1006,7 @@ Risks
 
 ### 9.2 Errors
 
-`%Ket.Error{code: atom, message: String.t, details: map, status: 400..599}`. Codes are snake_case and stable (documented in API reference): `invalid_input`, `invalid_id`, `not_found`, `forbidden`, `unauthenticated`, `conflict`, `rate_limited`, `quota_exceeded`, `query_concurrency`, `deadline_exceeded`, `upstream_error`, `unavailable`, `confirmation_required`, `identity_unverified`, `reauth_required`, `sso_required`, `tail_limit`, `forbidden_capability`, `effect_rejected`, `hook_failed`, `compute_failed`, `script_error`; AI (04 §2.4): `budget_exceeded`, `model_not_allowed`, `unknown_model`, `unsupported_feature`, `guardrail_blocked`, `no_healthy_target`, `upstream_timeout`, `context_length_exceeded`, `provider_auth_failed`; flags/messaging (05 §20): `invalid_expression`, `flag_not_found`, `prerequisite_cycle`, `experiment_locked`, `journey_invalid`, `template_invalid`, `consent_required`, `channel_unverified`. `invalid_input` carries `details.reason` (e.g. `reserved_key`, `reserved_alias`). `quota_exceeded` is only for resource limits (KV value size, script limits), never billing. HTTP responses use RFC 9457 `application/problem+json` with `type: "<KET_DOCS_URL>/reference/errors.md#<code>"` (the install's own bundled markdown; there is no Ket docs domain, OD-75), plus `code` and `request_id`.
+`%Ket.Error{code: atom, message: String.t, details: map, status: 400..599}`. Codes are snake_case and stable (documented in API reference): `invalid_input`, `invalid_id`, `not_found`, `forbidden`, `unauthenticated`, `conflict`, `rate_limited`, `quota_exceeded`, `query_concurrency`, `deadline_exceeded`, `upstream_error`, `unavailable`, `confirmation_required`, `identity_unverified`, `reauth_required`, `sso_required`, `tail_limit`, `forbidden_capability`, `effect_rejected`, `hook_failed`, `compute_failed`, `script_error`; AI (04 §2.4): `budget_exceeded`, `model_not_allowed`, `unknown_model`, `unsupported_feature`, `guardrail_blocked`, `no_healthy_target`, `upstream_timeout`, `context_length_exceeded`, `provider_auth_failed`, `provider_script_failed`; flags/messaging (05 §20): `invalid_expression`, `flag_not_found`, `prerequisite_cycle`, `experiment_locked`, `journey_invalid`, `template_invalid`, `consent_required`, `channel_unverified`. `invalid_input` carries `details.reason` (e.g. `reserved_key`, `reserved_alias`). `quota_exceeded` is only for resource limits (KV value size, script limits), never billing. HTTP responses use RFC 9457 `application/problem+json` with `type: "<KET_DOCS_URL>/reference/errors.md#<code>"` (the install's own bundled markdown; there is no Ket docs domain, OD-75), plus `code` and `request_id`.
 
 ### 9.3 Ops registry (single source for REST, MCP, agent)
 
@@ -1331,8 +1331,8 @@ Risks
 | Debug artifact | Source map / dSYM / ProGuard mapping (`art_`). |
 | Feedback | User-submitted (or estimated) feedback record (`fbk_`). |
 | Satisfaction estimate | Model-predicted feedback derived from AI interaction signals. |
-| Provider | LLM vendor/endpoint type (OpenRouter, Anthropic, Gemini, OpenAI-compatible). |
-| Provider connection | Credentials + base URL for a provider in an env (`prv_`). |
+| Provider | A registry entry (`prv_`): `baseUrl`, `apiKey` (a project secret), `apiType` ∈ `openrouter`, `anthropic`, `google`, `openai`, `custom`. Not a vendor enum (R-8). A `custom` provider carries a two-way conversion script (04 §4.4). |
+| Model kind | `chat`, `embedding`, `rerank`, `image`, `video`, `tts`, `stt` or `decision` (04 §24, R-9). |
 | Model alias | Dashboard-defined name → concrete provider+model (+ usage description for deciding) (`mdl_`). |
 | Decision model | Model used by `utils.smartDecide` to choose among aliases. |
 | AI request | One proxied LLM call (`air_`). |

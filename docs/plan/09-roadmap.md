@@ -99,7 +99,7 @@ Priority: Urgent = M0 foundation, High = core of each track, Medium = rest of v1
 
 | # | Issue | Area | Priority | Done when | Depends on |
 |---|---|---|---|---|---|
-| 73 | Provider adapters and streaming passthrough | ai-proxy | High | Added latency within P9/P10. | 17, 20 |
+| 73 | apiType adapters (openrouter, anthropic, google, openai) and streaming passthrough | ai-proxy | High | Added latency within P9/P10 for each built-in apiType; adapters read provider rows from the registry (#138). | 17, 20, 138 |
 | 74 | Request/response translation and parameter support matrix | ai-proxy | High | Translation matrix tests per target. | 73 |
 | 75 | Model registry, aliases, per-model raw access toggle | ai-proxy | High | Alias resolution + toggle tests. | 73 |
 | 76 | Routing rules, initialPickModel hook and smartDecide | ai-proxy | High | Owner example 1 routes correctly; sync hook ≤ budget. | 75, 49 |
@@ -110,7 +110,14 @@ Priority: Urgent = M0 foundation, High = core of each track, Medium = rest of v1
 | 81 | Satisfaction estimation: heuristic, learned model, prefilled widget | ai-proxy | Medium | Estimator evaluated against labelled fixtures. | 41, 78 |
 | 82 | Budgets, virtual keys and rate limits | ai-proxy | Medium | P9/P10 hold with budgets on. | 79 |
 | 83 | Exact cache, guardrails, prompts and playground | ai-proxy | Medium | Cache hit tests; playground in dashboard. | 73 |
-| 84 | Bedrock (Mantle), Vertex and Azure targets | ai-proxy | Medium | Adapter tests per target. | 74 |
+| 84 | Bedrock (Mantle), Azure OpenAI and Vertex as presets and custom-script templates | ai-proxy | Medium | Azure and Mantle are `openai`/`anthropic` presets (no code) with mock-provider tests; Vertex and SigV4 Bedrock ship as `custom` templates that pass `simulate_convert` fixtures. Per-vendor adapters are gone because providers are data (R-8). | 74, 138, 139 |
+| 138 | AI provider registry: baseUrl, apiKey, apiType | ai-proxy | High | `ai.providers.*` Ops, REST and dashboard create providers with `apiType` in openrouter/anthropic/google/openai/custom; `apiKey` stored as a per-env project secret, write-only and never logged; `<slug>/<model>` direct access resolves; presets prefill rows; test button works. | 6, 53 |
+| 139 | Custom apiType: two-way conversion scripts | ai-proxy | High | A `custom` provider's script (hooks `ai.provider(slug).convertRequest/convertResponse/convertStream/convertError`) converts request, response, stream chunks and usage for chat in every client format; deploy rejects a missing direction or a `.background` variant; `ai.providers.simulate_convert` works; fail-closed `provider_script_failed`; AI23 to AI25 recorded; spike S-AI-3 result written. | 73, 138, 49, 54 |
+| 140 | Model kinds plumbing, embeddings and rerank | ai-proxy | Medium | Catalog/alias `kind`, kind-aware target filtering, non-token units in usage/cost/CH columns; `/ai/v1/embeddings` and `/ai/v1/rerank` pass golden fixtures on openrouter, openai and google (embeddings) with unsupported cells rejected at target-set time. | 138, 75 |
+| 141 | Image generation | ai-proxy | Medium | `/ai/v1/images/generations` on openai, openrouter and google targets; per-image cost; no base64 reaches `ai_bodies`; optional media storage (`ai_store_media`) and `/ai/v1/outputs`. | 140 |
+| 142 | Video generation (async jobs) | ai-proxy | Medium | Submit/poll/content/cancel against the mock provider's job mode, budget reservation and release, one request row at terminal state, signed `callback_url` delivery, job resume after a node restart. | 141, 11 |
+| 143 | Text-to-speech and speech-to-text | ai-proxy | Medium | `/ai/v1/audio/speech` streams audio with backpressure and no scanner; `/ai/v1/audio/transcriptions` accepts multipart and JSON; usage in characters/seconds; no audio bytes in logs. | 140 |
+| 144 | Decision models (Jev on OpenRouter) | ai-proxy | Medium | `/ai/v1/decisions` served by an openrouter provider; `smartDecide` and `ket.auto` can use a decision-kind decider with probability-based confidence. | 140, 76 |
 
 ## E · Crash, feedback & compliance
 
@@ -187,6 +194,6 @@ Priority: Urgent = M0 foundation, High = core of each track, Medium = rest of v1
 | 132 | Notebooks, warehouse sources and importers | analytics | Low | — |  |
 | 133 | Product tours, SMS and web push | marketing | Low | — |  |
 | 134 | SAML and SCIM | infra | Low | — |  |
-| 135 | Bedrock Converse API | ai-proxy | Low | — |  |
+| 135 | Bedrock Converse API (as a custom template) | ai-proxy | Low | — |  |
 | 136 | Python SDK | sdk | Low | — |  |
 | 137 | Flutter SDK | sdk | Low | — |  |

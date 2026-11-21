@@ -121,6 +121,7 @@ Owner-listed features are unmarked; **[added]** = added for parity (Segment Func
 | `cohorts.cohort(k).entered/left`, `sessions.ended`, `feedback.surveyResponse` **[added]** | v1 | Braze/Customer.io triggers |
 | Flags toggled by scripts: per-user override and env-level rollout/enable | v1 | owner ("toggle via scripts"). Env-level needs the flag's `allow_script_control` |
 | `ai.complete` from scripts (call a model alias through the proxy) **[added]** | v1 | LLM-in-the-loop automations |
+| `ai.provider(slug).convertRequest / convertResponse / convertStream / convertError`: the conversion script of a `custom` AI provider (R-8) | v1 | 04 §4.4 |
 | `messaging.beforeSend`, `journeys.journey(k).step(n).run` hooks | v1 | messaging is v1 (OD-09) |
 | `hook({when})` prefilter expression evaluated in Elixir (no invoke if false) **[added]** | v1 | perf: cuts invocations |
 | `hook({prefetch})` (KV keys / counters loaded into ctx) **[added]** | v1 | perf: no bridge round trip |
@@ -457,7 +458,7 @@ Per-invocation limits, enforced in `:ket_inflight` counters. They exist so a bug
 | `appdb.query` calls | 2 / 20 | 20 | 200 |
 | response bytes in | 1 MB / 8 MB | 8 MB | 32 MB |
 
-"Request-path" = the hooks an app or end-user request waits on (`ai.onRequest.*`, `ai.conversation.newMessage`, `ai.conversation.started`, `ai.onResponse`, `flags.evaluate:*`, `computed.compute:*`, `http.route:*`, `crash.beforeGroup`, `events.transform`, `messaging.beforeSend`). Over the limit → `quota_exceeded`.
+"Request-path" = the hooks an app or end-user request waits on (`ai.onRequest.*`, `ai.provider.*`, `ai.conversation.newMessage`, `ai.conversation.started`, `ai.onResponse`, `flags.evaluate:*`, `computed.compute:*`, `http.route:*`, `crash.beforeGroup`, `events.transform`, `messaging.beforeSend`). Over the limit → `quota_exceeded`.
 
 ### 5.5 `net.fetch` (egress)
 
@@ -501,11 +502,11 @@ Risks
 
 `Ket.Scripts.HookCatalog` (compile-time module) is the single source of truth. Each family entry has `id`, `index`, `request_path?`, `always_durable?`, `sync: {default_timeout_ms, max_timeout_ms, fail_mode, waits_before, result_schema, effects_allowed}`, `background: {effects_allowed}`, `ctx_schema`, `ops_allowed` (per variant), `max_handlers`, `tier` and the `call_site` subsystem. The `.background` entry of every family is derived, not hand-written. It is exported to `packages/script-types/hooks.json`. CI fails if that file is stale; docs and dts tests read it.
 
-Hook-id grammar: `<family>[.background][:<key>]`. Keyed families: `events.trigger:<event>`, `flags.evaluate:<flag>`, `schedules.cron:<name>`, `jobs.run:<name>`, `computed.compute:<key>`, `http.route:<METHOD> <path>`, `webhooks.receive:<name>`, `cohorts.entered:<key>`, `cohorts.left:<key>`, `journeys.step:<journey>:<node>`. Hook ids are always the dotted script-API path (01 §15): e.g. `feedback.surveyResponse`, `ai.conversation.newMessage.background`. For keyed families the suffix goes before the key (`events.event("signup").trigger.background` → `events.trigger.background:signup`), so a key that contains dots stays unambiguous. Every hook uses assignment-style registration (`x.y = fn`, `x.y.background = fn`, or either with `hook(opts, fn)`); there are no `onX(fn)` registration functions. The 01 entry `flags.evaluate` is the family name.
+Hook-id grammar: `<family>[.background][:<key>]`. Keyed families: `ai.provider.convertRequest:<slug>` (and `convertResponse`, `convertStream`, `convertError`), `events.trigger:<event>`, `flags.evaluate:<flag>`, `schedules.cron:<name>`, `jobs.run:<name>`, `computed.compute:<key>`, `http.route:<METHOD> <path>`, `webhooks.receive:<name>`, `cohorts.entered:<key>`, `cohorts.left:<key>`, `journeys.step:<journey>:<node>`. Hook ids are always the dotted script-API path (01 §15): e.g. `feedback.surveyResponse`, `ai.conversation.newMessage.background`. For keyed families the suffix goes before the key (`events.event("signup").trigger.background` → `events.trigger.background:signup`), so a key that contains dots stays unambiguous. Every hook uses assignment-style registration (`x.y = fn`, `x.y.background = fn`, or either with `hook(opts, fn)`); there are no `onX(fn)` registration functions. The 01 entry `flags.evaluate` is the family name.
 
 ### 6.2 Catalog
 
-Every hook path has two variants (R-5):
+Every hook path has two variants (R-5), with one exception: the four `ai.provider.*` conversion hooks have only the sync variant (the call site cannot proceed without the result), and registering `.background` on one is a deploy-time error (`effect_rejected`-style `invalid_input:no_background_variant`). Their catalog entries set `no_background: true`.
 - **Sync** — the plain path (`crash.report = …`, id `crash.report`). **Awaited**: the call site waits for the handler, bounded by the sync timeout, and uses its result and effects before the step named in the column "Sync: call site waits before". The handler may pull data (KV, connectors, `fetch`) within that budget. On request-path hooks (§5.4) that wait is on the app's request. Post-ack hooks never hold the SDK or app request (ingest acks at WAL fsync, ADR-06); they hold only the named next step.
 - **`.background`** — the path plus `.background` (`crash.report.background = …`; ids `crash.report.background`, `events.trigger.background:<name>`). **Never awaited.** At-most-once by default; `hook({durable: true}, fn)` makes it durable (at-least-once with retries, §10). Timeout 5 s / 30 s, durable 30 s / 15 min. The return value is ignored. Effects are applied to the stored object when they arrive. Effects that only mean something before the call site moves on are rejected with `effect_rejected`: `crash.skip_alerts`, `crash.set_fingerprint`, `ai.set_params`, `ai.set_messages`, `ai.add_fallback`, `ai.block`, `ai.tag`, `ai.set_log_mode`, `ai.set_abort_behavior`, `messaging.*`. `ai.conversation.*` effects from a background AI hook apply from the next request (04 §9.3). Background invocations are shed first under load (§6.3).
 - Families marked **always durable** already run inside a job, so there is nothing to wait for: the plain path is durable and `.background` is accepted as an alias with the same behaviour.
@@ -548,6 +549,10 @@ Timeouts are default / max and apply to the sync variant.
 | `ai.onRequest.initialPickModel` | `ai.onRequest.initialPickModel` | stage 4 of the routing pipeline (AI proxy) | routing | 50 ms / 500 ms; **400 ms / 1000 ms when the script declares `ai:["decide"]`** | **fail-open**: the stage-3 choice stands | returns `ModelRef \| alias \| (ModelRef\|alias)[] \| undefined`; effects `ai.set_params`, `ai.tag`, `ai.set_log_mode`, `ai.set_abort_behavior`, `ai.conversation.*` | v1 |
 | `ai.onRequest.beforeSend` | `ai.onRequest.beforeSend` | after target pick, before provider call (AI) | the provider call | 30 ms / 500 ms | **fail-open** by default. `hook({onError:"closed"})` → 503 `hook_failed` (for guardrails) | effects `ai.set_params`, `ai.set_messages`, `ai.add_fallback`, `ai.block`, `ai.tag`, `ai.set_log_mode`, `ai.set_abort_behavior` | v1 |
 | `ai.onRequest.onError` | `ai.onRequest.onError` | provider error before first byte (AI) | the retry | 50 ms / 500 ms | fail-open: router's default fallback chain | returns `ModelRef \| undefined` (retry with) | v1 |
+| `ai.provider.convertRequest:<slug>` | `ai.provider(slug).convertRequest` | step 7 of the AI request lifecycle for a `custom` provider, per attempt (AI proxy, 04 §4.4) | the upstream call | 50 ms / 500 ms | **fail-closed**: attempt fails `502 provider_script_failed`, router tries the next target | returns `AiUpstreamRequest`; no effects. Single handler (the provider's attached script). No `.background` variant | v1 |
+| `ai.provider.convertResponse:<slug>` | `ai.provider(slug).convertResponse` | non-streaming upstream response complete, `custom` provider (04 §4.4) | the client response and accounting | 50 ms / 500 ms | **fail-closed**: as above | returns `AiClientResponse` (body in the client format, plus usage units). No `.background` | v1 |
+| `ai.provider.convertStream:<slug>` | `ai.provider(slug).convertStream` | a coalesced batch of upstream stream events, then once more with `final: true` (04 §4.4) | the next client chunk | 20 ms / 200 ms per batch | **fail-closed**: stream ends with a mid-stream error event (04 §3.5) | returns `AiStreamResult {emit, state, usage}`. No `.background` | v1 |
+| `ai.provider.convertError:<slug>` | `ai.provider(slug).convertError` | upstream status ≥ 400 from a `custom` provider (04 §4.4) | the retry/fallback decision | 20 ms / 100 ms | **fail-open**: default classification by HTTP status (04 §7.7) | returns `AiErrorVerdict`. Optional. No `.background` | v1 |
 | `ai.onResponse` | `ai.onResponse` | upstream finished, usage known (AI) | Ket sends the final bytes and emits the request row (04 §9.3) | 50 ms / 500 ms | **fail-open**: response completes unchanged | effects `ai.tag`, `ai.set_log_mode` (this row), `ai.conversation.*` (from the next request) | v1 |
 | `ai.satisfactionEstimated` | `ai.satisfactionEstimated` | satisfaction estimate written (AI) | — | 5 s / 30 s | logged | — | v1 |
 | `ai.budgetExceeded` | `ai.budgetExceeded` | budget threshold crossed (AI budgets); the budget's own action applies regardless | — | 5 s / 30 s | logged | — | v1 |
@@ -750,12 +755,14 @@ declare global {
     }
 
     // ───────── Registries ─────────
-    type ProviderKind = "openrouter" | "anthropic" | "gemini" | "openai_compatible";
+    /** The five adapters (04 §4.2). Providers themselves are registry data (baseUrl, apiKey, apiType), not an enum of vendors. */
+    type AiApiType = "openrouter" | "anthropic" | "google" | "openai" | "custom";
     /** Interned per invocation: ctx.models("x") === ctx.models("x"). Identity does not hold across invocations. */
     interface ModelRef {
       readonly alias: ModelAlias | null;   // null for raw passthrough models
       readonly id: string;                 // "mdl_…" or "raw:<provider>/<model>"
-      readonly provider: ProviderKind; readonly model: string;
+      readonly provider: string;           // provider slug in the registry (04 §4.1)
+      readonly apiType: AiApiType; readonly model: string;
       /** Usage description set in the dashboard; what forDeciding() feeds the decision model. */
       readonly usageDescription: string | null;
       readonly tags: ReadonlyArray<string>; readonly contextWindow: number;
@@ -960,10 +967,11 @@ declare global {
     }
     interface AiRequest {
       readonly id: string;                              // air_…
-      readonly api: "openai.chat" | "openai.responses" | "anthropic.messages" | "gemini.generate";
+      readonly api: AiClientFormat;
+      readonly kind: AiModelKind;                       // "chat" unless the request hit a non-chat endpoint (04 §24)
       readonly rawModel: string;                        // as sent by the app
       readonly messages: ReadonlyArray<AiMessage>;      // [] unless hook({needs:["messages"]}); then last 20 / 64 KB; full via conversation.messages()
-      readonly lastUserMessage: string | null;          // truncated to 4 KB; default smartDecide input
+      readonly lastUserMessage: string | null;          // truncated to 4 KB; default smartDecide input. For non-chat kinds: the prompt, input text or query
       readonly params: { readonly temperature?: number; readonly maxTokens?: number; readonly reasoningEffort?: ReasoningEffort; readonly tools: number; readonly stream: boolean };
       readonly hasImages: boolean;
       readonly metadata: Readonly<Record<string, string>>;
@@ -992,7 +1000,7 @@ declare global {
       addFallback(m: ModelRef | ModelAlias): void;      // effect ai.add_fallback
       block(opts: { status?: 400 | 403 | 429; message: string }): void;   // effect ai.block
     }
-    interface AiErrorContext extends AiRequestContext { readonly model: ModelRef; readonly error: { readonly status: number; readonly code: string; readonly provider: ProviderKind; readonly attempt: number } }
+    interface AiErrorContext extends AiRequestContext { readonly model: ModelRef; readonly error: { readonly status: number; readonly code: string; readonly provider: string; readonly apiType: AiApiType; readonly attempt: number } }
     interface AiResponseContext extends AiRequestContext {
       readonly model: ModelRef;
       readonly response: { readonly status: number; readonly finishReason: string | null; readonly usage: Usage; readonly latencyMs: number; readonly ttftMs: number | null;
@@ -1004,7 +1012,60 @@ declare global {
     /** undefined keeps ctx.requestedModel; an array is a fallback chain tried in order (04 §7.7). */
     type ModelPick = ModelRef | ModelAlias | ReadonlyArray<ModelRef | ModelAlias> | undefined;
     interface EvalScoreContext extends AiResponseContext { readonly evaluator: { readonly id: string; readonly name: string }; readonly score: number | null; readonly label: string | null }
+    /** Model kinds the proxy serves (04 §24.1). */
+    type AiModelKind = "chat" | "embedding" | "rerank" | "image" | "video" | "tts" | "stt" | "decision";
+    /** The client-facing request shape a request arrived in (04 §2.1, §24). */
+    type AiClientFormat = "openai.chat" | "openai.responses" | "anthropic.messages" | "gemini.generate" | "openai.embeddings" | "openai.images"
+                        | "openai.speech" | "openai.transcriptions" | "ket.rerank" | "ket.videos" | "ket.decisions";
+    // ── custom apiType conversion (04 §4.4): the provider's attached script converts both directions ──
+    type AiProviderOperation = "chat" | "embeddings" | "rerank" | "images" | "speech" | "transcription" | "decisions" | "video.submit" | "video.poll" | "video.content";
+    /** Body of a conversion: JSON, UTF-8 text, or base64 bytes (inline payloads are capped at 1 MB per call). */
+    type AiPayload = JsonValue | { readonly base64: string; readonly contentType: string };
+    /** Units for accounting. Omit what the provider does not report; Ket estimates the rest and marks the row usage_estimated (04 §24.1). */
+    interface AiUsageReport {
+      inputTokens?: number; outputTokens?: number; cacheReadTokens?: number; cacheWriteTokens?: number; reasoningTokens?: number;
+      images?: number; audioSecondsIn?: number; audioSecondsOut?: number; videoSeconds?: number; inputChars?: number; searchUnits?: number;
+      /** Upstream-reported price in micro-USD; wins over catalog prices. */
+      costMicros?: number;
+    }
+    interface AiUpstreamRequest {
+      method?: "GET" | "POST" | "DELETE";
+      /** Absolute, or a path relative to the provider's baseUrl (default: baseUrl). */
+      url?: string;
+      /** Values may contain "{{apiKey}}", substituted after the hook so the key never enters the isolate. */
+      headers?: Record<string, string>;
+      body?: AiPayload;
+    }
+    interface AiClientResponse { status?: number; headers?: Record<string, string>; body: AiPayload; usage?: AiUsageReport }
+    interface AiStreamEvent { readonly event?: string | null; readonly data?: string; readonly base64?: string }
+    interface AiStreamResult { emit: ReadonlyArray<{ event?: string; data?: string; base64?: string }>; state?: JsonValue; usage?: AiUsageReport }
+    interface AiErrorVerdict { action: "retry" | "fallback" | "fatal"; code?: string; retryAfterMs?: number; message?: string }
+    interface AiProviderContext extends BaseContext {
+      readonly provider: { readonly id: string; readonly slug: string; readonly baseUrl: string; readonly settings: Readonly<JsonObject> };
+      readonly operation: AiProviderOperation;
+      readonly clientFormat: AiClientFormat;
+      readonly model: { readonly kind: AiModelKind; readonly upstreamModel: string };
+      /** The client's original request in clientFormat; nothing is translated first. */
+      readonly request: { readonly body: AiPayload; readonly stream: boolean; readonly headers: Readonly<Record<string, string>> };
+    }
+    interface AiUpstreamResponse { readonly status: number; readonly headers: Readonly<Record<string, string>>; readonly body: AiPayload }
+    interface AiProviderResponseContext extends AiProviderContext { readonly upstream: AiUpstreamResponse }
+    interface AiProviderStreamContext extends AiProviderContext {
+      readonly events: ReadonlyArray<AiStreamEvent>;     // coalesced batch of upstream events (04 §4.4)
+      readonly state: JsonValue;                         // what the previous call returned; null on the first call; <= 4 KB
+      readonly final: boolean;                           // true on the last call, after upstream ended
+    }
+    /** Hooks of one custom provider (ai.provider(slug)). convertRequest, convertResponse and, when the provider streams, convertStream are
+     *  required; convertError is optional. Sync only: a .background registration is a deploy error. Fail closed: errors → 502 provider_script_failed. */
+    interface AiProviderHooks {
+      get convertRequest(): HookPoint<AiProviderContext>; set convertRequest(h: HookSlot<AiProviderContext, AiUpstreamRequest>);
+      get convertResponse(): HookPoint<AiProviderResponseContext>; set convertResponse(h: HookSlot<AiProviderResponseContext, AiClientResponse>);
+      get convertStream(): HookPoint<AiProviderStreamContext>; set convertStream(h: HookSlot<AiProviderStreamContext, AiStreamResult>);
+      get convertError(): HookPoint<AiProviderResponseContext>; set convertError(h: HookSlot<AiProviderResponseContext, AiErrorVerdict>);
+    }
     interface AiApi {
+      /** Conversion hooks of the custom provider with this slug (04 §4.4). Ids: ai.provider.convertRequest:<slug>, … */
+      provider(slug: string): AiProviderHooks;
       onRequest: {
         get initialPickModel(): HookPoint<AiRequestContext>; set initialPickModel(h: HookSlot<AiRequestContext, ModelPick>);
         get beforeSend(): HookPoint<BeforeSendContext>; set beforeSend(h: HookSlot<BeforeSendContext>);

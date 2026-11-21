@@ -857,7 +857,7 @@ TTL toDateTime(ts) + toIntervalDay(retention_days);
 
 ### 3.4 AI triage and clustering [added, v1]
 
-- **Off by default** (OD-28): feedback text goes to a third-party model provider, so an admin turns it on per env (`feedback.ai_triage`, Op `feedback_settings.update`). It requires a provider connection plus a model alias `feedback_triage` (and `embeddings` for clustering) configured by the self-hoster. Self-hosted Ket has no built-in model, and calls go through `Ket.AI.Proxy` so they are logged and budgeted like any other AI call (`$ai_request` with `feature = "feedback_triage"`).
+- **Off by default** (OD-28): feedback text goes to a third-party model provider, so an admin turns it on per env (`feedback.ai_triage`, Op `feedback_settings.update`). It requires an AI provider (04 §4.1) plus a model alias `feedback_triage` (and `embeddings` for clustering) configured by the self-hoster. Self-hosted Ket has no built-in model, and calls go through `Ket.AI.Proxy` so they are logged and budgeted like any other AI call (`$ai_request` with `feature = "feedback_triage"`).
 - `Ket.Feedback.Jobs.Triage` (Oban `ai_async`) batches 20 feedback items per LLM call with a JSON-schema output `{id, category, sentiment, urgency 1–5, language, summary ≤ 140 chars, is_spam}`. Results are applied in one tx. The budget cap per env per day defaults to 2,000 items, and anything beyond stays untriaged (visible).
 - Embedding + clustering: embeddings are written to `feedback_texts` (new version row). Online assignment uses CH brute-force `cosineDistance` against cluster centroids per env (centroids are ≤ 1k per env and held in Elixir memory per job). Join if similarity ≥ 0.82 (tunable), else start a new cluster. A nightly `Ket.Feedback.Jobs.Recluster` recomputes centroids, merges clusters with centroid similarity ≥ 0.9, and regenerates titles/summaries for clusters that changed by > 20 %. There is no vector DB: a per-env feedback corpus (≤ 1M rows) scans in well under a second in CH.
 - Suggested links: a cluster whose message centroid is close to an issue's title embedding gets "Possibly related to WEB-123". A human confirms; nothing auto-links.
@@ -1240,7 +1240,7 @@ The `:suppression` snapshot per env holds `%{subject_hash => {kind, watermark_ms
 ### 5.7 Data residency
 
 - Residency is wherever the self-hoster deploys (R-1). Everything (CH, app DB, object storage, backups, Oban, workerd, symbolizer, AI logs) runs in the install. Multi-region = multiple independent installs. The compliance guide gives a residency checklist (CH, app DB, object storage bucket region, backup location, SMTP provider, AI providers, Valkey if configured, alert channels).
-- **AI egress** is the one path where personal data can leave the install by default. Provider connections carry a `region` tag. Env setting `ai.allowed_provider_regions` (list; default empty = any) makes the AI plan reject provider connections outside the list. Feedback triage obeys the same setting.
+- **AI egress** is the one path where personal data can leave the install by default. Providers carry a `region` tag (`ai_providers.settings.region`). Env setting `ai.allowed_provider_regions` (list; default empty = any) makes the AI plan reject provider connections outside the list. Feedback triage obeys the same setting.
 
 ### 5.8 Encryption
 

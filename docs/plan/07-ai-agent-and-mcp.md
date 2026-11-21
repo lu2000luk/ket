@@ -312,7 +312,10 @@ Legend: **Risk** R = read, W = write, D = destructive, E = egress, I = irreversi
 | Op | Perm | Risk | C | Undo | Tier |
 |---|---|---|---|---|---|
 | `ai.providers_list` | `ai:read` | R | | — | v1 |
-| `ai.providers_create` / `ai.providers_update` (credential = sensitive input) | `ai:admin` | E | | inv | v1 |
+| `ai.providers_create` / `ai.providers_update` (`apiKey` = sensitive input; `apiType`, `scriptId` for `custom`) | `ai:admin` | E | | inv | v1 |
+| `ai.providers_simulate_convert` (dry run of a `custom` provider script, 04 §4.4) | `ai:write` | R | | — | v1 |
+| `ai.jobs_list` / `ai.jobs_get` (async video jobs, 04 §24.4) | `ai:read` | R | | — | v1 |
+| `ai.jobs_cancel` | `ai:write` | E | | inv | v1 |
 | `ai.models_list` (aliases + usage descriptions) | `ai:read` | R | C | — | v1 |
 | `ai.models_create` / `ai.models_update` (alias → provider+model, deciding description) | `ai:write` | W (prod-gated) | | inv | v1 |
 | `ai.routing_get` / `ai.routing_update` (fallbacks, retries, timeouts, decision model) | `ai:read` / `ai:write` | R/W | | —/inv | v1 |
@@ -753,7 +756,7 @@ Model facts used, from the Anthropic model catalog checked 2026-11-20:
 - Sonnet 5.5 is $2/$10 per MTok.
 - Haiku 5.5 is $0.10/$0.50 per MTok.
 
-- **Provider connections**: the aliases resolve through the install's own provider connections in AI settings (04). There is no Ket-supplied provider and no agent metering (R-1, OD-68). The agent is disabled until a connection exists.
+- **Providers**: the aliases resolve through the install's own providers (registry entries with `baseUrl`, `apiKey`, `apiType`, 04 §4) in AI settings. There is no Ket-supplied provider and no agent metering (R-1, OD-68). The agent is disabled until a connection exists.
 - **Call path**: `Ket.AI.Proxy.stream(%Ket.AI.InternalRequest{alias: "ket.agent.smart", system:, messages:, tools:, cache: :auto, metadata: %{origin: :ket_agent, agr_id:, mem_id:}}, sink: self())`. It is in-process, with no HTTP hop, and gets routing, fallbacks, retries, the response cache (disabled for agent calls), budgets, and observability. Every call is logged as an `ai_requests` row with `origin='ket_agent'`, so members can see agent spend in Ket's own AI observability. The app-facing AI dashboards filter `origin='app'` by default. Log level for these rows is metadata only (the admin-configurable default, OD-55), since bodies already live in `agent_events`.
 - **Provider-neutral harness rules**, so swapping the alias to an OpenAI-compatible or Gemini model works:
   - Never use forced `tool_choice`. It is unsupported on Opus 5.5 and Sonnet 5.5 and inconsistent across providers. Use `auto` + clear instructions + strict schemas.
@@ -1401,7 +1404,7 @@ All of these follow the same pattern:
 3. A validator checks the output.
 4. The result is shown with a "generated" label and a feedback 👍/👎. Feedback is stored on the install (app DB `ai_feature_feedback`: feature, target id, member, vote, note), shown in AI settings, and never leaves the install. Maintainers turn useful examples into eval cases by hand.
 
-None of them run on hot paths. All run in Oban queue `ai_async` or on explicit click. All need a provider connection; the models are the install's own aliases (§5.2).
+None of them run on hot paths. All run in Oban queue `ai_async` or on explicit click. All need a provider; the models are the install's own aliases (§5.2).
 
 ### 8.1 Auto event and property naming and descriptions (v1)
 
