@@ -11,6 +11,7 @@ defmodule Ket.Application do
       Ket.Cohorts,
       Ket.Compliance,
       Ket.Computed,
+      Ket.Ingest,
       Ket.Insights,
       Ket.Jobs,
       Ket.Keys,
@@ -69,7 +70,9 @@ defmodule Ket.Application do
       # identity hot map: owners and every reader of canonical ids (02 §8.3, §8.5)
       Ket.Users,
       Ket.Computed.Cache,
-      KetWeb.Edge.ComputedStream
+      KetWeb.Edge.ComputedStream,
+      # every node: edge nodes publish the live tail, api nodes hold the viewers (02 §6.9)
+      Ket.Ingest.Tail
     ]
   end
 

@@ -1,0 +1,201 @@
+defmodule KetWeb.EventsTail do
+  @moduledoc """
+  Live event tail over SSE (02 §15 `events.tail`, 08 §2.7): `GET /api/v1/environments/:env_id/events/tail
+  [?event=<name>|event[]=a&event[]=b][&user=<distinct id>]` with `authorization: Bearer <member token | ket_sk_…>`.
+
+      retry: 2000
+
+      event: rows
+      data: {"rows":[{"event":"checkout","ts":"…","uuid":"…","distinct_id":"…",…,"properties":{…}}],"dropped":0,"sampled_out":0,"seq":0}
+
+      : ping
+
+  - Authz is the `events.tail` Op (`events:read` through the member's roles, or an `sk` key of the env), run at connect
+    and again on every heartbeat (25 s); a failed re-check sends `event: error` (`{"code","message"}`) and ends.
+  - Rows come from `Ket.Ingest.Tail` (sampled at the edge); the filters run here, then at most `rate` (1,000) rows per
+    second per connection are sent, batched every `flush_ms` (100 ms). Rows over the cap are counted in the next
+    frame's `dropped`; `sampled_out` counts the env's events the edge left out of its sample.
+  - Caps (`tail_limit`, 429) and slow-consumer disconnects are `Ket.Ingest.Tail`'s.
+
+  Config `config :ket, #{inspect(__MODULE__)}`: `rate`, `flush_ms`, `heartbeat_ms`.
+  """
+  import Plug.Conn
+
+  alias Ket.{Error, Keys, Ops}
+  alias Ket.Ingest.Tail
+  alias KetWeb.Problem
+
+  @defaults [rate: 1000, flush_ms: 100, heartbeat_ms: 25_000]
+  @timers [:ket_tail_flush, :ket_tail_heartbeat]
+
+  defp config(name),
+    do: Keyword.get(Application.get_env(:ket, __MODULE__, []), name, @defaults[name])
+
+  @doc "Serves the stream for `env_id` (see the moduledoc)."
+  @spec call(Plug.Conn.t(), String.t()) :: Plug.Conn.t()
+  def call(conn, env_id) do
+    conn = fetch_query_params(conn)
+    token = bearer(conn)
+    params = conn.query_params |> wrap("event") |> Map.put("env_id", env_id)
+
+    with {:ok, actor} <- authorize(token),
+         {:ok, filter} <- run(actor, params),
+         :ok <- Tail.admit(filter.env_id, {actor.kind, actor.id}) do
+      stream(conn, %{
+        token: token,
+        params: params,
+        filter: filter,
+        cap: max(div(config(:rate) * config(:flush_ms), 1000), 1),
+        buf: [],
+        n: 0,
+        dropped: 0,
+        sampled_out: 0,
+        seq: 0,
+        timer: nil
+      })
+    else
+      {:error, %Error{} = e} -> Problem.send(conn, e)
+    end
+  end
+
+  defp wrap(q, key) do
+    case q do
+      %{^key => v} when is_binary(v) -> Map.put(q, key, [v])
+      _ -> q
+    end
+  end
+
+  defp bearer(conn) do
+    case get_req_header(conn, "authorization") do
+      ["Bearer " <> t | _] -> t
+      _ -> nil
+    end
+  end
+
+  defp authorize(token) do
+    case Keys.authenticate(token) do
+      {:ok, actor} -> {:ok, actor}
+      :error -> {:error, Error.new(:unauthenticated, "missing or invalid token")}
+    end
+  end
+
+  defp run(actor, params), do: Ops.run("events.tail", actor, params)
+
+  # the heartbeat re-check: the token still authenticates and still grants the tail
+  defp recheck(token, params) do
+    with {:ok, actor} <- authorize(token), do: run(actor, params)
+  end
+
+  defp stream(conn, st) do
+    conn =
+      conn
+      |> put_resp_content_type("text/event-stream")
+      |> put_resp_header("cache-control", "no-cache")
+      |> send_chunked(200)
+
+    timer(:ket_tail_heartbeat, config(:heartbeat_ms))
+
+    conn =
+      case chunk(conn, "retry: 2000\n\n") do
+        {:ok, conn} -> loop(conn, st)
+        {:error, _} -> conn
+      end
+
+    Tail.release()
+    drain()
+    conn
+  end
+
+  defp loop(conn, st) do
+    receive do
+      {:ket_tail, env, rows, skipped} when env == st.filter.env_id ->
+        loop(conn, add(st, rows, skipped))
+
+      :ket_tail_flush ->
+        frame = %{
+          rows: st.buf |> Enum.reverse() |> Enum.map(&json_row/1),
+          dropped: st.dropped,
+          sampled_out: st.sampled_out,
+          seq: st.seq
+        }
+
+        st = %{st | buf: [], n: 0, dropped: 0, sampled_out: 0, seq: st.seq + 1, timer: nil}
+        send_or_stop(conn, st, ["event: rows\ndata: ", Jason.encode!(frame), "\n\n"], false)
+
+      :ket_tail_heartbeat ->
+        timer(:ket_tail_heartbeat, config(:heartbeat_ms))
+
+        case recheck(st.token, st.params) do
+          {:ok, _} ->
+            send_or_stop(conn, st, ": ping\n\n", false)
+
+          {:error, e} ->
+            err = Jason.encode!(%{code: e.code, message: e.message})
+            send_or_stop(conn, st, ["event: error\ndata: ", err, "\n\n"], true)
+        end
+
+      # Bandit's own messages (HTTP/2 window updates, `:plug_conn` notices) stay for Bandit's selective receives
+      other
+      when not (is_tuple(other) and tuple_size(other) == 2 and
+                    elem(other, 0) in [:bandit, :plug_conn]) ->
+        loop(conn, st)
+    end
+  end
+
+  defp send_or_stop(conn, st, data, stop?) do
+    case chunk(conn, data) do
+      {:ok, conn} when not stop? -> loop(conn, st)
+      {:ok, conn} -> conn
+      {:error, _} -> conn
+    end
+  end
+
+  # the filters, then the per-connection cap: `cap` rows per flush window
+  defp add(st, rows, skipped) do
+    matched = Enum.filter(rows, &keep?(st.filter, &1))
+    taken = Enum.take(matched, st.cap - st.n)
+    k = length(taken)
+
+    st = %{
+      st
+      | buf: Enum.reverse(taken, st.buf),
+        n: st.n + k,
+        dropped: st.dropped + length(matched) - k,
+        sampled_out: st.sampled_out + skipped
+    }
+
+    if st.timer == nil and (st.n > 0 or st.dropped > 0 or st.sampled_out > 0),
+      do: %{st | timer: timer(:ket_tail_flush, config(:flush_ms))},
+      else: st
+  end
+
+  defp keep?(%{event: events, user: user}, row) do
+    (events == nil or row.event in events) and
+      (user == nil or user in [row.distinct_id, row.anonymous_id, row.app_user_id])
+  end
+
+  defp json_row(%{properties: nil} = row), do: row
+  defp json_row(row), do: %{row | properties: Jason.Fragment.new(row.properties)}
+
+  # the refs stay in the process dictionary so the stream can cancel them before its process serves another request
+  defp timer(msg, ms) do
+    ref = Process.send_after(self(), msg, ms)
+    Process.put(msg, ref)
+    ref
+  end
+
+  # keep-alive: the next request on this process must not see this stream's timers or rows
+  defp drain do
+    for msg <- @timers, ref = Process.delete(msg), do: Process.cancel_timer(ref)
+    flush_mailbox()
+  end
+
+  defp flush_mailbox do
+    receive do
+      {:ket_tail, _, _, _} -> flush_mailbox()
+      msg when msg in @timers -> flush_mailbox()
+    after
+      0 -> :ok
+    end
+  end
+end

@@ -45,12 +45,14 @@ defmodule Ket.Ingest do
       Inflight,
       Region,
       Rows,
-      Batcher
+      Batcher,
+      Tail,
+      Warnings
     ]
 
   alias Ket.Compliance.Consent
   alias Ket.Error
-  alias Ket.Ingest.{Compat, Decompress, Dedup, FanOut, JSON, RateLimit, WAL}
+  alias Ket.Ingest.{Compat, Decompress, Dedup, FanOut, JSON, RateLimit, WAL, Warnings}
 
   @max_batch 1000
   @max_name 200
@@ -100,7 +102,7 @@ defmodule Ket.Ingest do
     received_at = System.os_time(:millisecond)
 
     with {:ok, early} <- early_auth(req),
-         {:ok, p} <- parse(req),
+         {:ok, p} <- req |> parse() |> Warnings.malformed(early && early.env_id),
          {:ok, auth} <- late_auth(early, p, req),
          :ok <- rate(auth, req, p.count) do
       process(auth, p, req, received_at)
@@ -122,8 +124,8 @@ defmodule Ket.Ingest do
   end
 
   defp run(auth, p, req, received_at) do
-    with {:ok, d} <- p.decode.(),
-         {events, rejected, warnings} = check(d.slots, d.warnings, received_at),
+    with {:ok, d} <- p.decode.() |> Warnings.malformed(auth.env_id),
+         {events, rejected, warnings, per_event} = check(d.slots, d.warnings, received_at),
          events = mark(events, auth, [Map.get(req, :user_token), p[:user_token]], d[:identity]),
          {events, dropped} = consent(auth, req, events),
          {stored, grouped} = Ket.Groups.enrich(auth.env_id, events),
@@ -131,6 +133,7 @@ defmodule Ket.Ingest do
       Dedup.put(auth.env_id, p.batch_id)
       sum = fn _, a, b -> a + b end
       warnings = warnings |> Map.merge(dropped, sum) |> Map.merge(grouped, sum)
+      Warnings.batch(auth.env_id, events, rejected, warnings, per_event)
       respond(ctx(auth, p, req, received_at), events, rejected, warnings)
     end
   end
@@ -399,7 +402,9 @@ defmodule Ket.Ingest do
       |> Enum.with_index()
       |> Enum.reduce({[], [], warnings}, &check_slot(&1, &2, {received_at, oldest}))
 
-    {Enum.reverse(events), Enum.reverse(rejected), count_warnings(warnings)}
+    # the edge's per-event warnings are `{code, uuid}` (02 §13: aggregated per event name)
+    per_event = for {code, <<_::128>> = uuid} <- warnings, into: %{}, do: {uuid, code}
+    {Enum.reverse(events), Enum.reverse(rejected), count_warnings(warnings), per_event}
   end
 
   defp check_slot({:skip, _}, acc, _), do: acc
@@ -424,10 +429,10 @@ defmodule Ket.Ingest do
     cond do
       ts > now + @max_future_ms ->
         {ev |> put_elem(1, now) |> put_elem(8, ts_adjusted(elem(ev, 8))),
-         [:future_timestamp | ws]}
+         [{:future_timestamp, elem(ev, 7)} | ws]}
 
       ts < oldest ->
-        {put_elem(ev, 1, oldest), [:too_old | ws]}
+        {put_elem(ev, 1, oldest), [{:too_old, elem(ev, 7)} | ws]}
 
       true ->
         {ev, ws}
@@ -452,7 +457,8 @@ defmodule Ket.Ingest do
   # the KPK decoder reports `[code: n]`, the JSON path a flat code list
   defp count_warnings(ws) do
     Enum.reduce(ws, %{}, fn
-      {code, n}, acc -> Map.update(acc, code, n, &(&1 + n))
+      {code, n}, acc when is_integer(n) -> Map.update(acc, code, n, &(&1 + n))
+      {code, _uuid}, acc -> Map.update(acc, code, 1, &(&1 + 1))
       code, acc -> Map.update(acc, code, 1, &(&1 + 1))
     end)
   end
