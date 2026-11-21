@@ -1,0 +1,39 @@
+defmodule Ket.Repo.ConfigTest do
+  use ExUnit.Case, async: true
+
+  alias Ket.Repo.{Lite, PG}
+
+  test "postgres schemes pick the PG repo" do
+    for url <- ["postgres://u:p@h:5432/db", "postgresql://u:p@h/db"] do
+      assert Ket.Repo.config(url) == {PG, url: url}
+    end
+  end
+
+  test "file: picks a local libSQL file" do
+    assert {Lite, opts} = Ket.Repo.config("file:/var/lib/ket/app.db")
+    assert opts[:database] == "/var/lib/ket/app.db"
+    refute opts[:uri]
+  end
+
+  test "libsql:// is Turso remote" do
+    assert Ket.Repo.config("libsql://db.turso.io?authToken=t0k") ==
+             {Lite, uri: "libsql://db.turso.io", auth_token: "t0k"}
+  end
+
+  test "libsql+replica:// is an embedded replica synced with Turso" do
+    assert Ket.Repo.config("libsql+replica://db.turso.io?authToken=t0k&path=/data/app.db") ==
+             {Lite,
+              database: "/data/app.db", uri: "libsql://db.turso.io", auth_token: "t0k", sync: true}
+  end
+
+  test "missing parts and unknown schemes fail without echoing the URL" do
+    for url <- [
+          "libsql://db.turso.io",
+          "libsql+replica://db.turso.io?authToken=s3cret",
+          "mysql://u:s3cret@h/db"
+        ] do
+      error = assert_raise ArgumentError, fn -> Ket.Repo.config(url) end
+      refute error.message =~ "s3cret"
+    end
+  end
+end
