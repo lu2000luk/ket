@@ -175,6 +175,41 @@ defmodule Ket.Query.Ast do
       exclude_bots: %Schema{type: :boolean, nullable: true},
       exclude_test_accounts: %Schema{type: :boolean, nullable: true},
       compare: %Schema{type: :string, enum: ["previous_period"], nullable: true},
+      correlation: %Schema{
+        type: :object,
+        nullable: true,
+        description:
+          "kind funnel_correlation (the funnel is `series` + `funnel`): `type` events (default) or " <>
+            "properties (`props`: event or user properties whose values are correlated), `exclude_events` " <>
+            "(left out of event correlation; the funnel's own events always are), `min_users` (default 3: " <>
+            "users with the feature), `limit` (default 20: top results by |log odds ratio|)",
+        properties: %{
+          type: %Schema{type: :string, enum: ~w(events properties)},
+          props: %Schema{
+            type: :array,
+            maxItems: 10,
+            items: %Schema{
+              type: :object,
+              properties: %{
+                scope: %Schema{type: :string, enum: ~w(event user)},
+                prop: %Schema{type: :string, minLength: 1, maxLength: 200}
+              },
+              required: [:scope, :prop],
+              additionalProperties: false
+            },
+            nullable: true
+          },
+          exclude_events: %Schema{
+            type: :array,
+            maxItems: 100,
+            items: %Schema{type: :string, minLength: 1, maxLength: 200},
+            nullable: true
+          },
+          min_users: %Schema{type: :integer, minimum: 1, nullable: true},
+          limit: %Schema{type: :integer, minimum: 1, maximum: 100, nullable: true}
+        },
+        additionalProperties: false
+      },
       retention: %Schema{
         type: :object,
         nullable: true,

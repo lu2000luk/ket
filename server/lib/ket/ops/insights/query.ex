@@ -59,7 +59,9 @@ defmodule Ket.Ops.Insights.Query do
     `exclude_bots`, `exclude_test_accounts` (no effect yet: environments have no test-account filters to
     configure), `sampling`. Each series returns `data` buckets with `value`, plus
     `total` for additive maths only (`total`, `sum`). `meta` reports the query time, rows read, the plan
-    (`rollup` or `raw`) and the sampling fraction. Invalid queries: `invalid_input` with `details.errors`.
+    (`rollup` or `raw`) and the sampling fraction. `kind: "funnel_correlation"` takes a funnel (`series`,
+    `funnel`) plus `correlation` and returns the events or property values that go with converting or dropping
+    off (`odds_ratio`, `p_value`, user counts). Invalid queries: `invalid_input` with `details.errors`.
     """,
     permission: "insights:read",
     scope: :environment,

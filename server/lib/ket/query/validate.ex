@@ -9,7 +9,7 @@ defmodule Ket.Query.Validate do
   `from`/`to` are estimates (within a day) of the resolved range; ClickHouse resolves the exact bounds.
   """
   alias Ket.Error
-  alias Ket.Query.{Ast, Ctx, Filter, Formula, Funnels, Prop, Range, Retention}
+  alias Ket.Query.{Ast, Correlation, Ctx, Filter, Formula, Funnels, Prop, Range, Retention}
 
   @prop_maths ~w(sum avg min max median p90 p95 p99)
   @rolling ~w(dau wau mau)
@@ -57,6 +57,7 @@ defmodule Ket.Query.Validate do
   end
 
   defp kind(%{kind: "retention"} = ast), do: Retention.validate(ast)
+  defp kind(%{kind: "funnel_correlation"} = ast), do: Correlation.validate(ast)
   defp kind(ast), do: {:ok, ast}
 
   defp range(dr, interval, ctx, limits) do
@@ -205,8 +206,9 @@ defmodule Ket.Query.Validate do
   end
 
   # per-kind checks; returns the kind's normalized options
-  defp kind(%{kind: "funnel"} = ast, series, _buckets, _breakdown, limits),
-    do: Funnels.check(ast, series, limits)
+  defp kind(%{kind: k} = ast, series, _buckets, _breakdown, limits)
+       when k in ~w(funnel funnel_correlation),
+       do: Funnels.check(ast, series, limits)
 
   defp kind(_ast, series, buckets, breakdown, limits) do
     with :ok <- bucket_limit(buckets, length(series), breakdown, limits), do: {:ok, nil}
