@@ -9,7 +9,8 @@ defmodule Ket.Scripts.Dispatch do
       its next step; a GenServer call site can take the task's `{ref, outcome}` message instead of blocking;
     * `.background`: never awaited, at-most-once, on a `Task.Supervisor` bounded at `2 × procs × max_inflight`;
     * durable (`durable: true` handlers, always-durable families): `{:error, %Ket.Error{code: :durable_unavailable}}`
-      until roadmap #51 adds the WAL consumer and Oban path (03 §10).
+      until roadmap #51 adds the WAL consumer and Oban path (03 §10). An always-durable family whose job already
+      exists (`webhooks.receive`) calls `run_job/4` from inside that job instead.
 
   Sync outcome: `{:ok, %{results: [result], effects: [effect]}}`, results (non-null ones) and effects in handler
   order. Multiple handlers run by the catalog's `fanout` (03 §6.2 rule 1): `:pick` / `:single` stop at the first
@@ -111,6 +112,73 @@ defmodule Ket.Scripts.Dispatch do
       family.request_path? -> sync(handlers, ctx_fun, s)
       true -> Task.async(fn -> sync(handlers, ctx_fun, s) end)
     end
+  end
+
+  @doc """
+  Runs always-durable hook `hook_id` (the plain id) from inside the Oban job that carries it: the plain path of an
+  always-durable family is durable because it already runs in a job (03 §6.2), so the job's retries, backoff and
+  dead letter are the durability (03 §10.2). Roadmap #51's `Ket.Scripts.Jobs.Invoke` can call the same path.
+
+  Handlers of the plain id and of its `.background` alias run concurrently (independent invocations, rule 1), each
+  with its own deadline (`timeout_ms` or the family default, bounded by the family max) and the bridge's durable
+  limits. `:trigger_id` must be stable across the job's retries (the job or message id): the idempotency key, and
+  with it every bridge write, dedupes on it. `:none` without handlers, `{:ok, %{results, effects}}` when none
+  failed, otherwise `{:error, %Ket.Error{code: :hook_failed}}` (the job fails and Oban retries), and
+  `{:error, %Ket.Error{code: :unavailable}}` on a node without the dispatcher.
+  """
+  @spec run_job(String.t(), String.t(), (-> map()), keyword()) ::
+          :none | {:ok, map()} | {:error, Error.t()}
+  def run_job(env_id, hook_id, ctx_fun, opts) do
+    {:ok, %{family: family_id, variant: :sync, key: key}} = HookCatalog.parse_id(hook_id)
+    {:ok, %{always_durable?: true} = family} = HookCatalog.family(family_id)
+    alias_id = family_id <> ".background" <> if(key, do: ":" <> key, else: "")
+
+    entries =
+      for id <- [hook_id, alias_id],
+          entry <- List.wrap(Registry.lookup(env_id, id)),
+          do: {id, entry}
+
+    cond do
+      # shortcut: the job runs on its own node; until #51 forwards to a `scripts` node, jobs and scripts share one
+      not Registry.running?() ->
+        {:error, Error.new(:unavailable, "this node does not run scripts")}
+
+      entries == [] ->
+        :none
+
+      true ->
+        durable_job(env_id, family, entries, ctx_fun, opts)
+    end
+  end
+
+  defp durable_job(env_id, family, entries, ctx_fun, opts) do
+    v = HookCatalog.variant(family, :sync)
+    ctx = ctx_fun.()
+
+    entries
+    |> Enum.flat_map(fn {id, {_family_id, variant, handlers, env}} ->
+      s = %{
+        env_id: env_id,
+        env: env,
+        hook: id,
+        family: family,
+        variant: variant,
+        trigger: Keyword.fetch!(opts, :trigger_id),
+        user: opts[:user],
+        opts: opts,
+        class: :durable,
+        allowed: v.effects_allowed,
+        sink: :return
+      }
+
+      for h <- handlers, do: {h, Map.put(s, :timeout, sync_timeout(h, v))}
+    end)
+    |> Enum.map(fn {h, s} ->
+      Task.async(fn -> {h, call(h, ctx, Map.put(s, :deadline, now_ms() + s.timeout))} end)
+    end)
+    # bounded: every invocation gives up at its deadline plus the Runtime's Finch slack
+    |> Task.await_many(:infinity)
+    |> fold(%{v | fail_mode: :closed})
   end
 
   # durable execution (03 §10: WAL consumer + Oban) is roadmap #51; it replaces this
@@ -318,7 +386,7 @@ defmodule Ket.Scripts.Dispatch do
         env_id: s.env_id,
         project_id: s.env.project_id,
         org_id: s.env.org_id,
-        variant: s.variant,
+        variant: if(s.class == :durable, do: :durable, else: s.variant),
         request_path: s.class == :request
       })
 

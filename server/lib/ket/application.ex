@@ -15,6 +15,7 @@ defmodule Ket.Application do
       Ket.Jobs,
       Ket.Keys,
       Ket.Roles,
+      Ket.Scripts,
       Ket.Users,
       Ket.Webhooks,
       KetWeb
@@ -76,7 +77,13 @@ defmodule Ket.Application do
   @doc false
   # every context's Oban queues and crontab (`Ket.Jobs`)
   def jobs,
-    do: [Ket.Users.jobs(), Ket.Webhooks.jobs(), Ket.Compliance.jobs(), Ket.Cohorts.jobs()]
+    do: [
+      Ket.Users.jobs(),
+      Ket.Webhooks.jobs(),
+      Ket.Compliance.jobs(),
+      Ket.Cohorts.jobs(),
+      Ket.Scripts.jobs()
+    ]
 
   # tests exercise the plug directly; the listener would collide on the fixed port
   defp admin(boot) do

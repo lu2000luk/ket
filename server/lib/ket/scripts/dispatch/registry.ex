@@ -12,6 +12,9 @@ defmodule Ket.Scripts.Dispatch.Registry do
 
   def create, do: :ets.new(@table, [:set, :public, :named_table, read_concurrency: true])
 
+  # whether this node runs the dispatcher (the scripts role)
+  def running?, do: :ets.whereis(@table) != :undefined
+
   def install(env_id, %{version: v, project_id: p, org_id: o, hooks: hooks})
       when is_binary(env_id) and is_binary(p) and is_binary(o) and is_map(hooks) do
     parsed = for {id, [_ | _] = hs} <- hooks, do: {id, hs, HookCatalog.parse_id(id)}
