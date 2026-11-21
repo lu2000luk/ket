@@ -82,7 +82,7 @@ defmodule Ket.Repo.Migrations.CreateTenancy do
       add :env_id, references(:environments)
       add :client_id, references(:clients)
       add :member_id, references(:members)
-      enum(:kind, [:pk, :sk, :vk, :pat, :sat, :mcp, :agt], null: false)
+      enum(:kind, [:pk, :sk, :vk, :pat, :sat, :mcp, :mcr, :agt], null: false)
       add :name, :text, null: false
       add :display_prefix, :text, null: false
       add :token_hash, :binary, null: false

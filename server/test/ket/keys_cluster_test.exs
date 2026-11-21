@@ -48,7 +48,17 @@ defmodule Ket.KeysClusterTest do
     end
 
     {:ok, org} = Ket.Tenancy.create_org(%{slug: "acme", name: "Acme"})
-    {:ok, token, key} = Keys.issue(%{kind: :pat, org_id: org.id, name: "p"})
+    mem = Repo.insert!(%Ket.Tenancy.Member{email: "a@b.c"})
+    Repo.insert!(%Ket.Tenancy.Membership{org_id: org.id, member_id: mem.id, role: "owner"})
+
+    {:ok, token, key} =
+      Keys.issue(%{
+        kind: :pat,
+        org_id: org.id,
+        member_id: mem.id,
+        name: "p",
+        expires_at: DateTime.add(DateTime.utc_now(), 3600)
+      })
 
     # pg scopes need a moment to see each other: re-broadcast until every node has the key
     assert eventually(
