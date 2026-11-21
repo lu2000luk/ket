@@ -196,6 +196,30 @@ defmodule Ket.Telemetry do
         tags: [:op, :status]
       ),
       counter("ket.scripts.dead_letter.total", event_name: [:ket, :scripts, :dead_letter]),
+      # 03 §14.2: per-invocation outcomes (class: request, post_ack, background, durable)
+      counter("ket.scripts.invocations.total",
+        event_name: [:ket, :scripts, :dispatch],
+        tags: [:class, :status]
+      ),
+      counter("ket.scripts.shed.total",
+        event_name: [:ket, :scripts, :dispatch],
+        keep: &(&1.status == :shed)
+      ),
+      distribution("ket.scripts.dispatch.duration.ms",
+        event_name: [:ket, :scripts, :dispatch],
+        measurement: :duration_us,
+        unit: {:microsecond, :millisecond},
+        tags: [:class]
+      ),
+      sum("ket.scripts.observe.dropped.rows.total",
+        event_name: [:ket, :scripts, :observe, :dropped],
+        measurement: :rows,
+        tags: [:table, :reason]
+      ),
+      counter("ket.scripts.observe.flush.total",
+        event_name: [:ket, :scripts, :observe, :flush],
+        tags: [:table, :result]
+      ),
       # webhooks, computed streams
       counter("ket.webhooks.incoming.rejected.total",
         event_name: [:ket, :webhooks, :incoming, :rejected],

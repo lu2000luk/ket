@@ -41,6 +41,7 @@ defmodule Ket.Users.Jobs.SquashJobTest do
              {"*/5 * * * *", Ket.Pipelines.Jobs.Schedule},
              {"17 * * * *", Ket.Pipelines.Jobs.Expire},
              {"* * * * *", Ket.Scripts.Jobs.Scheduler},
+             {"23 3 * * *", Ket.Scripts.Jobs.PruneCaptures},
              {"17 4 * * *", Ket.Ingest.Jobs.RefreshGeoIP},
              {"7 * * * *", Ket.Events.Jobs.Discover}
            ] =

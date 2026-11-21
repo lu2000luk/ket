@@ -3,8 +3,9 @@ defmodule Ket.Ingest.Tail do
   Live tails (02 §6.9, 08 §2.7): the edge publishes a sample of what an env accepts on the PubSub topic
   `tail:<env_id>:<stream>` while someone, on any node, is subscribed; viewer connections get it through this
   per-node process. Streams: `events` (accepted events), `warnings` (ingestion warnings as they are counted,
-  `Ket.Ingest.Warnings`), `crashes` (accepted crash reports), and `ai_requests`, `invocations`, `feedback` for their
-  owners to publish with `publish_rows/3`.
+  `Ket.Ingest.Warnings`), `crashes` (accepted crash reports), and `ai_requests`, `invocations` (script
+  invocations), `scripts` (script log lines, `Ket.Scripts.Observe`), `feedback` for their owners to publish with
+  `publish_rows/3`.
 
   - Publish (`publish/2` for events, `publish_rows/3` for the others; in the request process): one `:pg` lookup of
     the stream's group; with nobody subscribed nothing else happens. Otherwise at most `sample_rate` (1,000) rows
@@ -34,7 +35,7 @@ defmodule Ket.Ingest.Tail do
   @scope Ket.Ingest.TailScope
   @table :ket_ingest_tail
   @max_props 1536
-  @streams ~w(events warnings crashes ai_requests invocations feedback)
+  @streams ~w(events warnings crashes ai_requests invocations scripts feedback)
   @defaults [
     sample_rate: 1000,
     env_max: 20,

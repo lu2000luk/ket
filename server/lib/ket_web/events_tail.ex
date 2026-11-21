@@ -48,7 +48,7 @@ defmodule KetWeb.EventsTail do
         token: token,
         params: params,
         filter: filter,
-        cap: max(div(config(:rate) * config(:flush_ms), 1000), 1),
+        cap: max(div(rate(filter.stream) * config(:flush_ms), 1000), 1),
         # the message key of `Ket.Ingest.Tail`: the env for events, `{env, stream}` for the other streams
         key:
           if(filter.stream == "events",
@@ -66,6 +66,10 @@ defmodule KetWeb.EventsTail do
       {:error, %Error{} = e} -> Problem.send(conn, e)
     end
   end
+
+  # 03 §14.2: script invocations and logs are sampled to ≤ 200 rows/s per viewer
+  defp rate(stream) when stream in ["invocations", "scripts"], do: min(config(:rate), 200)
+  defp rate(_stream), do: config(:rate)
 
   defp wrap(q, key) do
     case q do

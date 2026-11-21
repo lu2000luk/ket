@@ -9,18 +9,22 @@ defmodule Ket.Scripts do
   `Ket.Scripts.DeadLetters`: the discarded jobs of the `scripts` and `scripts_spill` queues (03 §10.2).
   `Ket.Scripts.Schedules`: cron schedules (`schedules.cron:<name>`, roadmap #61), fired by the per-minute
   `Ket.Scripts.Jobs.Scheduler` as `Ket.Scripts.Jobs.Cron` jobs. `Ket.Scripts.ElixirHooks`: Elixir hook modules and
-  plugins compiled and loaded into the running BEAM without a restart (03 §13, roadmap #60). The control plane arrives
-  with later roadmap steps.
+  plugins compiled and loaded into the running BEAM without a restart (03 §13, roadmap #60). `Ket.Scripts.Observe`:
+  `script_invocations`, `script_logs`, bridge spans, the live tail and ctx capture; `Ket.Scripts.Replay`:
+  `scripts.test` and the replay of captured invocations (03 §14, roadmap #57). The control plane arrives with later
+  roadmap steps.
   """
   use Boundary,
     deps: [
       Ket.Actor,
       Ket.Authz,
+      Ket.CH,
       Ket.Cluster,
       Ket.Cohorts,
       Ket.Computed,
       Ket.Egress,
       Ket.Error,
+      Ket.Events,
       Ket.Flags,
       Ket.Hooks,
       Ket.ID,
@@ -28,6 +32,7 @@ defmodule Ket.Scripts do
       Ket.Repo,
       Ket.Shard,
       Ket.Storage,
+      Ket.Tenancy,
       Ket.Types.JSON,
       Ket.UserKV
     ],
@@ -43,17 +48,30 @@ defmodule Ket.Scripts do
       HookCatalog,
       Jobs.Cron,
       Jobs.Invoke,
+      Jobs.PruneCaptures,
       Jobs.Scheduler,
       Jobs.WebhookReceive,
+      Observe,
+      Observe.Read,
+      Observe.Redact,
+      Observe.Settings,
+      Observe.Writer,
+      Replay,
       Runtime,
       Schedules,
       Schedules.Schedule
     ]
 
+  alias Ket.Scripts.Jobs.PruneCaptures
+
   @doc """
-  Oban queues run by `Ket.Jobs` on `jobs` nodes (03 §10.2, 01 §7.5): `scripts` (durable invocations, retries,
-  webhooks, cron) and `scripts_spill` (durable event hooks the edge's hook WAL consumer spilled over its budget).
+  Oban queues and crontab run by `Ket.Jobs` on `jobs` nodes (03 §10.2, §14.3, 01 §7.5): `scripts` (durable
+  invocations, retries, webhooks, cron) and `scripts_spill` (durable event hooks the edge's hook WAL consumer spilled
+  over its budget); crontab: the per-minute cron scheduler and the daily ctx-capture prune.
   """
   def jobs,
-    do: [queues: [scripts: 20, scripts_spill: 10], crontab: [Ket.Scripts.Jobs.Scheduler.cron()]]
+    do: [
+      queues: [scripts: 20, scripts_spill: 10],
+      crontab: [Ket.Scripts.Jobs.Scheduler.cron(), PruneCaptures.cron()]
+    ]
 end

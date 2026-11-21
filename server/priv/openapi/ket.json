@@ -1908,6 +1908,69 @@
         "x-struct": "Elixir.Ket.Ops.Ingest.Settings",
         "x-validate": null
       },
+      "ScriptLogsQueryOutput": {
+        "properties": {
+          "logs": {
+            "items": {
+              "description": "ts, inv_id, script_id, version_id, seq, level (debug|info|warn|error), message, attrs (JSON or null; the `bridge spans` debug line holds attrs.spans [{op, start_offset_us, dur_us, status}])",
+              "properties": {
+                "inv_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "level": {
+                  "enum": [
+                    "debug",
+                    "info",
+                    "warn",
+                    "error"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "message": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "seq": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ts": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "logs"
+        ],
+        "title": "ScriptLogsQueryOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ScriptLogs.Query.Output",
+        "x-validate": null
+      },
       "RevenueQueryOutput": {
         "properties": {
           "breakdown": {
@@ -3222,6 +3285,167 @@
         "x-struct": "Elixir.Ket.Ops.Computed.Entry",
         "x-validate": null
       },
+      "ScriptInvocationsGetOutput": {
+        "properties": {
+          "capture": {
+            "description": "{ctx, output {status, result, effects, error}, version_key, capabilities, pii_masked}",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "invocation": {
+            "description": "one script_invocations row: inv_id, ts, script_id, version_id, deployment_id, hook, hook_class, runtime, trigger_id, user_id, status, error {name, message, frame} | null, wall_us, queue_us, cpu_us, bridge_calls, bridge_us, effects (filtered rows: the count), attempt, cold, node, proc, log_lines, ctx_ref (captured ctx) and request_id",
+            "properties": {
+              "ctx_ref": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "deployment_id": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "error": {
+                "nullable": true,
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "hook": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "hook_class": {
+                "enum": [
+                  "sync",
+                  "background",
+                  "durable"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "inv_id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "script_id": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "status": {
+                "enum": [
+                  "ok",
+                  "error",
+                  "timeout",
+                  "rejected",
+                  "shed",
+                  "circuit_open",
+                  "killed",
+                  "filtered",
+                  "effect_rejected"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "ts": {
+                "format": "date-time",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "version_id": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "wall_us": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "logs": {
+            "items": {
+              "description": "ts, inv_id, script_id, version_id, seq, level (debug|info|warn|error), message, attrs (JSON or null; the `bridge spans` debug line holds attrs.spans [{op, start_offset_us, dur_us, status}])",
+              "properties": {
+                "inv_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "level": {
+                  "enum": [
+                    "debug",
+                    "info",
+                    "warn",
+                    "error"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "message": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "seq": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ts": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "spans": {
+            "items": {
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "invocation",
+          "logs",
+          "spans"
+        ],
+        "title": "ScriptInvocationsGetOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ScriptInvocations.Get.Output",
+        "x-validate": null
+      },
       "WebhookDelivery": {
         "properties": {
           "attempts": {
@@ -4239,6 +4463,29 @@
         "title": "EventsVolumeOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Events.Volume.Output",
+        "x-validate": null
+      },
+      "ScriptSettings": {
+        "properties": {
+          "capture_ok_rate": {
+            "description": "share of ok invocations whose ctx is captured (default 0.01, production 0)",
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "env_id",
+          "capture_ok_rate"
+        ],
+        "title": "ScriptSettings",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ScriptSettings.Get.Output",
         "x-validate": null
       },
       "Group": {
@@ -5395,6 +5642,109 @@
         "x-struct": "Elixir.Ket.Query.Ast.Funnel",
         "x-validate": null
       },
+      "ScriptsTestOutput": {
+        "properties": {
+          "effects": {
+            "items": {
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error": {
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "hook": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inv_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "logs": {
+            "items": {
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "matches": {
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "original": {
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "result": {
+            "nullable": true,
+            "x-struct": null,
+            "x-validate": null
+          },
+          "spans": {
+            "items": {
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version_key": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "wall_us": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "would_do": {
+            "items": {
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "inv_id",
+          "status",
+          "effects",
+          "would_do",
+          "logs"
+        ],
+        "title": "ScriptsTestOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Scripts.Test.Output",
+        "x-validate": null
+      },
       "GroupPropertyDefinitions": {
         "items": {
           "properties": {
@@ -6325,6 +6675,114 @@
         "title": "ScriptHandlersReloadOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.ScriptHandlers.Reload.Output",
+        "x-validate": null
+      },
+      "ScriptInvocationsListOutput": {
+        "properties": {
+          "invocations": {
+            "items": {
+              "description": "one script_invocations row: inv_id, ts, script_id, version_id, deployment_id, hook, hook_class, runtime, trigger_id, user_id, status, error {name, message, frame} | null, wall_us, queue_us, cpu_us, bridge_calls, bridge_us, effects (filtered rows: the count), attempt, cold, node, proc, log_lines, ctx_ref (captured ctx) and request_id",
+              "properties": {
+                "ctx_ref": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "deployment_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "error": {
+                  "nullable": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "hook": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "hook_class": {
+                  "enum": [
+                    "sync",
+                    "background",
+                    "durable"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "inv_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "script_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "status": {
+                  "enum": [
+                    "ok",
+                    "error",
+                    "timeout",
+                    "rejected",
+                    "shed",
+                    "circuit_open",
+                    "killed",
+                    "filtered",
+                    "effect_rejected"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ts": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "version_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "wall_us": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "cursor of the next page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "invocations"
+        ],
+        "title": "ScriptInvocationsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ScriptInvocations.List.Output",
         "x-validate": null
       },
       "WebhooksEventTypesOutput": {
@@ -12412,6 +12870,184 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/scripts/logs": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Searches the environment's script log lines (ctx.log.* and console output, kept 7 days), newest first (with\ninv_id: that invocation's lines in order). Filters: script_id, version_id, inv_id, level (minimum: debug, info,\nwarn, error), q (case-insensitive substring of the message), from/to; spans: false leaves out the per-invocation\n`bridge spans` debug lines. Default 100 lines, at most 200 per page (600 for one invocation); pass `next` as\n`after`. Secret-looking values were redacted before storage; PII-tagged attrs are masked without pii:read.\n",
+        "operationId": "script_logs.query",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "one invocation's lines, in order",
+            "in": "query",
+            "name": "inv_id",
+            "required": false,
+            "schema": {
+              "description": "one invocation's lines, in order",
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "minimum level",
+            "in": "query",
+            "name": "level",
+            "required": false,
+            "schema": {
+              "description": "minimum level",
+              "enum": [
+                "debug",
+                "info",
+                "warn",
+                "error"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "default 100; >200 only with inv_id",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "default 100; >200 only with inv_id",
+              "maximum": 600,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "case-insensitive substring",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "case-insensitive substring",
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`scr_` id",
+            "in": "query",
+            "name": "script_id",
+            "required": false,
+            "schema": {
+              "description": "`scr_` id",
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "false: leave out the `bridge spans` lines",
+            "in": "query",
+            "name": "spans",
+            "required": false,
+            "schema": {
+              "description": "false: leave out the `bridge spans` lines",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`scv_` id",
+            "in": "query",
+            "name": "version_id",
+            "required": false,
+            "schema": {
+              "description": "`scv_` id",
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptLogsQueryOutput"
+                }
+              }
+            },
+            "description": "Search script logs"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Search script logs",
+        "tags": [
+          "scripts"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/crashes": {
       "get": {
         "callbacks": {},
@@ -13456,6 +14092,127 @@
         "summary": "Update a cohort",
         "tags": [
           "cohorts"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/scripts/settings": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Reads the environment's script observability settings: capture_ok_rate, the share of ok invocations whose ctx\nis captured for replay (default 0.01 outside production, 0 in production). Failed, timed-out and killed\ninvocations are always captured.\n",
+        "operationId": "script_settings.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptSettings"
+                }
+              }
+            },
+            "description": "Read an environment's script capture settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read an environment's script capture settings",
+        "tags": [
+          "scripts"
+        ]
+      },
+      "patch": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Sets capture_ok_rate (0..1), the share of ok script invocations whose ctx is captured for replay with\nscripts.test; null restores the default (0.01 outside production, 0 in production). Failures are always\ncaptured. Captured ctx is masked for PII-tagged properties unless the script holds the pii grant, and kept\n7 days. Scripts nodes apply the change within 30 s.\n",
+        "operationId": "script_settings.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "capture_ok_rate": {
+                    "description": "null: the default",
+                    "maximum": 1,
+                    "minimum": 0,
+                    "nullable": true,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "capture_ok_rate"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.ScriptSettings.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptSettings"
+                }
+              }
+            },
+            "description": "Change an environment's script capture rate"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change an environment's script capture rate",
+        "tags": [
+          "scripts"
         ]
       }
     },
@@ -15406,6 +16163,160 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/scripts/test": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Runs one invocation of a script version as a dry run on the sandbox pool: writes (kv.set, kv.incr,\nevents.trigger, net.fetch, ...) never happen and come back in would_do ({key, from, to}, {name, props},\n{method, url, body_preview}); reads answer from mocks (bridge: mock, default with a fixture) or real data\n(live_read, default with from). The ctx is a fixture, from.inv_id (the captured ctx of a past invocation:\nexact, compared with what it returned in original/matches) or from.event_id (rebuilt from the stored event and\nthe user as of now). The version is version_key, version_id, the replayed one, or the deployed handler of hook\n(script, canary). Returns status, result, effects, would_do, logs, spans, error and wall_us.\n",
+        "operationId": "scripts.test",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "bridge": {
+                    "enum": [
+                      "mock",
+                      "live_read"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "canary": {
+                    "description": "test the deployment's canary instead of stable",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "deadline_ms": {
+                    "maximum": 30000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "fixture": {
+                    "description": "the ctx snapshot to invoke with",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "from": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "event_id": {
+                        "description": "rebuild the ctx from this event",
+                        "maxLength": 64,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "inv_id": {
+                        "description": "replay this captured invocation (exact)",
+                        "maxLength": 64,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "hook": {
+                    "description": "hook id; default: the replayed invocation's, or events.trigger:<name> for an event",
+                    "maxLength": 300,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "mocks": {
+                    "description": "mock mode answers: kv {key: value}, connectors {name: rows}, fetch [{url prefix, method?, status?, headers?, body?}], ops {op: data}",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "script": {
+                    "description": "the deployed handler of this script slug",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "source": {
+                    "description": "needs the build pipeline (#52)",
+                    "maxLength": 1048576,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "version_id": {
+                    "description": "an `scv_` deployed in this env",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "version_key": {
+                    "description": "scv_<id>:<sha12>:<env8>",
+                    "maxLength": 128,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Scripts.Test.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptsTestOutput"
+                }
+              }
+            },
+            "description": "Test or replay a script"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Test or replay a script",
+        "tags": [
+          "scripts"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/sql/translate": {
       "post": {
         "callbacks": {},
@@ -16106,6 +17017,224 @@
         "summary": "Turn verified identity on or off for an environment",
         "tags": [
           "projects"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/scripts/invocations": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Lists the environment's script handler invocations, newest first (default 50, at most 200 per page; pass `next`\nas `after`). Filters: script_id, version_id, deployment_id, hook, status (ok, error, timeout, rejected, shed,\ncircuit_open, killed, filtered, effect_rejected), trigger_id, user_id, captured (only replayable ones), from/to.\nEach row has the timing (wall_us, cpu_us, bridge_us), bridge call and effect counts, the error name, message\nand top frame, whether it was a cold load, the node and process, and ctx_ref when its ctx was captured for\nreplay with scripts.test. Filtered (prefilter false) invocations are one row per minute with the count in\neffects. Rows are kept 30 days.\n",
+        "operationId": "script_invocations.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only invocations with a captured ctx (replayable)",
+            "in": "query",
+            "name": "captured",
+            "required": false,
+            "schema": {
+              "description": "only invocations with a captured ctx (replayable)",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`dpl_` id",
+            "in": "query",
+            "name": "deployment_id",
+            "required": false,
+            "schema": {
+              "description": "`dpl_` id",
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "ts >= from",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "description": "ts >= from",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "exact hook id",
+            "in": "query",
+            "name": "hook",
+            "required": false,
+            "schema": {
+              "description": "exact hook id",
+              "maxLength": 300,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "default 50",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "default 50",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`scr_` id",
+            "in": "query",
+            "name": "script_id",
+            "required": false,
+            "schema": {
+              "description": "`scr_` id",
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "items": {
+                "enum": [
+                  "ok",
+                  "error",
+                  "timeout",
+                  "rejected",
+                  "shed",
+                  "circuit_open",
+                  "killed",
+                  "filtered",
+                  "effect_rejected"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "maxItems": 9,
+              "type": "array",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "ts < to",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "description": "ts < to",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "what fired it (event uuid, job id, ...)",
+            "in": "query",
+            "name": "trigger_id",
+            "required": false,
+            "schema": {
+              "description": "what fired it (event uuid, job id, ...)",
+              "maxLength": 256,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`usr_` id",
+            "in": "query",
+            "name": "user_id",
+            "required": false,
+            "schema": {
+              "description": "`usr_` id",
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`scv_` id",
+            "in": "query",
+            "name": "version_id",
+            "required": false,
+            "schema": {
+              "description": "`scv_` id",
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptInvocationsListOutput"
+                }
+              }
+            },
+            "description": "List script invocations"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List script invocations",
+        "tags": [
+          "scripts"
         ]
       }
     },
@@ -19487,7 +20616,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Opens a live tail of what an environment accepts (Server-Sent Events): `stream` events (default), warnings\n(ingestion warnings) or crashes. Optional filters: `event` (names), `user` (a distinct id or `usr_` id) and\n`props` ([key, op, value] with op eq, neq, contains, gt, gte, lt, lte, is_set, is_not_set; `$os`-style keys\nread the promoted columns). The edge samples to 1,000 rows/s per environment and stream, and each connection is\ncapped at 1,000 rows/s; rows over the cap are counted in `dropped`. Properties over 1.5 kB are elided\n(`truncated`). A stream, so it is not available to models.\n",
+        "description": "Opens a live tail of what an environment accepts (Server-Sent Events): `stream` events (default), warnings\n(ingestion warnings), crashes, or invocations / scripts (script invocations and log lines, needs\nscripts:read, at most 200 rows/s per connection; event filters by hook id). Optional filters: `event` (names), `user` (a distinct id or `usr_` id) and\n`props` ([key, op, value] with op eq, neq, contains, gt, gte, lt, lte, is_set, is_not_set; `$os`-style keys\nread the promoted columns). The edge samples to 1,000 rows/s per environment and stream, and each connection is\ncapped at 1,000 rows/s; rows over the cap are counted in `dropped`. Properties over 1.5 kB are elided\n(`truncated`). A stream, so it is not available to models.\n",
         "operationId": "events.tail",
         "parameters": [
           {
@@ -19557,6 +20686,7 @@
                 "crashes",
                 "ai_requests",
                 "invocations",
+                "scripts",
                 "feedback"
               ],
               "type": "string",
@@ -22027,6 +23157,67 @@
           }
         },
         "summary": "List script dead letters",
+        "tags": [
+          "scripts"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/scripts/invocations/{inv_id}": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "One script invocation by its inv_ id: the script_invocations row, its log lines in order (script logs and late\nlines from floating calls), the bridge spans (op, start_offset_us, dur_us, status) for a waterfall and, when\nthe ctx was captured (always for failures, a sample of ok invocations outside production), the capture: the\nexact ctx, what the version returned (status, result, effects, error), the version key and capabilities.\nReplay it with scripts.test from: {inv_id}. PII-tagged values are masked for callers without pii:read.\nCaptures are kept 7 days, logs 7 days, rows 30 days.\n",
+        "operationId": "script_invocations.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`inv_` id",
+            "in": "path",
+            "name": "inv_id",
+            "required": true,
+            "schema": {
+              "description": "`inv_` id",
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptInvocationsGetOutput"
+                }
+              }
+            },
+            "description": "Get a script invocation"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a script invocation",
         "tags": [
           "scripts"
         ]

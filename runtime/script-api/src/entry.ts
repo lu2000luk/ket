@@ -57,16 +57,19 @@ export default class KetEntrypoint extends WorkerEntrypoint<{ KET: BridgeEnv }> 
         logs: inv.logs,
         cpu_ms: null,
         bridge: { calls: inv.calls, us: inv.us },
+        spans: [...inv.spans],
         pending: inv.pending.size,
       };
       if (inv.pending.size > 0) {
         const sent = inv.logs.length;
+        const sentSpans = inv.spans.length;
         // late work still runs; its logs and failures arrive via invocation.complete
         this.ctx.waitUntil(
           inv.settle(Date.now() + BACKGROUND_MS).then(() =>
             this.env.KET.call(inv.id, { rid: inv.rid }, "invocation.complete", {
               logs: inv.logs.slice(sent),
               errors: inv.errors,
+              spans: inv.spans.slice(sentSpans),
               bridge: { calls: inv.calls, us: inv.us },
             }).then(
               () => {},

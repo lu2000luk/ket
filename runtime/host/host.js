@@ -154,6 +154,7 @@ var index_default = {
       requestId: req.headers.get("x-request-id") ?? void 0,
       idempotencyKey: req.headers.get("ket-idempotency-key") ?? void 0
     };
+    const cold = !loaded.has(key);
     let timer;
     const expired = new Promise((resolve) => {
       timer = setTimeout(() => resolve(null), ms);
@@ -165,7 +166,7 @@ var index_default = {
       loaded.add(key);
       failed.delete(key);
       if (!out.pending) inflight.delete(inv);
-      return Response.json(out);
+      return Response.json({ ...out, cold });
     } catch (e) {
       inflight.delete(inv);
       if (failed.has(key)) {

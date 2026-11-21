@@ -3,7 +3,7 @@ defmodule Ket.Scripts.Bridge.Dispatch do
   # Authority checks and op execution, transport-free. Errors are `{:error, code, message, details | nil}` with
   # `code` one of the bridge codes of 03 §5.2.
   alias Ket.{Actor, Error}
-  alias Ket.Scripts.Bridge.{Catalog, Handlers, Registry}
+  alias Ket.Scripts.Bridge.{Catalog, Handlers, Registry, TestMode}
   alias Ket.Scripts.{HookCatalog, Runtime}
 
   require Logger
@@ -67,9 +67,15 @@ defmodule Ket.Scripts.Bridge.Dispatch do
          :ok <- allowed(call, cap),
          :ok <- metered(call, op),
          {:ok, args} <- object(args) do
-      invoke(handler, call, args)
+      run_handler(call[:test], handler, call, op, args)
     end
   end
+
+  defp run_handler(nil, handler, call, _op, args), do: invoke(handler, call, args)
+
+  # scripts.test (03 §14.4): writes become would-do effects, mock reads answer from fixtures
+  defp run_handler(test, handler, call, op, args),
+    do: TestMode.run(test, call, op, args, fn -> invoke(handler, call, args) end)
 
   @doc """
   The per-invocation limits of `call` (03 §5.4): its context's `limits`, else those of its variant (request-path

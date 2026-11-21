@@ -32,7 +32,16 @@ export interface LogLine {
   attrs?: unknown;
 }
 
+/** One bridge call as the shim saw it (03 §14.2 traces): offsets from the invocation start, in µs. */
+export interface Span {
+  op: string;
+  start_offset_us: number;
+  dur_us: number;
+  status: string;
+}
+
 export const MAX_BATCH = 32;
+const MAX_SPANS = 256;
 const MAX_EFFECTS = 100;
 const MAX_LOG_LINES = 256;
 const MAX_LOG_BYTES = 64 * 1024;
@@ -72,6 +81,8 @@ export class Inv {
   effects: Effect[] = [];
   logs: LogLine[] = [];
   errors: { name: string; message: string }[] = [];
+  spans: Span[] = [];
+  private t0 = performance.now();
   pending = new Set<Promise<unknown>>();
   private queue: Queued[] = [];
   private logBytes = 0;
@@ -190,9 +201,17 @@ export class Inv {
     } catch (e) {
       rs = items.map(() => ({ ok: false, error: { code: "unavailable", message: errMsg(e) } }));
     }
-    this.us += Math.round((performance.now() - t0) * 1000);
+    const t1 = performance.now();
+    this.us += Math.round((t1 - t0) * 1000);
     items.forEach((it, i) => {
       const r = rs[i];
+      if (this.spans.length < MAX_SPANS)
+        this.spans.push({
+          op: it.op,
+          start_offset_us: Math.round((t0 - this.t0) * 1000),
+          dur_us: Math.round((t1 - t0) * 1000),
+          status: r?.ok ? "ok" : (r?.error?.code ?? "unavailable"),
+        });
       if (r?.ok) it.res(r.data);
       else
         it.rej(new KetError(r?.error?.code ?? "unavailable", r?.error?.message, r?.error?.details));

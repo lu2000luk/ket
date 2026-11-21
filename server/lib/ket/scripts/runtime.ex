@@ -144,7 +144,8 @@ defmodule Ket.Scripts.Runtime do
   @doc """
   Invokes `hook` of `version_key` (`scv_<id>:<sha12>:<env8>`) with `body` (`%{v, env, ctx, config}`, 03 §4.1).
 
-  Opts: `:deadline_ms` (required), `:pool` (default `:default`), `:request_id`, `:bridge_ctx` (the bridge context of the
+  Opts: `:deadline_ms` (required), `:pool` (default `:default`), `:inv` (the invocation id, default a new
+  `inv_` id), `:request_id`, `:bridge_ctx` (the bridge context of the
   invocation, see `Ket.Scripts.Bridge`; without it every bridge call of the invocation is rejected), and the
   `ctx.invocation.idempotencyKey` that must stay stable across retries (03 §16): `:idempotency_key` verbatim (job id,
   schedule key) or `:trigger_id` (the event uuid) with `:deployment_id`, hashed as `sha256(hook ‖ trigger_id ‖ dpl)`
@@ -172,7 +173,7 @@ defmodule Ket.Scripts.Runtime do
          {:ok, json} <- encode(body),
          {:ok, id, sock, boot} <-
            Router.pick(pool, key, :persistent_term.get({__MODULE__, :max_inflight})) do
-      inv = Ket.ID.generate("inv")
+      inv = opts[:inv] || Ket.ID.generate("inv")
       # the bridge decides what this invocation may do from its context (Ket.Scripts.Bridge)
       if ctx = opts[:bridge_ctx], do: Bridge.put_context(inv, ctx)
       :ets.insert(@inflight, {inv, id, boot, now_ms() + deadline_ms, key, :running})
@@ -192,12 +193,17 @@ defmodule Ket.Scripts.Runtime do
         sock
         |> Proc.request(:post, "/invoke", headers, json, deadline_ms + @slack_ms)
         |> reply(inv, id, key, boot)
+        |> with_proc(id)
       after
         finish(inv)
         :ets.update_counter(@procs, id, {6, -1})
       end
     end
   end
+
+  # 03 §14.1 script_invocations.proc: which process of its pool answered
+  defp with_proc({:ok, map}, {_pool, n}), do: {:ok, Map.put_new(map, "proc", n)}
+  defp with_proc(other, _id), do: other
 
   @doc "The stable idempotency key of a triggered hook: `sha256(hook ‖ trigger_id ‖ dpl)`, hex (03 §16)."
   @spec idempotency_key(String.t(), String.t(), String.t()) :: String.t()
