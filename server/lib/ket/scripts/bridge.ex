@@ -40,6 +40,10 @@ defmodule Ket.Scripts.Bridge do
   @spec put_bundle(String.t(), map()) :: :ok
   def put_bundle(key, bundle), do: Registry.put_bundle(key, bundle)
 
+  @doc "Whether the bridge's tables exist on this node (in-BEAM Elixir hooks call ops through them)."
+  @spec running?() :: boolean()
+  def running?, do: :ets.whereis(:ket_bridge_calls) != :undefined
+
   @impl true
   def init(opts) do
     sock = Keyword.fetch!(opts, :sock)

@@ -31,6 +31,8 @@ defmodule Ket.Config do
     workerd_mode: [type: {:in, [:process, :nocgroup]}, default: :process],
     scripts_max_inflight: [type: :pos_integer, default: 256],
     scripts_sandbox_procs: [type: :non_neg_integer, default: 1],
+    plugins_enabled: [type: :boolean, default: true],
+    plugins_dir: [type: {:or, [:string, nil]}],
     http_acceptors: [type: :pos_integer, default: 256],
     http_max_connections: [type: :pos_integer, default: 16_384],
     ingest_max_inflight: [type: :pos_integer, default: 4096],
@@ -75,6 +77,9 @@ defmodule Ket.Config do
     {:workerd_mode, "KET_WORKERD_MODE", :workerd_mode, false},
     {:scripts_max_inflight, "KET_SCRIPTS_MAX_INFLIGHT", :pos_int, false},
     {:scripts_sandbox_procs, "KET_SCRIPTS_SANDBOX_PROCS", :non_neg_int, false},
+    # Elixir hook modules and compiled plugins loaded into the BEAM by admins (03 §13, OD-08)
+    {:plugins_enabled, "KET_PLUGINS_ENABLED", :bool, false},
+    {:plugins_dir, "KET_PLUGINS_DIR", :string, false},
     # public listener (02 §6.2) and ingest admission control (02 §6.3, §6.5)
     {:http_acceptors, "KET_HTTP_ACCEPTORS", :pos_int, false},
     {:http_max_connections, "KET_HTTP_MAX_CONNECTIONS", :pos_int, false},

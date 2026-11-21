@@ -58,7 +58,8 @@ defmodule Ket.Scripts.Dispatch do
         fail_mode: :closed | nil, durable: boolean,
         ttl_ms: pos_integer | nil,                # computed.compute: `computed.value(k, {ttlMs})`
         auth: :sk | :pk | :pk_verified | nil}     # http.route: who may call it (02 Â§11.2, default :sk)
-      target = %{deployment_id, version_key, scv_id, capabilities: [cap], on_behalf_of: member_id | nil}
+      target = %{deployment_id, version_key, scv_id, capabilities: [cap], on_behalf_of: member_id | nil,
+                 runtime: :elixir | nil}         # :elixir runs a loaded Elixir hook in-process (03 §13)
   """
   use Supervisor
 
@@ -66,7 +67,7 @@ defmodule Ket.Scripts.Dispatch do
   alias Ket.Flags.Hash
   alias Ket.Scripts.Bridge.Events
   alias Ket.Scripts.Dispatch.{Breaker, Effects, Observe, Registry, Result, Stats}
-  alias Ket.Scripts.{HookCatalog, Runtime}
+  alias Ket.Scripts.{ElixirHooks, HookCatalog, Runtime}
 
   @background Ket.Scripts.Dispatch.Background
   # 03 §6.2 rule 6: the floor under the hook's p50
@@ -481,7 +482,7 @@ defmodule Ket.Scripts.Dispatch do
 
       {:ok, t} ->
         started =
-          headroom?(:background) and
+          (elixir?(t) or headroom?(:background)) and
             match?(
               {:ok, _},
               Task.Supervisor.start_child(@background, fn ->
@@ -535,7 +536,7 @@ defmodule Ket.Scripts.Dispatch do
           Stats.decay(t.deployment_id, s.hook)
           {:error, :rejected}
 
-        s.class == :post_ack and not headroom?(:post_ack) ->
+        s.class == :post_ack and not elixir?(t) and not headroom?(:post_ack) ->
           {:error, :shed}
 
         true ->
@@ -590,13 +591,25 @@ defmodule Ket.Scripts.Dispatch do
         app_user: s.user
       })
 
-    Runtime.invoke(t.version_key, s.hook, %{v: 1, env: s.env_id, ctx: ctx},
-      deadline_ms: remaining,
-      request_id: s.opts[:request_id],
-      bridge_ctx: bridge,
-      idempotency_key: idem
-    )
+    if elixir?(t) do
+      ElixirHooks.Runner.invoke(t.version_key, s.hook, ctx,
+        deadline_ms: remaining,
+        request_id: s.opts[:request_id],
+        bridge_ctx: Map.put(bridge, :version_key, t.version_key),
+        idempotency_key: idem
+      )
+    else
+      Runtime.invoke(t.version_key, s.hook, %{v: 1, env: s.env_id, ctx: ctx},
+        deadline_ms: remaining,
+        request_id: s.opts[:request_id],
+        bridge_ctx: bridge,
+        idempotency_key: idem
+      )
+    end
   end
+
+  # 03 §13: an Elixir hook target runs in this BEAM, not on the workerd pool
+  defp elixir?(t), do: Map.get(t, :runtime) == :elixir
 
   # 03 §4.1: effects of a handler that threw are discarded
   defp outcome({:ok, %{"error" => _}}, _s), do: {:error, :error}
@@ -639,6 +652,7 @@ defmodule Ket.Scripts.Dispatch do
       script: h.script,
       deployment_id: t.deployment_id,
       trigger_id: s.trigger,
+      runtime: if(elixir?(t), do: :elixir, else: :js),
       duration_us: us
     })
   end

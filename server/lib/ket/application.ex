@@ -81,6 +81,8 @@ defmodule Ket.Application do
       Ket.Flags.Snapshot,
       # every node reads hook handlers (edge routes, ingest); scripts nodes invoke them (03 §6.3)
       Ket.Scripts.Dispatch.Registry,
+      # every node loads Elixir hook modules and plugins: they run where the hook is dispatched (03 §13)
+      {Ket.Scripts.ElixirHooks, boot: boot, load: boot[:app_db_url] != nil},
       KetWeb.Edge.ComputedStream,
       # every node: edge nodes publish the live tail, api nodes hold the viewers (02 §6.9)
       Ket.Ingest.Tail
