@@ -366,6 +366,16 @@ defmodule KetWeb.EdgeGovernanceTest do
       assert [{ev, _}] = rows()
       assert {elem(ev, 0), elem(ev, 3), elem(ev, 13)} == {"imported", "u1", true}
 
+      # the audit row holds counts and the batch id, never the raw events (PII governance would be bypassed)
+      assert [%{changes: changes}] =
+               Repo.all(from a in Ket.Audit.Entry, where: a.op == "events.capture")
+
+      assert changes == %{
+               "accepted" => [nil, 1],
+               "batch_id" => [nil, batch_id],
+               "historical" => [nil, true]
+             }
+
       assert {:ok, %{duplicate: true}} = Ops.run("events.capture", c.admin, params)
       assert {:error, %Ket.Error{code: :forbidden}} = Ops.run("events.capture", c.viewer, params)
 

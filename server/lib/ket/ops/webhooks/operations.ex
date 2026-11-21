@@ -177,12 +177,14 @@ defmodule Ket.Ops.Webhooks.Preview do
     so a receiver's verification can be tested against it) and the JSON body with the type's example object or
     the given `object`. `subscribed` tells whether the endpoint receives that type.
     """,
-    permission: "pipelines:read",
+    # the signature over a caller-chosen body is as good as the secret: write permission, audited, approval for models
+    permission: "pipelines:write",
     scope: :org,
     input: Input,
     output: Output,
     http: {:post, "/api/v1/orgs/:org_id/webhooks/:id/preview"},
-    risk: :read,
+    risk: :write,
+    confirm: :always,
     toolset: :webhooks,
     examples: [
       %{

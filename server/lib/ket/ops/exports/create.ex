@@ -59,7 +59,7 @@ defmodule Ket.Ops.Exports.Create do
     input: Input,
     output: Adhoc,
     http: {:post, "/api/v1/environments/:env_id/adhoc_exports"},
-    risk: :write,
+    risk: :egress,
     toolset: :exports,
     long_running: true,
     pii_output: true,

@@ -94,10 +94,19 @@ defmodule Ket.Ops.Events.Capture do
       |> put("sent_at", input.sent_at && DateTime.to_iso8601(input.sent_at))
       |> put("context", input.context && stringify(input.context))
 
-    Ket.Ingest.ingest_internal(opts[:target].env_id, batch,
-      historical: input.historical == true,
-      trust_timestamps: input.trust_timestamps == true
-    )
+    with {:ok, r} <-
+           Ket.Ingest.ingest_internal(opts[:target].env_id, batch,
+             historical: input.historical == true,
+             trust_timestamps: input.trust_timestamps == true
+           ) do
+      # the raw batch stays out of the audit row: it would keep what PII governance hashes or drops
+      {:ok, r,
+       %{
+         accepted: [nil, r.accepted],
+         batch_id: [nil, input.batch_id],
+         historical: [nil, input.historical == true]
+       }}
+    end
   end
 
   defp put(m, _k, nil), do: m
