@@ -2,6 +2,8 @@ defmodule Ket.Application do
   @moduledoc false
   use Application
 
+  require Logger
+
   use Boundary,
     deps: [
       Ket.Boot,
@@ -17,7 +19,12 @@ defmodule Ket.Application do
 
   @impl true
   def start(_type, _args) do
-    Supervisor.start_link(children(Application.get_env(:ket, :boot, [])),
+    boot = Application.get_env(:ket, :boot, [])
+
+    if boot[:wal_fsync] == :none and :edge in Keyword.get(boot, :roles, []),
+      do: Logger.warning("ingest acks are not durable: the WAL never fsyncs (KET_WAL_FSYNC=none)")
+
+    Supervisor.start_link(children(boot),
       strategy: :one_for_one,
       name: Ket.Supervisor
     )

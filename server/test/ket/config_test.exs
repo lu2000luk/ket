@@ -56,6 +56,34 @@ defmodule Ket.ConfigTest do
     assert c[:roles] == [:api, :edge, :state]
     assert {:ok, c} = Ket.Config.from_env(%{"KET_ROLES" => "jobs"})
     assert c[:roles] == [:jobs]
+    # a duplicate would be two `{:role, r}` child ids and a raw supervisor crash at boot
+    assert {:ok, c} = Ket.Config.from_env(%{"KET_ROLES" => "jobs,edge,jobs"})
+    assert c[:roles] == [:jobs, :edge, :state]
+  end
+
+  test "the public and admin listeners need different ports" do
+    assert {:error, "KET_HTTP_PORT and KET_ADMIN_PORT: expected different ports, both are 9000"} =
+             Ket.Config.from_env(%{"KET_HTTP_PORT" => "9000", "KET_ADMIN_PORT" => "9000"})
+
+    assert {:ok, _} = Ket.Config.from_env(%{"KET_HTTP_PORT" => "0", "KET_ADMIN_PORT" => "0"})
+  end
+
+  @tag :tmp_dir
+  test "preflight: an edge node needs an absolute, writable KET_WAL_DIR", %{tmp_dir: tmp} do
+    edge = &[roles: [:edge], wal_dir: &1]
+    assert :ok = Ket.Config.preflight(edge.(Path.join(tmp, "wal")))
+    assert File.dir?(Path.join(tmp, "wal"))
+
+    assert {:error, "KET_WAL_DIR: expected an absolute path" <> _} =
+             Ket.Config.preflight(edge.("wal"))
+
+    File.write!(Path.join(tmp, "file"), "")
+
+    assert {:error, "KET_WAL_DIR: " <> msg} =
+             Ket.Config.preflight(edge.(Path.join(tmp, "file/wal")))
+
+    assert msg =~ "is not writable"
+    assert :ok = Ket.Config.preflight(roles: [:api], wal_dir: "wal")
   end
 
   test "errors name the var, expectation and given value" do

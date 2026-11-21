@@ -7,7 +7,7 @@ Every part of it can be automated with versioned JavaScript hooks that run in se
 
 ## Status
 
-M0 (foundation and spikes) is implemented. See [docs/plan/00-overview.md](docs/plan/00-overview.md) for the plan and [docs/plan/09-roadmap.md](docs/plan/09-roadmap.md) for what comes next. The public listener (8080/8081) is not served yet; only the admin port is.
+M0 (foundation and spikes) is implemented. See [docs/plan/00-overview.md](docs/plan/00-overview.md) for the plan and [docs/plan/09-roadmap.md](docs/plan/09-roadmap.md) for what comes next. The compose file publishes the public listener on 8080 and the admin port on loopback 9090.
 
 ## Run Ket (self-host, single node)
 
@@ -22,7 +22,7 @@ Fill in `.env`; compose refuses to start while the first two are blank:
 
 - `KET_SECRET_KEY_BASE`: 64+ bytes. No toolchain needed: `openssl rand -base64 64 | tr -d '\n'`
 - `KET_CH_PASSWORD`: any characters; values starting with `change-me` are rejected.
-- Optional: `KET_PUBLIC_URL` (default `http://localhost:8080`), `KET_ADMIN_HOST_PORT` (default `9090`).
+- Optional: `KET_PUBLIC_URL` (default `http://localhost:8080`), `KET_HTTP_HOST_PORT` (default `8080`), `KET_ADMIN_HOST_PORT` (default `9090`).
 
 ```sh
 docker compose up --build -d --wait     # builds ket:local, waits for the healthchecks

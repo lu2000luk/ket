@@ -7,12 +7,18 @@ defmodule Ket.Roles do
   alias Ket.Ingest.WAL
   alias Ket.Scripts.Runtime
 
-  @doc "Child specs for the given roles: one supervisor per role."
+  @doc """
+  Child specs for the given roles: one supervisor per role, `state` first so it starts before and stops after the
+  roles that use the Shard. `:transient`: a role that crash-loops past its restart limit exits `:shutdown` and stays
+  down (readiness `roles: :down`) instead of escalating to `Ket.Supervisor` and taking admin, Repo and the other
+  roles with it.
+  """
   def child_specs(roles) do
-    for role <- roles do
+    for role <- Enum.sort_by(roles, &(&1 != :state)) do
       %{
         id: {:role, role},
         type: :supervisor,
+        restart: :transient,
         start: {Supervisor, :start_link, [children(role), [strategy: :one_for_one]]}
       }
     end
