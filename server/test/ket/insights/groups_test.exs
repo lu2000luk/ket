@@ -248,5 +248,34 @@ defmodule Ket.Insights.GroupsTest do
 
     assert {:error, %Ket.Error{code: :invalid_input}} =
              run(fx, Map.put(base, "filters", [f]))
+
+    # web: a known type first must not hide a later unknown one
+    known = %{f | "group_type" => "company"}
+
+    assert {:error, %Ket.Error{code: :invalid_input, details: %{group_type: "nope"}}} =
+             Insights.web(
+               %{"date_range" => %{"from" => "-1d"}, "filters" => [known, f]},
+               env_id: F.env(),
+               database: fx.db,
+               canon_fn: fx.canon,
+               conn: fx.r,
+               now: @now,
+               group_types: @types
+             )
+  end
+
+  test "funnel_correlation with a group-property breakdown", %{fx: fx} do
+    assert {:ok, %{kind: "funnel_correlation"}} =
+             run(fx, %{
+               "kind" => "funnel_correlation",
+               "date_range" => %{
+                 "from" => "2026-03-02",
+                 "to" => "2026-03-03",
+                 "timezone" => "UTC"
+               },
+               "series" => [%{"event" => "f_a"}, %{"event" => "f_b"}],
+               "breakdown" => %{"scope" => "group", "group_type" => "company", "prop" => "plan"},
+               "correlation" => %{"min_users" => 1}
+             })
   end
 end
