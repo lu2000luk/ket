@@ -1,0 +1,6 @@
+{
+  "name": "0277-contexts-count",
+  "description": "CONTEXTS count past the bytes left",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

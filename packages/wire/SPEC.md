@@ -46,7 +46,7 @@ A decoder checks the frame in this order and stops at the first failure:
 1. Magic `KPK` with a version other than 1 → `unsupported_wire_version`. Fewer than 36 bytes, or another magic → `invalid_frame`.
 2. A reserved flag bit → `invalid_frame`. `DICT` → `unsupported_dict` (no dictionaries are advertised). `CRC` without 4 more bytes → `invalid_frame`.
 3. `event_count` 0 → `invalid_frame`; over 1000 → `batch_too_large`. `body_len` over 4 MiB → `body_too_large`.
-4. Codec not in 0–3 → `unsupported_codec`. Codec 0: `data` MUST be exactly `body_len` bytes. Codecs 1–3: the decompressor MUST stop as soon as its output passes `body_len` (bomb guard) and the output MUST be exactly `body_len` bytes; a truncated or corrupt stream is `invalid_frame`.
+4. Codec not in 0–3 → `unsupported_codec`. Codec 0: `data` MUST be exactly `body_len` bytes. Codecs 1–3: the decompressor MUST stop as soon as its output passes `body_len` (bomb guard), the output MUST be exactly `body_len` bytes, and the compressed stream MUST end at the last byte of `data`: trailing bytes, a further gzip member or a further zstd frame (even an empty or skippable one) are `invalid_frame`, as is a truncated or corrupt stream.
 5. With `CRC`, a checksum mismatch → `invalid_frame`.
 6. The body (§4–§7). Then `event_count` MUST equal the EVENTS count, else `invalid_frame`.
 
@@ -73,7 +73,17 @@ Section := type:u8  len:uvarint  payload:bytes(len)
 
 A missing required section, a repeated or out-of-order section, or any count that cannot fit in the bytes left (every element is at least 1 byte; uuids 16, map entries 2) is `invalid_frame`.
 
-**IDENTITY.** Each entry carries a Ket user token (a short-lived HS256 JWS minted by the customer backend) for one `app_user_id`. The edge verifies each token once per batch and marks every event whose `app_user` matches as `identity_verified`. The decoder returns the entries unverified. A server that does not know the section skips it and treats the batch as unverified, which is the safe default.
+**Table limits.** Beyond fitting in the body, these keep a decoder's allocation a small multiple of `body_len`. Past any of them the batch is `invalid_frame`, and a decoder checks each before it allocates for the table:
+
+| Table | Limit |
+|---|---|
+| EVENTS count | equals the frame's `event_count` (1..1000), checked when the section header is read |
+| STRINGS count | ≤ 65,536 |
+| CONTEXTS count | ≤ `event_count` |
+| IDENTITY count | ≤ `event_count` (hence ≤ 1000) |
+| IDENTITY `token_len` | ≤ 4096 |
+
+**IDENTITY.** Each entry carries a Ket user token (a short-lived HS256 JWS minted by the customer backend) for one `app_user_id`. A token is ASCII (a JWS compact serialization is base64url and dots): a decoder rejects a token with a byte over `0x7F` as `invalid_frame`. The edge verifies each token once per batch and marks every event whose `app_user` matches as `identity_verified`. The decoder returns the entries unverified. A server that does not know the section skips it and treats the batch as unverified, which is the safe default.
 
 **SDK_STATS** feeds the `ket_ingest_sdk_dropped_total` metric. It is parsed like any `Map`, so malformed content fails the batch.
 
@@ -162,7 +172,7 @@ The result is unique within a batch, stable across retries and a valid UUIDv7. S
 
 The decoder returns, per batch: `base_ts`, the contexts as JSON objects, the events, the IDENTITY entries, the SDK_STATS map and warning counts. Per event: name, `ts` (`base_ts + ts_delta`, uncorrected), `anonymous_id`, `app_user_id`, `session_id`, context index, `consent`, uuid, and `properties`, `set`, `set_once` as JSON text, `unset` and `groups` (a list of `(type, key)`, in order). This is the logical event of 02 §2.1; it equals what the JSON endpoint produces for the same events.
 
-**Output budget.** Repeated string refs make the output larger than the body by design. The JSON written for one event (properties + set + set_once), and for one context, MUST NOT exceed 256 KiB, and everything a batch writes MUST NOT exceed 64 × `body_len`. Past either, the whole batch is `invalid_frame`. SDKs drop events over 256 KiB before batching (SDK_SPEC.md §2).
+**Output budget.** Repeated string refs make the output larger than the body by design. The JSON written for one event (properties + set + set_once), and for one context, MUST NOT exceed 256 KiB, and everything a batch writes MUST NOT exceed 64 × `body_len`. Past either, the whole batch is `invalid_frame`. SDKs drop events over 256 KiB before batching (SDK_SPEC.md §2). (The server first decodes a small batch on a normal scheduler with an 8 × `body_len` budget and retries once on a dirty scheduler with the full 64 ×; this is not observable except in latency.)
 
 **Errors** (`Ket.Wire` atoms) and the response the edge sends (02 §5.3):
 

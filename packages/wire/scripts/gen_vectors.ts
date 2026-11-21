@@ -175,6 +175,7 @@ encode("0007-value-types", "Every value type, typed fields and extra, all option
         f: false,
         t: true,
         zero: 0,
+        neg_zero: -0,
         small: -3,
         big: 9007199254740991,
         i64_min: -9223372036854775808n,
@@ -229,6 +230,30 @@ encode(
       { ...anonEvent("price", 6, { amount: 49 }), context: { $os: "iOS", $lib: "web" } },
       { ...anonEvent("price", 7, { amount: null }), context: { $lib: "web", $os: "macOS" } },
       { ...anonEvent("ctx_shadowed", 8, { $os: "override" }) },
+    ],
+  },
+);
+
+encode(
+  "0014-int-extremes",
+  "Safe-integer extremes around 2^51 and 2^53: zigzag must not lose precision (-(2^52+1) once decoded as +2^52)",
+  {
+    events: [
+      {
+        event: "ints",
+        ts: T0,
+        anonymous_id: "a",
+        properties: {
+          min_safe: -(2 ** 53) + 1,
+          max_safe: 2 ** 53 - 1,
+          neg_2_52_1: -(2 ** 52) - 1,
+          pos_2_52_1: 2 ** 52 + 1,
+          neg_2_51: -(2 ** 51),
+          neg_2_51_1: -(2 ** 51) - 1,
+          pos_2_51_1: 2 ** 51 + 1,
+          neg_1: -1,
+        },
+      },
     ],
   },
 );
@@ -685,6 +710,312 @@ body0(
     EV(REC([0x07, ...uv(300), ...Array(300).fill([0x05, 3]).flat()])),
   ),
 );
+
+// --- more decode and reject vectors (SPEC.md §3, §4 caps, review findings) -----------------
+
+/** A body with an explicit base_ts. */
+const bodyAt = (base: bigint, ...sections: Bytes[]): Bytes => [...le(base, 8), ...sections.flat()];
+
+/** An event record with every ref spelled out; `rest` is presence, values and the optional tails. */
+const rec = (
+  o: {
+    head?: number;
+    schema?: number;
+    delta?: number | bigint;
+    anon?: number;
+    app?: number;
+    ses?: number;
+    ctx?: number;
+    uuid?: number;
+  },
+  rest: Bytes,
+): Bytes => [
+  o.head ?? 0,
+  ...uv(o.schema ?? 0),
+  ...uv(o.delta ?? 0),
+  ...uv(o.anon ?? 3),
+  ...uv(o.app ?? 0),
+  ...uv(o.ses ?? 0),
+  ...uv(o.ctx ?? 0),
+  0x01,
+  0x40,
+  ...(o.uuid === undefined ? [] : uv(o.uuid)),
+  ...rest,
+];
+const SCH0 = sec(0x04, [1, 0, 0]); // ev {} (zero fields)
+const objNest = (n: number): Bytes => (n === 0 ? [0x00] : [0x08, 1, 1, ...objNest(n - 1)]);
+const arrNest = (n: number): Bytes => (n === 0 ? [0x00] : [0x07, 1, ...arrNest(n - 1)]);
+const withPad = (n: number): Bytes => sec(0x90, Array(n).fill(0)); // raises the 64x budget
+const one = [0x01, ...sv(1)]; // presence and value of the one-field schema
+
+decode(
+  "0105-strings-65536",
+  "65,536 STRINGS entries, the most a batch may hold",
+  frame(
+    body(
+      sec(0x01, [...uv(65536), ...lp("ev"), ...lp("k"), ...lp("a"), ...Array(65533).fill(0)]),
+      SCH(),
+      EV(REC()),
+    ),
+  ),
+);
+decode(
+  "0106-identity-token-4096",
+  "An IDENTITY token of exactly 4096 ASCII bytes",
+  frame(body(S(), SCH(), EV(REC()), sec(0x81, [1, 2, ...uv(4096), ...Array(4096).fill(0x61)]))),
+);
+
+body0(
+  "0250-sdk-stats-truncated",
+  "SDK_STATS whose only entry has no value",
+  "invalid_frame",
+  body(S(), SCH(), EV(REC()), sec(0x80, [1, 1, 0x03])),
+);
+body0(
+  "0251-sdk-stats-key-ref",
+  "SDK_STATS key past STRINGS",
+  "invalid_frame",
+  body(S(), SCH(), EV(REC()), sec(0x80, [1, 9, 0x00])),
+);
+body0(
+  "0252-trailing-bytes-strings",
+  "A byte after the last STRINGS entry",
+  "invalid_frame",
+  body(sec(0x01, [3, 2, 0x65, 0x76, 1, 0x6b, 1, 0x61, 0]), SCH(), EV(REC())),
+);
+body0(
+  "0253-trailing-bytes-schemas",
+  "A byte after the last schema",
+  "invalid_frame",
+  body(S(), sec(0x04, [1, 0, 1, 1, 0x03, 0]), EV(REC())),
+);
+body0(
+  "0254-trailing-bytes-identity",
+  "A byte after the last IDENTITY entry",
+  "invalid_frame",
+  body(S(), SCH(), EV(REC()), sec(0x81, [1, 2, 1, 0x61, 0])),
+);
+body0(
+  "0255-section-past-end",
+  "A section length that runs past the end of the body",
+  "invalid_frame",
+  [...body(S(), SCH()), 0x05, 0x7f, 1],
+);
+body0("0256-body-7-bytes", "A body shorter than base_ts", "invalid_frame", [0, 0, 0, 0, 0, 0, 0]);
+body0("0257-only-base-ts", "A body with base_ts and no section", "invalid_frame", le(1000, 8));
+body0(
+  "0258-ts-overflow",
+  "base_ts 2^64-1 plus a ts_delta of 2 does not fit u64",
+  "invalid_frame",
+  bodyAt(2n ** 64n - 1n, S(), SCH(), EV(rec({ delta: 2 }, one))),
+);
+body0(
+  "0259-schema-index",
+  "Event schema index past SCHEMAS",
+  "invalid_frame",
+  body(S(), SCH(), EV(rec({ schema: 5 }, one))),
+);
+body0(
+  "0260-anon-ref",
+  "anon ref past STRINGS",
+  "invalid_frame",
+  body(S(), SCH(), EV(rec({ anon: 9 }, one))),
+);
+body0(
+  "0261-app-user-ref",
+  "app_user ref past STRINGS",
+  "invalid_frame",
+  body(S(), SCH(), EV(rec({ app: 9 }, one))),
+);
+body0(
+  "0262-session-ref",
+  "session ref with no UUIDS section",
+  "invalid_frame",
+  body(S(), SCH(), EV(rec({ ses: 1 }, one))),
+);
+body0(
+  "0263-context-ref",
+  "context ref with no CONTEXTS section",
+  "invalid_frame",
+  body(S(), SCH(), EV(rec({ ctx: 1 }, one))),
+);
+body0(
+  "0264-event-uuid-ref",
+  "HAS_UUID with no UUIDS section",
+  "invalid_frame",
+  body(S(), SCH(), EV(rec({ head: 1, uuid: 0 }, one))),
+);
+body0(
+  "0265-depth-9-objects",
+  "9 nested objects below a top-level map (typed any field)",
+  "invalid_frame",
+  body(S(), SCH(0xff), EV(REC(objNest(9)))),
+);
+body0(
+  "0266-depth-9-context",
+  "9 nested arrays in a context",
+  "invalid_frame",
+  body(S(), sec(0x03, [1, 1, 1, ...arrNest(9)]), SCH(), EV(REC())),
+);
+body0(
+  "0267-depth-9-extra",
+  "9 nested arrays in extra",
+  "invalid_frame",
+  body(S(), SCH0, EV(rec({ head: 2 }, [1, 1, ...arrNest(9)]))),
+);
+body0(
+  "0268-depth-9-set",
+  "9 nested arrays in set",
+  "invalid_frame",
+  body(S(), SCH0, EV(rec({ head: 4 }, [1, 1, ...arrNest(9)]))),
+);
+body0(
+  "0269-depth-9-set-once",
+  "9 nested arrays in set_once",
+  "invalid_frame",
+  body(S(), SCH0, EV(rec({ head: 8 }, [1, 1, ...arrNest(9)]))),
+);
+for (const [n, ty] of [
+  ["0270", 0x01],
+  ["0271", 0x02],
+  ["0272", 0x0b],
+  ["0273", 0x11],
+] as const)
+  body0(
+    `${n}-field-type-0x${ty.toString(16).padStart(2, "0")}`,
+    `Schema field type 0x${ty.toString(16).padStart(2, "0")}`,
+    "unsupported_value",
+    body(S(), SCH(ty), EV(REC([]))),
+  );
+body0(
+  "0274-nested-tag-0xff",
+  "Tag 0xFF (field-only `any`) inside an array",
+  "unsupported_value",
+  body(S(), SCH(0xff), EV(REC([0x07, 1, 0xff, 0x00]))),
+);
+body0(
+  "0275-inline-invalid-utf8",
+  "An inline string (0x06) that is not UTF-8",
+  "invalid_frame",
+  body(S(), SCH(0x06), EV(REC([2, 0xff, 0xfe]))),
+);
+body0(
+  "0276-uuids-count",
+  "UUIDS count 2 with room for one uuid",
+  "invalid_frame",
+  body(S(), sec(0x02, [2, ...Array(16).fill(1)]), SCH(), EV(REC())),
+);
+body0(
+  "0277-contexts-count",
+  "CONTEXTS count past the bytes left",
+  "invalid_frame",
+  body(S(), sec(0x03, [9, 0]), SCH(), EV(REC())),
+);
+body0(
+  "0278-identity-count",
+  "IDENTITY count past the bytes left",
+  "invalid_frame",
+  body(S(), SCH(), EV(REC()), sec(0x81, [5, 2, 1, 0x61])),
+);
+const refs = (n: number): Bytes => [0x07, ...uv(n), ...Array(n).fill([0x05, 3]).flat()];
+body0(
+  "0279-batch-budget",
+  "3 events of 200 refs to a 1 KiB string: each under 256 KiB, together over 64 x body_len",
+  "invalid_frame",
+  body(strings("ev", "k", "a", big), SCH(0xff), EV(REC(refs(200)), REC(refs(200)), REC(refs(200)))),
+  3,
+);
+body0(
+  "0280-context-budget",
+  "A context of 80 refs to a 4 KiB string passes 256 KiB although the batch is within 64 x body_len",
+  "invalid_frame",
+  body(
+    strings("ev", "k", "a", "y".repeat(4096)),
+    sec(0x03, [1, 1, 1, ...refs(80)]),
+    SCH(),
+    EV(REC()),
+    withPad(8192),
+  ),
+);
+body0(
+  "0281-strings-65537",
+  "65,537 STRINGS entries",
+  "invalid_frame",
+  body(
+    sec(0x01, [...uv(65537), ...lp("ev"), ...lp("k"), ...lp("a"), ...Array(65534).fill(0)]),
+    SCH(),
+    EV(REC()),
+  ),
+);
+body0(
+  "0282-contexts-over-events",
+  "2 contexts for 1 event",
+  "invalid_frame",
+  body(S(), sec(0x03, [2, 0, 0]), SCH(), EV(REC())),
+);
+body0(
+  "0283-identity-over-events",
+  "2 IDENTITY entries for 1 event",
+  "invalid_frame",
+  body(S(), SCH(), EV(REC()), sec(0x81, [2, 2, 1, 0x61, 2, 1, 0x62])),
+);
+body0(
+  "0284-identity-token-4097",
+  "An IDENTITY token of 4097 bytes",
+  "invalid_frame",
+  body(S(), SCH(), EV(REC()), sec(0x81, [1, 2, ...uv(4097), ...Array(4097).fill(0x61)])),
+);
+body0(
+  "0285-identity-token-not-utf8",
+  "An IDENTITY token that is not UTF-8 (tokens are ASCII)",
+  "invalid_frame",
+  body(S(), SCH(), EV(REC()), sec(0x81, [1, 2, 2, 0xff, 0xfe])),
+);
+body0(
+  "0286-identity-token-non-ascii",
+  "An IDENTITY token that is UTF-8 but not ASCII",
+  "invalid_frame",
+  body(S(), SCH(), EV(REC()), sec(0x81, [1, 2, 2, 0xc3, 0xa9])),
+);
+
+// A compressed stream must end exactly at the end of the data and yield body_len bytes.
+const halfA = Uint8Array.from(good.slice(0, 40));
+const halfB = Uint8Array.from(good.slice(40));
+const goodU8 = Uint8Array.from(good);
+const cat = (...parts: Uint8Array[]) => Uint8Array.from(parts.flatMap((x) => [...x]));
+const streams = [
+  ["deflate", 1, (b: Uint8Array) => deflateRawSync(b), 290],
+  ["gzip", 2, (b: Uint8Array) => gzipSync(b), 294],
+  ["zstd", 3, (b: Uint8Array) => zstdCompressSync(b), 298],
+] as const;
+for (const [name, codec, comp, n] of streams) {
+  const stream = comp(goodU8);
+  const hdr = { codec, bodyLen: good.length };
+  reject(
+    `0${n}-${name}-trailing-garbage`,
+    `A ${name} stream followed by 8 bytes of garbage`,
+    "invalid_frame",
+    frame([], hdr, cat(stream, te.encode("garbage!"))),
+  );
+  reject(
+    `0${n + 1}-${name}-second-member`,
+    `The body split over two ${name} members: each decodes on its own, the second is trailing`,
+    "invalid_frame",
+    frame([], hdr, cat(comp(halfA), comp(halfB))),
+  );
+  reject(
+    `0${n + 2}-${name}-empty-member`,
+    `A ${name} stream followed by an empty member`,
+    "invalid_frame",
+    frame([], hdr, cat(stream, comp(new Uint8Array(0)))),
+  );
+  reject(
+    `0${n + 3}-${name}-short`,
+    `A valid ${name} stream whose output is one byte short of body_len`,
+    "invalid_frame",
+    frame([], { codec, bodyLen: good.length + 1 }, stream),
+  );
+}
 
 // --- write ----------------------------------------------------------------------------------
 

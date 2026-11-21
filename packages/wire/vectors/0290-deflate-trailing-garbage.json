@@ -1,0 +1,6 @@
+{
+  "name": "0290-deflate-trailing-garbage",
+  "description": "A deflate stream followed by 8 bytes of garbage",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

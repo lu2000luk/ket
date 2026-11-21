@@ -45,12 +45,20 @@ export class KpkError extends Error {
   }
 }
 
-/** Decompresses `data` to exactly `bodyLen` bytes or throws (codecs 1–3). */
+/**
+ * Decompresses `data` to exactly `bodyLen` bytes or throws (codecs 1–3). It MUST also throw when
+ * the compressed stream does not end at the last byte of `data` (trailing bytes, a further gzip
+ * member or zstd frame, SPEC.md §3); `scripts/decompress.ts` is the strict implementation.
+ */
 export type Decompress = (codec: number, data: Uint8Array, bodyLen: number) => Uint8Array;
 
 const MAX_EVENT_JSON = 256 * 1024;
 const I64_MAX = 0x7fffffffffffffffn;
 const OUTPUT_PER_BODY_BYTE = 64;
+// SPEC.md §4: table caps.
+const MAX_STRINGS = 65536;
+const MAX_TOKEN = 4096;
+const MAX_EVENTS = 1000;
 const fail = (code = "invalid_frame"): never => {
   throw new KpkError(code);
 };
@@ -173,8 +181,7 @@ export function decodeFrame(frame: Uint8Array, decompress?: Decompress): Decoded
     if (body.length !== bodyLen) fail();
   } else fail("unsupported_codec");
   if (crc !== null && crc !== crc32c(body)) fail();
-  const d = decodeBody(body, batchId);
-  if (d.event_count !== count) fail();
+  const d = decodeBody(body, batchId, count);
   return {
     batch_id: uuidString(batchId),
     sent_at_ms: num(sentAt) as number,
@@ -190,8 +197,11 @@ export function decodeFrame(frame: Uint8Array, decompress?: Decompress): Decoded
 
 const FIELD_TYPES = new Set([3, 4, 5, 6, 7, 8, 9, 10, 0x10, 0xff]);
 
-/** The body (SPEC.md §4–§6). */
-export function decodeBody(body: Uint8Array, batchId: Uint8Array) {
+/**
+ * The body (SPEC.md §4–§7). `expectedEvents` is the frame header's `event_count`: the EVENTS count
+ * must equal it, and CONTEXTS may hold at most that many entries (1000 without a header).
+ */
+export function decodeBody(body: Uint8Array, batchId: Uint8Array, expectedEvents?: number) {
   const r = new Reader(body);
   const baseTs = r.le(8);
   const warnings: Record<string, number> = {};
@@ -286,12 +296,16 @@ export function decodeBody(body: Uint8Array, batchId: Uint8Array) {
     if (ty <= last) fail();
     last = ty;
     if (ty === 0x01) {
-      strings = Array.from({ length: p.count(1) }, () => text(p.bytes(p.index())));
+      const n = p.count(1);
+      if (n > MAX_STRINGS) fail();
+      strings = Array.from({ length: n }, () => text(p.bytes(p.index())));
       required |= 1;
     } else if (ty === 0x02) {
       uuids = Array.from({ length: p.count(16) }, () => p.bytes(16));
     } else if (ty === 0x03) {
-      contexts = Array.from({ length: p.count(1) }, () => members(p, {}));
+      const n = p.count(1);
+      if (n > (expectedEvents ?? MAX_EVENTS)) fail();
+      contexts = Array.from({ length: n }, () => members(p, {}));
       for (const c of contexts) charge(jsonLen(c));
     } else if (ty === 0x04) {
       for (let n = p.count(2); n > 0; n--) {
@@ -310,22 +324,28 @@ export function decodeBody(body: Uint8Array, batchId: Uint8Array) {
       required |= 2;
     } else if (ty === 0x05) {
       eventCount = p.count(1);
+      if (expectedEvents !== undefined && eventCount !== expectedEvents) fail();
       events = p;
       continue;
     } else if (ty === 0x80) {
       sdkStats = typed(0x08, p, 0) as { [k: string]: Json };
       charge(jsonLen(sdkStats));
     } else if (ty === 0x81) {
-      for (let n = p.count(2); n > 0; n--) {
+      const n = p.count(2);
+      // EVENTS sorts before IDENTITY: at most one entry per event.
+      if (!events || n > eventCount) fail();
+      for (let i = 0; i < n; i++) {
         const app_user_id = str(p.index());
-        identity.push({ app_user_id, token: new TextDecoder().decode(p.bytes(p.index())) });
+        const token = p.bytes(p.index());
+        if (token.length > MAX_TOKEN || token.some((b) => b > 0x7f)) fail();
+        identity.push({ app_user_id, token: String.fromCharCode(...token) });
       }
     } else if (ty >= 0x82) {
       continue;
     } else fail("unsupported_section");
     if (p.left) fail();
   }
-  if (!events || required !== 3) return fail();
+  if (!events || required !== 3 || contexts.length > eventCount) return fail();
   const ev = events;
   // The NIF renders each context once more for the batch's `contexts` list.
   for (const c of contexts) charge(jsonLen(c));

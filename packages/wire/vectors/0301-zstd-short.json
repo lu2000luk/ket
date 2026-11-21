@@ -1,0 +1,6 @@
+{
+  "name": "0301-zstd-short",
+  "description": "A valid zstd stream whose output is one byte short of body_len",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

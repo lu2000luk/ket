@@ -1,0 +1,6 @@
+{
+  "name": "0264-event-uuid-ref",
+  "description": "HAS_UUID with no UUIDS section",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

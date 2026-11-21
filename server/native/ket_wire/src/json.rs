@@ -117,7 +117,7 @@ impl<'a> Json<'_, 'a> {
             _ => return Err(Error::UnsupportedValue),
         }
         if out.len() > self.cap {
-            return Err(Error::InvalidFrame);
+            return Err(Error::OutputBudget);
         }
         Ok(())
     }

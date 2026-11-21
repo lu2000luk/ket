@@ -101,8 +101,10 @@ defmodule Ket.WireTest do
     body = KPK.body(events)
     assert byte_size(body) in (4 * 1024 * 1024 - 200_000)..(4 * 1024 * 1024)
 
-    assert Native.decode(body, KPK.batch_id(), nil) ==
-             Native.decode_dirty(body, KPK.batch_id(), nil)
+    count = length(events)
+
+    assert Native.decode(body, KPK.batch_id(), nil, count) ==
+             Native.decode_dirty(body, KPK.batch_id(), nil, count)
 
     assert {:ok, batch} = Wire.decode(KPK.frame(events, codec: :zstd))
     assert_decoded(events, batch)
@@ -167,6 +169,79 @@ defmodule Ket.WireTest do
                  {:error, :invalid_frame},
                "#{codec}"
       end
+    end
+
+    # SPEC §3: the compressed stream ends exactly at the end of the data and yields body_len bytes.
+    test "compressed streams with a tail, more members or a short output" do
+      events = KPK.web_events(3)
+      body = KPK.body(events)
+      {first, second} = :erlang.split_binary(body, 40)
+      zstd = fn b -> IO.iodata_to_binary(:zstd.compress(b)) end
+      empty = %{deflate: :zlib.zip(""), gzip: :zlib.gzip(""), zstd: zstd.("")}
+
+      streams = %{
+        deflate: {:zlib.zip(body), :zlib.zip(first) <> :zlib.zip(second)},
+        gzip: {:zlib.gzip(body), :zlib.gzip(first) <> :zlib.gzip(second)},
+        zstd: {zstd.(body), zstd.(first) <> zstd.(second)}
+      }
+
+      for {codec, {stream, halves}} <- streams do
+        frame = fn data, len -> KPK.header(len, count: 3, codec: codec) <> data end
+        size = byte_size(body)
+        assert {:ok, _} = Wire.decode(frame.(stream, size)), "#{codec} clean"
+
+        for {name, data} <- [
+              garbage: stream <> "x",
+              garbage8: stream <> "garbage!",
+              zero_byte: stream <> <<0>>,
+              second_member: halves,
+              empty_member: stream <> empty[codec]
+            ] do
+          assert Wire.decode(frame.(data, size)) == {:error, :invalid_frame}, "#{codec} #{name}"
+        end
+
+        assert Wire.decode(frame.(stream, size + 1)) == {:error, :invalid_frame}, "#{codec} short"
+        assert Wire.decode(frame.(stream, size - 1)) == {:error, :invalid_frame}, "#{codec} long"
+      end
+    end
+
+    # Output that is an exact multiple of zlib's 16 KiB chunk can look like a stream with a tail.
+    test "a clean stream whose body is one zlib chunk" do
+      base = KPK.body(KPK.web_events(3))
+      pad = 16_384 - byte_size(base) - 3
+      body = base <> <<0x90>> <> KPK.uvarint(pad) <> :binary.copy(<<0>>, pad)
+      assert byte_size(body) == 16_384
+
+      for {codec, data} <- [deflate: :zlib.zip(body), gzip: :zlib.gzip(body)] do
+        assert {:ok, _} = Wire.decode(KPK.header(16_384, count: 3, codec: codec) <> data)
+      end
+    end
+
+    # 02 §4.14: the normal scheduler's 8 x budget is not the limit, 64 x is.
+    test "a batch past the small budget decodes on a dirty scheduler" do
+      section = fn type, payload -> [type, KPK.uvarint(IO.iodata_length(payload)), payload] end
+      lp = fn s -> [KPK.uvarint(byte_size(s)), s] end
+      big = :binary.copy("x", 1000)
+
+      event = [
+        <<1, 0, 0, 0, 3, 0, 0, 0, 0, 0, 1, 0x07>>,
+        KPK.uvarint(30),
+        :binary.copy(<<0x05, 3>>, 30)
+      ]
+
+      body =
+        IO.iodata_to_binary([
+          <<1000::little-64>>,
+          section.(0x01, [4, lp.("ev"), lp.("k"), lp.("a"), lp.(big)]),
+          section.(0x04, <<1, 0, 1, 1, 0xFF>>),
+          section.(0x05, event)
+        ])
+
+      refute Wire.dirty?(1, byte_size(body))
+      assert {:error, :output_budget} = Native.decode(body, KPK.batch_id(), nil, 1)
+
+      assert {:ok, %Batch{events: [_]}} =
+               Wire.decode(KPK.header(byte_size(body), count: 1) <> body)
     end
 
     test "decoder errors from the NIF", %{body: body} do

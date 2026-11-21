@@ -1,0 +1,6 @@
+{
+  "name": "0275-inline-invalid-utf8",
+  "description": "An inline string (0x06) that is not UTF-8",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

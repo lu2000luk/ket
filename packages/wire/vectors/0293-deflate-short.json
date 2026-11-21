@@ -1,0 +1,6 @@
+{
+  "name": "0293-deflate-short",
+  "description": "A valid deflate stream whose output is one byte short of body_len",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

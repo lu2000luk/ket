@@ -44,6 +44,8 @@ At least one of `anonymous_id` or `app_user_id` MUST be set. Before an event is 
 | One event, encoded as JSON | 256 KiB | event dropped (the server rejects the whole batch otherwise, SPEC.md §9) |
 | Events per batch | 1000 | split |
 | Compressed body | 1 MiB; uncompressed 4 MiB | split |
+| STRINGS entries per batch | 65,536 (SPEC.md §4) | split |
+| IDENTITY token | 4096 bytes, ASCII (a JWT) | no entry; the user's events stay unverified |
 
 Keys MUST NOT repeat inside one object. Dropped events count in `SDK_STATS.dropped`; every drop or truncation is logged in debug mode.
 
@@ -78,19 +80,24 @@ Values are mapped under `JSON.stringify` semantics, so a decoded KPK event equal
 | object with `toJSON` (Date, …) | the result of `toJSON()`, then mapped again |
 | `null`; NaN or ±Infinity | null (`0x00`) |
 | boolean | false / true (`0x01` / `0x02`) |
-| integer within ±(2^53 − 1), or a 64-bit integer type (JS `bigint`) | int (`0x03`); outside i64 is an error |
+| integer within ±(2^53 − 1), or a 64-bit integer type (JS `bigint`) | int (`0x03`); outside i64 is an error. Negative zero (`-0`, `-0.0`) is the int 0 (`JSON.stringify(-0)` is `0`) |
 | any other number | float (`0x04`) |
 | string matching `^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$` (lowercase only) | uuid ref (`0x0A`) |
 | string matching `^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$` that is a real date (re-formatting its time gives the same string) | timestamp (`0x09`) |
 | other string, UTF-8 longer than 256 bytes | inline string (`0x06`) |
+| a value that cannot be encoded: a cyclic structure, a throwing `toJSON` or getter, a `bigint` inside a depth-8 JSON text | dropped: the property is omitted (an array item becomes null) and counted, see below |
 | other string | string ref (`0x05`) |
 | array | array (`0x07`); `undefined` / function items become null |
 | other object | object (`0x08`); entries in their iteration order, `undefined` / function values skipped |
 | array or object at depth 8 or deeper (top-level map values are depth 0) | its `JSON.stringify` text, mapped as a string |
 
+Every string (names, ids, keys, values, tokens) is made well-formed before it is interned or encoded: each lone UTF-16 surrogate becomes U+FFFD, in every SDK whose strings can hold one. Two keys of one object that are equal after that keep the first.
+
+The encoder never throws for a value it cannot represent: it drops the property and counts it (`@ket/wire`: `encodeBody(batch, report)` fills `report.dropped_values`). The SDK logs each drop in debug mode and sends the count as `SDK_STATS.dropped_values` (a key older servers ignore). It throws only for a malformed event (`ts` not a non-negative integer, a bad uuid, an int outside i64), which the SDK rejects at capture time. Events are dropped by the SDK before batching (§2), never by the encoder.
+
 Uuid and timestamp detection is lossless: their JSON projection is the same string. Languages with native uuid and instant types map those directly to `0x0A` and `0x09`. Integral floats (`2.0`) and integers are indistinguishable in JS, so vectors contain neither integral floats nor integer literals outside i64.
 
-Map entries keep the input order. Languages whose maps are unordered MUST keep insertion order (vectors are written with the intended order and contain no integer-like keys, which JS would reorder).
+Map entries keep the input order. Languages whose maps are unordered MUST keep insertion order (vectors are written with the intended order and contain no integer-like keys). In JS, `Object.keys` lists array-index-like keys (`"1"`, `"42"`) first in ascending order, before the other keys in insertion order; the JS encoder writes that order, so a property set with such keys encodes to different bytes than the same set in another SDK. The decoded event is the same JSON object either way (key order is not significant); only the bytes differ, which is why vectors avoid such keys.
 
 ### 3.3 Schemas and extra
 
@@ -99,6 +106,13 @@ For each event, the top-level `properties` entries (after §3.2, `undefined` val
 The batch holds at most 64 such schemas. An event whose schema is new when 64 already exist uses the zero-field schema of its name instead (created if needed, and allowed past 64) and writes all its properties to `extra` in input order.
 
 Every field of a canonical schema is present, so presence bytes are all ones (`0xFF` per full byte, then `(1 << (nf mod 8)) − 1`).
+
+### 3.3.1 Byte-level canon
+
+- Every `uvarint` and `svarint` is minimal (no `80 00` style padding; decoders accept it, SPEC.md §2).
+- IDENTITY entries are written in the order the SDK was given them (the order of first use in the batch), at most one per `app_user_id`, and only for users that have an event in the batch.
+- Strings are well-formed (§3.2) before they are compared or written, and uuids are lowercased.
+- A zigzag value outside ±2^51 is computed in 64-bit integer arithmetic. A JS encoder must not use float math there: `-(2^52 + 1)` once decoded as `+2^52` (vector `0014`).
 
 ### 3.4 Contexts
 
@@ -124,25 +138,28 @@ These rules are mandatory (02 §4.13).
 - **Persist on capture.** `track` writes to a durable queue: IndexedDB with a localStorage fallback in the browser, SQLite or an append-only file on mobile, memory on servers (a file optionally).
 - **Batch triggers.** 20 events or 10 s (browser), 50 events or 30 s (mobile), 500 events or 1 s (server); also `flush()` and page hide / app background. Timers pause while offline (browser `navigator.onLine`, mobile reachability).
 - **Freeze the batch.** Once formed, a batch is encoded, given a UUIDv7 `batch_id`, and persisted as frame bytes. It is never re-batched. A retry patches only `sent_at_ms` and the `RETRY` flag in place (`markRetry`), never recompresses.
-- **Explicit uuids.** SDKs that persist events one by one and may re-batch them after a crash (mobile) MUST set `uuid` on every event. The browser SDK relies on derived uuids.
+- **Keep the events with the frame.** The SDK persists the logical events (§2) of a frozen batch next to its frame, or can re-derive them from it, until the batch is acknowledged or dropped. The responses below need them: a 413 split, a 415 re-encode and a 400 `unsupported_wire_version` fallback to JSON all rebuild the batch. A re-encode or a JSON fallback keeps the original `batch_id` and writes every event's derived uuid (SPEC.md §8, from the original `batch_id` and the event's index) as an explicit `uuid`, so the server dedups it against a send that already got through.
+- **Atomic freeze (browser).** Moving events from the queue into a frame, and deleting them from the queue, happens in one IndexedDB transaction: a crash leaves each event in the queue or in the frame, never in both and never in neither. With the localStorage or memory fallback no such transaction exists, so explicit uuids are mandatory there (next rule).
+- **One sender per origin (browser).** Tabs share the queue, so one tab sends at a time: take a Web Locks API lock (`navigator.locks.request`, named per key, `ifAvailable`) around the send loop, and let the holder drain every tab's frames. Without Web Locks each tab sends only its own queue, with explicit uuids.
+- **Explicit uuids.** SDKs that persist events one by one and may re-batch them after a crash (mobile), and the browser SDK on its localStorage, memory or no-Web-Locks fallbacks, MUST set `uuid` on every event. Otherwise the browser SDK relies on derived uuids.
 - **One request in flight** per SDK instance (ordering and battery); server SDKs up to 4.
-- **Retry** with full-jitter exponential backoff, base 1 s, cap 5 min, honoring `Retry-After`, forever while the batch is younger than 7 days; then drop it and count it in `SDK_STATS.dropped`.
+- **Retry** with full-jitter exponential backoff, base 1 s, cap 5 min, honoring `Retry-After`, while the batch is younger than 7 days; then drop it and count its events in `SDK_STATS.dropped`. Retryable: 404, 405, 408, 421, 429, every 5xx and network errors (a misrouted proxy or a deploy in progress can answer 404, 405 or 421 for a while). Every other 4xx drops the batch. A batch that keeps failing blocks the ones behind it (head-of-line order: one request in flight, oldest first), and the 7-day cap still applies to it.
 - **Responses** (02 §5.3):
 
 | Status | Action |
 |---|---|
 | 200 | done (also when `duplicate: true`); a changed `cfg_version` triggers a flag refetch |
-| 408, 429, 5xx, network error | retry |
-| 413 | split the batch in two; each half gets a new `batch_id` and explicit uuids, so dedup holds |
-| 415 | re-encode with codec 0 or 1 |
-| 400 `unsupported_wire_version` | switch to JSON until the next `GET /i/v1/capabilities` refresh |
-| other 400 / 4xx | drop and log |
+| 404, 405, 408, 421, 429, 5xx, network error | retry |
+| 413 | a batch of 2 or more events: split in two, each half gets a new `batch_id` and explicit uuids (the original derived ones), so dedup holds. A single event: drop it and count it in `SDK_STATS.dropped` (no loop) |
+| 415 | re-encode with codec 0 or 1 (same `batch_id`, explicit uuids) |
+| 400 `unsupported_wire_version` | switch to JSON until the next `GET /i/v1/capabilities` refresh; this batch is resent as JSON (same `batch_id`, explicit uuids) |
+| other 400 / 4xx | drop, log, and count in `SDK_STATS.dropped` |
 | 401 / 403 | pause sending for 1 h |
 
 - **Caps.** 10k events / 5 MB persisted (browser), 50k / 20 MB (mobile). On overflow drop the oldest and count them.
 - **Page unload.** `fetch(…, { keepalive: true })` has a 64 KiB in-flight cap, so beacon batches are capped at 60 KB compressed; `navigator.sendBeacon` (key in `?k=`) is the fallback. Unsent batches stay persisted for the next load.
 - **Auth.** `Authorization: Bearer ket_pk_…`, or `?k=ket_pk_…` for `sendBeacon`. `Content-Type: application/vnd.ket.kpk`; no `Content-Encoding`.
-- **SDK_STATS** carries `dropped`, `queue_len`, `retries` and `oldest_ms` (age of the oldest queued event). An SDK SHOULD attach it whenever `dropped` or `retries` is non-zero.
+- **SDK_STATS** carries `dropped`, `retries` (and `dropped_values`, §3.2) as deltas, never running totals: what accumulated since the previous frame was frozen, which with one request in flight is since the last acknowledged frame. The delta is part of the frame's bytes, so a retry repeats it unchanged and the server, deduping on `batch_id`, counts it once; a frame dropped without an acknowledgment gives its delta back to the counters. `queue_len` and `oldest_ms` (age of the oldest queued event) are gauges read when the frame is frozen. An SDK SHOULD attach SDK_STATS whenever a counter is non-zero.
 
 ## 5. Conformance and golden vectors
 
@@ -176,8 +193,8 @@ To check an encode vector with a compressed codec, decompress the `.kpk` data (a
 ### 5.3 `@ket/wire` API
 
 ```ts
-encodeBody(batch: KpkBatch): Uint8Array                     // canonical body, §3
-encodeFrame(body: Uint8Array, o: FrameOptions): Uint8Array  // header + (o.data ?? body)
+encodeBody(batch: KpkBatch, report?: EncodeReport): Uint8Array // canonical body, §3; report.dropped_values
+encodeFrame(body: Uint8Array, o: FrameOptions): Uint8Array  // header + body (codec 0) or o.data (codecs 1-3, required)
 markRetry(frame: Uint8Array, sentAt: number): void          // in place: sent_at_ms, RETRY
 compress(body, "deflate-raw" | "gzip"): Promise<Uint8Array> // CompressionStream
 crc32c(data: Uint8Array): number
@@ -185,7 +202,8 @@ uuidBytes(uuid: string): Uint8Array
 CODEC_*, CONSENT_* constants; types KpkEvent, KpkBatch, FrameOptions, Codec, Props
 // test-only, "@ket/wire/decode":
 decodeFrame(frame, decompress?): Decoded                    // throws KpkError { code }
-decodeBody(body, batchId), deriveUuid(ts, batchId, index), uuidString(bytes)
+                                                            // decompress must be strict: scripts/decompress.ts
+decodeBody(body, batchId, expectedEvents?), deriveUuid(ts, batchId, index), uuidString(bytes)
 ```
 
 ## 6. Decoder rulings SDKs can rely on
@@ -199,4 +217,6 @@ These close the points 02 §4 leaves open (spike S4) and are enforced by the vec
 5. Timestamps outside years 0000–9999 and non-finite floats become `null` with a warning (`0102`).
 6. An event with no distinct id is skipped with a warning and keeps its index for uuid derivation (`0013`).
 7. Output budget: 256 KiB of JSON per event or context and 64 × `body_len` per batch, else `invalid_frame` (`0249`).
-8. Malformed `SDK_STATS` or `IDENTITY` fails the batch like any other section (`0247`).
+8. Malformed `SDK_STATS` or `IDENTITY` fails the batch like any other section (`0247`, `0250`–`0254`).
+9. A compressed stream must end exactly at the end of the data and yield exactly `body_len` bytes: trailing bytes, a second gzip member or zstd frame (even an empty one) and a short stream are `invalid_frame` (`0290`–`0301`).
+10. Table limits: STRINGS ≤ 65,536, CONTEXTS and IDENTITY ≤ `event_count`, IDENTITY token ≤ 4096 bytes and ASCII, EVENTS count = the header's `event_count` (`0210`, `0281`–`0286`).

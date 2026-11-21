@@ -1,0 +1,6 @@
+{
+  "name": "0250-sdk-stats-truncated",
+  "description": "SDK_STATS whose only entry has no value",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

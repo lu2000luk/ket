@@ -1,0 +1,6 @@
+{
+  "name": "0292-deflate-empty-member",
+  "description": "A deflate stream followed by an empty member",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

@@ -58,7 +58,7 @@ export interface FrameOptions {
   /** `batch.events.length`, 1..1000. */
   eventCount: number;
   codec?: Codec;
-  /** The body compressed with `codec`; defaults to the body itself (codec 0). */
+  /** The body compressed with `codec`; required unless the codec is 0 (which sends the body). */
   data?: Uint8Array;
   /** Append a CRC-32C of the uncompressed body. */
   crc?: boolean;
@@ -87,6 +87,11 @@ const TS_RE = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/;
 const I64_MIN = -0x8000000000000000n;
 const I64_MAX = 0x7fffffffffffffffn;
 const te = new TextEncoder();
+// Lone surrogates become U+FFFD before anything is interned or encoded (SDK_SPEC.md §3.2).
+const LONE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+const wf = (s: string) => s.replace(LONE, "�");
+/** Values the encoder could not represent and left out; reset by every `encodeBody` call. */
+let dropped = 0;
 
 type Out = number[];
 // biome-ignore lint/suspicious/noExplicitAny: the payload's type follows the tag
@@ -105,7 +110,9 @@ const uv = (o: Out, n: number) => {
 };
 
 const sv = (o: Out, n: number | bigint) => {
-  if (typeof n === "number") return uv(o, n < 0 ? -2 * n - 1 : 2 * n);
+  // Zigzag doubles the magnitude: past 2^51 the float math is no longer exact, so use BigInt.
+  if (typeof n === "number" && Math.abs(n) <= 2 ** 51) return uv(o, n < 0 ? -2 * n - 1 : 2 * n);
+  n = BigInt(n);
   if (n < I64_MIN || n > I64_MAX) throw new RangeError("KPK int out of i64 range");
   let z = n < 0n ? -2n * n - 1n : 2n * n;
   while (z > 127n) {
@@ -124,6 +131,16 @@ const u64 = (o: Out, n: number) => {
 
 /** A value's tag and payload under JSON.stringify semantics (SDK_SPEC.md §3.2). */
 const norm = (v: unknown, depth: number): Norm | undefined => {
+  try {
+    return norm1(v, depth);
+  } catch {
+    // A throwing `toJSON` or getter, a cyclic structure, a bigint inside a depth-8 JSON text.
+    dropped++;
+    return undefined;
+  }
+};
+
+const norm1 = (v: unknown, depth: number): Norm | undefined => {
   if (v !== null && typeof v === "object" && typeof (v as Date).toJSON === "function")
     v = (v as Date).toJSON();
   switch (typeof v) {
@@ -134,20 +151,21 @@ const norm = (v: unknown, depth: number): Norm | undefined => {
     case "bigint":
       return [INT, v];
     case "string": {
-      if (v.length === 36 && UUID_RE.test(v)) return [UUID, v];
-      if (v.length === 24 && TS_RE.test(v)) {
-        const t = Date.parse(v);
-        if (!Number.isNaN(t) && new Date(t).toISOString() === v) return [TS, t];
+      const w = wf(v);
+      if (w.length === 36 && UUID_RE.test(w)) return [UUID, w];
+      if (w.length === 24 && TS_RE.test(w)) {
+        const t = Date.parse(w);
+        if (!Number.isNaN(t) && new Date(t).toISOString() === w) return [TS, t];
       }
-      if (v.length > INLINE_OVER / 3) {
-        const b = te.encode(v);
+      if (w.length > INLINE_OVER / 3) {
+        const b = te.encode(w);
         if (b.length > INLINE_OVER) return [INLINE, b];
       }
-      return [STR, v];
+      return [STR, w];
     }
     case "object":
       if (v === null) return [NULL, v];
-      if (depth >= MAX_DEPTH) return norm(JSON.stringify(v), depth);
+      if (depth >= MAX_DEPTH) return norm1(JSON.stringify(v), depth);
       return [Array.isArray(v) ? ARRAY : OBJECT, v];
   }
   return undefined;
@@ -155,9 +173,15 @@ const norm = (v: unknown, depth: number): Norm | undefined => {
 
 const entries = (obj: Props, depth: number): [string, Norm][] => {
   const out: [string, Norm][] = [];
-  for (const k of Object.keys(obj)) {
-    const n = norm(obj[k], depth);
-    if (n) out.push([k, n]);
+  const seen = new Set<string>();
+  for (const key of Object.keys(obj)) {
+    const k = wf(key);
+    if (seen.has(k)) continue; // two keys equal after U+FFFD replacement: the first wins
+    const n = norm(obj[key], depth);
+    if (n) {
+      seen.add(k);
+      out.push([k, n]);
+    }
   }
   return out;
 };
@@ -189,8 +213,19 @@ const section = (o: Out, type: number, payload: Out) => {
   push(o, payload);
 };
 
-/** The uncompressed KPK body (SPEC.md §4), canonical encoding (SDK_SPEC.md §3). */
-export function encodeBody(batch: KpkBatch): Uint8Array {
+/** What `encodeBody` left out because it could not be represented (SDK_SPEC.md §3.2). */
+export interface EncodeReport {
+  /** Property values dropped (cyclic, a throwing `toJSON`, a bigint inside a depth-8 JSON text). */
+  dropped_values: number;
+}
+
+/**
+ * The uncompressed KPK body (SPEC.md §4), canonical encoding (SDK_SPEC.md §3). It throws only for
+ * a malformed event (bad `ts`, uuid or consent, an int outside i64); a value it cannot encode is
+ * dropped, and counted in `report.dropped_values` for the SDK's `SDK_STATS` and debug log.
+ */
+export function encodeBody(batch: KpkBatch, report?: EncodeReport): Uint8Array {
+  dropped = 0;
   const { events } = batch;
   let base = Infinity;
   for (const e of events) {
@@ -203,7 +238,7 @@ export function encodeBody(batch: KpkBatch): Uint8Array {
   const ctxBytes: Out[] = [];
   const schemas = table<string>();
   const schemaBytes: Out[] = [];
-  const str = (s: string) => intern(strs, s);
+  const str = (s: string) => intern(strs, wf(s));
   // Validated when the UUIDS section is written.
   const uuid = (s: string) => intern(uuids, s.toLowerCase());
 
@@ -252,6 +287,7 @@ export function encodeBody(batch: KpkBatch): Uint8Array {
 
   const ev: Out = [];
   for (const e of events) {
+    const name = wf(e.event);
     const props = e.properties ? entries(e.properties, 0) : [];
     let fields: [string, Norm][] = [];
     let extra: [string, Norm][] = [];
@@ -259,7 +295,7 @@ export function encodeBody(batch: KpkBatch): Uint8Array {
       (p[1][0] !== NULL && fields.length < MAX_FIELDS ? fields : extra).push(p);
     const type = (n: Norm) => (n[0] === TRUE || n[0] === FALSE ? BOOL : n[0]);
     const key = (fs: [string, Norm][]) =>
-      JSON.stringify([e.event, ...fs.map((f) => [f[0], type(f[1])])]);
+      JSON.stringify([name, ...fs.map((f) => [f[0], type(f[1])])]);
     let sk = key(fields);
     if (!schemas.map.has(sk) && schemas.list.length >= MAX_SCHEMAS) {
       fields = [];
@@ -268,7 +304,7 @@ export function encodeBody(batch: KpkBatch): Uint8Array {
     }
     if (!schemas.map.has(sk)) {
       const s: Out = [];
-      uv(s, str(e.event));
+      uv(s, str(name));
       uv(s, fields.length);
       for (const [k, n] of fields) {
         uv(s, str(k));
@@ -364,6 +400,7 @@ export function encodeBody(batch: KpkBatch): Uint8Array {
   section(body, 0x05, evs);
   if (batch.sdk_stats) section(body, 0x80, stats);
   if (ids.length) section(body, 0x81, ids);
+  if (report) report.dropped_values = dropped;
   return Uint8Array.from(body);
 }
 
@@ -372,15 +409,25 @@ const setU64 = (v: DataView, at: number, n: number) => {
   v.setUint32(at + 4, Math.floor(n / 2 ** 32), true);
 };
 
-/** The frame (SPEC.md §3): header plus `data` (the body, or the body compressed with `codec`). */
+/**
+ * The frame (SPEC.md §3): header plus `data` (the body, or the body compressed with `codec`).
+ * `eventCount` MUST equal the number of events `body` was encoded from (`batch.events.length`);
+ * this function has only the bytes and cannot check it, the server answers `invalid_frame`.
+ * Codec 0 always sends `body` itself.
+ */
 export function encodeFrame(body: Uint8Array, o: FrameOptions): Uint8Array {
   if (!(o.eventCount >= 1 && o.eventCount <= 1000)) throw new RangeError("KPK: 1..1000 events");
   if (body.length > 4 * 1024 * 1024) throw new RangeError("KPK: body over 4 MiB");
-  const data = o.data ?? body;
+  const codec = o.codec ?? 0;
+  if (!(codec >= 0 && codec <= 3 && Number.isInteger(codec)))
+    throw new RangeError("KPK: bad codec");
+  // The caller compresses (the platform's compressor differs): a codec needs its data.
+  if (codec !== 0 && !o.data) throw new TypeError("KPK: codec without compressed data");
+  const data = codec === 0 ? body : (o.data as Uint8Array);
   const at = o.crc ? 40 : 36;
   const f = new Uint8Array(at + data.length);
   const v = new DataView(f.buffer);
-  f.set([0x4b, 0x50, 0x4b, 1, o.codec ?? 0, (o.crc ? 2 : 0) | (o.retry ? 4 : 0)]);
+  f.set([0x4b, 0x50, 0x4b, 1, codec, (o.crc ? 2 : 0) | (o.retry ? 4 : 0)]);
   v.setUint16(6, o.eventCount, true);
   f.set(uuidBytes(o.batchId), 8);
   setU64(v, 24, o.sentAt);

@@ -1,0 +1,34 @@
+{
+  "name": "0105-strings-65536",
+  "description": "65,536 STRINGS entries, the most a batch may hold",
+  "kind": "decode",
+  "expected": {
+    "batch_id": "019aa0f1-2c3d-7a11-9b22-334455667788",
+    "sent_at_ms": 1795168805250,
+    "retry": false,
+    "base_ts": 1000,
+    "contexts": [],
+    "events": [
+      {
+        "event": "ev",
+        "ts": 1000,
+        "uuid": "00000000-03e8-7a11-9b22-334455667788",
+        "anonymous_id": "a",
+        "app_user_id": null,
+        "session_id": null,
+        "context": null,
+        "consent": 16385,
+        "properties": {
+          "k": 1
+        },
+        "set": null,
+        "set_once": null,
+        "unset": [],
+        "groups": []
+      }
+    ],
+    "identity": [],
+    "sdk_stats": null,
+    "warnings": {}
+  }
+}

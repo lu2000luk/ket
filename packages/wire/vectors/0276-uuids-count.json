@@ -1,0 +1,6 @@
+{
+  "name": "0276-uuids-count",
+  "description": "UUIDS count 2 with room for one uuid",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

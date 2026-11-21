@@ -1,7 +1,9 @@
 //! `Ket.Wire.Native`: decoded batches as Erlang terms (02 §4.14). All binaries are fresh copies,
 //! so nothing returned references the request body.
 
-use crate::{Batch, Error, Event, crc32c, decode};
+use crate::{
+    Batch, Error, Event, NORMAL_OUTPUT_PER_BODY_BYTE, OUTPUT_PER_BODY_BYTE, crc32c, decode_with,
+};
 use rustler::types::tuple::make_tuple;
 use rustler::{Binary, Encoder, Env, NewBinary, NifResult, Term};
 
@@ -18,22 +20,33 @@ mod atoms {
         unsupported_dict,
         batch_too_large,
         body_too_large,
+        output_budget,
         non_finite_float,
         timestamp_out_of_range,
         missing_distinct_id,
     }
 }
 
-/// For batches the caller expects to finish well under 1 ms. `crc` is the frame's CRC-32C of
-/// `body`, or `nil` when the `CRC` flag is clear.
+/// For batches the caller expects to finish well under 1 ms, so the output budget is small and
+/// spending it returns `{:error, :output_budget}` (retry with `decode_dirty`). `crc` is the
+/// frame's CRC-32C of `body`, or `nil` when the `CRC` flag is clear; `event_count` is the
+/// header's, which the EVENTS count must equal.
 #[rustler::nif(name = "decode")]
 fn decode_nif<'a>(
     env: Env<'a>,
     body: Binary,
     batch_id: Binary,
     crc: Option<u32>,
+    event_count: usize,
 ) -> NifResult<Term<'a>> {
-    run(env, &body, &batch_id, crc)
+    run(
+        env,
+        &body,
+        &batch_id,
+        crc,
+        event_count,
+        NORMAL_OUTPUT_PER_BODY_BYTE,
+    )
 }
 
 #[rustler::nif(name = "decode_dirty", schedule = "DirtyCpu")]
@@ -42,17 +55,40 @@ fn decode_dirty_nif<'a>(
     body: Binary,
     batch_id: Binary,
     crc: Option<u32>,
+    event_count: usize,
 ) -> NifResult<Term<'a>> {
-    run(env, &body, &batch_id, crc)
+    run(
+        env,
+        &body,
+        &batch_id,
+        crc,
+        event_count,
+        OUTPUT_PER_BODY_BYTE,
+    )
 }
 
-fn run<'a>(env: Env<'a>, body: &[u8], batch_id: &[u8], crc: Option<u32>) -> NifResult<Term<'a>> {
+fn run<'a>(
+    env: Env<'a>,
+    body: &[u8],
+    batch_id: &[u8],
+    crc: Option<u32>,
+    event_count: usize,
+    output_per_byte: usize,
+) -> NifResult<Term<'a>> {
     let batch_id = batch_id.try_into().map_err(|_| rustler::Error::BadArg)?;
     let checked = match crc {
         Some(c) if c != crc32c(body) => Err(Error::InvalidFrame),
-        _ => build(env, body, batch_id),
+        _ => build(env, body, batch_id, event_count, output_per_byte),
     };
     Ok(match checked {
+        // At the full budget there is nothing to retry with.
+        Err(Error::OutputBudget) if output_per_byte == OUTPUT_PER_BODY_BYTE => make_tuple(
+            env,
+            &[
+                atoms::error().encode(env),
+                atoms::invalid_frame().encode(env),
+            ],
+        ),
         Ok(term) => term,
         Err(e) => make_tuple(
             env,
@@ -71,12 +107,19 @@ fn error_atom(e: Error) -> rustler::Atom {
         Error::UnsupportedDict => atoms::unsupported_dict(),
         Error::BatchTooLarge => atoms::batch_too_large(),
         Error::BodyTooLarge => atoms::body_too_large(),
+        Error::OutputBudget => atoms::output_budget(),
     }
 }
 
 /// `{:ok, base_ts, event_count, contexts_json, events, warnings, identity, sdk_stats_json}`
-fn build<'a>(env: Env<'a>, body: &[u8], batch_id: [u8; 16]) -> Result<Term<'a>, Error> {
-    let mut batch = decode(body, batch_id)?;
+fn build<'a>(
+    env: Env<'a>,
+    body: &[u8],
+    batch_id: [u8; 16],
+    event_count: usize,
+    output_per_byte: usize,
+) -> Result<Term<'a>, Error> {
+    let mut batch = decode_with(body, batch_id, Some(event_count), output_per_byte)?;
     let nil = atoms::nil().encode(env);
     let mut terms = Terms {
         env,

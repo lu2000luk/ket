@@ -1,0 +1,6 @@
+{
+  "name": "0261-app-user-ref",
+  "description": "app_user ref past STRINGS",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

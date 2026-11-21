@@ -106,12 +106,7 @@ defmodule Ket.Wire do
 
   # The NIF checks the CRC-32C, so a 4 MiB checksum runs on the dirty scheduler with the decode.
   defp decode_body(body, %{event_count: count} = h) do
-    result =
-      if dirty?(count, byte_size(body)),
-        do: Native.decode_dirty(body, h.batch_id, h.crc32c),
-        else: Native.decode(body, h.batch_id, h.crc32c)
-
-    case result do
+    case native(body, h) do
       {:ok, base_ts, ^count, contexts, events, warnings, identity, sdk_stats} ->
         {:ok,
          %Batch{
@@ -134,6 +129,19 @@ defmodule Ket.Wire do
     end
   end
 
+  # The header count is passed down: the NIF checks it against EVENTS before it allocates for it.
+  # A batch the normal scheduler's small output budget refuses is retried once with the full one.
+  defp native(body, %{event_count: count, batch_id: id, crc32c: crc}) do
+    if dirty?(count, byte_size(body)) do
+      Native.decode_dirty(body, id, crc, count)
+    else
+      case Native.decode(body, id, crc, count) do
+        {:error, :output_budget} -> Native.decode_dirty(body, id, crc, count)
+        result -> result
+      end
+    end
+  end
+
   # Every decompressor stops at body_len + one output chunk (bomb guard, 02 §4.3).
   defp decompress(0, data, len) when byte_size(data) == len, do: {:ok, data}
   defp decompress(0, _, _), do: {:error, :invalid_frame}
@@ -142,7 +150,30 @@ defmodule Ket.Wire do
   defp decompress(3, data, len), do: unzstd(data, len)
   defp decompress(_, _, _), do: {:error, :unsupported_codec}
 
+  # The stream must end at the last input byte (SPEC §3): no trailing garbage, no further gzip
+  # members. Erlang's zlib stops at the end of the first stream and answers `continue`, then an
+  # empty `finished`, when input is left over. A clean stream can end that way too (output an exact
+  # multiple of its 16 KiB chunk), so that case is settled by inflating the input minus its last
+  # byte: a clean stream is then truncated, a stream with a tail still complete.
   defp inflate(data, len, window_bits) do
+    case inflate_once(data, len, window_bits) do
+      {:ok, body, :maybe_tail} ->
+        trimmed = binary_part(data, 0, byte_size(data) - 1)
+
+        case inflate_once(trimmed, len, window_bits) do
+          {:ok, _, _} -> {:error, :invalid_frame}
+          {:error, _} -> {:ok, body}
+        end
+
+      {:ok, body, :done} ->
+        {:ok, body}
+
+      {:error, _} = error ->
+        error
+    end
+  end
+
+  defp inflate_once(data, len, window_bits) do
     z = :zlib.open()
 
     try do
@@ -156,18 +187,32 @@ defmodule Ket.Wire do
   end
 
   defp inflate_loop(z, {status, out}, acc, size, len) do
-    size = size + IO.iodata_length(out)
+    n = IO.iodata_length(out)
+    size = size + n
 
     cond do
-      size > len -> {:error, :invalid_frame}
-      status == :continue -> inflate_loop(z, :zlib.safeInflate(z, []), [acc | out], size, len)
-      size == len and :zlib.inflateEnd(z) == :ok -> {:ok, IO.iodata_to_binary([acc | out])}
-      true -> {:error, :invalid_frame}
+      size > len ->
+        {:error, :invalid_frame}
+
+      status == :continue ->
+        inflate_loop(z, :zlib.safeInflate(z, []), [acc | out], size, len)
+
+      size == len and :zlib.inflateEnd(z) == :ok ->
+        {:ok, IO.iodata_to_binary([acc | out]), if(n == 0, do: :maybe_tail, else: :done)}
+
+      true ->
+        {:error, :invalid_frame}
     end
   end
 
   # Only zstd:stream/2 is used: zstd:finish/2 flushes without an output bound.
   defp unzstd(data, len) do
+    if zstd_frame_end(data) == byte_size(data),
+      do: unzstd_frame(data, len),
+      else: {:error, :invalid_frame}
+  end
+
+  defp unzstd_frame(data, len) do
     {:ok, ctx} = :zstd.context(:decompress, %{windowLogMax: 22})
 
     try do
@@ -197,4 +242,36 @@ defmodule Ket.Wire do
       true -> unzstd_loop(ctx, :zstd.stream(ctx, rest), [acc | out], size, len)
     end
   end
+
+  # Where the zstd frame at the start of `data` ends (RFC 8878 §3.1): the decoder API does not
+  # say, and a second frame (even an empty or skippable one) must not follow the first.
+  defp zstd_frame_end(<<0xFD2FB528::little-32, fhd, rest::binary>>) do
+    single = fhd >>> 5 &&& 1
+    fcs = if single == 1 and fhd >>> 6 == 0, do: 1, else: elem({0, 2, 4, 8}, fhd >>> 6)
+    head = 1 - single + elem({0, 1, 2, 4}, fhd &&& 3) + fcs
+
+    case rest do
+      <<_::binary-size(^head), blocks::binary>> -> zstd_blocks(blocks, 5 + head, fhd >>> 2 &&& 1)
+      _ -> :error
+    end
+  end
+
+  defp zstd_frame_end(_), do: :error
+
+  defp zstd_blocks(<<h::little-24, rest::binary>>, at, checksum) when (h >>> 1 &&& 3) != 3 do
+    skip = if (h >>> 1 &&& 3) == 1, do: 1, else: h >>> 3
+
+    case rest do
+      <<_::binary-size(^skip), tail::binary>> when (h &&& 1) == 0 ->
+        zstd_blocks(tail, at + 3 + skip, checksum)
+
+      <<_::binary-size(^skip), tail::binary>> when byte_size(tail) >= 4 * checksum ->
+        at + 3 + skip + 4 * checksum
+
+      _ ->
+        :error
+    end
+  end
+
+  defp zstd_blocks(_, _, _), do: :error
 end

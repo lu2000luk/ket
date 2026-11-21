@@ -1,0 +1,6 @@
+{
+  "name": "0268-depth-9-set",
+  "description": "9 nested arrays in set",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

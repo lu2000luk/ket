@@ -1,0 +1,6 @@
+{
+  "name": "0252-trailing-bytes-strings",
+  "description": "A byte after the last STRINGS entry",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

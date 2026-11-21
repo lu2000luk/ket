@@ -1,0 +1,6 @@
+{
+  "name": "0259-schema-index",
+  "description": "Event schema index past SCHEMAS",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

@@ -1,0 +1,6 @@
+{
+  "name": "0295-gzip-second-member",
+  "description": "The body split over two gzip members: each decodes on its own, the second is trailing",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

@@ -1,0 +1,6 @@
+{
+  "name": "0279-batch-budget",
+  "description": "3 events of 200 refs to a 1 KiB string: each under 256 KiB, together over 64 x body_len",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

@@ -1,0 +1,6 @@
+{
+  "name": "0284-identity-token-4097",
+  "description": "An IDENTITY token of 4097 bytes",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

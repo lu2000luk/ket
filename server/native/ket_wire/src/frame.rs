@@ -3,7 +3,7 @@
 //! fuzz target and tests.
 
 use crate::reader::Reader;
-use crate::{Batch, Error, crc32c, decode};
+use crate::{Batch, Error, OUTPUT_PER_BODY_BYTE, crc32c, decode_with};
 
 const FLAG_DICT: u8 = 0x01;
 const FLAG_CRC: u8 = 0x02;
@@ -57,10 +57,12 @@ pub fn decode_frame(frame: &[u8]) -> Result<Frame<'_>, Error> {
     if !r.is_empty() || crc.is_some_and(|c| c != crc32c(body)) {
         return Err(Error::InvalidFrame);
     }
-    let batch = decode(body, batch_id)?;
-    if batch.event_count != usize::from(count) {
-        return Err(Error::InvalidFrame);
-    }
+    let batch = decode_with(
+        body,
+        batch_id,
+        Some(usize::from(count)),
+        OUTPUT_PER_BODY_BYTE,
+    )?;
     Ok(Frame {
         batch_id,
         sent_at_ms,

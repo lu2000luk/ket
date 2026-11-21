@@ -42,6 +42,10 @@ pub enum Error {
     UnsupportedDict,
     BatchTooLarge,
     BodyTooLarge,
+    /// The output budget is spent. A caller that decoded with the full [`OUTPUT_PER_BODY_BYTE`]
+    /// reports it as `invalid_frame`; with the smaller non-dirty budget it retries on a dirty
+    /// scheduler (`Ket.Wire`).
+    OutputBudget,
 }
 
 /// Per-batch counts of values or events the decoder replaced or dropped.
@@ -74,6 +78,12 @@ const MAX_SCHEMA_FIELDS: usize = 64;
 /// 02 §4.14: all JSON written is bounded by a multiple of `body_len` (64 × 4 MiB = 256 MiB =
 /// 1000 events × 256 KiB). Not 4×: repeated string refs make ~20× normal (web-1000 fixture: 19×).
 pub const OUTPUT_PER_BODY_BYTE: usize = 64;
+/// The budget on a normal scheduler (02 §4.14); a batch past it is retried with the full one.
+pub const NORMAL_OUTPUT_PER_BODY_BYTE: usize = 8;
+/// SPEC §4: caps that keep table allocation a small multiple of `body_len`.
+const MAX_EVENTS: usize = 1000;
+const MAX_STRINGS: usize = 65_536;
+const MAX_TOKEN: usize = 4096;
 /// 02 §2.2 "single event encoded": properties + set + set_once of one event, and one context.
 const MAX_EVENT_JSON: usize = 256 * 1024;
 
@@ -122,10 +132,8 @@ impl<'a> Tables<'a> {
 
     fn uuid(&self, i: usize) -> Result<[u8; 16], Error> {
         let start = i.checked_mul(16).ok_or(Error::InvalidFrame)?;
-        let bytes = self
-            .uuids
-            .get(start..start + 16)
-            .ok_or(Error::InvalidFrame)?;
+        let end = start.checked_add(16).ok_or(Error::InvalidFrame)?;
+        let bytes = self.uuids.get(start..end).ok_or(Error::InvalidFrame)?;
         bytes.try_into().map_err(|_| Error::InvalidFrame)
     }
 
@@ -194,6 +202,18 @@ pub struct Batch<'a> {
 
 /// Parses the section framing and the tables. Events are decoded lazily by [`Batch::next_event`].
 pub fn decode(body: &[u8], batch_id: [u8; 16]) -> Result<Batch<'_>, Error> {
+    decode_with(body, batch_id, None, OUTPUT_PER_BODY_BYTE)
+}
+
+/// [`decode`] with the frame header's `event_count` (checked against the EVENTS count as soon as
+/// that section's header is read) and an output budget of `output_per_byte` × `body.len()`.
+pub fn decode_with(
+    body: &[u8],
+    batch_id: [u8; 16],
+    event_count: Option<usize>,
+    output_per_byte: usize,
+) -> Result<Batch<'_>, Error> {
+    let max_count = event_count.unwrap_or(MAX_EVENTS);
     let mut r = Reader::new(body);
     let base_ts = r.u64le()?;
     let mut t = Tables::default();
@@ -205,7 +225,7 @@ pub fn decode(body: &[u8], batch_id: [u8; 16]) -> Result<Batch<'_>, Error> {
     let mut sdk_stats = None;
     let mut last = None;
     let mut required = 0u8;
-    let mut budget = body.len().saturating_mul(OUTPUT_PER_BODY_BYTE);
+    let mut budget = body.len().saturating_mul(output_per_byte);
 
     while !r.is_empty() {
         let ty = r.u8()?;
@@ -218,6 +238,9 @@ pub fn decode(body: &[u8], batch_id: [u8; 16]) -> Result<Batch<'_>, Error> {
         match ty {
             STRINGS => {
                 let n = p.count(1)?;
+                if n > MAX_STRINGS {
+                    return Err(Error::InvalidFrame);
+                }
                 t.strings.reserve_exact(n);
                 for _ in 0..n {
                     let len = p.index()?;
@@ -235,6 +258,9 @@ pub fn decode(body: &[u8], batch_id: [u8; 16]) -> Result<Batch<'_>, Error> {
             }
             CONTEXTS => {
                 let n = p.count(1)?;
+                if n > max_count {
+                    return Err(Error::InvalidFrame);
+                }
                 let mut json = Json {
                     tables: &t,
                     base_ts,
@@ -266,9 +292,7 @@ pub fn decode(body: &[u8], batch_id: [u8; 16]) -> Result<Batch<'_>, Error> {
                 (t.contexts, t.ctx_entries, t.ctx_json) = (ranges, entries, buf);
             }
             SCHEMAS => {
-                let n = p.count(2)?;
-                t.schemas.reserve_exact(n);
-                for _ in 0..n {
+                for _ in 0..p.count(2)? {
                     let name = p.index()?;
                     t.string(name)?;
                     let nf = p.index()?;
@@ -293,6 +317,9 @@ pub fn decode(body: &[u8], batch_id: [u8; 16]) -> Result<Batch<'_>, Error> {
             }
             EVENTS => {
                 let n = p.count(1)?;
+                if event_count.is_some_and(|c| c != n) {
+                    return Err(Error::InvalidFrame);
+                }
                 events = Some((n, p));
                 p = Reader::default();
             }
@@ -310,12 +337,20 @@ pub fn decode(body: &[u8], batch_id: [u8; 16]) -> Result<Batch<'_>, Error> {
             }
             IDENTITY => {
                 let n = p.count(2)?;
+                // EVENTS sorts before IDENTITY, so its count is known; at most one entry per event.
+                if events.as_ref().is_none_or(|&(ec, _)| n > ec) {
+                    return Err(Error::InvalidFrame);
+                }
                 identity.reserve_exact(n);
                 for _ in 0..n {
                     let app_user = p.index()?;
                     t.string(app_user)?;
                     let len = p.index()?;
-                    identity.push((app_user, p.bytes(len)?));
+                    let token = p.bytes(len)?;
+                    if len > MAX_TOKEN || !token.is_ascii() {
+                        return Err(Error::InvalidFrame);
+                    }
+                    identity.push((app_user, token));
                 }
             }
             0x82..=0xFF => continue,
@@ -332,20 +367,22 @@ pub fn decode(body: &[u8], batch_id: [u8; 16]) -> Result<Batch<'_>, Error> {
     }
 
     match events {
-        Some((event_count, events)) if required == 3 => Ok(Batch {
-            base_ts,
-            event_count,
-            warnings,
-            identity,
-            sdk_stats,
-            tables: t,
-            batch_id,
-            events,
-            next: 0,
-            seen,
-            stamp,
-            budget,
-        }),
+        Some((event_count, events)) if required == 3 && t.contexts.len() <= event_count => {
+            Ok(Batch {
+                base_ts,
+                event_count,
+                warnings,
+                identity,
+                sdk_stats,
+                tables: t,
+                batch_id,
+                events,
+                next: 0,
+                seen,
+                stamp,
+                budget,
+            })
+        }
         _ => Err(Error::InvalidFrame),
     }
 }
@@ -392,7 +429,7 @@ impl<'a> Batch<'a> {
         self.budget = self
             .budget
             .checked_sub(out.len() - start)
-            .ok_or(Error::InvalidFrame)?;
+            .ok_or(Error::OutputBudget)?;
         Ok(())
     }
 
@@ -529,7 +566,7 @@ impl<'a> Batch<'a> {
 fn charge(used: &mut usize, len: usize, cap: usize) -> Result<(), Error> {
     *used += len;
     if *used > cap {
-        Err(Error::InvalidFrame)
+        Err(Error::OutputBudget)
     } else {
         Ok(())
     }

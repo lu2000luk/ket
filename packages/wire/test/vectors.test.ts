@@ -144,3 +144,68 @@ test("the encoder rejects what it cannot frame", () => {
     RangeError,
   );
 });
+
+test("encodeFrame refuses a codec without compressed data, or a bad codec", () => {
+  const body = encodeBody({ events: [{ event: "e", ts: 1, anonymous_id: "a" }] });
+  const opts = { batchId: "019aa0f1-2c3d-7a11-9b22-334455667788", sentAt: 1, eventCount: 1 };
+  assert.throws(() => encodeFrame(body, { ...opts, codec: 1 }), TypeError);
+  assert.throws(() => encodeFrame(body, { ...opts, codec: 4 as Codec, data: body }), RangeError);
+  // Codec 0 sends the body itself.
+  const frame = encodeFrame(body, { ...opts, data: new Uint8Array(3) });
+  assert.equal(frame.length, 36 + body.length);
+});
+
+test("encodeBody drops what it cannot encode instead of throwing, and counts it", () => {
+  const cyclic: Record<string, unknown> = { a: 1 };
+  cyclic.self = cyclic;
+  const deep = (n: number): unknown => (n === 0 ? { big: 1n } : { x: deep(n - 1) });
+  const report = { dropped_values: 0 };
+  const body = encodeBody(
+    {
+      events: [
+        {
+          event: "e",
+          ts: 1,
+          anonymous_id: "a",
+          properties: {
+            ok: 1,
+            cyclic,
+            deep: deep(9),
+            thrower: {
+              toJSON() {
+                throw new Error("nope");
+              },
+            },
+          },
+        },
+      ],
+    },
+    report,
+  );
+  assert.ok(report.dropped_values >= 3);
+  const d = decodeFrame(
+    encodeFrame(body, {
+      batchId: "019aa0f1-2c3d-7a11-9b22-334455667788",
+      sentAt: 1,
+      eventCount: 1,
+    }),
+  );
+  assert.equal(d.events[0].properties.ok, 1);
+  assert.equal("thrower" in d.events[0].properties, false);
+});
+
+test("canonical details: -0 is int 0, lone surrogates become U+FFFD, equal keys collapse", () => {
+  const props = { z: -0, s: "a\ud800b", ["k\ud800"]: 1, ["k�"]: 2 };
+  const body = encodeBody({
+    events: [{ event: "e\udc00", ts: 1, anonymous_id: "a", properties: props }],
+  });
+  const frame = encodeFrame(body, {
+    batchId: "019aa0f1-2c3d-7a11-9b22-334455667788",
+    sentAt: 1,
+    eventCount: 1,
+  });
+  const e = decodeFrame(frame).events[0];
+  assert.equal(Object.is(e.properties.z, 0), true);
+  assert.deepEqual(e.properties, { z: 0, s: "a�b", "k�": 1 });
+  assert.equal(e.event, "e�");
+});

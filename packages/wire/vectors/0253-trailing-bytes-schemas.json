@@ -1,0 +1,6 @@
+{
+  "name": "0253-trailing-bytes-schemas",
+  "description": "A byte after the last schema",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

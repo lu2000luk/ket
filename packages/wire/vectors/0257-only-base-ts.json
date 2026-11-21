@@ -1,0 +1,6 @@
+{
+  "name": "0257-only-base-ts",
+  "description": "A body with base_ts and no section",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

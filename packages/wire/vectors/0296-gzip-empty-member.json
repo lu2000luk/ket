@@ -1,0 +1,6 @@
+{
+  "name": "0296-gzip-empty-member",
+  "description": "A gzip stream followed by an empty member",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

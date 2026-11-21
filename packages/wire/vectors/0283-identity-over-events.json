@@ -1,0 +1,6 @@
+{
+  "name": "0283-identity-over-events",
+  "description": "2 IDENTITY entries for 1 event",
+  "kind": "reject",
+  "error": "invalid_frame"
+}
