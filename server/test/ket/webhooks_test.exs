@@ -5,7 +5,7 @@ defmodule Ket.WebhooksTest do
   import ExUnit.CaptureLog
 
   alias Ket.{Actor, Computed, Egress, Error, Ops, Tenancy, Webhooks}
-  alias Ket.Ops.Webhooks.Create
+  alias Ket.Ops.Webhooks.{Create, Preview}
   alias Ket.Tenancy.{Member, Membership}
   alias Ket.Webhooks.{Deliver, Delivery, Dispatch, Endpoint}
   alias Ket.Webhooks.Maintenance
@@ -719,6 +719,19 @@ defmodule Ket.WebhooksTest do
       assert {:error, %{code: :conflict}} = Ops.run("webhooks.redeliver", c.admin, params)
     end
 
+    test "webhooks.redeliver of a retrying delivery cancels its old job: one attempt series", c do
+      e = create(c, %{})
+      Agent.update(c.script, fn _ -> [500] end)
+      {:ok, _} = Webhooks.send_test(%{org_id: c.org.id, env_id: c.env}, e.id, c.admin)
+      Oban.drain_queue(queue: :webhooks)
+      [%Delivery{status: :pending, attempts: 1} = d] = deliveries()
+      assert [%Job{state: "retryable"}] = jobs(Deliver)
+
+      params = %{org_id: c.org.id, env_id: c.env, id: e.id, delivery_id: d.id}
+      assert {:ok, %{status: :pending}} = Ops.run("webhooks.redeliver", c.admin, params)
+      assert [%Job{state: "cancelled"}, %Job{state: "available"}] = jobs(Deliver)
+    end
+
     test "webhooks.get reports the endpoint's delivery health", c do
       e = create(c, %{})
       Agent.update(c.script, fn _ -> [200, 500] end)
@@ -752,7 +765,8 @@ defmodule Ket.WebhooksTest do
       e = create(c, %{})
       params = %{org_id: c.org.id, env_id: c.env, id: e.id, type: "computed.updated"}
       assert {:ok, p} = Ops.run("webhooks.preview", c.admin, params)
-      assert p.url == c.url and p.subscribed
+      assert p.url == c.url and p.subscribed and p.signed_with == "endpoint"
+      refute Map.has_key?(p, :secret)
       verify!(p.headers, p.body, e.secret)
 
       assert %{
@@ -768,6 +782,28 @@ defmodule Ket.WebhooksTest do
                Ops.run("webhooks.preview", c.admin, Map.put(params, :object, %{"key" => "k"}))
 
       assert %{"data" => %{"object" => %{"key" => "k"}}} = Jason.decode!(p.body)
+      # a caller-chosen body is never signed with the endpoint's secret (no signing oracle)
+      assert %{signed_with: "throwaway", secret: "whsec_" <> _ = throwaway} = p
+      verify!(p.headers, p.body, throwaway)
+      assert_raise ExUnit.AssertionError, fn -> verify!(p.headers, p.body, e.secret) end
+
+      # nor is anything an agent or MCP caller previews
+      mcp = %Actor{kind: :mcp, id: "key_x", org_id: c.org.id, on_behalf_of: c.admin.id}
+
+      assert {:ok, %{signed_with: "throwaway", secret: throwaway} = p} =
+               Preview.run(
+                 mcp,
+                 %Preview.Input{
+                   org_id: c.org.id,
+                   env_id: c.env,
+                   id: e.id,
+                   type: "computed.updated"
+                 },
+                 target: %{org_id: c.org.id, env_id: c.env}
+               )
+
+      verify!(p.headers, p.body, throwaway)
+      assert_raise ExUnit.AssertionError, fn -> verify!(p.headers, p.body, e.secret) end
 
       assert {:error, %{code: :invalid_input}} =
                Ops.run("webhooks.preview", c.admin, %{params | type: "nope.nope"})
@@ -797,8 +833,13 @@ defmodule Ket.WebhooksTest do
       end
 
       stuck = pending.(3, long_ago)
-      lost = pending.(8, long_ago)
+
+      # the real state after a node died during the last attempt: 7 attempts recorded, the job discarded
+      lost = pending.(7, long_ago)
       recent = pending.(1, now)
+      # a backlog: still has a queued job, so it is neither re-queued nor failed
+      queued = pending.(7, long_ago)
+      {:ok, _} = Oban.insert(Deliver.new(%{delivery_id: queued.id}, schedule_in: 3_600))
 
       old =
         failed_delivery(e, now)
@@ -806,8 +847,9 @@ defmodule Ket.WebhooksTest do
         |> Repo.update!()
 
       assert %{requeued: 1, failed: 1, pruned: 1} = Maintenance.run(now)
-      assert [%Job{args: %{"delivery_id" => sid}}] = jobs(Deliver)
+      assert [_queued, %Job{args: %{"delivery_id" => sid}}] = jobs(Deliver)
       assert sid == stuck.id
+      assert %Delivery{status: :pending} = Repo.get!(Delivery, queued.id)
 
       assert %Delivery{status: :failed, error: "delivery attempt lost"} =
                Repo.get!(Delivery, lost.id)
@@ -815,10 +857,24 @@ defmodule Ket.WebhooksTest do
       assert %Delivery{status: :pending} = Repo.get!(Delivery, recent.id)
       assert Repo.get(Delivery, old.id) == nil
 
-      # a second run within the hour queues no second job for the same delivery
+      # a later run queues no second job for the same delivery, however old its first job is
       Repo.update_all(from(d in Delivery, where: d.id == ^stuck.id), set: [updated_at: long_ago])
-      Maintenance.run(now)
-      assert [_] = jobs(Deliver)
+
+      Repo.update_all(from(j in Job, where: j.worker == ^inspect(Deliver)),
+        set: [inserted_at: DateTime.add(now, -20 * 3_600)]
+      )
+
+      assert %{requeued: 0} = Maintenance.run(now)
+      assert [_, _] = jobs(Deliver)
+
+      # pruning loops until a batch comes back short, not one batch per run
+      for _ <- 1..3 do
+        failed_delivery(e, now)
+        |> Ecto.Changeset.change(inserted_at: DateTime.add(now, -31 * 86_400))
+        |> Repo.update!()
+      end
+
+      assert %{pruned: 3} = Maintenance.run(now, 2)
 
       assert {"17 * * * *", Maintenance} = Maintenance.cron()
       drain()

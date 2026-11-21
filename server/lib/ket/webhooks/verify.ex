@@ -8,11 +8,11 @@ defmodule Ket.Webhooks.Verify do
   |---|---|---|---|---|
   | `standard_webhooks` | `webhook-id`, `webhook-timestamp`, `webhook-signature: v1,<base64>` (space-separated list) | HMAC-SHA256 over `<id>.<ts>.<body>` | base64-decoded part of `whsec_…` | ±5 min; the `webhook-id` |
   | `stripe` | `stripe-signature: t=<ts>,v1=<hex>[,v1=<hex>]` | HMAC-SHA256 over `<ts>.<body>` | the `whsec_…` string | ±5 min; the signature |
-  | `github` | `x-hub-signature-256: sha256=<hex>` | HMAC-SHA256 over the body | the secret | none; `x-github-delivery` |
+  | `github` | `x-hub-signature-256: sha256=<hex>` | HMAC-SHA256 over the body | the secret | none; the signature |
   | `gitlab` | `x-gitlab-token: <secret>` | equality | the secret | none; `x-gitlab-event-uuid` / `idempotency-key` |
-  | `gitea` | `x-gitea-signature: <hex>` (Forgejo `x-forgejo-signature`) | HMAC-SHA256 over the body | the secret | none; `x-gitea-delivery` |
+  | `gitea` | `x-gitea-signature: <hex>` (Forgejo `x-forgejo-signature`) | HMAC-SHA256 over the body | the secret | none; the signature |
   | `slack` | `x-slack-signature: v0=<hex>`, `x-slack-request-timestamp` | HMAC-SHA256 over `v0:<ts>:<body>` | the app's signing secret | ±5 min; the signature |
-  | `shopify` | `x-shopify-hmac-sha256: <base64>` | HMAC-SHA256 over the body | the app's client secret | none; `x-shopify-webhook-id` |
+  | `shopify` | `x-shopify-hmac-sha256: <base64>` | HMAC-SHA256 over the body | the app's client secret | none; the signature |
   | `twilio` | `x-twilio-signature: <base64>` | HMAC-SHA1 over the URL Twilio called, then each form parameter `name ‖ value` sorted by name | the auth token | none; the signature |
   | `jwt` | `authorization: Bearer <jwt>` | HS256 (HS384, HS512) JWS; `exp` / `nbf` when present (±60 s) | the secret | `exp`; the `jti`, else the signature |
   | `basic` | `authorization: Basic <base64 user:password>` | equality | `user:password` | none; none |
@@ -24,7 +24,9 @@ defmodule Ket.Webhooks.Verify do
   `application/x-www-form-urlencoded` body; other bodies sign the URL alone.
 
   The replay key is what `Ket.Webhooks.receive_incoming/4` dedupes deliveries on (`replay_period/1` seconds): within
-  the window a replayed or redelivered request is acknowledged but runs once.
+  the window a replayed or redelivered request is acknowledged but runs once. A key is always a signed value: the
+  unsigned delivery-id headers of GitHub, Gitea and Shopify are not used, since a captured request could be replayed
+  with a new id each time (a provider's own redelivery has the same body, so the same signature).
   """
 
   @tolerance_s 300
@@ -76,7 +78,7 @@ defmodule Ket.Webhooks.Verify do
   def check(%{scheme: :github} = e, h, body, now, _opts) do
     with {:ok, sig} <- sha256_sig(h["x-hub-signature-256"]),
          :ok <- match(e, now, [sig], &hex(mac(&1, body))),
-         do: {:ok, id_or("x-github-delivery", h, "sig:" <> sig)}
+         do: {:ok, "sig:" <> sig}
   end
 
   def check(%{scheme: :gitlab} = e, h, _body, now, _opts) do
@@ -90,7 +92,7 @@ defmodule Ket.Webhooks.Verify do
   def check(%{scheme: :gitea} = e, h, body, now, _opts) do
     with {:ok, sig} <- sha256_sig(h["x-gitea-signature"] || h["x-forgejo-signature"]),
          :ok <- match(e, now, [sig], &hex(mac(&1, body))),
-         do: {:ok, id_or("x-gitea-delivery", h, "sig:" <> sig)}
+         do: {:ok, "sig:" <> sig}
   end
 
   def check(%{scheme: :slack} = e, h, body, now, _opts) do
@@ -109,7 +111,7 @@ defmodule Ket.Webhooks.Verify do
   def check(%{scheme: :shopify} = e, h, body, now, _opts) do
     with {:ok, sig} <- present(h["x-shopify-hmac-sha256"]),
          :ok <- match(e, now, [sig], &Base.encode64(mac(&1, body))),
-         do: {:ok, id_or("x-shopify-webhook-id", h, "sig:" <> sig)}
+         do: {:ok, "sig:" <> sig}
   end
 
   def check(%{scheme: :twilio} = e, h, body, now, opts) do
@@ -255,13 +257,6 @@ defmodule Ket.Webhooks.Verify do
 
   defp present(v) when is_binary(v) and v != "", do: {:ok, v}
   defp present(_), do: {:error, :missing_signature}
-
-  defp id_or(header, h, fallback) do
-    case h[header] do
-      id when is_binary(id) and id != "" -> "id:" <> id
-      _ -> fallback
-    end
-  end
 
   defp fresh(ts, now) when abs(now - ts) <= @tolerance_s, do: :ok
   defp fresh(_ts, _now), do: {:error, :stale_timestamp}

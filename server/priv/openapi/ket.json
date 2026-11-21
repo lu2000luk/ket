@@ -2368,7 +2368,7 @@
         "x-validate": null
       },
       "WebhooksPreviewOutput": {
-        "description": "{url, method, headers, body, subscribed}",
+        "description": "{url, method, headers, body, subscribed, signed_with, secret?}",
         "properties": {},
         "title": "WebhooksPreviewOutput",
         "type": "object",
@@ -21052,7 +21052,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Renders the exact request a delivery of `type` to the endpoint would make, without sending anything: URL,\nmethod, headers (webhook-id, webhook-timestamp and a real webhook-signature made with the endpoint's secret,\nso a receiver's verification can be tested against it) and the JSON body with the type's example object or\nthe given `object`. `subscribed` tells whether the endpoint receives that type.\n",
+        "description": "Renders the exact request a delivery of `type` to the endpoint would make, without sending anything: URL,\nmethod, headers (webhook-id, webhook-timestamp, webhook-signature) and the JSON body with the type's example\nobject or the given `object`. `subscribed` tells whether the endpoint receives that type. The type's example\nis signed with the endpoint's secret (`signed_with: \"endpoint\"`) so a receiver's verification can be tested;\na given `object`, and every agent or MCP caller, gets a signature made with a throwaway secret returned as\n`secret` (`signed_with: \"throwaway\"`), so preview never signs an arbitrary body with the real key.\n",
         "operationId": "webhooks.preview",
         "parameters": [
           {

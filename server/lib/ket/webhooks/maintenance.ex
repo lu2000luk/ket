@@ -5,10 +5,12 @@ defmodule Ket.Webhooks.Maintenance do
     * **Stuck deliveries**: a delivery stays `pending` when the node running its attempt dies after the row was
       read and before the result was written (Lifeline rescues the job only while it is not discarded). A pending
       delivery untouched for #{div(14 * 3_600, 3_600)} h (longer than the longest retry gap, 10 h, plus Lifeline's
-      3 h) has lost its job: with attempts left it gets a new Deliver job (unique per delivery while one is queued),
-      else it is `failed` with `error: "delivery attempt lost"`.
-    * **Pruning**: outbound deliveries and incoming delivery log rows older than 30 days are deleted, at most
-      #{10_000} per table and run.
+      3 h) and with no incomplete Deliver job has lost it: when the last attempt was the one that died (`attempts`
+      records completed attempts, so 7 of 8) it is
+      `failed` with `error: "delivery attempt lost"`, else it gets a new Deliver job. A delivery whose job is
+      still queued (a backlog) is left alone.
+    * **Pruning**: outbound deliveries and incoming delivery log rows older than 30 days are deleted in batches of
+      #{10_000}, until a batch comes back short or the run has spent 5 minutes.
   """
   use Oban.Worker, queue: :webhooks, max_attempts: 3
 
@@ -20,6 +22,7 @@ defmodule Ket.Webhooks.Maintenance do
   @stuck_s 14 * 3_600
   @keep_s 30 * 86_400
   @batch 10_000
+  @budget_ms 5 * 60_000
   @max_attempts length(Deliver.schedule()) + 1
 
   @doc "The crontab entry: minute 17 of every hour."
@@ -32,8 +35,8 @@ defmodule Ket.Webhooks.Maintenance do
   end
 
   @doc false
-  # `%{requeued, failed, pruned}` at time `now`
-  def run(now) do
+  # `%{requeued, failed, pruned}` at time `now`, pruning in batches of `batch` rows
+  def run(now, batch \\ @batch) do
     stuck = DateTime.add(now, -@stuck_s)
 
     rows =
@@ -44,7 +47,8 @@ defmodule Ket.Webhooks.Maintenance do
           limit: 1000
       )
 
-    {lost, retry} = Enum.split_with(rows, &(&1.attempts >= @max_attempts))
+    orphaned = Enum.reject(rows, &Repo.exists?(Webhooks.live_jobs(&1.id)))
+    {lost, retry} = Enum.split_with(orphaned, &(&1.attempts >= @max_attempts - 1))
 
     for d <- retry do
       d |> Ecto.Changeset.change(updated_at: now) |> Repo.update!()
@@ -58,13 +62,21 @@ defmodule Ket.Webhooks.Maintenance do
     end
 
     cutoff = DateTime.add(now, -@keep_s)
-    pruned = prune(Delivery, cutoff) + prune(IncomingDelivery, cutoff)
+    deadline = System.monotonic_time(:millisecond) + @budget_ms
+
+    pruned =
+      prune(Delivery, cutoff, batch, deadline) + prune(IncomingDelivery, cutoff, batch, deadline)
+
     %{requeued: length(retry), failed: length(lost), pruned: pruned}
   end
 
-  defp prune(schema, cutoff) do
-    ids = from(x in schema, where: x.inserted_at < ^cutoff, select: x.id, limit: @batch)
+  # batches until one is short or the budget is spent (a busy table writes more than one batch an hour)
+  defp prune(schema, cutoff, batch, deadline) do
+    ids = from(x in schema, where: x.inserted_at < ^cutoff, select: x.id, limit: ^batch)
     {n, _} = Repo.delete_all(from(x in schema, where: x.id in subquery(ids)))
-    n
+
+    if n < batch or System.monotonic_time(:millisecond) >= deadline,
+      do: n,
+      else: n + prune(schema, cutoff, batch, deadline)
   end
 end
