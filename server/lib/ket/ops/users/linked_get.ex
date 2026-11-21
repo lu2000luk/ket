@@ -1,7 +1,7 @@
 defmodule Ket.Ops.Users.LinkedGet do
   @moduledoc "Op `users.linked_get` (02 §8.6, OD-31): read-only profile of a user in the linked environment."
 
-  alias Ket.Identity.Links
+  alias Ket.Users.Links
   alias OpenApiSpex.Schema
 
   defmodule Input do

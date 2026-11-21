@@ -1,15 +1,22 @@
-defmodule Ket.Identity.UnmergeTest do
+defmodule Ket.Users.UnmergeTest do
   # `users.unmerge` end to end on ClickHouse: merge, squash, unmerge, and the events come back apart.
   use Ket.RepoCase, async: false
 
-  alias Ket.{Actor, Error, Identity, Ops, Tenancy}
-  alias Ket.Identity.Squash
+  alias Ket.{Actor, Error, Ops, Tenancy}
   alias Ket.QueryFixture, as: F
   alias Ket.Tenancy.{Member, ProjectGrant}
+  alias Ket.Users.{Conn, Identity}
+  alias Ket.Users.Jobs.Squash
 
   setup do
     fx = F.setup_db()
-    on_exit(fn -> F.drop(fx) end)
+    {:ok, ch} = Ch.start_link(F.conn() ++ [database: fx.db])
+    Application.put_env(:ket, Ket.Users, ch: ch)
+
+    on_exit(fn ->
+      Application.delete_env(:ket, Ket.Users)
+      F.drop(fx)
+    end)
 
     {:ok, org} = Tenancy.create_org(%{slug: "acme", name: "Acme"})
     {:ok, p} = Tenancy.create_project(%{org_id: org.id, slug: "app", name: "App"})
@@ -28,11 +35,11 @@ defmodule Ket.Identity.UnmergeTest do
     Repo.insert!(%ProjectGrant{project_id: p.id, member_id: viewer.id, role: "viewer"})
     actor = &%Actor{kind: :member, id: &1.id, org_id: org.id, request_id: "r"}
 
-    {:ok, e} = Identity.uuid(env.id, "env")
+    {:ok, e} = Conn.uuid(env.id, "env")
     anon = Ket.ID.derive_user(env.id, :anonymous, "anon-1")
     app = Ket.ID.derive_user(env.id, :app_user, "app-1")
-    {:ok, a} = Identity.uuid(anon, "usr")
-    {:ok, u} = Identity.uuid(app, "usr")
+    {:ok, a} = Conn.uuid(anon, "usr")
+    {:ok, u} = Conn.uuid(app, "usr")
 
     # anon-1 browsed, then logged in as app-1 (the identify override a → u)
     Ch.query!(fx.w, """
@@ -79,7 +86,7 @@ defmodule Ket.Identity.UnmergeTest do
   end
 
   defp wait_idle(c, tries \\ 100) do
-    case Squash.status(Identity.ch(c.ch, nil)) do
+    case Squash.status(Conn.ch(c.ch, nil)) do
       :busy when tries > 0 -> Process.sleep(50) && wait_idle(c, tries - 1)
       other -> other
     end
@@ -115,9 +122,13 @@ defmodule Ket.Identity.UnmergeTest do
     assert audit.actor_id == c.dev.id
   end
 
-  test "before a squash, unmerge only needs the tombstone", c do
+  test "before a squash, unmerge only needs the tombstone, and canonical ids split at once", c do
     assert [[_, 1]] = users(c)
+    # loads the merge into the hot map, which unmerge must invalidate
+    assert {:ok, app} = Identity.canonical(c.env.id, c.anon)
+    assert app == c.app
     assert {:ok, _} = unmerge(c, c.dev, c.anon)
+    assert Identity.canonical(c.env.id, c.anon) == {:ok, c.anon}
     settle(c)
     assert [[_, 2]] = users(c)
   end

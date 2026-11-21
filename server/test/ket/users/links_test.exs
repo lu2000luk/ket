@@ -1,17 +1,26 @@
-defmodule Ket.Identity.LinksTest do
+defmodule Ket.Users.LinksTest do
   # OD-31 linked environments: the link Op's rules, and read-only, isolated reads of the linked env's users.
   use Ket.RepoCase, async: false
 
-  alias Ket.{Actor, Error, Identity, Ops, Tenancy, UserKV}
-  alias Ket.Identity.Links
+  alias Ket.{Actor, Error, Ops, Tenancy, UserKV}
   alias Ket.QueryFixture, as: F
   alias Ket.Tenancy.{Member, ProjectGrant}
+  alias Ket.Users.Conn
+  alias Ket.Users.Links
 
   @system %Actor{kind: :system, id: "system"}
 
   setup do
     fx = F.setup_db()
-    on_exit(fn -> F.drop(fx) end)
+    # canonical ids come from Ket.Users.Identity, which reads the configured pool's own database
+    {:ok, ch} = Ch.start_link(F.conn() ++ [database: fx.db])
+    Application.put_env(:ket, Ket.Users, ch: ch)
+
+    on_exit(fn ->
+      Application.delete_env(:ket, Ket.Users)
+      F.drop(fx)
+    end)
+
     on_exit(&Ket.Shard.flush/0)
 
     {:ok, org} = Tenancy.create_org(%{slug: "acme", name: "Acme"})
@@ -88,11 +97,11 @@ defmodule Ket.Identity.LinksTest do
     {:ok, _} = link(c.admin, c.staging, c.prod)
 
     # in prod, anonymous "anon-7" was merged into app user "42"
-    {:ok, prod} = Identity.uuid(c.prod.id, "env")
+    {:ok, prod} = Conn.uuid(c.prod.id, "env")
     anon = Ket.ID.derive_user(c.prod.id, :anonymous, "anon-7")
     app = Ket.ID.derive_user(c.prod.id, :app_user, "42")
-    {:ok, a} = Identity.uuid(anon, "usr")
-    {:ok, u} = Identity.uuid(app, "usr")
+    {:ok, a} = Conn.uuid(anon, "usr")
+    {:ok, u} = Conn.uuid(app, "usr")
 
     Ch.query!(c.fx.w, """
     INSERT INTO #{c.fx.db}.user_id_overrides (env_id, from_user_id, to_user_id, from_distinct_id, reason, version, created_at)
@@ -100,8 +109,8 @@ defmodule Ket.Identity.LinksTest do
     """)
 
     # the same distinct id in the dev env (not linked from staging) must never show up
-    {:ok, dev} = Identity.uuid(c.dev_env.id, "env")
-    {:ok, d} = Identity.uuid(Ket.ID.derive_user(c.dev_env.id, :app_user, "42"), "usr")
+    {:ok, dev} = Conn.uuid(c.dev_env.id, "env")
+    {:ok, d} = Conn.uuid(Ket.ID.derive_user(c.dev_env.id, :app_user, "42"), "usr")
 
     Ch.query!(c.fx.w, """
     INSERT INTO #{c.fx.db}.user_properties (env_id, user_id, key, value, value_type, version, is_deleted, ts, source_uuid)

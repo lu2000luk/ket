@@ -8,6 +8,7 @@ defmodule Ket.Users.IdentityTest do
   alias Ket.QueryFixture
   alias Ket.Tenancy.{Member, ProjectGrant}
   alias Ket.Users.Identity
+  alias Ket.Users.Jobs.Reconcile
 
   @host System.get_env("KET_DEPS_HOST", "127.0.0.1")
   @system %Actor{kind: :system, id: "system"}
@@ -41,7 +42,8 @@ defmodule Ket.Users.IdentityTest do
   end
 
   defp ev(name, anon, app, props \\ %{}),
-    do: {name, 0, anon, app, nil, nil, 0, <<0::128>>, Jason.encode!(props), nil, nil, [], []}
+    do:
+      {name, 0, anon, app, nil, nil, 0, <<0::128>>, Jason.encode!(props), nil, nil, [], [], false}
 
   defp identify(anon, app), do: ev("$identify", anon, app)
   defp alias_ev(anon, new, prev), do: ev("$create_alias", anon, new, %{"$previous_id" => prev})
@@ -187,7 +189,7 @@ defmodule Ket.Users.IdentityTest do
          c do
       assert {:ok, [%{status: :merged, verified: false}]} = pk(c.env, [identify("a1", "u1")])
       assert {:ok, [%{verified: true}]} = sk(c.env, [identify("a2", "u2")])
-      verified = Tuple.insert_at(identify("a3", "u3"), 13, true)
+      verified = put_elem(identify("a3", "u3"), 13, true)
       assert {:ok, [%{status: :merged, verified: true}]} = pk(c.env, [verified])
     end
   end
@@ -255,6 +257,24 @@ defmodule Ket.Users.IdentityTest do
 
       assert {:ok, [%{status: :exists}, %{status: :exists}]} =
                Identity.replay(c.env, now - 1000, now + 1000)
+    end
+  end
+
+  describe "reconcile job" do
+    test "replays the slice that ended 5 minutes before the run", c do
+      now = System.os_time(:millisecond)
+
+      Ch.query!(c.ch, """
+      INSERT INTO events (env_id, ts, event, uuid, distinct_id, anonymous_id, app_user_id, properties, received_at, retention_days)
+      VALUES ('#{uuid(c.env)}', now64(3), '$identify', generateUUIDv4(), 'j1', 'j1', 'ju1', '{}', fromUnixTimestamp64Milli(#{now}), 365)
+      """)
+
+      # [at - 10 min, at - 5 min) holds `now` for at = now + 6 min, not for at = now + 1 min
+      assert :ok = Reconcile.run(now + 60_000)
+      assert canon(c.env, a(c.env, "j1")) == a(c.env, "j1")
+      Identity.invalidate(c.env, [a(c.env, "j1")])
+      assert :ok = Reconcile.run(now + 360_000)
+      assert canon(c.env, a(c.env, "j1")) == u(c.env, "ju1")
     end
   end
 

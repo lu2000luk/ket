@@ -23,7 +23,6 @@ defmodule Ket.Ops do
       Ket.Compliance,
       Ket.Error,
       Ket.Flags,
-      Ket.Identity,
       Ket.Insights,
       Ket.Op,
       Ket.Query,

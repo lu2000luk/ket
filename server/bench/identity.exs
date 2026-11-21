@@ -60,7 +60,8 @@ ctx = %{env_id: env, key_kind: :pk}
 calls = div(ops, batch)
 
 event = fn i ->
-  {"$identify", 0, "anon-#{i}", "user-#{i}", nil, nil, 0, <<0::128>>, "{}", nil, nil, [], []}
+  {"$identify", 0, "anon-#{i}", "user-#{i}", nil, nil, 0, <<0::128>>, "{}", nil, nil, [], [],
+   false}
 end
 
 IO.puts("identity bench: #{calls * batch} ops, #{clients} clients, #{batch} per call")

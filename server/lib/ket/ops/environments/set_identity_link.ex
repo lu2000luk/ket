@@ -2,7 +2,7 @@ defmodule Ket.Ops.Environments.SetIdentityLink do
   @moduledoc "Op `environments.set_identity_link` (02 §8.6, 01 §4.1, OD-31)."
 
   alias Ket.Error
-  alias Ket.Identity.Links
+  alias Ket.Users.Links
   alias OpenApiSpex.Schema
 
   defmodule Input do

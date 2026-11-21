@@ -1,0 +1,62 @@
+defmodule Ket.Users.Jobs.SquashJobTest do
+  # The Oban side of the squash: uniqueness, the crontab entry, perform/1 reading `config :ket, Ket.Users`.
+  use Ket.RepoCase, async: false
+
+  alias Ket.QueryFixture, as: F
+  alias Ket.Users.Jobs.Squash
+
+  # the app's own Oban options (Ket.Jobs, contributions from Ket.Application) on a jobs node, no queue running
+  setup do
+    opts = Ket.Jobs.options(true, Ket.Application.jobs())
+    start_supervised!({Oban, Keyword.put(opts, :queues, [])})
+    %{opts: opts}
+  end
+
+  test "a jobs node runs the contributed queues and crontab; other nodes only insert", %{
+    opts: opts
+  } do
+    assert opts[:name] == Ket.Jobs.name()
+
+    assert opts[:engine] ==
+             if(Ket.Repo.dialect() == :postgres, do: Oban.Engines.Basic, else: Oban.Engines.Lite)
+
+    assert opts[:queues] == [default: 10, ch_maint: 2]
+
+    assert [{"0 3 * * *", Squash}, {"*/5 * * * *", Ket.Users.Jobs.Reconcile}] =
+             Keyword.fetch!(opts[:plugins], Oban.Cron)[:crontab]
+
+    other = Ket.Jobs.options(false, Ket.Application.jobs())
+    assert {other[:queues], other[:plugins], other[:peer]} == {[], [], false}
+    assert Ket.Jobs.child_specs([roles: [:jobs]], []) == []
+  end
+
+  test "one incomplete squash at a time, whatever its schedule" do
+    {:ok, a} = Oban.insert(Ket.Jobs.name(), Squash.new(%{}))
+    {:ok, b} = Oban.insert(Ket.Jobs.name(), Squash.new(%{}, schedule_in: 3_600))
+    assert b.conflict? and a.id == b.id
+    assert a.queue == "ch_maint"
+  end
+
+  test "perform runs the squash against the configured database" do
+    fx = F.setup_db()
+    Application.put_env(:ket, Ket.Users, ch: fx.w, database: fx.db)
+
+    on_exit(fn ->
+      Application.delete_env(:ket, Ket.Users)
+      F.drop(fx)
+    end)
+
+    F.events(fx, [{"a", 1, "view", "2026-08-01 10:00:00", []}])
+
+    Ch.query!(fx.w, """
+    INSERT INTO #{fx.db}.user_id_overrides (env_id, from_user_id, to_user_id, from_distinct_id, reason, version, created_at)
+    VALUES ('#{F.env()}', '#{F.uuid(1)}', '#{F.uuid(2)}', 'a', 'identify', 1, now64(3) - INTERVAL 2 HOUR)
+    """)
+
+    assert {:ok, %{statements: 1, overrides: 1}} =
+             Squash.perform(%Oban.Job{inserted_at: DateTime.utc_now(), args: %{}})
+
+    assert %{rows: [[uuid]]} = Ch.query!(fx.w, "SELECT toString(user_id) FROM #{fx.db}.events")
+    assert uuid == F.uuid(2)
+  end
+end

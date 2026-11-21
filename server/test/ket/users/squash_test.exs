@@ -1,9 +1,9 @@
-defmodule Ket.Identity.SquashTest do
+defmodule Ket.Users.Jobs.SquashTest do
   # The 02 §8.4 squash on a fresh ClickHouse database migrated with the real migrations (Ket.QueryFixture).
   use ExUnit.Case, async: true
 
-  alias Ket.Identity.Squash
   alias Ket.QueryFixture, as: F
+  alias Ket.Users.Jobs.Squash
 
   @months ["2026-08-10 10:00:00", "2026-09-10 10:00:00", "2026-10-10 10:00:00"]
 

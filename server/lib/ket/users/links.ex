@@ -1,4 +1,4 @@
-defmodule Ket.Identity.Links do
+defmodule Ket.Users.Links do
   @moduledoc """
   Linked environments (02 §8.6, OD-31): an env opted in with `environments.identity_link_env_id` reads the linked
   env's end users, read only. The id is derived with the linked env (`Ket.ID.derive_user/3`), then resolved to its
@@ -8,7 +8,8 @@ defmodule Ket.Identity.Links do
   This module has no write: every write stays in the caller's own env. For the scripts bridge (`ctx.user.linked`),
   the dashboard and the `users.linked_get` Op.
   """
-  alias Ket.{Error, Identity, Tenancy}
+  alias Ket.{Error, Tenancy}
+  alias Ket.Users.{Conn, Identity}
 
   @type kind :: :anonymous | :app_user
 
@@ -17,34 +18,21 @@ defmodule Ket.Identity.Links do
     do: Tenancy.update_environment(env, %{identity_link_env_id: link_env_id})
 
   @doc """
-  The linked env and canonical `usr_` id there of the end user with `distinct_id` of `kind` in `env_id`.
-  Opts: `:conn`, `:database` (`Ket.Identity`).
+  The linked env and canonical `usr_` id there (`Ket.Users.Identity.canonical/2`) of the end user with
+  `distinct_id` of `kind` in `env_id`.
   """
-  @spec resolve(String.t(), kind, String.t(), keyword) ::
+  @spec resolve(String.t(), kind, String.t()) ::
           {:ok, %{env_id: String.t(), user_id: String.t()}} | {:error, Error.t()}
-  def resolve(env_id, kind, distinct_id, opts \\ []) do
+  def resolve(env_id, kind, distinct_id) do
     with {:ok, link} <- link_of(env_id),
-         {:ok, link_uuid} <- Identity.uuid(link, "env"),
-         {:ok, uuid} <- Identity.uuid(Ket.ID.derive_user(link, kind, distinct_id), "usr") do
-      ch = Identity.ch(opts, Ket.CH.Read)
-
-      %{rows: rows} =
-        Ch.query!(
-          ch.conn,
-          "SELECT toString(to_user_id) FROM #{ch.db}.user_id_overrides_latest " <>
-            "WHERE env_id = {e:UUID} AND from_user_id = {u:UUID}",
-          %{"e" => link_uuid, "u" => uuid}
-        )
-
-      canonical = if rows == [], do: uuid, else: hd(hd(rows))
-      {:ok, %{env_id: link, user_id: Identity.id(canonical, "usr")}}
-    end
+         {:ok, user} <- Identity.canonical(link, Ket.ID.derive_user(link, kind, distinct_id)),
+         do: {:ok, %{env_id: link, user_id: user}}
   end
 
-  @doc "`resolve/4` plus the user's properties (`%{key => %{value, type}}`) and non-`$` User Store entries."
+  @doc "`resolve/3` plus the user's properties (`%{key => %{value, type}}`) and non-`$` User Store entries."
   @spec profile(String.t(), kind, String.t(), keyword) :: {:ok, map} | {:error, Error.t()}
   def profile(env_id, kind, distinct_id, opts \\ []) do
-    with {:ok, %{env_id: link, user_id: user} = ref} <- resolve(env_id, kind, distinct_id, opts),
+    with {:ok, %{env_id: link, user_id: user} = ref} <- resolve(env_id, kind, distinct_id),
          {:ok, kv} <- Ket.UserKV.list(link, user) do
       {:ok,
        Map.merge(ref, %{
@@ -62,8 +50,8 @@ defmodule Ket.Identity.Links do
       {:error,
        Error.new(:invalid_input, "reserved keys are not shared", %{reason: "reserved_key"})}
 
-  def kv_get(env_id, kind, distinct_id, key, opts) do
-    with {:ok, %{env_id: link, user_id: user}} <- resolve(env_id, kind, distinct_id, opts),
+  def kv_get(env_id, kind, distinct_id, key, _opts) do
+    with {:ok, %{env_id: link, user_id: user}} <- resolve(env_id, kind, distinct_id),
          do: Ket.UserKV.get(link, user, key)
   end
 
@@ -83,9 +71,9 @@ defmodule Ket.Identity.Links do
   end
 
   defp properties(link, user, opts) do
-    ch = Identity.ch(opts, Ket.CH.Read)
-    {:ok, e} = Identity.uuid(link, "env")
-    {:ok, u} = Identity.uuid(user, "usr")
+    ch = Conn.ch(opts, Ket.CH.Read)
+    {:ok, e} = Conn.uuid(link, "env")
+    {:ok, u} = Conn.uuid(user, "usr")
 
     Ch.query!(
       ch.conn,

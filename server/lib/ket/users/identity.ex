@@ -20,8 +20,8 @@ defmodule Ket.Users.Identity do
       overridden and queries need one dictionary hop.
 
   Unverified traffic (01 §4.7): merges from pk events without a verified user token still happen; the `$identify`
-  event itself carries `identity_verified = 0` for filtering. An event's flag is read from ctx `key_kind: :sk`
-  (verified by definition) or a 14th tuple element `true` (#21); results carry it.
+  event itself carries `identity_verified = 0` for filtering. An event's flag is ctx `key_kind: :sk` (verified by
+  definition) or its 14th element `identity_verified` (`t:Ket.Ingest.event/0`); results carry it.
 
   Per-user state: each new mapping `from -> to` is followed by `Ket.Shard.merge_user/4` and `Ket.UserKV.merge/4`
   (idem `idn:<from><to>`), after the caller's app DB transaction commits. Shortcut: a crash between the override
@@ -121,11 +121,19 @@ defmodule Ket.Users.Identity do
     :ok
   end
 
+  @doc "The envs with identity events received in `[since_ms, until_ms)` (the reconcile job's work list)."
+  @spec identity_envs(integer(), integer()) :: {:ok, [String.t()]} | {:error, Error.t()}
+  def identity_envs(since_ms, until_ms) do
+    {:ok, for(env <- Store.identity_envs!(since_ms, until_ms), do: Ket.ID.encode("env", env))}
+  catch
+    kind, reason -> unavailable(kind, reason)
+  end
+
   @doc """
   Reconcile backstop (02 §8.3 step 3): re-processes the identity events received in `[since_ms, until_ms)`.
   The events row does not record the key kind, so an alias whose previous id is not the event's anonymous id
   (a secret-key merge of two app users) is skipped; redo it with `users.merge`.
-  Shortcut: plain function; the 5-min Oban cron (`Ket.Users.Jobs.ReconcileIdentity`) lands with the Oban setup.
+  Run every 5 minutes for every env with identity events by `Ket.Users.Jobs.Reconcile`.
   """
   @spec replay(String.t(), integer(), integer()) :: {:ok, [result()]} | {:error, Error.t()}
   def replay(env_id, since_ms, until_ms) do
@@ -145,7 +153,7 @@ defmodule Ket.Users.Identity do
   # -- events to ops
 
   defp op(env_id, ev, trusted, replay?) when elem(ev, 0) in @events do
-    verified = trusted or (tuple_size(ev) > 13 and elem(ev, 13) == true)
+    verified = trusted or elem(ev, 13) == true
 
     case {elem(ev, 0), elem(ev, 2), elem(ev, 3)} do
       {"$identify", anon, app} when is_binary(anon) and is_binary(app) ->

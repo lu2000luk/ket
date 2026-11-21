@@ -1,32 +1,35 @@
-defmodule Ket.Identity.Unmerge do
+defmodule Ket.Users.Unmerge do
   @moduledoc """
   Unmerge (02 §8.2): splits a merged-away id from its canonical user.
 
-  1. Writes an `is_deleted = 1` version of the override (new `created_at`), so the dictionary maps the id to itself
-     at its next refresh and queries are correct without waiting for anything else.
+  1. Writes an `is_deleted = 1` version of the override (new `created_at`, version above every version of the id), so
+     the dictionary maps the id to itself at its next refresh, then drops the id from the hot map of every node
+     (`Ket.Users.Identity.invalidate/2`), so `canonical/2` and identity processing see the split at once.
   2. Rewrites the events the squash already moved back to the id, with one literal mutation (the reverse of
-     `Ket.Identity.Squash`): rows of the canonical id whose `distinct_id` and id kind derive the unmerged id (02 §8.1).
+     `Ket.Users.Jobs.Squash`): rows of the canonical id whose `distinct_id` and id kind derive the unmerged id (02 §8.1).
 
   Idempotent: when the latest version is already deleted, only step 2 runs again, so a caller retries after an error.
   Not undone: `user_properties` the squash already copied to the canonical id stay there, and ids flattened onto the
   canonical id through the unmerged one (`chain_flatten`) stay merged.
   """
-  alias Ket.{Error, Identity}
+  alias Ket.Error
+  alias Ket.Users.{Conn, Identity}
 
-  @doc "Unmerges `user_id` (`usr_`) in `env_id` (`env_`). Opts: `:conn`, `:database` (`Ket.Identity`)."
+  @doc "Unmerges `user_id` (`usr_`) in `env_id` (`env_`). Opts: `:conn`, `:database` (`Ket.Users.Conn`)."
   @spec unmerge(String.t(), String.t(), keyword) :: {:ok, map} | {:error, Error.t()}
   def unmerge(env_id, user_id, opts \\ []) do
-    ch = Identity.ch(opts, Ket.CH.Write)
+    ch = Conn.ch(opts, Ket.CH.Write)
 
-    with {:ok, env} <- Identity.uuid(env_id, "env"),
-         {:ok, from} <- Identity.uuid(user_id, "usr"),
+    with {:ok, env} <- Conn.uuid(env_id, "env"),
+         {:ok, from} <- Conn.uuid(user_id, "usr"),
          {:ok, [to, did, deleted, version, reason]} <- latest(ch, env, from) do
       if deleted == 0, do: tombstone!(ch, env, from, to, did, reason, version)
+      # every node's hot map may still hold the merge
+      :ok = Identity.invalidate(env_id, [user_id])
       kind = Enum.find([:anonymous, :app_user], &(Ket.ID.derive_user(env_id, &1, did) == user_id))
       if kind, do: restore!(ch, env, from, to, did, kind)
 
-      {:ok,
-       %{user_id: user_id, merged_into: Identity.id(to, "usr"), events_restored: kind != nil}}
+      {:ok, %{user_id: user_id, merged_into: Conn.id(to, "usr"), events_restored: kind != nil}}
     end
   end
 
@@ -75,7 +78,7 @@ defmodule Ket.Identity.Unmerge do
     Ch.query!(
       ch.conn,
       "ALTER TABLE #{ch.db}.events UPDATE user_id = toUUID('#{from}') WHERE env_id = toUUID('#{env}') " <>
-        "AND user_id = toUUID('#{to}') AND distinct_id = #{Identity.lit(did)} AND (app_user_id != '') = #{app}",
+        "AND user_id = toUUID('#{to}') AND distinct_id = #{Conn.lit(did)} AND (app_user_id != '') = #{app}",
       %{},
       settings: [mutations_sync: 0]
     )

@@ -59,6 +59,19 @@ defmodule Ket.Users.Identity.Store do
     Ch.query!(pool(:read), sql, %{"env" => str(env), "since" => since_ms, "until" => until_ms}).rows
   end
 
+  @doc "16-byte ids of the envs with identity events received in `[since_ms, until_ms)` (minmax `idx_received`)."
+  def identity_envs!(since_ms, until_ms) do
+    sql = """
+    SELECT DISTINCT env_id FROM events
+    WHERE event IN ('$identify', '$create_alias')
+      AND received_at >= fromUnixTimestamp64Milli({since:Int64})
+      AND received_at < fromUnixTimestamp64Milli({until:Int64})
+    """
+
+    for [env] <- Ch.query!(pool(:read), sql, %{"since" => since_ms, "until" => until_ms}).rows,
+        do: bin(env)
+  end
+
   defp rows!(sql, env, ids),
     do: Ch.query!(pool(:read), sql, %{"env" => str(env), "ids" => Enum.map(ids, &str/1)}).rows
 

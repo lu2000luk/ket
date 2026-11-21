@@ -1,15 +1,8 @@
-defmodule Ket.Identity do
-  @moduledoc """
-  Identity resolution (02 §8). This part: the daily literal-mapping squash (`Ket.Identity.Squash`, §8.4), unmerge
-  (`Ket.Identity.Unmerge`, §8.2) and the read-only linked-environment reads (`Ket.Identity.Links`, §8.6, OD-31).
-
-  ClickHouse settings come from the call's `opts`, then `config :ket, Ket.Identity, conn:, database:, cluster:`, then
-  the boot config (`KET_CH_URL` path, `KET_CH_CLUSTER`).
-  """
-  use Boundary,
-    deps: [Ket.Error, Ket.ID, Ket.Tenancy, Ket.UserKV],
-    exports: [Squash, Unmerge, Links]
-
+defmodule Ket.Users.Conn do
+  @moduledoc false
+  # ClickHouse settings of the statements that name their database (squash, unmerge, linked reads): the call's
+  # `opts` (`:conn`, `:database`, `:cluster`), then `config :ket, Ket.Users, ch:, database:, cluster:` (`ch:` is also
+  # the `Ket.Users.Identity` pool), then the boot config (`KET_CH_URL` path, `KET_CH_CLUSTER`).
   alias Ket.Error
 
   @ident ~r/\A[A-Za-z_][A-Za-z0-9_]*\z/
@@ -17,7 +10,7 @@ defmodule Ket.Identity do
   @doc false
   # %{conn, db, cluster}; `default` is the pool when neither opts nor config name one
   def ch(opts, default) do
-    env = Application.get_env(:ket, __MODULE__, [])
+    env = Application.get_env(:ket, Ket.Users, [])
     boot = Application.get_env(:ket, :boot, [])
     db = opts[:database] || env[:database] || database(boot[:ch_url])
     cluster = Keyword.get(opts, :cluster, env[:cluster] || boot[:ch_cluster])
@@ -27,7 +20,7 @@ defmodule Ket.Identity do
         not Regex.match?(@ident, id),
         do: raise(ArgumentError, "unsafe identifier #{inspect(id)}")
 
-    %{conn: opts[:conn] || env[:conn] || default, db: db, cluster: cluster}
+    %{conn: opts[:conn] || env[:ch] || default, db: db, cluster: cluster}
   end
 
   # the database `Ket.CH.Migrator` created for the URL's path; `ket` when the URL names none

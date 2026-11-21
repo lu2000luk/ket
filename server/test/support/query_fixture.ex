@@ -14,6 +14,7 @@ defmodule Ket.QueryFixture do
   @other_env "00000000-0000-0000-0000-0000000000e2"
 
   def env, do: @env
+  def conn, do: @conn
   def other_env, do: @other_env
 
   def uuid(n),

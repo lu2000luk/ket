@@ -1,7 +1,7 @@
 defmodule Ket.Ops.Users.Unmerge do
   @moduledoc "Op `users.unmerge` (02 §8.2, §15)."
 
-  alias Ket.Identity.Unmerge
+  alias Ket.Users.Unmerge
   alias OpenApiSpex.Schema
 
   defmodule Input do

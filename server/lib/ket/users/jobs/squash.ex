@@ -1,4 +1,4 @@
-defmodule Ket.Identity.Squash do
+defmodule Ket.Users.Jobs.Squash do
   @moduledoc """
   Daily override squash (02 §8.4, spike S8): rewrites `events.user_id` from merged-away ids to their canonical id with
   literal mappings, so an event stays canonical after its override leaves the 90-day dictionary window.
@@ -20,15 +20,15 @@ defmodule Ket.Identity.Squash do
 
   Every step is idempotent and discovery reads what is still unrewritten in ClickHouse, so a resumed or retried run
   issues statements only for the rows a crash left behind (normally none: one mutation per partition per day).
-  v1 issues `ALTER … UPDATE`; lightweight `UPDATE` is beta on 25.8 (S8 verdict). Not wired: Oban itself is not
-  started by the app yet; add `cron/0` to the `jobs` role's `Oban.Cron` crontab when it is.
+  v1 issues `ALTER … UPDATE`; lightweight `UPDATE` is beta on 25.8 (S8 verdict). Scheduled by `cron/0`
+  through `Ket.Users.jobs/0` on the `Ket.Jobs` instance.
   """
   use Oban.Worker,
     queue: :ch_maint,
     max_attempts: 5,
     unique: [period: :infinity, states: :incomplete]
 
-  alias Ket.Identity
+  alias Ket.Users.Conn
 
   @max_pairs 50_000
   @big [max_query_size: 268_435_456, mutations_sync: 0]
@@ -42,11 +42,11 @@ defmodule Ket.Identity.Squash do
 
   @doc """
   One run. Opts: `:at` (when the run started, default now; the job passes its `inserted_at`), `:conn`, `:database`,
-  `:cluster` (`Ket.Identity`), `:poll_ms` (2000), `:wait_ms` (wait budget before snoozing, 30 min), `:snooze_s` (300).
+  `:cluster` (`Ket.Users.Conn`), `:poll_ms` (2000), `:wait_ms` (wait budget before snoozing, 30 min), `:snooze_s` (300).
   Returns `{:ok, %{partitions: [id], statements: n, overrides: n}}`, `{:snooze, s}` or `{:error, reason}`.
   """
   def run(opts \\ []) do
-    ch = Identity.ch(opts, Ket.CH.Batch)
+    ch = Conn.ch(opts, Ket.CH.Batch)
     at = opts[:at] || DateTime.utc_now()
     cutoff = at |> DateTime.add(-3600) |> DateTime.to_unix(:millisecond)
     deadline = System.monotonic_time(:millisecond) + Keyword.get(opts, :wait_ms, 1_800_000)
