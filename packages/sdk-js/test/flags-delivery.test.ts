@@ -316,6 +316,7 @@ describe("SSR bootstrap round trip (05 §6.5)", () => {
       context: ctx,
       keys: ["new-checkout", "size"],
       exposures: "none",
+      client_only: true,
     });
     expect(boot).toMatchObject({ version: 18342, anonymousId: "anon_cookie" });
     expect(typeof boot.contextHash).toBe("string");
@@ -356,6 +357,18 @@ describe("SSR bootstrap round trip (05 §6.5)", () => {
     expect(ket.flags.getDetails("new-checkout", false).reason).toBe("ERROR");
     await ket.flags.ready();
     await vi.waitFor(() => expect(edge.flagReqs()).toHaveLength(2));
+  });
+
+  test("bootstrap({ clientOnly: false }) asks for every flag", async () => {
+    const edge = serverEdge();
+    const server = nodeInit("ket_sk_boot", { host: "https://ket.test" });
+    await server.flags.bootstrap({ user: { appId: "u_42" } }, { clientOnly: false });
+    await server.shutdown(0);
+    const [r] = edge.flagReqs();
+    expect(JSON.parse(r.body as string)).toEqual({
+      context: { user: { appId: "u_42" } },
+      exposures: "none",
+    });
   });
 
   test("bootstrap() rejects when Ket answers an error", async () => {

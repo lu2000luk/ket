@@ -82,8 +82,12 @@ export interface KetServer {
     /**
      * Evaluates for `ctx` and returns the blob for the browser's `bootstrap` option (05 §6.5).
      * Logs no exposure: the browser does, on first read. Rejects when Ket cannot be reached.
+     * Only client-visible flags, as a pk would see them, unless `clientOnly: false`.
      */
-    bootstrap(ctx: EvalContext, opts?: { keys?: string[] }): Promise<KetBootstrap>;
+    bootstrap(
+      ctx: EvalContext,
+      opts?: { keys?: string[]; clientOnly?: boolean },
+    ): Promise<KetBootstrap>;
   };
 }
 
@@ -367,11 +371,16 @@ export function createServerClient(
       : Promise.reject(new Error("identitySecret is not configured"));
 
   // The seam for local evaluation (#64): the rules payload and flags-core replace this remote call.
-  const evaluateRemote = async (ctx: EvalContext, keys?: string[]) => {
+  const evaluateRemote = async (ctx: EvalContext, keys?: string[], clientOnly = false) => {
     const res = await fetch(`${host}/f/v1/evaluate`, {
       method: "POST",
       headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
-      body: JSON.stringify({ context: ctx, ...(keys ? { keys } : {}), exposures: "none" }),
+      body: JSON.stringify({
+        context: ctx,
+        ...(keys ? { keys } : {}),
+        exposures: "none",
+        ...(clientOnly ? { client_only: true } : {}),
+      }),
       signal: timeoutSignal(timeoutMs),
     });
     if (!res.ok) {
@@ -385,8 +394,12 @@ export function createServerClient(
     };
   };
 
-  const bootstrap = async (ctx: EvalContext, opts?: { keys?: string[] }): Promise<KetBootstrap> => {
-    const { version, flags } = await evaluateRemote(ctx, opts?.keys);
+  const bootstrap = async (
+    ctx: EvalContext,
+    opts?: { keys?: string[]; clientOnly?: boolean },
+  ): Promise<KetBootstrap> => {
+    // the blob goes into page HTML: by default only what a pk may see (05 §6.2 `client_only`)
+    const { version, flags } = await evaluateRemote(ctx, opts?.keys, opts?.clientOnly !== false);
     const anon = ctx.user?.anonymousId;
     const uid = ctx.user?.appId;
     const out: KetBootstrap["flags"] = {};
