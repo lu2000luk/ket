@@ -7,9 +7,10 @@ defmodule Ket.Ingest do
   identical tuples for the same logical event. Per-event limit violations are rejections or warnings in the
   response (02 §2.2); only a bad frame, auth, rate or an unavailable WAL fail the request.
 
-  Timestamps are bounded at the edge (02 §6.5 step 3): `ts > received_at + 1 h` becomes `received_at` with
-  `properties.$ts_adjusted = true` (warning `future_timestamp`); a `ts` more than 365 days old is clamped to that
-  day (warning `too_old`; the env-retention drop comes with enrichment, #24).
+  Timestamps (02 §6.5 steps 2-3): a client clock off by at least `KET_INGEST_SKEW_THRESHOLD_MS` from the batch's
+  `sent_at` is shifted by that offset (not on `/import` or with `"trust_timestamps": true` from a server key); then
+  `ts > received_at + 1 h` becomes `received_at` with `properties.$ts_adjusted = true` (warning `future_timestamp`)
+  and a `ts` older than the env's `retention_days` is dropped (warning `too_old`).
 
   Identity (01 §4.7): every accepted event gets a 14th element, `identity_verified` (boolean): true for `sk` keys,
   and for pk when its `app_user_id` is the `sub` of a valid Ket user token of this batch (the `ket-user-token`
@@ -17,12 +18,22 @@ defmodule Ket.Ingest do
   the request: its events are kept as unverified (see `Ket.Ingest.FanOut` for what consumers may do with them).
 
   After identity marking, `Ket.Compliance.Consent.enforce/3` drops or anonymizes events per the env consent mode and the
-  client's region (`Ket.Ingest.Region`); its drops are response warnings. Enrichment (02 §6.5) sits between the limits
-  step and the WAL and is not built yet. `Ket.Ingest.Batcher` reads the WAL and encodes rows per ClickHouse table with
+  client's region (`Ket.Ingest.Region`); its drops are response warnings. `Ket.Ingest.Enrich` (02 §6.5) then turns each event into
+  the WAL form `{event, columns}`. `Ket.Ingest.Batcher` reads the WAL and encodes rows per ClickHouse table with
   `Ket.Ingest.Rows`.
   """
   use Boundary,
-    deps: [Ket.Keys, Ket.Wire, Ket.Error, Ket.ID, Ket.Cluster, Ket.Compliance, Ket.CH, Ket.Users],
+    deps: [
+      Ket.Keys,
+      Ket.Wire,
+      Ket.Error,
+      Ket.ID,
+      Ket.Cluster,
+      Ket.Compliance,
+      Ket.CH,
+      Ket.Users,
+      Ket.Tenancy
+    ],
     exports: [
       WAL,
       FanOut,
@@ -39,7 +50,7 @@ defmodule Ket.Ingest do
 
   alias Ket.Compliance.Consent
   alias Ket.Error
-  alias Ket.Ingest.{Compat, Decompress, Dedup, FanOut, JSON, RateLimit, WAL}
+  alias Ket.Ingest.{Compat, Decompress, Dedup, Enrich, EnvConfig, FanOut, JSON, RateLimit, WAL}
 
   @max_batch 1000
   @max_name 200
@@ -49,11 +60,10 @@ defmodule Ket.Ingest do
   @retry_after_wal 5
   # 02 §6.3: the WAL disk gate is the only load shed that answers 503 besides the in-flight bound
   @retry_after_pressure 30
-  # 02 §6.5 step 3 until enrichment (#24) applies the env's retention: a future ts becomes the receive time, an
-  # older one is clamped to the day 365 d back (stable across retries), so one insert block spans few partitions
+  # 02 §6.5 step 3: a future ts becomes the receive time, one older than the env's retention is dropped
   @max_future_ms 3_600_000
   @day_ms 86_400_000
-  @max_age_days 365
+  @skew_threshold_ms 60_000
 
   @typedoc "Normalized logical event (02 §2.1, see `Ket.Ingest.JSON`) plus `identity_verified` as element 14."
   @type event :: tuple()
@@ -111,15 +121,42 @@ defmodule Ket.Ingest do
   end
 
   defp run(auth, p, req, received_at) do
+    cfg = EnvConfig.get(auth.env_id)
+    offset = skew(auth, p, req, received_at)
+
     with {:ok, d} <- p.decode.(),
-         {events, rejected, warnings} = check(d.slots, d.warnings, received_at),
+         {events, rejected, warnings} =
+           check(d.slots, d.warnings, {received_at, offset, cfg.retention_days}),
          events = mark(events, auth, [Map.get(req, :user_token), p[:user_token]], d[:identity]),
          {events, dropped} = consent(auth, req, events),
-         :ok <- append(auth.env_id, events) do
+         {rows, enriched} = enrich(events, cfg, auth, req, {received_at, offset}),
+         :ok <- append(auth.env_id, rows) do
       Dedup.put(auth.env_id, p.batch_id)
-      warnings = Map.merge(warnings, dropped, fn _, a, b -> a + b end)
-      respond(ctx(auth, p, req, received_at), events, rejected, warnings)
+
+      warnings =
+        [dropped, enriched] |> Enum.reduce(warnings, &Map.merge(&2, &1, fn _, a, b -> a + b end))
+
+      respond(ctx(auth, p, req, received_at), Enum.map(rows, &elem(&1, 0)), rejected, warnings)
     end
+  end
+
+  # 02 §6.5 step 2: import and `trust_timestamps` (server keys only) keep the client clock
+  defp skew(auth, p, req, received_at) do
+    trusted? = req.endpoint == :import or (auth.kind == :sk and p[:trust_timestamps] == true)
+    threshold = Application.get_env(:ket, :ingest, [])[:skew_threshold_ms] || @skew_threshold_ms
+    if trusted?, do: 0, else: Enrich.offset(received_at, p[:sent_at], threshold)
+  end
+
+  defp enrich(events, cfg, auth, req, {received_at, offset}) do
+    Enrich.run(events, cfg, %{
+      env_id: auth.env_id,
+      key_kind: auth.kind,
+      key_id: auth.key_id,
+      ip: req.ip,
+      user_agent: req[:user_agent],
+      received_at: received_at,
+      ts_offset_ms: offset
+    })
   end
 
   # sync hooks run after the WAL ack and before the 200; the rest of the fan-out after the response
@@ -260,6 +297,7 @@ defmodule Ket.Ingest do
            token: nil,
            count: h.event_count,
            batch_id: h.batch_id,
+           sent_at: h.sent_at,
            decode: fn -> decode_kpk(body) end
          }}
 
@@ -357,14 +395,19 @@ defmodule Ket.Ingest do
             _ -> %{}
           end
 
+        sent_at = b |> JSON.get("sent_at") |> JSON.time() |> ok_or_nil()
+
         {:ok,
          %{
            token: token,
            count: length(events),
            batch_id: batch_id,
            user_token: JSON.get(b, "user_token"),
+           sent_at: sent_at,
+           trust_timestamps: JSON.get(b, "trust_timestamps") == true,
            decode: fn ->
-             {slots, ws} = JSON.events(events, batch_id, context)
+             # an event without ts is sent_at on the client clock, which the skew step then corrects
+             {slots, ws} = JSON.events(events, batch_id, context, sent_at)
              {:ok, %{slots: slots, warnings: id_warnings ++ ws}}
            end
          }}
@@ -378,13 +421,13 @@ defmodule Ket.Ingest do
 
   # -- per-event limits common to both formats; the index is the event's position in the decoded batch
 
-  defp check(slots, warnings, received_at) do
-    oldest = (div(received_at, @day_ms) - @max_age_days) * @day_ms
+  defp check(slots, warnings, {received_at, offset, retention_days}) do
+    oldest = received_at - retention_days * @day_ms
 
     {events, rejected, warnings} =
       slots
       |> Enum.with_index()
-      |> Enum.reduce({[], [], warnings}, &check_slot(&1, &2, {received_at, oldest}))
+      |> Enum.reduce({[], [], warnings}, &check_slot(&1, &2, {received_at, oldest, offset}))
 
     {Enum.reverse(events), Enum.reverse(rejected), count_warnings(warnings)}
   end
@@ -394,30 +437,29 @@ defmodule Ket.Ingest do
   defp check_slot({{:error, code}, i}, {ok, bad, ws}, _),
     do: {ok, [%{index: i, code: code} | bad], ws}
 
-  defp check_slot({{:ok, ev}, i}, {ok, bad, ws}, bounds) do
+  defp check_slot({{:ok, ev}, i}, {ok, bad, ws}, {now, oldest, offset}) do
     case limit(ev) do
       :ok ->
-        {ev, ws} = bound_ts(ev, bounds, ws)
-        {[ev | ok], bad, ws}
+        {evs, w} = ev |> put_elem(1, elem(ev, 1) + offset) |> bound_ts(now, oldest)
+        {evs ++ ok, bad, w ++ ws}
 
       {:error, code} ->
         {ok, [%{index: i, code: code} | bad], ws}
     end
   end
 
-  defp bound_ts(ev, {now, oldest}, ws) do
+  defp bound_ts(ev, now, oldest) do
     ts = elem(ev, 1)
 
     cond do
       ts > now + @max_future_ms ->
-        {ev |> put_elem(1, now) |> put_elem(8, ts_adjusted(elem(ev, 8))),
-         [:future_timestamp | ws]}
+        {[ev |> put_elem(1, now) |> put_elem(8, ts_adjusted(elem(ev, 8)))], [:future_timestamp]}
 
       ts < oldest ->
-        {put_elem(ev, 1, oldest), [:too_old | ws]}
+        {[], [:too_old]}
 
       true ->
-        {ev, ws}
+        {[ev], []}
     end
   end
 
