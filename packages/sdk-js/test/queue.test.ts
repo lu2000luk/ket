@@ -29,7 +29,6 @@ const fr = (id: string, n = 1): Frame => ({
   events: Array.from({ length: n }, () => ({ event: "e", ts: 1, anonymous_id: "a" })),
   bytes: new Uint8Array(40),
   codec: 0,
-  identity: [],
   stats: null,
 });
 const ev = (ts: number) => ({ event: "e", ts, anonymous_id: "a" });

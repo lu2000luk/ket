@@ -83,7 +83,6 @@ export async function buildFrame(
     events,
     bytes,
     codec,
-    identity: o.identity,
     stats: o.stats,
   };
   return { frame, droppedValues: report.dropped_values };
@@ -93,12 +92,15 @@ export async function buildFrame(
 export const withUuids = (events: KpkEvent[], batchId: string): KpkEvent[] =>
   events.map((e, i) => ({ ...e, uuid: e.uuid ?? deriveUuid(e.ts, batchId, i) }));
 
-/** The JSON fallback body (`wire: "json"`, 02 §5.2); a retry is the same bytes up to `sent_at`. */
-export function jsonBody(f: Frame, now: number): string {
+/**
+ * The JSON fallback body (`wire: "json"`, 02 §5.2); a retry is the same bytes up to `sent_at`.
+ * It has one `user_token`, so the sender splits batches of two identified users.
+ */
+export function jsonBody(f: Frame, now: number, token?: string): string {
   return JSON.stringify({
     batch_id: f.id,
     sent_at: new Date(now).toISOString(),
-    ...(f.identity[0] ? { user_token: f.identity[0].token } : {}),
+    ...(token ? { user_token: token } : {}),
     events: withUuids(f.events, f.id),
     ...(f.stats ? { sdk_stats: f.stats } : {}),
   });
