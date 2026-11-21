@@ -9,7 +9,7 @@ defmodule Ket.Query.Validate do
   `from`/`to` are estimates (within a day) of the resolved range; ClickHouse resolves the exact bounds.
   """
   alias Ket.Error
-  alias Ket.Query.{Ast, Ctx, Filter, Formula, Prop, Range}
+  alias Ket.Query.{Ast, Ctx, Filter, Formula, Funnels, Prop, Range}
 
   @prop_maths ~w(sum avg min max median p90 p95 p99)
   @rolling ~w(dau wau mau)
@@ -29,13 +29,14 @@ defmodule Ket.Query.Validate do
          {:ok, formula} <- formula(ast.formula, length(series)),
          :ok <- sampling(ast.sampling, series),
          buckets = Range.bucket_count(from, to, interval),
-         :ok <- bucket_limit(buckets, length(series), breakdown, limits) do
+         {:ok, funnel} <- kind(ast, series, buckets, breakdown, limits) do
       ast = %{
         ast
         | interval: interval,
           series: series,
           filters: filters,
           breakdown: breakdown,
+          funnel: funnel,
           exclude_bots: ast.exclude_bots != false,
           exclude_test_accounts: ast.exclude_test_accounts != false
       }
@@ -197,6 +198,14 @@ defmodule Ket.Query.Validate do
     if Enum.all?(series, &(&1.math in ~w(total sum))),
       do: :ok,
       else: bad("sampling is only supported for math total and sum")
+  end
+
+  # per-kind checks; returns the kind's normalized options
+  defp kind(%{kind: "funnel"} = ast, series, _buckets, _breakdown, limits),
+    do: Funnels.check(ast, series, limits)
+
+  defp kind(_ast, series, buckets, breakdown, limits) do
+    with :ok <- bucket_limit(buckets, length(series), breakdown, limits), do: {:ok, nil}
   end
 
   defp bucket_limit(buckets, n_series, breakdown, limits) do

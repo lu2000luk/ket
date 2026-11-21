@@ -101,6 +101,60 @@ defmodule Ket.Query.Ast do
     })
   end
 
+  defmodule Exclusion do
+    @moduledoc false
+    require OpenApiSpex
+    alias Ket.Query.Ast.Filter
+    alias OpenApiSpex.Schema
+
+    OpenApiSpex.schema(%{
+      title: "InsightFunnelExclusion",
+      type: :object,
+      description:
+        "an attempt that does `event` after reaching step `from_step` and before `to_step` (0-based) is broken",
+      properties: %{
+        event: %Schema{type: :string, minLength: 1, maxLength: 200},
+        filters: %Schema{type: :array, items: Filter.schema(), nullable: true},
+        from_step: %Schema{type: :integer, minimum: 0, nullable: true},
+        to_step: %Schema{type: :integer, minimum: 1, nullable: true}
+      },
+      required: [:event],
+      additionalProperties: false
+    })
+  end
+
+  defmodule Funnel do
+    @moduledoc false
+    require OpenApiSpex
+    alias Ket.Query.Ast.Exclusion
+    alias Ket.Query.Vocab
+    alias OpenApiSpex.Schema
+
+    OpenApiSpex.schema(%{
+      title: "InsightFunnel",
+      type: :object,
+      description:
+        "kind funnel: the steps are `series` (math total). `order`: ordered (other events may happen " <>
+          "in between), strict (the next step must be the user's next event) or unordered. `window` is a " <>
+          "rolling duration from the first step (01 §4.9: n × unit, month = 30 d, year = 365 d), inclusive.",
+      properties: %{
+        order: %Schema{type: :string, enum: ~w(ordered strict unordered), default: "ordered"},
+        window: %Schema{
+          type: :object,
+          properties: %{
+            value: %Schema{type: :integer, minimum: 1},
+            unit: %Schema{type: :string, enum: Vocab.intervals()}
+          },
+          required: [:value, :unit],
+          additionalProperties: false,
+          nullable: true
+        },
+        exclusions: %Schema{type: :array, items: Exclusion.schema(), nullable: true}
+      },
+      additionalProperties: false
+    })
+  end
+
   OpenApiSpex.schema(%{
     title: "InsightQuery",
     type: :object,
@@ -116,6 +170,7 @@ defmodule Ket.Query.Ast do
         description: "arithmetic over series letters, `A / B`; A is the first series"
       },
       breakdown: %{Breakdown.schema() | nullable: true},
+      funnel: %{Funnel.schema() | nullable: true},
       filters: %Schema{type: :array, items: Filter.schema(), nullable: true},
       exclude_bots: %Schema{type: :boolean, nullable: true},
       exclude_test_accounts: %Schema{type: :boolean, nullable: true},

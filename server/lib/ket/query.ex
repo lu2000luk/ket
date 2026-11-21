@@ -40,7 +40,7 @@ defmodule Ket.Query do
     ]
 
   alias Ket.Error
-  alias Ket.Query.{Ast, Compiled, Ctx, Executor, Result, Trends, Validate}
+  alias Ket.Query.{Ast, Compiled, Ctx, Executor, Funnels, Result, Trends, Validate}
 
   @doc "Casts a decoded-JSON map (or takes an `%Ast{}`), validates it against the limits and builds the context."
   @spec prepare(map | Ast.t(), keyword) :: {:ok, Ast.t(), map, Ctx.t()} | {:error, Error.t()}
@@ -67,6 +67,7 @@ defmodule Ket.Query do
   end
 
   defp compile_kind("trends", ast, prep, ctx, period), do: Trends.compile(ast, prep, ctx, period)
+  defp compile_kind("funnel", ast, prep, ctx, period), do: Funnels.compile(ast, prep, ctx, period)
 
   @doc "Runs one compiled statement. Options: `:conn` (a `Ch` pool, default `Ket.CH.Read`), `:query_id`."
   @spec execute(Compiled.t(), keyword) :: {:ok, Result.t()} | {:error, Error.t()}
