@@ -15,7 +15,9 @@ services:
       KET_PUBLIC_URL: ${KET_PUBLIC_URL:-http://localhost:8080}
       KET_SECRET_KEY_BASE: ${KET_SECRET_KEY_BASE:?set KET_SECRET_KEY_BASE in .env (64+ bytes)}
       KET_APP_DB_URL: file:/var/lib/ket/app.db
-      KET_CH_URL: http://ket:${KET_CH_PASSWORD:?set KET_CH_PASSWORD in .env}@clickhouse:8123/ket
+      KET_CH_URL: http://clickhouse:8123/ket
+      KET_CH_USER: ket
+      KET_CH_PASSWORD: ${KET_CH_PASSWORD:?set KET_CH_PASSWORD in .env}
       KET_AUTO_MIGRATE: "true"
     ports:
       # the public listener (8080/8081) is not served yet; only the admin port is published, to loopback

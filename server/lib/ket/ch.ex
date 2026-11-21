@@ -47,6 +47,21 @@ defmodule Ket.CH do
     ]
   end
 
+  @doc "True when the database named in `url` has CH migrations to apply (or does not exist yet)."
+  @spec pending?(String.t()) :: boolean
+  def pending?(url) do
+    opts = conn_opts(url)
+    {:ok, conn} = Ch.start_link(Keyword.put(opts, :database, "default"))
+
+    try do
+      Migrator.pending(conn, database: opts[:database]) != []
+    rescue
+      _ -> true
+    after
+      GenServer.stop(conn)
+    end
+  end
+
   @doc """
   Runs the migrations for the database named in `url`. The database may not exist yet, so the
   migrator connects to `default`.

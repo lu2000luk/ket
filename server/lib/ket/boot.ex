@@ -29,17 +29,58 @@ defmodule Ket.Boot do
 
   @doc false
   # A start function that does its work and returns :ignore, so boot blocks until it is done.
+  # Nodes that do not migrate never set the flag: `migrated?/1` then waits for the schema instead.
   def migrate(boot) do
-    if boot[:auto_migrate] and :jobs in boot[:roles] do
-      if boot[:app_db_url], do: Ecto.Migrator.run(Ket.Repo.impl(), :up, all: true)
-      if boot[:ch_url], do: Ket.CH.migrate(boot[:ch_url], boot[:ch_cluster])
+    if migrating?(boot) do
+      with_lock(fn -> run_migrations(boot) end)
+
+      :persistent_term.put({__MODULE__, :migrated}, true)
     end
 
-    :persistent_term.put({__MODULE__, :migrated}, true)
     :ignore
   end
 
-  @doc "True once boot migrations finished (or were not due on this node)."
-  @spec migrated?() :: boolean
-  def migrated?, do: :persistent_term.get({__MODULE__, :migrated}, false)
+  defp run_migrations(boot) do
+    if boot[:app_db_url], do: Ecto.Migrator.run(Ket.Repo.impl(), :up, all: true)
+    if boot[:ch_url], do: Ket.CH.migrate(boot[:ch_url], boot[:ch_cluster])
+  end
+
+  @doc false
+  # One migrator at a time across the libcluster mesh (01 §10.3): libSQL's Ecto lock is a no-op and the
+  # CH migrator has no guard. shortcut: nodes not connected to each other do not exclude one another
+  # (they only share the CH database); upgrade to a lock row in CH if unclustered multi-node is supported.
+  def with_lock(fun) do
+    {:ok, result} =
+      case :global.trans({{__MODULE__, :migrate}, self()}, fn -> {:ok, fun.()} end, [
+             node() | Node.list()
+           ]) do
+        :aborted -> {:error, :lock_aborted}
+        ok -> ok
+      end
+
+    result
+  end
+
+  defp migrating?(boot), do: boot[:auto_migrate] and :jobs in boot[:roles]
+
+  @doc """
+  True once this node's schema is current: its own boot migrations finished, or, on a node that does
+  not migrate (no `jobs` role or `KET_AUTO_MIGRATE=false`), no app DB or CH migration is pending.
+  Raises or returns false while the databases are unreachable; callers treat both as not ready.
+  """
+  @spec migrated?(keyword) :: boolean
+  def migrated?(boot \\ Application.get_env(:ket, :boot, [])) do
+    cond do
+      :persistent_term.get({__MODULE__, :migrated}, false) -> true
+      migrating?(boot) -> false
+      pending?(boot) -> false
+      true -> :persistent_term.put({__MODULE__, :migrated}, true) == :ok
+    end
+  end
+
+  defp pending?(boot) do
+    (boot[:app_db_url] != nil and
+       Enum.any?(Ecto.Migrator.migrations(Ket.Repo.impl()), &(elem(&1, 0) == :down))) or
+      (boot[:ch_url] != nil and Ket.CH.pending?(boot[:ch_url]))
+  end
 end

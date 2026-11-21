@@ -22,6 +22,8 @@ defmodule Ket.Config do
     ch_url: [type: {:or, [:string, nil]}],
     ch_read_url: [type: {:or, [:string, nil]}],
     ch_cluster: [type: {:or, [:string, nil]}],
+    ch_user: [type: {:or, [:string, nil]}],
+    ch_password: [type: {:or, [:string, nil]}],
     auto_migrate: [type: :boolean, default: true]
   ]
 
@@ -38,11 +40,14 @@ defmodule Ket.Config do
     {:ch_url, "KET_CH_URL", :url, true},
     {:ch_read_url, "KET_CH_READ_URL", :url, false},
     {:ch_cluster, "KET_CH_CLUSTER", :string, false},
+    # override the userinfo of KET_CH_URL(S), so a password needs no URL escaping
+    {:ch_user, "KET_CH_USER", :string, false},
+    {:ch_password, "KET_CH_PASSWORD", :secret_any, false},
     {:auto_migrate, "KET_AUTO_MIGRATE", :bool, false}
   ]
 
-  @unechoed [:secret, :url, :db_url]
-  @secrets [:secret_key_base]
+  @unechoed [:secret, :secret_any, :url, :db_url]
+  @secrets [:secret_key_base, :ch_password]
   @url_keys [:app_db_url, :app_db_read_url, :ch_url, :ch_read_url]
 
   @doc "Every role name, in canonical order."
@@ -59,7 +64,7 @@ defmodule Ket.Config do
 
     with {:ok, parsed} <- parse_vars(env, prod?),
          {:ok, config} <- validate(parsed) do
-      {:ok, Keyword.update!(config, :roles, &with_implied_state/1)}
+      {:ok, config |> Keyword.update!(:roles, &with_implied_state/1) |> put_ch_credentials()}
     end
   end
 
@@ -141,13 +146,25 @@ defmodule Ket.Config do
   end
 
   defp parse(:secret, raw) do
-    if byte_size(raw) >= 64, do: {:ok, raw}, else: {:error, "at least 64 bytes"}
+    cond do
+      placeholder?(raw) -> {:error, "a real secret, not the .env.example placeholder"}
+      byte_size(raw) >= 64 -> {:ok, raw}
+      true -> {:error, "at least 64 bytes"}
+    end
+  end
+
+  defp parse(:secret_any, raw) do
+    if placeholder?(raw),
+      do: {:error, "a real secret, not the .env.example placeholder"},
+      else: {:ok, raw}
   end
 
   defp parse(:string, raw), do: {:ok, raw}
 
   defp parse(:bool, raw) when raw in ~w(true false), do: {:ok, raw == "true"}
   defp parse(:bool, _raw), do: {:error, "true or false"}
+
+  defp placeholder?(raw), do: String.starts_with?(raw, "change-me")
 
   defp validate(parsed) do
     case NimbleOptions.validate(parsed, @schema) do
@@ -157,6 +174,28 @@ defmodule Ket.Config do
       {:error, %NimbleOptions.ValidationError{} = e} ->
         {:error, Exception.message(e)}
     end
+  end
+
+  # KET_CH_USER / KET_CH_PASSWORD replace the URL's userinfo (percent-encoded; `Ket.CH.conn_opts/1` decodes it).
+  defp put_ch_credentials(config) do
+    for key <- [:ch_url, :ch_read_url], config[key], reduce: config do
+      acc ->
+        Keyword.put(
+          acc,
+          key,
+          with_ch_userinfo(config[key], config[:ch_user], config[:ch_password])
+        )
+    end
+  end
+
+  defp with_ch_userinfo(url, nil, nil), do: url
+
+  defp with_ch_userinfo(url, user, pass) do
+    uri = URI.parse(url)
+    [old_user, old_pass] = Enum.take(String.split((uri.userinfo || "") <> ":", ":", parts: 3), 2)
+    enc = &URI.encode(&1, fn c -> URI.char_unreserved?(c) end)
+    info = ((user && enc.(user)) || old_user) <> ":" <> ((pass && enc.(pass)) || old_pass)
+    URI.to_string(%{uri | userinfo: info})
   end
 
   # state defaults on with edge or scripts (plan D19).

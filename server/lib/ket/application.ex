@@ -5,13 +5,17 @@ defmodule Ket.Application do
 
   @impl true
   def start(_type, _args) do
-    boot = Application.get_env(:ket, :boot, [])
+    Supervisor.start_link(children(Application.get_env(:ket, :boot, [])),
+      strategy: :one_for_one,
+      name: Ket.Supervisor
+    )
+  end
 
-    children =
-      Ket.Boot.child_specs(boot) ++
-        Ket.Roles.child_specs(Keyword.fetch!(boot, :roles)) ++ admin(boot)
-
-    Supervisor.start_link(children, strategy: :one_for_one, name: Ket.Supervisor)
+  @doc false
+  # admin first: liveness must answer (and readiness report `migrations: pending`) while boot migrates
+  def children(boot) do
+    admin(boot) ++
+      Ket.Boot.child_specs(boot) ++ Ket.Roles.child_specs(Keyword.fetch!(boot, :roles))
   end
 
   # tests exercise the plug directly; the listener would collide on the fixed port
