@@ -21,9 +21,13 @@ defmodule Ket.ID do
 
   @doc "A new UUIDv7 id with `prefix`; ids generated in different milliseconds sort by time."
   @spec generate(String.t()) :: String.t()
-  def generate(prefix) do
+  def generate(prefix), do: encode(prefix, uuid7())
+
+  @doc "A new UUIDv7 as its 16 raw bytes, for internal rows that have no public id (e.g. flag revisions)."
+  @spec uuid7() :: <<_::128>>
+  def uuid7 do
     <<rand_a::12, rand_b::62, _::6>> = :crypto.strong_rand_bytes(10)
-    encode(prefix, <<System.system_time(:millisecond)::48, 7::4, rand_a::12, 2::2, rand_b::62>>)
+    <<System.system_time(:millisecond)::48, 7::4, rand_a::12, 2::2, rand_b::62>>
   end
 
   @doc "Encodes 16 bytes as a prefixed id. Raises on an unregistered prefix."

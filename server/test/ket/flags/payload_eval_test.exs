@@ -124,12 +124,32 @@ defmodule Ket.Flags.PayloadEvalTest do
     for k <- ~w(ov hooked srv child grandchild big),
         do:
           assert(
-            flag(sdk, k) == %{"key" => k, "type" => "boolean", "fv" => 1, "locality" => "server"},
+            flag(sdk, k) == %{
+              "key" => k,
+              "type" => "boolean",
+              "fv" => 1,
+              "locality" => "server",
+              "clientVisible" => true
+            },
             k
           )
 
     assert flag(sdk, "local")["locality"] == "local"
     assert sdk["sets"] == %{}
+
+    # client visibility on every flag of both forms (05 §6.5: SDK-local bootstraps)
+    %{payload: vis} =
+      build([
+        row("hidden", %{client_visible: false}),
+        row("ov", %{allow_user_overrides: true, client_visible: false}),
+        row("pub")
+      ])
+
+    assert Enum.map(vis["flags"], &{&1["key"], &1["clientVisible"]}) == [
+             {"hidden", false},
+             {"ov", false},
+             {"pub", true}
+           ]
 
     %{payload: srv} = build(rows, server: true)
     ov = flag(srv, "ov")
@@ -247,5 +267,46 @@ defmodule Ket.Flags.PayloadEvalTest do
 
     included = Enum.count(at50, fn {_, v} -> v != "off" end)
     assert included in 900..1100
+  end
+
+  test "explain/4: every 05 §4.4 step tried, up to the deciding one, and the evaluate/4 result" do
+    rows = [
+      row("parent"),
+      row("f", %{
+        prerequisites: [%{"flag" => "parent", "variants" => ["off"]}],
+        targets: %{"on" => ["vip"]},
+        rules: [
+          rule("r1", ~s(user.props.plan == "pro"), %{"serve" => "on"}),
+          rule("r2", "true", %{"rollout" => 0, "split" => [["on", 100_000]]}),
+          rule("r3", ~s(user.props.n > 1), %{"serve" => "on"})
+        ]
+      }),
+      row("off", %{enabled: false})
+    ]
+
+    p = build(rows).payload
+    ctx = %{"user" => %{"appId" => "u1", "props" => %{"plan" => "free", "n" => "x"}}}
+    {r, steps} = Eval.explain(p, "f", ctx)
+    assert r == Eval.evaluate(p, "f", ctx)
+    assert %{variant: "off", reason: "DEFAULT"} = r
+
+    assert [
+             %{step: "enabled", outcome: "pass"},
+             %{step: "prerequisite", flag: "parent", variant: "off", outcome: "pass"},
+             %{step: "override", outcome: "skip"},
+             %{step: "target", variant: "on", outcome: "no_match"},
+             %{step: "rule", id: "r1", outcome: "no_match"},
+             %{step: "rule", id: "r2", outcome: "not_in_rollout", rollout: 0, unit: "u1"},
+             %{step: "rule", id: "r3", outcome: _},
+             %{step: "default", outcome: "match", variant: "off"}
+           ] = steps
+
+    assert {%{reason_detail: "TARGET"}, [_, _, _, %{step: "target", outcome: "match"}]} =
+             Eval.explain(p, "f", %{"user" => %{"appId" => "vip"}})
+
+    assert {_, [%{step: "enabled", outcome: "disabled"}]} = Eval.explain(p, "off", ctx)
+
+    assert {%{error_code: "FLAG_NOT_FOUND"}, [%{outcome: "not_found"}]} =
+             Eval.explain(p, "nope", ctx)
   end
 end

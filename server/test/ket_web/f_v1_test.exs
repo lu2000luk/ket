@@ -286,7 +286,13 @@ defmodule KetWeb.FV1Test do
              f
 
     # server-locality flags are stubs for SDKs
-    assert srv == %{"key" => "srv", "type" => "boolean", "fv" => 2, "locality" => "server"}
+    assert srv == %{
+             "key" => "srv",
+             "type" => "boolean",
+             "fv" => 2,
+             "locality" => "server",
+             "clientVisible" => false
+           }
 
     for inm <- [etag, "W/" <> etag, ~s("x", #{etag}), "*"] do
       conn = call(:get, "/f/v1/rules", c.sk, [{"if-none-match", inm}])
@@ -470,6 +476,69 @@ defmodule KetWeb.FV1Test do
     case conn.status do
       200 -> 200
       s -> {s, Jason.decode!(conn.resp_body)["code"]}
+    end
+  end
+
+  defp put_rates(rates),
+    do:
+      Application.put_env(
+        :ket,
+        :ingest,
+        Keyword.put(Application.get_env(:ket, :ingest) || [], :rates, rates)
+      )
+
+  describe "completeness pass" do
+    setup do
+      old = Application.get_env(:ket, :ingest)
+      on_exit(fn -> Application.put_env(:ket, :ingest, old) end)
+      :ok
+    end
+
+    test "evaluation has its own rate bucket, apart from event ingest", c do
+      create!(c, "a")
+      put_rates(%{pk: {1, 1}})
+      for _ <- 1..3, do: assert(evaluate(c.pk).status == 200)
+
+      put_rates(%{flags_pk: {1, 1}})
+      :ets.delete_all_objects(RateLimit.table())
+      assert evaluate(c.pk).status == 200
+      conn = evaluate(c.pk)
+      assert conn.status == 429
+      assert [_] = get_resp_header(conn, "retry-after")
+    end
+
+    test "POST /f/v1/overrides (setUserOverride): sk only, audited as the key, served at once",
+         c do
+      create!(c, "a")
+      {:ok, _} = Store.toggle(c.env, "a", true, @sys)
+      put!(c, "a", %{allow_user_overrides: true})
+
+      # an Op holds the (sandbox) connection, so the user's shard owner must not need the DB meanwhile
+      UserKV.get(c.env, Ket.ID.derive_user(c.env, :app_user, "alice"), "$flags.a")
+
+      body = %{user: %{appId: "alice"}, key: "a", variant: "on", ttlMs: 60_000}
+      conn = call(:post, "/f/v1/overrides", c.sk, [], Jason.encode!(body))
+      assert conn.status == 200, conn.resp_body
+
+      assert %{"key" => "a", "variant" => "on", "expiresAt" => exp} =
+               Jason.decode!(conn.resp_body)
+
+      assert is_integer(exp)
+
+      assert %{"variant" => "on", "reasonDetail" => "OVERRIDE"} = flags(c.sk, alice())["a"]
+
+      assert [%{actor_kind: "api_key", changes: %{"variant" => [nil, "on"]}}] =
+               Repo.all(from e in Ket.Audit.Entry, where: e.op == "flags.set_user_override")
+
+      clear = %{user: %{appId: "alice"}, key: "a", variant: nil}
+      assert call(:post, "/f/v1/overrides", c.sk, [], Jason.encode!(clear)).status == 200
+      assert %{"variant" => "off"} = flags(c.sk, alice())["a"]
+
+      assert call(:post, "/f/v1/overrides", c.pk, [], Jason.encode!(body)).status == 403
+      assert call(:post, "/f/v1/overrides", c.sk, [], ~s({"key": "a"})).status == 400
+
+      assert call(:post, "/f/v1/overrides", c.sk, [], Jason.encode!(%{body | variant: "zz"})).status ==
+               400
     end
   end
 end

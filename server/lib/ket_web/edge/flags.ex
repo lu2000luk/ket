@@ -1,15 +1,20 @@
 defmodule KetWeb.Edge.Flags do
   @moduledoc """
   `/f/v1` (05 §6.2): remote flag evaluation, the SDK rule payload and explicit exposures, with a `ket_pk_` or
-  `ket_sk_` key in `authorization: Bearer …` and an optional `ket-user-token`. Every request takes a token of the
-  key's (and for pk the IP's) ingest rate bucket (`Ket.Ingest.RateLimit`; an exposure batch takes one per item)
-  and an in-flight slot (`Ket.Ingest.Inflight`).
+  `ket_sk_` key in `authorization: Bearer …` and an optional `ket-user-token`. Every request takes an in-flight
+  slot (`Ket.Ingest.Inflight`) and a token: evaluation and rules from the key's (and for pk the IP's) own flag
+  bucket (`Ket.Ingest.RateLimit.check_flags/2`), exposures and overrides from the ingest bucket (an exposure
+  batch takes one per item).
 
   | Route | Auth | Body → response |
   |---|---|---|
   | `POST /f/v1/evaluate` | pk (+ token) or sk | `{"context", "keys"?, "client_only"?, "exposures"?: "auto" \\| "all" \\| "none"}` → `{"version", "flags": {key: result}}` |
   | `GET /f/v1/rules` | sk | the §4.3 payload, gzip (`content-encoding: gzip` unless the client does not accept it); `ETag`, `If-None-Match` → 304 |
   | `POST /f/v1/exposures` | pk (+ token) or sk | `{"context", "exposures": [{"key", "variant", "reason"?, "ruleId"?, "fv"?, "unit"?, "ts"?}]}` → `{"accepted"}` |
+  | `POST /f/v1/overrides` | sk | `{"user": {"appId"}, "key", "variant" \\| null,"ttlMs"?}` → `{"key", "variant", "expiresAt"}` |
+
+  `/f/v1/overrides` is the server SDK's `setUserOverride` (05 §19): the Op `flags.set_user_override` (or, with
+  `"variant": null`, `flags.clear_user_override`) run as the key, audited like any API call.
 
   A result is `Ket.Flags.Eval.Result.json/1`: `value`, `variant`, `reason`, `reasonDetail`, `ruleId`, `fv`, `id`,
   `experimentId`, `errorCode` (nil fields left out) and `enum` (enum flags: the declared members, R-14). A pk sees
@@ -21,8 +26,9 @@ defmodule KetWeb.Edge.Flags do
 
   Exposures (05 §7.1) become `$flag_exposure` events through `Ket.Ingest.append_events/3` (consent, then the WAL;
   `Ket.Ingest.Rows` routes them to `flag_exposures`), deduplicated per node for 1 h per (env, unit, flag, variant).
-  `evaluate` records them after the response is sent: `auto` (default) for the flags named in `keys` (a client SDK
-  evaluating everything logs its own exposures on read), `all` for every returned flag, `none` for none; never
+  `evaluate` records them after the response is sent: `auto` (default) for the flags named in `keys` (a caller
+  naming flags is reading them, 05 §7.1; one evaluating everything, a client SDK, logs its own exposures on read),
+  `all` for every returned flag, `none` for none (Ket SDKs send it: they log on read); never
   for a flag with `track: false`, an `ERROR` or an `UNVERIFIED` result. `POST /f/v1/exposures` answers after the WAL
   ack; items naming a flag the caller cannot see or a variant the flag lacks are skipped, and an unverified pk
   caller's items carry no experiment.
@@ -51,28 +57,43 @@ defmodule KetWeb.Edge.Flags do
     end
   end
 
-  @doc "The caller's key (`Ket.Keys.authenticate_public/1`) plus its `ket-user-token`; shared with `KetWeb.Edge.OFREP`."
-  def authenticate(conn) do
-    with "Bearer " <> token <- header(conn, "authorization"),
-         {:ok, key} <- Keys.authenticate_public(token),
-         do: {:ok, Map.put(key, :user_token, header(conn, "ket-user-token"))},
-         else: (_ -> :error)
+  @doc """
+  The caller's key (`Ket.Keys.authenticate_public/1`) plus its `ket-user-token` and raw `token`; shared with
+  `KetWeb.Edge.OFREP`, which also accepts the key in `x-api-key` (`api_key: true`, OFREP's API-key scheme).
+  """
+  def authenticate(conn, opts \\ []) do
+    token =
+      case header(conn, "authorization") do
+        "Bearer " <> t -> t
+        nil -> if opts[:api_key], do: header(conn, "x-api-key")
+        _ -> nil
+      end
+
+    case Keys.authenticate_public(token) do
+      {:ok, key} ->
+        {:ok, Map.merge(key, %{user_token: header(conn, "ket-user-token"), token: token})}
+
+      _ ->
+        :error
+    end
   end
 
-  defp route("POST", ["evaluate"], conn, a), do: admit(conn, a, 1, &evaluate/2)
+  defp route("POST", ["evaluate"], conn, a), do: admit(conn, a, :flags, &evaluate/2)
 
-  defp route("GET", ["rules"], conn, %{kind: :pk}),
+  defp route(_, path, conn, %{kind: :pk}) when path in [["rules"], ["overrides"]],
     do: Problem.send(conn, Error.new(:forbidden, "this endpoint needs a secret key"))
 
-  defp route("GET", ["rules"], conn, a), do: admit(conn, a, 1, &rules/2)
+  defp route("GET", ["rules"], conn, a), do: admit(conn, a, :flags, &rules/2)
   defp route("POST", ["exposures"], conn, a), do: admit(conn, a, 1, &exposures/2)
+  defp route("POST", ["overrides"], conn, a), do: admit(conn, a, 1, &overrides/2)
 
   defp route(_method, _path, conn, _a),
     do: Problem.send(conn, Error.new(:not_found, "no such route"))
 
   @doc """
   Rate bucket then in-flight admission around `handler.(conn, a)`, which returns `{conn, after_response}`; the
-  in-flight slot is not held for the after-response work. Shared with `KetWeb.Edge.OFREP`.
+  in-flight slot is not held for the after-response work. `cost` is `:flags` (one token of the flag bucket) or a
+  number of ingest tokens. Shared with `KetWeb.Edge.OFREP`.
   """
   def admit(conn, a, cost, handler) do
     with :ok <- rate(conn, a, cost),
@@ -91,7 +112,12 @@ defmodule KetWeb.Edge.Flags do
   end
 
   defp rate(conn, a, cost) do
-    case RateLimit.check(a, client_ip(conn), cost) do
+    result =
+      if cost == :flags,
+        do: RateLimit.check_flags(a, client_ip(conn)),
+        else: RateLimit.check(a, client_ip(conn), cost)
+
+    case result do
       :ok ->
         :ok
 
@@ -221,6 +247,54 @@ defmodule KetWeb.Edge.Flags do
         |> Enum.any?(&(&1 == etag or &1 == "*"))
     end
   end
+
+  # --- overrides (05 §19 setUserOverride) ---
+
+  defp overrides(conn, a) do
+    with {:ok, body, conn} <- body(conn),
+         {:ok, b} <- decode(body),
+         {:ok, actor} <- actor(a),
+         {:ok, {op, params}} <- override_op(b, a.env_id),
+         {:ok, r} <-
+           Ket.Ops.run(op, actor, params,
+             ip: client_ip(conn),
+             user_agent: header(conn, "user-agent")
+           ) do
+      {json(conn, 200, %{key: b["key"], variant: r[:variant], expiresAt: r[:expires_at]}),
+       &noop/0}
+    else
+      {:error, %Error{} = e} -> {Problem.send(conn, e), &noop/0}
+      %Plug.Conn{} = sent -> {sent, &noop/0}
+    end
+  end
+
+  defp actor(a) do
+    case Keys.authenticate(a.token) do
+      {:ok, actor} -> {:ok, actor}
+      :error -> {:error, Error.new(:unauthenticated, "a ket_sk_ key is required")}
+    end
+  end
+
+  defp override_op(%{"user" => %{"appId" => app}, "key" => key} = b, env_id)
+       when is_binary(app) and is_binary(key) do
+    base = %{"env_id" => env_id, "key" => key, "app_user_id" => app}
+
+    case b["variant"] do
+      nil ->
+        {:ok, {"flags.clear_user_override", base}}
+
+      v when is_binary(v) ->
+        params = Map.put(base, "variant", v)
+        params = if b["ttlMs"], do: Map.put(params, "ttl_ms", b["ttlMs"]), else: params
+        {:ok, {"flags.set_user_override", params}}
+
+      _ ->
+        {:error, invalid("variant must be a variant key or null")}
+    end
+  end
+
+  defp override_op(_b, _env_id),
+    do: {:error, invalid(~s(the body needs "user": {"appId"} and "key"))}
 
   # --- exposures ---
 

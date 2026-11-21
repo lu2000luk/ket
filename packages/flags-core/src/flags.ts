@@ -8,7 +8,7 @@ export type FlagType = "boolean" | "string" | "number" | "integer" | "enum" | "j
 export type Serve = { serve: string } | { rollout?: number; split: [string, number][] };
 export type Rule = { id: string; if: Kir; salt?: string } & Serve;
 
-/** A flag of the §4.3 payload; a `server`-locality flag is a stub (key, type, fv, locality, enum). */
+/** A flag of the §4.3 payload; a `server`-locality flag is a stub (key, type, fv, locality, enum, clientVisible). */
 export interface FlagDef {
   key: string;
   type: FlagType;
@@ -28,7 +28,10 @@ export interface FlagDef {
   track?: boolean;
   exp?: { id: string; rule: string } | null;
   archived?: boolean;
-  /** Seen by pk callers (05 §6.2); SDKs filter `bootstrap()` blobs with it when the payload carries it. */
+  /**
+   * Seen by pk callers (05 §6.2). Ket sends it on every flag, stubs included; SDKs build `bootstrap()`
+   * blobs locally from the flags that carry `true` (older payloads without it make them ask Ket).
+   */
   clientVisible?: boolean;
 }
 

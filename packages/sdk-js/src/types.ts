@@ -59,8 +59,13 @@ export interface KetFlagsClient {
   getInt(key: string, defaultValue: number): number;
   /** Enum flags (R-14); a value outside the flag's members gives the default (TYPE_MISMATCH). Logs an exposure. */
   getEnum<T extends string>(key: string, defaultValue: T): T;
-  /** No exposure. `kind` applies the `getInt` / `getEnum` checks. */
-  peek<T extends FlagValue>(key: string, defaultValue: T, kind?: "int" | "enum"): T;
+  /**
+   * Remote config (05 §9): a json flag's object (or array, when the default is one); anything else gives
+   * the default (TYPE_MISMATCH). Logs an exposure (configs track none unless the flag enables it).
+   */
+  getConfig<T extends object>(key: string, defaultValue: T): T;
+  /** No exposure. `kind` applies the `getInt` / `getEnum` / `getConfig` checks. */
+  peek<T extends FlagValue>(key: string, defaultValue: T, kind?: "int" | "enum" | "config"): T;
   /** `getDetails` without the exposure. */
   peekDetails<T extends FlagValue>(key: string, defaultValue: T): EvaluationDetails<T>;
   /** No exposure. */

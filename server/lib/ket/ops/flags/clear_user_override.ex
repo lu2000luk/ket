@@ -1,0 +1,63 @@
+defmodule Ket.Ops.Flags.ClearUserOverride do
+  @moduledoc "Op `flags.clear_user_override` (05 §10.4, OD-53); synced after the commit like `flags.set_user_override`."
+
+  alias Ket.Flags.Overrides
+  alias Ket.Ops.Flags.{Definition, OverrideView}
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "FlagsClearUserOverrideInput",
+      type: :object,
+      properties:
+        Map.merge(OverrideView.user_properties(), %{
+          env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
+          key: Definition.key_property()
+        }),
+      required: [:env_id, :key],
+      additionalProperties: false
+    })
+  end
+
+  use Ket.Op,
+    name: "flags.clear_user_override",
+    summary: "Remove one user's override of a flag",
+    description: """
+    Removes the per-user override of the flag for the user (app_user_id, or user_id usr_...) in this
+    environment; the user is evaluated by the flag's rules again. Clearing a missing override succeeds.
+    """,
+    permission: "flags:write",
+    scope: :environment,
+    input: Input,
+    output: OverrideView,
+    http: {:post, "/api/v1/environments/:env_id/flags/:key/overrides/clear"},
+    risk: :write,
+    toolset: :flags,
+    examples: [
+      %{
+        input: %{
+          env_id: "env_01h455vb4pex5vsknk084sn02q",
+          key: "new-checkout",
+          app_user_id: "u_42"
+        },
+        note: "back to the rules"
+      }
+    ]
+
+  @impl true
+  def run(_actor, input, opts) do
+    env_id = opts[:target].env_id
+    user = OverrideView.user(input)
+
+    with {:ok, usr} <- Overrides.user_id(env_id, user),
+         {:ok, old} <- Overrides.clear(env_id, input.key, user) do
+      Ket.Repo.after_commit(fn -> Overrides.sync(env_id, user) end)
+
+      {:ok, OverrideView.render(env_id, input.key, usr, nil),
+       %{user_id: [nil, usr], variant: [old && old["variant"], nil]}}
+    end
+  end
+end

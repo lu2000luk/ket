@@ -5,7 +5,7 @@ import { hash, isObj, storage, timeoutSignal, tm } from "./util.ts";
 
 type Details = EvaluationDetails<FlagValue>;
 type Source = "bootstrap" | "cache" | "remote";
-type Kind = "int" | "enum";
+type Kind = "int" | "enum" | "config";
 
 export interface FlagDeps {
   host: string;
@@ -346,6 +346,9 @@ export function createFlags(d: FlagDeps): FlagsInternal {
 
   const fits = (key: string, v: FlagValue, def: FlagValue, kind?: Kind) => {
     if (kind === "int") return Number.isSafeInteger(v);
+    // 05 §9 remote config: an object (or array, matching the default) of a json flag
+    if (kind === "config")
+      return typeof v === "object" && v !== null && Array.isArray(v) === Array.isArray(def);
     if (kind === "enum") {
       // R-14: the value and the caller's default must both be members (flag-vectors README).
       const m = key in overrides ? undefined : members.get(key);
@@ -389,6 +392,8 @@ export function createFlags(d: FlagDeps): FlagsInternal {
     getDetails: (key, def) => read(key, def, true),
     getInt: (key, def) => read(key, def, true, "int").value,
     getEnum: (key, def) => read(key, def, true, "enum").value,
+    getConfig: <T extends object>(key: string, def: T) =>
+      read(key, def as unknown as FlagValue, true, "config").value as unknown as T,
     peek: (key, def, kind) => read(key, def, false, kind).value,
     peekDetails: (key, def) => read(key, def, false),
     getAll: effective,

@@ -233,6 +233,8 @@ CREATE TABLE flag_code_refs (                       -- uploaded by `ket flags sc
 
 Rules for writes: a flag state change is one transaction: update `flag_env_states` (`version += 1`), insert `flag_revisions`, insert `audit_entries`, bump `environments.config_version`; after commit broadcast `cfg:<env_id>` with `{:cfg_changed, :flags, version}`. Transaction touches ≤ 5 rows plus target-set diffs (≤ 1000 per tx; larger uploads chunk across tx with a staging `set_id` swap).
 
+**Target-set uploads (built).** `flags.upload_targets` stages ids (array or CSV, ≤ 10,000 per call, ≤ 1,000,000 per set) under a new `set_id` recorded in `flag_target_uploads (set_id, env_id, flag_id, variant, count, committed_at)`; the committing call swaps `targets[variant]` to `{"set": set_id, "count": n}` (`mode` replace or add). A state may only name committed sets of its own flag and env; replaced sets are kept so older revisions stay restorable; `flags.copy_state` duplicates sets into the target env. Revisions use an internal UUIDv7 id without a public prefix. `value_schema` is validated by Ket's own JSON Schema subset (§9).
+
 ### 2.2 Experiments
 
 ```sql
@@ -908,6 +910,8 @@ Risks
 - Reload on `cfg:<env_id>` with kind `:flags` (debounced 10 ms per 01 §5.5). Toggle-only changes patch one row (no recompile).
 - Memory: ~1.5 KB per flag compiled + sets at ~40 B/item → 1000 flags ≈ 1.5 MB/env. A self-hosted install (R-1) has tens of envs, so every env's snapshot stays resident (50 envs × 1000 flags ≈ 75 MB plus sets); there is no per-env eviction.
 
+- Built: `:ket_flags_snapshot` (one row per env: version, per-key `{client_visible, server}` index, the SDK payload) plus `:ket_flags` (one `ordered_set` row per flag); a single-flag evaluation reads that flag and its prerequisites only. A toggle is patched in place when its config version directly follows the row's (`{:flag_toggled, ...}` broadcast before `:cfg_changed`). Anti-entropy: every 30 s each loaded env's `config_version` is compared with the database and a stale env is reloaded, so a node that missed a broadcast converges.
+
 ### 6.2 Endpoints (edge listener, `KetWeb.Edge`)
 
 | Method & path | Auth | Purpose | Response |
@@ -930,6 +934,8 @@ Request context (JSON, camelCase keys inside `context` because they are SDK data
 ```
 
 Remote eval path (P6): auth (ETS) → user-token verify (≈ 2 µs, 01 §4.7) → snapshot → profile fill only if any requested flag is `server` locality or `props` are referenced but missing (`Ket.Users` shard call with 5 ms deadline, fallback to request props) → evaluate → encode (`Jason` with pre-encoded variant values cached per flag) → append exposures to WAL (async handoff, not on the response path).
+
+Built additions: `/f/v1/evaluate`, `/f/v1/rules` and OFREP take tokens from their own rate buckets (pk 10,000/s per key, 200/s per IP; sk 20,000/s), separate from event ingest. OFREP also accepts the key in `X-API-Key`. `POST /f/v1/overrides` (sk) is the server SDK's `setUserOverride` (§19): `{user: {appId}, key, variant | null, ttlMs?}`, run as the `flags.set_user_override` / `flags.clear_user_override` Ops. `exposures: "auto"` records exposures for the flags named in `keys` (a caller naming flags reads them) and none without `keys`.
 
 ### 6.3 SDK local evaluation (server SDKs)
 
@@ -1033,6 +1039,8 @@ Crash correlation: SDKs attach `$active_flags` (`{key: variant}` of flags read i
 | `stale` | temporary and (launched or inactive or expired) |
 
 Effects: badge in the list; weekly digest to the flag owner (via `Ket.Alerts`); the agent can propose cleanup (archive + code changes) but archiving requires confirm. Code refs (`ket flags scan --repo . --branch main` in CI) list where a key appears (regex over SDK call patterns, configurable); "stale + 0 refs" = safe to archive. Archived flags keep returning their last served value for 30 d (`reason STATIC`, OD-49) before being removed from payloads, so a forgotten call site does not change behavior instantly. The "last value" is the flag's per-env state frozen at archive time (rules still evaluate, so per-user variants do not flip); after 30 d the flag leaves the payload and callers get their own default (`ERROR:flag_not_found`). `flags.restore` within the 30 d brings it back unchanged.
+
+Built: `flags.stale_report` computes these statuses on demand from `flag_exposures` (exposures stand in for `flag_eval_counts` until ingest fills it; a flag tracking no exposures reports `no_data` instead of `inactive`), with code-reference counts from `flags.upload_code_refs` and `safe_to_archive` = stale with no reference. The daily job, badges and digest come with alerts.
 
 Open questions — none (archive behavior: OD-49).
 
@@ -1266,6 +1274,8 @@ Remote config is a `json` flag (`value_type='json'`), with:
 - SDK helpers `getConfig<T>(key, default)` (typed via codegen: `ket flags codegen --lang ts` emits a `.d.ts` mapping flag keys to value types — v1; `integer` flags map to `number` and `enum` flags to the union of their members, e.g. `"small" | "medium" | "large"`).
 
 Everything else (targeting, rollouts, streaming, exposures off by default for configs) is the flag machinery.
+
+Decided (built): `value_schema` is validated by Ket's own documented 2020-12 subset (`Ket.Flags.Schema`: type, enum, const, properties, required, additionalProperties, items, min/max items/length/properties, uniqueItems, minimum/maximum and the exclusive forms, multipleOf, pattern, anyOf/allOf/oneOf/not; annotations ignored); other keywords are refused at save. The only Elixir 2020-12 library (`jsv`) would add four dependencies. SDKs expose `getConfig(key, default)` (browser, server) and `useConfig` (React): a json flag's object or array, else the default.
 
 Open questions — none. Risks — customers using remote config as a database (large values); the size caps are hard limits.
 
@@ -1709,6 +1719,8 @@ Every action is an Op (01 §9.3). The secret-key app REST API (`/api/v1`, OpenAP
 
 New permissions to register (01 §4.5): `experiments:read|write`, `messaging:read|write|send|admin`, `offers:read|write`, `audiences:sync` (later). Role mapping (RBAC for dashboard members stays under R-1): `developer` gets flags/experiments/offers write and `messaging:write` (not `send`); `analyst` gets `experiments:write` and read elsewhere; `project_admin` gets everything.
 
+Built additions to the table: `flags.list_revisions` and `flags.diff` (revisions, or this env against another; `flags:read`, env), `flags.dry_run` (the dry run of `flags.update` / `copy_state` / `restore_revision`: the change applied in a rolled-back transaction, sample contexts or users evaluated before and after; `flags:read`, env), `flags.upload_targets` (`flags:write`, env, production). `flags.explain` returns the §4.4 step trace (`steps`: each prerequisite, the override, each target list and rule with its outcome, up to the deciding step).
+
 Agent behavior: the agent can draft any flag, journey or template and can run `flags.explain`, `journeys.estimate_audience` and `templates.render_preview`. Any Op that reaches real end users (`journeys.publish`, `journeys.enroll`, `in_app.publish`) is `confirm: always` for `:agent`/`:mcp` actors regardless of env kind: **the agent never messages end users without a human click**. MCP resources added: `ket://env/<env_id>/flags` (rule payload, read-only), `ket://docs/kex` (the KEX markdown reference, served by the docs MCP, R-4), `ket://env/<env_id>/journeys/<jrn_id>/graph`.
 
 Decided: `flags.toggle` in production has no confirmation dialog for members (incident speed); agent/MCP actors confirm per the standard levels (OD-67).
@@ -1843,6 +1855,8 @@ OpenFeature providers: `@ket/openfeature-web`, `@ket/openfeature-server`, and Go
 As built **[added]**: `@ket/openfeature-server` resolves through `evaluateAsync` with Ket's typed checks (a number read of an `integer` flag checks integers, a string read of an `enum` flag checks members), passes Ket reasons through, maps `FLAG_NOT_FOUND` / `TYPE_MISMATCH` / `NOT_READY` / `PARSE_ERROR` to the OpenFeature errors of the same name (others to `GENERAL`), puts `ruleId`, `flagVersion`, `flagId`, `experimentId`, `reasonDetail`, `enum` in `flagMetadata`, emits READY / `ConfigurationChanged` from `flags.onChange`, and sends `track` as a Ket event. Context: `targetingKey` → `user.appId`, `anonymousId` → `user.anonymousId`, `group` / `device` / `app` / `ctx` / `stickyAssignments` pass through, other attributes are user props. `@ket/openfeature-web` follows the static-context paradigm: `onContextChange` identifies (or resets) the browser client to the `targetingKey` and re-evaluates.
 
 Decided: server SDKs keep the sync `evaluate()` (most flags are local and hot paths need sync); `evaluateAsync()` is documented for server-locality flags. Every SDK client takes an explicit `host` (OD-75); there is no default Ket host.
+
+Built: `@ket/js/server` also has `clearUserOverride(user, key)` and `getConfig(ctx, key, default)`; `bootstrap()` evaluates locally (every payload flag carries `clientVisible`) and calls Ket only for client-visible server-locality flags.
 
 Open questions — none.
 
