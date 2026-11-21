@@ -8,7 +8,13 @@ import { rel, run, walk } from "./lib.mjs";
 // Not Ket ids: third-party token prefixes mentioned in plans.
 const EXTERNAL_PREFIXES = new Set(["ghp"]);
 // Not hooks: SDK methods that look like hook paths.
-const NOT_HOOKS = new Set(["ai.trackInteraction"]);
+const NOT_HOOKS = new Set([
+  "ai.trackInteraction",
+  "flags.stream",
+  "flags.stream: false",
+  "flags.onChange",
+  "flags.disableWhenOptedOut",
+]);
 const ACTIONS = "read|write|delete|deploy|admin";
 
 const section = (text, start, end) => {
