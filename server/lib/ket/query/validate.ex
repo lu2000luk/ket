@@ -9,7 +9,19 @@ defmodule Ket.Query.Validate do
   `from`/`to` are estimates (within a day) of the resolved range; ClickHouse resolves the exact bounds.
   """
   alias Ket.Error
-  alias Ket.Query.{Ast, Ctx, Filter, Formula, Funnels, Prop, Range, Retention}
+
+  alias Ket.Query.{
+    Ast,
+    Ctx,
+    Filter,
+    Formula,
+    Funnels,
+    Lifecycle,
+    Prop,
+    Range,
+    Retention,
+    Stickiness
+  }
 
   @prop_maths ~w(sum avg min max median p90 p95 p99)
   @rolling ~w(dau wau mau)
@@ -57,6 +69,8 @@ defmodule Ket.Query.Validate do
   end
 
   defp kind(%{kind: "retention"} = ast), do: Retention.validate(ast)
+  defp kind(%{kind: "stickiness"} = ast), do: Stickiness.validate(ast)
+  defp kind(%{kind: "lifecycle"} = ast), do: Lifecycle.validate(ast)
   defp kind(ast), do: {:ok, ast}
 
   defp range(dr, interval, ctx, limits) do

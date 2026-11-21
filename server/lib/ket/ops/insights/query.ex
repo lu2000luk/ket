@@ -59,7 +59,10 @@ defmodule Ket.Ops.Insights.Query do
     `exclude_bots`, `exclude_test_accounts` (no effect yet: environments have no test-account filters to
     configure), `sampling`. Each series returns `data` buckets with `value`, plus
     `total` for additive maths only (`total`, `sum`). `meta` reports the query time, rows read, the plan
-    (`rollup` or `raw`) and the sampling fraction. Invalid queries: `invalid_input` with `details.errors`.
+    (`rollup` or `raw`) and the sampling fraction. `kind: "stickiness"` returns per series the users by
+    number of active `interval` windows in the range (`data: [{intervals, users}]`); `kind: "lifecycle"`
+    (one series) returns per window `new`, `returning`, `resurrecting` and `dormant` (negative) users, with
+    `incomplete` on the window still running. Invalid queries: `invalid_input` with `details.errors`.
     """,
     permission: "insights:read",
     scope: :environment,
