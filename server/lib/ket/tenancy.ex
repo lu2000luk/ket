@@ -13,7 +13,17 @@ defmodule Ket.Tenancy do
   import Ecto.Query
 
   alias Ket.Repo
-  alias Ket.Tenancy.{Client, Environment, Member, Membership, Org, Project, ProjectGrant}
+
+  alias Ket.Tenancy.{
+    Client,
+    Environment,
+    Member,
+    Membership,
+    Org,
+    Project,
+    ProjectGrant,
+    RegistryEntry
+  }
 
   @type result(s) :: {:ok, s} | {:error, Ecto.Changeset.t()}
 
@@ -32,7 +42,15 @@ defmodule Ket.Tenancy do
   def delete_org(%Org{} = org), do: soft_delete(org)
 
   @spec create_project(map()) :: result(struct())
-  def create_project(attrs), do: Repo.insert(Project.create_changeset(%Project{}, attrs))
+  def create_project(attrs) do
+    Repo.transact(fn ->
+      with {:ok, project} <- Repo.insert(Project.create_changeset(%Project{}, attrs)) do
+        Repo.insert_all(RegistryEntry, RegistryEntry.builtin_rows(project.id, DateTime.utc_now()))
+        {:ok, project}
+      end
+    end)
+  end
+
   def get_project(id), do: fetch(Project, id)
   def list_projects(org_id), do: list(Project, org_id: org_id)
 
@@ -60,6 +78,72 @@ defmodule Ket.Tenancy do
   def list_clients(project_id), do: list(Client, project_id: project_id)
   def update_client(%Client{} = client, attrs), do: Repo.update(Client.changeset(client, attrs))
   def delete_client(%Client{} = client), do: Repo.delete(client)
+
+  @doc """
+  Registry entries of a project (01 §4.8), built-ins first, archived ones included. `kind` narrows to one registry.
+  Built-ins are seeded rows (`create_project/1`), so there is no read-time merge.
+  """
+  @spec list_registries(String.t(), atom() | nil) :: [struct()]
+  def list_registries(project_id, kind \\ nil) do
+    q =
+      from(r in RegistryEntry,
+        where: r.project_id == ^project_id,
+        order_by: [asc: r.kind, desc: r.builtin, asc: r.key]
+      )
+
+    Repo.all(if kind, do: where(q, [r], r.kind == ^kind), else: q)
+  end
+
+  @doc """
+  Adds a custom entry or updates `label`/`icon`/`category` of an existing one (built-ins included; their key stays).
+  Upserting an archived entry restores it.
+  """
+  @spec upsert_registry(String.t(), map()) :: result(struct())
+  def upsert_registry(project_id, attrs) do
+    attrs = Map.put(attrs, :project_id, project_id)
+
+    case registry_get(project_id, attrs[:kind], attrs[:key]) do
+      nil ->
+        insert_registry(project_id, attrs)
+
+      entry ->
+        entry
+        |> RegistryEntry.changeset(attrs)
+        |> Ecto.Changeset.change(archived_at: nil)
+        |> Repo.update()
+    end
+  end
+
+  defp insert_registry(project_id, attrs) do
+    cs = RegistryEntry.changeset(%RegistryEntry{}, attrs)
+    kind = Ecto.Changeset.get_field(cs, :kind)
+
+    if kind && length(list_registries(project_id, kind)) >= RegistryEntry.max_per_kind(),
+      do:
+        {:error,
+         Ecto.Changeset.add_error(
+           cs,
+           :kind,
+           "at most #{RegistryEntry.max_per_kind()} entries per kind"
+         )},
+      else: Repo.insert(cs)
+  end
+
+  @doc "Archives a custom entry; a built-in is an error, an unknown entry is `nil`."
+  @spec archive_registry(String.t(), atom() | String.t(), String.t()) :: result(struct()) | nil
+  def archive_registry(project_id, kind, key) do
+    case registry_get(project_id, kind, key) do
+      nil -> nil
+      entry -> entry |> RegistryEntry.archive_changeset() |> Repo.update()
+    end
+  end
+
+  defp registry_get(project_id, kind, key) do
+    case Enum.find(RegistryEntry.kinds(), &(to_string(&1) == to_string(kind))) do
+      nil -> nil
+      kind -> Repo.get_by(RegistryEntry, project_id: project_id, kind: kind, key: key)
+    end
+  end
 
   @doc """
   Role names of an enabled member: its org role in `org_id` (only org roles) plus its grant on `project_id`

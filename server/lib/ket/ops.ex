@@ -23,7 +23,12 @@ defmodule Ket.Ops do
 
   alias Ket.{Actor, Error, Op, Repo, Tenancy}
 
-  @ops [Ket.Ops.Environments.Create]
+  @ops [
+    Ket.Ops.Environments.Create,
+    Ket.Ops.Registries.List,
+    Ket.Ops.Registries.Upsert,
+    Ket.Ops.Registries.Archive
+  ]
 
   @by_name Enum.reduce(@ops, %{}, fn mod, acc ->
              op = mod.__op__()
