@@ -1,0 +1,56 @@
+defmodule Ket.Ops.Flags.Toggle do
+  @moduledoc "Op `flags.toggle` (05 §4.4 kill switch, §16)."
+
+  alias Ket.Flags.Store
+  alias Ket.Ops.Flags.{Definition, EnvFlag}
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "FlagsToggleInput",
+      type: :object,
+      properties: %{
+        env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
+        key: Definition.key_property(),
+        enabled: %Schema{type: :boolean, description: "false = kill switch: serve off_variant"}
+      },
+      required: [:env_id, :key, :enabled],
+      additionalProperties: false
+    })
+  end
+
+  use Ket.Op,
+    name: "flags.toggle",
+    summary: "Turn a flag on or off in an environment",
+    description: """
+    Enables or disables a flag in one environment. A disabled flag serves its off_variant to everyone (kill
+    switch); enabling it applies its rules again. Nothing else changes.
+    """,
+    permission: "flags:write",
+    scope: :environment,
+    input: Input,
+    output: EnvFlag,
+    http: {:post, "/api/v1/environments/:env_id/flags/:key/toggle"},
+    risk: :write,
+    toolset: :flags,
+    confirm: :production,
+    examples: [
+      %{
+        input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", key: "new-checkout", enabled: false},
+        note: "kill switch"
+      }
+    ]
+
+  @impl true
+  def run(actor, input, opts) do
+    env_id = opts[:target].env_id
+
+    with {:ok, old} <- Store.get(env_id, input.key),
+         {:ok, new} <- Store.toggle(env_id, input.key, input.enabled, actor) do
+      {:ok, EnvFlag.render(new), Definition.diff(old, new, [:enabled, :version])}
+    end
+  end
+end
