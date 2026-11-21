@@ -59,11 +59,13 @@ defmodule Ket.Tenancy.Environment do
     )
   end
 
-  # 01 4.7: HS256 key plus the kid that names it in a token header.
-  defp new_secret do
+  @doc false
+  # 01 4.7: HS256 key (its ASCII text is the HMAC key) plus the kid that names it in a token.
+  def new_secret do
     %{
       "kid" => Base.url_encode64(:crypto.strong_rand_bytes(6), padding: false),
-      "secret" => Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)
+      "secret" => Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false),
+      "created_at" => DateTime.utc_now() |> DateTime.truncate(:second) |> DateTime.to_iso8601()
     }
   end
 end

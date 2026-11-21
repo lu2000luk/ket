@@ -58,7 +58,7 @@ defmodule KetWeb.Edge.Router do
     |> put_resp_header("access-control-allow-methods", "GET, POST, OPTIONS")
     |> put_resp_header(
       "access-control-allow-headers",
-      "authorization, content-type, content-encoding"
+      "authorization, content-type, content-encoding, ket-user-token"
     )
     |> put_resp_header("access-control-max-age", "86400")
   end
@@ -95,7 +95,8 @@ defmodule KetWeb.Edge.Router do
       ip: Ingest.client_ip(conn.remote_ip, header(conn, "x-forwarded-for")),
       content_type: header(conn, "content-type"),
       encoding: conn |> header("content-encoding") |> downcase(),
-      body: body
+      body: body,
+      user_token: header(conn, "ket-user-token")
     }
   end
 

@@ -7,7 +7,10 @@ defmodule Ket.Ingest.FanOut do
     * `after_ack/2` runs in the request process after the response is sent: background hooks,
       `Ket.Shard.record_activity/2`, the in-memory handoff to the batcher, the tail.
 
-  `ctx` is `%{env_id, key_id, key_kind, batch_id, received_at, import?}`; `events` are the accepted normalized events.
+  `ctx` is `%{env_id, key_id, key_kind, batch_id, received_at, import?}`; `events` are the accepted normalized events,
+  each ending in `identity_verified` (`Ket.Ingest`): while `Ket.Keys.require_verified_identity?/1` is on, an unverified
+  event must not change or disclose User Store, computed or per-user flag state; `$identify` merges still happen,
+  flagged (01 §4.7).
   """
 
   @spec sync(map(), [Ket.Ingest.event()]) ::

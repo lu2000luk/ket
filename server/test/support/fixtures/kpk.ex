@@ -26,9 +26,9 @@ defmodule Ket.Fixtures.KPK do
 
   def batch_id, do: @batch_id
 
-  @doc "A frame (02 §4.3). Options: `:codec` (#{inspect(Map.keys(@codecs))}), `:batch_id`, `:sent_at`, `:count`."
+  @doc "A frame (02 §4.3). Options: `:codec` (#{inspect(Map.keys(@codecs))}), `:batch_id`, `:sent_at`, `:count`, `:identity`."
   def frame(events, opts \\ []) do
-    body = body(events)
+    body = body(events, Keyword.get(opts, :identity, []))
     codec = Keyword.get(opts, :codec, :none)
 
     data =
@@ -52,11 +52,17 @@ defmodule Ket.Fixtures.KPK do
       sent_at::little-64, body_len::little-32>>
   end
 
-  @doc "The uncompressed body (02 §4.4)."
-  def body(events) do
+  @doc "The uncompressed body (02 §4.4); `identity` is the `0x81 IDENTITY` section as `[{app_user_id, token}]`."
+  def body(events, identity \\ []) do
     base_ts = events |> Enum.map(& &1.ts) |> Enum.min()
     tables = %{str: {%{}, []}, uuid: {%{}, []}, ctx: {%{}, []}, schema: {%{}, []}}
     {records, st} = Enum.map_reduce(events, Map.put(tables, :base_ts, base_ts), &event/2)
+
+    {ids, st} =
+      Enum.map_reduce(identity, st, fn {user, token}, st ->
+        {i, st} = str(st, user)
+        {[uvarint(i), uvarint(byte_size(token)), token], st}
+      end)
 
     IO.iodata_to_binary([
       <<base_ts::little-64>>,
@@ -64,7 +70,8 @@ defmodule Ket.Fixtures.KPK do
       if(uuids?(st), do: section(0x02, table(st.uuid, & &1)), else: []),
       if(map_size(elem(st.ctx, 0)) > 0, do: section(0x03, table(st.ctx, & &1)), else: []),
       section(0x04, table(st.schema, & &1)),
-      section(0x05, [uvarint(length(records)), records])
+      section(0x05, [uvarint(length(records)), records]),
+      if(identity != [], do: section(0x81, [uvarint(length(ids)), ids]), else: [])
     ])
   end
 

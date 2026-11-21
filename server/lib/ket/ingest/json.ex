@@ -1,6 +1,6 @@
 defmodule Ket.Ingest.JSON do
   @moduledoc """
-  JSON batch (02 §5.2) to the normalized logical event (02 §2.1, §6.4): the 13-tuple `Ket.Wire.decode/1` produces,
+  JSON batch (02 §5.2) to the normalized logical event (02 §2.1, §6.4): the 13-tuple `Ket.Wire.decode/1` produces (`Ket.Ingest` appends `identity_verified`),
 
       {name, ts_ms, anon, app_user, session_uuid, context_idx, consent, uuid,
        properties_json, set_json, set_once_json, unset, groups}
