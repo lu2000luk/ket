@@ -34,6 +34,10 @@ docker compose down -v                  # stop and wipe all data (ket-data, ch-d
 
 The admin port is published to loopback only (`127.0.0.1:9090`). Migrations run on boot (`KET_AUTO_MIGRATE=true`).
 
+### Resource limits for scripts
+
+The image runs as the non-root user `ket`, which cannot create cgroups, so it defaults to `KET_WORKERD_MODE=nocgroup`: workerd processes run without memory/CPU/pids limits (the watchdog still kills runaways). To enforce limits, set `KET_WORKERD_MODE=process` and run the container as root with a private cgroup namespace and `SYS_ADMIN` (`docker run --user root --cgroupns=private --cap-add SYS_ADMIN ...`), or give the container a delegated cgroup v2 subtree. If delegation fails, Ket logs a warning and runs without limits.
+
 ## Develop
 
 Prerequisites: Docker, [mise](https://mise.jdx.dev), and on Windows Git Bash (the scripts are POSIX shell).
@@ -85,7 +89,7 @@ cd server && KET_TEST_DB=postgres mix test     # needs dev-deps; Windows: MIX_EN
 
 Tear down each with `docker compose -f <file> down -v`. The `turso` tag runs only when `KET_TEST_TURSO_URL` is set.
 
-**Rust NIF** (`server/native/ket_wire`; `mix compile` builds it). Checks, from that directory (on Windows run them in the `ket-dev:2` image that `scripts/dmix` builds):
+**Rust NIF** (`server/native/ket_wire`; `mix compile` builds it). Checks, from that directory (on Windows run them in the `ket-dev:3` image that `scripts/dmix` builds):
 
 ```sh
 cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test

@@ -1,0 +1,274 @@
+defmodule Ket.Scripts.Runtime do
+  @moduledoc """
+  The workerd process pool of a `scripts` node (03 §3) and its invoke client (03 §4.1).
+
+  Supervision (`rest_for_one`): a Finch instance (one HTTP/1.1 pool per process socket), `Watchdog` (owns the ETS
+  tables and kills stuck processes, 03 §3.4) and one `Proc` per workerd process: `:default` gets `workerd_procs`
+  (`KET_WORKERD_PROCS`, default 1, OD-74), `:sandbox` gets `scripts_sandbox_procs`.
+
+  ETS: `:ket_wd_procs` `{{pool, n}, pid, sock, boot, status, inflight}`, `:ket_inflight`
+  `{inv, {pool, n}, boot, deadline_mono_ms, version_key, :running | :killed}`, `:ket_wd_quarantine` `{version_key, at_ms}`.
+
+  Quarantine is node-local here: a quarantined version is refused without being dispatched until `release/1`.
+  Roadmap #52 (deployments) attaches to `[:ket, :scripts, :quarantine]` to auto-pause the deployment (03 §3.4).
+
+  Telemetry: `[:ket, :scripts, :invoke, :start | :stop | :exception]` (meta `pool, version_key, hook, status`),
+  `[:ket, :scripts, :proc, :ready]` (`boot_ms`; `pool, n, boot`), `[:ket, :scripts, :proc, :down]` (`pool, n,
+  boot, reason, restart_in_ms`), `[:ket, :scripts, :watchdog, :kill]` (`invocations`; `pool, n, boot,
+  version_keys`), `[:ket, :scripts, :quarantine]` (`points`; `version_key`).
+  """
+  use Supervisor
+
+  alias Ket.Error
+  alias Ket.Scripts.Runtime.{Cgroup, Proc, Router, Watchdog}
+
+  require Logger
+
+  @procs :ket_wd_procs
+  @inflight :ket_inflight
+  @quarantine :ket_wd_quarantine
+  # Finch backstop past the deadline; the host answers 504 at the deadline and the watchdog kills a stuck process
+  @slack_ms 5_000
+  @max_body 256 * 1024
+
+  @doc "Whether the `scripts` role starts the runtime (`config :ket, start_runtime: false` turns it off, as in tests)."
+  def enabled?, do: Application.get_env(:ket, :start_runtime, true)
+
+  @doc """
+  Starts the runtime. `boot` is the `Ket.Config` keyword list (`workerd_*`, `scripts_*` keys); `:runtime_dir` (sockets,
+  rendered configs) defaults to a per-OS-process directory under the system temp dir.
+  """
+  def start_link(boot), do: Supervisor.start_link(__MODULE__, boot, name: __MODULE__)
+
+  @impl true
+  def init(boot) do
+    dir = runtime_dir(boot[:runtime_dir])
+    max_inflight = Keyword.fetch!(boot, :scripts_max_inflight)
+    :persistent_term.put({__MODULE__, :max_inflight}, max_inflight)
+
+    proc_opts = [
+      dir: dir,
+      bin: Keyword.fetch!(boot, :workerd_bin),
+      bridge_sock: Path.join(dir, "bridge.sock"),
+      cgroup: cgroup(boot)
+    ]
+
+    procs =
+      for {pool, count} <- [
+            default: Keyword.fetch!(boot, :workerd_procs),
+            sandbox: Keyword.fetch!(boot, :scripts_sandbox_procs)
+          ],
+          n <- 0..(count - 1)//1 do
+        Supervisor.child_spec({Proc, [pool: pool, n: n] ++ proc_opts}, id: {pool, n})
+      end
+
+    Supervisor.init(
+      [
+        # headroom over max in-flight so health pings never wait for a pool slot (a wait would look like a hang)
+        {Finch,
+         name: Ket.Scripts.Runtime.Finch, pools: %{default: [size: max_inflight + 4, count: 1]}},
+        Watchdog,
+        %{
+          id: :procs,
+          type: :supervisor,
+          start: {Supervisor, :start_link, [procs, [strategy: :one_for_one]]}
+        }
+      ],
+      strategy: :rest_for_one
+    )
+  end
+
+  # sockets and configs live here: a fresh private dir, or an explicit one that only this user can write
+  defp runtime_dir(nil) do
+    dir =
+      Path.join(
+        System.tmp_dir!(),
+        "ket-" <> Base.encode16(:crypto.strong_rand_bytes(8), case: :lower)
+      )
+
+    safe_path!(dir)
+    :ok = File.mkdir(dir)
+    File.chmod!(dir, 0o700)
+    dir
+  end
+
+  defp runtime_dir(dir) do
+    safe_path!(dir)
+    File.mkdir_p!(dir)
+    %{uid: uid, mode: mode} = File.stat!(dir)
+    {me, _} = System.cmd("id", ["-u"])
+
+    if Integer.to_string(uid) != String.trim(me) or Bitwise.band(mode, 0o022) != 0,
+      do: raise("runtime_dir #{dir} must be owned by this user and not group/world-writable")
+
+    dir
+  end
+
+  # the path is rendered into the workerd capnp config
+  defp safe_path!(dir) do
+    unless dir =~ ~r/^[\w\/.\-]+$/,
+      do: raise("runtime_dir #{inspect(dir)} has unsupported characters")
+  end
+
+  defp cgroup(boot) do
+    with :process <- Keyword.fetch!(boot, :workerd_mode),
+         :ok <- Cgroup.delegate() do
+      %{
+        memory_max: Keyword.fetch!(boot, :workerd_memory_max),
+        memory_oom_group: true,
+        cpu_max: {200_000, 100_000},
+        pids_max: 64
+      }
+    else
+      :nocgroup ->
+        Logger.warning("workerd runs without cgroup limits (KET_WORKERD_MODE=nocgroup)")
+        nil
+
+      {:error, reason} ->
+        Logger.warning(
+          "workerd runs WITHOUT cgroup limits: cannot delegate a cgroup v2 subtree (#{reason}). " <>
+            "Run as root with --cgroupns=private --cap-add SYS_ADMIN, or set KET_WORKERD_MODE=nocgroup " <>
+            "to run unlimited on purpose and silence this (README: Resource limits for scripts)"
+        )
+
+        nil
+    end
+  end
+
+  @doc """
+  Invokes `hook` of `version_key` (`scv_<id>:<sha12>:<env8>`) with `body` (`%{v, env, ctx, config}`, 03 §4.1).
+
+  Opts: `:deadline_ms` (required), `:pool` (default `:default`), `:request_id`. Returns the decoded 200 response
+  (`result`, `effects`, `logs`, ... or `error` when the handler threw) or a `%Ket.Error{}` with code
+  `script_quarantined`, `script_unavailable` (no ready process), `script_rejected` (every candidate at max
+  in-flight), `script_killed` (watchdog), `script_crashed` (the process died mid-call), `script_timeout`,
+  `script_load_error` (422), `script_overloaded` (503), `script_host_error` or `invalid_input` (body over 256 KB).
+  """
+  @spec invoke(String.t(), String.t(), map(), keyword()) :: {:ok, map()} | {:error, Error.t()}
+  def invoke(version_key, hook, body, opts) do
+    deadline_ms = Keyword.fetch!(opts, :deadline_ms)
+    meta = %{pool: Keyword.get(opts, :pool, :default), version_key: version_key, hook: hook}
+
+    :telemetry.span([:ket, :scripts, :invoke], meta, fn ->
+      res = dispatch(meta, body, deadline_ms, opts[:request_id])
+      {res, Map.put(meta, :status, status(res))}
+    end)
+  end
+
+  defp dispatch(%{pool: pool, version_key: key, hook: hook}, body, deadline_ms, request_id) do
+    with :ok <- not_quarantined(key),
+         {:ok, json} <- encode(body),
+         {:ok, id, sock, boot} <-
+           Router.pick(pool, key, :persistent_term.get({__MODULE__, :max_inflight})) do
+      inv = Ket.ID.generate("inv")
+      :ets.insert(@inflight, {inv, id, boot, now_ms() + deadline_ms, key, :running})
+
+      headers =
+        [
+          {"content-type", "application/json"},
+          {"ket-invocation", inv},
+          {"ket-deadline-ms", Integer.to_string(deadline_ms)},
+          {"ket-version-key", key},
+          {"ket-hook", hook}
+        ] ++ if(request_id, do: [{"x-request-id", request_id}], else: [])
+
+      try do
+        sock
+        |> Proc.request(:post, "/invoke", headers, json, deadline_ms + @slack_ms)
+        |> reply(inv, id, key, boot)
+      after
+        :ets.delete(@inflight, inv)
+        :ets.update_counter(@procs, id, {6, -1})
+      end
+    end
+  end
+
+  defp not_quarantined(key) do
+    if :ets.member(@quarantine, key),
+      do: {:error, Error.new(:script_quarantined, "version is quarantined after repeated kills")},
+      else: :ok
+  end
+
+  defp encode(body) do
+    case Jason.encode(body) do
+      {:ok, json} when byte_size(json) <= @max_body -> {:ok, json}
+      {:ok, _} -> {:error, Error.new(:invalid_input, "invoke body is over 256 KB")}
+      {:error, _} -> {:error, Error.new(:invalid_input, "invoke body is not JSON-encodable")}
+    end
+  end
+
+  defp reply({:ok, %{status: 200, body: b}}, _, _, _, _) do
+    case Jason.decode(b) do
+      {:ok, map} when is_map(map) -> {:ok, map}
+      _ -> {:error, Error.new(:script_host_error, "host answered invalid JSON")}
+    end
+  end
+
+  defp reply({:ok, %{status: 422}}, _, _, _, _),
+    do: {:error, Error.new(:script_load_error, "version could not be loaded")}
+
+  defp reply({:ok, %{status: 503}}, _, _, _, _),
+    do: {:error, Error.new(:script_overloaded, "workerd process is overloaded")}
+
+  defp reply({:ok, %{status: 504}}, _, _, _, _),
+    do: {:error, Error.new(:script_timeout, "deadline exceeded")}
+
+  defp reply({:ok, %{status: s}}, _, _, _, _),
+    do: {:error, Error.new(:script_host_error, "host answered #{s}")}
+
+  defp reply({:error, e}, inv, id, key, boot) do
+    killed? = match?([{_, _, _, _, _, :killed}], :ets.lookup(@inflight, inv))
+    reason = Map.get(e, :reason)
+
+    cond do
+      killed? ->
+        {:error, Error.new(:script_killed, "killed by the watchdog")}
+
+      reason == :too_large ->
+        {:error, Error.new(:script_host_error, "host response is over 8 MiB")}
+
+      reason in [:closed, :econnreset, :epipe] ->
+        # the process died under this call (OOM, crash). Blame only a version that was alone in flight on this
+        # lifetime; with co-located versions the culprit is unknown (shortcut: a sibling that already finished its
+        # reply is not seen, so a late survivor can be blamed alone).
+        if sole_version?(id, boot, key), do: Watchdog.suspect(key, boot)
+        {:error, Error.new(:script_crashed, "workerd process exited during the call")}
+
+      reason == :timeout ->
+        {:error, Error.new(:script_timeout, "no answer from workerd")}
+
+      true ->
+        {:error, Error.new(:script_unavailable, "workerd process unreachable")}
+    end
+  end
+
+  defp sole_version?(id, boot, key) do
+    keys = :ets.select(@inflight, [{{:_, id, boot, :_, :"$1", :_}, [], [:"$1"]}])
+    Enum.uniq(keys) == [key]
+  end
+
+  defp status({:ok, _}), do: :ok
+  defp status({:error, %Error{code: code}}), do: code
+
+  @doc "Readiness (01 §12): `:ok` when at least one `:default` process is ready."
+  @spec check() :: :ok | {:error, :no_ready_workerd}
+  def check do
+    if :ets.match(@procs, {{:default, :_}, :_, :_, :_, :ready, :_}) == [],
+      do: {:error, :no_ready_workerd},
+      else: :ok
+  end
+
+  @doc "Quarantined version keys with the time (Unix ms) they were quarantined."
+  @spec quarantined() :: [{String.t(), integer()}]
+  def quarantined, do: :ets.tab2list(@quarantine)
+
+  @doc "Lifts the quarantine of `version_key` and forgets its suspicion points."
+  @spec release(String.t()) :: :ok
+  def release(version_key) do
+    :ets.delete(@quarantine, version_key)
+    Watchdog.forget(version_key)
+  end
+
+  @doc false
+  def now_ms, do: System.monotonic_time(:millisecond)
+end

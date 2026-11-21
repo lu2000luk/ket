@@ -13,13 +13,21 @@ RUN mix deps.get --only prod && mix deps.compile
 COPY server/lib lib
 COPY server/priv priv
 COPY server/native native
+# workerd config template and host worker are compiled into Ket.Scripts.Runtime.Proc
+COPY runtime/capnp /src/runtime/capnp
+COPY runtime/host /src/runtime/host
 RUN mix release --path /out
+# workerd for the scripts runtime (03 §3), pinned with the tarball's sha256 (03 §16 supply chain)
+ARG TARGETARCH
+RUN case "$TARGETARCH" in       amd64|"") a=64; sum=ea2c2fa9849666d460a572f02d21b3e057a0ebaba23af49386e9b4dee5ef7faf ;;       arm64) a=arm64; sum=2680e5abc2498bb8e44506666d870c97aa6585c7f7e39bb5dbcf5b0b6857f35f ;;       *) echo "unsupported TARGETARCH $TARGETARCH" >&2; exit 1 ;;     esac  && curl -sSfL -o /tmp/wd.tgz "https://registry.npmjs.org/@cloudflare/workerd-linux-$a/-/workerd-linux-$a-1.20261120.1.tgz"  && echo "$sum  /tmp/wd.tgz" | sha256sum -c -  && tar xzf /tmp/wd.tgz -C /usr/local/bin --strip-components=2 package/bin/workerd
 
 FROM debian:trixie-20261104-slim
 RUN apt-get update && apt-get install -y --no-install-recommends libstdc++6 libssl3t64 libncurses6 ca-certificates \
  && rm -rf /var/lib/apt/lists/* && useradd --system --create-home --home-dir /var/lib/ket ket
 COPY --from=build /out /opt/ket
+COPY --from=build /usr/local/bin/workerd /usr/local/bin/workerd
 USER ket
-ENV LANG=C.UTF-8
+# the image runs as non-root, which cannot delegate a cgroup subtree; see README "Resource limits for scripts"
+ENV LANG=C.UTF-8 KET_WORKERD_MODE=nocgroup
 ENTRYPOINT ["/opt/ket/bin/ket"]
 CMD ["start"]
