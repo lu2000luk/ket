@@ -1,18 +1,36 @@
 defmodule Ket.Ingest.EnvConfig do
   @moduledoc """
-  The env snapshot enrichment reads (02 §6.5 steps 3, 5, 6, 10; §3.4, §3.5): `retention_days`, `settings.store_ip`
-  (`none` default, `full`, `truncated`), `settings.bot_policy` (`tag` default, `drop`), the project's client slugs,
-  the env's key -> client bindings and the project's live `device_type` registry keys (01 §4.8).
+  The env snapshot enrichment reads (02 §6.5 steps 3, 5, 6, 8, 10; §3.4, §3.5, §13). From `environments.settings`
+  (set with the `ingest.update_settings` Op):
 
-  Per-node ETS cache with a 10 s TTL, like `Ket.Compliance.Consent`. App DB unreachable: the defaults (no IP
-  stored, 365 d, no registry check), cached for 2 s.
+    * `store_ip` (`none` default, `full`, `truncated`), `bot_policy` (`tag` default, `drop`);
+    * governance (02 §13): `blocked_events` (names dropped at the edge), `event_allowlist` / `property_allowlist`
+      (when set, other names are dropped and other non-`$` property keys removed), `pii_props` (key → `hash` |
+      `drop`, merged over the project's PII-tagged property definitions), `strict_schema` (names neither verified
+      in `Ket.Events` nor built-in are stored with `$unverified: true`);
+    * `key_settings` (key id → `allowed_origins`, `rate`, `burst`): a publishable key's browser origins (02 §6.2)
+      and a key's own rate limit (02 §6.3).
+
+  Plus `retention_days`, the project's client slugs, the env's key -> client bindings, the project's live
+  `device_type` registry keys (01 §4.8) and the env's PII hashing key: `HMAC-SHA256(secret_key_base,
+  "ket:pii:v1" ‖ env uuid)`, derived on every node and stored nowhere (like `Ket.Query.Sql.Users`); rotating
+  `KET_SECRET_KEY_BASE` changes the hashes of later events.
+
+  Per-node ETS cache. An entry is dropped when its env's `cfg:<env_id>` topic carries `{:cfg_changed, _, _}`
+  (01 §5.5: settings, definitions and every other config change), which `Ket.Ingest.Tables` listens to for every
+  env loaded on the node; the 10 s TTL is the backstop for changes that send none (keys, clients, registries). App
+  DB unreachable: the defaults (no IP stored, 365 d, no registry check, no governance), cached for 2 s.
   """
   require Logger
 
   @table :ket_ingest_env_config
-  # shortcut: env setting changes show up within the TTL, no change message; add one when a setting must apply at once
   @ttl_ms 10_000
   @fail_ttl_ms 2_000
+
+  @type key_settings :: %{
+          optional(:allowed_origins) => [String.t()],
+          optional(:rate) => {pos_integer(), pos_integer()}
+        }
 
   @type t :: %{
           retention_days: pos_integer(),
@@ -20,7 +38,16 @@ defmodule Ket.Ingest.EnvConfig do
           bot_policy: :tag | :drop,
           clients: %{String.t() => <<_::128>>},
           key_clients: %{String.t() => <<_::128>>},
-          device_types: MapSet.t(String.t()) | nil
+          device_types: MapSet.t(String.t()) | nil,
+          blocked_events: MapSet.t(String.t()),
+          event_allowlist: MapSet.t(String.t()) | nil,
+          property_allowlist: MapSet.t(String.t()) | nil,
+          pii: %{String.t() => :hash | :drop},
+          pii_key: binary(),
+          strict_schema: boolean(),
+          known_events: MapSet.t(String.t()),
+          keys: %{String.t() => key_settings()},
+          config_version: non_neg_integer()
         }
 
   @doc "The config of an env that has none or cannot be loaded."
@@ -32,13 +59,22 @@ defmodule Ket.Ingest.EnvConfig do
       bot_policy: :tag,
       clients: %{},
       key_clients: %{},
-      device_types: nil
+      device_types: nil,
+      blocked_events: MapSet.new(),
+      event_allowlist: nil,
+      property_allowlist: nil,
+      pii: %{},
+      pii_key: "",
+      strict_schema: false,
+      known_events: MapSet.new(),
+      keys: %{},
+      config_version: 0
     }
 
   @doc false
   def create, do: :ets.new(@table, [:set, :public, :named_table, read_concurrency: true])
 
-  @doc "The env's config, cached per node for 10 s."
+  @doc "The env's config, cached per node."
   @spec get(String.t()) :: t()
   def get(env_id) do
     now = System.monotonic_time(:millisecond)
@@ -58,6 +94,52 @@ defmodule Ket.Ingest.EnvConfig do
     ArgumentError -> :ok
   end
 
+  @doc """
+  After an ingest setting of `env_id` changed in the caller's write transaction: bumps the env's config version and,
+  after commit, broadcasts `{:cfg_changed, :ingest, version}` on `cfg:<env_id>` (every node drops its entry).
+  """
+  @spec changed(String.t()) :: :ok
+  def changed(env_id) do
+    version = Ket.Tenancy.bump_config_version(env_id)
+
+    Ket.Repo.after_commit(fn ->
+      invalidate(env_id)
+      Phoenix.PubSub.broadcast(Ket.PubSub, topic(env_id), {:cfg_changed, :ingest, version})
+    end)
+
+    :ok
+  end
+
+  @doc "The config change topic of an env (01 §7.2)."
+  @spec topic(String.t()) :: String.t()
+  def topic(env_id), do: "cfg:" <> env_id
+
+  @doc """
+  The ingest settings of a settings map as the `ingest.*_settings` Ops show them (defaults filled in, string keys).
+  """
+  @spec settings(map() | nil) :: map()
+  def settings(settings) do
+    s = settings || %{}
+
+    %{
+      "store_ip" => if(s["store_ip"] in ["full", "truncated"], do: s["store_ip"], else: "none"),
+      "bot_policy" => if(s["bot_policy"] == "drop", do: "drop", else: "tag"),
+      "blocked_events" => list(s["blocked_events"]) || [],
+      "event_allowlist" => list(s["event_allowlist"]),
+      "property_allowlist" => list(s["property_allowlist"]),
+      "pii_props" =>
+        for({k, v} <- map(s["pii_props"]), v in ["hash", "drop"], into: %{}, do: {k, v}),
+      "strict_schema" => s["strict_schema"] == true,
+      "key_settings" => map(s["key_settings"])
+    }
+  end
+
+  defp list(l) when is_list(l), do: Enum.filter(l, &is_binary/1)
+  defp list(_), do: nil
+
+  defp map(%{} = m), do: m
+  defp map(_), do: %{}
+
   defp lookup(env_id) do
     case :ets.lookup(@table, env_id) do
       [{_, c, expires}] -> {c, expires}
@@ -74,6 +156,7 @@ defmodule Ket.Ingest.EnvConfig do
         env -> build(env)
       end
 
+    watch(env_id)
     put(env_id, c, now + @ttl_ms)
   rescue
     e ->
@@ -81,18 +164,22 @@ defmodule Ket.Ingest.EnvConfig do
       put(env_id, default(), now + @fail_ttl_ms)
   end
 
+  # the table owner subscribes to the env's change topic once per node
+  defp watch(env_id) do
+    case Process.whereis(Ket.Ingest.Tables) do
+      nil -> :ok
+      pid -> send(pid, {:watch_env, env_id})
+    end
+  end
+
   defp build(env) do
-    settings = env.settings || %{}
+    s = settings(env.settings)
+    strict? = s["strict_schema"]
 
     %{
       retention_days: env.retention_days || 365,
-      store_ip:
-        case settings["store_ip"] do
-          "full" -> :full
-          "truncated" -> :truncated
-          _ -> :none
-        end,
-      bot_policy: if(settings["bot_policy"] == "drop", do: :drop, else: :tag),
+      store_ip: String.to_existing_atom(s["store_ip"]),
+      bot_policy: String.to_existing_atom(s["bot_policy"]),
       clients: Map.new(Ket.Tenancy.list_clients(env.project_id), &{&1.slug, bin(&1.id)}),
       key_clients: Map.new(Ket.Keys.client_bindings(env.id), fn {k, c} -> {k, bin(c)} end),
       device_types:
@@ -101,8 +188,50 @@ defmodule Ket.Ingest.EnvConfig do
           is_nil(r.archived_at),
           into: MapSet.new(),
           do: r.key
-        )
+        ),
+      blocked_events: MapSet.new(s["blocked_events"]),
+      event_allowlist: s["event_allowlist"] && MapSet.new(s["event_allowlist"]),
+      property_allowlist: s["property_allowlist"] && MapSet.new(s["property_allowlist"]),
+      pii:
+        env.project_id
+        |> Ket.Events.pii_properties()
+        |> Map.merge(s["pii_props"])
+        |> Map.new(fn {k, v} -> {k, if(v == "drop", do: :drop, else: :hash)} end),
+      pii_key: pii_key(env.id),
+      strict_schema: strict?,
+      known_events:
+        if(strict?, do: Ket.Events.verified_names(env.project_id), else: MapSet.new()),
+      keys: Map.new(s["key_settings"], fn {k, v} -> {k, key_settings(v)} end),
+      config_version: env.config_version || 0
     }
+  end
+
+  defp key_settings(%{} = v) do
+    origins = list(v["allowed_origins"])
+
+    for {k, v} <- [allowed_origins: if(origins != [], do: origins), rate: rate(v)],
+        v != nil,
+        into: %{},
+        do: {k, v}
+  end
+
+  defp key_settings(_), do: %{}
+
+  # a burst below the rate would refuse every full second; without one it is 5x the rate (02 §6.3 ratios)
+  defp rate(%{"rate" => r} = v) when is_integer(r) and r > 0 do
+    case v["burst"] do
+      b when is_integer(b) and b >= r -> {r, b}
+      _ -> {r, r * 5}
+    end
+  end
+
+  defp rate(_), do: nil
+
+  @doc false
+  def pii_key(env_id) do
+    {:ok, bin} = Ket.ID.decode(env_id, "env")
+    secret = Application.get_env(:ket, :boot, [])[:secret_key_base] || "ket-dev-pii"
+    :crypto.mac(:hmac, :sha256, secret, ["ket:pii:v1", bin])
   end
 
   defp bin(id) do

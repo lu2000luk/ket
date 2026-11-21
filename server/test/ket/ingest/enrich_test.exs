@@ -207,15 +207,24 @@ defmodule Ket.Ingest.EnrichTest do
           "plan" => "pro"
         })
 
-      assert Map.take(cols, [:lib, :lib_version, :app_build, :locale, :screen_name]) == %{
-               lib: "web",
-               lib_version: "1.4.2",
-               app_build: "42",
-               locale: "en-US",
-               screen_name: "Home"
-             }
+      assert Map.take(cols, [
+               :lib,
+               :lib_version,
+               :app_build,
+               :app_namespace,
+               :locale,
+               :screen_name
+             ]) ==
+               %{
+                 lib: "web",
+                 lib_version: "1.4.2",
+                 app_build: "42",
+                 app_namespace: "dev.ket",
+                 locale: "en-US",
+                 screen_name: "Home"
+               }
 
-      assert props == %{"$app_namespace" => "dev.ket", "plan" => "pro"}
+      assert props == %{"plan" => "pro"}
     end
 
     test "device ids: dev_ and UUID forms as is, other strings hashed stably" do

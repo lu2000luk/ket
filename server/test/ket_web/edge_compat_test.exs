@@ -59,8 +59,14 @@ defmodule KetWeb.Edge.CompatTest do
 
   # the enrichment columns of an appended event (promoted keys left its properties)
   defp cols(ev) do
-    hd(for {_, rows} <- IngestWALMemory.appended(), {e, c} <- rows, elem(e, 7) == elem(ev, 7), do: c)
+    hd(
+      for {_, rows} <- IngestWALMemory.appended(),
+          {e, c} <- rows,
+          elem(e, 7) == elem(ev, 7),
+          do: c
+    )
   end
+
   defp ids(ev), do: {elem(ev, 0), elem(ev, 2), elem(ev, 3)}
 
   test "posthog-js: a gzipped array to /e/ with the token in the properties", %{pk: pk} do

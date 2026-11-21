@@ -34,6 +34,10 @@ defmodule Ket.Ingest.Batcher do
   `[:ket, :ingest, :batcher, :dropped]` (`%{rows}`, `%{table, reason}`) and written to `ingest_warnings`
   (code `batch_rejected`, `encode_failed` or `wal_corrupt`).
 
+  Health (`health/1`, for readiness): each batcher records in an ETS table (owned by `Ket.Ingest.Tables`) since
+  when it has had work without completing an insert; one busy for longer than the threshold (default 120 s, past
+  the 30 s backoff cap) is stuck: ClickHouse down, a schema mismatch, or a dead batcher.
+
   Emits `[:ket, :ingest, :batcher, :insert]` with `%{rows, bytes}` and `%{table, consumer, attempt, result,
   first, to}` after each insert (after the checkpoint on success).
   """
@@ -61,6 +65,28 @@ defmodule Ket.Ingest.Batcher do
                    ["LowCardinality(String)", "UInt32", "String", "LowCardinality(String)"]
 
   @type pos :: {non_neg_integer(), non_neg_integer()}
+
+  @health :ket_ingest_batcher_health
+  @stuck_ms 120_000
+
+  @doc false
+  def create_health, do: :ets.new(@health, [:set, :public, :named_table])
+
+  @doc """
+  `:ok`, or `{:stuck, tables}`: the batchers that have had work for more than `stuck_ms` (default 120 s) without
+  completing an insert. `:ok` on a node without batchers.
+  """
+  @spec health(pos_integer()) :: :ok | {:stuck, [atom()]}
+  def health(stuck_ms \\ @stuck_ms) do
+    now = System.monotonic_time(:millisecond)
+
+    case for({t, since} <- :ets.tab2list(@health), since != nil, now - since > stuck_ms, do: t) do
+      [] -> :ok
+      tables -> {:stuck, Enum.sort(tables)}
+    end
+  rescue
+    ArgumentError -> :ok
+  end
 
   @doc """
   Options: `:table` (required, `t:Ket.Ingest.Rows.table/0`), `:consumer` (checkpoint name, default
@@ -120,7 +146,9 @@ defmodule Ket.Ingest.Batcher do
        read_wait: false,
        buf: nil,
        inflight: nil,
-       timer: nil
+       timer: nil,
+       # monotonic ms since which there is work and no insert completed; nil when idle
+       busy_since: nil
      }, {:continue, :read}}
   end
 
@@ -197,7 +225,29 @@ defmodule Ket.Ingest.Batcher do
   defp settle(s, b, :ok), do: elem(advance(s, b.to), 0)
   defp settle(_s, _b, _error), do: :skip
 
-  defp step(s), do: s |> maybe_flush() |> fill() |> schedule()
+  defp step(s), do: s |> maybe_flush() |> fill() |> schedule() |> track()
+
+  defp track(s, progress? \\ false) do
+    busy? = s.buf != nil or s.inflight != nil or s.cursor < s.head
+
+    cond do
+      busy? and (s.busy_since == nil or progress?) ->
+        health_put(%{s | busy_since: System.monotonic_time(:millisecond)})
+
+      not busy? and s.busy_since != nil ->
+        health_put(%{s | busy_since: nil})
+
+      true ->
+        s
+    end
+  end
+
+  defp health_put(s) do
+    :ets.insert(@health, {s.table, s.busy_since})
+    s
+  rescue
+    ArgumentError -> s
+  end
 
   defp drain(head) do
     receive do
@@ -217,7 +267,8 @@ defmodule Ket.Ingest.Batcher do
     case advance(s, f.batch.to) do
       {:ok, s} ->
         emit(s, f, :ok)
-        s = step(%{s | inflight: nil, verified?: true})
+        # an insert completed: progress, if there is still work
+        s = %{s | inflight: nil, verified?: true} |> step() |> track(true)
         if s.buf == nil and s.inflight == nil, do: {:noreply, s, :hibernate}, else: {:noreply, s}
 
       {_error, s} ->
