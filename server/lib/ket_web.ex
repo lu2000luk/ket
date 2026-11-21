@@ -16,6 +16,7 @@ defmodule KetWeb do
       Ket.Ops,
       Ket.Roles,
       Ket.Scripts,
+      Ket.Storage,
       Ket.Telemetry,
       Ket.UserKV,
       Ket.Webhooks

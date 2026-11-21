@@ -1,0 +1,142 @@
+defmodule Ket.Storage do
+  @moduledoc """
+  Object storage facade (01 §7.6). Keys follow `<org_id>/<project_id>/<env_id>/<kind>/<yyyy>/<mm>/<id>[.<ext>]`
+  (`key/5`); a key is plain path segments of `[A-Za-z0-9._=-]`, never `..` or absolute.
+
+  Backend from `KET_STORAGE_URL` (`config :ket, :boot, storage_url:`): `file:///var/lib/ket/objects` (default) is
+  `Ket.Storage.FS`. `config :ket, Ket.Storage, root: dir` overrides the FS root (tests).
+  shortcut: only the FS backend exists; `Ket.Storage.S3` (01 §7.6) lands with the first S3 consumer, so a
+  multi-node install shares the objects directory (one volume mounted on the `jobs` and `api` nodes) until then.
+
+  Downloads: `presign_get/3` returns `<KET_PUBLIC_URL>/api/v1/objects/<token>`, served by `KetWeb.Objects` on the
+  public listener (`api` role) with no other auth: the token is `base64url(JSON {k, e, f}).base64url(HMAC)`,
+  HMAC-SHA256 under a key derived from `KET_SECRET_KEY_BASE`, so it names one key until its expiry (`e`, unix
+  seconds) and cannot be altered. Without a secret key base (dev) a random per-node key is used.
+  """
+  use Boundary, deps: [], exports: []
+
+  @callback put(root :: String.t(), key :: String.t(), data :: iodata() | Enumerable.t()) ::
+              {:ok, non_neg_integer()} | {:error, term()}
+  @callback get(root :: String.t(), key :: String.t()) :: {:ok, binary()} | {:error, term()}
+  @callback delete(root :: String.t(), key :: String.t()) :: :ok | {:error, term()}
+  @callback list(root :: String.t(), prefix :: String.t(), opts :: keyword()) ::
+              {:ok, [String.t()]} | {:error, term()}
+  @callback local_path(root :: String.t(), key :: String.t()) ::
+              {:ok, String.t()} | {:error, term()}
+
+  @key ~r{\A[A-Za-z0-9_=\-][A-Za-z0-9._=\-]*(/[A-Za-z0-9_=\-][A-Za-z0-9._=\-]*)*\z}
+  @max_ttl 7 * 86_400
+
+  @doc "The object key of `id` (an `att_`/`exr_`… id) of `kind` for an environment, dated `at` (UTC)."
+  @spec key(map(), String.t(), String.t(), String.t() | nil, DateTime.t()) :: String.t()
+  def key(%{org_id: org, project_id: prj, env_id: env}, kind, id, ext, at \\ DateTime.utc_now()) do
+    mm = at.month |> Integer.to_string() |> String.pad_leading(2, "0")
+    name = if ext, do: "#{id}.#{ext}", else: id
+    Enum.join([org, prj, env, kind, at.year, mm, name], "/")
+  end
+
+  @doc "Whether `key` is a valid object key."
+  @spec valid_key?(term()) :: boolean()
+  def valid_key?(key),
+    do:
+      is_binary(key) and byte_size(key) <= 1024 and key =~ @key and
+        ".." not in String.split(key, "/")
+
+  @doc """
+  Stores `data` (iodata, or an enumerable of iodata consumed in the calling process) at `key`, replacing it
+  atomically. Returns the bytes written.
+  """
+  @spec put(String.t(), iodata() | Enumerable.t()) :: {:ok, non_neg_integer()} | {:error, term()}
+  def put(key, data), do: with_key(key, &backend().put(root(), &1, data))
+
+  @spec get(String.t()) :: {:ok, binary()} | {:error, term()}
+  def get(key), do: with_key(key, &backend().get(root(), &1))
+
+  @doc "Deletes `key`; a missing key is `:ok`."
+  @spec delete(String.t()) :: :ok | {:error, term()}
+  def delete(key), do: with_key(key, &backend().delete(root(), &1))
+
+  @doc "Keys under `prefix` (whole segments), sorted. Opts: `limit` (default 1000)."
+  @spec list(String.t(), keyword()) :: {:ok, [String.t()]} | {:error, term()}
+  def list(prefix, opts \\ []), do: with_key(prefix, &backend().list(root(), &1, opts))
+
+  @doc false
+  # the file of `key` on this node, for `KetWeb.Objects` (FS backend)
+  @spec local_path(String.t()) :: {:ok, String.t()} | {:error, term()}
+  def local_path(key), do: with_key(key, &backend().local_path(root(), &1))
+
+  @doc """
+  A download URL for `key` valid for `ttl_s` seconds (at most 7 days). Opts: `filename` (the download's
+  `content-disposition` name), `now` (unix seconds, tests).
+  """
+  @spec presign_get(String.t(), pos_integer(), keyword()) :: {:ok, String.t()} | {:error, term()}
+  def presign_get(key, ttl_s, opts \\ []) when is_integer(ttl_s) and ttl_s > 0 do
+    if valid_key?(key) do
+      exp = Keyword.get_lazy(opts, :now, fn -> System.os_time(:second) end) + min(ttl_s, @max_ttl)
+      claims = %{k: key, e: exp, f: opts[:filename] || Path.basename(key)}
+      payload = Base.url_encode64(Jason.encode!(claims), padding: false)
+      {:ok, public_url() <> "/api/v1/objects/" <> payload <> "." <> sign(payload)}
+    else
+      {:error, :invalid_key}
+    end
+  end
+
+  @doc "Checks a download token: `{:ok, %{key, filename}}`, or `{:error, :invalid | :expired}`."
+  @spec verify(String.t(), keyword()) :: {:ok, map()} | {:error, :invalid | :expired}
+  def verify(token, opts \\ []) when is_binary(token) do
+    now = Keyword.get_lazy(opts, :now, fn -> System.os_time(:second) end)
+
+    with [payload, sig] <- String.split(token, ".", parts: 2),
+         true <- Plug.Crypto.secure_compare(sign(payload), sig),
+         {:ok, json} <- Base.url_decode64(payload, padding: false),
+         {:ok, %{"k" => key, "e" => exp, "f" => name}} when is_integer(exp) <- Jason.decode(json),
+         true <- valid_key?(key) and is_binary(name) do
+      if exp >= now, do: {:ok, %{key: key, filename: name}}, else: {:error, :expired}
+    else
+      _ -> {:error, :invalid}
+    end
+  end
+
+  defp sign(payload),
+    do: :crypto.mac(:hmac, :sha256, signing_key(), payload) |> Base.url_encode64(padding: false)
+
+  defp signing_key do
+    case Application.get_env(:ket, :boot, [])[:secret_key_base] ||
+           Application.get_env(:ket, __MODULE__, [])[:secret] do
+      nil -> node_key()
+      secret -> :crypto.mac(:hmac, :sha256, secret, "ket-storage-presign-v1")
+    end
+  end
+
+  # dev without KET_SECRET_KEY_BASE: links work on this node until it restarts
+  defp node_key do
+    case :persistent_term.get({__MODULE__, :key}, nil) do
+      nil ->
+        k = :crypto.strong_rand_bytes(32)
+        :persistent_term.put({__MODULE__, :key}, k)
+        k
+
+      k ->
+        k
+    end
+  end
+
+  defp public_url do
+    (Application.get_env(:ket, :boot, [])[:public_url] || "http://localhost:8080")
+    |> String.trim_trailing("/")
+  end
+
+  defp with_key(key, fun), do: if(valid_key?(key), do: fun.(key), else: {:error, :invalid_key})
+
+  defp backend, do: Ket.Storage.FS
+
+  @doc "The FS root directory from `KET_STORAGE_URL` (or `config :ket, Ket.Storage, root:`)."
+  @spec root() :: String.t()
+  def root do
+    Application.get_env(:ket, __MODULE__, [])[:root] ||
+      case Application.get_env(:ket, :boot, [])[:storage_url] do
+        "file://" <> path when path != "" -> path
+        _ -> "/var/lib/ket/objects"
+      end
+  end
+end

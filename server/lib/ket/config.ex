@@ -44,7 +44,8 @@ defmodule Ket.Config do
     crash_spool_max_bytes: [type: :pos_integer, default: 5 * 1024 * 1024 * 1024],
     crash_spool_retention_s: [type: :pos_integer, default: 7 * 86_400],
     webhooks_allow_private_network: [type: :boolean, default: false],
-    exports_allow_private_network: [type: :boolean, default: false]
+    exports_allow_private_network: [type: :boolean, default: false],
+    storage_url: [type: :string, default: "file:///var/lib/ket/objects"]
   ]
 
   # {key, env var, parser, required in prod?}
@@ -91,7 +92,9 @@ defmodule Ket.Config do
     # outbound webhooks may reach RFC 1918 / CGNAT / ULA targets (01 §13; loopback and metadata stay blocked)
     {:webhooks_allow_private_network, "KET_WEBHOOKS_ALLOW_PRIVATE_NETWORK", :bool, false},
     # batch export destinations may be private hosts (02 §12.1; loopback and metadata stay blocked)
-    {:exports_allow_private_network, "KET_EXPORTS_ALLOW_PRIVATE_NETWORK", :bool, false}
+    {:exports_allow_private_network, "KET_EXPORTS_ALLOW_PRIVATE_NETWORK", :bool, false},
+    # object storage (01 §7.6): file:///<absolute dir> (Ket.Storage.FS); an S3 backend is not built yet
+    {:storage_url, "KET_STORAGE_URL", :storage_url, false}
   ]
 
   @unechoed [:secret, :secret_any, :url, :db_url]
@@ -136,6 +139,8 @@ defmodule Ket.Config do
     * `edge`: `KET_WAL_DIR` is an absolute, writable directory (created if missing); `KET_GEOIP_DB` /
       `KET_GEOIP_ASN_DB`, when the file exists, is a readable regular file (a missing file is fine: lookups return
       nils until the refresh job or the operator puts it there).
+    * `api` or `jobs`: the `KET_STORAGE_URL` directory is writable (created if missing): ad-hoc exports are
+      written there (jobs) and downloaded from it (api).
     * `scripts` (with the runtime enabled: `opts[:runtime?]`, default `config :ket, start_runtime:`):
       `KET_WORKERD_BIN` resolves to an executable file, as a path or a name on `PATH`.
   """
@@ -145,12 +150,36 @@ defmodule Ket.Config do
       Keyword.get_lazy(opts, :runtime?, fn -> Application.get_env(:ket, :start_runtime, true) end)
 
     with :ok <- wal_dir(config),
+         :ok <- storage_dir(config),
          :ok <- geoip(config, :geoip_db, "KET_GEOIP_DB"),
          :ok <- geoip(config, :geoip_asn_db, "KET_GEOIP_ASN_DB"),
          do: workerd(config, runtime?)
   end
 
   defp edge?(config), do: :edge in config[:roles]
+
+  defp storage_dir(config) do
+    case config[:storage_url] do
+      "file://" <> dir ->
+        if Enum.any?(config[:roles], &(&1 in [:api, :jobs])),
+          do: writable(dir, "KET_STORAGE_URL"),
+          else: :ok
+
+      _ ->
+        :ok
+    end
+  end
+
+  defp writable(dir, var) do
+    probe = Path.join(dir, ".ket-write-probe")
+
+    with :ok <- File.mkdir_p(dir), :ok <- File.write(probe, ""), :ok <- File.rm(probe) do
+      :ok
+    else
+      {:error, reason} ->
+        {:error, "#{var}: #{inspect(dir)} is not writable (#{:file.format_error(reason)})"}
+    end
+  end
 
   defp wal_dir(config) do
     dir = config[:wal_dir]
@@ -330,6 +359,13 @@ defmodule Ket.Config do
       do: {:ok, items},
       else: {:error, "a comma list of IPs or CIDRs like 10.0.0.0/8,::1"}
   end
+
+  defp parse(:storage_url, "file:///" <> _ = raw), do: {:ok, raw}
+
+  defp parse(:storage_url, "s3://" <> _),
+    do: {:error, "file:///<absolute dir> (the S3 storage backend is not built yet)"}
+
+  defp parse(:storage_url, _raw), do: {:error, "file:///<absolute dir>"}
 
   defp parse(:string, raw), do: {:ok, raw}
 
