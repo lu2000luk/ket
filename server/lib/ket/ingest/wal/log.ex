@@ -36,6 +36,13 @@ defmodule Ket.Ingest.WAL.Log do
   80 % of `KET_WAL_MAX_BYTES`, free disk is under `min_free_bytes` (sampled every 5 s off the writer), or the
   log's mailbox holds over 2048 messages (02 §6.3; read by the caller, so it trips during a stalled fsync).
 
+  Budgeted consumers (`budgeted: [{name, cap_bytes}]`, the edge's hook WAL consumer, 03 §10.1) keep their own
+  retention budget: their checkpoints never count for pressure, and truncation ignores one once more than
+  `cap_bytes` of the log lies past it (telemetry `[:ket, :ingest, :wal, :budget_exceeded]`, `bytes`; meta
+  `consumer`). The consumer spills to Oban well before that (`Ket.Scripts.Dispatch.WalConsumer`); the cap is the
+  backstop for a consumer that stopped, so it never blocks segment deletion for the batchers. `bytes_between/2`
+  and `oldest/0` let such a consumer measure its lag and notice records truncated past it.
+
   Telemetry: `[:ket, :ingest, :wal, :commit]` (`records`, `bytes`, `backlog_bytes`, `duration` in native
   units), `[:ket, :ingest, :wal, :recover]` (`segments`, `truncated_bytes`) and `[:ket, :ingest, :wal, :corrupt]`
   (`bytes` from the bad record on; `segment`, `offset`).
@@ -68,13 +75,15 @@ defmodule Ket.Ingest.WAL.Log do
     fsync: :group,
     segment_bytes: 64 * 1024 * 1024,
     min_free_bytes: 1024 * 1024 * 1024,
-    disk_free: &__MODULE__.disksup_free/1
+    disk_free: &__MODULE__.disksup_free/1,
+    budgeted: []
   ]
 
   @doc """
   Options: `dir` (required), `max_bytes`, `fsync` (`:group | :interval_10ms | :none`), `segment_bytes`,
-  `min_free_bytes`, `disk_free` (`(dir -> free bytes | nil)`, `:disksup` by default) and `consumers` (the
-  names whose stored checkpoints count, see the moduledoc; `nil`: all). `nil` values take the default.
+  `min_free_bytes`, `disk_free` (`(dir -> free bytes | nil)`, `:disksup` by default), `consumers` (the
+  names whose stored checkpoints count, see the moduledoc; `nil`: all) and `budgeted` (`[{name, cap_bytes}]`, see
+  the moduledoc). `nil` values take the default.
   """
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
 
@@ -135,7 +144,43 @@ defmodule Ket.Ingest.WAL.Log do
     end
   end
 
-  @doc "Deletes the segments below the slowest checkpoint (never the open one); nothing without checkpoints."
+  @doc """
+  Bytes of the log from `from` to `to` (`:end`: the committed head), counting only kept segments; 0 when the log
+  is not running.
+  """
+  @spec bytes_between(pos(), pos() | :end) :: non_neg_integer()
+  def bytes_between(from, to \\ :end) do
+    with {:ok, sizes} <- lookup(:sizes),
+         {:ok, {_, _, head}} <- lookup(:info) do
+      to = if to == :end, do: head, else: min(to, head)
+      max(bytes_after(sizes, from) - bytes_after(sizes, to), 0)
+    else
+      _ -> 0
+    end
+  end
+
+  @doc "The oldest readable position (`{first kept segment, 0}`), `nil` when the log is not running."
+  @spec oldest() :: pos() | nil
+  def oldest do
+    case lookup(:info) do
+      {:ok, {_, first, _}} -> {first, 0}
+      _ -> nil
+    end
+  end
+
+  # bytes of the kept segments at or after `{s, o}`
+  defp bytes_after(sizes, {s, o}) do
+    Enum.reduce(sizes, 0, fn
+      {seg, n}, acc when seg > s -> acc + n
+      {^s, n}, acc -> acc + max(n - o, 0)
+      _, acc -> acc
+    end)
+  end
+
+  @doc """
+  Deletes the segments below the slowest checkpoint (never the open one); nothing without checkpoints. A budgeted
+  consumer past its cap does not count (see the moduledoc).
+  """
   @spec truncate_below_min_checkpoint() :: :ok | {:error, term()}
   def truncate_below_min_checkpoint, do: call(:truncate)
 
@@ -300,7 +345,8 @@ defmodule Ket.Ingest.WAL.Log do
       free: nil,
       sampling?: false,
       subs: %{},
-      pressure: :high
+      pressure: :high,
+      budgeted: Map.new(Keyword.fetch!(opts, :budgeted))
     }
 
     put_info(st)
@@ -493,8 +539,13 @@ defmodule Ket.Ingest.WAL.Log do
 
   defp truncate(%{ckpts: ckpts} = st) when map_size(ckpts) == 0, do: st
 
-  defp truncate(st) do
-    oldest = st.ckpts |> Map.values() |> Enum.min()
+  defp truncate(st), do: truncate(st, holding(st))
+
+  # only budgeted consumers past their cap: as with no checkpoint, nothing goes
+  defp truncate(st, []), do: st
+
+  defp truncate(st, held) do
+    oldest = Enum.min(held)
 
     # a checkpoint at a segment's end ({s, size}, the same place as {s + 1, 0}) has passed it
     gone =
@@ -511,11 +562,38 @@ defmodule Ket.Ingest.WAL.Log do
     refresh(%{st | behind: behind(st)})
   end
 
-  defp behind(%{ckpts: ckpts}) when map_size(ckpts) == 0, do: 0
+  # the checkpoints truncation waits for: a budgeted consumer only while it is within its cap
+  defp holding(st) do
+    for {c, pos} <- st.ckpts, within_cap?(st, c, pos), do: pos
+  end
 
+  defp within_cap?(st, c, pos) do
+    case st.budgeted do
+      %{^c => cap} -> bytes_after(st.sizes, pos) |> under_cap?(c, cap)
+      _ -> true
+    end
+  end
+
+  defp under_cap?(bytes, _c, cap) when bytes <= cap, do: true
+
+  defp under_cap?(bytes, c, cap) do
+    Logger.warning(
+      "ket wal: consumer #{c} is #{bytes} bytes behind, over its #{cap} byte budget: not waiting for it"
+    )
+
+    :telemetry.execute([:ket, :ingest, :wal, :budget_exceeded], %{bytes: bytes}, %{consumer: c})
+    false
+  end
+
+  # budgeted consumers never count for pressure (03 §10.1): their lag cannot push ingest to 503
   defp behind(st) do
-    {min_seg, min_off} = st.ckpts |> Map.values() |> Enum.min()
+    case st.ckpts |> Map.drop(Map.keys(st.budgeted)) |> Map.values() do
+      [] -> 0
+      ckpts -> behind(st, Enum.min(ckpts))
+    end
+  end
 
+  defp behind(st, {min_seg, min_off}) do
     Enum.reduce(st.sizes, 0, fn
       {seg, n}, acc when seg < min_seg -> acc + n
       {^min_seg, n}, acc -> acc + min(min_off, n)
@@ -534,7 +612,9 @@ defmodule Ket.Ingest.WAL.Log do
     %{st | pressure: pressure}
   end
 
-  defp put_info(st), do: :ets.insert(__MODULE__, {:info, {st.dir, st.first, {st.seg, st.size}}})
+  defp put_info(st),
+    do:
+      :ets.insert(__MODULE__, [{:info, {st.dir, st.first, {st.seg, st.size}}}, {:sizes, st.sizes}])
 
   ## recovery
 

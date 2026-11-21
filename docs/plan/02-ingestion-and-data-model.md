@@ -648,6 +648,7 @@ Compat bodies that carry their key (PostHog `api_key`/`token`, Segment `writeKey
 - Group commit: a writer collects appends for ≤ 2 ms or ≥ 256 KiB, then `:file.write/2` + `:file.datasync/1`, then replies to all waiters and hands the record batch (binary refs, no copy) to its batcher.
 - Batcher flush at 100k rows / 16 MiB / 1 s → `Ket.CH.Write.insert_rowbinary(table, columns, iodata, settings)` with `insert_deduplication_token = "<node>:<table>:<shard>:<segment>:<first_off>-<last_off>"`. CH deduplicates by token only when the table has `non_replicated_deduplication_window > 0` (MergeTree, default 0) or `replicated_deduplication_window` (Replicated), so every Ket table sets it explicitly ([docs](https://clickhouse.com/docs/guides/developer/deduplicating-inserts-on-retries)).
 - After a 2xx, the batcher checkpoints `{segment, last_off}` to `wal/<table>/<shard>/checkpoint` (fsynced every 1 s; replay past a stale checkpoint is safe thanks to the token).
+- Added (Milestone B, #51): budgeted consumers. `Ket.Ingest.WAL.children/1` takes `[{name, child, cap}]` (the edge's hook WAL consumer, 03 §10.1); their checkpoints do not count for the 80 % gate, and truncation ignores one once more than `cap` bytes of the log lie past it. `Ket.Ingest.WAL.Log.bytes_between/2` and `oldest/0` give such a consumer its lag in bytes and the oldest readable position.
 
 ### 6.7 At-least-once and dedup, end to end
 

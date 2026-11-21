@@ -23,16 +23,23 @@ defmodule Ket.Ingest.WAL do
   def pressure, do: impl().pressure()
 
   @doc """
-  The edge role's children: with the disk sink, `pipeline/2` on the configured `KET_WAL_*` options and the
+  The edge role's children: with the disk sink, `pipeline/3` on the configured `KET_WAL_*` options and the
   `Ket.CH.Write` pool. Started after the CH pools and before the public listener, so it stops after the listener
-  (in-flight requests finish first) and the batchers flush before the log closes (02 §6.1).
+  (in-flight requests finish first) and the batchers flush before the log closes (02 §6.1). `budgeted` are the
+  log's budgeted consumers (`pipeline/3`), e.g. the hook WAL consumer of the scripts context (03 §10.1).
   """
-  @spec children() :: [Supervisor.child_spec()]
-  def children do
+  @spec children([{atom(), Supervisor.child_spec(), pos_integer()}]) :: [Supervisor.child_spec()]
+  def children(budgeted \\ []) do
     cfg = Application.get_env(:ket, :ingest, [])
 
     if impl() == __MODULE__.Disk,
-      do: [pipeline(dir: cfg[:wal_dir], max_bytes: cfg[:wal_max_bytes], fsync: cfg[:wal_fsync])],
+      do: [
+        pipeline(
+          [dir: cfg[:wal_dir], max_bytes: cfg[:wal_max_bytes], fsync: cfg[:wal_fsync]],
+          [],
+          budgeted
+        )
+      ],
       else: []
   end
 
@@ -40,20 +47,33 @@ defmodule Ket.Ingest.WAL do
   The log and one `Ket.Ingest.Batcher` per `Ket.Ingest.Rows.tables/0`, `:rest_for_one`: a log restart (recovery
   scan) restarts the batchers, which replay from their checkpoints while the edge already serves (boot replay,
   01 §6.3 step 6). `batcher_opts` go to every batcher (e.g. `conn:`). The log's `consumers` default to the
-  batchers' checkpoint names.
+  batchers' checkpoint names plus the budgeted ones.
+
+  `budgeted` is `[{checkpoint_name, child_spec, cap_bytes}]`: consumers with their own retention budget
+  (`Ket.Ingest.WAL.Log` `budgeted:`), started after the batchers, so a log restart restarts them too. A consumer's
+  child spec should not take the pipeline down when it crash-loops (a `:transient` supervisor around it).
   """
-  @spec pipeline(keyword(), keyword()) :: Supervisor.child_spec()
-  def pipeline(log_opts, batcher_opts \\ []) do
+  @spec pipeline(keyword(), keyword(), [{atom(), Supervisor.child_spec(), pos_integer()}]) ::
+          Supervisor.child_spec()
+  def pipeline(log_opts, batcher_opts \\ [], budgeted \\ []) do
     batchers = for t <- Rows.tables(), do: {Batcher, [table: t] ++ batcher_opts}
     # the batchers' default checkpoint names: a table a release dropped no longer pins truncation
-    log_opts = Keyword.put_new(log_opts, :consumers, for(t <- Rows.tables(), do: :"ch_#{t}"))
+    names = for(t <- Rows.tables(), do: :"ch_#{t}") ++ for({name, _, _} <- budgeted, do: name)
+
+    log_opts =
+      log_opts
+      |> Keyword.put_new(:consumers, names)
+      |> Keyword.put_new(:budgeted, for({name, _, cap} <- budgeted, do: {name, cap}))
 
     %{
       id: __MODULE__.Supervisor,
       type: :supervisor,
       start:
         {Supervisor, :start_link,
-         [[{__MODULE__.Log, log_opts} | batchers], [strategy: :rest_for_one]]}
+         [
+           [{__MODULE__.Log, log_opts} | batchers] ++ for({_, child, _} <- budgeted, do: child),
+           [strategy: :rest_for_one]
+         ]}
     }
   end
 

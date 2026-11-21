@@ -49,6 +49,7 @@ defmodule Ket.Ingest do
     ],
     exports: [
       WAL,
+      WAL.Log,
       FanOut,
       RateLimit,
       Dedup,

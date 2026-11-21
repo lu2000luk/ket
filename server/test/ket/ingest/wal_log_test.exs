@@ -341,6 +341,45 @@ defmodule Ket.Ingest.WAL.LogTest do
     assert segs(dir) == [0, 1, 2]
   end
 
+  test "a budgeted consumer never counts for pressure and stops pinning truncation past its cap",
+       %{tmp_dir: dir} do
+    test = self()
+
+    :telemetry.attach(
+      "wal-budget-test",
+      [:ket, :ingest, :wal, :budget_exceeded],
+      fn _, m, meta, _ -> send(test, {:over, m, meta}) end,
+      nil
+    )
+
+    on_exit(fn -> :telemetry.detach("wal-budget-test") end)
+    start(dir, segment_bytes: 1, max_bytes: 1_000, budgeted: [hooks: 1_000])
+    :ok = Log.checkpoint(:hooks, {0, 0})
+    assert Log.oldest() == {0, 0}
+    [p1, p2 | _] = for i <- 1..4, do: append!("env", [{"e", String.duplicate("x", 230 + i)}])
+    assert Log.bytes_between(p1, p2) == File.stat!(seg(dir, 0)).size
+    assert Log.bytes_between(p1) == Enum.sum(for s <- segs(dir), do: File.stat!(seg(dir, s)).size)
+
+    # the batcher caught up: the hook consumer's lag (over 80 % of max_bytes) does not reach the 503 gate
+    :ok = Log.checkpoint(:batcher, head())
+    assert Log.pressure() == :ok
+
+    # within its cap the hook consumer holds the segments
+    :ok = Log.checkpoint(:hooks, p2)
+    :ok = Log.truncate_below_min_checkpoint()
+    assert segs(dir) == [1, 2, 3]
+    refute_received {:over, _, _}
+
+    # more than 1000 bytes past it: the log stops waiting
+    append!("env", [{"e", String.duplicate("y", 400)}])
+    :ok = Log.truncate_below_min_checkpoint()
+    assert segs(dir) == [4]
+    assert_received {:over, %{bytes: bytes}, %{consumer: :hooks}}
+    assert bytes > 1_000
+    assert Log.oldest() == {4, 0}
+    assert Log.bytes_between({0, 0}) == File.stat!(seg(dir, 4)).size
+  end
+
   test "pressure flips at the backlog gate and the free-disk floor", %{tmp_dir: dir} do
     on_exit(fn -> :persistent_term.erase(@free) end)
     start(dir, max_bytes: 1_000, min_free_bytes: 100)
