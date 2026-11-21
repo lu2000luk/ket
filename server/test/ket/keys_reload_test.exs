@@ -29,6 +29,9 @@ defmodule Ket.KeysReloadTest do
 
   test "a key that missed its broadcast is accepted after a reload", %{org: org} do
     {:ok, token, key} = pat(org)
+
+    # let the cache apply issue/1's own {:put} broadcast first, or it re-adds the row after the delete
+    _ = :sys.get_state(Keys.Cache)
     Keys.Cache.delete(key.token_hash)
     assert Keys.authenticate(token) == :error
 
