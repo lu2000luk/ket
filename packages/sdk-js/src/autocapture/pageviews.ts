@@ -18,12 +18,14 @@ export function pageviewsPlugin(api: KetPluginApi): () => void {
   let first = true;
 
   const view = () => {
+    const prev = url;
     href = location.href;
     url = cleanUrl(href);
     start = api.now();
     maxBottom = bottom();
     left = false;
-    const referrer = cleanUrl(document.referrer);
+    // An SPA navigation's referrer is the previous page, not the document's.
+    const referrer = prev || cleanUrl(document.referrer);
     api.capture(
       "$pageview",
       { $current_url: url, $title: document.title, $referrer: referrer },

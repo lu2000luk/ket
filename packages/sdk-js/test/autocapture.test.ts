@@ -2,6 +2,7 @@ import type { Props } from "@ket/wire";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { autocapture } from "../src/autocapture/index.ts";
 import { elementsChain } from "../src/autocapture/interactions.ts";
+import { cleanUrl } from "../src/autocapture/url.ts";
 import type { AutocaptureOptions, CaptureOptions, KetPluginApi } from "../src/types.ts";
 import { fake, mk, mockEdge } from "./helpers.ts";
 
@@ -44,7 +45,7 @@ function install(sw: AutocaptureOptions) {
 }
 
 const click = (el: Element, x = 10, y = 10) =>
-  el.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: x, clientY: y }));
+  el.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: x, clientY: y, detail: 1 }));
 
 let pushState: History["pushState"];
 beforeEach(() => {
@@ -159,6 +160,21 @@ describe("pageviews", () => {
   });
 });
 
+describe("cleanUrl", () => {
+  test("strips denylisted and token-like params from the query and the fragment", () => {
+    expect(cleanUrl("https://a.test/r?token=1&plan=pro&access_token=2")).toBe(
+      "https://a.test/r?plan=pro",
+    );
+    expect(cleanUrl("https://a.test/cb#access_token=x&id_token=y&state=s")).toBe(
+      "https://a.test/cb#state=s",
+    );
+    expect(cleanUrl("https://a.test/docs#section-2")).toBe("https://a.test/docs#section-2");
+    expect(cleanUrl("https://a.test/p?promo_code=x")).toBe("https://a.test/p?promo_code=x");
+    expect(cleanUrl("mailto:jane@corp.com?subject=hi")).toBe("mailto:");
+    expect(cleanUrl("tel:+15551234")).toBe("tel:");
+  });
+});
+
 describe("clicks", () => {
   test("$autocapture click on the nearest interactive ancestor, with chain and text", () => {
     document.body.innerHTML = `<main id="m"><p>x</p><div class="hero big">
@@ -204,11 +220,29 @@ describe("clicks", () => {
       <div contenteditable="true"><button id="ce">secret note</button></div>`;
     const { calls, off } = install({ clicks: true });
     for (const id of ["long", "m", "ce"]) click(document.getElementById(id) as Element);
-    expect(calls.map((c) => c.props.$el_text)).toEqual([
-      "a".repeat(255),
-      "**** ***",
-      "****** ****",
-    ]);
+    expect(calls.map((c) => c.props.$el_text)).toEqual(["a".repeat(255), "***", "***"]);
+    off();
+  });
+
+  test("masked and no-capture descendants do not leak into the text", () => {
+    document.body.innerHTML = `<button id="a">Welcome <span data-ket-mask>Jane Doe</span></button>
+      <div id="b" data-ket-capture href="mailto:jane@corp.com">Order <span class="ket-no-capture">4242 4242</span></div>
+      <button id="c">Note <textarea>draft secret</textarea></button>`;
+    const { calls, off } = install({ clicks: true });
+    for (const id of ["a", "b", "c"]) click(document.getElementById(id) as Element);
+    expect(calls.map((c) => c.props.$el_text)).toEqual(["Welcome ***", "Order", "Note ***"]);
+    const all = JSON.stringify(calls);
+    for (const leak of ["Jane", "4242", "draft", "jane@corp.com"]) expect(all).not.toContain(leak);
+    expect(calls[1].props.$elements_chain).toContain('href="mailto:"');
+    off();
+  });
+
+  test("keyboard and scripted clicks (detail 0) are never rage clicks", () => {
+    document.body.innerHTML = `<button id="k">k</button>`;
+    const { calls, off } = install({ rageClicks: true });
+    const el = document.getElementById("k") as Element;
+    for (let i = 0; i < 3; i++) el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(calls).toEqual([]);
     off();
   });
 

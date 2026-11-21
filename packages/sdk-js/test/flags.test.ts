@@ -110,6 +110,65 @@ describe("remote evaluation", () => {
     expect(ket.flags.getDetails("f", 5)).toMatchObject({ value: 5, errorCode: "type_mismatch" });
   });
 
+  test("getInt and getEnum (R-14): a wrong type or a non-member gives the default", async () => {
+    const edge = mockEdge((r) =>
+      r.path === EVAL
+        ? flagsBody({
+            n: { value: 3, reason: "X" },
+            frac: { value: 2.5, reason: "X" },
+            size: { value: "large", reason: "X", members: ["small", "large"] },
+            gone: { value: "huge", reason: "X", members: ["small", "large"] },
+            free: { value: "any", reason: "X" },
+          })
+        : undefined,
+    );
+    const ket = mk({ consent: "granted" });
+    await ket.flags.ready();
+    expect(ket.flags.getInt("n", 0)).toBe(3);
+    expect(ket.flags.getInt("frac", 1)).toBe(1);
+    expect(ket.flags.getInt("size", 7)).toBe(7);
+    expect(ket.flags.getEnum("size", "small")).toBe("large");
+    expect(ket.flags.getEnum("gone", "small")).toBe("small");
+    expect(ket.flags.getEnum("n", "small")).toBe("small");
+    // No member list in the payload: any string is accepted.
+    expect(ket.flags.getEnum("free", "x")).toBe("any");
+    expect(ket.flags.peek("frac", 9, "int")).toBe(9);
+    const ex = await exposures(edge, ket);
+    expect(ex.map((e) => e.properties?.$flag).sort()).toEqual(["free", "n", "size"]);
+  });
+
+  test("a flag that disappears (reset, unpublished) notifies its listeners", async () => {
+    let on = true;
+    mockEdge((r) =>
+      r.path === EVAL ? flagsBody(on ? { f: { value: true, reason: "X" } } : {}) : undefined,
+    );
+    const ket = mk({ consent: "granted" });
+    await ket.flags.ready();
+    const seen: unknown[] = [];
+    ket.flags.onChange("f", (d) => seen.push(d.value));
+    on = false;
+    await ket.flags.refresh();
+    expect(seen).toEqual([null]);
+    expect(ket.flags.peek("f", "d")).toBe("d");
+  });
+
+  test("an unchanged JSON value does not notify; a throwing listener does not stop the others", async () => {
+    mockEdge((r) =>
+      r.path === EVAL ? flagsBody({ cfg: { value: { a: 1 }, reason: "X" } }) : undefined,
+    );
+    const ket = mk({ consent: "granted" });
+    await ket.flags.ready();
+    const seen: unknown[] = [];
+    ket.flags.onChange("cfg", () => {
+      throw new Error("boom");
+    });
+    ket.flags.onChange("cfg", (d) => seen.push(d.value));
+    await ket.flags.refresh();
+    expect(seen).toEqual([]);
+    ket.flags.setOverrides({ cfg: { a: 2 } });
+    expect(seen).toEqual([{ a: 2 }]);
+  });
+
   test("onChange fires per key and for '*', and stops after unsubscribe", async () => {
     let version = 1;
     mockEdge((r) =>
@@ -267,15 +326,17 @@ describe("bootstrap", () => {
     await a.flags.ready();
     expect(edge.flagReqs()).toHaveLength(0);
 
-    // Another user than the page was rendered for: static values show, then the remote ones replace them.
+    // Rendered for another identity: never served (nor exposed); the remote values replace it.
     const b = mk({
       consent: "granted",
       bootstrap: { appUserId: "u_other", flags: { checkout: true } },
     });
-    expect(b.flags.isEnabled("checkout")).toBe(true);
+    expect(b.flags.getDetails("checkout", false)).toMatchObject({ value: false, reason: "ERROR" });
     await b.flags.ready();
     expect(edge.flagReqs()).toHaveLength(1);
     expect(b.flags.isEnabled("checkout")).toBe(false);
+    const ex = await exposures(edge, b);
+    expect(ex.map((e) => e.properties?.$eval_source)).toEqual(["remote"]);
   });
 });
 

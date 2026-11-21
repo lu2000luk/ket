@@ -12,6 +12,7 @@ import {
   createContext,
   type ErrorInfo,
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useRef,
@@ -22,6 +23,8 @@ import {
 export type { EvaluationDetails, FlagValue, Ket, KetOptions } from "@ket/js";
 
 const KetContext = createContext<Ket | null>(null);
+/** What the server rendered from: `bootstrap.flags` only. Hydration reads it, so markup matches. */
+const BootContext = createContext<KetFlagsClient | null>(null);
 
 type Details = EvaluationDetails<FlagValue>;
 const noop = () => {};
@@ -36,13 +39,32 @@ function serverKet(o?: KetOptions): Ket {
     if (v === undefined) return undefined;
     return isDetails(v) ? v : { key, value: v as FlagValue, reason: "STATIC" };
   };
+  // The same rules as the browser client's reads (@ket/js flags.ts), so both render alike.
+  const fits = (v: FlagValue, d: FlagValue, kind?: "int" | "enum") =>
+    kind === "int"
+      ? Number.isSafeInteger(v)
+      : kind === "enum"
+        ? typeof v === "string"
+        : d === null || v === null || typeof v === typeof d;
+  const details = <T extends FlagValue>(
+    k: string,
+    d: T,
+    kind?: "int" | "enum",
+  ): EvaluationDetails<T> => {
+    const f = det(k);
+    if (!f) return { key: k, value: d, reason: "ERROR", errorCode: "flag_not_found" };
+    if (!fits(f.value, d, kind))
+      return { key: k, value: d, reason: "ERROR", errorCode: "type_mismatch" };
+    return f as EvaluationDetails<T>;
+  };
   const flags: KetFlagsClient = {
     ready: async () => {},
     isEnabled: (k, d = false) => (det(k) ? !!det(k)?.value : d),
-    getValue: (k, d) => (det(k)?.value as typeof d) ?? d,
-    getDetails: (k, d) =>
-      (det(k) as EvaluationDetails<typeof d>) ?? { key: k, value: d, reason: "ERROR" },
-    peek: (k, d) => (det(k)?.value as typeof d) ?? d,
+    getValue: (k, d) => details(k, d).value,
+    getDetails: (k, d) => details(k, d),
+    getInt: (k, d) => details(k, d, "int").value,
+    getEnum: (k, d) => details(k, d, "enum").value,
+    peek: (k, d, kind) => details(k, d, kind).value,
     getAll: () => Object.fromEntries(Object.keys(boot).map((k) => [k, det(k) as Details])),
     onChange: () => noop,
     setOverrides: noop,
@@ -79,6 +101,7 @@ export interface KetProviderProps {
   client?: Ket;
   /** Or: a public key and options; the provider calls `init()` once, in the browser. */
   apiKey?: `ket_pk_${string}`;
+  /** With `client`, pass the same options too when the page is hydrated: hydration reads `bootstrap`. */
   options?: KetOptions;
   children?: ReactNode;
 }
@@ -92,7 +115,12 @@ export function KetProvider({ client, apiKey, options, children }: KetProviderPr
       throw new Error("<KetProvider> needs `client`, or `apiKey` and `options`");
     return init(apiKey, options);
   });
-  return <KetContext.Provider value={ket}>{children}</KetContext.Provider>;
+  const [boot] = useState(() => serverKet(options).flags);
+  return (
+    <KetContext.Provider value={ket}>
+      <BootContext.Provider value={boot}>{children}</BootContext.Provider>
+    </KetContext.Provider>
+  );
 }
 
 /** The client; throws outside a `<KetProvider>`. */
@@ -102,18 +130,35 @@ export function useKet(): Ket {
   return ket;
 }
 
+type Kind = "int" | "enum";
+
 /**
- * The flag's value, kept current as flags change. Reads are exposures: the exposure is logged
- * after the render commits, once per (unit, flag, variant) per hour.
+ * The flag's value, kept current as flags change. Reads are exposures: logged after the render
+ * commits and again whenever the flag changes, even when the new value equals the shown one (a
+ * control arm that equals the default), once per (unit, flag, variant) per hour.
  */
-function useValue<T extends FlagValue>(key: string, defaultValue: T): T {
+function useValue<T extends FlagValue>(key: string, defaultValue: T, kind?: Kind): T {
   const ket = useKet();
+  const boot = useContext(BootContext) ?? ket.flags;
   // The default is captured once: an inline object would otherwise change on every render.
   const def = useRef(defaultValue).current;
-  const get = () => ket.flags.peek(key, def);
-  const value = useSyncExternalStore((cb) => ket.flags.onChange(key, cb), get, get);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `value` re-logs the exposure when the variant changes
-  useEffect(() => void ket.flags.getValue(key, def), [ket, key, def, value]);
+  const subscribe = useCallback((cb: () => void) => ket.flags.onChange(key, cb), [ket, key]);
+  const value = useSyncExternalStore(
+    subscribe,
+    () => ket.flags.peek(key, def, kind),
+    () => boot.peek(key, def, kind),
+  );
+  useEffect(() => {
+    const f = ket.flags;
+    const expose = () =>
+      void (kind === "int"
+        ? f.getInt(key, def as unknown as number)
+        : kind === "enum"
+          ? f.getEnum(key, def as unknown as string)
+          : f.getValue(key, def));
+    expose();
+    return f.onChange(key, expose);
+  }, [ket, key, def, kind]);
   return value;
 }
 
@@ -121,6 +166,16 @@ export function useFlag(key: string, defaultValue?: boolean): boolean;
 export function useFlag<T extends FlagValue>(key: string, defaultValue: T): T;
 export function useFlag(key: string, defaultValue: FlagValue = false): FlagValue {
   return useValue(key, defaultValue);
+}
+
+/** An integer flag (R-14): a non-integer value gives the default. */
+export function useFlagInt(key: string, defaultValue: number): number {
+  return useValue(key, defaultValue, "int");
+}
+
+/** An enum flag (R-14): a value outside the flag's members gives the default. */
+export function useFlagEnum<T extends string>(key: string, defaultValue: T): T {
+  return useValue(key, defaultValue, "enum");
 }
 
 /** A flag's payload: the JSON value of a config or multivariate flag. */
@@ -140,11 +195,14 @@ export interface KetFeatureProps {
 /** Renders its children when the flag is on (or on the given variant), else the fallback. */
 export function KetFeature({ flag, variant, fallback = null, children }: KetFeatureProps) {
   const ket = useKet();
+  const boot = useContext(BootContext) ?? ket.flags;
   const value = useValue<FlagValue>(flag, null);
+  const subscribe = useCallback((cb: () => void) => ket.flags.onChange(flag, cb), [ket, flag]);
+  // shortcut: getAll is O(flags) per render; fine below thousands of client-visible flags.
   const current = useSyncExternalStore(
-    (cb) => ket.flags.onChange(flag, cb),
+    subscribe,
     () => ket.flags.getAll()[flag]?.variant ?? null,
-    () => ket.flags.getAll()[flag]?.variant ?? null,
+    () => boot.getAll()[flag]?.variant ?? null,
   );
   const on = variant === undefined ? !!value : current === variant;
   return <>{on ? children : fallback}</>;

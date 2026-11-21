@@ -27,8 +27,12 @@ export interface KetFlagsClient {
   getValue<T extends FlagValue>(key: string, defaultValue: T): T;
   /** Logs an exposure. */
   getDetails<T extends FlagValue>(key: string, defaultValue: T): EvaluationDetails<T>;
-  /** No exposure. */
-  peek<T extends FlagValue>(key: string, defaultValue: T): T;
+  /** Integer flags (R-14); a non-integer value gives the default (errorCode type_mismatch). Logs an exposure. */
+  getInt(key: string, defaultValue: number): number;
+  /** Enum flags (R-14); a value outside the flag's members gives the default (type_mismatch). Logs an exposure. */
+  getEnum<T extends string>(key: string, defaultValue: T): T;
+  /** No exposure. `kind` applies the `getInt` / `getEnum` checks. */
+  peek<T extends FlagValue>(key: string, defaultValue: T, kind?: "int" | "enum"): T;
   /** No exposure. */
   getAll(): Record<string, EvaluationDetails<FlagValue>>;
   onChange(key: string | "*", cb: (d: EvaluationDetails<FlagValue>) => void): () => void;

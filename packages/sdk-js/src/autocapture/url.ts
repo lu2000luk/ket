@@ -1,15 +1,33 @@
-// 02 §3.1: query params that are stripped from every captured URL.
+// 02 §3.1: params stripped from every captured URL, plus any `*token*` / `*password*` / `*secret*`
+// key (access_token, id_token, reset_token, ...), in the query and in a `#k=v` fragment (OAuth).
 const DENY = new Set(["token", "code", "password", "email"]);
+const denied = (k: string) => DENY.has(k.toLowerCase()) || /token|password|secret/i.test(k);
 
-/** Removes denylisted query params; unparseable input is returned unchanged. */
+const cleanParams = (p: URLSearchParams) => {
+  const drop = [...p.keys()].filter(denied);
+  for (const k of drop) p.delete(k);
+  return drop.length > 0;
+};
+
+/**
+ * Removes denylisted query and fragment params; a `mailto:` / `tel:` URL keeps only its scheme
+ * (the rest is an address). Unparseable input is returned unchanged.
+ */
 export function cleanUrl(href: string): string {
   if (!href) return href;
+  const scheme = /^\s*(mailto|tel|sms):/i.exec(href);
+  if (scheme) return `${scheme[1].toLowerCase()}:`;
   try {
     const u = new URL(href, location.href);
-    const drop = [...u.searchParams.keys()].filter((k) => DENY.has(k.toLowerCase()));
-    if (!drop.length) return href;
-    for (const k of drop) u.searchParams.delete(k);
-    return u.href;
+    let changed = cleanParams(u.searchParams);
+    if (u.hash.includes("=")) {
+      const h = new URLSearchParams(u.hash.slice(1));
+      if (cleanParams(h)) {
+        u.hash = h.toString();
+        changed = true;
+      }
+    }
+    return changed ? u.href : href;
   } catch {
     return href;
   }
