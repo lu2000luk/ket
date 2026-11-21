@@ -81,3 +81,5 @@ and `error: <code>` when ClickHouse fails it (for example the 30 s execution lim
   generator's 30-minute session ids.
 - The sampled variants (Q3 at 10 %) and the query-cache hit path (Q8) are not in the runner.
 - `ds-100m`, `query_fixtures` and the 3-node cluster run are out of scope here.
+- Web analytics (`insights.web`, #38) has no row in 02 §16, and `gen.exs` writes no `$pageview` sessions, so the
+  runner has no web entry. Add one (and pageview sessions to the generator) when a web budget is set.

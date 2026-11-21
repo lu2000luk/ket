@@ -37,7 +37,8 @@ defmodule Ket.Query do
       Result,
       Retention,
       Validate,
-      Vocab
+      Vocab,
+      Web
     ]
 
   alias Ket.Error
