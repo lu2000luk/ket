@@ -54,8 +54,12 @@ defmodule Ket.HealthTest do
   test "stuck batchers (Ket.Ingest.batcher_health/1) are down, named by table" do
     assert Ket.Health.batchers(:ok) == :ok
 
-    assert Ket.Health.batchers({:stuck, [:events, :sessions]}) ==
+    assert Ket.Health.batchers({:stuck, [:events, :sessions]}, fn -> true end) ==
              {:error, %{"events" => "stuck", "sessions" => "stuck"}}
+  end
+
+  test "batchers stuck because ClickHouse is unreachable keep the edge ready (the WAL buffers)" do
+    assert Ket.Health.batchers({:stuck, [:events]}, fn -> false end) == :ok
   end
 
   test "live is 503 naming the roles the keeper gave up on" do

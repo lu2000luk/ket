@@ -24,8 +24,8 @@ Readiness checks depend on the node's roles (`KET_ROLES`):
 | `app_db`, `keys` | with an app DB | `SELECT 1` fails; the key snapshot is missing or stale |
 | `clickhouse` | `api`, `query`, `jobs` | the ClickHouse read pool does not answer. Edge-only nodes skip it: the WAL buffers ingest while ClickHouse is away. |
 | `wal` | `edge` | the WAL is not running or sheds load (80 % of `KET_WAL_MAX_BYTES`, low disk, a stalled fsync) |
-| `batchers` | `edge` | one table's batcher failed 5 inserts in a row; `details.batchers` names the tables (`{"events":"failing"}`) |
-| `jobs` | `jobs` | Oban is not running, or a job waited in `available` for over 30 min (`details.jobs.late_jobs`; the `exports` queue is not counted) |
+| `batchers` | `edge` | one table's batcher had work for 120 s without a completed insert while ClickHouse answers `SELECT 1` (ClickHouse down does not count: the WAL buffers it); `details.batchers` names the tables (`{"events":"stuck"}`) |
+| `jobs` | `jobs` | this node's Oban is not running (queue backlogs show in the `ket.oban.queue.depth` metric, not here) |
 | `state` | `state` | this node is not (yet) a member of the `state` group |
 | `workerd` | `scripts` | no ready workerd process |
 
@@ -73,7 +73,7 @@ of that address are client supplied and never used. If every hop is trusted, the
 
 The client address feeds the per-IP rate limit of public-key traffic, GeoIP enrichment, and the consent region
 headers (`KET_INGEST_REGION_HEADER` / `KET_INGEST_REGION_SUBDIVISION_HEADER` are also read only from trusted
-peers). Behind a load balancer without this setting every client shares the load balancer's address: one rate
+peers; without such a header the consent region comes from the GeoIP city database). Behind a load balancer without this setting every client shares the load balancer's address: one rate
 bucket for everyone and the load balancer's country for every event. Do not list ranges that end users can send
 from.
 

@@ -8,12 +8,12 @@ defmodule Ket.Health do
 
     * `edge`: the WAL is writable (running, not shedding, `Ket.Ingest.WAL.pressure/0`) and no batcher keeps failing
       (`Ket.Ingest.batcher_health/1`: work pending for over 120 s without a completed insert; the detail names
-      the stuck tables, `{"events": "stuck"}`). An
-      edge node does not check `Ket.CH.Read`: ClickHouse being down must not take ingest out of the load balancer,
-      the WAL buffers it.
+      the stuck tables, `{"events": "stuck"}`). A batcher counts as stuck only while the ClickHouse write pool
+      answers `SELECT 1` (a real per-table insert failure). An edge node does not check `Ket.CH.Read`:
+      ClickHouse being down must not take ingest out of the load balancer, the WAL buffers it.
     * `api`, `query`, `jobs`: the ClickHouse read pool answers (`clickhouse`).
-    * `jobs`: Oban runs and no job waits in `available` for more than 30 min (`jobs`; the `exports` queue is
-      excluded, a backfill keeps it busy for hours by design).
+    * `jobs`: this node's Oban instance runs (`jobs`). Queue lag is not a readiness check (removing a node cannot
+      drain a backlog); it is the `ket.oban.queue.depth` metric.
     * `state`: this node is a member of the `state` group (`Ket.Shard` ownership settled: the member process runs
       and the group lists this node).
     * `scripts`: at least one ready workerd process (`Ket.Scripts.Runtime.check/0`).
@@ -24,15 +24,11 @@ defmodule Ket.Health do
     deps: [Ket.Boot, Ket.Cluster, Ket.Keys, Ket.Repo, Ket.CH, Ket.Scripts, Ket.Ingest, Ket.Jobs],
     exports: []
 
-  import Ecto.Query, only: [from: 2]
-
   alias Ket.Ingest.WAL
   alias Ket.Keys.Cache
   alias Ket.Scripts.Runtime
 
   @timeout 2_000
-  @jobs_lag_s 1_800
-  @lag_exempt "exports"
 
   @doc "Named check functions for this node; each returns `:ok` or `{:error, reason}`."
   @spec checks() :: [{atom, (-> :ok | {:error, term})}]
@@ -61,12 +57,21 @@ defmodule Ket.Health do
   end
 
   @doc false
-  # the stuck ingest batchers as a check result
-  def batchers(health \\ Ket.Ingest.batcher_health()) do
+  # the stuck ingest batchers as a check result; not while ClickHouse itself is unreachable (the WAL buffers that)
+  def batchers(health \\ Ket.Ingest.batcher_health(), ch_up? \\ &ch_write_up?/0) do
     case health do
-      :ok -> :ok
-      {:stuck, tables} -> {:error, Map.new(tables, &{to_string(&1), "stuck"})}
+      :ok ->
+        :ok
+
+      {:stuck, tables} ->
+        if ch_up?.(), do: {:error, Map.new(tables, &{to_string(&1), "stuck"})}, else: :ok
     end
+  end
+
+  defp ch_write_up? do
+    match?({:ok, _}, Ch.query(Ket.CH.Write, "SELECT 1", [], timeout: 1_000))
+  catch
+    _, _ -> false
   end
 
   defp migrations, do: if(Ket.Boot.migrated?(), do: :ok, else: {:error, :pending})
@@ -129,19 +134,10 @@ defmodule Ket.Health do
   defp clickhouse, do: with({:ok, _} <- Ch.query(Ket.CH.Read, "SELECT 1"), do: :ok)
 
   @doc false
-  # Oban runs (config raises when it does not) and nothing waits too long in `available`
-  def jobs(lag_s \\ @jobs_lag_s) do
+  # this node's Oban instance runs (config raises when it does not)
+  def jobs do
     _ = Oban.config(Ket.Jobs.name())
-    cutoff = DateTime.add(DateTime.utc_now(), -lag_s)
-
-    late =
-      Ket.Repo.one(
-        from j in Oban.Job,
-          where: j.state == "available" and j.scheduled_at < ^cutoff and j.queue != ^@lag_exempt,
-          select: count(j.id)
-      )
-
-    if late == 0, do: :ok, else: {:error, %{late_jobs: late}}
+    :ok
   end
 
   defp state do
