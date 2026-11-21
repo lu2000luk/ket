@@ -55,6 +55,19 @@ defmodule Ket.Ops.Webhooks.Create do
           url: "https://example.com/hooks/ket",
           events: ["computed.updated"]
         },
+        output: %{
+          id: "whk_01h455vb4pex5vsknk084sn02q",
+          org_id: "org_01h455vb4pex5vsknk084sn02q",
+          env_id: "env_01h455vb4pex5vsknk084sn02q",
+          url: "https://example.com/hooks/ket",
+          events: ["computed.updated"],
+          description: nil,
+          enabled: true,
+          disabled_reason: nil,
+          created_at: "2026-03-01T10:00:00.000Z",
+          updated_at: "2026-03-01T10:00:00.000Z",
+          secret: "whsec_c2VjcmV0LWV4YW1wbGUtc2VjcmV0LWV4YW1wbGU="
+        },
         note: "an environment endpoint"
       }
     ]

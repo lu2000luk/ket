@@ -29,11 +29,14 @@ defmodule Ket.Ops.ExportDestinations.Create do
     name: "export_destinations.create",
     summary: "Create a batch export",
     description: """
-    Exports the environment's tables (events, users, sessions, user_properties_latest, feedback, ai_requests,
-    crash_occurrences) every hour or day as zstd Parquet to an S3-compatible bucket (AWS S3, R2, GCS with HMAC
-    keys, MinIO): <url>/<table>/dt=YYYY-MM-DD/hour=HH/<run_id>-0.parquet plus _manifest.json. Each window of
-    received_at is exported once, 10 minutes after it ends. The url must be a public host unless the install allows
-    private networks. Credentials are write-only.
+    Exports the environment's tables (events, users, sessions, user_properties_latest, group_properties_latest,
+    feedback, ai_requests, crash_occurrences, flag_exposures, heatmap_points) every hour or day to kind s3 (AWS,
+    R2, MinIO), gcs (HMAC keys), azure (account name + key) or http (POST to a URL). Format parquet (default,
+    zstd), csv or jsonl with gzip/zstd; optional per-table columns and row filters (eq neq in not_in gt gte lt
+    lte contains) and a path_template (default {table}/dt={date}/hour={hour}). Files:
+    <url>/<path>/<run_id>-0.<ext> plus _manifest.json. Each window is exported once, 10 minutes after it ends;
+    a start_at in the past backfills. The url must be a public host unless the install allows private networks.
+    Credentials are write-only. Check a destination with export_destinations.test.
     """,
     permission: "data:export",
     scope: :environment,
@@ -54,6 +57,19 @@ defmodule Ket.Ops.ExportDestinations.Create do
           secret_access_key: "wJalrXUtnFEMIEXAMPLEKEY",
           tables: ["events", "users"],
           interval: "hour"
+        },
+        output: %{
+          id: "whk_01h455vb4pex5vsknk084sn02q",
+          env_id: "env_01h455vb4pex5vsknk084sn02q",
+          kind: "s3",
+          url: "https://acme-analytics.s3.eu-west-1.amazonaws.com/ket",
+          tables: ["events", "users"],
+          interval: "hour",
+          description: nil,
+          enabled: true,
+          next_window_at: "2026-03-01T11:00:00.000000Z",
+          created_at: "2026-03-01T10:00:00.000Z",
+          updated_at: "2026-03-01T10:00:00.000Z"
         },
         note: "hourly events and users to S3"
       }

@@ -76,6 +76,18 @@ defmodule Ket.Ops.Flags.ValidateExpression do
           project_id: "prj_01h455vb4pex5vsknk084sn02q",
           expression: "user.props.plan == \"pro\" && semver(app.version) >= semver(\"2.3.0\")"
         },
+        output: %{
+          valid: true,
+          kir: [
+            "and",
+            ["eq", ["get", "user.props.plan"], "pro"],
+            ["gte", ["semver", ["get", "app.version"]], ["semver", "2.3.0"]]
+          ],
+          locality: "local",
+          regex: %{},
+          cohorts: [],
+          errors: []
+        },
         note: "pro users on app 2.3.0 or later"
       }
     ]

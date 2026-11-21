@@ -226,6 +226,12 @@ defmodule Ket.Cohorts do
   @spec list(String.t()) :: [Cohort.t()]
   def list(project_id), do: Repo.all(from c in live(project_id), order_by: [c.inserted_at, c.id])
 
+  @doc "One page of `list/1` (`Ket.Repo.Page`): `opts` `limit`, `after`."
+  @spec page(String.t(), keyword()) :: {:ok, Repo.Page.page()} | {:error, Error.t()}
+  def page(project_id, opts),
+    do:
+      Repo.Page.query(live(project_id), [asc: :inserted_at, asc: :id], opts[:limit], opts[:after])
+
   @doc "The cohort's materializations, one per env that ran it."
   @spec states(String.t()) :: [State.t()]
   def states(cohort_id),

@@ -35,6 +35,20 @@ defmodule Ket.Ops.Exports.Retry do
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", id: "exr_01h455vb4pex5vsknk084sn02q"},
+        output: %{
+          id: "exr_01h455vb4pex5vsknk084sn02q",
+          destination_id: "whk_01h455vb4pex5vsknk084sn02q",
+          env_id: "env_01h455vb4pex5vsknk084sn02q",
+          window_start: "2026-03-01T09:00:00.000000Z",
+          window_end: "2026-03-01T10:00:00.000000Z",
+          status: "pending",
+          backfill: false,
+          attempts: 0,
+          tables: nil,
+          error: nil,
+          finished_at: nil,
+          created_at: "2026-03-01T10:00:00.000Z"
+        },
         note: "retry a failed window"
       }
     ]

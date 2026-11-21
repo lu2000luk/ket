@@ -93,6 +93,18 @@ defmodule Ket.Ops.Ingest.ListWarnings do
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", code: ["future_timestamp"]},
+        output: %{
+          warnings: [
+            %{
+              code: "future_timestamp",
+              event: "checkout",
+              count: 14,
+              first_seen: "2026-03-01T10:00:00.000Z",
+              last_seen: "2026-03-01T11:00:00.000Z",
+              sample: "timestamp 13 h ahead"
+            }
+          ]
+        },
         note: "events whose timestamps were in the future, last 24 h"
       }
     ]

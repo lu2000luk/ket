@@ -122,6 +122,18 @@ defmodule Ket.Computed do
           order_by: d.key
       )
 
+  @doc "One page of `list_definitions/1` (`Ket.Repo.Page`): `opts` `limit`, `after`."
+  @spec page_definitions(String.t(), keyword()) ::
+          {:ok, Repo.Page.page()} | {:error, Error.t()}
+  def page_definitions(project_id, opts),
+    do:
+      Repo.Page.query(
+        from(d in Definition, where: d.project_id == ^project_id and is_nil(d.deleted_at)),
+        [asc: :key],
+        opts[:limit],
+        opts[:after]
+      )
+
   @doc "The definition of `key` in the project of `env_id` (cached), or nil."
   @spec definition(String.t(), String.t()) :: Definition.t() | nil
   def definition(env_id, key) do

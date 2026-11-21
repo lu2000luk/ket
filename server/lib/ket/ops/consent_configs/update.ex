@@ -54,6 +54,13 @@ defmodule Ket.Ops.ConsentConfigs.Update do
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", region_overrides: %{"GB" => "opt_out"}},
+        output: %{
+          env_id: "env_01h455vb4pex5vsknk084sn02q",
+          mode: "auto",
+          enforcement: "strict",
+          region_overrides: %{"GB" => "opt_out"},
+          region_map: %{"FR" => "opt_in", "GB" => "opt_out", "*" => "opt_out"}
+        },
         note: "UK analytics opt-out under the DUAA exemption"
       }
     ]

@@ -17,7 +17,7 @@ defmodule Ket.Repo do
   `Repo.insert_all("table", ...)` and raw `Ket.Repo.query/3` params are not: wrap binary values that
   must be BLOBs (ids, hashes, keys) in `blob/1`.
   """
-  use Boundary, deps: [], exports: [Dialect]
+  use Boundary, deps: [Ket.Error], exports: [Dialect, Page]
 
   alias Ket.Repo.{Lite, PG}
 

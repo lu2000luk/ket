@@ -247,3 +247,10 @@ CREATE USER IF NOT EXISTS ket_sql_{env_hex} {on_cluster} IDENTIFIED WITH sha256_
 ALTER USER ket_sql_{env_hex} {on_cluster} IDENTIFIED WITH sha256_password BY '{password}'
   DEFAULT DATABASE ket_sql_{env_hex} SETTINGS PROFILE 'ket_sql';
 GRANT {on_cluster} SELECT ON ket_sql_{env_hex}.* TO ket_sql_{env_hex};
+
+-- ad-hoc exports (02 §12.2): the same views under the export caps (profile ket_sql_export)
+CREATE USER IF NOT EXISTS ket_sqlx_{env_hex} {on_cluster} IDENTIFIED WITH sha256_password BY '{password}'
+  DEFAULT DATABASE ket_sql_{env_hex} SETTINGS PROFILE 'ket_sql_export';
+ALTER USER ket_sqlx_{env_hex} {on_cluster} IDENTIFIED WITH sha256_password BY '{password}'
+  DEFAULT DATABASE ket_sql_{env_hex} SETTINGS PROFILE 'ket_sql_export';
+GRANT {on_cluster} SELECT ON ket_sql_{env_hex}.* TO ket_sqlx_{env_hex};

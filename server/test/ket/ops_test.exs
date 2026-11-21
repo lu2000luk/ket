@@ -264,7 +264,7 @@ defmodule Ket.OpsTest do
 
   describe "run/4" do
     test "creates the environment and its audit row", c do
-      assert {:ok, %Environment{slug: "staging", kind: :staging} = env} =
+      assert {:ok, %{slug: "staging", kind: :staging} = env} =
                create(c, %{"slug" => "staging"})
 
       assert [a] = audits()

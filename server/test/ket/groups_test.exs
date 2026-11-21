@@ -106,7 +106,7 @@ defmodule Ket.GroupsTest do
         conn: c.fx.w
       )
 
-    assert {:ok, [%{name: "company", index: 0}]} =
+    assert {:ok, %{group_types: [%{name: "company", index: 0}]}} =
              Ops.run("groups.list_types", c.actor, %{"env_id" => c.env.id})
 
     get = fn env, type, key ->

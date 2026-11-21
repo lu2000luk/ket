@@ -54,6 +54,17 @@ defmodule Ket.Ops.Computed.Define do
           scope: "user",
           visibility: "public_verified"
         },
+        output: %{
+          id: "cmp_01h455vb4pex5vsknk084sn02q",
+          project_id: "prj_01h455vb4pex5vsknk084sn02q",
+          key: "pricing:discount",
+          scope: "user",
+          visibility: "public_verified",
+          ttl_seconds: nil,
+          value_schema: nil,
+          description: nil,
+          webhook: false
+        },
         note: "a per-user value the app reads with a user token"
       }
     ]

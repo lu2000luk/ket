@@ -32,6 +32,26 @@ defmodule Ket.Ops.Exports.Get do
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", id: "exr_01h455vb4pex5vsknk084sn02q"},
+        output: %{
+          id: "exr_01h455vb4pex5vsknk084sn02q",
+          destination_id: "whk_01h455vb4pex5vsknk084sn02q",
+          env_id: "env_01h455vb4pex5vsknk084sn02q",
+          window_start: "2026-03-01T09:00:00.000000Z",
+          window_end: "2026-03-01T10:00:00.000000Z",
+          status: "succeeded",
+          backfill: false,
+          attempts: 1,
+          tables: %{
+            "events" => %{
+              rows: 1200,
+              files: ["exr_01h455vb4pex5vsknk084sn02q-0.parquet"],
+              schema_hash: "9c1e"
+            }
+          },
+          error: nil,
+          finished_at: "2026-03-01T10:00:00.000Z",
+          created_at: "2026-03-01T10:00:00.000Z"
+        },
         note: "one run"
       }
     ]

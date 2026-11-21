@@ -39,6 +39,11 @@ defmodule Ket.Ops.Environments.IdentityUpdate do
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", require_verified_identity: true},
+        output: %{
+          id: "env_01h455vb4pex5vsknk084sn02q",
+          require_verified_identity: true,
+          secrets: [%{kid: "k2", created_at: "2026-03-01T10:00:00.000Z"}]
+        },
         note: "require verified identity"
       }
     ]

@@ -56,7 +56,17 @@ defmodule Ket.Ops.Environments.IdentityGet do
     http: {:get, "/api/v1/environments/:env_id/identity"},
     risk: :read,
     toolset: :projects,
-    examples: [%{input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"}, note: "show the kids"}]
+    examples: [
+      %{
+        input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"},
+        output: %{
+          id: "env_01h455vb4pex5vsknk084sn02q",
+          require_verified_identity: true,
+          secrets: [%{kid: "k2", created_at: "2026-03-01T10:00:00.000Z"}]
+        },
+        note: "show the kids"
+      }
+    ]
 
   @impl true
   def run(_actor, _input, opts), do: {:ok, describe(opts[:target].env)}

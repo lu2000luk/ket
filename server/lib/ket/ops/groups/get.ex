@@ -59,6 +59,12 @@ defmodule Ket.Ops.Groups.Get do
           group_type: "company",
           group_key: "acme"
         },
+        output: %{
+          group_type: "company",
+          group_type_index: 0,
+          group_key: "acme",
+          properties: %{"plan" => "enterprise", "seats" => 120}
+        },
         note: "the company acme"
       }
     ]

@@ -4,14 +4,14 @@ defmodule KetWeb.PathDispatch do
 
   `/i/ /f/ /c/ /ofrep/` go to `KetWeb.Edge.Router`; `/ai/` and everything else answer a 404 `Ket.Error` until
   `KetWeb.AI.Router` and `KetWeb.Endpoint` exist, except the live tail stream `GET
-  /api/v1/environments/:env_id/events/tail` (`KetWeb.EventsTail`). A prefix whose role does not run on this node (`edge` for the
+  /api/v1/environments/:env_id/events/tail` (`KetWeb.EventsTail`) and presigned object downloads `GET /api/v1/objects/<token>` (`KetWeb.Objects`). A prefix whose role does not run on this node (`edge` for the
   edge prefixes, `ai` for `/ai/`, `api` for the rest) answers `misdirected_request` (421, a load balancer
   misconfiguration). Plug opts: `roles:` (default: all three).
   """
   @behaviour Plug
 
   alias Ket.Error
-  alias KetWeb.{Edge.Router, EventsTail, Problem}
+  alias KetWeb.{Edge.Router, EventsTail, Objects, Problem}
 
   @edge ~w(i f c ofrep)
   @roles ~w(edge api ai)a
@@ -56,6 +56,9 @@ defmodule KetWeb.PathDispatch do
         roles
       ),
       do: serve(conn, roles, :api, fn -> EventsTail.call(conn, env_id) end)
+
+  def call(%{path_info: ["api", "v1", "objects", token]} = conn, roles),
+    do: serve(conn, roles, :api, fn -> Objects.call(conn, token) end)
 
   def call(%{path_info: ["ai" | _]} = conn, roles),
     do:

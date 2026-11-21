@@ -90,6 +90,22 @@ defmodule Ket.Ops.Flags.Explain do
           key: "new-checkout",
           app_user_id: "u_42"
         },
+        output: %{
+          version: 7,
+          key: "new-checkout",
+          value: true,
+          variant: "on",
+          reason: "TARGETING_MATCH",
+          reason_detail: nil,
+          rule_id: "r1",
+          flag_version: 3,
+          error_code: nil,
+          flag_id: "flg_01h455vb4pex5vsknk084sn02q",
+          experiment_id: nil,
+          unit: "u_42",
+          track: true,
+          members: nil
+        },
         note: "why does u_42 get this value"
       }
     ]

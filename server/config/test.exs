@@ -12,6 +12,9 @@ config :ket, start_runtime: false
 
 # the public listener would collide on the fixed port; edge tests start their own on port 0
 config :ket, start_public: false
+
+# tests stop and restart role subtrees themselves; Ket.Roles.Keeper would race them
+config :ket, start_role_keeper: false
 config :ket, :ingest, wal: Ket.IngestWALMemory
 
 # the flag snapshot recheck (anti-entropy) would query the sandboxed DB from its own process; tests call recheck/0

@@ -178,6 +178,14 @@ defmodule Ket.Tenancy do
     Repo.all(if kind, do: where(q, [r], r.kind == ^kind), else: q)
   end
 
+  @doc "One page of `list_registries/2` (`Ket.Repo.Page`): `opts` `kind`, `limit`, `after`."
+  @spec page_registries(String.t(), keyword()) :: {:ok, Repo.Page.page()} | {:error, term()}
+  def page_registries(project_id, opts) do
+    q = from(r in RegistryEntry, where: r.project_id == ^project_id)
+    q = if opts[:kind], do: where(q, [r], r.kind == ^opts[:kind]), else: q
+    Repo.Page.query(q, [asc: :kind, desc: :builtin, asc: :key], opts[:limit], opts[:after])
+  end
+
   @doc """
   Adds a custom entry or updates `label`/`icon`/`category` of an existing one (built-ins included; their key stays).
   Upserting an archived entry restores it.

@@ -21,15 +21,24 @@ defmodule Ket.Ops.Groups.ListTypes do
     require OpenApiSpex
 
     OpenApiSpex.schema(%{
-      title: "GroupTypes",
-      type: :array,
-      items: %Schema{
-        type: :object,
-        properties: %{
-          name: %Schema{type: :string},
-          index: %Schema{type: :integer, description: "0..4, the `group_<index>` events column"},
-          display_name: %Schema{type: :string, nullable: true},
-          display_name_plural: %Schema{type: :string, nullable: true}
+      title: "GroupsListTypesOutput",
+      type: :object,
+      properties: %{
+        group_types: %Schema{
+          type: :array,
+          description: "at most 5, so never paged",
+          items: %Schema{
+            type: :object,
+            properties: %{
+              name: %Schema{type: :string},
+              index: %Schema{
+                type: :integer,
+                description: "0..4, the `group_<index>` events column"
+              },
+              display_name: %Schema{type: :string, nullable: true},
+              display_name_plural: %Schema{type: :string, nullable: true}
+            }
+          }
         }
       }
     })
@@ -50,19 +59,39 @@ defmodule Ket.Ops.Groups.ListTypes do
     http: {:get, "/api/v1/environments/:env_id/group_types"},
     risk: :read,
     toolset: :users,
-    examples: [%{input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"}, note: "all group types"}]
+    examples: [
+      %{
+        input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"},
+        output: %{
+          group_types: [
+            %{
+              name: "company",
+              index: 0,
+              display_name: "Company",
+              display_name_plural: "Companies"
+            }
+          ]
+        },
+        note: "all group types"
+      }
+    ]
 
   @impl true
   def run(_actor, _input, opts) do
+    types = Ket.Groups.list_types(opts[:target].project_id)
+
     {:ok,
-     for(
-       t <- Ket.Groups.list_types(opts[:target].project_id),
-       do: %{
-         name: t.name,
-         index: t.type_index,
-         display_name: t.display_name,
-         display_name_plural: t.display_name_plural
-       }
-     )}
+     %{
+       group_types:
+         for(
+           t <- types,
+           do: %{
+             name: t.name,
+             index: t.type_index,
+             display_name: t.display_name,
+             display_name_plural: t.display_name_plural
+           }
+         )
+     }}
   end
 end

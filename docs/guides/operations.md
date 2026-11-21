@@ -1,0 +1,130 @@
+# Operating Ket
+
+Notes for the person running an install. Every setting is an env var (`deploy/compose/.env.example` lists them all
+with their defaults; reference: `docs/plan/01-architecture.md` §10.4).
+
+## Health, metrics and role restarts (admin port 9090)
+
+The admin port has no authentication. Compose binds it to `127.0.0.1` only; in Kubernetes keep it off the
+Ingress.
+
+| Request | Answer |
+|---|---|
+| `GET /_health/live` | `200 {"status":"live"}`. `503 {"status":"failed","roles":[...]}` once a role gave up for good (below): restart the node. |
+| `GET /_health/ready` | `200`/`503` with `checks` (`ok` or `down` per check) and `details` for down checks that have a reason. |
+| `GET /metrics` | Prometheus text (Peep). Metric names start with `ket_`. |
+| `GET /_admin/config` | The boot config with secrets and URL credentials redacted (01 §10.4). Loopback only, like the restart command. |
+| `POST /_admin/roles/<role>/restart` | Restarts that role's subtree now. Accepted from loopback only: `docker compose exec ket bash -c 'exec 3<>/dev/tcp/127.0.0.1/9090; printf "POST /_admin/roles/edge/restart HTTP/1.0\r\n\r\n" >&3; cat <&3'`. |
+
+Readiness checks depend on the node's roles (`KET_ROLES`):
+
+| Check | Node | Down when |
+|---|---|---|
+| `migrations`, `roles` | every | boot migrations pending; a role subtree is not running |
+| `app_db`, `keys` | with an app DB | `SELECT 1` fails; the key snapshot is missing or stale |
+| `clickhouse` | `api`, `query`, `jobs` | the ClickHouse read pool does not answer. Edge-only nodes skip it: the WAL buffers ingest while ClickHouse is away. |
+| `wal` | `edge` | the WAL is not running or sheds load (80 % of `KET_WAL_MAX_BYTES`, low disk, a stalled fsync) |
+| `batchers` | `edge` | one table's batcher failed 5 inserts in a row; `details.batchers` names the tables (`{"events":"failing"}`) |
+| `jobs` | `jobs` | Oban is not running, or a job waited in `available` for over 30 min (`details.jobs.late_jobs`; the `exports` queue is not counted) |
+| `state` | `state` | this node is not (yet) a member of the `state` group |
+| `workerd` | `scripts` | no ready workerd process |
+
+A role that crashes past its restart limit stops alone (the rest of the node keeps serving). The role keeper
+restarts it after 5 s, 30 s, 2 min, then every 10 min. After 5 restarts that did not hold, it gives up: the role is
+`failed` and `/_health/live` answers 503, so a Kubernetes liveness probe restarts the pod. Docker does not restart
+an unhealthy container by itself: on compose run `docker compose restart ket` (or the admin restart command above). A role that stays up for 10 min has its count reset. The node log has a
+`role <name> is down` line for each attempt.
+
+## Edge WAL corruption
+
+The WAL is `KET_WAL_DIR/<20-digit segment>.seg` files plus `KET_WAL_DIR/checkpoints/<consumer>.ckpt`. Each record
+is `u32 length | u32 crc32c | payload`. It is not replicated: keep `KET_WAL_DIR` on durable storage.
+
+At start the WAL scans the segments its consumers have not passed yet:
+
+- A bad record with no valid record after it (a torn write from a crash or power loss), or a bad tail of the last
+  segment no longer than one group commit plus one record, is cut off automatically. Those bytes were never
+  acknowledged. The `[:ket, :ingest, :wal, :recover]` telemetry event carries the truncated byte count.
+- A bad record with valid records after it means acknowledged data is damaged. The WAL refuses to start, logs
+  `ket wal: <path> is corrupt at offset <N> and acknowledged records follow in the next <M> bytes; refusing to
+  start`, and emits `ket_ingest_wal_corrupt_total`. The edge role stays down (readiness `roles: down`), the keeper
+  retries it, and after 5 tries liveness fails.
+
+To recover:
+
+1. Stop the node, or at least keep it stopped: `docker compose stop ket`.
+2. Copy the named segment aside so nothing is lost for good: `cp <path> /somewhere/safe/`.
+3. Truncate the segment at the logged offset. This drops the damaged record and every record after it in that
+   segment: `truncate -s <N> <path>`.
+4. Start the node. The batchers resume from their checkpoints. Records in later segments are kept.
+5. If you need the dropped records, the copy from step 2 holds them; the bytes after the damaged record are
+   ordinary records you can read with the format above.
+
+At run time a batcher that meets a damaged record in a sealed segment skips the rest of that segment and goes on.
+It writes an `ingest_warnings` row with code `wal_corrupt` and counts `ket_ingest_batcher_dropped_rows_total` with
+`reason="wal_corrupt"`. A damaged record in the open segment is read again later.
+
+## Trusted proxies (`KET_INGEST_TRUSTED_PROXIES`)
+
+A comma list of IPs or CIDRs (`10.0.0.0/8,2001:db8::/32`). Ket reads `X-Forwarded-For` only when the TCP peer is
+in that list. It walks the header from right to left past addresses that are themselves trusted and takes the
+first one that is not, so a CDN in front of a load balancer works when both ranges are listed. Entries to the left
+of that address are client supplied and never used. If every hop is trusted, the leftmost one is used.
+
+The client address feeds the per-IP rate limit of public-key traffic, GeoIP enrichment, and the consent region
+headers (`KET_INGEST_REGION_HEADER` / `KET_INGEST_REGION_SUBDIVISION_HEADER` are also read only from trusted
+peers). Behind a load balancer without this setting every client shares the load balancer's address: one rate
+bucket for everyone and the load balancer's country for every event. Do not list ranges that end users can send
+from.
+
+## GeoIP files
+
+`KET_GEOIP_DB` (city) and `KET_GEOIP_ASN_DB` (ASN, for the datacenter bot signal) are mmdb files. The image
+bundles DB-IP Lite in `/var/lib/ket/geoip`; a MaxMind GeoLite2/GeoIP2 file is accepted. Edge nodes load the files
+into memory and check every 30 s whether they changed, so replacing a file needs no restart. A missing file is not
+an error (lookups return nothing until it appears); a path that exists but is not a readable file stops the boot.
+
+With `KET_GEOIP_AUTO_UPDATE=true` and the default paths, the monthly refresh job writes the new files on a `jobs`
+node. On a single node (compose) that is the same `ket-data` volume, nothing to do. With edge nodes on other
+hosts, share one directory: mount the same volume (NFS, a ReadWriteMany PVC) at `/var/lib/ket/geoip` on the
+`jobs` node and every edge node, or set `KET_GEOIP_AUTO_UPDATE=false` and ship the files to each edge node
+yourself (for MaxMind files, `geoipupdate` into that directory). Write a new file under a temporary name and
+rename it into place, so an edge never loads half a file.
+
+## ClickHouse access for the SQL editor
+
+The SQL editor runs every query as a per-environment ClickHouse user (`ket_sql_<env hex>`) that can only
+`SELECT` from its own view database, whose views run as a definer (`ket_sqld_<env hex>`) with a row policy per
+table. Ket creates these objects itself, lazily, as the `KET_CH_USER` user. That user needs:
+
+- **Access management**: `CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=1` in the compose file, or `access_management` set
+  to 1 in its user config. Without it `CREATE USER`, `CREATE ROW POLICY`, `CREATE SETTINGS PROFILE`, `GRANT` and
+  `CREATE VIEW ... DEFINER` fail and the editor answers an error.
+- `CREATE DATABASE`, `CREATE VIEW` and `DROP` on `ket_sql_*`, and `SELECT ... WITH GRANT OPTION` on the Ket
+  database's tables (it grants `SELECT` on them to the definers). An admin-level user has all of these.
+
+The server's `access_control_improvements` must keep the values in `deploy/compose/ch-s3/access.xml` (the compose
+file mounts it into `config.d/`):
+
+```xml
+<select_from_system_db_requires_grant>true</select_from_system_db_requires_grant>
+<select_from_information_schema_requires_grant>true</select_from_information_schema_requires_grant>
+<users_without_row_policies_can_read_rows>true</users_without_row_policies_can_read_rows>
+<settings_constraints_replace_previous>true</settings_constraints_replace_previous>
+```
+
+The first two keep editor users out of `system.*` (`query_log`, `processes`, ...). The third lets Ket's own users,
+which carry no row policy, read every row. The last makes the `ket_sql` settings profile's `MAX`/`CONST`
+constraints (60 s, 100k result rows, 2 GB memory, `readonly = 2`, 8 concurrent queries per user) the only ones
+that apply. These are the 25.8 image defaults; pin them anyway so a changed base config cannot flip them. On an
+external or managed ClickHouse, apply the same settings and grants. An env user's password is derived from
+`KET_SECRET_KEY_BASE`; after rotating that key, restart every node at once (the first editor query after boot
+re-sets the password, so nodes on the old key would fail their logins).
+
+## Object storage and ad-hoc exports (`KET_STORAGE_URL`)
+
+`KET_STORAGE_URL` is `file:///<absolute dir>` (default `file:///var/lib/ket/objects`); it is the only backend so far. Ad-hoc exports (`exports.create`) are written there by a `jobs` node and downloaded from an `api` node through `GET /api/v1/objects/<token>`, so on a multi-node install mount the same volume on both (on compose it is inside the `/var/lib/ket` volume). Boot fails when the directory is not writable on an `api` or `jobs` node. Download links are HMAC-signed with `KET_SECRET_KEY_BASE` and expire after 24 h; rotating the secret invalidates every link (`exports.download` mints a new one). Files are deleted 7 days after the export.
+
+SQL exports run as the per-environment ClickHouse user `ket_sqlx_<env>` with the settings profile `ket_sql_export` (created next to `ket_sql`, see the previous section): 10 million rows, 30 minutes, 10 GiB of result. The Ket ClickHouse user needs the same access-management grants it already needs for the SQL editor.
+
+Batch exports to `http` destinations are POSTed by ClickHouse itself (`url()`), and every destination host is checked by the egress guard first; set `KET_EXPORTS_ALLOW_PRIVATE_NETWORK=true` for a destination inside your network.

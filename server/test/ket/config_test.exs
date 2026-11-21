@@ -86,6 +86,60 @@ defmodule Ket.ConfigTest do
     assert :ok = Ket.Config.preflight(roles: [:api], wal_dir: "wal")
   end
 
+  test "deploy/compose/.env.example documents every config var" do
+    example = File.read!(Path.expand("../../../deploy/compose/.env.example", __DIR__))
+    missing = Enum.reject(Ket.Config.env_vars(), &(example =~ ~r/^#? ?#{&1}=/m))
+    assert missing == []
+  end
+
+  @tag :tmp_dir
+  test "preflight: a scripts node needs a resolvable KET_WORKERD_BIN", %{tmp_dir: tmp} do
+    scripts = &Ket.Config.preflight([roles: [:scripts], workerd_bin: &1], runtime?: true)
+    bin = Path.join(tmp, "workerd")
+    File.write!(bin, "#!/bin/sh\n")
+
+    assert {:error, "KET_WORKERD_BIN: " <> msg} = scripts.(bin)
+    assert msg =~ "is not an executable file"
+
+    File.chmod!(bin, 0o755)
+    assert :ok = scripts.(bin)
+    assert :ok = scripts.("sh")
+
+    assert {:error, "KET_WORKERD_BIN: \"ket-no-such-bin\" is not on PATH"} =
+             scripts.("ket-no-such-bin")
+
+    assert {:error, _} = scripts.(Path.join(tmp, "missing"))
+
+    # the runtime off (or no scripts role): nothing to check
+    assert :ok =
+             Ket.Config.preflight([roles: [:scripts], workerd_bin: "ket-no-such-bin"],
+               runtime?: false
+             )
+
+    assert :ok =
+             Ket.Config.preflight([roles: [:api], workerd_bin: "ket-no-such-bin"], runtime?: true)
+  end
+
+  @tag :tmp_dir
+  test "preflight: GeoIP files on an edge node are readable files when present", %{tmp_dir: tmp} do
+    edge = &Ket.Config.preflight(roles: [:edge], wal_dir: Path.join(tmp, "wal"), geoip_db: &1)
+    file = Path.join(tmp, "city.mmdb")
+    File.write!(file, "x")
+
+    assert :ok = edge.(file)
+    # missing is fine: the refresh job or the operator adds it later
+    assert :ok = edge.(Path.join(tmp, "none.mmdb"))
+    assert {:error, "KET_GEOIP_DB: " <> msg} = edge.(tmp)
+    assert msg =~ "is not a regular file"
+
+    assert {:error, "KET_GEOIP_ASN_DB: " <> _} =
+             Ket.Config.preflight(
+               roles: [:edge],
+               wal_dir: Path.join(tmp, "wal"),
+               geoip_asn_db: tmp
+             )
+  end
+
   test "errors name the var, expectation and given value" do
     assert {:error, msg} = Ket.Config.from_env(%{"KET_ROLES" => "edge,bogus"})
     assert msg =~ "KET_ROLES: expected a comma list of all,edge"

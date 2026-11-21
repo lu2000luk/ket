@@ -53,6 +53,19 @@ defmodule Ket.Ops.IncomingWebhooks.Update do
           id: "whk_01h455vb4pex5vsknk084sn02q",
           enabled: false
         },
+        output: %{
+          id: "whk_01h455vb4pex5vsknk084sn02q",
+          env_id: "env_01h455vb4pex5vsknk084sn02q",
+          name: "stripe",
+          scheme: "stripe",
+          signature_header: nil,
+          description: nil,
+          enabled: false,
+          url: "https://ket.example.com/i/v1/hooks/whk_01h455vb4pex5vsknk084sn02q",
+          previous_secret_valid_until: nil,
+          created_at: "2026-03-01T10:00:00.000Z",
+          updated_at: "2026-03-01T10:00:00.000Z"
+        },
         note: "pause"
       }
     ]

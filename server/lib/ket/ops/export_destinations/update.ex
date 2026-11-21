@@ -24,8 +24,8 @@ defmodule Ket.Ops.ExportDestinations.Update do
     name: "export_destinations.update",
     summary: "Update a batch export",
     description: """
-    Changes a batch export's url, credentials, tables, interval, description or enabled flag; fields not passed
-    are kept. The next windows use the new settings; windows already exported are not rewritten.
+    Changes a batch export's kind, url, credentials, region, tables, interval, format, compression, columns,
+    filters, path_template, description or enabled flag; fields not passed are kept. The next windows use the new settings; windows already exported are not rewritten.
     """,
     permission: "data:export",
     scope: :environment,
@@ -41,6 +41,19 @@ defmodule Ket.Ops.ExportDestinations.Update do
           env_id: "env_01h455vb4pex5vsknk084sn02q",
           id: "whk_01h455vb4pex5vsknk084sn02q",
           enabled: false
+        },
+        output: %{
+          id: "whk_01h455vb4pex5vsknk084sn02q",
+          env_id: "env_01h455vb4pex5vsknk084sn02q",
+          kind: "s3",
+          url: "https://acme-analytics.s3.eu-west-1.amazonaws.com/ket",
+          tables: ["events", "users"],
+          interval: "hour",
+          description: nil,
+          enabled: false,
+          next_window_at: "2026-03-01T11:00:00.000000Z",
+          created_at: "2026-03-01T10:00:00.000Z",
+          updated_at: "2026-03-01T10:00:00.000Z"
         },
         note: "pause"
       }

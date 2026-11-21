@@ -60,6 +60,7 @@ defmodule Ket.Ops.Users.KvSet do
           key: "suggestedDiscount",
           value: 10
         },
+        output: %{key: "suggestedDiscount", value: 10, version: 5},
         note: "set a value"
       }
     ]

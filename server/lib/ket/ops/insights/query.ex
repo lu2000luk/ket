@@ -91,6 +91,15 @@ defmodule Ket.Ops.Insights.Query do
           interval: "day",
           series: [%{event: "view", math: "unique_users"}]
         },
+        output: %{
+          kind: "trends",
+          interval: "day",
+          timezone: "UTC",
+          series: [%{label: "view", data: [120, 132], labels: ["2026-03-01", "2026-03-02"]}],
+          formula: nil,
+          compare: nil,
+          meta: %{query_ms: 42, rows_read: 10_000, cached: false}
+        },
         note: "daily unique users who viewed, last 30 days"
       }
     ]

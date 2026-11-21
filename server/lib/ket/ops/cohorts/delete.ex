@@ -38,6 +38,19 @@ defmodule Ket.Ops.Cohorts.Delete do
           project_id: "prj_01h455vb4pex5vsknk084sn02q",
           id: "coh_01h455vb4pex5vsknk084sn02q"
         },
+        output: %{
+          id: "coh_01h455vb4pex5vsknk084sn02q",
+          project_id: "prj_01h455vb4pex5vsknk084sn02q",
+          name: "Power users",
+          description: nil,
+          kind: "dynamic",
+          definition: %{
+            match: "all",
+            rules: [%{scope: "behavior", event: "report_run", op: "gte", value: 5, days: 30}]
+          },
+          created_at: "2026-03-01T10:00:00.000Z",
+          updated_at: "2026-03-01T10:00:00.000Z"
+        },
         note: "delete"
       }
     ]

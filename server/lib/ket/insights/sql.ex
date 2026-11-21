@@ -127,6 +127,30 @@ defmodule Ket.Insights.SQL do
 
   def download(_, _, _), do: {:error, Error.new(:invalid_input, "format is csv or json")}
 
+  @doc """
+  The statement an ad-hoc export (02 §12.2) streams: the translated query (saved views expanded) without the
+  editor's row cap, run as the environment's ClickHouse export user `ket_sqlx_<hex>` (the views of `run/2`, under
+  the `ket_sql_export` caps; the caller sets `max_result_rows`). Same input and opts as `run/2`. Returns `%{sql,
+  params, settings, creds}`.
+  """
+  @spec export_statement(map, keyword) :: {:ok, map} | {:error, Error.t()}
+  def export_statement(input, opts) do
+    with {:ok, ctx} <- Ctx.new(env_id: opts[:env_id]),
+         {:ok, creds} <- creds(ctx, opts, true),
+         {:ok, t, _src} <- do_translate(input, creds, opts) do
+      comment =
+        Jason.encode!(%{env_id: ctx.env_id, op: "exports.create", request_id: opts[:request_id]})
+
+      {:ok,
+       %{
+         sql: @prefix <> t.sql <> "\n)",
+         params: t.params,
+         settings: Limits.settings(ctx.limits, comment),
+         creds: creds
+       }}
+    end
+  end
+
   defp encode("json", r) do
     body = Jason.encode!(%{columns: r.columns, rows: r.rows})
 
@@ -573,12 +597,13 @@ defmodule Ket.Insights.SQL do
 
   # ---- helpers ----
 
-  defp creds(ctx, opts) do
+  defp creds(ctx, opts, export? \\ false) do
     Users.ensure(ctx.env_id,
       conn: opts[:admin_conn] || Ket.CH.Write,
       database: opts[:database],
       secret: opts[:secret],
-      cluster: opts[:cluster]
+      cluster: opts[:cluster],
+      export: export?
     )
   end
 

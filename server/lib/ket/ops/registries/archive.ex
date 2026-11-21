@@ -1,6 +1,8 @@
 defmodule Ket.Ops.Registries.Archive do
   @moduledoc "Op `registries.archive` (01 §4.8)."
 
+  alias Ket.Ops.Registries.Entry
+
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -38,6 +40,16 @@ defmodule Ket.Ops.Registries.Archive do
     examples: [
       %{
         input: %{project_id: "prj_01h455vb4pex5vsknk084sn02q", kind: "platform", key: "smart_tv"},
+        output: %{
+          project_id: "prj_01h455vb4pex5vsknk084sn02q",
+          kind: "platform",
+          key: "smart_tv",
+          label: "Smart TV",
+          icon: nil,
+          category: "client",
+          builtin: false,
+          archived_at: "2026-03-01T10:00:00.000Z"
+        },
         note: "retire a custom platform"
       }
     ]
@@ -46,7 +58,8 @@ defmodule Ket.Ops.Registries.Archive do
   def run(_actor, input, opts) do
     case Ket.Tenancy.archive_registry(opts[:target].project_id, input.kind, input.key) do
       nil -> {:error, Ket.Error.new(:not_found, "registry entry not found")}
-      result -> result
+      {:ok, e} -> {:ok, Entry.render(e)}
+      error -> error
     end
   end
 end

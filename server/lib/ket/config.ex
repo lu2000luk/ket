@@ -45,8 +45,10 @@ defmodule Ket.Config do
     wal_max_bytes: [type: :pos_integer, default: 20 * 1024 * 1024 * 1024],
     wal_fsync: [type: {:in, [:group, :interval_10ms, :none]}, default: :group],
     crash_spool_max_bytes: [type: :pos_integer, default: 5 * 1024 * 1024 * 1024],
+    crash_spool_retention_s: [type: :pos_integer, default: 7 * 86_400],
     webhooks_allow_private_network: [type: :boolean, default: false],
-    exports_allow_private_network: [type: :boolean, default: false]
+    exports_allow_private_network: [type: :boolean, default: false],
+    storage_url: [type: :string, default: "file:///var/lib/ket/objects"]
   ]
 
   # {key, env var, parser, required in prod?}
@@ -92,10 +94,14 @@ defmodule Ket.Config do
     {:wal_fsync, "KET_WAL_FSYNC", :wal_fsync, false},
     # crash attachment spool in KET_WAL_DIR/blobs (06 §2.3)
     {:crash_spool_max_bytes, "KET_CRASH_SPOOL_MAX_BYTES", :pos_int, false},
+    # spooled attachments older than this are deleted by Ket.Crashes.Janitor until #89 uploads them
+    {:crash_spool_retention_s, "KET_CRASH_SPOOL_RETENTION_S", :pos_int, false},
     # outbound webhooks may reach RFC 1918 / CGNAT / ULA targets (01 §13; loopback and metadata stay blocked)
     {:webhooks_allow_private_network, "KET_WEBHOOKS_ALLOW_PRIVATE_NETWORK", :bool, false},
     # batch export destinations may be private hosts (02 §12.1; loopback and metadata stay blocked)
-    {:exports_allow_private_network, "KET_EXPORTS_ALLOW_PRIVATE_NETWORK", :bool, false}
+    {:exports_allow_private_network, "KET_EXPORTS_ALLOW_PRIVATE_NETWORK", :bool, false},
+    # object storage (01 §7.6): file:///<absolute dir> (Ket.Storage.FS); an S3 backend is not built yet
+    {:storage_url, "KET_STORAGE_URL", :storage_url, false}
   ]
 
   @unechoed [:secret, :secret_any, :url, :db_url]
@@ -104,6 +110,9 @@ defmodule Ket.Config do
 
   @doc "Every role name, in canonical order."
   def roles, do: @roles
+
+  @doc "Every env var `from_env/2` reads (deploy/compose/.env.example must list each, `Ket.ConfigTest`)."
+  def env_vars, do: Enum.map(@vars, &elem(&1, 1))
 
   @doc """
   Parses and validates env (a map of name => value). With `prod?: true`
@@ -131,16 +140,60 @@ defmodule Ket.Config do
   end
 
   @doc """
-  Boot checks that touch the disk, run by config/runtime.exs in prod (where the edge uses the disk WAL): on an
-  `edge` node `KET_WAL_DIR` must be an absolute, writable directory (created if missing).
+  Boot checks that touch the disk, run by config/runtime.exs in prod (where the edge uses the disk WAL). The first
+  failing one is returned:
+
+    * `edge`: `KET_WAL_DIR` is an absolute, writable directory (created if missing); `KET_GEOIP_DB` /
+      `KET_GEOIP_ASN_DB`, when the file exists, is a readable regular file (a missing file is fine: lookups return
+      nils until the refresh job or the operator puts it there).
+    * `api` or `jobs`: the `KET_STORAGE_URL` directory is writable (created if missing): ad-hoc exports are
+      written there (jobs) and downloaded from it (api).
+    * `scripts` (with the runtime enabled: `opts[:runtime?]`, default `config :ket, start_runtime:`):
+      `KET_WORKERD_BIN` resolves to an executable file, as a path or a name on `PATH`.
   """
-  @spec preflight(keyword) :: :ok | {:error, String.t()}
-  def preflight(config) do
-    dir = config[:wal_dir]
+  @spec preflight(keyword, keyword) :: :ok | {:error, String.t()}
+  def preflight(config, opts \\ []) do
+    runtime? =
+      Keyword.get_lazy(opts, :runtime?, fn -> Application.get_env(:ket, :start_runtime, true) end)
+
+    with :ok <- wal_dir(config),
+         :ok <- storage_dir(config),
+         :ok <- geoip(config, :geoip_db, "KET_GEOIP_DB"),
+         :ok <- geoip(config, :geoip_asn_db, "KET_GEOIP_ASN_DB"),
+         do: workerd(config, runtime?)
+  end
+
+  defp edge?(config), do: :edge in config[:roles]
+
+  defp storage_dir(config) do
+    case config[:storage_url] do
+      "file://" <> dir ->
+        if Enum.any?(config[:roles], &(&1 in [:api, :jobs])),
+          do: writable(dir, "KET_STORAGE_URL"),
+          else: :ok
+
+      _ ->
+        :ok
+    end
+  end
+
+  defp writable(dir, var) do
     probe = Path.join(dir, ".ket-write-probe")
 
+    with :ok <- File.mkdir_p(dir), :ok <- File.write(probe, ""), :ok <- File.rm(probe) do
+      :ok
+    else
+      {:error, reason} ->
+        {:error, "#{var}: #{inspect(dir)} is not writable (#{:file.format_error(reason)})"}
+    end
+  end
+
+  defp wal_dir(config) do
+    dir = config[:wal_dir]
+    probe = Path.join(dir || "", ".ket-write-probe")
+
     cond do
-      :edge not in config[:roles] ->
+      not edge?(config) ->
         :ok
 
       Path.type(dir) != :absolute ->
@@ -154,6 +207,48 @@ defmodule Ket.Config do
             {:error,
              "KET_WAL_DIR: #{inspect(dir)} is not writable (#{:file.format_error(reason)})"}
         end
+    end
+  end
+
+  defp geoip(config, key, var) do
+    path = config[key]
+
+    with true <- edge?(config) and is_binary(path),
+         {:ok, %File.Stat{type: type, access: access}} <- File.stat(path) do
+      cond do
+        type != :regular -> {:error, "#{var}: #{inspect(path)} is not a regular file"}
+        access not in [:read, :read_write] -> {:error, "#{var}: #{inspect(path)} is not readable"}
+        true -> :ok
+      end
+    else
+      _ -> :ok
+    end
+  end
+
+  defp workerd(config, runtime?) do
+    bin = config[:workerd_bin] || "workerd"
+
+    cond do
+      :scripts not in config[:roles] or not runtime? ->
+        :ok
+
+      String.contains?(bin, "/") ->
+        if executable?(bin),
+          do: :ok,
+          else: {:error, "KET_WORKERD_BIN: #{inspect(bin)} is not an executable file"}
+
+      System.find_executable(bin) ->
+        :ok
+
+      true ->
+        {:error, "KET_WORKERD_BIN: #{inspect(bin)} is not on PATH"}
+    end
+  end
+
+  defp executable?(path) do
+    case File.stat(path) do
+      {:ok, %File.Stat{type: :regular, mode: mode}} -> Bitwise.band(mode, 0o111) != 0
+      _ -> false
     end
   end
 
@@ -271,6 +366,13 @@ defmodule Ket.Config do
       do: {:ok, items},
       else: {:error, "a comma list of IPs or CIDRs like 10.0.0.0/8,::1"}
   end
+
+  defp parse(:storage_url, "file:///" <> _ = raw), do: {:ok, raw}
+
+  defp parse(:storage_url, "s3://" <> _),
+    do: {:error, "file:///<absolute dir> (the S3 storage backend is not built yet)"}
+
+  defp parse(:storage_url, _raw), do: {:error, "file:///<absolute dir>"}
 
   defp parse(:string, raw), do: {:ok, raw}
 

@@ -1,6 +1,8 @@
 defmodule Ket.Ops.Flags.List do
   @moduledoc "Op `flags.list` (05 §16)."
 
+  alias Ket.Ops.Page
+
   alias Ket.Flags.Store
   alias Ket.Ops.Flags.EnvFlag
   alias OpenApiSpex.Schema
@@ -12,10 +14,11 @@ defmodule Ket.Ops.Flags.List do
     OpenApiSpex.schema(%{
       title: "FlagsListInput",
       type: :object,
-      properties: %{
-        env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
-        archived: %Schema{type: :boolean, description: "include archived flags"}
-      },
+      properties:
+        Map.merge(Page.input(), %{
+          env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
+          archived: %Schema{type: :boolean, description: "include archived flags"}
+        }),
       required: [:env_id],
       additionalProperties: false
     })
@@ -28,7 +31,7 @@ defmodule Ket.Ops.Flags.List do
     OpenApiSpex.schema(%{
       title: "FlagsListOutput",
       type: :object,
-      properties: %{flags: %Schema{type: :array, items: EnvFlag}}
+      properties: %{flags: %Schema{type: :array, items: EnvFlag}, next: Page.next()}
     })
   end
 
@@ -36,8 +39,8 @@ defmodule Ket.Ops.Flags.List do
     name: "flags.list",
     summary: "List the flags of an environment",
     description: """
-    Lists the project's flags with their state in this environment (same shape as flags.get), sorted by key.
-    Archived flags only with archived: true.
+    Lists the project's flags with their state in this environment (same shape as flags.get), sorted by key,
+    `limit` per page (default 50; pass `next` as `after`). Archived flags only with archived: true.
     """,
     permission: "flags:read",
     scope: :environment,
@@ -46,11 +49,56 @@ defmodule Ket.Ops.Flags.List do
     http: {:get, "/api/v1/environments/:env_id/flags"},
     risk: :read,
     toolset: :flags,
-    examples: [%{input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"}, note: "live flags"}]
+    examples: [
+      %{
+        input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"},
+        output: %{
+          flags: [
+            %{
+              id: "flg_01h455vb4pex5vsknk084sn02q",
+              project_id: "prj_01h455vb4pex5vsknk084sn02q",
+              key: "new-checkout",
+              name: "New checkout",
+              description: nil,
+              value_type: "boolean",
+              variants: [%{key: "on", value: true}, %{key: "off", value: false}],
+              value_schema: nil,
+              enum_values: nil,
+              lifecycle: "temporary",
+              owner_member_id: nil,
+              tags: [],
+              expires_on: nil,
+              client_visible: false,
+              archived_at: nil,
+              updated_at: "2026-03-01T10:00:00.000Z",
+              env_id: "env_01h455vb4pex5vsknk084sn02q",
+              version: 1,
+              enabled: true,
+              off_variant: "off",
+              default_serve: %{variant: "off"},
+              rules: [],
+              targets: %{},
+              prerequisites: [],
+              bucket_by: "user",
+              track_exposures: true,
+              hook_enabled: false,
+              allow_user_overrides: false,
+              allow_script_control: false,
+              locality: "local",
+              updated_by: "mem_01h455vb4pex5vsknk084sn02q"
+            }
+          ],
+          next: nil
+        },
+        note: "live flags"
+      }
+    ]
 
   @impl true
   def run(_actor, input, opts) do
     flags = Store.list(opts[:target].env_id, archived: input.archived == true)
-    {:ok, %{flags: Enum.map(flags, &EnvFlag.render/1)}}
+
+    with {:ok, {flags, next}} <- Ket.Repo.Page.list(flags, & &1.key, input.limit, input.after),
+         do: {:ok, %{flags: Enum.map(flags, &EnvFlag.render/1), next: next}}
   end
 end

@@ -315,7 +315,12 @@ defmodule Ket.GroupsMoreTest do
              })
 
     assert {:ok,
-            [%{name: "company", display_name: "Organization", display_name_plural: "Orgs"}, _]} =
+            %{
+              group_types: [
+                %{name: "company", display_name: "Organization", display_name_plural: "Orgs"},
+                _
+              ]
+            }} =
              Ops.run("groups.list_types", c.viewer, %{"env_id" => c.env.id})
 
     assert [a, b] = Repo.all(from e in Entry, where: e.op == "groups.update_type", order_by: e.id)

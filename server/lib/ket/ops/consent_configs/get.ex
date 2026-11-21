@@ -32,7 +32,19 @@ defmodule Ket.Ops.ConsentConfigs.Get do
     http: {:get, "/api/v1/environments/:env_id/consent-config"},
     risk: :read,
     toolset: :compliance,
-    examples: [%{input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"}, note: "read the config"}]
+    examples: [
+      %{
+        input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"},
+        output: %{
+          env_id: "env_01h455vb4pex5vsknk084sn02q",
+          mode: "auto",
+          enforcement: "strict",
+          region_overrides: %{},
+          region_map: %{"FR" => "opt_in", "US-CA" => "opt_out", "*" => "opt_out"}
+        },
+        note: "read the config"
+      }
+    ]
 
   @impl true
   def run(_actor, _input, opts), do: {:ok, Config.view(opts[:target].env)}

@@ -17,4 +17,8 @@ defmodule Ket.Ops.Registries.Entry do
       archived_at: %Schema{type: :string, format: :"date-time", nullable: true}
     }
   })
+
+  @doc false
+  def render(e),
+    do: Map.take(e, [:project_id, :kind, :key, :label, :icon, :category, :builtin, :archived_at])
 end

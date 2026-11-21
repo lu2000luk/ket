@@ -51,6 +51,25 @@ defmodule Ket.Ops.Flags.Create do
           name: "New checkout",
           value_type: "boolean"
         },
+        output: %{
+          id: "flg_01h455vb4pex5vsknk084sn02q",
+          project_id: "prj_01h455vb4pex5vsknk084sn02q",
+          key: "new-checkout",
+          name: "New checkout",
+          description: nil,
+          value_type: "boolean",
+          variants: [%{key: "on", value: true}, %{key: "off", value: false}],
+          value_schema: nil,
+          enum_values: nil,
+          lifecycle: "temporary",
+          owner_member_id: nil,
+          tags: [],
+          expires_on: nil,
+          client_visible: false,
+          archived_at: nil,
+          created_at: "2026-03-01T10:00:00.000Z",
+          updated_at: "2026-03-01T10:00:00.000Z"
+        },
         note: "a boolean flag"
       },
       %{
@@ -61,6 +80,25 @@ defmodule Ket.Ops.Flags.Create do
           value_type: "enum",
           enum_values: ["small", "medium", "large"],
           variants: [%{key: "s", value: "small"}, %{key: "l", value: "large"}]
+        },
+        output: %{
+          id: "flg_01h455vb4pex5vsknk084sn02q",
+          project_id: "prj_01h455vb4pex5vsknk084sn02q",
+          key: "plan-size",
+          name: "Plan size",
+          description: nil,
+          value_type: "enum",
+          variants: [%{key: "s", value: "small"}, %{key: "l", value: "large"}],
+          value_schema: nil,
+          enum_values: ["small", "medium", "large"],
+          lifecycle: "temporary",
+          owner_member_id: nil,
+          tags: [],
+          expires_on: nil,
+          client_visible: false,
+          archived_at: nil,
+          created_at: "2026-03-01T10:00:00.000Z",
+          updated_at: "2026-03-01T10:00:00.000Z"
         },
         note: "an enum flag"
       }

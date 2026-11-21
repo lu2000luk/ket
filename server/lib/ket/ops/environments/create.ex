@@ -42,6 +42,23 @@ defmodule Ket.Ops.Environments.Create do
         updated_at: %Schema{type: :string, format: :"date-time"}
       }
     })
+
+    @fields [
+      :id,
+      :project_id,
+      :slug,
+      :name,
+      :kind,
+      :config_version,
+      :retention_days,
+      :identity_link_env_id,
+      :inserted_at,
+      :updated_at
+    ]
+
+    @doc false
+    # never `identity_secrets` or the raw `settings`
+    def render(env), do: Map.take(env, @fields)
   end
 
   use Ket.Op,
@@ -67,6 +84,18 @@ defmodule Ket.Ops.Environments.Create do
           name: "Staging",
           kind: "staging"
         },
+        output: %{
+          id: "env_01h455vb4pex5vsknk084sn02q",
+          project_id: "prj_01h455vb4pex5vsknk084sn02q",
+          slug: "staging",
+          name: "Staging",
+          kind: "staging",
+          config_version: 0,
+          retention_days: 365,
+          identity_link_env_id: nil,
+          inserted_at: "2026-03-01T10:00:00.000Z",
+          updated_at: "2026-03-01T10:00:00.000Z"
+        },
         note: "a staging environment"
       }
     ]
@@ -74,8 +103,10 @@ defmodule Ket.Ops.Environments.Create do
   @impl true
   def run(_actor, input, opts) do
     # the project comes from the resolved target, not from the input id
-    Ket.Tenancy.create_environment(
-      Map.put(Ket.Op.params(input), :project_id, opts[:target].project_id)
-    )
+    with {:ok, env} <-
+           Ket.Tenancy.create_environment(
+             Map.put(Ket.Op.params(input), :project_id, opts[:target].project_id)
+           ),
+         do: {:ok, Output.render(env)}
   end
 end

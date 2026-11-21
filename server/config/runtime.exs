@@ -23,7 +23,8 @@ case result do
       wal_dir: boot[:wal_dir],
       wal_max_bytes: boot[:wal_max_bytes],
       wal_fsync: boot[:wal_fsync],
-      crash_spool_max_bytes: boot[:crash_spool_max_bytes]
+      crash_spool_max_bytes: boot[:crash_spool_max_bytes],
+      crash_spool_retention_s: boot[:crash_spool_retention_s]
 
   {:error, message} ->
     IO.puts(:stderr, "ket: invalid configuration: " <> message)

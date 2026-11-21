@@ -1,6 +1,8 @@
 defmodule Ket.Ops.Registries.Upsert do
   @moduledoc "Op `registries.upsert` (01 §4.8)."
 
+  alias Ket.Ops.Registries.Entry
+
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -56,11 +58,23 @@ defmodule Ket.Ops.Registries.Upsert do
           label: "Smart TV",
           category: "client"
         },
+        output: %{
+          project_id: "prj_01h455vb4pex5vsknk084sn02q",
+          kind: "platform",
+          key: "smart_tv",
+          label: "Smart TV",
+          icon: nil,
+          category: "client",
+          builtin: false,
+          archived_at: nil
+        },
         note: "a custom client platform"
       }
     ]
 
   @impl true
-  def run(_actor, input, opts),
-    do: Ket.Tenancy.upsert_registry(opts[:target].project_id, Ket.Op.params(input))
+  def run(_actor, input, opts) do
+    with {:ok, e} <- Ket.Tenancy.upsert_registry(opts[:target].project_id, Ket.Op.params(input)),
+         do: {:ok, Entry.render(e)}
+  end
 end

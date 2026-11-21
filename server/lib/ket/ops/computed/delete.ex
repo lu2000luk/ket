@@ -20,6 +20,20 @@ defmodule Ket.Ops.Computed.Delete do
     })
   end
 
+  defmodule Output do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "ComputedDeleteOutput",
+      type: :object,
+      properties: %{
+        key: %Schema{type: :string},
+        deleted: %Schema{type: :boolean, description: "false when there was no value"}
+      }
+    })
+  end
+
   use Ket.Op,
     name: "computed.delete",
     summary: "Delete a computed value",
@@ -30,7 +44,7 @@ defmodule Ket.Ops.Computed.Delete do
     permission: "computed:write",
     scope: :environment,
     input: Input,
-    output: Ket.Ops.Computed.Entry,
+    output: Output,
     http: {:delete, "/api/v1/environments/:env_id/computed/:key"},
     risk: :write,
     toolset: :computed,
@@ -38,6 +52,7 @@ defmodule Ket.Ops.Computed.Delete do
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", key: "leaderboard"},
+        output: %{key: "leaderboard", deleted: true},
         note: "a global value"
       }
     ]

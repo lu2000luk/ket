@@ -67,7 +67,24 @@ defmodule Ket.Ops.SQL.Schema do
     http: {:get, "/api/v1/environments/:env_id/schema"},
     risk: :read,
     toolset: :insights,
-    examples: [%{input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"}, note: "views and columns"}]
+    examples: [
+      %{
+        input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"},
+        output: %{
+          views: [
+            %{
+              name: "events",
+              columns: [
+                %{name: "event", type: "String"},
+                %{name: "timestamp", type: "DateTime64(3)"}
+              ]
+            }
+          ],
+          properties: []
+        },
+        note: "views and columns"
+      }
+    ]
 
   @impl true
   def run(actor, _input, opts) do

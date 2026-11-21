@@ -2,7 +2,8 @@ defmodule Ket.Query.SQL.Users do
   @moduledoc """
   The ClickHouse side of the SQL editor's isolation (02 §10.7.4; spike S3 fallback model, hardened in #33): per
   environment a view database `ket_sql_<hex>`, a definer `ket_sqld_<hex>` with literal row policies, and the login
-  user `ket_sql_<hex>` (profile `ket_sql`, `SELECT` on its own view database only). Templates:
+  user `ket_sql_<hex>` (profile `ket_sql`, `SELECT` on its own view database only), and `ket_sqlx_<hex>`, the same
+  access under the ad-hoc export profile `ket_sql_export` (02 §12.2: 10M rows, 30 min). Templates:
   `priv/ch/sql_views/shared.sql` and `env.sql`.
 
   `ensure/2` creates them lazily, once per node and environment (`:global` lock, idempotent DDL), and recreates the
@@ -36,14 +37,15 @@ defmodule Ket.Query.SQL.Users do
   The env user's connection options (`:username`, `:password`, `:database`), creating the user first if needed.
   `env` is the environment UUID. Options: `:conn` (an admin `Ch` pool with access management, default
   `Ket.CH.Write`), `:database` (the base database, required), `:secret` (`secret_key_base`, required), `:cluster`
-  (the ClickHouse cluster name, nil on a single node).
+  (the ClickHouse cluster name, nil on a single node), `:export` (true: the `ket_sqlx_<hex>` export user).
   """
   @spec ensure(String.t(), keyword) :: {:ok, keyword} | {:error, Error.t()}
   def ensure(env, opts) do
     with {:ok, env, hex, db} <- names(env, opts),
          {:ok, secret} <- secret(opts) do
       pw = password(secret, env)
-      creds = [username: "ket_sql_" <> hex, password: pw, database: "ket_sql_" <> hex]
+      user = if opts[:export], do: "ket_sqlx_", else: "ket_sql_"
+      creds = [username: user <> hex, password: pw, database: "ket_sql_" <> hex]
       key = {__MODULE__, db, env}
 
       vars =
@@ -86,7 +88,7 @@ defmodule Ket.Query.SQL.Users do
 
       run_all(conn, [
         "DROP DATABASE IF EXISTS ket_sql_#{hex} #{c["on_cluster"]} SYNC",
-        "DROP USER IF EXISTS ket_sql_#{hex}, ket_sqld_#{hex} #{c["on_cluster"]}",
+        "DROP USER IF EXISTS ket_sql_#{hex}, ket_sqlx_#{hex}, ket_sqld_#{hex} #{c["on_cluster"]}",
         "DROP ROW POLICY IF EXISTS ket_sql_#{hex} ON #{on} #{c["on_cluster"]}"
       ])
     end

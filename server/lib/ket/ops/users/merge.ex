@@ -63,6 +63,11 @@ defmodule Ket.Ops.Users.Merge do
           from_user_id: "usr_01h455vb4pex5vsknk084sn02q",
           to_user_id: "usr_01h455vb4pex5vsknk084sn02r"
         },
+        output: %{
+          status: "merged",
+          from_user_id: "usr_01h455vb4pex5vsknk084sn02q",
+          to_user_id: "usr_01h455vb4pex5vsknk084sn02r"
+        },
         note: "merge a duplicate account into the main one"
       }
     ]

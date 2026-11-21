@@ -61,7 +61,7 @@ defmodule Ket.Webhooks do
   }
 
   # the subscribable event catalog; later steps add their types here
-  @event_types ~w(computed.updated)
+  @event_types ~w(computed.updated export.succeeded export.failed)
 
   @catalog %{
     "computed.updated" => %{
@@ -78,6 +78,36 @@ defmodule Ket.Webhooks do
         value: %{"plan" => "pro"},
         updated_at: "2026-11-21T10:00:00.000000Z",
         expires_at: nil
+      }
+    },
+    "export.succeeded" => %{
+      description:
+        "A batch export run (`kind: batch`) or an ad-hoc export (`kind: adhoc`, with a 24 h `download_url`) " <>
+          "succeeded (02 §12).",
+      example: %{
+        kind: "batch",
+        id: "exr_01h455vb4pex5vsknk084sn02q",
+        destination_id: "whk_01h455vb4pex5vsknk084sn02q",
+        destination_kind: "s3",
+        window_start: "2026-03-01T09:00:00.000000Z",
+        window_end: "2026-03-01T10:00:00.000000Z",
+        status: "succeeded",
+        tables: %{"events" => %{rows: 1200, files: ["exr_01h455vb4pex5vsknk084sn02q-0.parquet"]}},
+        error: nil
+      }
+    },
+    "export.failed" => %{
+      description:
+        "A batch export run failed after its last attempt, or an ad-hoc export failed (02 §12); `error` says why.",
+      example: %{
+        kind: "adhoc",
+        id: "exr_01h455vb4pex5vsknk084sn02r",
+        format: "csv",
+        status: "failed",
+        rows: nil,
+        bytes: nil,
+        download_url: nil,
+        error: "the result exceeds the export row limit"
       }
     },
     "webhook.test" => %{
@@ -124,6 +154,11 @@ defmodule Ket.Webhooks do
   @spec list_endpoints(target()) :: [Endpoint.t()]
   def list_endpoints(target),
     do: Repo.all(from e in owned(target), order_by: [e.inserted_at, e.id])
+
+  @doc "One page of `list_endpoints/1` (`Ket.Repo.Page`): `opts` `limit`, `after`."
+  @spec page_endpoints(target(), keyword()) :: {:ok, Repo.Page.page()} | {:error, Error.t()}
+  def page_endpoints(target, opts),
+    do: Repo.Page.query(owned(target), [asc: :inserted_at, asc: :id], opts[:limit], opts[:after])
 
   @doc """
   An endpoint's delivery health over the last 24 h: counts per status, the success rate of finished deliveries
@@ -452,18 +487,17 @@ defmodule Ket.Webhooks do
         data: data
       })
 
-  @doc "The newest deliveries of an endpoint (at most `limit`, capped at 100)."
-  @spec list_deliveries(target(), String.t(), pos_integer()) ::
-          {:ok, [Delivery.t()]} | {:error, Error.t()}
-  def list_deliveries(target, endpoint_id, limit \\ 50) do
+  @doc "A page of an endpoint's deliveries, newest first (`Ket.Repo.Page`): `opts` `limit`, `after`."
+  @spec list_deliveries(target(), String.t(), keyword()) ::
+          {:ok, Repo.Page.page()} | {:error, Error.t()}
+  def list_deliveries(target, endpoint_id, opts \\ []) do
     with {:ok, e} <- get_endpoint(target, endpoint_id) do
-      {:ok,
-       Repo.all(
-         from d in Delivery,
-           where: d.endpoint_id == ^e.id,
-           order_by: [desc: d.inserted_at, desc: d.id],
-           limit: ^min(limit, 100)
-       )}
+      Repo.Page.query(
+        from(d in Delivery, where: d.endpoint_id == ^e.id),
+        [desc: :inserted_at, desc: :id],
+        opts[:limit],
+        opts[:after]
+      )
     end
   end
 
@@ -493,6 +527,17 @@ defmodule Ket.Webhooks do
   @spec list_incoming(target()) :: [Incoming.t()]
   def list_incoming(target),
     do: Repo.all(from e in live_incoming(target), order_by: [e.inserted_at, e.id])
+
+  @doc "One page of `list_incoming/1` (`Ket.Repo.Page`): `opts` `limit`, `after`."
+  @spec page_incoming(target(), keyword()) :: {:ok, Repo.Page.page()} | {:error, Error.t()}
+  def page_incoming(target, opts),
+    do:
+      Repo.Page.query(
+        live_incoming(target),
+        [asc: :inserted_at, asc: :id],
+        opts[:limit],
+        opts[:after]
+      )
 
   @spec get_incoming(target(), String.t()) :: {:ok, Incoming.t()} | {:error, Error.t()}
   def get_incoming(target, id) do
