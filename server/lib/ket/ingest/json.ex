@@ -195,6 +195,7 @@ defmodule Ket.Ingest.JSON do
     clamp(map, 0, w)
   end
 
+  # the 512 smallest keys; the KPK NIF keeps the first 512 in frame order instead, so the subset is per transport
   defp cap(map), do: map |> Enum.sort() |> Enum.take(@max_keys) |> Map.new()
 
   defp clamp(v, _, ws) when is_binary(v) and byte_size(v) > @max_str,
