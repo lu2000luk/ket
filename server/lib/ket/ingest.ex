@@ -7,11 +7,12 @@ defmodule Ket.Ingest do
   identical tuples for the same logical event. Per-event limit violations are rejections or warnings in the
   response (02 §2.2); only a bad frame, auth, rate or an unavailable WAL fail the request.
 
-  Enrichment (02 §6.5) and RowBinary encoding sit between the limits step and the WAL and are not built yet.
+  Enrichment (02 §6.5) sits between the limits step and the WAL and is not built yet. `Ket.Ingest.Batcher` reads the
+  WAL and encodes rows per ClickHouse table with `Ket.Ingest.Rows`.
   """
   use Boundary,
-    deps: [Ket.Keys, Ket.Wire, Ket.Error, Ket.ID, Ket.Cluster],
-    exports: [WAL, FanOut, RateLimit, Dedup, Tables, JSON, Compat, Inflight]
+    deps: [Ket.Keys, Ket.Wire, Ket.Error, Ket.ID, Ket.Cluster, Ket.CH],
+    exports: [WAL, FanOut, RateLimit, Dedup, Tables, JSON, Compat, Inflight, Rows, Batcher]
 
   alias Ket.Error
   alias Ket.Ingest.{Compat, Decompress, Dedup, FanOut, JSON, RateLimit, WAL}

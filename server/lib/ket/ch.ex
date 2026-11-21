@@ -33,6 +33,24 @@ defmodule Ket.CH do
     pools ++ [{Ket.CH.Repo, [pool_size: 2] ++ opts}]
   end
 
+  @doc """
+  Inserts a pre-encoded RowBinary block (`rows`, in `columns` order) into `table` of the pool's database (01 §6.3).
+  Options: `:conn` (default `Ket.CH.Write`), `:settings` (merged over the pool's). Never raises: a pool that is
+  not running or a ClickHouse error is `{:error, reason}`.
+  """
+  @spec insert_rowbinary(String.t(), [String.t()], iodata(), keyword) :: :ok | {:error, term}
+  def insert_rowbinary(table, columns, rows, opts \\ []) do
+    sql = "INSERT INTO #{table} (#{Enum.join(columns, ", ")}) FORMAT RowBinary"
+    conn = Keyword.get(opts, :conn, Ket.CH.Write)
+
+    case Ch.query(conn, sql, rows, encode: false, settings: Keyword.get(opts, :settings, [])) do
+      {:ok, _} -> :ok
+      {:error, reason} -> {:error, reason}
+    end
+  catch
+    :exit, reason -> {:error, {:exit, reason}}
+  end
+
   @doc "Connection options from a `KET_CH_URL` like `http://user:pass@host:8123/db`."
   @spec conn_opts(String.t()) :: keyword
   def conn_opts(url) do
