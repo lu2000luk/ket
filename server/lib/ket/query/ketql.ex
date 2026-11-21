@@ -31,8 +31,11 @@ defmodule Ket.Query.KetQL do
     * `session.<column>`: `LEFT JOIN sessions AS __s`
     * `inCohort('coh_…' | 'name')` (names from `:cohorts`, `[%{id, name}]`)
     * `'usr_…'`, `'ses_…'`, `'dev_…'`, `'cli_…'` compared with a UUID column -> a UUID parameter
-    * `{date_from}`, `{date_to}` (ISO 8601), `{interval}`, `{filters}` (event-scope filter ASTs, compiled by
-      `Ket.Query.Filter`) from `:variables`
+    * `{date_from}`, `{date_to}` (ISO 8601), `{interval}`, `{filters}` from `:variables`: insight filter ASTs,
+      AND-ed. `event` scope compiles as in insights (`Ket.Query.Filter`, unqualified columns); `user`, `kv`,
+      `cohort`, `session` and `group` (with `group_type`, or a type index as `prop` for the group key) become an
+      `IN (SELECT …)` over the env's own views (`user_properties_latest`, `user_kv_latest`, `cohort_members`,
+      `sessions`, `groups`) on the scope's events-like source, so they need no base table and no `ket_canon`
   """
   alias Ket.Error
   alias Ket.Query.{Ast, Filter, Limits, Params, Prop, Vocab}
@@ -53,6 +56,7 @@ defmodule Ket.Query.KetQL do
     "user_devices" => [:user],
     "cohort_members" => [:user],
     "flag_exposures" => [:user],
+    "heatmap_points" => [:user, :session],
     "groups" => [],
     "user_id_overrides" => []
   }
@@ -271,15 +275,111 @@ defmodule Ket.Query.KetQL do
   defp variable("filters", _, p, _), do: fail("{filters} must be a list of filters", p)
 
   defp filter(f, p, st) do
-    with {:ok, %Ast.Filter{scope: "event"} = f} <- cast_filter(f),
-         {:ok, f} <- Filter.check(f, Limits.defaults()) do
-      {sql, params} = Filter.sql(f, nil, st.params)
-      {sql, %{st | params: params}}
+    with {:ok, %Ast.Filter{} = f} <- cast_filter(f),
+         {:ok, f} <- check_filter(f) do
+      scoped_filter(f, p, st)
     else
-      {:ok, %Ast.Filter{}} -> fail("{filters} supports event-scope filters only", p)
       {:error, %Error{message: m}} -> fail("{filters}: #{m}", p)
       _ -> fail("{filters}: invalid filter", p)
     end
+  end
+
+  @session_cols ~w(duration duration_ms bounce event_count pageview_count screen_count autocapture_count
+    rageclick_count entry_url exit_url entry_pathname referring_domain utm_source utm_medium utm_campaign
+    country_code device_type os browser app_version)
+
+  # session and kv keys are not insight-filterable yet (`Ket.Query.Prop`): their values are checked as event ones
+  defp check_filter(%{scope: s} = f) when s in ~w(session kv) do
+    cond do
+      s == "session" and f.prop not in @session_cols ->
+        {:error, Error.new(:invalid_input, "unknown session column #{inspect(f.prop)}")}
+
+      s == "kv" and not (is_binary(f.prop) and Regex.match?(@key, f.prop)) ->
+        {:error, Error.new(:invalid_input, "invalid kv key")}
+
+      true ->
+        with {:ok, c} <- Filter.check(%{f | scope: "event", prop: "x"}, Limits.defaults()),
+             do: {:ok, %{c | scope: s, prop: f.prop}}
+    end
+  end
+
+  defp check_filter(f), do: Filter.check(f, Limits.defaults())
+
+  defp scoped_filter(%{scope: "event"} = f, _p, st) do
+    {sql, params} = Filter.sql(f, nil, st.params)
+    {sql, %{st | params: params}}
+  end
+
+  defp scoped_filter(%{scope: "group", group_type: nil} = f, _p, st) do
+    {sql, params} = Filter.sql(f, nil, st.params)
+    {sql, %{st | params: params}}
+  end
+
+  defp scoped_filter(%{scope: "cohort"} = f, p, st) do
+    src = primary!(st.scope, :user, p, "{filters} on cohorts")
+    {c, params} = Params.bind(st.params, f.value, "UUID")
+    neg = if f.op == "nin", do: "NOT ", else: ""
+
+    sql =
+      "(#{q(src.alias)}.`user_id` #{neg}IN (SELECT `user_id` FROM #{table(st, "cohort_members")} " <>
+        "WHERE `cohort_id` = #{c} AND `is_deleted` = 0))"
+
+    {sql, %{st | params: params, views: MapSet.put(st.views, "cohort_members")}}
+  end
+
+  defp scoped_filter(%{scope: "user"} = f, p, st) do
+    src = primary!(st.scope, :user, p, "{filters} on user properties")
+    {k, params} = Params.bind(st.params, f.prop, "String")
+    sx = "if(`value_type` IN ('string', 'datetime'), JSONExtractString(`value`), `value`)"
+    where = "`key` = #{k} AND `value_type` != 'null'"
+
+    sub_filter(f, src, "user_id", "user_id", "user_properties_latest", where, sx, %{
+      st
+      | params: params
+    })
+  end
+
+  defp scoped_filter(%{scope: "kv"} = f, p, st) do
+    src = primary!(st.scope, :user, p, "{filters} on the User Store")
+    {k, params} = Params.bind(st.params, f.prop, "String")
+    sx = "if(JSONType(`value`) = 'String', JSONExtractString(`value`), `value`)"
+
+    sub_filter(f, src, "user_id", "user_id", "user_kv_latest", "`key` = #{k}", sx, %{
+      st
+      | params: params
+    })
+  end
+
+  defp scoped_filter(%{scope: "session"} = f, p, st) do
+    src = primary!(st.scope, :session, p, "{filters} on sessions")
+    sx = "toString(#{q(f.prop)})"
+    sub_filter(f, src, "session_id", "session_id", "sessions", "1", sx, st)
+  end
+
+  defp scoped_filter(%{scope: "group", group_type: t} = f, p, st) do
+    src = primary!(st.scope, :groups, p, "{filters} on group properties")
+
+    i =
+      case get_in(st.opts, [:group_types, t]) do
+        i when i in 0..4 -> i
+        _ -> fail("unknown group type #{t}", p)
+      end
+
+    {k, params} = Params.bind(st.params, f.prop, "String")
+    sx = "if(`value_type` IN ('string', 'datetime'), JSONExtractString(`value`), `value`)"
+    where = "`group_type_index` = #{i} AND `key` = #{k} AND `value_type` != 'null'"
+    sub_filter(f, src, "group_#{i}", "group_key", "groups", where, sx, %{st | params: params})
+  end
+
+  # `<src>.<col> [NOT] IN (SELECT <key> FROM <view> WHERE <where> AND <value predicate>)`
+  defp sub_filter(f, src, col, key, view, where, sx, st) do
+    {pred, neg, params} = Filter.value_pred(f, {sx, "1", Prop.numeric(sx)}, st.params)
+
+    sql =
+      "(#{q(src.alias)}.#{q(col)} #{if neg, do: "NOT ", else: ""}IN (SELECT #{q(key)} FROM " <>
+        "#{table(st, view)} WHERE #{where} AND #{pred}))"
+
+    {sql, %{st | params: params, views: MapSet.put(st.views, view)}}
   end
 
   defp cast_filter(%Ast.Filter{} = f), do: {:ok, f}

@@ -225,12 +225,18 @@ defmodule Ket.Query.KetQLTest do
     {"SELECT {date_to}", [variables: %{"date_to" => "yesterday"}],
      "{date_to} must be an ISO 8601", 8},
     {"SELECT {x:String}", [params: %{"x" => %{"a" => 1}}], "parameter x must be", 8},
-    {"SELECT 1 FROM events WHERE {filters}",
+    {"SELECT 1 FROM groups WHERE {filters}",
      [
        variables: %{
          "filters" => [%{"scope" => "user", "prop" => "plan", "op" => "eq", "value" => "x"}]
        }
-     ], "{filters} supports event-scope filters only", 28},
+     ], "{filters} on user properties needs a FROM", 28},
+    {"SELECT 1 FROM events WHERE {filters}",
+     [
+       variables: %{
+         "filters" => [%{"scope" => "session", "prop" => "nope", "op" => "eq", "value" => "x"}]
+       }
+     ], "{filters}: unknown session column", 28},
     {"SELECT user.properties.plan", [], "user properties needs a FROM", 8},
     {"SELECT session.duration FROM users", [], "session.* needs a FROM", 8},
     {"SELECT groups.team.properties.size FROM events", [], "unknown group type team", 8},

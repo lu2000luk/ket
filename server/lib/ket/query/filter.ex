@@ -202,6 +202,18 @@ defmodule Ket.Query.Filter do
     {if(neg, do: "NOT (#{pred})", else: "(#{pred})"), params}
   end
 
+  @doc """
+  The value predicate of a checked filter over a caller's `{string, present, numeric}` expressions (the KetQL
+  `{filters}` subqueries): `{sql, negated?, params}`, where `negated?` asks the caller to negate the membership.
+  """
+  @spec value_pred(struct, {String.t(), String.t(), String.t()}, Params.t()) ::
+          {String.t(), boolean, Params.t()}
+  def value_pred(f, exprs, params) do
+    {op, neg} = positive(f.op)
+    {pred, params} = pos(op, exprs, f.value, params)
+    {pred, neg, params}
+  end
+
   defp positive(op), do: if(p = @negated[op], do: {p, true}, else: {op, false})
 
   defp pos("is_set", {_, present, _}, _, params), do: {present, params}

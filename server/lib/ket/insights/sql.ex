@@ -5,69 +5,313 @@ defmodule Ket.Insights.SQL do
 
   The environment boundary is ClickHouse's: that user can read only its own views, whose definer is row-policy
   filtered to the environment. Here: the statement-shape checks, the forced outer `LIMIT #{10_000}` (full results go
-  through exports), the 02 §10.5 limits and concurrency slots, a unique ClickHouse query id (killed if Ket stops
-  waiting), JSON results with column types, and ClickHouse errors mapped back to source positions.
+  through exports and `download/3`), the 02 §10.5 limits and concurrency slots, a unique ClickHouse query id (killed
+  if Ket stops waiting), JSON results with column types, and ClickHouse errors mapped back to source positions.
 
   Result: `%{columns: [%{name, type}], rows: [[value]], sql, meta: %{query_id, query_ms, rows_read, bytes_read,
-  row_limit, truncated}}`. Values are ClickHouse's JSON encoding (`JSONCompact`).
+  row_limit, truncated, cached}}`. Values are ClickHouse's JSON encoding (`JSONCompact`).
+
+  Around `run/2` (02 §10.7–§10.9, and what the mature editors add):
+
+    * result cache (`Ket.Insights.Cache`, `opts[:cache]`): keyed on the translated SQL and params, the env's
+      `config_version` and the minute, so two KetQL spellings of one query share an entry; 60 s TTL;
+    * saved views (`opts[:views]`, `[%{name, query}]` from `Ket.Insights.Saved.views/1`): a KetQL query naming a
+      project's saved SQL view gets it (and the views it names, 3 levels) as a leading CTE, translated with the
+      query, so it runs as the same env user;
+    * typed properties (`opts[:prop_types]`, `prop_types/1`): inferred per env from recent events
+      (`JSONAllPathsWithTypes`) and `user_properties_latest.value_type`, cached 10 minutes;
+    * query history (`opts[:history]` `%{actor_kind, actor_id}`): the text, dialect, status, time and row count of
+      every run, never the result (`Ket.Insights.SQL.History`);
+    * `run_async/3` (02 §10.5 long queries), `download/3` (CSV or JSON of up to #{99_999} rows within the
+      profile's byte cap), `schema/1` (views, columns, properties with types, group types, cohorts),
+      `column_values/2` (sample values), `estimate/2` (`EXPLAIN ESTIMATE` totals, no table names).
   """
   alias Ket.Error
   alias Ket.Insights
+  alias Ket.Insights.{Async, Cache}
+  alias Ket.Insights.SQL.History
   alias Ket.Query.{Compiled, Ctx, Executor, KetQL, Limits}
   alias Ket.Query.SQL.Users
 
   @row_limit 10_000
+  @download_limit 99_999
   @prefix "SELECT * FROM (\n"
+  @ttl 60_000
+  @types_ttl 600_000
+  @max_view_depth 3
+  @word ~r/\A[A-Za-z_][A-Za-z0-9_]*\z/
+  @key ~r/\A[\p{L}\p{N}_$@:\/+\- .]{1,128}\z/u
 
   @doc """
   Translates without running. `input`: `query`, `dialect`, `params`, `variables`. `opts`: `:env_id` (`env_…` or UUID),
-  `:database` (base), `:secret`, `:admin_conn`, plus the `Ket.Query.KetQL` resolution options.
+  `:database` (base), `:secret`, `:admin_conn`, `:views`, plus the `Ket.Query.KetQL` resolution options.
   """
   @spec translate(map, keyword) :: {:ok, map} | {:error, Error.t()}
   def translate(input, opts) do
     with {:ok, ctx} <- Ctx.new(env_id: opts[:env_id]),
          {:ok, creds} <- creds(ctx, opts),
-         {:ok, t} <- KetQL.translate(input[:query], ketql_opts(input, creds, opts)) do
+         {:ok, t, _src} <- do_translate(input, creds, opts) do
       {:ok, %{sql: t.sql, params: t.params, referenced_views: t.referenced_views}}
     end
   end
 
-  @doc "Runs one query. Same as `translate/2`, plus `:conn` (the read pool, default `Ket.CH.Read`) and `:request_id`."
+  @doc """
+  Runs one query. Same as `translate/2`, plus `:conn` (the read pool, default `Ket.CH.Read`), `:request_id`,
+  `:cache` (`true` | `:refresh`), `:config_version` and `:history`.
+  """
   @spec run(map, keyword) :: {:ok, map} | {:error, Error.t()}
   def run(input, opts) do
-    with {:ok, ctx} <- Ctx.new(env_id: opts[:env_id]),
-         {:ok, creds} <- creds(ctx, opts),
-         {:ok, t} <- KetQL.translate(input[:query], ketql_opts(input, creds, opts)) do
-      id =
-        "#{opts[:request_id] || "sql"}-#{Base.encode16(:crypto.strong_rand_bytes(8), case: :lower)}"
+    t0 = System.monotonic_time(:millisecond)
 
-      comment =
-        Jason.encode!(%{env_id: ctx.env_id, op: "sql.query", request_id: opts[:request_id]})
+    res =
+      with {:ok, ctx} <- Ctx.new(env_id: opts[:env_id]),
+           {:ok, creds} <- creds(ctx, opts),
+           {:ok, t, src} <- do_translate(input, creds, opts) do
+        id = query_id(opts)
+        compiled = compiled(ctx, t, @row_limit, opts)
 
-      compiled = %Compiled{
-        kind: :sql,
-        sql: @prefix <> t.sql <> "\n) LIMIT #{@row_limit + 1}",
-        params: t.params,
-        # wait_end_of_query: an error mid-stream comes back as an error, not a cut-off body
-        settings:
-          Limits.settings(ctx.limits, comment) ++
-            [wait_end_of_query: 1, http_write_exception_in_output_format: 0]
-      }
+        ctx
+        |> execute(compiled, id, creds, opts)
+        |> shape(t, id, src, Keyword.put(opts, :row_limit, @row_limit))
+      end
 
-      exec = [
-        conn: opts[:conn] || Ket.CH.Read,
-        query_id: id,
-        format: "JSONCompact",
-        ch_message: true
-      ]
+    record(input, opts, res, System.monotonic_time(:millisecond) - t0)
+    res
+  end
 
-      ctx
-      |> Insights.with_slot(fn -> Executor.run(compiled, exec ++ creds) end)
-      |> shape(t, id, input[:query], opts)
+  @doc "`run/2` through the long-query path (`Ket.Insights.Async`): `{:running, query_id}` after `wait_ms`."
+  @spec run_async(map, keyword, non_neg_integer) ::
+          {:ok, map} | {:error, Error.t()} | {:running, String.t()}
+  def run_async(input, opts, wait_ms) do
+    admin = opts[:admin_conn] || Ket.CH.Write
+
+    with {:ok, ctx} <- Ctx.new(env_id: opts[:env_id]) do
+      Async.start(ctx.env_id, :sql, &run(input, Keyword.put(opts, :request_id, &1)), wait_ms,
+        progress: &Async.ch_progress(admin, &1),
+        kill: &Async.ch_kill(admin, &1)
+      )
     end
   end
 
-  @doc "The env's views and their columns, for editor completion (`sql.schema`)."
+  @doc """
+  The whole result (up to #{@download_limit} rows, and the profile's 64 MiB) as `format` `"csv"` (header row,
+  RFC 4180) or `"json"` (`{columns, rows}`): `%{format, content_type, content, rows, truncated, sql}`. Same input and
+  options as `run/2`; not cached.
+  """
+  @spec download(map, keyword, String.t()) :: {:ok, map} | {:error, Error.t()}
+  def download(input, opts, format) when format in ["csv", "json"] do
+    t0 = System.monotonic_time(:millisecond)
+
+    res =
+      with {:ok, ctx} <- Ctx.new(env_id: opts[:env_id]),
+           {:ok, creds} <- creds(ctx, opts),
+           {:ok, t, src} <- do_translate(input, creds, opts) do
+        id = query_id(opts)
+
+        # limit + 1 rows tell a truncated download: exactly the `ket_sql` profile's max_result_rows (100000)
+        compiled = compiled(ctx, t, @download_limit, opts)
+        settings = Keyword.put(compiled.settings, :max_result_rows, @download_limit + 1)
+        compiled = %{compiled | settings: settings}
+
+        with {:ok, r} <-
+               ctx
+               |> execute(compiled, id, creds, Keyword.delete(opts, :cache))
+               |> shape(t, id, src, Keyword.put(opts, :row_limit, @download_limit)) do
+          {:ok, encode(format, r)}
+        end
+      end
+
+    record(input, opts, res, System.monotonic_time(:millisecond) - t0)
+    res
+  end
+
+  def download(_, _, _), do: {:error, Error.new(:invalid_input, "format is csv or json")}
+
+  defp encode("json", r) do
+    body = Jason.encode!(%{columns: r.columns, rows: r.rows})
+
+    %{
+      format: "json",
+      content_type: "application/json",
+      content: body,
+      rows: length(r.rows),
+      truncated: r.meta.truncated,
+      sql: r.sql
+    }
+  end
+
+  defp encode("csv", r) do
+    lines = [
+      Enum.map(r.columns, & &1.name) | Enum.map(r.rows, fn row -> Enum.map(row, &cell/1) end)
+    ]
+
+    %{
+      format: "csv",
+      content_type: "text/csv",
+      content: Enum.map_join(lines, "", &(Enum.map_join(&1, ",", fn c -> esc(c) end) <> "\r\n")),
+      rows: length(r.rows),
+      truncated: r.meta.truncated,
+      sql: r.sql
+    }
+  end
+
+  defp cell(nil), do: ""
+  defp cell(v) when is_binary(v), do: v
+  defp cell(v) when is_number(v) or is_boolean(v), do: to_string(v)
+  defp cell(v), do: Jason.encode!(v)
+
+  defp esc(v) do
+    if String.contains?(v, [",", "\"", "\n", "\r"]),
+      do: "\"" <> String.replace(v, "\"", "\"\"") <> "\"",
+      else: v
+  end
+
+  defp query_id(opts),
+    do:
+      "#{opts[:request_id] || "sql"}-#{Base.encode16(:crypto.strong_rand_bytes(8), case: :lower)}"
+
+  defp compiled(ctx, t, limit, opts) do
+    comment =
+      Jason.encode!(%{
+        env_id: ctx.env_id,
+        op: opts[:op] || "sql.query",
+        request_id: opts[:request_id]
+      })
+
+    %Compiled{
+      kind: :sql,
+      sql: @prefix <> t.sql <> "\n) LIMIT #{limit + 1}",
+      params: t.params,
+      # wait_end_of_query: an error mid-stream comes back as an error, not a cut-off body
+      settings:
+        Limits.settings(ctx.limits, comment) ++
+          [wait_end_of_query: 1, http_write_exception_in_output_format: 0]
+    }
+  end
+
+  defp execute(ctx, compiled, id, creds, opts) do
+    exec = [
+      conn: opts[:conn] || Ket.CH.Read,
+      query_id: id,
+      format: "JSONCompact",
+      ch_message: true
+    ]
+
+    run = fn -> Insights.with_slot(ctx, fn -> Executor.run(compiled, exec ++ creds) end) end
+
+    case opts[:cache] do
+      mode when mode in [true, :refresh] ->
+        now_ms = System.system_time(:millisecond)
+
+        key =
+          Cache.key(ctx.env_id, compiled, %{
+            config_version: opts[:config_version],
+            now_bucket: {:sql, div(now_ms, @ttl)}
+          })
+
+        Cache.fetch(key, run, %{
+          refresh: mode == :refresh,
+          ttl: @ttl,
+          now: DateTime.utc_now(),
+          env_id: ctx.env_id,
+          on_abandon: fn -> Async.ch_kill(opts[:admin_conn] || Ket.CH.Write, id) end
+        })
+
+      _ ->
+        run.()
+    end
+  end
+
+  # ---- saved views ----
+
+  defp do_translate(input, creds, opts) do
+    src = input[:query]
+
+    with {:ok, full, shift} <- expand_views(src, input[:dialect] || "ketql", opts[:views] || []) do
+      case KetQL.translate(full, ketql_opts(input, creds, opts)) do
+        {:ok, t} -> {:ok, %{t | source_map: shift_map(t.source_map, shift)}, src}
+        {:error, %Error{details: %{position: p}} = e} -> {:error, relocate(e, src, p - shift)}
+        error -> error
+      end
+    end
+  end
+
+  defp shift_map(map, 0), do: map
+  defp shift_map(map, shift), do: for({o, s} <- map, do: {o, s - shift})
+
+  defp relocate(e, src, p) when p >= 0 and is_binary(src),
+    do: %{e | details: Map.merge(e.details, KetQL.location(src, p))}
+
+  defp relocate(e, _src, _p), do: %{e | details: Map.put(e.details, :in_view, true)}
+
+  # `WITH <view> AS (…), … <query>`; `shift` = bytes added before the user's text
+  defp expand_views(src, "ketql", [_ | _] = views) when is_binary(src) do
+    by_name = Map.new(views, &{&1.name, &1.query})
+
+    case collect(src, by_name, [], MapSet.new(), 0) do
+      {:ok, []} ->
+        {:ok, src, 0}
+
+      {:ok, names} ->
+        ctes = Enum.map_join(names, ", ", &"#{&1} AS (#{by_name[&1]})")
+
+        full =
+          case Regex.run(~r/\A((?:\s|--[^\n]*\n|\/\*.*?\*\/)*)WITH\b/is, src, return: :index) do
+            [{0, n} | _] -> "WITH " <> ctes <> ", " <> binary_part(src, n, byte_size(src) - n)
+            _ -> "WITH " <> ctes <> "\n" <> src
+          end
+
+        {:ok, full, byte_size(full) - byte_size(src)}
+
+      error ->
+        error
+    end
+  end
+
+  defp expand_views(src, _dialect, _views), do: {:ok, src, 0}
+
+  # dependencies first; a view named again is kept once; deeper than 3 or a cycle is an error
+  defp collect(text, by_name, acc, path, depth) do
+    refs =
+      ~r/[A-Za-z_][A-Za-z0-9_]*/
+      |> Regex.scan(text)
+      |> List.flatten()
+      |> Enum.uniq()
+      |> Enum.filter(&Map.has_key?(by_name, &1))
+
+    Enum.reduce_while(refs, {:ok, acc}, fn name, {:ok, acc} ->
+      case visit(name, by_name, acc, path, depth) do
+        {:ok, acc} -> {:cont, {:ok, acc}}
+        error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp visit(name, by_name, acc, path, depth) do
+    cond do
+      MapSet.member?(path, name) ->
+        {:error, Error.new(:invalid_input, "saved view #{name} references itself")}
+
+      name in acc ->
+        {:ok, acc}
+
+      depth >= @max_view_depth ->
+        {:error, Error.new(:invalid_input, "saved views nest at most #{@max_view_depth} deep")}
+
+      true ->
+        with {:ok, acc} <-
+               collect(by_name[name], by_name, acc, MapSet.put(path, name), depth + 1),
+             do: {:ok, if(name in acc, do: acc, else: acc ++ [name])}
+    end
+  end
+
+  # ---- schema browser ----
+
+  @doc """
+  The env's views and their columns, for editor completion (`sql.schema`): `%{views: [%{name, columns: [%{name,
+  type}]}], properties: [%{scope: "event" | "user", key, type}], group_types: [%{name, index}], cohorts: [%{id,
+  name}]}`. Properties come from `prop_types/1`; group types and cohorts from `opts`.
+  """
   @spec schema(keyword) :: {:ok, map} | {:error, Error.t()}
   def schema(opts) do
     sql =
@@ -86,16 +330,255 @@ defmodule Ket.Insights.SQL do
           %{name: t, columns: for([_, n, ty] <- cols, do: %{name: n, type: ty})}
         end)
 
-      # shortcut: no property definitions exist yet (events.list_definitions); add them here when they do
-      {:ok, %{views: views, properties: []}}
+      props =
+        for {scope, keys} <- prop_types(opts) |> Enum.sort(),
+            {k, ty} <- Enum.sort(keys),
+            do: %{scope: scope, key: k, type: ty}
+
+      {:ok,
+       %{
+         views: views,
+         properties: props,
+         group_types:
+           for(
+             {n, i} <- Enum.sort_by(opts[:group_types] || %{}, &elem(&1, 1)),
+             do: %{name: n, index: i}
+           ),
+         cohorts: for(c <- opts[:cohorts] || [], do: %{id: c.id, name: c.name})
+       }}
     end
   end
+
+  @doc """
+  The inferred property types of the env, `%{"event" => %{key => T}, "user" => %{key => T}}` with `T` one of
+  KetQL's casts: event paths from the latest 10 000 events (`JSONAllPathsWithTypes`), user keys from
+  `value_type`. A key seen with two types gets none (the bare `Dynamic`). Read as the env user, cached 10 minutes;
+  an error is no types.
+  """
+  @spec prop_types(keyword) :: map
+  def prop_types(opts) do
+    with {:ok, ctx} <- Ctx.new(env_id: opts[:env_id]),
+         {:ok, creds} <- creds(ctx, opts) do
+      key = {:prop_types, ctx.env_id}
+
+      case Cachex.get(:ket_insights_results, key) do
+        {:ok, {_, types, _}} ->
+          types
+
+        _ ->
+          types = %{"event" => event_types(creds, opts), "user" => user_types(creds, opts)}
+          v = {:erlang.external_size(types), types, ctx.env_id}
+          Cachex.put(:ket_insights_results, key, v, expire: @types_ttl)
+          types
+      end
+    else
+      _ -> %{}
+    end
+  end
+
+  defp event_types(creds, opts) do
+    sql = """
+    SELECT k, groupUniqArray(3)(m[k]) FROM (
+      SELECT JSONAllPathsWithTypes(properties) AS m FROM (
+        SELECT properties FROM events_all ORDER BY timestamp DESC LIMIT 10000
+      )
+    ) ARRAY JOIN mapKeys(m) AS k
+    GROUP BY k ORDER BY k LIMIT 2000
+    """
+
+    types(sql, creds, opts, fn
+      t when t in ["Int64", "UInt64", "Float64", "Int32", "UInt32"] -> "Float64"
+      "Bool" -> "Bool"
+      "String" -> "String"
+      "DateTime64" <> _ -> "DateTime64(3)"
+      "DateTime" <> _ -> "DateTime64(3)"
+      _ -> nil
+    end)
+  end
+
+  defp user_types(creds, opts) do
+    sql = """
+    SELECT key, groupUniqArray(3)(value_type) FROM (
+      SELECT key, value_type FROM user_properties_latest WHERE value_type != 'null' LIMIT 100000
+    ) GROUP BY key ORDER BY key LIMIT 2000
+    """
+
+    types(sql, creds, opts, fn
+      t when t in ["int", "float"] -> "Float64"
+      "bool" -> "Bool"
+      "string" -> "String"
+      "datetime" -> "DateTime64(3)"
+      _ -> nil
+    end)
+  end
+
+  defp types(sql, creds, opts, map) do
+    compiled = %Compiled{sql: sql, params: %{}, settings: [readonly: 2, max_execution_time: 10]}
+
+    case Executor.run(compiled, [conn: opts[:conn] || Ket.CH.Read] ++ creds) do
+      {:ok, %{rows: rows}} ->
+        for [k, ts] <- rows,
+            [t] <- [ts |> Enum.map(map) |> Enum.uniq()],
+            t != nil,
+            into: %{},
+            do: {k, t}
+
+      _ ->
+        %{}
+    end
+  end
+
+  @doc """
+  The most frequent values of one column of one view (`sql.column_values`), run as the env user:
+  `%{values: [%{value, count}]}` over the first 100 000 rows read. `params`: `view`, `column`, optional
+  `property` (a key of the view's `properties` JSON column), `prefix`, `limit` (1..100, default 20).
+  """
+  @spec column_values(map, keyword) :: {:ok, map} | {:error, Error.t()}
+  def column_values(params, opts) do
+    with :ok <- check(params[:view] in KetQL.views(), "unknown view"),
+         :ok <- check(word?(params[:column]), "invalid column"),
+         :ok <- check(property?(params), "property needs column properties and a valid key"),
+         {:ok, ctx} <- Ctx.new(env_id: opts[:env_id]),
+         {:ok, creds} <- creds(ctx, opts) do
+      ctx |> values_compiled(params, opts) |> run_values(ctx, creds, opts)
+    end
+  end
+
+  defp word?(col), do: is_binary(col) and Regex.match?(@word, col)
+
+  defp property?(%{property: nil}), do: true
+
+  defp property?(%{property: k, column: "properties"}) when is_binary(k),
+    do: Regex.match?(@key, k)
+
+  defp property?(%{property: _}), do: false
+  defp property?(_), do: true
+
+  defp values_compiled(ctx, params, opts) do
+    view = params[:view]
+    limit = (params[:limit] || 20) |> min(100) |> max(1)
+
+    expr =
+      case params[:property] do
+        nil -> "`#{params[:column]}`"
+        k -> "`properties`.`#{String.replace(k, ".", "%2E")}`"
+      end
+
+    {where, qp} =
+      case params[:prefix] do
+        p when is_binary(p) and p != "" ->
+          {"WHERE startsWith(v, {prefix:String})", %{"prefix" => p}}
+
+        _ ->
+          {"", %{}}
+      end
+
+    sql = """
+      SELECT v, count() AS n FROM (
+        SELECT toString(#{expr}) AS v FROM `#{view}` LIMIT 100000
+      ) #{where} GROUP BY v ORDER BY n DESC, v LIMIT #{limit}
+    """
+
+    comment =
+      Jason.encode!(%{env_id: ctx.env_id, op: "sql.column_values", request_id: opts[:request_id]})
+
+    %Compiled{sql: sql, params: qp, settings: Limits.settings(ctx.limits, comment)}
+  end
+
+  defp run_values(compiled, ctx, creds, opts) do
+    run = fn -> Executor.run(compiled, [conn: opts[:conn] || Ket.CH.Read] ++ creds) end
+
+    case Insights.with_slot(ctx, run) do
+      {:ok, %{rows: rows}} ->
+        {:ok, %{values: for([v, n] <- rows, do: %{value: v, count: n})}}
+
+      {:error, %Error{code: :query_failed}} ->
+        {:error, Error.new(:invalid_input, "no such column")}
+
+      error ->
+        error
+    end
+  end
+
+  defp check(true, _), do: :ok
+  defp check(_, msg), do: {:error, Error.new(:invalid_input, msg)}
+
+  @doc """
+  What a query would read (`sql.estimate`): ClickHouse's `EXPLAIN ESTIMATE` of the translated SQL, run as the env
+  user, summed over the base tables, which are not named. The views filter on the env id, the first sort-key
+  column of every exposed table, so the selected granules are the env's own (plus at most the boundary granule a
+  part shares with a neighbouring env, the unit the estimate is in anyway). `%{rows, marks, parts, sql}`.
+  """
+  @spec estimate(map, keyword) :: {:ok, map} | {:error, Error.t()}
+  def estimate(input, opts) do
+    with {:ok, ctx} <- Ctx.new(env_id: opts[:env_id]),
+         {:ok, creds} <- creds(ctx, opts),
+         {:ok, t, src} <- do_translate(input, creds, opts) do
+      compiled = %Compiled{
+        sql: "EXPLAIN ESTIMATE " <> t.sql,
+        params: t.params,
+        settings: [readonly: 2, max_execution_time: 10]
+      }
+
+      exec = [conn: opts[:conn] || Ket.CH.Read, ch_message: true]
+
+      case Executor.run(compiled, exec ++ creds) do
+        {:ok, %{columns: cols, rows: rows}} ->
+          {:ok,
+           %{
+             rows: sum(cols, rows, "rows"),
+             marks: sum(cols, rows, "marks"),
+             parts: sum(cols, rows, "parts"),
+             sql: t.sql
+           }}
+
+        error ->
+          shape(error, t, nil, src, opts)
+      end
+    end
+  end
+
+  defp sum(cols, rows, name) do
+    i = Enum.find_index(cols, &(&1 == name))
+    rows |> Enum.map(&Enum.at(&1, i)) |> Enum.sum()
+  end
+
+  # ---- history ----
+
+  defp record(input, opts, res, ms) do
+    with %{actor_id: actor_id} = h when is_binary(actor_id) <- opts[:history],
+         {:ok, ctx} <- Ctx.new(env_id: opts[:env_id]) do
+      {status, code, rows} =
+        case res do
+          {:ok, %{rows: n}} when is_integer(n) -> {:ok, nil, n}
+          {:ok, %{rows: rows}} -> {:ok, nil, length(rows)}
+          {:error, %Error{code: c}} -> {:error, Atom.to_string(c), nil}
+        end
+
+      History.record(%{
+        env_id: Ket.ID.encode("env", Ecto.UUID.dump!(ctx.env_id)),
+        actor_kind: to_string(h[:actor_kind]),
+        actor_id: actor_id,
+        query: String.slice(input[:query] || "", 0, 65_536),
+        dialect: input[:dialect] || "ketql",
+        status: status,
+        error_code: code,
+        duration_ms: ms,
+        rows: rows
+      })
+    end
+
+    :ok
+  end
+
+  # ---- helpers ----
 
   defp creds(ctx, opts) do
     Users.ensure(ctx.env_id,
       conn: opts[:admin_conn] || Ket.CH.Write,
       database: opts[:database],
-      secret: opts[:secret]
+      secret: opts[:secret],
+      cluster: opts[:cluster]
     )
   end
 
@@ -108,27 +591,32 @@ defmodule Ket.Insights.SQL do
     ] ++ Keyword.take(opts, [:prop_types, :group_types, :cohorts])
   end
 
-  defp shape({:ok, res}, t, id, _src, _opts) do
-    %{"meta" => cols, "data" => rows} = res.rows |> IO.iodata_to_binary() |> Jason.decode!()
-    truncated = length(rows) > @row_limit
+  defp shape({:ok, res}, t, id, _src, opts) do
+    %{"meta" => cols, "data" => rows} =
+      body = res.rows |> IO.iodata_to_binary() |> Jason.decode!()
+
+    limit = opts[:row_limit] || @row_limit
+    before = body["rows_before_limit_at_least"] || 0
 
     {:ok,
      %{
        columns: for(c <- cols, do: %{name: c["name"], type: c["type"]}),
-       rows: Enum.take(rows, @row_limit),
+       rows: rows,
        sql: t.sql,
-       meta: Map.merge(res.meta, %{query_id: id, row_limit: @row_limit, truncated: truncated})
+       meta:
+         Map.merge(res.meta, %{
+           query_id: id,
+           cached: res.meta[:cached] || false,
+           row_limit: limit,
+           truncated: length(rows) > limit or before > limit
+         })
      }}
+    |> truncate()
   end
 
   # Ket stopped waiting (timeout, disconnect): make sure ClickHouse stops too
   defp shape({:error, %Error{code: :unavailable}} = e, _t, id, _src, opts) do
-    conn = opts[:admin_conn] || Ket.CH.Write
-
-    Task.start(fn ->
-      Ch.query(conn, "KILL QUERY WHERE query_id = {id:String} ASYNC", %{"id" => id})
-    end)
-
+    if id, do: Task.start(fn -> Async.ch_kill(opts[:admin_conn] || Ket.CH.Write, id) end)
     e
   end
 
@@ -140,7 +628,8 @@ defmodule Ket.Insights.SQL do
       case Regex.run(~r/position (\d+)/, msg) do
         [_, n] ->
           off = String.to_integer(n) - 1 - byte_size(@prefix)
-          if off >= 0, do: KetQL.location(src, KetQL.source_offset(t.source_map, off)), else: %{}
+          pos = if off >= 0, do: KetQL.source_offset(t.source_map, off), else: -1
+          if pos >= 0 and is_binary(src), do: KetQL.location(src, pos), else: %{}
 
         nil ->
           %{}
@@ -151,4 +640,11 @@ defmodule Ket.Insights.SQL do
   end
 
   defp shape(error, _, _, _, _), do: error
+
+  # the statement asked for limit + 1 rows: one more than the limit means there were more
+  defp truncate({:ok, %{rows: rows, meta: meta} = r}) do
+    limit = meta.row_limit
+
+    {:ok, %{r | rows: Enum.take(rows, limit)}}
+  end
 end

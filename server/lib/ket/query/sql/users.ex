@@ -9,8 +9,9 @@ defmodule Ket.Query.SQL.Users do
   view database when the template changed (its `COMMENT` holds the template hash). The password is
   HMAC-SHA256(`secret_key_base`, env UUID), so every node derives it and nothing stores it.
 
-  shortcut: single node only (no `ON CLUSTER`, the views read the local tables); add `{on_cluster}` and `*_dist`
-  reads with cluster-mode SQL.
+  Cluster mode (`:cluster`, `KET_CH_CLUSTER`): every statement runs `ON CLUSTER`, so each node holds the users, row
+  policies, profile and views, and the events views read `events_dist` (the sharded table, 02 §7.2) with the row
+  policy on it too. The other exposed tables are replicated, not sharded, so their views read the local replica.
   """
   require Logger
 
@@ -27,14 +28,15 @@ defmodule Ket.Query.SQL.Users do
            |> binary_part(0, 16)
 
   @tables ~w(events user_id_overrides users user_properties user_kv_changes sessions user_event_counts user_devices
-    group_properties cohort_members crash_occurrences feedback ai_requests flag_exposures)
+    group_properties cohort_members crash_occurrences feedback ai_requests flag_exposures heatmap_points)
 
   @ident ~r/\A[A-Za-z_][A-Za-z0-9_]*\z/
 
   @doc """
   The env user's connection options (`:username`, `:password`, `:database`), creating the user first if needed.
   `env` is the environment UUID. Options: `:conn` (an admin `Ch` pool with access management, default
-  `Ket.CH.Write`), `:database` (the base database, required), `:secret` (`secret_key_base`, required).
+  `Ket.CH.Write`), `:database` (the base database, required), `:secret` (`secret_key_base`, required), `:cluster`
+  (the ClickHouse cluster name, nil on a single node).
   """
   @spec ensure(String.t(), keyword) :: {:ok, keyword} | {:error, Error.t()}
   def ensure(env, opts) do
@@ -43,7 +45,14 @@ defmodule Ket.Query.SQL.Users do
       pw = password(secret, env)
       creds = [username: "ket_sql_" <> hex, password: pw, database: "ket_sql_" <> hex]
       key = {__MODULE__, db, env}
-      vars = %{"database" => db, "env_id" => env, "env_hex" => hex, "password" => pw}
+
+      vars =
+        Map.merge(cluster_vars(db, opts[:cluster]), %{
+          "database" => db,
+          "env_id" => env,
+          "env_hex" => hex,
+          "password" => pw
+        })
 
       if :persistent_term.get(key, nil) == @version,
         do: {:ok, creds},
@@ -57,7 +66,7 @@ defmodule Ket.Query.SQL.Users do
   defp run_setup(opts, key, vars, creds) do
     conn = Keyword.get(opts, :conn, Ket.CH.Write)
 
-    with :ok <- exec(conn, @shared, %{}),
+    with :ok <- exec(conn, @shared, Map.take(vars, ["on_cluster"])),
          :ok <- drop_stale(conn, vars["env_hex"]),
          :ok <- exec(conn, @env_sql, Map.put(vars, "version", @version)) do
       :persistent_term.put(key, @version)
@@ -71,18 +80,51 @@ defmodule Ket.Query.SQL.Users do
     with {:ok, env, hex, db} <- names(env, opts) do
       conn = Keyword.get(opts, :conn, Ket.CH.Write)
       :persistent_term.erase({__MODULE__, db, env})
-      on = Enum.map_join(@tables, ", ", &"#{db}.#{&1}")
+      c = cluster_vars(db, opts[:cluster])
+      tables = if opts[:cluster], do: @tables ++ ["events_dist"], else: @tables
+      on = Enum.map_join(tables, ", ", &"#{db}.#{&1}")
 
       run_all(conn, [
-        "DROP DATABASE IF EXISTS ket_sql_#{hex} SYNC",
-        "DROP USER IF EXISTS ket_sql_#{hex}, ket_sqld_#{hex}",
-        "DROP ROW POLICY IF EXISTS ket_sql_#{hex} ON #{on}"
+        "DROP DATABASE IF EXISTS ket_sql_#{hex} #{c["on_cluster"]} SYNC",
+        "DROP USER IF EXISTS ket_sql_#{hex}, ket_sqld_#{hex} #{c["on_cluster"]}",
+        "DROP ROW POLICY IF EXISTS ket_sql_#{hex} ON #{on} #{c["on_cluster"]}"
       ])
     end
   end
 
   @doc false
   def version, do: @version
+
+  @doc false
+  # the template variables of single-node or cluster mode
+  def cluster_vars(_db, nil), do: %{"on_cluster" => "", "events" => "events", "dist_policy" => ""}
+
+  def cluster_vars(db, cluster) when is_binary(cluster) do
+    if Regex.match?(@ident, cluster),
+      do: %{
+        "on_cluster" => "ON CLUSTER #{cluster}",
+        "events" => "events_dist",
+        "dist_policy" => ", #{db}.events_dist"
+      },
+      else: raise(ArgumentError, "invalid cluster name")
+  end
+
+  @doc false
+  # the rendered statements, for tests of cluster mode (no cluster in the test setup)
+  def statements(env, opts) do
+    {:ok, env, hex, db} = names(env, opts)
+
+    vars =
+      Map.merge(cluster_vars(db, opts[:cluster]), %{
+        "database" => db,
+        "env_id" => env,
+        "env_hex" => hex,
+        "password" => "x",
+        "version" => @version
+      })
+
+    [@shared |> Migrator.render(Map.take(vars, ["on_cluster"])), Migrator.render(@env_sql, vars)]
+  end
 
   defp names(env, opts) do
     db = Keyword.fetch!(opts, :database)
