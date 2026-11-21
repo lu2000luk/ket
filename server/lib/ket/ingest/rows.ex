@@ -11,11 +11,14 @@ defmodule Ket.Ingest.Rows do
   `{tuple, columns}` once enrichment (02 §6.5) has computed per-event columns (`received_at`, `ip`,
   `retention_days`, promoted context, `group_0..4`, `client_id`, ...): `columns` maps column atoms to values and
   overrides the defaults below. Without it `received_at` is `ts` and `retention_days` 365.
+
+  A `{:crash_raw, record}` entry (`Ket.Crashes.Ingest`, 06 §2.3) goes to `crash_occurrences`: its columns were
+  computed at the edge; `payload` is stored as JSON text (zstd in the WAL).
   """
 
-  @type table :: :events | :heatmap_points | :flag_exposures
+  @type table :: :events | :heatmap_points | :flag_exposures | :crash_occurrences
 
-  @tables [:events, :heatmap_points, :flag_exposures]
+  @tables [:events, :heatmap_points, :flag_exposures, :crash_occurrences]
   @retention_days 365
   # DateTime64(3) range ClickHouse reads back (1900..2299); out-of-range client clocks are clamped, not fatal
   @max_ms 10_413_791_999_999
@@ -75,7 +78,16 @@ defmodule Ket.Ingest.Rows do
       flag_version: "SimpleAggregateFunction(max, UInt32)",
       client_id: "SimpleAggregateFunction(any, UUID)",
       retention_days: "SimpleAggregateFunction(max, UInt16)"
-    ]
+    ],
+    # 0005 plus 0066 (payload, identity_verified)
+    crash_occurrences:
+      [env_id: "UUID", ts: @dt, uuid: "UUID", issue_id: "UUID", fingerprint: "FixedString(16)"] ++
+        [user_id: "UUID", distinct_id: "String", session_id: "UUID", device_id: "UUID"] ++
+        [client_id: "UUID", release: @lc, platform: @lc, level: @lc, priority: "UInt8"] ++
+        [handled: "UInt8", exception_type: @lc, message: "String", frames: "String", os: @lc] ++
+        [os_version: @lc, device_model: @lc, app_version: @lc, country_code: @lc] ++
+        [dump_key: "String", symbolicated: "UInt8", properties: "String", received_at: @dt] ++
+        [retention_days: "UInt16", payload: "String", identity_verified: "UInt8"]
   }
 
   @names Map.new(@columns, fn {t, cs} -> {t, Enum.map(cs, fn {c, _} -> Atom.to_string(c) end)} end)
@@ -95,7 +107,7 @@ defmodule Ket.Ingest.Rows do
 
   @doc "Insert settings for `table` (02 §6.4, S-I3); the batcher adds `insert_deduplication_token`."
   @spec settings(table()) :: keyword()
-  def settings(:events),
+  def settings(table) when table in [:events, :crash_occurrences],
     do: [
       input_format_binary_read_json_as_string: 1,
       json_type_escape_dots_in_keys: 1,
@@ -107,6 +119,7 @@ defmodule Ket.Ingest.Rows do
 
   @doc "The table an event is stored in."
   @spec table(Ket.Ingest.event() | {Ket.Ingest.event(), map()}) :: table()
+  def table({:crash_raw, _}), do: :crash_occurrences
   def table({ev, %{}}), do: table(ev)
   def table(ev) when elem(ev, 0) == "$heatmap", do: :heatmap_points
   def table(ev) when elem(ev, 0) == "$flag_exposure", do: :flag_exposures
@@ -141,6 +154,12 @@ defmodule Ket.Ingest.Rows do
   @doc "Rows (value lists in `columns/1` order) for one event routed to `table`."
   @spec rows(table(), String.t(), Ket.Ingest.event() | {Ket.Ingest.event(), map()}) :: [list()]
   def rows(table, env_id, ev), do: rows(table, env_id, env_bin(env_id), ev)
+
+  defp rows(:crash_occurrences, _env_id, env, {:crash_raw, rec}) do
+    payload = rec.payload |> :zstd.decompress() |> IO.iodata_to_binary()
+    row = Map.merge(rec.columns, %{env_id: env, payload: payload})
+    [values(:crash_occurrences, row, %{})]
+  end
 
   defp rows(table, env_id, env, {ev, %{} = extra}), do: rows(table, env_id, env, ev, extra)
   defp rows(table, env_id, env, ev), do: rows(table, env_id, env, ev, %{})

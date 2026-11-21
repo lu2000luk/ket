@@ -10,7 +10,7 @@ defmodule Ket.Ingest.RateLimit do
 
   @table :ket_ingest_rate
   @idle_ms 60_000
-  @defaults %{pk: {2_000, 10_000}, sk: {20_000, 100_000}, ip: {300, 1_500}}
+  @defaults %{pk: {2_000, 10_000}, sk: {20_000, 100_000}, ip: {300, 1_500}, crash: {1_000, 5_000}}
 
   @doc false
   def table, do: @table
@@ -36,6 +36,19 @@ defmodule Ket.Ingest.RateLimit do
     end
   rescue
     # the table owner is restarting: fail open, the key was authenticated and the WAL still bounds the node
+    e in ArgumentError ->
+      if :ets.whereis(@table) == :undefined, do: :ok, else: reraise(e, __STACKTRACE__)
+  end
+
+  @doc """
+  Takes `cost` from the env's crash bucket (06 §2.3: 1,000 crashes/s, burst 5,000 per env; `rates: %{crash: ...}`).
+  Crash envelopes use only this bucket, not the key and IP event buckets. `{:error, seconds}` is the `Retry-After`.
+  """
+  @spec check_crash(String.t(), pos_integer()) :: :ok | {:error, pos_integer()}
+  def check_crash(env_id, cost \\ 1) do
+    {rate, burst} = limit(:crash)
+    take({:crash, env_id}, cost, rate, burst)
+  rescue
     e in ArgumentError ->
       if :ets.whereis(@table) == :undefined, do: :ok, else: reraise(e, __STACKTRACE__)
   end
