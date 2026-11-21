@@ -2,7 +2,7 @@ defmodule Ket.Query.Formula do
   @moduledoc """
   Series formulas (02 §10.2 `formula`): arithmetic over series letters (`A` is the first series), numbers,
   `+ - * /`, unary minus and parentheses. Evaluated per bucket (and per breakdown value) after the series
-  ran; a nil operand or a division by zero gives nil.
+  ran; a nil operand, a division by zero or a float overflow gives nil.
   """
 
   @type t :: {:var, String.t()} | {:num, number} | {:neg, t} | {:op, String.t(), t, t}
@@ -39,6 +39,9 @@ defmodule Ket.Query.Formula do
          y when y != nil <- eval(b, env) do
       apply_op(op, x, y)
     end
+  rescue
+    # float overflow (`1e308 * 10`): the value is unknown, like a division by zero
+    ArithmeticError -> nil
   end
 
   defp apply_op("+", x, y), do: x + y

@@ -117,10 +117,15 @@ defmodule Ket.Query.Filter do
     end
   end
 
-  defp scalar?(v, limits),
-    do: is_number(v) or is_boolean(v) or (is_binary(v) and byte_size(v) <= limits.max_value_bytes)
+  # a JSON integer past the Float64 range is a bignum; `v * 1.0` would raise
+  @max_float 1.7_976_931_348_623_157e308
 
-  defp number(v) when is_number(v), do: {:ok, v * 1.0}
+  defp scalar?(v, limits),
+    do:
+      (is_number(v) and abs(v) <= @max_float) or is_boolean(v) or
+        (is_binary(v) and byte_size(v) <= limits.max_value_bytes)
+
+  defp number(v) when is_number(v) and abs(v) <= @max_float, do: {:ok, v * 1.0}
 
   defp number(v) when is_binary(v) do
     case Float.parse(v) do

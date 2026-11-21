@@ -16,6 +16,9 @@ defmodule Ket.Insights.TrendsTest do
     F.events(fx, [
       # time windows: Europe/Rome is UTC+1, switching to UTC+2 on 2026-03-29 (02:00 -> 03:00)
       {"a1", 1, "view", "2026-03-01 23:30:00", []},
+      # Float64 overflow: each day is finite, their total is not
+      {"h1", 90, "huge", "2026-03-10 10:00:00", props: %{x: 1.0e308}},
+      {"h2", 90, "huge", "2026-03-11 10:00:00", props: %{x: 1.0e308}},
       {"a2", 2, "view", "2026-02-28 23:30:00", []},
       {"a3", 1, "view", "2025-12-31 23:30:00", []},
       {"a4", 1, "view", "2026-03-28 23:30:00", []},
@@ -631,6 +634,19 @@ defmodule Ket.Insights.TrendsTest do
 
       assert run!(fx, q, prefer: nil).meta.plans == [:raw]
     end
+  end
+
+  test "a total past the Float64 range is nil, not a crash", fx do
+    r = run!(fx, %{"series" => [%{"event" => "huge", "math" => "sum", "prop" => "x"}]})
+    assert days(r)["2026-03-10"] == 1.0e308
+    assert hd(r.series).total == nil
+
+    q = %{
+      "series" => [%{"event" => "huge", "math" => "sum", "prop" => "x"}],
+      "formula" => "A * 10"
+    }
+
+    assert Enum.all?(hd(run!(fx, q).formula).data, &(&1.value == nil))
   end
 
   describe "tenant safety" do

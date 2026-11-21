@@ -6,7 +6,9 @@ defmodule Ket.Query.Funnels do
   attempt's first step (inclusive), so events are read up to `to + window`. Orders:
 
     * `ordered` - steps in order, other events allowed in between;
-    * `strict` - each step must be the user's very next event (all of the user's events are read);
+    * `strict` - each step must be the user's very next event (all events of entering users are read).
+      "Next" is among the events that pass the global filters (`filters`, bots, test accounts): an event
+      those remove does not break the funnel;
     * `unordered` - per step the user's first matching event (`minIf`, as the plan chooses); the user reaches
       as many steps as fall within the window of the earliest one.
 
@@ -15,6 +17,10 @@ defmodule Ket.Query.Funnels do
   does not return. It keeps the same greedy rule (a newer first step restarts the attempt, so the latest start
   wins) and the same inclusive window. Per level `i` the state holds the live attempt that reached step `i` and
   the last attempt that ever did (`reached`), so an exclusion or a strict break never un-reaches a step.
+  Events with the same millisecond count as in step order (there is no finer ingest order to break ties).
+
+  Sampling (`SAMPLE` is by `distinct_id`) samples each id of a merged user on its own, so with `sampling` a
+  sequence that spans an anonymous and an identified id can lose steps; later steps are biased down.
 
   Breakdown values are attributed to the user's first first-step event (`argMinIf`, §10.3); for user
   properties, to the user. The top `limit` values by entered users are kept and the rest fold into `$other`.
@@ -214,10 +220,14 @@ defmodule Ket.Query.Funnels do
   defp bd_col(nil, _), do: "'' AS b0"
   defp bd_col(bdx, c), do: "argMinIf(#{bdx}, ts, #{c}) AS b0"
 
-  # ordered and strict: an arrayFold state machine over (ts_ms, step/exclusion bitmask), see the moduledoc
+  # ordered and strict: an arrayFold state machine over (ts_ms, step/exclusion bitmask), see the moduledoc.
+  # Only users with a first step in the range are read (memory scales with entering users, not all users);
+  # strict also drops each non-step event that follows another one, since a run of them breaks an attempt
+  # exactly like a single one, so its per-user array holds at most about twice the user's step events.
   defp sequential(ast, ctx, f, steps, excl, bdx, where) do
     n = length(steps)
     c0 = steps |> hd() |> elem(1)
+    canon = "#{ctx.canon_fn}(user_id)"
 
     mask =
       (steps ++ excl)
@@ -226,15 +236,32 @@ defmodule Ket.Query.Funnels do
 
     levels = for i <- 1..n, do: level_sql(i, f, n)
 
+    rows = """
+            SELECT #{canon} AS u, ts, toUInt32(#{mask}) AS m, #{bdx || "''"} AS bv
+            FROM #{tbl(ctx, ast)}
+            WHERE #{where}
+              AND #{canon} IN (SELECT #{canon} FROM #{tbl(ctx, ast)} WHERE #{where} AND #{c0})
+    """
+
+    rows =
+      if f.order == "strict",
+        do: """
+              SELECT u, ts, m, bv FROM (
+                SELECT u, ts, m, bv, lagInFrame(m, 1, 0) OVER
+                  (PARTITION BY u ORDER BY ts, m ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS pm
+                FROM (#{rows})
+              ) WHERE m != 0 OR pm != 0
+        """,
+        else: rows
+
     inner = """
-          SELECT #{ctx.canon_fn}(user_id) AS u, #{bd_col(bdx, c0)},
+          SELECT u, argMinIf(bv, ts, bitTest(m, 0)) AS b0,
             arrayFold((acc, x) -> [#{join(levels)}],
-              arraySort(groupArray((toUInt64(toUnixTimestamp64Milli(ts)), toUInt32(#{mask})))),
+              arraySort(groupArray((toUInt64(toUnixTimestamp64Milli(ts)), m))),
               arrayResize(CAST([], '#{@state}'), #{n})) AS st
-          FROM #{tbl(ctx, ast)}
-          WHERE #{where}
+          FROM (#{rows})
           GROUP BY u
-          HAVING countIf(#{c0}) > 0
+          HAVING countIf(bitTest(m, 0)) > 0
     """
 
     {inner, "arrayCount(c -> notEmpty(c.2), st)", "st[level].2"}

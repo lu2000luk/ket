@@ -4,17 +4,19 @@ defmodule Ket.Query.Retention do
   the start event), each with its own filters; `interval` is the cohort period (any window unit, 01 §4.9);
   `retention: %{type, periods}`:
 
-    * `first_time` (default): a user's cohort is the period of their first-ever start event, if that falls in
-      `date_range`; `recurring`: the user joins the cohort of every period in the range with a start event.
+    * `first_time` (default): a user's cohort is the period of their first start event within `date_range`
+      (02 §10.3: earlier history is not read, so the cost follows the range, not the env's age);
+      `recurring`: the user joins the cohort of every period in the range with a start event.
     * `periods` (default 8): columns 0..periods-1. Period 0 is the cohort size; period k counts cohort users
       with a return event k periods after the cohort period.
 
   One statement: per canonical user (`ket_canon`) the start periods and the set of return periods, as integer
   period indexes (calendar-aligned in the timezone), then one row per cohort with `sumForEach` over the
-  per-user hit arrays, `WITH FILL` so every cohort of the range exists.
+  per-user hit arrays, `WITH FILL` so every cohort of the range exists. Return periods are a per-user bitmap,
+  so a lookup costs O(log) per (start, period) instead of a scan of the user's return periods.
 
-  Output columns: `ts` (cohort start, epoch seconds), `cohort` (local ISO 8601), `avail` (periods that have
-  started by `now`; later cells are incomplete) and `cnt` (`Array(UInt64)`, `[]` for an empty cohort).
+  Output columns: `ts` (cohort start, epoch seconds), `cohort` (local ISO 8601), `started` (periods that have
+  started by `now`, the last of them still running) and `cnt` (`Array(UInt64)`, `[]` for an empty cohort).
   """
   alias Ket.Error
   alias Ket.Query.{Ast, Compiled, Ctx, Filter, Limits, Params, Range}
@@ -58,36 +60,32 @@ defmodule Ket.Query.Retention do
     {rc, params} = event_cond(ret, ctx, params)
     {where, params} = where(ast, prep, ctx, params)
 
-    {lower, starts, extra} =
+    starts =
       case type do
         "first_time" ->
-          f = "minIf(ts, #{sc})"
-
-          {"(#{sc} OR (#{rc} AND ts >= from_ts))",
-           "if(first >= from_ts AND first < to_ts, [(#{pidx(unit, "first")}, #{Range.bucket_sql(unit, "first")})], [])",
-           "#{f} AS first,\n      "}
+          "if(first >= from_ts AND first < to_ts, [(#{pidx(unit, "first")}, #{Range.bucket_sql(unit, "first")})], [])"
 
         "recurring" ->
-          {"ts >= from_ts AND (#{sc} OR #{rc})",
-           "groupUniqArrayIf((#{pidx(unit, "ts")}, #{Range.bucket_sql(unit, "ts")}), #{sc} AND ts >= from_ts AND ts < to_ts)",
-           ""}
+          "groupUniqArrayIf((#{pidx(unit, "ts")}, #{Range.bucket_sql(unit, "ts")}), #{sc} AND ts < to_ts)"
       end
 
     sql = """
     WITH #{with_sql},
          least(toTimeZone(toTimeZone(to_ts, {tz:String}) + INTERVAL #{n} #{u}, 'UTC'), now_ts + toIntervalMillisecond(1)) AS ret_to
     SELECT toUnixTimestamp(c) AS ts, formatDateTime(c, '%Y-%m-%dT%H:%i:%S%z', {tz:String}) AS cohort,
-           least(toInt64(#{n}), #{pidx(unit, "now_ts")} - #{pidx(unit, "c")} + 1) AS avail, cnt
+           #{pidx(unit, "now_ts")} - #{pidx(unit, "c")} + 1 AS started, cnt
     FROM (
       SELECT c, sumForEach(hits) AS cnt FROM (
-        SELECT st.2 AS c, arrayMap(k -> toUInt64(k = 0 OR has(rets, st.1 + k)), range(#{n})) AS hits
+        SELECT st.2 AS c,
+               arrayMap(k -> toUInt64(k = 0 OR bitmapContains(rets, toUInt32(st.1 + k))), range(#{n})) AS hits
         FROM (
           SELECT #{ctx.canon_fn}(user_id) AS u,
-          #{extra}#{starts} AS starts,
-          groupUniqArrayIf(#{pidx(unit, "ts")}, #{rc} AND ts >= from_ts) AS rets
+          minIf(ts, #{sc}) AS first,
+          #{starts} AS starts,
+          groupBitmapStateIf(toUInt32(#{pidx(unit, "ts")}), #{rc}) AS rets
           FROM #{ctx.database}.events
           WHERE #{where}
-            AND ts < ret_to AND #{lower}
+            AND ts >= from_ts AND ts < ret_to AND (#{sc} OR #{rc})
           GROUP BY u
         ) ARRAY JOIN starts AS st
       )

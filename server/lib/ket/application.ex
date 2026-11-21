@@ -10,6 +10,7 @@ defmodule Ket.Application do
       Ket.Cluster,
       Ket.Compliance,
       Ket.Computed,
+      Ket.Insights,
       Ket.Jobs,
       Ket.Keys,
       Ket.Roles,
@@ -36,7 +37,7 @@ defmodule Ket.Application do
   def children(boot) do
     admin(boot) ++
       Ket.Boot.child_specs(boot) ++
-      [Ket.Cluster] ++
+      [Ket.Cluster, Ket.Insights] ++
       keys(boot) ++
       Ket.Jobs.child_specs(boot, jobs()) ++
       Ket.Roles.child_specs(Keyword.fetch!(boot, :roles)) ++ public(boot)
