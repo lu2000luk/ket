@@ -177,6 +177,21 @@ defmodule KetWeb.EventsTailTest do
     refute Map.has_key?(row, "ip")
   end
 
+  test "a grouped event shows its groups", c do
+    s = open!(c)
+    ingest(c, [Map.put(ev("buy", "anon-1"), "groups", %{"company" => "acme", "team" => "t1"})])
+    {%{"rows" => [row]}, _} = frame!(s, 1_000)
+    assert %{"event" => "buy", "groups" => %{"company" => "acme", "team" => "t1"}} = row
+    # the WAL got the group-column form of the same event
+    assert [{_, [{_, %{group_0: _}}]}] = IngestWALMemory.appended()
+  end
+
+  test "rows accept the WAL's group-column form" do
+    ev = put_elem(event("a"), 12, [{"company", "acme"}])
+    assert Tail.row({ev, %{group_0: "acme"}}) == Tail.row(ev)
+    assert %{groups: %{"company" => "acme"}} = Tail.row(ev)
+  end
+
   test "server-side filters by event name and by user", c do
     s = open!(c, "event[]=buy&event[]=view&user=bob")
 

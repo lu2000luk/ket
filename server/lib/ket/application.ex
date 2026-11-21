@@ -8,6 +8,7 @@ defmodule Ket.Application do
     deps: [
       Ket.Boot,
       Ket.Cluster,
+      Ket.Cohorts,
       Ket.Compliance,
       Ket.Computed,
       Ket.Ingest,
@@ -36,10 +37,12 @@ defmodule Ket.Application do
   @doc false
   # admin first: liveness must answer (and readiness report `migrations: pending`) while boot migrates
   def children(boot) do
+    # after Ket.PubSub: the result cache subscribes to overrides changes
     admin(boot) ++
       Ket.Boot.child_specs(boot) ++
-      [Ket.Cluster, Ket.Insights] ++
+      [Ket.Cluster] ++
       keys(boot) ++
+      [Ket.Insights] ++
       Ket.Jobs.child_specs(boot, jobs()) ++
       Ket.Roles.child_specs(Keyword.fetch!(boot, :roles)) ++ public(boot)
   end
@@ -75,7 +78,8 @@ defmodule Ket.Application do
 
   @doc false
   # every context's Oban queues and crontab (`Ket.Jobs`)
-  def jobs, do: [Ket.Users.jobs(), Ket.Webhooks.jobs(), Ket.Compliance.jobs()]
+  def jobs,
+    do: [Ket.Users.jobs(), Ket.Webhooks.jobs(), Ket.Compliance.jobs(), Ket.Cohorts.jobs()]
 
   # tests exercise the plug directly; the listener would collide on the fixed port
   defp admin(boot) do

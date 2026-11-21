@@ -10,7 +10,7 @@ defmodule Ket.Ingest.Tail do
     `{:ket_tail, env_id, rows, sampled_out}`, `sampled_out` being the events of this batch over the budget.
   - A row is the event as appended to the WAL (after consent, so anonymized and hashed values stay that way; the
     event tuple never holds the client IP): `event, ts, uuid, distinct_id, anonymous_id, app_user_id, session_id,
-    verified, properties, truncated`. `properties` (JSON text) over 1536 bytes are elided (`properties: null,
+    verified, groups (type => key), properties, truncated`. `properties` (JSON text) over 1536 bytes are elided (`properties: null,
     truncated: true`), so a row stays under 2 kB.
   - Subscribe (`admit/2`, by the connection process): per node at most `env_max` (20) connections per env and
     `per_credential` (5) per member or API key, else `tail_limit`. The first local connection of an env joins this
@@ -91,8 +91,11 @@ defmodule Ket.Ingest.Tail do
   end
 
   @doc false
+  # the WAL form of an event with group columns (`Ket.Groups.enrich/2`) shows as the event itself
+  def row({ev, %{}}), do: row(ev)
+
   def row(
-        {name, ts, anon, app, ses, _ctx, _consent, uuid, props, _set, _once, _unset, _groups,
+        {name, ts, anon, app, ses, _ctx, _consent, uuid, props, _set, _once, _unset, groups,
          verified}
       ) do
     big? = is_binary(props) and byte_size(props) > @max_props
@@ -106,6 +109,7 @@ defmodule Ket.Ingest.Tail do
       app_user_id: app,
       session_id: uuid(ses),
       verified: verified,
+      groups: Map.new(groups),
       # the JSON text as stored; the stream embeds it without decoding
       properties: if(big?, do: nil, else: props),
       truncated: big?

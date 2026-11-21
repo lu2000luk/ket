@@ -18,11 +18,22 @@ defmodule Ket.Ingest do
 
   After identity marking, `Ket.Compliance.Consent.enforce/3` drops or anonymizes events per the env consent mode and the
   client's region (`Ket.Ingest.Region`); its drops are response warnings. Enrichment (02 §6.5) sits between the limits
-  step and the WAL and is not built yet. `Ket.Ingest.Batcher` reads the WAL and encodes rows per ClickHouse table with
+  step and the WAL; only step 7's group columns exist yet (`Ket.Groups.enrich/2`, applied to the WAL copy only, so
+  hooks see the plain events). `Ket.Ingest.Batcher` reads the WAL and encodes rows per ClickHouse table with
   `Ket.Ingest.Rows`.
   """
   use Boundary,
-    deps: [Ket.Keys, Ket.Wire, Ket.Error, Ket.ID, Ket.Cluster, Ket.Compliance, Ket.CH, Ket.Users],
+    deps: [
+      Ket.Keys,
+      Ket.Wire,
+      Ket.Error,
+      Ket.ID,
+      Ket.Cluster,
+      Ket.Compliance,
+      Ket.CH,
+      Ket.Users,
+      Ket.Groups
+    ],
     exports: [
       WAL,
       FanOut,
@@ -117,9 +128,11 @@ defmodule Ket.Ingest do
          {events, rejected, warnings, per_event} = check(d.slots, d.warnings, received_at),
          events = mark(events, auth, [Map.get(req, :user_token), p[:user_token]], d[:identity]),
          {events, dropped} = consent(auth, req, events),
-         :ok <- append(auth.env_id, events) do
+         {stored, grouped} = Ket.Groups.enrich(auth.env_id, events),
+         :ok <- append(auth.env_id, stored) do
       Dedup.put(auth.env_id, p.batch_id)
-      warnings = Map.merge(warnings, dropped, fn _, a, b -> a + b end)
+      sum = fn _, a, b -> a + b end
+      warnings = warnings |> Map.merge(dropped, sum) |> Map.merge(grouped, sum)
       Warnings.batch(auth.env_id, events, rejected, warnings, per_event)
       respond(ctx(auth, p, req, received_at), events, rejected, warnings)
     end

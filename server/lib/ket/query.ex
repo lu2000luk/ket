@@ -37,7 +37,8 @@ defmodule Ket.Query do
       Result,
       Retention,
       Validate,
-      Vocab
+      Vocab,
+      Web
     ]
 
   alias Ket.Error
@@ -49,8 +50,12 @@ defmodule Ket.Query do
     Ctx,
     Executor,
     Funnels,
+    Groups,
+    Lifecycle,
+    Paths,
     Result,
     Retention,
+    Stickiness,
     Trends,
     Validate
   }
@@ -75,6 +80,7 @@ defmodule Ket.Query do
 
   @spec compile_prepared(Ast.t(), map, Ctx.t()) :: {:ok, [Compiled.t()]}
   def compile_prepared(ast, prep, ctx) do
+    ctx = %{ctx | actor: Groups.actor_sql(ast, ctx)}
     periods = if ast.compare == "previous_period", do: [:current, :previous], else: [:current]
     {:ok, for(p <- periods, do: elem(compile_kind(ast.kind, ast, prep, ctx, p), 1))}
   end
@@ -87,6 +93,14 @@ defmodule Ket.Query do
 
   defp compile_kind("retention", ast, prep, ctx, period),
     do: Retention.compile(ast, prep, ctx, period)
+
+  defp compile_kind("stickiness", ast, prep, ctx, period),
+    do: Stickiness.compile(ast, prep, ctx, period)
+
+  defp compile_kind("lifecycle", ast, prep, ctx, period),
+    do: Lifecycle.compile(ast, prep, ctx, period)
+
+  defp compile_kind("paths", ast, prep, ctx, period), do: Paths.compile(ast, prep, ctx, period)
 
   @doc "Runs one compiled statement. Options: `:conn` (a `Ch` pool, default `Ket.CH.Read`), `:query_id`."
   @spec execute(Compiled.t(), keyword) :: {:ok, Result.t()} | {:error, Error.t()}

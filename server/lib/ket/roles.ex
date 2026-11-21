@@ -5,7 +5,7 @@ defmodule Ket.Roles do
   use Boundary, deps: [Ket.Shard, Ket.Scripts, Ket.Ingest, Ket.UserKV], exports: []
 
   alias Ket.Ingest.WAL
-  alias Ket.Scripts.Runtime
+  alias Ket.Scripts.{Dispatch, Runtime}
 
   @doc """
   Child specs for the given roles: one supervisor per role, `state` first so it starts before and stops after the
@@ -31,9 +31,8 @@ defmodule Ket.Roles do
     do: [{Ket.Shard, store: {Ket.UserKV.Store, []}}, Ket.UserKV.Sweeper]
 
   defp children(:scripts) do
-    if Runtime.enabled?(),
-      do: [{Runtime, Application.get_env(:ket, :boot, [])}],
-      else: []
+    boot = Application.get_env(:ket, :boot, [])
+    if Runtime.enabled?(), do: [{Runtime, boot}, {Dispatch, boot}], else: []
   end
 
   defp children(_role), do: []

@@ -41,7 +41,7 @@ defmodule Ket.Ops.Events.Tail do
       title: "EventsTailFrame",
       description: """
       One SSE `rows` event every 100 ms while rows arrive: `rows` (event, ts, uuid, distinct_id, anonymous_id,
-      app_user_id, session_id, verified, properties, truncated), `dropped` (rows over this stream's 1,000/s cap),
+      app_user_id, session_id, verified, groups, properties, truncated), `dropped` (rows over this stream's 1,000/s cap),
       `sampled_out` (events the edge left out of the env's sample) and `seq`.
       """,
       type: :object,

@@ -65,12 +65,18 @@ defmodule Ket.Ingest.Warnings do
   defp attribute(_env, _events, per_event) when per_event == %{}, do: %{}
 
   defp attribute(env, events, per_event) do
-    for ev <- events, {:ok, code} <- [Map.fetch(per_event, elem(ev, 7))], reduce: %{} do
+    for ev <- Enum.map(events, &plain/1),
+        {:ok, code} <- [Map.fetch(per_event, elem(ev, 7))],
+        reduce: %{} do
       acc ->
         record(env, code, elem(ev, 0), 1, fn -> sample(env, ev) end)
         Map.update(acc, code, 1, &(&1 + 1))
     end
   end
+
+  # the WAL form of an event with group columns (`Ket.Groups.enrich/2`)
+  defp plain({ev, %{}}), do: ev
+  defp plain(ev), do: ev
 
   @doc "Passes `result` through; a `%Ket.Error{}` of a known env is recorded as a malformed-batch warning."
   @spec malformed(result, String.t() | nil) :: result when result: term()

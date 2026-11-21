@@ -24,6 +24,7 @@ defmodule Ket.Query.Plan do
 
   defp query_ok?(ast, prep) do
     ast.filters == [] and ast.breakdown == nil and ast.sampling == nil and ast.exclude_bots and
+      ast.aggregation_group_type == nil and
       (not ast.exclude_test_accounts or prep.test_filters == [])
   end
 

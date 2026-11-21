@@ -5,6 +5,8 @@ defmodule Ket.Users.Identity.Store do
   # S-I1); both are reported here as `nil` (no override) with that row's version, so a new decision outranks it.
   # Connections: `config :ket, Ket.Users, ch: pool` for both, else `Ket.CH.Write` / `Ket.CH.Read`.
 
+  alias Ket.Users.Identity
+
   @types ~w(UUID UUID UUID String Int8 UInt64 UInt8 UInt8) ++ ["DateTime64(3, 'UTC')"]
   @insert "INSERT INTO user_id_overrides (env_id, from_user_id, to_user_id, from_distinct_id, reason, version, " <>
             "squashed, is_deleted, created_at) FORMAT RowBinary"
@@ -49,6 +51,10 @@ defmodule Ket.Users.Identity.Store do
       types: @types,
       settings: [async_insert: 1, wait_for_async_insert: 1]
     )
+
+    # merges and chain_flatten rows: insight results over unique users are stale
+    for env <- rows |> Enum.map(&hd/1) |> Enum.uniq(),
+        do: Identity.overrides_changed(Ecto.UUID.load!(env))
 
     :ok
   end

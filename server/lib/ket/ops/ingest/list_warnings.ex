@@ -108,7 +108,7 @@ defmodule Ket.Ops.Ingest.ListWarnings do
              opts[:target].env_id,
              filters,
              Keyword.merge(Keyword.take(opts, [:conn]),
-               database: Query.database(Application.get_env(:ket, :boot, []))
+               database: Query.database()
              )
            ),
          do: {:ok, %{warnings: warnings}}

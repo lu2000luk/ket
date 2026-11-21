@@ -1,5 +1,5 @@
 // plan-registry (01 §3.4): id prefixes, KET_* env vars and permission resources used in docs/plan must be
-// registered in 01 §4.2 / §10.4 / §4.5; hook ids must exist in hooks.json.
+// registered in 01 §4.2 / §10.4 / §4.5; hook ids must exist in packages/script-types/hooks.json.
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,6 +7,8 @@ import { rel, run, walk } from "./lib.mjs";
 
 // Not Ket ids: third-party token prefixes mentioned in plans.
 const EXTERNAL_PREFIXES = new Set(["ghp"]);
+// Not hooks: SDK methods that look like hook paths.
+const NOT_HOOKS = new Set(["ai.trackInteraction"]);
 const ACTIONS = "read|write|delete|deploy|admin";
 
 const section = (text, start, end) => {
@@ -71,20 +73,50 @@ export function checkRegistry(root) {
     }
   }
 
+  const hooksJson = join(root, "packages/script-types/hooks.json");
+  if (!existsSync(hooksJson))
+    console.log("plan-registry: packages/script-types/hooks.json missing; hook-id check skipped");
+  else {
+    const fams = new Map(
+      JSON.parse(readFileSync(hooksJson, "utf8")).families.map((f) => [f.id, f]),
+    );
+    const spaces = new Set([...fams.keys()].map((id) => id.split(".")[0]));
+    for (const file of walk(dir, ".md")) {
+      const text = readFileSync(file, "utf8");
+      for (const m of text.matchAll(/`([^`\n]+)`/g)) {
+        const id = hookRef(m[1], spaces);
+        if (!id || NOT_HOOKS.has(m[1])) continue;
+        const f = fams.get(id.family);
+        const line = `${rel(root, file)}:${text.slice(0, m.index).split("\n").length}`;
+        if (!f) once(`h:${m[1]}`, `${line}: hook \`${m[1]}\` is not in hooks.json`);
+        else if (f.keyed !== (id.key !== undefined))
+          once(
+            `h:${m[1]}`,
+            `${line}: hook \`${m[1]}\`: ${f.id} ${f.keyed ? "needs" : "takes no"} key`,
+          );
+        else if (id.background && f.no_background)
+          once(`h:${m[1]}`, `${line}: hook \`${m[1]}\`: ${f.id} has no .background variant`);
+      }
+    }
+  }
+
   for (const k of baseline)
     if (!seen.has(k))
       errors.push(`plan-registry.baseline.txt: ${k} no longer occurs; delete the line`);
-
-  const hooks = join(root, "packages/script-types/hooks.json");
-  if (existsSync(hooks))
-    errors.push(
-      "packages/script-types/hooks.json exists: implement the hook-id check in plan-registry.mjs (format defined by roadmap #54)",
-    );
-  else
-    console.log(
-      "plan-registry: packages/script-types/hooks.json not generated yet (roadmap #54); hook-id check passes vacuously",
-    );
   return errors;
+}
+
+/** A code span that names a hook id (`<family>[.background][:<key>]`, 03 §6.1): it starts with a hook namespace and
+ *  carries a hook marker (`.background`, a `:key`, or a camelCase segment; Op names are snake_case). */
+function hookRef(span, spaces) {
+  const [path, ...rest] = span.split(":");
+  const key = rest.length ? rest.join(":") : undefined;
+  if (!/^[a-z]+(\.[a-zA-Z]+)+$/.test(path) || !spaces.has(path.split(".")[0])) return null;
+  const background = path.endsWith(".background");
+  const family = background ? path.slice(0, -11) : path;
+  return background || key !== undefined || /[A-Z]/.test(family)
+    ? { family, key, background }
+    : null;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url))

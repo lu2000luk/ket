@@ -1,0 +1,16 @@
+{
+  "families": [
+    {
+      "id": "crash.issueCreated",
+      "api": "crash.issueCreated",
+      "ctx_schema": "Nope",
+      "sync": { "result_schema": null }
+    },
+    {
+      "id": "crash.gone",
+      "api": "crash.gone",
+      "ctx_schema": "CrashContext",
+      "sync": { "result_schema": null }
+    }
+  ]
+}

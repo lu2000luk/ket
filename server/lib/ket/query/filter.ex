@@ -7,7 +7,7 @@ defmodule Ket.Query.Filter do
   events (or users) that lack the property match them. Positive predicates never yield NULL.
   """
   alias Ket.Error
-  alias Ket.Query.{Ctx, Params, Prop}
+  alias Ket.Query.{Ctx, Groups, Params, Prop}
 
   @negated %{"neq" => "eq", "nin" => "in", "not_contains" => "contains", "is_not_set" => "is_set"}
   @numeric ~w(gt gte lt lte)
@@ -40,9 +40,9 @@ defmodule Ket.Query.Filter do
     end
   end
 
-  def check(%{scope: scope, prop: prop} = f, limits) do
+  def check(%{prop: prop} = f, limits) do
     with :ok <- ensure(is_binary(prop) and prop != "", "filter needs a prop", f),
-         {:ok, _ref} <- Prop.resolve(scope, prop),
+         {:ok, _ref} <- Groups.resolve(f),
          {:ok, value} <- value(f.op, f.value, limits) do
       {:ok, %{f | value: value}}
     end
@@ -183,6 +183,16 @@ defmodule Ket.Query.Filter do
       "#{ctx.canon_fn}(user_id) #{if neg, do: "NOT ", else: ""}IN (SELECT u FROM (#{sub}) WHERE #{pred})"
 
     {in_sql, params}
+  end
+
+  def sql(%{scope: "group", group_type: t} = f, ctx, params) when is_binary(t) do
+    {op, neg} = positive(f.op)
+    i = Groups.index!(ctx, t)
+    {sub, params} = Groups.prop_sql(ctx, params, i, f.prop)
+    {pred, params} = pos(op, {"sx", "1", Prop.numeric("sx")}, f.value, params)
+
+    {"group_#{i} #{if neg, do: "NOT ", else: ""}IN (SELECT g FROM (#{sub}) WHERE #{pred})",
+     params}
   end
 
   def sql(f, _ctx, params) do

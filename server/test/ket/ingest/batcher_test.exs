@@ -18,7 +18,7 @@ defmodule Ket.Ingest.BatcherTest do
   @restore "RENAME TABLE events_down TO events"
 
   setup_all do
-    db = "a23b_#{System.unique_integer([:positive])}"
+    db = "a23b_#{Base.encode16(:crypto.strong_rand_bytes(5), case: :lower)}"
     {:ok, c} = Ch.start_link(@conn)
 
     Migrator.run(c,
