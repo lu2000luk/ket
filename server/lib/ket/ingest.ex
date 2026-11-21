@@ -113,7 +113,7 @@ defmodule Ket.Ingest do
   @typedoc """
   `endpoint`: `:batch | :event | :import | :posthog | {:segment, type}`. `token` is the key from the
   `Authorization`/`?k=` request (`nil` for PostHog bodies, which carry `api_key`). `user_token` is the optional
-  `ket-user-token` header. `auth`, when present, is `early_auth/2` of `token` already done by the caller. Optional consent facts: `region` (`Ket.Ingest.Region`), `user_agent`, `gpc` (`Sec-GPC: 1`).
+  `ket-user-token` header. `auth`, when present, is `early_auth/2` of `token` already done by the caller. Optional consent facts: `region` (`Ket.Ingest.Region`), `user_agent`, `gpc` (`Sec-GPC: 1`). `sent_at`: a send time (unix ms) from outside the body, posthog-js's `?_=`.
   """
   @type request :: %{
           required(:endpoint) => atom() | {:segment, String.t()},
@@ -127,7 +127,8 @@ defmodule Ket.Ingest do
           optional(:region) => String.t() | nil,
           optional(:user_agent) => String.t() | nil,
           optional(:gpc) => boolean(),
-          optional(:origin) => String.t() | nil
+          optional(:origin) => String.t() | nil,
+          optional(:sent_at) => integer() | nil
         }
 
   @doc "Oban contribution (`Ket.Jobs`): the GeoIP database refresh and event discovery (02 §13)."
@@ -479,7 +480,7 @@ defmodule Ket.Ingest do
     with {:ok, data} <- Decompress.run(req.encoding, req.body, @max_inflated) |> wire_error(),
          {:ok, scanned} <- scan_key(req.endpoint, early, data),
          {:ok, json} <- json(data),
-         {:ok, token, batch} <- shape(req.endpoint, json),
+         {:ok, token, batch} <- shape(req.endpoint, json, req[:sent_at]),
          :ok <- same_key(scanned, token) do
       parse_json(token, batch)
     end
@@ -567,28 +568,38 @@ defmodule Ket.Ingest do
     _, _ -> :error
   end
 
-  # -> {:ok, token_from_body, batch_map}
-  defp shape(:batch, %{} = b), do: {:ok, nil, b}
-  defp shape(:import, %{} = b), do: {:ok, nil, b}
+  # -> {:ok, token_from_body, batch_map}; `query_sent_at` is posthog-js's `?_=<ms>` send time
+  defp shape(:batch, %{} = b, _), do: {:ok, nil, b}
+  defp shape(:import, %{} = b, _), do: {:ok, nil, b}
 
-  defp shape(:event, %{} = e),
+  defp shape(:event, %{} = e, _),
     do: {:ok, nil, %{"events" => [e], "user_token" => JSON.get(e, "user_token")}}
 
-  defp shape(:posthog, body) do
+  # the compat send time feeds the clock-skew step like a Ket batch's `sent_at`
+  defp shape(:posthog, body, query_sent_at) do
     case Compat.posthog(body) do
-      {:ok, token, events} -> {:ok, token, %{"events" => events}}
-      :error -> bad_shape()
+      {:ok, token, events} ->
+        {:ok, token, %{"events" => events, "sent_at" => field(body, "sent_at") || query_sent_at}}
+
+      :error ->
+        bad_shape()
     end
   end
 
-  defp shape({:segment, type}, body) do
+  defp shape({:segment, type}, body, _) do
     case Compat.segment(type, body) do
-      {:ok, token, events} -> {:ok, token, %{"events" => events}}
-      :error -> bad_shape()
+      {:ok, token, events} ->
+        {:ok, token, %{"events" => events, "sent_at" => field(body, "sentAt")}}
+
+      :error ->
+        bad_shape()
     end
   end
 
-  defp shape(_, _), do: bad_shape()
+  defp shape(_, _, _), do: bad_shape()
+
+  defp field(%{} = body, key), do: JSON.get(body, key)
+  defp field(_body, _key), do: nil
 
   defp bad_shape,
     do: {:error, Error.new(:invalid_frame, "the body is not a valid event or batch")}

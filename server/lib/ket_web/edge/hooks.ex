@@ -126,7 +126,7 @@ defmodule KetWeb.Edge.Hooks do
   end
 
   defp receive_body(conn, e, ip) do
-    case Inflight.deadline(body_deadline(), fn -> read(conn) end) do
+    case Inflight.deadline(Inflight.body_deadline(), fn -> read(conn) end) do
       {:ok, body, conn} ->
         case accept(e, conn, body, ip) do
           {:ok, :ignored} ->
@@ -169,8 +169,6 @@ defmodule KetWeb.Edge.Hooks do
       {:error, _} -> {:error, Error.new(:request_timeout, "the request body timed out"), conn}
     end
   end
-
-  defp body_deadline, do: Application.get_env(:ket, :ingest, [])[:body_deadline_ms] || 20_000
 
   defp too_large, do: Error.new(:payload_too_large, "the request body is too large")
 

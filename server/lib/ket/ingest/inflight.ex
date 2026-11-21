@@ -58,6 +58,10 @@ defmodule Ket.Ingest.Inflight do
     end
   end
 
+  @doc "The whole-body read deadline (ms) of the edge readers that hold a slot (`:ingest` `body_deadline_ms`, 20 s)."
+  @spec body_deadline() :: pos_integer()
+  def body_deadline, do: Application.get_env(:ket, :ingest, [])[:body_deadline_ms] || 20_000
+
   defp watch(caller, ref, flag, ms) do
     mon = Process.monitor(caller)
 

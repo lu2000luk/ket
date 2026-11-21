@@ -7,7 +7,8 @@ defmodule KetWeb.Edge.ScriptRoute do
   segments bind one path segment each; a literal segment beats a `:param` one, left to right. A path that only
   other methods match is `405 method_not_allowed` with `Allow` (the methods this caller may use, plus HEAD for a
   GET route); no match at all (path or script) is 404. OPTIONS never reaches here: the edge router answers every
-  preflight (it carries no key, so it cannot know the env's routes).
+  preflight (it carries no key, so it cannot know the env's routes): it reflects the `Origin` with credentials and
+  echoes the requested headers, and the actual response's `cors` decides.
 
   Auth per the handler's `auth` (default `:sk`): `:sk` only an sk (a pk gets 404, so sk-only routes do not
   leak), `:pk` any key, `:pk_verified` an sk or a pk with a valid `ket-user-token` (`403 identity_unverified`;
@@ -38,7 +39,7 @@ defmodule KetWeb.Edge.ScriptRoute do
   import Plug.Conn
 
   alias Ket.{Error, Keys}
-  alias Ket.Ingest.RateLimit
+  alias Ket.Ingest.{Inflight, RateLimit}
   alias Ket.Scripts.Dispatch
   alias KetWeb.Edge.Compute
   alias KetWeb.Problem
@@ -191,7 +192,8 @@ defmodule KetWeb.Edge.ScriptRoute do
   # --- request -------------------------------------------------------------------------------------------------
 
   defp read(conn) do
-    case read_body(conn, length: @max_body) do
+    # called inside the in-flight slot: a dripped body must not hold it past the deadline
+    case Inflight.deadline(Inflight.body_deadline(), fn -> read_body(conn, length: @max_body) end) do
       {:ok, body, conn} ->
         {:ok, body, conn}
 

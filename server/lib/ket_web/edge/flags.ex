@@ -452,7 +452,8 @@ defmodule KetWeb.Edge.Flags do
 
   @doc "Reads the body (256 KiB); a too-large or timed-out body is answered here and returned as the sent conn."
   def body(conn) do
-    case read_body(conn, length: @max_body) do
+    # called inside the in-flight slot: a dripped body must not hold it past the deadline
+    case Inflight.deadline(Inflight.body_deadline(), fn -> read_body(conn, length: @max_body) end) do
       {:ok, body, conn} ->
         {:ok, body, conn}
 

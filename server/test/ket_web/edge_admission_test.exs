@@ -243,6 +243,29 @@ defmodule KetWeb.Edge.AdmissionTest do
       assert Inflight.inflight() == 0
     end
 
+    test "a dripped /f/v1/evaluate body is cut off too (the flag routes share the slots)", %{
+      pk: pk
+    } do
+      put_ingest(:body_deadline_ms, 200)
+      s = listen()
+
+      :ok =
+        :gen_tcp.send(
+          s,
+          "POST /f/v1/evaluate HTTP/1.1\r\nhost: x\r\nauthorization: Bearer #{pk}\r\n" <>
+            "content-type: application/json\r\ntransfer-encoding: chunked\r\n\r\n"
+        )
+
+      closed =
+        Enum.find_value(1..100, fn _ ->
+          _ = :gen_tcp.send(s, "1\r\n \r\n")
+          match?({:error, :closed}, :gen_tcp.recv(s, 0, 50))
+        end)
+
+      assert closed
+      assert Inflight.inflight() == 0
+    end
+
     test "deadline kills the caller and gives its slot back exactly once" do
       parent = self()
 
