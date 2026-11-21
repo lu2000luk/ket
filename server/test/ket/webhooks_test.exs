@@ -5,6 +5,7 @@ defmodule Ket.WebhooksTest do
   import ExUnit.CaptureLog
 
   alias Ket.{Actor, Computed, Egress, Error, Ops, Tenancy, Webhooks}
+  alias Ket.Ops.Webhooks.Create
   alias Ket.Tenancy.{Member, Membership}
   alias Ket.Webhooks.{Deliver, Delivery, Dispatch, Endpoint}
   alias Oban.Job
@@ -28,7 +29,20 @@ defmodule Ket.WebhooksTest do
         end)
 
       send(test, {:hook, Map.new(conn.req_headers), body})
-      Plug.Conn.send_resp(conn, status, "status #{status}")
+
+      case status do
+        {:sleep, ms} ->
+          Process.sleep(ms)
+          Plug.Conn.send_resp(conn, 200, "late")
+
+        status when status in 300..399 ->
+          conn
+          |> Plug.Conn.put_resp_header("location", "/hook")
+          |> Plug.Conn.send_resp(status, "moved")
+
+        status ->
+          Plug.Conn.send_resp(conn, status, "status #{status}")
+      end
     end
   end
 
@@ -113,6 +127,19 @@ defmodule Ket.WebhooksTest do
 
   defp jobs(worker),
     do: Repo.all(from j in Job, where: j.worker == ^inspect(worker), order_by: j.id)
+
+  defp failed_delivery(e, at),
+    do:
+      Repo.insert!(%Delivery{
+        endpoint_id: e.id,
+        event_id: "evt_#{System.unique_integer([:positive])}",
+        type: "computed.updated",
+        body: "{}",
+        status: :failed,
+        attempts: 8,
+        error: "http 500",
+        last_attempt_at: at
+      })
 
   defp deliveries, do: Repo.all(from d in Delivery, order_by: d.inserted_at)
 
@@ -315,6 +342,9 @@ defmodule Ket.WebhooksTest do
         set: [failing_since: six_days_ago]
       )
 
+      # ... and still failing an hour ago
+      failed_delivery(e, DateTime.add(DateTime.utc_now(), -1, :hour))
+
       Agent.update(c.script, fn _ -> [500] end)
 
       {:ok, _} = Computed.put(@writer, c.env, "price", 1)
@@ -325,7 +355,7 @@ defmodule Ket.WebhooksTest do
       assert {:ok, %{enabled: false, disabled_reason: "failing for 5 days"}} =
                Ops.run("webhooks.get", c.admin, %{org_id: c.org.id, env_id: c.env, id: e.id})
 
-      assert [%Delivery{status: :failed}] = deliveries()
+      assert [_earlier, %Delivery{status: :failed, attempts: 1}] = deliveries()
       assert [%Job{state: "cancelled"}] = jobs(Deliver)
 
       {:ok, _} = Computed.put(@writer, c.env, "price", 2)
@@ -342,6 +372,55 @@ defmodule Ket.WebhooksTest do
                })
 
       assert Repo.get!(Endpoint, e.id).failing_since == nil
+    end
+
+    test "a failure after a day without failures restarts the streak", c do
+      e = create(c, %{})
+      six_days_ago = DateTime.add(DateTime.utc_now(), -6, :day)
+
+      Repo.update_all(from(x in Endpoint, where: x.id == ^e.id),
+        set: [failing_since: six_days_ago]
+      )
+
+      # failed 6 days ago, idle since
+      failed_delivery(e, six_days_ago)
+      Agent.update(c.script, fn _ -> [500] end)
+      {:ok, _} = Computed.put(@writer, c.env, "price", 1)
+      [job] = jobs(Dispatch)
+      Oban.Testing.perform_job(Dispatch, job.args, repo: Repo.impl())
+      [deliver] = jobs(Deliver)
+      assert {:error, "http 500"} = Deliver.perform(%{deliver | attempt: 1})
+
+      assert %Endpoint{enabled: true, failing_since: since} = Repo.get!(Endpoint, e.id)
+      assert DateTime.diff(DateTime.utc_now(), since, :minute) < 1
+    end
+
+    test "an attempt that outlives its bound is recorded, the last one as failed", c do
+      previous = Application.get_env(:ket, Webhooks)
+      Application.put_env(:ket, Webhooks, Keyword.put(previous, :attempt_timeout, 100))
+      create(c, %{})
+      Agent.update(c.script, fn _ -> [{:sleep, 2_000}] end)
+      {:ok, _} = Computed.put(@writer, c.env, "price", 1)
+      [job] = jobs(Dispatch)
+      Oban.Testing.perform_job(Dispatch, job.args, repo: Repo.impl())
+      [deliver] = jobs(Deliver)
+
+      assert {:error, "timeout"} = Deliver.perform(%{deliver | attempt: 8, max_attempts: 8})
+      assert [%Delivery{status: :failed, attempts: 8, error: "timeout"}] = deliveries()
+    end
+
+    test "a redirect is a failure and is not followed", c do
+      create(c, %{})
+      Agent.update(c.script, fn _ -> [302] end)
+      {:ok, _} = Computed.put(@writer, c.env, "price", 1)
+      [job] = jobs(Dispatch)
+      Oban.Testing.perform_job(Dispatch, job.args, repo: Repo.impl())
+      [deliver] = jobs(Deliver)
+
+      assert {:error, "http 302"} = Deliver.perform(%{deliver | attempt: 1})
+      assert_receive {:hook, _, _}
+      refute_receive {:hook, _, _}
+      assert [%Delivery{status: :pending, response_status: 302}] = deliveries()
     end
 
     test "a success resets the failure streak", c do
@@ -448,6 +527,23 @@ defmodule Ket.WebhooksTest do
 
       mcp = %Actor{kind: :mcp, id: "key_x", org_id: c.org.id, on_behalf_of: c.admin.id}
 
+      # the plaintext secret never reaches a model: not exposed to MCP/agents, and never in their result
+      assert {:ok, %{exposure: [:rest]}} = Ops.fetch("webhooks.create")
+
+      assert {:ok, out, _} =
+               Create.run(
+                 mcp,
+                 %Create.Input{
+                   org_id: c.org.id,
+                   env_id: c.env,
+                   url: c.url,
+                   events: ["computed.updated"]
+                 },
+                 target: %{org_id: c.org.id, env_id: c.env}
+               )
+
+      refute Map.has_key?(out, :secret)
+
       assert {:error, %Error{code: :input_required}} =
                Ops.run("webhooks.create", mcp, %{
                  org_id: c.org.id,
@@ -533,6 +629,26 @@ defmodule Ket.WebhooksTest do
       # IPv4-mapped IPv6 is judged as IPv4
       assert Egress.blocked({0, 0, 0, 0, 0, 0xFFFF, 0x7F00, 1}, true) == :loopback
       assert Egress.blocked({0x2606, 0x4700, 0, 0, 0, 0, 0, 0x1111}, false) == nil
+      # IPv4 embedded in NAT64, 6to4 and IPv4-compatible addresses
+      assert Egress.blocked({0x64, 0xFF9B, 0, 0, 0, 0, 0xA9FE, 0xA9FE}, true) == :link_local
+      assert Egress.blocked({0x64, 0xFF9B, 0, 0, 0, 0, 0x0808, 0x0808}, false) == nil
+      assert Egress.blocked({0x2002, 0x7F00, 1, 0, 0, 0, 0, 1}, true) == :loopback
+      assert Egress.blocked({0x2002, 0x0A00, 1, 0, 0, 0, 0, 1}, false) == :private
+      assert Egress.blocked({0, 0, 0, 0, 0, 0, 0xA9FE, 0xA9FE}, true) == :link_local
+      assert Egress.blocked({0x64, 0xFF9B, 1, 0, 0, 0, 0, 1}, true) == :reserved
+      assert Egress.blocked({0xFEC0, 0, 0, 0, 0, 0, 0, 1}, false) == :private
+      # IANA special-purpose IPv4 and the Azure metadata address, private network allowed or not
+      for ip <- [
+            {192, 0, 0, 8},
+            {192, 0, 2, 1},
+            {198, 18, 0, 1},
+            {198, 51, 100, 1},
+            {203, 0, 113, 1}
+          ] do
+        assert Egress.blocked(ip, true) == :reserved, inspect(ip)
+      end
+
+      assert Egress.blocked({168, 63, 129, 16}, true) == :link_local
     end
 
     test "the response body read is bounded", c do
@@ -542,6 +658,13 @@ defmodule Ket.WebhooksTest do
                Egress.request("POST", c.url, [], "{}", max_body: 4, allow_hosts: ["127.0.0.1"])
 
       assert {:error, {:blocked, :loopback}} = Egress.request("POST", c.url, [], "{}")
+      # a hostname is judged by what it resolves to; an IPv6 literal URL is guarded too
+      assert {:error, {:blocked, :loopback}} =
+               Egress.request("POST", "http://localhost:#{c.port}/hook", [], "{}")
+
+      assert {:error, {:blocked, :loopback}} =
+               Egress.request("POST", "http://[::1]:#{c.port}/hook", [], "{}")
+
       assert {:error, :invalid_url} = Egress.request("POST", "file:///etc/passwd", [], "")
     end
   end

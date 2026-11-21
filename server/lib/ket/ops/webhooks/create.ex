@@ -34,7 +34,7 @@ defmodule Ket.Ops.Webhooks.Create do
     Registers an outbound webhook endpoint of the org: with `env_id` it receives that environment's events, without
     it the org's events (and computed.updated of every environment). `events` lists event types (computed.updated).
     Requests are signed with Standard Webhooks headers (webhook-id, webhook-timestamp, webhook-signature). The
-    `whsec_` secret is returned only here.
+    `whsec_` secret is returned only here, and never to an agent or MCP caller.
     """,
     permission: "pipelines:write",
     scope: :org,
@@ -45,6 +45,8 @@ defmodule Ket.Ops.Webhooks.Create do
     toolset: :webhooks,
     undo: {:inverse, "webhooks.delete"},
     sensitive_inputs: [:secret],
+    # the result holds the plaintext secret: never handed to a model (07 §2.1)
+    exposure: [:rest],
     examples: [
       %{
         input: %{
@@ -58,10 +60,13 @@ defmodule Ket.Ops.Webhooks.Create do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
+  def run(actor, input, opts) do
     with {:ok, e} <- Ket.Webhooks.create_endpoint(opts[:target], Ket.Op.params(input)) do
-      {:ok, Map.put(Endpoint.render(e), :secret, e.secret),
-       %{url: [nil, e.url], events: [nil, e.events]}}
+      out = Endpoint.render(e)
+      # an agent/MCP caller reaching it anyway still never sees the secret
+      out = if actor.kind in [:agent, :mcp], do: out, else: Map.put(out, :secret, e.secret)
+
+      {:ok, out, %{url: [nil, e.url], events: [nil, e.events]}}
     end
   end
 end

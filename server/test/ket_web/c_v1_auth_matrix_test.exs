@@ -82,7 +82,8 @@ defmodule KetWeb.CV1AuthMatrixTest do
     case {vis, variant} do
       {_, :sk} -> 200
       {"public", _} -> 200
-      {"secret", _} -> {403, "forbidden"}
+      # a pk reads a secret key like an undefined one, so secret key names do not leak
+      {"secret", _} -> :hidden
       {"public_verified", :pk_token} -> 200
       {"public_verified", :pk_other_user} when scope == "global" -> 200
       {"public_verified", _} -> {403, "identity_unverified"}
@@ -108,7 +109,8 @@ defmodule KetWeb.CV1AuthMatrixTest do
   test "GET /c/v1/values/{key}", c do
     for vis <- ~w(secret public public_verified), {variant, key, headers} <- variants(c) do
       conn = call(:get, "/c/v1/values/global_#{vis}", key, headers)
-      assert status(conn) == expected("global", vis, variant), "#{vis} #{variant}"
+      want = with :hidden <- expected("global", vis, variant), do: {404, "not_found"}
+      assert status(conn) == want, "#{vis} #{variant}"
 
       if conn.status == 200,
         do: assert(%{"value" => "v:global_" <> _, "version" => 1} = body(conn))
@@ -124,9 +126,15 @@ defmodule KetWeb.CV1AuthMatrixTest do
   test "GET /c/v1/users/{app_user_id}/values", c do
     for vis <- ~w(secret public public_verified), {variant, key, headers} <- variants(c) do
       conn = call(:get, "/c/v1/users/alice/values?keys=user_#{vis},undefined", key, headers)
-      assert status(conn) == expected("user", vis, variant), "#{vis} #{variant}"
+      want = expected("user", vis, variant)
 
-      if conn.status == 200 do
+      if want == :hidden do
+        assert %{"user_secret" => nil, "undefined" => nil} == body(conn)["values"]
+      else
+        assert status(conn) == want, "#{vis} #{variant}"
+      end
+
+      if conn.status == 200 and want != :hidden do
         assert body(conn)["values"] == %{
                  "user_#{vis}" => body(conn)["values"]["user_#{vis}"],
                  "undefined" => nil
@@ -141,8 +149,14 @@ defmodule KetWeb.CV1AuthMatrixTest do
              body(call(:get, "/c/v1/users/bob/values?keys=user_public,global_public", c.pk))
 
     # one unreadable key fails the whole read
-    assert {403, "forbidden"} ==
-             status(call(:get, "/c/v1/users/alice/values?keys=user_public,user_secret", c.pk))
+    assert {403, "identity_unverified"} ==
+             status(
+               call(:get, "/c/v1/users/alice/values?keys=user_public,user_public_verified", c.pk)
+             )
+
+    # a pk cannot tell a secret key from an undefined one
+    assert {404, "not_found"} == status(call(:get, "/c/v1/values/global_secret", c.pk))
+    assert {404, "not_found"} == status(call(:get, "/c/v1/values/undefined", c.pk))
 
     assert {400, "invalid_input"} == status(call(:get, "/c/v1/users/alice/values", c.sk))
     many = Enum.map_join(1..101, ",", &"k#{&1}")
@@ -155,9 +169,19 @@ defmodule KetWeb.CV1AuthMatrixTest do
     for vis <- ~w(secret public public_verified), {variant, key, headers} <- variants(c) do
       items = %{items: [%{key: "user_#{vis}", user: "alice"}, %{key: "global_public"}]}
       conn = call(:post, "/c/v1/values:batch_get", key, headers, Jason.encode!(items))
-      assert status(conn) == expected("user", vis, variant), "#{vis} #{variant}"
+      want = expected("user", vis, variant)
 
-      if conn.status == 200 do
+      if want == :hidden do
+        assert [
+                 %{"key" => "user_secret", "value" => nil, "version" => nil},
+                 %{"value" => "v:global_public"}
+               ] =
+                 body(conn)["items"]
+      else
+        assert status(conn) == want, "#{vis} #{variant}"
+      end
+
+      if conn.status == 200 and want != :hidden do
         assert %{
                  "items" => [
                    %{
@@ -245,6 +269,20 @@ defmodule KetWeb.CV1AuthMatrixTest do
 
     assert {403, "identity_unverified"} ==
              status(call(:get, path, c.pk, [{"ket-user-token", "ok:#{c.env}:alice"}]))
+  end
+
+  test "a malformed percent-encoded path is a 404, not a crash", c do
+    assert {404, "not_found"} == status(call(:get, "/c/v1/values/%zz", c.sk))
+  end
+
+  test "require_verified_identity off: a pk reads public_verified without a token", c do
+    Application.delete_env(:ket, Ket.Computed.Auth)
+    path = "/c/v1/users/alice/values?keys=user_public_verified"
+    assert {403, "identity_unverified"} == status(call(:get, path, c.pk))
+
+    {:ok, _} = Tenancy.set_require_verified_identity(c.env_struct, false)
+    assert 200 == status(call(:get, path, c.pk))
+    assert 200 == status(call(:get, "/c/v1/values/global_public_verified", c.pk))
   end
 
   test "unknown /c/v1 routes are 404", c do

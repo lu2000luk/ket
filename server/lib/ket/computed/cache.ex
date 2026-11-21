@@ -16,7 +16,10 @@ defmodule Ket.Computed.Cache do
 
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
 
-  @doc "The cached data of `key`, or `loader.()` (`{version, data}`) stored and returned on a miss or a stale row."
+  @doc """
+  The cached data of `key`, or `loader.()` (`{version, data}`) stored and returned on a miss or a stale row. A nil
+  `version` returns `data` without storing it.
+  """
   def fetch(key, loader) do
     now = System.monotonic_time(:millisecond)
 
@@ -26,7 +29,7 @@ defmodule Ket.Computed.Cache do
 
       _ ->
         {version, data} = loader.()
-        put(key, version, data, now)
+        if version, do: put(key, version, data, now)
         data
     end
   end

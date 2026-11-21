@@ -16,7 +16,7 @@ defmodule Ket.Ops.Computed.Define do
         key: %Schema{type: :string, pattern: "^[A-Za-z0-9_.:-]{1,200}$"},
         scope: %Schema{type: :string, enum: ["global", "user"], description: "fixed once defined"},
         visibility: %Schema{type: :string, enum: ["secret", "public_verified", "public"]},
-        ttl_seconds: %Schema{type: :integer, minimum: 1, nullable: true},
+        ttl_seconds: %Schema{type: :integer, minimum: 1, nullable: true, maximum: 315_360_000},
         value_schema: %Schema{type: :object, nullable: true, description: "JSON Schema (stored)"},
         description: %Schema{type: :string, maxLength: 1000, nullable: true},
         webhook: %Schema{

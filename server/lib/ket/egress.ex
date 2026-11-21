@@ -3,8 +3,9 @@ defmodule Ket.Egress do
   Outbound HTTP with the SSRF guard (01 §13): resolve the host, refuse blocked addresses, then connect to the
   resolved IP (the URL host still drives `Host`, SNI and certificate checks), so there is no DNS-rebinding window.
 
-  Always blocked: loopback, unspecified, link-local (incl. the 169.254.169.254 metadata IP), fd00:ec2::254,
-  multicast/reserved. Private ranges (RFC 1918, CGNAT, ULA) are blocked unless `allow_private: true`. A host listed
+  Always blocked: loopback, unspecified, link-local (incl. the 169.254.169.254 metadata IP, Azure 168.63.129.16),
+  fd00:ec2::254, multicast/reserved and the IANA special-purpose ranges. IPv6 forms embedding an IPv4 address
+  (mapped, compatible, NAT64 64:ff9b::/96, 6to4 2002::/16) are judged as that IPv4 address. Private ranges (RFC 1918, CGNAT, ULA, site-local fec0::/10) are blocked unless `allow_private: true`. A host listed
   in `allow_hosts` (exact URL host string) skips the guard. Every address the name resolves to must pass.
 
   shortcut: one Mint connection per request (no pool); move to a Finch pool family when delivery volume needs it.
@@ -87,7 +88,15 @@ defmodule Ket.Egress do
   # the block reason of an address, or nil
   def blocked({a, _, _, _}, _) when a in [0, 127], do: :loopback
   def blocked({169, 254, _, _}, _), do: :link_local
+  # Azure wireserver / metadata
+  def blocked({168, 63, 129, 16}, _), do: :link_local
   def blocked({a, _, _, _}, _) when a >= 224, do: :reserved
+  # IANA special-purpose: IETF protocol, documentation, 6to4 relay, benchmarking
+  def blocked({192, 0, b, _}, _) when b in [0, 2], do: :reserved
+  def blocked({192, 88, 99, _}, _), do: :reserved
+  def blocked({198, b, _, _}, _) when b in [18, 19], do: :reserved
+  def blocked({198, 51, 100, _}, _), do: :reserved
+  def blocked({203, 0, 113, _}, _), do: :reserved
   def blocked({_, _, _, _}, true), do: nil
   def blocked({10, _, _, _}, _), do: :private
   def blocked({172, b, _, _}, _) when b in 16..31, do: :private
@@ -95,20 +104,34 @@ defmodule Ket.Egress do
   def blocked({100, b, _, _}, _) when b in 64..127, do: :private
   def blocked({_, _, _, _}, _), do: nil
 
-  def blocked({0, 0, 0, 0, 0, 0xFFFF, x, y}, allow_private),
-    do: blocked({x >>> 8, x &&& 255, y >>> 8, y &&& 255}, allow_private)
+  # IPv6 forms that carry an IPv4 address are judged as that address: mapped ::ffff:0:0/96, compatible ::/96
+  # (incl. :: and ::1), NAT64 64:ff9b::/96, 6to4 2002::/16
+  def blocked({0, 0, 0, 0, 0, m, x, y}, allow_private) when m in [0, 0xFFFF],
+    do: blocked(v4(x, y), allow_private)
+
+  def blocked({0x64, 0xFF9B, 0, 0, 0, 0, x, y}, allow_private),
+    do: blocked(v4(x, y), allow_private)
+
+  def blocked({0x2002, x, y, _, _, _, _, _}, allow_private), do: blocked(v4(x, y), allow_private)
 
   def blocked({0xFD00, 0xEC2, 0, 0, 0, 0, 0, 0x254}, _), do: :link_local
 
-  def blocked({a, _, _, _, _, _, _, _} = ip, allow_private) do
+  # local-use NAT64 64:ff9b:1::/48, Teredo 2001::/32, documentation 2001:db8::/32, discard 100::/64
+  def blocked({0x64, 0xFF9B, _, _, _, _, _, _}, _), do: :reserved
+  def blocked({0x2001, b, _, _, _, _, _, _}, _) when b in [0, 0xDB8], do: :reserved
+  def blocked({0x100, _, _, _, _, _, _, _}, _), do: :reserved
+
+  def blocked({a, _, _, _, _, _, _, _}, allow_private) do
     cond do
-      ip in [{0, 0, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 1}] -> :loopback
       (a &&& 0xFFC0) == 0xFE80 -> :link_local
       a >= 0xFF00 -> :reserved
+      not allow_private and (a &&& 0xFFC0) == 0xFEC0 -> :private
       not allow_private and (a &&& 0xFE00) == 0xFC00 -> :private
       true -> nil
     end
   end
+
+  defp v4(x, y), do: {x >>> 8, x &&& 255, y >>> 8, y &&& 255}
 
   defp send_request(uri, ip, method, headers, body, deadline, max_body) do
     scheme = String.to_existing_atom(uri.scheme)
