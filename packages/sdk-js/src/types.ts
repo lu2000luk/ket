@@ -14,7 +14,35 @@ export interface EvaluationDetails<T = FlagValue> {
   reasonDetail?: string;
   ruleId?: string;
   flagVersion?: number;
+  /** FLAG_NOT_FOUND, TYPE_MISMATCH, NOT_READY, or the code Ket answered (packages/flag-vectors). */
   errorCode?: string;
+  /** The flag's id (`$flag_id`), when Ket sends it. */
+  flagId?: string;
+  /** Set when the serving rule is an experiment's (`$experiment_id`). */
+  experimentId?: string;
+}
+
+/** The evaluation context of 05 §19 (camelCase: SDK data). */
+export interface EvalContext {
+  user?: { appId?: string; anonymousId?: string; props?: Record<string, unknown> };
+  group?: Record<string, { id: string; props?: Record<string, unknown> }>;
+  device?: Record<string, unknown>;
+  app?: { version?: string; build?: string };
+  ctx?: Record<string, unknown>;
+  stickyAssignments?: Record<string, string>;
+}
+
+/**
+ * What a server `flags.bootstrap()` returns (05 §6.5, §19): JSON-serializable, passed as is to the
+ * browser's `bootstrap` option. `enum` is the member list of enum flags (R-14).
+ */
+export interface KetBootstrap {
+  version: number;
+  /** Of the context's anonymous id and app user id; the browser re-evaluates when its own differs. */
+  contextHash: string;
+  anonymousId?: string;
+  appUserId?: string;
+  flags: Record<string, EvaluationDetails<FlagValue> & { enum?: string[] }>;
 }
 
 /** 05 §19, plus `refresh` for explicit re-evaluation. */
@@ -27,9 +55,9 @@ export interface KetFlagsClient {
   getValue<T extends FlagValue>(key: string, defaultValue: T): T;
   /** Logs an exposure. */
   getDetails<T extends FlagValue>(key: string, defaultValue: T): EvaluationDetails<T>;
-  /** Integer flags (R-14); a non-integer value gives the default (errorCode type_mismatch). Logs an exposure. */
+  /** Integer flags (R-14); a non-integer value gives the default (errorCode TYPE_MISMATCH). Logs an exposure. */
   getInt(key: string, defaultValue: number): number;
-  /** Enum flags (R-14); a value outside the flag's members gives the default (type_mismatch). Logs an exposure. */
+  /** Enum flags (R-14); a value outside the flag's members gives the default (TYPE_MISMATCH). Logs an exposure. */
   getEnum<T extends string>(key: string, defaultValue: T): T;
   /** No exposure. `kind` applies the `getInt` / `getEnum` checks. */
   peek<T extends FlagValue>(key: string, defaultValue: T, kind?: "int" | "enum"): T;
@@ -71,9 +99,12 @@ export interface KetOptions {
   appVersion?: string;
   /** Client slug, e.g. "web". */
   client?: string;
+  /** Plain values, or a server `flags.bootstrap()` blob (`KetBootstrap`). */
   bootstrap?: {
     anonymousId?: string;
     appUserId?: string;
+    version?: number;
+    contextHash?: string;
     /** Plain values, or the `flags` of a server `bootstrap()` payload (05 §6.5). */
     flags?: Record<string, FlagValue | EvaluationDetails<FlagValue>>;
   };

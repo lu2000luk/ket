@@ -1,18 +1,18 @@
 defmodule KetWeb.Edge.Router do
   @moduledoc """
   The edge router (01 §2.3, 02 §6.1): plain `Plug.Router`, no sessions, CSRF or parsers. Ingest endpoints
-  (02 §5.1) read the raw body and hand it to `Ket.Ingest.ingest/1`; `/f/`, `/c/` and `/ofrep/` answer 404
-  until the flags and computed-read issues mount their routes here.
+  (02 §5.1) read the raw body and hand it to `Ket.Ingest.ingest/1`; `/f/v1` is `KetWeb.Edge.Flags`, `/c/v1`
+  `KetWeb.Edge.Computed`, incoming webhooks `KetWeb.Edge.Hooks`; `/ofrep/` answers 404 until OFREP lands.
   """
   use Plug.Router
 
   alias Ket.{Error, Ingest}
-  alias Ket.Ingest.Inflight
-  alias KetWeb.Edge.Computed
+  alias Ket.Ingest.{Compat, Inflight}
+  alias KetWeb.Edge.{Computed, Envelope, Flags, FlagStream, Hooks}
 
   @max_body Ingest.max_body()
   @read_opts [length: @max_body, read_length: 262_144, read_timeout: 5_000]
-  @segment ~w(track identify page screen group alias batch)
+  @segment ~w(track identify page screen group alias batch t i p s g a b)
 
   @capabilities %{
     kpk_versions: [1],
@@ -46,10 +46,19 @@ defmodule KetWeb.Edge.Router do
   post("/i/v1/compat/posthog/i/v0/e", do: ingest(conn, :posthog))
 
   post("/i/v1/compat/segment/v1/:type" when type in @segment,
-    do: ingest(conn, {:segment, type})
+    do: ingest(conn, {:segment, Compat.segment_type(type)})
   )
 
+  get("/f/v1/stream", do: FlagStream.server(conn))
+  post("/f/v1/stream", do: FlagStream.client(conn))
+  # crash envelopes and the Sentry DSN routes (06 §2.2): their own body reader (streamed, 25 MiB)
+  post("/i/v1/envelope", do: Envelope.call(conn, :ket))
+  post("/i/v1/sentry/api/:_project/envelope", do: Envelope.call(conn, :sentry))
+  post("/i/v1/sentry/api/:_project/store", do: Envelope.call(conn, :store))
+  post("/i/v1/hooks/:id", do: Hooks.call(conn, id))
+
   match("/c/v1/*_path", do: Computed.call(conn))
+  match("/f/v1/*_path", do: Flags.call(conn))
 
   match _ do
     KetWeb.Problem.send(conn, Error.new(:not_found, "no such route"))
@@ -58,12 +67,13 @@ defmodule KetWeb.Edge.Router do
   defp cors(conn, _) do
     conn
     |> put_resp_header("access-control-allow-origin", "*")
-    |> put_resp_header("access-control-allow-methods", "GET, POST, PUT, OPTIONS")
+    |> put_resp_header("access-control-allow-methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
     |> put_resp_header(
       "access-control-allow-headers",
-      "authorization, content-type, content-encoding, ket-user-token, if-none-match, if-match, last-event-id"
+      "authorization, content-type, content-encoding, ket-user-token, if-none-match, if-match, last-event-id, " <>
+        "x-sentry-auth, sentry-trace, baggage"
     )
-    |> put_resp_header("access-control-expose-headers", "etag, retry-after")
+    |> put_resp_header("access-control-expose-headers", "etag, retry-after, x-sentry-rate-limits")
     |> put_resp_header("access-control-max-age", "86400")
   end
 
@@ -111,7 +121,7 @@ defmodule KetWeb.Edge.Router do
       auth: auth,
       ip: ip,
       content_type: header(conn, "content-type"),
-      encoding: conn |> header("content-encoding") |> downcase(),
+      encoding: encoding(conn, endpoint),
       body: body,
       user_token: header(conn, "ket-user-token"),
       region: Ingest.Region.resolve(conn.remote_ip, conn.req_headers, ip),
@@ -119,6 +129,16 @@ defmodule KetWeb.Edge.Router do
       gpc: header(conn, "sec-gpc") == "1"
     }
   end
+
+  # posthog-js marks a gzipped body with `?compression=gzip-js` instead of a Content-Encoding header
+  defp encoding(conn, :posthog) do
+    case header(conn, "content-encoding") do
+      nil -> if fetch_query_params(conn).query_params["compression"] == "gzip-js", do: "gzip"
+      encoding -> String.downcase(encoding)
+    end
+  end
+
+  defp encoding(conn, _endpoint), do: conn |> header("content-encoding") |> downcase()
 
   defp downcase(nil), do: nil
   defp downcase(s), do: String.downcase(s)

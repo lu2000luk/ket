@@ -108,7 +108,7 @@ defmodule Ket.Ingest.EnrichTest do
       assert %{browser: "Firefox", browser_version: "140.0", os: "Mac", device_type: "desktop"} =
                cols
 
-      assert ws == %{}
+      assert ws == []
     end
 
     test "$os present: no UA parse; a server key's request UA is its SDK's; $user_agent is dropped" do
@@ -132,12 +132,14 @@ defmodule Ket.Ingest.EnrichTest do
       assert {_, %{is_bot: 0}, _} = one(%{"$user_agent" => @firefox})
     end
 
-    test "bot_policy drop removes bots with a warning" do
-      {rows, ws} =
-        run([ev(%{"$user_agent" => @googlebot}), ev(%{})], cfg(bot_policy: :drop), meta())
+    test "bot_policy drop removes bots with a per-event warning whose event has no IP" do
+      bot = ev(%{"$user_agent" => @googlebot, "$ip" => "198.51.100.7", "plan" => "x"})
+      {rows, ws} = run([bot, ev(%{})], cfg(bot_policy: :drop), meta(key_kind: :sk))
 
       assert length(rows) == 1
-      assert ws == %{bot_dropped: 1}
+      assert [{:bot_dropped, dropped}] = ws
+      assert elem(dropped, 7) == elem(bot, 7)
+      assert Jason.decode!(elem(dropped, 8)) == %{"plan" => "x"}
     end
   end
 
@@ -240,7 +242,7 @@ defmodule Ket.Ingest.EnrichTest do
         )
 
       assert {a.device_type, b.device_type, c.device_type} == {"mobile", "watch", "other"}
-      assert ws == %{unknown_registry_value: 2}
+      assert Enum.map(ws, &elem(&1, 0)) == [:unknown_registry_value, :unknown_registry_value]
     end
 
     test "client: the key binding, else the $client slug of the project" do

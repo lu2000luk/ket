@@ -1,0 +1,52 @@
+{
+  "api_key": "__KEY__",
+  "historical_migration": false,
+  "batch": [
+    {
+      "event": "$identify",
+      "distinct_id": "user_7",
+      "$set": { "name": "Grace", "role": "admin" },
+      "properties": {
+        "$lib": "posthog-python",
+        "$lib_version": "6.7.0",
+        "$geoip_disable": true
+      },
+      "timestamp": "2026-11-21T09:05:00.000000+00:00",
+      "uuid": "8c4a1c7e-1b2f-4d3e-9f0a-1234567890ab",
+      "type": "capture",
+      "library": "posthog-python",
+      "library_version": "6.7.0"
+    },
+    {
+      "event": "order_completed",
+      "distinct_id": "user_7",
+      "properties": {
+        "total": 42,
+        "currency": "EUR",
+        "$lib": "posthog-python",
+        "$lib_version": "6.7.0",
+        "$groups": { "company": "acme" }
+      },
+      "timestamp": "2026-11-21T09:05:01.250000+00:00",
+      "uuid": "8c4a1c7e-1b2f-4d3e-9f0a-1234567890ac",
+      "type": "capture",
+      "library": "posthog-python",
+      "library_version": "6.7.0"
+    },
+    {
+      "distinct_id": 1007,
+      "event": "subscription_renewed",
+      "properties": {
+        "plan": "pro",
+        "$lib": "posthog-node",
+        "$lib_version": "5.9.1",
+        "$geoip_disable": true
+      },
+      "type": "capture",
+      "library": "posthog-node",
+      "library_version": "5.9.1",
+      "timestamp": "2026-11-21T09:10:00.000Z",
+      "uuid": "019aa5c2-9999-7000-8000-000000000001"
+    }
+  ]
+}

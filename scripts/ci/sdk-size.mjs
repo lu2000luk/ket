@@ -23,7 +23,9 @@ const BUDGETS = [
     without: ["flags.ts", "autocapture/index.ts"],
     budget: 12 * KB,
   },
-  { name: "+ flags", entry: "flags.ts", without: [], budget: 4 * KB },
+  { name: "+ flags", entry: "flags.ts", without: ["flags-stream.ts"], budget: 4 * KB },
+  // 05 §6.4: the lazy client flag stream chunk, outside the 4 KB flags budget (F10).
+  { name: "+ flags stream (lazy)", entry: "flags-stream.ts", without: [], budget: 1.5 * KB },
   {
     name: "+ autocapture lazy chunk (pageviews, clicks, forms, rage, heatmaps)",
     entry: "autocapture/index.ts",
@@ -31,7 +33,7 @@ const BUDGETS = [
     budget: 4 * KB,
   },
   { name: "+ web vitals", entry: "autocapture/vitals.ts", without: [], budget: 2 * KB },
-  // 04 �13.2: the @ket/js/ai subpath, outside the core budget.
+  // 04 §13.2: the @ket/js/ai subpath, outside the core budget.
   { name: "+ ai ($ai_interaction capture)", entry: "ai.ts", without: [], budget: 2 * KB },
 ];
 

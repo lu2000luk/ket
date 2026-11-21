@@ -1,0 +1,13 @@
+{
+  "sdk": "sentry.go",
+  "sdk_version": "0.50.0",
+  "method": "POST",
+  "path": "/i/v1/sentry/api/7/envelope/",
+  "query": {},
+  "headers": {
+    "content-type": "application/x-sentry-envelope",
+    "x-sentry-auth": "Sentry sentry_version=7, sentry_client=sentry.go/0.50.0, sentry_key=ket_pk_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "user-agent": "sentry.go/0.50.0"
+  },
+  "note": "Recorded by scripts/sentry-compat/record.mjs (family go)."
+}

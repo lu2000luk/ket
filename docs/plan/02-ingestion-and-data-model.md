@@ -677,7 +677,7 @@ Async inserts stay available only for operator tooling. Ket never relies on them
   - Batches with no sync-hooked event keep the I1 latency budget. Batches with one pay the hook time on top (I12).
 - Background hooks: for names in `background_hooked_events`, the edge casts the same call with `mode: :background` after the response, one cast per user per batch. The owner dedupes by uuid, increments the per-user counter, builds ctx with the post-increment `userTriggerCount` and dispatches the hook (03 §6.3). Durable background hooks are read by the **edge-local** hook WAL consumer (`Ket.Ingest.WAL.consumer/3`, own checkpoint and retention budget, spill to Oban; 03 §10.1), which routes through the same owner path.
 - `Ket.Shard.record_activity(env_id, [{user_id, event, count, last_ts}])`: a cast with an aggregate per request for **non-hooked** names and last-seen. It is lossy on crash and repaired from `user_event_counts` on cold load (§9.3). Hooked-name counters are owned by `dispatch_events` so count and invocation cannot race.
-- Tail: `Phoenix.PubSub.local_broadcast("tail:<env_id>:events", sample)` only when `:pg` reports subscribers. Sampled to ≤ 1k events/s per env.
+- Tail: `Phoenix.PubSub.broadcast("tail:<env_id>:events", sample)` (cluster-wide: the viewer may hold its stream on an `api` node, 01 §7.2) only when `:pg` reports subscribers. Sampled to ≤ 1k events/s per env per edge node.
 
 Open questions: none. Answered: the WAL is not replicated between edge nodes (OD-40). The docs say "put the WAL on durable storage" (NVMe or local SSD, or a replicated PVC on Kubernetes).
 

@@ -1,0 +1,62 @@
+defmodule Ket.Ops.SQL.Schema do
+  @moduledoc "Op `sql.schema` (02 §10.7.1, §15): the environment's SQL views and columns for editor completion."
+
+  alias Ket.Insights.SQL
+  alias Ket.Ops.SQL.Common
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "SqlSchemaInput",
+      type: :object,
+      properties: %{env_id: %Schema{type: :string, description: "Environment id (`env_...`)"}},
+      required: [:env_id],
+      additionalProperties: false
+    })
+  end
+
+  defmodule Output do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "SqlSchemaOutput",
+      type: :object,
+      properties: %{
+        views: %Schema{
+          type: :array,
+          items: %Schema{type: :object},
+          description: "[{name, columns: [{name, type}]}]"
+        },
+        properties: %Schema{
+          type: :array,
+          items: %Schema{type: :object},
+          description: "property definitions (none recorded yet)"
+        }
+      },
+      required: [:views, :properties]
+    })
+  end
+
+  use Ket.Op,
+    name: "sql.schema",
+    summary: "List the SQL editor's views",
+    description: """
+    Lists the views `sql.query` can read in this environment and their columns with ClickHouse types, for editor
+    completion and for writing queries.
+    """,
+    permission: "sql:read",
+    scope: :environment,
+    input: Input,
+    output: Output,
+    http: {:get, "/api/v1/environments/:env_id/schema"},
+    risk: :read,
+    toolset: :insights,
+    examples: [%{input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"}, note: "views and columns"}]
+
+  @impl true
+  def run(actor, _input, opts), do: SQL.schema(Common.opts(actor, opts))
+end

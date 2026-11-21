@@ -86,23 +86,32 @@ defmodule Ket.Ingest.Enrich do
   def offset(_received_at, _sent_at, _threshold), do: 0
 
   @doc """
-  Enriches the accepted events of one request: the WAL rows in order and the warning counts. Never raises.
+  Enriches the accepted events of one request: the WAL rows in order and the per-event warnings `{code, event}`
+  (for a dropped event, the event as `scrub/1` leaves it, so warning samples never carry the IP). Never raises.
   Option `geo_db`: the `locus` loader id of the City database (default `Ket.Ingest.Geo`'s; tests load fixtures).
   """
   @spec run([Ket.Ingest.event()], EnvConfig.t(), meta(), keyword()) ::
-          {[{Ket.Ingest.event(), map()}], %{atom() => pos_integer()}}
+          {[{Ket.Ingest.event(), map()}], [{atom(), Ket.Ingest.event()}]}
   def run(events, cfg, meta, opts \\ []) do
     req = cfg |> request(meta) |> Map.put(:geo_db, opts[:geo_db])
 
     {rows, ws} =
-      Enum.reduce(events, {[], %{}}, fn ev, {rows, ws} ->
+      Enum.reduce(events, {[], []}, fn ev, {rows, ws} ->
         case event(ev, cfg, req) do
-          {:drop, code} -> {rows, bump(ws, code)}
-          {row, codes} -> {[row | rows], Enum.reduce(codes, ws, &bump(&2, &1))}
+          {:drop, code, ev} -> {rows, [{code, scrub(ev)} | ws]}
+          {{ev, _} = row, codes} -> {[row | rows], for(c <- codes, do: {c, ev}) ++ ws}
         end
       end)
 
-    {Enum.reverse(rows), ws}
+    {Enum.reverse(rows), Enum.reverse(ws)}
+  end
+
+  @doc "`ev` without the request facts enrichment reads from its properties (`$ip`, `$user_agent`)."
+  @spec scrub(Ket.Ingest.event()) :: Ket.Ingest.event()
+  def scrub(ev) do
+    props = decode(elem(ev, 8))
+    clean = Map.drop(props, ~w($ip $user_agent))
+    if clean == props, do: ev, else: put_elem(ev, 8, encode(clean))
   end
 
   defp request(cfg, meta) do
@@ -138,7 +147,7 @@ defmodule Ket.Ingest.Enrich do
     is_bot = bot(props, ua, if(user_ip?, do: ip))
 
     if is_bot > 0 and cfg.bot_policy == :drop do
-      {:drop, :bot_dropped}
+      {:drop, :bot_dropped, ev}
     else
       page = url(props["$current_url"])
       query = query(page)
@@ -317,6 +326,4 @@ defmodule Ket.Ingest.Enrich do
   end
 
   defp encode(v), do: v |> :json.encode() |> IO.iodata_to_binary()
-
-  defp bump(ws, code), do: Map.update(ws, code, 1, &(&1 + 1))
 end

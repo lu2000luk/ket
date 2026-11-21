@@ -2,7 +2,7 @@ defmodule Ket.Roles do
   @moduledoc """
   One supervision subtree per `KET_ROLES` role. Later steps add children to `children/1`.
   """
-  use Boundary, deps: [Ket.Shard, Ket.Scripts, Ket.Ingest, Ket.UserKV], exports: []
+  use Boundary, deps: [Ket.Flags, Ket.Shard, Ket.Scripts, Ket.Ingest, Ket.UserKV], exports: []
 
   alias Ket.Ingest.{Geo, UA, WAL}
   alias Ket.Scripts.{Dispatch, Runtime}
@@ -25,7 +25,10 @@ defmodule Ket.Roles do
   end
 
   # the UA cache owner and the GeoIP loaders before the tables and WAL (02 §6.1)
-  defp children(:edge), do: [UA | Geo.children()] ++ [Ket.Ingest.Tables | WAL.children()]
+  defp children(:edge),
+    do:
+      [UA | Geo.children()] ++
+        [Ket.Ingest.Tables, Ket.Ingest.Warnings, Ket.Flags.StreamHub | WAL.children()]
 
   # UserKV keys persist per key, every other shard key in `shard_state` (Ket.UserKV.Store delegates)
   defp children(:state),

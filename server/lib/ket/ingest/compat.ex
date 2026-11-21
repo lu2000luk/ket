@@ -6,23 +6,41 @@ defmodule Ket.Ingest.Compat do
   PostHog: an event with `$anon_distinct_id`, `$identify` or `properties.$is_identified == true` (what posthog-js sends
   on every event after `identify`) names an identified user, its `distinct_id` is the `app_user_id`; any other
   `distinct_id` is the `anonymous_id` (a client that identifies without these markers is split per kind). The key is
-  `api_key` or `token`. Segment: `userId` / `anonymousId`. Numeric ids are stringified.
+  `api_key` or `token` of the body, else posthog-js's `properties.token` of the first event; a top-level JSON array
+  is a batch (posthog-js `/e/`). `$set`/`$set_once` may be properties or event fields (posthog-python), `$unset`,
+  `$groups` and `$session_id` map to `unset`, `groups` and `session_id`.
+
+  PostHog server SDKs (`$lib` `posthog-python`, `posthog-node`, ...) send identified ids without markers, so their
+  `distinct_id` is the `app_user_id`.
+
+  Segment: `/v1/<type>` or analytics.js's one-letter paths (`/v1/t`, `/v1/p`, ...), `userId` / `anonymousId`, the write key from Basic auth or the body's `writeKey` (analytics.js);
+  `context.page` and `context.library` also fill `$current_url`, `$pathname`, `$referrer`, `$title`, `$lib`,
+  `$lib_version`. Numeric ids are stringified. A `uuid` / `messageId` that is not a UUID (Segment's `ajs-…` ids)
+  becomes a UUID hashed from it, so a retried message keeps its dedup key.
   """
 
   alias Ket.Ingest.JSON
 
   defp g(map, key), do: JSON.get(map, key)
 
-  @posthog_drop ~w($set $set_once $anon_distinct_id distinct_id token)
+  # server SDKs send no identity markers: their distinct ids are app user ids
+  @posthog_server_libs ~w(posthog-python posthog-node posthog-ruby posthog-go posthog-php posthog-java
+    posthog-dotnet posthog-elixir posthog-rs)
+
+  @posthog_drop ~w($set $set_once $unset $groups $anon_distinct_id distinct_id token)
 
   @spec posthog(term()) :: {:ok, String.t() | nil, [map()]} | :error
   def posthog(%{"batch" => batch} = body) when is_list(batch),
-    do: {:ok, key(body), Enum.map(batch, &posthog_event/1)}
+    do: {:ok, key(body, batch), Enum.map(batch, &posthog_event/1)}
 
-  def posthog(%{} = body), do: {:ok, key(body), [posthog_event(body)]}
+  def posthog([_ | _] = batch), do: {:ok, key(%{}, batch), Enum.map(batch, &posthog_event/1)}
+  def posthog(%{} = body), do: {:ok, key(body, [body]), [posthog_event(body)]}
   def posthog(_), do: :error
 
-  defp key(body), do: g(body, "api_key") || g(body, "token")
+  defp key(body, [first | _]) do
+    token = with %{} <- first, %{} = props <- g(first, "properties"), do: g(props, "token")
+    g(body, "api_key") || g(body, "token") || if(is_binary(token), do: token)
+  end
 
   defp posthog_event(%{} = e) do
     props = if is_map(g(e, "properties")), do: g(e, "properties"), else: %{}
@@ -30,17 +48,21 @@ defmodule Ket.Ingest.Compat do
     did = id(g(e, "distinct_id") || g(props, "distinct_id"))
 
     ids =
-      if anon != nil or g(e, "event") == "$identify" or g(props, "$is_identified") == true,
-        do: %{"app_user_id" => did, "anonymous_id" => anon},
-        else: %{"anonymous_id" => did}
+      if anon != nil or g(e, "event") == "$identify" or g(props, "$is_identified") == true or
+           g(props, "$lib") in @posthog_server_libs,
+         do: %{"app_user_id" => did, "anonymous_id" => anon},
+         else: %{"anonymous_id" => did}
 
     Map.merge(ids, %{
       "event" => g(e, "event"),
       "ts" => g(e, "timestamp"),
-      "uuid" => g(e, "uuid"),
+      "uuid" => stable_uuid(g(e, "uuid")),
+      "session_id" => g(props, "$session_id"),
       "properties" => Map.drop(props, @posthog_drop),
-      "set" => g(props, "$set"),
-      "set_once" => g(props, "$set_once")
+      "set" => g(props, "$set") || g(e, "$set"),
+      "set_once" => g(props, "$set_once") || g(e, "$set_once"),
+      "unset" => g(props, "$unset"),
+      "groups" => g(props, "$groups")
     })
   end
 
@@ -49,13 +71,42 @@ defmodule Ket.Ingest.Compat do
   defp id(n) when is_integer(n), do: Integer.to_string(n)
   defp id(v), do: v
 
+  defp stable_uuid(v) when is_binary(v) and v != "" do
+    case JSON.uuid(v) do
+      {:ok, _} ->
+        v
+
+      :error ->
+        <<a::48, _::4, b::12, _::2, c::62, _::binary>> = :crypto.hash(:sha256, v)
+        {:ok, uuid} = Ecto.UUID.load(<<a::48, 8::4, b::12, 2::2, c::62>>)
+        uuid
+    end
+  end
+
+  defp stable_uuid(_), do: nil
+
   @segment_types ~w(track identify page screen group alias)
+  # analytics.js posts single calls to the one-letter paths
+  @segment_short %{
+    "t" => "track",
+    "i" => "identify",
+    "p" => "page",
+    "s" => "screen",
+    "g" => "group",
+    "a" => "alias",
+    "b" => "batch"
+  }
+
+  @doc "The Segment call type of a URL path segment (`track` or analytics.js's `t`), or nil."
+  @spec segment_type(String.t()) :: String.t() | nil
+  def segment_type(path) when path in @segment_types or path == "batch", do: path
+  def segment_type(path), do: Map.get(@segment_short, path)
 
   @doc "Segment call `type` (`track`, `identify`, `page`, `screen`, `group`, `alias`, `batch`) with an sk as write key."
-  @spec segment(String.t(), term()) :: {:ok, [map()]} | :error
-  def segment("batch", %{"batch" => batch}) when is_list(batch) do
+  @spec segment(String.t(), term()) :: {:ok, String.t() | nil, [map()]} | :error
+  def segment("batch", %{"batch" => batch} = body) when is_list(batch) do
     # a malformed entry stays in place (rejected `invalid_event`), so `rejected[].index` is the client's index
-    {:ok,
+    {:ok, write_key(body),
      Enum.map(batch, fn
        %{"type" => t} = m when t in @segment_types -> segment_event(t, m)
        _ -> :invalid
@@ -63,7 +114,7 @@ defmodule Ket.Ingest.Compat do
   end
 
   def segment(type, %{} = m) when type in @segment_types,
-    do: {:ok, [segment_event(type, m)]}
+    do: {:ok, write_key(m), [segment_event(type, m)]}
 
   def segment(_, _), do: :error
 
@@ -75,8 +126,8 @@ defmodule Ket.Ingest.Compat do
       "app_user_id" => id(g(m, "userId")),
       "anonymous_id" => id(g(m, "anonymousId")),
       "ts" => g(m, "timestamp"),
-      "uuid" => g(m, "messageId"),
-      "context" => if(is_map(g(m, "context")), do: g(m, "context")),
+      "uuid" => stable_uuid(g(m, "messageId")),
+      "context" => if(is_map(g(m, "context")), do: segment_context(g(m, "context"))),
       "properties" => props
     }
 
@@ -111,6 +162,24 @@ defmodule Ket.Ingest.Compat do
 
   defp segment_fields("alias", m, _, _),
     do: %{"event" => "$create_alias", "properties" => %{"$previous_id" => g(m, "previousId")}}
+
+  defp write_key(body), do: if(is_binary(g(body, "writeKey")), do: g(body, "writeKey"))
+
+  defp segment_context(c) do
+    page = if is_map(g(c, "page")), do: g(c, "page"), else: %{}
+    lib = if is_map(g(c, "library")), do: g(c, "library"), else: %{}
+
+    mapped = %{
+      "$current_url" => g(page, "url"),
+      "$pathname" => g(page, "path"),
+      "$referrer" => g(page, "referrer"),
+      "$title" => g(page, "title"),
+      "$lib" => g(lib, "name"),
+      "$lib_version" => g(lib, "version")
+    }
+
+    Map.merge(c, reject_nil(mapped))
+  end
 
   defp reject_nil(map), do: for({k, v} <- map, v != nil, into: %{}, do: {k, v})
 end

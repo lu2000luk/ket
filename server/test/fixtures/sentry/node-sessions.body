@@ -1,0 +1,3 @@
+{"sent_at":"2026-11-21T19:58:38.794Z","sdk":{"name":"sentry.javascript.node","version":"11.11.0"}}
+{"type":"sessions"}
+{"aggregates":[{"started":"2026-11-21T19:58:00.000Z","exited":2,"errored":0,"crashed":0}],"attrs":{"release":"app@1.2.3","environment":"staging"}}

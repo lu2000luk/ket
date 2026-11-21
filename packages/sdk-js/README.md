@@ -21,6 +21,16 @@ Behaviour worth knowing:
 - `cookieless: true` stores nothing (no localStorage, sessionStorage, cookie or IndexedDB) and disables `identify`.
 - Flags are evaluated lazily, on first use of `ket.flags`.
 
+## Flags
+
+Remote evaluation (local evaluation is #64), per `docs/plan/05-flags-targeting-marketing.md` §6.2–§6.5, §7.1 and §19.
+
+- Delivery: on first use the SDK opens `POST /f/v1/stream` (fetch with a streaming body reader; the same body as `POST /f/v1/evaluate`: `{context, exposures: "none"}`, no `keys`, so every client-visible flag). A `values` event replaces every value, `changed` replaces only the flags it names. 60 s without any data reconnects with a jittered backoff (0.5–1 s, doubling per failure in a row, at most 30 s). The first failure for a context without values from Ket runs one `/f/v1/evaluate`; after 3 failures in a row the SDK also polls `/f/v1/evaluate` every 60 s (and keeps retrying the stream, stopping the poll once it is back). An answer that is not `200 text/event-stream` (an old server, a `503` shedding load, a buffering proxy) stops the stream and polls. Returning to a page whose values are over a minute old re-evaluates. `identify` and `reset` close the stream and reopen it with the new context. The stream code is a lazy chunk (`src/flags-stream.ts`), outside the 4 KB flags budget.
+- Reads: `isEnabled` (boolean), `getValue` / `getDetails` (the caller default's JS type must match; a `null` default accepts anything), `getInt` (a safe integer), `getEnum` (a string that is one of the flag's members, and so is the default, when Ket sends the list as `enum` or `members`), `peek` and `getAll` (no exposure). A miss gives the caller's default with reason `ERROR` and `errorCode` `FLAG_NOT_FOUND`, `TYPE_MISMATCH`, `NOT_READY` (before the first values), or the code Ket answered for that flag (e.g. `NEEDS_REMOTE`), spelled as in `packages/flag-vectors`.
+- Result fields read from Ket: `value`, `variant`, `reason`, `reasonDetail`, `ruleId`, `fv` (as `flagVersion`), `id` (as `flagId`), `experimentId`, `errorCode`, and `enum` / `members`.
+- Exposures: logged on read, once per (unit, flag, variant) per hour, as `$flag_exposure` with `$flag`, `$flag_id`, `$variant`, `$reason`, `$rule_id`, `$flag_version`, `$experiment_id`, `$unit` and `$eval_source` (`remote`, `bootstrap`, `cache`; each only when known). Overrides, errors and `UNVERIFIED` values log none. A `$crash` event (crash plan, through a plugin's `capture`) gets `$active_flags`: `{key: variant}` of up to 50 flags read.
+- Bootstrap: `bootstrap` takes plain values or a server `flags.bootstrap()` blob. It is served only when it was evaluated for this browser's identity: `anonymousId` (adopted on a first visit), `appUserId` and, in a server blob, `contextHash`; otherwise the browser evaluates for itself.
+
 ## Autocapture
 
 On by default (`autocapture: false` turns it off; an object turns single switches off). It loads as a lazy chunk (`src/autocapture/`) and goes through consent like every other event.
@@ -81,12 +91,17 @@ ket.group({ userId: "u_42", groupType: "company", groupKey: "acme", properties: 
 // The Ket user token for the browser SDK's identify(…, { userToken }) (01 §4.7); ket.ai.mintUserToken is an alias.
 const userToken = await ket.users.mintToken("u_42", { ttlS: 86_400 });
 
+// SSR bootstrap (05 §6.5): the blob for the browser's `bootstrap` option; the browser logs the exposures.
+const boot = await ket.flags.bootstrap({ user: { anonymousId: cookieAnonId, appId: "u_42" } }, { keys: ["new-checkout"] });
+html += `<script id="__ket" type="application/json">${safeJson(boot)}</script>`;
+
 await ket.shutdown(); // before the process exits: drains the queue, waiting out backoffs for up to 30 s
 ```
 
 - Events: `capture({ event, userId | distinctId, anonymousId, properties, set, setOnce, unset, timestamp, uuid, sessionId, groups })`. Every event needs `userId` (or its synonym `distinctId`) or `anonymousId`; the SDK_SPEC §2 limits apply and `beforeSend` runs last. There is no session unless `sessionId` is passed (a browser session uuid forwarded by the app).
 - Queue: memory only, at most `maxQueue` events (10,000; the oldest are dropped and counted in `SDK_STATS.dropped`). A batch goes out at `flushAt` events (500) or every `flushIntervalMs` (1 s), up to 1000 events per frame, one request in flight. Each request times out after `timeoutMs` (10 s). Retries, 413 split, 415 re-encode, JSON fallback and the 1 h pause on 401/403 follow SDK_SPEC §4, like the browser SDK. Timers are unref'd, so call `shutdown()` (or `flush()`) before exit.
 - Edge runtimes: a Worker may be frozen once its response is sent, so pass the flush to the runtime: `ctx.waitUntil(ket.flush())`.
+- `flags.bootstrap(ctx, { keys, clientOnly })`: `POST /f/v1/evaluate` with the sk (`exposures: "none"`, `client_only: true` unless `clientOnly: false`) and returns `{version, contextHash, anonymousId?, appUserId?, flags: {key: {key, value, variant, reason, ruleId, flagVersion, flagId, enum?}}}`, JSON-serializable. It rejects when Ket answers an error or cannot be reached (render with defaults then). The blob holds only client-visible flags (what a pk would see) unless `clientOnly: false`; `keys` narrows it further. Local evaluation replaces the remote call in #64 (`evaluateRemote` in `src/server.ts`).
 - `users.mintToken(appUserId, { ttlS })`: HS256 compact JWS with `kid` in the header and the claims, `ttlS` 1 s to 7 days (default 24 h), via WebCrypto. `mintUserToken(identitySecret, appUserId, opts)` is the same without a client.
 
-Not here yet: local flag evaluation (#64), `uncaughtException` / `unhandledRejection` capture (crash plan), the OpenAI/Anthropic client helper, the optional file queue, and more than one request in flight.
+Not here yet: local flag evaluation, `flags.evaluate` / `evaluateAsync` and the server stream (#64), `uncaughtException` / `unhandledRejection` capture (crash plan), the OpenAI/Anthropic client helper, the optional file queue, and more than one request in flight.

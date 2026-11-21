@@ -1204,6 +1204,7 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_CONNECTORS_ALLOW_LOCAL_FILES` | `false` | SQLite connector files (03 §12) |
 | `KET_WORKERD_MODE` | `process` (the image and compose set `nocgroup`) | `process`, `sidecar` (k8s, accepted once the Helm chart lands), `nocgroup` (no cgroup delegation; the non-root image) |
 | `KET_WEBHOOKS_ALLOW_PRIVATE_NETWORK` | `false` | outbound webhooks may reach RFC 1918 / CGNAT / ULA targets; loopback and metadata stay blocked (§13) |
+| `KET_EXPORTS_ALLOW_PRIVATE_NETWORK` | `false` | batch export destinations (02 §12.1) may be RFC 1918 / CGNAT / ULA hosts, e.g. a MinIO on the same network; loopback and metadata stay blocked (§13) |
 | `KET_DOCS_URL` | `<KET_PUBLIC_URL>/docs` | base of the bundled markdown docs for error `type` URLs and UI links (R-4, OD-75) |
 | `KET_AUTO_MIGRATE` | `true` | run app-DB/CH migrations at boot (08 §6) |
 | `KET_PHONE_HOME` | `off` | opt-in anonymous usage ping (08 §9.5) |

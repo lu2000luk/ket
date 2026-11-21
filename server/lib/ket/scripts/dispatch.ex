@@ -9,7 +9,8 @@ defmodule Ket.Scripts.Dispatch do
       its next step; a GenServer call site can take the task's `{ref, outcome}` message instead of blocking;
     * `.background`: never awaited, at-most-once, on a `Task.Supervisor` bounded at `2 × procs × max_inflight`;
     * durable (`durable: true` handlers, always-durable families): `{:error, %Ket.Error{code: :durable_unavailable}}`
-      until roadmap #51 adds the WAL consumer and Oban path (03 §10).
+      until roadmap #51 adds the WAL consumer and Oban path (03 §10). An always-durable family whose job already
+      exists (`webhooks.receive`) calls `run_job/4` from inside that job instead.
 
   Sync outcome: `{:ok, %{results: [result], effects: [effect]}}`, results (non-null ones) and effects in handler
   order. Multiple handlers run by the catalog's `fanout` (03 §6.2 rule 1): `:pick` / `:single` stop at the first
@@ -31,7 +32,9 @@ defmodule Ket.Scripts.Dispatch do
         stable: target, canary: target | nil, canary_bp: 0..10_000,
         prefilter: (ctx -> boolean) | nil,       # compiled KEX `when` (03 §6.2 rule 2)
         sample: 0.0..1.0 | nil, timeout_ms: pos_integer | nil, decide: boolean,   # ai: ["decide"]
-        fail_mode: :closed | nil, durable: boolean}
+        fail_mode: :closed | nil, durable: boolean,
+        ttl_ms: pos_integer | nil,                # computed.compute: `computed.value(k, {ttlMs})`
+        auth: :sk | :pk | :pk_verified | nil}     # http.route: who may call it (02 Â§11.2, default :sk)
       target = %{deployment_id, version_key, scv_id, capabilities: [cap], on_behalf_of: member_id | nil}
   """
   use Supervisor
@@ -72,23 +75,40 @@ defmodule Ket.Scripts.Dispatch do
   @spec subscribed?(String.t(), String.t()) :: boolean()
   defdelegate subscribed?(env_id, name), to: Registry
 
+  @doc "The handlers of `hook_id` in `env_id` (priority order), `[]` when none."
+  @spec handlers(String.t(), String.t()) :: [map()]
+  defdelegate handlers(env_id, hook_id), to: Registry
+
+  @doc "`[{hook_id, handler}]` of the sync `http.route:<METHOD> <path>` hooks the script `script` (slug) handles."
+  @spec routes(String.t(), String.t()) :: [{String.t(), map()}]
+  defdelegate routes(env_id, script), to: Registry
+
   @doc """
   Dispatches `hook_id` in `env_id`. `ctx_fun` (0-arity, returns the JSON ctx) is called only when there are
   handlers. `:none` when there are none; otherwise see the moduledoc for each variant's return.
 
   Opts: `:trigger_id` (required: what fired the hook, e.g. the event uuid; seeds the idempotency key, sampling and
   the canary bucket of anonymous calls), `:user` (user or anonymous id: sticky canary), `:deadline_ms` (the caller's
-  remaining budget), `:request_id`, `:chain` (`(ctx, result, effects -> ctx)`, effect hooks) and `:on_effects`
+  remaining budget), `:request_id`, `:script` (run only that script's handlers: `/c/v1/fn/<script>`), `:chain` (`(ctx, result, effects -> ctx)`, effect hooks) and `:on_effects`
   (`([effect] -> any)`: applies a `.background` handler's validated effects through the owning context).
   """
   @spec run(String.t(), String.t(), (-> map()), keyword()) ::
           :none | :ok | {:ok, map()} | {:error, Error.t()} | Task.t()
   def run(env_id, hook_id, ctx_fun, opts) do
     case Registry.lookup(env_id, hook_id) do
-      nil -> :none
-      entry -> dispatch(env_id, hook_id, entry, ctx_fun, opts)
+      nil ->
+        :none
+
+      {family_id, variant, handlers, env} ->
+        case only(handlers, opts[:script]) do
+          [] -> :none
+          hs -> dispatch(env_id, hook_id, {family_id, variant, hs, env}, ctx_fun, opts)
+        end
     end
   end
+
+  defp only(handlers, nil), do: handlers
+  defp only(handlers, script), do: Enum.filter(handlers, &(&1.script == script))
 
   # step 1b, branch routing (03 §21.7, a later issue), replaces `handlers` here
   defp dispatch(env_id, hook_id, {family_id, variant, handlers, env}, ctx_fun, opts) do
@@ -111,6 +131,73 @@ defmodule Ket.Scripts.Dispatch do
       family.request_path? -> sync(handlers, ctx_fun, s)
       true -> Task.async(fn -> sync(handlers, ctx_fun, s) end)
     end
+  end
+
+  @doc """
+  Runs always-durable hook `hook_id` (the plain id) from inside the Oban job that carries it: the plain path of an
+  always-durable family is durable because it already runs in a job (03 §6.2), so the job's retries, backoff and
+  dead letter are the durability (03 §10.2). Roadmap #51's `Ket.Scripts.Jobs.Invoke` can call the same path.
+
+  Handlers of the plain id and of its `.background` alias run concurrently (independent invocations, rule 1), each
+  with its own deadline (`timeout_ms` or the family default, bounded by the family max) and the bridge's durable
+  limits. `:trigger_id` must be stable across the job's retries (the job or message id): the idempotency key, and
+  with it every bridge write, dedupes on it. `:none` without handlers, `{:ok, %{results, effects}}` when none
+  failed, otherwise `{:error, %Ket.Error{code: :hook_failed}}` (the job fails and Oban retries), and
+  `{:error, %Ket.Error{code: :unavailable}}` on a node without the dispatcher.
+  """
+  @spec run_job(String.t(), String.t(), (-> map()), keyword()) ::
+          :none | {:ok, map()} | {:error, Error.t()}
+  def run_job(env_id, hook_id, ctx_fun, opts) do
+    {:ok, %{family: family_id, variant: :sync, key: key}} = HookCatalog.parse_id(hook_id)
+    {:ok, %{always_durable?: true} = family} = HookCatalog.family(family_id)
+    alias_id = family_id <> ".background" <> if(key, do: ":" <> key, else: "")
+
+    entries =
+      for id <- [hook_id, alias_id],
+          entry <- List.wrap(Registry.lookup(env_id, id)),
+          do: {id, entry}
+
+    cond do
+      # shortcut: the job runs on its own node; until #51 forwards to a `scripts` node, jobs and scripts share one
+      not Registry.running?() ->
+        {:error, Error.new(:unavailable, "this node does not run scripts")}
+
+      entries == [] ->
+        :none
+
+      true ->
+        durable_job(env_id, family, entries, ctx_fun, opts)
+    end
+  end
+
+  defp durable_job(env_id, family, entries, ctx_fun, opts) do
+    v = HookCatalog.variant(family, :sync)
+    ctx = ctx_fun.()
+
+    entries
+    |> Enum.flat_map(fn {id, {_family_id, variant, handlers, env}} ->
+      s = %{
+        env_id: env_id,
+        env: env,
+        hook: id,
+        family: family,
+        variant: variant,
+        trigger: Keyword.fetch!(opts, :trigger_id),
+        user: opts[:user],
+        opts: opts,
+        class: :durable,
+        allowed: v.effects_allowed,
+        sink: :return
+      }
+
+      for h <- handlers, do: {h, Map.put(s, :timeout, sync_timeout(h, v))}
+    end)
+    |> Enum.map(fn {h, s} ->
+      Task.async(fn -> {h, call(h, ctx, Map.put(s, :deadline, now_ms() + s.timeout))} end)
+    end)
+    # bounded: every invocation gives up at its deadline plus the Runtime's Finch slack
+    |> Task.await_many(:infinity)
+    |> fold(%{v | fail_mode: :closed})
   end
 
   # durable execution (03 §10: WAL consumer + Oban) is roadmap #51; it replaces this
@@ -318,7 +405,7 @@ defmodule Ket.Scripts.Dispatch do
         env_id: s.env_id,
         project_id: s.env.project_id,
         org_id: s.env.org_id,
-        variant: s.variant,
+        variant: if(s.class == :durable, do: :durable, else: s.variant),
         request_path: s.class == :request
       })
 

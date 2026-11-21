@@ -3,3 +3,4 @@
 *.bin binary
 *.kpk binary
 *.mmdb binary
+*.body binary

@@ -1,6 +1,6 @@
 defmodule Ket.Ingest.Tables do
   @moduledoc """
-  Owner of the edge ETS tables (rate buckets, batch-id cache, consent and enrichment configs, cookieless salts) and their periodic
+  Owner of the edge ETS tables (rate buckets, batch-id cache, consent and enrichment configs, cookieless salts, group types) and their periodic
   sweep; clears a cached consent config on its change message. Edge role child.
   """
   use GenServer

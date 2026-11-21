@@ -1,0 +1,59 @@
+{
+  "batch": [
+    {
+      "type": "identify",
+      "userId": "user_42",
+      "traits": { "email": "ada@example.com", "plan": "pro" },
+      "messageId": "node-next-1763715605000-8f1c2d3e",
+      "timestamp": "2026-11-21T09:00:05.000Z",
+      "context": { "library": { "name": "@segment/analytics-node", "version": "2.2.0" } },
+      "_metadata": { "jsRuntime": "node" },
+      "integrations": {}
+    },
+    {
+      "type": "track",
+      "event": "Order Completed",
+      "userId": "user_42",
+      "properties": {
+        "revenue": 99.9,
+        "currency": "EUR",
+        "products": [{ "sku": "A1", "price": 99.9 }]
+      },
+      "messageId": "node-next-1763715606000-8f1c2d3f",
+      "timestamp": "2026-11-21T09:00:06.000Z",
+      "context": { "library": { "name": "@segment/analytics-node", "version": "2.2.0" } }
+    },
+    {
+      "type": "page",
+      "name": "Home",
+      "anonymousId": "anon-1",
+      "properties": { "url": "https://shop.example.com/", "path": "/", "title": "Home" },
+      "messageId": "node-next-1763715607000-8f1c2d40",
+      "timestamp": "2026-11-21T09:00:07.000Z"
+    },
+    {
+      "type": "screen",
+      "name": "Checkout",
+      "userId": "user_42",
+      "properties": { "step": 2 },
+      "messageId": "node-next-1763715608000-8f1c2d41",
+      "timestamp": "2026-11-21T09:00:08.000Z"
+    },
+    {
+      "type": "group",
+      "groupId": "acme-inc",
+      "userId": "user_42",
+      "traits": { "name": "Acme Inc", "employees": 120 },
+      "messageId": "node-next-1763715609000-8f1c2d42",
+      "timestamp": "2026-11-21T09:00:09.000Z"
+    },
+    {
+      "type": "alias",
+      "previousId": "anon-1",
+      "userId": "user_42",
+      "messageId": "node-next-1763715610000-8f1c2d43",
+      "timestamp": "2026-11-21T09:00:10.000Z"
+    }
+  ],
+  "sentAt": "2026-11-21T09:00:10.500Z"
+}

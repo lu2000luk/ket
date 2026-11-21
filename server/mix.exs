@@ -48,7 +48,7 @@ defmodule Ket.MixProject do
       {:locus, "~> 2.3.17"},
       {:ua_inspector, "~> 3.12.0"},
       # ua_inspector pins hackney 1.x for its database downloader, which Ket never runs; 4.x has the advisory fixes
-      {:hackney, "~> 4.12.3", override: true},
+      {:hackney, "~> 4.11.1", override: true},
       # config, auth
       {:nimble_options, "~> 1.2.0"},
       {:argon2_elixir, "~> 4.1.3"},

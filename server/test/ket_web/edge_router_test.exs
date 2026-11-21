@@ -601,7 +601,7 @@ defmodule KetWeb.Edge.RouterTest do
     test "prefixes of subsystems that are not built answer a Ket.Error 404" do
       for path <- [
             "/ai/v1/chat/completions",
-            "/f/v1/evaluate",
+            "/f/v0/x",
             "/c/v0/x",
             "/ofrep/v1/x",
             "/api/v1/x",

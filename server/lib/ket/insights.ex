@@ -22,7 +22,7 @@ defmodule Ket.Insights do
   nil where a value is in only some of them; `compare` carries series only (no formula), and the previous
   period picks its own top values too.
   """
-  use Boundary, deps: [Ket.Query, Ket.Error], exports: []
+  use Boundary, deps: [Ket.Query, Ket.Error], exports: [SQL]
 
   alias Ket.Error
   alias Ket.Insights.{Cache, Correlation, Funnels, Lifecycle, Paths, Stickiness}
@@ -155,7 +155,9 @@ defmodule Ket.Insights do
     if cache, do: Cache.fetch(Cache.key(ctx.env_id, c, cache), run, cache), else: run.()
   end
 
-  defp with_slot(ctx, fun) do
+  @doc false
+  # also `Ket.Insights.SQL`: `ctx` needs `env_id` and `limits`
+  def with_slot(ctx, fun) do
     deadline = System.monotonic_time(:millisecond) + ctx.limits.queue_wait_ms
 
     with :ok <- acquire(ctx, deadline) do

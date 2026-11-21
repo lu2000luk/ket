@@ -1,0 +1,404 @@
+defmodule KetWeb.Edge.Flags do
+  @moduledoc """
+  `/f/v1` (05 §6.2): remote flag evaluation, the SDK rule payload and explicit exposures, with a `ket_pk_` or
+  `ket_sk_` key in `authorization: Bearer …` and an optional `ket-user-token`. Every request takes a token of the
+  key's (and for pk the IP's) ingest rate bucket (`Ket.Ingest.RateLimit`; an exposure batch takes one per item)
+  and an in-flight slot (`Ket.Ingest.Inflight`).
+
+  | Route | Auth | Body → response |
+  |---|---|---|
+  | `POST /f/v1/evaluate` | pk (+ token) or sk | `{"context", "keys"?, "client_only"?, "exposures"?: "auto" \\| "all" \\| "none"}` → `{"version", "flags": {key: result}}` |
+  | `GET /f/v1/rules` | sk | the §4.3 payload, gzip (`content-encoding: gzip` unless the client does not accept it); `ETag`, `If-None-Match` → 304 |
+  | `POST /f/v1/exposures` | pk (+ token) or sk | `{"context", "exposures": [{"key", "variant", "reason"?, "ruleId"?, "fv"?, "unit"?, "ts"?}]}` → `{"accepted"}` |
+
+  A result is `Ket.Flags.Eval.Result.json/1`: `value`, `variant`, `reason`, `reasonDetail`, `ruleId`, `fv`, `id`,
+  `experimentId`, `errorCode` (nil fields left out) and `enum` (enum flags: the declared members, R-14). A pk sees
+  only `client_visible` flags: a requested key it may not see is left out exactly like an unknown one. An sk may ask
+  for the same set with `"client_only": true` (SSR bootstrap, 05 §6.5); it stays trusted. Identity and
+  context filling are `Ket.Flags.Snapshot.evaluate_all/3` (01 §4.7: `UNVERIFIED` for `server`-locality flags
+  without a valid token for `context.user.appId`); the edge adds `request.ip`, `request.userAgent` and
+  `geo.country` (`Ket.Ingest.Region`). `include` (messages, offers) is not served yet.
+
+  Exposures (05 §7.1) become `$flag_exposure` events through `Ket.Ingest.append_events/3` (consent, then the WAL;
+  `Ket.Ingest.Rows` routes them to `flag_exposures`), deduplicated per node for 1 h per (env, unit, flag, variant).
+  `evaluate` records them after the response is sent: `auto` (default) for the flags named in `keys` (a client SDK
+  evaluating everything logs its own exposures on read), `all` for every returned flag, `none` for none; never
+  for a flag with `track: false`, an `ERROR` or an `UNVERIFIED` result. `POST /f/v1/exposures` answers after the WAL
+  ack; items naming a flag the caller cannot see or a variant the flag lacks are skipped, and an unverified pk
+  caller's items carry no experiment.
+  """
+  import Plug.Conn
+
+  alias Ket.{Error, Ingest, Keys}
+  alias Ket.Flags.Eval.Result
+  alias Ket.Flags.Snapshot
+  alias Ket.Ingest.{Dedup, Inflight, RateLimit}
+  alias KetWeb.Problem
+
+  @max_body 262_144
+  @max_items 1000
+  @dedupe_ms 3_600_000
+  @modes ~w(auto all none)
+
+  @doc "Serves a `/f/v1/…` request."
+  def call(%{path_info: ["f", "v1" | path]} = conn) do
+    case authenticate(conn) do
+      {:ok, a} ->
+        route(conn.method, path, conn, a)
+
+      :error ->
+        Problem.send(conn, Error.new(:unauthenticated, "a ket_pk_ or ket_sk_ key is required"))
+    end
+  end
+
+  defp authenticate(conn) do
+    with "Bearer " <> token <- header(conn, "authorization"),
+         {:ok, key} <- Keys.authenticate_public(token),
+         do: {:ok, Map.put(key, :user_token, header(conn, "ket-user-token"))},
+         else: (_ -> :error)
+  end
+
+  defp route("POST", ["evaluate"], conn, a), do: admit(conn, a, 1, &evaluate/2)
+
+  defp route("GET", ["rules"], conn, %{kind: :pk}),
+    do: Problem.send(conn, Error.new(:forbidden, "this endpoint needs a secret key"))
+
+  defp route("GET", ["rules"], conn, a), do: admit(conn, a, 1, &rules/2)
+  defp route("POST", ["exposures"], conn, a), do: admit(conn, a, 1, &exposures/2)
+
+  defp route(_method, _path, conn, _a),
+    do: Problem.send(conn, Error.new(:not_found, "no such route"))
+
+  # the handler returns {conn, after_response}; the in-flight slot is not held for the after-response work
+  defp admit(conn, a, cost, handler) do
+    with :ok <- rate(conn, a, cost),
+         {conn, after_response} <- Inflight.run(fn -> handler.(conn, a) end) do
+      after_response.()
+      conn
+    else
+      :full ->
+        conn
+        |> put_resp_header("connection", "close")
+        |> Problem.send(Error.new(:unavailable, "too many requests in flight", %{retry_after: 1}))
+
+      {:error, %Error{} = e} ->
+        Problem.send(conn, e)
+    end
+  end
+
+  defp rate(conn, a, cost) do
+    case RateLimit.check(a, client_ip(conn), cost) do
+      :ok ->
+        :ok
+
+      {:error, secs} ->
+        {:error, Error.new(:rate_limited, "rate limit exceeded", %{retry_after: secs})}
+    end
+  end
+
+  # --- evaluate ---
+
+  defp evaluate(conn, a) do
+    with {:ok, body, conn} <- body(conn),
+         {:ok, req} <- evaluate_body(body),
+         {:ok, version, results} <-
+           Snapshot.evaluate_all(a.env_id, req.context,
+             client_only: a.kind == :pk or req.client_only,
+             trusted: a.kind == :sk,
+             user_token: a.user_token,
+             keys: req.keys,
+             request: facts(conn)
+           ) do
+      flags = Map.new(results, fn {k, r} -> {k, Result.json(r)} end)
+      conn = json(conn, 200, %{version: version, flags: flags})
+
+      exposed =
+        case {req.mode, req.keys} do
+          {"all", _} -> Map.values(results)
+          {"auto", keys} when is_list(keys) -> Map.values(results)
+          _ -> []
+        end
+
+      {conn, fn -> record(conn, a, req.context, exposed, "remote") end}
+    else
+      {:error, %Error{} = e} -> {Problem.send(conn, e), &noop/0}
+      %Plug.Conn{} = sent -> {sent, &noop/0}
+    end
+  end
+
+  defp evaluate_body(body) do
+    with {:ok, b} <- decode(body),
+         {:ok, ctx} <- context(b),
+         {:ok, keys} <- keys(b["keys"]),
+         {:mode, mode} when mode in @modes <- {:mode, b["exposures"] || "auto"},
+         {:client_only, co} when is_boolean(co) <-
+           {:client_only, Map.get(b, "client_only", false)} do
+      {:ok, %{context: ctx, keys: keys, mode: mode, client_only: co}}
+    else
+      {:error, _} = error -> error
+      {:mode, _} -> {:error, invalid(~s(exposures must be "auto", "all" or "none"))}
+      {:client_only, _} -> {:error, invalid("client_only must be a boolean")}
+    end
+  end
+
+  defp context(b) do
+    case b["context"] || %{} do
+      %{} = ctx -> {:ok, ctx}
+      _ -> {:error, invalid("context must be an object")}
+    end
+  end
+
+  defp keys(nil), do: {:ok, nil}
+
+  defp keys(keys) when is_list(keys) and length(keys) <= @max_items do
+    if Enum.all?(keys, &is_binary/1),
+      do: {:ok, Enum.uniq(keys)},
+      else: {:error, invalid("keys must be strings")}
+  end
+
+  defp keys(_), do: {:error, invalid("keys must list at most #{@max_items} flag keys")}
+
+  # --- rules ---
+
+  defp rules(conn, a) do
+    case Snapshot.payload(a.env_id) do
+      {:ok, p} ->
+        etag = ~s("#{p.etag}")
+        conn = put_resp_header(conn, "etag", etag)
+
+        conn =
+          cond do
+            not_modified?(conn, etag) ->
+              send_resp(conn, 304, "")
+
+            gzip?(conn) ->
+              conn
+              |> put_resp_content_type("application/json")
+              |> put_resp_header("content-encoding", "gzip")
+              |> put_resp_header("vary", "accept-encoding")
+              |> send_resp(200, p.gzip)
+
+            true ->
+              conn |> put_resp_header("vary", "accept-encoding") |> json(200, p.payload)
+          end
+
+        {conn, &noop/0}
+
+      {:error, e} ->
+        {Problem.send(conn, e), &noop/0}
+    end
+  end
+
+  defp gzip?(conn) do
+    case header(conn, "accept-encoding") do
+      # no header: any coding is acceptable (RFC 9110 §12.5.3); SDKs send none
+      nil -> true
+      v -> v |> String.downcase() |> String.contains?("gzip")
+    end
+  end
+
+  # If-None-Match uses the weak comparison (RFC 9110 §13.1.2)
+  defp not_modified?(conn, etag) do
+    case header(conn, "if-none-match") do
+      nil ->
+        false
+
+      v ->
+        v
+        |> String.split(",")
+        |> Enum.map(&(&1 |> String.trim() |> String.replace_prefix("W/", "")))
+        |> Enum.any?(&(&1 == etag or &1 == "*"))
+    end
+  end
+
+  # --- exposures ---
+
+  defp exposures(conn, a) do
+    with {:ok, body, conn} <- body(conn),
+         {:ok, b} <- decode(body),
+         {:ok, ctx} <- context(b),
+         {:ok, items} <- items(b["exposures"]),
+         # the request already took one token
+         :ok <- if(length(items) > 1, do: rate(conn, a, length(items) - 1), else: :ok),
+         {:ok, _version, l} <- Snapshot.loaded(a.env_id) do
+      verified = verified?(a, ctx)
+      results = Enum.flat_map(items, &item_result(&1, l.flags[&1["key"]], a, verified))
+
+      case append(conn, a, ctx, results, "sdk") do
+        :ok -> {json(conn, 200, %{accepted: length(results)}), &noop/0}
+        {:error, e} -> {Problem.send(conn, e), &noop/0}
+      end
+    else
+      {:error, %Error{} = e} -> {Problem.send(conn, e), &noop/0}
+      %Plug.Conn{} = sent -> {sent, &noop/0}
+    end
+  end
+
+  defp items(items) when is_list(items) and items != [] and length(items) <= @max_items do
+    if Enum.all?(items, &item?/1),
+      do: {:ok, items},
+      else: {:error, invalid(~s(each exposure needs a "key" and a "variant" string))}
+  end
+
+  defp items(_), do: {:error, invalid("exposures must list 1..#{@max_items} exposures")}
+
+  defp item?(%{"key" => k, "variant" => v}) when is_binary(k) and is_binary(v), do: true
+  defp item?(_), do: false
+
+  # {result, ts}: only for a flag the caller may see and one of its variants
+  defp item_result(i, %{variants: variants} = f, a, verified) do
+    if (a.kind == :sk or f.client_visible) and Map.has_key?(variants, i["variant"]) do
+      [
+        {%Result{
+           key: i["key"],
+           flag_id: f.id,
+           variant: i["variant"],
+           reason: str(i["reason"]),
+           rule_id: str(i["ruleId"]),
+           flag_version: if(is_integer(i["fv"]), do: i["fv"], else: f.fv),
+           experiment_id: if(verified, do: experiment(f.exp, i["ruleId"])),
+           unit: str(i["unit"]),
+           track: true
+         }, i["ts"]}
+      ]
+    else
+      []
+    end
+  end
+
+  defp item_result(_i, _f, _a, _verified), do: []
+
+  defp experiment(%{"id" => id, "rule" => rule}, rule) when is_binary(rule), do: id
+  defp experiment(_, _), do: nil
+
+  defp verified?(a, ctx) do
+    case ctx["user"] do
+      %{"appId" => app} when is_binary(app) -> Keys.verified?(a, a.user_token, app)
+      _ -> a.kind == :sk
+    end
+  end
+
+  # after the response: a failed append loses only analytics
+  defp record(_conn, _a, _ctx, [], _source), do: :ok
+
+  defp record(conn, a, ctx, results, source) do
+    exposed =
+      for r <- results, r.track and r.reason not in ["ERROR", "UNVERIFIED"], do: {r, nil}
+
+    _ = append(conn, a, ctx, exposed, source)
+    :ok
+  end
+
+  # `pairs`: [{result, ts | nil}]; no distinct id (neither appId nor anonymousId) records nothing
+  defp append(conn, a, ctx, pairs, source) do
+    user = if is_map(ctx["user"]), do: ctx["user"], else: %{}
+    {anon, app} = {str(user["anonymousId"]), str(user["appId"])}
+    verified = verified?(a, ctx)
+    now = System.os_time(:millisecond)
+
+    fresh =
+      pairs
+      |> Enum.map(fn {r, ts} ->
+        {{:flag_exposure, r.unit || app || anon, r.key, r.variant}, r, ts}
+      end)
+      |> Enum.uniq_by(&elem(&1, 0))
+      |> Enum.reject(fn {id, _, _} ->
+        (anon == nil and app == nil) or Dedup.seen?(a.env_id, id)
+      end)
+
+    events =
+      for {_, r, ts} <- fresh, do: event(r, anon, app, verified, source, time(ts, now))
+
+    with :ok <- Ingest.append_events(a, events, facts_for_consent(conn)) do
+      for {id, _, _} <- fresh, do: Dedup.put(a.env_id, id, @dedupe_ms)
+      :ok
+    end
+  end
+
+  defp event(r, anon, app, verified, source, ts) do
+    props =
+      %{
+        "$flag" => r.key,
+        "$flag_id" => r.flag_id,
+        "$variant" => r.variant,
+        "$reason" => r.reason,
+        "$rule_id" => r.rule_id,
+        "$flag_version" => r.flag_version,
+        "$experiment_id" => r.experiment_id,
+        "$unit" => r.unit,
+        "$eval_source" => source
+      }
+      |> Map.reject(&is_nil(elem(&1, 1)))
+      |> Jason.encode!()
+
+    {"$flag_exposure", ts, anon, app, nil, nil, 0, Ecto.UUID.bingenerate(), props, nil, nil, [],
+     [], verified}
+  end
+
+  defp time(ms, _now) when is_integer(ms) and ms > 0, do: ms
+  defp time(_, now), do: now
+
+  # --- request facts ---
+
+  defp facts(conn) do
+    country =
+      case region(conn) do
+        r when is_binary(r) -> r |> String.split("-") |> hd()
+        nil -> nil
+      end
+
+    %{
+      "request" => %{"ip" => client_ip(conn), "userAgent" => header(conn, "user-agent")},
+      "geo" => if(country, do: %{"country" => country}, else: %{})
+    }
+  end
+
+  defp facts_for_consent(conn),
+    do: %{
+      ip: client_ip(conn),
+      region: region(conn),
+      gpc: header(conn, "sec-gpc") == "1",
+      user_agent: header(conn, "user-agent")
+    }
+
+  defp region(conn), do: Ingest.Region.resolve(conn.remote_ip, conn.req_headers, client_ip(conn))
+
+  # --- plumbing ---
+
+  defp body(conn) do
+    case read_body(conn, length: @max_body) do
+      {:ok, body, conn} ->
+        {:ok, body, conn}
+
+      {:more, _, conn} ->
+        conn
+        |> put_resp_header("connection", "close")
+        |> Problem.send(Error.new(:payload_too_large, "the request body is too large"))
+
+      {:error, _} ->
+        Problem.send(conn, Error.new(:request_timeout, "the request body timed out"))
+    end
+  end
+
+  defp decode(body) do
+    case Jason.decode(body) do
+      {:ok, %{} = map} -> {:ok, map}
+      _ -> {:error, invalid("the body must be a JSON object")}
+    end
+  end
+
+  defp str(s) when is_binary(s) and s != "", do: s
+  defp str(_), do: nil
+
+  defp noop, do: :ok
+
+  defp invalid(msg), do: Error.new(:invalid_input, msg)
+
+  defp client_ip(conn), do: Ingest.client_ip(conn.remote_ip, header(conn, "x-forwarded-for"))
+
+  defp header(conn, name), do: conn |> get_req_header(name) |> List.first()
+
+  defp json(conn, status, body),
+    do:
+      conn |> put_resp_content_type("application/json") |> send_resp(status, Jason.encode!(body))
+end
