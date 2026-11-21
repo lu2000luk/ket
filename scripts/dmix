@@ -1,0 +1,22 @@
+#!/usr/bin/env sh
+# Run mix for server/ in a pinned Linux container (argon2_elixir/muontrap don't build on plain Windows).
+# deps/ and _build/ live in per-checkout Docker volumes (native VM disk, incremental), seeded from the
+# main checkout's volumes on first use so a fresh worktree starts compiled.
+# Usage: scripts/dmix <mix args...>   e.g. MIX_ENV=test scripts/dmix test
+set -e
+root=$(cd "$(dirname "$0")/.." && (pwd -W 2>/dev/null || pwd))
+key=$(basename "$root" | tr -c 'a-zA-Z0-9_.\n-' '-')
+img=ket-dev:2  # bump when dev.Dockerfile changes
+docker image inspect $img >/dev/null 2>&1 || docker build -q -t $img -f "$(dirname "$0")/dev.Dockerfile" "$(dirname "$0")" >/dev/null
+for v in deps build; do
+  if ! docker volume inspect "ket-$v-$key" >/dev/null 2>&1; then
+    docker volume create "ket-$v-$key" >/dev/null
+    if [ "$key" != ket ] && docker volume inspect "ket-$v-ket" >/dev/null 2>&1; then
+      MSYS_NO_PATHCONV=1 docker run --rm -v "ket-$v-ket:/from" -v "ket-$v-$key:/to" $img cp -a /from/. /to/
+    fi
+  fi
+done
+MSYS_NO_PATHCONV=1 exec docker run --rm -i \
+  -v "$root:/repo" -v "ket-deps-$key:/repo/server/deps" -v "ket-build-$key:/repo/server/_build" \
+  -v ket-hex:/root/.hex -v ket-cargo:/usr/local/cargo/registry \
+  -w /repo/server -e MIX_ENV -e KET_DEPS_HOST=host.docker.internal $img mix "$@"
