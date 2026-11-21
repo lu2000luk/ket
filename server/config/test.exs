@@ -2,6 +2,9 @@ import Config
 
 config :logger, level: :warning
 
+# the edge role's GeoIP loaders find no database in tests (Ket.Ingest.GeoTest loads the fixtures)
+config :locus, log_level: :none
+
 config :ket, start_admin: false
 
 # runtime tests start their own Ket.Scripts.Runtime against the workerd binary (test/ket/scripts)

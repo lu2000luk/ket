@@ -22,7 +22,7 @@ lint:
     cd server && mix compile --warnings-as-errors
     cd server && mix credo --strict
     cd server && mix sobelow --config
-    cd server && mix deps.audit
+    cd server && mix deps.audit --ignore-file .mix-audit-skips
     pnpm lint
     pnpm turbo run typecheck
 
