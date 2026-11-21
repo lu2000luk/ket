@@ -1,0 +1,49 @@
+defmodule Ket.Webhooks.Incoming do
+  @moduledoc """
+  An incoming webhook endpoint (`webhook_incoming`, 03 §6.2): `POST /i/v1/hooks/<id>` runs `webhooks.receive:<name>`
+  of its environment after `Ket.Webhooks.Verify` accepts the request under `scheme`.
+  """
+  use Ket.ID.Schema, prefix: "whk"
+
+  @type t :: %__MODULE__{}
+
+  @schemes [:standard_webhooks, :stripe, :github, :hmac, :none]
+
+  @doc "The verification schemes."
+  def schemes, do: @schemes
+
+  @derive {Inspect, except: [:secret, :previous_secret]}
+  schema "webhook_incoming" do
+    field :org_id, Ket.ID.Type, prefix: "org"
+    field :env_id, Ket.ID.Type, prefix: "env"
+    field :name, :string
+    field :scheme, Ecto.Enum, values: @schemes
+    field :secret, :string, redact: true
+    field :previous_secret, :string, redact: true
+    field :previous_expires_at, :utc_datetime_usec
+    field :signature_header, :string
+    field :description, :string
+    field :enabled, :boolean, default: true
+    timestamps()
+    field :deleted_at, :utc_datetime_usec
+  end
+
+  @doc false
+  # the scheme is fixed at create: its secret would not fit another one
+  def changeset(e, attrs, :create), do: e |> cast(attrs, [:scheme]) |> changeset(attrs, :update)
+
+  def changeset(e, attrs, :update) do
+    e
+    |> cast(attrs, [:name, :signature_header, :description, :enabled])
+    |> validate_required([:name, :scheme])
+    |> validate_format(:name, ~r/\A[A-Za-z0-9_.-]{1,100}\z/,
+      message: "must be 1-100 of A-Z a-z 0-9 _ . -"
+    )
+    |> update_change(:signature_header, &String.downcase/1)
+    |> validate_format(:signature_header, ~r/\A[a-z0-9-]{1,100}\z/,
+      message: "must be an HTTP header name"
+    )
+    |> validate_length(:description, max: 1000)
+    |> unique_constraint(:name, name: :webhook_incoming_env_id_name_index)
+  end
+end

@@ -16,4 +16,11 @@ config :ket, Ket.Repo.Lite,
 # os_mon only for disksup (the WAL free-disk gate, Ket.Ingest.WAL.Log)
 config :os_mon, start_cpu_sup: false, start_memsup: false
 
+# UA parsing (02 §3.5): the Matomo device-detector regexes committed in priv/ua_inspector (see NOTICE); refreshing
+# them is a dev step (`mix ua_inspector.download --force`), never a runtime download
+config :ua_inspector, init: {Ket.Ingest.UA, :configure}
+
+# GeoIP loader (Ket.Ingest.Geo): load failures only, never addresses
+config :locus, log_level: :error
+
 import_config "#{config_env()}.exs"

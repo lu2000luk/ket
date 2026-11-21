@@ -148,3 +148,35 @@ export const adv = async (ms: number) => {
   await vi.advanceTimersByTimeAsync(ms);
   await tick(40);
 };
+
+const enc = new TextEncoder();
+
+/** A fake `text/event-stream` response the test writes events into. */
+export function sse() {
+  let ctl!: ReadableStreamDefaultController<Uint8Array>;
+  const s = {
+    cancelled: false,
+    res: new Response(
+      new ReadableStream<Uint8Array>({
+        start: (c) => {
+          ctl = c;
+        },
+        cancel: () => {
+          s.cancelled = true;
+        },
+      }),
+      { headers: { "content-type": "text/event-stream" } },
+    ),
+    /** One event; `split` sends it in two chunks to exercise the line buffer. */
+    send(event: string, data: unknown, split = false) {
+      const t = `event: ${event}\r\ndata: ${JSON.stringify(data)}\r\n\r\n`;
+      if (split) {
+        ctl.enqueue(enc.encode(t.slice(0, 9)));
+        ctl.enqueue(enc.encode(t.slice(9)));
+      } else ctl.enqueue(enc.encode(t));
+    },
+    raw: (t: string) => ctl.enqueue(enc.encode(t)),
+    end: () => ctl.close(),
+  };
+  return s;
+}

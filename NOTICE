@@ -1,0 +1,18 @@
+Ket
+Copyright the Ket authors. Licensed under the GNU Affero General Public License v3.0 (see LICENSE).
+
+This product includes or downloads the following third-party data:
+
+IP Geolocation by DB-IP (https://db-ip.com)
+  DB-IP "IP to City Lite" and "IP to ASN Lite" databases, bundled in the Docker image under /var/lib/ket/geoip and
+  refreshed monthly when KET_GEOIP_AUTO_UPDATE=true. Licensed under the Creative Commons Attribution 4.0
+  International License (https://creativecommons.org/licenses/by/4.0/). DB-IP Lite is a reduced-accuracy subset at
+  city level; operators who need better city accuracy can supply a MaxMind GeoIP2/GeoLite2 file via KET_GEOIP_DB.
+
+Matomo Device Detector regexes (https://github.com/matomo-org/device-detector), release 6.5.0
+  server/priv/ua_inspector/*.yml, used through the ua_inspector library (Apache-2.0). Licensed under the GNU Lesser
+  General Public License v3.0 or later.
+
+MaxMind DB test databases (https://github.com/maxmind/MaxMind-DB, commit c454a21f31fd17f2843f16094e9afb3a14a42078)
+  server/test/fixtures/geoip/GeoIP2-City-Test.mmdb and GeoLite2-ASN-Test.mmdb, test fixtures only. Licensed under the
+  Apache License 2.0 or the MIT License, at your option. Copyright MaxMind, Inc.

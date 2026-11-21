@@ -65,7 +65,9 @@ defmodule KetWeb.EdgeConsentTest do
     end
   end
 
-  defp appended, do: IngestWALMemory.appended() |> Enum.flat_map(&elem(&1, 1))
+  # the WAL rows are {event, enrichment columns}
+  defp appended,
+    do: IngestWALMemory.appended() |> Enum.flat_map(&elem(&1, 1)) |> Enum.map(&elem(&1, 0))
 
   test "EEA visitor without a choice: nothing reaches the WAL, the drops are warnings", %{pk: pk} do
     conn = send_events(pk, events(3), [{"cf-ipcountry", "DE"}])

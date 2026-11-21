@@ -14,7 +14,8 @@ defmodule KetWeb do
       Ket.Keys,
       Ket.Ops,
       Ket.Scripts,
-      Ket.UserKV
+      Ket.UserKV,
+      Ket.Webhooks
     ],
     exports: [Admin, PathDispatch]
 end

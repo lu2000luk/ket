@@ -22,15 +22,16 @@ defmodule Ket.Ingest.JSON do
   @type slot :: {:ok, tuple()} | {:error, atom()} | :skip
 
   @doc """
-  Normalizes `events` (a list of maps) under `batch_id` (16 bytes or `nil`) and the batch `context`.
+  Normalizes `events` (a list of maps) under `batch_id` (16 bytes or `nil`) and the batch `context`; an event without
+  `ts` gets `default_ts` (the batch `sent_at`), else the receive time.
   Returns the slots in input order (the index is the uuid derivation index) and the warning codes.
   """
-  @spec events([term()], binary() | nil, map()) :: {[slot()], [atom()]}
-  def events(events, batch_id, context) do
+  @spec events([term()], binary() | nil, map(), integer() | nil) :: {[slot()], [atom()]}
+  def events(events, batch_id, context, default_ts \\ nil) do
     events
     |> Enum.with_index()
     |> Enum.map_reduce([], fn {e, i}, ws ->
-      {slot, w} = event(e, i, batch_id, context)
+      {slot, w} = event(e, i, batch_id, context, default_ts)
       {slot, w ++ ws}
     end)
   end
@@ -80,9 +81,9 @@ defmodule Ket.Ingest.JSON do
     end
   end
 
-  defp event(%{} = e, i, batch_id, context) do
+  defp event(%{} = e, i, batch_id, context, default_ts) do
     with {:ok, name} <- name(get(e, "event")),
-         {:ok, ts} <- ts(get(e, "ts")),
+         {:ok, ts} <- ts(get(e, "ts"), default_ts),
          {anon, app} when anon != nil or app != nil <-
            {id(get(e, "anonymous_id")), id(get(e, "app_user_id"))} do
       build(e, i, name, ts, anon, app, batch_id, context)
@@ -92,7 +93,7 @@ defmodule Ket.Ingest.JSON do
     end
   end
 
-  defp event(_, _, _, _), do: {{:error, :invalid_event}, []}
+  defp event(_, _, _, _, _), do: {{:error, :invalid_event}, []}
 
   defp build(e, i, name, ts, anon, app, batch_id, context) do
     ctx = Map.merge(obj(context), obj(get(e, "context")))
@@ -134,10 +135,11 @@ defmodule Ket.Ingest.JSON do
   defp name(n) when is_binary(n) and n != "", do: {:ok, n}
   defp name(_), do: {:error, :invalid_event}
 
-  # a missing ts is the receive time: the clock-skew step (enrichment) corrects it like any other
-  defp ts(nil), do: {:ok, System.os_time(:millisecond)}
+  # a missing ts is sent_at (client clock, the skew step corrects it like any other) or the receive time
+  defp ts(nil, nil), do: {:ok, System.os_time(:millisecond)}
+  defp ts(nil, default_ts), do: {:ok, default_ts}
 
-  defp ts(v) do
+  defp ts(v, _) do
     case time(v) do
       {:ok, _} = ok -> ok
       :error -> {:error, :invalid_timestamp}

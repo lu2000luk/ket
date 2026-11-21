@@ -3,12 +3,13 @@
 import type { KpkEvent, Props } from "@ket/wire";
 import { buildFrame, jsonBody, stamp, withUuids, type Zip } from "./frame.ts";
 import { type Counters, sanitize } from "./limits.ts";
+import { createServerFlags, type KetServerFlags, type ServerFlagsOptions } from "./server-flags.ts";
 import type { Frame } from "./store.ts";
 import { type IdentitySecret, type MintOptions, mintUserToken } from "./token.ts";
-import type { EvalContext, KetBootstrap } from "./types.ts";
-import { DAY, hash, isObj, timeoutSignal, tm, uuidv7 } from "./util.ts";
+import { DAY, timeoutSignal, tm, uuidv7 } from "./util.ts";
 
 export type { KpkEvent, Props } from "@ket/wire";
+export type { FlagPayload, KetServerFlags, ServerFlagsOptions } from "./server-flags.ts";
 export type { IdentitySecret, MintOptions } from "./token.ts";
 export type { EvalContext, EvaluationDetails, FlagValue, KetBootstrap } from "./types.ts";
 
@@ -37,6 +38,8 @@ export interface ServerOptions {
   identitySecret?: IdentitySecret;
   /** Runs last on every event, for redaction; null drops it. */
   beforeSend?: (e: KpkEvent) => KpkEvent | null;
+  /** Local flag evaluation (05 §6.3), on by default: rules download and stream at init. `false`: none. */
+  flags?: false | ServerFlagsOptions;
   debug?: boolean;
 }
 
@@ -78,17 +81,8 @@ export interface KetServer {
   shutdown(timeoutMs?: number): Promise<void>;
   users: { mintToken(appUserId: string, o?: MintOptions): Promise<string> };
   ai: { mintUserToken(appUserId: string, o?: MintOptions): Promise<string> };
-  flags: {
-    /**
-     * Evaluates for `ctx` and returns the blob for the browser's `bootstrap` option (05 §6.5).
-     * Logs no exposure: the browser does, on first read. Rejects when Ket cannot be reached.
-     * Only client-visible flags, as a pk would see them, unless `clientOnly: false`.
-     */
-    bootstrap(
-      ctx: EvalContext,
-      opts?: { keys?: string[]; clientOnly?: boolean },
-    ): Promise<KetBootstrap>;
-  };
+  /** Local evaluation (05 §6.3, §19); `shutdown()` closes it. */
+  flags: KetServerFlags;
 }
 
 const tsOf = (t: Date | number | undefined) =>
@@ -370,69 +364,13 @@ export function createServerClient(
       ? mintUserToken(o.identitySecret, appUserId, m)
       : Promise.reject(new Error("identitySecret is not configured"));
 
-  // The seam for local evaluation (#64): the rules payload and flags-core replace this remote call.
-  const evaluateRemote = async (ctx: EvalContext, keys?: string[], clientOnly = false) => {
-    const res = await fetch(`${host}/f/v1/evaluate`, {
-      method: "POST",
-      headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
-      body: JSON.stringify({
-        context: ctx,
-        ...(keys ? { keys } : {}),
-        exposures: "none",
-        ...(clientOnly ? { client_only: true } : {}),
-      }),
-      signal: timeoutSignal(timeoutMs),
-    });
-    if (!res.ok) {
-      await res.body?.cancel().catch(() => {});
-      throw new Error(`flag evaluation answered ${res.status}`);
-    }
-    const j = (await res.json()) as { version?: unknown; flags?: unknown };
-    return {
-      version: typeof j.version === "number" ? j.version : 0,
-      flags: isObj(j.flags) ? j.flags : {},
-    };
-  };
-
-  const bootstrap = async (
-    ctx: EvalContext,
-    opts?: { keys?: string[]; clientOnly?: boolean },
-  ): Promise<KetBootstrap> => {
-    // the blob goes into page HTML: by default only what a pk may see (05 §6.2 `client_only`)
-    const { version, flags } = await evaluateRemote(ctx, opts?.keys, opts?.clientOnly !== false);
-    const anon = ctx.user?.anonymousId;
-    const uid = ctx.user?.appId;
-    const out: KetBootstrap["flags"] = {};
-    for (const [k, f] of Object.entries(flags)) {
-      if (!isObj(f)) continue;
-      const d: Record<string, unknown> = {
-        key: k,
-        value: f.value ?? null,
-        reason: typeof f.reason === "string" ? f.reason : "STATIC",
-      };
-      for (const [to, from] of [
-        ["variant", "variant"],
-        ["reasonDetail", "reasonDetail"],
-        ["ruleId", "ruleId"],
-        ["errorCode", "errorCode"],
-        ["experimentId", "experimentId"],
-        ["flagId", "id"],
-        ["flagVersion", "fv"],
-        ["enum", "enum"],
-        ["enum", "members"],
-      ])
-        if (f[from] != null && d[to] === undefined) d[to] = f[from];
-      out[k] = d as unknown as KetBootstrap["flags"][string];
-    }
-    // The browser's identity key is "<anonymousId>|<appUserId>" (flags.ts), hashed the same way.
-    return {
-      version,
-      contextHash: hash(`${anon ?? ""}|${uid ?? ""}`),
-      ...(anon ? { anonymousId: anon } : {}),
-      ...(uid ? { appUserId: uid } : {}),
-      flags: out,
-    };
-  };
+  const flags = createServerFlags(o.flags, {
+    host,
+    key,
+    timeoutMs,
+    capture,
+    log,
+  });
 
   const person = (e: { set?: Props; setOnce?: Props }): Partial<KpkEvent> => ({
     ...(e.set ? { set: e.set } : {}),
@@ -453,6 +391,7 @@ export function createServerClient(
       ),
     flush: () => drain(),
     async shutdown(ms = 30_000) {
+      await flags.close(); // queues the last eval summary
       closed = true;
       clearTimeout(timer);
       timer = undefined;
@@ -468,6 +407,6 @@ export function createServerClient(
     },
     users: { mintToken: mint },
     ai: { mintUserToken: mint },
-    flags: { bootstrap },
+    flags,
   };
 }

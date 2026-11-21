@@ -2,13 +2,14 @@ defmodule KetWeb.Edge.Router do
   @moduledoc """
   The edge router (01 §2.3, 02 §6.1): plain `Plug.Router`, no sessions, CSRF or parsers. Ingest endpoints
   (02 §5.1) read the raw body and hand it to `Ket.Ingest.ingest/1`; `/f/v1` is `KetWeb.Edge.Flags`, `/c/v1`
-  `KetWeb.Edge.Computed`; `/ofrep/` answers 404 until OFREP lands.
+  `KetWeb.Edge.Computed`, incoming webhooks `KetWeb.Edge.Hooks`, the two `/ofrep/v1` evaluate routes
+  `KetWeb.Edge.OFREP`.
   """
   use Plug.Router
 
   alias Ket.{Error, Ingest}
   alias Ket.Ingest.{Compat, Inflight}
-  alias KetWeb.Edge.{Computed, Envelope, Flags, FlagStream}
+  alias KetWeb.Edge.{Computed, Envelope, Flags, FlagStream, Hooks, OFREP}
 
   @max_body Ingest.max_body()
   @read_opts [length: @max_body, read_length: 262_144, read_timeout: 5_000]
@@ -55,6 +56,10 @@ defmodule KetWeb.Edge.Router do
   post("/i/v1/envelope", do: Envelope.call(conn, :ket))
   post("/i/v1/sentry/api/:_project/envelope", do: Envelope.call(conn, :sentry))
   post("/i/v1/sentry/api/:_project/store", do: Envelope.call(conn, :store))
+  post("/i/v1/hooks/:id", do: Hooks.call(conn, id))
+
+  post("/ofrep/v1/evaluate/flags", do: OFREP.call(conn, nil))
+  post("/ofrep/v1/evaluate/flags/:key", do: OFREP.call(conn, key))
 
   match("/c/v1/*_path", do: Computed.call(conn))
   match("/f/v1/*_path", do: Flags.call(conn))

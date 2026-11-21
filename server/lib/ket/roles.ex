@@ -4,7 +4,7 @@ defmodule Ket.Roles do
   """
   use Boundary, deps: [Ket.Flags, Ket.Shard, Ket.Scripts, Ket.Ingest, Ket.UserKV], exports: []
 
-  alias Ket.Ingest.WAL
+  alias Ket.Ingest.{Geo, UA, WAL}
   alias Ket.Scripts.{Dispatch, Runtime}
 
   @doc """
@@ -24,8 +24,11 @@ defmodule Ket.Roles do
     end
   end
 
+  # the UA cache owner and the GeoIP loaders before the tables and WAL (02 §6.1)
   defp children(:edge),
-    do: [Ket.Ingest.Tables, Ket.Ingest.Warnings, Ket.Flags.StreamHub | WAL.children()]
+    do:
+      [UA | Geo.children()] ++
+        [Ket.Ingest.Tables, Ket.Ingest.Warnings, Ket.Flags.StreamHub | WAL.children()]
 
   # UserKV keys persist per key, every other shard key in `shard_state` (Ket.UserKV.Store delegates)
   defp children(:state),

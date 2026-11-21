@@ -14,7 +14,11 @@
       "type": "track",
       "event": "Order Completed",
       "userId": "user_42",
-      "properties": { "revenue": 99.9, "currency": "EUR", "products": [{ "sku": "A1", "price": 99.9 }] },
+      "properties": {
+        "revenue": 99.9,
+        "currency": "EUR",
+        "products": [{ "sku": "A1", "price": 99.9 }]
+      },
       "messageId": "node-next-1763715606000-8f1c2d3f",
       "timestamp": "2026-11-21T09:00:06.000Z",
       "context": { "library": { "name": "@segment/analytics-node", "version": "2.2.0" } }

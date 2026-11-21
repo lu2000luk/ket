@@ -51,7 +51,8 @@ defmodule KetWeb.Edge.Flags do
     end
   end
 
-  defp authenticate(conn) do
+  @doc "The caller's key (`Ket.Keys.authenticate_public/1`) plus its `ket-user-token`; shared with `KetWeb.Edge.OFREP`."
+  def authenticate(conn) do
     with "Bearer " <> token <- header(conn, "authorization"),
          {:ok, key} <- Keys.authenticate_public(token),
          do: {:ok, Map.put(key, :user_token, header(conn, "ket-user-token"))},
@@ -69,8 +70,11 @@ defmodule KetWeb.Edge.Flags do
   defp route(_method, _path, conn, _a),
     do: Problem.send(conn, Error.new(:not_found, "no such route"))
 
-  # the handler returns {conn, after_response}; the in-flight slot is not held for the after-response work
-  defp admit(conn, a, cost, handler) do
+  @doc """
+  Rate bucket then in-flight admission around `handler.(conn, a)`, which returns `{conn, after_response}`; the
+  in-flight slot is not held for the after-response work. Shared with `KetWeb.Edge.OFREP`.
+  """
+  def admit(conn, a, cost, handler) do
     with :ok <- rate(conn, a, cost),
          {conn, after_response} <- Inflight.run(fn -> handler.(conn, a) end) do
       after_response.()
@@ -101,14 +105,7 @@ defmodule KetWeb.Edge.Flags do
   defp evaluate(conn, a) do
     with {:ok, body, conn} <- body(conn),
          {:ok, req} <- evaluate_body(body),
-         {:ok, version, results} <-
-           Snapshot.evaluate_all(a.env_id, req.context,
-             client_only: a.kind == :pk or req.client_only,
-             trusted: a.kind == :sk,
-             user_token: a.user_token,
-             keys: req.keys,
-             request: facts(conn)
-           ) do
+         {:ok, version, results} <- run(conn, a, req.context, req.keys, req.client_only) do
       flags = Map.new(results, fn {k, r} -> {k, Result.json(r)} end)
       conn = json(conn, 200, %{version: version, flags: flags})
 
@@ -124,6 +121,20 @@ defmodule KetWeb.Edge.Flags do
       {:error, %Error{} = e} -> {Problem.send(conn, e), &noop/0}
       %Plug.Conn{} = sent -> {sent, &noop/0}
     end
+  end
+
+  @doc """
+  `Ket.Flags.Snapshot.evaluate_all/3` for the caller: a pk gets only client-visible flags, untrusted, with its user
+  token; the edge's request facts are added. Shared with `KetWeb.Edge.OFREP`.
+  """
+  def run(conn, a, ctx, keys, client_only \\ false) do
+    Snapshot.evaluate_all(a.env_id, ctx,
+      client_only: a.kind == :pk or client_only,
+      trusted: a.kind == :sk,
+      user_token: a.user_token,
+      keys: keys,
+      request: facts(conn)
+    )
   end
 
   defp evaluate_body(body) do
@@ -197,8 +208,8 @@ defmodule KetWeb.Edge.Flags do
     end
   end
 
-  # If-None-Match uses the weak comparison (RFC 9110 §13.1.2)
-  defp not_modified?(conn, etag) do
+  @doc "If-None-Match against `etag`, with the weak comparison (RFC 9110 §13.1.2)."
+  def not_modified?(conn, etag) do
     case header(conn, "if-none-match") do
       nil ->
         false
@@ -278,10 +289,10 @@ defmodule KetWeb.Edge.Flags do
     end
   end
 
-  # after the response: a failed append loses only analytics
-  defp record(_conn, _a, _ctx, [], _source), do: :ok
+  @doc "Records the exposures of `results` (after the response: a failed append loses only analytics)."
+  def record(_conn, _a, _ctx, [], _source), do: :ok
 
-  defp record(conn, a, ctx, results, source) do
+  def record(conn, a, ctx, results, source) do
     exposed =
       for r <- results, r.track and r.reason not in ["ERROR", "UNVERIFIED"], do: {r, nil}
 
@@ -365,7 +376,8 @@ defmodule KetWeb.Edge.Flags do
 
   # --- plumbing ---
 
-  defp body(conn) do
+  @doc "Reads the body (256 KiB); a too-large or timed-out body is answered here and returned as the sent conn."
+  def body(conn) do
     case read_body(conn, length: @max_body) do
       {:ok, body, conn} ->
         {:ok, body, conn}
