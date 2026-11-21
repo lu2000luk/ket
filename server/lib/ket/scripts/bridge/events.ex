@@ -9,7 +9,7 @@ defmodule Ket.Scripts.Bridge.Events do
       `$source: "script"`, `$script` (the emitting script's slug), `$script_depth` and `$script_chain` (the
       `script|hook` pairs of its chain) and `$script_data` (the `data` object, which a triggered hook sees as
       `ctx.data`). Loop protection (03 §6.2 rule 4): an invocation at depth 3 gets `forbidden_capability` (`depth`);
-      `Ket.Scripts.Dispatch.origin/1` reads the depth and chain back so the event dispatcher never runs a
+      `Ket.Scripts.Dispatch.origin/2` reads the depth and chain back so the event dispatcher never runs a
       `(script, hook)` already in the chain. The id (`evt_<32 hex>` from the shim, or a UUID) is the event uuid; a
       repeat within 24 h on the same edge node (a retried durable invocation) is acknowledged and not appended again.
     * `users.set_props` `{user, set?, set_once?, unset?}` -> `{}`: a `$set` event for the user.

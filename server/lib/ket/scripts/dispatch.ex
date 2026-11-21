@@ -30,7 +30,7 @@ defmodule Ket.Scripts.Dispatch do
   the fail mode applies. `reload/1` re-reads an env's registry from `config :ket, Ket.Scripts.Dispatch,
   registry_source: mod` (`mod.fetch(env_id) :: {:ok, registry} | :none`; the deploy pipeline, #52, provides it).
 
-  Loops (03 §6.2 rule 4): opt `:origin` (`origin/1` of a script-emitted event) skips every handler whose
+  Loops (03 §6.2 rule 4): opt `:origin` (`origin/2` of a script-emitted event) skips every handler whose
   `script|hook` is already in the event's chain and gives the invocation its depth, which the bridge's
   `events.trigger` checks (at most 3).
 
@@ -167,15 +167,18 @@ defmodule Ket.Scripts.Dispatch do
 
   @doc """
   The loop-protection origin of a script-emitted event from its properties (`$script_depth`, `$script_chain`,
-  `Ket.Scripts.Bridge.Events`), for `run/4`'s `:origin` opt; `nil` for any other event.
+  `Ket.Scripts.Bridge.Events`), for `run/4`'s `:origin` opt; `nil` for any other event. `key_kind` is the ingest
+  key kind of the event (the fan-out ctx's `key_kind`): script events come through server-key ingest, so only a
+  `:sk` event is trusted; a public-key (end user) event could forge its chain to skip handlers, or its depth to
+  break them.
   """
-  @spec origin(map()) :: %{depth: pos_integer(), chain: [String.t()]} | nil
-  def origin(%{"$script_depth" => d} = props) when is_integer(d) do
+  @spec origin(map(), :pk | :sk) :: %{depth: pos_integer(), chain: [String.t()]} | nil
+  def origin(%{"$script_depth" => d} = props, :sk) when is_integer(d) do
     chain = props["$script_chain"]
     %{depth: d, chain: if(is_list(chain), do: Enum.filter(chain, &is_binary/1), else: [])}
   end
 
-  def origin(_props), do: nil
+  def origin(_props, _key_kind), do: nil
 
   # this node runs the dispatcher (the `scripts` role)
   defp local?, do: Process.whereis(__MODULE__) != nil
@@ -361,7 +364,7 @@ defmodule Ket.Scripts.Dispatch do
       handlers
       |> Enum.map(&sync_timeout(&1, v))
       |> Enum.max()
-      |> min(s.opts[:deadline_ms] || v.max_timeout_ms)
+      |> min(s.opts[:deadline_ms] || v.decide_max_timeout_ms || v.max_timeout_ms)
 
     s =
       Map.merge(s, %{
@@ -668,19 +671,9 @@ defmodule Ket.Scripts.Dispatch do
          do: {:ok, %{version: registry.version, hooks: map_size(registry.hooks)}}
   end
 
+  # clear the row rather than invent a version: a bumped version would hide a later real install at or below it
   defp reload_from(env_id, :none) do
-    {v, compiled} = Registry.entry(env_id) || {0, nil}
-
-    if compiled,
-      do:
-        :ok =
-          install(env_id, %{
-            version: v + 1,
-            project_id: compiled.project_id,
-            org_id: compiled.org_id,
-            hooks: %{}
-          })
-
+    :ok = Registry.clear(env_id)
     {:ok, %{version: nil, hooks: 0}}
   end
 

@@ -279,6 +279,15 @@ defmodule Ket.Scripts.DispatchTest do
 
     assert_received {:invoked, %{deadline_ms: d}, _}
     assert d <= 400 and d > 300
+
+    # a decide handler's own timeout_ms up to the decide max (1000 ms), not the family max (500 ms)
+    install!(env, %{
+      "ai.onRequest.initialPickModel" => [h("a", "scv_ok:a", %{decide: true, timeout_ms: 900})]
+    })
+
+    Dispatch.run(env, "ai.onRequest.initialPickModel", fn -> %{} end, trigger_id: "air_2")
+    assert_received {:invoked, %{deadline_ms: d}, _}
+    assert d <= 900 and d > 500
   end
 
   test "a handler's onError closed applies only where the family allows it", %{env: env} do
@@ -705,8 +714,10 @@ defmodule Ket.Scripts.DispatchTest do
     })
 
     props = %{"$script_depth" => 1, "$script_chain" => ["a|events.trigger:signup", 7]}
-    assert %{depth: 1, chain: ["a|events.trigger:signup"]} = origin = Dispatch.origin(props)
-    assert Dispatch.origin(%{"plan" => "pro"}) == nil
+    assert %{depth: 1, chain: ["a|events.trigger:signup"]} = origin = Dispatch.origin(props, :sk)
+    assert Dispatch.origin(%{"plan" => "pro"}, :sk) == nil
+    # an end user's (public-key) event cannot forge a chain or depth
+    assert Dispatch.origin(props, :pk) == nil
 
     assert :ok =
              Dispatch.run(env, "events.trigger.background:signup", fn -> %{} end,
@@ -834,6 +845,11 @@ defmodule Ket.Scripts.DispatchTest do
     :ok = Dispatch.install(gone, registry(%{"crash.report" => [h("a", "scv_ok:a")]}))
     assert {:ok, %{hooks: 0}} = Dispatch.reload(gone)
     assert [] = Dispatch.handlers(gone, "crash.report")
+    assert Dispatch.installed(gone) == nil
+    # no invented version: a later install of the same version applies again
+    assert {:ok, %{hooks: 0}} = Dispatch.reload(gone)
+    :ok = Dispatch.install(gone, registry(%{"crash.report" => [h("a", "scv_ok:a")]}))
+    assert [_] = Dispatch.handlers(gone, "crash.report")
   end
 
   test "introspection: installed handlers, breakers, reset and per-hook stats", %{env: env} do

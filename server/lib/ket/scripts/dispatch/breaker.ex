@@ -55,6 +55,9 @@ defmodule Ket.Scripts.Dispatch.Breaker do
     end
 
     :ok
+  rescue
+    # an admin reset deleted the row between the steps: losing one count beats crashing the request path
+    ArgumentError -> :ok
   end
 
   def record(key, status) when status in @counted do
@@ -66,6 +69,8 @@ defmodule Ket.Scripts.Dispatch.Breaker do
       do: :ets.update_element(@table, key, {3, now_ms() + @open_ms})
 
     :ok
+  rescue
+    ArgumentError -> :ok
   end
 
   def record(_key, _status), do: :ok
