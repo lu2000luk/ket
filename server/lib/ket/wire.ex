@@ -4,7 +4,7 @@ defmodule Ket.Wire do
 
   The frame layout is 02 §4.3; the body and event record are decoded by `Ket.Wire.Native`.
   """
-  use Boundary, deps: [], exports: []
+  use Boundary, deps: [], exports: [Batch]
 
   import Bitwise
 
