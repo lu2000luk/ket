@@ -14,6 +14,12 @@ const MAX_CHAIN = 1024;
 const RAGE_N = 3;
 const RAGE_MS = 1000;
 const RAGE_PX = 30;
+const DEAD_MS = 2500;
+const DOWNLOAD =
+  /\.(pdf|zip|rar|7z|gz|tgz|bz2|dmg|exe|msi|pkg|deb|rpm|apk|ipa|iso|csv|xlsx?|docx?|pptx?|odt|ods|odp|rtf|txt|json|xml|mp3|wav|flac|mp4|mov|avi|mkv|webm|epub)$/i;
+const EVENT_ATTR = "data-ket-event";
+const PROP_ATTR = "data-ket-prop-";
+const VALUE_ATTR = "data-ket-capture-value";
 
 const q = (s: string) => s.slice(0, 200).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 
@@ -75,6 +81,26 @@ const targetOf = (e: Event): Element | null => {
   return el && !el.closest(NO_CAPTURE) ? el : null;
 };
 
+/** `data-ket-prop-<name>="v"` attributes of `el` as `{name: v}`. */
+const tagProps = (el: Element) =>
+  Object.fromEntries(
+    Array.from(el.attributes)
+      .filter((a) => a.name.startsWith(PROP_ATTR) && a.name.length > PROP_ATTR.length)
+      .map((a) => [a.name.slice(PROP_ATTR.length), a.value.slice(0, MAX_TEXT)]),
+  );
+
+/** Values of the fields that opt in with `data-ket-capture-value`; never passwords or masked ones. */
+const fieldValues = (form: HTMLFormElement) => {
+  const out: Record<string, string> = {};
+  for (const f of Array.from(form.elements) as HTMLInputElement[]) {
+    if (!f.name || !f.hasAttribute(VALUE_ATTR) || f.type === "password") continue;
+    if (f.closest(NO_CAPTURE) || f.closest("[data-ket-mask]")) continue;
+    if ((f.type === "checkbox" || f.type === "radio") && !f.checked) continue;
+    out[f.name] = String(f.value).slice(0, MAX_TEXT);
+  }
+  return out;
+};
+
 const fieldNames = (form: HTMLFormElement) => [
   ...new Set(
     Array.from(form.elements)
@@ -84,17 +110,87 @@ const fieldNames = (form: HTMLFormElement) => [
   ),
 ];
 
-/** `$autocapture` clicks, form submits and field changes, and `$rageclick`; never input values. */
+/**
+ * `$autocapture` clicks, form submits and field changes, `$rageclick`, `$outbound_click`,
+ * `$file_download`, `$dead_click`, and the app's own `data-ket-event` clicks and submits. Input
+ * values are never captured unless a field opts in with `data-ket-capture-value`.
+ */
 export function interactionsPlugin(api: KetPluginApi): () => void {
-  const { clicks, rageClicks, forms } = api.autocapture;
+  const { clicks, rageClicks, forms, outboundLinks, downloads, deadClicks } = api.autocapture;
   const here = () => cleanUrl(location.href);
   let ring: { x: number; y: number; t: number }[] = [];
+  // Dead clicks: the last DOM change or scroll, compared with each click 2.5 s later.
+  let lastChange = 0;
+  const timers = new Set<ReturnType<typeof setTimeout>>();
+  const mo =
+    deadClicks && typeof MutationObserver !== "undefined"
+      ? new MutationObserver(() => {
+          lastChange = api.now();
+        })
+      : undefined;
+  mo?.observe(document.documentElement, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    characterData: true,
+  });
+  const onScroll = () => {
+    lastChange = api.now();
+  };
+
+  /** The app's own event: `data-ket-event="Name"` plus its `data-ket-prop-*` attributes. */
+  const tagged = (el: Element) => {
+    const t = el.closest(`[${EVENT_ATTR}]`);
+    const name = t?.getAttribute(EVENT_ATTR);
+    if (t && name && !name.startsWith("$") && !t.closest(NO_CAPTURE))
+      api.capture(name, { ...tagProps(t), $current_url: here() });
+  };
+
+  const link = (el: Element) => {
+    const a = el.closest("a[href]") as HTMLAnchorElement | null;
+    if (!a || a.closest(NO_CAPTURE)) return;
+    let u: URL;
+    try {
+      u = new URL(a.href, location.href);
+    } catch {
+      return;
+    }
+    if (!/^https?:$/.test(u.protocol)) return;
+    const file = DOWNLOAD.exec(u.pathname);
+    if (downloads && (file || a.hasAttribute("download")))
+      api.capture("$file_download", {
+        $href: cleanUrl(u.href),
+        $file_name:
+          a.getAttribute("download") || decodeURIComponent(u.pathname.split("/").pop() ?? ""),
+        ...(file ? { $file_ext: file[1].toLowerCase() } : {}),
+        $current_url: here(),
+      });
+    else if (outboundLinks && u.host !== location.host)
+      api.capture("$outbound_click", {
+        $href: cleanUrl(u.href),
+        $link_domain: u.hostname,
+        $current_url: here(),
+      });
+  };
 
   const onClick = (e: Event) => {
     const el = targetOf(e);
     if (!el) return;
+    const hit = el.closest(CLICKABLE);
+    if (clicks) tagged(el);
+    if (outboundLinks || downloads) link(el);
+    if (mo && hit && !hit.closest(NO_CAPTURE)) {
+      const t = api.now();
+      const at = location.href;
+      const chain = elementsChain(hit);
+      const timer = setTimeout(() => {
+        timers.delete(timer);
+        if (lastChange < t && location.href === at && !document.hidden)
+          api.capture("$dead_click", { $elements_chain: chain, $current_url: here() });
+      }, DEAD_MS);
+      timers.add(timer);
+    }
     if (clicks) {
-      const hit = el.closest(CLICKABLE);
       if (hit && !hit.closest(NO_CAPTURE)) {
         const t = text(hit);
         api.capture("$autocapture", {
@@ -121,12 +217,19 @@ export function interactionsPlugin(api: KetPluginApi): () => void {
   const onSubmit = (e: Event) => {
     const el = targetOf(e);
     if (!(el instanceof HTMLFormElement)) return;
+    const name = el.getAttribute("name");
+    const action = el.getAttribute("action");
+    const values = fieldValues(el);
     api.capture("$autocapture", {
       $event_type: "submit",
       $elements_chain: elementsChain(el),
       $form_fields: fieldNames(el),
+      ...(name ? { $form_name: name } : {}),
+      ...(action ? { $form_action: cleanUrl(action) } : {}),
+      ...(Object.keys(values).length ? { $form_values: values } : {}),
       $current_url: here(),
     });
+    if (el.hasAttribute(EVENT_ATTR)) tagged(el);
   };
 
   const onChange = (e: Event) => {
@@ -143,10 +246,15 @@ export function interactionsPlugin(api: KetPluginApi): () => void {
 
   const opts = { capture: true, passive: true };
   const on: [string, (e: Event) => void][] = [];
-  if (clicks || rageClicks) on.push(["click", onClick]);
+  if (clicks || rageClicks || outboundLinks || downloads || deadClicks) on.push(["click", onClick]);
   if (forms) on.push(["submit", onSubmit], ["change", onChange]);
   for (const [t, f] of on) document.addEventListener(t, f, opts);
+  if (mo) window.addEventListener("scroll", onScroll, opts);
   return () => {
     for (const [t, f] of on) document.removeEventListener(t, f, opts);
+    if (mo) window.removeEventListener("scroll", onScroll, opts);
+    mo?.disconnect();
+    for (const t of timers) clearTimeout(t);
+    timers.clear();
   };
 }
