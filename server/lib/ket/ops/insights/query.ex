@@ -57,7 +57,8 @@ defmodule Ket.Ops.Insights.Query do
     `date_range` (`from`/`to` as relative (`-30d`), a date or a datetime; `timezone` optional, default the
     project's), `interval`, `breakdown`, `formula` over series letters (`A / B`), `compare: "previous_period"`,
     `exclude_bots`, `exclude_test_accounts` (no effect yet: environments have no test-account filters to
-    configure), `sampling`. Each series returns `data` buckets with `value`, plus
+    configure), `sampling`. `aggregation_group_type` (a group type name, see `groups.list_types`) counts unique
+    groups instead of users; filters and breakdowns with `scope: "group"` and `group_type` use group properties. Each series returns `data` buckets with `value`, plus
     `total` for additive maths only (`total`, `sum`). `meta` reports the query time, rows read, the plan
     (`rollup` or `raw`) and the sampling fraction. Invalid queries: `invalid_input` with `details.errors`.
     """,
@@ -91,14 +92,16 @@ defmodule Ket.Ops.Insights.Query do
       Keyword.merge(Keyword.take(opts, [:conn]),
         env_id: target.env_id,
         timezone: Tenancy.get_project(target.project_id).timezone,
+        group_types: Ket.Groups.type_indexes(target.project_id),
         database: database(Application.get_env(:ket, :boot, [])),
         request_id: actor.request_id
       )
     )
   end
 
+  @doc false
   # the database `Ket.CH.Migrator` created for the URL's path (`KET_CH_URL`); `ket` when the URL names none
-  defp database(boot) do
+  def database(boot) do
     case boot |> Keyword.get(:ch_url) |> then(&(&1 && URI.parse(&1).path)) do
       p when p in [nil, "", "/"] -> "ket"
       p -> String.trim_leading(p, "/")

@@ -53,7 +53,15 @@ defmodule KetWeb.Edge.RouterTest do
     do: post(path, Jason.encode!(body), key, [{"content-type", "application/json"} | headers])
 
   defp body(conn), do: Jason.decode!(conn.resp_body)
-  defp appended, do: IngestWALMemory.appended() |> Enum.flat_map(&elem(&1, 1))
+  # events with groups are stored as `{event, group columns}` (Ket.Groups.enrich/2); compare the events
+  defp appended,
+    do:
+      IngestWALMemory.appended()
+      |> Enum.flat_map(&elem(&1, 1))
+      |> Enum.map(fn
+        {ev, %{}} -> ev
+        ev -> ev
+      end)
 
   # a decoded event with its JSON texts decoded, so the two paths compare by value
   defp comparable(

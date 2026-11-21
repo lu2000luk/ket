@@ -3,7 +3,8 @@ defmodule Ket.Ingest.Rows do
   Normalized events (`t:Ket.Ingest.event/0`) to ClickHouse RowBinary rows (02 §6.4, §7.2).
 
   Routing by event name: `$heatmap` explodes into `heatmap_points` (02 §3.1), `$flag_exposure` goes to
-  `flag_exposures` (05 §F5), everything else to `events`. Column lists are in migration order with the type
+  `flag_exposures` (05 §F5), everything else to `events`. A `$groupidentify` that `Ket.Groups.enrich/2` resolved
+  (columns `group_type_index`, `group_key`) also writes its `set` keys to `group_properties` (02 §7.3). Column lists are in migration order with the type
   each value is encoded as; `properties` is sent as JSON text (`input_format_binary_read_json_as_string`,
   spike S-I3). Absent values are the zero UUID / empty string / 0 sentinels (OD-65), never NULL.
 
@@ -13,9 +14,9 @@ defmodule Ket.Ingest.Rows do
   overrides the defaults below. Without it `received_at` is `ts` and `retention_days` 365.
   """
 
-  @type table :: :events | :heatmap_points | :flag_exposures
+  @type table :: :events | :heatmap_points | :flag_exposures | :group_properties
 
-  @tables [:events, :heatmap_points, :flag_exposures]
+  @tables [:events, :heatmap_points, :flag_exposures, :group_properties]
   @retention_days 365
   # DateTime64(3) range ClickHouse reads back (1900..2299); out-of-range client clocks are clamped, not fatal
   @max_ms 10_413_791_999_999
@@ -73,6 +74,18 @@ defmodule Ket.Ingest.Rows do
       flag_version: "SimpleAggregateFunction(max, UInt32)",
       client_id: "SimpleAggregateFunction(any, UUID)",
       retention_days: "SimpleAggregateFunction(max, UInt16)"
+    ],
+    group_properties: [
+      env_id: "UUID",
+      group_type_index: "UInt8",
+      group_key: "String",
+      key: "String",
+      value: "String",
+      value_type:
+        "Enum8('null' = 0, 'bool' = 1, 'int' = 2, 'float' = 3, 'string' = 4, 'array' = 5, 'object' = 6, 'datetime' = 7)",
+      version: "UInt64",
+      is_deleted: "UInt8",
+      ts: @dt
     ]
   }
 
@@ -117,10 +130,14 @@ defmodule Ket.Ingest.Rows do
     env = env_bin(env_id)
 
     rows =
-      for ev <- events, table(ev) == table, row <- rows(table, env_id, env, ev), do: row
+      for ev <- events, routed?(ev, table), row <- rows(table, env_id, env, ev), do: row
 
     {length(rows), rows |> Ch.RowBinary.encode_rows(types(table)) |> IO.iodata_to_binary()}
   end
+
+  defp routed?({_, %{group_key: _}}, :group_properties), do: true
+  defp routed?(_, :group_properties), do: false
+  defp routed?(ev, table), do: table(ev) == table
 
   @doc "Rows (value lists in `columns/1` order) for one event routed to `table`."
   @spec rows(table(), String.t(), Ket.Ingest.event() | {Ket.Ingest.event(), map()}) :: [list()]
@@ -129,7 +146,7 @@ defmodule Ket.Ingest.Rows do
   defp rows(table, env_id, env, {ev, %{} = extra}), do: rows(table, env_id, env, ev, extra)
   defp rows(table, env_id, env, ev), do: rows(table, env_id, env, ev, %{})
 
-  # shortcut: group_0..4 need the project's group-type index snapshot (02 §6.5 step 7); enrichment passes them
+  # group_0..4 come in `extra` from `Ket.Groups.enrich/2` (02 §6.5 step 7)
   defp rows(:events, env_id, env, ev, extra) do
     {name, ts, anon, app, session, _ctx, consent, uuid, props, set, set_once, unset, _groups,
      verified} = ev
@@ -208,6 +225,28 @@ defmodule Ket.Ingest.Rows do
 
       _ ->
         []
+    end
+  end
+
+  # one row per `set` key; keys over 200 bytes are skipped like user property keys
+  defp rows(:group_properties, _env_id, env, ev, extra) do
+    {_, ts, _, _, _, _, _, _, _, set, _, _, _, _} = ev
+
+    base = %{
+      env_id: env,
+      group_type_index: extra.group_type_index,
+      group_key: extra.group_key,
+      version: max(ts, 0),
+      is_deleted: 0,
+      ts: dt(ts)
+    }
+
+    for {k, v} <- json(set), byte_size(k) in 1..200 do
+      values(
+        :group_properties,
+        Map.merge(base, %{key: k, value: text_json(v), value_type: vtype(v)}),
+        %{}
+      )
     end
   end
 
@@ -294,6 +333,16 @@ defmodule Ket.Ingest.Rows do
 
   defp str(v) when is_binary(v) and v != "", do: v
   defp str(_), do: nil
+
+  defp text_json(v), do: v |> :json.encode() |> IO.iodata_to_binary()
+
+  defp vtype(:null), do: 0
+  defp vtype(v) when is_boolean(v), do: 1
+  defp vtype(v) when is_integer(v), do: 2
+  defp vtype(v) when is_float(v), do: 3
+  defp vtype(v) when is_binary(v), do: 4
+  defp vtype(v) when is_list(v), do: 5
+  defp vtype(_), do: 6
 
   defp text(nil), do: ""
   defp text(:null), do: ""
