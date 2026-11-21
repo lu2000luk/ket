@@ -14,7 +14,7 @@ defmodule Ket.Egress do
 
   import Bitwise
 
-  @type response :: %{status: pos_integer(), body: binary()}
+  @type response :: %{status: pos_integer(), headers: [{String.t(), String.t()}], body: binary()}
 
   @doc """
   Sends one request. Opts: `timeout:` total ms (default 10_000), `max_body:` bytes of the response body kept
@@ -140,9 +140,9 @@ defmodule Ket.Egress do
 
     with {:ok, conn} <- Mint.HTTP.connect(scheme, ip, uri.port, connect),
          {:ok, conn, ref} <- Mint.HTTP.request(conn, method, path, headers, body),
-         {:ok, %{status: status, body: acc}} <-
-           recv(conn, ref, deadline, max_body, %{status: nil, body: []}) do
-      {:ok, %{status: status, body: IO.iodata_to_binary(acc)}}
+         {:ok, %{status: status, headers: hs, body: acc}} <-
+           recv(conn, ref, deadline, max_body, %{status: nil, headers: [], body: []}) do
+      {:ok, %{status: status, headers: hs, body: IO.iodata_to_binary(acc)}}
     else
       {:error, _conn, reason} -> {:error, error(reason)}
       {:error, reason} -> {:error, error(reason)}
@@ -171,6 +171,9 @@ defmodule Ket.Egress do
 
   defp collect([{:status, ref, status} | rest], ref, max, acc),
     do: collect(rest, ref, max, %{acc | status: status})
+
+  defp collect([{:headers, ref, hs} | rest], ref, max, acc),
+    do: collect(rest, ref, max, %{acc | headers: acc.headers ++ hs})
 
   defp collect([{:data, ref, data} | rest], ref, max, acc) do
     body = [acc.body | data]

@@ -4,32 +4,53 @@ defmodule Ket.Webhooks.Verify do
   parsed or stored. Every comparison is constant-time (`Plug.Crypto.secure_compare/2`). After a rotation the
   previous secret is accepted too until `previous_expires_at`.
 
-  | scheme | header | HMAC-SHA256 over | key | freshness / replay key |
+  | scheme | header | check | key | freshness / replay key |
   |---|---|---|---|---|
-  | `standard_webhooks` | `webhook-id`, `webhook-timestamp`, `webhook-signature: v1,<base64>` (space-separated list) | `<id>.<ts>.<body>` | base64-decoded part of `whsec_…` | ±5 min; the `webhook-id` |
-  | `stripe` | `stripe-signature: t=<ts>,v1=<hex>[,v1=<hex>]` | `<ts>.<body>` | the `whsec_…` string | ±5 min; the signature |
-  | `github` | `x-hub-signature-256: sha256=<hex>` | body | the secret string | none; `x-github-delivery` |
-  | `hmac` | `signature_header` (default `x-signature`): `<hex>` or `sha256=<hex>` | body | the secret string | none; the signature |
+  | `standard_webhooks` | `webhook-id`, `webhook-timestamp`, `webhook-signature: v1,<base64>` (space-separated list) | HMAC-SHA256 over `<id>.<ts>.<body>` | base64-decoded part of `whsec_…` | ±5 min; the `webhook-id` |
+  | `stripe` | `stripe-signature: t=<ts>,v1=<hex>[,v1=<hex>]` | HMAC-SHA256 over `<ts>.<body>` | the `whsec_…` string | ±5 min; the signature |
+  | `github` | `x-hub-signature-256: sha256=<hex>` | HMAC-SHA256 over the body | the secret | none; `x-github-delivery` |
+  | `gitlab` | `x-gitlab-token: <secret>` | equality | the secret | none; `x-gitlab-event-uuid` / `idempotency-key` |
+  | `gitea` | `x-gitea-signature: <hex>` (Forgejo `x-forgejo-signature`) | HMAC-SHA256 over the body | the secret | none; `x-gitea-delivery` |
+  | `slack` | `x-slack-signature: v0=<hex>`, `x-slack-request-timestamp` | HMAC-SHA256 over `v0:<ts>:<body>` | the app's signing secret | ±5 min; the signature |
+  | `shopify` | `x-shopify-hmac-sha256: <base64>` | HMAC-SHA256 over the body | the app's client secret | none; `x-shopify-webhook-id` |
+  | `twilio` | `x-twilio-signature: <base64>` | HMAC-SHA1 over the URL Twilio called, then each form parameter `name ‖ value` sorted by name | the auth token | none; the signature |
+  | `jwt` | `authorization: Bearer <jwt>` | HS256 (HS384, HS512) JWS; `exp` / `nbf` when present (±60 s) | the secret | `exp`; the `jti`, else the signature |
+  | `basic` | `authorization: Basic <base64 user:password>` | equality | `user:password` | none; none |
+  | `hmac` | `signature_header` (default `x-signature`): `<hex>` or `sha256=<hex>` | HMAC-SHA256 over the body | the secret | none; the signature |
   | `none` | — | — | — | — |
 
-  The replay key is what `Ket.Webhooks.receive_incoming/3` dedupes deliveries on (`replay_period/1` seconds): within
+  Twilio signs the public URL it was configured with: `check/5` takes it as `opts[:url]` (the edge passes
+  `KET_PUBLIC_URL` + path + query, else the request URL). Form parameters are read from an
+  `application/x-www-form-urlencoded` body; other bodies sign the URL alone.
+
+  The replay key is what `Ket.Webhooks.receive_incoming/4` dedupes deliveries on (`replay_period/1` seconds): within
   the window a replayed or redelivered request is acknowledged but runs once.
   """
 
   @tolerance_s 300
+  @jwt_leeway_s 60
   @default_header "x-signature"
+  @jwt_algs %{"HS256" => :sha256, "HS384" => :sha384, "HS512" => :sha512}
 
   @type reason :: :missing_signature | :stale_timestamp | :bad_signature
 
   @doc """
   Checks `body` under the endpoint's scheme; `headers` are lowercase names. `{:ok, replay_key | nil}`, or
-  `{:error, reason}`.
+  `{:error, reason}`. `opts[:url]`: the URL the sender signed (Twilio).
   """
-  @spec check(Ket.Webhooks.Incoming.t(), %{String.t() => String.t()}, binary(), integer()) ::
+  @spec check(
+          Ket.Webhooks.Incoming.t(),
+          %{String.t() => String.t()},
+          binary(),
+          integer(),
+          keyword()
+        ) ::
           {:ok, String.t() | nil} | {:error, reason()}
-  def check(%{scheme: :none}, _headers, _body, _now), do: {:ok, nil}
+  def check(e, headers, body, now, opts \\ [])
 
-  def check(%{scheme: :standard_webhooks} = e, h, body, now) do
+  def check(%{scheme: :none}, _headers, _body, _now, _opts), do: {:ok, nil}
+
+  def check(%{scheme: :standard_webhooks} = e, h, body, now, _opts) do
     sigs = for "v1," <> s <- String.split(h["webhook-signature"] || "", " "), do: s
 
     with {:ok, id, ts} <- std_headers(h, sigs),
@@ -38,7 +59,7 @@ defmodule Ket.Webhooks.Verify do
          do: {:ok, "id:" <> id}
   end
 
-  def check(%{scheme: :stripe} = e, h, body, now) do
+  def check(%{scheme: :stripe} = e, h, body, now, _opts) do
     parts =
       for part <- String.split(h["stripe-signature"] || "", ","),
           [k, v] <- [String.split(part, "=", parts: 2)],
@@ -52,17 +73,84 @@ defmodule Ket.Webhooks.Verify do
          do: {:ok, "sig:#{ts}:" <> hex(:crypto.hash(:sha256, body))}
   end
 
-  def check(%{scheme: :github} = e, h, body, now) do
+  def check(%{scheme: :github} = e, h, body, now, _opts) do
     with {:ok, sig} <- sha256_sig(h["x-hub-signature-256"]),
-         :ok <- match(e, now, [sig], &hex(mac(&1, body))) do
-      case h["x-github-delivery"] do
-        nil -> {:ok, "sig:" <> sig}
-        id -> {:ok, "id:" <> id}
-      end
+         :ok <- match(e, now, [sig], &hex(mac(&1, body))),
+         do: {:ok, id_or("x-github-delivery", h, "sig:" <> sig)}
+  end
+
+  def check(%{scheme: :gitlab} = e, h, _body, now, _opts) do
+    with {:ok, token} <- present(h["x-gitlab-token"]),
+         :ok <- match(e, now, [token], & &1) do
+      key = h["x-gitlab-event-uuid"] || h["idempotency-key"]
+      {:ok, key && "id:" <> key}
     end
   end
 
-  def check(%{scheme: :hmac} = e, h, body, now) do
+  def check(%{scheme: :gitea} = e, h, body, now, _opts) do
+    with {:ok, sig} <- sha256_sig(h["x-gitea-signature"] || h["x-forgejo-signature"]),
+         :ok <- match(e, now, [sig], &hex(mac(&1, body))),
+         do: {:ok, id_or("x-gitea-delivery", h, "sig:" <> sig)}
+  end
+
+  def check(%{scheme: :slack} = e, h, body, now, _opts) do
+    with {:ok, "v0=" <> sig} <- present(h["x-slack-signature"]),
+         {ts, ""} <- Integer.parse(h["x-slack-request-timestamp"] || ""),
+         :ok <- fresh(ts, now),
+         sig = String.downcase(sig),
+         :ok <- match(e, now, [sig], &hex(mac(&1, "v0:#{ts}:#{body}"))) do
+      {:ok, "sig:" <> sig}
+    else
+      {:error, _} = error -> error
+      _ -> {:error, :missing_signature}
+    end
+  end
+
+  def check(%{scheme: :shopify} = e, h, body, now, _opts) do
+    with {:ok, sig} <- present(h["x-shopify-hmac-sha256"]),
+         :ok <- match(e, now, [sig], &Base.encode64(mac(&1, body))),
+         do: {:ok, id_or("x-shopify-webhook-id", h, "sig:" <> sig)}
+  end
+
+  def check(%{scheme: :twilio} = e, h, body, now, opts) do
+    with {:ok, sig} <- present(h["x-twilio-signature"]),
+         {:ok, url} <- present(opts[:url]) do
+      data = url <> twilio_params(h["content-type"], body)
+
+      with :ok <- match(e, now, [sig], &Base.encode64(:crypto.mac(:hmac, :sha, &1, data))),
+           do: {:ok, "sig:" <> sig}
+    end
+  end
+
+  def check(%{scheme: :jwt} = e, h, _body, now, _opts) do
+    with {:ok, "Bearer " <> jwt} <- present(h["authorization"]),
+         [head, payload, sig] <- String.split(jwt, "."),
+         {:ok, %{"alg" => alg}} <- b64json(head),
+         {:ok, digest} <- Map.fetch(@jwt_algs, alg),
+         {:ok, claims} when is_map(claims) <- b64json(payload),
+         {:ok, raw} <- Base.url_decode64(sig, padding: false),
+         :ok <-
+           match(e, now, [raw], &:crypto.mac(:hmac, digest, &1, head <> "." <> payload)),
+         :ok <- jwt_time(claims, now) do
+      {:ok, if(is_binary(claims["jti"]), do: "id:" <> claims["jti"], else: "sig:" <> sig)}
+    else
+      {:error, reason} when reason in [:bad_signature, :stale_timestamp] -> {:error, reason}
+      _ -> {:error, :missing_signature}
+    end
+  end
+
+  def check(%{scheme: :basic} = e, h, _body, now, _opts) do
+    with {:ok, "Basic " <> b64} <- present(h["authorization"]),
+         {:ok, pair} <- Base.decode64(String.trim(b64)),
+         :ok <- match(e, now, [pair], & &1) do
+      {:ok, nil}
+    else
+      {:error, :bad_signature} -> {:error, :bad_signature}
+      _ -> {:error, :missing_signature}
+    end
+  end
+
+  def check(%{scheme: :hmac} = e, h, body, now, _opts) do
     with {:ok, sig} <- sha256_sig(h[e.signature_header || @default_header]),
          :ok <- match(e, now, [sig], &hex(mac(&1, body))),
          do: {:ok, "sig:" <> sig}
@@ -70,13 +158,76 @@ defmodule Ket.Webhooks.Verify do
 
   @doc "Seconds a replay key is remembered: twice the timestamp tolerance, or a day for schemes without one."
   @spec replay_period(atom()) :: pos_integer()
-  def replay_period(scheme) when scheme in [:standard_webhooks, :stripe], do: 2 * @tolerance_s
+  def replay_period(scheme) when scheme in [:standard_webhooks, :stripe, :slack],
+    do: 2 * @tolerance_s
+
   def replay_period(_scheme), do: 86_400
 
-  @doc "The value scripts see as `ctx.webhook.verified` (03 §7): Standard Webhooks is an HMAC scheme."
+  @doc """
+  The value scripts see as `ctx.webhook.verified` (03 §7 `IncomingWebhookContext`): the scheme name, e.g.
+  `"standard_webhooks"`, `"stripe"`, `"none"`.
+  """
   @spec label(atom()) :: String.t()
-  def label(:standard_webhooks), do: "hmac"
   def label(scheme), do: Atom.to_string(scheme)
+
+  # --- source addresses ----------------------------------------------------------------------------------------
+
+  @doc "Whether `cidr` is an IPv4/IPv6 address or `address/bits`."
+  @spec cidr?(term()) :: boolean()
+  def cidr?(cidr), do: match?({:ok, _, _}, parse_cidr(cidr))
+
+  @doc "Whether the client address `ip` (a string) is inside one of `cidrs`; an empty or nil list allows every address."
+  @spec source_allowed?([String.t()] | nil, String.t()) :: boolean()
+  def source_allowed?(cidrs, _ip) when cidrs in [nil, []], do: true
+
+  def source_allowed?(cidrs, ip) do
+    case :inet.parse_address(to_charlist(ip)) do
+      {:ok, addr} ->
+        bin = bits(addr)
+        Enum.any?(cidrs, &in_cidr?(bin, parse_cidr(&1)))
+
+      _ ->
+        false
+    end
+  end
+
+  defp in_cidr?(bin, {:ok, net, n}) when bit_size(net) == bit_size(bin) do
+    <<a::bitstring-size(^n), _::bitstring>> = bin
+    <<b::bitstring-size(^n), _::bitstring>> = net
+    a == b
+  end
+
+  defp in_cidr?(_bin, _net), do: false
+
+  defp parse_cidr(c) when is_binary(c) do
+    {addr, len} =
+      case String.split(c, "/", parts: 2) do
+        [a, l] -> {a, Integer.parse(l)}
+        [a] -> {a, nil}
+      end
+
+    with {:ok, ip} <- :inet.parse_address(to_charlist(addr)),
+         net = bits(ip),
+         max = bit_size(net),
+         n when is_integer(n) and n >= 0 and n <= max <- bits_len(len, max) do
+      {:ok, net, n}
+    else
+      _ -> :error
+    end
+  end
+
+  defp parse_cidr(_), do: :error
+
+  defp bits_len(nil, max), do: max
+  defp bits_len({n, ""}, _max), do: n
+  defp bits_len(_, _), do: :error
+
+  defp bits({a, b, c, d}), do: <<a, b, c, d>>
+
+  defp bits(v6) when tuple_size(v6) == 8,
+    do: for(x <- Tuple.to_list(v6), into: <<>>, do: <<x::16>>)
+
+  # --- helpers -------------------------------------------------------------------------------------------------
 
   defp std_headers(%{"webhook-id" => id, "webhook-timestamp" => ts}, [_ | _]) when id != "" do
     case Integer.parse(ts) do
@@ -102,8 +253,48 @@ defmodule Ket.Webhooks.Verify do
   defp sha256_sig(hex) when is_binary(hex) and hex != "", do: {:ok, String.downcase(hex)}
   defp sha256_sig(_), do: {:error, :missing_signature}
 
+  defp present(v) when is_binary(v) and v != "", do: {:ok, v}
+  defp present(_), do: {:error, :missing_signature}
+
+  defp id_or(header, h, fallback) do
+    case h[header] do
+      id when is_binary(id) and id != "" -> "id:" <> id
+      _ -> fallback
+    end
+  end
+
   defp fresh(ts, now) when abs(now - ts) <= @tolerance_s, do: :ok
   defp fresh(_ts, _now), do: {:error, :stale_timestamp}
+
+  defp jwt_time(claims, now) do
+    exp = claims["exp"]
+    nbf = claims["nbf"]
+
+    cond do
+      exp != nil and not (is_number(exp) and exp + @jwt_leeway_s >= now) ->
+        {:error, :stale_timestamp}
+
+      nbf != nil and not (is_number(nbf) and nbf - @jwt_leeway_s <= now) ->
+        {:error, :stale_timestamp}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp b64json(part) do
+    with {:ok, raw} <- Base.url_decode64(part, padding: false), do: Jason.decode(raw)
+  end
+
+  # Twilio: the form parameters sorted by name, each name directly followed by its value
+  defp twilio_params("application/x-www-form-urlencoded" <> _, body) do
+    body
+    |> URI.query_decoder()
+    |> Enum.sort()
+    |> Enum.map_join(fn {k, v} -> k <> v end)
+  end
+
+  defp twilio_params(_type, _body), do: ""
 
   # every live secret against every presented signature
   defp match(e, now, sigs, sign) do

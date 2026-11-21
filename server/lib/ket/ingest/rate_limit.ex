@@ -25,7 +25,8 @@ defmodule Ket.Ingest.RateLimit do
     webhook: {50, 200},
     flags_pk: {10_000, 50_000},
     flags_sk: {20_000, 100_000},
-    flags_ip: {200, 1_000}
+    flags_ip: {200, 1_000},
+    webhook_unknown: {5, 20}
   }
 
   @doc false
@@ -98,6 +99,33 @@ defmodule Ket.Ingest.RateLimit do
   def check_webhook(id) do
     {rate, burst} = limit(:webhook)
     take({:whk, id}, 1, rate, burst)
+  rescue
+    e in ArgumentError ->
+      if :ets.whereis(@table) == :undefined, do: :ok, else: reraise(e, __STACKTRACE__)
+  end
+
+  @doc """
+  Takes `cost` from bucket `key` (any term; callers namespace it, e.g. `{:route, env_id, hook, who}`) at
+  `{rate, burst}` per second, split across edge nodes like the others. `{:error, seconds}` is the `Retry-After`.
+  """
+  @spec check_bucket(term(), pos_integer(), {pos_integer(), pos_integer()}) ::
+          :ok | {:error, pos_integer()}
+  def check_bucket(key, cost, rate_burst) do
+    {rate, burst} = share(rate_burst, max(length(Ket.Cluster.members(:edge)), 1))
+    take({:custom, key}, cost, rate, burst)
+  rescue
+    e in ArgumentError ->
+      if :ets.whereis(@table) == :undefined, do: :ok, else: reraise(e, __STACKTRACE__)
+  end
+
+  @doc """
+  Takes one request from the per-IP bucket of webhook requests that name no live endpoint (03 §10.1: probing for
+  endpoint ids), 5/s with a burst of 20 per IP (IPv6 per /64); `rates: %{webhook_unknown: ...}` overrides.
+  """
+  @spec check_unknown_webhook(String.t()) :: :ok | {:error, pos_integer()}
+  def check_unknown_webhook(ip) do
+    {rate, burst} = limit(:webhook_unknown)
+    take({:whk_ip, ip_bucket(ip)}, 1, rate, burst)
   rescue
     e in ArgumentError ->
       if :ets.whereis(@table) == :undefined, do: :ok, else: reraise(e, __STACKTRACE__)

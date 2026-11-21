@@ -10,6 +10,7 @@ defmodule KetWeb.CV1ScriptsTest do
   alias Ket.{Actor, Computed, Keys, Tenancy}
   alias Ket.Ingest.RateLimit
   alias Ket.Scripts.{Bridge, Dispatch, Runtime}
+  alias KetWeb.Edge.Compute
 
   defmodule Verifier do
     @moduledoc false
@@ -68,6 +69,7 @@ defmodule KetWeb.CV1ScriptsTest do
     defp result("echo", _key, ctx), do: %{status: 200, body: ctx}
     defp result("big", _key, _ctx), do: %{body: String.duplicate("a", 300_000)}
     defp result("bad", _key, _ctx), do: %{foo: 1}
+    defp result("b64", _key, _ctx), do: %{status: 200, body_base64: Base.encode64(<<0, 1, 2>>)}
 
     defp result("hdrs", _key, _ctx),
       do: %{
@@ -166,7 +168,7 @@ defmodule KetWeb.CV1ScriptsTest do
   defp install!(c, hooks) do
     :ok =
       Dispatch.install(c.env, %{
-        version: System.unique_integer([:positive]),
+        version: System.unique_integer([:positive, :monotonic]),
         project_id: c.prj,
         org_id: "org_t",
         hooks: hooks
@@ -354,11 +356,10 @@ defmodule KetWeb.CV1ScriptsTest do
       assert_received {:invoked, _, %{"user" => %{"appId" => "alice"}}, _}
       assert_received {:invoked, _, %{"user" => %{"appId" => "bob"}}, _}
 
-      assert read.("alice")["value"]["user"] == %{
-               "appId" => "alice",
-               "id" => Ket.ID.derive_user(c.env, :app_user, "alice"),
-               "verified" => true
-             }
+      assert %{"appId" => "alice", "id" => id, "verified" => true} =
+               read.("alice")["value"]["user"]
+
+      assert id == Ket.ID.derive_user(c.env, :app_user, "alice")
 
       refute_received {:invoked, _, _, _}
     end
@@ -413,8 +414,12 @@ defmodule KetWeb.CV1ScriptsTest do
         refute_received {:invoked, _, _, _}
       end
 
+      # another method on a matching path is 405 with the methods the caller may use
+      conn = call(:delete, "/c/v1/fn/shop/items/42", c.sk)
+      assert {405, "method_not_allowed"} == status(conn)
+      assert get_resp_header(conn, "allow") == ["GET, HEAD"]
+
       for {method, path} <- [
-            {:delete, "/c/v1/fn/shop/items/42"},
             {:get, "/c/v1/fn/shop/nope"},
             {:get, "/c/v1/fn/shop/items/1/extra"},
             {:get, "/c/v1/fn/shop"},
@@ -516,11 +521,210 @@ defmodule KetWeb.CV1ScriptsTest do
       assert 200 == status(call(:get, "/c/v1/fn/shop/v", c.sk))
     end
 
+    test "HEAD runs the GET route without a body; 405 never reveals an sk-only route to a pk",
+         c do
+      install!(c, %{
+        "http.route:GET /h" => [h("shop", "scv_echo:h", %{auth: :pk})],
+        "http.route:POST /h" => [h("shop", "scv_echo:p", %{auth: :pk})],
+        "http.route:GET /secret" => [h("shop", "scv_echo:s")]
+      })
+
+      conn = call(:head, "/c/v1/fn/shop/h", c.pk)
+      assert conn.status == 200 and conn.resp_body == ""
+      assert_received {:invoked, "scv_echo:h", %{"request" => %{"method" => "HEAD"}}, _}
+
+      conn = call(:put, "/c/v1/fn/shop/h", c.pk)
+      assert {405, "method_not_allowed"} == status(conn)
+      assert get_resp_header(conn, "allow") == ["GET, HEAD, POST"]
+
+      assert {404, "not_found"} == status(call(:post, "/c/v1/fn/shop/secret", c.pk))
+      assert {405, _} = status(call(:post, "/c/v1/fn/shop/secret", c.sk))
+      refute_received {:invoked, _, _, _}
+    end
+
+    test "binary bodies both ways: body_base64 in the ctx and in the result", c do
+      install!(c, %{"http.route:POST /bin" => [h("shop", "scv_b64:1", %{auth: :pk})]})
+      conn = call(:post, "/c/v1/fn/shop/bin", c.pk, [], <<255, 0>>)
+      assert conn.status == 200 and conn.resp_body == <<0, 1, 2>>
+      assert get_resp_header(conn, "content-type") == ["application/octet-stream"]
+
+      assert_received {:invoked, "scv_b64:1",
+                       %{
+                         "request" => %{
+                           "body_base64" => "/wA=",
+                           "url" => "http://www.example.com/c/v1/fn/shop/bin"
+                         }
+                       }, _}
+    end
+
+    test "route CORS: the listed Origin is echoed with vary; others get no CORS grant", c do
+      cors = %{origins: ["https://app.example"], credentials: true, expose: ["x-total"]}
+      install!(c, %{"http.route:GET /c" => [h("shop", "scv_echo:c", %{auth: :pk, cors: cors})]})
+
+      ok = call(:get, "/c/v1/fn/shop/c", c.pk, [{"origin", "https://app.example"}])
+      assert ok.status == 200
+      assert get_resp_header(ok, "access-control-allow-origin") == ["https://app.example"]
+      assert get_resp_header(ok, "access-control-allow-credentials") == ["true"]
+      assert get_resp_header(ok, "access-control-expose-headers") == ["x-total"]
+      assert "origin" in get_resp_header(ok, "vary")
+
+      evil = call(:get, "/c/v1/fn/shop/c", c.pk, [{"origin", "https://evil.example"}])
+      assert evil.status == 200
+      assert get_resp_header(evil, "access-control-allow-origin") == []
+
+      # a route without cors keeps the edge's *
+      install!(c, %{"http.route:GET /open" => [h("shop", "scv_echo:o", %{auth: :pk})]})
+      open = call(:get, "/c/v1/fn/shop/open", c.pk, [{"origin", "https://evil.example"}])
+      assert get_resp_header(open, "access-control-allow-origin") == ["*"]
+    end
+
+    test "a route's rate limit: per IP by default, per key or per verified user", c do
+      install!(c, %{
+        "http.route:GET /ip" => [
+          h("shop", "scv_echo:ip", %{auth: :pk, rate_limit: %{rate: 1, burst: 1}})
+        ],
+        "http.route:GET /user" => [
+          h("shop", "scv_echo:u", %{auth: :pk, rate_limit: %{rate: 1, burst: 1, by: :user}})
+        ]
+      })
+
+      assert 200 == status(call(:get, "/c/v1/fn/shop/ip", c.pk))
+      conn = call(:get, "/c/v1/fn/shop/ip", c.sk)
+      assert {429, "rate_limited"} == status(conn)
+      assert [_] = get_resp_header(conn, "retry-after")
+
+      assert 200 == status(call(:get, "/c/v1/fn/shop/user", c.pk, token(c, "alice")))
+      assert 200 == status(call(:get, "/c/v1/fn/shop/user", c.pk, token(c, "bob")))
+      assert {429, _} = status(call(:get, "/c/v1/fn/shop/user", c.pk, token(c, "alice")))
+    end
+
+    test "ctx.user is the HookUser snapshot: profile props and counts, flag overrides", c do
+      install!(c, %{"http.route:GET /me" => [h("shop", "scv_echo:me", %{auth: :pk_verified})]})
+      alice = Ket.ID.derive_user(c.env, :app_user, "alice")
+      {:ok, _} = Ket.UserKV.put_reserved(c.env, alice, "$flags.beta", %{"variant" => "on"})
+
+      {:ok, _} =
+        Ket.UserKV.put_reserved(c.env, alice, "$flags.old", %{
+          "variant" => "x",
+          "expiresAt" => System.os_time(:millisecond) - 1
+        })
+
+      user = body(call(:get, "/c/v1/fn/shop/me", c.pk, token(c, "alice")))["user"]
+
+      assert %{
+               "id" => ^alice,
+               "appId" => "alice",
+               "verified" => true,
+               "flags" => %{"beta" => "on"}
+             } = user
+
+      assert is_boolean(user["propsLoaded"]) and is_map(user["props"]) and is_map(user["counts"])
+    end
+
     test "CORS preflight allows every route method" do
       conn = call(:options, "/c/v1/fn/shop/items", nil)
       assert conn.status == 204
       assert [methods] = get_resp_header(conn, "access-control-allow-methods")
       for m <- ~w(GET POST PUT PATCH DELETE), do: assert(methods =~ m)
+    end
+  end
+
+  describe "compute extras" do
+    test "a parameterless result is written through: /c/v1/values and Ket.Computed see it", c do
+      install!(c, %{"computed.compute:global_public" => [h("a", "scv_val:a", %{ttl_ms: 30_000})]})
+      Phoenix.PubSub.subscribe(Ket.PubSub, Computed.topic(c.env))
+
+      assert 200 == status(call(:get, "/c/v1/compute/global_public", c.pk))
+      assert_receive {:computed_changed, %{key: "global_public", version: v}}
+
+      assert {:ok, %{value: %{"k" => "scv_val:a"}, version: ^v, expires_at: %DateTime{}}} =
+               Computed.get(c.env, "global_public")
+
+      assert %{"value" => %{"k" => "scv_val:a"}} =
+               body(call(:get, "/c/v1/values/global_public", c.pk))
+
+      # with params it is not the key's value: nothing is written
+      assert 200 == status(call(:get, "/c/v1/compute/global_public?x=1", c.pk))
+      refute_receive {:computed_changed, _}, 50
+
+      # a user-scoped key is written for its verified user only
+      install!(c, %{"computed.compute:user_public" => [h("a", "scv_val:a")]})
+      assert 200 == status(call(:get, "/c/v1/compute/user_public", c.pk, token(c, "alice")))
+      alice = Ket.ID.derive_user(c.env, :app_user, "alice")
+
+      assert {:ok, %{value: %{"user" => %{"appId" => "alice"}}}} =
+               Computed.get(c.env, "user_public", alice)
+    end
+
+    test "no result is remembered for a few seconds (negative caching)", c do
+      install!(c, %{"computed.compute:global_public" => [h("a", "scv_nil:a")]})
+      assert {404, "not_found"} == status(call(:get, "/c/v1/compute/global_public?q=1", c.pk))
+      assert_received {:invoked, "scv_nil:a", _, _}
+      assert {404, "not_found"} == status(call(:get, "/c/v1/compute/global_public?q=1", c.pk))
+      refute_received {:invoked, _, _, _}
+    end
+
+    test "POST /c/v1/compute:batch computes each item, in order, with per-item errors", c do
+      install!(c, %{
+        "computed.compute:global_public" => [h("a", "scv_val:a")],
+        "computed.compute:global_secret" => [h("b", "scv_val:b")]
+      })
+
+      items = [
+        %{key: "global_public", params: %{"sku" => "1"}},
+        %{key: "global_secret"},
+        %{key: "global_public", params: %{"sku" => "2"}}
+      ]
+
+      conn = call(:post, "/c/v1/compute:batch", c.pk, [], Jason.encode!(%{items: items}))
+      assert conn.status == 200
+
+      assert [
+               %{
+                 "key" => "global_public",
+                 "params" => %{"sku" => "1"},
+                 "value" => %{"k" => "scv_val:a"},
+                 "stale" => false
+               },
+               %{"key" => "global_secret", "error" => %{"code" => "not_found"}},
+               %{"params" => %{"sku" => "2"}, "value" => %{"params" => %{"sku" => "2"}}}
+             ] = body(conn)["items"]
+
+      # the sk reads the secret key
+      conn =
+        call(
+          :post,
+          "/c/v1/compute:batch",
+          c.sk,
+          [],
+          Jason.encode!(%{items: [%{key: "global_secret"}]})
+        )
+
+      assert [%{"value" => %{"k" => "scv_val:b"}}] = body(conn)["items"]
+
+      for bad <- [
+            %{items: []},
+            %{items: List.duplicate(%{key: "k"}, 21)},
+            %{items: [%{key: 1}]},
+            %{nope: 1}
+          ] do
+        assert {400, "invalid_input"} ==
+                 status(call(:post, "/c/v1/compute:batch", c.pk, [], Jason.encode!(bad)))
+      end
+    end
+
+    test "a stream subscribing to a missing value with compute handlers computes it and pushes it",
+         c do
+      install!(c, %{"computed.compute:global_public" => [h("a", "scv_val:a")]})
+      Phoenix.PubSub.subscribe(Ket.PubSub, Computed.topic(c.env))
+      assert :ok = Compute.refresh(c.env, "global_public", nil)
+      assert_receive {:invoked, "scv_val:a", %{"params" => %{}}, _}, 2_000
+      assert_receive {:computed_changed, %{key: "global_public"}}, 2_000
+
+      # the wrong scope (a user for a global key) or no handlers: nothing runs
+      assert :ok = Compute.refresh(c.env, "global_public", "alice")
+      assert :ok = Compute.refresh(c.env, "user_public", nil)
+      refute_receive {:invoked, _, _, _}, 100
     end
   end
 

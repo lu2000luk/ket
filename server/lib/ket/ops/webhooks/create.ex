@@ -34,7 +34,8 @@ defmodule Ket.Ops.Webhooks.Create do
     Registers an outbound webhook endpoint of the org: with `env_id` it receives that environment's events, without
     it the org's events (and computed.updated of every environment). `events` lists event types (computed.updated).
     Requests are signed with Standard Webhooks headers (webhook-id, webhook-timestamp, webhook-signature). The
-    `whsec_` secret is returned only here, and never to an agent or MCP caller.
+    `whsec_` secret is returned only here, and never to an agent or MCP caller (they may create endpoints; the
+    generated secret is then read by a human with the REST API or rotated).
     """,
     permission: "pipelines:write",
     scope: :org,
@@ -44,9 +45,8 @@ defmodule Ket.Ops.Webhooks.Create do
     risk: :egress,
     toolset: :webhooks,
     undo: {:inverse, "webhooks.delete"},
+    # a model never passes a secret (07 §2.1) and never sees the generated one: run/3 leaves it out for them
     sensitive_inputs: [:secret],
-    # the result holds the plaintext secret: never handed to a model (07 §2.1)
-    exposure: [:rest],
     examples: [
       %{
         input: %{

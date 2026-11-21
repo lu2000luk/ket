@@ -326,8 +326,16 @@ export async function buildCtx(inv: Inv, call: Call): Promise<Obj> {
       url: string;
       headers?: Record<string, string>;
       body?: string;
+      body_base64?: string;
     };
-    ctx.request = new Request(r.url, { method: r.method, headers: r.headers, body: r.body });
+    // a non-UTF-8 body arrives base64; GET and HEAD requests cannot carry one
+    const body = r.body_base64 !== undefined ? unb64(r.body_base64) : r.body;
+    const bodied = r.method !== "GET" && r.method !== "HEAD" && body !== undefined;
+    ctx.request = new Request(r.url, {
+      method: r.method,
+      headers: r.headers,
+      body: bodied ? body : undefined,
+    });
     ctx.query = new URL(r.url).searchParams;
   }
   if (ctx.webhook && id.startsWith("webhooks.receive")) {
@@ -337,11 +345,18 @@ export async function buildCtx(inv: Inv, call: Call): Promise<Obj> {
   return ctx;
 }
 
-/** Handler results must be JSON; a Response from `http.route` becomes `{status, headers, body}`. */
+const TEXT = /^(text\/|application\/(json|xml|javascript|x-www-form-urlencoded)|[^;]*\+(json|xml))/;
+
+/** Handler results must be JSON; a Response from `http.route` becomes `{status, headers, body | body_base64}`
+ *  (base64 for a content type that is not text, so binary bodies survive the JSON wire). */
 export async function toResult(r: unknown): Promise<unknown> {
   if (r === undefined) return null;
   if (r instanceof Response) {
-    return { status: r.status, headers: Object.fromEntries(r.headers), body: await r.text() };
+    const status = r.status;
+    const headers = Object.fromEntries(r.headers);
+    const type = r.headers.get("content-type") ?? "";
+    if (type === "" || TEXT.test(type)) return { status, headers, body: await r.text() };
+    return { status, headers, body_base64: b64(new Uint8Array(await r.arrayBuffer())) };
   }
   return r;
 }

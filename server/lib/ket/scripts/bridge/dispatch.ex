@@ -4,14 +4,14 @@ defmodule Ket.Scripts.Bridge.Dispatch do
   # `code` one of the bridge codes of 03 §5.2.
   alias Ket.{Actor, Error}
   alias Ket.Scripts.Bridge.{Catalog, Handlers, Registry}
-  alias Ket.Scripts.Runtime
+  alias Ket.Scripts.{HookCatalog, Runtime}
 
   require Logger
 
   @inflight :ket_inflight
   @op ~r/\A[a-z][a-z0-9_]*(\.[a-z0-9_]+)*\z/
-  @default_calls %{sync: 100, background: 100, durable: 1000}
-  @request_path_calls 10
+  # ops with their own per-invocation counter (03 §5.4 limits table)
+  @metered %{"net.fetch" => :net_fetch, "appdb.query" => :appdb_query}
 
   @doc "The live call context of invocation `inv`, or the error that rejects every call of it."
   def authorize(inv, opts \\ [])
@@ -63,9 +63,63 @@ defmodule Ket.Scripts.Bridge.Dispatch do
     with :ok <- within_cap(call),
          :ok <- valid_op(op),
          {:ok, {cap, handler}} <- lookup(op),
+         :ok <- hook_allows(call, op),
          :ok <- allowed(call, cap),
+         :ok <- metered(call, op),
          {:ok, args} <- object(args) do
       invoke(handler, call, args)
+    end
+  end
+
+  @doc """
+  The per-invocation limits of `call` (03 §5.4): its context's `limits`, else those of its variant (request-path
+  sync, other sync, `.background`, durable) from `Ket.Scripts.HookCatalog.limits/1`; `max_calls` overrides
+  `bridge_calls`.
+  """
+  def limits(call) do
+    base =
+      call[:limits] ||
+        HookCatalog.limits(if(call[:request_path], do: :request_path, else: call.variant))
+
+    if call[:max_calls], do: Map.put(base, :bridge_calls, call.max_calls), else: base
+  end
+
+  @doc "Counts `bytes` of response data sent back into the invocation; `quota_exceeded` past its limit."
+  def account_bytes(call, bytes) do
+    limit = limits(call).response_bytes
+
+    if Registry.count(call.inv, :response_bytes, bytes) > limit,
+      do: {:error, :quota_exceeded, "more than #{limit} response bytes in this invocation", nil},
+      else: :ok
+  end
+
+  # 03 §5.3 step 2: the hook variant's op allowlist (`insights.transform` has none; request-path sync hooks may not
+  # call flags.set_state). Contexts without `ops_allowed` (tests, replay) skip it.
+  defp hook_allows(call, op) do
+    case call[:ops_allowed] do
+      nil ->
+        :ok
+
+      ops ->
+        if op in ops,
+          do: :ok,
+          else:
+            {:error, :forbidden_capability,
+             "#{op} is not available in #{call[:hook] || "this hook"}", nil}
+    end
+  end
+
+  defp metered(call, op) do
+    case @metered do
+      %{^op => counter} ->
+        limit = Map.fetch!(limits(call), counter)
+
+        if Registry.count(call.inv, counter, 1) > limit,
+          do: {:error, :quota_exceeded, "more than #{limit} #{op} calls in this invocation", nil},
+          else: :ok
+
+      _ ->
+        :ok
     end
   end
 
@@ -97,12 +151,7 @@ defmodule Ket.Scripts.Bridge.Dispatch do
   end
 
   defp within_cap(call) do
-    limit =
-      call[:max_calls] ||
-        if(call[:request_path],
-          do: @request_path_calls,
-          else: Map.fetch!(@default_calls, call.variant)
-        )
+    limit = limits(call).bridge_calls
 
     if Registry.count_call(call.inv) > limit,
       do: {:error, :quota_exceeded, "more than #{limit} bridge calls in this invocation", nil},
@@ -118,13 +167,17 @@ defmodule Ket.Scripts.Bridge.Dispatch do
   defp invoke({:op, name}, call, args), do: guard(fn -> run_op(name, call, args) end)
   defp invoke({mod, fun}, call, args), do: guard(fn -> apply(mod, fun, [call, args]) end)
 
+  # The Op registry depends on this boundary (the script_* Ops), so it is resolved at run time here instead of
+  # being a compile-time dependency (Boundary forbids the cycle).
+  defp ops, do: Application.get_env(:ket, :op_registry, Module.concat(["Ket", "Ops"]))
+
   # the Op's scope id is the invocation's, whatever the script sent (staging must never reach production)
   defp run_op(name, call, args) do
-    case Ket.Ops.fetch(name) do
+    case ops().fetch(name) do
       {:ok, op} ->
         field = Map.fetch!(%{org: :org_id, project: :project_id, environment: :env_id}, op.scope)
 
-        Ket.Ops.run(
+        ops().run(
           name,
           actor(call),
           Map.put(args, Atom.to_string(field), Map.fetch!(call, field))
@@ -171,16 +224,24 @@ defmodule Ket.Scripts.Bridge.Dispatch do
     {:error, :upstream_error, "internal error", nil}
   end
 
-  defp error(%Error{code: code, message: msg, details: d}) do
-    details = if d in [nil, %{}], do: nil, else: d
+  # %Ket.Error{} codes to the bridge codes of 03 §5.2; anything else is upstream_error without details
+  @codes %{
+    invalid_input: :invalid_input,
+    invalid_id: :invalid_input,
+    not_found: :not_found,
+    conflict: :conflict,
+    forbidden: :forbidden_capability,
+    unavailable: :unavailable,
+    rate_limited: :rate_limited,
+    quota_exceeded: :quota_exceeded,
+    connector_error: :connector_error,
+    deadline_exceeded: :deadline_exceeded
+  }
 
-    case code do
-      c when c in [:invalid_input, :invalid_id] -> {:error, :invalid_input, msg, details}
-      :not_found -> {:error, :not_found, msg, details}
-      :conflict -> {:error, :conflict, msg, details}
-      :forbidden -> {:error, :forbidden_capability, msg, details}
-      :unavailable -> {:error, :unavailable, msg, details}
-      _ -> {:error, :upstream_error, msg, nil}
+  defp error(%Error{code: code, message: msg, details: d}) do
+    case Map.fetch(@codes, code) do
+      {:ok, c} -> {:error, c, msg, if(d in [nil, %{}], do: nil, else: d)}
+      :error -> {:error, :upstream_error, msg, nil}
     end
   end
 end

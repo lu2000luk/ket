@@ -12,7 +12,9 @@ defmodule Ket.Ops.IncomingWebhooks.Update do
       title: "IncomingWebhooksUpdateInput",
       type: :object,
       properties:
-        Map.merge(Endpoint.env_property(), %{
+        Endpoint.env_property()
+        |> Map.merge(Endpoint.filter_properties())
+        |> Map.merge(%{
           id: %Schema{type: :string, description: "`whk_` id"},
           name: %Schema{type: :string, pattern: "^[A-Za-z0-9_.-]{1,100}$"},
           description: %Schema{type: :string, maxLength: 1000},

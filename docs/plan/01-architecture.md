@@ -977,7 +977,8 @@ Without Valkey, rate limits are per node with limit ÷ `length(Ket.Cluster.membe
 - Queues (concurrency per `jobs` node, configurable): `default: 10`, `ch_maint: 2`, `rollups: 4`, `symbolicate: 8`, `scripts: 20` (cron, `jobs.enqueue`, retries of failed durable invocations), `scripts_spill: 10` (durable event-hook invocations spilled by the edge hook WAL consumer when over budget; durable event hooks normally do **not** create Oban rows, D16), `ai_async: 10` (satisfaction, evals), `messaging: 20`, `webhooks: 20`, `exports: 2`, `agent: 5`, `compliance: 2`.
 - Uniqueness via Oban `unique:`; no advisory locks.
 - Job args: JSON, ≤ 64 KB; larger payloads go to object storage and the job carries the key.
-- Pruning: `Oban.Plugins.Pruner` 7 d (completed), 30 d (discarded). Cron via `Oban.Plugins.Cron` for static jobs; per-script cron schedules are rows in `script_schedules` evaluated by a single `Ket.Scripts.Jobs.Scheduler` cron job every minute (Oban OSS has no dynamic cron).
+- Queues contributed today (`Ket.Jobs`; the rest arrive with their contexts): `default: 10` (base, `Ket.Jobs.Prune`), `ch_maint: 2` (users squash and reconcile), `cohorts: 1` (materialization, one at a time, 02 §10.6), `exports: 2`, `webhooks: 20` (outbound delivery, `Ket.Webhooks.Maintenance`), `scripts: 20` (`webhooks.receive`).
+- Pruning: `Ket.Jobs.Prune` (hourly cron; OSS `Oban.Plugins.Pruner` has one `max_age`): 7 d (completed, cancelled), 30 d (discarded). Cron via `Oban.Plugins.Cron` for static jobs; per-script cron schedules are rows in `script_schedules` evaluated by a single `Ket.Scripts.Jobs.Scheduler` cron job every minute (Oban OSS has no dynamic cron).
 - Throughput targets on the reference hardware (P25): SQLite family ≥ 500 jobs/s; Postgres ≥ 2.5k jobs/s (est.).
 
 ### 7.6 Object storage

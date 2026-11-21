@@ -12,6 +12,7 @@ defmodule KetWeb.Edge.Computed do
   | `PUT /c/v1/users/{app_user_id}/kv/{key}` `{"value", "ttl_ms"?, "idem"?}` | the `users.kv_set` Op; `If-Match: <version>` (0: must not exist) |
   | `GET /c/v1/stream?keys=a,b[&user=…]` | SSE change delivery, `KetWeb.Edge.ComputedStream` |
   | `GET /c/v1/socket` | WebSocket change delivery, `KetWeb.Edge.ComputedSocket` |
+  | `POST /c/v1/compute:batch` `{"items": [{"key", "params"?}]}` | read-through computed values, `KetWeb.Edge.Compute` |
   | `GET /c/v1/compute/{key}?â€¦params` | read-through computed value, `KetWeb.Edge.Compute` |
   | `ANY /c/v1/fn/{script}/{pathâ€¦}` | a script's `http.route`, `KetWeb.Edge.ScriptRoute` |
 
@@ -149,6 +150,21 @@ defmodule KetWeb.Edge.Computed do
 
   defp route("GET", ["compute", key], conn, a), do: admit(conn, a, &Compute.call(&1, key, a))
 
+  defp route("POST", ["compute:batch"], conn, a) do
+    with {:ok, body, conn} <- body(conn) do
+      case decode(body) do
+        {:ok, %{"items" => items}} when is_list(items) ->
+          admit(conn, a, &Compute.batch(&1, items, a), max(length(items), 1))
+
+        {:ok, _} ->
+          Problem.send(conn, invalid(~s(the body must be {"items": [...]})))
+
+        {:error, err} ->
+          Problem.send(conn, err)
+      end
+    end
+  end
+
   defp route(_method, ["fn", script | path], conn, a),
     do: admit(conn, a, &ScriptRoute.call(&1, script, path, a))
 
@@ -156,8 +172,8 @@ defmodule KetWeb.Edge.Computed do
     do: Problem.send(conn, Error.new(:not_found, "no such route"))
 
   # script-backed routes hold a worker: the key's rate bucket and the edge in-flight bound apply (02 Â§6.3)
-  defp admit(conn, a, fun) do
-    with :ok <- RateLimit.check(a, client_ip(conn), 1),
+  defp admit(conn, a, fun, cost \\ 1) do
+    with :ok <- RateLimit.check(a, client_ip(conn), cost),
          %Plug.Conn{} = conn <- Inflight.run(fn -> fun.(conn) end) do
       conn
     else

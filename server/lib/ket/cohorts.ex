@@ -724,6 +724,47 @@ defmodule Ket.Cohorts do
       else: v
   end
 
+  @doc """
+  Whether `user_id` (`usr_`) is a member of cohort `ref` (a `coh_` id or the cohort's name) in `env_id`: one
+  `cohort_members` point read (the bridge op `users.in_cohort`, 03 §5.4). `opts` as `members/3`.
+  shortcut: matches the stored (canonical) id only; a pre-merge id reads as not a member until it is resolved (#27).
+  """
+  @spec member?(String.t(), String.t(), String.t(), String.t(), keyword) ::
+          {:ok, boolean()} | {:error, Error.t()}
+  def member?(env_id, project_id, ref, user_id, opts \\ []) do
+    with {:ok, c} <- by_ref(project_id, ref),
+         {:ok, user} <- member_user(user_id),
+         {:ok, ch} <- ch(env_id, c, :read, opts),
+         {:ok, %{rows: [[n]]}} <-
+           query(
+             ch,
+             """
+             SELECT count() FROM #{ch.ctx.database}.cohort_members FINAL
+             WHERE env_id = {env:UUID} AND cohort_id = {coh:UUID} AND user_id = {u:UUID} AND is_deleted = 0
+             """,
+             %{"env" => ch.ctx.env_id, "coh" => ch.cohort, "u" => user},
+             []
+           ) do
+      {:ok, n > 0}
+    end
+  end
+
+  defp by_ref(project_id, "coh_" <> _ = id), do: get(project_id, id)
+
+  defp by_ref(project_id, name) when is_binary(name) do
+    case Repo.one(from c in live(project_id), where: c.name == ^name, limit: 1) do
+      nil -> {:error, Error.new(:not_found, "cohort not found")}
+      c -> {:ok, c}
+    end
+  end
+
+  defp member_user(id) do
+    case user_uuid(id) do
+      {:ok, u} -> {:ok, u}
+      _ -> {:error, Error.new(:invalid_input, "user must be a usr_ id")}
+    end
+  end
+
   defp after_uuid(nil), do: {:ok, "00000000-0000-0000-0000-000000000000"}
 
   defp after_uuid(id) do

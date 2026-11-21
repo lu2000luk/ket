@@ -464,6 +464,8 @@ Per-invocation limits, enforced in `:ket_inflight` counters. They exist so a bug
 
 "Request-path" = the hooks an app or end-user request waits on (`ai.onRequest.*`, `ai.provider.*`, `ai.conversation.newMessage`, `ai.conversation.started`, `ai.onResponse`, `flags.evaluate:*`, `computed.compute:*`, `http.route:*`, `crash.beforeGroup`, `events.transform`, `messaging.beforeSend`). Over the limit → `quota_exceeded`.
 
+**[added]** Read Ops are also bridge ops under their own names, run through the Op registry as the invocation's script actor (scope id forced to the invocation's): `events.tail` (`events:read`), `groups.get`, `groups.list_types` (`users:read`), `cohorts.list`, `cohorts.get`, `cohorts.members` (`cohorts:read`), `insights.query` (`insights:read`), `sql.query` (`sql:read`), `computed.list` (`computed:read`), `flags.get`, `flags.list` (`flags:read`). `users.set_props` appends a `$set` event and `events.trigger` an event through the server-key ingest path (`Ket.Ingest.append_server/3`: per-event limits, consent, WAL, post-ack fan-out) on an edge node; a triggered event carries `$source: "script"`, `$script`, `$script_depth`, `$script_chain` (the `script|hook` pairs of its chain) and `$script_data` (the next hook's `ctx.data`). `users.in_cohort` is a `cohort_members` point read; the cohort is a `coh_` id or its name. `net.fetch` refuses secret refs and `sign` until the vault exists (#53). The in-flight context carries the hook id, the variant's op allowlist (request-path sync hooks lack `flags.set_state`, §9.4) and the variant's limits; `net.fetch` and `appdb.query` have their own counters, and every byte the bridge returns counts against "response bytes in".
+
 ### 5.5 `net.fetch` (egress)
 
 - Two entry paths reach `POST /bridge/v1/net.fetch`:
@@ -583,8 +585,8 @@ Rules common to every hook:
 3. **Sampling**: `hook({sample: 0.1})` is a deterministic hash on the trigger id.
 4. **Loops**: `events.trigger` from a script carries `depth+1`. At depth > 3 → `forbidden_capability:depth`. A script's event never re-enters the same `(script, hook)` in its own chain.
 5. **Circuit breaker** per `(dpl, hook)`: 5 consecutive failures, or > 50 % failures over ≥ 20 calls in 10 s → open 30 s (`status: circuit_open`, fail mode applies) → half-open with 1 probe.
-6. **Deadline propagation**: the caller passes the remaining budget. Elixir never invokes when `remaining < 2 ms + p50(hook)`; that counts as `rejected`.
-7. **Results are validated** against `result_schema`. Invalid → treated as an error.
+6. **Deadline propagation**: the caller passes the remaining budget. Elixir never invokes when `remaining < 2 ms + p50(hook)`; that counts as `rejected`. p50 is a streaming median per `(deployment, hook)` per scripts node; each such rejection moves it one step down, so a hook that was slow once is retried eventually.
+7. **Results are validated** against `result_schema`. Invalid → treated as an error (status `invalid_result`, counted by the breaker). The checks cover the shapes call sites read: `ModelPick` (alias or id string, list, `{model}`, `{chain}`), a flag variant (string or `{variant}`), `TransformResult` (`drop` ids, `set` objects), `PolicyTargetResult` (`{dims}` or `{cohort}`), the AI provider and insight results (objects); `null` is always "no result".
 
 ### 6.3 Dispatch path (`Ket.Scripts.Dispatch`)
 
@@ -609,6 +611,10 @@ call site ──► Dispatch.run(env_id, hook_id, ctx_fun, opts)        # ctx_fu
 ```
 
 Load shedding order when the `:default` pool is saturated: `.background` first, then post-ack sync (recorded `shed`; the call site continues as if the hook failed), and request-path sync last (`rejected`, fail mode applies).
+
+**[added] Cluster.** Every node holds every env's compiled registry (`Ket.Scripts.Dispatch.Registry`, started per node): `install` applies it locally and broadcasts it on PubSub `scripts:registry`; a node keeps the newer version, and a starting node asks its peers for theirs. `reload(env)` re-reads it from the deployments store (Op `script_handlers.reload`). A node without the `scripts` role forwards each invocation to a member of the `Ket.Cluster` group `:scripts` (picked by trigger id) with `:erpc`: request-path sync waits for the remote outcome, post-ack sync is a local task around the call, `.background` a cast, always-durable jobs call `run_job` remotely; with no scripts node the handlers count as `rejected`. Per-hook counters (invocations per status) and the p50s are kept per scripts node and merged by the Ops `script_handlers.stats`, `script_breakers.list` and `script_breakers.reset`. Loop protection (rule 4) is the dispatcher's `origin` option: handlers whose `script|hook` is in the event's chain are skipped, and the invocation's depth reaches the bridge.
+
+**[added] `http.route` and `computed.compute` at the edge.** Routes take GET, POST, PUT, PATCH, DELETE; HEAD runs the GET route without a body; a path only other methods match is `405` with `Allow` (only methods the caller may use, so sk-only routes stay hidden from a pk); preflights are answered by the edge, since they carry no key. Route options come from `hook({auth, cors, rateLimit}, fn)`: `cors` replaces the edge's `*` on the actual response with the listed `Origin` (plus `vary: origin`, credentials, expose headers), `rateLimit` adds a token bucket per route and caller (`ip`, `key` or `user`; 429 + Retry-After). Request ctx: `url`, a non-UTF-8 body as `body_base64`; a result may answer `body_base64` (the shim does this for a non-text `Response`). Streaming responses are not part of the invoke protocol. Both build `ctx.user` as the full `HookUser` snapshot of the verified user (props and counts from the shard profile within 5 ms, `propsLoaded`, the per-user flag overrides). `computed.compute`: each `(env, key, user, params)` has one owner among the edge nodes (rendezvous hash), which runs the single flight for the cluster; a result with no params for the key's own scope is written through `Ket.Computed.put` (so `/c/v1/values`, the streams and `computed.updated` webhooks see it); "no result" is remembered 5 s; `POST /c/v1/compute:batch` takes up to 20 `{key, params}`; a stream subscribing to a missing or expired value with compute handlers starts that compute, and its write-through is pushed.
 
 **Event and user-lifecycle hooks go through the user's shard owner** (`events.trigger:<name>`, `users.*`, both variants). This makes example 2 correct under at-least-once delivery and gives sync event hooks a per-user order:
 
@@ -720,6 +726,12 @@ declare global {
       catchUp?: boolean;
       /** ai.* hooks only: include full request messages in ctx.request.messages (else []; lastUserMessage is always present). Keeps invoke bodies <= 16 KB. */
       needs?: ReadonlyArray<"messages">;
+      /** http.route only: who may call it (default "sk"; "pk_verified" needs a ket-user-token for a pk). */
+      auth?: "sk" | "pk" | "pk_verified";
+      /** http.route only: CORS of the actual response (Origin echoed when listed; preflights are answered by the edge). */
+      cors?: { origins: ReadonlyArray<string>; credentials?: boolean; expose?: ReadonlyArray<string> };
+      /** http.route only: a token bucket per caller on top of the key's limit; 429 with Retry-After when empty. */
+      rateLimit?: { perSecond: number; burst?: number; by?: "ip" | "key" | "user" };
     }
     interface Capabilities {
       kv?: "read" | "write";
@@ -1198,7 +1210,10 @@ declare global {
     interface HttpApi { route(spec: `${HttpMethod} /${string}`): { get handle(): HookPoint<HttpContext>; set handle(h: HookSlot<HttpContext, Response | JsonValue>) } }
     interface IncomingWebhookContext extends BaseContext {
       readonly webhook: { readonly id: string; readonly name: string; readonly receivedAt: EpochMs; readonly headers: Readonly<Record<string, string>>;
-                          readonly body: string; json<T = JsonValue>(): T; readonly verified: "stripe" | "github" | "hmac" | "none" };
+                          readonly body: string; json<T = JsonValue>(): T;
+                          /** The scheme that verified the request (incoming_webhooks.create `scheme`). */
+                          readonly verified: "standard_webhooks" | "stripe" | "github" | "gitlab" | "gitea" | "slack" | "shopify"
+                                           | "twilio" | "jwt" | "basic" | "hmac" | "none" };
     }
     interface WebhooksApi { incoming(name: string): { get receive(): HookPoint<IncomingWebhookContext>; set receive(h: HookSlot<IncomingWebhookContext>) } }
 
@@ -1746,7 +1761,7 @@ Risks
 | Failed durable invocation (any trigger) | Oban job `Ket.Scripts.Jobs.Invoke`, queue `scripts` | failures only |
 | `jobs.enqueue` | Oban `Ket.Scripts.Jobs.Invoke` (`hook: jobs.run:<name>`) | script-driven |
 | Cron | `Ket.Scripts.Jobs.Scheduler` (Oban cron every minute, 01 §7.5) selects due `script_schedules` with keyset pagination, inserts `Invoke` jobs with `unique: [keys: [:schedule_key], period: 120]` where `schedule_key = env:script:name:<minute>`, and advances `next_run_at` | ≤ 1/min per schedule |
-| `webhooks.receive` | request body ≤ 1 MB persisted (≤ 48 KB inline, else `Ket.Storage`) as an Oban job before the 202 | external rate, rate-limited per endpoint |
+| `webhooks.receive` | request body ≤ 1 MB persisted (≤ 48 KB inline, else `Ket.Storage`) as an Oban job before the 202 | external rate, rate-limited per endpoint; requests naming no live endpoint are rate-limited per IP (5/s, burst 20) |
 | Other `.background` hooks with `durable: true` (AI, crash, feedback, users, sessions) | Oban insert at the call site (`Oban.insert_all` batched every 50 ms by `Ket.Scripts.Dispatch.DurableBuffer`) | bounded by the Oban insert rate (R6, 01 P25); over it, the buffer sheds with `ket_scripts_hook_dropped_total` |
 
 ### 10.2 Job shape
@@ -1772,7 +1787,8 @@ end
 ```
 
 - **Version on retry**: retries use `scv` from the args (deterministic) unless that deployment is now `rolled_back` or `quarantined`. In that case they use the env's current active version for the script, and `{:cancel, …}` if there is none.
-- **Dead letters**: jobs that exhaust `max_attempts` are `discarded` and kept 30 days (Pruner, 01 §7.5). No extra table. Ops: `scripts.dead_letters.list` (Oban jobs in `scripts` queue with `state = 'discarded'`, keyset by id), `.retry` (`Oban.retry_job/2`), `.discard`. Each discard emits telemetry `[:ket, :scripts, :dead_letter]`, which the alerts subsystem can subscribe to (`$script_dead_letter` internal event).
+- **Dead letters**: jobs that exhaust `max_attempts` are `discarded` and kept 30 days (`Ket.Jobs.Prune`, 01 §7.5). No extra table. Ops (the Op grammar has one dot, so the resource is `script_dead_letters`): `script_dead_letters.list` (Oban jobs in `scripts` queue with `state = 'discarded'` and `args.env` the env, keyset by id; hook, attempts and the last errors, never the args), `.retry` (back to `available` with its attempts reset, that job only), `.discard` (deletes the job). Each discard emits telemetry `[:ket, :scripts, :dead_letter]`, which the alerts subsystem can subscribe to (`$script_dead_letter` internal event).
+- **[added] Incoming webhook verification presets and endpoint options**: schemes `standard_webhooks`, `stripe`, `github`, `gitlab` (`x-gitlab-token`), `gitea` (`x-gitea-signature`, Forgejo too), `slack` (`v0` signature, 5 min), `shopify` (`x-shopify-hmac-sha256`), `twilio` (HMAC-SHA1 over the public URL and the sorted form parameters), `jwt` (HS256/384/512 bearer, `exp`/`nbf`), `basic`, `hmac`, `none`; `ctx.webhook.verified` is the scheme name. An endpoint may list `allowed_cidrs` (other addresses get the 401 of a bad signature, checked before the body is read) and `handlers` (script slugs; only their `webhooks.receive` handlers run). Every request to a known endpoint gets a delivery log row (`received`, `duplicate`, `rejected` + reason, client IP, body size; never headers or bodies), kept 30 days: Op `incoming_webhooks.deliveries`; `incoming_webhooks.replay` re-runs a received request from its stored job (kept 7 days) as a new job.
 - **Idempotency**:
   - `ctx.invocation.idempotencyKey` is stable across retries: `sha256(hook ‖ trigger_id ‖ dpl)` for triggered hooks, the job id for enqueued jobs, `schedule_key` for cron.
   - Bridge writes dedupe as follows:
@@ -2225,7 +2241,9 @@ Risks
 | `scripts.test` | `scripts:write` | never | sandbox pool (JS) or dry-run Task (Elixir) |
 | `scripts.deploy` / `scripts.rollback` / `scripts.promote` / `scripts.pause` / `scripts.resume` | `scripts:deploy` (+ `scripts:grant` on escalation) | `:production` | agent/MCP must confirm |
 | `scripts.invocations.list/get`, `scripts.logs.query` | `scripts:read` | never | `pii:read` for unredacted ctx |
-| `scripts.dead_letters.list/retry/discard` | `scripts:deploy` | discard: destructive | |
+| `script_dead_letters.list/retry/discard` | `scripts:deploy` | discard: destructive | named `scripts.dead_letters.*` before the one-dot Op grammar |
+| `script_handlers.list`, `script_handlers.stats`, `script_breakers.list` **[added]** | `scripts:read` | never | installed handlers; per-hook counts and p50; breaker states per scripts node |
+| `script_handlers.reload`, `script_breakers.reset` **[added]** | `scripts:deploy` | never | re-read the env's registry on every node; close one breaker |
 | `scripts.types.generate` | `scripts:read` | never | |
 | `scripts.dev_bridge` | `scripts:write` | never | prod = read-only |
 | `config_vars.*` | `config:write` / `config:read` | `:production` for set_value | |

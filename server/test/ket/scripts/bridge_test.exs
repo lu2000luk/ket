@@ -2,6 +2,7 @@ defmodule Ket.Scripts.BridgeTest do
   # Contract tests of the bridge (03 §5): the real listener on a unix socket, HTTP/1.1 like the host speaks it.
   use Ket.RepoCase, async: false
 
+  alias Ket.Flags.Store
   alias Ket.Scripts.{Bridge, Runtime}
   alias Ket.{Shard, Tenancy}
 
@@ -371,7 +372,7 @@ defmodule Ket.Scripts.BridgeTest do
       )
 
     for name <-
-          ~w(config.get users.set_props events.trigger appdb.query net.fetch ext.call jobs.enqueue ai.smart_decide ai.complete secrets.get flags.override flags.set_state offers.grant offers.revoke journeys.enroll),
+          ~w(config.get appdb.query ext.call jobs.enqueue ai.smart_decide ai.complete secrets.get flags.set_state offers.grant offers.revoke journeys.enroll),
         do:
           assert(
             {503, _, %{"code" => "unavailable", "detail" => "not available yet: " <> _}} =
@@ -384,15 +385,552 @@ defmodule Ket.Scripts.BridgeTest do
   test "net.fetch takes a raw body without being parsed", %{sock: sock} do
     inv = invocation()
 
+    # a secret ref URL is refused before anything is sent (the vault is #53)
     assert {503, _, %{"code" => "unavailable"}} =
              post(sock, "/bridge/v1/net.fetch", inv, "raw bytes", [
-               {"ket-target-url", "https://example.com"}
+               {"ket-target-url", "https://ket-secret.invalid/hook"}
              ])
   end
 
   test "net.fetch from utils.fetch (no ket-target-url) is a normal JSON envelope", %{sock: sock} do
     assert {400, _, %{"code" => "invalid_input"}} =
              post(sock, "/bridge/v1/net.fetch", invocation(), "raw bytes", [])
+  end
+
+  # --- hook allowlists and per-variant limits (03 §5.3, §5.4) ---------------------------------------------------
+
+  test "the hook variant's op allowlist: other ops are forbidden_capability", %{sock: sock} do
+    inv = invocation(hook: "insights.transform:t", ops_allowed: [])
+
+    assert {403, _, %{"code" => "forbidden_capability", "detail" => d}} =
+             op(sock, inv, "test.echo", %{})
+
+    assert d =~ "insights.transform:t"
+    only = invocation(hook: "computed.compute:x", ops_allowed: ["test.echo"])
+    assert {200, _, _} = op(sock, only, "test.echo", %{})
+    assert {403, _, _} = op(sock, only, "log.flush", %{lines: []})
+    # a batch checks every op
+    {200, _,
+     %{
+       "results" => [
+         %{"ok" => true},
+         %{"ok" => false, "error" => %{"code" => "forbidden_capability"}}
+       ]
+     }} =
+      post(sock, "/bridge/v1/batch", only, %{
+        ops: [%{op: "test.echo"}, %{op: "log.flush", args: %{lines: []}}]
+      })
+  end
+
+  test "per-variant limits: calls, net.fetch calls and response bytes", %{sock: sock} do
+    limits = %{bridge_calls: 4, net_fetch: 1, appdb_query: 1, response_bytes: 400}
+    inv = invocation(limits: limits)
+    assert {200, _, _} = op(sock, inv, "test.echo", %{a: 1})
+    # the second net.fetch is over its own counter (the first fails on its URL, it still counts)
+    assert {400, _, _} = op(sock, inv, "net.fetch", %{url_ref: "ftp://x"})
+
+    assert {429, _, %{"code" => "quota_exceeded", "detail" => d}} =
+             op(sock, inv, "net.fetch", %{url_ref: "https://x.example"})
+
+    assert d =~ "net.fetch"
+
+    bytes = invocation(limits: limits)
+    assert {200, _, _} = op(sock, bytes, "test.echo", %{pad: String.duplicate("a", 200)})
+
+    assert {429, _, %{"detail" => d}} =
+             op(sock, bytes, "test.echo", %{pad: String.duplicate("a", 200)})
+
+    assert d =~ "response bytes"
+
+    # defaults by variant: request-path sync 10 calls, durable 1000
+    assert Bridge.Dispatch.limits(%{variant: :sync, request_path: true}).bridge_calls == 10
+    assert Bridge.Dispatch.limits(%{variant: :durable}).net_fetch == 100
+    assert Bridge.Dispatch.limits(%{variant: :background, max_calls: 7}).bridge_calls == 7
+  end
+
+  # --- events.trigger / users.set_props (server-side ingest) ----------------------------------------------------
+
+  describe "events" do
+    setup do
+      Ket.IngestWALMemory.reset()
+      :ok
+    end
+
+    defp appended(env) do
+      for {^env, events} <- Ket.IngestWALMemory.appended(),
+          e <- events,
+          do: if(is_tuple(elem(e, 0)), do: elem(e, 0), else: e)
+    end
+
+    test "events.trigger appends a verified script event with its chain, depth and data", %{
+      sock: sock
+    } do
+      inv =
+        invocation(
+          capabilities: ["events:write"],
+          script: "billing",
+          hook: "crash.report",
+          depth: 1,
+          chain: ["x|events.trigger:a"]
+        )
+
+      env = ctx(inv).env_id
+      uuid = Ecto.UUID.generate()
+      id = "evt_" <> String.replace(uuid, "-", "")
+      ts = System.os_time(:millisecond) - 1_000
+
+      assert {200, _, %{"data" => %{"id" => ^id}}} =
+               op(sock, inv, "events.trigger", %{
+                 name: "invoice_paid",
+                 user: %{app_id: "alice"},
+                 props: %{amount: 5},
+                 data: %{source: "crash"},
+                 id: id,
+                 ts: ts
+               })
+
+      assert [ev] = appended(env)
+
+      assert {"invoice_paid", ^ts, nil, "alice"} =
+               {elem(ev, 0), elem(ev, 1), elem(ev, 2), elem(ev, 3)}
+
+      assert Ecto.UUID.load!(elem(ev, 7)) == uuid
+      assert elem(ev, tuple_size(ev) - 1) == true
+
+      assert %{
+               "amount" => 5,
+               "$source" => "script",
+               "$script" => "billing",
+               "$script_depth" => 2,
+               "$script_chain" => ["x|events.trigger:a", "billing|crash.report"],
+               "$script_data" => %{"source" => "crash"}
+             } = props = Jason.decode!(elem(ev, 8))
+
+      assert Ket.Scripts.Dispatch.origin(props) == %{
+               depth: 2,
+               chain: ["x|events.trigger:a", "billing|crash.report"]
+             }
+
+      # a retry with the same id is acknowledged and not appended again
+      assert {200, _, _} =
+               op(sock, inv, "events.trigger", %{
+                 name: "invoice_paid",
+                 user: %{app_id: "alice"},
+                 id: id
+               })
+
+      assert [_] = appended(env)
+    end
+
+    test "loop protection: depth over 3 is forbidden_capability", %{sock: sock} do
+      inv = invocation(capabilities: ["events:write"], depth: 3)
+
+      assert {403, _, %{"code" => "forbidden_capability", "detail" => "depth" <> _}} =
+               op(sock, inv, "events.trigger", %{name: "x", user: %{app_id: "a"}})
+
+      assert appended(ctx(inv).env_id) == []
+    end
+
+    test "users and arguments: the invocation's usr_ id, anonymous ids, bad input, capability", %{
+      sock: sock
+    } do
+      inv = invocation(capabilities: ["events:write", "users:write"], app_user: "bob")
+      env = ctx(inv).env_id
+      bob = Ket.ID.derive_user(env, :app_user, "bob")
+
+      assert {200, _, _} = op(sock, inv, "events.trigger", %{name: "a", user: bob})
+
+      assert {200, _, _} =
+               op(sock, inv, "events.trigger", %{name: "b", user: %{anonymous_id: "anon-1"}})
+
+      assert [{"a", "bob"}, {"b", nil}] = for(e <- appended(env), do: {elem(e, 0), elem(e, 3)})
+
+      for bad <- [
+            %{name: "", user: %{app_id: "a"}},
+            %{name: "x", user: Ket.ID.generate("usr")},
+            %{name: "x", user: %{app_id: "a"}, id: "nope"},
+            %{name: "x", user: %{app_id: "a"}, props: [1]},
+            %{name: "x", user: %{app_id: "a"}, data: %{big: String.duplicate("d", 17_000)}},
+            %{name: String.duplicate("n", 201), user: %{app_id: "a"}}
+          ],
+          do:
+            assert({400, _, %{"code" => "invalid_input"}} = op(sock, inv, "events.trigger", bad))
+
+      assert {403, _, _} =
+               op(sock, invocation(capabilities: ["users:write"]), "events.trigger", %{name: "x"})
+
+      # users.set_props: a $set event; nothing to set is a no-op
+      assert {200, _, _} =
+               op(sock, inv, "users.set_props", %{
+                 user: bob,
+                 set: %{plan: "pro"},
+                 set_once: %{first: 1},
+                 unset: ["old"]
+               })
+
+      assert {200, _, _} = op(sock, inv, "users.set_props", %{user: bob})
+      assert [_, _, set] = appended(env)
+      assert {"$set", "bob"} == {elem(set, 0), elem(set, 3)}
+      assert Jason.decode!(elem(set, 9)) == %{"plan" => "pro"}
+      assert Jason.decode!(elem(set, 10)) == %{"first" => 1}
+      assert elem(set, 11) == ["old"]
+      assert {400, _, _} = op(sock, inv, "users.set_props", %{user: bob, unset: [1]})
+
+      assert {403, _, _} =
+               op(sock, invocation(capabilities: ["users:read"]), "users.set_props", %{user: bob})
+    end
+
+    test "an unavailable WAL is unavailable", %{sock: sock} do
+      Ket.IngestWALMemory.fail(true)
+      on_exit(fn -> Ket.IngestWALMemory.fail(false) end)
+
+      assert {503, _, %{"code" => "unavailable"}} =
+               op(sock, invocation(capabilities: ["events:write"]), "events.trigger", %{
+                 name: "x",
+                 user: %{app_id: "a"}
+               })
+    end
+  end
+
+  # --- net.fetch (03 §5.5) -----------------------------------------------------------------------------------------
+
+  defmodule Upstream do
+    @moduledoc false
+    @behaviour Plug
+    import Plug.Conn
+    def init(o), do: o
+
+    def call(conn, _) do
+      {:ok, body, conn} = read_body(conn)
+
+      send(
+        Application.fetch_env!(:ket, :bridge_test_pid),
+        {:upstream, conn.method, conn.request_path, Map.new(conn.req_headers), body}
+      )
+
+      conn
+      |> put_resp_header("x-up", "1")
+      |> put_resp_content_type("application/octet-stream")
+      |> send_resp(201, <<0, 1, 2>> <> body)
+    end
+  end
+
+  describe "net.fetch" do
+    setup do
+      bandit =
+        start_supervised!({Bandit, plug: Upstream, port: 0, ip: :loopback, startup_log: false})
+
+      {:ok, {_, port}} = ThousandIsland.listener_info(bandit)
+      boot = Application.get_env(:ket, :boot, [])
+      Application.put_env(:ket, :boot, Keyword.put(boot, :scripts_allow_http, true))
+      Application.put_env(:ket, Bridge.NetFetch, allow_hosts: ["127.0.0.1"])
+
+      on_exit(fn ->
+        Application.put_env(:ket, :boot, boot)
+        Application.delete_env(:ket, Bridge.NetFetch)
+      end)
+
+      %{url: "http://127.0.0.1:#{port}/hook?x=1"}
+    end
+
+    test "the JSON form: method, headers, base64 bodies both ways, status and headers back", %{
+      sock: sock,
+      url: url
+    } do
+      inv = invocation()
+
+      assert {200, _, %{"data" => %{"status" => 201, "headers" => h, "body_b64" => b64}}} =
+               op(sock, inv, "net.fetch", %{
+                 url_ref: url,
+                 method: "post",
+                 headers: %{"X-A" => "b", "Host" => "evil"},
+                 body_b64: Base.encode64("hello")
+               })
+
+      assert Base.decode64!(b64) == <<0, 1, 2>> <> "hello"
+      assert h["x-up"] == "1"
+      assert_received {:upstream, "POST", "/hook", req, "hello"}
+      assert req["x-a"] == "b" and req["host"] =~ "127.0.0.1"
+      refute Map.has_key?(req, "idempotency-key")
+    end
+
+    test "durable invocations send an Idempotency-Key on non-GET requests", %{
+      sock: sock,
+      url: url
+    } do
+      inv = invocation(variant: :durable, idempotency_key: "k1")
+      assert {200, _, _} = op(sock, inv, "net.fetch", %{url_ref: url, method: "POST"})
+      assert_received {:upstream, "POST", _, %{"idempotency-key" => "k1:1"}, _}
+      assert {200, _, _} = op(sock, inv, "net.fetch", %{url_ref: url, method: "PUT"})
+      assert_received {:upstream, "PUT", _, %{"idempotency-key" => "k1:2"}, _}
+
+      assert {200, _, _} =
+               op(sock, inv, "net.fetch", %{
+                 url_ref: url,
+                 headers: %{"idempotency-key" => "mine"},
+                 method: "DELETE"
+               })
+
+      assert_received {:upstream, "DELETE", _, %{"idempotency-key" => "mine"}, _}
+      assert {200, _, _} = op(sock, inv, "net.fetch", %{url_ref: url})
+      assert_received {:upstream, "GET", _, get, _}
+      refute Map.has_key?(get, "idempotency-key")
+    end
+
+    test "the raw form from the host's Egress entrypoint passes HTTP through", %{
+      sock: sock,
+      url: url
+    } do
+      inv = invocation()
+
+      {:ok, resp} =
+        Finch.build(
+          :put,
+          "http://bridge/bridge/v1/net.fetch",
+          [
+            {"ket-invocation", inv},
+            {"ket-target-url", url},
+            {"content-type", "text/plain"}
+          ],
+          "raw",
+          unix_socket: sock
+        )
+        |> Finch.request(__MODULE__.Finch)
+
+      assert resp.status == 201
+      assert resp.body == <<0, 1, 2>> <> "raw"
+      assert {"x-up", "1"} in resp.headers
+      assert_received {:upstream, "PUT", "/hook", req, "raw"}
+      refute Enum.any?(Map.keys(req), &String.starts_with?(&1, "ket-"))
+    end
+
+    test "the egress guard, schemes, secrets and bad input", %{sock: sock, url: url} do
+      Application.delete_env(:ket, Bridge.NetFetch)
+      inv = invocation()
+
+      assert {403, _,
+              %{"code" => "forbidden_capability", "details" => %{"reason" => "egress_blocked"}}} =
+               op(sock, inv, "net.fetch", %{url_ref: url})
+
+      assert {403, _, _} = op(sock, inv, "net.fetch", %{url_ref: "http://169.254.169.254/latest"})
+      refute_received {:upstream, _, _, _, _}
+
+      boot = Application.get_env(:ket, :boot, [])
+      Application.put_env(:ket, :boot, Keyword.delete(boot, :scripts_allow_http))
+      assert {400, _, %{"detail" => d}} = op(sock, inv, "net.fetch", %{url_ref: url})
+      assert d =~ "https"
+
+      for bad <- [
+            %{url_ref: "ftp://x.example"},
+            %{url_ref: "https://x.example", method: "TRACE"},
+            %{url_ref: "https://x.example", headers: %{"a" => 1}},
+            %{url_ref: "https://x.example", body_b64: "%%%"},
+            %{}
+          ],
+          do: assert({400, _, _} = op(sock, invocation(), "net.fetch", bad))
+
+      assert {503, _, _} =
+               op(sock, inv, "net.fetch", %{
+                 url_ref: "https://x.example",
+                 headers: %{"authorization" => "https://ket-secret.invalid/tok"}
+               })
+
+      assert {503, _, _} =
+               op(sock, invocation(), "net.fetch", %{
+                 url_ref: "https://x.example",
+                 sign: %{secret: "s"}
+               })
+    end
+  end
+
+  # --- flags (05 §6.2, §10) ------------------------------------------------------------------------------------
+
+  describe "flags" do
+    setup do
+      {:ok, org} = Tenancy.create_org(%{slug: "acme", name: "Acme"})
+      {:ok, prj} = Tenancy.create_project(%{org_id: org.id, slug: "app", name: "App"})
+
+      {:ok, env} =
+        Tenancy.create_environment(%{project_id: prj.id, slug: "p", name: "P", kind: :production})
+
+      sys = %Ket.Actor{kind: :system, id: "system", org_id: org.id}
+
+      {:ok, _} =
+        Store.create(prj.id, %{key: "beta", name: "beta", value_type: "boolean"}, sys)
+
+      {:ok, _} = Store.toggle(env.id, "beta", true, sys)
+      {:ok, _} = Store.update(env.id, "beta", %{allow_user_overrides: true}, sys)
+
+      inv = fn caps, extra ->
+        invocation(
+          [org_id: org.id, project_id: prj.id, env_id: env.id, capabilities: caps] ++ extra
+        )
+      end
+
+      %{inv: inv, env: env.id}
+    end
+
+    test "flags.evaluate, flags.override set and clear, read back by evaluation", %{
+      sock: sock,
+      inv: inv,
+      env: env
+    } do
+      w = inv.(["flags:write"], app_user: "alice")
+      alice = Ket.ID.derive_user(env, :app_user, "alice")
+
+      eval = fn ->
+        until(fn ->
+          case op(sock, w, "flags.evaluate", %{key: "beta", user: %{app_id: "alice"}}) do
+            {200, _, %{"data" => data}} -> data
+            _ -> nil
+          end
+        end)
+      end
+
+      assert %{"value" => false} = eval.()
+
+      assert {200, _, _} =
+               op(sock, w, "flags.override", %{
+                 key: "beta",
+                 user: alice,
+                 variant: "on",
+                 ttl_ms: 60_000
+               })
+
+      assert {:ok, %{value: %{"variant" => "on", "expiresAt" => exp}}} =
+               Ket.UserKV.get(env, alice, "$flags.beta")
+
+      assert is_integer(exp)
+      assert %{"value" => true, "reasonDetail" => "OVERRIDE"} = eval.()
+      # the invocation's own user by usr_ id is evaluated with its app id
+      assert {200, _, %{"data" => %{"value" => true}}} =
+               op(sock, w, "flags.evaluate", %{key: "beta", user: alice})
+
+      assert {200, _, _} =
+               op(sock, w, "flags.override", %{
+                 key: "beta",
+                 user: %{app_id: "alice"},
+                 variant: nil
+               })
+
+      assert {:ok, nil} = Ket.UserKV.get(env, alice, "$flags.beta")
+
+      assert {404, _, _} = op(sock, w, "flags.evaluate", %{key: "nope"})
+
+      assert {404, _, _} =
+               op(sock, w, "flags.override", %{key: "nope", user: alice, variant: "on"})
+
+      assert {400, _, _} = op(sock, w, "flags.override", %{key: "beta", user: alice, variant: 5})
+
+      assert {403, _, _} =
+               op(sock, inv.(["flags:read"], []), "flags.override", %{
+                 key: "beta",
+                 user: alice,
+                 variant: "on"
+               })
+
+      assert {403, _, _} = op(sock, inv.([], []), "flags.evaluate", %{key: "beta"})
+    end
+
+    test "read Ops are bridge ops: flags.list, computed.list, groups.list_types", %{
+      sock: sock,
+      inv: inv
+    } do
+      r = inv.(["flags:read", "computed:read", "users:read"], [])
+
+      assert {200, _, %{"data" => %{"flags" => [%{"key" => "beta"}]}}} =
+               op(sock, r, "flags.list", %{})
+
+      assert {200, _, %{"data" => %{"definitions" => []}}} = op(sock, r, "computed.list", %{})
+      assert {200, _, %{"data" => _}} = op(sock, r, "groups.list_types", %{})
+      assert {403, _, _} = op(sock, inv.(["flags:read"], []), "computed.list", %{})
+    end
+  end
+
+  # --- users.in_cohort (ClickHouse) --------------------------------------------------------------------------
+
+  describe "users.in_cohort" do
+    setup do
+      fx = Ket.QueryFixture.setup_db()
+      Application.put_env(:ket, Ket.Cohorts, ch: fx.w, database: fx.db, canon_fn: fx.canon)
+
+      on_exit(fn ->
+        Application.delete_env(:ket, Ket.Cohorts)
+        Ket.QueryFixture.drop(fx)
+      end)
+
+      {:ok, org} = Tenancy.create_org(%{slug: "acme", name: "Acme"})
+      {:ok, prj} = Tenancy.create_project(%{org_id: org.id, slug: "app", name: "App"})
+
+      {:ok, env} =
+        Tenancy.create_environment(%{project_id: prj.id, slug: "p", name: "P", kind: :production})
+
+      c =
+        Repo.insert!(%Ket.Cohorts.Cohort{
+          project_id: prj.id,
+          name: "power-users",
+          kind: :static,
+          definition: %{}
+        })
+
+      %{fx: fx, prj: prj.id, env: env.id, org: org.id, cohort: c}
+    end
+
+    test "a point read of cohort_members by id or name, deleted rows excluded",
+         %{sock: sock} = t do
+      member = Ket.ID.generate("usr")
+      left = Ket.ID.generate("usr")
+
+      uuid = fn id ->
+        {:ok, bin} = Ket.ID.decode(id, "usr")
+        Ecto.UUID.load!(bin)
+      end
+
+      {:ok, cbin} = Ket.ID.decode(t.cohort.id, "coh")
+      {:ok, ebin} = Ket.ID.decode(t.env, "env")
+
+      Ch.query!(
+        t.fx.w,
+        "INSERT INTO #{t.fx.db}.cohort_members (env_id, cohort_id, user_id, version, is_deleted) VALUES " <>
+          "({e:UUID}, {c:UUID}, {m:UUID}, 1, 0), ({e:UUID}, {c:UUID}, {l:UUID}, 1, 0), ({e:UUID}, {c:UUID}, {l:UUID}, 2, 1)",
+        %{
+          "e" => Ecto.UUID.load!(ebin),
+          "c" => Ecto.UUID.load!(cbin),
+          "m" => uuid.(member),
+          "l" => uuid.(left)
+        }
+      )
+
+      inv =
+        invocation(org_id: t.org, project_id: t.prj, env_id: t.env, capabilities: ["users:read"])
+
+      assert {200, _, %{"data" => %{"member" => true}}} =
+               op(sock, inv, "users.in_cohort", %{user: member, cohort: t.cohort.id})
+
+      assert {200, _, %{"data" => %{"member" => true}}} =
+               op(sock, inv, "users.in_cohort", %{user: member, cohort: "power-users"})
+
+      assert {200, _, %{"data" => %{"member" => false}}} =
+               op(sock, inv, "users.in_cohort", %{user: left, cohort: "power-users"})
+
+      assert {404, _, _} = op(sock, inv, "users.in_cohort", %{user: member, cohort: "nope"})
+      assert {400, _, _} = op(sock, inv, "users.in_cohort", %{user: "x", cohort: "power-users"})
+
+      # another environment of the same project has no members
+      {:ok, other} =
+        Tenancy.create_environment(%{project_id: t.prj, slug: "d", name: "D", kind: :development})
+
+      inv2 =
+        invocation(
+          org_id: t.org,
+          project_id: t.prj,
+          env_id: other.id,
+          capabilities: ["users:read"]
+        )
+
+      assert {200, _, %{"data" => %{"member" => false}}} =
+               op(sock, inv2, "users.in_cohort", %{user: member, cohort: "power-users"})
+    end
   end
 
   # --- users.* (shard profile) ---------------------------------------------------------------------------------

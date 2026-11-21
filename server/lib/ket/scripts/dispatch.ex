@@ -22,6 +22,29 @@ defmodule Ket.Scripts.Dispatch do
   family's, or a handler's `fail_mode: :closed` where the family has `allow_fail_closed?`) the run is
   `{:error, %Ket.Error{code: :hook_failed, details: %{status, script}}}`.
 
+  Cluster (01 §7.1): every node holds every env's registry (`install/2` applies it on all nodes through PubSub, a
+  starting node asks its peers for theirs), so edge and API nodes find handlers without a hop. A node that does not
+  run the dispatcher (no `scripts` role) forwards the invocation to a `scripts` node (`Ket.Cluster` group
+  `:scripts`, picked by the trigger id) with `:erpc`: request-path sync waits for the remote outcome, post-ack sync
+  is a local task around that call, `.background` is a cast. No scripts node: the handlers count as `rejected` and
+  the fail mode applies. `reload/1` re-reads an env's registry from `config :ket, Ket.Scripts.Dispatch,
+  registry_source: mod` (`mod.fetch(env_id) :: {:ok, registry} | :none`; the deploy pipeline, #52, provides it).
+
+  Loops (03 §6.2 rule 4): opt `:origin` (`origin/1` of a script-emitted event) skips every handler whose
+  `script|hook` is already in the event's chain and gives the invocation its depth, which the bridge's
+  `events.trigger` checks (at most 3).
+
+  Results (rule 7) are checked against the family's `result_schema` (`Ket.Scripts.Dispatch.Result`); an invalid one
+  is the handler's failure, status `invalid_result`. Deadlines (rule 6): no invocation when the remaining budget is
+  under 2 ms plus the hook's p50 (`Ket.Scripts.Dispatch.Stats`), status `rejected`. The breaker (rule 5) opens on 5
+  consecutive failures or over 50 % failures of at least 20 calls in 10 s.
+
+  The bridge context of each invocation carries its hook, the variant's op allowlist and per-invocation limits
+  (03 §5.3, §5.4), the event chain and depth, the script slug, the deployment, the idempotency key and the app user.
+
+  Introspection (the `script_handlers.*` / `script_breakers.*` Ops): `installed/1`, `breakers/1`,
+  `reset_breaker/3`, `stats/1`, merged over the scripts nodes.
+
   Load shedding (03 §6.3) on the `:default` pool: `.background` keeps a quarter of the pool's in-flight slots free
   and is `shed` past that or when its supervisor is full; post-ack sync keeps an eighth free (`shed`); request-path
   sync goes to the router and is `rejected` when every candidate is full.
@@ -41,12 +64,15 @@ defmodule Ket.Scripts.Dispatch do
 
   alias Ket.Error
   alias Ket.Flags.Hash
-  alias Ket.Scripts.Dispatch.{Breaker, Effects, Observe, Registry}
+  alias Ket.Scripts.Bridge.Events
+  alias Ket.Scripts.Dispatch.{Breaker, Effects, Observe, Registry, Result, Stats}
   alias Ket.Scripts.{HookCatalog, Runtime}
 
   @background Ket.Scripts.Dispatch.Background
-  # 03 §6.2 rule 6. shortcut: p50(hook) is not tracked yet (#57), so the floor is the fixed 2 ms
+  # 03 §6.2 rule 6: the floor under the hook's p50
   @min_budget_ms 2
+  # erpc slack past an invocation's deadline (the Runtime's own Finch slack is 5 s)
+  @remote_slack_ms 6_000
 
   @doc "Starts the registry tables and the bounded `.background` supervisor; `boot` is the `Ket.Config` list."
   def start_link(boot), do: Supervisor.start_link(__MODULE__, boot, name: __MODULE__)
@@ -56,6 +82,9 @@ defmodule Ket.Scripts.Dispatch do
     # owned by this supervisor: they live as long as dispatch does
     Registry.create()
     Breaker.create()
+    Stats.create()
+    # nodes without the dispatcher forward to the members of this group
+    :ok = Ket.Cluster.join(:scripts)
     bound = 2 * Keyword.fetch!(boot, :workerd_procs) * Keyword.fetch!(boot, :scripts_max_inflight)
 
     Supervisor.init([{Task.Supervisor, name: @background, max_children: bound}],
@@ -100,15 +129,122 @@ defmodule Ket.Scripts.Dispatch do
         :none
 
       {family_id, variant, handlers, env} ->
-        case only(handlers, opts[:script]) do
-          [] -> :none
-          hs -> dispatch(env_id, hook_id, {family_id, variant, hs, env}, ctx_fun, opts)
-        end
+        handlers
+        |> select(hook_id, opts)
+        |> route(env_id, hook_id, {family_id, variant, env}, ctx_fun, opts)
     end
   end
 
+  defp route([], _env_id, _hook_id, _entry, _ctx_fun, _opts), do: :none
+
+  defp route(hs, env_id, hook_id, {family_id, variant, env}, ctx_fun, opts) do
+    entry = {family_id, variant, hs, env}
+
+    if local?(),
+      do: dispatch(env_id, hook_id, entry, ctx_fun, opts),
+      else: forward(env_id, hook_id, entry, ctx_fun, opts)
+  end
+
+  defp select(handlers, hook_id, opts) do
+    handlers
+    |> only(opts[:script])
+    |> not_in_chain(hook_id, opts[:origin])
+  end
+
   defp only(handlers, nil), do: handlers
+
+  defp only(handlers, scripts) when is_list(scripts),
+    do: Enum.filter(handlers, &(&1.script in scripts))
+
   defp only(handlers, script), do: Enum.filter(handlers, &(&1.script == script))
+
+  defp not_in_chain(handlers, _hook, nil), do: handlers
+
+  defp not_in_chain(handlers, hook, %{chain: chain}) do
+    path = Events.normalize(hook)
+    Enum.reject(handlers, &((&1.script <> "|" <> path) in chain))
+  end
+
+  @doc """
+  The loop-protection origin of a script-emitted event from its properties (`$script_depth`, `$script_chain`,
+  `Ket.Scripts.Bridge.Events`), for `run/4`'s `:origin` opt; `nil` for any other event.
+  """
+  @spec origin(map()) :: %{depth: pos_integer(), chain: [String.t()]} | nil
+  def origin(%{"$script_depth" => d} = props) when is_integer(d) do
+    chain = props["$script_chain"]
+    %{depth: d, chain: if(is_list(chain), do: Enum.filter(chain, &is_binary/1), else: [])}
+  end
+
+  def origin(_props), do: nil
+
+  # this node runs the dispatcher (the `scripts` role)
+  defp local?, do: Process.whereis(__MODULE__) != nil
+
+  # --- forwarding to a scripts node --------------------------------------------------------------------------
+
+  defp scripts_node(trigger) do
+    case Ket.Cluster.members(:scripts) do
+      [] -> nil
+      nodes -> Enum.at(nodes, :erlang.phash2(trigger, length(nodes)))
+    end
+  end
+
+  defp forward(env_id, hook_id, {family_id, variant, handlers, _env}, ctx_fun, opts) do
+    {:ok, family} = HookCatalog.family(family_id)
+    node = scripts_node(opts[:trigger_id])
+
+    cond do
+      family.always_durable? ->
+        durable()
+
+      node == nil ->
+        no_scripts_node(family, variant, handlers)
+
+      variant == :background ->
+        :erpc.cast(node, __MODULE__, :run_remote, [env_id, hook_id, ctx_fun.(), opts])
+        :ok
+
+      family.request_path? ->
+        remote(node, family, handlers, [env_id, hook_id, ctx_fun.(), opts])
+
+      true ->
+        ctx = ctx_fun.()
+        Task.async(fn -> remote(node, family, handlers, [env_id, hook_id, ctx, opts]) end)
+    end
+  end
+
+  defp remote(node, family, handlers, [_, _, _, opts] = args) do
+    v = HookCatalog.variant(family, :sync)
+
+    timeout =
+      (opts[:deadline_ms] || v.decide_max_timeout_ms || v.max_timeout_ms) + @remote_slack_ms
+
+    try do
+      :erpc.call(node, __MODULE__, :run_remote, args, timeout)
+    catch
+      _, _ -> fold(for(h <- handlers, do: {h, {:error, :rejected}}), v)
+    end
+  end
+
+  defp no_scripts_node(family, variant, handlers) do
+    v = HookCatalog.variant(family, variant)
+    outs = for h <- handlers, do: {h, {:error, :rejected}}
+
+    cond do
+      variant == :background -> :ok
+      family.request_path? -> fold(outs, v)
+      true -> Task.async(fn -> fold(outs, v) end)
+    end
+  end
+
+  @doc false
+  # the receiving end of a forwarded invocation: the same run, with post-ack sync inline (the caller's task awaits)
+  def run_remote(env_id, hook_id, ctx, opts) do
+    case run(env_id, hook_id, fn -> ctx end, Keyword.put(opts, :inline, true)) do
+      :none -> {:ok, %{results: [], effects: []}}
+      other -> other
+    end
+  end
 
   # step 1b, branch routing (03 §21.7, a later issue), replaces `handlers` here
   defp dispatch(env_id, hook_id, {family_id, variant, handlers, env}, ctx_fun, opts) do
@@ -128,7 +264,7 @@ defmodule Ket.Scripts.Dispatch do
     cond do
       family.always_durable? -> durable()
       variant == :background -> background(handlers, ctx_fun, s)
-      family.request_path? -> sync(handlers, ctx_fun, s)
+      family.request_path? or opts[:inline] -> sync(handlers, ctx_fun, s)
       true -> Task.async(fn -> sync(handlers, ctx_fun, s) end)
     end
   end
@@ -154,19 +290,30 @@ defmodule Ket.Scripts.Dispatch do
 
     entries =
       for id <- [hook_id, alias_id],
-          entry <- List.wrap(Registry.lookup(env_id, id)),
-          do: {id, entry}
+          {f, v, hs, env} <- List.wrap(Registry.lookup(env_id, id)),
+          hs <- [select(hs, id, opts)],
+          hs != [],
+          do: {id, {f, v, hs, env}}
 
     cond do
-      # shortcut: the job runs on its own node; until #51 forwards to a `scripts` node, jobs and scripts share one
-      not Registry.running?() ->
-        {:error, Error.new(:unavailable, "this node does not run scripts")}
-
       entries == [] ->
         :none
 
-      true ->
+      local?() ->
         durable_job(env_id, family, entries, ctx_fun, opts)
+
+      # a jobs node without the scripts role hands the job's invocations to a scripts node
+      node = scripts_node(opts[:trigger_id]) ->
+        ctx = ctx_fun.()
+
+        try do
+          :erpc.call(node, __MODULE__, :run_job, [env_id, hook_id, fn -> ctx end, opts], 905_000)
+        catch
+          _, _ -> {:error, Error.new(:unavailable, "the scripts node did not answer")}
+        end
+
+      true ->
+        {:error, Error.new(:unavailable, "no node runs scripts")}
     end
   end
 
@@ -186,6 +333,7 @@ defmodule Ket.Scripts.Dispatch do
         user: opts[:user],
         opts: opts,
         class: :durable,
+        v: v,
         allowed: v.effects_allowed,
         sink: :return
       }
@@ -218,6 +366,7 @@ defmodule Ket.Scripts.Dispatch do
     s =
       Map.merge(s, %{
         class: if(s.family.request_path?, do: :request, else: :post_ack),
+        v: v,
         allowed: v.effects_allowed,
         sink: :return,
         deadline: now_ms() + timeout
@@ -310,6 +459,7 @@ defmodule Ket.Scripts.Dispatch do
     s =
       Map.merge(s, %{
         class: :background,
+        v: v,
         allowed: v.effects_allowed,
         sink: s.opts[:on_effects] || fn _ -> :ok end
       })
@@ -381,9 +531,15 @@ defmodule Ket.Scripts.Dispatch do
 
     out =
       cond do
-        remaining < @min_budget_ms -> {:error, :rejected}
-        s.class == :post_ack and not headroom?(:post_ack) -> {:error, :shed}
-        true -> t |> request(ctx, s, remaining) |> outcome(s)
+        remaining < @min_budget_ms + Stats.p50_ms(t.deployment_id, s.hook) ->
+          Stats.decay(t.deployment_id, s.hook)
+          {:error, :rejected}
+
+        s.class == :post_ack and not headroom?(:post_ack) ->
+          {:error, :shed}
+
+        true ->
+          h |> request(t, ctx, s, remaining) |> outcome(s)
       end
 
     status =
@@ -397,7 +553,22 @@ defmodule Ket.Scripts.Dispatch do
     out
   end
 
-  defp request(t, ctx, s, remaining) do
+  # the bridge's authority for this invocation (03 §5.3)
+  @limit_class %{
+    request: :request_path,
+    post_ack: :sync,
+    background: :background,
+    durable: :durable
+  }
+
+  defp request(h, t, ctx, s, remaining) do
+    # stable across retries: the shim exposes it as ctx.invocation.idempotencyKey (03 §16)
+    idem =
+      s.opts[:idempotency_key] ||
+        Runtime.idempotency_key(s.hook, s.trigger, t.deployment_id || "")
+
+    origin = s.opts[:origin] || %{}
+
     bridge =
       t
       |> Map.take([:scv_id, :capabilities, :on_behalf_of])
@@ -406,25 +577,38 @@ defmodule Ket.Scripts.Dispatch do
         project_id: s.env.project_id,
         org_id: s.env.org_id,
         variant: if(s.class == :durable, do: :durable, else: s.variant),
-        request_path: s.class == :request
+        request_path: s.class == :request,
+        hook: s.hook,
+        family: s.family.id,
+        ops_allowed: s.v.ops_allowed,
+        limits: HookCatalog.limits(Map.fetch!(@limit_class, s.class)),
+        depth: Map.get(origin, :depth, 0),
+        chain: Map.get(origin, :chain, []),
+        script: h.script,
+        deployment_id: t.deployment_id,
+        idempotency_key: idem,
+        app_user: s.user
       })
 
     Runtime.invoke(t.version_key, s.hook, %{v: 1, env: s.env_id, ctx: ctx},
       deadline_ms: remaining,
       request_id: s.opts[:request_id],
       bridge_ctx: bridge,
-      # stable across retries: the shim derives ctx.invocation.idempotencyKey from these (03 §16)
-      trigger_id: s.trigger,
-      deployment_id: t.deployment_id
+      idempotency_key: idem
     )
   end
 
   # 03 §4.1: effects of a handler that threw are discarded
   defp outcome({:ok, %{"error" => _}}, _s), do: {:error, :error}
 
+  # rule 7: an invalid result fails the handler before its effects reach the call site
   defp outcome({:ok, resp}, s) do
-    with {:ok, effects} <- Effects.apply(s.allowed, resp["effects"] || [], s.sink),
-         do: {:ok, resp["result"], effects}
+    if Result.valid?(s.v.result_schema, resp["result"]) do
+      with {:ok, effects} <- Effects.apply(s.allowed, resp["effects"] || [], s.sink),
+           do: {:ok, resp["result"], effects}
+    else
+      {:error, :invalid_result}
+    end
   end
 
   defp outcome({:error, %Error{code: code}}, s), do: {:error, status(code, s.class)}
@@ -445,6 +629,8 @@ defmodule Ket.Scripts.Dispatch do
   end
 
   defp record(h, t, s, status, us) do
+    Stats.record(s.env_id, s.hook, t.deployment_id, status, us)
+
     Observe.record(%{
       env_id: s.env_id,
       hook: s.hook,
@@ -458,4 +644,171 @@ defmodule Ket.Scripts.Dispatch do
   end
 
   defp now_ms, do: System.monotonic_time(:millisecond)
+
+  # --- registry reload and introspection (the script_handlers / script_breakers Ops) --------------------------
+
+  @doc """
+  Re-reads `env_id`'s registry from the configured `registry_source` and installs it on every node; `:none` from the
+  source removes the env's handlers. `{:error, unavailable}` when no source is configured (before #52).
+  """
+  @spec reload(String.t()) ::
+          {:ok, %{version: integer() | nil, hooks: non_neg_integer()}} | {:error, Error.t()}
+  def reload(env_id) do
+    case Application.get_env(:ket, __MODULE__, [])[:registry_source] do
+      nil ->
+        {:error, Error.new(:unavailable, "no registry source is configured (deployments, #52)")}
+
+      source ->
+        reload_from(env_id, source.fetch(env_id))
+    end
+  end
+
+  defp reload_from(env_id, {:ok, registry}) do
+    with :ok <- install(env_id, registry),
+         do: {:ok, %{version: registry.version, hooks: map_size(registry.hooks)}}
+  end
+
+  defp reload_from(env_id, :none) do
+    {v, compiled} = Registry.entry(env_id) || {0, nil}
+
+    if compiled,
+      do:
+        :ok =
+          install(env_id, %{
+            version: v + 1,
+            project_id: compiled.project_id,
+            org_id: compiled.org_id,
+            hooks: %{}
+          })
+
+    {:ok, %{version: nil, hooks: 0}}
+  end
+
+  @doc """
+  The installed registry of `env_id`: `%{version, hooks: [%{hook, family, variant, handlers: [summary]}]}` (no
+  compiled prefilter functions), or nil. A summary has `script`, `script_id`, `priority`, `stable` and `canary`
+  (`deployment_id`, `version_key`, `scv_id`, `capabilities`), `canary_bp`, `timeout_ms`, `durable`, `fail_mode`,
+  `sample`, `prefilter` (whether one is set), `ttl_ms`, `auth`, `cors` and `rate_limit`.
+  """
+  @spec installed(String.t()) :: map() | nil
+  def installed(env_id) do
+    case Registry.entry(env_id) do
+      nil ->
+        nil
+
+      {v, compiled} ->
+        hooks =
+          for {id, {family, variant, hs}} <- Enum.sort(compiled.hooks),
+              do: %{
+                hook: id,
+                family: family,
+                variant: variant,
+                handlers: Enum.map(hs, &summary/1)
+              }
+
+        %{version: v, hooks: hooks}
+    end
+  end
+
+  @target ~w(deployment_id version_key scv_id capabilities)a
+
+  defp summary(h) do
+    h
+    |> Map.take(
+      ~w(script script_id priority canary_bp timeout_ms durable fail_mode sample ttl_ms auth cors
+                    rate_limit)a
+    )
+    |> Map.merge(%{
+      stable: Map.take(h.stable, @target),
+      canary: h[:canary] && Map.take(h.canary, @target),
+      prefilter: is_function(h[:prefilter])
+    })
+  end
+
+  # every (deployment, hook) of the env: breaker keys are global, so the env's own registry scopes them
+  defp env_keys(env_id) do
+    case Registry.entry(env_id) do
+      nil ->
+        []
+
+      {_, compiled} ->
+        for {id, {_, _, hs}} <- compiled.hooks,
+            h <- hs,
+            t <- [h.stable, h[:canary]],
+            t != nil,
+            uniq: true,
+            do: {t.deployment_id, id}
+    end
+  end
+
+  @doc """
+  The breaker of every `(deployment, hook)` of `env_id`'s registry on each scripts node:
+  `[%{deployment_id, hook, nodes: %{node => state}}]` (`Ket.Scripts.Dispatch.Breaker` state maps).
+  """
+  @spec breakers(String.t()) :: [map()]
+  def breakers(env_id) do
+    keys = env_keys(env_id)
+    states = on_scripts_nodes(:breaker_states, [keys])
+
+    for {d, hook} = k <- keys,
+        do: %{
+          deployment_id: d,
+          hook: hook,
+          nodes: Map.new(states, fn {n, by_key} -> {n, Map.fetch!(by_key, k)} end)
+        }
+  end
+
+  @doc """
+  Closes the breaker of `(deployment_id, hook)` on every scripts node; `not_found` unless that pair is in
+  `env_id`'s registry.
+  """
+  @spec reset_breaker(String.t(), String.t(), String.t()) :: {:ok, map()} | {:error, Error.t()}
+  def reset_breaker(env_id, deployment_id, hook) do
+    if {deployment_id, hook} in env_keys(env_id) do
+      nodes = on_scripts_nodes(:breaker_reset, [{deployment_id, hook}])
+      {:ok, %{deployment_id: deployment_id, hook: hook, nodes: Enum.map(nodes, &elem(&1, 0))}}
+    else
+      {:error,
+       Error.new(:not_found, "no handler of that deployment for that hook in this environment")}
+    end
+  end
+
+  @doc """
+  Per-hook metrics of `env_id` summed over the scripts nodes: `%{hook_id => %{counts: %{status => n},
+  p50: %{deployment_id => %{p50_us, samples}}}}` (the largest p50 of the nodes).
+  """
+  @spec stats(String.t()) :: map()
+  def stats(env_id) do
+    deployments = env_id |> env_keys() |> Enum.map(&elem(&1, 0)) |> Enum.uniq()
+
+    :stats
+    |> on_scripts_nodes([env_id, deployments])
+    |> Enum.map(&elem(&1, 1))
+    |> Enum.reduce(%{}, fn per_node, acc ->
+      Map.merge(acc, per_node, fn _hook, a, b ->
+        %{
+          counts: Map.merge(a.counts, b.counts, fn _, x, y -> x + y end),
+          p50: Map.merge(a.p50, b.p50, fn _, x, y -> if x.p50_us >= y.p50_us, do: x, else: y end)
+        }
+      end)
+    end)
+  end
+
+  @doc false
+  def node_call(:breaker_states, [keys]), do: Map.new(keys, &{&1, Breaker.state(&1)})
+  def node_call(:breaker_reset, [key]), do: Breaker.reset(key)
+  def node_call(:stats, [env_id, deployments]), do: Stats.snapshot(env_id, deployments)
+
+  # [{node, result}] of the nodes that answered
+  defp on_scripts_nodes(fun, args) do
+    nodes = Ket.Cluster.members(:scripts)
+
+    nodes
+    |> :erpc.multicall(__MODULE__, :node_call, [fun, args], 5_000)
+    |> Enum.zip(nodes)
+    |> Enum.flat_map(fn
+      {{:ok, r}, n} -> [{n, r}]
+      _ -> []
+    end)
+  end
 end

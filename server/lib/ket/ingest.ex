@@ -392,6 +392,24 @@ defmodule Ket.Ingest do
     end
   end
 
+  @doc """
+  Appends events a server-side producer built as JSON event maps (the 02 §5.2 event fields: `event`, `ts`,
+  `app_user_id` / `anonymous_id`, `uuid`, `properties`, `set`, `set_once`, `unset`) to environment `env_id`: the
+  script bridge's `events.trigger` and `users.set_props` (03 §5.4; R-3: the path of server-key ingest). The edge's
+  per-event limits and timestamp bounds apply (a failing event is in `rejected`), the events are verified (a server
+  path, 01 §4.7), consent is enforced (no client region), group columns are added, then the WAL and the post-ack
+  fan-out (identity processing, the live tail) run before it returns. Runs where the WAL is: an edge node.
+  `opts`: `:key_id` (recorded as the producer, default `"server"`), `:ip`.
+  """
+  @spec append_server(String.t(), [map()], keyword()) ::
+          {:ok, %{accepted: non_neg_integer(), rejected: [map()]}} | {:error, Error.t()}
+  def append_server(env_id, events, opts \\ []) when is_list(events) do
+    # the same path as every server-built batch: limits, enrichment, governance, warnings, WAL and fan-out
+    with {:ok, body} <- ingest_internal(env_id, %{"events" => events}, ip: opts[:ip]) do
+      {:ok, %{accepted: body[:accepted] || 0, rejected: body[:rejected] || []}}
+    end
+  end
+
   defp append(_env_id, []), do: :ok
 
   defp append(env_id, events) do
