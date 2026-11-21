@@ -477,7 +477,7 @@ defmodule KetWeb.Edge.RouterTest do
       for path <- [
             "/ai/v1/chat/completions",
             "/f/v1/evaluate",
-            "/c/v1/x",
+            "/c/v0/x",
             "/ofrep/v1/x",
             "/api/v1/x",
             "/"

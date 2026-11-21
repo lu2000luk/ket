@@ -1,7 +1,8 @@
 defmodule Ket.Application do
   @moduledoc false
   use Application
-  use Boundary, deps: [Ket.Boot, Ket.Cluster, Ket.Jobs, Ket.Keys, Ket.Roles, Ket.Users, KetWeb]
+  use Boundary,
+    deps: [Ket.Boot, Ket.Cluster, Ket.Computed, Ket.Jobs, Ket.Keys, Ket.Roles, Ket.Users, Ket.Webhooks, KetWeb]
 
   @impl true
   def start(_type, _args) do
@@ -43,13 +44,15 @@ defmodule Ket.Application do
       {Phoenix.PubSub, name: Ket.PubSub},
       {Ket.Keys.Cache, load: boot[:app_db_url] != nil},
       # identity hot map: owners and every reader of canonical ids (02 §8.3, §8.5)
-      Ket.Users
+      Ket.Users,
+      Ket.Computed.Cache,
+      KetWeb.Edge.ComputedStream
     ]
   end
 
   @doc false
   # every context's Oban queues and crontab (`Ket.Jobs`)
-  def jobs, do: [Ket.Users.jobs()]
+  def jobs, do: [Ket.Users.jobs(), Ket.Webhooks.jobs()]
 
   # tests exercise the plug directly; the listener would collide on the fixed port
   defp admin(boot) do

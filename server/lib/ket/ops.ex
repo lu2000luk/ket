@@ -4,7 +4,8 @@ defmodule Ket.Ops do
   `use Ket.Op` and listed in `@ops`; `all/0` and `fetch/1` introspect the registry, `run/4` calls an Op:
 
   1. cast `params` to the Op's `input` schema (`invalid_input` with `details.errors [{path, message}]`)
-  2. resolve the target from the scope's id field (`org_id`, `project_id`, `env_id`; `not_found` if not live)
+  2. resolve the target from the scope's id field (`org_id`, `project_id`, `env_id`; `not_found` if not live); an
+     `:org` Op whose input also has `env_id` set targets that environment of the org instead
   3. `Ket.Authz.can?/3` (`forbidden`, nothing audited)
   4. for `:agent`/`:mcp` actors: `sensitive_inputs` are refused (`input_required`, 07 §2.1) and the confirmation
      gate follows the 07 §4.7 matrix (`confirmation_required`; approvals arrive with MCP/agent)
@@ -20,6 +21,7 @@ defmodule Ket.Ops do
       Ket.Actor,
       Ket.Audit,
       Ket.Authz,
+      Ket.Computed,
       Ket.Compliance,
       Ket.Error,
       Ket.Flags,
@@ -29,7 +31,8 @@ defmodule Ket.Ops do
       Ket.Repo,
       Ket.Tenancy,
       Ket.UserKV,
-      Ket.Users
+      Ket.Users,
+      Ket.Webhooks
     ],
     exports: []
 
@@ -38,6 +41,11 @@ defmodule Ket.Ops do
   alias Ket.{Actor, Error, Op, Repo, Tenancy}
 
   @ops [
+    Ket.Ops.Computed.Define,
+    Ket.Ops.Computed.Delete,
+    Ket.Ops.Computed.Get,
+    Ket.Ops.Computed.List,
+    Ket.Ops.Computed.Set,
     Ket.Ops.ConsentConfigs.Get,
     Ket.Ops.ConsentConfigs.Update,
     Ket.Ops.Environments.Create,
@@ -56,7 +64,14 @@ defmodule Ket.Ops do
     Ket.Ops.Users.KvSet,
     Ket.Ops.Users.LinkedGet,
     Ket.Ops.Users.Merge,
-    Ket.Ops.Users.Unmerge
+    Ket.Ops.Users.Unmerge,
+    Ket.Ops.Webhooks.Create,
+    Ket.Ops.Webhooks.Delete,
+    Ket.Ops.Webhooks.Deliveries,
+    Ket.Ops.Webhooks.Get,
+    Ket.Ops.Webhooks.List,
+    Ket.Ops.Webhooks.Test,
+    Ket.Ops.Webhooks.Update
   ]
 
   @by_name Enum.reduce(@ops, %{}, fn mod, acc ->
@@ -159,6 +174,14 @@ defmodule Ket.Ops do
          {:ok, result, changes} <- run_op(op, actor, input, Keyword.put(opts, :target, target)),
          :ok <- audit(op, actor, target, result, changes, opts) do
       {:ok, result}
+    end
+  end
+
+  # an org-scoped Op whose input also carries `env_id` targets that environment (`webhooks.*`, OD-84)
+  defp resolve(:org, %{org_id: org_id, env_id: env_id}) when is_binary(env_id) do
+    case resolve(:environment, %{env_id: env_id}) do
+      {:ok, %{org_id: ^org_id}} = ok -> ok
+      _ -> {:error, Error.new(:not_found, "not found")}
     end
   end
 

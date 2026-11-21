@@ -263,7 +263,7 @@ defmodule Ket.Scripts.BridgeTest do
       )
 
     for name <-
-          ~w(config.get users.set_props events.trigger appdb.query net.fetch ext.call computed.get computed.set computed.delete jobs.enqueue ai.smart_decide ai.complete secrets.get flags.override flags.set_state offers.grant offers.revoke journeys.enroll),
+          ~w(config.get users.set_props events.trigger appdb.query net.fetch ext.call jobs.enqueue ai.smart_decide ai.complete secrets.get flags.override flags.set_state offers.grant offers.revoke journeys.enroll),
         do:
           assert(
             {503, _, %{"code" => "unavailable", "detail" => "not available yet: " <> _}} =
@@ -443,6 +443,77 @@ defmodule Ket.Scripts.BridgeTest do
                  value: 1,
                  idem: "i"
                })
+    end
+  end
+
+  # --- computed.* (Ket.Computed) -------------------------------------------------------------------------------
+
+  describe "computed" do
+    setup do
+      {:ok, org} = Tenancy.create_org(%{slug: "acme", name: "Acme"})
+      {:ok, prj} = Tenancy.create_project(%{org_id: org.id, slug: "app", name: "App"})
+
+      {:ok, env} =
+        Tenancy.create_environment(%{project_id: prj.id, slug: "p", name: "P", kind: :production})
+
+      inv = fn caps ->
+        invocation(org_id: org.id, project_id: prj.id, env_id: env.id, capabilities: caps)
+      end
+
+      %{inv: inv.(["computed:write"]), read_only: inv.(["computed:read"]), env: env.id}
+    end
+
+    test "set, get and delete round trip, global and per user", %{sock: s, inv: inv, env: env} do
+      assert {200, _, %{"data" => %{"version" => 1}}} =
+               op(s, inv, "computed.set", %{key: "g", value: %{n: 1}, ttl_ms: 60_000})
+
+      assert {200, _, %{"data" => %{"value" => %{"n" => 1}, "version" => 1}}} =
+               op(s, inv, "computed.get", %{key: "g"})
+
+      # {app_id} is the derived usr_ id: the same value as the id form
+      user = Ket.ID.derive_user(env, :app_user, "alice")
+
+      assert {200, _, %{"data" => %{"version" => 1}}} =
+               op(s, inv, "computed.set", %{
+                 key: "u",
+                 user: %{app_id: "alice"},
+                 value: 7,
+                 public: true
+               })
+
+      assert {200, _, %{"data" => %{"value" => 7}}} =
+               op(s, inv, "computed.get", %{key: "u", user: user})
+
+      assert %{visibility: :public, scope: :user} = Ket.Computed.definition(env, "u")
+      assert [%{computed_by: "scv_" <> _}, _] = Repo.all(Ket.Computed.Value)
+
+      assert {200, _, %{"data" => %{"deleted" => true}}} =
+               op(s, inv, "computed.delete", %{key: "u", user: %{app_id: "alice"}})
+
+      assert {200, _, %{"data" => data}} = op(s, inv, "computed.get", %{key: "u", user: user})
+      assert data == %{}
+
+      assert {200, _, %{"data" => %{"deleted" => false}}} =
+               op(s, inv, "computed.delete", %{key: "u", user: user})
+    end
+
+    test "capabilities and bad input", %{sock: s, read_only: ro, inv: inv} do
+      assert {200, _, %{"data" => %{}}} = op(s, ro, "computed.get", %{key: "g"})
+      assert {403, _, _} = op(s, ro, "computed.set", %{key: "g", value: 1})
+      assert {403, _, _} = op(s, ro, "computed.delete", %{key: "g"})
+
+      assert {400, _, %{"code" => "invalid_input"}} = op(s, inv, "computed.set", %{value: 1})
+
+      assert {400, _, %{"code" => "invalid_input"}} =
+               op(s, inv, "computed.set", %{key: "a/b", value: 1})
+
+      assert {400, _, %{"code" => "invalid_input"}} =
+               op(s, inv, "computed.get", %{key: "g", user: "nope"})
+
+      assert {200, _, _} = op(s, inv, "computed.set", %{key: "g", value: 1})
+
+      assert {400, _, %{"details" => %{"reason" => "scope_mismatch"}}} =
+               op(s, inv, "computed.set", %{key: "g", value: 1, user: %{app_id: "a"}})
     end
   end
 

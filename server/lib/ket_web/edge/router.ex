@@ -8,6 +8,7 @@ defmodule KetWeb.Edge.Router do
 
   alias Ket.{Error, Ingest}
   alias Ket.Ingest.Inflight
+  alias KetWeb.Edge.Computed
 
   @max_body Ingest.max_body()
   @read_opts [length: @max_body, read_length: 262_144, read_timeout: 5_000]
@@ -48,6 +49,8 @@ defmodule KetWeb.Edge.Router do
     do: ingest(conn, {:segment, type})
   )
 
+  match("/c/v1/*_path", do: Computed.call(conn))
+
   match _ do
     KetWeb.Problem.send(conn, Error.new(:not_found, "no such route"))
   end
@@ -55,11 +58,12 @@ defmodule KetWeb.Edge.Router do
   defp cors(conn, _) do
     conn
     |> put_resp_header("access-control-allow-origin", "*")
-    |> put_resp_header("access-control-allow-methods", "GET, POST, OPTIONS")
+    |> put_resp_header("access-control-allow-methods", "GET, POST, PUT, OPTIONS")
     |> put_resp_header(
       "access-control-allow-headers",
-      "authorization, content-type, content-encoding, ket-user-token"
+      "authorization, content-type, content-encoding, ket-user-token, if-none-match, if-match, last-event-id"
     )
+    |> put_resp_header("access-control-expose-headers", "etag")
     |> put_resp_header("access-control-max-age", "86400")
   end
 

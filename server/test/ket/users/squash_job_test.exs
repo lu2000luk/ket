@@ -20,7 +20,7 @@ defmodule Ket.Users.Jobs.SquashJobTest do
     assert opts[:engine] ==
              if(Ket.Repo.dialect() == :postgres, do: Oban.Engines.Basic, else: Oban.Engines.Lite)
 
-    assert opts[:queues] == [default: 10, ch_maint: 2]
+    assert opts[:queues] == [default: 10, ch_maint: 2, webhooks: 20]
 
     assert [{"0 3 * * *", Squash}, {"*/5 * * * *", Ket.Users.Jobs.Reconcile}] =
              Keyword.fetch!(opts[:plugins], Oban.Cron)[:crontab]
