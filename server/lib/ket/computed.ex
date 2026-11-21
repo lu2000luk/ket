@@ -27,9 +27,15 @@ defmodule Ket.Computed do
 
   `user_id` is the canonical `usr_` id (`Ket.ID.derive_user(env_id, :app_user, app_user_id)`); `etag` is the value the
   `/c/v1` reads send for that value. The value itself is not in the message: read it with `get/3`.
+
+  ## Webhooks
+
+  For a definition with `webhook: true`, the write and a `computed.updated` job (`Ket.Webhooks.enqueue/5`, coalesced
+  per `(env, key, subject)` to one per second) commit in one transaction; `data.object` is the entry plus `scope`,
+  `etag` and `deleted`, with `value` only when it encodes to at most 16 KiB.
   """
   use Boundary,
-    deps: [Ket.Actor, Ket.Error, Ket.ID, Ket.Repo, Ket.Tenancy, Ket.Types.JSON],
+    deps: [Ket.Actor, Ket.Error, Ket.ID, Ket.Repo, Ket.Tenancy, Ket.Types.JSON, Ket.Webhooks],
     exports: [Auth, Cache, Definition]
 
   import Ecto.Query, only: [from: 2]
@@ -212,23 +218,30 @@ defmodule Ket.Computed do
         updated_at: now
       }
 
-      update =
-        from v in Value,
-          update: [
-            set: [value: ^json, computed_by: ^actor.id, expires_at: ^expires_at, updated_at: ^now],
-            inc: [version: 1]
-          ]
+      write(d, fn ->
+        update =
+          from v in Value,
+            update: [
+              set: [
+                value: ^json,
+                computed_by: ^actor.id,
+                expires_at: ^expires_at,
+                updated_at: ^now
+              ],
+              inc: [version: 1]
+            ]
 
-      {1, [%{version: version}]} =
-        Repo.insert_all(Value, [row],
-          on_conflict: update,
-          conflict_target: [:env_id, :definition_id, :subject],
-          returning: [:version]
-        )
+        {1, [%{version: version}]} =
+          Repo.insert_all(Value, [row],
+            on_conflict: update,
+            conflict_target: [:env_id, :definition_id, :subject],
+            returning: [:version]
+          )
 
-      entry = %{entry(key, %{row | version: version}) | value: value}
-      changed(env_id, d, subject, entry, false)
-      {:ok, entry}
+        entry = %{entry(key, %{row | version: version}) | value: value}
+        changed(actor, env_id, d, subject, entry, false)
+        {:ok, entry}
+      end)
     end
   end
 
@@ -245,7 +258,10 @@ defmodule Ket.Computed do
     end
   end
 
-  defp tombstone(actor, env_id, d, subject) do
+  defp tombstone(actor, env_id, d, subject),
+    do: write(d, fn -> do_tombstone(actor, env_id, d, subject) end)
+
+  defp do_tombstone(actor, env_id, d, subject) do
     now = DateTime.utc_now()
 
     q =
@@ -272,12 +288,25 @@ defmodule Ket.Computed do
           expires_at: now
         }
 
-        changed(env_id, d, subject, entry, true)
+        changed(actor, env_id, d, subject, entry, true)
         {:ok, true}
     end
   end
 
-  defp changed(env_id, d, subject, entry, deleted?) do
+  # a webhook key's write and its webhook job commit together (the job must survive a node restart)
+  defp write(%Definition{webhook: true}, fun) do
+    if Repo.in_transaction?(), do: fun.(), else: Repo.transact_write(fun)
+  end
+
+  defp write(_d, fun), do: fun.()
+
+  defp changed(actor, env_id, d, subject, entry, deleted?) do
+    if d.webhook do
+      Ket.Webhooks.enqueue("computed.updated", env_id, actor, webhook_object(d, entry, deleted?),
+        coalesce: "computed:#{env_id}:#{d.key}:#{subject}"
+      )
+    end
+
     Repo.after_commit(fn ->
       if subject == "", do: Cache.publish({:val, env_id, d.key}, entry.version, entry)
 
@@ -296,6 +325,18 @@ defmodule Ket.Computed do
          }}
       )
     end)
+  end
+
+  # 02 §11.3: the value is in the event when it is at most 16 KiB, else the receiver reads it with its secret key
+  defp webhook_object(d, entry, deleted?) do
+    object =
+      entry
+      |> Map.take([:key, :user_id, :version, :updated_at, :expires_at])
+      |> Map.merge(%{scope: d.scope, etag: etag(entry.version), deleted: deleted?})
+
+    if not deleted? and byte_size(Jason.encode!(entry.value)) <= 16 * 1024,
+      do: Map.put(object, :value, entry.value),
+      else: object
   end
 
   defp definition_for_write(env_id, key, subject, public) do

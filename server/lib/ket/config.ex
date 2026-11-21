@@ -35,7 +35,8 @@ defmodule Ket.Config do
     http_max_connections: [type: :pos_integer, default: 16_384],
     ingest_max_inflight: [type: :pos_integer, default: 4096],
     ingest_trusted_proxies: [type: {:list, :string}, default: []],
-    ingest_skew_threshold_ms: [type: :non_neg_integer, default: 60_000]
+    ingest_skew_threshold_ms: [type: :non_neg_integer, default: 60_000],
+    webhooks_allow_private_network: [type: :boolean, default: false]
   ]
 
   # {key, env var, parser, required in prod?}
@@ -67,7 +68,9 @@ defmodule Ket.Config do
     {:http_max_connections, "KET_HTTP_MAX_CONNECTIONS", :pos_int, false},
     {:ingest_max_inflight, "KET_INGEST_MAX_INFLIGHT", :pos_int, false},
     {:ingest_trusted_proxies, "KET_INGEST_TRUSTED_PROXIES", :cidrs, false},
-    {:ingest_skew_threshold_ms, "KET_INGEST_SKEW_THRESHOLD_MS", :non_neg_int, false}
+    {:ingest_skew_threshold_ms, "KET_INGEST_SKEW_THRESHOLD_MS", :non_neg_int, false},
+    # outbound webhooks may reach RFC 1918 / CGNAT / ULA targets (01 §13; loopback and metadata stay blocked)
+    {:webhooks_allow_private_network, "KET_WEBHOOKS_ALLOW_PRIVATE_NETWORK", :bool, false}
   ]
 
   @unechoed [:secret, :secret_any, :url, :db_url]
