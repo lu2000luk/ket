@@ -45,7 +45,16 @@ defmodule KetWeb.Edge.CompatTest do
   end
 
   defp body(conn), do: Jason.decode!(conn.resp_body)
-  defp appended, do: IngestWALMemory.appended() |> Enum.flat_map(&elem(&1, 1))
+  # events with groups reach the WAL as `{event, columns}`
+  defp appended,
+    do:
+      IngestWALMemory.appended()
+      |> Enum.flat_map(&elem(&1, 1))
+      |> Enum.map(fn
+        {ev, %{}} -> ev
+        ev -> ev
+      end)
+
   defp props(ev), do: :json.decode(elem(ev, 8))
   defp ids(ev), do: {elem(ev, 0), elem(ev, 2), elem(ev, 3)}
 
