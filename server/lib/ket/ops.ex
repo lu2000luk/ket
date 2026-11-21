@@ -20,6 +20,7 @@ defmodule Ket.Ops do
       Ket.Actor,
       Ket.Audit,
       Ket.Authz,
+      Ket.Computed,
       Ket.Error,
       Ket.Flags,
       Ket.Insights,
@@ -36,6 +37,11 @@ defmodule Ket.Ops do
   alias Ket.{Actor, Error, Op, Repo, Tenancy}
 
   @ops [
+    Ket.Ops.Computed.Define,
+    Ket.Ops.Computed.Delete,
+    Ket.Ops.Computed.Get,
+    Ket.Ops.Computed.List,
+    Ket.Ops.Computed.Set,
     Ket.Ops.Environments.Create,
     Ket.Ops.Flags.ValidateExpression,
     Ket.Ops.Insights.Query,

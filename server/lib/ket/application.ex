@@ -1,7 +1,7 @@
 defmodule Ket.Application do
   @moduledoc false
   use Application
-  use Boundary, deps: [Ket.Boot, Ket.Cluster, Ket.Keys, Ket.Roles, KetWeb]
+  use Boundary, deps: [Ket.Boot, Ket.Cluster, Ket.Computed, Ket.Keys, Ket.Roles, KetWeb]
 
   @impl true
   def start(_type, _args) do
@@ -39,7 +39,8 @@ defmodule Ket.Application do
   defp keys(boot) do
     [
       {Phoenix.PubSub, name: Ket.PubSub},
-      {Ket.Keys.Cache, load: boot[:app_db_url] != nil}
+      {Ket.Keys.Cache, load: boot[:app_db_url] != nil},
+      Ket.Computed.Cache
     ]
   end
 

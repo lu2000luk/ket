@@ -17,6 +17,7 @@ defmodule Ket.Error do
     input_required: 400,
     unauthenticated: 401,
     forbidden: 403,
+    identity_unverified: 403,
     not_found: 404,
     conflict: 409,
     confirmation_required: 409,
