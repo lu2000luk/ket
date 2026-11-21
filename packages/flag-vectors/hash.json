@@ -1,0 +1,24 @@
+{
+  "murmur3": [
+    {"input":"","h":0},
+    {"input":"a","h":1009084850},
+    {"input":"ab","h":2613040991},
+    {"input":"abc","h":3017643002},
+    {"input":"abcd","h":1139631978},
+    {"input":"abcde","h":3902511862},
+    {"input":"hello","h":613153351},
+    {"input":"The quick brown fox jumps over the lazy dog","h":776992547},
+    {"input":"ket1.s.b.😀","h":4151009791},
+    {"input":"ket1.s.r.日本語","h":47458305}
+  ],
+  "bucket": [
+    {"salt":"k7Qz2mPa","purpose":"r","unit":"user-42","input":"ket1.k7Qz2mPa.r.user-42","h":3966519986,"bucket":92352},
+    {"salt":"k7Qz2mPa","purpose":"v","unit":"user-42","input":"ket1.k7Qz2mPa.v.user-42","h":3791954902,"bucket":88288},
+    {"salt":"k7Qz2mPa","purpose":"r","unit":"user-43","input":"ket1.k7Qz2mPa.r.user-43","h":908894524,"bucket":21161},
+    {"salt":"k7Qz2mPa","purpose":"r","unit":"anon_9f8e7d","input":"ket1.k7Qz2mPa.r.anon_9f8e7d","h":1026479940,"bucket":23899},
+    {"salt":"Lx01Ab9Z","purpose":"l","unit":"user-42","input":"ket1.Lx01Ab9Z.l.user-42","h":1934860177,"bucket":45049},
+    {"salt":"k7Qz2mPa","purpose":"r","unit":"café","input":"ket1.k7Qz2mPa.r.café","h":4294847267,"bucket":99997},
+    {"salt":"promo","purpose":"b","unit":"user-42","input":"ket1.promo.b.user-42","h":2565399146,"bucket":59730},
+    {"salt":"promo","purpose":"b","unit":"anon_9f8e7d","input":"ket1.promo.b.anon_9f8e7d","h":2351717851,"bucket":54755}
+  ]
+}
