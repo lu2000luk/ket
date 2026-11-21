@@ -1,0 +1,639 @@
+{
+  "name": "0006-zstd",
+  "description": "The 0004 batch, codec 3 (zstd, RFC 8878)",
+  "kind": "encode",
+  "frame": {
+    "codec": 3,
+    "batch_id": "019aa0f1-2c3d-7a11-9b22-334455667788",
+    "sent_at_ms": 1795168805250,
+    "crc": false,
+    "retry": false
+  },
+  "input": {
+    "events": [
+      {
+        "ts": 1795168800000,
+        "anonymous_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b2",
+        "app_user_id": null,
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "consent": 16385,
+        "context": {
+          "$os": "Mac OS X",
+          "$os_version": "15.1.0",
+          "$browser": "Chrome",
+          "$browser_version": 131,
+          "$screen_width": 1728,
+          "$lib": "web",
+          "$lib_version": "1.0.0",
+          "$timezone": "Europe/Rome"
+        },
+        "event": "$pageview",
+        "properties": {
+          "$current_url": "https://ket.dev/",
+          "$title": "Page 0"
+        }
+      },
+      {
+        "ts": 1795168801250,
+        "anonymous_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b2",
+        "app_user_id": null,
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "consent": 16385,
+        "context": {
+          "$os": "Mac OS X",
+          "$os_version": "15.1.0",
+          "$browser": "Chrome",
+          "$browser_version": 131,
+          "$screen_width": 1728,
+          "$lib": "web",
+          "$lib_version": "1.0.0",
+          "$timezone": "Europe/Rome"
+        },
+        "event": "$autocapture",
+        "properties": {
+          "$event_type": "click",
+          "$el_text": "Start free",
+          "$elements_chain": "button.btn.btn-primary:nth-child(1)attr__class=\"btn btn-primary\";div.hero;body",
+          "$current_url": "https://ket.dev/pricing"
+        }
+      },
+      {
+        "ts": 1795168802500,
+        "anonymous_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b2",
+        "app_user_id": null,
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "consent": 16385,
+        "context": {
+          "$os": "Mac OS X",
+          "$os_version": "15.1.0",
+          "$browser": "Chrome",
+          "$browser_version": 131,
+          "$screen_width": 1728,
+          "$lib": "web",
+          "$lib_version": "1.0.0",
+          "$timezone": "Europe/Rome"
+        },
+        "event": "add_to_cart",
+        "properties": {
+          "sku": "KET-2",
+          "price": 99,
+          "qty": 2
+        }
+      },
+      {
+        "ts": 1795168803750,
+        "anonymous_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b2",
+        "app_user_id": null,
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "consent": 16385,
+        "context": {
+          "$os": "Mac OS X",
+          "$os_version": "15.1.0",
+          "$browser": "Chrome",
+          "$browser_version": 131,
+          "$screen_width": 1728,
+          "$lib": "web",
+          "$lib_version": "1.0.0",
+          "$timezone": "Europe/Rome"
+        },
+        "event": "$pageview",
+        "properties": {
+          "$current_url": "https://ket.dev/signup",
+          "$title": "Page 3"
+        }
+      },
+      {
+        "ts": 1795168805000,
+        "anonymous_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b2",
+        "app_user_id": null,
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "consent": 16385,
+        "context": {
+          "$os": "Mac OS X",
+          "$os_version": "15.1.0",
+          "$browser": "Chrome",
+          "$browser_version": 131,
+          "$screen_width": 1728,
+          "$lib": "web",
+          "$lib_version": "1.0.0",
+          "$timezone": "Europe/Rome"
+        },
+        "event": "$autocapture",
+        "properties": {
+          "$event_type": "click",
+          "$el_text": "Start free",
+          "$elements_chain": "button.btn.btn-primary:nth-child(1)attr__class=\"btn btn-primary\";div.hero;body",
+          "$current_url": "https://ket.dev/"
+        }
+      },
+      {
+        "ts": 1795168806250,
+        "anonymous_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b2",
+        "app_user_id": null,
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "consent": 16385,
+        "context": {
+          "$os": "Mac OS X",
+          "$os_version": "15.1.0",
+          "$browser": "Chrome",
+          "$browser_version": 131,
+          "$screen_width": 1728,
+          "$lib": "web",
+          "$lib_version": "1.0.0",
+          "$timezone": "Europe/Rome"
+        },
+        "event": "add_to_cart",
+        "properties": {
+          "sku": "KET-5",
+          "price": 247.5,
+          "qty": 5
+        }
+      },
+      {
+        "ts": 1795168807500,
+        "anonymous_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b2",
+        "app_user_id": "user_4821",
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "consent": 16385,
+        "context": {
+          "$os": "Mac OS X",
+          "$os_version": "15.1.0",
+          "$browser": "Chrome",
+          "$browser_version": 131,
+          "$screen_width": 1728,
+          "$lib": "web",
+          "$lib_version": "1.0.0",
+          "$timezone": "Europe/Rome"
+        },
+        "event": "$pageview",
+        "properties": {
+          "$current_url": "https://ket.dev/docs/quickstart",
+          "$title": "Page 2"
+        }
+      },
+      {
+        "ts": 1795168808750,
+        "anonymous_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b2",
+        "app_user_id": "user_4821",
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "consent": 16385,
+        "context": {
+          "$os": "Mac OS X",
+          "$os_version": "15.1.0",
+          "$browser": "Chrome",
+          "$browser_version": 131,
+          "$screen_width": 1728,
+          "$lib": "web",
+          "$lib_version": "1.0.0",
+          "$timezone": "Europe/Rome"
+        },
+        "event": "$autocapture",
+        "properties": {
+          "$event_type": "click",
+          "$el_text": "Start free",
+          "$elements_chain": "button.btn.btn-primary:nth-child(1)attr__class=\"btn btn-primary\";div.hero;body",
+          "$current_url": "https://ket.dev/signup"
+        }
+      },
+      {
+        "ts": 1795168810000,
+        "anonymous_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b2",
+        "app_user_id": "user_4821",
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "consent": 16385,
+        "context": {
+          "$os": "Mac OS X",
+          "$os_version": "15.1.0",
+          "$browser": "Chrome",
+          "$browser_version": 131,
+          "$screen_width": 1728,
+          "$lib": "web",
+          "$lib_version": "1.0.0",
+          "$timezone": "Europe/Rome"
+        },
+        "event": "add_to_cart",
+        "properties": {
+          "sku": "KET-8",
+          "price": 396,
+          "qty": 8
+        }
+      },
+      {
+        "ts": 1795168811250,
+        "anonymous_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b2",
+        "app_user_id": "user_4821",
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "consent": 16385,
+        "context": {
+          "$os": "Mac OS X",
+          "$os_version": "15.1.0",
+          "$browser": "Chrome",
+          "$browser_version": 131,
+          "$screen_width": 1728,
+          "$lib": "web",
+          "$lib_version": "1.0.0",
+          "$timezone": "Europe/Rome"
+        },
+        "event": "$pageview",
+        "properties": {
+          "$current_url": "https://ket.dev/pricing",
+          "$title": "Page 1"
+        }
+      },
+      {
+        "ts": 1795168812500,
+        "anonymous_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b2",
+        "app_user_id": "user_4821",
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "consent": 16385,
+        "context": {
+          "$os": "Mac OS X",
+          "$os_version": "15.1.0",
+          "$browser": "Chrome",
+          "$browser_version": 131,
+          "$screen_width": 1728,
+          "$lib": "web",
+          "$lib_version": "1.0.0",
+          "$timezone": "Europe/Rome"
+        },
+        "event": "$autocapture",
+        "properties": {
+          "$event_type": "click",
+          "$el_text": "Start free",
+          "$elements_chain": "button.btn.btn-primary:nth-child(1)attr__class=\"btn btn-primary\";div.hero;body",
+          "$current_url": "https://ket.dev/docs/quickstart"
+        }
+      },
+      {
+        "ts": 1795168813750,
+        "anonymous_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b2",
+        "app_user_id": "user_4821",
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "consent": 16385,
+        "context": {
+          "$os": "Mac OS X",
+          "$os_version": "15.1.0",
+          "$browser": "Chrome",
+          "$browser_version": 131,
+          "$screen_width": 1728,
+          "$lib": "web",
+          "$lib_version": "1.0.0",
+          "$timezone": "Europe/Rome"
+        },
+        "event": "add_to_cart",
+        "properties": {
+          "sku": "KET-11",
+          "price": 544.5,
+          "qty": 11
+        }
+      }
+    ]
+  },
+  "expected": {
+    "batch_id": "019aa0f1-2c3d-7a11-9b22-334455667788",
+    "sent_at_ms": 1795168805250,
+    "retry": false,
+    "base_ts": 1795168800000,
+    "contexts": [
+      {
+        "$os": "Mac OS X",
+        "$os_version": "15.1.0",
+        "$browser": "Chrome",
+        "$browser_version": 131,
+        "$screen_width": 1728,
+        "$lib": "web",
+        "$lib_version": "1.0.0",
+        "$timezone": "Europe/Rome"
+      }
+    ],
+    "events": [
+      {
+        "event": "$pageview",
+        "ts": 1795168800000,
+        "uuid": "01a1f866-0d00-7a11-9b22-334455667788",
+        "anonymous_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b2",
+        "app_user_id": null,
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": 0,
+        "consent": 16385,
+        "properties": {
+          "$current_url": "https://ket.dev/",
+          "$title": "Page 0",
+          "$os": "Mac OS X",
+          "$os_version": "15.1.0",
+          "$browser": "Chrome",
+          "$browser_version": 131,
+          "$screen_width": 1728,
+          "$lib": "web",
+          "$lib_version": "1.0.0",
+          "$timezone": "Europe/Rome"
+        },
+        "set": null,
+        "set_once": null,
+        "unset": [],
+        "groups": []
+      },
+      {
+        "event": "$autocapture",
+        "ts": 1795168801250,
+        "uuid": "01a1f866-11e2-7a11-9b22-334455667789",
+        "anonymous_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b2",
+        "app_user_id": null,
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": 0,
+        "consent": 16385,
+        "properties": {
+          "$event_type": "click",
+          "$el_text": "Start free",
+          "$elements_chain": "button.btn.btn-primary:nth-child(1)attr__class=\"btn btn-primary\";div.hero;body",
+          "$current_url": "https://ket.dev/pricing",
+          "$os": "Mac OS X",
+          "$os_version": "15.1.0",
+          "$browser": "Chrome",
+          "$browser_version": 131,
+          "$screen_width": 1728,
+          "$lib": "web",
+          "$lib_version": "1.0.0",
+          "$timezone": "Europe/Rome"
+        },
+        "set": null,
+        "set_once": null,
+        "unset": [],
+        "groups": []
+      },
+      {
+        "event": "add_to_cart",
+        "ts": 1795168802500,
+        "uuid": "01a1f866-16c4-7a11-9b22-33445566778a",
+        "anonymous_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b2",
+        "app_user_id": null,
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": 0,
+        "consent": 16385,
+        "properties": {
+          "sku": "KET-2",
+          "price": 99,
+          "qty": 2,
+          "$os": "Mac OS X",
+          "$os_version": "15.1.0",
+          "$browser": "Chrome",
+          "$browser_version": 131,
+          "$screen_width": 1728,
+          "$lib": "web",
+          "$lib_version": "1.0.0",
+          "$timezone": "Europe/Rome"
+        },
+        "set": null,
+        "set_once": null,
+        "unset": [],
+        "groups": []
+      },
+      {
+        "event": "$pageview",
+        "ts": 1795168803750,
+        "uuid": "01a1f866-1ba6-7a11-9b22-33445566778b",
+        "anonymous_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b2",
+        "app_user_id": null,
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": 0,
+        "consent": 16385,
+        "properties": {
+          "$current_url": "https://ket.dev/signup",
+          "$title": "Page 3",
+          "$os": "Mac OS X",
+          "$os_version": "15.1.0",
+          "$browser": "Chrome",
+          "$browser_version": 131,
+          "$screen_width": 1728,
+          "$lib": "web",
+          "$lib_version": "1.0.0",
+          "$timezone": "Europe/Rome"
+        },
+        "set": null,
+        "set_once": null,
+        "unset": [],
+        "groups": []
+      },
+      {
+        "event": "$autocapture",
+        "ts": 1795168805000,
+        "uuid": "01a1f866-2088-7a11-9b22-33445566778c",
+        "anonymous_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b2",
+        "app_user_id": null,
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": 0,
+        "consent": 16385,
+        "properties": {
+          "$event_type": "click",
+          "$el_text": "Start free",
+          "$elements_chain": "button.btn.btn-primary:nth-child(1)attr__class=\"btn btn-primary\";div.hero;body",
+          "$current_url": "https://ket.dev/",
+          "$os": "Mac OS X",
+          "$os_version": "15.1.0",
+          "$browser": "Chrome",
+          "$browser_version": 131,
+          "$screen_width": 1728,
+          "$lib": "web",
+          "$lib_version": "1.0.0",
+          "$timezone": "Europe/Rome"
+        },
+        "set": null,
+        "set_once": null,
+        "unset": [],
+        "groups": []
+      },
+      {
+        "event": "add_to_cart",
+        "ts": 1795168806250,
+        "uuid": "01a1f866-256a-7a11-9b22-33445566778d",
+        "anonymous_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b2",
+        "app_user_id": null,
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": 0,
+        "consent": 16385,
+        "properties": {
+          "sku": "KET-5",
+          "price": 247.5,
+          "qty": 5,
+          "$os": "Mac OS X",
+          "$os_version": "15.1.0",
+          "$browser": "Chrome",
+          "$browser_version": 131,
+          "$screen_width": 1728,
+          "$lib": "web",
+          "$lib_version": "1.0.0",
+          "$timezone": "Europe/Rome"
+        },
+        "set": null,
+        "set_once": null,
+        "unset": [],
+        "groups": []
+      },
+      {
+        "event": "$pageview",
+        "ts": 1795168807500,
+        "uuid": "01a1f866-2a4c-7a11-9b22-33445566778e",
+        "anonymous_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b2",
+        "app_user_id": "user_4821",
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": 0,
+        "consent": 16385,
+        "properties": {
+          "$current_url": "https://ket.dev/docs/quickstart",
+          "$title": "Page 2",
+          "$os": "Mac OS X",
+          "$os_version": "15.1.0",
+          "$browser": "Chrome",
+          "$browser_version": 131,
+          "$screen_width": 1728,
+          "$lib": "web",
+          "$lib_version": "1.0.0",
+          "$timezone": "Europe/Rome"
+        },
+        "set": null,
+        "set_once": null,
+        "unset": [],
+        "groups": []
+      },
+      {
+        "event": "$autocapture",
+        "ts": 1795168808750,
+        "uuid": "01a1f866-2f2e-7a11-9b22-33445566778f",
+        "anonymous_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b2",
+        "app_user_id": "user_4821",
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": 0,
+        "consent": 16385,
+        "properties": {
+          "$event_type": "click",
+          "$el_text": "Start free",
+          "$elements_chain": "button.btn.btn-primary:nth-child(1)attr__class=\"btn btn-primary\";div.hero;body",
+          "$current_url": "https://ket.dev/signup",
+          "$os": "Mac OS X",
+          "$os_version": "15.1.0",
+          "$browser": "Chrome",
+          "$browser_version": 131,
+          "$screen_width": 1728,
+          "$lib": "web",
+          "$lib_version": "1.0.0",
+          "$timezone": "Europe/Rome"
+        },
+        "set": null,
+        "set_once": null,
+        "unset": [],
+        "groups": []
+      },
+      {
+        "event": "add_to_cart",
+        "ts": 1795168810000,
+        "uuid": "01a1f866-3410-7a11-9b22-334455667780",
+        "anonymous_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b2",
+        "app_user_id": "user_4821",
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": 0,
+        "consent": 16385,
+        "properties": {
+          "sku": "KET-8",
+          "price": 396,
+          "qty": 8,
+          "$os": "Mac OS X",
+          "$os_version": "15.1.0",
+          "$browser": "Chrome",
+          "$browser_version": 131,
+          "$screen_width": 1728,
+          "$lib": "web",
+          "$lib_version": "1.0.0",
+          "$timezone": "Europe/Rome"
+        },
+        "set": null,
+        "set_once": null,
+        "unset": [],
+        "groups": []
+      },
+      {
+        "event": "$pageview",
+        "ts": 1795168811250,
+        "uuid": "01a1f866-38f2-7a11-9b22-334455667781",
+        "anonymous_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b2",
+        "app_user_id": "user_4821",
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": 0,
+        "consent": 16385,
+        "properties": {
+          "$current_url": "https://ket.dev/pricing",
+          "$title": "Page 1",
+          "$os": "Mac OS X",
+          "$os_version": "15.1.0",
+          "$browser": "Chrome",
+          "$browser_version": 131,
+          "$screen_width": 1728,
+          "$lib": "web",
+          "$lib_version": "1.0.0",
+          "$timezone": "Europe/Rome"
+        },
+        "set": null,
+        "set_once": null,
+        "unset": [],
+        "groups": []
+      },
+      {
+        "event": "$autocapture",
+        "ts": 1795168812500,
+        "uuid": "01a1f866-3dd4-7a11-9b22-334455667782",
+        "anonymous_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b2",
+        "app_user_id": "user_4821",
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": 0,
+        "consent": 16385,
+        "properties": {
+          "$event_type": "click",
+          "$el_text": "Start free",
+          "$elements_chain": "button.btn.btn-primary:nth-child(1)attr__class=\"btn btn-primary\";div.hero;body",
+          "$current_url": "https://ket.dev/docs/quickstart",
+          "$os": "Mac OS X",
+          "$os_version": "15.1.0",
+          "$browser": "Chrome",
+          "$browser_version": 131,
+          "$screen_width": 1728,
+          "$lib": "web",
+          "$lib_version": "1.0.0",
+          "$timezone": "Europe/Rome"
+        },
+        "set": null,
+        "set_once": null,
+        "unset": [],
+        "groups": []
+      },
+      {
+        "event": "add_to_cart",
+        "ts": 1795168813750,
+        "uuid": "01a1f866-42b6-7a11-9b22-334455667783",
+        "anonymous_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b2",
+        "app_user_id": "user_4821",
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": 0,
+        "consent": 16385,
+        "properties": {
+          "sku": "KET-11",
+          "price": 544.5,
+          "qty": 11,
+          "$os": "Mac OS X",
+          "$os_version": "15.1.0",
+          "$browser": "Chrome",
+          "$browser_version": 131,
+          "$screen_width": 1728,
+          "$lib": "web",
+          "$lib_version": "1.0.0",
+          "$timezone": "Europe/Rome"
+        },
+        "set": null,
+        "set_once": null,
+        "unset": [],
+        "groups": []
+      }
+    ],
+    "identity": [],
+    "sdk_stats": null,
+    "warnings": {}
+  }
+}

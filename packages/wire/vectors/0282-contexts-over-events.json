@@ -1,0 +1,6 @@
+{
+  "name": "0282-contexts-over-events",
+  "description": "2 contexts for 1 event",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

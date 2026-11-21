@@ -1,0 +1,112 @@
+{
+  "name": "0010-explicit-uuids",
+  "description": "Mobile style: every event carries an explicit uuid (HAS_UUID)",
+  "kind": "encode",
+  "frame": {
+    "codec": 0,
+    "batch_id": "019aa0f1-2c3d-7a11-9b22-334455667788",
+    "sent_at_ms": 1795168805250,
+    "crc": false,
+    "retry": false
+  },
+  "input": {
+    "events": [
+      {
+        "event": "$screen",
+        "ts": 1795168800000,
+        "uuid": "019aa0f1-2c3d-7000-8000-000000000000",
+        "anonymous_id": "anon_7f3a",
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "consent": 16385,
+        "properties": {
+          "$screen_name": "Home"
+        }
+      },
+      {
+        "event": "$screen",
+        "ts": 1795168801000,
+        "uuid": "019aa0f1-2c3d-7100-8000-000000000001",
+        "anonymous_id": "anon_7f3a",
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "consent": 16385,
+        "properties": {
+          "$screen_name": "Settings"
+        }
+      },
+      {
+        "event": "$screen",
+        "ts": 1795168802000,
+        "uuid": "019aa0f1-2c3d-7200-8000-000000000002",
+        "anonymous_id": "anon_7f3a",
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "consent": 16385,
+        "properties": {
+          "$screen_name": "Home"
+        }
+      }
+    ]
+  },
+  "expected": {
+    "batch_id": "019aa0f1-2c3d-7a11-9b22-334455667788",
+    "sent_at_ms": 1795168805250,
+    "retry": false,
+    "base_ts": 1795168800000,
+    "contexts": [],
+    "events": [
+      {
+        "event": "$screen",
+        "ts": 1795168800000,
+        "uuid": "019aa0f1-2c3d-7000-8000-000000000000",
+        "anonymous_id": "anon_7f3a",
+        "app_user_id": null,
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": null,
+        "consent": 16385,
+        "properties": {
+          "$screen_name": "Home"
+        },
+        "set": null,
+        "set_once": null,
+        "unset": [],
+        "groups": []
+      },
+      {
+        "event": "$screen",
+        "ts": 1795168801000,
+        "uuid": "019aa0f1-2c3d-7100-8000-000000000001",
+        "anonymous_id": "anon_7f3a",
+        "app_user_id": null,
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": null,
+        "consent": 16385,
+        "properties": {
+          "$screen_name": "Settings"
+        },
+        "set": null,
+        "set_once": null,
+        "unset": [],
+        "groups": []
+      },
+      {
+        "event": "$screen",
+        "ts": 1795168802000,
+        "uuid": "019aa0f1-2c3d-7200-8000-000000000002",
+        "anonymous_id": "anon_7f3a",
+        "app_user_id": null,
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": null,
+        "consent": 16385,
+        "properties": {
+          "$screen_name": "Home"
+        },
+        "set": null,
+        "set_once": null,
+        "unset": [],
+        "groups": []
+      }
+    ],
+    "identity": [],
+    "sdk_stats": null,
+    "warnings": {}
+  }
+}

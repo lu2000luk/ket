@@ -1,0 +1,6 @@
+{
+  "name": "0273-field-type-0x11",
+  "description": "Schema field type 0x11",
+  "kind": "reject",
+  "error": "unsupported_value"
+}

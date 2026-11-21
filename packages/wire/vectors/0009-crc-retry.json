@@ -1,0 +1,139 @@
+{
+  "name": "0009-crc-retry",
+  "description": "CRC and RETRY flags: a resend with a checksum",
+  "kind": "encode",
+  "frame": {
+    "codec": 0,
+    "batch_id": "019aa0f1-2c3d-7a11-9b22-334455667788",
+    "sent_at_ms": 1795168865250,
+    "crc": true,
+    "retry": true
+  },
+  "input": {
+    "events": [
+      {
+        "ts": 1795168800000,
+        "anonymous_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b2",
+        "app_user_id": null,
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "consent": 16385,
+        "context": {
+          "$os": "Mac OS X",
+          "$os_version": "15.1.0",
+          "$browser": "Chrome",
+          "$browser_version": 131,
+          "$screen_width": 1728,
+          "$lib": "web",
+          "$lib_version": "1.0.0",
+          "$timezone": "Europe/Rome"
+        },
+        "event": "$pageview",
+        "properties": {
+          "$current_url": "https://ket.dev/",
+          "$title": "Page 0"
+        }
+      },
+      {
+        "ts": 1795168801250,
+        "anonymous_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b2",
+        "app_user_id": "user_4821",
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "consent": 16385,
+        "context": {
+          "$os": "Mac OS X",
+          "$os_version": "15.1.0",
+          "$browser": "Chrome",
+          "$browser_version": 131,
+          "$screen_width": 1728,
+          "$lib": "web",
+          "$lib_version": "1.0.0",
+          "$timezone": "Europe/Rome"
+        },
+        "event": "$autocapture",
+        "properties": {
+          "$event_type": "click",
+          "$el_text": "Start free",
+          "$elements_chain": "button.btn.btn-primary:nth-child(1)attr__class=\"btn btn-primary\";div.hero;body",
+          "$current_url": "https://ket.dev/pricing"
+        }
+      }
+    ]
+  },
+  "expected": {
+    "batch_id": "019aa0f1-2c3d-7a11-9b22-334455667788",
+    "sent_at_ms": 1795168865250,
+    "retry": true,
+    "base_ts": 1795168800000,
+    "contexts": [
+      {
+        "$os": "Mac OS X",
+        "$os_version": "15.1.0",
+        "$browser": "Chrome",
+        "$browser_version": 131,
+        "$screen_width": 1728,
+        "$lib": "web",
+        "$lib_version": "1.0.0",
+        "$timezone": "Europe/Rome"
+      }
+    ],
+    "events": [
+      {
+        "event": "$pageview",
+        "ts": 1795168800000,
+        "uuid": "01a1f866-0d00-7a11-9b22-334455667788",
+        "anonymous_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b2",
+        "app_user_id": null,
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": 0,
+        "consent": 16385,
+        "properties": {
+          "$current_url": "https://ket.dev/",
+          "$title": "Page 0",
+          "$os": "Mac OS X",
+          "$os_version": "15.1.0",
+          "$browser": "Chrome",
+          "$browser_version": 131,
+          "$screen_width": 1728,
+          "$lib": "web",
+          "$lib_version": "1.0.0",
+          "$timezone": "Europe/Rome"
+        },
+        "set": null,
+        "set_once": null,
+        "unset": [],
+        "groups": []
+      },
+      {
+        "event": "$autocapture",
+        "ts": 1795168801250,
+        "uuid": "01a1f866-11e2-7a11-9b22-334455667789",
+        "anonymous_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b2",
+        "app_user_id": "user_4821",
+        "session_id": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+        "context": 0,
+        "consent": 16385,
+        "properties": {
+          "$event_type": "click",
+          "$el_text": "Start free",
+          "$elements_chain": "button.btn.btn-primary:nth-child(1)attr__class=\"btn btn-primary\";div.hero;body",
+          "$current_url": "https://ket.dev/pricing",
+          "$os": "Mac OS X",
+          "$os_version": "15.1.0",
+          "$browser": "Chrome",
+          "$browser_version": 131,
+          "$screen_width": 1728,
+          "$lib": "web",
+          "$lib_version": "1.0.0",
+          "$timezone": "Europe/Rome"
+        },
+        "set": null,
+        "set_once": null,
+        "unset": [],
+        "groups": []
+      }
+    ],
+    "identity": [],
+    "sdk_stats": null,
+    "warnings": {}
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "0243-varint-10th-byte",
+  "description": "A 10-byte varint whose last byte is over 0x01",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

@@ -101,7 +101,11 @@ defmodule Ket.WireTest do
     body = KPK.body(events)
     assert byte_size(body) in (4 * 1024 * 1024 - 200_000)..(4 * 1024 * 1024)
 
-    assert Native.decode(body, KPK.batch_id()) == Native.decode_dirty(body, KPK.batch_id())
+    count = length(events)
+
+    assert Native.decode(body, KPK.batch_id(), nil, count) ==
+             Native.decode_dirty(body, KPK.batch_id(), nil, count)
+
     assert {:ok, batch} = Wire.decode(KPK.frame(events, codec: :zstd))
     assert_decoded(events, batch)
   end
@@ -119,7 +123,7 @@ defmodule Ket.WireTest do
       for {offset, byte, error} <- [
             {4, 4, :unsupported_codec},
             {5, 0x01, :unsupported_dict},
-            {5, 0x02, :unsupported_flags},
+            {5, 0x02, :invalid_frame},
             {5, 0x08, :invalid_frame}
           ] do
         <<pre::binary-size(^offset), _, rest::binary>> = frame
@@ -167,6 +171,79 @@ defmodule Ket.WireTest do
       end
     end
 
+    # SPEC §3: the compressed stream ends exactly at the end of the data and yields body_len bytes.
+    test "compressed streams with a tail, more members or a short output" do
+      events = KPK.web_events(3)
+      body = KPK.body(events)
+      {first, second} = :erlang.split_binary(body, 40)
+      zstd = fn b -> IO.iodata_to_binary(:zstd.compress(b)) end
+      empty = %{deflate: :zlib.zip(""), gzip: :zlib.gzip(""), zstd: zstd.("")}
+
+      streams = %{
+        deflate: {:zlib.zip(body), :zlib.zip(first) <> :zlib.zip(second)},
+        gzip: {:zlib.gzip(body), :zlib.gzip(first) <> :zlib.gzip(second)},
+        zstd: {zstd.(body), zstd.(first) <> zstd.(second)}
+      }
+
+      for {codec, {stream, halves}} <- streams do
+        frame = fn data, len -> KPK.header(len, count: 3, codec: codec) <> data end
+        size = byte_size(body)
+        assert {:ok, _} = Wire.decode(frame.(stream, size)), "#{codec} clean"
+
+        for {name, data} <- [
+              garbage: stream <> "x",
+              garbage8: stream <> "garbage!",
+              zero_byte: stream <> <<0>>,
+              second_member: halves,
+              empty_member: stream <> empty[codec]
+            ] do
+          assert Wire.decode(frame.(data, size)) == {:error, :invalid_frame}, "#{codec} #{name}"
+        end
+
+        assert Wire.decode(frame.(stream, size + 1)) == {:error, :invalid_frame}, "#{codec} short"
+        assert Wire.decode(frame.(stream, size - 1)) == {:error, :invalid_frame}, "#{codec} long"
+      end
+    end
+
+    # Output that is an exact multiple of zlib's 16 KiB chunk can look like a stream with a tail.
+    test "a clean stream whose body is one zlib chunk" do
+      base = KPK.body(KPK.web_events(3))
+      pad = 16_384 - byte_size(base) - 3
+      body = base <> <<0x90>> <> KPK.uvarint(pad) <> :binary.copy(<<0>>, pad)
+      assert byte_size(body) == 16_384
+
+      for {codec, data} <- [deflate: :zlib.zip(body), gzip: :zlib.gzip(body)] do
+        assert {:ok, _} = Wire.decode(KPK.header(16_384, count: 3, codec: codec) <> data)
+      end
+    end
+
+    # 02 §4.14: the normal scheduler's 8 x budget is not the limit, 64 x is.
+    test "a batch past the small budget decodes on a dirty scheduler" do
+      section = fn type, payload -> [type, KPK.uvarint(IO.iodata_length(payload)), payload] end
+      lp = fn s -> [KPK.uvarint(byte_size(s)), s] end
+      big = :binary.copy("x", 1000)
+
+      event = [
+        <<1, 0, 0, 0, 3, 0, 0, 0, 0, 0, 1, 0x07>>,
+        KPK.uvarint(30),
+        :binary.copy(<<0x05, 3>>, 30)
+      ]
+
+      body =
+        IO.iodata_to_binary([
+          <<1000::little-64>>,
+          section.(0x01, [4, lp.("ev"), lp.("k"), lp.("a"), lp.(big)]),
+          section.(0x04, <<1, 0, 1, 1, 0xFF>>),
+          section.(0x05, event)
+        ])
+
+      refute Wire.dirty?(1, byte_size(body))
+      assert {:error, :output_budget} = Native.decode(body, KPK.batch_id(), nil, 1)
+
+      assert {:ok, %Batch{events: [_]}} =
+               Wire.decode(KPK.header(byte_size(body), count: 1) <> body)
+    end
+
     test "decoder errors from the NIF", %{body: body} do
       bad = body <> <<0x06, 0>>
 
@@ -199,6 +276,68 @@ defmodule Ket.WireTest do
       assert Wire.decode(KPK.header(byte_size(body), count: 1) <> body) ==
                {:error, :invalid_frame}
     end
+  end
+
+  # packages/wire/vectors (SDK_SPEC.md §5): the NIF must produce every vector's `expected`.
+  describe "golden vectors" do
+    dir = Path.expand("../../../packages/wire/vectors", __DIR__)
+    files = dir |> File.ls!() |> Enum.filter(&String.ends_with?(&1, ".json")) |> Enum.sort()
+    test "exist", do: assert(length(unquote(files)) > 40)
+
+    for file <- files do
+      path = Path.join(dir, file)
+      @external_resource path
+
+      test file do
+        v = :json.decode(File.read!(unquote(path)))
+        kpk = File.read!(String.replace_suffix(unquote(path), ".json", ".kpk"))
+
+        case v do
+          %{"kind" => "reject", "error" => error} ->
+            assert Wire.decode(kpk) == {:error, String.to_existing_atom(error)}
+
+          %{"expected" => expected} ->
+            assert {:ok, batch} = Wire.decode(kpk)
+            assert vector_json(batch) == expected
+        end
+      end
+    end
+  end
+
+  # A decoded batch in the shape of a vector's `expected` (nil as :json.decode's :null).
+  defp vector_json(%Batch{} = b) do
+    null = fn v -> if v == nil, do: :null, else: v end
+    json = fn j -> if j, do: :json.decode(j), else: :null end
+
+    %{
+      "batch_id" => KPK.uuid_string(b.batch_id),
+      "sent_at_ms" => b.sent_at,
+      "retry" => b.retry,
+      "base_ts" => b.base_ts,
+      "contexts" => Enum.map(b.contexts, &:json.decode/1),
+      "events" =>
+        for {name, ts, anon, app_user, session, ctx, consent, uuid, props, set, set_once, unset,
+             groups} <- b.events do
+          %{
+            "event" => name,
+            "ts" => ts,
+            "uuid" => KPK.uuid_string(uuid),
+            "anonymous_id" => null.(anon),
+            "app_user_id" => null.(app_user),
+            "session_id" => if(session, do: KPK.uuid_string(session), else: :null),
+            "context" => null.(ctx),
+            "consent" => consent,
+            "properties" => :json.decode(props),
+            "set" => json.(set),
+            "set_once" => json.(set_once),
+            "unset" => unset,
+            "groups" => Enum.map(groups, &Tuple.to_list/1)
+          }
+        end,
+      "identity" => for({u, t} <- b.identity, do: %{"app_user_id" => u, "token" => t}),
+      "sdk_stats" => null.(b.sdk_stats),
+      "warnings" => Map.new(b.warnings, fn {k, n} -> {Atom.to_string(k), n} end)
+    }
   end
 
   defp assert_uuid(e, uuid) do

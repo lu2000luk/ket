@@ -1,0 +1,6 @@
+{
+  "name": "0258-ts-overflow",
+  "description": "base_ts 2^64-1 plus a ts_delta of 2 does not fit u64",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

@@ -1,0 +1,6 @@
+{
+  "name": "0247-identity-ref",
+  "description": "IDENTITY app_user ref past STRINGS",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

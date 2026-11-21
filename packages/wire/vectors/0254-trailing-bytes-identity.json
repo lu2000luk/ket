@@ -1,0 +1,6 @@
+{
+  "name": "0254-trailing-bytes-identity",
+  "description": "A byte after the last IDENTITY entry",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

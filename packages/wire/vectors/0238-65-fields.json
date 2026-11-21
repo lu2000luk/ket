@@ -1,0 +1,6 @@
+{
+  "name": "0238-65-fields",
+  "description": "A schema with 65 fields",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

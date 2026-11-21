@@ -1,0 +1,6 @@
+{
+  "name": "0255-section-past-end",
+  "description": "A section length that runs past the end of the body",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

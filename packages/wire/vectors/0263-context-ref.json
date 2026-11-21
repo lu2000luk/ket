@@ -1,0 +1,6 @@
+{
+  "name": "0263-context-ref",
+  "description": "context ref with no CONTEXTS section",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

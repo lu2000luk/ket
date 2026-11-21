@@ -1,0 +1,67 @@
+{
+  "name": "0014-int-extremes",
+  "description": "Safe-integer extremes around 2^51 and 2^53: zigzag must not lose precision (-(2^52+1) once decoded as +2^52)",
+  "kind": "encode",
+  "frame": {
+    "codec": 0,
+    "batch_id": "019aa0f1-2c3d-7a11-9b22-334455667788",
+    "sent_at_ms": 1795168805250,
+    "crc": false,
+    "retry": false
+  },
+  "input": {
+    "events": [
+      {
+        "event": "ints",
+        "ts": 1795168800000,
+        "anonymous_id": "a",
+        "properties": {
+          "min_safe": -9007199254740991,
+          "max_safe": 9007199254740991,
+          "neg_2_52_1": -4503599627370497,
+          "pos_2_52_1": 4503599627370497,
+          "neg_2_51": -2251799813685248,
+          "neg_2_51_1": -2251799813685249,
+          "pos_2_51_1": 2251799813685249,
+          "neg_1": -1
+        }
+      }
+    ]
+  },
+  "expected": {
+    "batch_id": "019aa0f1-2c3d-7a11-9b22-334455667788",
+    "sent_at_ms": 1795168805250,
+    "retry": false,
+    "base_ts": 1795168800000,
+    "contexts": [],
+    "events": [
+      {
+        "event": "ints",
+        "ts": 1795168800000,
+        "uuid": "01a1f866-0d00-7a11-9b22-334455667788",
+        "anonymous_id": "a",
+        "app_user_id": null,
+        "session_id": null,
+        "context": null,
+        "consent": 0,
+        "properties": {
+          "min_safe": -9007199254740991,
+          "max_safe": 9007199254740991,
+          "neg_2_52_1": -4503599627370497,
+          "pos_2_52_1": 4503599627370497,
+          "neg_2_51": -2251799813685248,
+          "neg_2_51_1": -2251799813685249,
+          "pos_2_51_1": 2251799813685249,
+          "neg_1": -1
+        },
+        "set": null,
+        "set_once": null,
+        "unset": [],
+        "groups": []
+      }
+    ],
+    "identity": [],
+    "sdk_stats": null,
+    "warnings": {}
+  }
+}

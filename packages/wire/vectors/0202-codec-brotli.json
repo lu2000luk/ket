@@ -1,0 +1,6 @@
+{
+  "name": "0202-codec-brotli",
+  "description": "Codec 4 (brotli) is reserved",
+  "kind": "reject",
+  "error": "unsupported_codec"
+}

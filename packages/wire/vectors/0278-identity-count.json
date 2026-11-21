@@ -1,0 +1,6 @@
+{
+  "name": "0278-identity-count",
+  "description": "IDENTITY count past the bytes left",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

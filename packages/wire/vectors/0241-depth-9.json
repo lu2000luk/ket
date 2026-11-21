@@ -1,0 +1,6 @@
+{
+  "name": "0241-depth-9",
+  "description": "9 nested arrays below a top-level map",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

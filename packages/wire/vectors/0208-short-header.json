@@ -1,0 +1,6 @@
+{
+  "name": "0208-short-header",
+  "description": "A truncated header",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

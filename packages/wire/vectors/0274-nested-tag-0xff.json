@@ -1,0 +1,6 @@
+{
+  "name": "0274-nested-tag-0xff",
+  "description": "Tag 0xFF (field-only `any`) inside an array",
+  "kind": "reject",
+  "error": "unsupported_value"
+}

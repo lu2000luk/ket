@@ -1,0 +1,6 @@
+{
+  "name": "0206-1001-events",
+  "description": "event_count over 1000",
+  "kind": "reject",
+  "error": "batch_too_large"
+}

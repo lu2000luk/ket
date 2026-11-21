@@ -1,0 +1,6 @@
+{
+  "name": "0260-anon-ref",
+  "description": "anon ref past STRINGS",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

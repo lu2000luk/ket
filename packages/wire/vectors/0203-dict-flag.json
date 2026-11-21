@@ -1,0 +1,6 @@
+{
+  "name": "0203-dict-flag",
+  "description": "DICT flag: no dictionaries are advertised",
+  "kind": "reject",
+  "error": "unsupported_dict"
+}

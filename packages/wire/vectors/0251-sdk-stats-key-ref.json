@@ -1,0 +1,6 @@
+{
+  "name": "0251-sdk-stats-key-ref",
+  "description": "SDK_STATS key past STRINGS",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

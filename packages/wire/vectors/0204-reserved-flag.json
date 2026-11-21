@@ -1,0 +1,6 @@
+{
+  "name": "0204-reserved-flag",
+  "description": "Flag bit 3 is reserved",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

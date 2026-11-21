@@ -1,0 +1,6 @@
+{
+  "name": "0236-value-tag-0x0b",
+  "description": "Value tag 0x0B is reserved",
+  "kind": "reject",
+  "error": "unsupported_value"
+}

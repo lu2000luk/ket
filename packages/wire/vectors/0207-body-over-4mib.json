@@ -1,0 +1,6 @@
+{
+  "name": "0207-body-over-4mib",
+  "description": "body_len over 4 MiB",
+  "kind": "reject",
+  "error": "body_too_large"
+}

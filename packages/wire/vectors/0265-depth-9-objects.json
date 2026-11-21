@@ -1,0 +1,6 @@
+{
+  "name": "0265-depth-9-objects",
+  "description": "9 nested objects below a top-level map (typed any field)",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

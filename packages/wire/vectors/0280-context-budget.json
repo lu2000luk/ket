@@ -1,0 +1,6 @@
+{
+  "name": "0280-context-budget",
+  "description": "A context of 80 refs to a 4 KiB string passes 256 KiB although the batch is within 64 x body_len",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

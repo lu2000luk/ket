@@ -1,0 +1,6 @@
+{
+  "name": "0281-strings-65537",
+  "description": "65,537 STRINGS entries",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

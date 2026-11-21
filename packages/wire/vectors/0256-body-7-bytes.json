@@ -1,0 +1,6 @@
+{
+  "name": "0256-body-7-bytes",
+  "description": "A body shorter than base_ts",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

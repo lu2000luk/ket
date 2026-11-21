@@ -1,0 +1,6 @@
+{
+  "name": "0221-gzip-bomb",
+  "description": "5 MiB of zeros declared as 1000 bytes (gzip)",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

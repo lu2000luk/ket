@@ -1,0 +1,6 @@
+{
+  "name": "0200-bad-magic",
+  "description": "Magic is not KPK",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

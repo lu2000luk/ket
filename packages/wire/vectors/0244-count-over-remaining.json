@@ -1,0 +1,6 @@
+{
+  "name": "0244-count-over-remaining",
+  "description": "EVENTS count larger than the bytes left",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

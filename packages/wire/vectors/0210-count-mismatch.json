@@ -1,0 +1,6 @@
+{
+  "name": "0210-count-mismatch",
+  "description": "Header event_count differs from the EVENTS count",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

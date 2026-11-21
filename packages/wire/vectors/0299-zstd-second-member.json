@@ -1,0 +1,6 @@
+{
+  "name": "0299-zstd-second-member",
+  "description": "The body split over two zstd members: each decodes on its own, the second is trailing",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

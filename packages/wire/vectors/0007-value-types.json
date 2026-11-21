@@ -1,0 +1,239 @@
+{
+  "name": "0007-value-types",
+  "description": "Every value type, typed fields and extra, all optional event fields",
+  "kind": "encode",
+  "frame": {
+    "codec": 0,
+    "batch_id": "019aa0f1-2c3d-7a11-9b22-334455667788",
+    "sent_at_ms": 1795168805250,
+    "crc": false,
+    "retry": false
+  },
+  "input": {
+    "events": [
+      {
+        "event": "everything",
+        "ts": 1795168800000,
+        "uuid": "019aa0f1-2c3d-7000-8000-0000000000aa",
+        "app_user_id": "user \"quoted\"\n",
+        "consent": 32768,
+        "properties": {
+          "null_value": null,
+          "f": false,
+          "t": true,
+          "zero": 0,
+          "neg_zero": 0,
+          "small": -3,
+          "big": 9007199254740991,
+          "i64_min": -9223372036854775808,
+          "i64_max": 9223372036854775807,
+          "float": 0.1,
+          "tiny": -2.5e-300,
+          "huge": 1.7976931348623157e+308,
+          "str": "tab\there \\ \"quote\" \u0001",
+          "unicode": "é 日本 🦀",
+          "empty": "",
+          "inline": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "inline_multibyte": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+          "at": "2026-11-20T10:00:00.123Z",
+          "not_a_date": "2026-02-30T00:00:00.000Z",
+          "before_epoch": "1969-12-31T23:59:59.999Z",
+          "uuid": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+          "uuid_upper": "019AA0F1-2C3D-7E4F-8A5B-6C7D8E9FA0B1",
+          "list": [
+            1,
+            "two",
+            [
+              3.5,
+              null
+            ],
+            {
+              "k": true
+            },
+            []
+          ],
+          "obj": {
+            "nested": {
+              "deep": [
+                "2026-11-20T10:00:00.123Z"
+              ]
+            },
+            "empty": {}
+          },
+          "depth8": [
+            [
+              [
+                [
+                  [
+                    [
+                      [
+                        [
+                          "leaf"
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          "depth9": [
+            [
+              [
+                [
+                  [
+                    [
+                      [
+                        [
+                          [
+                            "leaf"
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        },
+        "set": {
+          "plan": "team",
+          "seats": 5
+        },
+        "set_once": {
+          "first": "2026-11-20T10:00:00.123Z"
+        },
+        "unset": [
+          "old",
+          "older"
+        ],
+        "groups": {
+          "company": "acme",
+          "team": "core"
+        }
+      }
+    ]
+  },
+  "expected": {
+    "batch_id": "019aa0f1-2c3d-7a11-9b22-334455667788",
+    "sent_at_ms": 1795168805250,
+    "retry": false,
+    "base_ts": 1795168800000,
+    "contexts": [],
+    "events": [
+      {
+        "event": "everything",
+        "ts": 1795168800000,
+        "uuid": "019aa0f1-2c3d-7000-8000-0000000000aa",
+        "anonymous_id": null,
+        "app_user_id": "user \"quoted\"\n",
+        "session_id": null,
+        "context": null,
+        "consent": 32768,
+        "properties": {
+          "f": false,
+          "t": true,
+          "zero": 0,
+          "neg_zero": 0,
+          "small": -3,
+          "big": 9007199254740991,
+          "i64_min": -9223372036854775808,
+          "i64_max": 9223372036854775807,
+          "float": 0.1,
+          "tiny": -2.5e-300,
+          "huge": 1.7976931348623157e+308,
+          "str": "tab\there \\ \"quote\" \u0001",
+          "unicode": "é 日本 🦀",
+          "empty": "",
+          "inline": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "inline_multibyte": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+          "at": "2026-11-20T10:00:00.123Z",
+          "not_a_date": "2026-02-30T00:00:00.000Z",
+          "before_epoch": "1969-12-31T23:59:59.999Z",
+          "uuid": "019aa0f1-2c3d-7e4f-8a5b-6c7d8e9fa0b1",
+          "uuid_upper": "019AA0F1-2C3D-7E4F-8A5B-6C7D8E9FA0B1",
+          "list": [
+            1,
+            "two",
+            [
+              3.5,
+              null
+            ],
+            {
+              "k": true
+            },
+            []
+          ],
+          "obj": {
+            "nested": {
+              "deep": [
+                "2026-11-20T10:00:00.123Z"
+              ]
+            },
+            "empty": {}
+          },
+          "depth8": [
+            [
+              [
+                [
+                  [
+                    [
+                      [
+                        [
+                          "leaf"
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          "depth9": [
+            [
+              [
+                [
+                  [
+                    [
+                      [
+                        [
+                          "[\"leaf\"]"
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          "null_value": null
+        },
+        "set": {
+          "plan": "team",
+          "seats": 5
+        },
+        "set_once": {
+          "first": "2026-11-20T10:00:00.123Z"
+        },
+        "unset": [
+          "old",
+          "older"
+        ],
+        "groups": [
+          [
+            "company",
+            "acme"
+          ],
+          [
+            "team",
+            "core"
+          ]
+        ]
+      }
+    ],
+    "identity": [],
+    "sdk_stats": null,
+    "warnings": {}
+  }
+}

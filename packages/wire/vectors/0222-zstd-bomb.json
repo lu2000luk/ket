@@ -1,0 +1,6 @@
+{
+  "name": "0222-zstd-bomb",
+  "description": "5 MiB of zeros declared as 1000 bytes (zstd)",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

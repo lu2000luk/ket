@@ -1,0 +1,6 @@
+{
+  "name": "0262-session-ref",
+  "description": "session ref with no UUIDS section",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

@@ -1,0 +1,6 @@
+{
+  "name": "0237-field-type-null",
+  "description": "Schema field type 0x00",
+  "kind": "reject",
+  "error": "unsupported_value"
+}

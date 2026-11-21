@@ -301,16 +301,37 @@ fn output_is_bounded_by_body_size() {
     // 102 KB in; uncapped this wrote 100 MB of properties.
     let bomb = body(&[s.clone(), schema.clone(), events(1, &refs(1000))]);
     assert!(bomb.len() < 103_000);
-    assert_eq!(run(&bomb), Err(Error::InvalidFrame));
+    assert_eq!(run(&bomb), Err(Error::OutputBudget));
     // The same through a context, rejected while the tables are parsed.
     let ctx = section(CONTEXTS, &[vec![1, 1, 1], refs(1000)].concat());
     let b = body(&[s.clone(), ctx, schema.clone(), events(1, &[NULL])]);
-    assert_eq!(run(&b), Err(Error::InvalidFrame));
+    assert_eq!(run(&b), Err(Error::OutputBudget));
     // 200 KB per event fits the 256 KiB event cap; 40 of them pass 64 × body_len.
     let one = body(&[s.clone(), schema.clone(), events(1, &refs(2))]);
     assert_eq!(run(&one), Ok(1));
     let many = body(&[s, schema, events(40, &refs(2))]);
-    assert_eq!(run(&many), Err(Error::InvalidFrame));
+    assert_eq!(run(&many), Err(Error::OutputBudget));
+    // The normal-scheduler budget is 8 × body_len: 12 events of ~200 KB expand ~24× the body.
+    let s = strings(&["ev", "k", "a", &big]);
+    let mid = body(&[
+        s,
+        section(SCHEMAS, &[1, 0, 1, 1, ANY]),
+        events(12, &refs(2)),
+    ]);
+    let events_of = |per_byte| {
+        let mut batch = decode_with(&mid, [0; 16], None, per_byte).unwrap();
+        let mut ev = Event::default();
+        let mut n = 0;
+        while batch.next_event(&mut ev)? {
+            n += 1;
+        }
+        Ok::<_, Error>(n)
+    };
+    assert_eq!(
+        events_of(NORMAL_OUTPUT_PER_BODY_BYTE),
+        Err(Error::OutputBudget)
+    );
+    assert_eq!(events_of(OUTPUT_PER_BODY_BYTE), Ok(12));
 }
 
 #[test]
@@ -420,11 +441,23 @@ fn malformed_bodies_are_rejected() {
         assert_eq!(decode_all(&b, [0; 16]).map(|_| ()), Err(want), "{name}");
     }
 
-    let ext = body(&[s(), schema(), events(&rec), section(0x80, &[0xff, 0xff])]);
+    let ext = body(&[s(), schema(), events(&rec), section(0x82, &[0xff, 0xff])]);
     assert!(
         decode_all(&ext, [0; 16]).is_ok(),
-        "extension sections are skipped"
+        "unknown extension sections are skipped"
     );
+    for (name, sec) in [
+        ("SDK_STATS not a map", section(0x80, &[0xff, 0xff])),
+        ("IDENTITY string ref", section(0x81, &[1, 3, 0])),
+        ("IDENTITY token length", section(0x81, &[1, 0, 2, b'x'])),
+    ] {
+        let b = body(&[s(), schema(), events(&rec), sec]);
+        assert_eq!(
+            decode_all(&b, [0; 16]).map(|_| ()),
+            Err(InvalidFrame),
+            "{name}"
+        );
+    }
 }
 
 #[test]
@@ -433,4 +466,130 @@ fn every_truncation_of_the_worked_example_fails_cleanly() {
     for n in 0..body.len() {
         assert!(decode_all(&body[..n], [0; 16]).is_err(), "prefix {n}");
     }
+}
+
+#[test]
+fn sdk_stats_and_identity_sections() {
+    let b = body(&[
+        strings(&["ev", "a", "dropped", "user_1"]),
+        section(SCHEMAS, &[1, 0, 0]),
+        section(EVENTS, &[1, 0, 0, 0, 2, 0, 0, 0, 0, 0]),
+        section(0x80, &[1, 2, INT, 6]),
+        section(0x81, &[1, 3, 3, b't', b'o', b'k']),
+    ]);
+    let batch = decode(&b, [0; 16]).unwrap();
+    assert_eq!(batch.sdk_stats.as_deref(), Some(&br#"{"dropped":3}"#[..]));
+    assert_eq!(batch.identity, [(3, &b"tok"[..])]);
+}
+
+/// SPEC §4 table caps and the header event count, rejected before anything is allocated for them.
+#[test]
+fn table_caps_and_event_count() {
+    let schema = || section(SCHEMAS, &[1, 0, 0]);
+    let ev = || section(EVENTS, &[1, 0, 0, 0, 2, 0, 0, 0, 0, 0]);
+    let with = |names: &[&str], extra: Vec<Vec<u8>>| {
+        let mut sections = vec![strings(names), schema(), ev()];
+        sections.splice(1..1, extra.iter().filter(|s| s[0] < SCHEMAS).cloned());
+        sections.extend(extra.into_iter().filter(|s| s[0] > EVENTS));
+        body(&sections)
+    };
+    let ok = |b: &[u8]| decode_with(b, [0; 16], Some(1), 64).map(|_| ());
+    assert_eq!(ok(&with(&["ev", "a", "u"], vec![])), Ok(()));
+    // The header count must equal EVENTS, checked when the section header is read.
+    let b = with(&["ev", "a", "u"], vec![]);
+    assert_eq!(
+        decode_with(&b, [0; 16], Some(2), 64).err(),
+        Some(Error::InvalidFrame)
+    );
+
+    // STRINGS: 65,536 entries pass, 65,537 do not.
+    let many = |n: usize| {
+        let mut p = uv(n as u64);
+        p.extend(vec![0u8; n]);
+        body(&[section(STRINGS, &p), schema(), ev()])
+    };
+    assert_eq!(ok(&many(65_536)), Ok(()));
+    assert_eq!(ok(&many(65_537)), Err(Error::InvalidFrame));
+
+    // CONTEXTS: at most one per event.
+    let ctx = |n: u64| section(CONTEXTS, &[uv(n), vec![0; n as usize]].concat());
+    assert_eq!(ok(&with(&["ev", "a"], vec![ctx(1)])), Ok(()));
+    assert_eq!(
+        ok(&with(&["ev", "a"], vec![ctx(2)])),
+        Err(Error::InvalidFrame)
+    );
+
+    // IDENTITY: at most one entry per event, tokens ASCII and at most 4096 bytes.
+    let id = |entries: &[(&str, usize)]| {
+        let mut p = uv(entries.len() as u64);
+        for (token, user) in entries {
+            p.extend([*user as u8]);
+            p.extend(uv(token.len() as u64));
+            p.extend(token.as_bytes());
+        }
+        section(IDENTITY, &p)
+    };
+    let names = ["ev", "a", "u"];
+    assert_eq!(ok(&with(&names, vec![id(&[("tok", 2)])])), Ok(()));
+    assert_eq!(
+        ok(&with(&names, vec![id(&[("a", 2), ("b", 2)])])),
+        Err(Error::InvalidFrame)
+    );
+    assert_eq!(
+        ok(&with(&names, vec![id(&[(&"x".repeat(4096), 2)])])),
+        Ok(())
+    );
+    assert_eq!(
+        ok(&with(&names, vec![id(&[(&"x".repeat(4097), 2)])])),
+        Err(Error::InvalidFrame)
+    );
+    assert_eq!(
+        ok(&with(&names, vec![id(&[("é", 2)])])),
+        Err(Error::InvalidFrame)
+    );
+}
+
+#[test]
+fn uuid_index_overflow_is_an_error() {
+    let t = Tables::default();
+    assert_eq!(t.uuid(usize::MAX), Err(Error::InvalidFrame));
+    assert_eq!(t.uuid(usize::MAX / 16), Err(Error::InvalidFrame));
+}
+
+#[test]
+fn frames() {
+    let body = worked_example();
+    let header = |flags: u8, crc: Option<u32>| {
+        let mut h = hex("4b504b 01 00 00 0200");
+        h[5] = flags;
+        h.extend(hex(BATCH_ID));
+        h.extend(1_795_168_805_250u64.to_le_bytes());
+        h.extend((body.len() as u32).to_le_bytes());
+        h.extend(crc.iter().flat_map(|c| c.to_le_bytes()));
+        h
+    };
+    let frame = [header(0x04, None), body.clone()].concat();
+    let f = decode_frame(&frame).unwrap();
+    assert_eq!(
+        (f.sent_at_ms, f.retry, f.batch.event_count),
+        (1_795_168_805_250, true, 2)
+    );
+    let crc = crc32c(&body);
+    assert!(decode_frame(&[header(0x02, Some(crc)), body.clone()].concat()).is_ok());
+    let err = |frame: Vec<u8>| decode_frame(&frame).err();
+    assert_eq!(
+        err([header(0x02, Some(crc ^ 1)), body.clone()].concat()),
+        Some(Error::InvalidFrame)
+    );
+    assert_eq!(
+        err([header(0x01, None), body.clone()].concat()),
+        Some(Error::UnsupportedDict)
+    );
+    let mut codec = [header(0, None), body.clone()].concat();
+    codec[4] = 3;
+    assert_eq!(err(codec), Some(Error::UnsupportedCodec));
+    assert_eq!(
+        err([header(0, None), body[1..].to_vec()].concat()),
+        Some(Error::InvalidFrame)
+    );
 }

@@ -1,0 +1,6 @@
+{
+  "name": "0286-identity-token-non-ascii",
+  "description": "An IDENTITY token that is UTF-8 but not ASCII",
+  "kind": "reject",
+  "error": "invalid_frame"
+}

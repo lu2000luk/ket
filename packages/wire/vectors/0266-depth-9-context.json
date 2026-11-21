@@ -1,0 +1,6 @@
+{
+  "name": "0266-depth-9-context",
+  "description": "9 nested arrays in a context",
+  "kind": "reject",
+  "error": "invalid_frame"
+}
