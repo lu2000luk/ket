@@ -123,6 +123,9 @@ importers:
 
   packages/sdk-js:
     dependencies:
+      '@ket/flags-core':
+        specifier: workspace:*
+        version: link:../flags-core
       '@ket/wire':
         specifier: workspace:*
         version: link:../wire

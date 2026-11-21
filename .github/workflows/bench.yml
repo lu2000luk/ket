@@ -64,3 +64,17 @@ jobs:
         with:
           name: bench-${{ github.sha }}
           path: server/tmp/bench/pr
+
+  bench-sdk-js:
+    # 05 §15 F1/F9: local flag evaluation p99 in @ket/js (Node 24); the script exits 1 over budget.
+    if: vars.KET_BENCH_RUNNER == 'true'
+    runs-on: [self-hosted, ket-bench]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.2.10
+        with:
+          install_args: node pnpm
+      - run: pnpm i --frozen-lockfile
+      - run: pnpm exec turbo run build --filter=@ket/js^...
+      - run: pnpm --filter @ket/js bench

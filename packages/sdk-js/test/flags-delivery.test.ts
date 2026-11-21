@@ -2,42 +2,10 @@
 // stream, and the §6.5 bootstrap round trip from the server client into the browser.
 import { describe, expect, test, vi } from "vitest";
 import { init as nodeInit } from "../src/node.ts";
-import { adv, fake, mk, mockEdge, tick } from "./helpers.ts";
+import { adv, fake, mk, mockEdge, sse, tick } from "./helpers.ts";
 
 const EVAL = "/f/v1/evaluate";
 const STREAM = "/f/v1/stream";
-const enc = new TextEncoder();
-
-/** A fake `text/event-stream` response the test writes events into. */
-function sse() {
-  let ctl!: ReadableStreamDefaultController<Uint8Array>;
-  const s = {
-    cancelled: false,
-    res: new Response(
-      new ReadableStream<Uint8Array>({
-        start: (c) => {
-          ctl = c;
-        },
-        cancel: () => {
-          s.cancelled = true;
-        },
-      }),
-      { headers: { "content-type": "text/event-stream" } },
-    ),
-    /** One event; `split` sends it in two chunks to exercise the line buffer. */
-    send(event: string, data: unknown, split = false) {
-      const t = `event: ${event}\r\ndata: ${JSON.stringify(data)}\r\n\r\n`;
-      if (split) {
-        ctl.enqueue(enc.encode(t.slice(0, 9)));
-        ctl.enqueue(enc.encode(t.slice(9)));
-      } else ctl.enqueue(enc.encode(t));
-    },
-    raw: (t: string) => ctl.enqueue(enc.encode(t)),
-    end: () => ctl.close(),
-  };
-  return s;
-}
-
 const exposures = async (edge: ReturnType<typeof mockEdge>, ket: ReturnType<typeof mk>) => {
   await ket.flush();
   return edge

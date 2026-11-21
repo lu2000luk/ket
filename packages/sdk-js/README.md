@@ -1,6 +1,6 @@
 # @ket/js
 
-Ket JS SDK (TypeScript, ESM, one runtime dependency: the workspace `@ket/wire` encoder). The default entry is the browser SDK; `@ket/js/node` and `@ket/js/edge` are the server clients (see [Server SDK](#server-sdk-ketjsnode-ketjsedge)).
+Ket JS SDK (TypeScript, ESM; runtime dependencies: the workspace `@ket/wire` encoder and, for the server clients, the `@ket/flags-core` evaluator). The default entry is the browser SDK; `@ket/js/node` and `@ket/js/edge` are the server clients (see [Server SDK](#server-sdk-ketjsnode-ketjsedge)).
 
 ```ts
 import { init } from "@ket/js";
@@ -12,7 +12,7 @@ ket.reset(); // on logout (OD-41)
 if (ket.flags.isEnabled("new-checkout")) {}
 ```
 
-What is here (roadmap #39, stage 1): the API of `docs/plan/02-ingestion-and-data-model.md` §14.3 minus `computed.*`, `feedback` and `captureException` (crash plan); events, identity, sessions, consent states, the offline queue and KPK transport of `packages/wire/SDK_SPEC.md` §4, and remote flag evaluation with bootstrap, a persisted cache and `cfg_version` refresh. Local evaluation is #64.
+What is here (roadmap #39, stage 1): the API of `docs/plan/02-ingestion-and-data-model.md` §14.3 minus `computed.*`, `feedback` and `captureException` (crash plan); events, identity, sessions, consent states, the offline queue and KPK transport of `packages/wire/SDK_SPEC.md` §4, and remote flag evaluation with bootstrap, a persisted cache and `cfg_version` refresh. The server clients evaluate flags locally (#64).
 
 Behaviour worth knowing:
 
@@ -23,7 +23,7 @@ Behaviour worth knowing:
 
 ## Flags
 
-Remote evaluation (local evaluation is #64), per `docs/plan/05-flags-targeting-marketing.md` §6.2–§6.5, §7.1 and §19.
+The browser evaluates remotely (only server clients get rules), per `docs/plan/05-flags-targeting-marketing.md` §6.2–§6.5, §7.1 and §19.
 
 - Delivery: on first use the SDK opens `POST /f/v1/stream` (fetch with a streaming body reader; the same body as `POST /f/v1/evaluate`: `{context, exposures: "none"}`, no `keys`, so every client-visible flag). A `values` event replaces every value, `changed` replaces only the flags it names. 60 s without any data reconnects with a jittered backoff (0.5–1 s, doubling per failure in a row, at most 30 s). The first failure for a context without values from Ket runs one `/f/v1/evaluate`; after 3 failures in a row the SDK also polls `/f/v1/evaluate` every 60 s (and keeps retrying the stream, stopping the poll once it is back). An answer that is not `200 text/event-stream` (an old server, a `503` shedding load, a buffering proxy) stops the stream and polls. Returning to a page whose values are over a minute old re-evaluates. `identify` and `reset` close the stream and reopen it with the new context. The stream code is a lazy chunk (`src/flags-stream.ts`), outside the 4 KB flags budget.
 - Reads: `isEnabled` (boolean), `getValue` / `getDetails` (the caller default's JS type must match; a `null` default accepts anything), `getInt` (a safe integer), `getEnum` (a string that is one of the flag's members, and so is the default, when Ket sends the list as `enum` or `members`), `peek` and `getAll` (no exposure). A miss gives the caller's default with reason `ERROR` and `errorCode` `FLAG_NOT_FOUND`, `TYPE_MISMATCH`, `NOT_READY` (before the first values), or the code Ket answered for that flag (e.g. `NEEDS_REMOTE`), spelled as in `packages/flag-vectors`.
@@ -91,6 +91,13 @@ ket.group({ userId: "u_42", groupType: "company", groupKey: "acme", properties: 
 // The Ket user token for the browser SDK's identify(…, { userToken }) (01 §4.7); ket.ai.mintUserToken is an alias.
 const userToken = await ket.users.mintToken("u_42", { ttlS: 86_400 });
 
+// Local flag evaluation (05 §6.3, §19): sync, from the rules payload; logs the exposure.
+await ket.flags.ready(); // optional: the first payload, or initTimeoutMs (2 s)
+const ctx = { user: { appId: "u_42", props: { plan: "pro" } } };
+if (ket.flags.getBool(ctx, "new-checkout", false)) {}
+const d = ket.flags.evaluate(ctx, "banner", "none"); // {key, value, variant, reason, ruleId, flagVersion, …}
+const vip = await ket.flags.evaluateAsync(ctx, "vip-offer", null); // waits ≤ 50 ms for a server-locality flag
+
 // SSR bootstrap (05 §6.5): the blob for the browser's `bootstrap` option; the browser logs the exposures.
 const boot = await ket.flags.bootstrap({ user: { anonymousId: cookieAnonId, appId: "u_42" } }, { keys: ["new-checkout"] });
 html += `<script id="__ket" type="application/json">${safeJson(boot)}</script>`;
@@ -101,7 +108,13 @@ await ket.shutdown(); // before the process exits: drains the queue, waiting out
 - Events: `capture({ event, userId | distinctId, anonymousId, properties, set, setOnce, unset, timestamp, uuid, sessionId, groups })`. Every event needs `userId` (or its synonym `distinctId`) or `anonymousId`; the SDK_SPEC §2 limits apply and `beforeSend` runs last. There is no session unless `sessionId` is passed (a browser session uuid forwarded by the app).
 - Queue: memory only, at most `maxQueue` events (10,000; the oldest are dropped and counted in `SDK_STATS.dropped`). A batch goes out at `flushAt` events (500) or every `flushIntervalMs` (1 s), up to 1000 events per frame, one request in flight. Each request times out after `timeoutMs` (10 s). Retries, 413 split, 415 re-encode, JSON fallback and the 1 h pause on 401/403 follow SDK_SPEC §4, like the browser SDK. Timers are unref'd, so call `shutdown()` (or `flush()`) before exit.
 - Edge runtimes: a Worker may be frozen once its response is sent, so pass the flush to the runtime: `ctx.waitUntil(ket.flush())`.
-- `flags.bootstrap(ctx, { keys, clientOnly })`: `POST /f/v1/evaluate` with the sk (`exposures: "none"`, `client_only: true` unless `clientOnly: false`) and returns `{version, contextHash, anonymousId?, appUserId?, flags: {key: {key, value, variant, reason, ruleId, flagVersion, flagId, enum?}}}`, JSON-serializable. It rejects when Ket answers an error or cannot be reached (render with defaults then). The blob holds only client-visible flags (what a pk would see) unless `clientOnly: false`; `keys` narrows it further. Local evaluation replaces the remote call in #64 (`evaluateRemote` in `src/server.ts`).
+- Flags (05 §6.3, §6.4): on init the client downloads `GET /f/v1/rules`, then opens `GET /f/v1/stream?since=<version>` (fetch with a streaming body reader, also on edge). A `put` (also in the middle of a stream) replaces every flag; a `patch` applies `upsert`, `delete`, `sets` and `setsDelete`; a `patch` whose `base` is not the local version drops the stream, refetches the rules and reopens it. 60 s without data reconnects with a jittered backoff (0.5 s to 30 s); after 3 failures in a row the rules are also polled every 30 s with `If-None-Match` until the stream is back. A server that answers the stream with anything but `200 text/event-stream` is polled and the stream retried every 60 s. Options: `flags: { initTimeoutMs, serverFlagTtlMs, rules }`, `rulesPath` on Node (a JSON or gzipped JSON file from `ket flags export`; with `rules` or `rulesPath` there is no download and no stream), `flags: false` for none at all.
+- Reads: `evaluate(ctx, key, default)` → details; `getBool`, `getString`, `getNumber`, `getInt` (a safe integer), `getEnum` (value and default both members), `getJson` → the value or the default with `TYPE_MISMATCH`. All are sync. Before the first payload they give the default with `ERROR` / `NOT_READY`. Error codes are `packages/flag-vectors`'s (`FLAG_NOT_FOUND`, `TYPE_MISMATCH`, `NEEDS_REMOTE`).
+- Server-locality flags (stubs in the payload): `POST /f/v1/evaluate` with `keys`, one request per context for the keys read in the same tick, cached per context for `serverFlagTtlMs` (30 s) and dropped when a stream change touches those keys (a `put` drops all). The sync reads give the cached value, else the default with `NEEDS_REMOTE` while they fetch it for the next call; `evaluateAsync` waits up to 50 ms, then gives the default with `REMOTE_TIMEOUT` (`REMOTE_ERROR` when Ket failed); a late answer still fills the cache.
+- Exposures: `$flag_exposure` on the event queue on every read of a tracked flag (not errors), once per (unit, flag, variant) per hour in a 50k LRU, with the browser's properties and `$eval_source` `local` or `remote`; `app_user_id` / `anonymous_id` come from `ctx.user`, and a context with neither logs none. Eval counts: one `$flag_eval_summary` per minute (and on `shutdown()`), `properties.$evals` = `[{flag_key, variant, source, evals}]`, `ts` = the minute.
+- `flags.bootstrap(ctx, { keys, clientOnly })` returns `{version, contextHash, anonymousId?, appUserId?, flags: {key: {key, value, variant, reason, ruleId, flagVersion, flagId, enum?}}}`, JSON-serializable, and logs no exposure. It evaluates locally once the rules are in, with the server-locality flags in one `POST /f/v1/evaluate` (a flag Ket does not answer is left out). By default the blob holds only client-visible flags: locally that needs the payload to mark each flag `clientVisible`; a payload that does not (today's `/f/v1/rules` SDK form) keeps the default blob on the remote call with `client_only: true`, as before the rules arrive. `clientOnly: false` evaluates every flag locally. The remote call rejects when Ket answers an error or cannot be reached.
 - `users.mintToken(appUserId, { ttlS })`: HS256 compact JWS with `kid` in the header and the claims, `ttlS` 1 s to 7 days (default 24 h), via WebCrypto. `mintUserToken(identitySecret, appUserId, opts)` is the same without a client.
 
-Not here yet: local flag evaluation, `flags.evaluate` / `evaluateAsync` and the server stream (#64), `uncaughtException` / `unhandledRejection` capture (crash plan), the OpenAI/Anthropic client helper, the optional file queue, and more than one request in flight.
+Bench gate (05 §15 F1/F9, dedicated runner, manual `bench` workflow): `pnpm --filter @ket/js bench` after `pnpm exec turbo run build --filter=@ket/js^...`; exits 1 when local `evaluate` p99 > 10 µs or `bootstrap()` of 20 flags p99 > 200 µs.
+
+Not here yet: `flags.setUserOverride`, rules webhook push for edge KV, `uncaughtException` / `unhandledRejection` capture (crash plan), the OpenAI/Anthropic client helper, the optional file queue, and more than one request in flight.

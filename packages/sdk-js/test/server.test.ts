@@ -10,7 +10,12 @@ import { frameOf, mockEdge } from "./helpers.ts";
 const KEY = "ket_sk_test";
 const made: KetServer[] = [];
 const mk = (o: Partial<ServerOptions> = {}, make = init) => {
-  const k = make(KEY, { host: "https://ket.test/", flushIntervalMs: 3_600_000, ...o });
+  const k = make(KEY, {
+    host: "https://ket.test/",
+    flushIntervalMs: 3_600_000,
+    flags: false,
+    ...o,
+  });
   made.push(k);
   return k;
 };
@@ -278,6 +283,10 @@ test("the edge build imports no node: modules", async () => {
     write: false,
     platform: "neutral",
     external: ["@ket/wire"],
+    // bundled from source, so its imports are checked too
+    alias: {
+      "@ket/flags-core": join(import.meta.dirname, "..", "..", "flags-core", "src", "index.ts"),
+    },
     logLevel: "silent",
   });
   expect(r.errors).toEqual([]);

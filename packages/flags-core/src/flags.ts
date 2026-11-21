@@ -28,6 +28,8 @@ export interface FlagDef {
   track?: boolean;
   exp?: { id: string; rule: string } | null;
   archived?: boolean;
+  /** Seen by pk callers (05 §6.2); SDKs filter `bootstrap()` blobs with it when the payload carries it. */
+  clientVisible?: boolean;
 }
 
 export interface FlagPayload extends Payload {
@@ -257,7 +259,8 @@ function get(v: unknown, path: string[]): unknown {
   return v;
 }
 
-function typed(
+/** The typed-accessor check `evaluateFlag` applies (R-14), for results that came from Ket instead. */
+export function typed(
   r: EvaluationDetails,
   d: FlagDef | undefined,
   opts: FlagEvalOptions,
