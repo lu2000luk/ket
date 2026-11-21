@@ -52,7 +52,7 @@ defmodule Ket.Compliance.ConsentTest do
     test "EEA, CH, GB and BR are opt_in; the US (any state) and the rest opt_out; unknown is opt_in" do
       map = Consent.default_region_map()
 
-      for r <- ~w(DE FR IE PL SE NO IS LI CH GB BR DE-BY) do
+      for r <- ~w(DE FR IE PL SE NO IS LI CH GB BR DE-BY UK RE GP AX JE GG IM EU) do
         assert Consent.region_mode(map, r) == :opt_in, r
       end
 
@@ -80,8 +80,8 @@ defmodule Ket.Compliance.ConsentTest do
       assert Consent.region_mode(map, "DE") == :opt_in
     end
 
-    test "server keys under auto are opt_out; explicit modes apply to every key" do
-      assert Consent.mode(Consent.default(), %{key_kind: :sk, region: "DE"}) == :opt_out
+    test "server keys under auto are :server; explicit modes apply to every key" do
+      assert Consent.mode(Consent.default(), %{key_kind: :sk, region: "DE"}) == :server
       assert Consent.mode(Consent.default(), %{key_kind: :pk, region: "DE"}) == :opt_in
       assert Consent.mode(%{Consent.default() | mode: :opt_in}, %{key_kind: :sk}) == :opt_in
     end
@@ -138,13 +138,39 @@ defmodule Ket.Compliance.ConsentTest do
       end
     end
 
-    test "$consent is always kept as sent, $flag_exposure is dropped without analytics", %{
-      env: env
-    } do
-      consent = ev("$consent", @present)
+    test "$consent is always kept, $flag_exposure is dropped without analytics", %{env: env} do
+      consent = ev("$consent", @present, %{"purposes" => %{"analytics" => false}})
 
-      assert {[^consent], %{consent_dropped: 1}} =
+      assert {[kept], %{consent_dropped: 1}} =
                enforce([consent, ev("$flag_exposure", @present)], env)
+
+      assert {elem(kept, 2), elem(kept, 3), elem(kept, 6)} == {"anon-1", "user-1", @present}
+      assert props(kept) == %{"purposes" => %{"analytics" => false}}
+      assert :json.decode(elem(kept, 9)) == %{"$marketing_opt_out" => true}
+    end
+
+    test "$consent carries only the record fields: the name is no bypass", %{env: env} do
+      props = %{
+        "source" => "banner",
+        "policy_version" => "3",
+        "$current_url" => "https://a.io/?gclid=1&email=a@b.c",
+        "utm_source" => "x",
+        "plan" => "pro"
+      }
+
+      {[e], %{}} =
+        enforce(ev("$consent", @present, props, %{"email" => "a@b.c"}, %{"x" => 1}), env, %{}, %{
+          region: "DE"
+        })
+
+      assert props(e) == %{"source" => "banner", "policy_version" => "3"}
+      assert :json.decode(elem(e, 9)) == %{"$marketing_opt_out" => true}
+      assert {elem(e, 10), elem(e, 11), elem(e, 12)} == {nil, [], []}
+    end
+
+    test "a $consent that grants marketing clears the profile flag", %{env: env} do
+      {[e], %{}} = enforce(ev("$consent", @present ||| @all), env)
+      assert :json.decode(elem(e, 9)) == %{"$marketing_opt_out" => false}
     end
 
     test "trust_sdk passes everything through", %{env: env} do
@@ -198,15 +224,48 @@ defmodule Ket.Compliance.ConsentTest do
     end
   end
 
+  describe "server keys" do
+    test "under auto without a recorded state: analytics only, marketing stripped, no flag", %{
+      env: env
+    } do
+      {[e], %{}} =
+        enforce(ev("a", 0, %{"utm_source" => "x", "k" => 1}), env, %{}, %{key_kind: :sk})
+
+      assert elem(e, 6) == @analytics
+      assert props(e) == %{"k" => 1}
+      assert elem(e, 9) == nil
+    end
+
+    test "a recorded state is used as sent", %{env: env} do
+      {[e], %{}} = enforce(ev("a", @present ||| @all), env, %{}, %{key_kind: :sk})
+      assert elem(e, 6) == (@present ||| @all)
+    end
+
+    test "cookieless keeps the identity a backend already knows", %{env: env} do
+      {[e], %{}} =
+        enforce(ev("a", 0, %{"$device_id" => "d"}, %{"n" => 1}), env, %{mode: :cookieless}, %{
+          key_kind: :sk
+        })
+
+      assert {elem(e, 2), elem(e, 3)} == {"anon-1", "user-1"}
+      assert props(e) == %{"$device_id" => "d"}
+      assert :json.decode(elem(e, 9)) == %{"n" => 1}
+      assert elem(e, 6) == (@cookieless ||| @analytics)
+    end
+  end
+
   describe "cookieless" do
-    test "the SDK flag: daily id, no app user or device id, only analytics/ai_logging", %{
+    test "the SDK flag: daily id, no app user, device id or person properties, only analytics", %{
       env: env
     } do
       p = %{"$current_url" => "https://shop.io/x", "$device_id" => "d1", "k" => 1}
 
       {[a, b], %{}} =
         enforce(
-          [ev("a", @cookieless, p), ev("b", @cookieless ||| @present ||| @all, p)],
+          [
+            ev("a", @cookieless, p, %{"email" => "a@b.c"}, %{"x" => 1}),
+            ev("b", @cookieless ||| @present ||| @all, p)
+          ],
           env,
           %{},
           %{region: "US"}
@@ -218,10 +277,10 @@ defmodule Ket.Compliance.ConsentTest do
       assert {elem(a, 3), elem(b, 3)} == {nil, nil}
       assert {elem(a, 13), elem(b, 13)} == {false, false}
       assert props(a) == %{"$current_url" => "https://shop.io/x", "k" => 1}
-      # derived: analytics + ai_logging; recorded: marketing/personalization/replay removed
-      assert elem(a, 6) == (@cookieless ||| 0x11)
-      assert elem(b, 6) == (@cookieless ||| @present ||| 0x11)
-      assert elem(b, 9) == nil
+      # derived: analytics; recorded: marketing/personalization/replay/ai_logging removed
+      assert elem(a, 6) == (@cookieless ||| @analytics)
+      assert elem(b, 6) == (@cookieless ||| @present ||| @analytics)
+      assert {elem(a, 9), elem(a, 10), elem(b, 9)} == {nil, nil, nil}
     end
 
     test "the env mode applies without the SDK flag, and a denial still drops", %{env: env} do
@@ -257,7 +316,35 @@ defmodule Ket.Compliance.ConsentTest do
       days = fn -> Repo.all(from s in Cookieless.Salt, select: s.day, order_by: s.day) end
       assert days.() == ["2026-11-21", "2026-11-22"]
       {:ok, _} = Cookieless.anonymous_id(env.id, "x", "y", "z", Date.add(today, 3))
+      # new traffic deletes nothing: the RotateSalts cron does, traffic or not
+      assert days.() == ["2026-11-21", "2026-11-22", "2026-11-24"]
+      assert :ok = Cookieless.prune(Date.add(today, 3))
       assert days.() == ["2026-11-24"]
+      assert :ok = Cookieless.prune(Date.add(today, 5))
+      assert days.() == []
+      assert :ets.lookup(:ket_cookieless_salts, {env.id, "2026-11-24"}) == []
+    end
+
+    test "RotateSalts is on the jobs crontab and prunes", %{env: env} do
+      alias Ket.Compliance.Jobs.RotateSalts
+      assert {_, RotateSalts} = RotateSalts.cron()
+      assert RotateSalts.cron() in Ket.Compliance.jobs()[:crontab]
+      assert Ket.Compliance.jobs() in Ket.Application.jobs()
+
+      {:ok, _} = Cookieless.anonymous_id(env.id, "x", "y", "z", ~D[2020-01-01])
+      assert :ok = RotateSalts.perform(%Oban.Job{})
+      assert Repo.aggregate(Cookieless.Salt, :count) == 0
+    end
+
+    test "a failed salt read is cached briefly, not retried per event", %{env: env} do
+      key = {env.id, "2026-11-21"}
+      later = System.monotonic_time(:millisecond) + 60_000
+      :ets.insert(:ket_cookieless_salts, {key, {:error, later}})
+      assert :error = Cookieless.anonymous_id(env.id, "x", "y", "z", ~D[2026-11-21])
+      assert Repo.aggregate(Cookieless.Salt, :count) == 0
+
+      :ets.insert(:ket_cookieless_salts, {key, {:error, System.monotonic_time(:millisecond) - 1}})
+      assert {:ok, _} = Cookieless.anonymous_id(env.id, "x", "y", "z", ~D[2026-11-21])
     end
   end
 
@@ -323,6 +410,20 @@ defmodule Ket.Compliance.ConsentTest do
                  "env_id" => env.id,
                  "mode" => "opt_out"
                })
+    end
+
+    test "update re-reads the env: a settings key written after the target was loaded survives",
+         %{env: env, admin: admin} do
+      alias Ket.Ops.ConsentConfigs.Update
+      {:ok, _} = Tenancy.set_require_verified_identity(env, false)
+      input = %Update.Input{env_id: env.id, mode: "opt_out"}
+      # `env` is the stale struct the Op target resolved before the identity write
+      assert {:ok, _, _} = Update.run(admin, input, target: %{env: env})
+
+      settings = Tenancy.get_environment(env.id).settings
+
+      assert {settings["require_verified_identity"], settings["consent"]["mode"]} ==
+               {false, "opt_out"}
     end
 
     test "agents always need approval" do

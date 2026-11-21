@@ -38,7 +38,9 @@ defmodule Ket.Ops.ConsentConfigs.Update do
     Changes how the edge enforces consent: `mode` (auto by region is the default; opt_in, opt_out, cookieless),
     `region_overrides` (region → mode entries that replace the defaults for auto, e.g. GB → opt_out) and
     `enforcement` (strict re-checks every event; trust_sdk stores what the SDK sent). Omitted fields are kept.
-    Cookieless reduces but does not remove the need for consent.
+    Cookieless reduces but does not remove the need for consent; it never rewrites server-key (`ket_sk_`) events'
+    identities. Under auto, server-key events without a per-event `consent` get analytics only (no region is known
+    for a backend): send `consent` per event to grant marketing or personalization.
     """,
     permission: "compliance:admin",
     scope: :environment,
@@ -58,8 +60,14 @@ defmodule Ket.Ops.ConsentConfigs.Update do
 
   @impl true
   def run(_actor, input, opts) do
-    env = opts[:target].env
-    o = Ket.Op.params(input)
+    # re-read under a lock: a concurrent settings write (another key) must not be overwritten
+    case Ket.Tenancy.lock_environment(opts[:target].env.id) do
+      nil -> {:error, Error.new(:not_found, "environment not found")}
+      env -> update(env, Ket.Op.params(input))
+    end
+  end
+
+  defp update(env, o) do
     old = Consent.stored(env.settings)
 
     new =

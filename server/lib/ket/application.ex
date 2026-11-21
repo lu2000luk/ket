@@ -1,7 +1,18 @@
 defmodule Ket.Application do
   @moduledoc false
   use Application
-  use Boundary, deps: [Ket.Boot, Ket.Cluster, Ket.Jobs, Ket.Keys, Ket.Roles, Ket.Users, KetWeb]
+
+  use Boundary,
+    deps: [
+      Ket.Boot,
+      Ket.Cluster,
+      Ket.Compliance,
+      Ket.Jobs,
+      Ket.Keys,
+      Ket.Roles,
+      Ket.Users,
+      KetWeb
+    ]
 
   @impl true
   def start(_type, _args) do
@@ -49,7 +60,7 @@ defmodule Ket.Application do
 
   @doc false
   # every context's Oban queues and crontab (`Ket.Jobs`)
-  def jobs, do: [Ket.Users.jobs()]
+  def jobs, do: [Ket.Users.jobs(), Ket.Compliance.jobs()]
 
   # tests exercise the plug directly; the listener would collide on the fixed port
   defp admin(boot) do

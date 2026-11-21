@@ -30,6 +30,7 @@ defmodule Ket.Ingest.Tables do
   def handle_info(:sweep, state) do
     RateLimit.sweep()
     Dedup.sweep()
+    Cookieless.sweep()
     Process.send_after(self(), :sweep, @sweep_ms)
     {:noreply, state}
   end

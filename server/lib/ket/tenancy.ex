@@ -126,6 +126,16 @@ defmodule Ket.Tenancy do
   def get_environment(id), do: fetch(Environment, id)
   def list_environments(project_id), do: list(Environment, project_id: project_id)
 
+  @doc """
+  Re-reads a live env for a read-modify-write of its `settings` inside the caller's transaction: row-locked on
+  Postgres (an IMMEDIATE transaction already serializes SQLite writers). Nil when gone.
+  """
+  @spec lock_environment(String.t()) :: struct() | nil
+  def lock_environment(id) do
+    q = from(r in live(Environment), where: r.id == ^id)
+    Repo.one(if Repo.dialect() == :postgres, do: lock(q, "FOR UPDATE"), else: q)
+  end
+
   def update_environment(%Environment{} = env, attrs),
     do: Repo.update(Environment.changeset(env, attrs))
 
