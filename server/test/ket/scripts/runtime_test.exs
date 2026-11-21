@@ -182,11 +182,21 @@ defmodule Ket.Scripts.RuntimeTest do
     dir = Path.join(System.tmp_dir!(), "ket-rt-#{System.unique_integer([:positive])}")
     File.mkdir_p!(dir)
     on_exit(fn -> File.rm_rf(dir) end)
-    start_supervised!({ScriptsBridge, Path.join(dir, "bridge.sock")})
-    Process.register(self(), ScriptsBridge)
+    Application.put_env(:ket, Ket.Scripts.Bridge, bundle_source: ScriptsBridge)
+    on_exit(fn -> Application.delete_env(:ket, Ket.Scripts.Bridge) end)
     me = self()
     id = make_ref()
-    :telemetry.attach_many(id, @events, fn e, m, meta, _ -> send(me, {e, m, meta}) end, nil)
+
+    :telemetry.attach_many(
+      id,
+      [[:ket, :scripts, :bridge, :bundle] | @events],
+      fn
+        [:ket, :scripts, :bridge, :bundle], _, %{key: key}, _ -> send(me, {:bundle, key})
+        e, m, meta, _ -> send(me, {e, m, meta})
+      end,
+      nil
+    )
+
     on_exit(fn -> :telemetry.detach(id) end)
     %{dir: dir}
   end

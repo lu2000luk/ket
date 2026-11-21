@@ -1,7 +1,10 @@
 defmodule Ket.Scripts do
   @moduledoc """
-  Scripting (03). For now only `Ket.Scripts.Runtime`: the workerd process pool, its invoke client, the watchdog
-  and quarantine (roadmap #46). Control plane, bridge and dispatch arrive with later roadmap steps.
+  Scripting (03). `Ket.Scripts.Runtime`: the workerd process pool, its invoke client, the watchdog and quarantine
+  (roadmap #46). `Ket.Scripts.Bridge`: the bridge workerd calls back into, with the ops catalog (roadmap #47).
+  Control plane and dispatch arrive with later roadmap steps.
   """
-  use Boundary, deps: [Ket.Error, Ket.ID], exports: [Runtime]
+  use Boundary,
+    deps: [Ket.Actor, Ket.Authz, Ket.Error, Ket.ID, Ket.Ops, Ket.Shard],
+    exports: [Bridge, Runtime]
 end

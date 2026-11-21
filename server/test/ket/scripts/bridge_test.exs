@@ -1,0 +1,594 @@
+defmodule Ket.Scripts.BridgeTest do
+  # Contract tests of the bridge (03 §5): the real listener on a unix socket, HTTP/1.1 like the host speaks it.
+  use Ket.RepoCase, async: false
+
+  alias Ket.Scripts.Bridge
+  alias Ket.{Shard, Tenancy}
+
+  defmodule Profiles do
+    @moduledoc false
+    @behaviour Ket.Shard.ProfileSource
+    @impl true
+    def profile_for_eval(env_id, user_id) do
+      send(Application.fetch_env!(:ket, :bridge_test_pid), {:profile_for, env_id, user_id})
+      {:ok, %{props: %{"plan" => "pro"}, event_counts: %{"signup" => 3}, last_seen: 5}}
+    end
+  end
+
+  defmodule Echo do
+    @moduledoc false
+    def call(call, args), do: {:ok, %{args: args, env_id: call.env_id}}
+    def boom(_call, _args), do: raise("secret_value")
+    def fail(_call, _args), do: {:error, Ket.Error.new(:conflict, "taken", %{key: "k"})}
+  end
+
+  setup do
+    start_supervised!(Ket.Scripts.Runtime.Watchdog)
+    dir = Path.join(System.tmp_dir!(), "ket-br-#{System.unique_integer([:positive])}")
+    File.mkdir_p!(dir)
+    File.chmod!(dir, 0o700)
+    on_exit(fn -> File.rm_rf(dir) end)
+    sock = Path.join(dir, "bridge.sock")
+    start_supervised!({Bridge, sock: sock})
+    start_supervised!({Finch, name: __MODULE__.Finch})
+
+    Application.put_env(:ket, :bridge_test_pid, self())
+
+    Application.put_env(:ket, :bridge_ops, %{
+      "test.echo" => {nil, {Echo, :call}},
+      "test.boom" => {nil, {Echo, :boom}},
+      "test.fail" => {nil, {Echo, :fail}},
+      "test.validate" => {"flags:read", {:op, "flags.validate_expression"}},
+      "test.denied" => {"users:read", {:op, "flags.validate_expression"}}
+    })
+
+    Application.put_env(:ket, Ket.Shard, profile_source: Profiles)
+
+    on_exit(fn ->
+      Application.delete_env(:ket, :bridge_ops)
+      Application.delete_env(:ket, :bridge_test_pid)
+      Application.put_env(:ket, Ket.Shard, [])
+      Shard.flush()
+    end)
+
+    %{sock: sock}
+  end
+
+  # --- helpers -------------------------------------------------------------------------------------------------
+
+  defp invocation(opts \\ []) do
+    inv = Ket.ID.generate("inv")
+    deadline = System.monotonic_time(:millisecond) + Keyword.get(opts, :in_ms, 10_000)
+
+    :ets.insert(
+      :ket_inflight,
+      {inv, {:default, 0}, "boot", deadline, "scv_x:000000000001:00000001",
+       Keyword.get(opts, :status, :running)}
+    )
+
+    unless opts[:no_ctx] do
+      Bridge.put_context(
+        inv,
+        Map.merge(
+          %{
+            env_id: Ket.ID.generate("env"),
+            project_id: Ket.ID.generate("prj"),
+            org_id: Ket.ID.generate("org"),
+            scv_id: Ket.ID.generate("scv"),
+            capabilities: ["users:read", "kv:write", "flags:read"]
+          },
+          Map.new(opts)
+        )
+      )
+    end
+
+    inv
+  end
+
+  defp post(sock, path, inv, body, headers \\ []) do
+    raw = if is_binary(body), do: body, else: Jason.encode!(body)
+    base = [{"content-type", "application/json"} | headers]
+    base = if inv, do: [{"ket-invocation", inv} | base], else: base
+
+    {:ok, resp} =
+      Finch.build(:post, "http://bridge" <> path, base, raw, unix_socket: sock)
+      |> Finch.request(__MODULE__.Finch)
+
+    {resp.status, Map.new(resp.headers), Jason.decode!(resp.body)}
+  end
+
+  defp op(sock, inv, op, args), do: post(sock, "/bridge/v1/" <> op, inv, %{args: args})
+
+  defp ctx(inv), do: elem(hd(:ets.lookup(:ket_bridge_ctx, inv)), 1)
+
+  defp until(fun, stop \\ System.monotonic_time(:millisecond) + 3_000) do
+    cond do
+      r = fun.() -> r
+      System.monotonic_time(:millisecond) > stop -> flunk("not met in time")
+      true -> Process.sleep(10) && until(fun, stop)
+    end
+  end
+
+  # --- transport -----------------------------------------------------------------------------------------------
+
+  test "the socket is mode 0600", %{sock: sock} do
+    assert Bitwise.band(File.stat!(sock).mode, 0o777) == 0o600
+  end
+
+  test "success is {ok, data}; errors are problem+json with a code", %{sock: sock} do
+    inv = invocation()
+
+    assert {200, h, %{"ok" => true, "data" => %{"args" => %{"a" => 1}}}} =
+             op(sock, inv, "test.echo", %{a: 1})
+
+    assert h["content-type"] =~ "application/json"
+
+    assert {409, h,
+            %{
+              "code" => "conflict",
+              "detail" => "taken",
+              "details" => %{"key" => "k"},
+              "status" => 409
+            }} =
+             op(sock, inv, "test.fail", %{})
+
+    assert h["content-type"] =~ "application/problem+json"
+  end
+
+  test "a missing args object defaults to {} and a non-object body is invalid_input", %{
+    sock: sock
+  } do
+    inv = invocation()
+    assert {200, _, %{"data" => %{"args" => %{}}}} = post(sock, "/bridge/v1/test.echo", inv, %{})
+    assert {400, _, %{"code" => "invalid_input"}} = post(sock, "/bridge/v1/test.echo", inv, "[1]")
+
+    assert {400, _, %{"code" => "invalid_input"}} =
+             post(sock, "/bridge/v1/test.echo", inv, "not json")
+
+    assert {400, _, %{"code" => "invalid_input"}} = op(sock, inv, "test.echo", [1])
+  end
+
+  test "a crashing handler is upstream_error and leaks nothing", %{sock: sock} do
+    inv = invocation()
+
+    assert {502, _, %{"code" => "upstream_error", "detail" => "internal error"} = body} =
+             op(sock, inv, "test.boom", %{})
+
+    refute inspect(body) =~ "secret_value"
+  end
+
+  test "an unknown op is not_found, a malformed op name invalid_input, an unknown route not_found",
+       %{sock: sock} do
+    inv = invocation()
+    assert {404, _, %{"code" => "not_found"}} = op(sock, inv, "nope.nothing", %{})
+    assert {400, _, %{"code" => "invalid_input"}} = op(sock, inv, "Bad-Op", %{})
+    assert {404, _, %{"code" => "not_found"}} = post(sock, "/elsewhere", inv, %{})
+  end
+
+  test "a body over 1 MiB is rejected", %{sock: sock} do
+    inv = invocation()
+    big = Jason.encode!(%{args: %{s: String.duplicate("x", 1_100_000)}})
+    assert {400, _, %{"code" => "invalid_input"}} = post(sock, "/bridge/v1/test.echo", inv, big)
+  end
+
+  # --- authority (:ket_inflight) -------------------------------------------------------------------------------
+
+  test "calls without a live invocation are forbidden", %{sock: sock} do
+    assert {403, _, %{"code" => "forbidden_capability"}} = op(sock, nil, "test.echo", %{})
+
+    assert {403, _, %{"code" => "forbidden_capability"}} =
+             op(sock, "inv_unknown", "test.echo", %{})
+
+    finished = invocation()
+    :ets.delete(:ket_inflight, finished)
+
+    assert {403, _, %{"code" => "forbidden_capability", "detail" => "invocation_ended" <> _}} =
+             op(sock, finished, "test.echo", %{})
+
+    killed = invocation(status: :killed)
+    assert {403, _, %{"code" => "forbidden_capability"}} = op(sock, killed, "test.echo", %{})
+
+    # an invocation the dispatcher gave no context cannot be placed in an environment
+    assert {403, _, %{"code" => "forbidden_capability"}} =
+             op(sock, invocation(no_ctx: true), "test.echo", %{})
+  end
+
+  test "calls after the deadline are rejected, invocation.complete still reports within the tail",
+       %{sock: sock} do
+    late = invocation(in_ms: -100)
+    assert {408, _, %{"code" => "deadline_exceeded"}} = op(sock, late, "test.echo", %{})
+
+    assert {408, _, %{"code" => "deadline_exceeded"}} =
+             post(sock, "/bridge/v1/batch", late, %{ops: [%{op: "test.echo"}, %{op: "test.echo"}]})
+
+    assert {200, _, %{"ok" => true}} = op(sock, late, "invocation.complete", %{})
+
+    assert {403, _, _} =
+             op(sock, invocation(in_ms: -6_000, status: :killed), "invocation.complete", %{})
+
+    assert {408, _, _} = op(sock, invocation(in_ms: -6_000), "invocation.complete", %{})
+  end
+
+  test "an op needs its capability; a write capability covers read", %{sock: sock} do
+    inv = invocation(capabilities: ["kv:write"])
+
+    assert {403, _, %{"code" => "forbidden_capability", "detail" => d}} =
+             op(sock, inv, "users.get", %{ref: "usr_x"})
+
+    assert d =~ "users:read"
+    # kv:write covers kv:read: the call reaches the (not yet available) handler
+    assert {503, _, %{"code" => "unavailable"}} = op(sock, inv, "user.kv.get", %{})
+    assert {403, _, _} = op(sock, invocation(capabilities: []), "user.kv.get", %{})
+  end
+
+  test "the per-invocation call cap is quota_exceeded", %{sock: sock} do
+    inv = invocation(max_calls: 3)
+    for _ <- 1..3, do: assert({200, _, _} = op(sock, inv, "test.echo", %{}))
+    assert {429, _, %{"code" => "quota_exceeded"}} = op(sock, inv, "test.echo", %{})
+    # other invocations are not affected
+    assert {200, _, _} = op(sock, invocation(), "test.echo", %{})
+    # request-path hooks get 10 by default
+    rp = invocation(request_path: true)
+    for _ <- 1..10, do: assert({200, _, _} = op(sock, rp, "test.echo", %{}))
+    assert {429, _, _} = op(sock, rp, "test.echo", %{})
+  end
+
+  test "finished invocations are swept from the bridge tables", %{sock: sock} do
+    inv = invocation()
+    op(sock, inv, "test.echo", %{})
+    :ets.delete(:ket_inflight, inv)
+    # old enough to sweep
+    :ets.update_element(:ket_bridge_ctx, inv, {3, System.monotonic_time(:millisecond) - 60_000})
+    send(registry_pid(), :sweep)
+
+    until(fn ->
+      :ets.lookup(:ket_bridge_ctx, inv) == [] and :ets.lookup(:ket_bridge_calls, inv) == []
+    end)
+  end
+
+  defp registry_pid do
+    {_, pid, _, _} =
+      Enum.find(Supervisor.which_children(Bridge), &(elem(&1, 0) == Bridge.Registry))
+
+    pid
+  end
+
+  # --- unavailable ops -----------------------------------------------------------------------------------------
+
+  test "ops whose context is not built yet answer unavailable", %{sock: sock} do
+    inv =
+      invocation(
+        capabilities:
+          ~w(kv:write users:write events:write connectors:write computed:write jobs:write ai:write flags:write offers:write messaging:write)
+      )
+
+    for name <-
+          ~w(config.get user.kv.get user.kv.cas user.kv.incr users.set_props events.trigger appdb.query net.fetch ext.call computed.get computed.set computed.delete jobs.enqueue ai.smart_decide ai.complete secrets.get flags.override flags.set_state offers.grant offers.revoke journeys.enroll),
+        do:
+          assert(
+            {503, _, %{"code" => "unavailable", "detail" => "not available yet: " <> _}} =
+              op(sock, inv, name, %{})
+          )
+
+    assert {403, _, _} = op(sock, invocation(capabilities: []), "flags.evaluate", %{})
+  end
+
+  test "net.fetch takes a raw body without being parsed", %{sock: sock} do
+    inv = invocation()
+
+    assert {503, _, %{"code" => "unavailable"}} =
+             post(sock, "/bridge/v1/net.fetch", inv, "raw bytes", [
+               {"ket-target-url", "https://example.com"}
+             ])
+  end
+
+  # --- users.* (shard profile) ---------------------------------------------------------------------------------
+
+  describe "users ops" do
+    setup do
+      %{user: Ket.ID.generate("usr")}
+    end
+
+    test "users.get, users.get_props and users.event_count read the shard profile", %{
+      sock: sock,
+      user: user
+    } do
+      inv = invocation()
+      env = ctx(inv).env_id
+
+      # first call: a miss, the profile loads in the background
+      assert {503, _, %{"code" => "unavailable", "detail" => d}} =
+               op(sock, inv, "users.get", %{ref: %{id: user}})
+
+      assert d =~ "retry"
+      assert_receive {:profile_for, ^env, ^user}
+
+      {200, _, %{"data" => profile}} =
+        until(fn -> ok(op(sock, inv, "users.get", %{ref: user})) end)
+
+      assert %{"props" => %{"plan" => "pro"}, "event_counts" => %{"signup" => 3}} = profile
+
+      assert {200, _, %{"data" => %{"props" => %{"plan" => "pro"}}}} =
+               op(sock, inv, "users.get_props", %{user: user})
+
+      assert {200, _, %{"data" => %{"count" => 3}}} =
+               op(sock, inv, "users.event_count", %{user: user, name: "signup"})
+
+      assert {200, _, %{"data" => %{"count" => 0}}} =
+               op(sock, inv, "users.event_count", %{user: user, name: "other"})
+    end
+
+    test "an invocation in another environment never sees the first one's cache", %{
+      sock: sock,
+      user: user
+    } do
+      prod = invocation()
+      staging = invocation()
+      assert ctx(prod).env_id != ctx(staging).env_id
+      until(fn -> ok(op(sock, prod, "users.get", %{ref: user})) end)
+      assert_received {:profile_for, _, ^user}
+
+      # same user id, other env: its own miss and its own fetch for that env
+      assert {503, _, %{"detail" => d}} = op(sock, staging, "users.get", %{ref: user})
+      assert d =~ "loading"
+      staging_env = ctx(staging).env_id
+      assert_receive {:profile_for, ^staging_env, ^user}
+    end
+
+    test "bad arguments", %{sock: sock, user: user} do
+      inv = invocation()
+      assert {400, _, %{"code" => "invalid_input"}} = op(sock, inv, "users.get", %{})
+
+      assert {400, _, %{"code" => "invalid_input"}} =
+               op(sock, inv, "users.get", %{ref: "not-an-id"})
+
+      assert {400, _, %{"code" => "invalid_input"}} = op(sock, inv, "users.get", %{ref: 5})
+      assert {400, _, %{"code" => "invalid_input"}} = op(sock, inv, "users.get_props", %{})
+
+      assert {400, _, %{"code" => "invalid_input"}} =
+               op(sock, inv, "users.event_count", %{user: user})
+
+      assert {400, _, %{"code" => "invalid_input"}} =
+               op(sock, inv, "users.event_count", %{name: "x"})
+
+      # the customer's id needs identity resolution (#27)
+      assert {503, _, %{"code" => "unavailable"}} =
+               op(sock, inv, "users.get", %{ref: %{app_id: "u1"}})
+
+      # windowed counts need ClickHouse
+      assert {503, _, %{"code" => "unavailable"}} =
+               op(sock, inv, "users.event_count", %{user: user, name: "x", since_ms: 1})
+    end
+
+    test "they need users:read", %{sock: sock, user: user} do
+      inv = invocation(capabilities: ["flags:read"])
+      assert {403, _, _} = op(sock, inv, "users.get", %{ref: user})
+      assert {403, _, _} = op(sock, inv, "users.get_props", %{user: user})
+      assert {403, _, _} = op(sock, inv, "users.event_count", %{user: user, name: "x"})
+    end
+  end
+
+  defp ok({200, _, _} = r), do: r
+  defp ok(_), do: nil
+
+  # --- log.flush / invocation.complete -------------------------------------------------------------------------
+
+  test "log.flush logs bounded lines; bad args are invalid_input", %{sock: sock} do
+    inv = invocation(capabilities: [])
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        lines = [
+          %{ts: 1, lvl: "warn", msg: "hello"},
+          %{ts: 2, lvl: "error", msg: String.duplicate("y", 10_000)},
+          "junk"
+        ]
+
+        assert {200, _, %{"ok" => true, "data" => %{}}} =
+                 op(sock, inv, "log.flush", %{lines: lines})
+      end)
+
+    # the long line is cut
+    assert log =~ ~r/script inv_\w+: hello/
+    refute log =~ String.duplicate("y", 5_000)
+    assert {400, _, %{"code" => "invalid_input"}} = op(sock, inv, "log.flush", %{lines: "x"})
+    assert {400, _, %{"code" => "invalid_input"}} = op(sock, inv, "log.flush", %{})
+  end
+
+  test "invocation.complete emits telemetry and logs late errors", %{sock: sock} do
+    me = self()
+    id = make_ref()
+
+    :telemetry.attach(
+      id,
+      [:ket, :scripts, :invocation, :complete],
+      fn _, m, meta, _ -> send(me, {:complete, m, meta}) end,
+      nil
+    )
+
+    on_exit(fn -> :telemetry.detach(id) end)
+
+    inv = invocation(capabilities: [])
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        args = %{
+          logs: [%{ts: 1, lvl: "error", msg: "late"}],
+          errors: [%{name: "TypeError", message: "boom"}],
+          bridge: %{calls: 4, us: 900}
+        }
+
+        assert {200, _, %{"ok" => true}} = op(sock, inv, "invocation.complete", args)
+      end)
+
+    assert log =~ "TypeError: boom"
+    assert_receive {:complete, %{calls: 4, us: 900, logs: 1, errors: 1}, %{inv: ^inv}}
+    # junk is tolerated and bounded
+    assert {200, _, _} = op(sock, inv, "invocation.complete", %{logs: 5, errors: "x", bridge: []})
+  end
+
+  # --- batch ---------------------------------------------------------------------------------------------------
+
+  describe "batch" do
+    test "results keep order, errors are per op", %{sock: sock} do
+      inv = invocation(capabilities: ["kv:write"])
+
+      ops = [
+        %{op: "test.echo", args: %{n: 1}},
+        %{op: "user.kv.get", args: %{}},
+        %{op: "nope.nothing"},
+        %{op: "users.get", args: %{ref: "usr_x"}},
+        %{op: "test.fail"},
+        %{op: "test.echo", args: %{n: 2}},
+        %{op: "Bad", args: %{}},
+        %{op: "batch", args: %{}},
+        "junk"
+      ]
+
+      assert {200, _, %{"results" => results}} = post(sock, "/bridge/v1/batch", inv, %{ops: ops})
+
+      assert [
+               %{"ok" => true, "data" => %{"args" => %{"n" => 1}}},
+               %{"ok" => false, "error" => %{"code" => "unavailable"}},
+               %{"ok" => false, "error" => %{"code" => "not_found"}},
+               %{"ok" => false, "error" => %{"code" => "forbidden_capability"}},
+               %{"ok" => false, "error" => %{"code" => "conflict", "details" => %{"key" => "k"}}},
+               %{"ok" => true, "data" => %{"args" => %{"n" => 2}}},
+               %{"ok" => false, "error" => %{"code" => "invalid_input"}},
+               %{"ok" => false, "error" => %{"code" => "invalid_input"}},
+               %{"ok" => false, "error" => %{"code" => "invalid_input"}}
+             ] = results
+    end
+
+    test "2 to 32 ops", %{sock: sock} do
+      inv = invocation(max_calls: 1000)
+      one = %{op: "test.echo"}
+
+      assert {400, _, %{"code" => "invalid_input"}} =
+               post(sock, "/bridge/v1/batch", inv, %{ops: [one]})
+
+      assert {400, _, %{"code" => "invalid_input"}} =
+               post(sock, "/bridge/v1/batch", inv, %{ops: List.duplicate(one, 33)})
+
+      assert {400, _, %{"code" => "invalid_input"}} = post(sock, "/bridge/v1/batch", inv, %{})
+
+      assert {200, _, %{"results" => r}} =
+               post(sock, "/bridge/v1/batch", inv, %{ops: List.duplicate(one, 32)})
+
+      assert length(r) == 32
+
+      assert {200, _, %{"results" => [_, _]}} =
+               post(sock, "/bridge/v1/batch", inv, %{ops: [one, one]})
+    end
+
+    test "every op counts against the call cap", %{sock: sock} do
+      inv = invocation(max_calls: 2)
+      ops = List.duplicate(%{op: "test.echo"}, 3)
+
+      assert {200, _,
+              %{
+                "results" => [
+                  %{"ok" => true},
+                  %{"ok" => true},
+                  %{"error" => %{"code" => "quota_exceeded"}}
+                ]
+              }} = post(sock, "/bridge/v1/batch", inv, %{ops: ops})
+    end
+
+    test "a batch of an ended invocation is rejected as a whole", %{sock: sock} do
+      assert {403, _, %{"code" => "forbidden_capability"}} =
+               post(sock, "/bridge/v1/batch", "inv_nope", %{ops: [%{op: "a.b"}, %{op: "a.b"}]})
+    end
+  end
+
+  # --- registered Ops as the script actor ----------------------------------------------------------------------
+
+  describe "registered Ops" do
+    setup do
+      {:ok, org} = Tenancy.create_org(%{slug: "acme", name: "Acme"})
+      {:ok, project} = Tenancy.create_project(%{org_id: org.id, slug: "app", name: "App"})
+      {:ok, other} = Tenancy.create_project(%{org_id: org.id, slug: "other", name: "Other"})
+
+      {:ok, env} =
+        Tenancy.create_environment(%{
+          project_id: project.id,
+          slug: "prod",
+          name: "Prod",
+          kind: :production
+        })
+
+      %{org: org, project: project, other: other, env: env}
+    end
+
+    defp scripted(%{org: org, project: project, env: env}, caps) do
+      invocation(org_id: org.id, project_id: project.id, env_id: env.id, capabilities: caps)
+    end
+
+    test "run through Ket.Ops with the script actor; the project is the invocation's",
+         %{sock: sock, other: other} = t do
+      inv = scripted(t, ["flags:read"])
+      # the script's own project_id is overridden
+      assert {200, _, %{"data" => %{"valid" => true}}} =
+               op(sock, inv, "test.validate", %{expression: "true", project_id: other.id})
+
+      # Op input errors come back as invalid_input with details
+      assert {400, _, %{"code" => "invalid_input", "details" => %{"errors" => _}}} =
+               op(sock, inv, "test.validate", %{expression: 5})
+    end
+
+    test "Authz decides: a capability the Op does not need is forbidden", %{sock: sock} = t do
+      inv = scripted(t, ["users:read"])
+
+      assert {403, _, %{"code" => "forbidden_capability"}} =
+               op(sock, inv, "test.denied", %{expression: "true"})
+    end
+
+    test "the actor is a script bound to its environment",
+         %{project: project, env: env, org: org, other: other} = t do
+      inv = scripted(t, ["flags:write"])
+      {:ok, call} = Bridge.Dispatch.authorize(inv)
+      actor = Bridge.Dispatch.actor(Map.put(call, :on_behalf_of, "mem_1"))
+
+      assert %Ket.Actor{
+               kind: :script,
+               scopes: ["flags:write"],
+               env_ids: [env_id],
+               on_behalf_of: "mem_1"
+             } = actor
+
+      assert env_id == env.id
+
+      scope = %{org_id: org.id, project_id: project.id, env_id: env.id}
+      assert Ket.Authz.can?(actor, "flags:write", scope)
+      assert Ket.Authz.can?(actor, "flags:read", scope)
+      refute Ket.Authz.can?(actor, "flags:delete", scope)
+      refute Ket.Authz.can?(actor, "users:read", scope)
+      # another project, or the project-admin surface, is out of reach
+      refute Ket.Authz.can?(actor, "flags:write", %{org_id: org.id, project_id: other.id})
+      refute Ket.Authz.can?(%{actor | scopes: ["projects:write"]}, "projects:write", scope)
+      refute Ket.Authz.can?(%{actor | scopes: :all}, "flags:write", scope)
+    end
+  end
+
+  # --- bundles -------------------------------------------------------------------------------------------------
+
+  test "bundles are served from the registry, 404 when unknown", %{sock: sock} do
+    key = "scv_a:0123456789ab:00000001"
+    bundle = %{mainModule: "main.js", modules: %{"main.js" => "export default {}"}}
+    Bridge.put_bundle(key, bundle)
+
+    get = fn path ->
+      {:ok, r} =
+        Finch.build(:get, "http://bridge" <> path, [], nil, unix_socket: sock)
+        |> Finch.request(__MODULE__.Finch)
+
+      {r.status, Jason.decode!(r.body)}
+    end
+
+    assert {200, %{"mainModule" => "main.js", "modules" => %{"main.js" => _}}} =
+             get.("/bridge/v1/bundle/" <> URI.encode_www_form(key))
+
+    assert {404, %{"code" => "not_found"}} = get.("/bridge/v1/bundle/scv_zzz")
+    assert {404, _} = get.("/bridge/v1/other")
+  end
+end
