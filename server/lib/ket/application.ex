@@ -1,7 +1,7 @@
 defmodule Ket.Application do
   @moduledoc false
   use Application
-  use Boundary, deps: [Ket.Boot, Ket.Keys, Ket.Roles, KetWeb]
+  use Boundary, deps: [Ket.Boot, Ket.Cluster, Ket.Keys, Ket.Roles, KetWeb]
 
   @impl true
   def start(_type, _args) do
@@ -16,7 +16,7 @@ defmodule Ket.Application do
   def children(boot) do
     admin(boot) ++
       Ket.Boot.child_specs(boot) ++
-      keys(boot) ++ Ket.Roles.child_specs(Keyword.fetch!(boot, :roles))
+      [Ket.Cluster] ++ keys(boot) ++ Ket.Roles.child_specs(Keyword.fetch!(boot, :roles))
   end
 
   # every role authenticates keys, so the cache is per node, not per role subtree; it loads after migrations
