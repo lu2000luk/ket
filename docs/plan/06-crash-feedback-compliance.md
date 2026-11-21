@@ -138,7 +138,10 @@ Risks
 | Android NDK / desktop native | — | Crashpad/Breakpad minidumps uploaded as attachments | later |
 | Anything else | any Sentry SDK | DSN → Ket (§2.2.3) | v1 |
 
+Browser details **[added]**: the browser SDK listens with `addEventListener("error" | "unhandledrejection")` (handlers the app set keep working); `ket.captureException(err, props)` sends a handled crash (`props.tags`, `fingerprint`, `level`, `handled`; the rest in `extra`) and `ket.captureMessage` a `message` item; `Error.cause` chains become several exceptions, innermost first. `$active_flags` (05 §7.1) goes in `extra.$active_flags`, since `contexts` keeps only its named keys. The same crash (type, message, top frame) is sent at most once per 5 s and at most 30 per minute; the offline queue is 30 crashes in localStorage (only with consent to store, never with the user token, which is added to the envelope header at send for the crash's own user). React 19 roots get `onUncaughtError`/`onCaughtError` through `ketRootErrorHandlers(ket)` in `@ket/react`.
+
 SDK rules (all platforms):
+
 - Capture is **non-blocking**. Serialization happens off the main thread where the platform allows it. Mobile writes crash files on crash and sends them on next launch.
 - Offline queue: up to 30 envelopes or 5 MB on disk, FIFO drop. A `client_report` item tells the server what was dropped.
 - `beforeSend(event) => event | null` hook in the SDK, plus `sampleRate` (default 1.0) and `ignoreErrors: (string|RegExp)[]`.

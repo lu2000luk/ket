@@ -172,9 +172,11 @@ Risks
 | `submit`, `change` on forms | v1 | delegated listeners | field names only |
 | Rage clicks (≥ 3 clicks within 1 s within 30 px) | v1 | in-memory ring | — |
 | Heatmap points: **every** click (interactive or not), plus rage clicks | v1 | the same delegated listener records `(x_pct, y_px, type)`; points are buffered per pageview and sent as one `$heatmap` event every 10 s and at `pagehide` (≤ 200 points per event) | coordinates only: no text, no element chain, no selector. `data-ket-no-capture` subtrees are excluded |
-| Dead clicks (no DOM mutation/navigation within 2.5 s) | later | `MutationObserver` | — |
+| Dead clicks (no DOM mutation/navigation within 2.5 s) | v1 (built early) | `MutationObserver`; `$dead_click` with `$elements_chain` | — |
 | `$web_vitals` | v1 | `PerformanceObserver` (LCP, INP, CLS, TTFB, FCP), 1 event per pageview at `pagehide` | — |
 | Exceptions | v1 | owned by crash plan (`window.onerror`, `unhandledrejection`) | — |
+
+Browser autocapture beyond the table **[added]**: `$outbound_click` (`$href`, `$link_domain`) for links to another host; `$file_download` (`$href`, `$file_name`, `$file_ext`) for links with `download` or a file extension; `$scroll_depth` (`$scroll_pct` 25/50/75/100, once per page, on scroll); `data-ket-event="Name"` plus `data-ket-prop-<k>` attributes send an app event on click or submit; `data-ket-capture-value` opts one field's value into the submit's `$form_values` (never passwords or masked fields). `$web_vitals` is one event per page view including SPA views (the load's view has LCP/FCP/TTFB; each SPA view its own CLS and INP). Each has its own `autocapture` switch (`outboundLinks`, `downloads`, `scrollDepth`, `deadClicks`), on by default.
 
 Element chain: `$elements_chain` string. Each element is `tag.class1.class2:attr="v"nth-child="n"`, elements are joined with `;`, innermost first, depth ≤ 10, ≤ 1 KiB. It is stored as a normal property, and the query layer exposes `elements_chain` matching via `match()` on a `tokenbf_v1` index (§7.2).
 
@@ -1848,7 +1850,10 @@ export type AIInteractionType = "view" | "copy" | "regenerate" | "edit_prompt" |
 export function init(key: `ket_pk_${string}`, opts: KetOptions): Ket;
 ```
 
+Browser SDK additions **[added]**: `setOnce`, `unset`, `registerOnce`, `superProperties`, `groups`/`resetGroups`, `hasOptedIn`, `consent`, `sessionHeaders()` (the `x-ket-session` helper of §3.2), `captureMessage`, `addBreadcrumb`; `sampleRate` (per session from the session uuid; identity events always sent, sampled events carry `$sample_rate`); `computed.get(key, {user})` and `subscribe(keys, cb, {user})` (`user: true` reads the identified user's value); `ai.trackInteraction` maps `thumbs_up`/`thumbs_down` to signal `thumbs` with value `up`/`down` and `edit_prompt` to `edit` (04 §13.2), other types pass as signals. Flags keep evaluating while opted out but log no exposures and persist no cache; `flags.disableWhenOptedOut` turns them off instead (defaults, reason `DISABLED`). User tokens are never persisted with queued batches (the IDENTITY section is added at send); a JSON batch with two identified users is split, since the JSON form carries one `user_token`; the unload beacon is the JSON form as `text/plain`.
+
 ### 14.4 Size and resource budgets
+
 
 | SDK | Budget | Gate |
 |---|---|---|
@@ -1857,6 +1862,7 @@ export function init(key: `ket_pk_${string}`, opts: KetOptions): Ket;
 | + computed subscribe (fetch-streamed SSE) | ≤ 1 KB gz (lazy chunk) | size-limit |
 | + flags | ≤ 4 KB gz | size-limit |
 | + web vitals | ≤ 2 KB gz | size-limit |
+| + crash capture (lazy chunk, 06 §2.1) **[added]** | ≤ 4 KB gz | size-limit |
 | KPK encoder alone | ≤ 2 KB gz | size-limit |
 | Browser encode 50 events | ≤ 1 ms p95 on 4× CPU throttle (Playwright, Moto-G-class profile) | `sdk-js/bench` |
 | iOS SDK binary | ≤ 600 KB added to app (arm64) | CI size report |
