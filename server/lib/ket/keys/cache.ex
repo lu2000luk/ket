@@ -13,6 +13,8 @@ defmodule Ket.Keys.Cache do
   @used :ket_keys_used
   @topic "keys:all"
   @flush_ms 60_000
+  # anti-entropy: 01 S5.5 step 5 (10 s) covers broadcasts missed in a netsplit
+  @reload_ms 10_000
 
   def topic, do: @topic
 
@@ -59,6 +61,9 @@ defmodule Ket.Keys.Cache do
     :ets.select_delete(@by_hash, [{:erlang.make_tuple(7, :_, [{pos, id}]), [], [true]}])
   end
 
+  @doc "Reloads the snapshot now (anti-entropy; tests use it to simulate a missed broadcast)."
+  def reload_now, do: GenServer.call(__MODULE__, :reload)
+
   @doc "Writes the collected `last_used_at` values; returns the number of keys."
   def flush, do: GenServer.call(__MODULE__, :flush)
 
@@ -70,23 +75,26 @@ defmodule Ket.Keys.Cache do
 
     :ok = Phoenix.PubSub.subscribe(Ket.PubSub, @topic)
     Process.send_after(self(), :flush, @flush_ms)
-    if opts[:load], do: send(self(), :load)
-    {:ok, %{}}
+
+    if opts[:load] do
+      :net_kernel.monitor_nodes(true)
+      send(self(), :load)
+    end
+
+    {:ok, %{load: !!opts[:load]}}
   end
 
   @impl true
   def handle_info(:load, state) do
-    # a node that cannot reach the DB retries rather than authenticating nothing
-    try do
-      Ket.Keys.load() |> Enum.each(&put/1)
-    rescue
-      e ->
-        Logger.error("key snapshot load failed: #{Exception.message(e)}")
-        Process.send_after(self(), :load, 1_000)
-    end
-
-    {:noreply, state}
+    # a node that cannot reach the DB retries soon rather than authenticating nothing
+    delay = if reload() == :ok, do: @reload_ms, else: 1_000
+    Process.cancel_timer(state[:timer] || make_ref())
+    {:noreply, Map.put(state, :timer, Process.send_after(self(), :load, delay))}
   end
+
+  # a reconnecting node may have missed broadcasts: resync now
+  def handle_info({:nodeup, _}, %{load: true} = state),
+    do: {:noreply, state, {:continue, :reload}}
 
   def handle_info(:flush, state) do
     do_flush()
@@ -102,7 +110,29 @@ defmodule Ket.Keys.Cache do
   defp also(state, _applied), do: {:noreply, state}
 
   @impl true
+  def handle_continue(:reload, state) do
+    reload()
+    {:noreply, state}
+  end
+
+  @impl true
   def handle_call(:flush, _from, state), do: {:reply, do_flush(), state}
+  def handle_call(:reload, _from, state), do: {:reply, reload(), state}
+
+  # Insert the fresh snapshot first, then drop only rows that existed before the load and are not in it,
+  # so a lookup never sees an empty table and a row broadcast during the load survives.
+  defp reload do
+    before = :ets.select(@by_hash, [{{:"$1", :_, :_, :_, :_, :_, :_}, [], [:"$1"]}])
+    rows = Ket.Keys.load()
+    :ets.insert(@by_hash, rows)
+    fresh = MapSet.new(rows, &elem(&1, 0))
+    for hash <- before, not MapSet.member?(fresh, hash), do: :ets.delete(@by_hash, hash)
+    :ok
+  rescue
+    e ->
+      Logger.error("key snapshot load failed: #{Exception.message(e)}")
+      :error
+  end
 
   defp do_flush do
     for {id, _} <- :ets.tab2list(@used), [{_, us}] = :ets.take(@used, id) do
