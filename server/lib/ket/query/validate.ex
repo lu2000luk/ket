@@ -23,10 +23,13 @@ defmodule Ket.Query.Validate do
     Prop,
     Range,
     Retention,
-    Stickiness
+    Stickiness,
+    Trends
   }
 
-  @prop_maths ~w(sum avg min max median p90 p95 p99)
+  @prop_maths ~w(sum avg min max median p75 p90 p95 p99)
+  @per_user ~w(per_user_avg per_user_min per_user_max per_user_median per_user_p90 per_user_p95 per_user_p99)
+  @compare_kinds ~w(trends funnel stickiness lifecycle)
   @rolling ~w(dau wau mau)
   @minute_max_secs 25 * 3600
 
@@ -44,6 +47,7 @@ defmodule Ket.Query.Validate do
          {:ok, test_filters} <- filters(ctx.test_account_filters, limits),
          {:ok, breakdown} <- breakdown(ast.breakdown, limits),
          {:ok, formula} <- formula(ast.formula, length(series)),
+         {:ok, compare_to} <- compare_to(ast),
          :ok <- sampling(ast.sampling, series),
          buckets = Range.bucket_count(from, to, interval),
          {:ok, funnel} <- kind(ast, series, buckets, breakdown, limits) do
@@ -67,6 +71,7 @@ defmodule Ket.Query.Validate do
          to: to,
          buckets: buckets,
          formula: formula,
+         compare_to: compare_to,
          test_filters: test_filters
        }}
     end
@@ -78,6 +83,7 @@ defmodule Ket.Query.Validate do
   defp kind(%{kind: "funnel_correlation"} = ast), do: Correlation.validate(ast)
   defp kind(%{kind: "stickiness"} = ast), do: Stickiness.validate(ast)
   defp kind(%{kind: "lifecycle"} = ast), do: Lifecycle.validate(ast)
+  defp kind(%{kind: "trends"} = ast), do: Trends.validate(ast)
   defp kind(ast), do: {:ok, ast}
 
   @doc false
@@ -170,6 +176,9 @@ defmodule Ket.Query.Validate do
     end
   end
 
+  defp math_prop(math, prop) when math in @per_user and prop not in [nil, ""],
+    do: math_prop("sum", prop)
+
   defp math_prop(math, prop) do
     if prop in [nil, ""], do: :ok, else: bad("math #{math} takes no prop")
   end
@@ -220,6 +229,17 @@ defmodule Ket.Query.Validate do
   @doc "Series index of a formula letter (`A` = 0)."
   def letter_index(<<c>>), do: c - ?A
 
+  # `compare_to: "-1y"`: the previous period is the range shifted back by that much
+  defp compare_to(%{compare_to: nil}), do: {:ok, nil}
+
+  defp compare_to(%{compare_to: s, kind: k}) do
+    case Range.parse(s) do
+      {:ok, {:rel, n, unit}} when n > 0 and k in @compare_kinds -> {:ok, {n, unit}}
+      {:ok, {:rel, n, _}} when n > 0 -> bad("#{k} takes no compare_to")
+      _ -> bad("compare_to takes a relative amount like -1y, -4w, -1M or -7d")
+    end
+  end
+
   defp sampling(nil, _), do: :ok
 
   defp sampling(_, series) do
@@ -229,8 +249,18 @@ defmodule Ket.Query.Validate do
   end
 
   # per-kind checks; returns the kind's normalized options
-  defp kind(%{kind: k} = ast, series, _buckets, _breakdown, limits)
-       when k in ~w(funnel funnel_correlation),
+  defp kind(%{kind: k} = ast, series, buckets, breakdown, limits)
+       when k in ~w(funnel funnel_correlation) do
+    with {:ok, f} <- Funnels.check(ast, series, limits),
+         :ok <-
+           if(f.viz == "trends", do: bucket_limit(buckets, 1, breakdown, limits), else: :ok) do
+      {:ok, f}
+    end
+  end
+
+  # paths around a funnel take the funnel's options
+  defp kind(%{kind: "paths", paths: %{funnel_step: k}} = ast, series, _, _, limits)
+       when is_integer(k),
        do: Funnels.check(ast, series, limits)
 
   defp kind(%{kind: "paths"}, _series, _buckets, _breakdown, _limits), do: {:ok, nil}

@@ -130,6 +130,7 @@ defmodule Ket.Query.Range do
   can answer a query that starts or ends there.
   """
   @spec hour_aligned?(spec) :: boolean
+  def hour_aligned?({:shift, spec, _n, unit}), do: unit != "minute" and hour_aligned?(spec)
   def hour_aligned?(:now), do: true
   def hour_aligned?({:rel, _, unit}), do: unit != "minute"
   def hour_aligned?({:date, _}), do: true
@@ -165,7 +166,7 @@ defmodule Ket.Query.Range do
   `from_fill`, `to_fill` (the `WITH FILL` bounds as `DateTime('<tz>')`). `period` is `:current` or `:previous`
   (the span of the same length directly before, aligned to a bucket start).
   """
-  @spec with_sql({spec, spec}, String.t(), :current | :previous, Params.t()) ::
+  @spec with_sql({term, term}, String.t(), :current | :previous, Params.t()) ::
           {String.t(), Params.t()}
   def with_sql({from, to}, interval, period, params) do
     {f, params} = side_sql(from, :from, params)
@@ -199,6 +200,20 @@ defmodule Ket.Query.Range do
       )
 
     {sql, params}
+  end
+
+  @doc """
+  The range shifted back by `n` units (calendar arithmetic in the timezone), for `compare_to`: both sides
+  become `{:shift, spec, n, unit}`, compiled as the side's instant minus the interval.
+  """
+  @spec shift({term, term}, pos_integer, String.t()) :: {term, term}
+  def shift({from, to}, n, unit), do: {{:shift, from, n, unit}, {:shift, to, n, unit}}
+
+  defp side_sql({:shift, spec, n, unit}, side, params) do
+    {inner, params} = side_sql(spec, side, params)
+
+    {"toDateTime64(#{@subtract[unit]}(toTimeZone(#{inner}, {tz:String}), #{n}), 3, 'UTC')",
+     params}
   end
 
   # +1 ms: the upper bound is exclusive and an event stamped exactly `now` belongs to the range

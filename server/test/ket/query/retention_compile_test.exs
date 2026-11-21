@@ -84,7 +84,8 @@ defmodule Ket.Query.RetentionCompileTest do
     assert error(%{"retention" => %{"bogus" => 1}})
     assert error(%{"series" => [%{"event" => "a"}, %{"event" => "b"}, %{"event" => "c"}]})
     assert error(%{"series" => [%{"event" => "a", "math" => "dau"}]})
-    assert error(%{"breakdown" => %{"scope" => "event", "prop" => "$os"}})
+    assert error(%{"retention" => %{"brackets" => [50, 51]}}).message =~ "at most 100"
+    assert error(%{"retention" => %{"brackets" => [0]}})
     assert error(%{"compare" => "previous_period"})
     assert error(%{"sampling" => 0.1})
     assert error(%{"interval" => "minute"}).message =~ "24 hours"
