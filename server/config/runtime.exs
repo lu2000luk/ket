@@ -9,7 +9,10 @@ case Ket.Config.from_env(System.get_env(), prod?: config_env() == :prod) do
       trusted_proxies: boot[:ingest_trusted_proxies],
       skew_threshold_ms: boot[:ingest_skew_threshold_ms],
       region_header: boot[:ingest_region_header],
-      region_subdivision_header: boot[:ingest_region_subdivision_header]
+      region_subdivision_header: boot[:ingest_region_subdivision_header],
+      wal_dir: boot[:wal_dir],
+      wal_max_bytes: boot[:wal_max_bytes],
+      wal_fsync: boot[:wal_fsync]
 
   {:error, message} ->
     IO.puts(:stderr, "ket: invalid configuration: " <> message)

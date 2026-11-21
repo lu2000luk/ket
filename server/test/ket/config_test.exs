@@ -9,6 +9,24 @@ defmodule Ket.ConfigTest do
     assert {c[:http_port], c[:admin_port], c[:app_db_pool_size]} == {8080, 9090, 20}
   end
 
+  test "edge WAL vars (01 §6.3, §10.4)" do
+    assert {:ok, c} = Ket.Config.from_env(%{})
+
+    assert {c[:wal_dir], c[:wal_max_bytes], c[:wal_fsync]} ==
+             {"/var/lib/ket/wal", 21_474_836_480, :group}
+
+    assert {:ok, c} =
+             Ket.Config.from_env(%{
+               "KET_WAL_DIR" => "/data/wal",
+               "KET_WAL_FSYNC" => "interval_10ms"
+             })
+
+    assert {c[:wal_dir], c[:wal_fsync]} == {"/data/wal", :interval_10ms}
+
+    assert {:error, "KET_WAL_FSYNC: expected group, interval_10ms or none" <> _} =
+             Ket.Config.from_env(%{"KET_WAL_FSYNC" => "always"})
+  end
+
   test "scripts runtime vars (03 §3.1)" do
     assert {:ok, c} = Ket.Config.from_env(%{})
 

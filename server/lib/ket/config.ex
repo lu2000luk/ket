@@ -37,7 +37,10 @@ defmodule Ket.Config do
     ingest_trusted_proxies: [type: {:list, :string}, default: []],
     ingest_skew_threshold_ms: [type: :non_neg_integer, default: 60_000],
     ingest_region_header: [type: {:or, [:string, nil]}],
-    ingest_region_subdivision_header: [type: {:or, [:string, nil]}]
+    ingest_region_subdivision_header: [type: {:or, [:string, nil]}],
+    wal_dir: [type: :string, default: "/var/lib/ket/wal"],
+    wal_max_bytes: [type: :pos_integer, default: 20 * 1024 * 1024 * 1024],
+    wal_fsync: [type: {:in, [:group, :interval_10ms, :none]}, default: :group]
   ]
 
   # {key, env var, parser, required in prod?}
@@ -72,7 +75,11 @@ defmodule Ket.Config do
     {:ingest_skew_threshold_ms, "KET_INGEST_SKEW_THRESHOLD_MS", :non_neg_int, false},
     # consent region from a trusted proxy's geo header, e.g. cf-ipcountry / cf-region-code (Ket.Ingest.Region)
     {:ingest_region_header, "KET_INGEST_REGION_HEADER", :string, false},
-    {:ingest_region_subdivision_header, "KET_INGEST_REGION_SUBDIVISION_HEADER", :string, false}
+    {:ingest_region_subdivision_header, "KET_INGEST_REGION_SUBDIVISION_HEADER", :string, false},
+    # edge WAL (01 §6.3): directory on durable storage, disk cap (the pressure gate is 80 %), fsync mode
+    {:wal_dir, "KET_WAL_DIR", :string, false},
+    {:wal_max_bytes, "KET_WAL_MAX_BYTES", :pos_int, false},
+    {:wal_fsync, "KET_WAL_FSYNC", :wal_fsync, false}
   ]
 
   @unechoed [:secret, :secret_any, :url, :db_url]
@@ -165,6 +172,11 @@ defmodule Ket.Config do
   # sidecar (k8s, 01 §10.2) arrives with the Helm chart
   defp parse(:workerd_mode, raw) when raw in ~w(process nocgroup), do: {:ok, String.to_atom(raw)}
   defp parse(:workerd_mode, _raw), do: {:error, "process or nocgroup"}
+
+  defp parse(:wal_fsync, raw) when raw in ~w(group interval_10ms none),
+    do: {:ok, String.to_atom(raw)}
+
+  defp parse(:wal_fsync, _raw), do: {:error, "group, interval_10ms or none"}
 
   defp parse(:url, raw) do
     case URI.new(raw) do
