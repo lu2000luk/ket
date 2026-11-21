@@ -524,7 +524,9 @@ defmodule Ket.Ops.Insights.Run do
         timezone: Tenancy.get_project(t.project_id).timezone,
         group_types: Ket.Groups.type_indexes(t.project_id),
         database: Query.database(),
-        request_id: actor.request_id
+        request_id: actor.request_id,
+        # same as `insights.query`; the AST's `auto_sampling: false` still opts out
+        auto_sample: true
       )
     )
   end

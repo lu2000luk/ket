@@ -296,12 +296,20 @@ defmodule Ket.Insights.SQL do
 
   # dependencies first; a view named again is kept once; deeper than 3 or a cycle is an error
   defp collect(text, by_name, acc, path, depth) do
+    # names in literals or comments, and names the text's own WITH defines, are not view references
+    code = Regex.replace(~r/'(?:[^'\\]|\\.|'')*'|--[^\n]*|\/\*.*?\*\//s, text, " ")
+
+    own =
+      ~r/\b([A-Za-z_][A-Za-z0-9_]*)\s+AS\s*\(/i
+      |> Regex.scan(code, capture: :all_but_first)
+      |> List.flatten()
+
     refs =
       ~r/[A-Za-z_][A-Za-z0-9_]*/
-      |> Regex.scan(text)
+      |> Regex.scan(code)
       |> List.flatten()
       |> Enum.uniq()
-      |> Enum.filter(&Map.has_key?(by_name, &1))
+      |> Enum.filter(&(Map.has_key?(by_name, &1) and &1 not in own))
 
     Enum.reduce_while(refs, {:ok, acc}, fn name, {:ok, acc} ->
       case visit(name, by_name, acc, path, depth) do

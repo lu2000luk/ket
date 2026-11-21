@@ -105,6 +105,18 @@ defmodule Ket.Insights.Cache do
     :crypto.hash(:sha256, :erlang.term_to_binary(term, [:deterministic]))
   end
 
+  @doc """
+  The background refresh name of one compiled statement of `env_id`: like `key/3` without the clock bucket, the
+  config version and the epoch, so a bump replaces the hot entry instead of adding one.
+  """
+  @spec hot_key(String.t(), Ket.Query.Compiled.t() | map) :: binary
+  def hot_key(env_id, %{sql: sql, params: params}),
+    do:
+      :crypto.hash(
+        :sha256,
+        :erlang.term_to_binary({env_id, sql, Map.delete(params, "now")}, [:deterministic])
+      )
+
   @doc "The env's `overrides_epoch` on this node."
   @spec epoch(String.t()) :: non_neg_integer
   def epoch(env_id) do
@@ -280,7 +292,8 @@ defmodule Ket.Insights.Cache do
         :ok
 
       :ets.member(@hot, k) ->
-        :ets.update_element(@hot, k, {4, now})
+        # the newest `run` carries the current config version
+        :ets.update_element(@hot, k, [{2, run}, {3, live}, {4, now}])
         :ok
 
       ms > @hot_ms and :ets.info(@hot, :size) < @max_hot ->

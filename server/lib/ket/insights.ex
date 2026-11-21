@@ -105,7 +105,7 @@ defmodule Ket.Insights do
 
   defp finish({:ok, results}, st) do
     %{ast: ast, opts: opts, ctx: ctx, prep: prep, compiled: compiled, cache: cache} = st
-    if cache, do: hot(ast, opts, ctx, prep, compiled, cache, results, st.t0)
+    if cache, do: hot(ast, opts, ctx, prep, compiled, results, st.t0)
 
     {:ok,
      ast
@@ -175,13 +175,13 @@ defmodule Ket.Insights do
   end
 
   # slow insights are refreshed in the background on this node (`Cache.hot/3`)
-  defp hot(ast, opts, ctx, prep, [c | _], cache, results, t0) do
+  defp hot(ast, opts, ctx, prep, [c | _], results, t0) do
     ms =
       if Enum.all?(results, & &1.meta[:cached]),
         do: 0,
         else: System.monotonic_time(:millisecond) - t0
 
-    Cache.hot(ctx.env_id, Cache.key(ctx.env_id, c, %{cache | now_bucket: nil}), %{
+    Cache.hot(ctx.env_id, Cache.hot_key(ctx.env_id, c), %{
       run: fn -> run(ast, Keyword.put(opts, :cache, :refresh)) end,
       ms: ms,
       live: Cache.ttl(prep, ctx.now) == 30_000
