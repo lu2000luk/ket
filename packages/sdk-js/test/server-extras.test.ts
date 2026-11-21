@@ -350,6 +350,13 @@ describe("crash capture (06 §2)", () => {
     ]);
   });
 
+  test("parseStack: message text with an @ is no frame (V8 and JSC/Gecko)", () => {
+    const v8 = "Error: no user bob@example.com\n    at handler (/srv/app/src/h.js:10:5)";
+    expect(parseStack(v8).map((x) => x.function)).toEqual(["handler"]);
+    const gecko = "Cannot find module '@acme/x'\nfn@https://cdn.test/a.js:1:20";
+    expect(parseStack(gecko).map((x) => x.function)).toEqual(["fn"]);
+  });
+
   test("sourceContext reads 5 lines around in-app frames; $active_flags are the flags read in scope", async () => {
     const dir = mkdtempSync(join(tmpdir(), "ket-src-"));
     const file = join(dir, "app.js");
