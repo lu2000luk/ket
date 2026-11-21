@@ -786,6 +786,68 @@
         "x-struct": "Elixir.Ket.Query.Ast.Filter",
         "x-validate": null
       },
+      "ScriptSchedule": {
+        "properties": {
+          "catch_up": {
+            "description": "missed runs fire after downtime",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "cron": {
+            "description": "five-field cron expression",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "enabled": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_run_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "description": "the schedule name (`schedules.cron(name, expr)`)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next_run_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "script": {
+            "description": "the script's slug",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "script_id": {
+            "description": "the script (`scr_`)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "timezone": {
+            "description": "IANA time zone of the expression",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ScriptSchedule",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ScriptSchedules.Schedule",
+        "x-validate": null
+      },
       "RegistriesListOutput": {
         "properties": {
           "entries": {
@@ -1851,6 +1913,29 @@
         "title": "EventsListDefinitionsOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Events.ListDefinitions.Output",
+        "x-validate": null
+      },
+      "ScriptSchedulesListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "schedules": {
+            "items": {
+              "$ref": "#/components/schemas/ScriptSchedule"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ScriptSchedulesListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ScriptSchedules.List.Output",
         "x-validate": null
       },
       "IncomingWebhooksReplayOutput": {
@@ -5643,6 +5728,33 @@
         "title": "CohortsExportOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Cohorts.Export.Output",
+        "x-validate": null
+      },
+      "ScriptSchedulesRunOutput": {
+        "properties": {
+          "job_id": {
+            "description": "the Oban job of this run",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key": {
+            "description": "its idempotency key (ctx.invocation.idempotencyKey)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "scheduled_at": {
+            "description": "ctx.schedule.scheduledAt",
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ScriptSchedulesRunOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ScriptSchedules.Run.Output",
         "x-validate": null
       },
       "FlagsListUserOverridesOutput": {
@@ -17449,6 +17561,85 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/scripts/schedules/run": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Runs a script's cron schedule once, now, outside its cron and also while it is paused, as the same durable job\na scheduled occurrence gets (retries, then a dead letter). Its next scheduled run is unchanged. Returns the\njob id and the run's idempotency key. Unknown schedules are not_found.\n",
+        "operationId": "script_schedules.run",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "description": "the schedule name",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "script_id": {
+                    "description": "the script (`scr_`)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "script_id",
+                  "name"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.ScriptSchedules.Run.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptSchedulesRunOutput"
+                }
+              }
+            },
+            "description": "Run a script schedule now"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Run a script schedule now",
+        "tags": [
+          "scripts"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/flag_overrides": {
       "get": {
         "callbacks": {},
@@ -21809,6 +22000,164 @@
         "summary": "List a user's User Store keys",
         "tags": [
           "users"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/scripts/schedules": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "The cron schedules of the environment's deployed scripts (schedules.cron(name, expr).run handlers), by script\nand name, paged with limit (default 50, at most 200) and after: the cron expression and its time zone,\nwhether it is enabled, whether missed runs are caught up after downtime, the next and the last run. Each\noccurrence runs once as a durable job (retries, then a dead letter).\n",
+        "operationId": "script_schedules.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptSchedulesListOutput"
+                }
+              }
+            },
+            "description": "List script cron schedules"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List script cron schedules",
+        "tags": [
+          "scripts"
+        ]
+      },
+      "patch": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Pauses (enabled false) or resumes a script's cron schedule in this environment; the script and its other\nenvironments are unchanged, and a redeploy keeps the setting. A resumed schedule starts at its next\noccurrence: runs missed while it was paused never fire, even with catchUp. Unknown schedules are not_found.\n",
+        "operationId": "script_schedules.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "enabled": {
+                    "description": "false pauses the schedule in this environment",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "description": "the schedule name",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "script_id": {
+                    "description": "the script (`scr_`)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "script_id",
+                  "name",
+                  "enabled"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.ScriptSchedules.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptSchedule"
+                }
+              }
+            },
+            "description": "Enable or disable a script schedule"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Enable or disable a script schedule",
+        "tags": [
+          "scripts"
         ]
       }
     },

@@ -1764,6 +1764,8 @@ Risks
 | `webhooks.receive` | request body ≤ 1 MB persisted (≤ 48 KB inline, else `Ket.Storage`) as an Oban job before the 202 | external rate, rate-limited per endpoint; requests naming no live endpoint are rate-limited per IP (5/s, burst 20) |
 | Other `.background` hooks with `durable: true` (AI, crash, feedback, users, sessions) | Oban insert at the call site (`Oban.insert_all` batched every 50 ms by `Ket.Scripts.Dispatch.DurableBuffer`) | bounded by the Oban insert rate (R6, 01 P25); over it, the buffer sheds with `ket_scripts_hook_dropped_total` |
 
+**As built (Milestone B, #61).** Cron handlers carry `schedule: {cron, timezone, catch_up}` in the env registry; `Ket.Scripts.Jobs.Scheduler` (queue `default`, every minute) first syncs `script_schedules` from the registries the node holds (envs whose registry is not loaded are left untouched, so a cold start loses nothing), then fires due rows as `Ket.Scripts.Jobs.Cron` jobs (queue `scripts`, 5 attempts, dead letters) unique on `schedule_key = env:script:name:<occurrence ISO>` in every state for a day, and compare-and-sets `next_run_at`; the key is also `ctx.invocation.idempotencyKey`. An occurrence more than 120 s late is skipped unless `catchUp`, which fires missed occurrences at most 100 per schedule and tick. Time zones are IANA names (dependency `tz`); DST gaps run at the first instant after, repeated hours once. Expressions are Oban's five-field grammar (`@reboot` and never-matching dates rejected at install).
+
 ### 10.2 Job shape
 
 ```elixir
@@ -2244,6 +2246,8 @@ Risks
 | `script_dead_letters.list/retry/discard` | `scripts:deploy` | discard: destructive | named `scripts.dead_letters.*` before the one-dot Op grammar |
 | `script_handlers.list`, `script_handlers.stats`, `script_breakers.list` **[added]** | `scripts:read` | never | installed handlers; per-hook counts and p50; breaker states per scripts node |
 | `script_handlers.reload`, `script_breakers.reset` **[added]** | `scripts:deploy` | never | re-read the env's registry on every node; close one breaker |
+| `script_schedules.list` **[added]** | `scripts:read` | never | cron schedules of the env: cron, tz, enabled, catch-up, next/last run |
+| `script_schedules.update`, `script_schedules.run` **[added]** | `scripts:deploy` | never | per-env enable toggle (a resumed schedule skips what it missed); run once now as a durable job |
 | `scripts.types.generate` | `scripts:read` | never | |
 | `scripts.dev_bridge` | `scripts:write` | never | prod = read-only |
 | `config_vars.*` | `config:write` / `config:read` | `:production` for set_value | |

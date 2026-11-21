@@ -93,6 +93,13 @@ defmodule Ket.Scripts.Dispatch.Registry do
     ArgumentError -> nil
   end
 
+  # the envs with an installed registry on this node
+  def envs do
+    :ets.select(@table, [{{{:scripts, :"$1"}, :_, :_}, [], [:"$1"]}])
+  rescue
+    ArgumentError -> []
+  end
+
   def lookup(env_id, hook_id) do
     case read(env_id) do
       %{hooks: %{^hook_id => {family_id, variant, handlers}}} = env ->
