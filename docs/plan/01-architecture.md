@@ -57,6 +57,7 @@ Owner-listed features are unmarked; features added for competitive parity are ma
 | | Cohorts (static + dynamic) **[added]** | v1 | `Ket.Cohorts` | all |
 | | Group / account analytics (B2B) **[added]** | v1 | `Ket.Users` | PostHog groups, Amplitude accounts |
 | | SQL editor over own data, with HogQL-style sugar (OD-42) **[added]** | v1 | `Ket.Query` | PostHog HogQL |
+| | Prompt → insight: the agent writes an InsightSpec or KetQL plus an optional capability-free transform script; SQL insights, view tiles, dashboard variables and scheduled reports (R-20, 02 §10.9) | v1 | `Ket.Insights`, `Ket.Agent` | PostHog AI, Hex |
 | | Web analytics dashboard (pages, referrers, UTM, vitals) **[added]** | v1 | `Ket.Query` | PostHog web, Plausible |
 | | Event schema registry / data governance (allow/deny, PII tags) **[added]** | v1 | `Ket.Events` | Amplitude Govern, Mixpanel Lexicon |
 | | Session replay, web and mobile (OD-10) **[added]** | later | `Ket.Replay` | PostHog, LogRocket |
@@ -82,6 +83,7 @@ Owner-listed features are unmarked; features added for competitive parity are ma
 | | Satisfaction estimation from AI interactions: `$ai_interaction` capture in `@ket/js`, heuristic estimator writing `source=estimated` feedback, prefilled `<AIFeedback>` widget, learned model, opt-in LLM judge (secret key only, OD-60) — all v1 (OD-12) | v1 | `Ket.AI.Satisfaction` | — |
 | Flags | Feature flags (%, incremental %, expression rules, script toggles) | v1 | `Ket.Flags` | LaunchDarkly, GrowthBook |
 | | User-targeted flags (behavior-driven via scripts) | v1 | `Ket.Flags`, `Ket.Scripts` | Statsig |
+| | Per-user behavior policies: behavior vectors, per-flag delta vectors, a `policy` rule that serves each user the variants that move them closest to weighted targets (R-16, 05 §8.6) | v1 | `Ket.Behavior`, `Ket.Policies` | uplift modelling, contextual bandits |
 | | Multivariate + JSON payload flags **[added]** | v1 | `Ket.Flags` | all |
 | | Local evaluation in server SDKs + edge-evaluated bootstrap **[added]** | v1 | `Ket.Flags` | LaunchDarkly |
 | | Experiments / A-B with stats: frequentist + sequential + CUPED, Bayesian available (OD-48) **[added]** | v1 | `Ket.Experiments` | Statsig, GrowthBook |
@@ -102,6 +104,7 @@ Owner-listed features are unmarked; features added for competitive parity are ma
 | | Computed data (scripts compute & store; apps read; updates via SSE, WebSocket, ETag polling and outbound webhooks, OD-43) | v1 | `Ket.Computed` | Statsig ID lists |
 | | User Store (code name `UserKV`, OD-18) | v1 | `Ket.UserKV` | — |
 | | App DB connectors (Postgres, MySQL, Redis, MongoDB, HTTP) | v1 | `Ket.Connectors` | — |
+| | Git-backed scripts: one repo per project over smart HTTP, environments as protected `env/<env>` branches, free branches routed by `branch` flags, linked GitHub/Gitea/GitLab remotes (R-15, R-18, 03 §21) | v1 | `Ket.Git` | Vercel/Netlify git deploys |
 | | Outbound webhooks (project and org level, OD-84) + event destinations **[added]** | v1 | `Ket.Pipelines` | PostHog CDP |
 | | Warehouse export (S3/Parquet, BigQuery, Snowflake) **[added]** | v1 | `Ket.Pipelines` | Amplitude, PostHog |
 | | Alerts & subscriptions (threshold on insight, digest emails) **[added]** | v1 | `Ket.Alerts` | Mixpanel, Amplitude |
@@ -123,6 +126,8 @@ Owner-listed features are unmarked; features added for competitive parity are ma
 | | SSO (OIDC/SAML), SCIM, 2FA/passkeys **[added]** | v1 (OIDC, 2FA, passkeys) / later (SAML, SCIM) | `Ket.Accounts` | all enterprise |
 | Platform | Markdown docs + generated markdown references (script API, REST, MCP), `llms.txt` (R-4) | v1 | `docs/`, `mix ket.docs.gen` | — |
 | | First-party ingest domain / reverse-proxy guide **[added]** | v1 | docs + `Ket.Ingest` | PostHog |
+| | Fine-grained API keys: grants (permission or role × projects/envs × name pattern), optional expiry, IP allowlist, surfaces (REST, MCP, git), rotation with grace (R-19, §4.3) | v1 | `Ket.Keys`, `Ket.Authz` | GitHub fine-grained PATs |
+| | Native offload: Rust only for measured-hot pure functions and new numeric kernels, in the `ket_native` crate (R-17, §11.4) | v1 | `Ket.Native` | — |
 
 Rationale for the competitive additions (2026-11 review, re-tiered by 10 Part 2):
 - **Revenue analytics (v1)**: every analytics competitor ships MRR/LTV; without it the experiment revenue metrics have no baseline. Cheap: it reuses incoming-webhook presets and one CH table.
@@ -241,7 +246,7 @@ flowchart LR
 
 ### 2.3 Request paths (normative summaries; deep designs elsewhere)
 
-**Public routing** (OD-86): every node serves one public listener (`KET_HTTP_PORT`, default 8080) behind one hostname (`KET_PUBLIC_URL`). The first plug, `KetWeb.PathDispatch`, matches the path prefix before any Phoenix session/CSRF/parsers run: `/i/`, `/f/`, `/c/`, `/ofrep/` → `KetWeb.Edge.Router`; `/ai/` → `KetWeb.AI.Router`; everything else → the `KetWeb.Endpoint` pipeline. A prefix whose role is not running on this node returns `421 misdirected_request` (a load balancer misconfiguration). In Helm the Ingress routes the same prefixes to the `ket-edge` and `ket-api` Services (§10.2). SDKs take an explicit host; there is no default Ket domain (OD-75).
+**Public routing** (OD-86): every node serves one public listener (`KET_HTTP_PORT`, default 8080) behind one hostname (`KET_PUBLIC_URL`). The first plug, `KetWeb.PathDispatch`, matches the path prefix before any Phoenix session/CSRF/parsers run: `/i/`, `/f/`, `/c/`, `/ofrep/` → `KetWeb.Edge.Router`; `/ai/` → `KetWeb.AI.Router`; `/<org>/<project>.git/` → `KetWeb.Git` (git smart HTTP, R-18, 03 §21; project slugs may not end in `.git`); everything else → the `KetWeb.Endpoint` pipeline. A prefix whose role is not running on this node returns `421 misdirected_request` (a load balancer misconfiguration). In Helm the Ingress routes the same prefixes to the `ket-edge` and `ket-api` Services (§10.2). SDKs take an explicit host; there is no default Ket domain (OD-75).
 
 **Ingest** (`POST /i/v1/batch`): Bandit → `KetWeb.PathDispatch` → `KetWeb.Edge.Router` (plain `Plug.Router`, no Phoenix session/CSRF) → `Ket.Keys.authenticate_public/1` (ETS lookup by key hash, ≤ 5 µs) → `Ket.Ingest.RateLimit` (ETS token bucket) → `Ket.Wire.decode/1` (codec from the KPK frame: deflate-raw from browsers, zstd from server SDKs, gzip accepted; then packed rows decoded by the `ket_wire` Rust NIF, OD-34; 02 §4.3) → `Ket.Ingest.Enrich` (GeoIP, UA parse, server timestamp, clock-skew correction) → `Ket.Ingest.WAL.append/2` (group-commit fsync) → sync event hooks, if any (R-5: `Ket.Shard.dispatch_events/4` per-user uuid dedupe → counter increment → awaited hook invocation within the hook deadline, fail-open; 03 §6.3) → **HTTP 200 `{accepted: n}`** → in-memory handoff to `Ket.Ingest.Batcher` (per CH table), `.background` event hooks (same dispatch, not awaited), `Ket.Shard.record_activity/2` (last-seen), and the edge-local hook WAL consumer for durable `.background` hooks (03 §10.1). Batcher → `Ket.CH.insert_rowbinary/3` → WAL checkpoint. Batches whose events have no sync hook skip the hook step entirely; P1/P2 (§11) are measured that way.
 
@@ -285,6 +290,7 @@ ket/
 │  ├─ priv/runtime/             # workerd host bundle + capnp templates (copied from runtime/ at build)
 │  ├─ priv/docs/                # copy of docs/ (except docs/plan) baked into the image for /docs, /llms.txt, docs MCP
 │  ├─ native/ket_wire/          # Rust NIF (rustler): KPK row decoder (OD-34), cargo-fuzz targets
+│  ├─ native/ket_native/        # Rust NIF (rustler): numeric kernels and measured-hot offloads (R-17, §11.4)
 │  ├─ test/                     # ExUnit; test/support/{fixtures,ch_case,repo_case}.ex
 │  └─ bench/                    # Benchee scripts, one per hot path (§11.3)
 ├─ runtime/                     # workerd side (TypeScript)
@@ -369,12 +375,17 @@ Boundary-enforced top-level contexts. A context exposes only its top module plus
 | `Ket.Alerts` | Insight alerts, subscriptions |
 | `Ket.Compliance` | Consent, DSR (delete/export), retention policies |
 | `Ket.Agent` | Dashboard agent runs |
+| `Ket.Behavior` | Behavior spaces and user behavior vectors (02 §9.6) |
+| `Ket.Policies` | Behavior policies: deltas, scorers, assignment, `policy` rule data (05 §8.6) |
+| `Ket.Git` | Git object store, refs, smart-HTTP protocol, ref-update pipeline, linked remotes (03 §21) |
+| `Ket.Native` | `ket_native` NIF wrappers; called only from owning contexts (§11.4) |
 | `Ket.MCP` | MCP server (transport + tool mapping to Ops; docs-only profile) |
 | `KetWeb.PathDispatch` | First plug on the public listener: routes by path prefix to edge, AI or endpoint (§2.3) |
 | `KetWeb.Edge` | Edge router (ingest, flags, computed, OFREP) |
 | `KetWeb.AI` | AI proxy router (`/ai/v1`, `/ai/v1beta`) |
 | `KetWeb.Endpoint` | Dashboard, `/api/v1`, `/mcp`, `/socket`, `/oauth`, `/docs`, `/llms.txt` |
 | `KetWeb.Bridge` | UDS listener for workerd → Elixir calls |
+| `KetWeb.Git` | Git smart HTTP (`/<org>/<project>.git/…`), routed by `KetWeb.PathDispatch` (03 §21.5) |
 | `KetWeb.Admin` | `/metrics`, `/_health/*` on admin port |
 
 Oban workers live inside their owning context: `Ket.Crashes.Jobs.Symbolicate`, `Ket.Pipelines.Jobs.DeliverWebhook`.
@@ -386,7 +397,7 @@ Oban workers live inside their owning context: `Ket.Crashes.Jobs.Symbolicate`, `
 - Node 24 LTS, pnpm 10, Turborepo, Vite (via TanStack Start), Vitest, Playwright, Biome (lint+format for TS).
 - workerd: npm `workerd` package, version is a date ([README](https://github.com/cloudflare/workerd)); pinned and vendored into the Docker image.
 - Compression: OTP 28+ ships a `zstd` module in stdlib ([docs](https://www.erlang.org/doc/apps/stdlib/zstd.html)); use it for frame decompression. Note: no dictionary *creation* API in OTP — dictionaries for the packed format are trained offline with the `zstd` CLI.
-- Rust stable (pinned in `mise.toml`) + `rustler` for `ket_wire` (OD-34). The NIF is compiled in the Docker build stage; no precompiled-binary download path is needed because Docker is the only distribution (OD-85). Batches whose decode can exceed 1 ms run on a dirty CPU scheduler.
+- Rust stable (pinned in `mise.toml`) + `rustler` for `ket_wire` (OD-34) and `ket_native` (§11.4). The NIF is compiled in the Docker build stage; no precompiled-binary download path is needed because Docker is the only distribution (OD-85). Batches whose decode can exceed 1 ms run on a dirty CPU scheduler.
 
 ### 3.4 CI (GitHub Actions)
 
@@ -396,7 +407,8 @@ Oban workers live inside their owning context: `Ket.Crashes.Jobs.Symbolicate`, `
 | `elixir-test` | PR | matrix `{app_db: postgres17, libsql_local, turso_remote*}` on ClickHouse LTS only (owner, 2026-11-21); `*` turso_remote nightly only | fail on any |
 | `js` | PR | `turbo run lint typecheck test build` (affected only) | fail on any |
 | `runtime` | PR touching `runtime/**` or `Ket.Scripts.*` | vitest with real workerd, bridge contract tests against a booted Elixir node | fail |
-| `native` | PR touching `server/native/**` | `cargo fmt --check`, `clippy -D warnings`, `cargo test`, `cargo audit`, `cargo-fuzz` 5 min per target on the decoder (nightly: 1 h) | fail on any; any fuzz crash fails |
+| `native` | PR touching `server/native/**` | per crate (`ket_wire`, `ket_native`): `cargo fmt --check`, `clippy -D warnings`, `cargo test`, `cargo audit`, `cargo deny` (licenses), `cargo-fuzz` 5 min per target (nightly: 1 h); `ket_native` kernels also run the differential tests against their Elixir oracles (§11.4) | fail on any; any fuzz crash fails |
+| `git-interop` | PR touching `Ket.Git.*`, `KetWeb.Git` | real `git` (≥ 2.26, CI-only dependency) clones, fetches and pushes against a booted node: protocol v2 fetch, receive-pack with `report-status`, `side-band-64k`, `atomic`, `push-options`; pack fuzz target 5 min (03 §21) | fail |
 | `wire-conformance` | PR touching `packages/wire`, `server/native/**` or any SDK | every SDK encodes/decodes golden vectors; the NIF decoder round-trips them | fail |
 | `openapi` | PR | regenerate OpenAPI, `oasdiff breaking` vs `main` | fail on breaking unless label `api-break-approved` |
 | `docs` | PR | `mix ket.docs.gen` + `git diff --exit-code docs/reference` (generated markdown is current), relative-link check over `docs/**/*.md` and `llms.txt` | fail |
@@ -506,6 +518,10 @@ Registered prefixes (all plan files MUST use these; add new ones here):
 | `res` | agent result ref (07) | `sso` | SSO connection (08) |
 | `dom` | verified domain (08) | `tea` | team (08) |
 | `wdl` | webhook delivery = `webhook-id` (08) | `rev` | revenue event source (v1, `Ket.Revenue`) |
+| `bsp` | behavior space (02 §9.6) | `pol` | behavior policy (05 §8.6) |
+| `plm` | policy model (05 §8.6) | `rpt` | scheduled report (02 §10.9) |
+| `repo` | git repository, one per project (03 §21) | `rmt` | linked git remote (03 §21.6) |
+| `dpr` | deploy request: a deploy waiting for env approval (03 §21.4) | | |
 
 CI lint `plan-registry` (§3.4) greps `docs/plan/*.md` for `` `[a-z]{2,4}_` `` id prefixes in code spans and `KET_[A-Z_]+` env vars and fails when one is not registered in this file.
 
@@ -518,13 +534,15 @@ Format: `ket_<kind>_<30 random base62><6 base62 CRC32 of the preceding part>`. T
 | Public ingest key | `ket_pk_` | one environment (+ optional client) | No (shipped in apps) | browser/mobile SDKs | ingest, flag eval (client-safe flags only), computed values marked `public`, feedback submit, surveys fetch. Identity claims are **unverified** unless accompanied by a Ket user token (§4.7) |
 | Secret server key | `ket_sk_` | one environment (its project for project-scoped Ops) ∩ optional `scopes` | Yes | server SDKs, backends | everything `pk` can + trusted overrides (timestamps, identify any user), flag rule download for local eval, User Store r/w, computed r/w, AI proxy, and **every Op of its environment and project on `/api/v1`** (the app API, R-3: anything a script or the dashboard can do). Org-level Ops (members, SSO, instance) need a member token. Actor kind `:api_key`. |
 | AI virtual key **[added]** | `ket_vk_` | one environment + model allowlist + budget | Yes | app backends, or client-side AI with per-user caps | AI proxy only |
-| Personal access token | `ket_pat_` | member; optional scope list + project/env restriction; expiry required (max 1 y) | Yes | CLI, scripts, CI | management API as the member, ∩ scopes |
-| Service account token **[added]** | `ket_sat_` | org-owned bot identity with a role; no human | Yes | CI deploys (`ket scripts deploy`) | management API per its role |
+| Personal access token | `ket_pat_` | member; optional grants (§4.5); expiry required (max 1 y) | Yes | CLI, scripts, CI, MCP clients, `git` | management API as the member, ∩ grants |
+| Service account token **[added]** | `ket_sat_` | org-owned bot identity; authority = its grants only (§4.5), capped by the creator's permissions at issue; expiry optional (R-19) | Yes | CI deploys (`ket scripts deploy`, `git push`), MCP clients | management API per its grants |
 | MCP access token | `ket_mcp_` | OAuth 2.1 access token (1 h), scopes ∩ member perms; `api_keys.oauth_grant_id` links it to its grant (07 §4.10) | Yes | MCP clients | Ops as MCP tools, ∩ scopes |
 | MCP refresh token | `ket_mcr_` | OAuth refresh token (30 d, rotated on use) | Yes | MCP clients | mint `ket_mcp_` only |
 | Ket user token | (JWS, not a `ket_` string) | one end user of one env, ≤ 7 d | No (per-user, short-lived) | client SDKs | prove `app_user_id` on pk traffic (§4.7) |
 | Agent run token | `ket_agt_` | minted per agent run, TTL = run length (max 2 h), scopes ∩ invoking member perms | internal | `Ket.Agent` | Ops, with confirmation gates (§9.3) |
 | Bridge capability | (opaque, not a `ket_` string) | one script invocation | internal | workerd → bridge | only the bridge ops granted to that hook |
+
+Fine-grained keys (R-19): `pat`, `sat` and `sk` rows carry key-level restrictions checked in `Ket.Keys.authenticate/2` (which receives the peer IP, resolved with the `KET_INGEST_TRUSTED_PROXIES` rules): `ip_allow` (CIDR list, empty = any), `surfaces` (subset of `rest`, `mcp`, `git`; `pk`/`vk` ignore it), `expires_at` (`sat`: optional; the dashboard suggests 90 d; an admin may create a non-expiring key). Rotation (`keys.rotate {key_id, grace_s = 86400}`) issues a new token with the same grants and `family_id` and sets the old row's `expires_at = min(expires_at, now + grace)`; audit identity is the family. On `/mcp`, `sat`/`pat` are accepted when `surfaces` contains `mcp` and a grant covers `mcp:connect` (07 §4.10); such a session confirms like an `:mcp` actor. Git (03 §21.5) takes HTTP Basic with a `pat` or `sat` token as password when `surfaces` contains `git`.
 
 Key revocation: DB update + PubSub `keys:<hash_prefix>` broadcast; nodes drop the ETS entry. Max propagation p99 1 s (§11). `last_used_at` is accumulated in memory and flushed every 60 s (never a write per request).
 
@@ -539,12 +557,14 @@ Key revocation: DB update + PubSub `keys:<hash_prefix>` broadcast; nodes drop th
 
 - RBAC limits what each trusted member may change (and which envs they see); it is not a defense against hostile tenants (R-1).
 - Permission strings `<resource>:<action>`; actions `read | write | delete | deploy | admin` plus specials (`pii:read`, `data:export`, `members:manage`, `secrets:reveal`). Without `pii:read`, PII-tagged values are **masked** in every response (OD-26).
-- Registered permission resources (plans may add actions, not resources, without updating this list): `analytics`, `insights`, `cohorts`, `sql`, `events`, `users`, `computed`, `crashes`, `feedback`, `flags`, `experiments`, `scripts` (+ `scripts:grant`), `config`, `secrets`, `connectors`, `jobs`, `ai` (`read/write/admin/debug`), `pipelines`, `messaging` (`read/write/send/admin`), `offers`, `audiences` (`audiences:sync`), `alerts`, `compliance`, `audit`, `members`, `instance` (`instance:admin`), `agent`, `mcp`.
+- Registered permission resources (plans may add actions, not resources, without updating this list): `analytics`, `insights`, `cohorts`, `sql`, `events`, `users`, `computed`, `crashes`, `feedback`, `flags`, `experiments`, `scripts` (+ `scripts:grant`), `config`, `secrets`, `connectors`, `jobs`, `ai` (`read/write/admin/debug`), `pipelines`, `messaging` (`read/write/send/admin`), `offers`, `audiences` (`audiences:sync`), `alerts`, `compliance`, `audit`, `members`, `instance` (`instance:admin`), `agent`, `mcp`, `keys` (`read/write`; R-19).
 - Built-in org roles: `owner`, `admin`, `member`, `viewer`. Built-in project roles: `project_admin`, `developer`, `analyst`, `viewer`. Effective permissions = org role ∪ project role grant. Custom roles — v1.
 - Single check: `Ket.Authz.can?(%Ket.Actor{} = actor, permission, resource)` where resource carries `org_id/project_id/env_id`. Every Op declares its permission; the Ops runner calls `can?` — contexts never re-implement checks.
-- `%Ket.Actor{kind: :member | :service_account | :api_key | :agent | :mcp | :script | :system, id, org_id, on_behalf_of: mem_id | nil, scopes: [...] | :all, env_ids: [...] | :all, request_id}`.
+- `%Ket.Actor{kind: :member | :service_account | :api_key | :agent | :mcp | :script | :system, id, org_id, on_behalf_of: mem_id | nil, grants: compiled | :all, via: :rest | :mcp | :git | :cli | nil, key_id, request_id}`. `scopes`/`env_ids` remain derived fields while legacy rows load.
+- **Grants (R-19).** `api_keys.grants` is a list (≤ 50) of `{perm | role, envs | projects, match?}`: `perm` uses the 07 §4.11 hierarchy (`admin ⊃ delete ⊃ write ⊃ read`, `deploy ⊃ write` for scripts and flags, `<resource>:*`); `role` expands to a built-in or custom role's matrix, evaluated per call. `envs: [env_id]` or `projects: [prj_id] |envs: [key env] | "*"` (every env of those projects). `match` narrows by name pattern (glob, `*` only), v1 matchers: `flag` (key), `script` (slug), `branch` (git branch), `insight` and `dashboard` (name). An Op opts in by declaring `resource_key:` (§9.3); a grant with `match` never covers an Op without `resource_key` (fail closed; list Ops filter results with `Ket.Authz.filter_keys/3`). Legacy `scopes` (string list, `"all"`) load as `[{perm: s, envs: [key env] \| "*"}]` in `Ket.Keys.Cache.row/2`, so old keys behave unchanged. The cache compiles grants into `%{perm_prefix => [grant]}`: one map lookup plus a few glob matches per check (budget P29).
+- **Authority per key kind**: `sat` = its grants only; issuing needs `keys:write` and the creator must hold every granted permission on every scope it names (`members`, `instance`, `audit` grants need org owner); a later demotion of the creator does not shrink the key (an org asset) but `keys.list` flags it `exceeds_creator`. `pat` = grants ∩ the member's current roles. `sk` = every non-org Op of its env/project ∩ grants if set. `mcp`/`agt` unchanged (07 §4.10). A malformed grant row loads as no permission and increments `ket_keys_invalid_grants_total`.
 - Scripts run as actor kind `:script` with permissions derived from the hook's declared capabilities (the scripting plan defines the capability list). Each bridge op is backed by the same Op (or its fast-path function) that the app API exposes (R-3, §9.3), so a script can never do something the secret-key API cannot.
-- Environment protection **[added]**: environments of kind `production` MAY require approval (second member) for `flags:write`, `scripts:deploy` — v1.
+- Environment protection **[added]**: environments of kind `production` MAY require approval (second member) for `flags:write`, `scripts:deploy` — v1. The `scripts:deploy` gate covers dashboard deploys, `git push` to the env branch and branch routing in that env alike: each creates a deploy request (`dpr_`, 03 §21.4) that a second member approves; nothing goes live before.
 
 ### 4.6 Core tenancy DDL (Postgres shown; SQLite mapping in §5.3)
 
@@ -635,9 +655,16 @@ CREATE TABLE api_keys (
   name            text NOT NULL,
   display_prefix  text NOT NULL,
   token_hash      bytea NOT NULL UNIQUE,               -- sha256
-  scopes          jsonb NOT NULL DEFAULT '"all"',
+  scopes          jsonb NOT NULL DEFAULT '"all"',  -- legacy; loaded as grants when grants is null
+  grants          jsonb,                           -- §4.5 grant list (R-19); null = legacy scopes
+  ip_allow        jsonb NOT NULL DEFAULT '[]',     -- CIDR list, empty = any
+  surfaces        jsonb NOT NULL DEFAULT '["rest","mcp","git"]',
+  family_id       uuid,                            -- id of the first key of a rotation chain
+  rotated_from    uuid REFERENCES api_keys(id),
+  description     text,
   expires_at      timestamp(6),
   last_used_at    timestamp(6),
+  last_used_ip    text,                            -- flushed with last_used_at (60 s)
   revoked_at      timestamp(6),
   created_by      uuid,
   inserted_at     timestamp(6) NOT NULL
@@ -651,6 +678,8 @@ CREATE TABLE audit_entries (
   actor_kind    text NOT NULL,
   actor_id      text NOT NULL,                         -- prefixed id
   on_behalf_of  text,
+  key_id        uuid,                                  -- authenticating api_keys row, if any (R-19)
+  via           text,                                  -- rest | mcp | git | cli | dashboard
   op            text NOT NULL,                         -- 'flags.update'
   resource_type text NOT NULL,
   resource_id   text,
@@ -1062,7 +1091,8 @@ defmodule Ket.Ops.Flags.Update do
     http: {:patch, "/api/v1/environments/:env_id/flags/:flag_id"},
     confirm: :production,                    # :never | :destructive | :production | :always
     dry_run: true,
-    idempotent: false
+    idempotent: false,
+    resource_key: {:flag, [:flag_key]}       # optional: name a key grant `match` can narrow (§4.5)
 
   @impl true
   def run(actor, input, opts), do: Ket.Flags.update_flag(actor, input.flag_id, input)
@@ -1073,6 +1103,7 @@ end
 - REST router, OpenAPI document (`/api/v1/openapi.json`), MCP `tools/list`, and agent tool definitions are **generated** from the registry. MCP/agent tool name = op name with `.` → `_` (`flags_update`), because several LLM APIs restrict tool names to `[A-Za-z0-9_-]{1,64}`.
 - An Op not in the registry cannot be called by MCP or the agent. CI test asserts every REST route maps to an Op.
 - **App API parity (R-3).** Every Op is exposed on REST and callable with a `ket_sk_` key for its env/project (or a member token). The dashboard SPA calls only `/api/v1`, and every bridge op is implemented by calling an Op or its fast-path function, so nothing is dashboard-only or script-only. `exposure` may drop `:mcp` or `:agent` for an Op, never `:rest`. CI job `parity` (§3.4) enforces all three rules. Two bridge ops are plumbing, not features, and have no REST twin: `net.fetch` (exists only because script code has no direct network; an app uses its own HTTP client) and `secrets.get` (secrets are write-only from outside, §16 "Secret"); the `parity` check carries them as a named allowlist.
+- `resource_key: {type, input_path}` (optional) adds `%{type: :flag, key: "checkout-v2"}` to the resource given to `can?/3`, so a key grant with `match` (§4.5) can cover the call; types `:flag`, `:script`, `:branch`, `:insight`, `:dashboard`.
 - Additional Op metadata (registered for 07 §2.1 and 08 §3): `risk`, `exposure` (`[:rest, :mcp, :agent]`), `toolset`, `core`, `undo` (inverse Op), `sensitive_inputs`, `pii_output`, `long_running`, `renderer`, `examples`, `errors`, `description`, `sensitive` (sudo mode). `Ket.Ops.run/4` accepts `approved_proposal:` and `dry_run:`; dry-run output is `{changes: [{path, old, new}], summary, impact}`. `Ket.Authz` supports an `:interactive` requirement (approving needs a member session credential, never an agent/MCP token).
 
 ### 9.4 Public HTTP conventions
@@ -1228,6 +1259,7 @@ Re-basing from the earlier 8 vCPU / 16 GB reference: CPU-bound throughput was ha
 | P26 | SDK browser bundle | — | core ≤ 12 KB gz, + flags ≤ 4 KB, + feedback widget lazy | — | — | tree-shaking, packed format | size-limit in CI |
 | P27 | Identify / merge processing | ≥ 10k identify ops/s per env, ≥ 25k/s per node (est.) | 1 ms | 10 ms (notify → override written to batcher) | identity hot map ≤ 1M entries/node | identity owner partitioned by `phash2(anonymous_id, 32)` within the env (02 §8.3); over a partition's 10k mailbox bound → shed to the 5-min reconcile job (merge delayed, never lost) with `ket_identity_shed_total` | `bench/identify` |
 | P28 | Event-hook dispatch at owner (dedupe + counter + ctx build) | 50k events/s per node (est.) | 15 µs | 100 µs | uuid LRU ≤ 4,096 per hot user | serialized per user in the shard partition | `bench/dispatch_events` |
+| P29 | API key authenticate + grant check (50 grants, CIDR check, R-19) | — | 1 µs | 2 µs (est.) | grants compiled into the ETS key row | `%{perm_prefix => [grant]}` lookup, precompiled globs and CIDRs | `bench/authz.exs` |
 
 Not halved, and why: P5 is per core; P3, P8, P24 are timer- or flush-bound; P7, P21, P26 run on the client; P12, P16, P17 are single-request latencies; P10 is bounded by memory per stream (10k × 64 KB = 640 MB of 8 GB) and owner-confirmed (OD-59), but its per-chunk CPU on 4 vCPU is the least certain number in this table; P23 is a footprint; SQLite Oban is single-writer and disk-bound.
 
@@ -1252,6 +1284,31 @@ Rule: a subsystem plan MAY tighten these but MUST NOT loosen them without owner 
 - **Profiling toolbox**: `:observer_cli` + `recon` in prod (admin-port remote shell, audited), `eflambe`/`perf` with `+JPperf true` for flame graphs, `:telemetry` spans everywhere, CH `system.query_log` digest per release, Chrome DevTools/Lighthouse traces for the SPA.
 - **Telemetry**: every Op and hot path emits `[:ket, <context>, <action>, :start | :stop | :exception]`; Prometheus metrics `ket_<context>_<name>_<unit>` on admin port; OpenTelemetry traces optional (OTLP).
 - **Perf report**: each release updates `docs/performance.md` with the budget table and measured values on the reference hardware (R-4, OD-39).
+
+### 11.4 Native offload rule (R-17)
+
+Rust moves are decided by measurement, not by taste. A path moves to a NIF only when **all** hold:
+1. It has a budget row and its harness misses it on the reference runner, **or** a CPU profile at reference load shows it ≥ 10 % of node CPU.
+2. It is a pure function of bounded input: no I/O, no callbacks into the BEAM, no state shared with Elixir.
+3. The Rust version is ≥ 3× faster **including** NIF call and term construction, in the same harness.
+4. The Elixir implementation stays in `test/support` as the differential-test oracle (StreamData), not as a production fallback: one production path, as OD-34.
+
+Exception: new numeric kernels above ~10⁷ flops per call with no Elixir version (behavior vectors: batch scoring, PCA, k-means++, 02 §9.6) are written in Rust directly. Untrusted complex formats (minidumps, debug files) go to sidecars (06), never a NIF.
+
+Where it lives: `server/native/ket_wire` keeps the wire codec (its audited dependency set is unchanged, 02 §4.14). Everything else goes to `server/native/ket_native` (module `Ket.Native`, own Boundary context with `exports: []`, called only through wrappers in the owning contexts such as `Ket.Behavior.Kernels` and `Ket.Ingest.Geo.Native`). Same rules as `ket_wire`: `#![forbid(unsafe_code)]`, `panic = "unwind"`, `cargo deny` with licenses limited to MIT/Apache-2.0/BSD/ISC/Zlib/Unicode, `cargo audit`, `clippy -D warnings`, fuzz targets for every parser; built in the Docker image and by `scripts/dmix` on Windows. Work ≤ 1 ms runs on the normal scheduler, larger work on `DirtyCpu`, chunked so one call is ≤ 100 ms and the Elixir caller loops (cancellable); inputs and outputs are binaries of packed `f32`, never float lists.
+
+Candidates (each gets a harness `server/bench/native/<name>.exs` with fixtures in `bench/fixtures/native/`, run by `just bench native`, and a Part 1 decision row "pending measurement" in 10-decisions; nothing moves before a developer runs the harness):
+
+| Path | Today | Rust option | Move when |
+|---|---|---|---|
+| GeoIP lookup (02 §3.4, I5 ≤ 3 µs) | `locus` (Erlang mmdb reader) | `maxminddb` crate, DB read into memory (no mmap: a replaced file under mmap is SIGBUS), hot reload by swapping a `ResourceArc` | I5 geo p99 > 3 µs |
+| RowBinary encode (02 §6.4) | Elixir, compiled per column list | fused into the `ket_wire` decode output | encode ≥ 15 % of edge CPU (I4) |
+| murmur3 bucketing (05 §4.1) | Elixir | 20-line NIF, normal scheduler | F2 misses and the hash is ≥ 30 % of it |
+| CH result decode for ≥ 1M-row charts | Elixir | NIF decoder | Q-rows with ≥ 1M result rows miss |
+| Git pack index / delta resolve (03 §21) | Elixir (`:zlib`) | `gix-pack` (MIT/Apache-2.0) | R18 (push) misses |
+| Behavior kernels (02 §9.6) | — | Rust from the start (exception above) | — |
+
+Not candidates: UA parsing (the LRU makes misses cold, and a different regex corpus changes results), SHA-256/zstd/JSON (already C in OTP), KEX regex (semantics must match the SDKs, 05 §3.8), script bundling (once per version, under `MuonTrap`; a long-lived esbuild service process is the cheap fix if builds of many scripts are slow), symbolication (sidecar). Profiling recipe: `docs/guides/self-hosting/profiling.md` (`+JPperf true`, `perf record -g`, flame graph, `:tprof` call counts at the I1 rate); results go to `docs/performance.md`.
 
 Open questions — none. Answered: reference hardware is 4 vCPU / 8 GB / NVMe (OD-39); benchmarks run both topologies with the 1-node number as headline (OD-38); 10k streams/node stays, with LB TLS termination stated (OD-59).
 

@@ -87,6 +87,7 @@ declare global {
       offers?: boolean;                                       // ctx.user.offers.grant / revoke
       journeys?: boolean;                                     // journeys.enroll
       pii?: boolean;                                          // receive raw PII-tagged props (else masked)
+      policies?: "read" | "write";                        // policies.policy(k): read = assignment/explain, write = update (05 §8.6)
       // No net or secrets entries: any host and any project secret are allowed (R-1, §5.5, §11).
     }
 
@@ -555,6 +556,72 @@ declare global {
     }
     interface WebhooksApi { incoming(name: string): { get receive(): HookPoint<IncomingWebhookContext>; set receive(h: HookSlot<IncomingWebhookContext>) } }
 
+    // ───────── Behavior, policies, insight transforms (02 §9.6, §10.9; 05 §8.6) ─────────
+    /** behavior.vector needs users: "read". */
+    interface BehaviorVector {
+      readonly space: string; readonly modelVersion: number; readonly cluster: number;
+      /** Top 32 dimensions by |z|, e.g. {"evt:purchase": 1.8}. */
+      readonly dims: Readonly<Record<string, number>>;
+    }
+    interface BehaviorApi { vector(user: UserRef, space: string): Promise<BehaviorVector | null> }
+    /** flag key → variant key */
+    type PolicyAssignment = Readonly<Record<string, string>>;
+    interface PolicyExplain {
+      readonly assignment: PolicyAssignment | null;
+      readonly reason: "policy" | "explore" | "holdout" | "learning" | "excluded" | "halted";
+      readonly scores: ReadonlyArray<{ readonly assignment: PolicyAssignment; readonly margin: number; readonly sigma: number }>;
+      readonly modelVersion: number | null;
+      /** true when the model was fitted with deltaSource "observational" (possibly biased). */
+      readonly biased: boolean;
+    }
+    interface PolicyPatch {
+      exploreBp?: number; holdoutBp?: number; deltaSource?: "randomized" | "observational"; minMarginZ?: number;
+      targets?: ReadonlyArray<{ key: string; weight: number }>; caps?: Readonly<Record<string, number>>; status?: "active" | "paused";
+    }
+    interface PolicyTargetContext extends BaseContext {
+      readonly user: null;
+      readonly policy: { readonly key: string; readonly target: string; readonly dims: ReadonlyArray<string> };
+    }
+    type PolicyTargetResult = { dims: Record<string, number> } | { cohort: CohortKey };
+    interface PolicyDecideContext extends BaseContext {
+      readonly user: null;
+      readonly policy: { readonly key: string; readonly modelVersion: number };
+      readonly batch: ReadonlyArray<{
+        readonly userId: string; readonly dims: Readonly<Record<string, number>>; readonly current: PolicyAssignment | null;
+        readonly scores: ReadonlyArray<{ readonly assignment: PolicyAssignment; readonly margin: number }>;
+      }>;
+    }
+    interface PolicyHandle {
+      assignment(user: UserRef): Promise<PolicyAssignment | null>;
+      explain(user: UserRef): Promise<PolicyExplain>;
+      /** Needs policies: "write"; same validation and audit as Op policies.update. */
+      update(patch: PolicyPatch): Promise<void>;
+      /** Hook policies.target:<key>: a target of kind "script", computed at each fit. */
+      get target(): HookPoint<PolicyTargetContext>; set target(h: HookSlot<PolicyTargetContext, PolicyTargetResult | undefined>);
+      /** Hook policies.decide:<key>: per assignment batch; return overrides by user id (null = fallback), others keep the model's choice. */
+      get decide(): HookPoint<PolicyDecideContext>; set decide(h: HookSlot<PolicyDecideContext, Record<string, PolicyAssignment | null> | undefined>);
+    }
+    interface PoliciesApi { policy(key: string): PolicyHandle }
+    /** Columnar: data[i] holds column i's values. */
+    interface InsightTable { columns: ReadonlyArray<{ name: string; type: string }>; data: ReadonlyArray<ReadonlyArray<JsonValue>> }
+    type InsightBlock =
+      | { type: "chart"; table: string; viz: "line" | "bar" | "area" | "funnel" | "retention" | "pie" | "number"; x?: string; y: ReadonlyArray<string>; breakdown?: string; title?: string }
+      | { type: "table"; table: string; columns?: ReadonlyArray<string>; title?: string }
+      | { type: "stat"; table: string; column: string; label: string; unit?: "count" | "percent" | "usd_micros" | "ms" }
+      | { type: "markdown"; text: string };
+    /** A table, or named tables plus a layout of blocks (a view tile). */
+    type InsightTransformResult = InsightTable | { tables: Readonly<Record<string, InsightTable>>; blocks: ReadonlyArray<InsightBlock> };
+    interface InsightTransformContext extends BaseContext {
+      readonly user: null;
+      readonly result: InsightTable;
+      readonly params: Readonly<Record<string, JsonValue>>;
+      readonly meta: { readonly insight: string | null; readonly truncated: boolean };
+    }
+    /** Hook insights.transform:<name>, sync only, sandbox pool, no capabilities (02 §10.9). */
+    interface InsightsApi {
+      transform(name: string): { get run(): HookPoint<InsightTransformContext>; set run(h: HookSlot<InsightTransformContext, InsightTransformResult>) };
+    }
+
     // ───────── Connectors (utils.app.db) ─────────
     interface QueryOptions { timeoutMs?: number; maxRows?: number; cacheTtlMs?: number }
     interface SqlResult<R> { readonly rows: R[]; readonly rowCount: number; readonly columns: string[]; readonly truncated: boolean }
@@ -688,4 +755,7 @@ declare global {
   const webhooks: Ket.WebhooksApi;
   const secrets: Ket.SecretsApi;
   const utils: Ket.Utils;
+  const behavior: Ket.BehaviorApi;
+  const policies: Ket.PoliciesApi;
+  const insights: Ket.InsightsApi;
 }

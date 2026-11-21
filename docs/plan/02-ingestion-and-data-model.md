@@ -214,7 +214,7 @@ The context keys below are promoted to `events` columns. All other context keys 
 ### 3.4 Geo-IP
 
 - DB (OD-35): bundled **DB-IP IP to City Lite** mmdb, CC BY 4.0 with attribution ([db-ip.com](https://db-ip.com/db/download/ip-to-city-lite)). Attribution goes in the repo `NOTICE`, the markdown docs (`docs/`) and the dashboard "About" page. MaxMind GeoLite2 or GeoIP2 is optional through `KET_GEOIP_DB` (the operator supplies a license key; we do not redistribute it). The docs state that DB-IP Lite is a reduced-accuracy subset at city level and point to MaxMind for operators who need better city accuracy.
-- Reader: `locus` (Erlang MMDB reader, loads into memory, auto-reload) **[verify current maintenance and lookup speed; fallback `geolix` + `geolix_adapter_mmdb2`]**. Target lookup ≤ 3 µs (§16).
+- Reader: `locus` (Erlang MMDB reader, loads into memory, auto-reload) **[verify current maintenance and lookup speed; fallback `geolix` + `geolix_adapter_mmdb2`]**. Target lookup ≤ 3 µs (§16). A measured candidate for `ket_native` (`maxminddb` crate, in-memory, no mmap) under the offload rule (R-17, 01 §11.4); it moves only if I5 misses on the reference runner.
 - Client IP comes from the socket peer. `x-forwarded-for` / `forwarded` are honored only from `KET_INGEST_TRUSTED_PROXIES` CIDRs (default: none). Cloudflare `cf-connecting-ip` is honored only if its CIDR list is configured.
 - `$ip` override is accepted only with `ket_sk_` (server SDK forwarding the end-user IP).
 - Output columns: `country_code` (ISO 3166-1 alpha-2), `region` (ISO 3166-2 subdivision name), `city`. The IP itself is **not stored** unless `env.settings.store_ip = "full" | "truncated"` (truncated = /24 IPv4, /48 IPv6).
@@ -479,6 +479,7 @@ The owner approved a native decoder from the start, as the one exception to "ser
   - Differential fuzzing: the same inputs go through the TypeScript reference decoder in `packages/wire`, and both outputs are compared as JSON projections (§4.5).
   - An Elixir StreamData property test round-trips random logical events through the Elixir SDK encoder (`ket_sdk`, §14.1) and the NIF.
   - A soak test (24 h of ingest at the I1 rate) checks that the BEAM memory reported for binaries stays flat (no leaked refc binaries).
+- **Crate split (R-17)**: `ket_wire` holds only the wire codec and keeps the dependency list above. Fusing RowBinary encoding into this NIF's output is a measured candidate (01 §11.4: move when encode is ≥ 15 % of I4). Other native code (behavior kernels, GeoIP if moved) lives in `native/ket_native`, so new crates never widen this audited set.
 - **Risk accepted**: a memory-safety bug in a NIF takes the whole node down, not one request. The mitigations are the forbid-unsafe rule, bounded allocation, the fuzzing above, and the WAL (anything acked is already on disk).
 
 Open questions: none. Decided here: there is no v2 "session-stateful" mode (a string table that persists across batches on one HTTP/2 connection). It might save about 30 % but loses self-containment.
@@ -1318,7 +1319,7 @@ CREATE TABLE user_kv_namespaces (            -- per-project key policy (optional
 );
 ```
 
-Reserved namespaces: keys starting with `$` (`$flags.`, `$offer.`, `$exp.`, `$iam.`, `$inbox`) are Ket-owned. `Ket.UserKV` rejects them for script bridge ops (`user.kv.*`), the public/management KV API and SDK writes (`invalid_input:reserved_key`); only the owning internal ops write them (`flags.override`, `offers.grant/revoke`, experiment assignment, in-app delivery), through `Ket.UserKV.put_reserved/5`, which is not exposed to scripts. Writes carry an optional `idem` key; the owner keeps the last 64 per user for 24 h so a replayed write is a no-op (03 §5.4).
+Reserved namespaces: keys starting with `$` (`$flags.`, `$offer.`, `$exp.`, `$iam.`, `$inbox`, `$policy.`) are Ket-owned. `Ket.UserKV` rejects them for script bridge ops (`user.kv.*`), the public/management KV API and SDK writes (`invalid_input:reserved_key`); only the owning internal ops write them (`flags.override`, `offers.grant/revoke`, experiment assignment, in-app delivery, policy assignment `$policy.<policy key>`, 05 §8.6), through `Ket.UserKV.put_reserved/5`, which is not exposed to scripts. Writes carry an optional `idem` key; the owner keeps the last 64 per user for 24 h so a replayed write is a no-op (03 §5.4).
 
 Limits: 1,000 keys and 1 MiB per user. An expiry sweeper (`Ket.UserKV.Jobs.Expire`, every 5 min) deletes expired keys in keyset-paginated batches.
 
@@ -1332,6 +1333,87 @@ Open questions: none. Answered: User Store values in insights are v1 (OD-37).
 
 Risks
 - The SQLite single writer under heavy KV write load: batching reaches about 5k tx/s × 500 ops. Above that, Postgres is required (documented sizing).
+
+### 9.6 Behavior vectors (`Ket.Behavior`, R-16)
+
+Each user gets a cheap, interpretable **behavior vector** in a **behavior space** (`bsp_`): a project-level definition (feature list, window, normalization) computed per environment, so policy targets, flag deltas and users are comparable (05 §8.6). No embeddings model: every dimension is a normalized rate, so a target can be written by hand.
+
+```jsonc
+// behavior_spaces.definition
+{
+  "window_days": 28,
+  "features": [                                          // D = total dims ≤ 256
+    {"kind": "event_rate", "event": "purchase"},          // per-day count, 1 dim, named "evt:purchase"
+    {"kind": "event_hash", "buckets": 64, "exclude": ["$pageview", "$flag_exposure"]},  // long tail: murmur3(event) mod 64
+    {"kind": "property_sum", "event": "purchase", "property": "revenue_micros"},
+    {"kind": "session", "metric": "sessions_per_day"},    // | avg_duration_s | active_days | bounce_rate
+    {"kind": "kv", "key": "planTier", "encode": "onehot", "values": ["free", "pro", "team"]},  // User Store: scripts control features
+    {"kind": "computed", "key": "engagement_score"}       // §9.4 user_behavior column
+  ],
+  "transform": "log1p_zscore",   // x = (log1p(rate) − μ_k) / σ_k, μ/σ frozen per model version | "log1p" | "tfidf_l2"
+  "reduce": {"kind": "none"},    // | {"kind": "pca", "dims": 32}: power iteration on the D×D covariance in Ket.Native
+  "clusters": 16                 // 0 = off; k-means++ on a 100k-user sample in Ket.Native, for per-cluster deltas
+}
+```
+
+Why this method: per-feature log-rates are interpretable, z-scoring makes dimensions comparable for a Euclidean metric, feature hashing bounds the long tail, PCA is optional denoising, and everything is one CH pass over `user_event_counts` and `user_behavior` (§9.4). A linear autoencoder equals PCA; the tiny non-linear autoencoder (≤ 20 MB, owner cap) is later and only if PCA explains too little variance.
+
+App DB (definition at project level, models per env; artifacts > 1 MB in `Ket.Storage` kind `behavior-models`):
+
+```sql
+CREATE TABLE behavior_spaces (               -- bsp_
+  id uuid PRIMARY KEY, project_id uuid NOT NULL REFERENCES projects(id),
+  key text NOT NULL, name text NOT NULL, definition jsonb NOT NULL,
+  inserted_at timestamp(6) NOT NULL, updated_at timestamp(6) NOT NULL, deleted_at timestamp(6),
+  UNIQUE (project_id, key));
+
+CREATE TABLE behavior_space_models (         -- one row per (env, computed model version)
+  space_id uuid NOT NULL, env_id uuid NOT NULL, model_version integer NOT NULL,
+  stats jsonb NOT NULL,                      -- {mu:[D], sigma:[D], feature_names:[D], pca_ref?, centroids_ref?}
+  users bigint NOT NULL, computed_at timestamp(6) NOT NULL,
+  PRIMARY KEY (space_id, env_id, model_version));
+```
+
+CH table (`priv/ch/migrations/00NN_behavior.sql`, `-- ket:sql_exposed: true` with the `ket_sql_env` row policy, `-- ket:dsr` user-keyed):
+
+```sql
+CREATE TABLE IF NOT EXISTS ket.user_behavior_vectors {on_cluster}
+(
+  env_id        UUID,
+  space_id      UUID,
+  model_version UInt32,                 -- normalization stats + feature map version
+  window_end    Date,
+  user_id       UUID,                   -- canonical usr_
+  vec           Array(Float32),         -- length D (or PCA dims)
+  cluster       UInt16,                 -- 0 when clusters are off
+  version       UInt64                  -- ReplacingMergeTree version (UUIDv7 ms)
+)
+ENGINE = {engine:ReplacingMergeTree(version)}
+ORDER BY (env_id, space_id, user_id)
+TTL window_end + INTERVAL 90 DAY;
+```
+
+Jobs (`Ket.Behavior.Jobs.Compute`, Oban `rollups` queue, per env × space): a nightly full recompute (a new `model_version` only when the feature map changes or weekly, so deltas stay comparable) and an hourly incremental pass for users active in the last hour (same `model_version`). Core statement:
+
+```sql
+INSERT INTO ket.user_behavior_vectors
+SELECT {env:UUID}, {space:UUID}, {mv:UInt32}, {end:Date}, u,
+       arrayMap(k -> toFloat32((log1p(raw[k] / {days:Float64}) - {mu:Array(Float64)}[k]) / {sd:Array(Float64)}[k]),
+                range(1, {D:UInt16} + 1)),
+       0, {ver:UInt64}
+FROM (
+  SELECT ket_canon(user_id) AS u,
+         sumMap([transform(event, {ev_names:Array(String)}, {ev_idx:Array(UInt16)},
+                           {hash_base:UInt16} + murmurHash3_32(event) % {buckets:UInt16})],
+                [toFloat64(count)]) AS m,
+         arrayMap(k -> m.2[indexOf(m.1, k)], range(1, {D:UInt16} + 1)) AS raw
+  FROM ket.user_event_counts
+  WHERE env_id = {env:UUID} AND day >= {start:Date} AND day < {end:Date}
+  GROUP BY u)
+SETTINGS max_execution_time = 1800;
+```
+
+`mu`/`sd` come from a first pass over the same window; session, kv and computed features are joined in the same statement; clusters are assigned in CH with `arrayMin` over `L2Distance(vec, centroid_i)` for the bound centroids. PCA and k-means++ run in `Ket.Native` (01 §11.4) on a sample and return small artifacts. Budgets B1, B2, B6, B7 (05 §15). Ops `behavior_spaces.*` and `behavior.vector_get` are listed in 05 §16; the user page shows a "Behavior" panel (top |z| dims, cluster, policy assignments).
 
 ---
 
@@ -1374,7 +1456,7 @@ KetQL (§10.7) has its own front end (parse → rewrite → print) and then join
 }
 ```
 
-Kinds: `trends`, `funnel`, `retention`, `paths`, `stickiness`, `lifecycle`, `heatmap`. Property scopes: `event` (promoted column or `properties.<path>`), `user` (`user_properties` subquery), `session` (`sessions`), `group`, `cohort`, `kv` (User Store via `user_kv_changes`). Operators: `eq, neq, in, nin, contains, not_contains, regex, gt, gte, lt, lte, is_set, is_not_set, between, before, after`. `math`: `total, dau, wau, mau, unique_users, unique_sessions, sum, avg, min, max, median, p90, p95, p99` (of a numeric property), `per_user_avg`.
+Kinds: `trends`, `funnel`, `retention`, `paths`, `stickiness`, `lifecycle`, `heatmap`, `sql` (a saved KetQL or raw query with a visualization and an optional transform, §10.9). Property scopes: `event` (promoted column or `properties.<path>`), `user` (`user_properties` subquery), `session` (`sessions`), `group`, `cohort`, `kv` (User Store via `user_kv_changes`). Operators: `eq, neq, in, nin, contains, not_contains, regex, gt, gte, lt, lte, is_set, is_not_set, between, before, after`. `math`: `total, dau, wau, mau, unique_users, unique_sessions, sum, avg, min, max, median, p90, p95, p99` (of a numeric property), `per_user_avg`.
 
 ### 10.3 Compilation (examples)
 
@@ -1509,6 +1591,51 @@ Open questions: none. Answered: HogQL-style sugar is in v1 as KetQL (OD-42, §10
 Risks
 - `ket_canon()` per row costs a dictionary hash lookup (estimate 10–30 ns per row; on 300M rows, ~5 CPU-seconds, which is more than 1 s wall time on 4 vCPU). Mitigation: it is applied only where uniqueness matters, sampling helps, and squash shrinks the dictionary. It is measured in `bench/query_fixtures` Q3 with and without `ket_canon`.
 - KetQL is a second SQL front end to maintain alongside CH's own grammar. Mitigation: a documented subset, raw mode as the escape hatch, and golden outputs executed against real CH in CI.
+
+### 10.9 SQL insights, transforms, views and reports (R-20)
+
+**SQL insight** (kind `sql`, same `insights.*` Ops, `ins_` ids and cache as the other kinds):
+
+```jsonc
+{
+  "kind": "sql",
+  "dialect": "ketql",                        // | "clickhouse" (raw, §10.7)
+  "query": "SELECT toStartOfDay(timestamp) AS day, count() AS orders FROM events WHERE event = 'purchase' AND timestamp >= {date_from} GROUP BY day",
+  "params": {"plan": {"type": "String", "default": "pro", "options_query": "SELECT DISTINCT user.properties.plan FROM events LIMIT 50"}},
+  "viz": {"type": "line", "x": "day", "y": ["orders"], "breakdown": null},   // UiBlock chart fields (07 §5.11)
+  "transform": {"name": "cohortCurve"}       // optional: hook insights.transform:<name> of the env (03 §6.2)
+}
+```
+
+It runs through `sql.query` as the env's CH user (`ket_sql_<env>`, `readonly=2`, row policies or the per-env DEFINER views, §10.7.4), so isolation never depends on the agent or the translator. Dashboard variables (`{date_from}`, `{date_to}`, `{filters}`) and declared `params` bind as CH query parameters, never by string splicing.
+
+**Transform**: hook `insights.transform:<name>` (03 §6.2), sync only, on the **sandbox pool** (`KET_SCRIPTS_SANDBOX_PROCS`), so a heavy dashboard cannot slow production hooks. Input `{columns, rows (columnar), meta, params}` ≤ 100k rows / 16 MB; output `{columns, rows}` ≤ 50k rows / 8 MB, or `{blocks}` from the closed UiBlock catalog (`chart`, `table`, `stat`, `markdown`, 07 §5.11) whose `resultRef`s point at the transform output, so values stay server-held. A script whose manifest has only `insights.transform:*` hooks and no capabilities is a **transform script**: anyone with `insights:write` deploys it with `insights.transforms.deploy` (audited, `confirm: :production` for agent/MCP) without `scripts:deploy`; a transform script with any capability is rejected at deploy. Otherwise it is a normal script (versions, logs, replay). Cache key `sha256(sql, params, config_version, transform version_key)`.
+
+**Tiles and views**: dashboard tiles gain `type`: `insight` (today), `text` (markdown), `stat`, `view` (an SQL insight whose transform returns `blocks`: a script-defined layout of charts, tables and stats). Dashboard-level variables apply to every tile. Arbitrary HTML/JS components are not rendered in the dashboard origin (it holds the member session); sandboxed iframe components are later.
+
+**Reports** (`Ket.Insights.Reports`, Oban cron in the project timezone, R-12 windows): a scheduled snapshot of a dashboard or a list of insights.
+
+```sql
+CREATE TABLE reports (                        -- rpt_
+  id uuid PRIMARY KEY, project_id uuid NOT NULL REFERENCES projects(id), env_id uuid NOT NULL REFERENCES environments(id),
+  name text NOT NULL, source jsonb NOT NULL,  -- {"dashboard":"dsh_.."} | {"insights":["ins_.."]}
+  schedule jsonb NOT NULL,                    -- {"cron":"0 8 * * 1","timezone":"Europe/Rome"}
+  params jsonb NOT NULL DEFAULT '{}',         -- frozen variable values / relative date range
+  delivery jsonb NOT NULL,                    -- [{"kind":"email","to":["mem_.."]}, {"kind":"slack","secret":"opsSlack"}, {"kind":"webhook","whk":"whk_.."}]
+  narrative boolean NOT NULL DEFAULT false,   -- AI summary (agent fast mode); numbers checked by the 07 §8.3 validator
+  enabled boolean NOT NULL DEFAULT true, created_by text NOT NULL,
+  inserted_at timestamp(6) NOT NULL, updated_at timestamp(6) NOT NULL, deleted_at timestamp(6));
+
+CREATE TABLE report_runs (
+  id uuid PRIMARY KEY, report_id uuid NOT NULL REFERENCES reports(id), ran_at timestamp(6) NOT NULL,
+  status text NOT NULL CHECK (status IN ('running','delivered','failed')),
+  results_ref text,                           -- Ket.Storage kind 'report-runs': frozen result of every tile
+  narrative text, error jsonb);
+```
+
+A run freezes every tile's result (viewable at `/reports/$reportId/runs/$runId`, shareable through public links, 08 §2.14) and delivers a markdown/HTML summary (stat tiles and tables inline, charts as a link to the frozen run) through the `Ket.Alerts` channels. Chart images in reports are later (they need a server renderer). Prompt → insight authoring is 07 §5.10. Ops in §15; budgets Q15, Q16.
+
+Failure modes: transform error or timeout → the tile shows the untransformed table plus the error; a runaway transform kills only a sandbox process; the env CH semaphore (4) queues report runs in the `rollups` queue while dashboard reads keep priority.
 
 ---
 
@@ -1760,6 +1887,9 @@ App API parity (R-3): every Op below is generated from the one Op registry into 
 | `cohorts.create/update/delete/get/list/materialize`, `cohorts.members` | `cohorts:write/read` | project/env | | |
 | `sql.query`, `sql.translate` | `sql:read` | env | `POST /api/v1/environments/:env_id/sql` (`dialect: "ketql" \| "clickhouse"`), `POST …/sql/translate` | KetQL or raw (§10.7); `translate` returns the CH SQL without running it |
 | `sql.schema` | `sql:read` | env | `GET /api/v1/environments/:env_id/schema` | editor completion |
+| `insights.transforms.deploy`, `insights.transforms.test` | `insights:write`, `insights:read` | env | `/api/v1/environments/:env_id/transforms…` | transform scripts only (§10.9); test runs on the sandbox pool against a real result |
+| `dashboards.variables_update` | `insights:write` | project | | dashboard-level variables (§10.9) |
+| `reports.create/update/delete/get/list`, `reports.run_now`, `reports.runs.list/get` | `insights:write/read` (`run_now`: write) | env | `/api/v1/environments/:env_id/reports…` | §10.9 |
 | `events.capture` | `events:write` | env | `/i/v1/*` with `ket_sk_` (§5) | the bridge's `events.trigger` is the same Op (`Ket.Ingest.ingest_internal`) |
 | `events.list_definitions`, `events.update_definition` | `events:read/write` | project | | |
 | `events.tail` | `events:read` | env | `/socket` topic for the dashboard; `GET /api/v1/environments/:env_id/events/tail` (SSE) for keys | live debugger |
@@ -1809,6 +1939,8 @@ Reference hardware (OD-39): every node is **4 vCPU / 8 GB / NVMe**. The ingest n
 | Q12 | Cohort materialization, 10M users | ≤ 4 min *est.* | INSERT SELECT in CH | `bench/cohort_materialize` |
 | Q13 | Query compile (AST or KetQL translate) + cache lookup (= P16) | p99 2 ms for AST; p99 5 ms for a 4 KiB KetQL statement (per core, unchanged) | pure functions | `bench/query_compile.exs`, `bench/ketql_translate.exs` |
 | Q14 | Heatmap click map, one page, 30 d, 10M points | p95 500 ms *est.* | `heatmap_points` sort key | `bench/query_fixtures heatmap` |
+| Q15 | SQL insight transform (`insights.transform`, 10k rows in / out) | p99 ≤ 500 ms *est.* on the sandbox pool, excl. the query | columnar rows, no bridge, sandbox process | `bench/transform.exs` |
+| Q16 | Report run, 12 tiles (cached or fresh) | ≤ 60 s *est.* | tiles run under the env CH semaphore | `bench/report_run.exs` |
 | C1 | Computed read `/c/v1` hit / miss | 15k req/s *est.* (HTTP CPU-bound, halved); p99 3 ms / 15 ms | ETS + shard owner | `k6/computed_read` |
 | C2 | User Store get via `/c/v1` | p99 3 ms (P14 internal 2 ms + HTTP) | shard owner | `k6/kv_read` |
 | C3 | Computed push (SSE/WebSocket) | write → delivered p99 ≤ 500 ms; 20k concurrent connections per edge node in ≤ 600 MB *est.* | `:pg` fan-out to subscribed nodes only | `k6/computed_stream` |

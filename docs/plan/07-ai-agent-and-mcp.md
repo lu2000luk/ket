@@ -142,7 +142,7 @@ Rules:
 ### 2.2 Ops that are never exposed (`exposure: [:rest]`, human only)
 
 The agent and MCP clients cannot raise their own privileges or approve their own work:
-`members.update_role`, `members.remove`, `orgs.delete`, `orgs.transfer`, `keys.reveal`, `secrets.reveal`, `oauth.grants_*`, `agent.proposals_decide`, `agent.settings_update`, `mcp.settings_update`, `auth.*` (sessions, 2FA, passkeys), `audit.export_raw`.
+`members.update_role`, `members.remove`, `orgs.delete`, `orgs.transfer`, `keys.reveal`, `secrets.reveal`, `oauth.grants_*`, `agent.proposals_decide`, `agent.settings_update`, `mcp.settings_update`, `auth.*` (sessions, 2FA, passkeys), `audit.export_raw`, `deploy_requests.approve`, `deploy_requests.reject` (03 §21.4; a second member's session only, never a key).
 These Ops are still on the app REST API (R-3). They carry an `:interactive` requirement in `Ket.Authz`: the credential must be a member **session** (cookie + CSRF) or a **secret key** (`ket_sk_`, held by the customer's backend, within its own scope). `ket_agt_`, `ket_mcp_` and `ket_pat_` tokens are refused, because those are the credentials handed to models and coding agents. A proposal decided with a secret key records the key id as approver.
 
 ### 2.3 Tool generation
@@ -223,6 +223,12 @@ Legend: **Risk** R = read, W = write, D = destructive, E = egress, I = irreversi
 | `dashboards.create` / `dashboards.update` | `insights:write` | W | C | inv | v1 |
 | `dashboards.add_tile` / `dashboards.remove_tile` / `dashboards.layout_update` | `insights:write` | W | | inv | v1 |
 | `dashboards.delete` | `insights:delete` | D | | sd | v1 |
+| `dashboards.variables_update` (dashboard-level variables, 02 §10.9) | `insights:write` | W | | inv | v1 |
+| `insights.transforms.test` (run a draft transform on the sandbox pool against a real result) | `insights:read` | R (sandbox) | C | — | v1 |
+| `insights.transforms.deploy` (capability-free transform scripts, R-20) | `insights:write` | W (prod-gated) | | inv (previous version) | v1 |
+| `reports.list` / `reports.get` / `reports.runs.list` / `reports.runs.get` | `insights:read` | R | | — | v1 |
+| `reports.create` / `reports.update` / `reports.run_now` | `insights:write` | E (delivers email/Slack/webhook) | | inv | v1 |
+| `reports.delete` | `insights:write` | D | | sd | v1 |
 | `cohorts.list` / `cohorts.get` / `cohorts.preview_size` | `analytics:read` | R | | — | v1 |
 | `cohorts.create` / `cohorts.update` | `cohorts:write` | W | | inv | v1 |
 | `cohorts.delete` | `cohorts:delete` | D | | sd | v1 |
@@ -283,6 +289,10 @@ Legend: **Risk** R = read, W = write, D = destructive, E = egress, I = irreversi
 | `experiments.readout` (narrative, §8.6) | `experiments:read` | R | | — | v1 |
 | `experiments.create` / `experiments.update` | `experiments:write` | W | | inv | v1 |
 | `experiments.start` / `experiments.stop` / `experiments.ship_variant` | `experiments:write` | W (prod-gated) | | inv | v1 |
+| `behavior_spaces.list` / `behavior_spaces.get` / `behavior_spaces.status` / `behavior.vector_get` | `experiments:read` / `users:read` | R | | — | v1 |
+| `behavior_spaces.create` / `behavior_spaces.update` / `behavior_spaces.recompute` | `experiments:write` | W | | inv | v1 |
+| `policies.list` / `policies.get` / `policies.explain` / `policies.results` / `policies.preview` | `experiments:read` | R | | — | v1 |
+| `policies.create` / `policies.update` (targets, shares, `delta_source`) / `policies.start` / `policies.pause` / `policies.halt` | `experiments:write` | W (prod-gated) | | inv | v1 |
 
 ### 3.7 Scripts, configs, secrets, jobs
 
@@ -306,6 +316,11 @@ Legend: **Risk** R = read, W = write, D = destructive, E = egress, I = irreversi
 | `secrets.list` (names, metadata only) | `secrets:read` | R | | — | v1 | |
 | `secrets.create` / `secrets.rotate` | `secrets:write` | W | | ✗ | v1 | Value in `sensitive_inputs` → URL entry. |
 | `jobs.list` / `jobs.get` / `jobs.retry` / `jobs.cancel` | `scripts:read` / `scripts:deploy` | R/W | | — | v1 | |
+| `git.refs.list` / `git.log` / `git.trees.get` / `git.blobs.get` | `scripts:read` | R | | — | v1 | 03 §21.5 |
+| `git.commits.create` / `git.branches.create` | `scripts:write` (on `env/<env>`: `scripts:deploy`) | W (prod-gated on env branches) | | inv (revert commit) | v1 | Same pipeline as `git push` (03 §21.4). |
+| `git.branches.promote` | `scripts:deploy` | W (prod-gated) | | inv | v1 | A protected env returns a pending deploy request. |
+| `git.remotes.create` / `git.remotes.sync_now` | `scripts:deploy` + `secrets:write` | E | | inv | v1 | Always confirmed for agent/MCP. |
+| `deploy_requests.list` / `deploy_requests.get` | `scripts:read` | R | | — | v1 | Approve/reject are human-only (§2.2). |
 
 ### 3.8 AI proxy
 
@@ -361,7 +376,9 @@ Legend: **Risk** R = read, W = write, D = destructive, E = egress, I = irreversi
 | `registries.upsert` / `registries.archive` | `projects:write` | W | sd | v1 | audited; built-ins cannot be archived |
 | `environments.create` | `projects:admin` | W | sd | v1 | |
 | `keys.list` (metadata only) | `keys:read` | R | — | v1 | |
-| `keys.create` | `keys:write` | W | ✗ (revoke) | v1 | The secret is shown once on a Ket page via URL, never in the model context. |
+| `keys.create` | `keys:write` | W | ✗ (revoke) | v1 | The secret is shown once on a Ket page via URL, never in the model context. Grants are capped by the caller's permissions (01 §4.5); production grants confirm always. |
+| `keys.update` (name, description, IP allowlist, surfaces; grants can only shrink) / `keys.rotate` | `keys:write` | W | ✗ | v1 | Rotation keeps the old token valid for the grace period only (01 §4.3). |
+| `keys.usage` / `keys.check` (would this key be allowed Op X on env Y) | `keys:read` | R | — | v1 | |
 | `keys.revoke` | `keys:write` | I | ✗ | v1 | |
 | `members.list` / `members.invite` | `members:read` / `members:manage` | R / E | —/✗ | v1 | An invite sends email, so it is E. |
 
@@ -628,7 +645,7 @@ Authorization code flow:
 - `resource` MUST equal `<KET_PUBLIC_URL>/mcp` (canonical, no trailing slash). Otherwise the flow fails with `invalid_target`.
 - The consent screen shows: client name + host, requested scopes (grouped into human sentences), **org picker**, optional **project and environment restriction** (multi-select; default "all projects I can access"), and "read-only" toggle. Scopes the member does not hold under RBAC are shown greyed and not granted.
 - The code is 32 random bytes and is stored hashed (`oauth_codes`). It expires after 60 s, is single use, and is bound to client, redirect_uri, code_challenge, resource, member, and restrictions. The redirect includes `iss`.
-- Token response: access token `ket_mcp_…` (opaque, 01 key format, 1 h, stored in `api_keys` with `kind='mcp'` and `oauth_grant_id`); refresh token `ket_mcr_…` **[new kind, §12]** (30 d, stored hashed in `oauth_grants`, **rotated on every use**). Reuse of a rotated refresh token revokes the whole `family_id` (theft detection). The `aud` is implicit: tokens are valid only on `/mcp`, and `Ket.MCP.Auth` rejects `kind='mcp'` tokens on every other route (and `ket_sk_`/`ket_pk_` on `/mcp`).
+- Token response: access token `ket_mcp_…` (opaque, 01 key format, 1 h, stored in `api_keys` with `kind='mcp'` and `oauth_grant_id`); refresh token `ket_mcr_…` **[new kind, §12]** (30 d, stored hashed in `oauth_grants`, **rotated on every use**). Reuse of a rotated refresh token revokes the whole `family_id` (theft detection). The `aud` is implicit: tokens are valid only on `/mcp`, and `Ket.MCP.Auth` rejects `kind='mcp'` tokens on every other route (and `ket_sk_`/`ket_pk_` on `/mcp`). `ket_sat_` and `ket_pat_` are accepted on `/mcp` when their `surfaces` contain `mcp` and a grant covers `mcp:connect` (R-19, 01 §4.3); such a session is `actor.kind = :api_key` with `via: :mcp` and passes the same confirmation gate (§4.7) as `:mcp` actors.
 - Effective permission on every call = `token.scopes ∩ Ket.Authz(member, now)` ∩ restrictions. Role downgrades and member removal take effect immediately because RBAC is re-evaluated per call from the ETS role cache. Member disable → PubSub `keys:*` drop of all their tokens.
 
 Members can view and revoke grants in Settings → Connected apps (`oauth.grants_list/revoke`, human-only). Org admins can list and revoke all grants and set an **allowlist of client hosts** (`mcp.allowed_client_hosts`, default any).
@@ -641,7 +658,7 @@ Scopes reuse permission strings (01 §4.5), with family wildcards:
 - Specials: `pii:read`, `data:export`, `connectors:query`.
 - Hierarchy (spec: servers MUST honor scope hierarchies): `admin ⊃ delete ⊃ write ⊃ read`, and `deploy ⊃ write` for scripts and flags. `<resource>:*` = admin. The check is `Ket.OAuth.Scopes.covers?(granted, needed)`, a compiled lookup table.
 - Step-up: a tool needing an ungranted scope returns HTTP **403** with `WWW-Authenticate: Bearer error="insufficient_scope", scope="flags:write", resource_metadata="…"`. All scopes needed for that call are listed in one challenge (spec SHOULD).
-- PATs and SATs carry their own scope lists (01 §4.3) and go through the same check.
+- PATs and SATs carry grants (permission or role × projects/envs × name pattern, 01 §4.5) and go through the same hierarchy check; a grant's `match` narrows it further for Ops that declare `resource_key`.
 
 ### 4.12 Rate limits (per token, ETS token buckets; Valkey-global when the optional Valkey is configured, OD-44)
 
@@ -981,6 +998,8 @@ Two paths.
 5. `confidence < 0.6` or `needs_clarification` → escalate to a full agent run seeded with the attempt.
 
 **Agent path**: the general loop with `events_list_definitions`, `events_property_values`, `query_explain`, `query_insight`, then `query_sql` for things InsightSpec cannot express.
+
+**SQL and transform path (prompt → insight, R-20)**: when the question needs SQL (the agent decides, or the fast path returns `confidence < 0.6`), the agent writes KetQL (`query_sql`, read-only, as the env's CH user) and, if the result needs reshaping (cohort curves, custom bins, a multi-chart view), drafts an `insights.transform(name).run` script and runs it with `insights_transforms_test` on the sandbox pool against the real result. The panel shows the SQL, the transform code and the rendered chart or view. "Save as insight", "Add to dashboard" and "Schedule report" are proposals (§5.7) the member approves; saving a transform is `insights.transforms.deploy`. Prompt-injection text inside query results cannot act: transforms have no capabilities and are shown before saving. Eval cases cover questions outside InsightSpec (§6).
 
 Grounding rules in the system prompt:
 - Never state a number that did not come from a tool result in this run.

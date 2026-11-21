@@ -56,6 +56,10 @@ Priority: Urgent = M0 foundation, High = core of each track, Medium = rest of v1
 | 41 | $ai_interaction capture module | sdk | High | Signals arrive linked to conversation ids. | 39 |
 | 42 | Android (Kotlin) SDK | sdk | Medium | wire-conformance + flag-vectors green. | 19 |
 | 44 | Go, Elixir, JVM SDKs and OFREP | sdk | Medium | Conformance suites green per SDK. | 40 |
+| 147 | Native offload harness, profiling recipe and decision records | infra | Medium | `server/bench/native/*.exs` with fixtures exist for every 01 §11.4 candidate and `just bench native` runs them; `docs/guides/self-hosting/profiling.md` is written; each candidate has a Part 1 row "pending measurement" in 10-decisions. No benchmark run is part of this row. | 8, 24 |
+| 148 | `ket_native` crate and behavior kernels (batch scoring, PCA, k-means++) | infra | Medium | Crate builds in the image and via `scripts/dmix`; forbid-unsafe, cargo-deny, clippy and fuzz targets run in the `native` CI job; kernels match their Elixir oracles on property tests; every call is chunked ≤ 100 ms; B6 holds on the reference runner. | 14 |
+| 149 | Move measured-hot native candidates (GeoIP, murmur3, RowBinary encode, CH result decode) | infra | Medium | For each candidate whose harness misses its budget on the reference runner: moved to `ket_native` (RowBinary into `ket_wire`) with differential tests and a fuzz target; every other candidate is closed "no move" in 10-decisions (R-17). | 147, 148 |
+| 150 | Behavior spaces and user behavior vectors | analytics | Medium | `behavior_spaces.*` Ops, REST and MCP; nightly and hourly jobs fill `ket.user_behavior_vectors` with frozen normalization, optional PCA and clusters; vectors visible on the user page and in `ket_sql`; fixture vectors match a reference computation; B1 and B2 hold on the reference runner. | 25, 30, 148 |
 
 ## B · Script runtime
 
@@ -77,6 +81,9 @@ Priority: Urgent = M0 foundation, High = core of each track, Medium = rest of v1
 | 59 | http.route, computed.compute and incoming webhooks | scripting | Medium | Endpoint and webhook verification tests. | 49, 29 |
 | 60 | Elixir hook modules loaded dynamically | scripting | Medium | Load/unload a module without restart. | 49 |
 | 61 | Schedules / cron hooks | scripting | Medium | Cron hook fires on schedule across restarts. | 11, 49 |
+| 158 | `Ket.Git` object store and smart-HTTP server (one repo per project) | scripting | Medium | Real `git clone/fetch/push` (`git-interop` CI job, git ≥ 2.26) against `/<org>/<project>.git`; protocol v2 upload-pack, receive-pack with report-status, side-band-64k, atomic and push-options; Basic auth with the login password or a `pat`/`sat` key with the git surface, password refused when the org requires 2FA or SSO; pack fuzz target; limits enforced; R17–R19 hold on the reference runner. | 145, 52 |
+| 159 | Env branches, deploy requests, branch builds and the editor branch picker | scripting | Medium | The repo is synthesized from current deployments (`env/<env>` per env, `main`); a push to `env/<env>` deploys with capability gates; to a protected env it is accepted as a pending deploy request that a second member approves, and dashboard deploys use the same request; free-branch pushes build versions deduped by tree sha; `-o ket.canary` works; dashboard saves, `scripts.deploy` and `scripts.rollback` write commits; `refs/ket/deployed/<env>` equals the live set. | 158, 58, 101 |
+| 161 | Linked remotes: GitHub/Gitea/GitLab pull mirroring with auto-deploy | scripting | Medium | A webhook (three presets) or poll triggers a depth-1 fetch; the subtree is imported as a Ket commit on the mapped branch; `auto_deploy` off/canary/stable is honoured on env branches; a protected env gets a deploy request; mirrored branches reject pushes; R20 holds on the reference runner. | 159, 59, 53 |
 
 ## C · Flags & experiments
 
@@ -93,6 +100,11 @@ Priority: Urgent = M0 foundation, High = core of each track, Medium = rest of v1
 | 70 | Guarded rollouts, scheduled changes and approvals | flags | Medium | Regression halts rollout in tests. | 68 |
 | 71 | Flag lifecycle, stale detection and archiving | flags | Medium | Archive behaviour tested in SDKs. | 63 |
 | 72 | flags.evaluate hook and edge entrypoint | flags | Medium | Hook latency within budget. | 63, 49 |
+| 151 | Behavior deltas: randomized and observational sources (CUPED per dim, propensity-adjusted DiD, shrinkage, SRM, min samples) | flags | Medium | `delta_source: randomized` uses only explore-arm and experiment SPLIT exposures; `observational` adds non-random switches with propensity weighting and overlap trimming and marks the model `biased`; per-dim Δ and se match a reference on fixtures, including a confounded fixture where the adjusted estimate beats the naive one; learning state below min samples; SRM failure blocks the model; B3 holds on the reference runner. | 150, 68 |
+| 152 | Policies and the `policy` flag rule: weighted targets, linear scoring, batch assignment, configurable explore/holdout | flags | Medium | A multi-target weighted policy assigns fixture users as the reference solver does; `explore_bp`/`holdout_bp` are validated (0..5000, sum ≤ 5000, a comparison arm required) and settable from config, Ops, REST and scripts; `$policy.` KV is written only for changed users, with hysteresis; evaluator step 7p serves POLICY, explore SPLIT and holdout; exposures carry `policy_model`; flag-vectors conformance extended; B4 and B5 hold on the reference runner. | 151, 63, 28 |
+| 153 | Policy evaluation, guardrails, scripts API, MCP and dashboard (presets, bias badge) | flags | Medium | The auto-created experiment reports policy vs explore vs holdout; injected harm halts the policy and fires `policy.halted`; `policies.target`/`policies.decide` hooks and the `behavior`/`policies` script API type-check and run; `/policies` pages offer the Conservative/Balanced/Aggressive presets and show the "possibly biased (observational)" badge. | 152, 69, 70, 49, 54, 102 |
+| 154 | Behavior clusters and per-cluster deltas | flags | Medium | k-means clusters are stored per vector; per-cluster Δ is shrunk toward the global one; on a fixture with heterogeneous effects the per-cluster policy assigns better than the global-Δ baseline. | 151, 148 |
+| 160 | `branch` flag type and branch-aware dispatch | flags | Medium | R-15 validation (scope selectors, unique priority, variant shapes, not client-visible, no hook or policy rule); several scoped branch flags route a user's handlers by specificity then priority, with per-script overrides and fallback to the env branch, matching the routing fixture table; changing a branch flag's env state requires `scripts:deploy` and creates branch deployments or a deploy request; exposures are logged; served branch versions are prewarmed; R16 holds on the reference runner. | 159, 63, 49 |
 
 ## D · AI proxy
 
@@ -155,9 +167,14 @@ Priority: Urgent = M0 foundation, High = core of each track, Medium = rest of v1
 | 110 | Agent run loop through Ket's AI proxy with Fast/Smart modes | mcp-agent | High | Mode switch changes model; traffic tagged origin=ket_agent. | 73, 108 |
 | 111 | Agent UI: proposals, approvals, undo and audit | mcp-agent | High | Destructive action requires approval; undo restores. | 110, 98 |
 | 112 | Agent script authoring loop | mcp-agent | High | Agent ships a working script end-to-end in eval. | 110, 52 |
-| 113 | NL → insight and explain-this-chart | mcp-agent | Medium | Eval cases pass. | 110, 30 |
+| 113 | NL → insight and explain-this-chart | mcp-agent | Medium | Eval cases pass; a question InsightSpec cannot express escalates to the agent's SQL path (07 §5.10; transforms are #156). | 110, 30 |
 | 114 | Agent eval suite on recorded fixtures ($0 budget) | mcp-agent | High | Eval suite runs in CI at zero model cost. | 110 |
 | 115 | Anomaly detection, findings and digests | mcp-agent | Medium | Injected anomaly detected in fixtures. | 110, 30 |
+| 145 | API key grants: permission/role × project/env × name pattern, creator ceiling, optional expiry, IP allowlist, surfaces | api | High | Legacy `scopes` keys behave unchanged; a `sat` with `flags:write` on staging only is denied on production; `match.flag` narrows `flags.update`; issuing a grant beyond the creator's permissions fails; a non-expiring `sat` can be created; IP allowlist and surface checks tested; P29 holds on the reference runner. | 5, 6 |
+| 146 | API keys UI, rotation with grace, usage and audit; keys on MCP and git | api | Medium | `/:org/settings/api-keys` and `/account/tokens` edit grants with the matrix editor (90-day expiry suggested, "never" allowed); `keys.rotate` keeps the old token valid for the grace only; `keys.usage` lists calls by Op/surface/IP; a `sat` with `mcp:connect` lists only its tools on `/mcp` and confirmations apply; audit rows carry `key_id` and `via`. | 145, 98, 108 |
+| 155 | SQL insights, transforms on the sandbox pool, view tiles and dashboard variables | dashboard | Medium | `kind: sql` insights save and cache; `insights.transform:<name>` runs capability-free on the sandbox pool within limits; view tiles render UiBlocks from transform output; transform-only scripts deploy with `insights:write` and a transform with any capability is rejected; Q15 holds on the reference runner. | 33, 49, 99 |
+| 156 | Prompt → insight with SQL and transform authoring | mcp-agent | Medium | Eval cases (recorded fixtures, $0): questions outside InsightSpec produce KetQL plus a transform, rendered from result refs; save, add-to-dashboard and schedule-report are approved proposals. | 113, 155, 112 |
+| 157 | Scheduled reports: frozen runs, delivery, optional AI narrative | dashboard | Medium | A weekly report runs on schedule in the project timezone, freezes tile results and delivers email/Slack/webhook without chart images; narrative numbers pass the validator; the run page is shareable by public link; Q16 holds on the reference runner. | 155, 105, 115 |
 
 ## G · Marketing
 
@@ -180,7 +197,7 @@ Priority: Urgent = M0 foundation, High = core of each track, Medium = rest of v1
 | 125 | Prometheus metrics, OpenTelemetry and shipped alerts | infra | Medium | Grafana dashboards import and show data. | 10 |
 | 126 | Helm chart, rolling upgrades, OIDC SSO and 2FA | infra | Medium | Rolling upgrade under load loses no events. | 10 |
 | 127 | Owner example scripts contract tests in CI | scripting | High | owner-examples CI job green: routing, KV state and Discord request match. | 54, 50, 55, 76, 78, 88 |
-| 128 | v1 soak, chaos and release | infra | High | All perf gates green 3 nights; v1 tagged. | 127, 97, 112, 122, 124 |
+| 128 | v1 soak, chaos and release | infra | High | All perf gates green 3 nights; v1 tagged. | 127, 97, 112, 122, 124, 146, 149, 153, 154, 156, 157, 160, 161 |
 
 ## Later
 
@@ -197,3 +214,6 @@ Priority: Urgent = M0 foundation, High = core of each track, Medium = rest of v1
 | 135 | Bedrock Converse API (as a custom template) | ai-proxy | Low | — |  |
 | 136 | Python SDK | sdk | Low | — |  |
 | 137 | Flutter SDK | sdk | Low | — |  |
+| 162 | Behavior policies later: tiny autoencoder embeddings (≤ 20 MB), Thompson-sampling exploration, real-time vector updates, interaction effects, group-unit policies | flags | Low | — | 153, 154 |
+| 163 | Git later: SSH transport, write-back to remotes, flags/config-as-code files in the repo, LFS | scripting | Low | — | 161 |
+| 164 | Report chart images and sandboxed iframe view components | dashboard | Low | — | 157 |
