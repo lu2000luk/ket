@@ -54,7 +54,21 @@ defmodule KetWeb.Edge.Hooks do
 
   # revenue sources have no CIDR list or delivery log (their providers sign every request)
   defp source_allowed(%Revenue.Source{}, _ip), do: :ok
-  defp source_allowed(e, ip), do: Webhooks.source_allowed(e, ip)
+
+  # a refused address takes from the per-IP bucket of unknown ids before its log row is written: the endpoint's own
+  # bucket runs only after this check, and refused requests must not insert rows unthrottled
+  defp source_allowed(e, ip) do
+    cond do
+      Webhooks.Verify.source_allowed?(e.allowed_cidrs, ip) ->
+        :ok
+
+      RateLimit.check_unknown_webhook(ip) == :ok ->
+        Webhooks.source_allowed(e, ip)
+
+      true ->
+        {:error, Error.new(:rate_limited, "rate limit exceeded", %{retry_after: 1})}
+    end
+  end
 
   defp accept(%Revenue.Source{} = src, conn, body, _ip) do
     case Revenue.receive(src, conn.req_headers, body) do

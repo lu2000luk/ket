@@ -202,8 +202,9 @@ defmodule Ket.Webhooks do
 
   @doc """
   Sends delivery `delivery_id` of endpoint `id` again: back to `pending` with its attempts reset and a new Deliver
-  job (the body and `webhook-id` are the stored ones, the timestamp and signature new). A disabled or deleted
-  endpoint is `conflict`.
+  job (the body and `webhook-id` are the stored ones, the timestamp and signature new); a still queued or retrying
+  job of the delivery is cancelled first, so only one attempt series runs. A disabled or deleted endpoint is
+  `conflict`.
   """
   @spec redeliver(target(), String.t(), String.t()) :: {:ok, Delivery.t()} | {:error, Error.t()}
   def redeliver(target, id, delivery_id) do
@@ -214,6 +215,8 @@ defmodule Ket.Webhooks do
              else: {:error, Error.new(:conflict, "the endpoint is disabled")}
            ),
          %Delivery{} = d <- delivery(e, delivery_id) do
+      {:ok, _} = Oban.cancel_all_jobs(live_jobs(d.id))
+
       d =
         d
         |> Ecto.Changeset.change(
@@ -245,13 +248,17 @@ defmodule Ket.Webhooks do
 
   @doc """
   What a delivery of `type` to endpoint `id` would look like, without sending: the body (the 08 §3.3 envelope with
-  the type's example object, or `object` when given) and the request headers, signed with the endpoint's secret.
+  the type's example object, or `object` when given) and the request headers. Only the type's example is signed
+  with the endpoint's secret, and only with `endpoint_key: true`; anything else (a caller's `object`) is signed with
+  a throwaway secret returned as `secret`, so preview is never a signing oracle for arbitrary bodies.
   """
-  @spec preview(target(), String.t(), String.t(), map() | nil) ::
+  @spec preview(target(), String.t(), String.t(), map() | nil, keyword()) ::
           {:ok, map()} | {:error, Error.t()}
-  def preview(target, id, type, object \\ nil) do
+  def preview(target, id, type, object \\ nil, opts \\ []) do
     with {:ok, e} <- get_endpoint(target, id),
          {:ok, c} <- catalog_entry(type) do
+      endpoint_key? = opts[:endpoint_key] == true and is_nil(object)
+      key = if endpoint_key?, do: e.secret, else: generate_secret()
       did = Ket.ID.generate("wdl")
       ts = System.os_time(:second)
 
@@ -271,11 +278,13 @@ defmodule Ket.Webhooks do
            "user-agent" => "Ket-Webhooks/1",
            "webhook-id" => did,
            "webhook-timestamp" => Integer.to_string(ts),
-           "webhook-signature" => sign(e.secret, did, ts, body)
+           "webhook-signature" => sign(key, did, ts, body)
          },
          body: body,
-         subscribed: type in e.events or type == "webhook.test"
-       }}
+         subscribed: type in e.events or type == "webhook.test",
+         signed_with: if(endpoint_key?, do: "endpoint", else: "throwaway")
+       }
+       |> then(&if(endpoint_key?, do: &1, else: Map.put(&1, :secret, key)))}
     end
   end
 
@@ -438,14 +447,28 @@ defmodule Ket.Webhooks do
   end
 
   @doc false
-  # the delivery row, and its job unless one is already queued for it
+  # the incomplete Deliver jobs of delivery `id` (args JSON per dialect: jsonb on Postgres, text on SQLite)
+  def live_jobs(id) do
+    q =
+      from j in Oban.Job,
+        where:
+          j.worker == "Ket.Webhooks.Deliver" and
+            j.state in ["available", "scheduled", "executing", "retryable"]
+
+    if Repo.dialect() == :postgres,
+      do: from(j in q, where: fragment("?->>'delivery_id'", j.args) == ^id),
+      else: from(j in q, where: fragment("json_extract(?, '$.delivery_id')", j.args) == ^id)
+  end
+
+  @doc false
+  # the delivery row, and its job unless one is already queued for it (any age: a job's inserted_at is its first)
   def requeue(%Delivery{} = d) do
     {:ok, _} =
       Oban.insert(
         Deliver.new(%{delivery_id: d.id},
           unique: [
             keys: [:delivery_id],
-            period: 3_600,
+            period: :infinity,
             states: [:available, :scheduled, :executing, :retryable]
           ]
         )

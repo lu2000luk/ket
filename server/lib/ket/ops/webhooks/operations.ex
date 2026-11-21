@@ -164,7 +164,7 @@ defmodule Ket.Ops.Webhooks.Preview do
       title: "WebhooksPreviewOutput",
       type: :object,
       properties: %{},
-      description: "{url, method, headers, body, subscribed}"
+      description: "{url, method, headers, body, subscribed, signed_with, secret?}"
     })
   end
 
@@ -173,9 +173,11 @@ defmodule Ket.Ops.Webhooks.Preview do
     summary: "Preview a webhook request",
     description: """
     Renders the exact request a delivery of `type` to the endpoint would make, without sending anything: URL,
-    method, headers (webhook-id, webhook-timestamp and a real webhook-signature made with the endpoint's secret,
-    so a receiver's verification can be tested against it) and the JSON body with the type's example object or
-    the given `object`. `subscribed` tells whether the endpoint receives that type.
+    method, headers (webhook-id, webhook-timestamp, webhook-signature) and the JSON body with the type's example
+    object or the given `object`. `subscribed` tells whether the endpoint receives that type. The type's example
+    is signed with the endpoint's secret (`signed_with: "endpoint"`) so a receiver's verification can be tested;
+    a given `object`, and every agent or MCP caller, gets a signature made with a throwaway secret returned as
+    `secret` (`signed_with: "throwaway"`), so preview never signs an arbitrary body with the real key.
     """,
     permission: "pipelines:read",
     scope: :org,
@@ -202,15 +204,19 @@ defmodule Ket.Ops.Webhooks.Preview do
             "webhook-signature" => "v1,Zm9vYmFy"
           },
           body: "{\"type\":\"computed.updated\",\"data\":{\"object\":{\"value\":42}}}",
-          subscribed: true
+          subscribed: true,
+          signed_with: "endpoint"
         },
         note: "what computed.updated looks like"
       }
     ]
 
   @impl true
-  def run(_actor, input, opts),
-    do: Ket.Webhooks.preview(opts[:target], input.id, input.type, input.object)
+  def run(actor, input, opts),
+    do:
+      Ket.Webhooks.preview(opts[:target], input.id, input.type, input.object,
+        endpoint_key: actor.kind not in [:agent, :mcp]
+      )
 end
 
 defmodule Ket.Ops.IncomingWebhooks.Deliveries do

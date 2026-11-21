@@ -220,10 +220,21 @@ defmodule Ket.Webhooks.IncomingTest do
       assert {:error, :missing_signature} = check(e, [], @body)
     end
 
-    test "github: valid (delivery id as replay key), wrong secret, tampered, missing" do
+    test "github: valid (signature as replay key, never the unsigned delivery id), wrong secret, tampered" do
       secret = "github-secret-0123456789"
       e = endpoint(:github, secret)
-      assert {:ok, "id:72d3162e-" <> _} = check(e, github(secret, @body), @body)
+      sig = hex(mac(secret, @body))
+      assert {:ok, "sig:" <> ^sig} = check(e, github(secret, @body), @body)
+      # a replay with a fresh x-github-delivery keeps the same key
+      replayed =
+        List.keyreplace(
+          github(secret, @body),
+          "x-github-delivery",
+          0,
+          {"x-github-delivery", "new"}
+        )
+
+      assert {:ok, "sig:" <> ^sig} = check(e, replayed, @body)
       assert {:error, :bad_signature} = check(e, github("other-secret-0123456789", @body), @body)
       assert {:error, :bad_signature} = check(e, github(secret, @body), @body <> "x")
       assert {:error, :missing_signature} = check(e, [{"x-hub-signature-256", "sha256="}], @body)
@@ -689,7 +700,7 @@ defmodule Ket.Webhooks.IncomingTest do
       e = endpoint(:gitea, @secret)
       sig = hex(mac(@secret, @body))
 
-      assert {:ok, "id:d-1"} =
+      assert {:ok, "sig:" <> ^sig} =
                check(e, [{"x-gitea-signature", sig}, {"x-gitea-delivery", "d-1"}], @body)
 
       assert {:ok, "sig:" <> ^sig} = check(e, [{"x-forgejo-signature", sig}], @body)
@@ -716,11 +727,11 @@ defmodule Ket.Webhooks.IncomingTest do
       assert {:error, :missing_signature} = check(e, [{"x-slack-signature", sig}], body)
     end
 
-    test "shopify: base64 HMAC-SHA256 of the body; the webhook id dedupes" do
+    test "shopify: base64 HMAC-SHA256 of the body; the signature dedupes, not the webhook id" do
       e = endpoint(:shopify, @secret)
       sig = Base.encode64(mac(@secret, @body))
       h = [{"x-shopify-hmac-sha256", sig}, {"x-shopify-webhook-id", "w-1"}]
-      assert {:ok, "id:w-1"} = check(e, h, @body)
+      assert {:ok, "sig:" <> ^sig} = check(e, h, @body)
 
       assert {:error, :bad_signature} =
                check(e, [{"x-shopify-hmac-sha256", hex(mac(@secret, @body))}], @body)
@@ -862,6 +873,17 @@ defmodule Ket.Webhooks.IncomingTest do
 
       assert {ok.status, refused.status, refused.reason} == {:received, :rejected, "source_ip"}
       assert ok.ip == "127.0.0.1" and is_integer(ok.job_id)
+    end
+
+    test "refused source addresses are rate-limited per IP before a log row is written", c do
+      put_rates(%{webhook_unknown: {1, 2}})
+      e = create(c, %{allowed_cidrs: ["10.1.0.0/16"]})
+      assert %{status: 401} = post(e.id, @body, std(e.secret, @body))
+      assert %{status: 401} = post(e.id, @body, std(e.secret, @body))
+      assert %{status: 429} = post(e.id, @body, std(e.secret, @body))
+
+      assert {:ok, %{deliveries: [_, _]}} =
+               Ops.run("incoming_webhooks.deliveries", c.admin, %{env_id: c.env, id: e.id})
     end
 
     test "unknown endpoint ids are rate-limited per IP", c do
