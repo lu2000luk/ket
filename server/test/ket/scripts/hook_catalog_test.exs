@@ -188,4 +188,20 @@ defmodule Ket.Scripts.HookCatalogTest do
     assert %{"families" => fams} = Jason.decode!(C.hooks_json())
     assert length(fams) == length(C.families())
   end
+
+  test "request-path sync hooks may not toggle flags; other variants may (03 §9.4)" do
+    for f <- C.families(), f.id != "insights.transform" do
+      sync = f.ops_allowed.sync
+      assert "user.kv.get" in sync, f.id
+
+      if f.request_path?,
+        do: refute("flags.set_state" in sync, f.id),
+        else: assert("flags.set_state" in sync, f.id)
+
+      if bg = f.ops_allowed.background, do: assert("flags.set_state" in bg, f.id)
+    end
+
+    assert C.limits(:request_path).bridge_calls == 10
+    assert C.limits(:durable).response_bytes == 33_554_432
+  end
 end

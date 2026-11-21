@@ -210,6 +210,53 @@ defmodule Ket.Ingest do
     append(auth.env_id, events)
   end
 
+  @doc """
+  Appends events a server-side producer built as JSON event maps (the 02 §5.2 event fields: `event`, `ts`,
+  `app_user_id` / `anonymous_id`, `uuid`, `properties`, `set`, `set_once`, `unset`) to environment `env_id`: the
+  script bridge's `events.trigger` and `users.set_props` (03 §5.4; R-3: the path of server-key ingest). The edge's
+  per-event limits and timestamp bounds apply (a failing event is in `rejected`), the events are verified (a server
+  path, 01 §4.7), consent is enforced (no client region), group columns are added, then the WAL and the post-ack
+  fan-out (identity processing, the live tail) run before it returns. Runs where the WAL is: an edge node.
+  `opts`: `:key_id` (recorded as the producer, default `"server"`), `:ip`.
+  """
+  @spec append_server(String.t(), [map()], keyword()) ::
+          {:ok, %{accepted: non_neg_integer(), rejected: [map()]}} | {:error, Error.t()}
+  def append_server(env_id, events, opts \\ []) when is_list(events) do
+    received_at = System.os_time(:millisecond)
+    auth = %{env_id: env_id, kind: :sk, key_id: opts[:key_id] || "server"}
+    {slots, ws} = JSON.events(events, nil, %{})
+    {evs, rejected, _warnings, _per_event} = check(slots, ws, received_at)
+    evs = Enum.map(evs, &verified(&1, true))
+    {evs, _dropped} = consent(auth, %{ip: opts[:ip] || "127.0.0.1"}, evs)
+    {stored, _grouped} = Ket.Groups.enrich(env_id, evs)
+
+    cond do
+      evs == [] ->
+        {:ok, %{accepted: 0, rejected: rejected}}
+
+      WAL.pressure() == :high ->
+        {:error,
+         Error.new(:unavailable, "ingest is shedding load", %{retry_after: @retry_after_pressure})}
+
+      true ->
+        with :ok <- append(env_id, stored) do
+          after_ack(
+            %{
+              env_id: env_id,
+              key_id: auth.key_id,
+              key_kind: :sk,
+              batch_id: nil,
+              received_at: received_at,
+              import?: false
+            },
+            evs
+          )
+
+          {:ok, %{accepted: length(evs), rejected: rejected}}
+        end
+    end
+  end
+
   defp append(_env_id, []), do: :ok
 
   defp append(env_id, events) do
