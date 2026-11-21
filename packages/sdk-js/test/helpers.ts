@@ -77,9 +77,14 @@ const made: Ket[] = [];
 let n = 0;
 export const newKey = () => `ket_pk_test${++n}` as const;
 
-/** `init` with a unique key unless one is given; instances are shut down by `closeAll`. */
+/** `init` with a unique key unless one is given, autocapture off unless asked; shut down by `closeAll`. */
 export function mk(o: Partial<KetOptions> = {}, key: `ket_pk_${string}` = newKey()): Ket {
-  const k = init(key, { host: "https://ket.test", flushIntervalMs: 3_600_000, ...o });
+  const k = init(key, {
+    host: "https://ket.test",
+    flushIntervalMs: 3_600_000,
+    autocapture: false,
+    ...o,
+  });
   made.push(k);
   return k;
 }
