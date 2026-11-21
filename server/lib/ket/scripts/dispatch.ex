@@ -31,7 +31,9 @@ defmodule Ket.Scripts.Dispatch do
         stable: target, canary: target | nil, canary_bp: 0..10_000,
         prefilter: (ctx -> boolean) | nil,       # compiled KEX `when` (03 §6.2 rule 2)
         sample: 0.0..1.0 | nil, timeout_ms: pos_integer | nil, decide: boolean,   # ai: ["decide"]
-        fail_mode: :closed | nil, durable: boolean}
+        fail_mode: :closed | nil, durable: boolean,
+        ttl_ms: pos_integer | nil,                # computed.compute: `computed.value(k, {ttlMs})`
+        auth: :sk | :pk | :pk_verified | nil}     # http.route: who may call it (02 Â§11.2, default :sk)
       target = %{deployment_id, version_key, scv_id, capabilities: [cap], on_behalf_of: member_id | nil}
   """
   use Supervisor
@@ -72,23 +74,40 @@ defmodule Ket.Scripts.Dispatch do
   @spec subscribed?(String.t(), String.t()) :: boolean()
   defdelegate subscribed?(env_id, name), to: Registry
 
+  @doc "The handlers of `hook_id` in `env_id` (priority order), `[]` when none."
+  @spec handlers(String.t(), String.t()) :: [map()]
+  defdelegate handlers(env_id, hook_id), to: Registry
+
+  @doc "`[{hook_id, handler}]` of the sync `http.route:<METHOD> <path>` hooks the script `script` (slug) handles."
+  @spec routes(String.t(), String.t()) :: [{String.t(), map()}]
+  defdelegate routes(env_id, script), to: Registry
+
   @doc """
   Dispatches `hook_id` in `env_id`. `ctx_fun` (0-arity, returns the JSON ctx) is called only when there are
   handlers. `:none` when there are none; otherwise see the moduledoc for each variant's return.
 
   Opts: `:trigger_id` (required: what fired the hook, e.g. the event uuid; seeds the idempotency key, sampling and
   the canary bucket of anonymous calls), `:user` (user or anonymous id: sticky canary), `:deadline_ms` (the caller's
-  remaining budget), `:request_id`, `:chain` (`(ctx, result, effects -> ctx)`, effect hooks) and `:on_effects`
+  remaining budget), `:request_id`, `:script` (run only that script's handlers: `/c/v1/fn/<script>`), `:chain` (`(ctx, result, effects -> ctx)`, effect hooks) and `:on_effects`
   (`([effect] -> any)`: applies a `.background` handler's validated effects through the owning context).
   """
   @spec run(String.t(), String.t(), (-> map()), keyword()) ::
           :none | :ok | {:ok, map()} | {:error, Error.t()} | Task.t()
   def run(env_id, hook_id, ctx_fun, opts) do
     case Registry.lookup(env_id, hook_id) do
-      nil -> :none
-      entry -> dispatch(env_id, hook_id, entry, ctx_fun, opts)
+      nil ->
+        :none
+
+      {family_id, variant, handlers, env} ->
+        case only(handlers, opts[:script]) do
+          [] -> :none
+          hs -> dispatch(env_id, hook_id, {family_id, variant, hs, env}, ctx_fun, opts)
+        end
     end
   end
+
+  defp only(handlers, nil), do: handlers
+  defp only(handlers, script), do: Enum.filter(handlers, &(&1.script == script))
 
   # step 1b, branch routing (03 §21.7, a later issue), replaces `handlers` here
   defp dispatch(env_id, hook_id, {family_id, variant, handlers, env}, ctx_fun, opts) do

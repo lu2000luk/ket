@@ -69,6 +69,7 @@ defmodule Ket.Application do
       # identity hot map: owners and every reader of canonical ids (02 §8.3, §8.5)
       Ket.Users,
       Ket.Computed.Cache,
+      Ket.Computed.Results,
       KetWeb.Edge.ComputedStream
     ]
   end

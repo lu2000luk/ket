@@ -22,6 +22,9 @@ defmodule Ket.Error do
     conflict: 409,
     confirmation_required: 409,
     unavailable: 503,
+    # script-backed edge routes (03 Â§6.2)
+    compute_failed: 503,
+    script_error: 500,
     # edge ingest (02 §5.3, packages/wire/SPEC.md §9)
     invalid_frame: 400,
     unsupported_wire_version: 400,

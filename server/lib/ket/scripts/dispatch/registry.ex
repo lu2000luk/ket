@@ -49,6 +49,27 @@ defmodule Ket.Scripts.Dispatch.Registry do
     end
   end
 
+  def handlers(env_id, hook_id) do
+    case lookup(env_id, hook_id) do
+      {_, _, handlers, _} -> handlers
+      nil -> []
+    end
+  end
+
+  # [{hook_id, handler}] of the sync `http.route` hooks that `script` handles
+  def routes(env_id, script) do
+    case read(env_id) do
+      %{hooks: hooks} ->
+        for {"http.route:" <> _ = id, {_, :sync, hs}} <- hooks,
+            h <- hs,
+            h.script == script,
+            do: {id, h}
+
+      nil ->
+        []
+    end
+  end
+
   def subscribed?(env_id, name) do
     case read(env_id) do
       %{events: events} -> MapSet.member?(events, name)
