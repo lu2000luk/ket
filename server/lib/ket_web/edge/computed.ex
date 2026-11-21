@@ -12,6 +12,8 @@ defmodule KetWeb.Edge.Computed do
   | `PUT /c/v1/users/{app_user_id}/kv/{key}` `{"value", "ttl_ms"?, "idem"?}` | the `users.kv_set` Op; `If-Match: <version>` (0: must not exist) |
   | `GET /c/v1/stream?keys=a,b[&user=…]` | SSE change delivery, `KetWeb.Edge.ComputedStream` |
   | `GET /c/v1/socket` | WebSocket change delivery, `KetWeb.Edge.ComputedSocket` |
+  | `GET /c/v1/compute/{key}?â€¦params` | read-through computed value, `KetWeb.Edge.Compute` |
+  | `ANY /c/v1/fn/{script}/{pathâ€¦}` | a script's `http.route`, `KetWeb.Edge.ScriptRoute` |
 
   A pk reads a `secret` key like an undefined one (404, or null in a list). A list or batch fails as a whole when
   a `public_verified` key is not readable. At most #{100} keys or items per request. Every read
@@ -22,7 +24,8 @@ defmodule KetWeb.Edge.Computed do
 
   alias Ket.{Computed, Error, Keys, Ops, UserKV}
   alias Ket.Computed.Auth
-  alias KetWeb.Edge.{ComputedSocket, ComputedStream}
+  alias Ket.Ingest.{Inflight, RateLimit}
+  alias KetWeb.Edge.{Compute, ComputedSocket, ComputedStream, ScriptRoute}
   alias KetWeb.Problem
 
   @max_keys 100
@@ -144,8 +147,30 @@ defmodule KetWeb.Edge.Computed do
     end
   end
 
+  defp route("GET", ["compute", key], conn, a), do: admit(conn, a, &Compute.call(&1, key, a))
+
+  defp route(_method, ["fn", script | path], conn, a),
+    do: admit(conn, a, &ScriptRoute.call(&1, script, path, a))
+
   defp route(_method, _path, conn, _a),
     do: Problem.send(conn, Error.new(:not_found, "no such route"))
+
+  # script-backed routes hold a worker: the key's rate bucket and the edge in-flight bound apply (02 Â§6.3)
+  defp admit(conn, a, fun) do
+    with :ok <- RateLimit.check(a, client_ip(conn), 1),
+         %Plug.Conn{} = conn <- Inflight.run(fn -> fun.(conn) end) do
+      conn
+    else
+      {:error, secs} ->
+        Problem.send(conn, Error.new(:rate_limited, "rate limit exceeded", %{retry_after: secs}))
+
+      :full ->
+        Problem.send(
+          conn,
+          Error.new(:unavailable, "too many requests in flight", %{retry_after: 1})
+        )
+    end
+  end
 
   # --- reads ---------------------------------------------------------------------------------------------------
 
