@@ -47,5 +47,6 @@ defmodule Ket.Ops.SQL.Translate do
     ]
 
   @impl true
-  def run(actor, input, opts), do: SQL.translate(Common.input(input), Common.opts(actor, opts))
+  def run(actor, input, opts),
+    do: SQL.translate(Common.input(input), Common.run_opts(actor, opts))
 end

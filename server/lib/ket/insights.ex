@@ -22,14 +22,18 @@ defmodule Ket.Insights do
   nil where a value is in only some of them; `compare` carries series only (no formula), and the previous
   period picks its own top values too.
   """
-  use Boundary, deps: [Ket.Query, Ket.Error], exports: [SQL]
+  use Boundary,
+    deps: [Ket.Query, Ket.Error, Ket.ID, Ket.Repo, Ket.Types.JSON],
+    exports: [Async, Cache, Saved, SQL, SQL.History]
 
   alias Ket.Error
 
   alias Ket.Insights.{
+    Async,
     Cache,
     Correlation,
     Funnels,
+    Incremental,
     Lifecycle,
     Paths,
     Retention,
@@ -38,7 +42,7 @@ defmodule Ket.Insights do
   }
 
   alias Ket.Query
-  alias Ket.Query.{Formula, Result, Validate}
+  alias Ket.Query.{Formula, Params, Range, Result, Validate}
 
   @counting ~w(total dau wau mau unique_users unique_sessions first_time)
   @additive ~w(total sum)
@@ -48,6 +52,10 @@ defmodule Ket.Insights do
   `Ket.CH.Read`), `:cache` (`true`, `:refresh` to skip the read and store the new result, default `false`;
   `Ket.Insights.Cache`), `:config_version` (the env's, part of the cache key) and `:executor` (default
   `Ket.Query.execute/2`; tests stub ClickHouse with it).
+
+  With the cache on, trends ranges relative to now refresh incrementally (`Ket.Insights.Incremental`), an
+  abandoned statement is killed in ClickHouse, and an insight slower than 10 s is refreshed in the background
+  (`Ket.Insights.Cache`).
   """
   @spec run(map | Ket.Query.Ast.t(), keyword) :: {:ok, map} | {:error, Error.t()}
   def run(ast, opts) do
@@ -59,20 +67,15 @@ defmodule Ket.Insights do
          {:ok, ctx} <- rollup_tz(ctx, prep, conn),
          {:ok, ast, auto?} <- auto_sample(ast, prep, ctx, &executor.(&1, conn: conn)),
          # the plan depends on ctx.rollup_tz_ok, so re-plan with it
-         {:ok, compiled} <- Query.compile_prepared(ast, prep, ctx),
-         {:ok, results} <-
-           execute_all(
-             compiled,
-             ctx,
-             &executor.(&1, conn: conn, query_id: &2),
-             cache_opts(exec, prep, ctx)
-           ) do
-      {:ok,
-       ast
-       |> shape(prep, Enum.zip(compiled, results))
-       |> Trends.display(ast)
-       |> cache_meta(results)
-       |> Map.update!(:meta, &Map.put(&1, :auto_sampled, auto?))}
+         {:ok, compiled} <- Query.compile_prepared(ast, prep, ctx) do
+      cache = cache_opts(exec, prep, ctx, conn)
+      execute = &executor.(&1, conn: conn, query_id: &2)
+      inc = incremental(ast, prep, ctx, compiled, cache, execute, conn, ctx_opts)
+      t0 = System.monotonic_time(:millisecond)
+
+      compiled
+      |> execute_all(ctx, execute, cache, inc)
+      |> finish(ast, opts, ctx, prep, compiled, cache, t0, auto?)
     end
   end
 
@@ -89,6 +92,90 @@ defmodule Ket.Insights do
       false -> {:ok, ast, false}
       {:error, _} = error -> error
     end
+  end
+
+  defp finish({:ok, results}, ast, opts, ctx, prep, compiled, cache, t0, auto?) do
+    if cache, do: hot(ast, opts, ctx, prep, compiled, cache, results, t0)
+
+    {:ok,
+     ast
+     |> shape(prep, Enum.zip(compiled, results))
+     |> Trends.display(ast)
+     |> cache_meta(results)
+     |> Map.update!(:meta, &Map.put(&1, :auto_sampled, auto?))}
+  end
+
+  defp finish(error, _, _, _, _, _, _, _, _), do: error
+
+  @doc """
+  `run/2`, or with `wait_ms` set, the 02 §10.5 long-query path: `{:running, query_id}` when not done by then
+  (`Ket.Insights.Async`). The handle becomes the request id, so the ClickHouse query ids start with it.
+  """
+  @spec run_async(map, keyword, non_neg_integer) ::
+          {:ok, map} | {:error, Error.t()} | {:running, String.t()}
+  def run_async(ast, opts, wait_ms) do
+    conn = Keyword.get(opts, :conn, Ket.CH.Read)
+
+    with {:ok, ctx} <- Query.Ctx.new(env_id: opts[:env_id]) do
+      Async.start(ctx.env_id, :insights, &run(ast, Keyword.put(opts, :request_id, &1)), wait_ms,
+        progress: &Async.ch_progress(conn, &1),
+        kill: &Async.ch_kill(conn, &1)
+      )
+    end
+  end
+
+  # trends over a range relative to now: the current statement goes through the kept buckets
+  defp incremental(ast, prep, ctx, [cur | _], cache, execute, conn, ctx_opts) do
+    if cache && Incremental.eligible?(ast, prep) do
+      key = Cache.key(ctx.env_id, cur, %{cache | now_bucket: nil})
+
+      tail = &tail(&1, ast, prep, ctx, execute, conn, ctx_opts)
+      %{key: key, tail: tail, unit: prep.interval}
+    end
+  end
+
+  defp incremental(_, _, _, _, _, _, _, _), do: nil
+
+  # the same insight from the bucket `boundary` on, and the first bucket of the full range
+  defp tail(boundary, ast, prep, ctx, execute, conn, ctx_opts) do
+    tail_ast =
+      put_in(ast.date_range.from, boundary |> DateTime.from_unix!() |> DateTime.to_iso8601())
+
+    with {:ok, tast, tprep, tctx} <-
+           Query.prepare(tail_ast, Keyword.put(ctx_opts, :now, ctx.now)),
+         {:ok, [tc | _]} <-
+           Query.compile_prepared(tast, tprep, %{tctx | rollup_tz_ok: ctx.rollup_tz_ok}),
+         {:ok, r} <- with_slot(ctx, fn -> execute.(tc, query_id(ctx, tc)) end),
+         {:ok, front} <- front(prep, ctx, conn) do
+      {:ok, {r, front}}
+    end
+  end
+
+  # the first bucket of the full range at the query clock (no table read)
+  defp front(prep, ctx, conn) do
+    params = Params.new(ctx.env_id, prep.timezone, ctx.now)
+    {with_sql, params} = Range.with_sql(prep.range, prep.interval, :current, params)
+
+    case Ch.query(conn, "WITH #{with_sql} SELECT toUnixTimestamp(from_fill)", params.map,
+           settings: [readonly: 2]
+         ) do
+      {:ok, %{rows: [[ts]]}} -> {:ok, ts}
+      _ -> {:error, Error.new(:unavailable, "analytics store unavailable")}
+    end
+  end
+
+  # slow insights are refreshed in the background on this node (`Cache.hot/3`)
+  defp hot(ast, opts, ctx, prep, [c | _], cache, results, t0) do
+    ms =
+      if Enum.all?(results, & &1.meta[:cached]),
+        do: 0,
+        else: System.monotonic_time(:millisecond) - t0
+
+    Cache.hot(ctx.env_id, Cache.key(ctx.env_id, c, %{cache | now_bucket: nil}), %{
+      run: fn -> run(ast, Keyword.put(opts, :cache, :refresh)) end,
+      ms: ms,
+      live: Cache.ttl(prep, ctx.now) == 30_000
+    })
   end
 
   @doc """
@@ -109,7 +196,8 @@ defmodule Ket.Insights do
              compiled,
              ctx,
              &executor.(&1, conn: conn, query_id: &2),
-             cache_opts(exec, prep, ctx)
+             cache_opts(exec, prep, ctx, conn),
+             nil
            ) do
       {:ok, q |> Ket.Insights.Web.shape(prep, Enum.zip(compiled, results)) |> cache_meta(results)}
     end
@@ -127,7 +215,7 @@ defmodule Ket.Insights do
 
     with {:ok, compiled, ctx} <- Query.Web.compile_live(query, ctx_opts),
          {:ok, results} <-
-           execute_all(compiled, ctx, &executor.(&1, conn: conn, query_id: &2), nil) do
+           execute_all(compiled, ctx, &executor.(&1, conn: conn, query_id: &2), nil, nil) do
       minutes = Map.get(query, :minutes) || Map.get(query, "minutes") || 5
       {:ok, Ket.Insights.Web.shape_live(minutes, Enum.zip(compiled, results))}
     end
@@ -149,7 +237,8 @@ defmodule Ket.Insights do
              compiled,
              ctx,
              &executor.(&1, conn: conn, query_id: &2),
-             cache_opts(exec, prep, ctx)
+             cache_opts(exec, prep, ctx, conn),
+             nil
            ) do
       {:ok,
        prep
@@ -177,7 +266,9 @@ defmodule Ket.Insights do
   # the concurrency slots (02 §10.5): one registry entry per running statement, gone when its process dies;
   # and the result cache (`Ket.Insights.Cache`)
   def child_spec(_) do
-    children = [Registry.child_spec(keys: :duplicate, name: @slots) | Cache.child_specs()]
+    children =
+      [Registry.child_spec(keys: :duplicate, name: @slots) | Cache.child_specs()] ++
+        Async.child_specs()
 
     %{
       id: __MODULE__,
@@ -186,7 +277,7 @@ defmodule Ket.Insights do
     }
   end
 
-  defp cache_opts(exec, prep, ctx) do
+  defp cache_opts(exec, prep, ctx, conn) do
     if mode = exec[:cache] do
       ttl = Cache.ttl(prep, ctx.now)
       now_ms = DateTime.to_unix(ctx.now, :millisecond)
@@ -195,16 +286,18 @@ defmodule Ket.Insights do
         refresh: mode == :refresh,
         ttl: ttl,
         now: ctx.now,
+        env_id: ctx.env_id,
+        conn: conn,
         config_version: exec[:config_version],
         now_bucket: if(Cache.relative?(prep), do: div(now_ms, ttl))
       }
     end
   end
 
-  defp execute_all(compiled, ctx, execute, cache) do
+  defp execute_all(compiled, ctx, execute, cache, inc) do
     compiled
     |> Task.async_stream(
-      &execute_one(&1, ctx, execute, cache),
+      &execute_one(&1, ctx, execute, cache, inc),
       timeout: :infinity,
       # one request never queues on its own statements past the per-env slot limit
       max_concurrency: ctx.limits.max_env_concurrency,
@@ -220,15 +313,33 @@ defmodule Ket.Insights do
     end)
   end
 
-  defp execute_one(c, ctx, execute, cache) do
-    # unique per statement: a script's calls share one request id, and ClickHouse rejects a running id
-    id =
-      if ctx.request_id,
-        do: "#{ctx.request_id}-#{c.period}-#{System.unique_integer([:positive])}"
-
+  defp execute_one(c, ctx, execute, cache, inc) do
+    id = query_id(ctx, c)
     run = fn -> with_slot(ctx, fn -> execute.(c, id) end) end
-    if cache, do: Cache.fetch(Cache.key(ctx.env_id, c, cache), run, cache), else: run.()
+
+    run =
+      if inc && c.period == :current,
+        do: fn -> Incremental.run(inc.key, run, inc.tail, inc.unit, ctx.now, ctx.env_id) end,
+        else: run
+
+    if cache do
+      # nobody waiting any more: stop the statement in ClickHouse too
+      abandon = fn -> kill(cache.conn, id) end
+      Cache.fetch(Cache.key(ctx.env_id, c, cache), run, Map.put(cache, :on_abandon, abandon))
+    else
+      run.()
+    end
   end
+
+  defp kill(conn, id) do
+    Ch.query(conn, "KILL QUERY WHERE query_id = {id:String} ASYNC", %{"id" => id})
+  catch
+    :exit, _ -> :ok
+  end
+
+  # unique per statement: a script's calls share one request id, and ClickHouse rejects a running id
+  defp query_id(ctx, c),
+    do: "#{ctx.request_id || "ins"}-#{c.period}-#{System.unique_integer([:positive])}"
 
   @doc false
   # also `Ket.Insights.SQL`: `ctx` needs `env_id` and `limits`

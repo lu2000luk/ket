@@ -1551,6 +1551,7 @@ These limits protect the server from expensive queries, not envs from each other
 - Per-env interactive concurrency is 4, and per CH node it is 8 (2 × vCPU on the reference). Overflow waits up to 2 s, then `429 query_concurrency`.
 - Long queries: if not done in 5 s, the REST call returns `202 {query_id}`. Dashboard clients get the result on `/socket` topic `query:<query_id>`; app API clients (`ket_sk_`) poll `GET /api/v1/environments/:env_id/queries/:query_id` (same Op, `insights.query_result`). A client disconnect, or `DELETE` on that URL, triggers `KILL QUERY WHERE query_id = …`.
 - Dashboards: tiles whose last run was > 10 s are refreshed by `Ket.Insights.Jobs.RefreshDashboard` (Oban, `rollups` queue) every N minutes (default 15 min, 1 min for "live" tiles), not on page load (01 §6.5).
+- As built (Milestone A): `insights.query` and `sql.query` take `async` and `wait_ms` (default 5000); a query still running then answers `{status: "running", query_id: "qry_…"}`, which REST maps to `202`. `insights.query_result` / `sql.query_result` return `running` (with progress: rows read of ClickHouse's estimate, elapsed), `done` (the result), `failed` or `cancelled`; `insights.query_cancel` / `sql.query_cancel` kill the statements by their query-id prefix. Handles answer only their own env and kind, results are kept 10 minutes, and the node that runs the query holds them (other nodes forward by the node hash in the handle). Until dashboards exist, the refresh above is a per-node background refresh of every insight whose statements took > 10 s (§10.8), on a node timer rather than Oban, because the result cache it warms is per node.
 
 ### 10.6 Cohorts
 
@@ -1558,6 +1559,7 @@ These limits protect the server from expensive queries, not envs from each other
 - Materialization: `Ket.Cohorts.Jobs.Materialize` every 15 min per env (and on save) runs `INSERT INTO ket.cohort_members SELECT … ` with the new `version`, then a tombstone insert for members that left (an anti-join of the previous version). Target: 10M users ≤ 4 min on the 4 vCPU CH reference (Q12, estimate). Runs go through the `Ket.CH.Batch` pool one at a time per CH node, so with many large cohorts the effective interval stretches beyond 15 min; the cohort page shows the last materialization time.
 - Static cohorts: CSV upload (app_user_id or distinct_id list) → derived ids → `cohort_members`.
 - Consumers: query filters, flags targeting (through `profile_for_eval.cohorts`), messaging segments, exports.
+- Added (Milestone A completeness): a behavioral `sequence` rule ("did A, then B within N days", a two-step `windowFunnel`); static cohorts by `usr_` id (`id_type: user_id`); CSV upload (`cohorts.import_csv`: create, replace or append; ≤ 100 000 ids, 8 MiB; rejected rows reported by line); `cohorts.duplicate`; "save as cohort" from an insight (`cohorts.create_from_insight`: the users of a trends point, a funnel step or drop-off, or a retention cell, with the insight's clock frozen, materialized in that env only); `cohorts.size_history` (one row per successful run, 400 days); `cohorts.export` (members with up to 20 user properties, JSON or CSV pages); `cohorts.member_of` and `Ket.Cohorts.member_of/3` (§17.2), answered from a per-node cache that every finished materialization retires cluster-wide, so membership is as of the latest materialization. A materialization of one cohort in one env holds a cluster-wide lock (`:global`), so two jobs nodes never run it at once; edits and one-cohort runs bump the env's `config_version`, so cached insight results filtered on the cohort recompute. Lifecycle-stage cohorts are not built (`first` covers "new").
 
 ### 10.7 SQL editor: KetQL over ClickHouse SQL (v1, OD-42)
 
@@ -1606,6 +1608,7 @@ Under R-1 every member is trusted, so this is not tenant isolation. It keeps a q
   6. Profile `ket_sql`: `readonly=2`, `max_execution_time=60`, `max_result_rows=100000`, `max_memory_usage=2G`, `max_bytes_before_external_group_by=1G`, `max_rows_to_read=5e9`, all with `CONST`/`max` constraints, so `SETTINGS` clauses in user SQL cannot raise them. These protect the server from a runaway query (memory sized for the 8 GB reference, OD-39).
 - Elixir-side checks (defense in depth, not the boundary): for KetQL the parser accepts only one `SELECT`/`WITH` statement; raw mode must start with `SELECT`/`WITH` after comments are stripped and be a single statement. Both have a 64 KiB max length and a forced `LIMIT 10000` wrap for UI display (full results via export).
 - If spike S3 shows that `getSetting` does not see the invoker's setting inside DEFINER views, item 3's fallback applies (one DEFINER view set per env with the env id as a literal). The editor ships in v1 either way.
+- Added (Milestone A completeness): `{filters}` takes every filter scope; `user`, `kv`, `cohort`, `session` and `group` become `IN (SELECT …)` over the env's own views, so they need neither a base table nor `ket_canon`. Property types for the sugar's casts are inferred per env from the latest 10 000 events (`JSONAllPathsWithTypes`) and `user_properties_latest.value_type`, cached 10 minutes; group types and cohort names come from the project. `sql.schema` returns those properties, group types and cohorts; `sql.column_values` gives the most frequent values of one column (or `properties` key). `sql.estimate` runs `EXPLAIN ESTIMATE` of the translated SQL as the env user and returns totals only (rows, marks, parts; no table names): the views filter on `env_id`, the first sort-key column, so the selected granules are the env's own. `sql.download` returns up to 99 999 rows as CSV or JSON (one row under the profile's `max_result_rows`, to tell a truncated result). `sql.history` lists the caller's own runs (text, status, time, rows; never results; 500 kept per caller and env). `heatmap_points` is exposed (§10.7.1) with its row policy. Cluster mode: every statement of the per-env objects runs `ON CLUSTER`, and the events views read `events_dist`, which gets the row policy too.
 
 ### 10.8 Caching
 
@@ -1614,6 +1617,7 @@ Under R-1 every member is trusted, so this is not tenant isolation. It keeps a q
 - Singleflight: identical concurrent queries wait on one CH execution (an ETS entry keyed by cache key → waiting pids).
 - Incremental refresh **[added]**: trends results are cached per bucket. On refresh, only buckets ≥ `now - 2 × interval` are recomputed and merged.
 - KetQL results use the same cache; the key is built from the translated SQL, so two KetQL spellings of one query share an entry.
+- As built (Milestone A): incremental refresh applies to trends without breakdown or comparison whose range is relative and ends now; the kept buckets live 24 h, and the full range's first bucket is read from ClickHouse's range expressions. KetQL entries live 60 s. Every caller of an entry is registered as a waiter; when none is left, the running statement is killed (`KILL QUERY`) and stopped. Telemetry `[:ket, :insights, :cache]` counts hits, misses and refreshes; `insights.cache_stats` shows an env's entries, bytes and counters per node and `insights.cache_clear` drops them on every node (a PubSub broadcast; `config_version` and `overrides_epoch` in the key already invalidate cluster-wide).
 
 Open questions: none. Answered: HogQL-style sugar is in v1 as KetQL (OD-42, §10.7).
 
@@ -1665,6 +1669,8 @@ CREATE TABLE report_runs (
 A run freezes every tile's result (viewable at `/reports/$reportId/runs/$runId`, shareable through public links, 08 §2.14) and delivers a markdown/HTML summary (stat tiles and tables inline, charts as a link to the frozen run) through the `Ket.Alerts` channels. Chart images in reports are later (they need a server renderer). Prompt → insight authoring is 07 §5.10. Ops in §15; budgets Q15, Q16.
 
 Failure modes: transform error or timeout → the tile shows the untransformed table plus the error; a runaway transform kills only a sandbox process; the env CH semaphore (4) queues report runs in the `rollups` queue while dashboard reads keep priority.
+
+As built (Milestone A): saved insights (`insights` table, `insights.create/update/delete/get/list`, and `insights.run` to run one in an env; a SQL insight also needs `sql:read`). A KetQL SQL insight with `view_name` is a saved SQL view: KetQL queries of the project that name it get it (and the views it names, ≤ 3 levels) as a leading CTE, translated with the query and run as the same env user, so it adds no access path. `transform` and `viz` are stored; transforms, view tiles, dashboards and reports wait for script deploys (#52) and `Ket.Storage`.
 
 ---
 
@@ -1925,6 +1931,13 @@ App API parity (R-3): every Op below is generated from the one Op registry into 
 | `cohorts.create/update/delete/get/list/materialize`, `cohorts.members` | `cohorts:write/read` | project/env | | |
 | `sql.query`, `sql.translate` | `sql:read` | env | `POST /api/v1/environments/:env_id/sql` (`dialect: "ketql" \| "clickhouse"`), `POST …/sql/translate` | KetQL or raw (§10.7); `translate` returns the CH SQL without running it |
 | `sql.schema` | `sql:read` | env | `GET /api/v1/environments/:env_id/schema` | editor completion |
+| `insights.query_cancel` | `insights:read` | env | `DELETE /api/v1/environments/:env_id/queries/:query_id` | §10.5 |
+| `insights.cache_stats`, `insights.cache_clear` | `insights:read`, `insights:write` | env | `GET`/`DELETE /api/v1/environments/:env_id/query_cache` | §10.8 |
+| `insights.run` | `insights:read` (+ `sql:read` for SQL insights) | env | `POST /api/v1/environments/:env_id/insights/:id/run` | runs a saved insight |
+| `sql.query_result`, `sql.query_cancel` | `sql:read` | env | `GET`/`DELETE /api/v1/environments/:env_id/sql/queries/:query_id` | §10.5 |
+| `sql.download`, `sql.estimate`, `sql.column_values`, `sql.history` | `sql:read` | env | `POST …/sql/download`, `POST …/sql/estimate`, `GET …/schema/values`, `GET …/sql/history` | §10.7 |
+| `cohorts.duplicate`, `cohorts.import_csv`, `cohorts.create_from_insight` | `cohorts:write` | project/env | | §10.6 |
+| `cohorts.size_history`, `cohorts.export`, `cohorts.member_of` | `cohorts:read` | env | `GET …/cohorts/:id/size_history`, `GET …/cohorts/:id/export`, `GET …/users/:user_id/cohorts` | §10.6 |
 | `insights.transforms.deploy`, `insights.transforms.test` | `insights:write`, `insights:read` | env | `/api/v1/environments/:env_id/transforms…` | transform scripts only (§10.9); test runs on the sandbox pool against a real result |
 | `dashboards.variables_update` | `insights:write` | project | | dashboard-level variables (§10.9) |
 | `reports.create/update/delete/get/list`, `reports.run_now`, `reports.runs.list/get` | `insights:write/read` (`run_now`: write) | env | `/api/v1/environments/:env_id/reports…` | §10.9 |

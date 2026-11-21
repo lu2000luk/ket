@@ -1,6 +1,8 @@
 -- SQL editor objects of one environment (02 §10.7.4, spike S3 fallback model plus the #33 hardening), applied lazily
 -- by Ket.Query.SQL.Users as the Ket admin user; every statement is idempotent. Vars: {database} (the base database),
--- {env_id} (UUID), {env_hex} (UUID without dashes), {password}, {version} (template hash).
+-- {env_id} (UUID), {env_hex} (UUID without dashes), {password}, {version} (template hash), {on_cluster} (`ON CLUSTER
+-- <name>` in cluster mode, else empty), {events} (`events_dist` in cluster mode: the sharded events, else `events`)
+-- and {dist_policy} (`, <db>.events_dist` in cluster mode, else empty).
 --
 -- The env user ket_sql_{env_hex} holds SELECT on its own view database only. The views run as the env's own
 -- definer ket_sqld_{env_hex} (cannot log in), which holds SELECT on the exposed base tables and a literal row policy
@@ -14,38 +16,41 @@
 -- A base read needs a grant here AND the row policy (users_without_row_policies_can_read_rows = true lets a definer
 -- without a policy read every row): add a new exposed table to both.
 
-CREATE USER IF NOT EXISTS ket_sqld_{env_hex} IDENTIFIED WITH no_password HOST NONE;
-CREATE ROW POLICY IF NOT EXISTS ket_sql_{env_hex} ON {database}.events, {database}.user_id_overrides,
+CREATE USER IF NOT EXISTS ket_sqld_{env_hex} {on_cluster} IDENTIFIED WITH no_password HOST NONE;
+CREATE ROW POLICY IF NOT EXISTS ket_sql_{env_hex} {on_cluster} ON {database}.events, {database}.user_id_overrides,
   {database}.users, {database}.user_properties, {database}.user_kv_changes, {database}.sessions,
   {database}.user_event_counts, {database}.user_devices, {database}.group_properties, {database}.cohort_members,
-  {database}.crash_occurrences, {database}.feedback, {database}.ai_requests, {database}.flag_exposures
+  {database}.crash_occurrences, {database}.feedback, {database}.ai_requests, {database}.flag_exposures,
+  {database}.heatmap_points{dist_policy}
   USING env_id = toUUID('{env_id}') TO ket_sqld_{env_hex};
-GRANT SELECT ON {database}.events TO ket_sqld_{env_hex};
-GRANT SELECT ON {database}.user_id_overrides TO ket_sqld_{env_hex};
-GRANT SELECT ON {database}.users TO ket_sqld_{env_hex};
-GRANT SELECT ON {database}.user_properties TO ket_sqld_{env_hex};
-GRANT SELECT ON {database}.user_kv_changes TO ket_sqld_{env_hex};
-GRANT SELECT ON {database}.sessions TO ket_sqld_{env_hex};
-GRANT SELECT ON {database}.user_event_counts TO ket_sqld_{env_hex};
-GRANT SELECT ON {database}.user_devices TO ket_sqld_{env_hex};
-GRANT SELECT ON {database}.group_properties TO ket_sqld_{env_hex};
-GRANT SELECT ON {database}.cohort_members TO ket_sqld_{env_hex};
-GRANT SELECT ON {database}.crash_occurrences TO ket_sqld_{env_hex};
-GRANT SELECT ON {database}.feedback TO ket_sqld_{env_hex};
-GRANT SELECT ON {database}.ai_requests TO ket_sqld_{env_hex};
-GRANT SELECT ON {database}.flag_exposures TO ket_sqld_{env_hex};
+GRANT {on_cluster} SELECT ON {database}.events TO ket_sqld_{env_hex};
+GRANT {on_cluster} SELECT ON {database}.user_id_overrides TO ket_sqld_{env_hex};
+GRANT {on_cluster} SELECT ON {database}.users TO ket_sqld_{env_hex};
+GRANT {on_cluster} SELECT ON {database}.user_properties TO ket_sqld_{env_hex};
+GRANT {on_cluster} SELECT ON {database}.user_kv_changes TO ket_sqld_{env_hex};
+GRANT {on_cluster} SELECT ON {database}.sessions TO ket_sqld_{env_hex};
+GRANT {on_cluster} SELECT ON {database}.user_event_counts TO ket_sqld_{env_hex};
+GRANT {on_cluster} SELECT ON {database}.user_devices TO ket_sqld_{env_hex};
+GRANT {on_cluster} SELECT ON {database}.group_properties TO ket_sqld_{env_hex};
+GRANT {on_cluster} SELECT ON {database}.cohort_members TO ket_sqld_{env_hex};
+GRANT {on_cluster} SELECT ON {database}.crash_occurrences TO ket_sqld_{env_hex};
+GRANT {on_cluster} SELECT ON {database}.feedback TO ket_sqld_{env_hex};
+GRANT {on_cluster} SELECT ON {database}.ai_requests TO ket_sqld_{env_hex};
+GRANT {on_cluster} SELECT ON {database}.flag_exposures TO ket_sqld_{env_hex};
+GRANT {on_cluster} SELECT ON {database}.heatmap_points TO ket_sqld_{env_hex};
+GRANT {on_cluster} SELECT ON {database}.{events} TO ket_sqld_{env_hex};
 
-CREATE DATABASE IF NOT EXISTS ket_sql_{env_hex} COMMENT '{version}';
+CREATE DATABASE IF NOT EXISTS ket_sql_{env_hex} {on_cluster} COMMENT '{version}';
 -- views over views
-GRANT SELECT ON ket_sql_{env_hex}.* TO ket_sqld_{env_hex};
+GRANT {on_cluster} SELECT ON ket_sql_{env_hex}.* TO ket_sqld_{env_hex};
 
 -- latest override per merged id (02 §10.7.4 item 4: no dictGet, dictionaries ignore row policies)
-CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.user_id_overrides DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.user_id_overrides {on_cluster} DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
 SELECT o.from_user_id AS from_user_id, o.to_user_id AS to_user_id
 FROM {database}.user_id_overrides AS o FINAL
 WHERE o.env_id = toUUID('{env_id}');
 
-CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.events_all DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.events_all {on_cluster} DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
 SELECT e.uuid AS uuid, CAST(e.event, 'String') AS event, e.ts AS timestamp,
   if(o.to_user_id = toUUID('00000000-0000-0000-0000-000000000000'), e.user_id, o.to_user_id) AS user_id,
   e.distinct_id AS distinct_id, e.anonymous_id AS anonymous_id, e.app_user_id AS app_user_id,
@@ -64,14 +69,14 @@ SELECT e.uuid AS uuid, CAST(e.event, 'String') AS event, e.ts AS timestamp,
   e.group_0 AS group_0, e.group_1 AS group_1, e.group_2 AS group_2, e.group_3 AS group_3, e.group_4 AS group_4,
   e.properties AS properties, e.identity_verified AS identity_verified, e.consent AS consent, e.is_bot AS is_bot,
   e.received_at AS received_at
-FROM {database}.events AS e
+FROM {database}.{events} AS e
 LEFT JOIN ket_sql_{env_hex}.user_id_overrides AS o ON o.from_user_id = e.user_id
 WHERE e.env_id = toUUID('{env_id}');
 
-CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.events DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.events {on_cluster} DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
 SELECT * FROM ket_sql_{env_hex}.events_all WHERE is_bot = 0;
 
-CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.users DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.users {on_cluster} DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
 SELECT if(o.to_user_id = toUUID('00000000-0000-0000-0000-000000000000'), u.user_id, o.to_user_id) AS user_id,
   min(u.first_seen) AS first_seen, max(u.last_seen) AS last_seen, sum(u.event_count) AS event_count,
   argMaxIfMerge(u.app_user_id) AS app_user_id, CAST(argMaxMerge(u.last_country), 'String') AS last_country,
@@ -85,7 +90,7 @@ WHERE u.env_id = toUUID('{env_id}')
 GROUP BY user_id;
 
 -- value is the JSON-encoded value (02 §9.2)
-CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.user_properties_latest DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.user_properties_latest {on_cluster} DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
 SELECT if(o.to_user_id = toUUID('00000000-0000-0000-0000-000000000000'), p.user_id, o.to_user_id) AS user_id,
   p.key AS key, argMax(p.value, p.version) AS value,
   CAST(argMax(p.value_type, p.version), 'String') AS value_type, max(p.ts) AS updated_at
@@ -94,7 +99,7 @@ LEFT JOIN ket_sql_{env_hex}.user_id_overrides AS o ON o.from_user_id = p.user_id
 WHERE p.env_id = toUUID('{env_id}')
 GROUP BY user_id, key;
 
-CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.user_kv_latest DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.user_kv_latest {on_cluster} DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
 SELECT if(o.to_user_id = toUUID('00000000-0000-0000-0000-000000000000'), k.user_id, o.to_user_id) AS user_id,
   k.key AS key, argMax(k.value, k.version) AS value, max(k.ts) AS updated_at
 FROM {database}.user_kv_changes AS k
@@ -103,7 +108,7 @@ WHERE k.env_id = toUUID('{env_id}')
 GROUP BY user_id, key;
 
 -- 02 §7.4 derived columns: duration (s), duration_ms, bounce
-CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.sessions DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.sessions {on_cluster} DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
 SELECT s.session_id AS session_id,
   if(o.to_user_id = toUUID('00000000-0000-0000-0000-000000000000'), s.raw_user_id, o.to_user_id) AS user_id,
   s.start_timestamp AS start_timestamp, s.end_timestamp AS end_timestamp,
@@ -135,7 +140,7 @@ FROM (
 ) AS s
 LEFT JOIN ket_sql_{env_hex}.user_id_overrides AS o ON o.from_user_id = s.raw_user_id;
 
-CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.user_event_counts DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.user_event_counts {on_cluster} DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
 SELECT if(o.to_user_id = toUUID('00000000-0000-0000-0000-000000000000'), c.user_id, o.to_user_id) AS user_id,
   CAST(c.event, 'String') AS event, c.day AS day, sum(c.count) AS count
 FROM {database}.user_event_counts AS c
@@ -143,7 +148,7 @@ LEFT JOIN ket_sql_{env_hex}.user_id_overrides AS o ON o.from_user_id = c.user_id
 WHERE c.env_id = toUUID('{env_id}')
 GROUP BY user_id, event, day;
 
-CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.user_devices DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.user_devices {on_cluster} DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
 SELECT if(o.to_user_id = toUUID('00000000-0000-0000-0000-000000000000'), d.user_id, o.to_user_id) AS user_id,
   d.device_id AS device_id, min(d.first_seen) AS first_seen, max(d.last_seen) AS last_seen,
   sum(d.event_count) AS event_count, any(d.client_id) AS client_id, CAST(argMaxMerge(d.os), 'String') AS os,
@@ -157,7 +162,7 @@ WHERE d.env_id = toUUID('{env_id}')
 GROUP BY user_id, device_id;
 
 -- latest group property per (type index, group, key); value is JSON-encoded
-CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.groups DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.groups {on_cluster} DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
 SELECT g.group_type_index AS group_type_index, g.group_key AS group_key, g.key AS key,
   argMax(g.value, g.version) AS value, CAST(argMax(g.value_type, g.version), 'String') AS value_type,
   max(g.ts) AS updated_at
@@ -166,12 +171,12 @@ WHERE g.env_id = toUUID('{env_id}')
 GROUP BY group_type_index, group_key, key;
 
 -- members are canonical ids already (02 §10.6)
-CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.cohort_members DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.cohort_members {on_cluster} DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
 SELECT m.cohort_id AS cohort_id, m.user_id AS user_id, m.version AS version, m.is_deleted AS is_deleted
 FROM {database}.cohort_members AS m FINAL
 WHERE m.env_id = toUUID('{env_id}');
 
-CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.crashes DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.crashes {on_cluster} DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
 SELECT c.uuid AS uuid, c.ts AS timestamp, c.issue_id AS issue_id, hex(c.fingerprint) AS fingerprint,
   if(o.to_user_id = toUUID('00000000-0000-0000-0000-000000000000'), c.user_id, o.to_user_id) AS user_id,
   c.distinct_id AS distinct_id, c.session_id AS session_id, c.device_id AS device_id, c.client_id AS client_id,
@@ -185,7 +190,7 @@ FROM {database}.crash_occurrences AS c
 LEFT JOIN ket_sql_{env_hex}.user_id_overrides AS o ON o.from_user_id = c.user_id
 WHERE c.env_id = toUUID('{env_id}');
 
-CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.feedback DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.feedback {on_cluster} DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
 SELECT f.uuid AS uuid, f.ts AS timestamp,
   if(o.to_user_id = toUUID('00000000-0000-0000-0000-000000000000'), f.user_id, o.to_user_id) AS user_id,
   f.distinct_id AS distinct_id, f.session_id AS session_id, f.client_id AS client_id,
@@ -198,7 +203,7 @@ FROM {database}.feedback AS f
 LEFT JOIN ket_sql_{env_hex}.user_id_overrides AS o ON o.from_user_id = f.user_id
 WHERE f.env_id = toUUID('{env_id}');
 
-CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.ai_requests DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.ai_requests {on_cluster} DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
 SELECT a.uuid AS uuid, a.ts AS timestamp, a.conversation_id AS conversation_id, a.message_id AS message_id,
   if(o.to_user_id = toUUID('00000000-0000-0000-0000-000000000000'), a.user_id, o.to_user_id) AS user_id,
   a.app_user_id AS app_user_id, a.client_id AS client_id, a.virtual_key_id AS virtual_key_id,
@@ -215,7 +220,7 @@ FROM {database}.ai_requests AS a
 LEFT JOIN ket_sql_{env_hex}.user_id_overrides AS o ON o.from_user_id = a.user_id
 WHERE a.env_id = toUUID('{env_id}');
 
-CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.flag_exposures DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.flag_exposures {on_cluster} DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
 SELECT CAST(x.flag_key, 'String') AS flag_key, x.day AS day,
   if(o.to_user_id = toUUID('00000000-0000-0000-0000-000000000000'), x.user_id, o.to_user_id) AS user_id,
   CAST(x.variant, 'String') AS variant, any(x.flag_id) AS flag_id, any(x.experiment_id) AS experiment_id,
@@ -226,9 +231,19 @@ LEFT JOIN ket_sql_{env_hex}.user_id_overrides AS o ON o.from_user_id = x.user_id
 WHERE x.env_id = toUUID('{env_id}')
 GROUP BY flag_key, day, user_id, variant;
 
-CREATE USER IF NOT EXISTS ket_sql_{env_hex} IDENTIFIED WITH sha256_password BY '{password}'
+-- click points exploded from $heatmap events (02 §10.3 heatmaps, §10.7.1)
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.heatmap_points {on_cluster} DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+SELECT h.uuid AS uuid, h.ts AS timestamp,
+  if(o.to_user_id = toUUID('00000000-0000-0000-0000-000000000000'), h.user_id, o.to_user_id) AS user_id,
+  h.session_id AS session_id, CAST(h.host, 'String') AS host, h.pathname AS pathname,
+  h.viewport_bucket AS viewport_bucket, CAST(h.type, 'String') AS type, h.x AS x, h.y AS y
+FROM {database}.heatmap_points AS h
+LEFT JOIN ket_sql_{env_hex}.user_id_overrides AS o ON o.from_user_id = h.user_id
+WHERE h.env_id = toUUID('{env_id}');
+
+CREATE USER IF NOT EXISTS ket_sql_{env_hex} {on_cluster} IDENTIFIED WITH sha256_password BY '{password}'
   DEFAULT DATABASE ket_sql_{env_hex} SETTINGS PROFILE 'ket_sql';
 -- a changed KET_SECRET_KEY_BASE takes effect on the next boot
-ALTER USER ket_sql_{env_hex} IDENTIFIED WITH sha256_password BY '{password}'
+ALTER USER ket_sql_{env_hex} {on_cluster} IDENTIFIED WITH sha256_password BY '{password}'
   DEFAULT DATABASE ket_sql_{env_hex} SETTINGS PROFILE 'ket_sql';
-GRANT SELECT ON ket_sql_{env_hex}.* TO ket_sql_{env_hex};
+GRANT {on_cluster} SELECT ON ket_sql_{env_hex}.* TO ket_sql_{env_hex};
