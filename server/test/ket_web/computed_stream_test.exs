@@ -191,7 +191,6 @@ defmodule KetWeb.ComputedStreamTest do
   end
 
   test "SSE: the auth matrix at subscribe; a pk sees only its own token's user", c do
-    assert {403, "forbidden"} == status(c, "keys=g_sec", c.pk)
     assert {403, "identity_unverified"} == status(c, "keys=g_ver", c.pk)
     assert {403, "identity_unverified"} == status(c, "keys=u_pub&user=alice", c.pk)
 
@@ -215,6 +214,49 @@ defmodule KetWeb.ComputedStreamTest do
     s = open!(c, "keys=g_sec,u_pub&user=bob", c.sk)
     {%{"data" => %{"key" => "g_sec"}}, s} = event!(s)
     {%{"data" => %{"key" => "u_pub", "value" => "bob's"}}, _} = event!(s)
+  end
+
+  test "SSE: a pk's secret key reads as undefined and is never pushed", c do
+    config(heartbeat_ms: 200)
+    put(c, "g_sec", "s1")
+    s = open!(c, "keys=g_sec,nope", c.pk)
+    {%{"data" => %{"key" => "g_sec", "value" => nil, "version" => nil}} = e, s} = event!(s)
+    refute Map.has_key?(e, "id")
+    {%{"data" => %{"key" => "nope", "value" => nil, "version" => nil}}, s} = event!(s)
+
+    put(c, "g_sec", "s2")
+    {:ping, _} = next(s)
+    # a verified-only key still needs the token
+    assert {403, "identity_unverified"} == status(c, "keys=g_ver", c.pk)
+  end
+
+  test "the access check runs before the value is read", c do
+    test = self()
+    id = make_ref()
+    {:ok, pk} = Keys.authenticate_public(c.pk)
+    {:ok, sk} = Keys.authenticate_public(c.sk)
+    _ = Computed.definition(c.env, "u_pub")
+
+    :telemetry.attach_many(
+      id,
+      [[:ket, :repo, :pg, :query], [:ket, :repo, :lite, :query]],
+      fn _, _, _, _ -> if self() == test, do: send(test, :queried) end,
+      nil
+    )
+
+    on_exit(fn -> :telemetry.detach(id) end)
+
+    s = ComputedStream.new(Map.merge(pk, %{token: c.pk, user_token: nil}))
+
+    assert {:error, %{code: :identity_unverified}} =
+             ComputedStream.subscribe(s, [{"u_pub", "alice"}])
+
+    refute_received :queried
+
+    # the probe works: an allowed user-scoped read loads the value
+    s = ComputedStream.new(Map.merge(sk, %{token: c.sk, user_token: nil}))
+    assert {:ok, _, _} = ComputedStream.subscribe(s, [{"u_pub", "alice"}])
+    assert_received :queried
   end
 
   test "SSE: a reconnect gets the latest versions only, Last-Event-ID or not", c do
@@ -482,14 +524,16 @@ defmodule KetWeb.ComputedStreamTest do
 
     w = ws(c)
     send_json(w, %{op: "auth", key: c.pk})
+    # a secret key reads like an undefined one for a pk
     send_json(w, %{op: "sub", keys: ["g_sec"]})
-    {%{"op" => "error", "code" => "forbidden"}, w} = text!(w)
+    {%{"op" => "value", "key" => "g_sec", "value" => nil, "version" => nil}, w} = text!(w)
     send_json(w, %{op: "sub", keys: ["u_pub"], user: "alice"})
     {%{"op" => "error", "code" => "identity_unverified"}, w} = text!(w)
     send_json(w, %{op: "sub", keys: Enum.map(1..101, &"k#{&1}")})
     {%{"op" => "error", "code" => "invalid_input"}, w} = text!(w)
-    send_json(w, %{op: "sub", keys: Enum.map(1..100, &"k#{&1}")})
-    w = Enum.reduce(1..100, w, fn _, w -> w |> text!() |> elem(1) end)
+    # g_sec is one of the 100
+    send_json(w, %{op: "sub", keys: Enum.map(1..99, &"k#{&1}")})
+    w = Enum.reduce(1..99, w, fn _, w -> w |> text!() |> elem(1) end)
     send_json(w, %{op: "sub", keys: ["g_pub"]})
     {%{"op" => "error", "code" => "invalid_input"}, _} = text!(w)
   end
@@ -533,11 +577,11 @@ defmodule KetWeb.ComputedStreamTest do
   test "WS: a re-auth re-checks the subscriptions at once", c do
     w = ws(c)
     send_json(w, %{op: "auth", key: c.sk})
-    send_json(w, %{op: "sub", keys: ["g_sec"]})
-    {%{"op" => "value", "key" => "g_sec"}, w} = text!(w)
+    send_json(w, %{op: "sub", keys: ["u_pub"], user: "alice"})
+    {%{"op" => "value", "key" => "u_pub"}, w} = text!(w)
 
     send_json(w, %{op: "auth", key: c.pk})
-    {%{"op" => "error", "code" => "forbidden", "key" => "g_sec"}, _} = text!(w)
+    {%{"op" => "error", "code" => "identity_unverified", "key" => "u_pub"}, _} = text!(w)
   end
 
   test "WS: an expired token drops the user subscriptions until a new auth; pings", c do

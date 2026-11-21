@@ -18,9 +18,10 @@ defmodule KetWeb.Edge.ComputedStream do
     first; a key with no value has `"value": null, "version": null`. A client never needs replay history: it gets
     the latest versions only. A delete is a `value` event with `"value": null` and the new version; an expiry is
     noticed at the next heartbeat and sent as `"value": null` with the expired value's version.
-  - Access follows `Ket.Computed.Auth` at subscribe (a forbidden key fails the whole request, like a list read) and
-    again on every push and heartbeat. A pk subscribing to user-scoped keys needs a `ket-user-token` whose `sub` is
-    that user, whatever the visibility. When a check fails later (token expired, visibility changed, key revoked) the
+  - Access follows `Ket.Computed.Auth` at subscribe (a failed check fails the whole request, like a list read) and
+    again on every push and heartbeat; the check runs before the value is read. A key a pk may not read (`secret`)
+    reads like an undefined key (`"value": null`) and is never pushed, so key names do not leak. A pk subscribing to
+    user-scoped keys needs a `ket-user-token` whose `sub` is that user, whatever the visibility. When a check fails later (token expired, visibility changed, key revoked) the
     stream sends `event: error` (`{"code","message","key","user"}`, `code` `token_expired` when the token stopped
     verifying) and ends.
   - Pushes per connection are coalesced to at most one per #{250} ms; the queue is the set of changed keys (at most
@@ -140,7 +141,7 @@ defmodule KetWeb.Edge.ComputedStream do
 
       if map_size(Map.merge(s.subs, Map.new(pairs, &{id(s.auth, &1), &1}))) > @max_pairs,
         do: {:error, invalid("at most #{@max_pairs} (key, user) subscriptions per connection")},
-        else: pairs |> Enum.map(&{&1, fetch(s.auth, &1)}) |> add(s)
+        else: pairs |> Enum.map(&{&1, visible(fetch(s.auth, &1))}) |> add(s)
     end
   end
 
@@ -156,6 +157,9 @@ defmodule KetWeb.Edge.ComputedStream do
          for({pair, {:ok, e}} <- results, do: payload(pair, e))}
     end
   end
+
+  defp visible(:hidden), do: {:ok, nil}
+  defp visible(result), do: result
 
   defp add_sub(s, {pair, {:ok, e}}, subs) do
     id = id(s.auth, pair)
@@ -257,6 +261,9 @@ defmodule KetWeb.Edge.ComputedStream do
              [{:value, payload(pair, e, version)} | out], stale},
           else: {s, out, stale}
 
+      :hidden ->
+        {s, out, stale}
+
       {:error, e} ->
         {drop(s, id), [{:error, error_json(s.auth, e, pair)} | out], stale}
     end
@@ -292,6 +299,9 @@ defmodule KetWeb.Edge.ComputedStream do
           {%{s | subs: Map.put(s.subs, id, sub(pair, e, last))},
            [{:value, payload(pair, e)} | out]}
 
+        :hidden ->
+          {%{s | subs: Map.put(s.subs, id, {pair, last, nil})}, out}
+
         {:error, e} ->
           {drop(s, id), [{:error, error_json(a, e, pair)} | out]}
       end
@@ -301,16 +311,21 @@ defmodule KetWeb.Edge.ComputedStream do
   defp recheck_pair(a, {id, {{key, _} = pair, _, _}}, {s, out}, _now) do
     case authorize(a, pair, Computed.definition(a.env_id, key)) do
       :ok -> {s, out}
+      {:error, %Error{code: :forbidden}} when a.kind == :pk -> {s, out}
       {:error, e} -> {drop(s, id), [{:error, error_json(a, e, pair)} | out]}
     end
   end
 
   # --- access and reads ----------------------------------------------------------------------------------------
 
+  # the definition and the access check come first: a denied read never loads the value. A key a pk may not read
+  # (`secret`) is `:hidden`: it reads as undefined and is never pushed, so key names do not leak.
   defp fetch(a, {key, app_user} = pair) do
-    with {:ok, d, entry} <- Computed.read(a.env_id, key, app_user && usr(a, app_user)),
-         :ok <- authorize(a, pair, d),
-         do: {:ok, entry}
+    case authorize(a, pair, Computed.definition(a.env_id, key)) do
+      :ok -> Computed.get(a.env_id, key, app_user && usr(a, app_user))
+      {:error, %Error{code: :forbidden}} when a.kind == :pk -> :hidden
+      error -> error
+    end
   end
 
   # 02 §11.3: a pk may subscribe only to its own token's sub for user-scoped keys; then the read matrix applies
