@@ -44,6 +44,12 @@ defmodule Ket.Insights.RetentionTest do
       {"r1", 7, "buy", "2026-03-11 10:00:00", props: %{amount: 10}},
       {"r2", 8, "buy", "2026-03-11 10:00:00", props: %{amount: 10}},
       {"r3", 9, "buy", "2026-03-11 10:00:00", props: %{amount: 1}},
+      # a return before the start counts for nothing
+      {"j1", 11, "pay", "2026-03-09 10:00:00", []},
+      {"j2", 11, "join", "2026-03-10 10:00:00", []},
+      {"j3", 11, "pay", "2026-03-11 10:00:00", []},
+      {"j4", 12, "pay", "2026-03-10 10:00:00", []},
+      {"j5", 12, "join", "2026-03-11 10:00:00", []},
       # merged users
       {"g1", 5, "mg", "2026-03-10 10:00:00", []},
       {"g2", 6, "mg", "2026-03-11 10:00:00", []}
@@ -84,14 +90,15 @@ defmodule Ket.Insights.RetentionTest do
   # [{"2026-03-27T00:00:00+01:00", [1, 1, 0, 1]}, ...]
   defp tri(r), do: for(c <- r.cohorts, do: {c.cohort, Enum.map(c.data, & &1.users)})
 
-  test "day, first time: cohorts are local days across DST; first-ever start before the range is out",
+  test "day, first time: cohorts are local days across DST; starts before the range are not read",
        fx do
     r = run!(fx, %{})
     assert r.kind == "retention" and r.retention_type == "first_time" and r.periods == 4
 
     assert tri(r) == [
              {"2026-03-27T00:00:00+01:00", [1, 1, 0, 1]},
-             {"2026-03-28T00:00:00+01:00", [0, 0, 0, 0]},
+             # user 3 also opened on 03-20: the cohort is the first start within the range (02 §10.3)
+             {"2026-03-28T00:00:00+01:00", [1, 1, 0, 0]},
              {"2026-03-29T00:00:00+01:00", [1, 1, 0, 0]},
              {"2026-03-30T00:00:00+02:00", [0, 0, 0, 0]}
            ]
@@ -99,7 +106,8 @@ defmodule Ket.Insights.RetentionTest do
     [c27 | _] = r.cohorts
     assert c27.size == 1
     assert Enum.map(c27.data, & &1.pct) == [100.0, 100.0, 0.0, 100.0]
-    assert Enum.at(r.cohorts, 1).data |> hd() |> Map.get(:pct) == nil
+    assert Enum.at(r.cohorts, 3).data |> hd() |> Map.get(:pct) == nil
+    refute Enum.any?(r.cohorts, fn c -> Enum.any?(c.data, & &1.incomplete) end)
 
     assert Enum.map(r.cohorts, & &1.ts)
            |> Enum.chunk_every(2, 1, :discard)
@@ -167,6 +175,12 @@ defmodule Ket.Insights.RetentionTest do
            ]
 
     assert Enum.at(r.cohorts, 1).data |> Enum.map(& &1.pct) == [100.0, 100.0, nil]
+    # now is 2026-04-10: April has started but is still running
+    assert Enum.map(r.cohorts, fn c -> Enum.map(c.data, & &1.incomplete) end) == [
+             [false, false, true],
+             [false, true, false],
+             [true, false, false]
+           ]
   end
 
   test "start and return events with their own filters; period 0 is the cohort size", fx do
@@ -192,6 +206,24 @@ defmodule Ket.Insights.RetentionTest do
 
     assert tri(r) == [{"2026-03-10T00:00:00+01:00", [2, 1]}]
     assert r.start_event == "signup" and r.return_event == "buy"
+  end
+
+  test "first time with another return event: returns before the start are ignored", fx do
+    r =
+      run!(fx, %{
+        "date_range" => %{
+          "from" => "2026-03-10",
+          "to" => "2026-03-11",
+          "timezone" => "Europe/Rome"
+        },
+        "series" => [%{"event" => "join"}, %{"event" => "pay"}],
+        "retention" => %{"periods" => 2}
+      })
+
+    assert tri(r) == [
+             {"2026-03-10T00:00:00+01:00", [1, 1]},
+             {"2026-03-11T00:00:00+01:00", [1, 0]}
+           ]
   end
 
   test "merged users are one canonical user (ket_canon)", fx do

@@ -20,7 +20,10 @@ defmodule Ket.Query.Executor do
     settings = if id = opts[:query_id], do: [query_id: id] ++ c.settings, else: c.settings
     t0 = System.monotonic_time(:millisecond)
 
-    case Ch.query(conn, c.sql, c.params, settings: settings) do
+    # past ClickHouse's own limit, so a slow query ends as `query_timeout`, not a client-side disconnect
+    timeout = (Keyword.get(c.settings, :max_execution_time, 30) + 5) * 1000
+
+    case Ch.query(conn, c.sql, c.params, settings: settings, timeout: timeout) do
       {:ok, %Ch.Result{} = r} ->
         meta =
           %{query_ms: System.monotonic_time(:millisecond) - t0} |> Map.merge(summary(r.headers))

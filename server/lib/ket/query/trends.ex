@@ -133,7 +133,8 @@ defmodule Ket.Query.Trends do
 
   defp lookback(math) do
     n = if math == "wau", do: 6, else: 29
-    "subtractDays(toTimeZone(from_ts, {tz:String}), #{n})"
+    # from local midnight: a `from` with a time of day still gets the first bucket's whole window
+    "subtractDays(toStartOfDay(from_ts, {tz:String}), #{n})"
   end
 
   # {string expression for the breakdown value (`''` = none), FROM clause (with a JOIN for user scope), params}

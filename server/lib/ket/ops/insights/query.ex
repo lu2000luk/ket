@@ -56,7 +56,8 @@ defmodule Ket.Ops.Insights.Query do
     series. Stage 1 supports `kind: "trends"`: `series` (event, `math`, optional `prop`, `filters`, `label`),
     `date_range` (`from`/`to` as relative (`-30d`), a date or a datetime; `timezone` optional, default the
     project's), `interval`, `breakdown`, `formula` over series letters (`A / B`), `compare: "previous_period"`,
-    `exclude_bots`, `exclude_test_accounts`, `sampling`. Each series returns `data` buckets with `value`, plus
+    `exclude_bots`, `exclude_test_accounts` (no effect yet: environments have no test-account filters to
+    configure), `sampling`. Each series returns `data` buckets with `value`, plus
     `total` for additive maths only (`total`, `sum`). `meta` reports the query time, rows read, the plan
     (`rollup` or `raw`) and the sampling fraction. Invalid queries: `invalid_input` with `details.errors`.
     """,

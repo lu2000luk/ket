@@ -184,6 +184,22 @@ defmodule Ket.Query.TrendsCompileTest do
                :invalid_input
 
       assert error(%{"date_range" => %{"from" => "yesterday"}}).code == :invalid_input
+
+      # untrusted bounds: negative or huge relative amounts, absolute years far out
+      for from <- ["--5d", "-99999999999999999999999999999999d", "-51y", "1900-01-01"],
+          do: assert(error(%{"date_range" => %{"from" => from}}).code == :invalid_input)
+
+      assert error(%{"date_range" => %{"from" => "2026-03-01", "to" => "9999-12-31"}}).code ==
+               :invalid_input
+    end
+
+    test "numbers past the Float64 range are rejected, not raised on" do
+      big = Integer.pow(10, 400)
+
+      for op <- ~w(eq gt) do
+        f = [%{"scope" => "event", "prop" => "x", "op" => op, "value" => big}]
+        assert error(%{"filters" => f}).code == :invalid_input
+      end
     end
 
     test "minute interval only for ranges up to 24 h" do
@@ -291,5 +307,8 @@ defmodule Ket.Query.TrendsCompileTest do
     assert {:error, _} = Formula.parse("A $ B")
     assert {:error, _} = Formula.parse("(A")
     assert {:error, _} = Formula.parse("A B")
+    # a float overflow is unknown, like a division by zero
+    {:ok, f} = Formula.parse("A * A + 1e308 * 10")
+    assert Formula.eval(f, %{"A" => 1.0e300}) == nil
   end
 end

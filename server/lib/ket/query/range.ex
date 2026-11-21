@@ -50,6 +50,11 @@ defmodule Ket.Query.Range do
           | {:local, NaiveDateTime.t()}
           | {:instant, DateTime.t()}
 
+  # bounds on untrusted input: `-N<unit>` reaches back at most 50 years; absolute years stay well inside
+  # what DateTime64(3) and Elixir's calendar hold
+  @max_rel_secs 50 * 31_536_000
+  @years 1970..2200
+
   def unit_secs(unit), do: Map.fetch!(@unit_secs, unit)
   def interval_sql(unit), do: Map.fetch!(@interval_sql, unit)
 
@@ -58,8 +63,9 @@ defmodule Ket.Query.Range do
   def parse(nil), do: {:ok, :now}
 
   def parse("-" <> rest) do
-    with {n, <<u>>} <- Integer.parse(rest),
-         unit when unit != nil <- @rel_units[<<u>>] do
+    with {n, <<u>>} when n >= 0 <- Integer.parse(rest),
+         unit when unit != nil <- @rel_units[<<u>>],
+         true <- n * @unit_secs[unit] <= @max_rel_secs do
       {:ok, {:rel, n, unit}}
     else
       _ -> :error
@@ -68,10 +74,15 @@ defmodule Ket.Query.Range do
 
   def parse(s) when is_binary(s) do
     with :error <- date(s),
-         :error <- instant(s) do
-      local(s)
+         :error <- instant(s),
+         :error <- local(s) do
+      :error
+    else
+      {:ok, spec} -> if year(spec) in @years, do: {:ok, spec}, else: :error
     end
   end
+
+  defp year({_, %{year: y}}), do: y
 
   defp date(s) do
     case Date.from_iso8601(s) do

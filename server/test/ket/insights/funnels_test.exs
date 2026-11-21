@@ -91,7 +91,43 @@ defmodule Ket.Insights.FunnelsTest do
       {"y3a", 53, "d_a", "2026-03-28 22:30:00", []},
       {"y4a", 54, "d_a", "2026-03-29 22:30:00", []},
       {"y4b", 54, "d_b", "2026-03-29 23:00:00", []},
-      {"y5a", 55, "d_a", "2026-03-27 23:30:00", []}
+      {"y5a", 55, "d_a", "2026-03-27 23:30:00", []},
+      # windowed restart: the first r_a's window has expired, the second converts
+      {"r1a", 61, "r_a", "2026-03-01 10:00:00", []},
+      {"r1a2", 61, "r_a", "2026-03-05 10:00:00", []},
+      {"r1b", 61, "r_b", "2026-03-05 22:00:00", []},
+      # strict with a repeated step: q_a q_b q_b q_c
+      {"q1a", 62, "q_a", "2026-03-02 10:00:00", []},
+      {"q1b", 62, "q_b", "2026-03-02 11:00:00", []},
+      {"q1b2", 62, "q_b", "2026-03-02 11:30:00", []},
+      {"q1c", 62, "q_c", "2026-03-02 12:00:00", []},
+      # strict: a run of other events breaks like one; the next z_a restarts and converts
+      {"z1a", 63, "z_a", "2026-03-02 10:00:00", []},
+      {"z1n", 63, "noise", "2026-03-02 10:10:00", []},
+      {"z1n2", 63, "noise", "2026-03-02 10:20:00", []},
+      {"z1a2", 63, "z_a", "2026-03-02 10:30:00", []},
+      {"z1b", 63, "z_b", "2026-03-02 10:40:00", []},
+      # same-millisecond tie: t_b and t_a at one instant
+      {"t1b", 64, "t_b", "2026-03-02 10:00:00.123", []},
+      {"t1a", 64, "t_a", "2026-03-02 10:00:00.123", []},
+      # one event, both steps: dup once (65) and twice (66)
+      {"e1", 65, "dup", "2026-03-02 10:00:00", []},
+      {"e2", 66, "dup", "2026-03-02 10:00:00", []},
+      {"e3", 66, "dup", "2026-03-02 11:00:00", []},
+      # $other time to convert: p1 1 h and 3 h, p2 2 h, p3 4 h
+      {"p1a", 67, "o_a", "2026-03-02 10:00:00", props: %{plan: "p1"}},
+      {"p1b", 67, "o_b", "2026-03-02 11:00:00", []},
+      {"p2a", 68, "o_a", "2026-03-02 10:00:00", props: %{plan: "p1"}},
+      {"p2b", 68, "o_b", "2026-03-02 13:00:00", []},
+      {"p3a", 69, "o_a", "2026-03-02 10:00:00", props: %{plan: "p2"}},
+      {"p3b", 69, "o_b", "2026-03-02 12:00:00", []},
+      {"p4a", 70, "o_a", "2026-03-02 10:00:00", props: %{plan: "p3"}},
+      {"p4b", 70, "o_b", "2026-03-02 14:00:00", []},
+      # unordered: only the first event per step counts, so a later complete burst is missed
+      {"g1a", 71, "g_a", "2026-03-01 10:00:00", []},
+      {"g1a2", 71, "g_a", "2026-03-04 10:00:00", []},
+      {"g1b", 71, "g_b", "2026-03-04 10:10:00", []},
+      {"g1c", 71, "g_c", "2026-03-04 10:20:00", []}
     ])
 
     F.user_props(fx, [
@@ -164,6 +200,45 @@ defmodule Ket.Insights.FunnelsTest do
 
       assert counts(run!(fx, %{"exclude_bots" => false})) == [6, 5, 2]
     end
+
+    test "a newer first step restarts an expired attempt", fx do
+      r = run!(fx, %{"series" => steps(~w(r_a r_b))})
+      assert counts(r) == [1, 1]
+      # timed from the restarted attempt
+      assert Enum.at(hd(r.results).steps, 1).avg_time_to_convert == 43_200.0
+    end
+
+    test "strict: a repeated step breaks, a run of other events breaks like one", fx do
+      strict = funnel(%{"order" => "strict"})
+
+      assert counts(run!(fx, %{"series" => steps(~w(q_a q_b q_c)), "funnel" => strict})) == [
+               1,
+               1,
+               0
+             ]
+
+      assert counts(run!(fx, %{"series" => steps(~w(q_a q_b q_c))})) == [1, 1, 1]
+      assert counts(run!(fx, %{"series" => steps(~w(z_a z_b)), "funnel" => strict})) == [1, 1]
+    end
+
+    test "same-millisecond events count in step order", fx do
+      for order <- ~w(ordered strict) do
+        q = %{"series" => steps(~w(t_a t_b)), "funnel" => funnel(%{"order" => order})}
+        assert counts(run!(fx, q)) == [1, 1]
+      end
+    end
+
+    test "an event matching two steps advances one step at a time", fx do
+      for order <- ~w(ordered strict) do
+        q = %{"series" => steps(~w(dup dup)), "funnel" => funnel(%{"order" => order})}
+        assert counts(run!(fx, q)) == [2, 1]
+      end
+    end
+
+    test "unordered: only each step's first event counts (02 §10.3 minIf)", fx do
+      q = %{"series" => steps(~w(g_a g_b g_c)), "funnel" => funnel(%{"order" => "unordered"})}
+      assert counts(run!(fx, q)) == [1, 0, 0]
+    end
   end
 
   describe "time to convert" do
@@ -182,6 +257,21 @@ defmodule Ket.Insights.FunnelsTest do
       # level >= 2: u1 1h, u2 1h, u3 1h (b 9:00 -> a 10:00), u4 24h, u6 6h; level 3: u1, u2, u3 1h each
       assert b.avg_time_to_convert == (3 * 3600 + 86_400 + 21_600) / 5
       assert c.avg_time_to_convert == 3600.0
+    end
+
+    test "$other merges the times of the values it folds", fx do
+      q = %{
+        "series" => steps(~w(o_a o_b)),
+        "breakdown" => %{"scope" => "event", "prop" => "plan", "limit" => 1}
+      }
+
+      [p1, other] = run!(fx, q).results
+      assert {p1.breakdown, other.breakdown} == {"p1", "$other"}
+      [_, b] = p1.steps
+      assert {b.avg_time_to_convert, b.median_time_to_convert} == {7200.0, 7200.0}
+      # p2 2 h and p3 4 h
+      [_, b] = other.steps
+      assert {b.avg_time_to_convert, b.median_time_to_convert} == {10_800.0, 10_800.0}
     end
   end
 
@@ -365,6 +455,23 @@ defmodule Ket.Insights.FunnelsTest do
     test "ClickHouse limits apply", fx do
       assert {:error, %Ket.Error{code: :query_limit}} =
                run(fx, %{}, limits: %{max_memory_usage: 1000})
+    end
+
+    test "concurrency slots (02 §10.5): a full env gets 429 after the wait; slots are released",
+         fx do
+      slots = Ket.Insights.Slots
+      for _ <- 1..4, do: {:ok, _} = Registry.register(slots, {:env, F.env()}, nil)
+
+      assert {:error, %Ket.Error{code: :query_concurrency, status: 429}} =
+               run(fx, %{}, limits: %{queue_wait_ms: 0})
+
+      # another env is not blocked
+      assert {:ok, _} = run(fx, %{}, env_id: F.other_env(), limits: %{queue_wait_ms: 0})
+
+      Registry.unregister(slots, {:env, F.env()})
+      assert {:ok, _} = run(fx, %{}, limits: %{queue_wait_ms: 0})
+      assert Registry.count_match(slots, {:env, F.env()}, :_) == 0
+      assert Registry.count_match(slots, :node, :_) == 0
     end
   end
 end

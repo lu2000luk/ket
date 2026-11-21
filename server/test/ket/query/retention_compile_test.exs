@@ -37,6 +37,10 @@ defmodule Ket.Query.RetentionCompileTest do
     assert c.sql =~ "ket_canon(user_id)"
     assert c.sql =~ "minIf(ts"
     assert c.sql =~ "range(8)"
+    # return periods are a bitmap; first_time reads only the range (02 §10.3)
+    assert c.sql =~ "bitmapContains(rets"
+    refute c.sql =~ "has(rets"
+    assert c.sql =~ "ts >= from_ts AND ts < ret_to"
     refute c.sql =~ @env
     assert compile!(%{"retention" => %{"type" => "recurring", "periods" => 3}}).sql =~ "range(3)"
   end
