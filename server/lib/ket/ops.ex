@@ -56,6 +56,7 @@ defmodule Ket.Ops do
     Ket.Ops.Environments.SetIdentityLink,
     Ket.Ops.Flags.ValidateExpression,
     Ket.Ops.Insights.Query,
+    Ket.Ops.Insights.Web,
     Ket.Ops.Registries.List,
     Ket.Ops.Registries.Upsert,
     Ket.Ops.Registries.Archive,

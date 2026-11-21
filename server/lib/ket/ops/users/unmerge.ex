@@ -48,8 +48,8 @@ defmodule Ket.Ops.Users.Unmerge do
     description: """
     Undoes a merge: the given user id (a merged-away anonymous or identified id) stops resolving to the user it was
     merged into. Queries see it as its own user within about a minute; events already rewritten by the daily squash
-    are rewritten back in the background. Properties already moved to the canonical user stay there. Calling it
-    again is safe.
+    are rewritten back in the background. Properties the squash already moved to the canonical user stay there
+    (the split-off id starts without properties). Calling it again is safe.
     """,
     permission: "users:write",
     scope: :environment,

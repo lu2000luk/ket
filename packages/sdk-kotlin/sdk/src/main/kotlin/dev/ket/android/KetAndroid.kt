@@ -1,0 +1,120 @@
+@file:JvmName("KetAndroid")
+
+package dev.ket.android
+
+import android.app.Activity
+import android.app.Application
+import android.content.Context
+import android.content.SharedPreferences
+import android.net.ConnectivityManager
+import android.os.Build
+import android.os.Bundle
+import android.util.Log
+import dev.ket.Ket
+import dev.ket.KetConfig
+import dev.ket.KetPlatform
+import dev.ket.KeyValueStore
+import dev.ket.LIB_VERSION
+import dev.ket.MemoryKeyValueStore
+import dev.ket.MemoryQueueStore
+import java.util.Locale
+
+private class PrefsStore(private val p: SharedPreferences) : KeyValueStore {
+    override fun get(key: String): String? = p.getString(key, null)
+
+    override fun set(key: String, value: String?) {
+        val e = p.edit()
+        if (value == null) e.remove(key) else e.putString(key, value)
+        e.apply()
+    }
+}
+
+/** App lifecycle: first started activity = foreground, last stopped = background (a rotation is neither). */
+private class Lifecycle(private val ket: Ket, private val screens: Boolean) : Application.ActivityLifecycleCallbacks {
+    private var started = 0
+    private var rotating = false
+
+    override fun onActivityCreated(a: Activity, saved: Bundle?) {
+        if (saved == null) a.intent?.data?.let { ket.deepLinkOpened(it.toString()) }
+    }
+
+    override fun onActivityStarted(a: Activity) {
+        if (started++ == 0) {
+            if (rotating) rotating = false else ket.appForegrounded()
+        }
+    }
+
+    override fun onActivityResumed(a: Activity) {
+        if (screens) ket.screen(a.javaClass.simpleName)
+    }
+
+    override fun onActivityPaused(a: Activity) = Unit
+
+    override fun onActivityStopped(a: Activity) {
+        if (--started == 0) {
+            if (a.isChangingConfigurations) rotating = true else ket.appBackgrounded()
+        }
+    }
+
+    override fun onActivitySaveInstanceState(a: Activity, out: Bundle) = Unit
+
+    override fun onActivityDestroyed(a: Activity) = Unit
+}
+
+private val instances = HashMap<String, Ket>()
+
+@Suppress("DEPRECATION") // activeNetworkInfo is the API available on every supported level
+private fun online(cm: ConnectivityManager?): Boolean = try {
+    cm?.activeNetworkInfo?.isConnected ?: true
+} catch (e: SecurityException) {
+    true
+}
+
+/**
+ * Creates (or returns) the client for [key] and `config.host`. Call it from `Application.onCreate`, so
+ * the lifecycle callbacks see the first activity.
+ */
+public fun Ket.Companion.init(context: Context, key: String, config: KetConfig): Ket = synchronized(instances) {
+    val app = context.applicationContext
+    val name = "ket_" + storageId(key, config.host)
+    instances[name]?.let { return it }
+
+    @Suppress("DEPRECATION")
+    val pkg = try {
+        app.packageManager.getPackageInfo(app.packageName, 0)
+    } catch (e: Exception) {
+        null
+    }
+    val version = config.appVersion ?: pkg?.versionName
+    @Suppress("DEPRECATION")
+    val build = pkg?.let { if (Build.VERSION.SDK_INT >= 28) it.longVersionCode.toString() else it.versionCode.toString() }
+    val dm = app.resources.displayMetrics
+    val ctx = linkedMapOf<String, Any?>(
+        "\$lib" to "android",
+        "\$lib_version" to LIB_VERSION,
+        "\$os" to "Android",
+        "\$os_version" to Build.VERSION.RELEASE,
+        "\$device_model" to Build.MODEL,
+        "\$device_manufacturer" to Build.MANUFACTURER,
+        "\$app_version" to version,
+        "\$app_build" to build,
+        "\$app_namespace" to app.packageName,
+        "\$locale" to Locale.getDefault().toString(),
+        "\$screen_width" to dm.widthPixels,
+        "\$screen_height" to dm.heightPixels,
+    )
+    val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+    val platform = KetPlatform(
+        queue = if (config.persistence) SqliteQueueStore(app, "$name.db") else MemoryQueueStore(),
+        prefs = if (config.persistence) PrefsStore(app.getSharedPreferences(name, Context.MODE_PRIVATE)) else MemoryKeyValueStore(),
+        context = ctx,
+        device = mapOf("os" to "Android", "osVersion" to Build.VERSION.RELEASE),
+        online = { online(cm) },
+        logger = { Log.d("Ket", it) },
+    )
+    val ket = Ket(key, config, platform)
+    (app as? Application)?.registerActivityLifecycleCallbacks(Lifecycle(ket, config.captureScreens))
+    ket.appVersionSeen(version, build)
+    instances[name] = ket
+    ket
+}

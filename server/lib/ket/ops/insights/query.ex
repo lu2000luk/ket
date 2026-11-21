@@ -56,16 +56,17 @@ defmodule Ket.Ops.Insights.Query do
     name: "insights.query",
     summary: "Run an insight query",
     description: """
-    Runs an insight AST (the same JSON the dashboard sends) against one environment's events and returns the
-    series. Stage 1 supports `kind: "trends"`: `series` (event, `math`, optional `prop`, `filters`, `label`),
-    `date_range` (`from`/`to` as relative (`-30d`), a date or a datetime; `timezone` optional, default the
-    project's), `interval`, `breakdown`, `formula` over series letters (`A / B`), `compare: "previous_period"`,
-    `exclude_bots`, `exclude_test_accounts` (no effect yet: environments have no test-account filters to
-    configure), `sampling`. Each series returns `data` buckets with `value`, plus
-    `total` for additive maths only (`total`, `sum`). `meta` reports the query time, rows read, the plan
-    (`rollup` or `raw`) and the sampling fraction. Results are cached per node (30 s for a range ending in the
-    last hour, 5 min in the last day, else 24 h); `meta.cached` and `meta.computed_at` say whether and when, and
-    `refresh: true` recomputes. Invalid queries: `invalid_input` with `details.errors`.
+    Runs an insight AST (the same JSON the dashboard sends) against one environment's events. Common fields:
+    `kind`, `series` (event, `math`, optional `prop`, `filters`, `label`), `date_range` (`from`/`to` relative like
+    `-30d`, a date or a datetime; optional `timezone`), `interval`, `exclude_bots`, `sampling`,
+    `exclude_test_accounts` (no effect yet). Kinds: `trends` (`breakdown`, `formula`, `compare`; `data` buckets and
+    `total` for additive maths), `funnel`, `retention`, `funnel_correlation` (a funnel plus `correlation`; events or
+    property values with `odds_ratio` and `p_value`), `stickiness` (users by number of active windows),
+    `lifecycle` (one series; `new`, `returning`, `resurrecting`, negative `dormant` per window), `paths` (no
+    `series`; `paths` options; session `nodes` and `edges` per level). `meta` reports
+    query time, rows read, the plan, the sampling fraction, and `cached`/`computed_at`
+    (per-node cache; `refresh: true` recomputes). Invalid queries: `invalid_input` with
+    `details.errors`.
     """,
     permission: "insights:read",
     scope: :environment,
@@ -99,15 +100,17 @@ defmodule Ket.Ops.Insights.Query do
         config_version: target.env.config_version,
         env_id: target.env_id,
         timezone: Tenancy.get_project(target.project_id).timezone,
-        database: database(Application.get_env(:ket, :boot, [])),
+        database: database(),
         request_id: actor.request_id
       )
     )
   end
 
-  # the database `Ket.CH.Migrator` created for the URL's path (`KET_CH_URL`); `ket` when the URL names none
-  defp database(boot) do
-    case boot |> Keyword.get(:ch_url) |> then(&(&1 && URI.parse(&1).path)) do
+  @doc "The database `Ket.CH.Migrator` created for the URL's path (`KET_CH_URL`); `ket` when the URL names none."
+  def database do
+    case Application.get_env(:ket, :boot, [])
+         |> Keyword.get(:ch_url)
+         |> then(&(&1 && URI.parse(&1).path)) do
       p when p in [nil, "", "/"] -> "ket"
       p -> String.trim_leading(p, "/")
     end

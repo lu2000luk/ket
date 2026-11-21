@@ -1,6 +1,7 @@
 defmodule Ket.Ops.Users.LinkedGet do
   @moduledoc "Op `users.linked_get` (02 §8.6, OD-31): read-only profile of a user in the linked environment."
 
+  alias Ket.Error
   alias Ket.Users.Links
   alias OpenApiSpex.Schema
 
@@ -47,7 +48,8 @@ defmodule Ket.Ops.Users.LinkedGet do
     For an environment linked read-only to another environment of the project (for example staging linked to
     production), reads the same person there: give the anonymous id or app user id as `distinct_id` and its `kind`.
     Returns the linked environment's canonical user id, user properties and User Store entries (reserved `$` keys
-    excluded). Nothing is written. Fails with not_found when the environment has no link.
+    excluded). Nothing is written. Fails with not_found when the environment has no link. Needs `users:read` on
+    both environments.
     """,
     permission: "users:read",
     scope: :environment,
@@ -65,8 +67,15 @@ defmodule Ket.Ops.Users.LinkedGet do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
-    kind = String.to_existing_atom(input.kind)
-    Links.profile(opts[:target].env_id, kind, input.distinct_id, opts)
+  def run(actor, input, opts) do
+    target = opts[:target]
+    link = target.env.identity_link_env_id
+
+    # an env-restricted actor must reach the linked env too (it reads that env's end users)
+    if link && !Ket.Authz.can?(actor, "users:read", %{target | env_id: link}) do
+      {:error, Error.new(:forbidden, "missing permission users:read on the linked environment")}
+    else
+      Links.profile(target.env_id, String.to_existing_atom(input.kind), input.distinct_id, opts)
+    end
   end
 end

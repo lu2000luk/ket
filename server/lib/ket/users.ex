@@ -11,7 +11,7 @@ defmodule Ket.Users do
   ClickHouse: `config :ket, Ket.Users, ch: pool, database:, cluster:` (tests), else the `Ket.CH` pools.
   """
   use Boundary,
-    deps: [Ket.Error, Ket.ID, Ket.Repo, Ket.Shard, Ket.Tenancy, Ket.UserKV],
+    deps: [Ket.Error, Ket.ID, Ket.Keys, Ket.Repo, Ket.Shard, Ket.Tenancy, Ket.UserKV],
     exports: [Identity, Unmerge, Links]
 
   alias Ket.Users.Jobs.{Reconcile, Squash}

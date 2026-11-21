@@ -5,9 +5,11 @@ defmodule Ket.Users.IdentityTest do
 
   alias Ket.{Actor, Ops, Shard, Tenancy, UserKV}
   alias Ket.Ingest.FanOut
+  alias Ket.Insights.Cache
   alias Ket.QueryFixture
   alias Ket.Tenancy.{Member, ProjectGrant}
-  alias Ket.Users.Identity
+  alias Ket.Users.{Identity, Unmerge}
+  alias Ket.Users.Identity.Hot
   alias Ket.Users.Jobs.Reconcile
 
   @host System.get_env("KET_DEPS_HOST", "127.0.0.1")
@@ -46,6 +48,7 @@ defmodule Ket.Users.IdentityTest do
       {name, 0, anon, app, nil, nil, 0, <<0::128>>, Jason.encode!(props), nil, nil, [], [], false}
 
   defp identify(anon, app), do: ev("$identify", anon, app)
+  defp verified(ev), do: put_elem(ev, 13, true)
   defp alias_ev(anon, new, prev), do: ev("$create_alias", anon, new, %{"$previous_id" => prev})
 
   defp a(env, id), do: Ket.ID.derive_user(env, :anonymous, id)
@@ -62,6 +65,26 @@ defmodule Ket.Users.IdentityTest do
   defp uuid(id) do
     {:ok, {_, bin}} = Ket.ID.decode(id)
     Ecto.UUID.cast!(bin)
+  end
+
+  defp bin(id) do
+    {:ok, {_, bin}} = Ket.ID.decode(id)
+    bin
+  end
+
+  # an override decided elsewhere (another node, a caller that died before its state merge): only in ClickHouse
+  defp override!(c, env, from, to) do
+    Ch.query!(c.ch, """
+    INSERT INTO user_id_overrides (env_id, from_user_id, to_user_id, from_distinct_id, reason, version, created_at)
+    VALUES ('#{uuid(env)}', '#{uuid(from)}', '#{uuid(to)}', '', 'merge', #{System.os_time(:microsecond)}, now64(3))
+    """)
+  end
+
+  defp event!(c, env, anon, app, received_ms, verified \\ 0) do
+    Ch.query!(c.ch, """
+    INSERT INTO events (env_id, ts, event, uuid, distinct_id, anonymous_id, app_user_id, properties, received_at, retention_days, identity_verified)
+    VALUES ('#{uuid(env)}', now64(3), '$identify', generateUUIDv4(), '#{anon}', '#{anon}', '#{app}', '{}', fromUnixTimestamp64Milli(#{received_ms}), 365, #{verified})
+    """)
   end
 
   # every row of `from` in ClickHouse: [{to, reason, version}]
@@ -112,6 +135,14 @@ defmodule Ket.Users.IdentityTest do
                ])
     end
 
+    test "a stored merge tells the insight result cache", c do
+      :ok = Phoenix.PubSub.subscribe(Ket.PubSub, Cache.topic())
+      {:ok, %{status: :merged}} = Identity.merge(c.env, u(c.env, "u1"), u(c.env, "u2"))
+      {:ok, bin} = Ket.ID.decode(c.env, "env")
+      env = Ecto.UUID.load!(bin)
+      assert_receive {:overrides_changed, ^env}
+    end
+
     test "identifying into a user that was merged goes straight to the canonical user", c do
       {:ok, %{status: :merged}} = Identity.merge(c.env, u(c.env, "u1"), u(c.env, "u2"))
       assert {:ok, [%{status: :merged, to: to}]} = pk(c.env, [identify("anon2", "u1")])
@@ -133,12 +164,15 @@ defmodule Ket.Users.IdentityTest do
   end
 
   describe "alias and merge" do
-    test "a public-key alias treats the previous id as anonymous", c do
+    test "a public-key alias merges only its own anonymous id (02 §8.2)", c do
       assert {:ok, [%{status: :merged, from: f1}]} = pk(c.env, [alias_ev("anon1", "u1", "anon1")])
       assert f1 == a(c.env, "anon1")
-      assert {:ok, [%{status: :merged, from: f2}]} = pk(c.env, [alias_ev("anon9", "u1", "old")])
-      assert f2 == a(c.env, "old")
-      assert [[_, "alias", _]] = rows(c, c.env, a(c.env, "old"))
+      assert [[_, "alias", _]] = rows(c, c.env, a(c.env, "anon1"))
+
+      # any other previous id could be a victim's anonymous id: pre-claiming it must not work
+      assert {:ok, []} = pk(c.env, [alias_ev("anon9", "attacker", "victim-anon")])
+      assert rows(c, c.env, a(c.env, "victim-anon")) == []
+      assert {:ok, [%{status: :merged}]} = pk(c.env, [identify("victim-anon", "victim")])
     end
 
     test "a secret-key alias of two app users merges them and flattens what pointed at the old one",
@@ -178,6 +212,36 @@ defmodule Ket.Users.IdentityTest do
       assert canon(c.env, u(c.env, "u3")) == u(c.env, "u3")
     end
 
+    test "concurrent opposite merges of two users serialize: one merges, no cycle", c do
+      {u1, u2} = {u(c.env, "u1"), u(c.env, "u2")}
+
+      statuses =
+        [{u1, u2}, {u2, u1}]
+        |> Task.async_stream(fn {f, t} -> Identity.merge(c.env, f, t) end, max_concurrency: 2)
+        |> Enum.map(fn {:ok, {:ok, r}} -> r.status end)
+
+      assert Enum.sort(statuses) == [:exists, :merged]
+      assert canon(c.env, u1) == canon(c.env, u2)
+      assert canon(c.env, u1) in [u1, u2]
+    end
+
+    test "an identify that decided on a stale view of its target is flattened onto the target's merge",
+         c do
+      {anon, u1, w} = {a(c.env, "anon1"), u(c.env, "u1"), u(c.env, "w")}
+      {:ok, 2} = Shard.incr({c.env, anon}, "n", 2)
+      # this node still caches "u1 has no override" while another node merged u1 -> w
+      Hot.put_fetched(bin(c.env), bin(u1), nil, 0)
+      override!(c, c.env, u1, w)
+
+      assert {:ok, [%{status: :merged, to: ^u1}]} = pk(c.env, [verified(identify("anon1", "u1"))])
+
+      # one dictionary hop: anon1's latest row points at w, and its state followed u1 into w
+      assert [to, "chain_flatten", _] = List.last(rows(c, c.env, anon))
+      assert to == uuid(w)
+      assert Shard.count({c.env, w}, "n") == {:ok, 2}
+      assert Shard.count({c.env, u1}, "n") == {:ok, 0}
+    end
+
     test "invalid ids", c do
       assert {:error, %{code: :invalid_id}} = Identity.merge(c.env, "nope", u(c.env, "u1"))
       assert {:error, %{code: :invalid_id}} = Identity.canonical("env_x", u(c.env, "u1"))
@@ -192,6 +256,22 @@ defmodule Ket.Users.IdentityTest do
       verified = put_elem(identify("a3", "u3"), 13, true)
       assert {:ok, [%{status: :merged, verified: true}]} = pk(c.env, [verified])
     end
+
+    test "an unverified pk identify merges but moves no per-user state while the env requires verification",
+         c do
+      {anon, victim} = {a(c.env, "attacker"), u(c.env, "victim")}
+      {:ok, 7} = Shard.incr({c.env, anon}, "n", 7)
+      {:ok, _} = UserKV.set(@system, c.env, anon, "planted", "x")
+
+      # an env Ket.Keys does not know requires verification (fail closed)
+      assert {:ok, [%{status: :merged, verified: false}]} =
+               pk(c.env, [identify("attacker", "victim")])
+
+      assert canon(c.env, anon) == victim
+      assert Shard.count({c.env, victim}, "n") == {:ok, 0}
+      assert UserKV.list(c.env, victim) == {:ok, []}
+      assert {:ok, [%{key: "planted"}]} = UserKV.list(c.env, anon)
+    end
   end
 
   describe "per-user state" do
@@ -203,7 +283,7 @@ defmodule Ket.Users.IdentityTest do
       {:ok, _} = UserKV.set(@system, c.env, from, "both", "src")
       {:ok, _} = UserKV.set(@system, c.env, to, "both", "dst")
 
-      {:ok, [%{status: :merged}]} = pk(c.env, [identify("anon1", "u1")])
+      {:ok, [%{status: :merged}]} = pk(c.env, [verified(identify("anon1", "u1"))])
 
       assert Shard.count({c.env, to}, "n") == {:ok, 5}
       assert {:ok, %{value: "src"}} = UserKV.get(c.env, to, "k1")
@@ -258,22 +338,69 @@ defmodule Ket.Users.IdentityTest do
       assert {:ok, [%{status: :exists}, %{status: :exists}]} =
                Identity.replay(c.env, now - 1000, now + 1000)
     end
+
+    test "replay redoes the state merge of a recent decision whose caller died after deciding",
+         c do
+      now = System.os_time(:millisecond)
+      {anon, user} = {a(c.env, "d1"), u(c.env, "du1")}
+      {:ok, 3} = Shard.incr({c.env, anon}, "n", 3)
+      override!(c, c.env, anon, user)
+      event!(c, c.env, "d1", "du1", now, 1)
+
+      assert {:ok, [%{status: :exists}]} = Identity.replay(c.env, now - 1000, now + 1000)
+      assert Shard.count({c.env, user}, "n") == {:ok, 3}
+      # idempotent: nothing left to move
+      assert {:ok, [%{status: :exists}]} = Identity.replay(c.env, now - 1000, now + 1000)
+      assert Shard.count({c.env, user}, "n") == {:ok, 3}
+    end
+
+    test "replay does not undo an unmerge made after the event was received", c do
+      now = System.os_time(:millisecond)
+      event!(c, c.env, "x1", "xu1", now - 2000)
+      {:ok, [%{status: :merged}]} = pk(c.env, [identify("x1", "xu1")])
+      {:ok, _} = Unmerge.unmerge(c.env, a(c.env, "x1"), database: c.fx.db)
+
+      assert {:ok, [%{status: :skipped}]} = Identity.replay(c.env, now - 5000, now)
+      assert canon(c.env, a(c.env, "x1")) == a(c.env, "x1")
+    end
   end
 
   describe "reconcile job" do
-    test "replays the slice that ended 5 minutes before the run", c do
+    @slice 300_000
+
+    test "slices tile from the previous completed run, stable whatever the job's insert jitter" do
+      t = 1_800_000_000_000 - rem(1_800_000_000_000, @slice)
+      {s1, u1} = Reconcile.slice(t + 1_234, nil)
+      assert {s1, u1} == {t - 2 * @slice, t - @slice}
+      # next run 5 min + 3 s later, after a missed run, and a duplicate in the same window
+      assert Reconcile.slice(t + @slice + 3_000, t + 1_234) == {u1, t}
+      assert Reconcile.slice(t + 3 * @slice + 9, t + 1_234) == {u1, t + 2 * @slice}
+      {s, u} = Reconcile.slice(t + 2_000, t + 1_234)
+      assert s == u and :ok == Reconcile.run(s, u)
+    end
+
+    test "perform replays from the last completed run to the boundary 5 minutes back", c do
       now = System.os_time(:millisecond)
+      edge = now - rem(now, @slice)
+      event!(c, c.env, "j1", "ju1", now)
 
-      Ch.query!(c.ch, """
-      INSERT INTO events (env_id, ts, event, uuid, distinct_id, anonymous_id, app_user_id, properties, received_at, retention_days)
-      VALUES ('#{uuid(c.env)}', now64(3), '$identify', generateUUIDv4(), 'j1', 'j1', 'ju1', '{}', fromUnixTimestamp64Milli(#{now}), 365)
-      """)
+      prev = DateTime.from_unix!((edge - @slice + 10) * 1000, :microsecond)
 
-      # [at - 10 min, at - 5 min) holds `now` for at = now + 6 min, not for at = now + 1 min
-      assert :ok = Reconcile.run(now + 60_000)
+      Repo.insert!(%{
+        Ecto.Changeset.apply_changes(Reconcile.new(%{}))
+        | state: "completed",
+          inserted_at: prev,
+          completed_at: prev
+      })
+
+      at =
+        &%Oban.Job{id: -1, inserted_at: DateTime.from_unix!(edge + &1 * @slice + 5, :millisecond)}
+
+      # this run's slice ends at `edge`: the event is not in it yet
+      assert :ok = Reconcile.perform(at.(1))
       assert canon(c.env, a(c.env, "j1")) == a(c.env, "j1")
       Identity.invalidate(c.env, [a(c.env, "j1")])
-      assert :ok = Reconcile.run(now + 360_000)
+      assert :ok = Reconcile.perform(at.(2))
       assert canon(c.env, a(c.env, "j1")) == u(c.env, "ju1")
     end
   end
@@ -313,6 +440,9 @@ defmodule Ket.Users.IdentityTest do
       }
 
       assert {:error, %{code: :forbidden}} = Ops.run("users.merge", c.viewer, params)
+
+      assert {:error, %{code: :invalid_input}} =
+               Ops.run("users.merge", c.admin, %{params | "to_user_id" => u(c.op_env, "x")})
 
       # the Postgres sandbox has one connection, held by the Op's transaction: load the partition's shard key first
       {:ok, %{status: :exists}} = Identity.merge(c.op_env, u(c.op_env, "x"), u(c.op_env, "x"))

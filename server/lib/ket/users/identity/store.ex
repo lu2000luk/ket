@@ -5,6 +5,8 @@ defmodule Ket.Users.Identity.Store do
   # S-I1); both are reported here as `nil` (no override) with that row's version, so a new decision outranks it.
   # Connections: `config :ket, Ket.Users, ch: pool` for both, else `Ket.CH.Write` / `Ket.CH.Read`.
 
+  alias Ket.Users.Identity
+
   @types ~w(UUID UUID UUID String Int8 UInt64 UInt8 UInt8) ++ ["DateTime64(3, 'UTC')"]
   @insert "INSERT INTO user_id_overrides (env_id, from_user_id, to_user_id, from_distinct_id, reason, version, " <>
             "squashed, is_deleted, created_at) FORMAT RowBinary"
@@ -37,18 +39,31 @@ defmodule Ket.Users.Identity.Store do
     |> mappings()
   end
 
-  @doc "Rows are `[env, from, to, from_distinct_id, reason_code, version, squashed, is_deleted, created_at]`."
+  @doc """
+  Rows are `[env, from, to, from_distinct_id, reason_code, version, squashed, is_deleted, created_at]`. Server-side
+  batched (`async_insert`) across the concurrent identity callers, and it returns once the rows are in a part, so a
+  decision is durable and readable when this returns.
+  """
   def insert!([]), do: :ok
 
   def insert!(rows) do
-    Ch.query!(pool(:write), @insert, rows, types: @types)
+    Ch.query!(pool(:write), @insert, rows,
+      types: @types,
+      settings: [async_insert: 1, wait_for_async_insert: 1]
+    )
+
+    # merges and chain_flatten rows: insight results over unique users are stale
+    for env <- rows |> Enum.map(&hd/1) |> Enum.uniq(),
+        do: Identity.overrides_changed(Ecto.UUID.load!(env))
+
     :ok
   end
 
-  @doc "`$identify` / `$create_alias` events received in `[since_ms, until_ms)`, oldest first."
+  @doc "`$identify` / `$create_alias` events received in `[since_ms, until_ms)`, oldest first (+ received_at µs)."
   def identity_events!(env, since_ms, until_ms) do
     sql = """
-    SELECT event, anonymous_id, app_user_id, toString(properties), identity_verified
+    SELECT event, anonymous_id, app_user_id, toString(properties), identity_verified,
+      toUnixTimestamp64Micro(received_at)
     FROM events
     WHERE env_id = {env:UUID} AND event IN ('$identify', '$create_alias')
       AND received_at >= fromUnixTimestamp64Milli({since:Int64})

@@ -46,6 +46,7 @@ defmodule Ket.Users.LinksTest do
       staging: env.(p, "staging", :staging),
       dev_env: env.(p, "dev", :development),
       foreign: env.(p2, "prod", :production),
+      org: org,
       admin: actor.(admin),
       dev: actor.(dev),
       ch: [conn: fx.r, database: fx.db]
@@ -143,6 +144,21 @@ defmodule Ket.Users.LinksTest do
     staging_user = Ket.ID.derive_user(c.staging.id, :app_user, "42")
     assert {:ok, []} = UserKV.list(c.staging.id, staging_user)
     assert {:ok, [_, _]} = UserKV.list(c.prod.id, app)
+  end
+
+  test "reading through the link needs users:read on the linked env too; linking always asks an agent",
+       c do
+    {:ok, _} = link(c.admin, c.staging, c.prod)
+    sk = %Actor{kind: :api_key, key_kind: :sk, id: "key", org_id: c.org.id, request_id: "r"}
+    params = %{"env_id" => c.staging.id, "kind" => "app_user", "distinct_id" => "42"}
+
+    assert {:error, %Error{code: :forbidden}} =
+             Ops.run("users.linked_get", %{sk | env_ids: [c.staging.id]}, params, c.ch)
+
+    assert {:ok, %{env_id: prod}} = Ops.run("users.linked_get", sk, params, c.ch)
+    assert prod == c.prod.id
+
+    assert {:ok, %{confirm: :always}} = Ops.fetch("environments.set_identity_link")
   end
 
   test "an env without a link reads nothing", c do
