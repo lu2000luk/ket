@@ -12,6 +12,10 @@ defmodule Ket.Repo do
 
   Start it with `{Ket.Repo, url: url}` (extra opts go to the repo, e.g. `pool_size`). The usual `Ecto.Repo`
   functions are delegated to the chosen repo; `Repo.stream` is not (01 §5.3, `ecto_libsql` gap).
+
+  Ecto-typed params (schemas, `type/2`) are blob-dumped by the libSQL adapter, but schemaless
+  `Repo.insert_all("table", ...)` and raw `Ket.Repo.query/3` params are not: wrap binary values that
+  must be BLOBs (ids, hashes, keys) in `blob/1`.
   """
   use Boundary, deps: [], exports: [Dialect]
 
@@ -61,6 +65,15 @@ defmodule Ket.Repo do
   def transact_write(fun, opts \\ []) do
     opts = if dialect() == :sqlite, do: Keyword.put(opts, :behavior, :immediate), else: opts
     transact(fun, opts)
+  end
+
+  @doc """
+  A binary param that stays a BLOB on both adapters, for schemaless inserts and raw queries. ecto_libsql
+  stores a bare UTF-8-valid binary as TEXT (different sort order, `typeof` != 'blob'); Postgres takes it as is.
+  """
+  @spec blob(binary()) :: binary() | {:blob, [byte()]}
+  def blob(bin) when is_binary(bin) do
+    if dialect() == :sqlite, do: {:blob, :binary.bin_to_list(bin)}, else: bin
   end
 
   @schemes ["postgres", "postgresql", "file", "libsql", "libsql+replica"]

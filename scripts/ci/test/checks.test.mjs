@@ -36,6 +36,11 @@ test("ch-row-policy fails on a view missing the literal env filter", () => {
   assert.match(errs, /view ket_sql_\{env_hex\}\.v: reads 2 base table\(s\) but has 1/);
 });
 
+test("ch-row-policy ignores a literal env filter inside a block comment", () => {
+  const errs = checkViews(fx("bad-ch"), [fx("bad-ch/views_block")]).join("\n");
+  assert.match(errs, /reads 1 base table\(s\) but has 0/);
+});
+
 test("ch-row-policy accepts filtered views, and the real repo's view templates", () => {
   assert.deepEqual(checkViews(fx("good-ch"), [fx("good-ch/views")]), []);
   assert.deepEqual(checkViews(repo), []);

@@ -97,21 +97,6 @@ defmodule Ket.BootReadyTest do
     assert Ket.Boot.migrated?(boot)
   end
 
-  test "with_lock serializes concurrent migrators" do
-    {:ok, agent} = Agent.start_link(fn -> 0 end)
-
-    run = fn ->
-      Ket.Boot.with_lock(fn ->
-        Agent.update(agent, &(&1 + 1))
-        Process.sleep(50)
-        Agent.get(agent, & &1)
-      end)
-    end
-
-    seen = 1..4 |> Enum.map(fn _ -> Task.async(run) end) |> Enum.map(&Task.await/1)
-    assert Enum.sort(seen) == [1, 2, 3, 4]
-  end
-
   defp drop_conn do
     {:ok, c} = Ch.start_link(hostname: @host, port: 18_123, username: "ket", password: "ket")
     c

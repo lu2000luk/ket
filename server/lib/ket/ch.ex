@@ -3,7 +3,7 @@ defmodule Ket.CH do
   ClickHouse pools (01 §6.2): `Ket.CH.Write`, `Ket.CH.Read`, `Ket.CH.Batch` (`ch`, HTTP RowBinary) and
   `Ket.CH.Repo` (`ecto_ch`, low-volume schema-mapped reads), plus the migrator (`Ket.CH.Migrator`).
   """
-  use Boundary, deps: [], exports: [Migrator, Repo]
+  use Boundary, deps: [Ket.Config], exports: [Migrator, Repo]
 
   alias Ket.CH.Migrator
 
