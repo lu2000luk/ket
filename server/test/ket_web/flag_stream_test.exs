@@ -3,9 +3,9 @@ defmodule KetWeb.FlagStreamTest do
   # StreamHub: not async. Heartbeats are driven by sending the stream process its ping message.
   use Ket.RepoCase, async: false
 
+  alias Ket.{Actor, Keys, Ops, Tenancy}
   alias Ket.Fixtures.UserToken
   alias Ket.Flags.{Eval, Expr, Payload, Snapshot, StreamHub}
-  alias Ket.{Keys, Tenancy}
 
   setup do
     on_exit(fn -> Application.delete_env(:ket, StreamHub) end)
@@ -35,7 +35,7 @@ defmodule KetWeb.FlagStreamTest do
       )
 
     {:ok, {_, port}} = ThousandIsland.listener_info(bandit)
-    c = %{env: env.id, env_struct: env, pk: pk, pk_id: pk_row.id, sk: sk, port: port}
+    c = %{env: env.id, env_struct: env, pk: pk, pk_id: pk_row.id, sk: sk, port: port, org: org.id}
     snap(c, 1, [row("a"), row("b", %{targets: %{"on" => ["u1"]}})])
     c
   end
@@ -367,6 +367,64 @@ defmodule KetWeb.FlagStreamTest do
     send(pid, :ket_flag_ping)
     {%{"event" => "error", "data" => %{"code" => "unauthenticated"}}, s} = next(s)
     {{:done, 200, ""}, _} = next(s)
+  end
+
+  # --- end to end ----------------------------------------------------------------------------------------------
+
+  test "end to end: an Op creates a flag, evaluate serves it, a toggle reaches an open client stream",
+       c do
+    sys = %Actor{kind: :system, id: "system", org_id: c.org}
+
+    {:ok, env} =
+      Tenancy.create_environment(%{
+        project_id: c.env_struct.project_id,
+        slug: "e2e",
+        name: "E",
+        kind: :production
+      })
+
+    {:ok, pk, _} = Keys.issue(%{kind: :pk, org_id: c.org, env_id: env.id, name: "pk"})
+
+    {:ok, _} =
+      Ops.run("flags.create", sys, %{
+        "project_id" => c.env_struct.project_id,
+        "key" => "e2e",
+        "name" => "E",
+        "value_type" => "boolean"
+      })
+
+    body = Jason.encode!(%{context: %{user: %{appId: "u1"}}})
+    {{:done, 200, eval}, _} = next(request(c, "POST", "/f/v1/evaluate", pk, [], body))
+
+    assert %{"flags" => %{"e2e" => %{"value" => false, "reason" => "DISABLED", "fv" => 1}}} =
+             Jason.decode!(eval)
+
+    s = open!(request(c, "POST", "/f/v1/stream", pk, [], body))
+    {%{"event" => "values", "data" => %{"flags" => %{"e2e" => %{"fv" => 1}}}}, s} = next(s)
+
+    {:ok, _} =
+      Ops.run("flags.update", sys, %{
+        "env_id" => env.id,
+        "key" => "e2e",
+        "default_serve" => %{"variant" => "on"}
+      })
+
+    {:ok, _} =
+      Ops.run("flags.toggle", sys, %{"env_id" => env.id, "key" => "e2e", "enabled" => true})
+
+    # the two writes may arrive as one change or two; the last one serves "on"
+    s =
+      case next(s) do
+        {%{"event" => "changed", "data" => %{"flags" => %{"e2e" => %{"value" => true}}}}, s} -> s
+        {%{"event" => "changed"}, s} -> s |> next() |> elem(1)
+      end
+
+    {:ok, _} =
+      Ops.run("flags.toggle", sys, %{"env_id" => env.id, "key" => "e2e", "enabled" => false})
+
+    {%{"event" => "changed", "data" => %{"flags" => %{"e2e" => e2e}}}, s} = next(s)
+    assert %{"value" => false, "reason" => "DISABLED", "fv" => 4} = e2e
+    Mint.HTTP.close(s.conn)
   end
 
   # --- caps and slow consumers ---------------------------------------------------------------------------------

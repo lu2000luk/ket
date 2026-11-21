@@ -25,8 +25,8 @@ defmodule KetWeb.Edge.FlagStream do
   import Plug.Conn
 
   alias Ket.{Error, Keys}
-  alias Ket.Flags.{Snapshot, StreamHub}
   alias Ket.Flags.Eval.Result
+  alias Ket.Flags.{Snapshot, StreamHub}
   alias KetWeb.Edge.ComputedSubscriptions
   alias KetWeb.Problem
 
