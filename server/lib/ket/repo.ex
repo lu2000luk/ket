@@ -43,8 +43,6 @@ defmodule Ket.Repo do
     insert_all: 2..3,
     update_all: 2..3,
     delete_all: 1..2,
-    transact: 1..2,
-    transaction: 1..2,
     rollback: 1..1,
     in_transaction?: 0..0,
     query: 1..3,
@@ -149,4 +147,84 @@ defmodule Ket.Repo do
       _ -> raise ArgumentError, "#{uri.scheme}:// app DB URL needs the #{key} query parameter"
     end
   end
+
+  @after_commit {__MODULE__, :after_commit}
+
+  @doc """
+  Runs `fun` once the outermost `transact/2` or `transaction/2` of the calling process commits, or at once outside one.
+  It is dropped if that transaction (or the nested one it was registered in) rolls back or raises. For side effects other
+  processes or nodes act on (`keys:all` broadcasts), so they never see pre-commit or rolled-back state.
+
+  Callbacks live in the process dictionary and run in registration order. A transaction opened on `impl()` directly, or
+  in another process, is not seen: callbacks there run at once.
+  """
+  @spec after_commit((-> term)) :: :ok
+  def after_commit(fun) do
+    case Process.get(@after_commit) do
+      nil -> fun.()
+      funs -> Process.put(@after_commit, [fun | funs])
+    end
+
+    :ok
+  end
+
+  @doc false
+  def transact(fun, opts \\ []), do: with_after_commit(fn -> impl().transact(fun, opts) end)
+
+  @doc false
+  def transaction(fun, opts \\ []), do: with_after_commit(fn -> impl().transaction(fun, opts) end)
+
+  @doc """
+  Runs `fun` in a SAVEPOINT of the current transaction. A result other than `{:ok, _}` rolls back to the savepoint
+  and drops the `after_commit/1` callbacks registered inside it, leaving the outer transaction usable. Ecto has no
+  nested rollback (a failing nested `transact` poisons the outer one), and ecto_libsql ignores `mode: :savepoint`.
+  """
+  def savepoint(fun) do
+    with_after_commit(fn ->
+      query!("SAVEPOINT ket_sp")
+
+      case fun.() do
+        {:ok, _} = ok ->
+          query!("RELEASE SAVEPOINT ket_sp")
+          ok
+
+        other ->
+          query!("ROLLBACK TO SAVEPOINT ket_sp")
+          query!("RELEASE SAVEPOINT ket_sp")
+          other
+      end
+    end)
+  end
+
+  # Commit = `{:ok, _}` from Ecto (fun, multi). A failed nested call drops only the callbacks it registered.
+  defp with_after_commit(run) do
+    saved = Process.get(@after_commit)
+    if saved == nil, do: Process.put(@after_commit, [])
+
+    result =
+      try do
+        run.()
+      catch
+        kind, reason ->
+          restore_after_commit(saved)
+          :erlang.raise(kind, reason, __STACKTRACE__)
+      end
+
+    cond do
+      not match?({:ok, _}, result) ->
+        restore_after_commit(saved)
+
+      saved == nil ->
+        funs = Process.delete(@after_commit)
+        funs |> Enum.reverse() |> Enum.each(& &1.())
+
+      true ->
+        :ok
+    end
+
+    result
+  end
+
+  defp restore_after_commit(nil), do: Process.delete(@after_commit)
+  defp restore_after_commit(saved), do: Process.put(@after_commit, saved)
 end

@@ -6,8 +6,9 @@ defmodule Ket.Keys do
   `authenticate/1` is an ETS read (`Ket.Keys.Cache`), never a DB call. A key unknown to this node is
   rejected: there is no DB fallback (deviation from 01 §4.3), so every node must hear about new keys.
   The snapshot is loaded at boot; `issue/1`, `revoke/1` and `evict/2` update the local table and broadcast
-  to every node on `keys:all` (01 §7.2). Deviation: one topic, not `keys:<hash8>`, since a node would
-  need a subscription per key to hear those. Not covered yet: anti-entropy after a netsplit.
+  to every node on `keys:all` (01 §7.2) after the outermost transaction commits. Deviation: one topic, not
+  `keys:<hash8>`, since a node would need a subscription per key to hear those. Anti-entropy: `Ket.Keys.Cache`
+  re-checks the DB every 10 s (01 §5.5) and reloads in full every ~5 min and after a node reconnects.
   """
   use Boundary, deps: [Ket.Actor, Ket.ID, Ket.Repo, Ket.Types.JSON], exports: [Cache]
 
@@ -54,10 +55,8 @@ defmodule Ket.Keys do
   end
 
   defp publish({:ok, {key, row}}, token) do
-    if row do
-      Cache.put(row)
-      broadcast({:put, row})
-    end
+    # broadcast/1 applies it locally too, after the outermost commit
+    if row, do: broadcast({:put, row})
 
     {:ok, token, key}
   end
@@ -163,7 +162,6 @@ defmodule Ket.Keys do
              from(k in Key, where: k.id == ^id and is_nil(k.revoked_at), select: k.token_hash),
              set: [revoked_at: DateTime.utc_now()]
            ) do
-      Cache.delete(hash)
       broadcast({:revoke, hash})
     else
       _ -> {:error, :not_found}
@@ -173,7 +171,6 @@ defmodule Ket.Keys do
   @doc "Drops every key of a deleted org, project or environment from every node's table."
   @spec evict(:org | :project | :env, String.t()) :: :ok
   def evict(scope, id) when scope in [:org, :project, :env] do
-    Cache.evict(scope, id)
     broadcast({:evict, scope, id})
   end
 
@@ -199,7 +196,11 @@ defmodule Ket.Keys do
             (is_nil(k.env_id) or (is_nil(e.deleted_at) and is_nil(p.deleted_at))),
         select: {k, p.id}
 
-    query = if key_id, do: from([k] in base, where: k.id == ^key_id), else: base
+    # the snapshot leaves out expired keys; `issue/1` loads its own key by id
+    query =
+      if key_id,
+        do: from([k] in base, where: k.id == ^key_id),
+        else: from([k] in base, where: is_nil(k.expires_at) or k.expires_at > ^DateTime.utc_now())
 
     Repo.all(query)
   end
@@ -208,7 +209,14 @@ defmodule Ket.Keys do
   def hash(token), do: :crypto.hash(:sha256, token)
 
   @doc false
-  def broadcast(msg), do: Phoenix.PubSub.broadcast(Ket.PubSub, Cache.topic(), msg)
+  # after the outermost transaction commits (none: now), so no node applies, or a reload undoes, uncommitted state;
+  # applied locally first so the caller reads its own write
+  def broadcast(msg) do
+    Repo.after_commit(fn ->
+      Cache.apply_change(msg)
+      Phoenix.PubSub.broadcast(Ket.PubSub, Cache.topic(), msg)
+    end)
+  end
 
   @alphabet "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
   # mcr is a refresh token: it only mints mcp tokens and never authenticates an API call

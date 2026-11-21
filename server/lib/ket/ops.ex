@@ -79,24 +79,8 @@ defmodule Ket.Ops do
 
   defp dispatch(op, actor, input, opts) do
     if Repo.in_transaction?(),
-      do: savepoint(fn -> call(op, actor, input, opts) end),
+      do: Repo.savepoint(fn -> call(op, actor, input, opts) end),
       else: Repo.transact_write(fn -> call(op, actor, input, opts) end)
-  end
-
-  # Ecto has no nested rollback: a failing nested transaction poisons the outer one, so use a SAVEPOINT by hand
-  defp savepoint(fun) do
-    Repo.query!("SAVEPOINT ket_op")
-
-    case fun.() do
-      {:ok, _} = ok ->
-        Repo.query!("RELEASE SAVEPOINT ket_op")
-        ok
-
-      other ->
-        Repo.query!("ROLLBACK TO SAVEPOINT ket_op")
-        Repo.query!("RELEASE SAVEPOINT ket_op")
-        other
-    end
   end
 
   # 07 §2.1: a model never passes secrets

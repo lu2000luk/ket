@@ -2,10 +2,13 @@ defmodule Ket.Health do
   @moduledoc """
   Readiness checks behind `/_health/ready` (01 §12). Live is just "the BEAM answers".
 
-  Ready = boot migrations done, every role subtree up, app DB reachable and ClickHouse reachable
-  (each only when configured). Role-specific checks (WAL, key snapshot, workerd) arrive with those subsystems.
+  Ready = boot migrations done, every role subtree up, app DB reachable, key snapshot loaded and fresh
+  (`Ket.Keys.Cache.check/1`) and ClickHouse reachable (each only when configured). Role-specific checks (WAL,
+  workerd) arrive with those subsystems.
   """
-  use Boundary, deps: [Ket.Boot, Ket.Repo, Ket.CH], exports: []
+  use Boundary, deps: [Ket.Boot, Ket.Keys, Ket.Repo, Ket.CH], exports: []
+
+  alias Ket.Keys.Cache
 
   @timeout 2_000
 
@@ -18,7 +21,7 @@ defmodule Ket.Health do
       migrations: fn -> if Ket.Boot.migrated?(), do: :ok, else: {:error, :pending} end,
       roles: &roles/0
     ] ++
-      if(boot[:app_db_url], do: [app_db: &app_db/0], else: []) ++
+      if(boot[:app_db_url], do: [app_db: &app_db/0, keys: &Cache.check/0], else: []) ++
       if(boot[:ch_url], do: [clickhouse: &clickhouse/0], else: [])
   end
 

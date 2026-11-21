@@ -1,9 +1,19 @@
 defmodule Ket.Keys.Cache do
   @moduledoc """
-  Owns the per-node key tables and applies the `keys:all` broadcasts (`Ket.Keys`).
+  Per-node key tables, and the server that applies the `keys:all` broadcasts (`Ket.Keys`) and keeps them in sync.
 
   `:ket_keys_by_hash` rows: `{hash, actor, key_id, org_id, project_id, env_id, expires_at_us}`.
   `:ket_keys_used` collects `{key_id, last_used_us}`, flushed to `api_keys.last_used_at` every 60 s.
+  `:ket_keys_dead` holds `{hash | {scope, id}, monotonic_ms}` for revoked keys and evicted scopes, so a reload that read
+  the DB before the revocation committed, or a `{:put}` that arrives late, cannot bring them back.
+
+  The tables belong to a tiny owner process started before the server (`child_spec/1`), so they outlive a server crash.
+  The server never touches the DB itself: reloads and flushes run in tasks, so broadcasts apply at once even while the
+  DB is slow or locked.
+
+  Anti-entropy (01 §5.5): every 10 s a cheap fingerprint (`max(inserted_at)`, `max(revoked_at)` of `api_keys`, newest
+  `deleted_at` of orgs, projects, environments) is read and the snapshot reloaded only when it moved; every
+  30th cycle and after a `:nodeup` (jittered) the snapshot is reloaded in full.
   """
   use GenServer
   import Ecto.Query, only: [from: 2]
@@ -11,14 +21,47 @@ defmodule Ket.Keys.Cache do
 
   @by_hash :ket_keys_by_hash
   @used :ket_keys_used
+  @dead :ket_keys_dead
   @topic "keys:all"
   @flush_ms 60_000
   # anti-entropy: 01 S5.5 step 5 (10 s) covers broadcasts missed in a netsplit
   @reload_ms 10_000
+  # shortcut: a change whose timestamp is not above the last fingerprint (clock skew between nodes, a long transaction)
+  # waits for the full reload; move to a version column if that window matters
+  @full_every 30
+  @nodeup_jitter_ms 5_000
+  @warn_ms 60_000
+  # readiness fails after this long without a successful load (01 §12 names no value), so the LB drains a node
+  # that can no longer see revocations
+  @stale_ms 300_000
+  # a lagging libsql replica may still show a revoked key as live for a while after its broadcast
+  @dead_ms 300_000
 
   def topic, do: @topic
 
-  def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
+  @doc "A supervisor of the table owner and the server (`load: true` loads from the app DB)."
+  def child_spec(opts) do
+    children = [
+      %{id: :tables, start: {Agent, :start_link, [&__MODULE__.new_tables/0]}},
+      %{id: :server, start: {GenServer, :start_link, [__MODULE__, opts, [name: __MODULE__]]}}
+    ]
+
+    %{
+      id: __MODULE__,
+      type: :supervisor,
+      # new (empty) tables restart the server too, so it reloads and readiness reports not loaded until then
+      start: {Supervisor, :start_link, [children, [strategy: :rest_for_one]]}
+    }
+  end
+
+  @doc false
+  def new_tables do
+    for t <- [@by_hash, @used, @dead] do
+      :ets.new(t, [:set, :named_table, :public, read_concurrency: true, write_concurrency: true])
+    end
+
+    :ok
+  end
 
   @doc "Builds a table row from a `Ket.Keys.Key` (the one place `scopes: [\"all\"]` becomes `:all`)."
   def row(key, project_id) do
@@ -42,6 +85,7 @@ defmodule Ket.Keys.Cache do
   defp actor_kind(:mcp), do: :mcp
   defp actor_kind(:agt), do: :agent
 
+  # a missing table (owner restarting) fails closed instead of raising
   def fetch(hash) do
     case :ets.lookup(@by_hash, hash) do
       [{stored, actor, key_id, _, _, _, expires}] ->
@@ -50,102 +94,227 @@ defmodule Ket.Keys.Cache do
       [] ->
         :error
     end
+  rescue
+    ArgumentError -> :error
   end
 
-  def touch(key_id), do: :ets.insert(@used, {key_id, System.os_time(:microsecond)})
-  def put(row), do: :ets.insert(@by_hash, row)
-  def delete(hash), do: :ets.delete(@by_hash, hash)
+  def touch(key_id) do
+    :ets.insert(@used, {key_id, System.os_time(:microsecond)})
+  rescue
+    ArgumentError -> :error
+  end
+
+  @doc "Applies a `keys:all` message to this node's table."
+  def apply_change({:put, row}), do: put(row)
+  def apply_change({:revoke, hash}), do: delete(hash)
+  def apply_change({:evict, scope, id}), do: evict(scope, id)
+
+  @doc "Inserts rows, except revoked keys and keys of evicted scopes."
+  def put(rows) do
+    rows = rows |> List.wrap() |> Enum.reject(&dead?/1)
+    :ets.insert(@by_hash, rows)
+    # a revoke or evict applied between the check and the insert
+    for row <- rows, dead?(row), do: :ets.delete(@by_hash, elem(row, 0))
+    :ok
+  end
+
+  def delete(hash) do
+    :ets.insert(@dead, {hash, now()})
+    :ets.delete(@by_hash, hash)
+  end
 
   def evict(scope, id) do
+    :ets.insert(@dead, {{scope, id}, now()})
     pos = %{org: 4, project: 5, env: 6}[scope]
     :ets.select_delete(@by_hash, [{:erlang.make_tuple(7, :_, [{pos, id}]), [], [true]}])
   end
 
-  @doc "Reloads the snapshot now (anti-entropy; tests use it to simulate a missed broadcast)."
-  def reload_now, do: GenServer.call(__MODULE__, :reload)
+  defp dead?({hash, _, _, org, project, env, _}) do
+    Enum.any?([hash, {:org, org}, {:project, project}, {:env, env}], &:ets.member(@dead, &1))
+  end
 
-  @doc "Writes the collected `last_used_at` values; returns the number of keys."
-  def flush, do: GenServer.call(__MODULE__, :flush)
+  @doc """
+  Reloads now in the calling process (`:full`, or `:check` = only if the fingerprint moved), as the periodic reload
+  would. Tests use it to simulate a missed broadcast.
+  """
+  def reload_now(mode \\ :full) do
+    result = reload(mode, GenServer.call(__MODULE__, :fingerprint))
+    GenServer.call(__MODULE__, {:reloaded, result})
+  end
+
+  @doc "Readiness: `:ok` once a snapshot loaded and the last successful load is at most `max_age_ms` old."
+  def check(max_age_ms \\ @stale_ms) do
+    case GenServer.call(__MODULE__, :loaded_at) do
+      nil -> {:error, :not_loaded}
+      at -> if now() - at <= max_age_ms, do: :ok, else: {:error, :stale}
+    end
+  end
+
+  @doc """
+  Writes the collected `last_used_at` values in one update, never moving one backwards; returns the number of keys.
+  On failure the values go back into the table for the next flush.
+  """
+  def flush do
+    case :ets.tab2list(@used) do
+      [] -> 0
+      entries -> write_used(entries)
+    end
+  rescue
+    ArgumentError -> 0
+  end
+
+  defp write_used(entries) do
+    # delete_object keeps a newer touch that raced in
+    Enum.each(entries, &:ets.delete_object(@used, &1))
+    ids = Enum.map(entries, &elem(&1, 0))
+
+    # shortcut: one timestamp (the batch's newest use) for every key, so last_used_at may read up to 60 s late;
+    # per-key values need a dialect-specific VALUES join
+    ts = entries |> Enum.map(&elem(&1, 1)) |> Enum.max() |> DateTime.from_unix!(:microsecond)
+
+    Ket.Repo.update_all(
+      from(k in Ket.Keys.Key,
+        where: k.id in ^ids and (is_nil(k.last_used_at) or k.last_used_at < ^ts)
+      ),
+      set: [last_used_at: ts]
+    )
+
+    length(entries)
+  rescue
+    e ->
+      Enum.each(entries, &:ets.insert_new(@used, &1))
+      Logger.error("key last_used flush failed: #{Exception.message(e)}")
+      0
+  end
 
   @impl true
   def init(opts) do
-    for {t, kind} <- [{@by_hash, :set}, {@used, :set}] do
-      :ets.new(t, [kind, :named_table, :public, read_concurrency: true, write_concurrency: true])
-    end
-
+    Process.flag(:trap_exit, true)
     :ok = Phoenix.PubSub.subscribe(Ket.PubSub, @topic)
     Process.send_after(self(), :flush, @flush_ms)
+    if opts[:load], do: :net_kernel.monitor_nodes(true)
+    timer = if opts[:load], do: Process.send_after(self(), :tick, 0)
 
-    if opts[:load] do
-      :net_kernel.monitor_nodes(true)
-      send(self(), :load)
-    end
-
-    {:ok, %{load: !!opts[:load]}}
+    {:ok,
+     %{
+       load: !!opts[:load],
+       timer: timer,
+       task: nil,
+       cycle: 0,
+       full: true,
+       fp: nil,
+       loaded_at: nil,
+       warned: false
+     }}
   end
 
   @impl true
-  def handle_info(:load, state) do
-    # a node that cannot reach the DB retries soon rather than authenticating nothing
-    delay = if reload() == :ok, do: @reload_ms, else: 1_000
-    Process.cancel_timer(state[:timer] || make_ref())
-    {:noreply, Map.put(state, :timer, Process.send_after(self(), :load, delay))}
+  def handle_info(:tick, %{task: nil} = state) do
+    if state.timer, do: Process.cancel_timer(state.timer)
+    mode = if state.full or rem(state.cycle, @full_every) == 0, do: :full, else: :check
+    fp = state.fp
+    task = Task.async(fn -> reload(mode, fp) end)
+    {:noreply, %{state | task: task.ref, timer: nil, full: false, cycle: state.cycle + 1}}
   end
 
-  # a reconnecting node may have missed broadcasts: resync now
-  def handle_info({:nodeup, _}, %{load: true} = state),
-    do: {:noreply, state, {:continue, :reload}}
+  def handle_info(:tick, state), do: {:noreply, state}
+
+  def handle_info({ref, result}, %{task: ref} = state) when is_reference(ref) do
+    Process.demonitor(ref, [:flush])
+    {:noreply, %{state | task: nil} |> reloaded(result) |> schedule(result)}
+  end
+
+  def handle_info({:DOWN, ref, :process, _, _}, %{task: ref} = state),
+    do: {:noreply, %{state | task: nil} |> reloaded(:error) |> schedule(:error)}
+
+  # a reconnecting node may have missed broadcasts: a full reload soon, jittered so the cluster does not reload at once
+  def handle_info({:nodeup, _}, %{load: true, full: false} = state) do
+    state = %{state | full: true}
+
+    if state.task do
+      {:noreply, state}
+    else
+      if state.timer, do: Process.cancel_timer(state.timer)
+      timer = Process.send_after(self(), :tick, :rand.uniform(@nodeup_jitter_ms))
+      {:noreply, %{state | timer: timer}}
+    end
+  end
 
   def handle_info(:flush, state) do
-    do_flush()
+    Task.start(&flush/0)
     Process.send_after(self(), :flush, @flush_ms)
     {:noreply, state}
   end
 
-  def handle_info({:put, row}, state), do: also(state, put(row))
-  def handle_info({:revoke, hash}, state), do: also(state, delete(hash))
-  def handle_info({:evict, scope, id}, state), do: also(state, evict(scope, id))
+  def handle_info({:put, _} = msg, state), do: also(state, apply_change(msg))
+  def handle_info({:revoke, _} = msg, state), do: also(state, apply_change(msg))
+  def handle_info({:evict, _, _} = msg, state), do: also(state, apply_change(msg))
   def handle_info(_, state), do: {:noreply, state}
 
   defp also(state, _applied), do: {:noreply, state}
 
   @impl true
-  def handle_continue(:reload, state) do
-    reload()
-    {:noreply, state}
-  end
+  def handle_call(:fingerprint, _from, state), do: {:reply, state.fp, state}
+  def handle_call(:loaded_at, _from, state), do: {:reply, state.loaded_at, state}
+
+  def handle_call({:reloaded, result}, _from, state),
+    do: {:reply, if(result == :error, do: :error, else: :ok), reloaded(state, result)}
 
   @impl true
-  def handle_call(:flush, _from, state), do: {:reply, do_flush(), state}
-  def handle_call(:reload, _from, state), do: {:reply, reload(), state}
+  def terminate(_reason, _state), do: flush()
 
-  # Insert the fresh snapshot first, then drop only rows that existed before the load and are not in it,
-  # so a lookup never sees an empty table and a row broadcast during the load survives.
-  defp reload do
-    before = :ets.select(@by_hash, [{{:"$1", :_, :_, :_, :_, :_, :_}, [], [:"$1"]}])
-    rows = Ket.Keys.load()
-    :ets.insert(@by_hash, rows)
-    fresh = MapSet.new(rows, &elem(&1, 0))
-    for hash <- before, not MapSet.member?(fresh, hash), do: :ets.delete(@by_hash, hash)
-    :ok
+  defp reloaded(state, {:ok, fp}), do: %{state | fp: fp, loaded_at: now(), warned: false}
+
+  defp reloaded(state, :error) do
+    if state.loaded_at && not state.warned && now() - state.loaded_at > @warn_ms do
+      Logger.warning(
+        "key snapshot is #{div(now() - state.loaded_at, 1000)} s old: reloads keep failing"
+      )
+
+      %{state | warned: true}
+    else
+      state
+    end
+  end
+
+  # a node that cannot reach the DB retries soon rather than authenticating nothing
+  defp schedule(state, result) do
+    delay = if result == :error, do: 1_000, else: @reload_ms
+    %{state | timer: Process.send_after(self(), :tick, delay)}
+  end
+
+  defp reload(mode, last_fp) do
+    t0 = now()
+    # read before the snapshot: a change committed in between moves the next fingerprint
+    fp = fingerprint()
+    if mode == :full or fp != last_fp, do: load_snapshot(t0)
+    {:ok, fp}
   rescue
     e ->
       Logger.error("key snapshot load failed: #{Exception.message(e)}")
       :error
   end
 
-  defp do_flush do
-    for {id, _} <- :ets.tab2list(@used), [{_, us}] = :ets.take(@used, id) do
-      Ket.Repo.update_all(from_key(id),
-        set: [last_used_at: DateTime.from_unix!(us, :microsecond)]
-      )
-    end
-    |> length()
-  rescue
-    e ->
-      Logger.error("key last_used flush failed: #{Exception.message(e)}")
-      0
+  defp fingerprint do
+    keys = Ket.Repo.one(from(k in Ket.Keys.Key, select: {max(k.inserted_at), max(k.revoked_at)}))
+
+    scopes =
+      for t <- ["orgs", "projects", "environments"],
+          do: Ket.Repo.one(from(r in t, select: max(r.deleted_at)))
+
+    {keys, scopes}
   end
 
-  defp from_key(id), do: from(k in Ket.Keys.Key, where: k.id == ^id)
+  # Insert the fresh snapshot first, then drop only rows that existed before the load and are not in it,
+  # so a lookup never sees an empty table and a row broadcast during the load survives.
+  defp load_snapshot(t0) do
+    before = :ets.select(@by_hash, [{{:"$1", :_, :_, :_, :_, :_, :_}, [], [:"$1"]}])
+    rows = Ket.Keys.load()
+    put(rows)
+    fresh = MapSet.new(rows, &elem(&1, 0))
+    for hash <- before, not MapSet.member?(fresh, hash), do: :ets.delete(@by_hash, hash)
+    :ets.select_delete(@dead, [{{:_, :"$1"}, [{:<, :"$1", t0 - @dead_ms}], [true]}])
+  end
+
+  defp now, do: System.monotonic_time(:millisecond)
 end
