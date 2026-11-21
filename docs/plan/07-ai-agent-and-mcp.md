@@ -1009,7 +1009,7 @@ export type UiBlock =
 
 Join: `{last_seq: number | null}` → the server replies `{run, events: AgentEvent[] /* seq > last_seq, from DB */, live_buffer}`. `live_buffer` is the in-progress text block held by the run process. The client then receives pushes `"ev"` with `AgentEvent[]` batches, coalesced every 16 ms or 8 KB.
 
-```ts
+```ts nocheck API type excerpt (RunStatus, PageContext, Risk, ProposalView declared elsewhere)
 export type AgentEvent = { seq: number; at: number /* epoch ms */ } & (
   | { type: "run.status"; status: RunStatus; reason?: string }
   | { type: "msg.user"; text: string; pageContext?: PageContext }

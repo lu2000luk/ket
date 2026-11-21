@@ -6,6 +6,7 @@
       "**",
       "!**/*.md",
       "!**/routeTree.gen.ts",
+      "!packages/script-types/index.d.ts",
       "!apps/web/src/components/ui",
       "!apps/web/src/lib/utils.ts"
     ]

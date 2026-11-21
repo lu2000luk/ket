@@ -961,7 +961,7 @@ Modes (env setting `consent.mode`, per-region override map):
 
 #### 5.3.2 SDK API (`@ket/js`; same shape in other SDKs)
 
-```ts
+```ts nocheck SDK types, not script API (grantAll(meta?) has no type)
 type Purpose = "analytics" | "marketing" | "personalization" | "replay" | "ai_logging";
 type ConsentState = Record<Purpose, "granted" | "denied" | "pending">;
 

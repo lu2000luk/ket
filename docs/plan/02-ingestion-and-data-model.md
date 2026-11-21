@@ -1669,7 +1669,7 @@ Risks — Discovery queries over JSON paths on big envs. Mitigation: run them pe
 
 ### 14.3 Browser SDK shape (`.d.ts` excerpt, `packages/sdk-js/src/index.d.ts`)
 
-```ts
+```ts nocheck SDK types, not script API (refs undeclared KetEvent, KetFlagsClient)
 export interface KetOptions {
   host: string;                     // required: there is no default Ket domain (OD-75); one host serves /i, /c, /ai (OD-86)
   persistence?: "indexeddb" | "localStorage" | "memory" | "none";
