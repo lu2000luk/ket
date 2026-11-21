@@ -8,8 +8,11 @@ defmodule Ket.Ingest.Region do
      `region_subdivision_header: "cf-region-code"` (`KET_INGEST_REGION_HEADER`,
      `KET_INGEST_REGION_SUBDIVISION_HEADER`). Read only when the socket peer is in `trusted_proxies`, like
      `X-Forwarded-For`. Cloudflare's `XX` (unknown) and `T1` (Tor) count as unknown.
-  2. `config :ket, :ingest, region_lookup: Module`, a module with this behaviour (GeoIP, 02 §3.4, implements it).
+  2. `config :ket, :ingest, region_lookup: Module`, a module with this behaviour; without one, the bundled GeoIP
+     City database (`Ket.Ingest.Geo.consent_region/2`, 02 §3.4).
   """
+
+  alias Ket.Ingest.Geo
 
   @doc "The region of a client IP, or nil. Must be fast (it runs per ingest request) and must not raise."
   @callback lookup(ip :: String.t()) :: String.t() | nil
@@ -33,7 +36,7 @@ defmodule Ket.Ingest.Region do
     end
   end
 
-  defp lookup(nil, _ip), do: nil
+  defp lookup(nil, ip), do: valid(Geo.consent_region(ip))
   defp lookup(mod, ip), do: valid(mod.lookup(ip))
 
   defp header(_headers, nil), do: nil
