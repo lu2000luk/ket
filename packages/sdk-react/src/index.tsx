@@ -44,26 +44,30 @@ function serverKet(o?: KetOptions): Ket {
     return isDetails(v) ? v : { key, value: v as FlagValue, reason: "STATIC" };
   };
   // The same rules as the browser client's reads (@ket/js flags.ts), so both render alike.
-  const fits = (v: FlagValue, d: FlagValue, kind?: "int" | "enum") =>
-    kind === "int"
-      ? Number.isSafeInteger(v)
-      : kind === "enum"
-        ? typeof v === "string"
-        : d === null || v === null || typeof v === typeof d;
+  const fits = (k: string, v: FlagValue, d: FlagValue, kind?: "int" | "enum") => {
+    if (kind === "int") return Number.isSafeInteger(v);
+    if (kind !== "enum") return d === null || v === null || typeof v === typeof d;
+    const b = boot[k];
+    const m = isDetails(b)
+      ? ((b as { enum?: unknown }).enum ?? (b as { members?: unknown }).members)
+      : 0;
+    return typeof v === "string" && (!Array.isArray(m) || (m.includes(v) && m.includes(d)));
+  };
   const details = <T extends FlagValue>(
     k: string,
     d: T,
     kind?: "int" | "enum",
   ): EvaluationDetails<T> => {
     const f = det(k);
-    if (!f) return { key: k, value: d, reason: "ERROR", errorCode: "flag_not_found" };
-    if (!fits(f.value, d, kind))
-      return { key: k, value: d, reason: "ERROR", errorCode: "type_mismatch" };
+    if (!f) return { key: k, value: d, reason: "ERROR", errorCode: "FLAG_NOT_FOUND" };
+    if (f.reason === "ERROR") return { ...f, value: d };
+    if (!fits(k, f.value, d, kind))
+      return { key: k, value: d, reason: "ERROR", errorCode: "TYPE_MISMATCH" };
     return f as EvaluationDetails<T>;
   };
   const flags: KetFlagsClient = {
     ready: async () => {},
-    isEnabled: (k, d = false) => (det(k) ? !!det(k)?.value : d),
+    isEnabled: (k, d = false) => !!details(k, d).value,
     getValue: (k, d) => details(k, d).value,
     getDetails: (k, d) => details(k, d),
     getInt: (k, d) => details(k, d, "int").value,
