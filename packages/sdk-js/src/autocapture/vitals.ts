@@ -1,4 +1,88 @@
-import type { KetPluginApi } from "../types.ts";
+import type { KetPlugin, Props } from "../types.ts";
 
-/** Stub: the web-vitals agent (a/39-heatmap) replaces this file. */
-export const vitalsPlugin = (_api: KetPluginApi): void => {};
+type Shift = PerformanceEntry & { value: number; hadRecentInput: boolean };
+type Timing = PerformanceEntry & { interactionId?: number };
+
+/**
+ * `$web_vitals` (02 §3.1): LCP, INP, CLS, TTFB and FCP from `PerformanceObserver`, sent once per
+ * page load on the first page hide. Times are ms, CLS is unitless; unmeasured metrics are left out.
+ */
+export const vitalsPlugin: KetPlugin = (api) => {
+  if (!api.autocapture.webVitals || typeof PerformanceObserver === "undefined") return;
+  const url = location.href;
+  let lcp: number | undefined;
+  let fcp: number | undefined;
+  // CLS: the largest session window (gaps < 1 s, windows <= 5 s), as web.dev defines it.
+  let cls: number | undefined;
+  let win = 0;
+  let winStart = 0;
+  let last = 0;
+  // INP: longest duration per interaction; reported at the ~p98 (skip one per 50 interactions).
+  const inter = new Map<number, number>();
+
+  const handlers: Record<string, (e: PerformanceEntry) => void> = {
+    "largest-contentful-paint": (e) => {
+      lcp = e.startTime;
+    },
+    paint: (e) => {
+      if (e.name === "first-contentful-paint") fcp = e.startTime;
+    },
+    "layout-shift": (e) => {
+      const s = e as Shift;
+      if (s.hadRecentInput) return;
+      if (win && s.startTime - last < 1000 && s.startTime - winStart < 5000) win += s.value;
+      else {
+        win = s.value;
+        winStart = s.startTime;
+      }
+      last = s.startTime;
+      cls = Math.max(cls ?? 0, win);
+    },
+    event: (e) => {
+      const id = (e as Timing).interactionId;
+      if (id) inter.set(id, Math.max(inter.get(id) ?? 0, e.duration));
+    },
+  };
+  handlers["first-input"] = handlers.event;
+
+  const observers: PerformanceObserver[] = [];
+  for (const type of Object.keys(handlers)) {
+    try {
+      const o = new PerformanceObserver((l) => {
+        for (const e of l.getEntries()) handlers[e.entryType]?.(e);
+      });
+      // durationThreshold is not in every lib.dom version; 40 ms matches web-vitals.
+      o.observe({ type, buffered: true, durationThreshold: 40 } as PerformanceObserverInit);
+      observers.push(o);
+    } catch {
+      // Entry type not supported by this browser: that metric is left out.
+    }
+  }
+
+  const stop = () => {
+    for (const o of observers) o.disconnect();
+    offHide();
+  };
+
+  const report = () => {
+    for (const o of observers) for (const e of o.takeRecords()) handlers[e.entryType]?.(e);
+    stop();
+    const nav = performance.getEntriesByType?.("navigation")[0] as
+      | (PerformanceNavigationTiming & { activationStart?: number })
+      | undefined;
+    const durs = [...inter.values()].sort((a, b) => b - a);
+    const p: Props = {};
+    if (lcp !== undefined) p.$lcp = Math.round(lcp);
+    if (fcp !== undefined) p.$fcp = Math.round(fcp);
+    if (cls !== undefined) p.$cls = Math.round(cls * 1000) / 1000;
+    if (durs.length)
+      p.$inp = Math.round(durs[Math.min(durs.length - 1, Math.floor(durs.length / 50))]);
+    if (nav && nav.responseStart > 0)
+      p.$ttfb = Math.round(Math.max(0, nav.responseStart - (nav.activationStart ?? 0)));
+    if (!Object.keys(p).length) return;
+    api.capture("$web_vitals", { $current_url: url, ...p });
+  };
+
+  const offHide = api.onHide(report);
+  return stop;
+};
