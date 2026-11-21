@@ -14,7 +14,7 @@ defmodule Ket.Repo.ConfigTest do
 
   test "an unparsable postgres URL fails without echoing the password" do
     error =
-      assert_raise ArgumentError, fn -> Ket.Repo.config("postgres://u:s3cret@h:notaport/db") end
+      assert_raise ArgumentError, fn -> Ket.Repo.config("postgres://u:s3cret@h/") end
 
     refute error.message =~ "s3cret"
   end
