@@ -174,9 +174,6 @@ defmodule Ket.Scripts.Runtime do
          {:ok, id, sock, boot} <-
            Router.pick(pool, key, :persistent_term.get({__MODULE__, :max_inflight})) do
       inv = opts[:inv] || Ket.ID.generate("inv")
-      # the bridge decides what this invocation may do from its context (Ket.Scripts.Bridge)
-      if ctx = opts[:bridge_ctx], do: Bridge.put_context(inv, ctx)
-      :ets.insert(@inflight, {inv, id, boot, now_ms() + deadline_ms, key, :running})
 
       headers =
         [
@@ -189,14 +186,26 @@ defmodule Ket.Scripts.Runtime do
           if(request_id, do: [{"x-request-id", request_id}], else: []) ++
           idempotency_header(hook, opts)
 
+      # everything after Router.pick sits in the try, so a raise (e.g. a malformed bridge context) frees the slot
       try do
-        sock
-        |> Proc.request(:post, "/invoke", headers, json, deadline_ms + @slack_ms)
-        |> reply(inv, id, key, boot)
-        |> scrub(inv)
-        |> with_proc(id)
+        # the bridge decides what this invocation may do from its context (Ket.Scripts.Bridge)
+        if ctx = opts[:bridge_ctx], do: Bridge.put_context(inv, ctx)
+        :ets.insert(@inflight, {inv, id, boot, now_ms() + deadline_ms, key, :running})
+
+        res =
+          sock
+          |> Proc.request(:post, "/invoke", headers, json, deadline_ms + @slack_ms)
+          |> reply(inv, id, key, boot)
+          |> scrub(inv)
+          |> with_proc(id)
+
+        finish(inv, res)
+        res
+      catch
+        kind, reason ->
+          :ets.delete(@inflight, inv)
+          :erlang.raise(kind, reason, __STACKTRACE__)
       after
-        finish(inv)
         :ets.update_counter(@procs, id, {6, -1})
       end
     end
@@ -225,8 +234,11 @@ defmodule Ket.Scripts.Runtime do
     end
   end
 
-  # running -> finished keeps the row for the tail; a killed invocation gets none
-  defp finish(inv) do
+  # running -> finished keeps the row for the tail, but only after a 200 reply; a timed-out, crashed or killed
+  # invocation gets none, so missing its deadline never widens its bridge authority
+  defp finish(inv, {:error, _}), do: :ets.delete(@inflight, inv)
+
+  defp finish(inv, {:ok, _}) do
     ms = [
       {{inv, :"$1", :"$2", :"$3", :"$4", :running}, [],
        [{{inv, :"$1", :"$2", :"$3", :"$4", :finished}}]}

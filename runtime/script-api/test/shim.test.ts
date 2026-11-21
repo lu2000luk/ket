@@ -243,6 +243,36 @@ describe("invoke", () => {
     expect(hi).toMatchObject({ status: 201, body: "hi 7 GET" });
   });
 
+  test("http.route: a plain JsonValue result becomes a 200 body (Response | JsonValue)", async () => {
+    g.http.route("GET /users").handle = async () => ({ users: [], status: "x" });
+    g.http.route("GET /list").handle = () => [1, 2];
+    g.http.route("GET /txt").handle = () => "plain";
+    g.http.route("GET /nil").handle = () => undefined;
+    const run = async (hook: string) =>
+      (
+        (await entry(fake().env).e.invoke(
+          call(hook, {
+            ctx: {
+              request: {
+                method: "GET",
+                url: "https://ket.example/c/v1/fn/s/x",
+                path: "/x",
+                headers: {},
+                body: "",
+              },
+            },
+          }),
+        )) as G
+      ).result;
+    expect(await run("http.route:GET /users")).toEqual({
+      status: 200,
+      body: { users: [], status: "x" },
+    });
+    expect(await run("http.route:GET /list")).toEqual({ status: 200, body: [1, 2] });
+    expect(await run("http.route:GET /txt")).toEqual({ status: 200, body: "plain" });
+    expect(await run("http.route:GET /nil")).toBeNull();
+  });
+
   test("config by reference: cache hit, then config.get on a miss", async () => {
     g.crash.report = (ctx: G) => ctx.config;
     const full = { v: 7, vars: { x: 1 }, models: [], clients: [] };

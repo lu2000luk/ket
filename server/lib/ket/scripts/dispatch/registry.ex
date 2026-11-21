@@ -113,6 +113,22 @@ defmodule Ket.Scripts.Dispatch.Registry do
     ArgumentError -> false
   end
 
+  @doc false
+  # forgets the env's row on every node (its source has no registry); a later install of any version applies.
+  # shortcut: a starting node's sync answered by a node that has not seen the clear yet brings the row back,
+  # upgrade to a tombstone version if that matters once #52 deploys
+  def clear(env_id) do
+    delete(env_id)
+    broadcast({:scripts_registry_clear, env_id})
+    :ok
+  end
+
+  defp delete(env_id) do
+    :ets.delete(@table, {:scripts, env_id})
+  rescue
+    ArgumentError -> true
+  end
+
   defp broadcast(msg) do
     if Process.whereis(Ket.PubSub),
       do: Phoenix.PubSub.broadcast_from(Ket.PubSub, self(), @topic, msg)
@@ -192,6 +208,11 @@ defmodule Ket.Scripts.Dispatch.Registry do
   @impl true
   def handle_info({:scripts_registry, env_id, v, compiled}, st) do
     put(env_id, v, compiled)
+    {:noreply, st}
+  end
+
+  def handle_info({:scripts_registry_clear, env_id}, st) do
+    delete(env_id)
     {:noreply, st}
   end
 

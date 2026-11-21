@@ -348,9 +348,12 @@ export async function buildCtx(inv: Inv, call: Call): Promise<Obj> {
 const TEXT = /^(text\/|application\/(json|xml|javascript|x-www-form-urlencoded)|[^;]*\+(json|xml))/;
 
 /** Handler results must be JSON; a Response from `http.route` becomes `{status, headers, body | body_base64}`
- *  (base64 for a content type that is not text, so binary bodies survive the JSON wire). */
-export async function toResult(r: unknown): Promise<unknown> {
+ *  (base64 for a content type that is not text, so binary bodies survive the JSON wire). Any other non-null
+ *  `http.route` result is a JsonValue (03 §6.2) and becomes a 200 JSON (or text, for a string) body. */
+export async function toResult(r: unknown, hook = ""): Promise<unknown> {
   if (r === undefined) return null;
+  if (hook.startsWith("http.route:") && r !== null && !(r instanceof Response))
+    return { status: 200, body: r };
   if (r instanceof Response) {
     const status = r.status;
     const headers = Object.fromEntries(r.headers);

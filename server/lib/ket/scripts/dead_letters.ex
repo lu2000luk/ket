@@ -48,32 +48,38 @@ defmodule Ket.Scripts.DeadLetters do
       now = DateTime.utc_now()
 
       # literal states (the Postgres column is an enum); only this job, only while it is still discarded
-      {1, _} =
-        Repo.update_all(
-          from(j in Oban.Job,
-            where: j.id == ^job.id and j.state == "discarded",
-            update: [set: [state: "available", attempt: 0, discarded_at: nil, scheduled_at: ^now]]
-          ),
-          []
-        )
-
-      {:ok, %{id: job.id, state: "available"}}
+      Repo.update_all(
+        from(j in Oban.Job,
+          where: j.id == ^job.id and j.state == "discarded",
+          update: [set: [state: "available", attempt: 0, discarded_at: nil, scheduled_at: ^now]]
+        ),
+        []
+      )
+      |> raced(id, %{id: job.id, state: "available"})
     end
   end
+
+  # a concurrent retry or discard won between fetch/2 and the write
+  defp raced({1, _}, _id, out), do: {:ok, out}
+  defp raced({0, _}, id, _out), do: not_found(id)
 
   @spec discard(String.t(), integer()) :: {:ok, map()} | {:error, Error.t()}
   def discard(env_id, id) do
     with {:ok, job} <- fetch(env_id, id) do
-      {1, _} = Repo.delete_all(from(j in Oban.Job, where: j.id == ^job.id))
+      with {:ok, _} <-
+             Repo.delete_all(
+               from(j in Oban.Job, where: j.id == ^job.id and j.state == "discarded")
+             )
+             |> raced(id, nil) do
+        :telemetry.execute([:ket, :scripts, :dead_letter], %{count: 1}, %{
+          job_id: job.id,
+          env_id: env_id,
+          hook: hook(job),
+          action: :discarded
+        })
 
-      :telemetry.execute([:ket, :scripts, :dead_letter], %{count: 1}, %{
-        job_id: job.id,
-        env_id: env_id,
-        hook: hook(job),
-        action: :discarded
-      })
-
-      {:ok, %{id: job.id, state: "deleted"}}
+        {:ok, %{id: job.id, state: "deleted"}}
+      end
     end
   end
 
@@ -81,12 +87,15 @@ defmodule Ket.Scripts.DeadLetters do
     q = from j in Oban.Job, where: j.id == ^id and j.queue in @queues and j.state == "discarded"
 
     case q |> env(env_id) |> Repo.one() do
-      nil -> {:error, Error.new(:not_found, "no dead letter #{id} in this environment")}
+      nil -> not_found(id)
       job -> {:ok, job}
     end
   end
 
   defp fetch(_env_id, _id), do: {:error, Error.new(:invalid_input, "id must be a job id")}
+
+  defp not_found(id),
+    do: {:error, Error.new(:not_found, "no dead letter #{id} in this environment")}
 
   # the env in the args, per dialect (jsonb on Postgres, JSON text on the SQLite family)
   defp env(q, env_id) do

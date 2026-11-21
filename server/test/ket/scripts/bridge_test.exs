@@ -244,7 +244,9 @@ defmodule Ket.Scripts.BridgeTest do
       if get_req_header(conn, "ket-hook") == ["killed"],
         do: :ets.update_element(:ket_inflight, inv, {6, :killed})
 
-      send_resp(conn, 200, ~s({"result":null,"effects":[],"logs":[],"pending":1}))
+      if get_req_header(conn, "ket-hook") == ["timeout"],
+        do: send_resp(conn, 504, ~s({"error":"deadline"})),
+        else: send_resp(conn, 200, ~s({"result":null,"effects":[],"logs":[],"pending":1}))
     end
   end
 
@@ -302,6 +304,36 @@ defmodule Ket.Scripts.BridgeTest do
 
       # the watchdog's tick sweeps it
       until(fn -> :ets.lookup(:ket_inflight, inv) == [] end)
+    end
+
+    test "a timed-out invocation gets no tail (timing out never widens authority)", %{sock: sock} do
+      ctx = %{
+        env_id: Ket.ID.generate("env"),
+        project_id: Ket.ID.generate("prj"),
+        org_id: Ket.ID.generate("org"),
+        scv_id: Ket.ID.generate("scv")
+      }
+
+      assert {:error, %Ket.Error{code: :script_timeout}} =
+               Runtime.invoke("scv_x:000000000001:00000001", "timeout", %{},
+                 deadline_ms: 10_000,
+                 bridge_ctx: ctx
+               )
+
+      assert_received {:invoked, inv}
+      assert :ets.lookup(:ket_inflight, inv) == []
+      assert {403, _, %{"detail" => "invocation_ended" <> _}} = op(sock, inv, "test.echo", %{})
+    end
+
+    test "a malformed bridge context frees the reserved in-flight slot" do
+      assert_raise ArgumentError, fn ->
+        Runtime.invoke("scv_x:000000000001:00000001", "test.hook", %{},
+          deadline_ms: 10_000,
+          bridge_ctx: %{env_id: "env_x"}
+        )
+      end
+
+      assert [{_, _, _, _, :ready, 0}] = :ets.lookup(:ket_wd_procs, {:default, 0})
     end
 
     test "a killed invocation gets no tail", %{sock: sock} do
@@ -518,7 +550,7 @@ defmodule Ket.Scripts.BridgeTest do
                "$script_data" => %{"source" => "crash"}
              } = props = Jason.decode!(elem(ev, 8))
 
-      assert Ket.Scripts.Dispatch.origin(props) == %{
+      assert Ket.Scripts.Dispatch.origin(props, :sk) == %{
                depth: 2,
                chain: ["x|events.trigger:a", "billing|crash.report"]
              }
@@ -620,10 +652,16 @@ defmodule Ket.Scripts.BridgeTest do
         {:upstream, conn.method, conn.request_path, Map.new(conn.req_headers), body}
       )
 
-      conn
-      |> put_resp_header("x-up", "1")
-      |> put_resp_content_type("application/octet-stream")
-      |> send_resp(201, <<0, 1, 2>> <> body)
+      if conn.request_path == "/chunked" do
+        {:ok, conn} = conn |> put_resp_header("x-up", "1") |> send_chunked(200) |> chunk("abc")
+        {:ok, conn} = chunk(conn, "def")
+        conn
+      else
+        conn
+        |> put_resp_header("x-up", "1")
+        |> put_resp_content_type("application/octet-stream")
+        |> send_resp(201, <<0, 1, 2>> <> body)
+      end
     end
   end
 
@@ -714,6 +752,40 @@ defmodule Ket.Scripts.BridgeTest do
       assert {"x-up", "1"} in resp.headers
       assert_received {:upstream, "PUT", "/hook", req, "raw"}
       refute Enum.any?(Map.keys(req), &String.starts_with?(&1, "ket-"))
+    end
+
+    test "a chunked upstream: framing and hop-by-hop headers are not copied back", %{
+      sock: sock,
+      url: url
+    } do
+      url = String.replace(url, "/hook", "/chunked")
+      inv = invocation()
+
+      assert {200, _, %{"data" => %{"headers" => h, "body_b64" => b64}}} =
+               op(sock, inv, "net.fetch", %{url_ref: url})
+
+      assert Base.decode64!(b64) == "abcdef"
+      assert h["x-up"] == "1"
+      refute Map.has_key?(h, "transfer-encoding")
+
+      {:ok, resp} =
+        Finch.build(
+          :get,
+          "http://bridge/bridge/v1/net.fetch",
+          [
+            {"ket-invocation", inv},
+            {"ket-target-url", url}
+          ],
+          nil,
+          unix_socket: sock
+        )
+        |> Finch.request(__MODULE__.Finch)
+
+      assert resp.status == 200
+      assert resp.body == "abcdef"
+      assert {"x-up", "1"} in resp.headers
+      assert Enum.count(resp.headers, fn {k, _} -> k == "transfer-encoding" end) <= 1
+      assert Enum.count(resp.headers, fn {k, _} -> k == "content-length" end) <= 1
     end
 
     test "the egress guard, schemes, secrets and bad input", %{sock: sock, url: url} do

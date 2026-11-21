@@ -376,10 +376,13 @@ defmodule Ket.Scripts.Bridge.NetFetch do
 
   defp host(req), do: Secrets.mask(req.uri.host, req.subs)
 
+  # the body is already de-chunked (and maybe truncated), so the upstream's framing and hop-by-hop headers would lie
+  @hop_by_hop ~w(transfer-encoding content-length connection keep-alive te trailer upgrade proxy-connection)
+
   defp response_headers(hs, subs) do
-    Enum.reduce(hs, %{}, fn {k, v}, acc ->
-      Map.update(acc, k, Secrets.mask(v, subs), &(&1 <> ", " <> Secrets.mask(v, subs)))
-    end)
+    for {k, v} <- hs, k = String.downcase(k), k not in @hop_by_hop, reduce: %{} do
+      acc -> Map.update(acc, k, Secrets.mask(v, subs), &(&1 <> ", " <> Secrets.mask(v, subs)))
+    end
   end
 
   defp int(n) when is_integer(n) and n > 0, do: n
