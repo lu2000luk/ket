@@ -7,9 +7,10 @@ defmodule Ket.Ingest.Rows do
   each value is encoded as; `properties` is sent as JSON text (`input_format_binary_read_json_as_string`,
   spike S-I3). Absent values are the zero UUID / empty string / 0 sentinels (OD-65), never NULL.
 
-  A WAL event is the 13-tuple, or `{tuple, columns}` once enrichment (02 §6.5) has computed per-event columns
-  (`received_at`, `ip`, `retention_days`, promoted context, `group_0..4`, `client_id`, ...): `columns` maps column
-  atoms to values and overrides the defaults below. Without it `received_at` is `ts` and `retention_days` 365.
+  A WAL event is the 14-tuple of `Ket.Ingest` (its last element, `identity_verified`, fills that column), or
+  `{tuple, columns}` once enrichment (02 §6.5) has computed per-event columns (`received_at`, `ip`,
+  `retention_days`, promoted context, `group_0..4`, `client_id`, ...): `columns` maps column atoms to values and
+  overrides the defaults below. Without it `received_at` is `ts` and `retention_days` 365.
   """
 
   @type table :: :events | :heatmap_points | :flag_exposures
@@ -130,7 +131,9 @@ defmodule Ket.Ingest.Rows do
 
   # shortcut: group_0..4 need the project's group-type index snapshot (02 §6.5 step 7); enrichment passes them
   defp rows(:events, env_id, env, ev, extra) do
-    {name, ts, anon, app, session, _ctx, consent, uuid, props, set, set_once, unset, _groups} = ev
+    {name, ts, anon, app, session, _ctx, consent, uuid, props, set, set_once, unset, _groups,
+     verified} = ev
+
     at = dt(ts)
 
     base = %{
@@ -145,6 +148,7 @@ defmodule Ket.Ingest.Rows do
       session_id: session,
       properties: props || "{}",
       user_set: user_set(set, set_once, unset),
+      identity_verified: if(verified, do: 1, else: 0),
       consent: consent,
       received_at: at,
       retention_days: @retention_days
@@ -154,7 +158,7 @@ defmodule Ket.Ingest.Rows do
   end
 
   defp rows(:heatmap_points, env_id, env, ev, extra) do
-    {_, ts, anon, app, session, _, _, uuid, props, _, _, _, _} = ev
+    {_, ts, anon, app, session, _, _, uuid, props, _, _, _, _, _} = ev
     p = json(props)
     {host, path} = location(p)
 
@@ -177,7 +181,7 @@ defmodule Ket.Ingest.Rows do
   end
 
   defp rows(:flag_exposures, env_id, env, ev, extra) do
-    {_, ts, anon, app, _, _, _, _, props, _, _, _, _} = ev
+    {_, ts, anon, app, _, _, _, _, props, _, _, _, _, _} = ev
     p = json(props)
     at = dt(ts)
 

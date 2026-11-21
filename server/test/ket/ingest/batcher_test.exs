@@ -1,10 +1,12 @@
 defmodule Ket.Ingest.BatcherTest do
   # Row encoding and the WAL → ClickHouse batchers against the dev ClickHouse: a fresh database migrated with
-  # the real migrations, and the in-memory WAL log (`Ket.IngestWALLogFake`, one at a time, hence async: false).
+  # the real migrations, and the in-memory WAL log (`Ket.IngestWALLogFake`) or the real one (both named singletons,
+  # hence async: false).
   use ExUnit.Case, async: false
 
   alias Ket.CH.Migrator
   alias Ket.Ingest.{Batcher, Rows}
+  alias Ket.Ingest.WAL.Log, as: RealLog
   alias Ket.IngestWALLogFake, as: Log
 
   @path Path.expand("../../../priv/ch/migrations", __DIR__)
@@ -83,6 +85,7 @@ defmodule Ket.Ingest.BatcherTest do
           session: session,
           consent: 0xFFFF,
           props: Jason.encode!(props),
+          verified: true,
           set: ~s({"plan":"pro"}),
           set_once: ~s({"first":"x"}),
           unset: ["old"]
@@ -101,7 +104,6 @@ defmodule Ket.Ingest.BatcherTest do
         Map.merge(extra, %{
           device_id: device,
           client_id: device,
-          identity_verified: 1,
           is_bot: 1,
           ip: {0, 0, 0, 0, 0, 0xFFFF, 0x7F00, 1},
           ts_offset_ms: -2_147_483_648,
@@ -261,14 +263,15 @@ defmodule Ket.Ingest.BatcherTest do
       batcher(:events, max_rows: 5, flush_ms: 60_000)
 
       assert_receive {:insert, :events, :ok, 5}, 5_000
-      p5 = Enum.at(pos, 4)
+      # the checkpoint is the resume point: the exclusive end of the 5th record
+      p5 = Log.end_of(Enum.at(pos, 4))
       assert_received {:checkpoint, :ch_events, ^p5}
       assert count(ctx) == 5
 
       # 2 rows are buffered; 3 more arrive through {:wal_committed, ...}
       pos = pos ++ for(_ <- 1..3, do: Log.append(ctx.env, [ev("$pageview")]))
       assert_receive {:insert, :events, :ok, 5}, 5_000
-      last = List.last(pos)
+      last = Log.end_of(List.last(pos))
       assert_received {:checkpoint, :ch_events, ^last}
       assert count(ctx) == 10
     end
@@ -278,7 +281,7 @@ defmodule Ket.Ingest.BatcherTest do
       batcher(:events, flush_ms: 50)
 
       assert_receive {:insert, :events, :ok, 6}, 5_000
-      last = List.last(pos)
+      last = Log.end_of(List.last(pos))
       assert_received {:checkpoint, :ch_events, ^last}
       assert count(ctx) == 6
     end
@@ -294,17 +297,17 @@ defmodule Ket.Ingest.BatcherTest do
       end)
 
       # read in one go: batch 1 in flight, batch 2 buffered, records 7..10 left in the WAL
-      pos = for _ <- 1..10, do: Log.append(ctx.env, [ev("$pageview")])
+      for _ <- 1..10, do: Log.append(ctx.env, [ev("$pageview")])
       pid = batcher(:events, max_rows: 3, flush_ms: 20)
 
       assert_receive {:insert, :events, :error, 3}, 5_000
       assert_receive {:insert, :events, :error, 3}, 5_000
-      assert Log.checkpoints() == %{}
+      assert Log.checkpoints() == %{ch_events: {0, 0}}
       st = :sys.get_state(pid)
       assert st.inflight.batch.rows == 3 and st.buf.rows == 3
 
       Ch.query!(@pool, @restore)
-      await_checkpoint(:ch_events, List.last(pos))
+      await_checkpoint(:ch_events, Log.head())
       assert count(ctx) == 10
       Ch.query!(@pool, "OPTIMIZE TABLE events FINAL")
       assert count(ctx) == 10
@@ -314,18 +317,21 @@ defmodule Ket.Ingest.BatcherTest do
     test "a crash between insert and checkpoint re-inserts the same range without duplicates",
          ctx do
       pos = for _ <- 1..4, do: Log.append(ctx.env, [ev("$pageview")])
+
+      # registered up front, so the crash hits the checkpoint after the insert, not the batcher's first one
+      :ok = Log.checkpoint(:ch_events, {0, 0})
       Log.crash_checkpoints(1)
       batcher(:events, max_rows: 4, flush_ms: 60_000)
 
       # the first insert's checkpoint raised; the restarted batcher replays the same range with the same token
       assert_receive {:insert, :events, :ok, 4}, 5_000
-      last = List.last(pos)
+      last = Log.end_of(List.last(pos))
       assert_received {:checkpoint, :ch_events, ^last}
       assert count(ctx) == 4
 
       # a replay cut differently (other token) lands as duplicates that ReplacingMergeTree collapses
       batcher(:events, consumer: :replay, max_rows: 2, flush_ms: 60_000)
-      await_checkpoint(:replay, List.last(pos))
+      await_checkpoint(:replay, Log.head())
       Ch.query!(@pool, "OPTIMIZE TABLE events FINAL")
       assert count(ctx) == 4
     end
@@ -334,14 +340,69 @@ defmodule Ket.Ingest.BatcherTest do
       heat = ev("$heatmap", props: ~s({"$viewport_width":400,"$heatmap_points":[[1,2,1]]}))
       flag = ev("$flag_exposure", props: ~s({"$flag":"f"}))
       Log.append(ctx.env, [ev("$pageview"), heat, flag])
-      last = Log.append(ctx.env, [ev("$pageview")])
+      Log.append(ctx.env, [ev("$pageview")])
 
       for t <- Rows.tables(), do: batcher(t, flush_ms: 20)
-      for t <- Rows.tables(), do: await_checkpoint(:"ch_#{t}", last)
+      for t <- Rows.tables(), do: await_checkpoint(:"ch_#{t}", Log.head())
 
       assert count(ctx) == 2
       assert q("SELECT count() FROM heatmap_points WHERE env_id = '#{ctx.env_uuid}'") == [[1]]
       assert q("SELECT count() FROM flag_exposures WHERE env_id = '#{ctx.env_uuid}'") == [[1]]
+    end
+  end
+
+  describe "batcher on the real WAL log" do
+    @describetag :tmp_dir
+    @describetag :capture_log
+
+    setup %{tmp_dir: dir} do
+      start_supervised!({RealLog, dir: dir, disk_free: fn _ -> nil end})
+      :ok
+    end
+
+    # regression: the checkpoint is the log's exclusive resume point, so a restart neither skips nor repeats a record
+    test "a restart resumes exactly at the checkpoint", ctx do
+      for _ <- 1..5, do: {:ok, _} = RealLog.append(ctx.env, [ev("$pageview")])
+      real_batcher(max_rows: 2, flush_ms: 20)
+      await_caught_up(:ch_events)
+      stop_supervised!({Batcher, :events})
+
+      for _ <- 1..5, do: {:ok, _} = RealLog.append(ctx.env, [ev("$pageview")])
+      real_batcher(max_rows: 3, flush_ms: 20)
+      await_caught_up(:ch_events)
+
+      # no OPTIMIZE: every row landed exactly once
+      assert count(ctx) == 10
+      assert q("SELECT uniqExact(uuid) FROM events WHERE env_id = '#{ctx.env_uuid}'") == [[10]]
+    end
+
+    test "a graceful stop flushes the buffered rows and checkpoints them", ctx do
+      for _ <- 1..3, do: {:ok, _} = RealLog.append(ctx.env, [ev("$pageview")])
+      pid = real_batcher(flush_ms: 60_000)
+      assert :sys.get_state(pid).buf.rows == 3
+      assert RealLog.checkpoints() == %{ch_events: {0, 0}}
+
+      stop_supervised!({Batcher, :events})
+      assert count(ctx) == 3
+      assert RealLog.checkpoints() == %{ch_events: head()}
+    end
+  end
+
+  defp real_batcher(opts) do
+    start_supervised!({Batcher, [table: :events, log: RealLog, conn: @pool] ++ opts})
+  end
+
+  defp head do
+    {:ok, head} = RealLog.subscribe(self())
+    head
+  end
+
+  defp await_caught_up(consumer) do
+    if Map.get(RealLog.checkpoints(), consumer) == head() do
+      :ok
+    else
+      assert_receive {:insert, _, :ok, _}, 10_000
+      await_caught_up(consumer)
     end
   end
 
@@ -363,7 +424,7 @@ defmodule Ket.Ingest.BatcherTest do
     {name, Keyword.get(opts, :ts, @ts), Keyword.get(opts, :anon, "anon-1"), opts[:app],
      opts[:session], nil, Keyword.get(opts, :consent, 0), :crypto.strong_rand_bytes(16),
      Keyword.get(opts, :props, "{}"), opts[:set], opts[:set_once], Keyword.get(opts, :unset, []),
-     []}
+     [], Keyword.get(opts, :verified, false)}
   end
 
   defp insert!(table, env, events) do
