@@ -291,7 +291,7 @@ export function createFlags(d: FlagDeps): FlagsInternal {
         s = m.openStream({
           open: (signal) => post("stream", signal),
           data(ev, j: StreamData) {
-            if (gone || ctx !== ctxKey()) return;
+            if (gone || ctx !== ctxKey() || (ev !== "values" && ev !== "changed")) return;
             lastFetch = Date.now();
             poll(false);
             apply(j.flags ?? {}, "remote", ctx, j.version, ev === "changed");

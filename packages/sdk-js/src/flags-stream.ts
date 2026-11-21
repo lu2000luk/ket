@@ -1,14 +1,15 @@
-// The client flag stream (05 §6.4): `POST /f/v1/stream` read through fetch's body reader, since
-// EventSource cannot POST. A lazy chunk of the flags module, outside its 4 KB budget (05 F10).
+// The flag streams (05 §6.4) read through fetch's body reader: the browser's `POST /f/v1/stream`
+// (EventSource cannot POST; a lazy chunk outside the 4 KB flags budget, 05 F10) and the server
+// client's `GET /f/v1/stream` (Web APIs only, so the edge build can use it too).
 import { tm } from "./util.ts";
 
 export type StreamData = { version?: unknown; flags?: Record<string, Record<string, unknown>> };
 
 export interface StreamDeps {
   open(signal: AbortSignal): Promise<Response>;
-  /** A `values` (every flag) or `changed` (only these flags) event. */
-  data(event: "values" | "changed", d: StreamData): void;
-  /** A connection ended without `values`: `fails` in a row so far, Infinity when the server does not stream. */
+  /** Every event with data: `values` / `changed` (client stream), `put` / `patch` / `ping` (server stream). */
+  data(event: string, d: StreamData): void;
+  /** A connection ended without an event: `fails` in a row so far, Infinity when the server does not stream. */
   down(fails: number): void;
   log(...a: unknown[]): void;
 }
@@ -67,9 +68,9 @@ export function openStream(d: StreamDeps): () => void {
             if (f === "event") ev = v;
             else if (f === "data") data.push(v);
           }
-          if ((ev === "values" || ev === "changed") && data.length) {
+          if (ev && data.length) {
+            got = true;
             d.data(ev, JSON.parse(data.join("\n")));
-            if (ev === "values") got = true;
           }
         }
       }
