@@ -18,7 +18,7 @@ defmodule Ket.Ingest.BatcherTest do
   @restore "RENAME TABLE events_down TO events"
 
   setup_all do
-    db = "a23b_#{System.unique_integer([:positive])}"
+    db = "a23b_#{Base.encode16(:crypto.strong_rand_bytes(5), case: :lower)}"
     {:ok, c} = Ch.start_link(@conn)
 
     Migrator.run(c,
@@ -47,7 +47,13 @@ defmodule Ket.Ingest.BatcherTest do
     test = self()
     id = {__MODULE__, make_ref()}
 
-    :telemetry.attach(id, [:ket, :ingest, :batcher, :insert], &__MODULE__.forward/4, test)
+    :telemetry.attach_many(
+      id,
+      [[:ket, :ingest, :batcher, :insert], [:ket, :ingest, :batcher, :dropped]],
+      &__MODULE__.forward/4,
+      test
+    )
+
     on_exit(fn -> :telemetry.detach(id) end)
 
     env = Ket.ID.generate("env")
@@ -55,7 +61,11 @@ defmodule Ket.Ingest.BatcherTest do
     %{db: db, env: env, env_uuid: Ecto.UUID.cast!(bin)}
   end
 
-  def forward(_event, m, meta, pid), do: send(pid, {:insert, meta.table, meta.result, m.rows})
+  def forward([_, _, _, :insert], m, meta, pid),
+    do: send(pid, {:insert, meta.table, meta.result, m.rows})
+
+  def forward([_, _, _, :dropped], m, meta, pid),
+    do: send(pid, {:dropped, meta.table, meta.reason, m.rows})
 
   describe "rows" do
     test "the column lists match the migrated tables" do
@@ -178,6 +188,18 @@ defmodule Ket.Ingest.BatcherTest do
     test "out-of-range client timestamps are clamped to the DateTime64 range", ctx do
       [[_, at | _]] = Rows.rows(:events, ctx.env, ev("e", ts: -5))
       assert at == ~U[1970-01-01 00:00:00.000Z]
+
+      # Date stops at 2149-06-06; a later ts must not wrap or fail the insert
+      late = ev("$flag_exposure", ts: 10 ** 15, props: ~s({"$flag":"late"}))
+      [[_, _, day | _]] = Rows.rows(:flag_exposures, ctx.env, late)
+      assert day == ~D[2149-06-06]
+      insert!(:flag_exposures, ctx.env, [late])
+      assert [%{"day" => "2149-06-06"}] = select(ctx, :flag_exposures, "flag_key")
+    end
+
+    test "a non-JSON set (an old WAL record) is ignored, not a crash", ctx do
+      [row] = Rows.rows(:events, ctx.env, ev("e", set: false, set_once: false))
+      assert Enum.at(row, Enum.find_index(Rows.columns(:events), &(&1 == "user_set"))) == ""
     end
 
     test "$heatmap explodes into heatmap_points, $flag_exposure goes to flag_exposures", ctx do
@@ -302,7 +324,7 @@ defmodule Ket.Ingest.BatcherTest do
 
       assert_receive {:insert, :events, :error, 3}, 5_000
       assert_receive {:insert, :events, :error, 3}, 5_000
-      assert Log.checkpoints() == %{ch_events: {0, 0}}
+      assert Log.checkpoints()[:ch_events] == {0, 0}
       st = :sys.get_state(pid)
       assert st.inflight.batch.rows == 3 and st.buf.rows == 3
 
@@ -320,7 +342,7 @@ defmodule Ket.Ingest.BatcherTest do
 
       # registered up front, so the crash hits the checkpoint after the insert, not the batcher's first one
       :ok = Log.checkpoint(:ch_events, {0, 0})
-      Log.crash_checkpoints(1)
+      Log.crash_checkpoints(1, :ch_events)
       batcher(:events, max_rows: 4, flush_ms: 60_000)
 
       # the first insert's checkpoint raised; the restarted batcher replays the same range with the same token
@@ -334,6 +356,68 @@ defmodule Ket.Ingest.BatcherTest do
       await_checkpoint(:replay, Log.head())
       Ch.query!(@pool, "OPTIMIZE TABLE events FINAL")
       assert count(ctx) == 4
+    end
+
+    @tag capture_log: true
+    test "bad data never blocks the table: bad events are skipped, rejected rows bisected out",
+         ctx do
+      Log.append(ctx.env, [ev("$pageview"), {"broken"}])
+      Log.append("env_bogus", [ev("$pageview")])
+      Log.append(ctx.env, [ev("$pageview"), ev("bad", props: "{not json"), ev("$pageview")])
+
+      # 101 months in one insert block: ClickHouse refuses it (too many partitions), its halves go in
+      Log.append(ctx.env, for(m <- 0..100, do: ev("m", ts: @ts + m * 31 * 86_400_000)))
+      Log.append(ctx.env, [ev("$pageview", set: false)])
+
+      batcher(:events, flush_ms: 20)
+      await_checkpoint(:ch_events, Log.head())
+
+      assert count(ctx) == 1 + 2 + 101 + 1
+      assert_received {:dropped, :events, :encode, 1}
+      assert_received {:dropped, :events, :encode, 1}
+      assert_received {:dropped, :events, :rejected, 1}
+      refute_received {:dropped, _, _, _}
+
+      # each drop is an ingest warning (written in the background)
+      assert eventually(fn ->
+               q(
+                 "SELECT code, count FROM ingest_warnings WHERE env_id = '#{ctx.env_uuid}' ORDER BY code"
+               ) == [["batch_rejected", 1], ["encode_failed", 1]]
+             end)
+    end
+
+    @tag capture_log: true
+    test "a crash between insert and checkpoint replays the same cut: no duplicates in any table",
+         ctx do
+      heat = fn ->
+        ev("$heatmap", props: ~s({"$viewport_width":400,"$heatmap_points":[[1,2,1]]}))
+      end
+
+      flag = fn -> ev("$flag_exposure", props: ~s({"$flag":"f"})) end
+      two = fn -> for _ <- 1..2, do: Log.append(ctx.env, [heat.(), flag.()]) end
+
+      two.()
+
+      for t <- [:heatmap_points, :flag_exposures] do
+        # registered up front, so the crash hits the checkpoint after the insert
+        :ok = Log.checkpoint(:"ch_#{t}", {0, 0})
+        Log.crash_checkpoints(1, :"ch_#{t}", true)
+        batcher(t, flush_ms: 20)
+
+        # more records arrive before the crash: a replay read in one go would be a bigger batch, a new token
+        assert_receive {:crashing, pid}, 5_000
+        two.()
+        send(pid, :go)
+        await_checkpoint(:"ch_#{t}", Log.head())
+      end
+
+      # the heatmap batcher read the flag phase's records too
+      await_checkpoint(:ch_heatmap_points, Log.head())
+
+      assert q("SELECT count() FROM heatmap_points WHERE env_id = '#{ctx.env_uuid}'") == [[6]]
+
+      assert q("SELECT sum(exposures) FROM flag_exposures WHERE env_id = '#{ctx.env_uuid}'") ==
+               [[6]]
     end
 
     test "each table's batcher takes its own rows and checkpoints ranges without any", ctx do
@@ -380,11 +464,11 @@ defmodule Ket.Ingest.BatcherTest do
       for _ <- 1..3, do: {:ok, _} = RealLog.append(ctx.env, [ev("$pageview")])
       pid = real_batcher(flush_ms: 60_000)
       assert :sys.get_state(pid).buf.rows == 3
-      assert RealLog.checkpoints() == %{ch_events: {0, 0}}
+      assert RealLog.checkpoints()[:ch_events] == {0, 0}
 
       stop_supervised!({Batcher, :events})
       assert count(ctx) == 3
-      assert RealLog.checkpoints() == %{ch_events: head()}
+      assert RealLog.checkpoints()[:ch_events] == head()
     end
   end
 
@@ -452,6 +536,21 @@ defmodule Ket.Ingest.BatcherTest do
   end
 
   defp q(sql), do: Ch.query!(@pool, sql).rows
+
+  # a background write: poll (bounded) instead of sleeping for a fixed time
+  defp eventually(fun, n \\ 100) do
+    cond do
+      fun.() ->
+        true
+
+      n == 0 ->
+        false
+
+      true ->
+        Process.sleep(50)
+        eventually(fun, n - 1)
+    end
+  end
 
   defp uuid(bin), do: Ecto.UUID.cast!(bin)
 

@@ -24,6 +24,9 @@ mod atoms {
         non_finite_float,
         timestamp_out_of_range,
         missing_distinct_id,
+        string_truncated,
+        key_too_long,
+        properties_truncated,
     }
 }
 
@@ -185,6 +188,9 @@ fn build<'a>(
         (atoms::non_finite_float(), w.non_finite_float),
         (atoms::timestamp_out_of_range(), w.timestamp_out_of_range),
         (atoms::missing_distinct_id(), w.missing_distinct_id),
+        (atoms::string_truncated(), w.string_truncated),
+        (atoms::key_too_long(), w.key_too_long),
+        (atoms::properties_truncated(), w.properties_truncated),
     ]
     .into_iter()
     .filter(|&(_, n)| n > 0)

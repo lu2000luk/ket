@@ -70,7 +70,7 @@ defmodule Ket.BootReadyTest do
   end
 
   test "a node that does not migrate is not ready until CH migrations are applied" do
-    db = "fbo_boot_#{System.unique_integer([:positive])}"
+    db = "fbo_boot_#{Base.encode16(:crypto.strong_rand_bytes(5), case: :lower)}"
     url = "#{@ch}/#{db}"
     boot = [roles: [:api], auto_migrate: true, app_db_url: nil, ch_url: url]
     on_exit(fn -> Ch.query!(drop_conn(), "DROP DATABASE IF EXISTS #{db}") end)

@@ -1,4 +1,4 @@
-# Insight benchmark harness (02 §16, Q2-Q4, Q7)
+# Insight benchmark harness (02 §16, Q2-Q5, Q7)
 
 Not run yet. Nothing here is executed by CI or by the test suite. Run it only when the benchmark is scheduled
 on the reference hardware (4 vCPU / 8 GB / NVMe, one ClickHouse node; OD-38, OD-39).
@@ -6,7 +6,8 @@ on the reference hardware (4 vCPU / 8 GB / NVMe, one ClickHouse node; OD-38, OD-
 - `gen.exs`: fills a ClickHouse database with synthetic events shaped like `ds-1b` (90 days, 20M users, 200
   event names with a heavy head, 12 properties per event, 3 % `$autocapture` with an element chain). Generation
   runs inside ClickHouse, in batches. Defaults to 1_000_000_000 rows.
-- `run.exs`: runs the insight ASTs (trends DAU over 30 d, rollup-served trend, funnel 3 steps, retention 8 weeks)
+- `run.exs`: runs the insight ASTs (trends DAU over 30 d, rollup-served trend, funnel 3 steps, retention 8 weeks,
+  stickiness and lifecycle over 30 d by day, paths top-50 edges over 7 days at `sampling: 0.1`)
   through `Ket.Insights.run/2` N times and prints p50 and p95 against the plan budgets.
 
 ## Prerequisites
@@ -76,5 +77,9 @@ and `error: <code>` when ClickHouse fails it (for example the 30 s execution lim
   anonymous history and the squash has not run (rows keep their pre-merge `user_id`); an event's identity
   columns are `anonymous_id` or `app_user_id`, never both for the same row except identified rows of merged
   users, which carry both.
+- `gen.exs` writes no `$pageview`/`$screen` events, so the paths row (Q5) runs on event nodes only, with the
+  generator's 30-minute session ids.
 - The sampled variants (Q3 at 10 %) and the query-cache hit path (Q8) are not in the runner.
 - `ds-100m`, `query_fixtures` and the 3-node cluster run are out of scope here.
+- Web analytics (`insights.web`, #38) has no row in 02 §16, and `gen.exs` writes no `$pageview` sessions, so the
+  runner has no web entry. Add one (and pageview sessions to the generator) when a web budget is set.
