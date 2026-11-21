@@ -194,6 +194,30 @@ describe("invoke", () => {
     expect(out.error).toMatchObject({ code: "not_found" });
   });
 
+  test("webhooks.receive: ctx.webhook.json() parses the raw body", async () => {
+    g.webhooks.incoming("stripe").receive = (ctx: G) => ({
+      type: ctx.webhook.json().type,
+      raw: ctx.webhook.body,
+      verified: ctx.webhook.verified,
+      attempt: ctx.invocation.attempt,
+    });
+    const webhook = {
+      id: "whk_1",
+      name: "stripe",
+      body: '{"type":"invoice.paid"}',
+      verified: "stripe",
+    };
+    const out = (await entry(fake().env).e.invoke(
+      call("webhooks.receive:stripe", { ctx: { webhook, invocation: { attempt: 2 } } }),
+    )) as G;
+    expect(out.result).toEqual({
+      type: "invoice.paid",
+      raw: '{"type":"invoice.paid"}',
+      verified: "stripe",
+      attempt: 2,
+    });
+  });
+
   test("config by reference: cache hit, then config.get on a miss", async () => {
     g.crash.report = (ctx: G) => ctx.config;
     const full = { v: 7, vars: { x: 1 }, models: [], clients: [] };

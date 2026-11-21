@@ -330,6 +330,10 @@ export async function buildCtx(inv: Inv, call: Call): Promise<Obj> {
     ctx.request = new Request(r.url, { method: r.method, headers: r.headers, body: r.body });
     ctx.query = new URL(r.url).searchParams;
   }
+  if (ctx.webhook && id.startsWith("webhooks.receive")) {
+    const w = ctx.webhook as Obj;
+    ctx.webhook = { ...w, json: () => JSON.parse(w.body as string) };
+  }
   return ctx;
 }
 
