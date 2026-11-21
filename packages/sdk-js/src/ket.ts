@@ -25,6 +25,7 @@ import {
   sesForm,
   storage,
   timeoutSignal,
+  tm,
   uuidv7,
   within,
 } from "./util.ts";
@@ -60,13 +61,6 @@ interface Session {
   start: number;
   last: number;
 }
-
-const tm = (fn: () => void, ms: number) => {
-  const t = setTimeout(fn, ms);
-  // Do not keep a Node process alive for a flush timer.
-  (t as { unref?: () => void }).unref?.();
-  return t;
-};
 
 const tokenExp = (t: string): number => {
   try {

@@ -101,3 +101,10 @@ export const within = <T>(p: Promise<T>, ms: number): Promise<T> =>
     (t as { unref?: () => void }).unref?.();
     p.then(res, rej).finally(() => clearTimeout(t));
   });
+
+/** setTimeout that does not keep a Node process alive. */
+export const tm = (fn: () => void, ms: number) => {
+  const t = setTimeout(fn, ms);
+  (t as { unref?: () => void }).unref?.();
+  return t;
+};
