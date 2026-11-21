@@ -242,4 +242,25 @@ fn binary<'a>(env: Env<'a>, bytes: &[u8]) -> Term<'a> {
     bin.into()
 }
 
+/// CRC-32C of `data` for the edge WAL record framing (01 §6.3). `Ket.Wire.crc32c/1` picks the
+/// scheduler by size.
+#[rustler::nif(name = "crc32c")]
+fn crc32c_nif(data: Binary) -> u32 {
+    crc32c(&data)
+}
+
+#[rustler::nif(name = "crc32c_dirty", schedule = "DirtyCpu")]
+fn crc32c_dirty_nif(data: Binary) -> u32 {
+    crc32c(&data)
+}
+
+/// fsyncs a directory so a file created or renamed in it is durable; OTP cannot open a directory.
+#[rustler::nif(name = "fsync_dir", schedule = "DirtyIo")]
+fn fsync_dir_nif(env: Env, path: String) -> Term {
+    match std::fs::File::open(&path).and_then(|dir| dir.sync_all()) {
+        Ok(()) => atoms::ok().encode(env),
+        Err(e) => (atoms::error(), e.to_string()).encode(env),
+    }
+}
+
 rustler::init!("Elixir.Ket.Wire.Native");

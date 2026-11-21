@@ -13,12 +13,25 @@ defmodule Ket.Ingest do
   the request: its events are kept as unverified (see `Ket.Ingest.FanOut` for what consumers may do with them).
 
   After identity marking, `Ket.Compliance.Consent.enforce/3` drops or anonymizes events per the env consent mode and the
-  client's region (`Ket.Ingest.Region`); its drops are response warnings. Enrichment (02 §6.5) and RowBinary encoding
-  sit between the limits step and the WAL and are not built yet.
+  client's region (`Ket.Ingest.Region`); its drops are response warnings. Enrichment (02 §6.5) sits between the limits
+  step and the WAL and is not built yet. `Ket.Ingest.Batcher` reads the WAL and encodes rows per ClickHouse table with
+  `Ket.Ingest.Rows`.
   """
   use Boundary,
-    deps: [Ket.Keys, Ket.Wire, Ket.Error, Ket.ID, Ket.Cluster, Ket.Compliance],
-    exports: [WAL, FanOut, RateLimit, Dedup, Tables, JSON, Compat, Inflight, Region]
+    deps: [Ket.Keys, Ket.Wire, Ket.Error, Ket.ID, Ket.Cluster, Ket.Compliance, Ket.CH],
+    exports: [
+      WAL,
+      FanOut,
+      RateLimit,
+      Dedup,
+      Tables,
+      JSON,
+      Compat,
+      Inflight,
+      Region,
+      Rows,
+      Batcher
+    ]
 
   alias Ket.Compliance.Consent
   alias Ket.Error

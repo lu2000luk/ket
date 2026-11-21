@@ -1,0 +1,302 @@
+defmodule Ket.Ingest.Rows do
+  @moduledoc """
+  Normalized events (`t:Ket.Ingest.event/0`) to ClickHouse RowBinary rows (02 §6.4, §7.2).
+
+  Routing by event name: `$heatmap` explodes into `heatmap_points` (02 §3.1), `$flag_exposure` goes to
+  `flag_exposures` (05 §F5), everything else to `events`. Column lists are in migration order with the type
+  each value is encoded as; `properties` is sent as JSON text (`input_format_binary_read_json_as_string`,
+  spike S-I3). Absent values are the zero UUID / empty string / 0 sentinels (OD-65), never NULL.
+
+  A WAL event is the 14-tuple of `Ket.Ingest` (its last element, `identity_verified`, fills that column), or
+  `{tuple, columns}` once enrichment (02 §6.5) has computed per-event columns (`received_at`, `ip`,
+  `retention_days`, promoted context, `group_0..4`, `client_id`, ...): `columns` maps column atoms to values and
+  overrides the defaults below. Without it `received_at` is `ts` and `retention_days` 365.
+  """
+
+  @type table :: :events | :heatmap_points | :flag_exposures
+
+  @tables [:events, :heatmap_points, :flag_exposures]
+  @retention_days 365
+  # DateTime64(3) range ClickHouse reads back (1900..2299); out-of-range client clocks are clamped, not fatal
+  @max_ms 10_413_791_999_999
+  @viewports [320, 375, 414, 768, 1024, 1280, 1440, 1920]
+
+  @lc "LowCardinality(String)"
+  @dt "DateTime64(3, 'UTC')"
+
+  @columns %{
+    events:
+      [env_id: "UUID", ts: @dt, event: @lc, uuid: "UUID", distinct_id: "String", user_id: "UUID"] ++
+        [anonymous_id: "String", app_user_id: "String", session_id: "UUID", device_id: "UUID"] ++
+        [client_id: "UUID"] ++
+        Enum.map(
+          ~w(os os_version browser browser_version device_type device_model device_manufacturer
+             app_version app_build lib lib_version locale timezone country_code region city)a,
+          &{&1, @lc}
+        ) ++
+        [url: "String", host: @lc, pathname: "String", referrer: "String", referring_domain: @lc] ++
+        Enum.map(
+          ~w(utm_source utm_medium utm_campaign utm_content utm_term screen_name)a,
+          &{&1, @lc}
+        ) ++
+        Enum.map(0..4, &{:"group_#{&1}", "String"}) ++
+        [properties: "String", user_set: "String", identity_verified: "UInt8"] ++
+        [consent: "UInt16", is_bot: "UInt8", ip: "IPv6", ts_offset_ms: "Int32"] ++
+        [received_at: @dt, retention_days: "UInt16"],
+    heatmap_points: [
+      env_id: "UUID",
+      ts: @dt,
+      uuid: "UUID",
+      user_id: "UUID",
+      session_id: "UUID",
+      host: @lc,
+      pathname: "String",
+      viewport_bucket: "UInt16",
+      type: "Enum8('click' = 1, 'rageclick' = 2)",
+      x: "UInt16",
+      y: "UInt32",
+      retention_days: "UInt16"
+    ],
+    flag_exposures: [
+      env_id: "UUID",
+      flag_key: @lc,
+      day: "Date",
+      user_id: "UUID",
+      variant: @lc,
+      flag_id: "UUID",
+      experiment_id: "UUID",
+      first_ts: "SimpleAggregateFunction(min, #{@dt})",
+      last_ts: "SimpleAggregateFunction(max, #{@dt})",
+      exposures: "SimpleAggregateFunction(sum, UInt64)",
+      distinct_id: "SimpleAggregateFunction(any, String)",
+      rule_id: "SimpleAggregateFunction(any, String)",
+      flag_version: "SimpleAggregateFunction(max, UInt32)",
+      client_id: "SimpleAggregateFunction(any, UUID)",
+      retention_days: "SimpleAggregateFunction(max, UInt16)"
+    ]
+  }
+
+  @names Map.new(@columns, fn {t, cs} -> {t, Enum.map(cs, fn {c, _} -> Atom.to_string(c) end)} end)
+  @types Map.new(@columns, fn {t, cs} -> {t, Enum.map(cs, &elem(&1, 1))} end)
+
+  @doc "The tables events are routed to."
+  @spec tables() :: [table()]
+  def tables, do: @tables
+
+  @doc "The column names of `table`, in insert order."
+  @spec columns(table()) :: [String.t()]
+  def columns(table), do: Map.fetch!(@names, table)
+
+  @doc "The ClickHouse type each column of `table` is encoded as (`properties` is `String`: JSON text)."
+  @spec types(table()) :: [String.t()]
+  def types(table), do: Map.fetch!(@types, table)
+
+  @doc "Insert settings for `table` (02 §6.4, S-I3); the batcher adds `insert_deduplication_token`."
+  @spec settings(table()) :: keyword()
+  def settings(:events),
+    do: [
+      input_format_binary_read_json_as_string: 1,
+      json_type_escape_dots_in_keys: 1,
+      # one bad row must not fail a 100k-row batch; first write wins, as in the NIF
+      type_json_skip_duplicated_paths: 1
+    ]
+
+  def settings(_), do: []
+
+  @doc "The table an event is stored in."
+  @spec table(Ket.Ingest.event() | {Ket.Ingest.event(), map()}) :: table()
+  def table({ev, %{}}), do: table(ev)
+  def table(ev) when elem(ev, 0) == "$heatmap", do: :heatmap_points
+  def table(ev) when elem(ev, 0) == "$flag_exposure", do: :flag_exposures
+  def table(_), do: :events
+
+  @doc "The RowBinary block of the rows `events` (of one env) produce for `table`, and the row count."
+  @spec encode(table(), String.t(), [Ket.Ingest.event() | {Ket.Ingest.event(), map()}]) ::
+          {non_neg_integer(), binary()}
+  def encode(table, env_id, events) do
+    env = env_bin(env_id)
+
+    rows =
+      for ev <- events, table(ev) == table, row <- rows(table, env_id, env, ev), do: row
+
+    {length(rows), rows |> Ch.RowBinary.encode_rows(types(table)) |> IO.iodata_to_binary()}
+  end
+
+  @doc "Rows (value lists in `columns/1` order) for one event routed to `table`."
+  @spec rows(table(), String.t(), Ket.Ingest.event() | {Ket.Ingest.event(), map()}) :: [list()]
+  def rows(table, env_id, ev), do: rows(table, env_id, env_bin(env_id), ev)
+
+  defp rows(table, env_id, env, {ev, %{} = extra}), do: rows(table, env_id, env, ev, extra)
+  defp rows(table, env_id, env, ev), do: rows(table, env_id, env, ev, %{})
+
+  # shortcut: group_0..4 need the project's group-type index snapshot (02 §6.5 step 7); enrichment passes them
+  defp rows(:events, env_id, env, ev, extra) do
+    {name, ts, anon, app, session, _ctx, consent, uuid, props, set, set_once, unset, _groups,
+     verified} = ev
+
+    at = dt(ts)
+
+    base = %{
+      env_id: env,
+      ts: at,
+      event: name,
+      uuid: uuid,
+      distinct_id: app || anon,
+      user_id: user_id(env_id, anon, app),
+      anonymous_id: anon,
+      app_user_id: app,
+      session_id: session,
+      properties: props || "{}",
+      user_set: user_set(set, set_once, unset),
+      identity_verified: if(verified, do: 1, else: 0),
+      consent: consent,
+      received_at: at,
+      retention_days: @retention_days
+    }
+
+    [values(:events, base, extra)]
+  end
+
+  defp rows(:heatmap_points, env_id, env, ev, extra) do
+    {_, ts, anon, app, session, _, _, uuid, props, _, _, _, _, _} = ev
+    p = json(props)
+    {host, path} = location(p)
+
+    base = %{
+      env_id: env,
+      ts: dt(ts),
+      uuid: uuid,
+      user_id: user_id(env_id, anon, app),
+      session_id: session,
+      host: host,
+      pathname: path,
+      viewport_bucket: viewport(p["$viewport_width"]),
+      retention_days: @retention_days
+    }
+
+    for [x, y, type] <- List.wrap(p["$heatmap_points"]),
+        is_integer(x) and x in 0..1000 and is_integer(y) and y in 0..0xFFFFFFFF and type in [1, 2] do
+      values(:heatmap_points, Map.merge(base, %{x: x, y: y, type: type}), extra)
+    end
+  end
+
+  defp rows(:flag_exposures, env_id, env, ev, extra) do
+    {_, ts, anon, app, _, _, _, _, props, _, _, _, _, _} = ev
+    p = json(props)
+    at = dt(ts)
+
+    case p["$flag"] do
+      key when is_binary(key) and key != "" ->
+        base = %{
+          env_id: env,
+          flag_key: key,
+          day: DateTime.to_date(at),
+          user_id: user_id(env_id, anon, app),
+          variant: text(p["$variant"]),
+          flag_id: uuid(p["$flag_id"]),
+          experiment_id: uuid(p["$experiment_id"]),
+          first_ts: at,
+          last_ts: at,
+          exposures: 1,
+          distinct_id: app || anon,
+          rule_id: text(p["$rule_id"]),
+          flag_version: uint32(p["$flag_version"]),
+          retention_days: @retention_days
+        }
+
+        [values(:flag_exposures, base, extra)]
+
+      _ ->
+        []
+    end
+  end
+
+  defp values(table, base, extra) do
+    row = Map.merge(base, extra)
+    for {c, _} <- Map.fetch!(@columns, table), do: Map.get(row, c)
+  end
+
+  @doc """
+  Compares `columns/1` and `types/1` with `DESCRIBE TABLE` on `conn` (02 §6.6 risk: column order coupling).
+  `properties` is described as `JSON(...)` but sent as `String`.
+  """
+  @spec verify(DBConnection.conn(), table()) ::
+          :ok | {:error, {expected :: list(), actual :: list()}}
+  def verify(conn, table) do
+    %{rows: rows} = Ch.query!(conn, "DESCRIBE TABLE #{table}")
+
+    actual =
+      for [name, type | _] <- rows,
+          do: {name, if(String.starts_with?(type, "JSON"), do: "String", else: type)}
+
+    expected = Enum.zip(columns(table), types(table))
+    if actual == expected, do: :ok, else: {:error, {expected, actual}}
+  end
+
+  defp env_bin(env_id) do
+    {:ok, bin} = Ket.ID.decode(env_id, "env")
+    bin
+  end
+
+  # 02 §8.1: derived from the distinct id; the canonical id is resolved at query time
+  defp user_id(env_id, anon, nil), do: derive(env_id, :anonymous, anon)
+  defp user_id(env_id, _, app), do: derive(env_id, :app_user, app)
+
+  defp derive(env_id, kind, id) do
+    {:ok, {_, bin}} = env_id |> Ket.ID.derive_user(kind, id) |> Ket.ID.decode()
+    bin
+  end
+
+  defp dt(ms), do: ms |> max(0) |> min(@max_ms) |> DateTime.from_unix!(:millisecond)
+
+  defp user_set(nil, nil, []), do: ""
+
+  defp user_set(set, once, unset) do
+    ops =
+      for {k, v} <- [{"set", set}, {"set_once", once}], v != nil, do: [?", k, "\":", v]
+
+    ops = if unset == [], do: ops, else: ops ++ [["\"unset\":", :json.encode(unset)]]
+    IO.iodata_to_binary([?{, Enum.intersperse(ops, ?,), ?}])
+  end
+
+  defp json(nil), do: %{}
+
+  defp json(text) do
+    case :json.decode(text) do
+      %{} = m -> m
+      _ -> %{}
+    end
+  end
+
+  defp location(p) do
+    uri = if is_binary(p["$current_url"]), do: URI.parse(p["$current_url"]), else: %URI{}
+    {str(p["$host"]) || uri.host || "", str(p["$pathname"]) || uri.path || ""}
+  end
+
+  defp viewport(w) when is_number(w),
+    do: Enum.reduce(@viewports, 0, fn b, acc -> if w >= b, do: b, else: acc end)
+
+  defp viewport(_), do: 0
+
+  # a prefixed id (`flg_...`) or a plain UUID string
+  defp uuid(v) when is_binary(v) do
+    case {Ket.ID.decode(v), Ecto.UUID.dump(v)} do
+      {{:ok, {_, bin}}, _} -> bin
+      {_, {:ok, bin}} -> bin
+      _ -> nil
+    end
+  end
+
+  defp uuid(_), do: nil
+
+  defp uint32(n) when is_integer(n) and n in 0..0xFFFFFFFF, do: n
+  defp uint32(_), do: 0
+
+  defp str(v) when is_binary(v) and v != "", do: v
+  defp str(_), do: nil
+
+  defp text(nil), do: ""
+  defp text(:null), do: ""
+  defp text(v) when is_binary(v), do: v
+  defp text(v), do: v |> :json.encode() |> IO.iodata_to_binary()
+end

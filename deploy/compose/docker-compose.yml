@@ -25,6 +25,7 @@ services:
       # the public listener (8080/8081) is not served yet; only the admin port is published, to loopback
       - "127.0.0.1:${KET_ADMIN_HOST_PORT:-9090}:9090"
     volumes:
+      # also holds the ingest WAL (KET_WAL_DIR=/var/lib/ket/wal), which is not replicated (OD-40): keep it on durable storage
       - ket-data:/var/lib/ket
     depends_on:
       clickhouse: { condition: service_healthy }

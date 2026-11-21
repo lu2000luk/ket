@@ -88,6 +88,15 @@ defmodule Ket.Wire do
   def dirty?(event_count, body_len),
     do: event_count > @normal_max_events or body_len > @normal_max_body
 
+  @doc "CRC-32C (Castagnoli) of `data`, as in the frame and the edge WAL record framing (01 §6.3)."
+  @spec crc32c(binary()) :: non_neg_integer()
+  def crc32c(data) when byte_size(data) > @normal_max_body, do: Native.crc32c_dirty(data)
+  def crc32c(data), do: Native.crc32c(data)
+
+  @doc "fsyncs a directory, so a file created or renamed in it survives a crash (OTP cannot open one)."
+  @spec fsync_dir(Path.t()) :: :ok | {:error, String.t()}
+  def fsync_dir(path), do: Native.fsync_dir(IO.chardata_to_string(path))
+
   defp check_flags(flags) when (flags &&& @flag_reserved) != 0, do: {:error, :invalid_frame}
   # No dictionaries are advertised in /i/v1/capabilities yet.
   defp check_flags(flags) when (flags &&& @flag_dict) != 0, do: {:error, :unsupported_dict}

@@ -4,10 +4,12 @@ defmodule Ket.Health do
 
   Ready = boot migrations done, every role subtree up, app DB reachable, key snapshot loaded and fresh
   (`Ket.Keys.Cache.check/1`), ClickHouse reachable (each only when configured) and, on a `scripts` node, at least one
-  ready workerd process (`Ket.Scripts.Runtime.check/0`). The edge WAL check arrives with the WAL.
+  ready workerd process (`Ket.Scripts.Runtime.check/0`). On an `edge` node the WAL must be writable (01 §12): the log is
+  running and not shedding (`Ket.Ingest.WAL.pressure/0`).
   """
-  use Boundary, deps: [Ket.Boot, Ket.Keys, Ket.Repo, Ket.CH, Ket.Scripts], exports: []
+  use Boundary, deps: [Ket.Boot, Ket.Keys, Ket.Repo, Ket.CH, Ket.Scripts, Ket.Ingest], exports: []
 
+  alias Ket.Ingest.WAL
   alias Ket.Keys.Cache
   alias Ket.Scripts.Runtime
 
@@ -24,6 +26,7 @@ defmodule Ket.Health do
     ] ++
       if(boot[:app_db_url], do: [app_db: &app_db/0, keys: &Cache.check/0], else: []) ++
       if(boot[:ch_url], do: [clickhouse: &clickhouse/0], else: []) ++
+      if(:edge in Keyword.get(boot, :roles, []), do: [wal: &wal/0], else: []) ++
       if(:scripts in Keyword.get(boot, :roles, []) and Runtime.enabled?(),
         do: [workerd: &Runtime.check/0],
         else: []
@@ -62,6 +65,8 @@ defmodule Ket.Health do
   end
 
   defp app_db, do: with({:ok, _} <- Ket.Repo.query("SELECT 1"), do: :ok)
+
+  defp wal, do: if(WAL.pressure() == :ok, do: :ok, else: {:error, :unwritable})
 
   defp clickhouse, do: with({:ok, _} <- Ch.query(Ket.CH.Read, "SELECT 1"), do: :ok)
 end
