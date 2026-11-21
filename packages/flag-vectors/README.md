@@ -9,7 +9,7 @@ files first.
 |---|---|
 | `hash.json` | MurmurHash3 x86_32 and bucket vectors (§4.1) |
 | `kex.json` | KEX source → KIR, and KIR + context → result |
-| `flags.json` | full flag payload vectors; added with flag evaluation (roadmap #63/#65) |
+| `flags.json` | flag payload (§4.3) + context → evaluation result (§4.4) |
 
 ## hash.json
 
@@ -52,6 +52,65 @@ must equal `expect`.
 
 The server regenerates `kir`/`payload.regex` with
 `KET_UPDATE_VECTORS=1 mix test test/ket/flags/vectors_test.exs` (one case per line; biome skips these files).
+
+## flags.json
+
+```json
+{
+  "version": 1,
+  "now": 1800000000000,
+  "payloads": {"sdk": {"v": 1, "flags": [...], "sets": {}, "regex": {}, "segments": {}}, "server": {...}},
+  "contexts": {"pro": {"user": {"appId": "user-42", "props": {"plan": "pro"}}}},
+  "serverContexts": {},
+  "cases": [
+    {"name": "typed enum", "payload": "sdk", "flag": "size", "context": "pro", "type": "enum", "default": "small",
+     "expect": {"value": "large", "variant": "l", "reason": "TARGETING_MATCH", "ruleId": "r1"}}
+  ],
+  "serverCases": []
+}
+```
+
+Run each entry of `cases`: load `payloads[payload]` once, evaluate flag `flag` against `contexts[context]` with
+`now()` = the top-level `now`, the caller default `default` (absent = none) and the typed accessor `type` (absent =
+untyped; `boolean`, `string`, `number`, `integer`, `enum`, `json`). Compare `value`, `variant`, `reason`,
+`reasonDetail`, `ruleId`, `errorCode` and `experimentId` (absent = null/undefined), plus any other field `expect`
+lists (`flagVersion`, `flagId`, `unit`, `track`). Values compare strictly: an integer flag returns an integer.
+`serverCases` use `payloads.server` (Ket's own form: complete `server`-locality flags with `overrides`, `srv` rules,
+`bucketBy: "usr"`) and `serverContexts`; SDKs skip them.
+
+The payload is what `/f/v1/rules` serves (05 §4.3, built by `Ket.Flags.Payload.build/2`). A flag object:
+`key`, `id`, `fv` (state version), `type`, `enum` (enum flags: the member list), `salt`, `enabled`, `variants`
+(`[[key, value], …]`), `off` (variant key), `prereq` (`[[flag, [allowed variants]], …]`), `targets`
+(`[[variant, ["set", id]], …]`, ids into `sets`), `rules` (`{id, if: KIR, serve}` or `{id, if, rollout, split,
+salt?}`), `default` (`{serve}` or `{rollout, split}`), `bucketBy`, `track`, `locality`, `exp` (`{id, rule}` or null),
+`archived` (true while an archived flag is still served). A stub is `{key, type, fv, locality: "server", enum?}`.
+
+Evaluation (05 §4.4), first match wins:
+
+1. Flag missing → caller default, `ERROR`, errorCode `FLAG_NOT_FOUND`.
+2. Stub (no `variants`) → caller default, `ERROR`, `NEEDS_REMOTE` (the SDK asks Ket).
+3. `enabled` false → `off`, `DISABLED`.
+4. Each prerequisite is evaluated (once per evaluation, memoized); its variant must be in the allowed list, else
+   `off`, `DEFAULT`/`PREREQUISITE_FAILED`. A missing prerequisite flag fails; nesting deeper than 5 (a cycle) fails.
+5. Server form only: `overrides` and `user.kv["$flags.<key>"]` = `{"variant", "expiresAt"?}` naming a variant and
+   not expired (`expiresAt` > now) → that variant, `TARGETING_MATCH`/`OVERRIDE`.
+6. Unit ∈ a target set (in `targets` order) → `TARGETING_MATCH`/`TARGET`.
+7. Rules in order. The condition must evaluate to `true` (an error, a non-bool or a KIR that fails to load/validate
+   skips the rule, OD-47; the unit is passed to KIR `bucket`/`layer`). `serve` → `TARGETING_MATCH`, ruleId. Else
+   the unit is needed: missing → skip (remembered as `MISSING_UNIT`); `bucket(salt ?? flag.salt, "r", unit) >=
+   rollout` → skip; else the variant whose cumulative range holds `bucket(flag.salt, "v", unit)` → `SPLIT`, ruleId.
+8. `default`: `serve` → `DEFAULT` (reasonDetail `MISSING_UNIT` if a matching rule skipped for a missing unit);
+   split without unit → `off`, `DEFAULT`/`MISSING_UNIT`; not in rollout → `off`, `DEFAULT`; else `SPLIT`, ruleId
+   `$default`.
+9. An `archived` flag's result has reason `STATIC` (the rest unchanged).
+
+Units (`bucketBy`): `user` = `user.appId`, else `user.anonymousId`; `anonymous` = `user.anonymousId`; `usr` =
+`user.id` (server); `attr:<dot.path>` = that context path. A unit is a non-empty string or a safe integer written in
+base 10; anything else is missing. `experimentId` = `exp.id` when the result's ruleId is `exp.rule`.
+
+Typed accessors (R-14), applied after a non-error result: `boolean`/`string`/`number` check the JS type, `integer`
+needs a safe integer (`3.0` is `3`), `enum` needs the flag's `enum` list to hold both the value and the caller
+default; `json` accepts anything. A mismatch gives the caller default, `ERROR`, `TYPE_MISMATCH`.
 
 ## KIR (05 §3.6)
 
