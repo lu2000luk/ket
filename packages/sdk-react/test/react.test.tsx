@@ -1,6 +1,7 @@
 // biome-ignore-all lint/correctness/noComponentHookFactories: test probes are defined next to the test that uses them
 import { init, type Ket, type KetEvent } from "@ket/js";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
@@ -8,6 +9,8 @@ import {
   KetFeature,
   KetProvider,
   useFlag,
+  useFlagEnum,
+  useFlagInt,
   useFlagPayload,
   useKet,
 } from "../src/index.tsx";
@@ -175,6 +178,66 @@ describe("flag hooks", () => {
     const ex = seen.filter((e) => e.event === "$flag_exposure");
     expect(ex).toHaveLength(1);
     expect(ex[0].properties).toMatchObject({ $flag: "checkout", $variant: "on" });
+  });
+});
+
+describe("exposures and typed hooks", () => {
+  test("a control value equal to the default is exposed once it loads", async () => {
+    edge(() => ({ checkout: on(false, "control") }));
+    const ket = make();
+    const Probe = () => <p>{String(useFlag("checkout", false))}</p>;
+    render(
+      <KetProvider client={ket}>
+        <Probe />
+      </KetProvider>,
+    );
+    await act(async () => {
+      await ket.flags.ready();
+    });
+    const ex = seen.filter((e) => e.event === "$flag_exposure");
+    expect(ex.map((e) => e.properties?.$variant)).toEqual(["control"]);
+  });
+
+  test("useFlagInt and useFlagEnum fall back on a wrong type", async () => {
+    edge(() => ({
+      n: on(4),
+      bad: on(1.5),
+      size: { value: "l", reason: "X", members: ["s", "l"] },
+    }));
+    const ket = make();
+    const Probe = () => (
+      <p>{`${useFlagInt("n", 0)}/${useFlagInt("bad", 9)}/${useFlagEnum("size", "s")}`}</p>
+    );
+    render(
+      <KetProvider client={ket}>
+        <Probe />
+      </KetProvider>,
+    );
+    await waitFor(() => expect(screen.getByText("4/9/l")).toBeTruthy());
+  });
+
+  test("hydration reads the bootstrap the server rendered from, not the client's own values", async () => {
+    edge(() => ({ checkout: on(true) }));
+    const ket = make({ bootstrap: { flags: { checkout: true } } });
+    const Probe = () => <p>{String(useFlag("checkout"))}</p>;
+    const el = document.createElement("div");
+    el.innerHTML = "<p>false</p>"; // the server had no bootstrap
+    document.body.append(el);
+    const onRecoverableError = vi.fn();
+    let root: ReturnType<typeof hydrateRoot> | undefined;
+    await act(async () => {
+      root = hydrateRoot(
+        el,
+        <KetProvider client={ket} options={{ host: "https://ket.test" }}>
+          <Probe />
+        </KetProvider>,
+        { onRecoverableError },
+      );
+    });
+    expect(onRecoverableError).not.toHaveBeenCalled();
+    await waitFor(() => expect(el.textContent).toBe("true"));
+    act(() => root?.unmount());
+    el.remove();
   });
 });
 

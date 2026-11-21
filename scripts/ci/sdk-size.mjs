@@ -1,39 +1,73 @@
-// Gzipped size budgets for the browser SDK (02 §14.4, 01 P26). Reads built output only; build first.
-// Only the core budget is listed: the other §14.4 entries (autocapture, flags, web vitals, lazy chunks)
-// are not separate build outputs yet. tsc emits unbundled modules, so the core is every dist .js gzipped together.
-import { readdirSync, readFileSync } from "node:fs";
+// Gzipped size budgets for the browser SDK (02 §14.4, 01 P26): what a browser downloads, i.e. the
+// sources bundled and minified with esbuild, then gzipped one output at a time.
+// Each line bundles one entry with the modules of the other lines left out (external), so a part
+// is counted once: core = index.ts without flags and the lazy autocapture chunk; autocapture =
+// the lazy chunk without web vitals. @ket/wire must be built first (core bundles its encoder).
+// Usage: node scripts/ci/sdk-size.mjs
+import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 
-const DIST = join(dirname(fileURLToPath(import.meta.url)), "../../packages/sdk-js/dist");
+const PKG = join(dirname(fileURLToPath(import.meta.url)), "../../packages/sdk-js");
+const SRC = join(PKG, "src");
+// esbuild is a devDependency of @ket/js, so resolve it from there.
+const esbuild = createRequire(join(PKG, "package.json"))("esbuild");
 const KB = 1024;
-const BUDGETS = [{ name: "@ket/js core", budget: 12 * KB, ref: "02 §14.4 / 01 P26" }];
 
-function jsFiles(dir) {
-  return readdirSync(dir, { withFileTypes: true })
-    .flatMap((e) =>
-      e.isDirectory()
-        ? jsFiles(join(dir, e.name))
-        : e.name.endsWith(".js")
-          ? [join(dir, e.name)]
-          : [],
-    )
-    .sort();
-}
+// Paths are relative to packages/sdk-js/src.
+const BUDGETS = [
+  {
+    name: "@ket/js core (events, identity, queue, KPK encoder)",
+    entry: "index.ts",
+    without: ["flags.ts", "autocapture/index.ts"],
+    budget: 12 * KB,
+  },
+  { name: "+ flags", entry: "flags.ts", without: [], budget: 4 * KB },
+  {
+    name: "+ autocapture lazy chunk (pageviews, clicks, forms, rage, heatmaps)",
+    entry: "autocapture/index.ts",
+    without: ["autocapture/vitals.ts"],
+    budget: 4 * KB,
+  },
+  { name: "+ web vitals", entry: "autocapture/vitals.ts", without: [], budget: 2 * KB },
+];
 
-const files = jsFiles(DIST);
-if (files.length === 0) {
-  console.error(`no .js files in ${DIST}; run the sdk-js build first`);
-  process.exit(1);
+const norm = (p) => p.replace(/\\/g, "/");
+
+/** Marks the given src files external, so their bytes are not in this output. */
+const leaveOut = (files) => ({
+  name: "leave-out",
+  setup(b) {
+    const set = new Set(files.map((f) => norm(join(SRC, f))));
+    b.onResolve({ filter: /^\./ }, (a) => {
+      const p = norm(join(a.resolveDir, a.path));
+      return set.has(p) ? { path: a.path, external: true } : undefined;
+    });
+  },
+});
+
+async function gzSize(entry, without) {
+  const r = await esbuild.build({
+    entryPoints: [join(SRC, entry)],
+    bundle: true,
+    minify: true,
+    format: "esm",
+    platform: "browser",
+    target: "es2022",
+    write: false,
+    logLevel: "silent",
+    plugins: [leaveOut(without)],
+  });
+  if (r.outputFiles.length !== 1) throw new Error(`${entry}: expected one output`);
+  return gzipSync(r.outputFiles[0].contents, { level: 9 }).length;
 }
-const raw = Buffer.concat(files.map((f) => readFileSync(f)));
-const gz = gzipSync(raw, { level: 9 }).length;
 
 let failed = false;
-for (const { name, budget, ref } of BUDGETS) {
+for (const { name, entry, without, budget } of BUDGETS) {
+  const gz = await gzSize(entry, without);
   const ok = gz <= budget;
   failed ||= !ok;
-  console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${gz} B gz, budget ${budget} B (${ref})`);
+  console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${gz} B gz, budget ${budget} B (02 §14.4)`);
 }
 process.exit(failed ? 1 : 0);

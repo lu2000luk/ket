@@ -9,13 +9,25 @@ import {
   type KpkEvent,
   type Props,
 } from "@ket/wire";
+import { cleanUrl } from "./autocapture/url.ts";
 import { loadAutocapture } from "./autocapture-hook.ts";
 import { createFlags, type FlagsInternal } from "./flags.ts";
 import { buildFrame, type Identity, jsonBody, stamp, withUuids } from "./frame.ts";
 import { type Counters, sanitize } from "./limits.ts";
 import { type Frame, LsStore, MemStore, openIdb, type Store } from "./store.ts";
 import type { AutocaptureOptions, CaptureOptions, Ket, KetOptions, KetPlugin } from "./types.ts";
-import { clamp, DAY, hash, newAnonymousId, sesForm, storage, uuidv7 } from "./util.ts";
+import {
+  byteLen,
+  clamp,
+  DAY,
+  hash,
+  newAnonymousId,
+  sesForm,
+  storage,
+  timeoutSignal,
+  uuidv7,
+  within,
+} from "./util.ts";
 
 export const LIB_VERSION = "0.1.0";
 const KPK = "application/vnd.ket.kpk";
@@ -29,6 +41,7 @@ const MAX_AGE = 7 * DAY;
 const BEACON_MAX = 60_000;
 const RETRYABLE = new Set([404, 405, 408, 421, 429]);
 const ASCII_TOKEN = /^[\x21-\x7e]{1,4096}$/;
+const TOKEN_TIMEOUT = 10_000;
 
 const instances = new Map<string, Ket>();
 
@@ -124,9 +137,23 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
     dec ?? (mode === "auto" ? "granted" : mode);
   // Nothing is stored before the user has decided, and nothing after a denial.
   const mayStore = () => persist && consentState() === "granted";
-  const save = () => {
+  const storedDec = (): Persisted["dec"] => {
+    try {
+      return (JSON.parse(ls.get(psKey) ?? "{}") as Persisted | null)?.dec;
+    } catch {
+      return undefined;
+    }
+  };
+  /** `decision`: optIn/optOut in this tab; otherwise a decision another tab stored wins. */
+  const save = (decision = false) => {
+    if (!persist) return;
+    const sd = decision ? undefined : storedDec();
+    if (sd && sd !== dec) {
+      dec = sd;
+      if (sd === "denied") denied();
+    }
     if (mayStore()) ls.set(psKey, JSON.stringify({ aid, uid, sp, groups, dec }));
-    else if (persist) ls.set(psKey, JSON.stringify({ dec }));
+    else ls.set(psKey, dec ? JSON.stringify({ dec }) : null);
   };
   const consentBits = (): number => {
     const s = consentState();
@@ -150,29 +177,42 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
   let ses: Session | null = null;
   if (mayStore()) {
     try {
-      ses = JSON.parse(ss.get(sesKey) ?? "null");
+      const valid = (x: Partial<Session> | null): Session | null =>
+        x && typeof x.id === "string" && x.id && (x.start as number) > 0 && (x.last as number) > 0
+          ? (x as Session)
+          : null;
+      ses = valid(JSON.parse(ss.get(sesKey) ?? "null"));
       if (!ses && typeof document !== "undefined") {
         const m = document.cookie.match(new RegExp(`(?:^|; )ket_ses_${h}=([^;]+)`));
         const [id, start, last] = (m?.[1] ?? "").split(".");
-        if (id) ses = { id, start: +start, last: +last };
+        ses = valid({ id, start: +start, last: +last });
       }
     } catch {
       ses = null;
     }
   }
+  const sesCookie = (value: string, maxAge: number) => {
+    try {
+      const secure = typeof location !== "undefined" && location.protocol === "https:";
+      // shortcut: host-only cookie; a cross-subdomain session needs a cookie domain option.
+      // biome-ignore lint/suspicious/noDocumentCookie: the Cookie Store API is not universal yet
+      document.cookie = `ket_ses_${h}=${value}; path=/; max-age=${maxAge}; SameSite=Lax${secure ? "; Secure" : ""}`;
+    } catch {
+      // No document: nothing to write.
+    }
+  };
+  const forgetSession = () => {
+    ses = null;
+    ss.set(sesKey, null);
+    if (persist) sesCookie("", 0);
+  };
   const touch = (now: number): string => {
     if (!ses || now - ses.last > idleMs || now - ses.start > DAY)
       ses = { id: uuidv7(now), start: now, last: now };
     else ses.last = now;
     if (mayStore()) {
       ss.set(sesKey, JSON.stringify(ses));
-      try {
-        // shortcut: host-only cookie; a cross-subdomain session needs a cookie domain option.
-        // biome-ignore lint/suspicious/noDocumentCookie: the Cookie Store API is not universal yet
-        document.cookie = `ket_ses_${h}=${ses.id}.${ses.start}.${ses.last}; path=/; max-age=${DAY / 1000}; SameSite=Lax`;
-      } catch {
-        // No document: nothing to write.
-      }
+      sesCookie(`${ses.id}.${ses.start}.${ses.last}`, DAY / 1000);
     }
     return ses.id;
   };
@@ -330,7 +370,11 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
         if ((await (await getStore()).count()) > 0) armFlush();
       } while (again);
     })()
-      .catch((e) => log("send loop failed", e))
+      .catch((e) => {
+        // A failed store write (quota): back off instead of spinning on the same frame.
+        log("send loop failed", e);
+        armRetry(30_000);
+      })
       .finally(() => {
         draining = null;
       });
@@ -369,11 +413,13 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
   };
 
   const ensureToken = async () => {
-    if (!o.getUserToken || !uid) return;
-    const t = tokens.get(uid);
+    const u = uid; // the token is filed under the user it was asked for, even if identify() races
+    if (!o.getUserToken || !u) return;
+    const t = tokens.get(u);
     if (t && tokenExp(t) - Date.now() > 60_000) return;
     try {
-      tokens.set(uid, await o.getUserToken());
+      // Bounded: it runs under the send lock.
+      tokens.set(u, await within(Promise.resolve(o.getUserToken()), TOKEN_TIMEOUT));
     } catch (e) {
       log("getUserToken failed", e);
     }
@@ -450,7 +496,7 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
     }
     const type = json ? "application/json" : KPK;
     const url = `${host}/i/v1/batch`;
-    const size = typeof body === "string" ? body.length : body.length;
+    const size = typeof body === "string" ? byteLen(body) : body.length;
     try {
       return await fetch(url, {
         method: "POST",
@@ -458,6 +504,8 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
         body: body as BodyInit,
         // keepalive carries a 64 KiB in-flight cap (SDK_SPEC.md §4).
         keepalive: unloading && size <= BEACON_MAX,
+        // A black-holed request must not hold the send lock; an abort is a network error.
+        signal: timeoutSignal(),
       });
     } catch (e) {
       log("send failed", e);
@@ -473,7 +521,9 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
   const refreshCaps = async () => {
     capsAt = Date.now();
     try {
-      const j = await (await fetch(`${host}/i/v1/capabilities`)).json();
+      const j = await (
+        await fetch(`${host}/i/v1/capabilities`, { signal: timeoutSignal() })
+      ).json();
       if (Array.isArray(j.kpk_versions)) forceJson = !j.kpk_versions.includes(1);
       if (Array.isArray(j.codecs)) deflateOk = j.codecs.includes("deflate-raw");
     } catch (e) {
@@ -498,6 +548,11 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
       const now = Date.now();
       if (now - f.created > MAX_AGE) {
         await drop(s, f, "older than 7 days");
+        continue;
+      }
+      if (!f.bytes.length) {
+        // A tombstone left by a crash between freeze and replace.
+        await drop(s, f, "empty frame");
         continue;
       }
       const wait = (nextAt.get(f.id) ?? 0) - now;
@@ -548,6 +603,7 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
         continue;
       }
       if (status === 415) {
+        deflateOk = false; // until the next capabilities refresh
         if (f.codec === 0 || useJson()) {
           await drop(s, f, "unsupported codec");
           continue;
@@ -597,6 +653,25 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
     held = [];
   };
 
+  /** What a denial removes in this tab: held events, the session and the flags cache. */
+  const denied = () => {
+    held = [];
+    forgetSession();
+    if (persist) ls.set(flagsKey, null);
+  };
+  // Another tab decided: follow it, so this tab neither keeps sending nor undoes it on save().
+  const onStorage = (e: StorageEvent) => {
+    if (!persist || e.key !== psKey) return;
+    const d = storedDec();
+    if (!d || d === dec) return;
+    dec = d;
+    if (d === "denied") denied();
+    else {
+      release();
+      void drain(false);
+    }
+  };
+
   // ---- plugins and lifecycle ----------------------------------------------------------
   const hideCbs = new Set<() => void>();
   const teardowns = new Set<() => void>();
@@ -609,9 +684,12 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
       }
     }
     unloading = true;
-    void drain(true).finally(() => {
-      unloading = false;
-    });
+    // After the chain: events the hide callbacks just captured are in the store first.
+    void chain
+      .then(() => drain(true))
+      .finally(() => {
+        unloading = false;
+      });
   };
   const onVis = () => {
     if (document.hidden) hide();
@@ -620,16 +698,19 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
   if (typeof window !== "undefined") {
     window.addEventListener("pagehide", hide);
     window.addEventListener("online", onOnline);
+    window.addEventListener("storage", onStorage);
     document.addEventListener("visibilitychange", onVis);
   }
 
   // ---- flags (created on first use) ---------------------------------------------------
   let flagsInst: FlagsInternal | undefined;
+  const flagsKey = `ket:${h}:flags`;
   const getFlags = () =>
     (flagsInst ??= createFlags({
       host,
       key,
-      cacheKey: mayStore() ? `ket:${h}:flags` : null,
+      cacheKey: flagsKey,
+      mayCache: mayStore,
       identity: () => ({ anon: aid, uid }),
       token: () => (uid ? tokens.get(uid) : undefined),
       appVersion: o.appVersion,
@@ -663,6 +744,7 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
       if (changed) identityChanged();
     },
     alias(newId, previousId) {
+      if (cookieless) return log("alias is disabled in cookieless mode");
       capture("$create_alias", { $previous_id: previousId ?? aid }, { app_user_id: newId });
     },
     group(type, k, properties) {
@@ -673,8 +755,8 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
     page(properties) {
       const doc = typeof document !== "undefined" ? document : undefined;
       capture("$pageview", {
-        ...(typeof location !== "undefined" ? { $current_url: location.href } : {}),
-        ...(doc ? { $title: doc.title, $referrer: doc.referrer } : {}),
+        ...(typeof location !== "undefined" ? { $current_url: cleanUrl(location.href) } : {}),
+        ...(doc ? { $title: doc.title, $referrer: cleanUrl(doc.referrer) } : {}),
         ...properties,
       });
     },
@@ -695,24 +777,22 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
       aid = newAnonymousId();
       sp = {};
       groups = {};
-      tokens.clear();
-      ses = null;
-      ss.set(sesKey, null);
+      // Tokens stay: events of the old user still queued are verified with them when frozen.
+      forgetSession();
       save();
       identityChanged(true);
     },
     optIn() {
       dec = "granted";
-      save();
+      save(true);
       release();
       capture("$opt_in");
       void drain(false);
     },
     optOut() {
       dec = "denied";
-      held = [];
-      ss.set(sesKey, null);
-      save(); // keeps the decision only: the anonymous id and super properties are gone
+      denied();
+      save(true); // keeps the decision only: the anonymous id and super properties are gone
       if (storeCache)
         chain = chain.then(async () => (await getStore()).clear()).catch((e) => log(e));
     },
@@ -729,6 +809,7 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
       if (typeof window !== "undefined") {
         window.removeEventListener("pagehide", hide);
         window.removeEventListener("online", onOnline);
+        window.removeEventListener("storage", onStorage);
         document.removeEventListener("visibilitychange", onVis);
       }
       for (const t of teardowns) t();

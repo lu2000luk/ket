@@ -25,7 +25,7 @@ export interface Store {
   /** Moves the events under `keys` into a frame in one step; false if any is already gone. */
   freeze(keys: number[], f: Frame): Promise<boolean>;
   frames(): Promise<Frame[]>;
-  /** Replaces one frame by zero or more (acknowledge, drop, split, re-encode) in one step. */
+  /** Replaces one frame by zero or more (acknowledge, drop, split, re-encode) in one step; throws if the write failed. */
   replace(id: string, next: Frame[]): Promise<void>;
   clear(): Promise<void>;
 }
@@ -131,6 +131,8 @@ type Wire = Omit<St, "fr"> & { fr: (Omit<Frame, "bytes"> & { bytes: string })[] 
 export class LsStore extends MemStore {
   private ls = storage("localStorage");
   private name: string;
+  /** Events the quota fallback dropped since the last put; reported by put as dropped. */
+  private lost = 0;
   constructor(name: string, caps?: Caps) {
     super(caps);
     this.name = name;
@@ -154,10 +156,19 @@ export class LsStore extends MemStore {
       );
     // Quota exceeded: drop the oldest half of the unfrozen events once and try again.
     if (!save()) {
-      this.st.ev = this.st.ev.slice(Math.ceil(this.st.ev.length / 2));
-      save();
+      const half = Math.ceil(this.st.ev.length / 2);
+      this.st.ev = this.st.ev.slice(half);
+      this.lost += half;
+      if (!save()) this.lost += this.st.ev.length;
     }
     return out;
+  }
+
+  override async put(ev: KpkEvent) {
+    const n = await super.put(ev);
+    const lost = this.lost;
+    this.lost = 0;
+    return n + lost;
   }
 }
 
@@ -241,7 +252,7 @@ export async function openIdb(name: string, caps: Caps = CAPS): Promise<Store> {
       const sz = evSize(ev);
       const t = db.transaction("events", "readwrite");
       t.objectStore("events").add({ e: ev, sz } satisfies Rec);
-      await done(t);
+      if (!(await done(t))) return 1; // aborted (quota): the event is lost, and counted as dropped
       n++;
       bytes += sz;
       return over() ? trim() : 0;
@@ -265,8 +276,9 @@ export async function openIdb(name: string, caps: Caps = CAPS): Promise<Store> {
       }
       for (const k of keys) es.delete(k);
       t.objectStore("frames").put(f);
-      bytes += frSize(f);
-      return done(t);
+      if (!(await done(t))) return false;
+      bytes += frSize(f) - f.events.reduce((a, e) => a + evSize(e), 0);
+      return true;
     },
     async frames() {
       const f = await req(
@@ -280,8 +292,9 @@ export async function openIdb(name: string, caps: Caps = CAPS): Promise<Store> {
       const old = await req(s.get(id) as IDBRequest<Frame | undefined>);
       s.delete(id);
       for (const f of next) s.put(f);
-      await done(t);
+      if (!(await done(t))) throw new Error(`could not replace frame ${id}`);
       n += next.reduce((a, f) => a + f.events.length, 0) - (old?.events.length ?? 0);
+      bytes += next.reduce((a, f) => a + frSize(f), 0) - (old ? frSize(old) : 0);
     },
     async clear() {
       const t = db.transaction(["events", "frames"], "readwrite");

@@ -3,7 +3,9 @@ import { heatmapsPlugin } from "../src/autocapture/heatmaps.ts";
 import { fakeApi } from "./plugin-api.ts";
 
 const click = (x: number, y: number, target: Element = document.body) =>
-  target.dispatchEvent(new MouseEvent("click", { clientX: x, clientY: y, bubbles: true }));
+  target.dispatchEvent(
+    new MouseEvent("click", { clientX: x, clientY: y, bubbles: true, detail: 1 }),
+  );
 
 const points = (api: ReturnType<typeof fakeApi>["api"], i = 0) =>
   api.capture.mock.calls[i][1].$heatmap_points;
@@ -15,7 +17,7 @@ afterEach(() => {
 
 describe("heatmaps", () => {
   test("buffers every click and sends one $heatmap on hide with viewport-relative x", () => {
-    vi.stubGlobal("innerWidth", 1000);
+    vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(1000);
     const f = fakeApi();
     heatmapsPlugin(f.api);
     const div = document.createElement("div");
@@ -39,7 +41,7 @@ describe("heatmaps", () => {
   });
 
   test("y is the document y, so scrolling does not move points", () => {
-    vi.stubGlobal("innerWidth", 800);
+    vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(800);
     vi.stubGlobal("scrollY", 500);
     const f = fakeApi();
     heatmapsPlugin(f.api);
@@ -49,11 +51,11 @@ describe("heatmaps", () => {
   });
 
   test("a viewport width change starts a new event", () => {
-    vi.stubGlobal("innerWidth", 1000);
+    vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(1000);
     const f = fakeApi();
     heatmapsPlugin(f.api);
     click(500, 1);
-    vi.stubGlobal("innerWidth", 500);
+    vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(500);
     click(250, 1);
     f.hide();
     expect(f.api.capture.mock.calls.map((c) => c[1].$viewport_width)).toEqual([1000, 500]);

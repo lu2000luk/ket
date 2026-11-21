@@ -140,6 +140,58 @@ describe("optOut / optIn", () => {
   });
 });
 
+describe("across tabs", () => {
+  test("an optOut in another tab stops this tab and is not undone by its next save", async () => {
+    const key = newKey();
+    const edge = mockEdge();
+    const a = mk({ consent: "granted" }, key);
+    a.track("before");
+    await a.flush();
+    const sent = edge.batches().length;
+    // Another tab (same storage) opts out.
+    const psKey = keys().find((k) => k.endsWith(":s")) as string;
+    localStorage.setItem(psKey, JSON.stringify({ dec: "denied" }));
+    window.dispatchEvent(new StorageEvent("storage", { key: psKey }));
+    expect(a.hasOptedOut()).toBe(true);
+    a.register({ x: 1 });
+    a.track("after");
+    await a.flush();
+    expect(edge.batches().length).toBe(sent);
+    expect(JSON.parse(localStorage.getItem(psKey) as string)).toEqual({ dec: "denied" });
+  });
+
+  test("a save() also adopts a denial another tab stored, without the storage event", async () => {
+    const key = newKey();
+    mockEdge();
+    const a = mk({ consent: "granted" }, key);
+    a.track("x");
+    await a.flush();
+    const psKey = keys().find((k) => k.endsWith(":s")) as string;
+    localStorage.setItem(psKey, JSON.stringify({ dec: "denied" }));
+    a.identify("u_1");
+    expect(a.hasOptedOut()).toBe(true);
+    expect(JSON.parse(localStorage.getItem(psKey) as string)).toEqual({ dec: "denied" });
+  });
+
+  test("optOut expires the session cookie and removes the flags cache", async () => {
+    mockEdge((r) =>
+      r.path === "/f/v1/evaluate"
+        ? { body: { version: 1, flags: { f: { value: 1, reason: "X" } } } }
+        : undefined,
+    );
+    const ket = mk({ consent: "granted" });
+    await ket.flags.ready();
+    ket.track("a");
+    expect(document.cookie).toMatch(/ket_ses_/);
+    expect(keys().some((k) => k.endsWith(":flags"))).toBe(true);
+    ket.optOut();
+    expect(document.cookie).not.toMatch(/ket_ses_\w+=[^;\s]/);
+    expect(keys().some((k) => k.endsWith(":flags"))).toBe(false);
+    await ket.flags.refresh();
+    expect(keys().some((k) => k.endsWith(":flags"))).toBe(false);
+  });
+});
+
 describe("cookieless", () => {
   test("stores nothing, sets bit 15, and identify is disabled", async () => {
     const edge = mockEdge();

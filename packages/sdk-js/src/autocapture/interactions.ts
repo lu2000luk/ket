@@ -47,10 +47,26 @@ export function elementsChain(el: Element): string {
   return out;
 }
 
-/** textContent (no layout, unlike innerText), whitespace collapsed, masked under `MASK`. */
+const MASKED = "***";
+
+/** Text of `el` without layout (unlike innerText): no-capture descendants are left out, masked ones are `***`. */
+function rawText(el: Element): string {
+  let out = "";
+  for (const n of Array.from(el.childNodes)) {
+    if (n.nodeType === 3) out += n.nodeValue ?? "";
+    else if (n.nodeType !== 1) continue;
+    else if ((n as Element).matches(NO_CAPTURE)) out += " ";
+    else if ((n as Element).matches(MASK)) out += ` ${MASKED} `;
+    else out += rawText(n as Element);
+    if (out.length > MAX_TEXT * 4) break;
+  }
+  return out;
+}
+
+/** Whitespace collapsed, ≤ 255 chars; all of it masked under `MASK`. */
 function text(el: Element): string {
-  const t = (el.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, MAX_TEXT);
-  return el.closest(MASK) ? t.replace(/\S/g, "*") : t;
+  const t = rawText(el).replace(/\s+/g, " ").trim();
+  return t && el.closest(MASK) ? MASKED : t.slice(0, MAX_TEXT);
 }
 
 const targetOf = (e: Event): Element | null => {
@@ -89,7 +105,8 @@ export function interactionsPlugin(api: KetPluginApi): () => void {
         });
       }
     }
-    if (rageClicks) {
+    // detail 0: a keyboard or scripted click, which has no position (it reads as 0,0).
+    if (rageClicks && (e as MouseEvent).detail !== 0) {
       const { clientX: x, clientY: y } = e as MouseEvent;
       const now = api.now();
       ring = ring.filter((p) => now - p.t <= RAGE_MS && Math.hypot(p.x - x, p.y - y) <= RAGE_PX);

@@ -87,3 +87,17 @@ export const b64 = (b: Uint8Array): string => {
   return btoa(s);
 };
 export const unb64 = (s: string): Uint8Array => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+
+/** An abort signal for a request that must not hang (and hold the send lock) forever. */
+export const timeoutSignal = (ms = 30_000): AbortSignal | undefined =>
+  typeof AbortSignal !== "undefined" && "timeout" in AbortSignal
+    ? AbortSignal.timeout(ms)
+    : undefined;
+
+/** Rejects when `p` has not settled within `ms`. */
+export const within = <T>(p: Promise<T>, ms: number): Promise<T> =>
+  new Promise<T>((res, rej) => {
+    const t = setTimeout(() => rej(new Error("timed out")), ms);
+    (t as { unref?: () => void }).unref?.();
+    p.then(res, rej).finally(() => clearTimeout(t));
+  });

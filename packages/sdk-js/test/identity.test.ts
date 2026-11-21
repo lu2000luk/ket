@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import { fake, frameOf, mk, mockEdge, newKey } from "./helpers.ts";
+import { fake, frameOf, mk, mockEdge, newKey, tick } from "./helpers.ts";
 
 const jwt = (exp: number) => `h.${btoa(JSON.stringify({ sub: "u1", exp })).replace(/=/g, "")}.s`;
 
@@ -97,6 +97,15 @@ describe("identify, alias, reset", () => {
     expect(e.properties.$previous_id).toBe(ket.anonymousId);
   });
 
+  test("alias is disabled in cookieless mode", async () => {
+    const edge = mockEdge();
+    const ket = mk({ consent: "granted", cookieless: true });
+    ket.alias("u_9");
+    ket.track("a");
+    await ket.flush();
+    expect(edge.kpk()[0].events.map((e) => e.event)).toEqual(["a"]);
+  });
+
   test("register and unregister super properties; event properties win", async () => {
     const edge = mockEdge();
     const ket = mk({ consent: "granted" });
@@ -177,6 +186,37 @@ describe("user tokens (identity verification)", () => {
     ket.track("b");
     await ket.flush();
     expect(edge.kpk()[0].identity).toEqual([{ app_user_id: "u_1", token: "aaa.bbb.ccc" }]);
+  });
+
+  test("reset() keeps the token for the old user's events that are still queued", async () => {
+    const edge = mockEdge();
+    const ket = mk({ consent: "granted" });
+    ket.identify("u_1", undefined, undefined, { userToken: "aaa.bbb.ccc" });
+    ket.track("checkout");
+    ket.reset();
+    ket.track("after");
+    await ket.flush();
+    expect(edge.kpk()[0].identity).toEqual([{ app_user_id: "u_1", token: "aaa.bbb.ccc" }]);
+    expect(ket.ai.headers()).not.toHaveProperty("ket-user-token");
+  });
+
+  test("a hanging getUserToken does not block sending", async () => {
+    fake();
+    const edge = mockEdge();
+    const ket = mk({ consent: "granted", getUserToken: () => new Promise<string>(() => {}) });
+    ket.identify("u_1");
+    let over = false;
+    const done = ket.flush().then(() => {
+      over = true;
+    });
+    for (let i = 0; i < 40 && !over; i++) {
+      await tick(3);
+      await vi.advanceTimersByTimeAsync(1_000);
+    }
+    await done;
+    expect(edge.batches()).toHaveLength(1);
+    expect(edge.kpk()[0].identity).toEqual([]);
+    vi.useRealTimers();
   });
 
   test("no token, no entry: the user's events stay unverified", async () => {

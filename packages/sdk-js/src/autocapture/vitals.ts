@@ -1,4 +1,5 @@
 import type { KetPlugin, Props } from "../types.ts";
+import { cleanUrl } from "./url.ts";
 
 type Shift = PerformanceEntry & { value: number; hadRecentInput: boolean };
 type Timing = PerformanceEntry & { interactionId?: number };
@@ -9,7 +10,7 @@ type Timing = PerformanceEntry & { interactionId?: number };
  */
 export const vitalsPlugin: KetPlugin = (api) => {
   if (!api.autocapture.webVitals || typeof PerformanceObserver === "undefined") return;
-  const url = window.location.href;
+  const url = cleanUrl(window.location.href);
   let lcp: number | undefined;
   let fcp: number | undefined;
   // CLS: the largest session window (gaps < 1 s, windows <= 5 s), as web.dev defines it.
