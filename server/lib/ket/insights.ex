@@ -25,7 +25,7 @@ defmodule Ket.Insights do
   use Boundary, deps: [Ket.Query, Ket.Error], exports: []
 
   alias Ket.Error
-  alias Ket.Insights.{Correlation, Funnels}
+  alias Ket.Insights.{Correlation, Funnels, Lifecycle, Stickiness}
   alias Ket.Query
   alias Ket.Query.{Formula, Result, Validate}
 
@@ -160,6 +160,8 @@ defmodule Ket.Insights do
 
   defp shape(%{kind: "funnel_correlation"} = ast, prep, pairs),
     do: Correlation.shape(ast, prep, pairs)
+  defp shape(%{kind: "stickiness"} = ast, prep, pairs), do: Stickiness.shape(ast, prep, pairs)
+  defp shape(%{kind: "lifecycle"} = ast, prep, pairs), do: Lifecycle.shape(ast, prep, pairs)
 
   # retention: one row per cohort; cells of periods that have not started yet are nil
   defp shape(%{kind: "retention"} = ast, prep, [{cur, %Result{rows: rows} = res}]) do

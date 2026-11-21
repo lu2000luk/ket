@@ -48,6 +48,20 @@ defmodule InsightBench.Run do
        "interval" => "week",
        "series" => [%{"event" => "e_1"}],
        "periods" => 8
+     }},
+    {"stickiness_30d", "Q6", 12_000,
+     %{
+       "kind" => "stickiness",
+       "date_range" => %{"from" => "-30d"},
+       "interval" => "day",
+       "series" => [%{"event" => "e_1"}]
+     }},
+    {"lifecycle_30d", "Q6", 12_000,
+     %{
+       "kind" => "lifecycle",
+       "date_range" => %{"from" => "-30d"},
+       "interval" => "day",
+       "series" => [%{"event" => "e_1"}]
      }}
   ]
 

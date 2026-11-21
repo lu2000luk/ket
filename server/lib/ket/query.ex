@@ -49,8 +49,10 @@ defmodule Ket.Query do
     Ctx,
     Executor,
     Funnels,
+    Lifecycle,
     Result,
     Retention,
+    Stickiness,
     Trends,
     Validate
   }
@@ -87,6 +89,12 @@ defmodule Ket.Query do
 
   defp compile_kind("retention", ast, prep, ctx, period),
     do: Retention.compile(ast, prep, ctx, period)
+
+  defp compile_kind("stickiness", ast, prep, ctx, period),
+    do: Stickiness.compile(ast, prep, ctx, period)
+
+  defp compile_kind("lifecycle", ast, prep, ctx, period),
+    do: Lifecycle.compile(ast, prep, ctx, period)
 
   @doc "Runs one compiled statement. Options: `:conn` (a `Ch` pool, default `Ket.CH.Read`), `:query_id`."
   @spec execute(Compiled.t(), keyword) :: {:ok, Result.t()} | {:error, Error.t()}

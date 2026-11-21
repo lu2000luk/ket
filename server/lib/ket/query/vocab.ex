@@ -2,7 +2,7 @@ defmodule Ket.Query.Vocab do
   @moduledoc "The closed vocabularies of the insight AST (02 §10.2), shared by the schemas and the compiler."
 
   @doc "Insight kinds that exist. Stage 2 adds `funnel` and `retention`."
-  def kinds, do: ~w(trends funnel retention funnel_correlation)
+  def kinds, do: ~w(trends funnel retention funnel_correlation stickiness lifecycle)
   def intervals, do: ~w(minute hour day week month year)
 
   def maths,
