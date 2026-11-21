@@ -22,6 +22,12 @@ defmodule Ket.Insights.Saved do
   @type t :: %__MODULE__{}
 
   @view_name ~r/\A[a-z_][a-z0-9_]{0,62}\z/
+  # KetQL sugar roots (a CTE of that name turns the sugar off) and SQL keywords: a view named so breaks queries
+  @reserved_views ~w(user person session groups properties all and any anti array as asc asof between by case
+    cross cube desc distinct else end except exists false fill final first format from full global group having ilike
+    in inner intersect interval into is join last left like limit not null nulls offset on or order outer over
+    prewhere qualify right rollup sample select semi settings then ties to top totals true union using when where
+    window with)
   @sql_keys ~w(kind dialect query params viz transform)
 
   schema "insights" do
@@ -173,6 +179,9 @@ defmodule Ket.Insights.Saved do
 
       name in KetQL.views() ->
         bad("view_name #{name} is a built-in view")
+
+      name in @reserved_views ->
+        bad("view_name #{name} is a KetQL or SQL reserved word")
 
       q["kind"] != "sql" or q["dialect"] != "ketql" ->
         bad("a saved view is a KetQL SQL insight")

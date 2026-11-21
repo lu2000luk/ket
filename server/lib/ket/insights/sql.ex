@@ -26,6 +26,8 @@ defmodule Ket.Insights.SQL do
       profile's byte cap), `schema/1` (views, columns, properties with types, group types, cohorts),
       `column_values/2` (sample values), `estimate/2` (`EXPLAIN ESTIMATE` totals, no table names).
   """
+  require Logger
+
   alias Ket.Error
   alias Ket.Insights
   alias Ket.Insights.{Async, Cache}
@@ -36,6 +38,7 @@ defmodule Ket.Insights.SQL do
   @row_limit 10_000
   @download_limit 99_999
   @prefix "SELECT * FROM (\n"
+  @estimate "EXPLAIN ESTIMATE "
   @ttl 60_000
   @types_ttl 600_000
   @max_view_depth 3
@@ -180,9 +183,16 @@ defmodule Ket.Insights.SQL do
   end
 
   defp cell(nil), do: ""
-  defp cell(v) when is_binary(v), do: v
+  defp cell(v) when is_binary(v), do: defuse(v)
   defp cell(v) when is_number(v) or is_boolean(v), do: to_string(v)
   defp cell(v), do: Jason.encode!(v)
+
+  # end-user text a spreadsheet would run as a formula gets a leading ' (OWASP CSV injection); numbers stay
+  defp defuse(v) do
+    if v =~ ~r/\A[=+\-@\t\r]/ and not (v =~ ~r/\A[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?\z/),
+      do: "'" <> v,
+      else: v
+  end
 
   defp esc(v) do
     if String.contains?(v, [",", "\"", "\n", "\r"]),
@@ -277,7 +287,8 @@ defmodule Ket.Insights.SQL do
         {:ok, src, 0}
 
       {:ok, names} ->
-        ctes = Enum.map_join(names, ", ", &"#{&1} AS (#{by_name[&1]})")
+        # own lines: a view ending in a `--` comment must not comment out the `)`
+        ctes = Enum.map_join(names, ", ", &"#{&1} AS (\n#{view_body(by_name[&1])}\n)")
 
         full =
           case Regex.run(~r/\A((?:\s|--[^\n]*\n|\/\*.*?\*\/)*)WITH\b/is, src, return: :index) do
@@ -294,6 +305,8 @@ defmodule Ket.Insights.SQL do
 
   defp expand_views(src, _dialect, _views), do: {:ok, src, 0}
 
+  defp view_body(q), do: q |> String.trim_trailing() |> String.trim_trailing(";")
+
   # dependencies first; a view named again is kept once; deeper than 3 or a cycle is an error
   defp collect(text, by_name, acc, path, depth) do
     # names in literals or comments, and names the text's own WITH defines, are not view references
@@ -304,10 +317,11 @@ defmodule Ket.Insights.SQL do
       |> Regex.scan(code, capture: :all_but_first)
       |> List.flatten()
 
+    # names (bare or quoted), not a function call or `x.name`
     refs =
-      ~r/[A-Za-z_][A-Za-z0-9_]*/
+      ~r/'(?:[^'\\]|\\.)*'|--[^\n]*|\/\*.*?\*\/|[`"]([A-Za-z_]\w*)[`"]|`[^`]*`|"(?:[^"\\]|\\.)*"|(?<![.\w])([A-Za-z_]\w*)\b(?!\s*\()/s
       |> Regex.scan(code)
-      |> List.flatten()
+      |> Enum.flat_map(fn [_ | names] -> Enum.reject(names, &(&1 == "")) end)
       |> Enum.uniq()
       |> Enum.filter(&(Map.has_key?(by_name, &1) and &1 not in own))
 
@@ -546,15 +560,23 @@ defmodule Ket.Insights.SQL do
     with {:ok, ctx} <- Ctx.new(env_id: opts[:env_id]),
          {:ok, creds} <- creds(ctx, opts),
          {:ok, t, src} <- do_translate(input, creds, opts) do
+      id = query_id(opts)
+
+      comment =
+        Jason.encode!(%{env_id: ctx.env_id, op: "sql.estimate", request_id: opts[:request_id]})
+
+      # EXPLAIN ESTIMATE still runs scalar subqueries and builds IN sets: the env's slots and limits apply
       compiled = %Compiled{
-        sql: "EXPLAIN ESTIMATE " <> t.sql,
+        sql: @estimate <> t.sql,
         params: t.params,
-        settings: [readonly: 2, max_execution_time: 10]
+        settings:
+          Keyword.update!(Limits.settings(ctx.limits, comment), :max_execution_time, &min(&1, 10))
       }
 
-      exec = [conn: opts[:conn] || Ket.CH.Read, ch_message: true]
+      exec = [conn: opts[:conn] || Ket.CH.Read, query_id: id, ch_message: true]
+      run = fn -> Executor.run(compiled, exec ++ creds) end
 
-      case Executor.run(compiled, exec ++ creds) do
+      case Insights.with_slot(ctx, run) do
         {:ok, %{columns: cols, rows: rows}} ->
           {:ok,
            %{
@@ -565,7 +587,7 @@ defmodule Ket.Insights.SQL do
            }}
 
         error ->
-          shape(error, t, nil, src, opts)
+          shape(error, t, id, src, Keyword.put(opts, :prefix, @estimate))
       end
     end
   end
@@ -587,7 +609,7 @@ defmodule Ket.Insights.SQL do
           {:error, %Error{code: c}} -> {:error, Atom.to_string(c), nil}
         end
 
-      History.record(%{
+      record_history(%{
         env_id: Ket.ID.encode("env", Ecto.UUID.dump!(ctx.env_id)),
         actor_kind: to_string(h[:actor_kind]),
         actor_id: actor_id,
@@ -601,6 +623,13 @@ defmodule Ket.Insights.SQL do
     end
 
     :ok
+  end
+
+  # best effort: a Postgres failure here must not turn a query that ran into an error
+  defp record_history(attrs) do
+    History.record(attrs)
+  rescue
+    e -> Logger.warning("ket sql: history not recorded (#{inspect(e.__struct__)})")
   end
 
   # ---- helpers ----
@@ -654,13 +683,13 @@ defmodule Ket.Insights.SQL do
   end
 
   # a query error is the caller's: 400 with ClickHouse's message, its position mapped back to the source
-  defp shape({:error, %Error{code: :query_failed, details: d} = e}, t, _id, src, _opts) do
+  defp shape({:error, %Error{code: :query_failed, details: d} = e}, t, _id, src, opts) do
     msg = d[:message] || e.message
 
     where =
       case Regex.run(~r/position (\d+)/, msg) do
         [_, n] ->
-          off = String.to_integer(n) - 1 - byte_size(@prefix)
+          off = String.to_integer(n) - 1 - byte_size(opts[:prefix] || @prefix)
           pos = if off >= 0, do: KetQL.source_offset(t.source_map, off), else: -1
           if pos >= 0 and is_binary(src), do: KetQL.location(src, pos), else: %{}
 

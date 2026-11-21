@@ -54,6 +54,7 @@ defmodule Ket.Pipelines do
   use Boundary,
     deps: [
       Ket.Actor,
+      Ket.Cohorts,
       Ket.Egress,
       Ket.Error,
       Ket.Groups,
@@ -967,10 +968,15 @@ defmodule Ket.Pipelines do
         secret: boot[:secret_key_base],
         cluster: boot[:ch_cluster],
         request_id: x.id,
-        # what sql.query resolves from the project: saved views, group types, cohort names
+        conn: Keyword.get(conf, :read_conn, Ket.CH.Read),
+        # what sql.query resolves from the project (Ket.Ops.SQL.Common.run_opts/2): saved views, group types,
+        # cohort names, the env's inferred property types
         views: Saved.views(x.project_id),
-        group_types: Ket.Groups.type_indexes(x.project_id)
+        group_types: Ket.Groups.type_indexes(x.project_id),
+        cohorts: Enum.map(Ket.Cohorts.list(x.project_id), &%{id: &1.id, name: &1.name})
       ] ++ Keyword.take(conf, [:admin_conn])
+
+    opts = Keyword.put(opts, :prop_types, InsightsSQL.prop_types(opts))
 
     with {:ok, vars} <- variables(src["variables"]),
          input = %{
