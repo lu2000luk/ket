@@ -13,6 +13,7 @@ defmodule Ket.Ingest.FanOut do
   event must not change or disclose User Store, computed or per-user flag state; `$identify` merges still happen,
   flagged (01 §4.7).
   """
+  alias Ket.Ingest.Tail
   alias Ket.Users.Identity
 
   @spec sync(map(), [Ket.Ingest.event()]) ::
@@ -23,6 +24,6 @@ defmodule Ket.Ingest.FanOut do
   def after_ack(ctx, events) do
     # identity merges (02 §8.3); failures are counted and logged there, the reconcile replay repairs them
     Identity.process(ctx.env_id, events, ctx)
-    :ok
+    Tail.publish(ctx.env_id, events)
   end
 end

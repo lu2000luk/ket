@@ -33,7 +33,9 @@ defmodule Ket.Error do
     unsupported_codec: 415,
     unsupported_dict: 415,
     misdirected_request: 421,
-    rate_limited: 429
+    rate_limited: 429,
+    # live tail caps (08 §2.7)
+    tail_limit: 429
   }
 
   @spec new(atom(), String.t(), map()) :: t()
