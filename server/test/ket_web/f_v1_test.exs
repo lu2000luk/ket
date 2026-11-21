@@ -126,6 +126,10 @@ defmodule KetWeb.FV1Test do
              f["b"]
 
     refute Map.has_key?(f["b"], "experimentId")
+
+    # a json flag tracks no exposures by default (05 §9): the SDKs read `track: false` from the result
+    assert f["j"]["track"] == false
+    refute Map.has_key?(f["b"], "track")
     assert f["s"]["value"] === "A"
     assert f["n"]["value"] === 1.5
     # an integer flag stays an integer on the wire (3.0 was stored as 3)

@@ -63,7 +63,8 @@ defmodule Ket.Flags.Eval do
     @doc """
     The wire form of `/f/v1/evaluate` and the `flags.evaluate` Op: `value` always, `variant`, `reason`, `reasonDetail`,
     `ruleId`, `fv`, `id` (flag id), `experimentId`, `errorCode` and `enum` (enum flags: the declared member list, the
-    05 §4.3 name, R-14) when set.
+    05 §4.3 name, R-14) when set, and `track: false` for a served flag with exposure tracking off (the SDKs then log no
+    `$flag_exposure`; `ERROR` and `UNVERIFIED` results are never exposed, so they leave it out).
     """
     @spec json(t()) :: map()
     def json(%__MODULE__{} = r) do
@@ -76,7 +77,8 @@ defmodule Ket.Flags.Eval do
         {"id", r.flag_id},
         {"experimentId", r.experiment_id},
         {"errorCode", r.error_code},
-        {"enum", r.members}
+        {"enum", r.members},
+        {"track", if(r.track == false and r.reason not in ~w(ERROR UNVERIFIED), do: false)}
       ]
       |> Enum.reject(&is_nil(elem(&1, 1)))
       |> Map.new()

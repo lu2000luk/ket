@@ -269,6 +269,22 @@ describe("exposures", () => {
     expect(ex).toHaveLength(2);
   });
 
+  test("track: false on a result logs no exposure; the field stays internal", async () => {
+    const edge = mockEdge((r) =>
+      r.path === EVAL
+        ? flagsBody({ cfg: { value: { a: 1 }, reason: "STATIC", track: false } })
+        : undefined,
+    );
+    const ket = mk({ consent: "granted" });
+    await ket.flags.ready();
+    expect(ket.flags.getDetails("cfg", {})).toEqual({
+      key: "cfg",
+      value: { a: 1 },
+      reason: "STATIC",
+    });
+    expect(await exposures(edge, ket)).toEqual([]);
+  });
+
   test("the unit is the app user once identified", async () => {
     const edge = mockEdge((r) => (r.path === EVAL ? flagsBody({ checkout }) : undefined));
     const ket = mk({ consent: "granted" });
