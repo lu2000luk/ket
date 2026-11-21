@@ -28,7 +28,12 @@ defmodule Ket.Cohorts.CSV do
 
     with :ok <- check_size(csv),
          :ok <- check_delim(delim) do
-      lines = csv |> String.splitter(["\r\n", "\n"]) |> Stream.with_index(1)
+      # Excel's "CSV UTF-8" starts with a BOM, which String.trim/1 keeps
+      lines =
+        csv
+        |> String.replace_prefix("﻿", "")
+        |> String.splitter(["\r\n", "\n"])
+        |> Stream.with_index(1)
 
       acc = %{
         col: opts[:column] || 0,

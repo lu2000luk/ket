@@ -190,6 +190,13 @@ defmodule Ket.Cohorts.Definition do
     {"user_id IN (#{sub})", params}
   end
 
+  # every user's count is >= 0, none is < 0 (users without the event have no counts row, so IN would miss them)
+  defp rule_sql(%{"scope" => "behavior", "op" => "gte", "value" => 0}, _ctx, params),
+    do: {"1", params}
+
+  defp rule_sql(%{"scope" => "behavior", "op" => "lt", "value" => 0}, _ctx, params),
+    do: {"0", params}
+
   defp rule_sql(%{"scope" => "behavior"} = r, ctx, params) do
     {e, params} = Params.bind(params, r["event"], "String")
     {d, params} = Params.bind(params, r["days"], "Int64")

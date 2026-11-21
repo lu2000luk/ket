@@ -9,8 +9,9 @@ defmodule Ket.Cohorts.Actors do
       unset; `$other` and group breakdowns are refused;
     * a funnel step: `%{"step" => k}` (1-based) is the users who reached step k; with `"dropoff" => true` those who
       reached step k-1 and not k; `"breakdown"` narrows to one first-step breakdown value;
-    * a retention cell: `%{"cohort" => ts, "period" => k}`: the users of the start cohort `ts` (the row's `ts`) who
-      came back in period k (period 0: the whole cohort).
+    * a retention cell: `%{"cohort" => ts, "period" => k}`: the users of the start cohort `ts` (the row's `ts`) whom
+      column k counts (period 0: the whole cohort), following `brackets` and `cumulative` as the chart does;
+      `"breakdown"` narrows to one row value (`$none`, `$other` included).
 
   The insight is validated and compiled the same way as `insights.query` (same filters, range, timezone and
   limits), reusing the funnel outcome and the retention helpers, so the cohort matches the chart. Insights
@@ -73,10 +74,13 @@ defmodule Ket.Cohorts.Actors do
   # ---- retention ----
 
   defp kind(%{kind: "retention"} = ast, prep, ctx, sel) do
-    %{type: type, periods: n} = ast.retention
+    %{type: type, bounds: bounds} = ast.retention
+    # periods read after the range: up to the end of the last column, as the chart
+    n = bounds |> List.last() |> elem(1)
 
-    with {:ok, k} <- index(sel["period"], n, "period"),
-         {:ok, c} <- ts(sel["cohort"], "cohort") do
+    with {:ok, k} <- index(sel["period"], length(bounds), "period"),
+         {:ok, c} <- ts(sel["cohort"], "cohort"),
+         :ok <- retention_bd(ast.breakdown, sel["breakdown"]) do
       unit = prep.interval
       u = Range.interval_sql(unit)
       params = Params.new(ctx.env_id, prep.timezone, ctx.now)
@@ -85,7 +89,18 @@ defmodule Ket.Cohorts.Actors do
       {sc, params} = Retention.event_cond(start, ctx, params)
       {rc, params} = Retention.event_cond(List.first(rest, start), ctx, params)
       {where, params} = Retention.where(ast, prep, ctx, params)
+      {bd_sel, from, params} = Retention.breakdown_sel(ast, ctx, where, sc, params)
       {cp, params} = Params.bind(params, c, "Int64")
+
+      {bdw, params} =
+        case sel["breakdown"] do
+          nil ->
+            {"", params}
+
+          v ->
+            {p, params} = Params.bind(params, v, "String")
+            {" AND bd = #{p}", params}
+        end
 
       starts =
         case type do
@@ -100,14 +115,14 @@ defmodule Ket.Cohorts.Actors do
       WITH #{with_sql},
            least(toTimeZone(toTimeZone(to_ts, {tz:String}) + INTERVAL #{n} #{u}, 'UTC'), now_ts + toIntervalMillisecond(1)) AS ret_to
       SELECT DISTINCT u AS user_id FROM (
-        SELECT #{ctx.canon_fn}(user_id) AS u, minIf(ts, #{sc}) AS first, #{starts} AS starts,
+        SELECT #{ctx.canon_fn}(user_id) AS u, minIf(ts, #{sc}) AS first, #{bd_sel} AS bd, #{starts} AS starts,
                groupBitmapStateIf(toUInt32(#{Retention.pidx(unit, "ts")}), #{rc}) AS rets
-        FROM #{ctx.database}.events
+        FROM #{from}
         WHERE #{where}
           AND ts >= from_ts AND ts < ret_to AND (#{sc} OR #{rc})
         GROUP BY u
       ) ARRAY JOIN starts AS st
-      WHERE toUnixTimestamp(st.2) = #{cp} AND (#{k} = 0 OR bitmapContains(rets, toUInt32(st.1 + #{k})))
+      WHERE toUnixTimestamp(st.2) = #{cp} AND #{Retention.cell_hit(ast.retention, k)} = 1#{bdw}
       """
 
       {:ok, {sql, params.map}}
@@ -197,6 +212,12 @@ defmodule Ket.Cohorts.Actors do
 
   defp breakdown(_bd, _v, _ctx, _params),
     do: bad("save as cohort takes event or user property breakdowns")
+
+  # the chart's own row value, so `$none` and `$other` (top `limit`) select their rows as shown
+  defp retention_bd(_bd, nil), do: :ok
+  defp retention_bd(nil, _v), do: bad("the insight has no breakdown")
+  defp retention_bd(_bd, v) when is_binary(v), do: :ok
+  defp retention_bd(_bd, _v), do: bad("breakdown is a string")
 
   defp funnel_bd(nil, params), do: {:ok, {"", params}}
   defp funnel_bd("$other", _params), do: bad("$other is not a single breakdown value")

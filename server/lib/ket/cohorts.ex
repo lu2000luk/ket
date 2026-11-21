@@ -66,8 +66,11 @@ defmodule Ket.Cohorts do
   def create(project_id, attrs) do
     kind = attrs[:kind] || :dynamic
 
+    serialize(project_id)
+
     with {:ok, definition} <- Definition.check(kind, attrs[:definition]),
          :ok <- check_refs(project_id, nil, definition),
+         :ok <- check_insight(project_id, definition),
          {:ok, c} <-
            %Cohort{project_id: project_id}
            |> Cohort.changeset(Map.merge(attrs, %{kind: kind, definition: definition}))
@@ -82,6 +85,8 @@ defmodule Ket.Cohorts do
   @doc "Updates name, description or definition (the kind is fixed) and queues a materialization."
   @spec update(String.t(), String.t(), map) :: {:ok, Cohort.t()} | {:error, Error.t()}
   def update(project_id, id, attrs) do
+    serialize(project_id)
+
     with {:ok, c} <- get(project_id, id),
          {:ok, attrs} <- checked_definition(c, Map.delete(attrs, :kind)),
          {:ok, c} <- c |> Cohort.changeset(attrs) |> Repo.update() |> result() do
@@ -94,6 +99,7 @@ defmodule Ket.Cohorts do
   defp checked_definition(c, %{definition: d} = attrs) when not is_nil(d) do
     with {:ok, d} <- Definition.check(c.kind, d),
          :ok <- check_refs(c.project_id, c.id, d),
+         :ok <- check_insight(c.project_id, d),
          do: {:ok, %{attrs | definition: d}}
   end
 
@@ -102,12 +108,16 @@ defmodule Ket.Cohorts do
   @doc "Soft-deletes a cohort no live cohort references; its members are tombstoned in every env."
   @spec delete(String.t(), String.t()) :: {:ok, Cohort.t()} | {:error, Error.t()}
   def delete(project_id, id) do
+    serialize(project_id)
+
     with {:ok, c} <- get(project_id, id),
          :ok <- unreferenced(c),
          {:ok, c} <-
            c |> Ecto.Changeset.change(deleted_at: DateTime.utc_now()) |> Repo.update() |> result() do
       enqueue(c)
       bump(c.project_id)
+      # `member_of/3` reads live cohorts only: drop cached answers that still hold this one
+      Enum.each(Tenancy.list_environments(project_id), &Membership.changed(&1.id))
       {:ok, c}
     end
   end
@@ -243,6 +253,47 @@ defmodule Ket.Cohorts do
   defp result({:ok, _} = ok), do: ok
   defp result({:error, cs}), do: {:error, Error.from_changeset(cs)}
 
+  # check_refs/unreferenced read the project's cohorts, then write: one edit per project at a time, so two
+  # concurrent edits cannot each pass against the other's old rules and commit a cycle. Write Ops run in a
+  # transaction; on SQLite `Repo.transact_write/2` (IMMEDIATE) already serializes writers.
+  defp serialize(project_id) do
+    if Repo.dialect() == :postgres,
+      do:
+        Repo.query!("SELECT pg_advisory_xact_lock(hashtext($1))", ["ket.cohorts:" <> project_id])
+
+    :ok
+  end
+
+  # a stored "save as cohort" definition (also via create, update, duplicate) must compile, in an env of the project
+  defp check_insight(project_id, %{"insight" => i}) do
+    {:ok, env} = Ecto.UUID.cast(i["env_id"])
+
+    if Enum.any?(Tenancy.list_environments(project_id), &(env_uuid(&1.id) == env)) do
+      with {:ok, _} <- Actors.select_sql(i["query"], i["select"], insight_opts(project_id, i)),
+           do: :ok
+    else
+      bad("insight.env_id is not an environment of the project")
+    end
+  end
+
+  defp check_insight(_project_id, _definition), do: :ok
+
+  defp insight_opts(project_id, i) do
+    prj = Tenancy.get_project(project_id)
+
+    [
+      env_id: i["env_id"],
+      timezone: (prj && prj.timezone) || "UTC",
+      group_types: Ket.Groups.type_indexes(project_id),
+      now: DateTime.from_unix!(i["now"], :millisecond)
+    ]
+  end
+
+  defp env_uuid(env_id) do
+    {:ok, bin} = Ket.ID.decode(env_id, "env")
+    Ecto.UUID.load!(bin)
+  end
+
   # nested cohorts: live, same project, no cycle, depth <= 3 for every cohort of the project after the change
   defp check_refs(project_id, id, definition) do
     graph =
@@ -292,12 +343,20 @@ defmodule Ket.Cohorts do
 
   # ---- materialization ----
 
-  @doc "Queues one env-wide run for every env of every project with a live cohort (the 15-minute cron)."
+  @doc """
+  Queues one env-wide run for every env of every project with a live cohort, or with a deleted one whose members
+  are not tombstoned yet (the 15-minute cron).
+  """
   @spec enqueue_all() :: :ok
   def enqueue_all do
     projects =
       Repo.all(
-        from c in Cohort, where: is_nil(c.deleted_at), distinct: true, select: c.project_id
+        from c in Cohort,
+          left_join: s in State,
+          on: s.cohort_id == c.id,
+          where: is_nil(c.deleted_at) or not is_nil(s.cohort_id),
+          distinct: true,
+          select: c.project_id
       )
 
     for p <- projects,
@@ -308,8 +367,9 @@ defmodule Ket.Cohorts do
   end
 
   @doc """
-  Materializes every live cohort of the env's project, nested ones first; a failing cohort does not stop the rest.
-  Returns the ids of the cohorts that failed.
+  Materializes every live cohort of the env's project, nested ones first, then tombstones the deleted cohorts that
+  still have a state row in the env (their delete run failed); a failing cohort does not stop the rest. Returns the
+  ids of the cohorts that failed.
   """
   @spec materialize_env(String.t(), keyword) :: :ok | {:error, [String.t()]}
   def materialize_env(env_id, opts \\ []) do
@@ -321,8 +381,18 @@ defmodule Ket.Cohorts do
         cohorts = list(env.project_id)
         graph = Map.new(cohorts, &{&1.id, Definition.refs(&1.definition)})
 
+        deleted =
+          Repo.all(
+            from c in Cohort,
+              join: s in State,
+              on: s.cohort_id == c.id and s.env_id == ^env_id,
+              where: c.project_id == ^env.project_id and not is_nil(c.deleted_at),
+              order_by: c.id
+          )
+
         cohorts
-        |> Enum.sort_by(&level(graph, &1.id))
+        |> Enum.sort_by(&level(graph, &1.id, 0))
+        |> Kernel.++(deleted)
         |> Enum.reject(&match?({:ok, _}, materialize(env_id, &1, opts)))
         |> case do
           [] -> :ok
@@ -331,8 +401,15 @@ defmodule Ket.Cohorts do
     end
   end
 
-  defp level(graph, id),
-    do: graph |> Map.get(id, []) |> Enum.map(&(level(graph, &1) + 1)) |> Enum.max(fn -> 0 end)
+  # bounded: a cycle (which check_refs refuses) must not recurse forever
+  defp level(_graph, _id, d) when d > @max_depth, do: 0
+
+  defp level(graph, id, d),
+    do:
+      graph
+      |> Map.get(id, [])
+      |> Enum.map(&(level(graph, &1, d + 1) + 1))
+      |> Enum.max(fn -> 0 end)
 
   @doc """
   Materializes one cohort (a `%Cohort{}` or an id, deleted ones included) in one env. A deleted cohort is
@@ -367,8 +444,7 @@ defmodule Ket.Cohorts do
   end
 
   defp run_materialize(env_id, %Cohort{deleted_at: nil} = c, opts) do
-    prev = Repo.get_by(State, env_id: env_id, cohort_id: c.id)
-    version = max(System.os_time(:microsecond), ((prev && prev.version) || 0) + 1)
+    version = next_version(env_id, c)
 
     with {:ok, ch} <- ch(env_id, c, :write, opts),
          :ok <- insert_members(c, ch, version),
@@ -385,12 +461,24 @@ defmodule Ket.Cohorts do
     end
   end
 
+  # the state row stays until the tombstone lands, so the cron retries it (`materialize_env/2`)
   defp run_materialize(env_id, %Cohort{} = c, opts) do
     with {:ok, ch} <- ch(env_id, c, :write, opts),
-         :ok <- tombstone(ch, System.os_time(:microsecond)) do
+         :ok <- tombstone(ch, next_version(env_id, c)) do
       Repo.delete_all(from s in State, where: s.env_id == ^env_id and s.cohort_id == ^c.id)
       {:ok, :deleted}
+    else
+      {:error, e} ->
+        Logger.warning("cohort #{c.id} in #{env_id}: tombstone failed (#{e.code})")
+        record(env_id, c.id, last_error: "#{e.code}: #{e.message}")
+        {:error, e}
     end
+  end
+
+  # above the last version even when this node's clock is behind the one that wrote it
+  defp next_version(env_id, c) do
+    prev = Repo.get_by(State, env_id: env_id, cohort_id: c.id)
+    max(System.os_time(:microsecond), ((prev && prev.version) || 0) + 1)
   end
 
   defp insert_members(%Cohort{kind: :dynamic} = c, ch, version) do
@@ -411,16 +499,9 @@ defmodule Ket.Cohorts do
     if i["env_id"] != ch.ctx.env_id do
       :ok
     else
-      prj = Tenancy.get_project(c.project_id)
-
-      ctx_opts = [
-        env_id: ch.ctx.env_id,
-        database: ch.ctx.database,
-        canon_fn: ch.ctx.canon_fn,
-        timezone: (prj && prj.timezone) || "UTC",
-        group_types: Ket.Groups.type_indexes(c.project_id),
-        now: DateTime.from_unix!(i["now"], :millisecond)
-      ]
+      ctx_opts =
+        [env_id: ch.ctx.env_id, database: ch.ctx.database, canon_fn: ch.ctx.canon_fn] ++
+          Keyword.delete(insight_opts(c.project_id, i), :env_id)
 
       with {:ok, {select, params}} <- Actors.select_sql(i["query"], i["select"], ctx_opts) do
         sql = """
@@ -553,23 +634,31 @@ defmodule Ket.Cohorts do
 
       case cache? && Membership.get(ch.ctx.env_id, u) do
         {:ok, ids} -> ids
-        _ -> read_member_of(ch, u, cache?)
+        _ -> read_member_of(env_id, ch, u, cache?)
       end
     else
       _ -> []
     end
   end
 
-  defp read_member_of(ch, u, cache?) do
+  # the live cohorts' ids bound the read to one primary-key range per cohort and drop deleted cohorts
+  defp read_member_of(env_id, ch, u, cache?) do
     gen = Membership.gen(ch.ctx.env_id)
+
+    live =
+      case Tenancy.get_environment(env_id) do
+        nil -> []
+        env -> for id <- Repo.all(from c in live(env.project_id), select: c.id), do: coh_uuid(id)
+      end
 
     sql = """
     SELECT DISTINCT toString(cohort_id) AS c FROM #{ch.ctx.database}.cohort_members FINAL
-    WHERE env_id = {env:UUID} AND user_id = #{ch.ctx.canon_fn}({u:UUID}) AND is_deleted = 0
+    WHERE env_id = {env:UUID} AND cohort_id IN {ids:Array(UUID)}
+      AND user_id = #{ch.ctx.canon_fn}({u:UUID}) AND is_deleted = 0
     ORDER BY c
     """
 
-    case query(ch, sql, %{"env" => ch.ctx.env_id, "u" => u}, []) do
+    case query(ch, sql, %{"env" => ch.ctx.env_id, "u" => u, "ids" => live}, []) do
       {:ok, %{rows: rows}} ->
         ids = for [c] <- rows, do: Ket.ID.encode("coh", Ecto.UUID.dump!(c))
         if cache?, do: Membership.put(ch.ctx.env_id, u, gen, ids)
@@ -679,6 +768,9 @@ defmodule Ket.Cohorts do
             FROM #{ch.ctx.database}.user_properties
             WHERE env_id = {env:UUID} AND key IN {keys:Array(String)}
               AND #{ch.ctx.canon_fn}(user_id) IN (#{page})
+              AND (user_id IN (#{page}) OR user_id IN (
+                SELECT from_user_id FROM #{ch.ctx.database}.user_id_overrides
+                WHERE env_id = {env:UUID} AND to_user_id IN (#{page})))
             GROUP BY u, k HAVING d = 0 AND vt != 'null'
           ) GROUP BY u
         ) AS p ON p.u = m.user_id
@@ -720,7 +812,11 @@ defmodule Ket.Cohorts do
   end
 
   defp csv_cell(nil), do: ""
-  defp csv_cell(v) when is_binary(v), do: v
+
+  # end users set these strings: a leading = + - @ tab or CR makes a spreadsheet run the cell as a formula
+  defp csv_cell(v) when is_binary(v),
+    do: if(String.starts_with?(v, ["=", "+", "-", "@", "\t", "\r"]), do: "'" <> v, else: v)
+
   defp csv_cell(v) when is_number(v) or is_boolean(v), do: to_string(v)
   defp csv_cell(v), do: Jason.encode!(v)
 
@@ -786,10 +882,13 @@ defmodule Ket.Cohorts do
 
   defp ch(env_id, c, mode, opts) do
     with {:ok, ch} <- conn_ctx(env_id, mode, opts) do
-      {:ok, bin} = Ket.ID.decode(c.id, "coh")
-      {:ok, cohort} = Ecto.UUID.load(bin)
-      {:ok, Map.put(ch, :cohort, cohort)}
+      {:ok, Map.put(ch, :cohort, coh_uuid(c.id))}
     end
+  end
+
+  defp coh_uuid(id) do
+    {:ok, bin} = Ket.ID.decode(id, "coh")
+    Ecto.UUID.load!(bin)
   end
 
   defp conn_ctx(env_id, mode, opts) do

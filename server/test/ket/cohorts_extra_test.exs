@@ -126,6 +126,21 @@ defmodule Ket.CohortsExtraTest do
       assert {:error, %Ket.Error{code: :invalid_input}} =
                Ops.run("cohorts.member_of", c.viewer, %{env_id: c.env, user_id: "nope"})
     end
+
+    test "a deleted cohort is not listed before its members are tombstoned", c do
+      F.events(c.fx, [{"d1", 1, "m", day(1), env: c.envu}, {"d2", 1, "n", day(1), env: c.envu}])
+      m = create!(c, did("m"))
+      n = create!(c, did("n"))
+      materialize!(c, m.id)
+      materialize!(c, n.id)
+      assert Cohorts.member_of(c.env, usr(1)) == Enum.sort([m.id, n.id])
+
+      # the delete job has not run: the rows are still live in ClickHouse
+      {:ok, _} = Cohorts.delete(c.prj.id, n.id)
+      :sys.get_state(Ket.Cohorts.Membership)
+      assert Cohorts.member_of(c.env, usr(1)) == [m.id]
+      assert Cohorts.member_of(c.env, usr(1), cache: false) == [m.id]
+    end
   end
 
   describe "CSV upload" do
@@ -153,6 +168,10 @@ defmodule Ket.CohortsExtraTest do
                CSV.parse("nope", id_type: "user_id")
 
       assert {:error, %{code: :invalid_input}} = CSV.parse(String.duplicate("x", 9 * 1024 * 1024))
+
+      # Excel "CSV UTF-8" starts with a BOM
+      assert {:ok, %{ids: ["u1"], accepted: 1}} = CSV.parse("﻿app_user_id\nu1")
+      assert {:ok, %{ids: ["a@x.io"]}} = CSV.parse("﻿email,n\na@x.io,1", column: "email")
     end
 
     test "creates a static cohort, then replaces and appends its ids", c do
@@ -377,6 +396,74 @@ defmodule Ket.CohortsExtraTest do
       F.events(c.fx, [{"o1", 1, "view", day(2), env: uuid(other.id, "env")}])
       assert {:ok, %{size: 0}} = Cohorts.materialize(other.id, back.id)
     end
+
+    test "a retention cell follows cumulative, brackets and the breakdown row", c do
+      # day(2)'s cohort: user 1 also returns in period 2, user 2 in period 1
+      F.events(c.fx, [{"v5", 1, "view", "#{Date.utc_today()} 00:00:01", env: c.envu}])
+
+      q = %{
+        kind: "retention",
+        date_range: %{from: "-7d"},
+        interval: "day",
+        series: [%{event: "view"}, %{event: "view"}],
+        retention: %{periods: 3}
+      }
+
+      saved = fn query, sel ->
+        {:ok, coh} = from_insight(c, query, sel)
+        materialize!(c, coh.id)
+        members(c, coh.id)
+      end
+
+      cohort = bucket(2)
+      assert saved.(q, %{cohort: cohort, period: 1}) == [usr(2)]
+
+      assert saved.(put_in(q.retention[:cumulative], true), %{cohort: cohort, period: 1}) ==
+               [usr(1), usr(2)]
+
+      # column 1 covers periods 1-2
+      assert saved.(%{q | retention: %{brackets: [2]}}, %{cohort: cohort, period: 1}) ==
+               [usr(1), usr(2)]
+
+      bq = Map.put(q, :breakdown, %{scope: "event", prop: "$os"})
+      assert saved.(bq, %{cohort: cohort, period: 0, breakdown: "ios"}) == [usr(1)]
+
+      assert {:error, %Ket.Error{code: :invalid_input}} =
+               from_insight(c, q, %{cohort: cohort, period: 0, breakdown: "ios"})
+    end
+
+    test "an insight definition saved through cohorts.create is checked", c do
+      {:ok, other} = Tenancy.create_org(%{slug: "other", name: "O"})
+      {:ok, op} = Tenancy.create_project(%{org_id: other.id, slug: "o", name: "O"})
+
+      {:ok, oe} =
+        Tenancy.create_environment(%{project_id: op.id, slug: "p", name: "P", kind: :production})
+
+      q = %{kind: "trends", date_range: %{from: "-7d"}, series: [%{event: "view"}]}
+
+      def_for =
+        &%{insight: %{env_id: &1, query: &2, select: %{series: 0}, now: 1_700_000_000_000}}
+
+      assert {:ok, _} =
+               Ops.run("cohorts.create", c.admin, %{
+                 project_id: c.prj.id,
+                 name: "ok",
+                 kind: "static",
+                 definition: def_for.(c.envu, q)
+               })
+
+      for d <- [def_for.(uuid(oe.id, "env"), q), def_for.(c.envu, Map.put(q, :kind, "paths"))],
+          do:
+            assert(
+              {:error, %Ket.Error{code: :invalid_input}} =
+                Ops.run("cohorts.create", c.admin, %{
+                  project_id: c.prj.id,
+                  name: "bad",
+                  kind: "static",
+                  definition: d
+                })
+            )
+    end
   end
 
   test "size history, newest first", c do
@@ -433,6 +520,27 @@ defmodule Ket.CohortsExtraTest do
            ]
 
     refute Map.has_key?(page2, :csv)
+
+    # a formula from an end user is neutralized; a property stored under a merged id still reads
+    props(c, [{2, "evil", ~s("=1+1"), 1}, {9, "alias", ~s("via9"), 1}])
+
+    Ch.query!(c.fx.w, """
+    INSERT INTO #{c.fx.db}.user_id_overrides (env_id, from_user_id, to_user_id, from_distinct_id, reason, version, is_deleted, created_at)
+    SELECT toUUID('#{c.envu}'), toUUID('#{F.uuid(9)}'), toUUID('#{F.uuid(2)}'), 'x', 'identify', 1, 0, now64(3)
+    """)
+
+    Ch.query!(c.fx.w, "SYSTEM RELOAD DICTIONARY #{c.fx.db}.user_overrides_dict")
+
+    {:ok, page3} =
+      Ops.run("cohorts.export", c.viewer, %{
+        env_id: c.env,
+        id: coh.id,
+        properties: ["evil", "alias"],
+        format: "csv",
+        after: page.next
+      })
+
+    assert page3.csv == "user_id,evil,alias\r\n#{usr(2)},'=1+1,via9\r\n"
 
     {:ok, %{members: [%{properties: %{}}, _]}} =
       Ops.run("cohorts.export", c.viewer, %{env_id: c.env, id: coh.id})

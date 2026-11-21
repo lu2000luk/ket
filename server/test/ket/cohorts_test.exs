@@ -410,6 +410,46 @@ defmodule Ket.CohortsTest do
       assert Cohorts.states(coh.id) == []
     end
 
+    @tag :capture_log
+    test "a failed tombstone is kept and retried by the cron, above a version from a clock ahead",
+         c do
+      props(c, [{1, "country", ~s("IT"), 1}])
+      F.events(c.fx, [{"a", 1, "view", day(1), env: c.envu}])
+      coh = it_cohort(c)
+      materialize!(c, coh.id)
+
+      # the last run came from a node whose clock is an hour ahead of this one
+      Repo.update_all(from(s in Ket.Cohorts.State, where: s.cohort_id == ^coh.id),
+        set: [version: System.os_time(:microsecond) + 3_600_000_000]
+      )
+
+      materialize!(c, coh.id)
+      {:ok, stored} = Cohorts.get(c.prj.id, coh.id)
+      {:ok, _} = Ops.run("cohorts.delete", c.admin, %{project_id: c.prj.id, id: coh.id})
+      Repo.delete_all(Oban.Job)
+
+      assert {:error, %Ket.Error{code: :unavailable}} =
+               Cohorts.materialize(c.env, coh.id, conn: :no_such_pool)
+
+      assert [%{last_error: "unavailable" <> _}] = Cohorts.states(coh.id)
+      assert {:ok, %{members: [_]}} = Cohorts.members(c.env, stored)
+
+      assert :ok = Materialize.perform(%Oban.Job{args: %{}})
+      Oban.drain_queue(queue: :cohorts)
+      assert {:ok, %{members: []}} = Cohorts.members(c.env, stored)
+      assert Cohorts.states(coh.id) == []
+    end
+
+    test "count rules with value 0: gte is everyone, lt nobody", c do
+      F.events(c.fx, [{"a", 1, "view", day(1), env: c.envu}, {"b", 2, "m", day(1), env: c.envu}])
+      gte = create!(c, %{name: "gte0", definition: rules_def([behavior("gte", 0, 30)])})
+      lt = create!(c, %{name: "lt0", definition: rules_def([behavior("lt", 0, 30)])})
+      materialize!(c, gte.id)
+      materialize!(c, lt.id)
+      assert members(c, gte.id) == Enum.sort([usr(1), usr(2)])
+      assert members(c, lt.id) == []
+    end
+
     test "the cron queues one run per env, which materializes nested cohorts after their parts",
          c do
       props(c, [{1, "country", ~s("IT"), 1}, {2, "country", ~s("IT"), 1}])
