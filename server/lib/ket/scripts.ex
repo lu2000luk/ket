@@ -5,7 +5,9 @@ defmodule Ket.Scripts do
   `Ket.Scripts.HookCatalog`: the hook catalog, exported by `mix ket.gen.hooks`, and `Ket.Scripts.Dispatch`: hook
   dispatch over each env's handler registry, sync and `.background` (roadmap #49), and from inside a job for
   always-durable hooks (`Ket.Scripts.Jobs.WebhookReceive`, #59). `Ket.Scripts.DeadLetters`: the discarded jobs of
-  the `scripts` queue (03 §10.2). The control plane arrives with later roadmap steps.
+  the `scripts` queue (03 §10.2). `Ket.Scripts.Schedules`: cron schedules (`schedules.cron:<name>`, roadmap #61),
+  fired by the per-minute `Ket.Scripts.Jobs.Scheduler` as `Ket.Scripts.Jobs.Cron` jobs. The control plane arrives
+  with later roadmap steps.
   """
   use Boundary,
     deps: [
@@ -29,10 +31,14 @@ defmodule Ket.Scripts do
       Dispatch,
       Dispatch.Registry,
       HookCatalog,
+      Jobs.Cron,
+      Jobs.Scheduler,
       Jobs.WebhookReceive,
-      Runtime
+      Runtime,
+      Schedules,
+      Schedules.Schedule
     ]
 
   @doc "Oban queues run by `Ket.Jobs` on `jobs` nodes (03 §10.2, 01 §7.5)."
-  def jobs, do: [queues: [scripts: 20]]
+  def jobs, do: [queues: [scripts: 20], crontab: [Ket.Scripts.Jobs.Scheduler.cron()]]
 end

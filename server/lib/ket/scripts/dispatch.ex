@@ -66,7 +66,7 @@ defmodule Ket.Scripts.Dispatch do
   alias Ket.Flags.Hash
   alias Ket.Scripts.Bridge.Events
   alias Ket.Scripts.Dispatch.{Breaker, Effects, Observe, Registry, Result, Stats}
-  alias Ket.Scripts.{HookCatalog, Runtime}
+  alias Ket.Scripts.{HookCatalog, Runtime, Schedules}
 
   @background Ket.Scripts.Dispatch.Background
   # 03 §6.2 rule 6: the floor under the hook's p50
@@ -95,10 +95,16 @@ defmodule Ket.Scripts.Dispatch do
   @doc """
   Installs (or atomically replaces) the handler registry of `env_id`:
   `%{version, project_id, org_id, hooks: %{hook_id => [handler]}}`, sync and `.background` ids side by side.
-  Every hook id must parse (`Ket.Scripts.HookCatalog.parse_id/1`), else nothing is installed.
+  Every hook id must parse (`Ket.Scripts.HookCatalog.parse_id/1`) and every `schedules.cron` handler must carry a
+  valid `schedule` (`Ket.Scripts.Schedules.validate_hooks/1`), else nothing is installed. The scheduler syncs
+  `script_schedules` from the installed registry on its next tick.
   """
   @spec install(String.t(), map()) :: :ok | {:error, Error.t()}
-  defdelegate install(env_id, registry), to: Registry
+  def install(env_id, %{hooks: hooks} = registry) when is_map(hooks) do
+    with :ok <- Schedules.validate_hooks(hooks), do: Registry.install(env_id, registry)
+  end
+
+  def install(env_id, registry), do: Registry.install(env_id, registry)
 
   @doc "Whether `env_id` has an `events.trigger` handler (either variant) for event `name`. O(1), for ingest."
   @spec subscribed?(String.t(), String.t()) :: boolean()
@@ -716,7 +722,7 @@ defmodule Ket.Scripts.Dispatch do
     h
     |> Map.take(
       ~w(script script_id priority canary_bp timeout_ms durable fail_mode sample ttl_ms auth cors
-                    rate_limit)a
+                    rate_limit schedule)a
     )
     |> Map.merge(%{
       stable: Map.take(h.stable, @target),
