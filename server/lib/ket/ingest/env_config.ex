@@ -18,14 +18,19 @@ defmodule Ket.Ingest.EnvConfig do
 
   Per-node ETS cache. An entry is dropped when its env's `cfg:<env_id>` topic carries `{:cfg_changed, _, _}`
   (01 §5.5: settings, definitions and every other config change), which `Ket.Ingest.Tables` listens to for every
-  env loaded on the node; the 10 s TTL is the backstop for changes that send none (keys, clients, registries). App
-  DB unreachable: the defaults (no IP stored, 365 d, no registry check, no governance), cached for 2 s.
+  env loaded on the node; the 10 s TTL is the backstop for changes that send none (keys, clients, registries). One
+  process per env reloads an expired entry while the others keep using it. App DB unreachable: the last loaded
+  config stays in use (retried every 2 s); with none, `fetch/1` answers `unavailable` (governance never fails open).
   """
   require Logger
+
+  alias Ket.Error
 
   @table :ket_ingest_env_config
   @ttl_ms 10_000
   @fail_ttl_ms 2_000
+  # a reload lock older than this belongs to a process that died mid-load
+  @lock_ms 5_000
 
   @type key_settings :: %{
           optional(:allowed_origins) => [String.t()],
@@ -74,14 +79,24 @@ defmodule Ket.Ingest.EnvConfig do
   @doc false
   def create, do: :ets.new(@table, [:set, :public, :named_table, read_concurrency: true])
 
-  @doc "The env's config, cached per node."
-  @spec get(String.t()) :: t()
-  def get(env_id) do
+  @doc "The env's config, cached per node; `unavailable` when it was never loaded and the app DB fails."
+  @spec fetch(String.t()) :: {:ok, t()} | {:error, Error.t()}
+  def fetch(env_id) do
     now = System.monotonic_time(:millisecond)
 
     case lookup(env_id) do
-      {c, expires} when expires > now -> c
-      _ -> load(env_id, now)
+      {c, expires} when expires > now -> {:ok, c}
+      {c, _} -> if lock(env_id, now), do: reload(env_id, now, c), else: {:ok, c}
+      nil -> reload(env_id, now, nil)
+    end
+  end
+
+  @doc "`fetch/1`, raising when the config is unavailable."
+  @spec get(String.t()) :: t()
+  def get(env_id) do
+    case fetch(env_id) do
+      {:ok, c} -> c
+      {:error, e} -> raise e.message
     end
   end
 
@@ -158,10 +173,46 @@ defmodule Ket.Ingest.EnvConfig do
 
     watch(env_id)
     put(env_id, c, now + @ttl_ms)
+  end
+
+  # a failed load keeps `stale` (retried in 2 s); without one the request is refused, never run ungoverned
+  defp reload(env_id, now, stale) do
+    {:ok, load(env_id, now)}
   rescue
     e ->
       Logger.warning("ingest config of #{env_id} unavailable: #{Exception.message(e)}")
-      put(env_id, default(), now + @fail_ttl_ms)
+
+      case stale do
+        nil ->
+          {:error,
+           Error.new(:unavailable, "environment config unavailable", %{
+             retry_after: div(@fail_ttl_ms, 1000)
+           })}
+
+        c ->
+          {:ok, put(env_id, c, now + @fail_ttl_ms)}
+      end
+  after
+    unlock(env_id)
+  end
+
+  # single flight per env: true for the one caller that reloads (a lock past its deadline is taken over)
+  defp lock(env_id, now) do
+    key = {:lock, env_id}
+
+    :ets.insert_new(@table, {key, now + @lock_ms}) or
+      case :ets.lookup(@table, key) do
+        [{_, until}] when until <= now -> :ets.insert(@table, {key, now + @lock_ms})
+        _ -> false
+      end
+  rescue
+    ArgumentError -> true
+  end
+
+  defp unlock(env_id) do
+    :ets.delete(@table, {:lock, env_id})
+  rescue
+    ArgumentError -> true
   end
 
   # the table owner subscribes to the env's change topic once per node

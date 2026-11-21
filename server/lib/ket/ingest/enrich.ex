@@ -179,9 +179,11 @@ defmodule Ket.Ingest.Enrich do
     if blocked?(elem(ev, 0), cfg), do: {:drop, :blocked_event, ev}, else: enrich(ev, cfg, req)
   end
 
+  # built-ins (identity, flag exposures, ...) pass an allowlist; `blocked_events` can still drop them
   defp blocked?(name, cfg) do
     MapSet.member?(cfg.blocked_events, name) or
-      (cfg.event_allowlist != nil and not MapSet.member?(cfg.event_allowlist, name))
+      (cfg.event_allowlist != nil and not MapSet.member?(cfg.event_allowlist, name) and
+         not Builtin.builtin?(name))
   end
 
   defp enrich(ev, cfg, req) do
@@ -193,14 +195,16 @@ defmodule Ket.Ingest.Enrich do
     if is_bot > 0 and cfg.bot_policy == :drop do
       {:drop, :bot_dropped, ev}
     else
-      page = url(props["$current_url"])
+      # the PII policy reaches the promoted columns too; a governed URL yields no host, path, UTM or click ids
+      {col_props, _} = pii(props, cfg)
+      page = page(props, cfg)
       query = query(page)
       slug_client = if req.client == nil, do: Map.get(cfg.clients, props["$client"])
 
       {cols, codes} =
         ua_columns(props, ua)
-        |> Map.merge(url_columns(page, query, props))
-        |> Map.merge(property_columns(props))
+        |> Map.merge(url_columns(page, query, col_props))
+        |> Map.merge(property_columns(col_props))
         |> Map.merge(geo(props, ip, req))
         |> Map.reject(fn {_, v} -> v == nil end)
         |> device_type(cfg)
@@ -298,6 +302,9 @@ defmodule Ket.Ingest.Enrich do
   defp ua_columns(_props, ua), do: ua |> UA.parse() |> Map.take(@ua_fields)
 
   # -- URL, UTM and referrer (§3.6)
+
+  defp page(_props, %{pii: %{"$current_url" => _}}), do: nil
+  defp page(props, _cfg), do: url(props["$current_url"])
 
   defp url(v) when is_binary(v), do: URI.parse(v)
   defp url(_), do: nil

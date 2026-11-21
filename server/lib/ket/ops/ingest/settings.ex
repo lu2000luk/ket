@@ -158,9 +158,10 @@ defmodule Ket.Ops.Ingest.UpdateSettings do
     summary: "Change an environment's ingest settings",
     description: """
     Changes how the edge treats an environment's events; omitted fields are kept, an empty allowlist removes it. store_ip: none (default), full or truncated (/24, /48). bot_policy: tag (default) or drop.
-    blocked_events: names dropped at ingest. event_allowlist: when set, only these names are stored.
-    property_allowlist: when set, other non-$ property keys are removed. pii_props: key => hash (HMAC-SHA256) or
-    drop, in properties, set and set_once. strict_schema: names neither verified (events.update_definition) nor
+    blocked_events: names dropped at ingest. event_allowlist: when set, only these names and the $ built-ins are
+    stored. property_allowlist: when set, other non-$ property keys are removed. pii_props: key => hash (HMAC-SHA256)
+    or drop, in properties, set, set_once and promoted columns ($current_url also clears host, path, UTM and click
+    ids). strict_schema: names neither verified (events.update_definition) nor
     built-in are stored marked $unverified. key_settings: per key id, allowed_origins (publishable keys: other
     browser origins get 403) and rate/burst (events/s). Applies within seconds on every node; stored events are
     not rewritten.

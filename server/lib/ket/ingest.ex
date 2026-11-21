@@ -153,7 +153,7 @@ defmodule Ket.Ingest do
     with {:ok, early} <- early_auth(req),
          {:ok, p} <- req |> parse(early) |> Warnings.malformed(early && early.env_id),
          {:ok, auth} <- late_auth(early, p, req),
-         cfg = EnvConfig.get(auth.env_id),
+         {:ok, cfg} <- EnvConfig.fetch(auth.env_id),
          :ok <- origin(auth, cfg, req),
          :ok <- rate(key_rate(auth, cfg), req, p.count) do
       process(auth, p, req, received_at)
@@ -222,10 +222,10 @@ defmodule Ket.Ingest do
   end
 
   defp run(auth, p, req, received_at) do
-    cfg = EnvConfig.get(auth.env_id)
     offset = skew(auth, p, req, received_at)
 
-    with {:ok, d} <- p.decode.() |> Warnings.malformed(auth.env_id),
+    with {:ok, cfg} <- EnvConfig.fetch(auth.env_id),
+         {:ok, d} <- p.decode.() |> Warnings.malformed(auth.env_id),
          {events, rejected, warnings, per_event, old} =
            check(
              d.slots,
@@ -242,7 +242,7 @@ defmodule Ket.Ingest do
       {counts, per_event, gone} = enrich_warnings(enriched, per_event)
       sum = fn _, a, b -> a + b end
       warnings = Enum.reduce([dropped, group_ws, counts], warnings, &Map.merge(&2, &1, sum))
-      # dropped events (too old, bots) still name their event in `ingest_warnings`
+      # dropped events (too old, bots, blocked names) still name their event in `ingest_warnings`
       Warnings.batch(auth.env_id, rows ++ old ++ gone, rejected, warnings, per_event)
       respond(ctx(auth, p, req, received_at), rows, rejected, warnings, cfg.config_version)
     end
@@ -264,7 +264,7 @@ defmodule Ket.Ingest do
     Enum.reduce(enriched, {%{}, per_event, []}, fn {code, ev}, {counts, per, gone} ->
       counts = Map.update(counts, code, 1, &(&1 + 1))
       per = Map.update(per, elem(ev, 7), [code], &[code | &1])
-      {counts, per, if(code == :bot_dropped, do: [ev | gone], else: gone)}
+      {counts, per, if(code in [:bot_dropped, :blocked_event], do: [ev | gone], else: gone)}
     end)
   end
 
@@ -354,9 +354,10 @@ defmodule Ket.Ingest do
     {events, _dropped} = consent(auth, req, events)
 
     # enrichment gives them received_at, retention_days and the client (02 §6.5); its warnings are not reported
-    cfg = EnvConfig.get(auth.env_id)
-    {rows, _} = enrich(events, cfg, auth, req, {System.os_time(:millisecond), 0})
-    append(auth.env_id, rows)
+    with {:ok, cfg} <- EnvConfig.fetch(auth.env_id) do
+      {rows, _} = enrich(events, cfg, auth, req, {System.os_time(:millisecond), 0})
+      append(auth.env_id, rows)
+    end
   end
 
   @doc """
