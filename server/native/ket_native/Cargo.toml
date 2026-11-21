@@ -1,0 +1,21 @@
+[package]
+name = "ket_native"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["nif"]
+# Off for the fuzz targets, which link the pure kernels without the BEAM.
+nif = ["dep:rustler"]
+
+[dependencies]
+rustler = { version = "=0.37.3", optional = true }
+
+[profile.release]
+# rustler turns a panic into an Erlang exception; abort would take the node down (01 §11.4).
+panic = "unwind"

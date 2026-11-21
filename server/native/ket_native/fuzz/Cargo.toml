@@ -1,0 +1,23 @@
+[package]
+name = "ket_native-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+ket_native = { path = "..", default-features = false }
+libfuzzer-sys = "=0.4.13"
+
+[[bin]]
+name = "kernels"
+path = "fuzz_targets/kernels.rs"
+test = false
+doc = false
+bench = false
+
+# Not a member of any parent workspace.
+[workspace]
+members = ["."]

@@ -1,6 +1,7 @@
 name: native
 
-# ket_wire NIF checks (docs/plan/01 §3.4 `native`, 02 §4.14).
+# Rust NIF checks per crate (docs/plan/01 §3.4 `native`, §11.4, 02 §4.14): ket_wire (wire codec) and ket_native
+# (numeric kernels and measured-hot offloads).
 on:
   workflow_dispatch: # manual only (owner, 2026-11-21)
 
@@ -15,24 +16,43 @@ jobs:
   native:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - crate: ket_wire
+            seeds: fuzz/seeds ../../../packages/wire/vectors
+          - crate: ket_native
+            seeds: fuzz/seeds
     defaults:
       run:
-        working-directory: server/native/ket_wire
+        working-directory: server/native/${{ matrix.crate }}
     env:
       FUZZ_SECONDS: 300
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: jdx/mise-action@v5.2.10
         with:
-          install_args: rust
+          install_args: ${{ matrix.crate == 'ket_native' && 'rust erlang elixir' || 'rust' }}
       - run: rustup component add rustfmt clippy
       - uses: taiki-e/install-action@v2.90.3
         with:
-          tool: cargo-audit@0.23.0,cargo-fuzz@0.13.2
+          tool: cargo-audit@0.23.0,cargo-deny@0.20.2,cargo-fuzz@0.13.2
+      # both crates are #![forbid(unsafe_code)]; this fails if the attribute is ever dropped
+      - run: grep -q '^#!\[forbid(unsafe_code)\]' src/lib.rs
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
       - run: cargo audit
+      # licenses (MIT/Apache-2.0/BSD/ISC/Zlib/Unicode), bans, sources and advisories per deny.toml
+      - run: cargo deny check
+      # the kernels against their Elixir oracles (StreamData properties, 01 §11.4); compiles the NIF through rustler
+      - name: Differential tests against the Elixir oracle
+        if: matrix.crate == 'ket_native'
+        working-directory: server
+        env:
+          MIX_ENV: test
+        run: mix deps.get && mix test test/ket/behavior/kernels_test.exs
       - name: Fuzz each target
         env:
           # lets the pinned stable toolchain take cargo-fuzz's -Z flags (docs/spikes/S4.md)
@@ -40,12 +60,14 @@ jobs:
         run: |
           for t in $(cargo fuzz list); do
             mkdir -p "fuzz/corpus/$t"
-            cargo fuzz run --target x86_64-unknown-linux-gnu "$t" "fuzz/corpus/$t" fuzz/seeds ../../../packages/wire/vectors -- -dict="fuzz/$t.dict" -max_total_time="$FUZZ_SECONDS"
+            dict=""
+            [ -f "fuzz/$t.dict" ] && dict="-dict=fuzz/$t.dict"
+            cargo fuzz run --target x86_64-unknown-linux-gnu "$t" "fuzz/corpus/$t" ${{ matrix.seeds }} -- $dict -max_total_time="$FUZZ_SECONDS"
           done
       # A crash input becomes a regression vector (02 §4.14).
       - if: failure()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: fuzz-artifacts-${{ github.run_id }}
-          path: server/native/ket_wire/fuzz/artifacts
+          name: fuzz-artifacts-${{ matrix.crate }}-${{ github.run_id }}
+          path: server/native/${{ matrix.crate }}/fuzz/artifacts
           if-no-files-found: ignore
