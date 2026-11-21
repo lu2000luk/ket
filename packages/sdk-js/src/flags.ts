@@ -3,7 +3,8 @@ import type { StreamData } from "./flags-stream.ts";
 import type { EvaluationDetails, FlagValue, KetFlagsClient, KetOptions } from "./types.ts";
 import { hash, isObj, storage, timeoutSignal, tm } from "./util.ts";
 
-type Details = EvaluationDetails<FlagValue>;
+// `track: false` (Ket sends it for an untracked flag): no exposure is logged on read
+type Details = EvaluationDetails<FlagValue> & { track?: false };
 type Source = "bootstrap" | "cache" | "remote";
 type Kind = "int" | "enum" | "config";
 
@@ -64,6 +65,7 @@ const parse = (key: string, f: Record<string, unknown>): Details => {
   }
   const fv = f.fv ?? f.flagVersion;
   if (typeof fv === "number") out.flagVersion = fv;
+  if (f.track === false) out.track = false;
   return out as unknown as Details;
 };
 
@@ -321,7 +323,9 @@ export function createFlags(d: FlagDeps): FlagsInternal {
   if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisible);
 
   const expose = (f: Details) => {
-    if (f.reason === "OVERRIDE" || /^(ERROR|UNVERIFIED)/.test(f.reason) || !d.mayExpose()) return;
+    if (f.track === false || f.reason === "OVERRIDE" || /^(ERROR|UNVERIFIED)/.test(f.reason))
+      return;
+    if (!d.mayExpose()) return;
     const { anon, uid } = d.identity();
     const unit = uid ?? anon;
     const id = `${unit}|${f.key}|${f.variant ?? JSON.stringify(f.value)}`;
