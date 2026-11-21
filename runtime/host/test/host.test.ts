@@ -44,7 +44,8 @@ describe("against real workerd", () => {
         `crash.report = () => new Promise((r) => setTimeout(r, 60000));`,
       ),
       [key("egress")]: await scriptBundle(`
-        crash.report = async () => {
+        crash.report = async (ctx) => {
+          if (ctx.data.wait) await new Promise((r) => setTimeout(r, ctx.data.wait));
           const r = await fetch("https://example.invalid/path?q=1", { method: "POST", body: "x", headers: { "x-a": "b" } });
           return { status: r.status, text: await r.text() };
         };`),
@@ -221,11 +222,22 @@ describe("against real workerd", () => {
 
   test("a plain global fetch() goes through Egress to bridge net.fetch, tagged with the invocation", async () => {
     h.calls.length = 0;
+    // an older in-flight invocation of the same version must not be charged with this fetch
+    const older = h.invoke(
+      key("egress"),
+      { ctx: { ...ctx, data: { wait: 300 } }, config },
+      { inv: "inv_egress_old" },
+    );
+    await new Promise((r) => setTimeout(r, 100));
     const r = await h.invoke(key("egress"), { ctx, config }, { inv: "inv_egress" });
     expect(r.json.result).toMatchObject({ status: 200 });
     const c = h.calls.find((x) => op(x) === "net.fetch");
     expect(c?.headers["ket-target-url"]).toBe("https://example.invalid/path?q=1");
     expect(c?.headers["ket-invocation"]).toBe("inv_egress");
+    expect((await older).json.result).toMatchObject({ status: 200 });
+    expect(
+      h.calls.filter((x) => op(x) === "net.fetch").map((x) => x.headers["ket-invocation"]),
+    ).toEqual(["inv_egress", "inv_egress_old"]);
     expect(c?.headers["x-a"]).toBe("b");
     expect(c?.method).toBe("POST");
   });
@@ -248,6 +260,18 @@ describe("against real workerd", () => {
   test("missing headers are a 400, an unknown path a 404", async () => {
     const r = await fetch(`${h.base}/invoke`, { method: "POST", body: "{}" });
     expect(r.status).toBe(400);
+    for (const ms of [null, "0", "-5"]) {
+      const res = await fetch(`${h.base}/invoke`, {
+        method: "POST",
+        headers: {
+          "ket-version-key": key("raw"),
+          "ket-invocation": "inv_x",
+          ...(ms === null ? {} : { "ket-deadline-ms": ms }),
+        },
+        body: "{}",
+      });
+      expect(res.status).toBe(400);
+    }
     expect((await h.get("/nothing")).status).toBe(404);
   });
 

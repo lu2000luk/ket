@@ -7,7 +7,7 @@ defmodule Ket.Test.ScriptsBridge do
 
   @scripts %{
     "scv_echo" =>
-      "return { result: { ctx: req.ctx, hook: req.hook, inv: req.inv }, effects: [], logs: [] };",
+      "return { result: { ctx: req.ctx, hook: req.hook, inv: req.inv, idem: req.idempotencyKey }, effects: [], logs: [] };",
     "scv_throw" => ~s|throw new Error("boom");|,
     "scv_sleep" => "await new Promise((r) => setTimeout(r, 60000)); return {};",
     "scv_loop" => "for (;;) {}",

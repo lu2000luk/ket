@@ -65,17 +65,13 @@ var Bridge = class extends WorkerEntrypoint {
 var Egress = class extends WorkerEntrypoint {
   async fetch(req) {
     const now = Date.now();
-    let oldest;
-    for (const e of inflight) {
-      if (e[1].expiresAt < now) inflight.delete(e[0]);
-      else if (e[1].scv === this.ctx.props.scv && e[1].env === this.ctx.props.envId && (!oldest || e[1].startedAt < oldest[1].startedAt))
-        oldest = e;
-    }
-    if (!oldest) return new Response("no invocation in flight", { status: 403 });
+    const inv = req.headers.get("ket-invocation") ?? "";
+    const e = inflight.get(inv);
+    if (!e || e.expiresAt < now || e.scv !== this.ctx.props.scv || e.env !== this.ctx.props.envId)
+      return new Response("no invocation in flight", { status: 403 });
     const h = new Headers(req.headers);
     h.set("ket-target-url", req.url);
-    h.set("ket-invocation", oldest[0]);
-    h.set("ket-deadline-ms", String(Math.max(0, oldest[1].expiresAt - TAIL_MS - now)));
+    h.set("ket-deadline-ms", String(Math.max(0, e.expiresAt - TAIL_MS - now)));
     return this.env.KET_BRIDGE.fetch("http://bridge/bridge/v1/net.fetch", {
       method: req.method,
       headers: h,
@@ -118,6 +114,7 @@ var index_default = {
         loaded.add(key);
         if (url.pathname === "/manifest") return Response.json(await entry.manifest());
         await entry.ping();
+        failed.delete(key);
         return new Response(null, { status: 204 });
       } catch (e) {
         return fail(key, e);
@@ -125,9 +122,9 @@ var index_default = {
     }
     if (url.pathname !== "/invoke" || req.method !== "POST")
       return new Response("not found", { status: 404 });
-    const ms = Number(req.headers.get("ket-deadline-ms"));
+    const ms = Number(req.headers.get("ket-deadline-ms") ?? NaN);
     const inv = req.headers.get("ket-invocation");
-    if (!key || !inv || !Number.isFinite(ms)) {
+    if (!key || !inv || !Number.isFinite(ms) || ms <= 0) {
       return Response.json(
         {
           error: {
@@ -147,19 +144,15 @@ var index_default = {
     const body = await req.json();
     const startedAt = Date.now();
     const deadline = startedAt + ms;
-    inflight.set(inv, {
-      env: keyEnv(key),
-      scv: keyScv(key),
-      startedAt,
-      expiresAt: deadline + TAIL_MS
-    });
+    inflight.set(inv, { env: keyEnv(key), scv: keyScv(key), expiresAt: deadline + TAIL_MS });
     const call = {
       ...body,
       hook: req.headers.get("ket-hook"),
       inv,
       deadline,
       key,
-      requestId: req.headers.get("x-request-id") ?? void 0
+      requestId: req.headers.get("x-request-id") ?? void 0,
+      idempotencyKey: req.headers.get("ket-idempotency-key") ?? void 0
     };
     let timer;
     const expired = new Promise((resolve) => {
@@ -170,6 +163,7 @@ var index_default = {
       if (out === null)
         return Response.json({ error: { name: "DeadlineExceeded" } }, { status: 504 });
       loaded.add(key);
+      failed.delete(key);
       if (!out.pending) inflight.delete(inv);
       return Response.json(out);
     } catch (e) {

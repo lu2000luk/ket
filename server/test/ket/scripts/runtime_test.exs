@@ -22,6 +22,14 @@ defmodule Ket.Scripts.RuntimeTest do
     assert Keyword.has_key?(Ket.Health.checks(), :workerd) == :scripts in boot[:roles]
   end
 
+  test "the idempotency key is stable per (hook, trigger, deployment) and differs for the .background twin" do
+    k = Runtime.idempotency_key("crash.report", "evt_1", "dpl_1")
+    assert k == Runtime.idempotency_key("crash.report", "evt_1", "dpl_1")
+    assert k =~ ~r/^[0-9a-f]{64}$/
+    refute k == Runtime.idempotency_key("crash.report.background", "evt_1", "dpl_1")
+    refute k == Runtime.idempotency_key("crash.report", "evt_2", "dpl_1")
+  end
+
   describe "without workerd" do
     test "all processes down is script_unavailable and not ready" do
       start_supervised!(Runtime.Watchdog)
@@ -58,6 +66,18 @@ defmodule Ket.Scripts.RuntimeTest do
       assert {:ok,
               %{"result" => %{"ctx" => %{"n" => 1}, "hook" => "test.hook", "inv" => "inv_" <> _}}} =
                invoke("scv_echo:000000000001:00000001", %{n: 1})
+
+      key = Runtime.idempotency_key("test.hook", "evt_1", "dpl_1")
+
+      assert {:ok, %{"result" => %{"idem" => ^key}}} =
+               Runtime.invoke(
+                 "scv_echo:000000000001:00000001",
+                 "test.hook",
+                 %{v: 1, env: "env_test", ctx: %{}},
+                 deadline_ms: 2_000,
+                 trigger_id: "evt_1",
+                 deployment_id: "dpl_1"
+               )
 
       assert {:ok, %{"error" => %{"message" => "boom"}}} =
                invoke("scv_throw:000000000001:00000001")

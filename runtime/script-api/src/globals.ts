@@ -1,6 +1,6 @@
 // Installs the script globals (03 §7). A generated `__ket_main.js` imports this first, then the user's entry, then `./entry.ts`.
 import * as api from "./api.ts";
-import { hook, setCapabilities } from "./core.ts";
+import { cur, hook, setCapabilities } from "./core.ts";
 
 const { utils, secretsApi: secrets, ...rest } = api;
 Object.assign(globalThis, {
@@ -28,3 +28,12 @@ Object.assign(globalThis, {
   hook,
   capabilities: setCapabilities,
 });
+
+// Plain fetch() leaves through the host's Egress; tag it with the exact invocation so Egress never has to guess (03 §5.5).
+const rawFetch = globalThis.fetch;
+globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+  const req = new Request(input, init);
+  const headers = new Headers(req.headers);
+  headers.set("ket-invocation", cur().id);
+  return rawFetch(new Request(req, { headers }));
+};
