@@ -52,6 +52,11 @@ defmodule Ket.Ops.Cohorts.Materialize do
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", id: "coh_01h455vb4pex5vsknk084sn02q"},
+        output: %{
+          id: "coh_01h455vb4pex5vsknk084sn02q",
+          env_id: "env_01h455vb4pex5vsknk084sn02q",
+          queued: true
+        },
         note: "refresh now"
       }
     ]

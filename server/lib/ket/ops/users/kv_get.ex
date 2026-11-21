@@ -41,6 +41,7 @@ defmodule Ket.Ops.Users.KvGet do
           user_id: "usr_01h455vb4pex5vsknk084sn02q",
           key: "suggestedDiscount"
         },
+        output: %{key: "suggestedDiscount", value: 10, version: 4, expires_at: nil},
         note: "read one key"
       }
     ]

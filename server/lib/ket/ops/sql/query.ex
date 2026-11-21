@@ -67,6 +67,19 @@ defmodule Ket.Ops.SQL.Query do
           query:
             "SELECT properties.$os AS os, count() AS n FROM events WHERE timestamp >= now() - INTERVAL 7 DAY GROUP BY os ORDER BY n DESC"
         },
+        output: %{
+          columns: [%{name: "os", type: "String"}, %{name: "n", type: "UInt64"}],
+          rows: [["iOS", 512], ["Android", 300]],
+          sql: "SELECT ... FROM ket.events WHERE env_id = {env:UUID} ...",
+          meta: %{
+            query_id: "9f2c",
+            query_ms: 31,
+            rows_read: 812,
+            bytes_read: 40_960,
+            row_limit: 10_000,
+            truncated: false
+          }
+        },
         note: "events per OS, last 7 days"
       }
     ]

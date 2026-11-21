@@ -79,6 +79,22 @@ defmodule Ket.Ops.Insights.Web do
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", date_range: %{from: "-7d"}},
+        output: %{
+          kind: "web",
+          interval: "day",
+          timezone: "UTC",
+          overview: %{
+            visitors: 310,
+            pageviews: 1200,
+            sessions: 420,
+            bounce_rate: 0.41,
+            avg_session_duration: 95
+          },
+          series: [%{label: "visitors", data: [40, 52]}],
+          tables: %{pages: [%{pathname: "/", visitors: 210}]},
+          compare: nil,
+          meta: %{query_ms: 55}
+        },
         note: "web dashboard, last 7 days, daily buckets"
       }
     ]

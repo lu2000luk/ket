@@ -52,6 +52,7 @@ defmodule Ket.Ops.Users.KvDelete do
           user_id: "usr_01h455vb4pex5vsknk084sn02q",
           key: "suggestedDiscount"
         },
+        output: %{key: "suggestedDiscount", value: nil, version: nil},
         note: "delete a key"
       }
     ]

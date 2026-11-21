@@ -39,6 +39,14 @@ defmodule Ket.Ops.Computed.Get do
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", key: "leaderboard"},
+        output: %{
+          key: "leaderboard",
+          user_id: nil,
+          value: %{"top" => ["u_1", "u_2"]},
+          version: 12,
+          updated_at: "2026-03-01T10:00:00.000Z",
+          expires_at: nil
+        },
         note: "a global value"
       }
     ]

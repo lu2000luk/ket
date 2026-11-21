@@ -78,6 +78,18 @@ defmodule Ket.Ops.Flags.Evaluate do
           context: %{"user" => %{"appId" => "u_42", "props" => %{"plan" => "pro"}}},
           keys: ["new-checkout"]
         },
+        output: %{
+          version: 7,
+          flags: %{
+            "new-checkout" => %{
+              value: true,
+              variant: "on",
+              reason: "TARGETING_MATCH",
+              ruleId: "r1",
+              fv: 3
+            }
+          }
+        },
         note: "one flag for a pro user"
       }
     ]

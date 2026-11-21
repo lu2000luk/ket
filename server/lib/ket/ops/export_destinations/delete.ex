@@ -33,6 +33,19 @@ defmodule Ket.Ops.ExportDestinations.Delete do
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", id: "whk_01h455vb4pex5vsknk084sn02q"},
+        output: %{
+          id: "whk_01h455vb4pex5vsknk084sn02q",
+          env_id: "env_01h455vb4pex5vsknk084sn02q",
+          kind: "s3",
+          url: "https://acme-analytics.s3.eu-west-1.amazonaws.com/ket",
+          tables: ["events", "users"],
+          interval: "hour",
+          description: nil,
+          enabled: false,
+          next_window_at: "2026-03-01T11:00:00.000000Z",
+          created_at: "2026-03-01T10:00:00.000Z",
+          updated_at: "2026-03-01T10:00:00.000Z"
+        },
         note: "delete"
       }
     ]

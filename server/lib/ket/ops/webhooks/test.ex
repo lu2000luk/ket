@@ -38,6 +38,18 @@ defmodule Ket.Ops.Webhooks.Test do
           env_id: "env_01h455vb4pex5vsknk084sn02q",
           id: "whk_01h455vb4pex5vsknk084sn02q"
         },
+        output: %{
+          id: "wdl_01h455vb4pex5vsknk084sn02q",
+          endpoint_id: "whk_01h455vb4pex5vsknk084sn02q",
+          type: "webhook.test",
+          status: "pending",
+          attempts: 0,
+          response_status: nil,
+          response_body: nil,
+          error: nil,
+          last_attempt_at: nil,
+          created_at: "2026-03-01T10:00:00.000Z"
+        },
         note: "ping"
       }
     ]

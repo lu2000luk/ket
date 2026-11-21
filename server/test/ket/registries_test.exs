@@ -107,10 +107,21 @@ defmodule Ket.RegistriesTest do
   end
 
   test "ops: list, authz and audit", c do
-    assert {:ok, list} = Ops.run("registries.list", c.admin, %{"project_id" => c.p.id})
+    assert {:ok, %{entries: list, next: nil}} =
+             Ops.run("registries.list", c.admin, %{"project_id" => c.p.id})
+
     assert length(list) == 18
 
-    assert {:ok, ^list} = Ops.run("registries.list", c.viewer, %{"project_id" => c.p.id})
+    assert {:ok, %{entries: first, next: next}} =
+             Ops.run("registries.list", c.admin, %{"project_id" => c.p.id, "limit" => 10})
+
+    assert {:ok, %{entries: rest, next: nil}} =
+             Ops.run("registries.list", c.admin, %{"project_id" => c.p.id, "after" => next})
+
+    assert first ++ rest == list
+
+    assert {:ok, %{entries: ^list}} =
+             Ops.run("registries.list", c.viewer, %{"project_id" => c.p.id})
 
     assert {:error, %Ket.Error{code: :forbidden}} =
              Ops.run("registries.archive", c.viewer, %{

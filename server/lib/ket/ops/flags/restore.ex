@@ -39,6 +39,25 @@ defmodule Ket.Ops.Flags.Restore do
     examples: [
       %{
         input: %{project_id: "prj_01h455vb4pex5vsknk084sn02q", key: "new-checkout"},
+        output: %{
+          id: "flg_01h455vb4pex5vsknk084sn02q",
+          project_id: "prj_01h455vb4pex5vsknk084sn02q",
+          key: "new-checkout",
+          name: "New checkout",
+          description: nil,
+          value_type: "boolean",
+          variants: [%{key: "on", value: true}, %{key: "off", value: false}],
+          value_schema: nil,
+          enum_values: nil,
+          lifecycle: "temporary",
+          owner_member_id: nil,
+          tags: [],
+          expires_on: nil,
+          client_visible: false,
+          archived_at: nil,
+          created_at: "2026-03-01T10:00:00.000Z",
+          updated_at: "2026-03-01T10:00:00.000Z"
+        },
         note: "by key"
       }
     ]

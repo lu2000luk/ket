@@ -50,6 +50,18 @@ defmodule Ket.Ops.Environments.SetIdentityLink do
           env_id: "env_01h455vb4pex5vsknk084sn02q",
           link_env_id: "env_01h455vb4pex5vsknk084sn02r"
         },
+        output: %{
+          id: "env_01h455vb4pex5vsknk084sn02q",
+          project_id: "prj_01h455vb4pex5vsknk084sn02q",
+          slug: "staging",
+          name: "Staging",
+          kind: "staging",
+          config_version: 0,
+          retention_days: 365,
+          identity_link_env_id: "env_01h455vb4pex5vsknk084sn02r",
+          inserted_at: "2026-03-01T10:00:00.000Z",
+          updated_at: "2026-03-01T10:00:00.000Z"
+        },
         note: "staging reads production users"
       }
     ]
@@ -65,7 +77,9 @@ defmodule Ket.Ops.Environments.SetIdentityLink do
        Error.new(:forbidden, "missing permission projects:admin on the linked environment")}
     else
       with {:ok, updated} <- Links.set(env, link),
-           do: {:ok, updated, %{identity_link_env_id: [env.identity_link_env_id, link]}}
+           do:
+             {:ok, Ket.Ops.Environments.Create.Output.render(updated),
+              %{identity_link_env_id: [env.identity_link_env_id, link]}}
     end
   end
 end

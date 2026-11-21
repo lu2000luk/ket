@@ -68,6 +68,11 @@ defmodule Ket.Webhooks do
   def list_endpoints(target),
     do: Repo.all(from e in owned(target), order_by: [e.inserted_at, e.id])
 
+  @doc "One page of `list_endpoints/1` (`Ket.Repo.Page`): `opts` `limit`, `after`."
+  @spec page_endpoints(target(), keyword()) :: {:ok, Repo.Page.page()} | {:error, Error.t()}
+  def page_endpoints(target, opts),
+    do: Repo.Page.query(owned(target), [asc: :inserted_at, asc: :id], opts[:limit], opts[:after])
+
   @spec get_endpoint(target(), String.t()) :: {:ok, Endpoint.t()} | {:error, Error.t()}
   def get_endpoint(target, id) do
     with {:ok, id} when is_binary(id) <- Ecto.Type.cast(Endpoint.__schema__(:type, :id), id),
@@ -248,18 +253,17 @@ defmodule Ket.Webhooks do
         data: data
       })
 
-  @doc "The newest deliveries of an endpoint (at most `limit`, capped at 100)."
-  @spec list_deliveries(target(), String.t(), pos_integer()) ::
-          {:ok, [Delivery.t()]} | {:error, Error.t()}
-  def list_deliveries(target, endpoint_id, limit \\ 50) do
+  @doc "A page of an endpoint's deliveries, newest first (`Ket.Repo.Page`): `opts` `limit`, `after`."
+  @spec list_deliveries(target(), String.t(), keyword()) ::
+          {:ok, Repo.Page.page()} | {:error, Error.t()}
+  def list_deliveries(target, endpoint_id, opts \\ []) do
     with {:ok, e} <- get_endpoint(target, endpoint_id) do
-      {:ok,
-       Repo.all(
-         from d in Delivery,
-           where: d.endpoint_id == ^e.id,
-           order_by: [desc: d.inserted_at, desc: d.id],
-           limit: ^min(limit, 100)
-       )}
+      Repo.Page.query(
+        from(d in Delivery, where: d.endpoint_id == ^e.id),
+        [desc: :inserted_at, desc: :id],
+        opts[:limit],
+        opts[:after]
+      )
     end
   end
 
@@ -288,6 +292,17 @@ defmodule Ket.Webhooks do
   @spec list_incoming(target()) :: [Incoming.t()]
   def list_incoming(target),
     do: Repo.all(from e in live_incoming(target), order_by: [e.inserted_at, e.id])
+
+  @doc "One page of `list_incoming/1` (`Ket.Repo.Page`): `opts` `limit`, `after`."
+  @spec page_incoming(target(), keyword()) :: {:ok, Repo.Page.page()} | {:error, Error.t()}
+  def page_incoming(target, opts),
+    do:
+      Repo.Page.query(
+        live_incoming(target),
+        [asc: :inserted_at, asc: :id],
+        opts[:limit],
+        opts[:after]
+      )
 
   @spec get_incoming(target(), String.t()) :: {:ok, Incoming.t()} | {:error, Error.t()}
   def get_incoming(target, id) do

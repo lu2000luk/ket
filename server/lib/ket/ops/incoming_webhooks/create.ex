@@ -55,6 +55,20 @@ defmodule Ket.Ops.IncomingWebhooks.Create do
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", name: "stripe", scheme: "stripe"},
+        output: %{
+          id: "whk_01h455vb4pex5vsknk084sn02q",
+          env_id: "env_01h455vb4pex5vsknk084sn02q",
+          name: "stripe",
+          scheme: "stripe",
+          signature_header: nil,
+          description: nil,
+          enabled: true,
+          url: "https://ket.example.com/i/v1/hooks/whk_01h455vb4pex5vsknk084sn02q",
+          previous_secret_valid_until: nil,
+          created_at: "2026-03-01T10:00:00.000Z",
+          updated_at: "2026-03-01T10:00:00.000Z",
+          secret: "whsec_c2VjcmV0LWV4YW1wbGUtc2VjcmV0"
+        },
         note: "Stripe events (pass the endpoint's whsec_ signing secret as secret)"
       }
     ]

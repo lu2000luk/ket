@@ -62,6 +62,12 @@ defmodule Ket.Ops.Users.LinkedGet do
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", kind: "app_user", distinct_id: "42"},
+        output: %{
+          env_id: "env_01h455vb4pex5vsknk084sn02r",
+          user_id: "usr_01h455vb4pex5vsknk084sn02q",
+          properties: %{"plan" => "pro"},
+          kv: [%{key: "onboarded", value: true, version: 1, expires_at: nil}]
+        },
         note: "staging reads the production profile of app user 42"
       }
     ]

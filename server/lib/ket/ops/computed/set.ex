@@ -50,6 +50,14 @@ defmodule Ket.Ops.Computed.Set do
           user_id: "usr_01h455vb4pex5vsknk084sn02q",
           value: 10
         },
+        output: %{
+          key: "pricing:discount",
+          user_id: "usr_01h455vb4pex5vsknk084sn02q",
+          value: 10,
+          version: 1,
+          updated_at: "2026-03-01T10:00:00.000Z",
+          expires_at: nil
+        },
         note: "a per-user value"
       }
     ]

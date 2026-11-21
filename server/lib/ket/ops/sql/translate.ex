@@ -42,6 +42,11 @@ defmodule Ket.Ops.SQL.Translate do
           env_id: "env_01h455vb4pex5vsknk084sn02q",
           query: "SELECT user.properties.plan, count() FROM events GROUP BY 1"
         },
+        output: %{
+          sql: "SELECT up.plan, count() FROM ket.events LEFT JOIN ...",
+          params: %{"env" => "0195a8e0-4a7b-7c3d-8e9f-0a1b2c3d4e5f"},
+          referenced_views: ["events", "user_properties_latest"]
+        },
         note: "the user-property join KetQL inserts"
       }
     ]

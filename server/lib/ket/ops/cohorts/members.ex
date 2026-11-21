@@ -52,6 +52,10 @@ defmodule Ket.Ops.Cohorts.Members do
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", id: "coh_01h455vb4pex5vsknk084sn02q"},
+        output: %{
+          members: ["usr_01h455vb4pex5vsknk084sn02q", "usr_01h455vb4pex5vsknk084sn02r"],
+          next: "usr_01h455vb4pex5vsknk084sn02r"
+        },
         note: "first page"
       }
     ]

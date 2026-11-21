@@ -75,6 +75,20 @@ defmodule Ket.Ops.Events.Tail do
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", event: ["checkout"]},
+        output: %{
+          rows: [
+            %{
+              event: "checkout",
+              ts: "2026-03-01T10:00:00.000Z",
+              uuid: "0195a8e0-4a7b-7c3d-8e9f-0a1b2c3d4e5f",
+              distinct_id: "u_42",
+              properties: %{"amount" => 49}
+            }
+          ],
+          dropped: 0,
+          sampled_out: 0,
+          seq: 1
+        },
         note: "only checkout events"
       }
     ]

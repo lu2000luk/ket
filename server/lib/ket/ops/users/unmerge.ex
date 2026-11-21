@@ -66,6 +66,11 @@ defmodule Ket.Ops.Users.Unmerge do
           env_id: "env_01h455vb4pex5vsknk084sn02q",
           user_id: "usr_01h455vb4pex5vsknk084sn02q"
         },
+        output: %{
+          user_id: "usr_01h455vb4pex5vsknk084sn02q",
+          merged_into: "usr_01h455vb4pex5vsknk084sn02r",
+          events_restored: true
+        },
         note: "split a wrongly merged device off a user"
       }
     ]

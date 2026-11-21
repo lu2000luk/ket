@@ -49,7 +49,19 @@ defmodule Ket.Ops.Environments.IdentityRotate do
     toolset: :projects,
     # the result is a secret: never handed to a model (07 §2.2)
     exposure: [:rest],
-    examples: [%{input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"}, note: "rotate"}]
+    examples: [
+      %{
+        input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"},
+        output: %{
+          id: "env_01h455vb4pex5vsknk084sn02q",
+          kid: "k3",
+          secret: "c2VjcmV0LWV4YW1wbGU",
+          created_at: "2026-03-01T10:00:00.000Z",
+          active_kids: ["k3", "k2"]
+        },
+        note: "rotate"
+      }
+    ]
 
   @impl true
   def run(_actor, _input, opts) do
