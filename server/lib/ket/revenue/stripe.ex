@@ -11,8 +11,8 @@ defmodule Ket.Revenue.Stripe do
   | `customer.subscription.paused` / `resumed` | `update`, MRR 0 / restored |
   | `invoice.paid`, `invoice.payment_succeeded` | cash: `purchase` (`subscription_create`, one-off invoices), `renewal` (`subscription_cycle`), `proration` (`subscription_update`); one row per invoice (`stripe:inv:<id>`), so both events and the backfill dedupe |
   | `invoice.payment_failed` | `billing_issue` (no amount) |
-  | `checkout.session.completed` | links `client_reference_id` to the customer; a paid `mode: payment` session is a one-time `purchase` |
-  | `charge.refunded` | `refund` per refund (`stripe:re:<id>`), negative |
+  | `checkout.session.completed` | links `client_reference_id` to the customer; a paid `mode: payment` session without an invoice is a one-time `purchase` (with `invoice_creation` the invoice is the row) |
+  | `charge.refunded` | `refund` per refund (`stripe:re:<id>`, like the backfill), negative; API versions since 2022-11-15 leave `refunds` out of the charge, so with an API key the charge's refunds are listed, else the increase of `amount_refunded` is one row |
   | `charge.dispute.created` / `closed` (won) | `chargeback` negative / `chargeback_reversal` positive; the charge's customer is looked up with the API key when there is one |
   | `customer.created` / `updated` | links `metadata.<user_metadata_key>` and the address country |
 
@@ -46,8 +46,8 @@ defmodule Ket.Revenue.Stripe do
   def delivery_id(%{"id" => "evt_" <> _ = id}), do: id
   def delivery_id(_), do: nil
 
-  @doc "Normalizes one webhook event: `%{events, links, states}`."
-  @spec normalize(Ket.Revenue.Source.t(), map()) :: Record.normalized()
+  @doc "Normalizes one webhook event: `%{events, links, states}`, or `{:error, reason}` (an API lookup failed: retry)."
+  @spec normalize(Ket.Revenue.Source.t(), map()) :: Record.normalized() | {:error, term()}
   def normalize(src, %{"type" => type, "data" => %{"object" => obj} = data} = evt)
       when is_map(obj) do
     ctx = %{
@@ -108,26 +108,7 @@ defmodule Ket.Revenue.Stripe do
     do: result(checkout_purchase(cs, ctx), checkout_link(cs))
 
   defp event("charge.refunded", ch, ctx) do
-    cur = up(ch["currency"])
-
-    events =
-      for {key, amount, ts} <- refunds(ch, ctx) do
-        Record.event(%{
-          kind: "refund",
-          ts: ts,
-          key: key,
-          customer_id: id(ch["customer"]),
-          transaction_id: ch["id"],
-          app_user_id: user(ctx, [ch]),
-          currency: cur,
-          amount_micros: -Money.from_minor(amount, cur),
-          country: get_in(ch, ["billing_details", "address", "country"]),
-          platform: "web",
-          status: "refunded"
-        })
-      end
-
-    result(events, links(ch, ctx))
+    with {:ok, rows} <- refunds(ch, ctx), do: refund_events(ch, rows, ctx)
   end
 
   defp event("charge.dispute.created", dp, ctx),
@@ -150,6 +131,29 @@ defmodule Ket.Revenue.Stripe do
 
   defp event(_type, _obj, _ctx), do: Record.empty()
 
+  defp refund_events(ch, rows, ctx) do
+    cur = up(ch["currency"])
+
+    events =
+      for {key, amount, ts} <- rows do
+        Record.event(%{
+          kind: "refund",
+          ts: ts,
+          key: key,
+          customer_id: id(ch["customer"]),
+          transaction_id: ch["id"],
+          app_user_id: user(ctx, [ch]),
+          currency: cur,
+          amount_micros: -Money.from_minor(amount, cur),
+          country: get_in(ch, ["billing_details", "address", "country"]),
+          platform: "web",
+          status: "refunded"
+        })
+      end
+
+    result(events, links(ch, ctx))
+  end
+
   defp checkout_link(cs) do
     case {id(cs["customer"]), nonempty(cs["client_reference_id"])} do
       {c, u} when c != "" and is_binary(u) ->
@@ -160,7 +164,11 @@ defmodule Ket.Revenue.Stripe do
     end
   end
 
-  # a paid one-time Checkout payment (subscriptions are counted from their invoices)
+  # a paid one-time Checkout payment (subscriptions, and payments with `invoice_creation`, count from their invoices)
+  defp checkout_purchase(%{"invoice" => inv}, _ctx)
+       when (is_binary(inv) and inv != "") or is_map(inv),
+       do: []
+
   defp checkout_purchase(
          %{"mode" => "payment", "payment_status" => "paid", "amount_total" => a} = cs,
          ctx
@@ -188,19 +196,35 @@ defmodule Ket.Revenue.Stripe do
 
   defp checkout_purchase(_cs, _ctx), do: []
 
-  # one row per refund, else the increase of `amount_refunded`
+  # one row per refund (keyed like the backfill's), else the increase of `amount_refunded`
   defp refunds(ch, ctx) do
-    case get_in(ch, ["refunds", "data"]) do
-      [_ | _] = rs ->
-        for %{"id" => rid, "amount" => a} = r <- rs,
-            r["status"] in [nil, "succeeded", "pending"],
-            do: {"stripe:re:" <> rid, a, secs(r["created"]) || ctx.ts}
+    case {get_in(ch, ["refunds", "data"]), ctx.src, ch["id"]} do
+      {[_ | _] = rs, _, _} ->
+        {:ok, refund_rows(rs, ctx)}
 
+      {_, %{api_key: key}, cid} when is_binary(key) and is_binary(cid) ->
+        charge_refunds(cid, ctx)
+
+      # shortcut: without an API key there is no backfill to collide with; a key added later can double these
       _ ->
         total = ch["amount_refunded"] || 0
         delta = total - (ctx.prev["amount_refunded"] || 0)
-        if delta > 0, do: [{"stripe:chr:#{ch["id"]}:#{total}", delta, ctx.ts}], else: []
+        {:ok, if(delta > 0, do: [{"stripe:chr:#{ch["id"]}:#{total}", delta, ctx.ts}], else: [])}
     end
+  end
+
+  defp charge_refunds(cid, ctx) do
+    case get(ctx.src, "/v1/refunds?charge=" <> URI.encode_www_form(cid) <> "&limit=100") do
+      {:ok, %{"data" => rs}} when is_list(rs) -> {:ok, refund_rows(rs, ctx)}
+      {:ok, _} -> {:error, :bad_response}
+      error -> error
+    end
+  end
+
+  defp refund_rows(rs, ctx) do
+    for %{"id" => rid, "amount" => a} = r <- rs,
+        r["status"] in [nil, "succeeded", "pending"],
+        do: {"stripe:re:" <> rid, a, secs(r["created"]) || ctx.ts}
   end
 
   defp dispute(dp, ctx, kind, sign, prefix) do

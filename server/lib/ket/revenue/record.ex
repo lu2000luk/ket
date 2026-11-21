@@ -122,7 +122,7 @@ defmodule Ket.Revenue.Record do
     |> Map.new(&{&1.customer_id, &1})
   end
 
-  # a link sets the user of a customer without one (an explicit mapping is never replaced) and fills the country
+  # a link sets the user of a customer without one (only an explicit mapping replaces it) and fills the country
   defp link(known, links) do
     Enum.reduce(links, {known, %{}, []}, fn l, {known, changed, merges} ->
       cid = l.customer_id
@@ -144,8 +144,8 @@ defmodule Ket.Revenue.Record do
   end
 
   defp linked(old, l) do
-    take =
-      is_binary(l.app_user_id) and l.app_user_id != old.app_user_id and old.origin != "explicit"
+    # first link wins: a later metadata or client_reference_id (end-user settable) never moves a linked customer
+    take = is_binary(l.app_user_id) and is_nil(old.app_user_id)
 
     country = if is_binary(l[:country]), do: String.upcase(l.country), else: old.country
 

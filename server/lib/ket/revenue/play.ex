@@ -5,7 +5,8 @@ defmodule Ket.Revenue.Play do
   Edge (`verify/3`): `Authorization: Bearer <OIDC JWT>` signed RS256 by Google; the key comes from Google's JWKS
   (`Ket.Revenue.HTTP`, through `Ket.Egress`), cached for an hour per node and refetched at most once a minute for an
   unknown `kid`. Claims: `iss` `accounts.google.com`, `aud` = `config.audience`, `exp` / `iat` within 5 min of
-  skew, and `email` = `config.service_account_email` with `email_verified` when that is configured. The push
+  skew, and `email` = `config.service_account_email` with `email_verified` (required: any Google
+  account can mint a Google-signed token for any audience). The push
   body's `message.data` (base64 JSON) must name `config.package_name`. The event key is `message.messageId`
   (Pub/Sub redelivers with the same id).
 
@@ -80,7 +81,7 @@ defmodule Ket.Revenue.Play do
       {c["aud"] == src.config["audience"], :bad_audience},
       {is_integer(c["exp"]) and c["exp"] + @skew_s >= now, :expired},
       {not (is_integer(c["iat"]) and c["iat"] - @skew_s > now), :not_yet_valid},
-      {email == nil or (c["email"] == email and c["email_verified"] == true), :bad_email}
+      {is_binary(email) and c["email"] == email and c["email_verified"] == true, :bad_email}
     ]
 
     case Enum.find(checks, &(not elem(&1, 0))) do
@@ -96,13 +97,13 @@ defmodule Ket.Revenue.Play do
     age = if at, do: now - at
 
     if age == nil or age > @jwks_ttl_ms or (unknown?(keys, kid) and age > @refetch_ms),
-      do: fetch_jwks(now) || keys,
+      do: fetch_jwks(now, keys),
       else: keys
   end
 
   defp unknown?(keys, kid), do: kid != nil and not Map.has_key?(keys, kid)
 
-  defp fetch_jwks(now) do
+  defp fetch_jwks(now, old) do
     case HTTP.json("GET", HTTP.url("google_jwks"), []) do
       {:ok, %{"keys" => list}} when is_list(list) ->
         fresh =
@@ -111,8 +112,10 @@ defmodule Ket.Revenue.Play do
         :persistent_term.put({__MODULE__, :jwks}, {now, fresh})
         fresh
 
+      # a failed fetch counts as an attempt too, so the refetch backoff holds while Google is unreachable
       _ ->
-        nil
+        :persistent_term.put({__MODULE__, :jwks}, {now, old})
+        old
     end
   end
 

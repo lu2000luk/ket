@@ -7,7 +7,7 @@ defmodule Ket.Revenue.Source do
   |---|---|---|---|---|
   | `stripe` | the endpoint's `whsec_` signing secret (required) | optional restricted key (`rk_`, or `sk_`) for the backfill and dispute lookups | — | `user_metadata_key` (default `ket_user_id`) |
   | `app_store` | — | — | — | `bundle_id` (required), `environment` (`Production` default, or `Sandbox`), `products` (`{product_id => ISO 8601 period}`) |
-  | `play` | — | — | the service account JSON key for the Play Developer API | `package_name`, `audience` (required: the push subscription's OIDC audience), `service_account_email` (the push identity), `plans` (`{"<product>:<base plan>" or "<base plan>" => ISO 8601 period}`), `accept_test_purchases` |
+  | `play` | — | — | the service account JSON key for the Play Developer API | `package_name`, `audience` (required: the push subscription's OIDC audience), `service_account_email` (required: the push identity), `plans` (`{"<product>:<base plan>" or "<base plan>" => ISO 8601 period}`), `accept_test_purchases` |
 
   Secrets are never rendered; `secret`, `api_key` and `credentials` are redacted from inspect and audit.
   """
@@ -107,6 +107,7 @@ defmodule Ket.Revenue.Source do
     allow(c, ~w(package_name audience service_account_email plans accept_test_purchases)) ++
       need(c, "package_name") ++
       need(c, "audience") ++
+      need(c, "service_account_email") ++
       str(c, "package_name", ~r/\A[A-Za-z0-9._]{1,150}\z/) ++
       str(c, "audience", ~r/\A[!-~]{1,500}\z/) ++
       str(c, "service_account_email", ~r/\A[^@\s]{1,200}@[^@\s]{1,200}\z/) ++

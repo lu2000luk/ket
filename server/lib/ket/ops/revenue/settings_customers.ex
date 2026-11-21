@@ -82,7 +82,8 @@ defmodule Ket.Ops.Revenue.SettingsUpdate do
     Sets the environment's reporting currency (ISO 4217) and/or its static FX table (`fx_rates`: code => how many
     reporting-currency units one unit is worth; replaces the table). Currencies missing from it use the built-in
     approximate rates. Conversion happens at import: the new rates apply to revenue events received from now on,
-    the ones already imported keep their converted amounts.
+    the ones already imported keep their converted amounts. After a reporting currency change, metrics convert rows
+    imported in an earlier reporting currency into the new one at today's rates, so currencies never mix.
     """,
     permission: "config:write",
     scope: :environment,

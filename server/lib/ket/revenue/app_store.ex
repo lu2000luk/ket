@@ -128,8 +128,8 @@ defmodule Ket.Revenue.AppStore do
   defp spec("DID_CHANGE_RENEWAL_STATUS", _, f, _state, _tx),
     do: {"uncancellation", 0, f.current, status(f.trial)}
 
-  defp spec("DID_FAIL_TO_RENEW", _, f, _state, _tx),
-    do: {"billing_issue", 0, f.current, "past_due"}
+  # billing retry starts at expiry, so the transaction's period is over: the MRR stays as it was (no state change)
+  defp spec("DID_FAIL_TO_RENEW", _, _f, _state, _tx), do: {"billing_issue", 0, nil, "past_due"}
 
   defp spec(t, _, _f, _state, _tx) when t in ~w(EXPIRED GRACE_PERIOD_EXPIRED),
     do: {"expiration", 0, 0, "expired"}

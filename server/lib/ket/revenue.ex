@@ -315,9 +315,9 @@ defmodule Ket.Revenue do
     end
   end
 
-  defp backfillable(%{provider: :stripe, api_key: key, backfill_status: st})
+  defp backfillable(%{provider: :stripe, api_key: key, backfill_status: st} = s)
        when is_binary(key) do
-    if st == "running",
+    if st == "running" and backfill_job?(s.id),
       do: {:error, Error.new(:conflict, "a backfill of this source is running")},
       else: :ok
   end
@@ -327,6 +327,18 @@ defmodule Ket.Revenue do
 
   defp backfillable(_),
     do: {:error, Error.new(:invalid_input, "only Stripe sources have a backfill")}
+
+  # a `running` backfill whose job is gone (discarded after a crash, cancelled) no longer blocks a new one
+  defp backfill_job?(id) do
+    worker = inspect(Backfill)
+
+    from(j in Oban.Job,
+      where: j.worker == ^worker and j.state in ~w(available scheduled executing retryable),
+      select: j.args
+    )
+    |> Repo.all()
+    |> Enum.any?(&(&1["source"] == id))
+  end
 
   @doc false
   def backfill_finished(nil, _reason), do: :ok

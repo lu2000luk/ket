@@ -21530,7 +21530,7 @@
       "patch": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Sets the environment's reporting currency (ISO 4217) and/or its static FX table (`fx_rates`: code => how many\nreporting-currency units one unit is worth; replaces the table). Currencies missing from it use the built-in\napproximate rates. Conversion happens at import: the new rates apply to revenue events received from now on,\nthe ones already imported keep their converted amounts.\n",
+        "description": "Sets the environment's reporting currency (ISO 4217) and/or its static FX table (`fx_rates`: code => how many\nreporting-currency units one unit is worth; replaces the table). Currencies missing from it use the built-in\napproximate rates. Conversion happens at import: the new rates apply to revenue events received from now on,\nthe ones already imported keep their converted amounts. After a reporting currency change, metrics convert rows\nimported in an earlier reporting currency into the new one at today's rates, so currencies never mix.\n",
         "operationId": "revenue_settings.update",
         "parameters": [
           {
