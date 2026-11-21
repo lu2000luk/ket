@@ -38,6 +38,7 @@ Tier = **v1** or **later** (R-2; there is no MVP tier). Unmarked = owner-listed;
 |---|---|---|---|
 | Flags | Boolean flags | v1 | all |
 | | Multivariate (string/number) flags **[added]** | v1 | LaunchDarkly, GrowthBook |
+| | Integer and enum flags (typed values: `integer` = whole numbers, `enum` = one of a declared list of members; R-14) **[added]** | v1 | OpenFeature integer, Statsig/Unleash enums |
 | | JSON flags = remote config (with optional JSON Schema validation) **[added]** | v1 | Firebase RC, Statsig dynamic configs |
 | | Percentage rollouts with stable hashing | v1 | all |
 | | Incremental rollouts (step plans, linear +x %/period) | v1 | LaunchDarkly progressive rollouts |
@@ -125,9 +126,10 @@ CREATE TABLE flags (
   key             text NOT NULL,                    -- [a-z0-9][a-z0-9_.-]{0,99}; what SDKs use
   name            text NOT NULL,
   description     text,
-  value_type      text NOT NULL CHECK (value_type IN ('boolean','string','number','json')),
+  value_type      text NOT NULL CHECK (value_type IN ('boolean','string','number','integer','enum','json')),
   variants        jsonb NOT NULL,                   -- [{"key":"off","value":false,"name":..,"description":..}, ...] max 20
   value_schema    jsonb,                            -- optional JSON Schema (json flags)
+  enum_values     jsonb,                            -- enum flags only: ordered member list ["small","medium","large"], 1..50, each [A-Za-z0-9_.-]{1,64}, unique
   salt            text NOT NULL,                    -- 8 random base62 chars, fixed at create; survives key rename
   lifecycle       text NOT NULL DEFAULT 'temporary' CHECK (lifecycle IN ('temporary','permanent')),
   owner_member_id uuid REFERENCES members(id),
@@ -492,6 +494,11 @@ TTL toDateTime(ts) + toIntervalDay(retention_days);
 
 Decided here (plan defaults, not owner questions): a flag definition exists in every env of its project, disabled by default (no staging-only flags); a flag has at most 20 variants.
 
+Value types (R-14): `boolean`, `string`, `number` (float64), `integer` and `enum`, plus `json` (remote config, §9). Every variant value must match `value_type`, checked at save by `flags.create`/`flags.update`:
+- `integer`: a whole number in the JS-safe range −(2^53−1)..2^53−1 (so every SDK, including the browser, reads it exactly); `1.0` is accepted and stored as `1`, `1.5` is rejected. On the wire and in payloads it is a JSON number; KPK and OFREP carry it as an integer.
+- `enum`: a string that is one of `enum_values`. Removing or renaming a member that a variant, a per-user override (`$flags.<key>`), a scheduled change or a running experiment still uses is rejected with `conflict` listing the users; adding members is always allowed. A `flags.evaluate` hook (§4.4 step 9) and script `setState`/overrides go through the same check. Enum flags serve the member string, so SDKs without typed accessors still work.
+- The type is fixed after create (changing it would break callers); create a new flag instead.
+
 Open questions — none.
 
 Risks
@@ -642,7 +649,7 @@ Compile pipeline (`Ket.Flags.Expr`): tokenize + parse (NimbleParsec) → AST wit
 `packages/flag-vectors/` (new package, language-neutral JSON):
 - `hash.json` — murmur3 and bucket vectors (§4.1).
 - `kex.json` — ~1500 cases `{source, kir, context, expect: true|false|"error"}` generated from a hand-written seed list plus property-based expansion (StreamData) and checked by the Elixir evaluator; CI fails if any SDK disagrees.
-- `flags.json` — full flag payloads + contexts + expected `{variant, value, reason, ruleId}`.
+- `flags.json` — full flag payloads + contexts + expected `{variant, value, reason, ruleId}`, covering every value type including `integer` (safe-range edges) and `enum` (typed getters with a default outside the members → `TYPE_MISMATCH`).
 - Differential fuzzing (nightly): random KEX within the subset → Elixir evaluator vs `cel-go` (via a tiny Go harness in `bench/`) on contexts without `null` comparisons; any mismatch is a bug in one of them or a hole in the subset definition.
 
 Decided: a runtime type error makes the rule not match (OD-47); evaluation continues with the next rule. KEX has no user-defined functions; reusable logic is a property cohort (`inCohort`).
@@ -737,6 +744,8 @@ Missing unit when a rollout or split is needed → the rule is treated as "not i
   "segments": { "c1": ["and", ["==", ["v","user.props.plan"], "pro"], [">", ["v","user.props.seats"], 10]] }
 }
 ```
+
+Integer flags carry `"type": "integer"`; enum flags carry `"type": "enum", "enum": ["small", "medium", "large"]` so SDKs can validate a caller's default and codegen can emit a union type.
 
 Size budget: ≤ 256 KB gzip per env (P7). Over budget → compile warning in the dashboard; sets > 50k items force `server` locality for that flag.
 
@@ -1093,7 +1102,7 @@ Risks
 Remote config is a `json` flag (`value_type='json'`), with:
 - optional `value_schema` (JSON Schema 2020-12 subset validated server-side at save by `ex_json_schema` **[verify draft support]**; fallback: our own validator for the subset types/required/enum/min/max),
 - value size ≤ 32 KB per variant, ≤ 512 KB per env in total,
-- SDK helpers `getConfig<T>(key, default)` (typed via codegen: `ket flags codegen --lang ts` emits a `.d.ts` mapping flag keys to value types — v1).
+- SDK helpers `getConfig<T>(key, default)` (typed via codegen: `ket flags codegen --lang ts` emits a `.d.ts` mapping flag keys to value types — v1; `integer` flags map to `number` and `enum` flags to the union of their members, e.g. `"small" | "medium" | "large"`).
 
 Everything else (targeting, rollouts, streaming, exposures off by default for configs) is the flag machinery.
 
@@ -1624,6 +1633,8 @@ interface KetFlagsClient {
   getValue<T extends FlagValue>(key: string, defaultValue: T): T;              // logs exposure
   getDetails<T extends FlagValue>(key: string, defaultValue: T): EvaluationDetails<T>;
   peek<T extends FlagValue>(key: string, defaultValue: T): T;                  // no exposure
+  getInt(key: string, defaultValue: number): number;                           // integer flags; non-integer value → default, errorCode TYPE_MISMATCH
+  getEnum<T extends string>(key: string, defaultValue: T): T;                  // enum flags; value outside the flag's members → default, errorCode TYPE_MISMATCH
   getAll(): Record<string, EvaluationDetails<FlagValue>>;                      // no exposure
   onChange(key: string | "*", cb: (d: EvaluationDetails<FlagValue>) => void): () => void;
   setOverrides(local: Record<string, FlagValue>): void;                        // dev/test only

@@ -83,7 +83,7 @@ Priority: Urgent = M0 foundation, High = core of each track, Medium = rest of v1
 | # | Issue | Area | Priority | Done when | Depends on |
 |---|---|---|---|---|---|
 | 62 | KEX expression compiler, KIR and evaluator | flags | High | flag-vectors conformance suite green. | 6 |
-| 63 | Flag snapshots, evaluate API, SSE streaming and SSR bootstrap | flags | High | Propagation < 1 s; remote eval < 5 ms p99. | 62, 21 |
+| 63 | Flag snapshots, evaluate API, SSE streaming and SSR bootstrap; boolean, string, number, integer, enum and JSON flag types | flags | High | Propagation < 1 s; remote eval < 5 ms p99; integer and enum flags validated at save and served typed end to end (payload, SDK `getInt`/`getEnum`, OFREP integer/string), R-14. | 62, 21 |
 | 64 | Local evaluation in JS/Node SDKs | flags | High | Bench gate enforces p99. | 63, 39 |
 | 65 | Rollouts: percentages, step/incremental rollouts, kill switch | flags | High | Bucketing stable across SDKs; schedule tests. | 63 |
 | 66 | Per-user overrides visible and editable on the user page | flags | High | Edits audited; scripts see changes. | 65, 28 |
