@@ -34,11 +34,25 @@ defmodule Ket.ShardPeer do
     end
   end
 
+  defmodule Hooks do
+    @moduledoc false
+    # a hooked-event job: counts its runs per event uuid on the host (`hook_runs/0`)
+    def ran(:run, _count, host, uuid),
+      do: Agent.update({Ket.ShardPeer.HookLog, host}, &Map.update(&1, uuid, 1, fn n -> n + 1 end))
+
+    def ran(_dropped, _count, _host, _uuid), do: :ok
+  end
+
   @doc "pg scope, the store when `host` is this node, and the shard; unlinked so they outlive the `:peer.call`."
   def boot(host) do
+    :persistent_term.put({__MODULE__, :host}, host)
+
     store =
       if host == node(),
-        do: [%{id: Store, start: {Agent, :start_link, [fn -> %{} end, [name: Store]]}}],
+        do: [
+          %{id: Store, start: {Agent, :start_link, [fn -> %{} end, [name: Store]]}},
+          %{id: HookLog, start: {Agent, :start_link, [fn -> %{} end, [name: __MODULE__.HookLog]]}}
+        ],
         else: []
 
     {:ok, sup} =
@@ -55,6 +69,23 @@ defmodule Ket.ShardPeer do
   def stop_shard, do: Supervisor.terminate_child(__MODULE__.Sup, Shard)
 
   def members, do: Ket.Cluster.members(:state)
+
+  @doc "`%{uuid => runs}` of the hooked-event jobs (on the host)."
+  def hook_runs, do: Agent.get(__MODULE__.HookLog, & &1)
+
+  @doc "Dispatches `%{key => [uuid]}` again, one call per key; returns the uuids accepted (not duplicates)."
+  def replay(groups) do
+    Enum.flat_map(groups, fn {{env, user}, uuids} ->
+      {:ok, %{accepted: accepted}} =
+        until_ok(fn -> Shard.dispatch_events(env, user, Enum.map(uuids, &hook_entry/1)) end)
+
+      Enum.map(accepted, &elem(&1, 0))
+    end)
+  end
+
+  @doc "The job entry of hooked event `uuid` (name `ev`) for `dispatch_events/4`."
+  def hook_entry(uuid),
+    do: {uuid, "ev", nil, {Hooks, :ran, [:persistent_term.get({__MODULE__, :host}), uuid]}}
 
   def held?(key) do
     :ets.member(Shard.name(Shard.partition(key)), key)
@@ -94,16 +125,23 @@ defmodule Ket.ShardPeer do
   defp coordinate(keys, workers, opts, counter) do
     me = self()
 
+    acc = if opts[:events], do: [], else: %{}
+
     pids =
       for w <- 1..workers,
-          do: spawn_link(fn -> work(keys, {node(), w}, 0, counter, opts, me, %{}) end)
+          do: spawn_link(fn -> work(keys, {node(), w}, 0, counter, opts, me, acc) end)
 
     receive do
       {:stop, from} ->
         Enum.each(pids, &send(&1, :stop))
         results = for pid <- pids, do: receive(do: ({:done, ^pid, acc} -> acc))
-        send(from, {:stopped, Enum.reduce(results, %{}, &merge/2)})
+
+        send(from, {:stopped, merge_all(results, opts)})
     end
+  end
+
+  defp merge_all(results, opts) do
+    if opts[:events], do: Enum.concat(results), else: Enum.reduce(results, %{}, &merge/2)
   end
 
   defp merge(a, b),
@@ -116,10 +154,24 @@ defmodule Ket.ShardPeer do
       0 ->
         key = Enum.at(keys, rem(i, length(keys)))
         tag = "#{inspect(id)}-#{i}"
-        acc = acc |> incr(key, tag, opts) |> cas(key, tag, 0, opts)
+
+        acc =
+          if opts[:events],
+            do: event(acc, key, tag),
+            else: acc |> incr(key, tag, opts) |> cas(key, tag, 0, opts)
+
         :counters.add(counter, 1, 1)
         work(keys, id, i + 1, counter, opts, coord, acc)
     end
+  end
+
+  # one hooked event, dispatched twice (the second is a duplicate: a client retry); retried until acknowledged.
+  # The acc is the list of acknowledged `{uuid, key}`.
+  defp event(acc, {env, user} = key, tag) do
+    u = :crypto.hash(:md5, tag)
+    entries = [hook_entry(u)]
+    for _ <- 1..2, do: until_ok(fn -> Shard.dispatch_events(env, user, entries) end)
+    [{u, key} | acc]
   end
 
   defp incr(acc, key, tag, opts) do

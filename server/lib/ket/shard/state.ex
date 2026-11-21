@@ -4,7 +4,8 @@ defmodule Ket.Shard.State do
   returns `{reply, state}`. Later steps add their own modules the same way (UserKV, hook dispatch, identity).
 
   The state is a map. Persisted fields: `:c` counters (`name => integer`), `:v` versioned values
-  (`field => {value, version}`), `:i` idem replies (the last 64) and `:k` pinned idem replies (kept by the partition). Volatile fields, never flushed and empty
+  (`field => {value, version}`), `:i` idem replies (the last 64), `:k` pinned idem replies (kept by the partition) and `:u` the recent
+  hooked-event uuids (`Ket.Shard.Events`; hooked-event counters are `:c` entries named `"e:" <> event`). Volatile fields, never flushed and empty
   after a handoff: `:a` activity since the profile was fetched, `:p` the profile cache.
   """
 

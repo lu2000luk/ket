@@ -187,6 +187,80 @@ defmodule Ket.ShardClusterTest do
     assert_exact(a, keys, acked)
   end
 
+  # the acknowledged `{uuid, key}` of every loader
+  defp stop_events(loaders), do: Enum.flat_map(loaders, &p(&1, Ket.ShardPeer, :stop_load))
+
+  # replays every acknowledged hooked event at `peer` (one call per user): returns the uuids accepted again
+  defp replay(peer, acked),
+    do: p(peer, Ket.ShardPeer, :replay, [Enum.group_by(acked, &elem(&1, 1), &elem(&1, 0))])
+
+  test "hooked events dispatched twice, across a join and a graceful leave, then replayed, run once each" do
+    a = host()
+    b = join(:b, a)
+    c = join(:c, a)
+    converge([a, b, c])
+    keys = keys()
+    loaders = [a, c]
+    for l <- loaders, do: :ok = p(l, Ket.ShardPeer, :start_load, [keys, @workers, [events: true]])
+    advance(loaders)
+
+    d = join(:d, a)
+    converge([a, b, c, d])
+    advance(loaders)
+
+    :ok = p(b, Ket.ShardPeer, :stop_shard)
+    converge([a, c, d])
+    advance(loaders)
+
+    acked = stop_events(loaders)
+    assert acked != []
+
+    # a full replay at another node (the WAL consumer after a restart, a retried batch) is all duplicates
+    assert replay(d, acked) == []
+
+    # spawn jobs start after the commit (a draining owner starts those it accepted), so every event ran once
+    eventually(fn -> map_size(p(a, Ket.ShardPeer, :hook_runs)) == length(acked) end)
+    runs = p(a, Ket.ShardPeer, :hook_runs)
+    assert Enum.all?(acked, fn {u, _} -> runs[u] == 1 end)
+
+    for {{env, user} = key, n} <- Enum.frequencies_by(acked, &elem(&1, 1)),
+        do: assert(p(d, Ket.Shard, :trigger_count, [env, user, "ev"]) == {:ok, n}, inspect(key))
+  end
+
+  test "hooked events under an abrupt node loss and a replay never run twice" do
+    a = host()
+    b = join(:b, a)
+    c = join(:c, a)
+    converge([a, b, c])
+    keys = keys()
+    loaders = [a, b]
+    for l <- loaders, do: :ok = p(l, Ket.ShardPeer, :start_load, [keys, @workers, [events: true]])
+    advance(loaders)
+
+    :peer.cast(elem(c, 0), :erlang, :halt, [])
+    converge([a, b])
+    advance(loaders)
+
+    acked = stop_events(loaders)
+
+    # events c accepted but had not committed are lost with it: the replay runs them now, for the first time
+    again = replay(a, acked)
+    # and a second replay finds every event recorded
+    assert replay(b, acked) == []
+
+    # once the replay's own runs are in, nothing ran twice
+    eventually(fn ->
+      runs = p(a, Ket.ShardPeer, :hook_runs)
+      Enum.all?(again, &Map.has_key?(runs, &1))
+    end)
+
+    runs = p(a, Ket.ShardPeer, :hook_runs)
+    assert map_size(runs) > 0
+
+    assert Enum.all?(runs, fn {_, n} -> n == 1 end),
+           inspect(Enum.filter(runs, &(elem(&1, 1) > 1)))
+  end
+
   test "a key the store keeps refusing is dropped with an error and does not hold other keys back" do
     a = host()
     converge([a])

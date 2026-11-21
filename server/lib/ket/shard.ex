@@ -43,6 +43,10 @@ defmodule Ket.Shard do
   clean keys first); dirty keys, keys with a durable waiter and keys loading are never evicted. Both are options
   of `child_spec/1` or `config :ket, Ket.Shard`.
 
+  Hooked events (03 §6.3): `dispatch_events/4` dedupes a user's events by uuid, counts them per name and queues
+  their hook jobs on the user's lane at the owner (`Ket.Shard.Events`; lanes and the commit-before-start rule in
+  `Ket.Shard.Partition`). Ops may return `{reply, state, jobs}` for that.
+
   Stores: `Ket.Shard.Store` is a behaviour that receives the key, so a family of keys (e.g. UserKV's per-key rows with
   expiry, #28) can have its own store: pass a `store:` module that routes by subject namespace and delegates the rest
   to `Ket.Shard.Store.DB`.
@@ -53,7 +57,7 @@ defmodule Ket.Shard do
 
   import Bitwise, only: [<<<: 2]
 
-  alias Ket.Shard.{Flusher, Member, Partition, State}
+  alias Ket.Shard.{Events, Flusher, Member, Partition, State}
 
   @partitions 256
   @names List.to_tuple(for i <- 0..(@partitions - 1), do: :"ket_shard_#{i}")
@@ -173,6 +177,51 @@ defmodule Ket.Shard do
           {:ok, pos_integer()} | {:error, Ket.Error.t()}
   def cas(key, field, expect, value, opts \\ []),
     do: run(key, {State, :cas, [field, expect, value]}, opts)
+
+  @doc """
+  Hooked-event dispatch at the user's owner (03 §6.3, 02 §6.9), one call per user per batch. `entries` are
+  `[{uuid, name, lane_job, spawn_job}]` (uuid: 16 bytes; jobs `{m, f, a}` or nil): an entry whose uuid the user's
+  recent set holds (4,096 uuids or 24 h, persisted with the state) is a duplicate and changes nothing; every other
+  one increments the counter of its name and its jobs are called with the post-increment count prepended, `:run`
+  first: `apply(m, f, [:run, count | a])` once the state is committed (lane jobs one at a time per user, in order;
+  spawn jobs at once), or `apply(m, f, [{:dropped, reason}, count | a])` when it will not run (`Ket.Shard.Partition`).
+
+  Returns `{:ok, %{accepted: [{uuid, count}], duplicate: [uuid]}}`. Retrying is safe: a repeat is a duplicate.
+  Options: `:counts` (`([name] -> %{name => n})`, asked once for names whose counter does not exist yet: the
+  bootstrap from stored history, 03 §19), `:timeout` (ms, default #{@timeout}).
+  """
+  @spec dispatch_events(String.t(), String.t(), [Events.entry()], keyword()) ::
+          {:ok, %{accepted: [{binary(), pos_integer()}], duplicate: [binary()]}}
+          | {:error, Ket.Error.t()}
+  def dispatch_events(env_id, user_id, entries, opts \\ []) do
+    key = {env_id, user_id}
+    counts = opts[:counts]
+    run_opts = [safe: true, timeout: Keyword.get(opts, :timeout, @timeout)]
+    op = fn seed -> {Events, :dispatch, [entries, wall(), seed]} end
+
+    case run(key, op.(if(counts, do: :ask, else: :skip)), run_opts) do
+      {:seed, names} -> run(key, op.(seed(counts, names)), run_opts)
+      other -> other
+    end
+  end
+
+  # a failing count source starts the counters at 0
+  defp seed(counts, names) do
+    case counts.(names) do
+      %{} = m -> m
+      _ -> %{}
+    end
+  rescue
+    _ -> %{}
+  catch
+    :exit, _ -> %{}
+  end
+
+  @doc "How many events `name` of the user `dispatch_events/4` has counted (0 if none): `ctx.userTriggerCount`."
+  @spec trigger_count(String.t(), String.t(), String.t(), keyword()) ::
+          {:ok, non_neg_integer()} | {:error, Ket.Error.t()}
+  def trigger_count(env_id, user_id, name, opts \\ []),
+    do: count({env_id, user_id}, Events.counter(name), opts)
 
   @doc """
   Per-request activity aggregates (02 §6.9): `[{user_id, event, count, last_ts}]`, one cast per user. Volatile and
