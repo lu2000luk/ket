@@ -522,3 +522,28 @@ describe("globals", () => {
     expect(out.result).toEqual({ std: true, stdBad: false, raw: true });
   });
 });
+
+describe("traces (03 §14.2)", () => {
+  test("every bridge op gets a span {op, start_offset_us, dur_us, status}; batched ops share the call's timing", async () => {
+    g.crash.report = async (ctx: G) => {
+      await Promise.all([ctx.user.kv.get("a"), ctx.user.kv.get("b")]);
+      await ctx.user.kv.get("c").catch(() => {});
+      return "ok";
+    };
+    const { env } = fake((op, args) =>
+      args.keys?.[0] === "c"
+        ? { ok: false, error: { code: "not_found" } }
+        : { ok: true, data: { values: {} } },
+    );
+    const out = (await entry(env).e.invoke(call("crash.report"))) as G;
+    expect(out.spans).toHaveLength(3);
+    expect(out.spans.map((s: G) => s.status)).toEqual(["ok", "ok", "not_found"]);
+    for (const s of out.spans) {
+      expect(s.op).toBe("user.kv.get");
+      expect(s.start_offset_us).toBeGreaterThanOrEqual(0);
+      expect(s.dur_us).toBeGreaterThanOrEqual(0);
+    }
+    expect(out.spans[0].start_offset_us).toBe(out.spans[1].start_offset_us);
+    expect(out.spans[2].start_offset_us).toBeGreaterThanOrEqual(out.spans[0].start_offset_us);
+  });
+});

@@ -5,22 +5,28 @@ defmodule Ket.Scripts do
   `Ket.Scripts.HookCatalog`: the hook catalog, exported by `mix ket.gen.hooks`, and `Ket.Scripts.Dispatch`: hook
   dispatch over each env's handler registry, sync and `.background` (roadmap #49), and from inside a job for
   always-durable hooks (`Ket.Scripts.Jobs.WebhookReceive`, #59). `Ket.Scripts.DeadLetters`: the discarded jobs of
-  the `scripts` queue (03 §10.2). The control plane arrives with later roadmap steps.
+  the `scripts` queue (03 §10.2). `Ket.Scripts.Observe`: `script_invocations`, `script_logs`, bridge spans, the
+  live tail and ctx capture; `Ket.Scripts.Replay`: `scripts.test` and the replay of captured invocations (03 §14,
+  roadmap #57). The control plane arrives with later roadmap steps.
   """
   use Boundary,
     deps: [
       Ket.Actor,
       Ket.Authz,
+      Ket.CH,
       Ket.Cluster,
       Ket.Cohorts,
       Ket.Computed,
       Ket.Egress,
       Ket.Error,
+      Ket.Events,
       Ket.Flags,
       Ket.ID,
       Ket.Ingest,
       Ket.Repo,
       Ket.Shard,
+      Ket.Storage,
+      Ket.Tenancy,
       Ket.UserKV
     ],
     exports: [
@@ -29,10 +35,19 @@ defmodule Ket.Scripts do
       Dispatch,
       Dispatch.Registry,
       HookCatalog,
+      Jobs.PruneCaptures,
       Jobs.WebhookReceive,
+      Observe,
+      Observe.Read,
+      Observe.Redact,
+      Observe.Settings,
+      Observe.Writer,
+      Replay,
       Runtime
     ]
 
-  @doc "Oban queues run by `Ket.Jobs` on `jobs` nodes (03 §10.2, 01 §7.5)."
-  def jobs, do: [queues: [scripts: 20]]
+  alias Ket.Scripts.Jobs.PruneCaptures
+
+  @doc "Oban queues and crontab run by `Ket.Jobs` on `jobs` nodes (03 §10.2, §14.3, 01 §7.5)."
+  def jobs, do: [queues: [scripts: 20], crontab: [PruneCaptures.cron()]]
 end

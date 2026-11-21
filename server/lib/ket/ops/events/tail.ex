@@ -9,7 +9,8 @@ defmodule Ket.Ops.Events.Tail do
   promoted context key (`$os`, `$browser`, `$country_code`-style column names are read from the row's `columns`),
   `op` one of `eq neq contains gt gte lt lte is_set is_not_set`. A row whose properties were elided matches only
   through its columns. `stream` picks `events` (default), `warnings` or `crashes` (and the streams other
-  subsystems publish).
+  subsystems publish). `invocations` and `scripts` (script invocations and log lines, 03 §14.2) also need
+  `scripts:read`; their rows carry the hook id as `event`, so `event` filters by hook, and `user_id` for `user`.
   """
 
   alias Ket.Error
@@ -46,7 +47,15 @@ defmodule Ket.Ops.Events.Tail do
         },
         stream: %Schema{
           type: :string,
-          enum: ["events", "warnings", "crashes", "ai_requests", "invocations", "feedback"],
+          enum: [
+            "events",
+            "warnings",
+            "crashes",
+            "ai_requests",
+            "invocations",
+            "scripts",
+            "feedback"
+          ],
           default: "events"
         }
       },
@@ -82,7 +91,8 @@ defmodule Ket.Ops.Events.Tail do
     summary: "Stream an environment's live events",
     description: """
     Opens a live tail of what an environment accepts (Server-Sent Events): `stream` events (default), warnings
-    (ingestion warnings) or crashes. Optional filters: `event` (names), `user` (a distinct id or `usr_` id) and
+    (ingestion warnings), crashes, or invocations / scripts (script invocations and log lines, needs
+    scripts:read, at most 200 rows/s per connection; event filters by hook id). Optional filters: `event` (names), `user` (a distinct id or `usr_` id) and
     `props` ([key, op, value] with op eq, neq, contains, gt, gte, lt, lte, is_set, is_not_set; `$os`-style keys
     read the promoted columns). The edge samples to 1,000 rows/s per environment and stream, and each connection is
     capped at 1,000 rows/s; rows over the cap are counted in `dropped`. Properties over 1.5 kB are elided
@@ -118,8 +128,9 @@ defmodule Ket.Ops.Events.Tail do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
-    with {:ok, props} <- props(input.props || []) do
+  def run(actor, input, opts) do
+    with :ok <- stream_allowed(actor, input.stream, opts[:target]),
+         {:ok, props} <- props(input.props || []) do
       {:ok,
        %{
          env_id: opts[:target].env_id,
@@ -130,6 +141,15 @@ defmodule Ket.Ops.Events.Tail do
        }}
     end
   end
+
+  # script invocations and logs (03 §14.2) are script data: they need scripts:read as well
+  defp stream_allowed(actor, stream, target) when stream in ["invocations", "scripts"] do
+    if Ket.Authz.can?(actor, "scripts:read", target),
+      do: :ok,
+      else: {:error, Error.new(:forbidden, "the #{stream} stream needs scripts:read")}
+  end
+
+  defp stream_allowed(_actor, _stream, _target), do: :ok
 
   defp props(filters) do
     Enum.reduce_while(Enum.with_index(filters), {:ok, []}, fn

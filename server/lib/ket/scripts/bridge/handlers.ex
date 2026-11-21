@@ -6,6 +6,7 @@ defmodule Ket.Scripts.Bridge.Handlers do
   alias Ket.Flags.Eval.Result
   alias Ket.Flags.Snapshot
   alias Ket.Scripts.Bridge.Dispatch
+  alias Ket.Scripts.Observe
 
   require Logger
 
@@ -232,12 +233,15 @@ defmodule Ket.Scripts.Bridge.Handlers do
   end
 
   def log_flush(call, %{"lines" => lines}) when is_list(lines) do
-    for line <- Enum.take(lines, @max_lines), is_map(line) do
+    lines = Enum.take(lines, @max_lines)
+
+    for line <- lines, is_map(line) do
       level = Map.get(@levels, line["lvl"], :info)
-      msg = line["msg"] |> to_string() |> String.slice(0, @max_line)
+      msg = line["msg"] |> to_string() |> Observe.Redact.scrub() |> String.slice(0, @max_line)
       Logger.log(level, "script #{call.inv}: " <> msg)
     end
 
+    late(call, lines, [], [])
     {:ok, %{}}
   end
 
@@ -249,12 +253,19 @@ defmodule Ket.Scripts.Bridge.Handlers do
     logs = list(args["logs"])
     errors = list(args["errors"])
     bridge = if is_map(args["bridge"]), do: args["bridge"], else: %{}
-    {:ok, _} = log_flush(call, %{"lines" => logs})
+
+    for line <- Enum.take(logs, @max_lines), is_map(line) do
+      level = Map.get(@levels, line["lvl"], :info)
+      msg = line["msg"] |> to_string() |> Observe.Redact.scrub() |> String.slice(0, @max_line)
+      Logger.log(level, "script #{call.inv}: " <> msg)
+    end
+
+    late(call, logs, errors, list(args["spans"]))
 
     for e <- Enum.take(errors, 20), is_map(e) do
       Logger.error(
         "script #{call.inv} late error: #{String.slice(to_string(e["name"]), 0, 100)}: " <>
-          String.slice(to_string(e["message"]), 0, @max_line)
+          (e["message"] |> to_string() |> Observe.Redact.scrub() |> String.slice(0, @max_line))
       )
     end
 
@@ -271,6 +282,14 @@ defmodule Ket.Scripts.Bridge.Handlers do
 
     {:ok, %{}}
   end
+
+  # script_logs (03 §14.1); a scripts.test invocation reports to its caller instead
+  defp late(%{test: %{sink: sink}} = call, logs, errors, spans) do
+    send(sink, {:ket_late, call.inv, %{logs: logs, errors: errors, spans: spans}})
+    :ok
+  end
+
+  defp late(call, logs, errors, spans), do: Observe.late(call, logs, errors, spans)
 
   defp list(l) when is_list(l), do: l
   defp list(_), do: []

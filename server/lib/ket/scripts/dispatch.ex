@@ -65,8 +65,8 @@ defmodule Ket.Scripts.Dispatch do
   alias Ket.Error
   alias Ket.Flags.Hash
   alias Ket.Scripts.Bridge.Events
-  alias Ket.Scripts.Dispatch.{Breaker, Effects, Observe, Registry, Result, Stats}
-  alias Ket.Scripts.{HookCatalog, Runtime}
+  alias Ket.Scripts.Dispatch.{Breaker, Effects, Registry, Result, Stats}
+  alias Ket.Scripts.{HookCatalog, Observe, Runtime}
 
   @background Ket.Scripts.Dispatch.Background
   # 03 §6.2 rule 6: the floor under the hook's p50
@@ -87,7 +87,13 @@ defmodule Ket.Scripts.Dispatch do
     :ok = Ket.Cluster.join(:scripts)
     bound = 2 * Keyword.fetch!(boot, :workerd_procs) * Keyword.fetch!(boot, :scripts_max_inflight)
 
-    Supervisor.init([{Task.Supervisor, name: @background, max_children: bound}],
+    # script_invocations / script_logs / ctx captures (03 §14)
+    writer =
+      if Application.get_env(:ket, Observe, [])[:writer] == false,
+        do: [],
+        else: [Observe.Writer]
+
+    Supervisor.init([{Task.Supervisor, name: @background, max_children: bound} | writer],
       strategy: :one_for_one
     )
   end
@@ -521,25 +527,27 @@ defmodule Ket.Scripts.Dispatch do
   end
 
   defp skip(h, t, s, status) do
-    record(h, t, s, status, 0)
+    record(h, t, s, status, 0, %{})
     if status == :filtered, do: :filtered, else: {:error, status}
   end
 
   defp invoke(h, t, ctx, s) do
     t0 = System.monotonic_time(:microsecond)
     remaining = s.deadline - now_ms()
+    inv = Ket.ID.generate("inv")
 
-    out =
+    {out, resp} =
       cond do
         remaining < @min_budget_ms + Stats.p50_ms(t.deployment_id, s.hook) ->
           Stats.decay(t.deployment_id, s.hook)
-          {:error, :rejected}
+          {{:error, :rejected}, nil}
 
         s.class == :post_ack and not headroom?(:post_ack) ->
-          {:error, :shed}
+          {{:error, :shed}, nil}
 
         true ->
-          h |> request(t, ctx, s, remaining) |> outcome(s)
+          resp = request(h, t, ctx, s, remaining, inv)
+          {outcome(resp, s), resp}
       end
 
     status =
@@ -549,7 +557,13 @@ defmodule Ket.Scripts.Dispatch do
       end
 
     Breaker.record({t.deployment_id, s.hook}, status)
-    record(h, t, s, status, System.monotonic_time(:microsecond) - t0)
+
+    record(h, t, s, status, System.monotonic_time(:microsecond) - t0, %{
+      inv_id: inv,
+      resp: resp,
+      ctx: ctx
+    })
+
     out
   end
 
@@ -561,7 +575,7 @@ defmodule Ket.Scripts.Dispatch do
     durable: :durable
   }
 
-  defp request(h, t, ctx, s, remaining) do
+  defp request(h, t, ctx, s, remaining, inv) do
     # stable across retries: the shim exposes it as ctx.invocation.idempotencyKey (03 §16)
     idem =
       s.opts[:idempotency_key] ||
@@ -585,6 +599,7 @@ defmodule Ket.Scripts.Dispatch do
         depth: Map.get(origin, :depth, 0),
         chain: Map.get(origin, :chain, []),
         script: h.script,
+        script_id: h[:script_id],
         deployment_id: t.deployment_id,
         idempotency_key: idem,
         app_user: s.user
@@ -592,6 +607,7 @@ defmodule Ket.Scripts.Dispatch do
 
     Runtime.invoke(t.version_key, s.hook, %{v: 1, env: s.env_id, ctx: ctx},
       deadline_ms: remaining,
+      inv: inv,
       request_id: s.opts[:request_id],
       bridge_ctx: bridge,
       idempotency_key: idem
@@ -628,19 +644,32 @@ defmodule Ket.Scripts.Dispatch do
     free > div(cap, if(class == :background, do: 4, else: 8))
   end
 
-  defp record(h, t, s, status, us) do
+  defp record(h, t, s, status, us, extra) do
     Stats.record(s.env_id, s.hook, t.deployment_id, status, us)
 
-    Observe.record(%{
-      env_id: s.env_id,
-      hook: s.hook,
-      variant: s.variant,
-      status: status,
-      script: h.script,
-      deployment_id: t.deployment_id,
-      trigger_id: s.trigger,
-      duration_us: us
-    })
+    Observe.record(
+      Map.merge(extra, %{
+        env_id: s.env_id,
+        org_id: s.env.org_id,
+        project_id: s.env.project_id,
+        hook: s.hook,
+        family: s.family.id,
+        variant: s.variant,
+        class: s[:class],
+        status: status,
+        script: h.script,
+        script_id: h[:script_id],
+        deployment_id: t.deployment_id,
+        scv_id: t[:scv_id],
+        version_key: t[:version_key],
+        capabilities: t[:capabilities] || [],
+        trigger_id: s.trigger,
+        user: s.user,
+        request_id: s.opts[:request_id],
+        attempt: s.opts[:attempt],
+        duration_us: us
+      })
+    )
   end
 
   defp now_ms, do: System.monotonic_time(:millisecond)

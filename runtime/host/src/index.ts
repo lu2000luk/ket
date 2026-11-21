@@ -207,6 +207,8 @@ export default {
       requestId: req.headers.get("x-request-id") ?? undefined,
       idempotencyKey: req.headers.get("ket-idempotency-key") ?? undefined,
     };
+    // 03 §14.1 script_invocations.cold: the first invoke of a version in this process loads its isolate
+    const cold = !loaded.has(key);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const expired = new Promise<null>((resolve) => {
       timer = setTimeout(() => resolve(null), ms);
@@ -219,7 +221,7 @@ export default {
       loaded.add(key);
       failed.delete(key);
       if (!out.pending) inflight.delete(inv); // else floating bridge calls may still need the handle (Egress)
-      return Response.json(out);
+      return Response.json({ ...out, cold });
     } catch (e) {
       inflight.delete(inv);
       if (failed.has(key)) {
