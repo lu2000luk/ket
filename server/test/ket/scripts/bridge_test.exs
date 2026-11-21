@@ -372,7 +372,7 @@ defmodule Ket.Scripts.BridgeTest do
       )
 
     for name <-
-          ~w(config.get appdb.query ext.call jobs.enqueue ai.smart_decide ai.complete secrets.get flags.set_state offers.grant offers.revoke journeys.enroll),
+          ~w(config.get ext.call jobs.enqueue ai.smart_decide ai.complete secrets.get flags.set_state offers.grant offers.revoke journeys.enroll),
         do:
           assert(
             {503, _, %{"code" => "unavailable", "detail" => "not available yet: " <> _}} =
@@ -446,6 +446,15 @@ defmodule Ket.Scripts.BridgeTest do
     assert Bridge.Dispatch.limits(%{variant: :sync, request_path: true}).bridge_calls == 10
     assert Bridge.Dispatch.limits(%{variant: :durable}).net_fetch == 100
     assert Bridge.Dispatch.limits(%{variant: :background, max_calls: 7}).bridge_calls == 7
+  end
+
+  test "appdb.query runs Ket.Connectors under its own counter", %{sock: sock} do
+    limits = %{bridge_calls: 10, net_fetch: 1, appdb_query: 1, response_bytes: 4000}
+    inv = invocation(limits: limits, capabilities: ["connectors:read"])
+    args = %{connector: "main", kind_op: "get", payload: %{args: ["k"]}}
+    # the invocation's project has no such connector (test/ket/connectors_test.exs runs real ones)
+    assert {404, _, %{"code" => "not_found"}} = op(sock, inv, "appdb.query", args)
+    assert {429, _, %{"code" => "quota_exceeded"}} = op(sock, inv, "appdb.query", args)
   end
 
   # --- events.trigger / users.set_props (server-side ingest) ----------------------------------------------------
