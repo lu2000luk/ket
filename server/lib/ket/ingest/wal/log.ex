@@ -16,10 +16,12 @@ defmodule Ket.Ingest.WAL.Log do
 
   Consumers (batchers, replay, the hook consumer) read with `read_range/3` and record progress with
   `checkpoint/2`, the position to resume from; one process per consumer name. Segments every consumer has
-  passed are deleted by `truncate_below_min_checkpoint/0`, which also runs on every rotation; with no checkpoint
-  nothing is deleted. `subscribe/1` answers the committed head; after each commit subscribers get
-  `{:wal_committed, from, to}` (the commit's first record, its exclusive end), so a consumer replays
-  `[checkpoint, head)` and then follows the notifications with no gap or overlap.
+  passed are deleted by `truncate_below_min_checkpoint/0`, which also runs on every rotation and every 30 s
+  (so an idle log frees what its consumers caught up on); with no checkpoint nothing is deleted. A consumer
+  registers a checkpoint before it first reads, or truncation would not wait for it. `subscribe/1` answers the
+  committed head; after each commit subscribers get `{:wal_committed, from, to}` (the commit's first record, its
+  exclusive end), so a consumer replays `[checkpoint, head)` and then follows the notifications with no gap or
+  overlap.
 
   `pressure/0` is `:high` while the bytes behind the slowest checkpoint (every byte when there is none) reach
   80 % of `KET_WAL_MAX_BYTES`, free disk is under `min_free_bytes` (sampled every 5 s), or the mailbox holds
@@ -43,6 +45,7 @@ defmodule Ket.Ingest.WAL.Log do
   @gate 0.8
   @max_mailbox 10_000
   @disk_check_ms 5_000
+  @truncate_ms 30_000
   @read_ahead 1024 * 1024
   @call_timeout 10_000
   @max_payload 0xFFFFFFFF
@@ -264,6 +267,7 @@ defmodule Ket.Ingest.WAL.Log do
 
     put_info(st)
     send(self(), :check_disk)
+    Process.send_after(self(), :truncate, @truncate_ms)
     {:ok, refresh(%{st | behind: behind(st)})}
   end
 
@@ -303,6 +307,11 @@ defmodule Ket.Ingest.WAL.Log do
   def handle_info(:check_disk, st) do
     Process.send_after(self(), :check_disk, @disk_check_ms)
     {:noreply, refresh(%{st | free: st.disk_free.(st.dir)})}
+  end
+
+  def handle_info(:truncate, st) do
+    Process.send_after(self(), :truncate, @truncate_ms)
+    {:noreply, truncate(st)}
   end
 
   def handle_info({:DOWN, _ref, :process, pid, _}, st),
