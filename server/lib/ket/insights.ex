@@ -26,6 +26,7 @@ defmodule Ket.Insights do
 
   alias Ket.Error
   alias Ket.Insights.Funnels
+  alias Ket.Insights.Paths
   alias Ket.Query
   alias Ket.Query.{Formula, Result, Validate}
 
@@ -157,6 +158,8 @@ defmodule Ket.Insights do
 
   defp shape(%{kind: "funnel"} = ast, prep, pairs),
     do: Funnels.shape(ast, prep, pairs)
+
+  defp shape(%{kind: "paths"} = ast, prep, pairs), do: Paths.shape(ast, prep, pairs)
 
   # retention: one row per cohort; cells of periods that have not started yet are nil
   defp shape(%{kind: "retention"} = ast, prep, [{cur, %Result{rows: rows} = res}]) do

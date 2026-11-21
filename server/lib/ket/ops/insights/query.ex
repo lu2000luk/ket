@@ -60,6 +60,8 @@ defmodule Ket.Ops.Insights.Query do
     configure), `sampling`. Each series returns `data` buckets with `value`, plus
     `total` for additive maths only (`total`, `sum`). `meta` reports the query time, rows read, the plan
     (`rollup` or `raw`) and the sampling fraction. Invalid queries: `invalid_input` with `details.errors`.
+    `kind: "paths"` takes no `series`: `paths` (`types`, `start`, `end`, `steps`, `edge_limit`) returns per-level
+    `nodes` and `edges` with session counts.
     """,
     permission: "insights:read",
     scope: :environment,
