@@ -1,0 +1,3 @@
+# SDK-local toolchain (the root mise.toml does not carry it).
+[tools]
+go = "1.26.4"
