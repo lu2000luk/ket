@@ -526,7 +526,7 @@ defmodule Ket.Query.Funnels do
     {sub, params} = Groups.prop_sql(ctx, params, Groups.index!(ctx, t), prop, "gb_g", "gb_sx")
 
     {"""
-     SELECT if(ifNull(gb.gb_sx, '') = '', '$none', gb.gb_sx) AS bd, #{level} AS level, #{times} AS times
+     SELECT p.u AS u, if(ifNull(gb.gb_sx, '') = '', '$none', gb.gb_sx) AS bd, #{level} AS level, #{times} AS times
          FROM (#{inner}) AS p LEFT JOIN (#{sub}) AS gb ON p.b0 = gb.gb_g
      """, params}
   end

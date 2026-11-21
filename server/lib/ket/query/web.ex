@@ -226,8 +226,12 @@ defmodule Ket.Query.Web do
   defp check(false, msg), do: {:error, Error.new(:invalid_input, msg)}
 
   defp group_types(filters, %Ctx{group_types: types}) do
-    case Enum.find(filters, &(&1.scope == "group" and is_binary(&1.group_type))) do
-      %{group_type: t} when not is_map_key(types, t) ->
+    case Enum.find(
+           filters,
+           &(&1.scope == "group" and is_binary(&1.group_type) and
+               not is_map_key(types, &1.group_type))
+         ) do
+      %{group_type: t} ->
         {:error, Error.new(:invalid_input, "unknown group type", %{group_type: t})}
 
       _ ->
