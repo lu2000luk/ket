@@ -9,6 +9,7 @@ defmodule Ket.UserKV.State do
 
   @max_keys 1_000
   @max_bytes 1_048_576
+  @max_value 16_384
 
   def get(state, key, now), do: {{:ok, view(key, live(state, key, now))}, state}
 
@@ -43,6 +44,9 @@ defmodule Ket.UserKV.State do
       {:error, error} -> {{:error, error}, state}
     end
   end
+
+  @doc false
+  def sync(state), do: {{:ok, :ok}, state}
 
   @doc "Drops the expired entries (sweeper); returns how many."
   def expire(state, now) do
@@ -114,14 +118,13 @@ defmodule Ket.UserKV.State do
   defp apply_op({:incr, by}, kv, key, current, ttl, actor, now, vv) do
     case current do
       nil ->
-        put(kv, key, by, size_of(by), expiry(ttl, now), actor, vv)
+        number(kv, key, 0, by, expiry(ttl, now), actor, vv)
 
       {n, _, exp, _, _} when is_number(n) ->
-        incr(kv, key, n + by, ttl && expiry(ttl, now), exp, actor, vv)
+        number(kv, key, n, by, (ttl && expiry(ttl, now)) || exp, actor, vv)
 
       _ ->
-        {:error,
-         Ket.Error.new(:invalid_input, "value is not a number", %{reason: "not_a_number"})}
+        invalid("value is not a number", "not_a_number")
     end
   end
 
@@ -131,8 +134,20 @@ defmodule Ket.UserKV.State do
   defp apply_op(:delete, kv, key, _current, _ttl, _actor, _now, vv),
     do: {:ok, Map.delete(kv, key), %{value: nil, version: vv + 1}, 1}
 
-  defp incr(kv, key, n, new_exp, old_exp, actor, vv),
-    do: put(kv, key, n, size_of(n), new_exp || old_exp, actor, vv)
+  # the sum must stay a JSON value of at most 16 KiB (02 §9.5); a float overflow raises
+  defp number(kv, key, n, by, exp, actor, vv) do
+    sum = n + by
+    size = size_of(sum)
+
+    if size <= @max_value,
+      do: put(kv, key, sum, size, exp, actor, vv),
+      else: invalid("value must be JSON of at most #{@max_value} bytes", "invalid_value")
+  rescue
+    ArithmeticError -> invalid("number out of range", "invalid_value")
+  end
+
+  defp invalid(message, reason),
+    do: {:error, Ket.Error.new(:invalid_input, message, %{reason: reason})}
 
   defp put(kv, key, value, size, exp, actor, vv) do
     version = vv + 1
