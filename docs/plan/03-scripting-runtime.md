@@ -1728,21 +1728,23 @@ CREATE TABLE config_values (
 );
 CREATE TABLE secrets (
   id            uuid PRIMARY KEY,                -- sec_
-  project_id    uuid NOT NULL REFERENCES projects(id),
+  org_id        uuid REFERENCES orgs(id),        -- org secret (org-level AI providers, 04 §11): org_id set, project_id NULL
+  project_id    uuid REFERENCES projects(id),    -- project secret: project_id set (exactly one of the two)
   name          text NOT NULL,
   description   text,
   inserted_at   timestamp(6) NOT NULL, updated_at timestamp(6) NOT NULL, deleted_at timestamp(6),
-  UNIQUE (project_id, name)
+  UNIQUE NULLS NOT DISTINCT (org_id, project_id, name),
+  CHECK ((org_id IS NULL) <> (project_id IS NULL))
 );
 CREATE TABLE secret_values (
   secret_id     uuid NOT NULL REFERENCES secrets(id),
-  env_id        uuid NOT NULL REFERENCES environments(id),
+  env_id        uuid REFERENCES environments(id),    -- NULL only for org secrets (one value, no envs)
   version       integer NOT NULL,
   ciphertext    bytea NOT NULL,                  -- Ket.Vault envelope: AES-256-GCM, per-record DEK
   kid           text NOT NULL,                   -- KEK id
   fingerprint   text NOT NULL,                   -- first 8 hex of sha256(plaintext) for "changed?" UI, never the value
   created_by    text NOT NULL, inserted_at timestamp(6) NOT NULL, revoked_at timestamp(6),
-  PRIMARY KEY (secret_id, env_id, version)
+  UNIQUE NULLS NOT DISTINCT (secret_id, env_id, version)
 );
 ```
 

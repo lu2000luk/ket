@@ -170,7 +170,7 @@ Chart theming: colors come from CSS variables (`--chart-1…--chart-10`, CVD-saf
 
 ### 2.4 Code editor (scripts, SQL, JSON)
 
-- Loading: `monaco-editor` imported as ESM from our own bundle (`loader.config({ monaco })`), workers via Vite `?worker` imports (`editor.worker`, `ts.worker`, `json.worker`); no CDN (CSP `script-src 'self'`). Chunk only loaded by `/…/scripts/$scriptId/*`, `/…/sql`, and JSON payload editors; prefetched on hover of the Scripts nav item.
+- Loading: `monaco-editor` imported as ESM from our own bundle (`loader.config({ monaco })`), workers via Vite `?worker` imports (`editor.worker`, `ts.worker`, `json.worker`); no CDN (CSP `script-src 'self'`). Monaco and its workers load **only on the editor routes** (`/…/scripts/$scriptId/*`; the SQL and JSON payload editors reuse the same lazy chunk on first mount): a lazy chunk, with the workers fetched on first editor mount (`ts.worker` only for the script editor), never in the shell or any other route (owner, 2026-11-21: "only load the editor when needed"). Prefetch: at most on hover of the Scripts nav link; no other prefetch.
 - Types: on editor mount fetch `GET /api/v1/projects/:project_id/script-types?version=<compat_date>` → `{files: [{path: "file:///node_modules/@ket/script-types/index.d.ts", content}], hooks: [...]}` and call `monaco.languages.typescript.typescriptDefaults.addExtraLib(content, path)`. The payload is the published `@ket/script-types` bundle plus a **project-specific generated overlay** (`ket-project.d.ts`): literal unions for `ctx.models("<alias>")`, `ctx.clients("<slug>")`, `ctx.config.<key>`, `events.event("<name>")`, `utils.app.db("<connector>")`, so typos in aliases are compile errors. Overlay is cached by `config_version`. npm imports (any package via esm.sh, pinned at deploy, OD-76): the same endpoint returns the `.d.ts` files of the script's pinned imports (the server fetches them from esm.sh's `X-TypeScript-Types` URL and caches by pin), so the browser never calls esm.sh and CSP stays `connect-src 'self'`.
 - Compiler options mirror the server build (esbuild target, `lib: ["es2023"]`, no DOM, `strict: true`).
 - Features: multi-file scripts (tabs), diff editor between any two `scv_` versions, inline diagnostics from the TS worker, server diagnostics from `scripts.validate` (bundle errors, forbidden imports) as markers, test runner panel (fixtures → `scripts.test` Op in the scripts runtime; streamed logs on channel `job:<id>`), deploy dialog (env, rollout %, confirm in production).
@@ -209,6 +209,7 @@ URL scheme: `/:org/:project/:env/<area>/…` using slugs. Reserved first segment
 | `/:org/settings/security` | enforce 2FA, session lifetime, IP allowlist | v1 |
 | `/:org/settings/sso` | OIDC/SAML connections, verified domains, enforcement, JIT | v1 / later |
 | `/:org/settings/scim` | SCIM tokens, group→role mappings | later |
+| `/:org/settings/ai-providers` | org-level AI providers (create, edit, rotate key, delete; `ai:admin` at org scope; 04 §4.1), with the projects that override or disable each | v1 |
 | `/:org/settings/audit` | audit log explorer (filter by actor/op/resource; agent runs linked) | v1 |
 | `/:org/settings/mcp` | connected MCP clients, revoke | v1 |
 | `/:org/settings/webhooks` | org-level webhook endpoints (`member.*`, `project.*`, `environment.*`), delivery log, replay (OD-84) | v1 |
@@ -268,7 +269,7 @@ URL scheme: `/:org/:project/:env/<area>/…` using slugs. Reserved first segment
 | `/surveys`, `/surveys/$surveyId` | survey builder, targeting, results | E | v1 |
 | `/satisfaction` | satisfaction estimates vs actual feedback, by model/alias | E | v1 |
 | `/settings/registries` | platforms, device types and feedback sources: built-ins plus project entries (key, label, icon, category), unregistered values seen with one-click add (01 §4.8) | E | v1 |
-| `/settings/feedback` | widget kinds, configurable sentiment options (value, label, icon, score; reorder; preview; validation per 06 §3.6), AI triage toggle | E | v1 |
+| `/settings/feedback` | widget kinds, AI triage toggle (env), and configurable sentiment options (value, label, icon, score; reorder; preview; validation per 06 §3.6) edited as the **project default**, with a per-env "override this list for <env>" toggle (whole list; clearing returns to the project default; the effective source is shown) | P+E | v1 |
 
 **Flags & experiments**
 
@@ -288,7 +289,7 @@ URL scheme: `/:org/:project/:env/<area>/…` using slugs. Reserved first segment
 | `/ai/requests`, `/ai/requests/$requestId` | request log; detail with bodies (from object storage), routing decision trace, hook results | E | v1 |
 | `/ai/conversations`, `/ai/conversations/$conversationId` | conversation timeline, model switches, satisfaction | E | v1 |
 | `/ai/models` | model aliases (P) → mappings (E), usage descriptions for deciding, per-model raw-passthrough toggle (OD-57) | P+E | v1 |
-| `/ai/providers` | provider registry (baseUrl, apiType, per-env key fingerprint), `custom` conversion-script test panel, health | E | v1 |
+| `/ai/providers` | effective provider set: project providers plus inherited org providers (badge "org"), override (create the same slug) and per-project/env disable of an org provider, baseUrl, apiType, per-env key fingerprint, `custom` conversion-script test panel, health | E | v1 |
 | `/ai/routing` | decision model, fallbacks, retries, timeouts | E | v1 |
 | `/ai/keys` | virtual keys, budgets, model allowlist | E | v1 |
 | `/ai/prompts`, `/ai/prompts/$promptId` | prompt management | P | v1 |
@@ -428,7 +429,8 @@ Live tail design (P22 target, tightened in §10):
 |---|---|---|---|
 | UP1 | Shell JS (router, query, ui base, api client, socket) | ≤ 160 kB gz | `scripts/check-bundle-budgets.ts` reads Vite `manifest.json`, sums gz of static import graph per entry; PR fails over budget |
 | UP2 | Any route chunk (static imports beyond shell) | ≤ 70 kB gz; insight routes ≤ 95 kB gz (incl. uPlot) | same script |
-| UP3 | Lazy heavy chunks | Monaco + TS worker ≤ 1.4 MB gz **[verify first build]**; ECharts modular ≤ 180 kB gz; markdown ≤ 40 kB gz | same script (separate budget table) |
+| UP3 | Lazy heavy chunks | ECharts modular ≤ 180 kB gz; markdown ≤ 40 kB gz | same script (separate budget table) |
+| UP3-editor | Editor chunk only (Monaco core + `ts.worker` + `editor.worker`, loaded on the editor routes only, §2.4) | ≤ 2.3 MB gz (measured 2.2 MB gz, 1.63 MB br, S-UI2; raised for this chunk only on the owner's ruling, 2026-11-21). The shell and every other route keep UP1, UP2 and UP4 unchanged | same script (separate budget table) |
 | UP4 | Initial JS total on any first load | ≤ 250 kB gz (01 P21) | Lighthouse CI `total-byte-weight` assertion on 10 key routes |
 | UP5 | LCP cold (Lighthouse desktop preset, throttled to Fast 4G) | ≤ 2.5 s; cached ≤ 1.2 s | Lighthouse CI (`@lhci/cli`) against compose with fixture data, nightly + PR on `apps/web/**` |
 | UP6 | TTI / TBT cold, desktop preset with 4× CPU throttle (stands in for a weak laptop) | TTI ≤ 3.0 s, TBT ≤ 200 ms | Lighthouse CI |
@@ -458,7 +460,7 @@ Answered
 - Public links and iframe embeds are v1 (OD-15); §2.14.
 
 Risks
-- Monaco is large; if the TS worker plus types exceed UP3 the editor becomes slow on weak machines. Mitigation: lazy load, prefetch on hover; fallback CodeMirror 6 + `@valtown/codemirror-ts`-style TS integration **[verify exists]**.
+- Monaco is large (2.2 MB gz measured, UP3-editor ≤ 2.3 MB gz); the editor is slow to open on weak machines. Mitigation: it loads only on the editor routes, prefetch on hover of the Scripts link at most; if UP3-editor or UP13 is exceeded, fallback CodeMirror 6 + `@valtown/codemirror-ts`-style TS integration **[verify exists]**.
 - TanStack Start SPA mode is newer than plain Vite SPAs; S-UI2 gives a no-rewrite fallback (Router without Start).
 - Op-name query keys depend on stable Op names; renaming an Op is a breaking change for the UI cache logic (but also for MCP), so renames go through deprecation like any API change.
 
@@ -1046,7 +1048,7 @@ All rows tighten or add to 01 §11.1; none loosen it. Server-side rows are on th
 
 | Id | Path | Budget | Design lever | Bench id |
 |---|---|---|---|---|
-| UP1–UP4 | SPA bundle (shell / route / lazy / initial total) | 160 / 70 (95 insights) / Monaco ≤ 1.4 MB / ≤ 250 kB gz | route code-split, lazy heavy deps, uPlot over ECharts | `apps/web/scripts/check-bundle-budgets.ts`, Lighthouse CI |
+| UP1–UP4 | SPA bundle (shell / route / lazy / initial total) | 160 / 70 (95 insights) / lazy libs (ECharts ≤ 180, markdown ≤ 40; editor chunk alone ≤ 2.3 MB gz, UP3-editor) / ≤ 250 kB gz | route code-split, lazy heavy deps, uPlot over ECharts | `apps/web/scripts/check-bundle-budgets.ts`, Lighthouse CI |
 | UP5–UP6 | LCP / TTI / TBT (desktop preset) | 2.5 s cold Fast 4G, 1.2 s cached; TTI ≤ 3 s; TBT ≤ 200 ms | static shell, `/me` preload, precompressed assets | Lighthouse CI |
 | UP7–UP8 | Route change | cached ≤ 100 ms p75; skeleton ≤ 150 ms | loaders + `ensureQueryData` | Playwright traces |
 | UP9 | Chart render | 10×2k ≤ 16 ms; 100k ≤ 50 ms; zoom ≤ 16.7 ms/frame | uPlot canvas, columnar data | `apps/web/bench/charts.spec.ts` |

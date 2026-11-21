@@ -1,1 +1,1 @@
-React Native SDK; filled by roadmap #45.
+React Native SDK; deferred to Later (roadmap #45, R-7: follows Swift/iOS). Not built in v1.

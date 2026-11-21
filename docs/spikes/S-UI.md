@@ -12,7 +12,7 @@ Owner instruction for this step: **no timing runs yet.** Correctness and size re
 | S-UI1 TanStack Charts | not picked | `@tanstack/charts` 1.5.0 canvas works and costs 31.7 kB gz for line+dot only; no numbers on speed yet | timing run decides if it stays a candidate |
 | Grid | TanStack Virtual over a real `<table>` with spacer rows | harness renders 100k rows with 38 DOM rows mounted (bar: <= 60) | scroll p95 and heap (UP11) deferred |
 | S-UI2 SPA under Phoenix | TanStack Start SPA mode, plus a post-build step (below) | all routes deep-link, zero CSP violations, no inline script, br/gz precompressed, hashed assets immutable | none |
-| S-UI2 Monaco | keep Monaco, lazy, own-origin workers | loads and spawns `ts.worker` and `editor.worker` under CSP; **fails UP3 size** (below); needs `style-src 'unsafe-inline'` | decide: re-base UP3 or CodeMirror 6 |
+| S-UI2 Monaco | keep Monaco, lazy, own-origin workers | loads and spawns `ts.worker` and `editor.worker` under CSP; **2.2 MB gz exceeds the old 1.4 MB bar** (below); needs `style-src 'unsafe-inline'` | decided (owner, 2026-11-21): keep Monaco, load it only on the editor routes, own row UP3-editor ≤ 2.3 MB gz; all other budgets unchanged |
 | S-UI3 coss ui + Base UI | adopt; strict CSP works for the gallery | 0 CSP violations, axe 0 violations (WCAG 2 A/AA, 2.1 A/AA) idle and with dialog, menu, popover, select, tooltip, toast open | none |
 
 The plan fallbacks were not needed: not "ECharts everywhere", not "plain Vite + Router", not "`style-src 'unsafe-inline'` for the whole app" (only needed for Monaco, see CSP).
@@ -46,9 +46,9 @@ Deep links checked (status 200, h1 rendered, no CSP errors): `/`, `/spike/galler
 | Other lazy Monaco JS (editor.main plus per-language chunks) | 573.1 kB gz | |
 | `ts.worker` | 1449.7 kB gz | |
 | `editor.worker` / `json.worker` | 90.5 / 125.2 kB gz | |
-| Core + ts.worker + editor.worker | 2220.6 kB gz, 1627.4 kB brotli | UP3 Monaco + TS worker <= 1.4 MB gz: **fail** |
+| Core + ts.worker + editor.worker | 2220.6 kB gz, 1627.4 kB brotli | UP3-editor (editor chunk only) <= 2.3 MB gz: pass (the old 1.4 MB bar is replaced) |
 
-`ts.worker` alone is above the budget, so no import trimming can pass it; an api-only import (which also drops editor features such as find and hover) saves only about 166 kB gz in the lazy chunks. The plan marked UP3 `[verify first build]`. Options: re-base UP3 to about 2.3 MB gz (it is lazy, loaded only on the script/SQL routes, served as brotli 1.6 MB), or take the plan's CodeMirror 6 fallback. Recommendation: re-base; the TS language service is the reason Monaco was chosen. The full `monaco-editor` import also emits unused `css.worker` and `html.worker` files (never requested), which is dead weight in the image only.
+`ts.worker` alone is above the budget, so no import trimming can pass it; an api-only import (which also drops editor features such as find and hover) saves only about 166 kB gz in the lazy chunks. The plan marked UP3 `[verify first build]`. Verdict (owner, 2026-11-21: "only load the editor when needed, and for that and only that raise the budget"): keep Monaco; it and its workers load only on the editor routes (lazy chunk, workers fetched on first editor mount, never in the shell or other routes; prefetch at most on hover of the Scripts link); UP3 gets a separate UP3-editor row of 2.3 MB gz for that chunk only (served as brotli 1.6 MB), and every other budget is unchanged. The CodeMirror 6 fallback is not taken; the TS language service is the reason Monaco was chosen. The full `monaco-editor` import also emits unused `css.worker` and `html.worker` files (never requested), which is dead weight in the image only.
 
 Tailwind CSS for the gallery: `styles-*.css` 129.7 kB raw (18.2 kB gz). Fonts are self-hosted woff2 (Inter, Geist Mono Variable).
 

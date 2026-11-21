@@ -26,7 +26,7 @@ Follows `01-architecture.md` (§15 naming, §16 glossary, §11 budgets) and the 
 | A12 | Logs | One row per request in CH `ai_requests` (through the shared WAL and batcher). Bodies go to `ai_bodies` (≤ 64 KB per side inline, larger in object storage) after redaction. Raw SSE is stored compressed and reconstructed when someone views it. Level: admin-set env default (`metadata` out of the box), overridable per request by scripts (`ctx.logMode("full")`) or by `sk` callers (`ket-log`) (OD-55). |
 | A13 | Satisfaction | All v1 (OD-12). SDK interaction signals are ordinary `$ai_interaction` events. Server-side features include follow-up similarity and finish reason. Scoring goes heuristic v0, then a per-project logistic model (Scholar), with an opt-in sampled LLM judge. Estimates are evaluated against explicit thumbs and ratings and are readable with a secret key only (OD-60). |
 | A14 | App API parity | Every AI capability that scripts or the dashboard use is also an Op in the registry and so a secret-key REST endpoint (R-3, ADR-31). The list is in §18.1; nothing in this plan is script-only or dashboard-only. |
-| A15 | Providers are data (R-8) | A provider is a registry row: `slug`, `name`, `baseUrl`, `apiKey` (a project secret, §11), `apiType` ∈ `openrouter \| anthropic \| google \| openai \| custom`, optional `headers`, and for `custom` an attached conversion script. There is no vendor enum. Groq, Together, vLLM, Ollama, Azure OpenAI, Bedrock Mantle and the like are `openai` or `anthropic` providers with a different `baseUrl` (dashboard presets prefill them; presets are data, not code). The four non-custom apiTypes are the four built-in adapters (§4.2). |
+| A15 | Providers are data (R-8) | A provider is a registry row: `slug`, `name`, `baseUrl`, `apiKey` (an org secret for org-level providers, a per-env project secret for project-level ones, §11), `owner` (org or project, §4.1), `apiType` ∈ `openrouter \| anthropic \| google \| openai \| custom`, optional `headers`, and for `custom` an attached conversion script. There is no vendor enum. Groq, Together, vLLM, Ollama, Azure OpenAI, Bedrock Mantle and the like are `openai` or `anthropic` providers with a different `baseUrl` (dashboard presets prefill them; presets are data, not code). The four non-custom apiTypes are the four built-in adapters (§4.2). |
 | A16 | `custom` apiType (R-8) | A `custom` provider must have a script that converts **both directions**: the request from the selected client format to the provider's format, and the response (including stream chunks and usage for accounting) back to the client format. Hooks `ai.provider(slug).convertRequest / convertResponse / convertStream / convertError` (§4.4). They are sync hooks on the request path, fail closed, and outside the AI1/AI5 passthrough budgets (own rows AI23 to AI26, §19). |
 | A17 | Model kinds (R-9) | Besides chat, the proxy serves `embedding`, `rerank`, `image`, `video`, `tts`, `stt` and `decision` models (§24). Kind is a property of the catalog row and of the alias. Routing, budgets, hooks, logging and the Ops registry are shared; only the client endpoint, the translation and the usage units differ per kind. |
 
@@ -173,7 +173,7 @@ Headers win over body fields. They are all optional.
 
 Model naming in the `model` field (or Gemini path segment):
 - `<alias_slug>`, for example `cheaper`, `default`, `getUserHookedIntoProduct__smarterModel`. Resolves through the env alias mapping.
-- `<provider_slug>/<upstream_model>`, for example `anthropic/claude-sonnet-5-5` or `openrouter/deepseek/deepseek-v3.2`, where the part before the first `/` is the `slug` of a provider in the registry (§4) and the rest is that provider's model id. This is direct access: it goes to that provider. It is allowed only for models whose **direct access** toggle is on in this env (OD-57): a per-model switch in the dashboard catalog browser, stored in `ai_direct_models` (§17.1), Op `ai.direct_models.set`, default off. A `vk` key additionally needs `allow_raw_models` (§10.4). Otherwise `403 model_not_allowed`.
+- `<provider_slug>/<upstream_model>`, for example `anthropic/claude-sonnet-5-5` or `openrouter/deepseek/deepseek-v3.2`, where the part before the first `/` is the `slug` of a provider in the registry (§4; project first, then org, §4.1 Resolution) and the rest is that provider's model id. This is direct access: it goes to that provider. It is allowed only for models whose **direct access** toggle is on in this env (OD-57): a per-model switch in the dashboard catalog browser, stored in `ai_direct_models` (§17.1), Op `ai.direct_models.set`, default off. A `vk` key additionally needs `allow_raw_models` (§10.4). Otherwise `403 model_not_allowed`.
 - `ket.auto`: smartDecide across all aliases that have a usage description, pinned per conversation (§8.4).
 - `ket/prompt:<slug>[@label]`: managed prompt (§15).
 - Empty or missing `model`: alias `default`. `ket.auto` is used only when named, or when a routing rule routes `default` to it.
@@ -289,18 +289,21 @@ Risks
 
 ### 4.1 Provider registry (R-8)
 
-A provider is **data**, not code. The dashboard, the Ops (`ai.providers.*`) and the app API create the same row:
+A provider is **data**, not code. The dashboard, the Ops (`ai.providers.*`) and the app API create the same row. It is owned either by the **org** (usable by every project of the org) or by a **project** (owner choice, 2026-11-21: "Org-level + project"):
 
 | Field | Meaning |
 |---|---|
-| `slug` | unique per project, `[a-z0-9][a-z0-9_-]{0,31}`, no `/`. The prefix of direct model names (`<slug>/<upstream_model>`, §2.2) |
+| `owner` | `org` or `project` (the `scope` input of the Ops, §20; storage in §17.1). Org-level providers cannot be `custom` in v1, because conversion scripts are project scripts (03) |
+| `slug` | unique per owner (per org for org providers, per project for project providers; the same slug may exist at both levels, see Resolution below), `[a-z0-9][a-z0-9_-]{0,31}`, no `/`. The prefix of direct model names (`<slug>/<upstream_model>`, §2.2) |
 | `name` | display name |
 | `baseUrl` | upstream root, e.g. `https://openrouter.ai/api/v1`, `https://api.anthropic.com`, `https://generativelanguage.googleapis.com`, `http://vllm.lan:8000/v1`. Private-network hosts are allowed by default: providers are created by trusted admins (R-1, OD-29) |
-| `apiKey` | write-only. Stored as a project secret (`Ket.Secrets`, `Ket.Vault`, per-env values; §11). Optional for keyless local servers |
+| `apiKey` | write-only. Project provider: a project secret with per-env values; org provider: an org secret, one value for every project and env (`Ket.Secrets`, `Ket.Vault`; §11). Optional for keyless local servers |
 | `apiType` | `openrouter \| anthropic \| google \| openai \| custom` (closed set; selects the adapter) |
 | `scriptId` | `scr_` id of the conversion script; **required iff** `apiType = custom` (§4.4) |
 | `headers` | optional static extra headers. Values may contain `{{apiKey}}`, which Elixir substitutes after any hook runs (so Azure's `api-key: {{apiKey}}` works without a script). `auth: "default" \| "none"` turns the apiType's default auth header off when `headers` carries its own |
 | `settings` | `region` (compliance tag, 06 §5.13), `api_version` (Anthropic `anthropic-version`), `supports_responses`, `h2_ok`, `zdr`, and for `custom`: `supports_stream` and `stream_batch_ms` (§4.4) |
+
+**Resolution** (alias targets, `<slug>/<model>` direct names, the catalog): for an env of project P, the effective provider set is the project's providers (those with `env_id` NULL or the env) plus the org's providers, where **a project provider with the same slug as an org provider wins**, and an org provider the project has disabled for itself (whole project or one env; §17.1 `ai_provider_disables`) is absent. So `<slug>/<model>` resolves project first, then org, then `404 unknown_model`. Alias targets name an explicit `prv_` id, which may be an org provider of the same org; a disabled org provider cannot be picked by new targets and an existing target to it is skipped as unhealthy (§7.6). Disabling or overriding never edits the org row. To give one project its own key for an org provider, create a project provider with the same slug (it overrides).
 
 There is no vendor list anywhere in the code path. `priv/ai/presets.json` ships dashboard presets (OpenAI, Groq, Together, DeepSeek, xAI, Mistral, Fireworks, vLLM, Ollama, LM Studio, Azure OpenAI v1, Bedrock Mantle) that only prefill `{baseUrl, apiType, headers}`; a preset is never referenced again after the row is created.
 
@@ -816,10 +819,11 @@ Risks
 
 ## 11. Provider credentials
 
-- Every provider uses the install's own credentials (there are no Ket-managed or resold keys, R-1; OD-58 moot). The `apiKey` of a provider (§4.1) is **a project secret** in the sense of 03 §11: `Ket.Secrets` rows `secrets` / `secret_values` with `Ket.Vault` envelope encryption (keyring `KET_ENCRYPTION_KEYS` by default, KMS/Vault optional, OD-25; 01 §13). Creating a provider with an `apiKey` creates (or rotates) the secret `ai_provider_<slug>_key` and stores its id in `ai_providers.api_key_secret_id`; the value is per environment, so staging and production use different keys behind one provider row. An existing project secret can be referenced instead (`api_key_secret_id`) so one key can serve several providers.
+- Every provider uses the install's own credentials (there are no Ket-managed or resold keys, R-1; OD-58 moot). The `apiKey` of a **project-level** provider (§4.1) is **a project secret** in the sense of 03 §11: `Ket.Secrets` rows `secrets` / `secret_values` with `Ket.Vault` envelope encryption (keyring `KET_ENCRYPTION_KEYS` by default, KMS/Vault optional, OD-25; 01 §13). Creating a provider with an `apiKey` creates (or rotates) the secret `ai_provider_<slug>_key` and stores its id in `ai_providers.api_key_secret_id`; the value is per environment, so staging and production use different keys behind one provider row. An existing project secret can be referenced instead (`api_key_secret_id`) so one key can serve several providers. The `apiKey` of an **org-level** provider is an **org secret** (03 §11: a `secrets` row with `org_id` set and `project_id` NULL, one `secret_values` row with `env_id` NULL), named `ai_provider_<slug>_key`; it has no per-env values, so every project and env uses the same key unless it overrides the provider with its own project provider of the same slug. Org secrets are readable only by the AI snapshot loader and by `secrets:reveal` at org scope; project members cannot read or replace them.
 - The key is write-only through the API: `ai.providers.get` returns `has_key` and the secret `fingerprint`, never the value. `secrets:reveal` applies to it like any secret (audited, excluded from agent tools). Op `ai.providers.test` makes a cheap call (models list, `health_probe/1`) and returns status and latency only.
-- Scope: providers are **project-level** definitions (like model aliases, §6.2). `ai_providers.env_id` is NULL for "every environment of the project" or set to restrict the provider to one environment. This replaces the earlier org-wide connection; use the same secret in several projects by creating the provider in each.
-- Precedence: alias targets name an explicit `prv_` id, so there is no implicit precedence. `provider/model` direct access resolves the `slug` in the env.
+- Scope (R-8, owner: "Org-level + project"): a provider is owned by the org (`project_id` NULL, usable by every project of the org) or by a project (like model aliases, §6.2). `ai_providers.env_id` is NULL for "every environment of the project" or set to restrict a project provider to one environment; org providers have no env restriction. A project can override an org provider (same slug, project wins) or disable it for itself (`ai_provider_disables`, whole project or one env).
+- Precedence: alias targets name an explicit `prv_` id, so there is no implicit precedence. `provider/model` direct access resolves the `slug` in the env: project provider, then org provider (§4.1 Resolution).
+- Permissions and audit: writing a project provider needs `ai:admin` at project scope; writing an org provider (create, update, delete, key rotation) needs `ai:admin` **granted at org scope** (the org `owner` and `admin` roles, or a custom org role; a project role grant does not count). No new permission (01 §4.5). Disabling or overriding an org provider for one project needs only project-scope `ai:admin`. Every write is audited by the Op runner (01 §4.5) with `org_id`, and `project_id` when set; the entry of an org provider write shows in `/:org/settings/audit`. Reads (`ai:read`) of an org provider are allowed to every member who can read AI in some project of the org, and never return the key.
 - The AI snapshot loader decrypts the secret value for the env once per load (§4.3). Rotation (`secrets.rotate`) bumps the snapshot version, and the new key is used by the next attempt.
 
 Risks
@@ -1069,13 +1073,14 @@ Risks
 ```sql
 CREATE TABLE ai_providers (                            -- provider registry (R-8): data, not a vendor enum
   id                 uuid PRIMARY KEY,                 -- prv_
-  project_id         uuid NOT NULL REFERENCES projects(id),
-  env_id             uuid REFERENCES environments(id), -- NULL = every env of the project
+  org_id             uuid NOT NULL REFERENCES orgs(id),
+  project_id         uuid REFERENCES projects(id),     -- owner column: NULL = org-level provider, set = project-level
+  env_id             uuid REFERENCES environments(id), -- NULL = every env of the project; always NULL for org-level
   slug               text NOT NULL,                    -- direct-model prefix, no '/'
   name               text NOT NULL,
   base_url           text NOT NULL,
   api_type           text NOT NULL CHECK (api_type IN ('openrouter','anthropic','google','openai','custom')),
-  api_key_secret_id  uuid REFERENCES secrets(id),      -- project secret, per-env values (03 §11); NULL = keyless
+  api_key_secret_id  uuid REFERENCES secrets(id),      -- project secret (per-env values) or org secret (one value), 03 §11; NULL = keyless
   script_id          uuid REFERENCES scripts(id),      -- conversion script; REQUIRED when api_type = 'custom', NULL otherwise
   headers            jsonb NOT NULL DEFAULT '{}',      -- static extra headers; values may contain {{apiKey}}
   auth               text NOT NULL DEFAULT 'default' CHECK (auth IN ('default','none')),
@@ -1084,10 +1089,20 @@ CREATE TABLE ai_providers (                            -- provider registry (R-8
   inserted_at        timestamp(6) NOT NULL,
   updated_at         timestamp(6) NOT NULL,
   deleted_at         timestamp(6),
-  UNIQUE (project_id, slug),
-  CHECK ((api_type = 'custom') = (script_id IS NOT NULL))
+  CHECK ((api_type = 'custom') = (script_id IS NOT NULL)),
+  CHECK (project_id IS NOT NULL OR (env_id IS NULL AND api_type <> 'custom'))   -- org-level: no env, no custom script (§4.1)
 );
+CREATE UNIQUE INDEX ai_providers_org_slug ON ai_providers (org_id, slug) WHERE project_id IS NULL AND deleted_at IS NULL;
+CREATE UNIQUE INDEX ai_providers_project_slug ON ai_providers (project_id, slug) WHERE project_id IS NOT NULL AND deleted_at IS NULL;
 CREATE INDEX ai_providers_env ON ai_providers (env_id);
+
+CREATE TABLE ai_provider_disables (                    -- a project turns an org provider off for itself (§4.1)
+  project_id  uuid NOT NULL REFERENCES projects(id),
+  provider_id uuid NOT NULL REFERENCES ai_providers(id),   -- must be an org-level provider of the project's org
+  env_id      uuid REFERENCES environments(id),            -- NULL = every env of the project
+  inserted_at timestamp(6) NOT NULL,
+  UNIQUE NULLS NOT DISTINCT (project_id, provider_id, env_id)
+);
 
 CREATE TABLE ai_jobs (                                 -- long-running generations (video, §24.4)
   id                uuid PRIMARY KEY,                  -- air_ (same id as the request row)
@@ -1390,7 +1405,7 @@ Parity (R-3, ADR-31): every row is also a secret-key REST endpoint generated fro
 
 | Op | Permission | Confirm |
 |---|---|---|
-| `ai.providers.list/get/create/update/delete/test` (create/update take `baseUrl`, `apiKey` (sensitive, write-only), `apiType`, `scriptId` for `custom`, `headers`) | `ai:read` / `ai:admin` | delete: `:destructive` |
+| `ai.providers.list/get/create/update/delete/test` (create/update take `scope` = `{org}` or `{project}` (owner), `baseUrl`, `apiKey` (sensitive, write-only), `apiType`, `scriptId` for `custom` (project scope only), `headers`; `list` with a project scope returns the effective set with each row's `owner` and whether it is overridden or disabled; `update` of an org provider under a project scope takes only `disabled` (and optional `env_id`) and writes `ai_provider_disables`) | `ai:read` / `ai:admin` (org scope: granted at org scope, §11) | delete: `:destructive` |
 | `ai.providers.simulate_convert` (§4.4 dry run of a `custom` script on sample bodies) | `ai:write` | — |
 | `ai.jobs.list/get/cancel` (video jobs, §24.4; the REST endpoints of §2.1 are the client surface) | `ai:read` / `ai:write` | — |
 | `ai.catalog.list/get/override/sync` | `ai:read` / `ai:admin` | — |
@@ -1605,9 +1620,9 @@ Answered by the owner (10 Part 2)
 Also applied: OD-12, OD-26, OD-29, OD-39, OD-45, OD-56, OD-57, OD-61, OD-62, OD-63, OD-64, OD-65, OD-66, OD-72, OD-78, OD-86, R-3, R-4, R-8, R-9.
 
 Open questions for the owner (raised 2026-11-21 with R-8, R-9; defaults apply until answered)
-1. Org-wide provider connections are replaced by project-level providers with per-env secret values (§11). Is sharing one provider across projects of an org needed?
+1. Answered (owner, 2026-11-21): "Org-level + project". Providers can be org-level or project-level; a project overrides or disables an org provider (§4.1, §11, R-8).
 2. Which kind-specific cells are must-have for the first release: the plan ships every cell in §24.1 marked native or translate; Google image/TTS/STT and OpenRouter image routes are the least certain **[verify]**.
-3. Open questions of §24.
+3. Open questions of §24 (video polling and Google video via a `custom` script: answered, see §24).
 
 Risks
 - **Translation correctness** is the largest engineering risk. Mitigation: passthrough first (most traffic is same-format), golden tests per cell, strict mode by default.
@@ -1702,9 +1717,11 @@ Decided
 - Video and decision endpoints are v1 even though their upstreams are young, because the owner asked for them; their isolation (small surface, `custom` fallback, `[verify]` smoke) is the mitigation.
 - No transcoding or audio decoding in v1.
 
+Owner confirmed (2026-11-21): polling for video jobs is fine for v1, and Google video through a `custom` script is acceptable (no native Google video cell in v1).
+
 Open questions
 1. Should a `decision` alias be allowed to target a chat model with structured output (emulating Jev for providers that have none)? Default here: no, later.
-2. Provider-to-Ket video webhooks (instead of polling): later, needs a public URL per provider and a verifier per vendor.
+2. Provider-to-Ket video webhooks (instead of polling): later (polling is confirmed fine for v1), needs a public URL per provider and a verifier per vendor.
 3. `vk` callers and `callback_url`: sk-only in v1; opening it needs a per-key host allowlist.
 
 Risks

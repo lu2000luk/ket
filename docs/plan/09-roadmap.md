@@ -56,7 +56,6 @@ Priority: Urgent = M0 foundation, High = core of each track, Medium = rest of v1
 | 41 | $ai_interaction capture module | sdk | High | Signals arrive linked to conversation ids. | 39 |
 | 42 | Android (Kotlin) SDK | sdk | Medium | wire-conformance + flag-vectors green. | 19 |
 | 44 | Go, Elixir, JVM SDKs and OFREP | sdk | Medium | Conformance suites green per SDK. | 40 |
-| 45 | React Native SDK | sdk | Medium | Conformance green. | 42 |
 
 ## B · Script runtime
 
@@ -188,6 +187,7 @@ Priority: Urgent = M0 foundation, High = core of each track, Medium = rest of v1
 | # | Issue | Area | Priority | Done when | Depends on |
 |---|---|---|---|---|---|
 | 43 | iOS (Swift) SDK | sdk | Low | — | 42 |
+| 45 | React Native SDK | sdk | Low | — | 42 |
 | 129 | Session replay (web and mobile) | crash | Low | — |  |
 | 130 | Ad audience sync and ROAS import | marketing | Low | — |  |
 | 131 | Semantic cache and AI evals | ai-proxy | Low | — |  |

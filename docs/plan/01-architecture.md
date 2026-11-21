@@ -87,7 +87,7 @@ Owner-listed features are unmarked; features added for competitive parity are ma
 | | Experiments / A-B with stats: frequentist + sequential + CUPED, Bayesian available (OD-48) **[added]** | v1 | `Ket.Experiments` | Statsig, GrowthBook |
 | | Scheduled flag changes, approvals, flag lifecycle/stale detection **[added]** | v1 | `Ket.Flags` | LaunchDarkly |
 | | Remote config (= JSON flag) **[added]** | v1 | `Ket.Flags` | Firebase RC |
-| AI | AI proxy: provider registry (`baseUrl`, `apiKey`, `apiType` ∈ openrouter/anthropic/google/openai/custom, R-8) over chat, embeddings, rerank, image, video, TTS, STT and decision models (R-9); Bedrock Mantle as a preset, Converse later (OD-62) | v1 | `Ket.AI.Proxy` | Helicone, Portkey, OpenRouter |
+| AI | AI proxy: provider registry (org-level or project-level; `baseUrl`, `apiKey`, `apiType` ∈ openrouter/anthropic/google/openai/custom, R-8) over chat, embeddings, rerank, image, video, TTS, STT and decision models (R-9); Bedrock Mantle as a preset, Converse later (OD-62) | v1 | `Ket.AI.Proxy` | Helicone, Portkey, OpenRouter |
 | | Smart routing via hooks / decision model | v1 | `Ket.AI.Router` | OpenRouter auto, Portkey |
 | | Prompt caching semantics identical to OpenRouter (cache_control passthrough, sticky provider routing) | v1 | `Ket.AI.Proxy` | [OpenRouter caching](https://openrouter.ai/docs/guides/features/prompt-caching) |
 | | LLM observability: traces, cost, latency, token usage **[added]** | v1 | `Ket.AI.Observe` | Helicone, Langfuse |
@@ -302,7 +302,7 @@ ket/
 │  ├─ sdk-go/                   # v1
 │  ├─ sdk-kotlin/               # v1 (mobile; crash + events + flags); Android/Kotlin first (OD-11)
 │  ├─ sdk-swift/                # later
-│  ├─ sdk-flutter/ sdk-rn/      # later
+│  ├─ sdk-flutter/ sdk-rn/      # later (R-7)
 │  ├─ script-types/             # @ket/script-types: .d.ts for the script API (source of truth for hooks)
 │  ├─ api-client/               # @ket/api: TS client generated from OpenAPI
 │  ├─ ui/                       # shared coss-based components (web dashboard, embeds, feedback widgets)
@@ -1369,7 +1369,7 @@ Risks
 | Debug artifact | Source map / dSYM / ProGuard mapping (`art_`). |
 | Feedback | User-submitted (or estimated) feedback record (`fbk_`). |
 | Satisfaction estimate | Model-predicted feedback derived from AI interaction signals. |
-| Provider | A registry entry (`prv_`): `baseUrl`, `apiKey` (a project secret), `apiType` ∈ `openrouter`, `anthropic`, `google`, `openai`, `custom`. Not a vendor enum (R-8). A `custom` provider carries a two-way conversion script (04 §4.4). |
+| Provider | A registry entry (`prv_`), owned by an org or by a project (a project may override or disable an org one): `baseUrl`, `apiKey` (an org secret, or a project secret per env), `apiType` ∈ `openrouter`, `anthropic`, `google`, `openai`, `custom`. Not a vendor enum (R-8). A `custom` provider carries a two-way conversion script (04 §4.4). |
 | Model kind | `chat`, `embedding`, `rerank`, `image`, `video`, `tts`, `stt` or `decision` (04 §24, R-9). |
 | Model alias | Dashboard-defined name → concrete provider+model (+ usage description for deciding) (`mdl_`). |
 | Decision model | Model used by `utils.smartDecide` to choose among aliases. |

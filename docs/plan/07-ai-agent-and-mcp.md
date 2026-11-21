@@ -312,7 +312,7 @@ Legend: **Risk** R = read, W = write, D = destructive, E = egress, I = irreversi
 | Op | Perm | Risk | C | Undo | Tier |
 |---|---|---|---|---|---|
 | `ai.providers_list` | `ai:read` | R | | — | v1 |
-| `ai.providers_create` / `ai.providers_update` (`apiKey` = sensitive input; `apiType`, `scriptId` for `custom`) | `ai:admin` | E | | inv | v1 |
+| `ai.providers_create` / `ai.providers_update` (`scope` org or project; `apiKey` = sensitive input; `apiType`, `scriptId` for `custom`; org scope needs `ai:admin` at org scope, 04 §11) | `ai:admin` | E | | inv | v1 |
 | `ai.providers_simulate_convert` (dry run of a `custom` provider script, 04 §4.4) | `ai:write` | R | | — | v1 |
 | `ai.jobs_list` / `ai.jobs_get` (async video jobs, 04 §24.4) | `ai:read` | R | | — | v1 |
 | `ai.jobs_cancel` | `ai:write` | E | | inv | v1 |
