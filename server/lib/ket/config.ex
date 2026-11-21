@@ -21,7 +21,8 @@ defmodule Ket.Config do
     app_db_pool_size: [type: :pos_integer, default: 20],
     ch_url: [type: {:or, [:string, nil]}],
     ch_read_url: [type: {:or, [:string, nil]}],
-    ch_cluster: [type: {:or, [:string, nil]}]
+    ch_cluster: [type: {:or, [:string, nil]}],
+    auto_migrate: [type: :boolean, default: true]
   ]
 
   # {key, env var, parser, required in prod?}
@@ -36,7 +37,8 @@ defmodule Ket.Config do
     {:app_db_pool_size, "KET_APP_DB_POOL_SIZE", :pos_int, false},
     {:ch_url, "KET_CH_URL", :url, true},
     {:ch_read_url, "KET_CH_READ_URL", :url, false},
-    {:ch_cluster, "KET_CH_CLUSTER", :string, false}
+    {:ch_cluster, "KET_CH_CLUSTER", :string, false},
+    {:auto_migrate, "KET_AUTO_MIGRATE", :bool, false}
   ]
 
   @unechoed [:secret, :url, :db_url]
@@ -143,6 +145,9 @@ defmodule Ket.Config do
   end
 
   defp parse(:string, raw), do: {:ok, raw}
+
+  defp parse(:bool, raw) when raw in ~w(true false), do: {:ok, raw == "true"}
+  defp parse(:bool, _raw), do: {:error, "true or false"}
 
   defp validate(parsed) do
     case NimbleOptions.validate(parsed, @schema) do

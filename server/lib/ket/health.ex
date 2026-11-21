@@ -1,0 +1,59 @@
+defmodule Ket.Health do
+  @moduledoc """
+  Readiness checks behind `/_health/ready` (01 §12). Live is just "the BEAM answers".
+
+  Ready = boot migrations done, every role subtree up, app DB reachable and ClickHouse reachable
+  (each only when configured). Role-specific checks (WAL, key snapshot, workerd) arrive with those subsystems.
+  """
+  use Boundary, deps: [Ket.Boot, Ket.Repo, Ket.CH], exports: []
+
+  @timeout 2_000
+
+  @doc "Named check functions for this node; each returns `:ok` or `{:error, reason}`."
+  @spec checks() :: [{atom, (-> :ok | {:error, term})}]
+  def checks do
+    boot = Application.get_env(:ket, :boot, [])
+
+    [
+      migrations: fn -> if Ket.Boot.migrated?(), do: :ok, else: {:error, :pending} end,
+      roles: &roles/0
+    ] ++
+      if(boot[:app_db_url], do: [app_db: &app_db/0], else: []) ++
+      if(boot[:ch_url], do: [clickhouse: &clickhouse/0], else: [])
+  end
+
+  @doc "Runs the checks concurrently, each bounded to #{@timeout} ms. Returns `{ready?, %{name => :ok | :down}}`."
+  @spec ready([{atom, (-> :ok | {:error, term})}]) :: {boolean, %{atom => :ok | :down}}
+  def ready(checks \\ checks()) do
+    results =
+      checks
+      |> Task.async_stream(fn {name, fun} -> {name, run(fun)} end,
+        timeout: @timeout,
+        on_timeout: :kill_task,
+        zip_input_on_exit: true
+      )
+      |> Map.new(fn
+        {:ok, {name, result}} -> {name, result}
+        {:exit, {{name, _fun}, _reason}} -> {name, :down}
+      end)
+
+    {Enum.all?(results, &(elem(&1, 1) == :ok)), results}
+  end
+
+  defp run(fun) do
+    if fun.() == :ok, do: :ok, else: :down
+  rescue
+    _ -> :down
+  catch
+    :exit, _ -> :down
+  end
+
+  defp roles do
+    up? = fn {_id, pid, _type, _mods} -> is_pid(pid) end
+    if Enum.all?(Supervisor.which_children(Ket.Supervisor), up?), do: :ok, else: {:error, :down}
+  end
+
+  defp app_db, do: with({:ok, _} <- Ket.Repo.query("SELECT 1"), do: :ok)
+
+  defp clickhouse, do: with({:ok, _} <- Ch.query(Ket.CH.Read, "SELECT 1"), do: :ok)
+end
