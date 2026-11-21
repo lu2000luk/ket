@@ -18,4 +18,17 @@ defmodule Ket.Audit.Entry do
     field :user_agent, :string
     timestamps(updated_at: false)
   end
+
+  @required [:org_id, :actor_kind, :actor_id, :op, :resource_type]
+
+  def changeset(entry, attrs) do
+    entry
+    |> cast(
+      attrs,
+      @required ++
+        [:project_id, :env_id, :on_behalf_of, :resource_id, :changes] ++
+        [:request_id, :ip, :user_agent]
+    )
+    |> validate_required(@required)
+  end
 end

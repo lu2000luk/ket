@@ -5,8 +5,9 @@ defmodule Ket.Repo.Lite.Adapter do
   # `__before_compile__` (libsql's is empty). Everything else is delegated unchanged.
   # It also dumps binaries/uuids as `{:blob, byte_list}` (the NIF decodes that payload as a Vec<u8>): a bare binary
   # that is valid UTF-8 would be stored as TEXT, sorting differently from Postgres (breaks `ORDER BY id`, cursors).
-  # shortcut: wraps the libsql adapter, drop it when ecto_libsql supports ecto_sql 3.14 and keeps binaries as
-  # blobs; the byte list is slow for large binaries.
+  # The pool runs `Ket.Repo.Lite.Adapter.Conn`, whose BEGIN honors `behavior:` (`Ket.Repo.transact_write/2`).
+  # shortcut: wraps the libsql adapter, drop it when ecto_libsql supports ecto_sql 3.14, keeps binaries as
+  # blobs and passes begin opts through; the byte list is slow for large binaries.
 
   alias Ecto.Adapters.SQL
 
@@ -16,9 +17,15 @@ defmodule Ket.Repo.Lite.Adapter do
     @behaviour behaviour
   end
 
-  for {name, arity} <- @base.__info__(:functions), name not in [:insert_all, :dumpers] do
+  for {name, arity} <- @base.__info__(:functions), name not in [:insert_all, :dumpers, :init] do
     args = Macro.generate_arguments(arity, __MODULE__)
     def unquote(name)(unquote_splicing(args)), do: @base.unquote(name)(unquote_splicing(args))
+  end
+
+  # swaps the pool's connection module; the match fails at boot if ecto_libsql changes how it starts the pool
+  def init(config) do
+    {:ok, %{start: {m, f, [{EctoLibSql, opts}]}} = spec, meta} = @base.init(config)
+    {:ok, %{spec | start: {m, f, [{__MODULE__.Conn, opts}]}}, meta}
   end
 
   def dumpers(primitive, type) when primitive in [:binary, :binary_id, :uuid],
@@ -48,4 +55,25 @@ defmodule Ket.Repo.Lite.Adapter do
 
   def insert(prefix, table, header, rows, on_conflict, returning, placeholders, _opts),
     do: @base.Connection.insert(prefix, table, header, rows, on_conflict, returning, placeholders)
+end
+
+defmodule Ket.Repo.Lite.Adapter.Conn do
+  @moduledoc false
+  # `EctoLibSql` (the DBConnection module) whose `handle_begin/2` passes `behavior:` (`:deferred` | `:immediate` |
+  # `:exclusive`) to the NIF; 0.9.1 drops the opts and always begins DEFERRED.
+
+  @base EctoLibSql
+  @behaviour DBConnection
+
+  for {name, arity} <- @base.__info__(:functions), name != :handle_begin do
+    args = Macro.generate_arguments(arity, __MODULE__)
+    def unquote(name)(unquote_splicing(args)), do: @base.unquote(name)(unquote_splicing(args))
+  end
+
+  def handle_begin(opts, state) do
+    case EctoLibSql.Native.begin(state, behavior: Keyword.get(opts, :behavior, :deferred)) do
+      {:ok, new_state} -> {:ok, :begin, new_state}
+      {:error, reason} -> {:error, reason, state}
+    end
+  end
 end

@@ -1,0 +1,56 @@
+defmodule Ket.Error do
+  @moduledoc """
+  The error every context and Op returns (01 §9.2): `{:error, %Ket.Error{}}`. `code` is a stable snake_case atom,
+  `status` the HTTP status the API layer answers with.
+  """
+  use Boundary, deps: [], exports: []
+
+  @enforce_keys [:code, :message]
+  defstruct [:code, :message, details: %{}, status: 500]
+
+  @type t :: %__MODULE__{code: atom(), message: String.t(), details: map(), status: 400..599}
+
+  # codes not listed here are 500 until their owner adds them
+  @status %{
+    invalid_input: 400,
+    invalid_id: 400,
+    unauthenticated: 401,
+    forbidden: 403,
+    not_found: 404,
+    conflict: 409,
+    confirmation_required: 409
+  }
+
+  @spec new(atom(), String.t(), map()) :: t()
+  def new(code, message, details \\ %{}),
+    do: %__MODULE__{
+      code: code,
+      message: message,
+      details: details,
+      status: Map.get(@status, code, 500)
+    }
+
+  @doc "`conflict` when every error is a unique constraint, `invalid_input` otherwise; `details.errors` maps field → messages."
+  @spec from_changeset(Ecto.Changeset.t()) :: t()
+  def from_changeset(%Ecto.Changeset{} = cs) do
+    errors =
+      Ecto.Changeset.traverse_errors(cs, fn {msg, opts} ->
+        Regex.replace(~r/%{(\w+)}/, msg, fn _, key ->
+          opts |> Keyword.get(String.to_existing_atom(key), key) |> to_string()
+        end)
+      end)
+
+    code =
+      if Enum.all?(cs.errors, fn {_, {_, opts}} -> opts[:constraint] == :unique end),
+        do: :conflict,
+        else: :invalid_input
+
+    new(
+      code,
+      "invalid #{cs.data.__struct__ |> Module.split() |> List.last() |> Macro.underscore()}",
+      %{
+        errors: errors
+      }
+    )
+  end
+end
