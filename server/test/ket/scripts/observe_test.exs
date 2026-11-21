@@ -224,7 +224,7 @@ defmodule Ket.Scripts.ObserveTest do
     :sys.get_state(Writer)
     :ok = Observe.record(%{p | inv_id: Ket.ID.generate("inv")})
 
-    assert {:ok, %{capture_ok_rate: 0.0}} =
+    assert {:ok, %{capture_ok_rate: +0.0}} =
              Ops.run("script_settings.get", c.owner, %{"env_id" => c.prod.id})
 
     assert {:ok, %{capture_ok_rate: 0.01}} =

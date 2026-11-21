@@ -530,7 +530,7 @@ describe("traces (03 §14.2)", () => {
       await ctx.user.kv.get("c").catch(() => {});
       return "ok";
     };
-    const { env } = fake((op, args) =>
+    const { env } = fake((_op, args) =>
       args.keys?.[0] === "c"
         ? { ok: false, error: { code: "not_found" } }
         : { ok: true, data: { values: {} } },
