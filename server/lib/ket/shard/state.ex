@@ -4,7 +4,7 @@ defmodule Ket.Shard.State do
   returns `{reply, state}`. Later steps add their own modules the same way (UserKV, hook dispatch, identity).
 
   The state is a map. Persisted fields: `:c` counters (`name => integer`), `:v` versioned values
-  (`field => {value, version}`), `:i` idem replies (kept by the partition). Volatile fields, never flushed and empty
+  (`field => {value, version}`), `:i` idem replies (the last 64) and `:k` pinned idem replies (kept by the partition). Volatile fields, never flushed and empty
   after a handoff: `:a` activity since the profile was fetched, `:p` the profile cache.
   """
 
@@ -91,6 +91,9 @@ defmodule Ket.Shard.State do
     v = Map.merge(Map.get(taken, :v, %{}), field(state, :v))
     {{:ok, :merged}, state |> Map.put(:c, c) |> Map.put(:v, v)}
   end
+
+  @doc "Drops a pinned idem reply (see `Ket.Shard.merge_user/4`)."
+  def forget(state, idem), do: {:ok, Map.update(state, :k, [], &List.keydelete(&1, idem, 0))}
 
   defp field(state, f), do: Map.get(state, f, %{})
   defp put(state, f, k, v), do: Map.put(state, f, Map.put(field(state, f), k, v))

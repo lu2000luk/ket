@@ -2,6 +2,8 @@ defmodule Ket.ShardTest do
   # Single node: the application's own `state` role with the app DB store.
   use Ket.RepoCase, async: false
 
+  import Ecto.Query, only: [from: 2]
+
   alias Ket.Shard
   alias Ket.Shard.Store.DB
 
@@ -10,6 +12,13 @@ defmodule Ket.ShardTest do
     @impl true
     def profile_for_eval(_env, _user),
       do: {:ok, %{props: %{"plan" => "pro"}, event_counts: %{"a" => 1}, last_seen: 5}}
+  end
+
+  defmodule Ops do
+    @moduledoc false
+    def thrower(_state), do: throw(:secret_value)
+    def quitter(_state), do: exit(:secret_value)
+    def bad_shape(_state), do: :not_a_tuple
   end
 
   # every test commits what it wrote while its sandbox is still there
@@ -115,11 +124,106 @@ defmodule Ket.ShardTest do
     assert {:ok, {%{c: %{"n" => 101}}, 3}} = DB.load([], k)
   end
 
-  test "an op that raises returns an error and leaves the state as it was" do
+  test "an op that raises, throws, exits or returns junk is an internal error and leaves the state as it was" do
     k = key()
     {:ok, 1} = Shard.incr(k, "n")
-    assert {:error, %Ket.Error{code: :invalid_input}} = Shard.run(k, {Map, :fetch!, [:nope]})
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        for op <- [
+              {Map, :fetch!, [:nope]},
+              {Ops, :thrower, []},
+              {Ops, :quitter, []},
+              {Ops, :bad_shape, []}
+            ] do
+          assert {:error, %Ket.Error{code: :internal}} = Shard.run(k, op)
+        end
+      end)
+
+    # the log names the op, not what it carried
+    assert log =~ "Ket.ShardTest.Ops.thrower/1"
+    refute log =~ "secret_value"
     assert Shard.count(k, "n") == {:ok, 1}
+  end
+
+  test "counter names must be binaries" do
+    # an atom that the type checker cannot see through
+    name = Enum.random([:atom])
+    assert_raise FunctionClauseError, fn -> Shard.incr(key(), name) end
+    assert_raise FunctionClauseError, fn -> Shard.count(key(), name) end
+  end
+
+  test "a state row that does not decode loads as empty state with its version" do
+    {env, user} = k = key()
+    {:ok, []} = DB.write([], [{k, %{c: %{"n" => 1}}, 0, 1}])
+
+    from(r in DB.Row, where: r.env_id == ^env and r.subject == ^<<0, user::binary>>)
+    |> Ket.Repo.update_all(set: [state: <<131, 255, 255>>])
+
+    log = ExUnit.CaptureLog.capture_log(fn -> assert DB.load([], k) == {:ok, {%{}, 1}} end)
+    assert log =~ "undecodable"
+    # the next flush overwrites the bad row
+    assert Shard.incr(k, "n", 2, durable: true) == {:ok, 2}
+    assert {:ok, {%{c: %{"n" => 2}}, 2}} = DB.load([], k)
+  end
+
+  defp keys_in_one_partition(n) do
+    env = Ket.ID.generate("env")
+    first = {env, "u0"}
+    part = Shard.partition(first)
+
+    rest =
+      Stream.repeatedly(fn -> {env, Ket.ID.generate("usr")} end)
+      |> Stream.filter(&(Shard.partition(&1) == part))
+      |> Enum.take(n - 1)
+
+    {part, [first | rest]}
+  end
+
+  # sets the limits of one partition for this test, then sweeps it (the call returns once the sweep ran)
+  defp sweep(part, limits) do
+    pid = Process.whereis(Shard.name(part))
+    old = :sys.get_state(pid).limits
+    on_exit(fn -> :sys.replace_state(pid, &%{&1 | limits: old}) end)
+    :sys.replace_state(pid, &%{&1 | limits: Map.merge(&1.limits, Map.new(limits))})
+    send(pid, :sweep)
+    :sys.get_state(pid)
+    :ok
+  end
+
+  test "idle clean keys are evicted from memory and load again from the store" do
+    {part, [idle, other]} = keys_in_one_partition(2)
+    table = Shard.name(part)
+    {:ok, 1} = Shard.incr(idle, "n", 1, durable: true)
+    {:ok, 1} = Shard.incr(other, "n", 1, durable: true)
+    assert :ets.member(table, idle)
+
+    # a long TTL keeps them
+    sweep(part, idle_ttl_ms: 60_000)
+    assert :ets.member(table, idle)
+
+    sweep(part, idle_ttl_ms: 0)
+    refute :ets.member(table, idle)
+    refute :ets.member(table, other)
+    assert Shard.count(idle, "n") == {:ok, 1}
+    assert :ets.member(table, idle)
+  end
+
+  test "a partition over its key cap evicts clean keys but never dirty ones" do
+    {part, [dirty | clean] = keys} = keys_in_one_partition(6)
+    table = Shard.name(part)
+    for k <- keys, do: {:ok, 1} = Shard.incr(k, "n", 1, durable: true)
+
+    # mark one key as unflushed without scheduling a flush, so the sweep sees it dirty
+    pid = Process.whereis(table)
+    :sys.replace_state(pid, &%{&1 | dirty: MapSet.put(&1.dirty, dirty)})
+
+    sweep(part, max_keys: 2)
+    assert :ets.member(table, dirty)
+    assert length(for k <- clean, :ets.member(table, k), do: k) <= 1
+
+    :sys.replace_state(pid, &%{&1 | dirty: MapSet.delete(&1.dirty, dirty)})
+    for k <- keys, do: assert(Shard.count(k, "n") == {:ok, 1})
   end
 
   test "user_profile misses once, fills from the profile source, and applies later activity" do

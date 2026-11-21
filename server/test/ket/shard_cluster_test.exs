@@ -82,14 +82,21 @@ defmodule Ket.ShardClusterTest do
     )
   end
 
-  # every acknowledged increment and CAS is in the final state, once
+  # every acknowledged increment and CAS is in the final state, once; a write that errored with "may have applied" is
+  # in it at most once (so with none of those, the count is exact)
   defp assert_exact(reader, keys, acked) do
     for key <- keys do
-      %{incr: incr, cas: cas} = Map.fetch!(acked, key)
-      assert p(reader, Ket.Shard, :count, [key, "n"]) == {:ok, incr}
-      assert p(reader, Ket.Shard, :get, [key, "c"]) == {:ok, {cas, cas}}
+      %{incr: incr, cas: cas, maybe_incr: mi, maybe_cas: mc} = Map.fetch!(acked, key)
+      assert {:ok, n} = p(reader, Ket.Shard, :count, [key, "n"])
+      assert n in incr..(incr + mi)
+      assert {:ok, {c, version}} = p(reader, Ket.Shard, :get, [key, "c"]) |> normalize()
+      assert c == version and c in cas..(cas + mc)
     end
   end
+
+  # a key never written reads as nil
+  defp normalize({:ok, nil}), do: {:ok, {0, 0}}
+  defp normalize(other), do: other
 
   # every live member agrees on each key's owner, and only the owner holds it
   defp assert_owned(peers, keys) do
@@ -123,6 +130,8 @@ defmodule Ket.ShardClusterTest do
 
     acked = stop_load(loaders)
     assert Enum.all?(acked, fn {_, %{errors: e}} -> e == 0 end), inspect(acked)
+
+    # a stopping node may lose a call it had queued: such a write may be reported as unconfirmed, never applied twice
     assert_exact(d, keys, acked)
     assert_owned([a, c, d], keys)
     assert Enum.all?(keys, &(p(b, Ket.ShardPeer, :held?, [&1]) == false))
@@ -153,5 +162,43 @@ defmodule Ket.ShardClusterTest do
     acked = stop_load(loaders)
     assert_exact(a, keys, acked)
     assert_owned([a, b, d], keys)
+  end
+
+  test "an abrupt node loss under durable writes without idem keys applies nothing twice and loses no acknowledged write" do
+    a = host()
+    b = join(:b, a)
+    c = join(:c, a)
+    converge([a, b, c])
+    keys = keys()
+    loaders = [a, b]
+
+    for l <- loaders,
+        do: :ok = p(l, Ket.ShardPeer, :start_load, [keys, @workers, [durable: true]])
+
+    advance(loaders)
+    :peer.cast(elem(c, 0), :erlang, :halt, [])
+    converge([a, b])
+    advance(loaders)
+
+    acked = stop_load(loaders)
+
+    # the calls caught by the crash are unconfirmed ("may have applied"); every other error certainly did not apply
+    assert Enum.sum(for {_, %{incr: n}} <- acked, do: n) > 0
+    assert_exact(a, keys, acked)
+  end
+
+  test "a key the store keeps refusing is dropped with an error and does not hold other keys back" do
+    a = host()
+    converge([a])
+    env = Ket.ID.generate("env")
+    {good, bad} = {{env, "usr_good"}, {env, "poison"}}
+
+    task = Task.async(fn -> p(a, Ket.Shard, :incr, [bad, "n", 1, [durable: true]]) end)
+    assert p(a, Ket.Shard, :incr, [good, "n", 1, [durable: true]]) == {:ok, 1}
+
+    assert {:error, %Ket.Error{code: :unavailable}} = Task.await(task, 30_000)
+    # the refused write is gone: the key reloads the stored (empty) state
+    assert p(a, Ket.Shard, :count, [bad, "n"]) == {:ok, 0}
+    assert p(a, Ket.Shard, :count, [good, "n"]) == {:ok, 1}
   end
 end

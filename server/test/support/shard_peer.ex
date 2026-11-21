@@ -16,6 +16,10 @@ defmodule Ket.ShardPeer do
 
     @impl true
     def write(host, entries) do
+      # a key whose subject is "poison" stands for a row the DB refuses: any write carrying it fails
+      if Enum.any?(entries, fn {{_env, subject}, _, _, _} -> subject == "poison" end),
+        do: raise("poison row")
+
       Agent.get_and_update({__MODULE__, host}, fn rows ->
         {conflicts, rows} = Enum.reduce(entries, {[], rows}, &put/2)
         {{:ok, conflicts}, rows}
@@ -62,7 +66,8 @@ defmodule Ket.ShardPeer do
   @doc """
   Starts `workers` processes, each looping over `keys`: one increment of counter "n" and one CAS increment of value
   "c" per step. `idem: true` gives every write an idem key and retries it until acknowledged (with `durable:`);
-  otherwise a write that fails is counted under `errors`.
+  otherwise a write that fails is counted under `errors`, or under `maybe_incr`/`maybe_cas` when the error says the
+  write may have applied.
   """
   def start_load(keys, workers, opts) do
     counter = :counters.new(1, [])
@@ -75,7 +80,7 @@ defmodule Ket.ShardPeer do
 
   def progress, do: :counters.get(:persistent_term.get({__MODULE__, :progress}), 1)
 
-  @doc "Stops the workers after their current step; returns `%{key => %{incr: n, cas: n, errors: n}}`."
+  @doc "Stops the workers after their current step; returns `%{key => %{incr: n, cas: n, errors: n, maybe_incr: n, maybe_cas: n}}`."
   def stop_load do
     send(__MODULE__.Load, {:stop, self()})
 
@@ -122,9 +127,9 @@ defmodule Ket.ShardPeer do
       {:ok, _} = until_ok(fn -> Shard.incr(key, "n", 1, idem: tag, durable: opts[:durable]) end)
       bump(acc, key, :incr)
     else
-      case Shard.incr(key, "n", 1) do
+      case Shard.incr(key, "n", 1, durable: opts[:durable]) do
         {:ok, _} -> bump(acc, key, :incr)
-        _ -> bump(acc, key, :errors)
+        {:error, error} -> bump(acc, key, failure(error, :maybe_incr))
       end
     end
   end
@@ -140,7 +145,7 @@ defmodule Ket.ShardPeer do
     write = fn ->
       if opts[:idem],
         do: Shard.cas(key, "c", ver, val + 1, idem: "#{tag}-#{attempt}", durable: opts[:durable]),
-        else: Shard.cas(key, "c", ver, val + 1)
+        else: Shard.cas(key, "c", ver, val + 1, durable: opts[:durable])
     end
 
     result = if opts[:idem], do: until_settled(write), else: write.()
@@ -148,9 +153,13 @@ defmodule Ket.ShardPeer do
     case result do
       {:ok, _} -> bump(acc, key, :cas)
       {:error, %Ket.Error{code: :conflict}} -> cas(acc, key, tag, attempt + 1, opts)
-      {:error, _} -> bump(acc, key, :errors)
+      {:error, error} -> bump(acc, key, failure(error, :maybe_cas))
     end
   end
+
+  # an error that says the write may have applied is counted apart from one that certainly did not
+  defp failure(%Ket.Error{details: %{may_have_applied: true}}, field), do: field
+  defp failure(_, _), do: :errors
 
   defp until_ok(fun) do
     case fun.() do
@@ -172,7 +181,7 @@ defmodule Ket.ShardPeer do
       Map.update(
         acc,
         key,
-        %{incr: 0, cas: 0, errors: 0} |> Map.put(field, 1),
+        %{incr: 0, cas: 0, errors: 0, maybe_incr: 0, maybe_cas: 0} |> Map.put(field, 1),
         &Map.update!(&1, field, fn n -> n + 1 end)
       )
 end

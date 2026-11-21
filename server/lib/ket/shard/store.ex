@@ -2,7 +2,9 @@ defmodule Ket.Shard.Store do
   @moduledoc """
   Where owners load and flush the persisted part of each key's state. `write/2` must apply an entry only if the stored
   version is still `expect` (0: no row) and report the keys it skipped; that check is what keeps a stale owner from
-  overwriting a newer one. `Ket.Shard.Store.DB` is the app DB implementation.
+  overwriting a newer one. `Ket.Shard.Store.DB` is the app DB implementation. Both callbacks get the key, so a store
+  may route by subject namespace to its own tables (e.g. per-key rows with expiry for UserKV, #28) and delegate
+  the rest to `Ket.Shard.Store.DB`.
   """
 
   @type entry ::
@@ -24,6 +26,7 @@ defmodule Ket.Shard.Store.DB do
   @behaviour Ket.Shard.Store
 
   import Ecto.Query, only: [from: 2]
+  require Logger
 
   alias Ket.Repo
 
@@ -42,7 +45,7 @@ defmodule Ket.Shard.Store.DB do
   end
 
   @impl true
-  def load(_, {env_id, subject}) do
+  def load(_, {env_id, subject} = key) do
     query =
       from r in Row,
         where: r.env_id == ^env_id and r.subject == ^encode(subject),
@@ -50,8 +53,19 @@ defmodule Ket.Shard.Store.DB do
 
     case Repo.one(query) do
       nil -> {:ok, {%{}, 0}}
-      {bin, version} -> {:ok, {:erlang.binary_to_term(bin, [:safe]), version}}
+      {bin, version} -> {:ok, {decode(bin, key), version}}
     end
+  end
+
+  # The DB is trusted (R-1), so no `:safe` (it would reject atoms a restart has not loaded yet). A row that does not
+  # decode is treated as empty state, keeping its version so the next flush overwrites it, rather than wedging the key.
+  # sobelow_skip ["Misc.BinToTerm"]
+  defp decode(bin, key) do
+    :erlang.binary_to_term(bin)
+  rescue
+    ArgumentError ->
+      Logger.warning("ket shard: undecodable state row, starting empty: #{inspect(key)}")
+      %{}
   end
 
   @impl true
