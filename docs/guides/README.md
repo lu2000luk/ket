@@ -1,1 +1,4 @@
 Hand-written markdown guides (quickstart, identity verification, self-hosting, ...); filled by roadmap #122.
+
+- [Operating Ket](operations.md)
+- [Profiling a node and deciding native offloads](self-hosting/profiling.md)
