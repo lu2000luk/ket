@@ -83,6 +83,49 @@ defmodule Ket.Insights do
     end
   end
 
+  @doc """
+  Realtime web visitors (`Ket.Query.Web.compile_live/2`, shaped by `Ket.Insights.Web.shape_live/2`); never
+  cached. Options as `run/2` (`:cache` is ignored).
+  """
+  @spec web_live(map, keyword) :: {:ok, map} | {:error, Error.t()}
+  def web_live(query, opts) do
+    {exec, ctx_opts} = Keyword.split(opts, [:conn, :cache, :config_version, :executor])
+    conn = Keyword.get(exec, :conn, Ket.CH.Read)
+    executor = Keyword.get(exec, :executor, &Query.execute/2)
+
+    with {:ok, compiled, ctx} <- Query.Web.compile_live(query, ctx_opts),
+         {:ok, results} <-
+           execute_all(compiled, ctx, &executor.(&1, conn: conn, query_id: &2), nil) do
+      minutes = Map.get(query, :minutes) || Map.get(query, "minutes") || 5
+      {:ok, Ket.Insights.Web.shape_live(minutes, Enum.zip(compiled, results))}
+    end
+  end
+
+  @doc """
+  Release adoption (02 §3.3, `Ket.Query.Web.compile_releases/2`, shaped by
+  `Ket.Insights.Web.shape_releases/2`). Same options as `run/2`.
+  """
+  @spec release_adoption(map, keyword) :: {:ok, map} | {:error, Error.t()}
+  def release_adoption(query, opts) do
+    {exec, ctx_opts} = Keyword.split(opts, [:conn, :cache, :config_version, :executor])
+    conn = Keyword.get(exec, :conn, Ket.CH.Read)
+    executor = Keyword.get(exec, :executor, &Query.execute/2)
+
+    with {:ok, compiled, prep, ctx} <- Query.Web.compile_releases(query, ctx_opts),
+         {:ok, results} <-
+           execute_all(
+             compiled,
+             ctx,
+             &executor.(&1, conn: conn, query_id: &2),
+             cache_opts(exec, prep, ctx)
+           ) do
+      {:ok,
+       prep
+       |> Ket.Insights.Web.shape_releases(Enum.zip(compiled, results))
+       |> cache_meta(results)}
+    end
+  end
+
   # every kind: `cached` when every statement came from the cache, `computed_at` of the oldest of them
   defp cache_meta(shaped, results) do
     metas = Enum.map(results, & &1.meta)
