@@ -8,6 +8,8 @@ config :ket, Ket.Repo.PG,
 
 config :ket, Ket.Repo.Lite,
   priv: "priv/repo",
+  # Oban picks its migrator by adapter module and does not know ours
+  migrator: Oban.Migrations.SQLite,
   migration_primary_key: [type: :binary, null: false],
   migration_timestamps: [type: :utc_datetime_usec]
 
