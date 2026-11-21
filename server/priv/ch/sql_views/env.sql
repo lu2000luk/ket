@@ -21,7 +21,7 @@ CREATE ROW POLICY IF NOT EXISTS ket_sql_{env_hex} {on_cluster} ON {database}.eve
   {database}.users, {database}.user_properties, {database}.user_kv_changes, {database}.sessions,
   {database}.user_event_counts, {database}.user_devices, {database}.group_properties, {database}.cohort_members,
   {database}.crash_occurrences, {database}.feedback, {database}.ai_requests, {database}.flag_exposures,
-  {database}.heatmap_points, {database}.revenue_events{dist_policy}
+  {database}.heatmap_points, {database}.revenue_events, {database}.user_behavior_vectors{dist_policy}
   USING env_id = toUUID('{env_id}') TO ket_sqld_{env_hex};
 GRANT {on_cluster} SELECT ON {database}.events TO ket_sqld_{env_hex};
 GRANT {on_cluster} SELECT ON {database}.user_id_overrides TO ket_sqld_{env_hex};
@@ -39,6 +39,7 @@ GRANT {on_cluster} SELECT ON {database}.ai_requests TO ket_sqld_{env_hex};
 GRANT {on_cluster} SELECT ON {database}.flag_exposures TO ket_sqld_{env_hex};
 GRANT {on_cluster} SELECT ON {database}.heatmap_points TO ket_sqld_{env_hex};
 GRANT {on_cluster} SELECT ON {database}.revenue_events TO ket_sqld_{env_hex};
+GRANT {on_cluster} SELECT ON {database}.user_behavior_vectors TO ket_sqld_{env_hex};
 GRANT {on_cluster} SELECT ON {database}.{events} TO ket_sqld_{env_hex};
 
 CREATE DATABASE IF NOT EXISTS ket_sql_{env_hex} {on_cluster} COMMENT '{version}';
@@ -258,6 +259,14 @@ SELECT h.uuid AS uuid, h.ts AS timestamp,
 FROM {database}.heatmap_points AS h
 LEFT JOIN ket_sql_{env_hex}.user_id_overrides AS o ON o.from_user_id = h.user_id
 WHERE h.env_id = toUUID('{env_id}');
+
+-- behavior vectors (02 §9.6): the latest row per (space, user), each once (FINAL); user ids are canonical as of
+-- the run that wrote them, vec has the model's dims (behavior_spaces.status names them), cluster 0 = none
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.behavior_vectors {on_cluster} DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+SELECT b.space_id AS space_id, b.user_id AS user_id, b.model_version AS model_version, b.window_end AS window_end,
+  b.vec AS vec, b.cluster AS cluster
+FROM {database}.user_behavior_vectors AS b FINAL
+WHERE b.env_id = toUUID('{env_id}');
 
 CREATE USER IF NOT EXISTS ket_sql_{env_hex} {on_cluster} IDENTIFIED WITH sha256_password BY '{password}'
   DEFAULT DATABASE ket_sql_{env_hex} SETTINGS PROFILE 'ket_sql';

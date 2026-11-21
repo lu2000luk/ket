@@ -58,6 +58,7 @@ defmodule Ket.Query.KetQL do
     "flag_exposures" => [:user],
     "heatmap_points" => [:user, :session],
     "revenue" => [:user],
+    "behavior_vectors" => [:user],
     "groups" => [],
     "user_id_overrides" => []
   }
