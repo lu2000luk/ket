@@ -393,7 +393,7 @@ Oban workers live inside their owning context: `Ket.Crashes.Jobs.Symbolicate`, `
 | Job | Trigger | Content | Gate |
 |---|---|---|---|
 | `elixir-lint` | PR | `mix format --check-formatted`, `mix compile --warnings-as-errors` (incl. boundary), `credo --strict`, `sobelow`, `mix deps.audit` | fail on any |
-| `elixir-test` | PR | matrix `{app_db: postgres17, libsql_local, turso_remote*}` × `{clickhouse: lts, latest}`; `*` turso_remote nightly only | fail on any |
+| `elixir-test` | PR | matrix `{app_db: postgres17, libsql_local, turso_remote*}` on ClickHouse LTS only (owner, 2026-11-21); `*` turso_remote nightly only | fail on any |
 | `js` | PR | `turbo run lint typecheck test build` (affected only) | fail on any |
 | `runtime` | PR touching `runtime/**` or `Ket.Scripts.*` | vitest with real workerd, bridge contract tests against a booted Elixir node | fail |
 | `native` | PR touching `server/native/**` | `cargo fmt --check`, `clippy -D warnings`, `cargo test`, `cargo audit`, `cargo-fuzz` 5 min per target on the decoder (nightly: 1 h) | fail on any; any fuzz crash fails |

@@ -51,11 +51,9 @@ jobs:
       fail-fast: false
       matrix:
         app_db: [postgres, libsql]
-        clickhouse: [lts, latest]
     env:
       MIX_ENV: test
       KET_TEST_DB: ${{ matrix.app_db }}
-      KET_CH_IMAGE: ${{ matrix.clickhouse == 'latest' && 'clickhouse/clickhouse-server:latest' || 'clickhouse/clickhouse-server:25.8.33.6' }}
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: jdx/mise-action@v5.2.10
