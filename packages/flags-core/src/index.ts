@@ -3,6 +3,7 @@
 import { bucket } from "./hash.ts";
 import { compareSemver, parseSemver, type Semver } from "./semver.ts";
 
+export * from "./flags.ts";
 export { bucket, murmur3 } from "./hash.ts";
 export { compareSemver, parseSemver, type Semver } from "./semver.ts";
 
