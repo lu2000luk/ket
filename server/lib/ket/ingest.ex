@@ -19,7 +19,19 @@ defmodule Ket.Ingest do
   """
   use Boundary,
     deps: [Ket.Keys, Ket.Wire, Ket.Error, Ket.ID, Ket.Cluster, Ket.Compliance, Ket.CH],
-    exports: [WAL, FanOut, RateLimit, Dedup, Tables, JSON, Compat, Inflight, Region, Rows, Batcher]
+    exports: [
+      WAL,
+      FanOut,
+      RateLimit,
+      Dedup,
+      Tables,
+      JSON,
+      Compat,
+      Inflight,
+      Region,
+      Rows,
+      Batcher
+    ]
 
   alias Ket.Compliance.Consent
   alias Ket.Error
