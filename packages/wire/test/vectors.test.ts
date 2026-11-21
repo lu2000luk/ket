@@ -195,7 +195,7 @@ test("encodeBody drops what it cannot encode instead of throwing, and counts it"
 });
 
 test("canonical details: -0 is int 0, lone surrogates become U+FFFD, equal keys collapse", () => {
-  const props = { z: -0, s: "a\ud800b", ["k\ud800"]: 1, ["k�"]: 2 };
+  const props = { z: -0, s: "a\ud800b", "k\ud800": 1, "k�": 2 };
   const body = encodeBody({
     events: [{ event: "e\udc00", ts: 1, anonymous_id: "a", properties: props }],
   });

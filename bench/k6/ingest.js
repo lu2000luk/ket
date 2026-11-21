@@ -52,7 +52,17 @@ export default function () {
   if (packed) {
     // a fresh batch_id per request, or the edge answers duplicates from its dedup cache (02 §6.7)
     const buf = new Uint8Array(frame.slice(0));
-    buf.set([__VU & 255, (__VU >> 8) & 255, seq & 255, (seq >> 8) & 255, (seq >> 16) & 255, (seq >> 24) & 255], 8);
+    buf.set(
+      [
+        __VU & 255,
+        (__VU >> 8) & 255,
+        seq & 255,
+        (seq >> 8) & 255,
+        (seq >> 16) & 255,
+        (seq >> 24) & 255,
+      ],
+      8,
+    );
     for (let i = 14; i < 24; i++) buf[i] = (Math.random() * 256) | 0;
     buf[14] = (buf[14] & 0x0f) | 0x70; // uuid v7 version nibble
     params.headers["Content-Type"] = "application/vnd.ket.kpk";

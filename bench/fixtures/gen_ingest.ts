@@ -5,18 +5,40 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { deflateRawSync } from "node:zlib";
-import { CODEC_DEFLATE_RAW, encodeBody, encodeFrame, type KpkEvent } from "../../packages/wire/src/index.ts";
+import {
+  CODEC_DEFLATE_RAW,
+  encodeBody,
+  encodeFrame,
+  type KpkEvent,
+} from "../../packages/wire/src/index.ts";
 
 const out = process.argv[2] ?? join(import.meta.dirname, "out");
 const T0 = 1795168800000;
-const NAMES = ["$pageview", "button_click", "checkout_started", "item_viewed", "search", "signup_completed"];
+const NAMES = [
+  "$pageview",
+  "button_click",
+  "checkout_started",
+  "item_viewed",
+  "search",
+  "signup_completed",
+];
 const uuid = (n: number) => `019aa0f1-2c3d-7e4f-8a5b-${n.toString(16).padStart(12, "0")}`;
 
 const context = {
   lib: "ket-js",
   lib_version: "1.0.0",
-  page: { url: "https://shop.example.com/products/42?utm_source=newsletter", path: "/products/42", referrer: "https://www.google.com/" },
-  device: { type: "desktop", screen: [2560, 1440], viewport: [1440, 900], language: "en-US", tz: "Europe/Rome" },
+  page: {
+    url: "https://shop.example.com/products/42?utm_source=newsletter",
+    path: "/products/42",
+    referrer: "https://www.google.com/",
+  },
+  device: {
+    type: "desktop",
+    screen: [2560, 1440],
+    viewport: [1440, 900],
+    language: "en-US",
+    tz: "Europe/Rome",
+  },
   ua: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
 };
 
