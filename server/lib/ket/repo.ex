@@ -53,6 +53,16 @@ defmodule Ket.Repo do
     def unquote(name)(unquote_splicing(args)), do: impl().unquote(name)(unquote_splicing(args))
   end
 
+  @doc """
+  `transact/2` for a transaction that writes. On SQLite it begins IMMEDIATE (takes the write lock up front, waiting
+  up to `busy_timeout`), so a read-then-write never fails with SQLITE_BUSY when another connection wrote in between;
+  a plain transaction on Postgres.
+  """
+  def transact_write(fun, opts \\ []) do
+    opts = if dialect() == :sqlite, do: Keyword.put(opts, :behavior, :immediate), else: opts
+    transact(fun, opts)
+  end
+
   @schemes ["postgres", "postgresql", "file", "libsql", "libsql+replica"]
 
   @doc "App DB URL schemes `config/1` accepts."

@@ -3,7 +3,8 @@ defmodule Ket.Tenancy do
   Orgs, projects, environments, clients (01 §4.1). Orgs, projects and environments are soft-deleted
   (`deleted_at`); `get_*` and `list_*` skip deleted rows. Clients are deleted for real.
 
-  Members, memberships and project grants have schemas only; their behaviour is a later step.
+  Members, memberships and project grants have schemas only (plus `member_roles/3` for `Ket.Authz`); their
+  behaviour is a later step.
   Environment identity secrets are generated here but stored unencrypted until `Ket.Vault` exists (01 §13).
   """
   use Boundary, deps: [Ket.ID, Ket.Keys, Ket.Repo, Ket.Types.JSON], exports: []
@@ -12,7 +13,7 @@ defmodule Ket.Tenancy do
   import Ecto.Query
 
   alias Ket.Repo
-  alias Ket.Tenancy.{Client, Environment, Org, Project}
+  alias Ket.Tenancy.{Client, Environment, Membership, Org, Project, ProjectGrant}
 
   @type result(s) :: {:ok, s} | {:error, Ecto.Changeset.t()}
 
@@ -59,6 +60,27 @@ defmodule Ket.Tenancy do
   def list_clients(project_id), do: list(Client, project_id: project_id)
   def update_client(%Client{} = client, attrs), do: Repo.update(Client.changeset(client, attrs))
   def delete_client(%Client{} = client), do: Repo.delete(client)
+
+  @doc "Role names of a member: its org role in `org_id` plus its grant on `project_id` (nil: org role only)."
+  @spec member_roles(String.t(), String.t(), String.t() | nil) :: [String.t()]
+  def member_roles(member_id, org_id, project_id) do
+    org =
+      from(m in Membership,
+        where: m.org_id == ^org_id and m.member_id == ^member_id,
+        select: m.role
+      )
+
+    if project_id,
+      do:
+        Repo.all(
+          from(g in ProjectGrant,
+            where: g.project_id == ^project_id and g.member_id == ^member_id,
+            select: g.role,
+            union_all: ^org
+          )
+        ),
+      else: Repo.all(org)
+  end
 
   # A malformed or wrong-prefix id is simply not found; turning it into 400 invalid_id is the API layer's job.
   defp fetch(schema, id) do
