@@ -17,6 +17,7 @@ import dev.ket.KeyValueStore
 import dev.ket.LIB_VERSION
 import dev.ket.MemoryKeyValueStore
 import dev.ket.MemoryQueueStore
+import java.io.File
 import java.util.Locale
 
 private class PrefsStore(private val p: SharedPreferences) : KeyValueStore {
@@ -104,16 +105,30 @@ public fun Ket.Companion.init(context: Context, key: String, config: KetConfig):
         "\$screen_height" to dm.heightPixels,
     )
     val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+    // cookieless: nothing on disk (02 §3.1)
+    val disk = config.persistence && !config.cookieless
+    var lifecycle: Lifecycle? = null
+    var anr: AnrWatchdog? = null
     val platform = KetPlatform(
-        queue = if (config.persistence) SqliteQueueStore(app, "$name.db") else MemoryQueueStore(),
-        prefs = if (config.persistence) PrefsStore(app.getSharedPreferences(name, Context.MODE_PRIVATE)) else MemoryKeyValueStore(),
+        queue = if (disk) SqliteQueueStore(app, "$name.db") else MemoryQueueStore(),
+        prefs = if (disk) PrefsStore(app.getSharedPreferences(name, Context.MODE_PRIVATE)) else MemoryKeyValueStore(),
         context = ctx,
         device = mapOf("os" to "Android", "osVersion" to Build.VERSION.RELEASE),
         online = { online(cm) },
         logger = { Log.d("Ket", it) },
+        crashDir = if (disk) File(app.filesDir, "$name-crashes") else null,
+        onShutdown = {
+            synchronized(instances) { instances.remove(name) }
+            lifecycle?.let { (app as? Application)?.unregisterActivityLifecycleCallbacks(it) }
+            anr?.shutdown()
+        },
     )
     val ket = Ket(key, config, platform)
-    (app as? Application)?.registerActivityLifecycleCallbacks(Lifecycle(ket, config.captureScreens))
+    lifecycle = Lifecycle(ket, config.captureScreens).also { (app as? Application)?.registerActivityLifecycleCallbacks(it) }
+    if (config.captureCrashes) {
+        anr = AnrWatchdog(ket).also { it.start() }
+        if (disk) reportExitInfo(app, ket, app.getSharedPreferences(name, Context.MODE_PRIVATE))
+    }
     ket.appVersionSeen(version, build)
     instances[name] = ket
     ket

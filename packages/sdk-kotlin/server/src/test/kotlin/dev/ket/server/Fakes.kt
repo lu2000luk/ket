@@ -79,6 +79,8 @@ class FakeHttp : HttpTransport {
     val rulesCalls get() = requests.filter { it.url.endsWith("/f/v1/rules") }
     val evaluations get() = requests.filter { it.url.endsWith("/f/v1/evaluate") }
     val streamCalls get() = requests.filter { it.url.endsWith("/f/v1/stream") }
+    val envelopes get() = requests.filter { it.url.endsWith("/i/v1/envelope") }
+    var computed: (Req) -> HttpResponse? = { ok("{}") }
 
     override fun request(method: String, url: String, headers: Map<String, String>, body: ByteArray?, timeoutMs: Long): HttpResponse {
         val r = Req(method, url, headers, body?.copyOf())
@@ -88,6 +90,8 @@ class FakeHttp : HttpTransport {
             url.endsWith("/i/v1/batch") -> (batch.removeFirstOrNull() ?: { _: Req -> ok("{}") })(r)
             url.endsWith("/f/v1/rules") -> rules(r)
             url.endsWith("/f/v1/evaluate") -> evaluate(r)
+            url.endsWith("/i/v1/envelope") -> (batch.removeFirstOrNull() ?: { _: Req -> ok("{}") })(r)
+            "/c/v1/" in url -> computed(r)
             else -> ok("{}")
         }
         return res ?: throw IOException("network down")
@@ -124,6 +128,7 @@ class Env(configure: KetServerOptions.() -> Unit = {}) {
             logger = Logger { logs.add(it) }
             initTimeoutMs = 0
             flagThread = false
+            captureUncaught = false
             configure()
         },
     )

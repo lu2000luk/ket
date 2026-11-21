@@ -1,6 +1,10 @@
 package dev.ket.server
 
+import dev.ket.wire.ENVELOPE_CONTENT_TYPE
+import dev.ket.wire.EnvelopeItem
 import dev.ket.wire.KpkEvent
+import dev.ket.wire.encodeEnvelope
+import dev.ket.wire.exceptionList
 import java.io.Closeable
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -16,8 +20,17 @@ private const val BACKOFF_CAP = 300_000.0
 private const val MAX_AGE = 7 * DAY
 private val RETRYABLE = setOf(404, 405, 408, 421, 429)
 
+// 06 §2.1: at most 30 envelopes or 5 MB held, oldest dropped
+private const val MAX_CRASHES = 30
+private const val MAX_CRASH_BYTES = 5L * 1024 * 1024
+
 public fun interface Logger {
     public fun log(message: String)
+}
+
+/** Runs last on every crash (the `ket.crash` item, 06 §2.2.2), for redaction; null drops it. */
+public fun interface BeforeSendCrash {
+    public fun apply(crash: Map<String, Any?>): Map<String, Any?>?
 }
 
 /** Runs last on every event, for redaction; null drops it. */
@@ -71,6 +84,21 @@ public class KetServerOptions(
 
     /** A rules payload file (`ket flags export`): flags evaluate from it with no network (air-gapped). */
     public var rulesPath: String? = null
+
+    // ---- crashes (06 §2) ----
+
+    /** Installs a default uncaught-exception handler (chained to the previous one) that reports and sends the crash. */
+    public var captureUncaught: Boolean = true
+
+    /** `release` of crash reports, e.g. `api@1.4.2`. */
+    public var release: String? = null
+
+    /** Share of crashes sent, 0..1. */
+    public var crashSampleRate: Double = 1.0
+
+    /** Regexes; a crash whose `Type: message` (of any exception in the chain) matches one is not sent. */
+    public var ignoreErrors: List<String> = emptyList()
+    public var beforeSendCrash: BeforeSendCrash? = null
 
     /** Tests drive the flag stream loop themselves. */
     internal var flagThread: Boolean = true
@@ -141,6 +169,19 @@ public class KetServer(private val key: String, options: KetServerOptions) : Clo
     private var pausedUntil = 0L
     private var json = false
     private var zipOk = true
+
+    // guarded by lock: crash envelopes waiting to be sent, oldest first
+    private val crashes = ArrayDeque<ByteArray>()
+    private val ignore = options.ignoreErrors.map { Regex(it) }
+    private var previousHandler: Thread.UncaughtExceptionHandler? = null
+    private val handler = Thread.UncaughtExceptionHandler { t, e -> uncaught(t, e) }
+
+    init {
+        if (options.captureUncaught) {
+            previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+            Thread.setDefaultUncaughtExceptionHandler(handler)
+        }
+    }
 
     internal fun log(msg: String) {
         if (o.debug) o.logger.log(msg)
@@ -237,7 +278,7 @@ public class KetServer(private val key: String, options: KetServerOptions) : Clo
         }
     }
 
-    private fun pending() = frames.isNotEmpty() || synchronized(lock) { queue.isNotEmpty() }
+    private fun pending() = frames.isNotEmpty() || synchronized(lock) { queue.isNotEmpty() || crashes.isNotEmpty() }
 
     private fun blockedFor() = maxOf(nextAt, pausedUntil) - clock.now()
 
@@ -347,6 +388,31 @@ public class KetServer(private val key: String, options: KetServerOptions) : Clo
         while (true) {
             val now = clock.now()
             if (now < pausedUntil || now < nextAt) return
+            // crashes first: rare, and the reason the process may be about to end
+            val crash = synchronized(lock) { crashes.firstOrNull() }
+            if (crash != null) {
+                val res = try {
+                    http.request("POST", "$host/i/v1/envelope", mapOf("authorization" to auth, "content-type" to ENVELOPE_CONTENT_TYPE), crash, o.timeoutMs)
+                } catch (e: Exception) {
+                    log("crash send failed: $e")
+                    null
+                }
+                val st = res?.status ?: 0
+                when {
+                    st == 401 || st == 403 -> {
+                        pausedUntil = clock.now() + HOUR
+                        log("envelope answered $st: sending paused for 1 h")
+                        return
+                    }
+                    st == 0 || st >= 500 || st in RETRYABLE -> backoff(res)
+                    else -> {
+                        if (st !in 200..299) log("crash dropped: rejected with $st")
+                        synchronized(lock) { crashes.removeFirstOrNull() }
+                        reset()
+                    }
+                }
+                continue
+            }
             val f = frames.firstOrNull()
             if (f == null) {
                 if (!freeze()) return
@@ -405,14 +471,124 @@ public class KetServer(private val key: String, options: KetServerOptions) : Clo
                 return
             }
             if (status == 0 || status >= 500 || status in RETRYABLE) {
-                val jitter = (o.random.asDouble * minOf(BACKOFF_CAP, BACKOFF_BASE * Math.pow(2.0, attempts.toDouble()))).toLong()
-                attempts++
-                synchronized(lock) { counters.retries++ }
-                nextAt = clock.now() + maxOf(jitter, if (res != null) retryAfterMs(res) else 0)
+                backoff(res)
                 continue
             }
             drop("rejected with $status")
         }
+    }
+
+    private fun backoff(res: HttpResponse?) {
+        val jitter = (o.random.asDouble * minOf(BACKOFF_CAP, BACKOFF_BASE * Math.pow(2.0, attempts.toDouble()))).toLong()
+        attempts++
+        synchronized(lock) { counters.retries++ }
+        nextAt = clock.now() + maxOf(jitter, if (res != null) retryAfterMs(res) else 0)
+    }
+
+    // ---- crashes ----------------------------------------------------------------------------------
+
+    /**
+     * Reports a handled exception (`ket.crash`, 06 §2.2.2) for [userId], with [extra] and [tags]; it is sent with
+     * the next send pass. Returns the crash's event id, or null when sampling, `ignoreErrors` or `beforeSendCrash`
+     * dropped it.
+     */
+    @JvmOverloads
+    public fun captureException(
+        t: Throwable,
+        userId: String? = null,
+        extra: Map<String, Any?>? = null,
+        tags: Map<String, String>? = null,
+    ): String? {
+        val id = crash(t, "captureException", true, "error", userId, extra, tags) ?: return null
+        arm(0)
+        return id
+    }
+
+    private fun uncaught(thread: Thread, e: Throwable) {
+        try {
+            if (crash(e, "UncaughtExceptionHandler", false, "fatal", null, mapOf("thread" to thread.name), null) != null) {
+                // the process may be ending: send now, on the dying thread, bounded by the request timeout
+                drain()
+            }
+        } catch (x: Throwable) {
+            log("crash report failed: $x")
+        }
+        val prev = previousHandler
+        if (prev != null) {
+            prev.uncaughtException(thread, e)
+        } else {
+            // the JVM's default output (ThreadGroup would call this handler again)
+            System.err.print("Exception in thread \"${thread.name}\" ")
+            e.printStackTrace()
+        }
+    }
+
+    private fun crash(
+        t: Throwable,
+        mechanism: String,
+        handled: Boolean,
+        level: String,
+        userId: String?,
+        extra: Map<String, Any?>?,
+        tags: Map<String, String>?,
+    ): String? {
+        if (closed) return null
+        val exceptions = exceptionList(t, mechanism, handled)
+        if (exceptions.any { x -> ignore.any { it.containsMatchIn("${x["type"]}: ${x["value"]}") } }) return null
+        if (o.crashSampleRate < 1.0 && o.random.asDouble >= o.crashSampleRate) return null
+        val now = clock.now()
+        val id = uuidv7(now)
+        var item: Map<String, Any?>? = LinkedHashMap<String, Any?>().apply {
+            put("event_id", id)
+            put("timestamp", now)
+            put("platform", "java")
+            put("level", level)
+            put("handled", handled)
+            o.release?.let { put("release", it) }
+            put("exception", exceptions)
+            put(
+                "contexts",
+                mapOf(
+                    "runtime" to mapOf("name" to "java", "version" to System.getProperty("java.version")),
+                    "os" to mapOf("name" to System.getProperty("os.name"), "version" to System.getProperty("os.version")),
+                ),
+            )
+            tags?.let { put("tags", it) }
+            extra?.let { put("extra", it) }
+            userId?.let { put("user", mapOf("app_user_id" to it)) }
+        }
+        val bs = o.beforeSendCrash
+        if (bs != null) {
+            item = try {
+                bs.apply(item!!)
+            } catch (e: Exception) {
+                log("beforeSendCrash threw; crash kept: $e")
+                item
+            }
+        }
+        val crash = item
+        if (crash == null) {
+            log("crash dropped by beforeSendCrash")
+            return null
+        }
+        val header = toJson(
+            linkedMapOf("sdk" to mapOf("name" to LIB, "version" to LIB_VERSION), "sent_at" to isoUtc(now), "event_id" to id),
+        )
+        val body = try {
+            encodeEnvelope(header, listOf(EnvelopeItem("ket.crash", toJson(crash).toByteArray(Charsets.UTF_8))))
+        } catch (e: IllegalArgumentException) {
+            log("crash dropped: $e")
+            return null
+        }
+        synchronized(lock) {
+            crashes.addLast(body)
+            var bytes = crashes.sumOf { it.size.toLong() }
+            while (crashes.size > MAX_CRASHES || (bytes > MAX_CRASH_BYTES && crashes.size > 1)) {
+                bytes -= crashes.removeFirst().size
+                log("crash queue full: oldest crash dropped")
+            }
+        }
+        return id
     }
 
     /** Sends what can be sent now, on the calling thread; returns when the queue is empty or waiting out a backoff. */
@@ -426,6 +602,7 @@ public class KetServer(private val key: String, options: KetServerOptions) : Clo
      */
     @JvmOverloads
     public fun shutdown(timeoutMs: Long = 30_000) {
+        if (Thread.getDefaultUncaughtExceptionHandler() === handler) Thread.setDefaultUncaughtExceptionHandler(previousHandler)
         synchronized(lock) {
             closed = true
             timer?.cancel()
@@ -468,6 +645,9 @@ public class KetServer(private val key: String, options: KetServerOptions) : Clo
         get() = flagsInstance ?: synchronized(lock) {
             flagsInstance ?: KetFlags(this).also { flagsInstance = it }
         }.also { it.start() }
+
+    /** Computed values and user KV (`/c/v1`, 02 §11.2): blocking reads and writes on the calling thread. */
+    public val computed: KetComputed by lazy { KetComputed(this) }
 
     /** Exposures from [KetFlags] go on the event queue. */
     internal fun emit(c: Capture) {

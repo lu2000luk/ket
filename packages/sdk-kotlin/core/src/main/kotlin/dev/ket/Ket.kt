@@ -1,6 +1,12 @@
 package dev.ket
 
 import dev.ket.wire.CONSENT_AI_LOGGING
+import dev.ket.wire.CONSENT_COOKIELESS
+import dev.ket.wire.ENVELOPE_CONTENT_TYPE
+import dev.ket.wire.EnvelopeItem
+import dev.ket.wire.encodeEnvelope
+import dev.ket.wire.exceptionEntry
+import dev.ket.wire.exceptionList
 import dev.ket.wire.CONSENT_ANALYTICS
 import dev.ket.wire.CONSENT_MARKETING
 import dev.ket.wire.CONSENT_PERSONALIZATION
@@ -66,6 +72,16 @@ public class KetConfig(
     public val captureLifecycle: Boolean = true,
     /** `$screen` per resumed Activity, named after its class (opt-in: automatic names are often ugly). */
     public val captureScreens: Boolean = false,
+    /**
+     * Cookieless mode (02 §3.1): no persistent identifiers. Identity, queue and flag cache stay in memory, events
+     * carry consent bit 15 (Ket derives a daily anonymous id), and identify / alias are disabled.
+     */
+    public val cookieless: Boolean = false,
+    /**
+     * Crash reporting (06 §2.1): uncaught exceptions are written to disk on the crashing thread and sent on the next
+     * start; the Android layer adds the ANR watchdog and `ApplicationExitInfo`.
+     */
+    public val captureCrashes: Boolean = true,
 )
 
 /** What the platform supplies: storage, transport, threads and the device context. */
@@ -87,6 +103,10 @@ public class KetPlatform(
     public val logger: (String) -> Unit = { System.err.println("[ket] $it") },
     /** In [0, 1): the backoff jitter. */
     public val random: () -> Double = { Math.random() },
+    /** Where crash envelopes wait for the next start; null keeps them in memory (no persistence, cookieless). */
+    public val crashDir: java.io.File? = null,
+    /** Called by [Ket.shutdown], after the last send is queued (the Android layer unregisters its callbacks). */
+    public val onShutdown: () -> Unit = {},
 )
 
 private class Session(val id: String, val start: Long, var last: Long)
@@ -112,7 +132,8 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
     private val online = platform.online
     private val random = platform.random
     private val logger = platform.logger
-    private val persist = config.persistence
+    private val persist = config.persistence && !config.cookieless
+    private val onShutdown = platform.onShutdown
     private val flushAt = maxOf(1, config.flushAt)
     private val idleMs = config.sessionIdleMinutes.coerceIn(5, 240) * 60_000L
     private val h = storageId(key, host)
@@ -166,6 +187,11 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
     /** Frames created by this instance; any other frame in the store has had a send before. */
     private val fresh = HashSet<String>()
 
+    private var stopped = false
+    private val crashes: CrashStore = platform.crashDir?.takeIf { persist }?.let { FileCrashStore(it) } ?: MemoryCrashStore()
+    private var previousHandler: Thread.UncaughtExceptionHandler? = null
+    private val crashHandler = Thread.UncaughtExceptionHandler { t, e -> uncaught(t, e) }
+
     init {
         require(key.startsWith("ket_pk_")) { "Ket: init needs a public key (ket_pk_…)" }
         require(host.isNotBlank()) { "Ket: `host` is required (there is no default Ket domain)" }
@@ -202,6 +228,12 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
             else -> Unit
         }
         save()
+        if (config.captureCrashes) {
+            previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+            Thread.setDefaultUncaughtExceptionHandler(crashHandler)
+        }
+        // crashes of an earlier run
+        if (crashes.ids().isNotEmpty()) net.execute { sendCrashes() }
     }
 
     private inline fun guard(f: () -> Unit) {
@@ -243,7 +275,9 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
         }
     }
 
-    private fun consentBits(): Int {
+    private fun consentBits(): Int = consentBase() or (if (c.cookieless) CONSENT_COOKIELESS else 0)
+
+    private fun consentBase(): Int {
         val s = consentState()
         if (s == ConsentMode.DENIED) return CONSENT_PRESENT
         if (s == ConsentMode.GRANTED && (dec != null || c.consent == ConsentMode.GRANTED)) {
@@ -289,7 +323,7 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
         val ev: KpkEvent
         synchronized(lock) {
             state = consentState()
-            if (state == ConsentMode.DENIED) return
+            if (state == ConsentMode.DENIED || stopped) return
             val now = clock.now()
             ev = KpkEvent(
                 event = name,
@@ -734,6 +768,7 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
         userToken: String? = null,
     ) {
         if (appUserId.isEmpty()) return log("identify needs an app user id")
+        if (c.cookieless) return log("identify is disabled in cookieless mode")
         val changed = synchronized(lock) {
             if (uid != null && uid != appUserId) log("identify as a different user without reset(): call reset() on logout")
             userToken?.let { tokens[appUserId] = it }
@@ -747,6 +782,7 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
     }
 
     public fun alias(newId: String, previousId: String? = null) {
+        if (c.cookieless) return log("alias is disabled in cookieless mode")
         emit("\$create_alias", mapOf("\$previous_id" to (previousId ?: anonymousId)), appUserId = newId)
     }
 
@@ -869,8 +905,149 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
         if (synchronized(lock) { mayStore() }) prefs.set(appKey, toJson(cur))
     }
 
+    // ---- crashes (06 §2) -----------------------------------------------------------------------
+
+    private fun uncaught(thread: Thread, e: Throwable) {
+        try {
+            crash(exceptionList(e, "UncaughtExceptionHandler", false), "fatal", false, null, mapOf("thread" to thread.name))
+            // without a crash directory the report dies with the process: try to send it now
+            if (!crashes.durable) sendCrashes()
+        } catch (x: Throwable) {
+            log("crash report failed: $x")
+        }
+        val prev = previousHandler
+        if (prev != null) {
+            prev.uncaughtException(thread, e)
+        } else {
+            System.err.print("Exception in thread \"${thread.name}\" ")
+            e.printStackTrace()
+        }
+    }
+
+    /** Builds the envelope (06 §2.2) and stores it; null when stopped. Runs on any thread, the crashing one too. */
+    private fun crash(exceptions: List<Map<String, Any?>>, level: String, handled: Boolean, timestamp: Long?, extra: Map<String, Any?>?): String? {
+        val now = clock.now()
+        val id = uuidv7(now)
+        val item = LinkedHashMap<String, Any?>()
+        val header = LinkedHashMap<String, Any?>()
+        header["sdk"] = mapOf("name" to (context["\$lib"] ?: "ket-kotlin"), "version" to LIB_VERSION)
+        header["sent_at"] = isoUtc(now)
+        header["event_id"] = id
+        val f: KetFlags?
+        item["event_id"] = id
+        item["timestamp"] = timestamp ?: now
+        item["platform"] = "java"
+        item["level"] = level
+        item["handled"] = handled
+        synchronized(lock) {
+            if (stopped) return null
+            f = flagsInst
+            header["consent"] = consentBits()
+            // identity follows consent (06 §2.1): only with analytics granted
+            if (consentState() == ConsentMode.GRANTED) {
+                item["user"] = LinkedHashMap<String, Any?>().apply {
+                    uid?.let { put("app_user_id", it) }
+                    if (!c.cookieless) put("anonymous_id", aid)
+                }
+                ses?.let { item["session_id"] = it.id }
+                uid?.let { tokens[it] }?.let { header["user_token"] = it }
+            }
+        }
+        (context["\$app_version"] as? String)?.let { v -> item["release"] = (context["\$app_namespace"] as? String)?.let { "$it@$v" } ?: v }
+        (context["\$app_build"] as? String)?.let { item["dist"] = it }
+        c.client?.let { item["client"] = it }
+        item["exception"] = exceptions
+        item["contexts"] = mapOf(
+            "os" to mapOf("name" to context["\$os"], "version" to context["\$os_version"]),
+            "device" to mapOf("model" to context["\$device_model"], "manufacturer" to context["\$device_manufacturer"]),
+            "app" to mapOf("app_version" to context["\$app_version"], "app_build" to context["\$app_build"]),
+        )
+        // 05 §7.1: crashes by variant
+        val x = LinkedHashMap<String, Any?>(extra.orEmpty())
+        f?.active()?.takeIf { it.isNotEmpty() }?.let { x["\$active_flags"] = it }
+        if (x.isNotEmpty()) item["extra"] = x
+        crashes.put(id, encodeEnvelope(toJson(header), listOf(EnvelopeItem("ket.crash", toJson(item).toByteArray(Charsets.UTF_8)))))
+        return id
+    }
+
+    private fun record(exceptions: List<Map<String, Any?>>, level: String, handled: Boolean, timestamp: Long?, extra: Map<String, Any?>?): String? {
+        val id = try {
+            crash(exceptions, level, handled, timestamp, extra)
+        } catch (e: Exception) {
+            log("could not store a crash: $e")
+            null
+        } ?: return null
+        net.execute { sendCrashes() }
+        return id
+    }
+
+    /** Sends stored envelopes, oldest first; a retryable failure leaves the rest for the next start or crash. */
+    private fun sendCrashes() {
+        for (id in crashes.ids()) {
+            val body = crashes.read(id) ?: continue
+            val res = try {
+                http.request("POST", "$host/i/v1/envelope", mapOf("authorization" to "Bearer $key", "content-type" to ENVELOPE_CONTENT_TYPE), body)
+            } catch (e: Exception) {
+                log("crash send failed: $e")
+                return
+            }
+            val s = res.status
+            if (s == 401 || s == 403 || s >= 500 || s in RETRYABLE) return
+            if (s !in 200..299) log("crash $id dropped: rejected with $s")
+            crashes.delete(id)
+        }
+    }
+
+    /** A handled exception as a `ket.crash` with `$active_flags`, sent in the background. Returns its id. */
+    public fun captureException(t: Throwable, extra: Map<String, Any?>? = null): String? =
+        record(exceptionList(t, "captureException", true), "error", true, null, extra)
+
+    /**
+     * Platform hook (the ANR watchdog, `ApplicationExitInfo`): a crash with an explicit [type], [message] and
+     * [stack] (the crashing thread's, newest frame first as the JVM gives it).
+     */
+    public fun reportCrash(
+        type: String,
+        message: String?,
+        stack: Array<StackTraceElement>,
+        mechanism: String,
+        handled: Boolean = false,
+        level: String = "error",
+        timestamp: Long? = null,
+    ): String? = record(listOf(exceptionEntry(type, message, stack, mechanism, handled)), level, handled, timestamp, null)
+
+    /**
+     * Stops the client: later calls capture nothing, what is queued is sent in the background, then the SDK threads
+     * end and the crash handler is removed. The instance cannot be used again.
+     */
+    public fun shutdown() {
+        synchronized(lock) {
+            if (stopped) return
+            stopped = true
+            flushTask?.cancel()
+            flushTask = null
+        }
+        if (Thread.getDefaultUncaughtExceptionHandler() === crashHandler) Thread.setDefaultUncaughtExceptionHandler(previousHandler)
+        io.execute {
+            drain(true)
+            net.execute {
+                synchronized(lock) {
+                    retryTask?.cancel()
+                    tokenPool?.shutdown()
+                }
+                io.close()
+                net.close()
+            }
+        }
+        onShutdown()
+    }
+
+    /** Computed values (`/c/v1`, 02 §11.2) for the app and the current user. */
+    public val computed: KetComputed by lazy { KetComputed(Internals()) }
+
     /** The first activity started. */
     public fun appForegrounded() {
+        if (crashes.ids().isNotEmpty()) net.execute { sendCrashes() }
         val fromBackground = synchronized(lock) { backgrounded }
         if (c.captureLifecycle) emit("\$app_opened", mapOf("\$from_background" to fromBackground))
         if (fromBackground) synchronized(lock) { flagsInst }?.foreground()
