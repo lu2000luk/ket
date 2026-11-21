@@ -4,6 +4,8 @@ defmodule KetWeb.Edge.Router do
   (02 §5.1) read the raw body and hand it to `Ket.Ingest.ingest/1`; `/f/v1` is `KetWeb.Edge.Flags`, `/c/v1`
   `KetWeb.Edge.Computed`, incoming webhooks `KetWeb.Edge.Hooks`, the two `/ofrep/v1` evaluate routes
   `KetWeb.Edge.OFREP`.
+
+  Every response carries `x-request-id`: the client's own (1 to 128 characters of `A-Za-z0-9._:-`) or a new one.
   """
   use Plug.Router
 
@@ -15,15 +17,40 @@ defmodule KetWeb.Edge.Router do
   @read_opts [length: @max_body, read_length: 262_144, read_timeout: 5_000]
   @segment ~w(track identify page screen group alias batch t i p s g a b)
 
+  # 02 §4.8 plus the 02 §2.2 limits and the endpoints, so an SDK can size batches and pick a path without guessing
   @capabilities %{
     kpk_versions: [1],
     codecs: ["none", "deflate-raw", "gzip", "zstd"],
     max_body_bytes: Ingest.max_body(),
+    max_inflated_bytes: 4 * 1024 * 1024,
     max_events: 1000,
-    dict_ids: []
+    dict_ids: [],
+    json: true,
+    content_encodings: ["gzip", "deflate", "zstd"],
+    limits: %{
+      name_bytes: 200,
+      distinct_id_bytes: 200,
+      property_key_bytes: 200,
+      string_bytes: 65_536,
+      properties: 512,
+      depth: 8,
+      event_bytes: 262_144,
+      future_ms: 3_600_000
+    },
+    endpoints: %{
+      batch: "/i/v1/batch",
+      event: "/i/v1/e",
+      import: "/i/v1/import",
+      envelope: "/i/v1/envelope",
+      flags: "/f/v1",
+      computed: "/c/v1"
+    },
+    user_token: %{header: "ket-user-token", kpk_section: "0x81"}
   }
+  @request_id ~r/\A[A-Za-z0-9._:-]{1,128}\z/
 
   plug(:match)
+  plug(:request_id)
   plug(:cors)
   plug(:dispatch)
 
@@ -75,11 +102,26 @@ defmodule KetWeb.Edge.Router do
     |> put_resp_header(
       "access-control-allow-headers",
       "authorization, content-type, content-encoding, ket-user-token, if-none-match, if-match, last-event-id, " <>
-        "x-sentry-auth, sentry-trace, baggage"
+        "x-sentry-auth, sentry-trace, baggage, x-request-id"
     )
-    |> put_resp_header("access-control-expose-headers", "etag, retry-after, x-sentry-rate-limits")
+    |> put_resp_header(
+      "access-control-expose-headers",
+      "etag, retry-after, x-sentry-rate-limits, x-request-id"
+    )
     |> put_resp_header("access-control-max-age", "86400")
   end
+
+  defp request_id(conn, _) do
+    id =
+      case header(conn, "x-request-id") do
+        id when is_binary(id) -> if Regex.match?(@request_id, id), do: id, else: new_request_id()
+        nil -> new_request_id()
+      end
+
+    put_resp_header(conn, "x-request-id", id)
+  end
+
+  defp new_request_id, do: Base.url_encode64(:crypto.strong_rand_bytes(15))
 
   # a header/`?k=` key is checked before a slot is taken or the body read (02 §6.1); the in-flight bound covers the
   # body read and the sync hooks, not OPTIONS, capabilities or the post-ack fan-out (02 §6.3)
@@ -130,7 +172,8 @@ defmodule KetWeb.Edge.Router do
       user_token: header(conn, "ket-user-token"),
       region: Ingest.Region.resolve(conn.remote_ip, conn.req_headers, ip),
       user_agent: header(conn, "user-agent"),
-      gpc: header(conn, "sec-gpc") == "1"
+      gpc: header(conn, "sec-gpc") == "1",
+      origin: header(conn, "origin")
     }
   end
 

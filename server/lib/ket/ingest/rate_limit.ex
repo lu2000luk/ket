@@ -36,12 +36,18 @@ defmodule Ket.Ingest.RateLimit do
 
   @doc """
   Takes `cost` events from the key's bucket (and the IP's, for pk). `import?` removes the burst allowance
-  (`/i/v1/import`, 02 §5.1). `{:error, seconds}` is the `Retry-After`.
+  (`/i/v1/import`, 02 §5.1). An `auth.rate` `{rate, burst}` (the key's own limit, env setting `key_settings`)
+  replaces the kind's default for the key bucket. `{:error, seconds}` is the `Retry-After`.
   """
   @spec check(%{kind: :pk | :sk, key_id: String.t()}, String.t(), pos_integer(), boolean()) ::
           :ok | {:error, pos_integer()}
-  def check(%{kind: kind, key_id: key_id}, ip, cost, import? \\ false) do
-    {rate, burst} = limit(kind)
+  def check(%{kind: kind, key_id: key_id} = auth, ip, cost, import? \\ false) do
+    {rate, burst} =
+      case auth do
+        %{rate: {_, _} = own} -> share(own, max(length(Ket.Cluster.members(:edge)), 1))
+        _ -> limit(kind)
+      end
+
     burst = if import?, do: rate, else: burst
     # an empty batch still costs a token
     cost = max(cost, 1)

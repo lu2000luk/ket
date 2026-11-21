@@ -78,7 +78,8 @@ defmodule KetWeb.EdgeConsentTest do
                "accepted" => 0,
                "rejected" => [],
                "duplicate" => false,
-               "warnings" => %{"consent_dropped" => 3}
+               "warnings" => %{"consent_dropped" => 3},
+               "cfg_version" => 0
              }
 
     assert appended() == []

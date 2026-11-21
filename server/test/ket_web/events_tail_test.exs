@@ -205,6 +205,48 @@ defmodule KetWeb.EventsTailTest do
     {%{"rows" => [%{"event" => "buy"}]}, _} = frame!(s)
   end
 
+  test "props filters read properties and promoted columns; user matches a usr_ id; rows carry set",
+       c do
+    props =
+      URI.encode_www_form(
+        Jason.encode!([["plan", "eq", "pro"], ["$browser", "is_not_set"], ["n", "gte", 2]])
+      )
+
+    s = open!(c, "props=" <> props)
+
+    ingest(c, [
+      ev("a", "u", %{"plan" => "pro", "n" => 3}),
+      ev("b", "u", %{"plan" => "free", "n" => 3}),
+      ev("c", "u", %{"plan" => "pro", "n" => 1}),
+      ev("d", "u", %{"plan" => "pro", "n" => 2, "$browser" => "Firefox"})
+    ])
+
+    {%{"rows" => rows}, _} = frame!(s)
+    assert Enum.map(rows, & &1["event"]) == ["a"]
+
+    usr = Ket.ID.derive_user(c.env, :anonymous, "bob")
+    s = open!(c, "user=" <> usr)
+    ingest(c, [ev("x", "alice"), Map.put(ev("y", "bob"), "set", %{"plan" => "pro"})])
+    {%{"rows" => [row]}, _} = frame!(s)
+
+    assert %{"event" => "y", "user_id" => ^usr, "set" => %{"plan" => "pro"}, "set_once" => nil} =
+             row
+
+    s = open!(c, "props=" <> URI.encode_www_form(Jason.encode!([["$os", "eq", "Linux"]])))
+    ingest(c, [ev("z", "u", %{"$os" => "Linux"}), ev("w", "u", %{"$os" => "iOS"})])
+    {%{"rows" => [%{"event" => "z", "columns" => %{"os" => "Linux"}}]}, _} = frame!(s)
+
+    assert {400, "invalid_input"} ==
+             status(c, "props=" <> URI.encode_www_form(~s([["k","like","x"]])), c.viewer)
+  end
+
+  test "the warnings stream shows ingestion warnings as they are counted", c do
+    s = open!(c, "stream=warnings")
+    ingest(c, [ev("$bogus", "u")])
+    {%{"rows" => [row]}, _} = frame!(s)
+    assert %{"code" => "unknown_builtin", "event" => "$bogus", "count" => 1} = row
+  end
+
   test "the per-connection rate cap drops and counts the excess", c do
     # 100 rows/s in 50 ms windows: 5 rows per frame
     Application.put_env(:ket, KetWeb.EventsTail, rate: 100, flush_ms: 50)

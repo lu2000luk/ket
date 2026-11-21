@@ -231,7 +231,7 @@ Release adoption (Op `insights.release_adoption`): each canonical user counts on
 - Bot signals, combined into `is_bot UInt8` (0 = human, 1 = known bot UA, 2 = automation flag, 3 = datacenter ASN, 4 = behavioral):
   1. UA bot list (v1).
   2. SDK context `$webdriver = navigator.webdriver` and `$headless` heuristics (v1).
-  3. DB-IP ASN Lite (CC BY 4.0) datacenter ASN list (v1).
+  3. DB-IP ASN Lite (CC BY 4.0) datacenter ASN list (v1). Built: DB-IP ASN Lite gives the ASN; which ASNs are datacenters is a curated list in `Ket.Ingest.Bots` (~50 cloud/VPS/hosting networks, no CDNs or consumer VPN relays), since no maintained hosting-ASN classification is published under a bundleable licence; operators add their own with `config :ket, :ingest, datacenter_asns:`.
   4. Behavioral (later): a session with > 300 events/min, or zero interaction with > 50 pageviews.
 - Env policy `bot_policy`: `tag` (default: stored with `is_bot>0`; insights filter `is_bot = 0` by default with a toggle) or `drop` (counted in `ingest_warnings`, not stored). Script hooks do not fire for `is_bot>0` unless the hook opts in.
 
@@ -597,6 +597,7 @@ Supervision (edge role subtree, `Ket.Ingest.Supervisor`, `:rest_for_one` where o
 - `Bandit` with `thousand_island_options: [num_acceptors: 256, num_connections: 16_384]`, HTTP/1.1 keep-alive plus HTTP/2 when TLS is terminated at Ket. Behind an ingress, HTTP/1.1 is enough.
 - `read_body` with `length: 1_048_576, read_length: 262_144, read_timeout: 5_000`. Bodies over the limit → 413 without reading the rest (the connection is closed).
 - CORS: `OPTIONS` answered from the router with `access-control-max-age: 86400`. `allowed_origins` per key from the key snapshot (empty = any).
+- Built: a key's `allowed_origins` and its own `rate`/`burst` are the env setting `key_settings` (key id → settings, `ingest.update_settings`), read from the env snapshot (`Ket.Ingest.EnvConfig`) rather than the key cache. Entries are exact origins, `scheme://*.domain` (subdomains only) or `*`. A publishable key's request whose `Origin` is not listed gets 403 `forbidden`; a request without `Origin` (not a browser) passes, since the check is only a browser guard. Every edge response carries `x-request-id` (the client's, when it is 1–128 characters of `A-Za-z0-9._:-`, else a new one). `GET /i/v1/capabilities` also lists the §2.2 limits, the uncompressed body cap, the JSON content encodings and the endpoint paths.
 - No `Plug.Parsers`, sessions, CSRF, or `Plug.Telemetry` per request. Telemetry is emitted manually with pre-built metadata (01 §11.2).
 
 ### 6.3 Admission control and backpressure (every bound has a shed policy)
@@ -613,6 +614,8 @@ Supervision (edge role subtree, `Ket.Ingest.Supervisor`, `:rest_for_one` where o
 | Dedup cache | 5 min window, ≤ 2M entries | ETS `set` + bucketed sweep | oldest bucket dropped early |
 
 Without Valkey, rate limits are per node with `limit ÷ edge_count` (01 §7.4).
+
+Compat bodies that carry their key (PostHog `api_key`/`token`, Segment `writeKey`) are authenticated before the JSON decoder runs: the inflated body is scanned for a Ket key (at most 3 candidates, ETS lookups), and the decoded body's key must then be the authenticated one. An unauthenticated body costs its decompression only.
 
 ### 6.4 Decode → row encoding
 
@@ -631,6 +634,8 @@ Without Valkey, rate limits are per node with `limit ÷ edge_count` (01 §7.4).
 6. Geo (skipped if `$geoip_disable=true`), UA (browser only, when `$os` is absent), bot classification, URL/UTM/referrer parsing.
 7. Hot-property promotion (the §3.3 table + `$current_url`, `$pathname`, `$host`, `$referrer`, `$screen_name`; done by the NIF on the KPK path). Group keys map to `group_0..4` columns by the project's group-type index snapshot.
 8. Governance: blocked event → drop; PII hash/drop (in the NIF on the KPK path); event/property allowlist.
+   Built in Elixir on both paths (`Ket.Ingest.Enrich`), not in the NIF: enrichment already decodes the `properties` JSON text for promotion, so the policy runs once on that map for KPK and JSON alike, and the NIF stays a decoder with no env state. `set`/`set_once` get the same PII policy. A built-in name without one of its required properties warns `missing_builtin_property`; a `$device_id` that is not a string of 1–200 bytes is dropped (`invalid_device_id`); a `session_id` that is not a UUIDv7 or started more than 1 h after / 25 h before the event warns `invalid_session_id`. A trusted proxy's country header (`KET_INGEST_REGION_HEADER`) sets `country_code` for publishable keys and wins over the GeoIP answer.
+   A skewed batch's offset (step 2) is rounded to the second and memoized per `(env, batch_id)` for 1 h (`Ket.Ingest.Skew`), so a retry of a skewed batch, which arrives later, gets the same `ts`.
 9. `$heatmap` events are turned into `heatmap_points` rows and leave the `events` row set (§3.1).
 10. `retention_days` from the env snapshot.
 
@@ -683,6 +688,7 @@ Async inserts stay available only for operator tooling. Ket never relies on them
 - Background hooks: for names in `background_hooked_events`, the edge casts the same call with `mode: :background` after the response, one cast per user per batch. The owner dedupes by uuid, increments the per-user counter, builds ctx with the post-increment `userTriggerCount` and dispatches the hook (03 §6.3). Durable background hooks are read by the **edge-local** hook WAL consumer (`Ket.Ingest.WAL.consumer/3`, own checkpoint and retention budget, spill to Oban; 03 §10.1), which routes through the same owner path.
 - `Ket.Shard.record_activity(env_id, [{user_id, event, count, last_ts}])`: a cast with an aggregate per request for **non-hooked** names and last-seen. It is lossy on crash and repaired from `user_event_counts` on cold load (§9.3). Hooked-name counters are owned by `dispatch_events` so count and invocation cannot race.
 - Tail: `Phoenix.PubSub.broadcast("tail:<env_id>:events", sample)` (cluster-wide: the viewer may hold its stream on an `api` node, 01 §7.2) only when `:pg` reports subscribers. Sampled to ≤ 1k events/s per env per edge node.
+  - Built: the same endpoint serves the other streams with `?stream=` (`warnings`: each counted ingestion warning; `crashes`: each accepted crash; `ai_requests`, `invocations`, `feedback` for their owners). Event rows also carry `user_id` (`usr_`), the promoted context `columns`, `set` and `set_once`; the 08 §2.7 `props` filter (`[key, op, value]`, ops `eq neq contains gt gte lt lte is_set is_not_set`, `$` context keys read the columns) and a `usr_` user filter run in the viewer process. The per-credential cap (5) and a per-env cap of 100 are cluster-wide (`:pg` groups); the 20 per env per node stays per node.
 
 Open questions: none. Answered: the WAL is not replicated between edge nodes (OD-40). The docs say "put the WAL on durable storage" (NVMe or local SSD, or a replicated PVC on Kubernetes).
 
@@ -1780,6 +1786,9 @@ Risks
 - `ingest_warnings` (§7.6) is aggregated at the edge per `(env, code, event)` per 10 s with one sample payload (truncated to 2 KiB, PII-hashed). Codes: `name_too_long, missing_distinct_id, future_timestamp, too_old, value_truncated, too_many_properties, depth_exceeded, identify_conflict, invalid_session_id, unknown_builtin, blocked_event, pii_hashed, bot_dropped, unknown_registry_value`. UI and Op: `ingest.list_warnings`.
 - Event and property definitions: `Ket.Events.Jobs.Discover` runs hourly and reads new event names from `event_hourly` and property paths/types via `distinctJSONPathsAndTypes(properties)` per event over the last hour **[verify function name]**. It upserts `event_definitions` (project_id, name, first_seen, last_seen, volume_30d, description, tags, verified, hidden) and `property_definitions` (project_id, key, inferred type, pii tag, description). These feed the AST editor autocomplete, the MCP resource `ket://env/<env_id>/schema`, and the agent.
 - Edge enforcement: the env snapshot carries `blocked_events` (a set), `pii_props` (key → `hash|drop`), and optionally `strict_schema` (unknown events → stored but flagged `$unverified=true`).
+- Built: the settings are `environments.settings` keys (`blocked_events`, `event_allowlist`, `property_allowlist`, `pii_props`, `strict_schema`, with `store_ip`, `bot_policy` and `key_settings`), set with `ingest.update_settings` (`events:write`) and read with `ingest.get_settings`. An event allowlist drops every other name (`blocked_event`); a property allowlist removes other keys except `$` ones (SDK context). The effective PII map is the project's `pii`-tagged property definitions overlaid by the env's `pii_props`; hashing is `HMAC-SHA256(key, value)` hex with `key = HMAC-SHA256(secret_key_base, "ket:pii:v1" ‖ env uuid)`, derived on every node and stored nowhere (rotating the secret changes later hashes). "Unknown" under `strict_schema` means neither a `verified` definition nor a built-in. Each change bumps `config_version` and broadcasts `cfg:<env_id>`; every edge node drops its cached snapshot on any `{:cfg_changed, _, _}` of that env (10 s TTL as backstop). Warning samples and tail rows are of the governed event.
+- Built: definitions are keyed by name (`event_definitions` PK `(project_id, name)`, `property_definitions` `(project_id, key)`, at most 10,000 each per project). `events.update_definition` / `events.update_property` create a missing one, so a schema can be declared before the first event. Discovery sums envs per project; the property pass reads ≤ 100,000 rows of the last hour per run; types map to `string number boolean datetime array object mixed`. Extra Ops: `events.get_definition` (with the built-in's expected and required properties), `events.list_properties`, `events.update_property` (`pii: hash | drop | none`, `confirm: :production` for agents), `events.volume` (counts and approximate users per name per hour/day/total from `event_hourly`) and `events.capture` (the app API's event append through `Ket.Ingest.ingest_internal/3`; `historical: true` = `/i/v1/import` semantics, the bulk backfill helper).
+- Built: warning codes beyond the list: `old_timestamp` (older than 7 days, within retention, not on `/import`), `missing_builtin_property`, `invalid_device_id`; `identify_conflict` is counted from `Ket.Users.Identity` results. The plan's `value_truncated` / `too_many_properties` are filter aliases of the stored SDK-facing `string_truncated` / `properties_truncated`. Each warning row carries the event's `lib`, and the key is `(env, code, event, lib)`.
 - There are no event quotas (R-1). Abuse through public keys is bounded by the per-key and per-IP rate limits (§6.3); volume per env is shown from `event_hourly`.
 
 Open questions — none.
@@ -1919,8 +1928,11 @@ App API parity (R-3): every Op below is generated from the one Op registry into 
 | `insights.transforms.deploy`, `insights.transforms.test` | `insights:write`, `insights:read` | env | `/api/v1/environments/:env_id/transforms…` | transform scripts only (§10.9); test runs on the sandbox pool against a real result |
 | `dashboards.variables_update` | `insights:write` | project | | dashboard-level variables (§10.9) |
 | `reports.create/update/delete/get/list`, `reports.run_now`, `reports.runs.list/get` | `insights:write/read` (`run_now`: write) | env | `/api/v1/environments/:env_id/reports…` | §10.9 |
-| `events.capture` | `events:write` | env | `/i/v1/*` with `ket_sk_` (§5) | the bridge's `events.trigger` is the same Op (`Ket.Ingest.ingest_internal`) |
+| `events.capture` | `events:write` | env | `/i/v1/*` with `ket_sk_` (§5); built as `POST /api/v1/environments/:env_id/events` (`historical: true` = backfill) | the bridge's `events.trigger` is the same Op (`Ket.Ingest.ingest_internal`) |
 | `events.list_definitions`, `events.update_definition` | `events:read/write` | project | | |
+| `events.get_definition`, `events.list_properties`, `events.update_property` **[added]** | `events:read/write` | project | `/api/v1/projects/:project_id/{event,property}-definitions…` | §13 |
+| `events.volume` **[added]** | `events:read` | env | `GET /api/v1/environments/:env_id/events/volume` | from `event_hourly` |
+| `ingest.get_settings`, `ingest.update_settings` **[added]** | `events:read/write` | env | `/api/v1/environments/:env_id/ingest/settings` | §13 governance, `store_ip`, `bot_policy`, `key_settings` |
 | `events.tail` | `events:read` | env | `/socket` topic for the dashboard; `GET /api/v1/environments/:env_id/events/tail` (SSE) for keys | live debugger |
 | `users.list` / `users.get` / `users.timeline` / `users.event_counts` / `users.devices` / `users.behavior` | `users:read`; without `pii:read`, PII-tagged property values are masked (OD-26) | env | `/api/v1/environments/:env_id/users…` | `source: "linked"` reads the linked env (§8.6) |
 | `users.set_properties` | `users:write` | env | | writes a `$set` event via `Ket.Ingest.ingest_internal` |

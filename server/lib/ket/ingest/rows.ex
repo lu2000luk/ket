@@ -38,7 +38,7 @@ defmodule Ket.Ingest.Rows do
         [client_id: "UUID"] ++
         Enum.map(
           ~w(os os_version browser browser_version device_type device_model device_manufacturer
-             app_version app_build lib lib_version locale timezone country_code region city)a,
+             app_version app_build app_namespace lib lib_version locale timezone country_code region city)a,
           &{&1, @lc}
         ) ++
         [url: "String", host: @lc, pathname: "String", referrer: "String", referring_domain: @lc] ++

@@ -24,7 +24,7 @@ defmodule Ket.Crashes.Ingest do
   alias Ket.Compliance.Consent
   alias Ket.Crashes.{Envelope, Normalize, Spool}
   alias Ket.Error
-  alias Ket.Ingest.{Dedup, RateLimit, WAL}
+  alias Ket.Ingest.{Dedup, RateLimit, Tail, WAL}
 
   @retry_after_wal 5
   @retry_after_pressure 30
@@ -222,6 +222,9 @@ defmodule Ket.Crashes.Ingest do
         case append(auth.env_id, record, refs) do
           :ok ->
             Dedup.put(auth.env_id, key)
+            # the live tail's crashes stream (02 §6.9): nothing happens unless someone watches
+            Tail.publish_rows(auth.env_id, "crashes", [Tail.crash_row(record)])
+
             {:ok, response(id, 1, false, warnings)}
 
           _ ->

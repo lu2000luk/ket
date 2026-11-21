@@ -16,7 +16,7 @@ defmodule Ket.Query.Prop do
   alias Ket.Query.Channels
 
   @promoted ~w(os os_version browser browser_version device_type device_model device_manufacturer app_version
-               app_build lib lib_version locale timezone country_code region city url host pathname referrer
+               app_build app_namespace lib lib_version locale timezone country_code region city url host pathname referrer
                referring_domain utm_source utm_medium utm_campaign utm_content utm_term screen_name)
 
   @aliases %{"current_url" => "url", "initial_referrer" => "referrer"}

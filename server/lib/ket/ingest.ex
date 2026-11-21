@@ -10,7 +10,15 @@ defmodule Ket.Ingest do
   Timestamps (02 §6.5 steps 2-3): a client clock off by at least `KET_INGEST_SKEW_THRESHOLD_MS` from the batch's
   `sent_at` is shifted by that offset (not on `/import` or with `"trust_timestamps": true` from a server key); then
   `ts > received_at + 1 h` becomes `received_at` with `properties.$ts_adjusted = true` (warning `future_timestamp`)
-  and a `ts` older than the env's `retention_days` is dropped (warning `too_old`).
+  and a `ts` older than the env's `retention_days` is dropped (warning `too_old`); one older than 7 days but within
+  retention is kept with the warning `old_timestamp` (not on `/import`, which is for history). A skewed batch's
+  offset is memoized per `batch_id` (`Ket.Ingest.Skew`), so its retries get the same `ts`.
+
+  Keys (02 §6.2, §6.3, env setting `key_settings`, `Ket.Ingest.EnvConfig`): a publishable key with
+  `allowed_origins` refuses a request whose `Origin` header is not in it (403 `forbidden`; a request without
+  `Origin`, i.e. not from a browser, passes), and a key's own `rate`/`burst` replaces its kind's limit. PostHog
+  bodies carry their key: it is found by a scan for a Ket key in the inflated body and authenticated before the
+  JSON is parsed (the body's `api_key` must then be that key), so unauthenticated bodies never reach the decoder.
 
   Identity (01 §4.7): every accepted event gets a 14th element, `identity_verified` (boolean): true for `sk` keys,
   and for pk when its `app_user_id` is the `sub` of a valid Ket user token of this batch (the `ket-user-token`
@@ -35,7 +43,9 @@ defmodule Ket.Ingest do
       Ket.Users,
       Ket.Tenancy,
       Ket.Egress,
-      Ket.Groups
+      Ket.Groups,
+      Ket.Events,
+      Ket.Repo
     ],
     exports: [
       WAL,
@@ -48,6 +58,8 @@ defmodule Ket.Ingest do
       Inflight,
       Region,
       Rows,
+      Enrich,
+      EnvConfig,
       Batcher,
       Geo,
       UA,
@@ -60,6 +72,7 @@ defmodule Ket.Ingest do
   alias Ket.Error
 
   alias Ket.Ingest.{
+    Batcher,
     Compat,
     Decompress,
     Dedup,
@@ -68,10 +81,12 @@ defmodule Ket.Ingest do
     FanOut,
     JSON,
     RateLimit,
+    Skew,
     WAL,
     Warnings
   }
 
+  alias Ket.Events.Jobs.Discover
   alias Ket.Ingest.Jobs.RefreshGeoIP
 
   @max_batch 1000
@@ -85,7 +100,11 @@ defmodule Ket.Ingest do
   # 02 §6.5 step 3: a future ts becomes the receive time, one older than the env's retention is dropped
   @max_future_ms 3_600_000
   @day_ms 86_400_000
+  # 02 §2.2: an event older than this (within retention) is kept with a warning
+  @old_ms 7 * 86_400_000
   @skew_threshold_ms 60_000
+  # posthog bodies: the Ket keys a body may name (`Ket.Keys` format), at most 3 tried
+  @key_scan ~r/ket_(?:pk|sk)_[0-9A-Za-z]{20,64}/
 
   @typedoc "Normalized logical event (02 §2.1, see `Ket.Ingest.JSON`) plus `identity_verified` as element 14."
   @type event :: tuple()
@@ -106,11 +125,19 @@ defmodule Ket.Ingest do
           optional(:user_token) => String.t() | nil,
           optional(:region) => String.t() | nil,
           optional(:user_agent) => String.t() | nil,
-          optional(:gpc) => boolean()
+          optional(:gpc) => boolean(),
+          optional(:origin) => String.t() | nil
         }
 
-  @doc "Oban contribution (`Ket.Jobs`): the GeoIP database refresh."
-  def jobs, do: [crontab: [RefreshGeoIP.cron()]]
+  @doc "Oban contribution (`Ket.Jobs`): the GeoIP database refresh and event discovery (02 §13)."
+  def jobs, do: [crontab: [RefreshGeoIP.cron(), Discover.cron()]]
+
+  @doc """
+  Ingest health for readiness: `:ok`, or `{:stuck, tables}` when a batcher has had work for more than `stuck_ms`
+  (default 120 s) without completing a ClickHouse insert (`Ket.Ingest.Batcher.health/1`).
+  """
+  @spec batcher_health(pos_integer()) :: :ok | {:stuck, [atom()]}
+  def batcher_health(stuck_ms \\ 120_000), do: Batcher.health(stuck_ms)
 
   @doc "The compressed request body limit (bytes) the router reads."
   def max_body, do: @max_body
@@ -124,10 +151,59 @@ defmodule Ket.Ingest do
     received_at = System.os_time(:millisecond)
 
     with {:ok, early} <- early_auth(req),
-         {:ok, p} <- req |> parse() |> Warnings.malformed(early && early.env_id),
+         {:ok, p} <- req |> parse(early) |> Warnings.malformed(early && early.env_id),
          {:ok, auth} <- late_auth(early, p, req),
-         :ok <- rate(auth, req, p.count) do
+         cfg = EnvConfig.get(auth.env_id),
+         :ok <- origin(auth, cfg, req),
+         :ok <- rate(key_rate(auth, cfg), req, p.count) do
       process(auth, p, req, received_at)
+    end
+  end
+
+  # 02 §6.2: a publishable key's browser origins; no `Origin` (a server, a beacon from a same-origin page) passes
+  defp origin(%{kind: :pk, key_id: key_id}, cfg, req) do
+    case {get_in(cfg.keys, [key_id, :allowed_origins]), req[:origin]} do
+      {nil, _} -> :ok
+      {_, nil} -> :ok
+      {allowed, origin} -> if origin_allowed?(allowed, origin), do: :ok, else: forbidden_origin()
+    end
+  end
+
+  defp origin(_auth, _cfg, _req), do: :ok
+
+  defp forbidden_origin,
+    do: {:error, Error.new(:forbidden, "this origin is not allowed for this key")}
+
+  @doc """
+  True when `origin` (`scheme://host[:port]`) matches an entry of `allowed`: exactly, or `scheme://*.domain`
+  for any subdomain of `domain` (not `domain` itself), or `*` for any.
+  """
+  @spec origin_allowed?([String.t()], String.t()) :: boolean()
+  def origin_allowed?(allowed, origin) do
+    origin = String.downcase(origin)
+
+    Enum.any?(allowed, fn entry ->
+      entry = entry |> String.downcase() |> String.trim_trailing("/")
+
+      case String.split(entry, "://*.", parts: 2) do
+        ["*"] -> true
+        [scheme, domain] -> wildcard?(origin, scheme, domain)
+        [_] -> entry == origin
+      end
+    end)
+  end
+
+  defp wildcard?(origin, scheme, domain) do
+    case String.split(origin, "://", parts: 2) do
+      [^scheme, host] -> String.ends_with?(host, "." <> domain)
+      _ -> false
+    end
+  end
+
+  defp key_rate(auth, cfg) do
+    case get_in(cfg.keys, [auth[:key_id], :rate]) do
+      nil -> auth
+      rate -> Map.put(auth, :rate, rate)
     end
   end
 
@@ -151,7 +227,12 @@ defmodule Ket.Ingest do
 
     with {:ok, d} <- p.decode.() |> Warnings.malformed(auth.env_id),
          {events, rejected, warnings, per_event, old} =
-           check(d.slots, d.warnings, {received_at, offset, cfg.retention_days}),
+           check(
+             d.slots,
+             d.warnings,
+             {received_at, offset, cfg.retention_days, req.endpoint == :import}
+           ),
+         old = Enum.map(old, &Enrich.redact(&1, cfg)),
          events = mark(events, auth, [Map.get(req, :user_token), p[:user_token]], d[:identity]),
          {events, dropped} = consent(auth, req, events),
          {grouped, group_ws} = Ket.Groups.enrich(auth.env_id, events),
@@ -163,7 +244,7 @@ defmodule Ket.Ingest do
       warnings = Enum.reduce([dropped, group_ws, counts], warnings, &Map.merge(&2, &1, sum))
       # dropped events (too old, bots) still name their event in `ingest_warnings`
       Warnings.batch(auth.env_id, rows ++ old ++ gone, rejected, warnings, per_event)
-      respond(ctx(auth, p, req, received_at), Enum.map(rows, &elem(&1, 0)), rejected, warnings)
+      respond(ctx(auth, p, req, received_at), rows, rejected, warnings, cfg.config_version)
     end
   end
 
@@ -171,7 +252,11 @@ defmodule Ket.Ingest do
   defp skew(auth, p, req, received_at) do
     trusted? = req.endpoint == :import or (auth.kind == :sk and p[:trust_timestamps] == true)
     threshold = Application.get_env(:ket, :ingest, [])[:skew_threshold_ms] || @skew_threshold_ms
-    if trusted?, do: 0, else: Enrich.offset(received_at, p[:sent_at], threshold)
+
+    if trusted?,
+      do: 0,
+      else:
+        Skew.stable(auth.env_id, p.batch_id, Enrich.offset(received_at, p[:sent_at], threshold))
   end
 
   # enrichment warnings are per event: `{code, event}`, the event as sampled (a dropped one too)
@@ -190,25 +275,28 @@ defmodule Ket.Ingest do
       key_id: auth[:key_id],
       ip: req[:ip],
       user_agent: req[:user_agent],
+      region: req[:region],
       received_at: received_at,
       ts_offset_ms: offset
     })
   end
 
-  # sync hooks run after the WAL ack and before the 200; the rest of the fan-out after the response
-  defp respond(ctx, events, rejected, warnings) do
-    hooks = if events != [], do: FanOut.sync(ctx, events)
+  # sync hooks run after the WAL ack and before the 200; the rest of the fan-out after the response. `rows` are the
+  # WAL form `{event, columns}`: hooks and identity get the events, the tail the rows (promoted columns included)
+  defp respond(ctx, rows, rejected, warnings, cfg_version) do
+    events = Enum.map(rows, &elem(&1, 0))
+    hooks = if events != [] and not ctx.import?, do: FanOut.sync(ctx, events)
 
     response =
-      %{accepted: length(events), rejected: rejected, duplicate: false}
+      %{accepted: length(events), rejected: rejected, duplicate: false, cfg_version: cfg_version}
       |> put_unless_empty(:warnings, warnings)
       |> put_unless_empty(:hooks, hooks)
 
-    {:ok, response, fn -> after_ack(ctx, events) end}
+    {:ok, response, fn -> after_ack(ctx, rows) end}
   end
 
   defp after_ack(_ctx, []), do: :ok
-  defp after_ack(ctx, events), do: FanOut.after_ack(ctx, events)
+  defp after_ack(ctx, rows), do: FanOut.after_ack(ctx, rows)
 
   defp ctx(auth, p, req, received_at) do
     %{
@@ -271,6 +359,39 @@ defmodule Ket.Ingest do
     append(auth.env_id, rows)
   end
 
+  @doc """
+  Ingests a JSON batch (02 §5.2 shape, string keys: `events`, optional `batch_id`, `sent_at`, `context`) that a
+  server-side caller built (Op `events.capture`, the script bridge's `events.trigger`, `users.set_properties`,
+  importers; 02 §12.3, §15) for `env_id`, as a secret key would send it: no key auth, rate limit or consent region
+  (server traffic), the same limits, enrichment, governance, warnings, WAL and fan-out. Options: `historical: true`
+  gives `/i/v1/import` semantics (no skew correction, no hooks, any `ts` within retention without the 7-day
+  warning); `trust_timestamps: true` keeps client clocks; `ip`, `user_agent` (the end user's, for geo and UA).
+  Returns the 02 §5.3 response body; the post-ack fan-out has already run.
+  """
+  @spec ingest_internal(String.t(), map(), keyword()) :: {:ok, map()} | {:error, Error.t()}
+  def ingest_internal(env_id, batch, opts \\ []) do
+    received_at = System.os_time(:millisecond)
+    auth = %{kind: :sk, env_id: env_id, key_id: nil, org_id: nil}
+
+    req = %{
+      endpoint: if(opts[:historical], do: :import, else: :batch),
+      token: nil,
+      ip: opts[:ip],
+      user_agent: opts[:user_agent],
+      content_type: "application/json",
+      encoding: nil,
+      body: ""
+    }
+
+    batch = if opts[:trust_timestamps], do: Map.put(batch, "trust_timestamps", true), else: batch
+
+    with {:ok, p} <- parse_json(nil, batch),
+         {:ok, response, after_ack} <- process(auth, p, req, received_at) do
+      after_ack.()
+      {:ok, response}
+    end
+  end
+
   defp append(_env_id, []), do: :ok
 
   defp append(env_id, events) do
@@ -330,17 +451,41 @@ defmodule Ket.Ingest do
 
   # -- parse: header (KPK) or JSON body; returns the count for the rate limit and a lazy decode
 
-  defp parse(%{endpoint: e, content_type: "application/vnd.ket.kpk" <> _, body: body})
+  defp parse(%{endpoint: e, content_type: "application/vnd.ket.kpk" <> _, body: body}, _early)
        when e in [:batch, :import],
        do: parse_kpk(body)
 
-  defp parse(req) do
+  defp parse(req, early) do
     with {:ok, data} <- Decompress.run(req.encoding, req.body, @max_inflated) |> wire_error(),
+         {:ok, scanned} <- scan_key(req.endpoint, early, data),
          {:ok, json} <- json(data),
-         {:ok, token, batch} <- shape(req.endpoint, json) do
+         {:ok, token, batch} <- shape(req.endpoint, json),
+         :ok <- same_key(scanned, token) do
       parse_json(token, batch)
     end
   end
+
+  # a body that carries its key (PostHog, Segment's `writeKey`): authenticated before the JSON decoder runs
+  defp scan_key(endpoint, nil, data) when endpoint == :posthog or is_tuple(endpoint) do
+    found =
+      @key_scan
+      |> Regex.scan(data)
+      |> Enum.map(&hd/1)
+      |> Enum.uniq()
+      |> Enum.take(3)
+      |> Enum.find(&match?({:ok, _}, authenticate(&1, endpoint)))
+
+    if found,
+      do: {:ok, found},
+      else: {:error, Error.new(:unauthenticated, "missing or invalid key")}
+  end
+
+  defp scan_key(_endpoint, _early, _data), do: {:ok, nil}
+
+  # the authenticated key must be the one the body names, not merely appear in it
+  defp same_key(nil, _token), do: :ok
+  defp same_key(key, key), do: :ok
+  defp same_key(_key, _token), do: {:error, Error.new(:unauthenticated, "missing or invalid key")}
 
   defp parse_kpk(body) do
     case Ket.Wire.header(body) do
@@ -474,13 +619,18 @@ defmodule Ket.Ingest do
 
   # -- per-event limits common to both formats; the index is the event's position in the decoded batch
 
-  defp check(slots, warnings, {received_at, offset, retention_days}) do
+  defp check(slots, warnings, {received_at, offset, retention_days, import?}) do
     oldest = received_at - retention_days * @day_ms
+    # history is expected on /import: no warning for old events there
+    stale = if import?, do: oldest, else: received_at - @old_ms
 
     {events, rejected, warnings, old} =
       slots
       |> Enum.with_index()
-      |> Enum.reduce({[], [], warnings, []}, &check_slot(&1, &2, {received_at, oldest, offset}))
+      |> Enum.reduce(
+        {[], [], warnings, []},
+        &check_slot(&1, &2, {received_at, oldest, offset, stale})
+      )
 
     # the edge's per-event warnings are `{code, uuid}` (02 §13: aggregated per event name)
     per_event =
@@ -497,10 +647,10 @@ defmodule Ket.Ingest do
   defp check_slot({{:error, code}, i}, {ok, bad, ws, old}, _),
     do: {ok, [%{index: i, code: code} | bad], ws, old}
 
-  defp check_slot({{:ok, ev}, i}, {ok, bad, ws, old}, {now, oldest, offset}) do
+  defp check_slot({{:ok, ev}, i}, {ok, bad, ws, old}, {now, oldest, offset, stale}) do
     case limit(ev) do
       :ok ->
-        case ev |> put_elem(1, elem(ev, 1) + offset) |> bound_ts(now, oldest) do
+        case ev |> put_elem(1, elem(ev, 1) + offset) |> bound_ts(now, oldest, stale) do
           {:ok, ev, w} -> {[ev | ok], bad, w ++ ws, old}
           {:drop, ev, w} -> {ok, bad, w ++ ws, [ev | old]}
         end
@@ -510,7 +660,7 @@ defmodule Ket.Ingest do
     end
   end
 
-  defp bound_ts(ev, now, oldest) do
+  defp bound_ts(ev, now, oldest, stale) do
     ts = elem(ev, 1)
 
     cond do
@@ -520,6 +670,9 @@ defmodule Ket.Ingest do
 
       ts < oldest ->
         {:drop, ev, [{:too_old, elem(ev, 7)}]}
+
+      ts < stale ->
+        {:ok, ev, [{:old_timestamp, elem(ev, 7)}]}
 
       true ->
         {:ok, ev, []}

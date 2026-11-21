@@ -5,22 +5,30 @@ defmodule Ket.Ingest.Warnings do
   flush (best effort, like the batcher's drop rows: a failed insert is counted, never retried, never logged with data).
 
   - Per-batch counts (the response `warnings`, consent drops, rejected events by code) are recorded with `event = ""`.
-    The edge's own per-event checks (`future_timestamp`, `too_old`) and enrichment's (`bot_dropped`,
-    `unknown_registry_value`) carry the event name and one sample per key and
-    window: the stored event (uuid, ts, `usr_` id instead of the distinct ids, properties as stored), truncated to 2 KiB.
-    Shortcut: properties are as the WAL stores them; env `pii_props` hashing applies to them once governance (02 §6.5
-    step 8, #24) runs before the WAL. Consent-dropped events never give a sample.
+    The edge's own per-event checks (`future_timestamp`, `too_old`, `old_timestamp`) and enrichment's
+    (`bot_dropped`, `blocked_event`, `pii_hashed`, `unknown_builtin`, ...) carry the event name, its `lib` (the
+    `$lib` column, empty for events dropped before enrichment) and one sample per key and window: the stored event
+    (uuid, ts, `usr_` id instead of the distinct ids, properties as stored), truncated to 2 KiB. Samples are of the
+    governed event (`Ket.Ingest.Enrich`: PII hashed or dropped, IP removed). Consent-dropped events never give a
+    sample. The key is `(env, code, event, lib)` per window.
+  - While someone tails the env's `warnings` stream (`Ket.Ingest.Tail`), each recorded count is also published
+    there as `%{code, event, lib, count, ts}`.
   - A batch that fails decode or validation after its key was known (`malformed/2`) is one warning with the error code
     (`invalid_frame`, `payload_too_large`, `batch_too_large`, `unsupported_codec`, ...) and a sample that names the
     error only: the body is never stored.
   - Memory: at most `max_keys` (10,000) keys across open windows; a new key past it is not recorded
     (`[:ket, :ingest, :warnings, :overflow]`). Samples are ≤ 2 KiB, so the table stays under ~25 MiB.
 
-  Codes in use: edge `future_timestamp`, `too_old`, `invalid_batch_id`, `name_too_long`, `distinct_id_too_long`,
-  `consent_dropped`, `cookieless_unavailable`, `bot_dropped`, `unknown_registry_value`, `group_type_limit`; decoders `missing_distinct_id`, `string_truncated` (plan
-  `value_truncated`), `properties_truncated` (plan `too_many_properties`), `depth_exceeded`, `key_too_long`,
-  `invalid_session_id`, `invalid_event`, `invalid_timestamp`, `event_too_large`, `non_finite_float`,
-  `timestamp_out_of_range`; batchers (direct rows) `batch_rejected`, `encode_failed`, `wal_corrupt`.
+  Codes in use: edge `future_timestamp`, `too_old`, `old_timestamp`, `invalid_batch_id`, `name_too_long`,
+  `distinct_id_too_long`, `consent_dropped`, `cookieless_unavailable`, `group_type_limit`; enrichment
+  `bot_dropped`, `blocked_event`, `pii_hashed`, `unknown_builtin`, `missing_builtin_property`,
+  `unknown_registry_value`, `invalid_device_id`, `invalid_session_id`; identity `identify_conflict`; decoders
+  `missing_distinct_id`, `string_truncated` (plan `value_truncated`), `properties_truncated` (plan
+  `too_many_properties`), `depth_exceeded`, `key_too_long`, `invalid_session_id`, `invalid_event`,
+  `invalid_timestamp`, `event_too_large`, `non_finite_float`, `timestamp_out_of_range`; batchers (direct rows)
+  `batch_rejected`, `encode_failed`, `wal_corrupt`. The plan's names are aliases (`aliases/0`): a `code` filter of
+  `ingest.list_warnings` with `value_truncated` also matches `string_truncated`; the stored names stay the ones
+  the SDKs report.
 
   Config `config :ket, #{inspect(__MODULE__)}`: `conn` (default `Ket.CH.Write`), `max_keys`.
   Telemetry `[:ket, :ingest, :warnings, :flush]` (`%{rows}`, `%{result: :ok | :error}`).
@@ -28,6 +36,7 @@ defmodule Ket.Ingest.Warnings do
   use GenServer
 
   alias Ket.Error
+  alias Ket.Ingest.Tail
 
   @table :ket_ingest_warnings
   @window_ms 10_000
@@ -35,6 +44,16 @@ defmodule Ket.Ingest.Warnings do
   @columns ~w(env_id ts code event count sample lib)
   @types ["UUID", "DateTime64(3, 'UTC')", "LowCardinality(String)"] ++
            ["LowCardinality(String)", "UInt32", "String", "LowCardinality(String)"]
+  # 02 §13 plan name => the code the decoders and SDKs use
+  @aliases %{
+    "value_truncated" => "string_truncated",
+    "too_many_properties" => "properties_truncated"
+  }
+  @max_lib 64
+
+  @doc "The 02 §13 code names that are stored under another (SDK-facing) name: `%{plan => stored}`."
+  @spec aliases() :: %{String.t() => String.t()}
+  def aliases, do: @aliases
 
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
 
@@ -67,19 +86,22 @@ defmodule Ket.Ingest.Warnings do
   defp attribute(_env, _events, per_event) when per_event == %{}, do: %{}
 
   defp attribute(env, events, per_event) do
-    for ev <- Enum.map(events, &plain/1),
+    for {ev, lib} <- Enum.map(events, &plain/1),
         {:ok, codes} <- [Map.fetch(per_event, elem(ev, 7))],
         code <- codes,
         reduce: %{} do
       acc ->
-        record(env, code, elem(ev, 0), 1, fn -> sample(env, ev) end)
+        record(env, code, elem(ev, 0), 1, fn -> sample(env, ev) end, lib)
         Map.update(acc, code, 1, &(&1 + 1))
     end
   end
 
-  # the WAL form of an event with group columns (`Ket.Groups.enrich/2`)
-  defp plain({ev, %{}}), do: ev
-  defp plain(ev), do: ev
+  # the WAL form `{event, columns}` carries the promoted `lib`
+  defp plain({ev, %{} = cols}), do: {ev, lib(cols[:lib])}
+  defp plain(ev), do: {ev, ""}
+
+  defp lib(l) when is_binary(l), do: binary_part(l, 0, min(byte_size(l), @max_lib))
+  defp lib(_), do: ""
 
   @doc "Passes `result` through; a `%Ket.Error{}` of a known env is recorded as a malformed-batch warning."
   @spec malformed(result, String.t() | nil) :: result when result: term()
@@ -90,11 +112,20 @@ defmodule Ket.Ingest.Warnings do
 
   def malformed(result, _env), do: result
 
-  @doc "Adds `n` to the `(env, code, event)` key of the current window; `sample` builds its sample on first use."
-  @spec record(String.t(), atom() | String.t(), String.t(), pos_integer(), (-> binary()) | nil) ::
-          :ok
-  def record(env, code, event, n \\ 1, sample \\ nil) do
-    key = {div(System.os_time(:millisecond), @window_ms), env, to_string(code), event}
+  @doc """
+  Adds `n` to the `(env, code, event, lib)` key of the current window; `sample` builds its sample on first use.
+  """
+  @spec record(
+          String.t(),
+          atom() | String.t(),
+          String.t(),
+          pos_integer(),
+          (-> binary()) | nil,
+          String.t()
+        ) :: :ok
+  def record(env, code, event, n \\ 1, sample \\ nil, lib \\ "") do
+    now = System.os_time(:millisecond)
+    key = {div(now, @window_ms), env, to_string(code), event, lib}
 
     cond do
       :ets.member(@table, key) ->
@@ -108,6 +139,16 @@ defmodule Ket.Ingest.Warnings do
 
       true ->
         :ets.update_counter(@table, key, {2, n})
+    end
+
+    tail(env, elem(key, 2), event, lib, n, now)
+  end
+
+  defp tail(env, code, event, lib, n, now) do
+    if Tail.subscribed?(env, "warnings") do
+      ts = now |> DateTime.from_unix!(:millisecond) |> DateTime.to_iso8601()
+
+      Tail.publish_rows(env, "warnings", [%{code: code, event: event, lib: lib, count: n, ts: ts}])
     end
 
     :ok
@@ -143,8 +184,8 @@ defmodule Ket.Ingest.Warnings do
 
   @doc """
   The warnings of `env_id` with `ts` in `[from, to)` (epoch ms), aggregated per `(code, event)`, most frequent first.
-  `filters`: `from`, `to`, `limit`, optional `code` (list) and `event`. Opts: `database` (required), `conn`
-  (default `Ket.CH.Read`).
+  `filters`: `from`, `to`, `limit`, optional `code` (list; plan names match their stored aliases), `event` and
+  `lib`. Each row has the `libs` it was seen from. Opts: `database` (required), `conn` (default `Ket.CH.Read`).
   """
   @spec list(String.t(), map(), keyword()) :: {:ok, [map()]} | {:error, Error.t()}
   def list(env_id, filters, opts) do
@@ -153,11 +194,17 @@ defmodule Ket.Ingest.Warnings do
     where =
       ["env_id = {env:UUID}", "ts >= fromUnixTimestamp64Milli({from:Int64}, 'UTC')"] ++
         ["ts < fromUnixTimestamp64Milli({to:Int64}, 'UTC')"] ++
-        if(filters[:code], do: ["code IN {codes:Array(String)}"], else: []) ++
-        if(filters[:event], do: ["event = {event:String}"], else: [])
+        for {k, cond} <- [
+              code: "code IN {codes:Array(String)}",
+              event: "event = {event:String}",
+              lib: "lib = {lib:String}"
+            ],
+            filters[k],
+            do: cond
 
     sql = """
-    SELECT code, event, sum(count) AS n, min(ts), max(ts), argMaxIf(sample, ts, sample != '')
+    SELECT code, event, sum(count) AS n, min(ts), max(ts), argMaxIf(sample, ts, sample != ''),
+           arraySort(groupUniqArrayIf(20)(lib, lib != ''))
     FROM #{Keyword.fetch!(opts, :database)}.ingest_warnings
     WHERE #{Enum.join(where, " AND ")}
     GROUP BY code, event
@@ -169,22 +216,24 @@ defmodule Ket.Ingest.Warnings do
       "env" => Ecto.UUID.load!(bin),
       "from" => filters.from,
       "to" => filters.to,
-      "codes" => filters[:code] || [],
+      "codes" => (filters[:code] || []) |> Enum.flat_map(&[&1 | List.wrap(@aliases[&1])]),
       "event" => filters[:event] || "",
+      "lib" => filters[:lib] || "",
       "limit" => filters.limit
     }
 
     case Ch.query(Keyword.get(opts, :conn, Ket.CH.Read), sql, params, settings: [readonly: 2]) do
       {:ok, %Ch.Result{rows: rows}} ->
         {:ok,
-         for [code, event, n, first, last, sample] <- rows do
+         for [code, event, n, first, last, sample, libs] <- rows do
            %{
              code: code,
              event: event,
              count: n,
              first_seen: iso(first),
              last_seen: iso(last),
-             sample: sample
+             sample: sample,
+             libs: libs
            }
          end}
 
@@ -208,13 +257,13 @@ defmodule Ket.Ingest.Warnings do
   # removes and returns the rows of the closed windows (all of them with `all?`)
   def take(all?) do
     current = if all?, do: :infinity, else: div(System.os_time(:millisecond), @window_ms)
-    spec = [{{{:"$1", :_, :_, :_}, :_, :_}, [{:<, :"$1", current}], [:"$_"]}]
+    spec = [{{{:"$1", :_, :_, :_, :_}, :_, :_}, [{:<, :"$1", current}], [:"$_"]}]
     entries = :ets.select(@table, spec)
     for {key, _, _} <- entries, do: :ets.delete(@table, key)
 
-    for {{w, env, code, event}, n, sample} <- entries,
+    for {{w, env, code, event, lib}, n, sample} <- entries,
         {:ok, bin} <- [Ket.ID.decode(env, "env")],
-        do: [bin, DateTime.from_unix!(w * @window_ms, :millisecond), code, event, n, sample, ""]
+        do: [bin, DateTime.from_unix!(w * @window_ms, :millisecond), code, event, n, sample, lib]
   end
 
   @impl true
