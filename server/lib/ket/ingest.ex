@@ -327,7 +327,7 @@ defmodule Ket.Ingest do
 
   defp shape({:segment, type}, body) do
     case Compat.segment(type, body) do
-      {:ok, events} -> {:ok, nil, %{"events" => events}}
+      {:ok, token, events} -> {:ok, token, %{"events" => events}}
       :error -> bad_shape()
     end
   end

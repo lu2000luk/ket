@@ -7,12 +7,12 @@ defmodule KetWeb.Edge.Router do
   use Plug.Router
 
   alias Ket.{Error, Ingest}
-  alias Ket.Ingest.Inflight
+  alias Ket.Ingest.{Compat, Inflight}
   alias KetWeb.Edge.Computed
 
   @max_body Ingest.max_body()
   @read_opts [length: @max_body, read_length: 262_144, read_timeout: 5_000]
-  @segment ~w(track identify page screen group alias batch)
+  @segment ~w(track identify page screen group alias batch t i p s g a b)
 
   @capabilities %{
     kpk_versions: [1],
@@ -46,7 +46,7 @@ defmodule KetWeb.Edge.Router do
   post("/i/v1/compat/posthog/i/v0/e", do: ingest(conn, :posthog))
 
   post("/i/v1/compat/segment/v1/:type" when type in @segment,
-    do: ingest(conn, {:segment, type})
+    do: ingest(conn, {:segment, Compat.segment_type(type)})
   )
 
   match("/c/v1/*_path", do: Computed.call(conn))
@@ -111,7 +111,7 @@ defmodule KetWeb.Edge.Router do
       auth: auth,
       ip: ip,
       content_type: header(conn, "content-type"),
-      encoding: conn |> header("content-encoding") |> downcase(),
+      encoding: encoding(conn, endpoint),
       body: body,
       user_token: header(conn, "ket-user-token"),
       region: Ingest.Region.resolve(conn.remote_ip, conn.req_headers, ip),
@@ -119,6 +119,16 @@ defmodule KetWeb.Edge.Router do
       gpc: header(conn, "sec-gpc") == "1"
     }
   end
+
+  # posthog-js marks a gzipped body with `?compression=gzip-js` instead of a Content-Encoding header
+  defp encoding(conn, :posthog) do
+    case header(conn, "content-encoding") do
+      nil -> if fetch_query_params(conn).query_params["compression"] == "gzip-js", do: "gzip"
+      encoding -> String.downcase(encoding)
+    end
+  end
+
+  defp encoding(conn, _endpoint), do: conn |> header("content-encoding") |> downcase()
 
   defp downcase(nil), do: nil
   defp downcase(s), do: String.downcase(s)

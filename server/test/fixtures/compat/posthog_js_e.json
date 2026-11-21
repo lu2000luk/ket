@@ -1,0 +1,72 @@
+[
+  {
+    "uuid": "019aa5c2-3c4d-7e5f-8a9b-0c1d2e3f4a5b",
+    "event": "$pageview",
+    "properties": {
+      "$os": "Mac OS X",
+      "$os_version": "10.15.7",
+      "$browser": "Chrome",
+      "$device_type": "Desktop",
+      "$current_url": "https://shop.example.com/pricing?utm_source=newsletter",
+      "$host": "shop.example.com",
+      "$pathname": "/pricing",
+      "$raw_user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+      "$browser_version": 131,
+      "$browser_language": "en-US",
+      "$screen_height": 1117,
+      "$screen_width": 1728,
+      "$viewport_height": 992,
+      "$viewport_width": 1728,
+      "$lib": "web",
+      "$lib_version": "1.194.3",
+      "$insert_id": "b4n7k1q2x9y8z7w6",
+      "$time": 1763715600.123,
+      "distinct_id": "019aa5c2-0000-7000-8000-00000000a001",
+      "$device_id": "019aa5c2-0000-7000-8000-00000000a001",
+      "$session_id": "019aa5c2-1111-7111-8111-111111111111",
+      "$window_id": "019aa5c2-2222-7222-8222-222222222222",
+      "$pageview_id": "019aa5c2-3c4d-7e5f-8a9b-0c1d2e3f4a5b",
+      "$referrer": "$direct",
+      "$referring_domain": "$direct",
+      "utm_source": "newsletter",
+      "token": "__KEY__",
+      "$is_identified": false,
+      "$process_person_profile": true
+    },
+    "timestamp": "2026-11-21T09:00:00.123Z"
+  },
+  {
+    "uuid": "019aa5c2-3c4e-7e5f-8a9b-0c1d2e3f4a5c",
+    "event": "$identify",
+    "properties": {
+      "distinct_id": "user_42",
+      "$anon_distinct_id": "019aa5c2-0000-7000-8000-00000000a001",
+      "token": "__KEY__",
+      "$lib": "web",
+      "$lib_version": "1.194.3",
+      "$session_id": "019aa5c2-1111-7111-8111-111111111111",
+      "$set": { "email": "ada@example.com", "plan": "pro" },
+      "$set_once": { "$initial_referrer": "$direct" },
+      "$is_identified": true
+    },
+    "$set": { "email": "ada@example.com", "plan": "pro" },
+    "$set_once": { "$initial_referrer": "$direct" },
+    "timestamp": "2026-11-21T09:00:05.000Z"
+  },
+  {
+    "uuid": "019aa5c2-3c4f-7e5f-8a9b-0c1d2e3f4a5d",
+    "event": "checkout_started",
+    "properties": {
+      "distinct_id": "user_42",
+      "token": "__KEY__",
+      "cart_value": 129.5,
+      "items": [{ "sku": "A1", "qty": 2 }],
+      "$groups": { "company": "acme-inc" },
+      "$session_id": "019aa5c2-1111-7111-8111-111111111111",
+      "$current_url": "https://shop.example.com/checkout",
+      "$lib": "web",
+      "$is_identified": true
+    },
+    "timestamp": "2026-11-21T09:00:09.500Z"
+  }
+]
