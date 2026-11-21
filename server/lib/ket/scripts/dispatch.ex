@@ -16,8 +16,8 @@ defmodule Ket.Scripts.Dispatch do
       returns. A family whose job already exists (`webhooks.receive`) calls `run_job/4` from inside that job instead.
       `durable_jobs/4` builds the jobs' args and `run_durable/2` runs one (the job's `perform/1`, the WAL consumer).
 
-  Sync outcome: `{:ok, %{results: [result], effects: [effect]}}`, results (non-null ones) and effects in handler
-  order. Multiple handlers run by the catalog's `fanout` (03 §6.2 rule 1): `:pick` / `:single` stop at the first
+  Sync outcome: `{:ok, %{results: [result], effects: [effect], failures: [%{script, status}]}}`, results (non-null
+  ones), effects and the failed handlers that the fail mode let pass, in handler order. Multiple handlers run by the catalog's `fanout` (03 §6.2 rule 1): `:pick` / `:single` stop at the first
   defined result, `:chain` runs them one after the other (opt `:chain` builds the next handler's ctx from the
   previous one's result), `:all` concurrently. One shared deadline: the largest handler timeout (family default, or
   the decide default for `decide: true` handlers, unless the handler sets `timeout_ms`), bounded by the family max
@@ -297,7 +297,7 @@ defmodule Ket.Scripts.Dispatch do
   # the receiving end of a forwarded invocation: the same run, with post-ack sync inline (the caller's task awaits)
   def run_remote(env_id, hook_id, ctx, opts) do
     case run(env_id, hook_id, fn -> ctx end, Keyword.put(opts, :inline, true)) do
-      :none -> {:ok, %{results: [], effects: []}}
+      :none -> {:ok, %{results: [], effects: [], failures: []}}
       other -> other
     end
   end
@@ -666,16 +666,18 @@ defmodule Ket.Scripts.Dispatch do
   end
 
   defp fold(outs, v) do
-    Enum.reduce_while(outs, {:ok, %{results: [], effects: []}}, fn
+    Enum.reduce_while(outs, {:ok, %{results: [], effects: [], failures: []}}, fn
       {_, {:ok, r, e}}, {:ok, acc} ->
         results = if r == nil, do: acc.results, else: acc.results ++ [r]
-        {:cont, {:ok, %{results: results, effects: acc.effects ++ e}}}
+        {:cont, {:ok, %{acc | results: results, effects: acc.effects ++ e}}}
 
-      {h, {:error, status}}, acc ->
+      {h, {:error, status}}, {:ok, acc} ->
         # `hook({onError: "closed"})` only where the family allows it
         if v.fail_mode == :closed or (h[:fail_mode] == :closed and v.allow_fail_closed?),
           do: {:halt, {:error, failed(h, status)}},
-          else: {:cont, acc}
+          else:
+            {:cont,
+             {:ok, %{acc | failures: acc.failures ++ [%{script: h.script, status: status}]}}}
 
       {_, :filtered}, acc ->
         {:cont, acc}

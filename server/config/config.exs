@@ -26,4 +26,9 @@ config :locus, log_level: :error
 # script cron schedules run in IANA time zones (Ket.Scripts.Schedules)
 config :elixir, :time_zone_database, Tz.TimeZoneDatabase
 
+# ingest's event hooks (03 §6.3): the scripts context, by config (it depends on ingest); stored-history counter
+# bootstrap from ClickHouse
+config :ket, Ket.Ingest.FanOut, event_hooks: Ket.Scripts.EventHooks
+config :ket, Ket.Scripts.EventHooks, counts_source: Ket.Scripts.EventHooks.StoredCounts
+
 import_config "#{config_env()}.exs"

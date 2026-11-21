@@ -1195,6 +1195,7 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_TELEMETRY_OTLP_ENDPOINT` | — | export Ket's own traces/metrics |
 | `KET_LOG_FORMAT` / `KET_LOG_LEVEL` | `json` / `info` | |
 | `KET_INGEST_MAX_INFLIGHT` / `KET_INGEST_TRUSTED_PROXIES` / `KET_INGEST_SKEW_THRESHOLD_MS` | 4096 / — / 60000 | 02 §6.3, §6.5 |
+| `KET_INGEST_SYNC_HOOK_MAX_MS` | 1000 | how long ingest waits for sync event hooks before the 200 (02 §6.9, 03 §6.3) |
 | `KET_INGEST_REGION_HEADER` / `KET_INGEST_REGION_SUBDIVISION_HEADER` | — | consent region from a trusted proxy's geo header, e.g. `cf-ipcountry` / `cf-region-code` (02 §6.5) |
 | `KET_WAL_FSYNC` | `group` | `group`, `interval_10ms`, `none` (02 §6.9; `none` logs a boot warning: acks are not durable) |
 | `KET_GEOIP_AUTO_UPDATE` | `true` | monthly DB-IP Lite refresh (`Ket.Ingest.Jobs.RefreshGeoIP`, jobs node) of the files at the default paths; a custom path is never overwritten |

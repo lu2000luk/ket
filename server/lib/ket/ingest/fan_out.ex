@@ -4,7 +4,8 @@ defmodule Ket.Ingest.FanOut do
 
     * `sync/2` runs after the WAL fsync and before the 200: sync event hooks (R-5, `Ket.Shard.dispatch_events/4`
       with a deadline). Return `nil`, or the `%{ok:, timed_out:, failed:}` map the response reports as `hooks`.
-    * `after_ack/2` runs in the request process after the response is sent: background hooks,
+    * `after_ack/2` runs in the request process after the response is sent: background hooks (of events without
+      a sync hook; the others went with `sync/2`),
       `Ket.Shard.record_activity/2`, the tail, and identity processing (`Ket.Users.Identity.process/3`; each
       `:conflict` result counts the ingestion warning `identify_conflict` on its event name). The batchers are not
       fed from here: the WAL log notifies them after each fsync (`{:wal_committed, from, to}`, `Ket.Ingest.Batcher`).
@@ -18,9 +19,14 @@ defmodule Ket.Ingest.FanOut do
   alias Ket.Ingest.{Tail, Warnings}
   alias Ket.Users.Identity
 
-  @spec sync(map(), [Ket.Ingest.event()]) ::
+  @spec sync(map(), [Ket.Ingest.event() | {Ket.Ingest.event(), map()}]) ::
           nil | %{ok: integer(), timed_out: integer(), failed: integer()}
-  def sync(_ctx, _events), do: nil
+  def sync(ctx, rows) do
+    case event_hooks() do
+      nil -> nil
+      hooks -> hooks.sync(ctx, rows)
+    end
+  end
 
   @spec after_ack(map(), [Ket.Ingest.event() | {Ket.Ingest.event(), map()}]) :: :ok
   def after_ack(ctx, rows) do
@@ -32,8 +38,13 @@ defmodule Ket.Ingest.FanOut do
       _ -> :ok
     end
 
+    if hooks = event_hooks(), do: hooks.background(ctx, rows)
     Tail.publish(ctx.env_id, rows)
   end
+
+  # `config :ket, Ket.Ingest.FanOut, event_hooks: Ket.Scripts.EventHooks` (03 §6.3): configured, since the scripts
+  # context depends on ingest (its bridge appends events), not the other way round
+  defp event_hooks, do: Application.get_env(:ket, __MODULE__, [])[:event_hooks]
 
   defp plain({ev, %{}}), do: ev
   defp plain(ev), do: ev

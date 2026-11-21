@@ -16,7 +16,7 @@ defmodule Ket.Scripts.Dispatch.Registry do
   # copying the registry, and `durable_any?/0` lets it skip reading the WAL while no env has one.
   use GenServer
 
-  alias Ket.Scripts.HookCatalog
+  alias Ket.Scripts.{EventHooks, HookCatalog}
 
   @table :ket_scripts_cfg
   @topic "scripts:registry"
@@ -26,10 +26,13 @@ defmodule Ket.Scripts.Dispatch.Registry do
   @doc false
   def topic, do: @topic
 
-  # the table without its process (tests that start only `Ket.Scripts.Dispatch`)
+  # the table without its process (tests that start only `Ket.Scripts.Dispatch`); every node also keeps the
+  # anonymous-event dedupe table of `Ket.Scripts.EventHooks` (ingest's receiving edge node)
   def create do
     if :ets.whereis(@table) == :undefined,
       do: :ets.new(@table, [:set, :public, :named_table, read_concurrency: true])
+
+    EventHooks.create_tables()
   end
 
   def install(env_id, %{version: v, project_id: p, org_id: o, hooks: hooks})

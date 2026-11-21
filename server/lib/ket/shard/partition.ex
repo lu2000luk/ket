@@ -3,6 +3,14 @@ defmodule Ket.Shard.Partition do
   # One of 256 per node: owns ETS rows `{key, state, db_version, touched}` and runs every op on them in order.
   # Loads run in a monitored process (release round + store read) so the partition never blocks on another node.
   # Clean keys are evicted when idle or over the per-partition cap (see `evict/2`).
+  #
+  # Jobs (03 §6.3 lanes): an op may return `{reply, state, jobs}`, `jobs` a list of `{:lane, mfa}` / `{:spawn, mfa}`.
+  # They start only once the state the op wrote is committed (so a replay after a crash or handoff sees what the op
+  # recorded), or after @commit_wait_ms when the store is slow (fail-open). `:lane` jobs of a key run one at a time
+  # in op order, at most @lane_max queued per key; `:spawn` jobs start at once, unordered. A job `{m, f, a}` runs as
+  # `apply(m, f, [:run | a])` in its own process (the partition never waits on it); a job that will not run is told
+  # inline, `apply(m, f, [{:dropped, reason} | a])`, reason `:shed` (lane full) or `:moved` (the key left this
+  # owner before the job started, or a newer owner wrote the key). Lanes are memory only: a crash loses them.
   use GenServer
   require Logger
 
@@ -16,6 +24,8 @@ defmodule Ket.Shard.Partition do
   @release_ms 2_000
   @drain_ms 4_000
   @default_ttl 5_000
+  @lane_max 64
+  @commit_wait_ms 250
 
   def start_link({i, store, limits}),
     do: GenServer.start_link(__MODULE__, {i, store, limits}, name: Shard.name(i))
@@ -36,7 +46,11 @@ defmodule Ket.Shard.Partition do
        waiting: [],
        timer: nil,
        loading: %{},
-       refs: %{}
+       refs: %{},
+       # jobs: key => {running monitor ref | nil, queue of {token, mfa}}; token => {key, spawn mfas} until committed
+       lanes: %{},
+       lane_refs: %{},
+       held: %{}
      }}
   end
 
@@ -45,7 +59,12 @@ defmodule Ket.Shard.Partition do
 
   # another node is about to load `key`: hand over what we have, acknowledged once committed
   def handle_call({:release, key}, from, s) do
-    s = s |> discard_loading(key) |> flush([{from, :ok, nil, Flusher.deadline(@release_ms)}])
+    s =
+      s
+      |> discard_loading(key)
+      |> drop_lane(key)
+      |> flush([{from, :ok, nil, Flusher.deadline(@release_ms)}])
+
     :ets.delete(s.table, key)
     {:noreply, s}
   end
@@ -78,6 +97,12 @@ defmodule Ket.Shard.Partition do
     Enum.each(moved, &:ets.delete(s.table, &1))
 
     s =
+      s.lanes
+      |> Map.keys()
+      |> Enum.reject(&(Shard.owner(&1) == me))
+      |> Enum.reduce(s, &drop_lane(&2, &1))
+
+    s =
       s.loading
       |> Map.keys()
       |> Enum.reject(&(Shard.owner(&1) == me))
@@ -92,6 +117,33 @@ defmodule Ket.Shard.Partition do
     {stale, waiting} = Enum.split_with(s.waiting, fn {_, _, k, _} -> k == key end)
     Enum.each(stale, fn {from, _, _, _} -> reply(from, {:moved, nil}) end)
     {:noreply, %{s | dirty: MapSet.delete(s.dirty, key), waiting: waiting}}
+  end
+
+  # the commit of a job-carrying op: its jobs may start (a conflict means a newer owner has the key)
+  def handle_info({{:ket_jobs, token}, answer}, s) do
+    case Map.pop(s.held, token) do
+      {nil, _} -> {:noreply, s}
+      {{key, spawns}, held} -> {:noreply, settle(%{s | held: held}, key, token, spawns, answer)}
+    end
+  end
+
+  # the store did not confirm in time: start anyway (availability over the crash window)
+  def handle_info({:ket_jobs_timeout, token}, s) do
+    case Map.pop(s.held, token) do
+      {nil, _} ->
+        {:noreply, s}
+
+      {{key, spawns}, held} ->
+        Logger.warning("ket shard partition #{s.i}: commit slow, starting jobs uncommitted")
+        {:noreply, settle(%{s | held: held}, key, token, spawns, :committed)}
+    end
+  end
+
+  def handle_info({:DOWN, ref, :process, _, _reason}, %{lane_refs: lane_refs} = s)
+      when is_map_key(lane_refs, ref) do
+    {key, lane_refs} = Map.pop(lane_refs, ref)
+    {_, q} = Map.fetch!(s.lanes, key)
+    {:noreply, advance(%{s | lane_refs: lane_refs, lanes: Map.put(s.lanes, key, {nil, q})}, key)}
   end
 
   def handle_info({:DOWN, ref, :process, _, reason}, s) do
@@ -111,6 +163,15 @@ defmodule Ket.Shard.Partition do
 
   @impl true
   def terminate(_, s) do
+    final_flush(s)
+
+    # after the final commit: accepted spawn jobs still start (they outlive us), queued lane entries are lost
+    for {_, {_, spawns}} <- s.held, mfa <- spawns, do: start_job(mfa)
+    _ = Enum.reduce(Map.keys(s.lanes), s, &drop_lane(&2, &1))
+    :ok
+  end
+
+  defp final_flush(s) do
     {entries, waiting, _} = take_dirty(s)
 
     cond do
@@ -162,14 +223,14 @@ defmodule Ket.Shard.Partition do
 
   defp apply_op(s, key, state, version, from, {m, f, a}, opts) do
     case run_op(m, f, a, state) do
-      {:ok, {reply, new}} ->
+      {:ok, {reply, new, jobs}} ->
         new = remember(new, opts[:idem], reply, opts[:keep])
         :ets.insert(s.table, {key, new, version, now()})
 
         s =
           if State.persisted(new) == State.persisted(state), do: s, else: mark_dirty(s, key)
 
-        respond(s, key, from, reply, opts)
+        s |> hold(key, jobs) |> respond(key, from, reply, opts)
 
       :error ->
         reply(from, {:reply, {:error, Ket.Error.new(:internal, "shard operation failed")}})
@@ -179,8 +240,10 @@ defmodule Ket.Shard.Partition do
 
   # a failing op (raise, throw or exit) leaves the state as it was; the log names the op, never its arguments or values
   defp run_op(m, f, a, state) do
-    {_reply, _state} = result = apply(m, f, [state | a])
-    {:ok, result}
+    case apply(m, f, [state | a]) do
+      {reply, new} -> {:ok, {reply, new, []}}
+      {reply, new, jobs} when is_list(jobs) -> {:ok, {reply, new, jobs}}
+    end
   catch
     kind, reason ->
       what =
@@ -308,6 +371,110 @@ defmodule Ket.Shard.Partition do
   defp retry_all(s, queue) do
     Enum.each(queue, fn {from, _, _} -> reply(from, {:moved, nil}) end)
     s
+  end
+
+  # --- jobs and lanes (see the moduledoc) ------------------------------------------------------------------------
+
+  defp hold(s, _key, []), do: s
+
+  defp hold(s, key, jobs) do
+    token = make_ref()
+    {running, q} = Map.get(s.lanes, key, {nil, :queue.new()})
+
+    q =
+      Enum.reduce(for({:lane, mfa} <- jobs, do: mfa), q, fn mfa, q ->
+        if :queue.len(q) >= @lane_max do
+          drop_job(mfa, :shed)
+          q
+        else
+          :queue.in({token, mfa}, q)
+        end
+      end)
+
+    # the flusher answers this waiter once the key's state (written by the op) is committed
+    waiter = {{self(), {:ket_jobs, token}}, :committed, key, Flusher.deadline(@commit_wait_ms)}
+    Process.send_after(self(), {:ket_jobs_timeout, token}, @commit_wait_ms)
+
+    lanes =
+      if :queue.is_empty(q) and running == nil,
+        do: s.lanes,
+        else: Map.put(s.lanes, key, {running, q})
+
+    spawns = for {:spawn, mfa} <- jobs, do: mfa
+    held = Map.put(s.held, token, {key, spawns})
+    schedule(%{s | lanes: lanes, held: held, waiting: [waiter | s.waiting]}, 0)
+  end
+
+  defp settle(s, key, token, spawns, {:moved, _}) do
+    Enum.each(spawns, &drop_job(&1, :moved))
+
+    case Map.fetch(s.lanes, key) do
+      {:ok, {running, q}} ->
+        {gone, kept} = q |> :queue.to_list() |> Enum.split_with(&(elem(&1, 0) == token))
+        Enum.each(gone, fn {_, mfa} -> drop_job(mfa, :moved) end)
+        advance(%{s | lanes: Map.put(s.lanes, key, {running, :queue.from_list(kept)})}, key)
+
+      :error ->
+        s
+    end
+  end
+
+  defp settle(s, key, _token, spawns, _committed) do
+    Enum.each(spawns, &start_job/1)
+    advance(s, key)
+  end
+
+  # starts the lane head of `key` when nothing runs and the head's op is committed; forgets an empty lane
+  defp advance(s, key) do
+    case Map.fetch(s.lanes, key) do
+      {:ok, {nil, q}} -> start_head(s, key, q)
+      _ -> s
+    end
+  end
+
+  defp start_head(s, key, q) do
+    case :queue.peek(q) do
+      :empty ->
+        %{s | lanes: Map.delete(s.lanes, key)}
+
+      {:value, {token, mfa}} when not is_map_key(s.held, token) ->
+        ref = start_job(mfa)
+        lanes = Map.put(s.lanes, key, {ref, :queue.drop(q)})
+        %{s | lanes: lanes, lane_refs: Map.put(s.lane_refs, ref, key)}
+
+      _uncommitted ->
+        s
+    end
+  end
+
+  # the key left this owner: its queued (not running) lane entries are lost (03 §6.3)
+  defp drop_lane(s, key) do
+    case Map.fetch(s.lanes, key) do
+      {:ok, {running, q}} ->
+        q |> :queue.to_list() |> Enum.each(fn {_, mfa} -> drop_job(mfa, :moved) end)
+
+        lanes =
+          if running,
+            do: Map.put(s.lanes, key, {running, :queue.new()}),
+            else: Map.delete(s.lanes, key)
+
+        %{s | lanes: lanes}
+
+      :error ->
+        s
+    end
+  end
+
+  defp start_job({m, f, a}) do
+    {_pid, ref} = spawn_monitor(fn -> apply(m, f, [:run | a]) end)
+    ref
+  end
+
+  # runs in the partition: the job's own notice (a message to its caller), so a failure is only logged
+  defp drop_job({m, f, a}, reason) do
+    apply(m, f, [{:dropped, reason} | a])
+  catch
+    kind, _ -> Logger.error("ket shard: dropped-job notice #{inspect(m)}.#{f} failed (#{kind})")
   end
 
   # Drops clean keys idle past the TTL, then the least recently used clean keys above `max`. A dirty key, a key with a

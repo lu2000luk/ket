@@ -36,7 +36,7 @@ defmodule KetWeb.Edge.Compute do
 
   alias Ket.{Computed, Error}
   alias Ket.Computed.{Auth, Definition, Results}
-  alias Ket.Scripts.Dispatch
+  alias Ket.Scripts.{Dispatch, HookUser}
   alias KetWeb.Problem
 
   require Logger
@@ -48,7 +48,6 @@ defmodule KetWeb.Edge.Compute do
   @negative_ms 5_000
   @max_age 60
   @max_batch 20
-  @profile_wait_ms 5
 
   @doc "Serves `GET /c/v1/compute/{key}` for the authenticated `/c/v1` caller `a`."
   def call(conn, key, a) do
@@ -175,68 +174,9 @@ defmodule KetWeb.Edge.Compute do
   defp background_compute(_env_id, _d, _hook, _app_user, _ttl), do: :ok
 
   @doc false
-  # the ctx `user` of a verified end user (03 §7 HookUser): id, appId, verified, the profile cached at the user's
-  # shard owner (props, counts, lastSeenAt; `propsLoaded: false` when it is not there within 5 ms) and the
-  # per-user flag overrides (`flags`: flag key -> variant, from the reserved `$flags.` KV namespace)
+  # the ctx `user` of a verified end user: the 03 §7 HookUser snapshot (`Ket.Scripts.HookUser`)
   def user_ctx(_env_id, nil), do: nil
-
-  def user_ctx(env_id, sub) do
-    id = Ket.ID.derive_user(env_id, :app_user, sub)
-
-    Map.merge(
-      %{
-        id: id,
-        appId: sub,
-        anonymousId: nil,
-        verified: true,
-        props: %{},
-        propsLoaded: false,
-        counts: %{},
-        devices: [],
-        flags: overrides(env_id, id)
-      },
-      profile(env_id, id)
-    )
-  end
-
-  defp profile(env_id, id) do
-    case Ket.Shard.user_profile(env_id, id, timeout: @profile_wait_ms) do
-      {:ok, p} ->
-        %{
-          props: Map.get(p, :props) || %{},
-          propsLoaded: true,
-          counts: Map.get(p, :event_counts) || %{},
-          lastSeenAt: Map.get(p, :last_seen)
-        }
-
-      _ ->
-        %{}
-    end
-  rescue
-    _ -> %{}
-  catch
-    :exit, _ -> %{}
-  end
-
-  defp overrides(env_id, id) do
-    case Ket.UserKV.list(env_id, id, "$flags.") do
-      {:ok, entries} ->
-        now = System.os_time(:millisecond)
-
-        for %{key: "$flags." <> flag, value: %{"variant" => v} = o} <- entries,
-            is_binary(v),
-            o["expiresAt"] == nil or o["expiresAt"] > now,
-            into: %{},
-            do: {flag, v}
-
-      _ ->
-        %{}
-    end
-  rescue
-    _ -> %{}
-  catch
-    :exit, _ -> %{}
-  end
+  def user_ctx(env_id, sub), do: HookUser.verified(env_id, sub)
 
   @doc false
   def verified(a) do
