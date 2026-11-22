@@ -31,6 +31,7 @@ defmodule Ket.Scripts.GitDeploy do
   alias Ket.Git.Store, as: GitStore
 
   alias Ket.Scripts.{
+    BranchRouting,
     Build,
     Capabilities,
     Deployment,
@@ -609,6 +610,11 @@ defmodule Ket.Scripts.GitDeploy do
   # --- Ket.Git.Effects ---------------------------------------------------------------------------------------
 
   @impl true
+  # a free branch deleted: envs routing it fall back (03 §21.7), with a warning naming the flags
+  def check(_ctx, %{name: "refs/heads/" <> b, new: nil}, _before) do
+    if String.starts_with?(b, "env/"), do: {:ok, nil}, else: {:ok, %{free: b}}
+  end
+
   def check(_ctx, %{new: nil}, _before), do: {:ok, nil}
   def check(ctx, %{name: "refs/heads/env/" <> slug} = u, _before), do: env_check(ctx, u, slug)
 
@@ -617,9 +623,9 @@ defmodule Ket.Scripts.GitDeploy do
     old = if before, do: dirs(pid, before.sha), else: %{}
     changed = for {slug, t} <- dirs(pid, u.new), Map.get(old, slug) != t, do: {slug, t}
 
-    # shortcut: branch deployments in envs whose branch flags route this branch (03 §21.7, §21.4 step 5) plug in
-    # here with #160; until then a free branch is only built (the versions are cached for later)
-    with :ok <- gate(pid, changed), do: {:ok, nil}
+    # envs whose branch flags route this branch get its changed dirs as branch deployments at commit (03 §21.7)
+    with :ok <- gate(pid, changed),
+         do: {:ok, %{free: String.replace_prefix(u.name, "refs/heads/", "")}}
   end
 
   def check(_ctx, _u, _before), do: {:ok, nil}
@@ -666,6 +672,17 @@ defmodule Ket.Scripts.GitDeploy do
     do: {:ng, "build failed: scripts/#{slug}: #{first_error(v)}"}
 
   defp built(slug, nil), do: {:ng, "build failed: scripts/#{slug}: not built"}
+
+  @doc "The ready version of script `slug`'s directory tree `tree` in the project, or nil."
+  def ready_version(pid, slug, tree),
+    do:
+      Repo.one(
+        from(v in dir_versions(pid, slug, tree),
+          where: v.status == :ready,
+          order_by: [desc: v.number],
+          limit: 1
+        )
+      )
 
   # the version of a script directory: a ready one, else the newest
   defp version_of(pid, slug, tree) do
@@ -754,7 +771,10 @@ defmodule Ket.Scripts.GitDeploy do
 
   defp option(options, key), do: Map.get(options, key, Map.get(options, Atom.to_string(key)))
 
-  defp approval(actor, project, env, cap_diff, options) do
+  @doc false
+  # `:now`, or `{:request, why}`: the deploy waits for approval (protected env, auto-deploy off, no scripts:deploy,
+  # new capabilities without scripts:grant); branch routing (`Ket.Scripts.BranchRouting`) shares it
+  def approval(actor, project, env, cap_diff, options) do
     # R-19: a key whose grants match branch names deploys through the env branches they match
     res = Map.put(Git.resource(project, env.id), :key, {"branch", "env/" <> env.slug})
 
@@ -782,6 +802,12 @@ defmodule Ket.Scripts.GitDeploy do
 
   @impl true
   def commit(_ctx, _u, _before, nil), do: {:ok, %{}}
+
+  def commit(ctx, u, _before, %{free: b}) do
+    with {:ok, lines} <-
+           BranchRouting.branch_moved(ctx.actor, ctx.project, b, u.new == nil, source(ctx.via)),
+         do: {:ok, %{messages: lines}}
+  end
 
   def commit(ctx, _u, _before, %{env: env, changes: []}) do
     sync(ctx.repo, env, ctx.actor.id, ctx.via, "", nil)
@@ -859,6 +885,7 @@ defmodule Ket.Scripts.GitDeploy do
 
   defp apply_change(actor, t, %{"op" => "deploy"} = c, opts) do
     Deployments.deploy_now(actor, t, %{
+      branch: c["branch"] || "",
       script_id: c["script"],
       version_id: c["version"],
       track: track_atom(c["track"]),
@@ -876,7 +903,8 @@ defmodule Ket.Scripts.GitDeploy do
         t,
         c["script"],
         track_atom(c["track"]),
-        opts[:message] || "removed from env/#{t.env.slug}"
+        opts[:message] || "removed from env/#{t.env.slug}",
+        c["branch"] || ""
       )
 
   defp track_atom("canary"), do: :canary
@@ -885,7 +913,10 @@ defmodule Ket.Scripts.GitDeploy do
   @doc "A one-line description of `changes`, for commit messages."
   def describe(changes),
     do:
-      Enum.map_join(changes, ", ", fn c -> "#{c["op"]} scripts/#{c["slug"]} (#{c["track"]})" end)
+      Enum.map_join(changes, ", ", fn c ->
+        from = if c["branch"] in [nil, ""], do: "", else: " from #{c["branch"]}"
+        "#{c["op"]} scripts/#{c["slug"]}#{from} (#{c["track"]})"
+      end)
 
   @doc """
   Per live environment of the repo's project: its env branch and deployed commits, how many commits the branch is

@@ -25,8 +25,10 @@ defmodule Ket.Scripts.Deployments do
 
   Registry: per script its active stable deployment (or, with none, its active canary alone), per hook its
   `script_hooks` row, with the canary as `canary` target at `rollout_bp` when the canary version registers the same
-  hook. shortcut: hooks only the canary registers are installed at promotion; branch deployments (03 §21.7) are
-  routed with roadmap #160.
+  hook. shortcut: hooks only the canary registers are installed at promotion. Branch deployments (`branch` set, stable
+  track only, 03 §21.7, `Ket.Scripts.BranchRouting`) add `routing` (`BranchRouting.compile/3`): per hook and script
+  the in-scope enabled branch flags and the branch handlers they may route to; a hook only a branch handles is in
+  `routing` alone.
 
   Git (03 §21.4, #159): `deploy/3`, `rollback/3` and the canary's auto-rollback record the change as a commit on
   `env/<env>` (`Ket.Scripts.GitDeploy.record/3`); in an environment that requires approval, `deploy/3` (and a
@@ -40,6 +42,7 @@ defmodule Ket.Scripts.Deployments do
   alias Ket.Repo.Page
 
   alias Ket.Scripts.{
+    BranchRouting,
     Capabilities,
     Deployment,
     Dispatch,
@@ -130,6 +133,7 @@ defmodule Ket.Scripts.Deployments do
   """
   def deploy_now(%Actor{} = actor, t, input) do
     track = input[:track] || :stable
+    branch = input[:branch] || ""
 
     with {:ok, s} <- Store.get_script(t.project_id, input.script_id),
          {:ok, v} <- ready_version(s, input.version_id),
@@ -146,15 +150,19 @@ defmodule Ket.Scripts.Deployments do
         reason: input[:reason],
         approved_by: input[:approved_by] || approved_by,
         created_by: input[:created_by],
-        replaces: live(t.env_id, s.id, track),
+        branch: branch,
+        replaces: live(t.env_id, s.id, track, branch),
         replaced_status: :superseded
       })
     end
   end
 
-  @doc "Ends the live deployment of `(script, track)` in the target env (`superseded`), e.g. its dir was removed."
-  def end_live(t, script_id, track, reason) do
-    case live(t.env_id, script_id, track) do
+  @doc """
+  Ends the live deployment of `(script, track)` (of `branch`, default the env set) in the target env (`superseded`),
+  e.g. its dir was removed.
+  """
+  def end_live(t, script_id, track, reason, branch \\ "") do
+    case live(t.env_id, script_id, track, branch) do
       nil ->
         {:ok, nil}
 
@@ -257,7 +265,7 @@ defmodule Ket.Scripts.Deployments do
       script_id: s.id,
       script_version_id: v.id,
       track: o.track,
-      branch: "",
+      branch: o[:branch] || "",
       rollout_bp: o.rollout_bp,
       status: :active,
       granted_caps: v.manifest["capabilities"] || %{},
@@ -275,7 +283,8 @@ defmodule Ket.Scripts.Deployments do
       |> Ecto.Changeset.unique_constraint(:track, name: :script_deployments_one_active)
 
     with {:ok, d} <- Repo.insert(cs) do
-      if o.track == :stable, do: sync_schedules(t.env_id, s, v)
+      # shortcut: a branch deployment's cron hooks are not scheduled (no user to route by); env-set ones are
+      if o.track == :stable and attrs.branch == "", do: sync_schedules(t.env_id, s, v)
       if o.track == :canary, do: Repo.after_commit(fn -> CanaryMonitor.start(d.id) end)
       committed(t.env_id, [Version.version_key(v, t.env_id)], d.id)
       {:ok, d}
@@ -294,13 +303,16 @@ defmodule Ket.Scripts.Deployments do
     Repo.after_commit(fn -> changed(env_id, keys, dpl_id, v) end)
   end
 
-  @doc "The live (active, paused or quarantined) deployment of `(env, script, track)` on the env branch, or nil."
-  def live(env_id, script_id, track) do
+  @doc """
+  The live (active, paused or quarantined) deployment of `(env, script, track)` of `branch` (default `""`: the env
+  set), or nil.
+  """
+  def live(env_id, script_id, track, branch \\ "") do
     Repo.one(
       from(d in Deployment,
         where:
           d.env_id == ^env_id and d.script_id == ^script_id and d.track == ^track and
-            d.branch == "" and
+            d.branch == ^branch and
             d.status in ^Deployment.live()
       )
     )
@@ -557,8 +569,14 @@ defmodule Ket.Scripts.Deployments do
   def fetch(env_id) do
     with %{} = env <- Ket.Tenancy.get_environment(env_id),
          %{} = prj <- Ket.Tenancy.get_project(env.project_id),
-         [_ | _] = rows <- active(env_id) do
-      hooks = rows |> Enum.map(fn {_, v, _} -> v.id end) |> Enum.uniq() |> hooks_by_version()
+         {rows, branch_rows} <-
+           Enum.split_with(active(env_id), fn {d, _, _} -> d.branch == "" end),
+         true <- rows != [] or branch_rows != [] do
+      hooks =
+        (rows ++ branch_rows)
+        |> Enum.map(fn {_, v, _} -> v.id end)
+        |> Enum.uniq()
+        |> hooks_by_version()
 
       handlers =
         rows
@@ -566,12 +584,24 @@ defmodule Ket.Scripts.Deployments do
         |> Enum.flat_map(fn {_, rs} -> script_handlers(env_id, rs, hooks) end)
         |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
 
+      # branch deployments are stable-only: one row per (branch, script)
+      branches =
+        for {d, _, s} = row <- branch_rows,
+            do: {d.branch, s.slug, script_handlers(env_id, [row], hooks)}
+
+      # without branch deployments every route falls back to the env set: nothing to route
+      routing =
+        if branch_rows == [],
+          do: %{},
+          else: BranchRouting.compile(handlers, branches, Ket.Flags.Store.list(env_id))
+
       {:ok,
        %{
          version: env.config_version,
          project_id: env.project_id,
          org_id: prj.org_id,
-         hooks: handlers
+         hooks: handlers,
+         routing: routing
        }}
     else
       _ -> :none
@@ -583,7 +613,7 @@ defmodule Ket.Scripts.Deployments do
   def live_envs do
     Repo.all(
       from(d in Deployment,
-        where: d.status == :active and d.branch == "",
+        where: d.status == :active,
         distinct: true,
         select: d.env_id
       )
@@ -597,8 +627,7 @@ defmodule Ket.Scripts.Deployments do
         on: v.id == d.script_version_id,
         join: s in Script,
         on: s.id == d.script_id,
-        where:
-          d.env_id == ^env_id and d.status == :active and d.branch == "" and is_nil(s.deleted_at),
+        where: d.env_id == ^env_id and d.status == :active and is_nil(s.deleted_at),
         select: {d, v, s}
       )
     )
