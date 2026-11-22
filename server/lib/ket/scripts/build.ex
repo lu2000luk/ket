@@ -324,7 +324,8 @@ defmodule Ket.Scripts.Build do
     ]
 
     with {:ok, d} <- esbuild(dir, args),
-         {:ok, meta} <- read_json(Path.join(dir, "meta1.json")) do
+         {:ok, meta} <- read_json(Path.join(dir, "meta1.json")),
+         :ok <- inside(meta) do
       specs =
         for {_file, %{"imports" => imports}} <- meta["inputs"] || %{},
             %{"path" => p, "external" => true} <- imports,
@@ -333,6 +334,21 @@ defmodule Ket.Scripts.Build do
             do: p
 
       {:ok, Enum.sort(specs), d}
+    end
+  end
+
+  # esbuild resolves `/x` and `../x` on the server filesystem; metafile inputs are relative to the build dir
+  defp inside(meta) do
+    case Enum.filter(
+           Map.keys(meta["inputs"] || %{}),
+           &(&1 == ".." or String.starts_with?(&1, ["../", "/"]))
+         ) do
+      [] ->
+        :ok
+
+      outside ->
+        {:error,
+         for(f <- outside, do: diag("esbuild", "error", "#{f} is outside the uploaded sources"))}
     end
   end
 
@@ -353,6 +369,7 @@ defmodule Ket.Scripts.Build do
 
     with {:ok, d} <- esbuild(dir, args),
          {:ok, meta} <- read_json(Path.join(dir, "meta2.json")),
+         :ok <- inside(meta),
          {:ok, script} <- File.read(Path.join(dir, "out/script.js")),
          {:ok, map} <- File.read(Path.join(dir, "out/script.js.map")) do
       node? =

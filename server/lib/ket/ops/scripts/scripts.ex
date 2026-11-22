@@ -292,9 +292,29 @@ defmodule Ket.Ops.Scripts.Delete do
   @impl true
   def run(actor, input, opts) do
     with {:ok, s} <- Store.get_script(opts[:target].project_id, input.id),
+         :ok <- can_end_deployments(actor, opts[:target], s),
          {:ok, d} <- Store.delete_script(s, actor.id),
          do:
            {:ok, Schemas.render_script(d),
             %{deleted_at: [nil, d.deleted_at], slug: [s.slug, nil]}}
+  end
+
+  # deleting ends live deployments, so it needs what ending them needs: scripts:deploy on each of those envs
+  defp can_end_deployments(actor, target, s) do
+    case Enum.reject(
+           Store.live_env_ids(s.id),
+           &Ket.Authz.can?(actor, "scripts:deploy", %{target | env_id: &1})
+         ) do
+      [] ->
+        :ok
+
+      envs ->
+        {:error,
+         Ket.Error.new(
+           :forbidden,
+           "the script is deployed where you lack scripts:deploy",
+           %{permission: "scripts:deploy", env_ids: envs}
+         )}
+    end
   end
 end

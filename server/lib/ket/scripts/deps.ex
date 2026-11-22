@@ -71,6 +71,7 @@ defmodule Ket.Scripts.Deps do
       bytes: :counters.new(1, []),
       fetched: :counters.new(1, []),
       cached: :counters.new(1, []),
+      files: :counters.new(1, []),
       memo: :ets.new(:ket_deps, [:public, :set])
     }
 
@@ -189,19 +190,15 @@ defmodule Ket.Scripts.Deps do
   defp exact(pkg, final, body) do
     esc = Regex.escape(pkg)
 
-    found =
-      Regex.run(~r{^/(?:v\d+/)?#{esc}@([0-9][^/?#]*)}, final, capture: :all_but_first) ||
-        Regex.run(~r{["'/](?:v\d+/)?#{esc}@([0-9][^/?#"']*)[/?"']}, body, capture: :all_but_first)
-
-    case found do
-      [v] ->
-        if match?({:ok, _}, Version.parse(v)),
-          do: {:ok, v},
-          else: {:error, "esm.sh answered no exact version"}
-
-      nil ->
-        {:error, "esm.sh answered no exact version"}
-    end
+    # a 200 stub keeps the range (`/react@18`) in `final`, so a non-exact path match falls through to the body
+    [
+      Regex.run(~r{^/(?:v\d+/)?#{esc}@([0-9][^/?#]*)}, final, capture: :all_but_first),
+      Regex.run(~r{["'/](?:v\d+/)?#{esc}@([0-9][^/?#"']*)[/?"']}, body, capture: :all_but_first)
+    ]
+    |> Enum.find_value({:error, "esm.sh answered no exact version"}, fn
+      [v] -> match?({:ok, _}, Version.parse(v)) && {:ok, v}
+      nil -> nil
+    end)
   end
 
   # breadth-first over the import graph from `roots`; every file's content goes into the memo table
@@ -211,8 +208,10 @@ defmodule Ket.Scripts.Deps do
 
   defp walk(frontier, seen, known, files, st) do
     seen = Enum.reduce(frontier, seen, &MapSet.put(&2, &1))
+    # the file limit is per resolve, across every package
+    :counters.add(st.files, 1, length(frontier))
 
-    if MapSet.size(seen) > @max_files do
+    if :counters.get(st.files, 1) > @max_files do
       {:error, "more than #{@max_files} dependency files"}
     else
       results =

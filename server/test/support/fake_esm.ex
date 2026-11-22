@@ -74,6 +74,9 @@ defmodule Ket.Test.FakeEsm do
       "/nanoid@5.1.6/es2024/random.mjs" => ~s|export const rand=()=>"42";\n|,
       "/left-pad@%5E1?target=es2024" =>
         ~s|/* esm.sh - left-pad@1.3.0 */\nexport * from "/left-pad@1.3.0/es2024/left-pad.mjs";\nexport { default } from "/left-pad@1.3.0/es2024/left-pad.mjs";\n|,
+      "/left-pad@1?target=es2024" => ~s|/* esm.sh - left-pad@1.3.0 */
+export * from "/left-pad@1.3.0/es2024/left-pad.mjs";
+|,
       "/left-pad@1.3.0?target=es2024" =>
         ~s|/* esm.sh - left-pad@1.3.0 */\nexport * from "/left-pad@1.3.0/es2024/left-pad.mjs";\nexport { default } from "/left-pad@1.3.0/es2024/left-pad.mjs";\n|,
       "/left-pad@1.3.0/es2024/left-pad.mjs" =>
