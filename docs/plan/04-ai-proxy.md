@@ -55,15 +55,15 @@ Owner-listed items are unmarked. Everything else is **[added]**.
 | | Video generation, async jobs `/ai/v1/videos` (§24.4) **[added]** | v1 | `KetWeb.AI.Videos`, `Ket.AI.Jobs.Video` | OpenRouter |
 | | Text-to-speech `/ai/v1/audio/speech`, speech-to-text `/ai/v1/audio/transcriptions` (§24.5, §24.6) **[added]** | v1 | `KetWeb.AI.Audio` | OpenAI, OpenRouter |
 | | Decision models `/ai/v1/decisions` (§24.7) **[added]** | v1 | `KetWeb.AI.Decisions` | [OpenRouter Decisions / Jev](https://openrouter.ai/docs/guides/community/jev.md) |
-| | Gemini Interactions API ingress **[added]** | later | — | [Gemini Interactions](https://aistudio.google.com/docs/thinking) |
-| | Batch API passthrough, image edits/variations, audio translations **[added]** | later | — | OpenRouter |
+| | Gemini Interactions API ingress **[added]** | v1 (§25, R-22) | — | [Gemini Interactions](https://aistudio.google.com/docs/thinking) |
+| | Batch API passthrough, image edits/variations, audio translations **[added]** | v1 (§25, R-22) | — | OpenRouter |
 | | OpenRouter drop-in request extensions: `session_id`, `models[]` fallbacks, `reasoning{}` | v1 | `Ket.AI.Formats.OpenAIChat` | OpenRouter |
 | | OpenRouter `provider{}` object (order, only, ignore, allow_fallbacks, sort, max_price, zdr, data_collection, require_parameters) **[added]** | v1 | `Ket.AI.Router` | [OpenRouter provider routing](https://openrouter.ai/docs/guides/routing/provider-selection) |
 | Targets | Provider registry: any provider is `{baseUrl, apiKey, apiType}` with `apiType` ∈ `openrouter \| anthropic \| google \| openai \| custom` (R-8). No vendor enum | v1 | `Ket.AI.Providers` | OpenRouter BYOK, LiteLLM |
 | | Four built-in apiType adapters: `openrouter`, `anthropic` (Messages), `google` (Gemini native), `openai` (Chat + Responses; covers OpenAI, vLLM, Ollama, Together, Groq, DeepSeek, xAI, Azure OpenAI v1, Bedrock Mantle, …) | v1 | `Ket.AI.Adapter.*` | — |
 | | `custom` apiType: attached script converts request and response/stream/usage in both directions (§4.4) | v1 | `Ket.AI.Adapter.Custom` | — |
 | | Presets and script templates: Azure OpenAI and Bedrock Mantle as `openai`/`anthropic` presets; Vertex AI and SigV4 Bedrock as shipped `custom` script templates (OD-62: Mantle first, Converse later) **[added]** | v1 | `priv/ai/presets.json`, `templates/ai-providers/` | [AWS Mantle Messages](https://docs.aws.amazon.com/bedrock/latest/userguide/inference-messages-api.html) |
-| | AWS Bedrock Converse (`bedrock-runtime`) for models not on Mantle **[added]** (OD-62) | later | `custom` template | — |
+| | AWS Bedrock Converse (`bedrock-runtime`) for models not on Mantle **[added]** (OD-62) | v1 (§25, R-22) | `custom` template | — |
 | Streaming | SSE passthrough, backpressure, client-abort handling (`cancel` default \| `drain`, per model and per request, OD-61) | v1 | `Ket.AI.Relay` | — |
 | | Mid-stream error events in the ingress format, partial-usage estimation **[added]** | v1 | `Ket.AI.Relay` | — |
 | Translation | OA-chat ↔ Anthropic ↔ Gemini: text, images, PDFs, tools, tool results, structured output, reasoning, cache markers, usage, stop reasons | v1 | `Ket.AI.Translate` | OpenRouter |
@@ -88,7 +88,7 @@ Owner-listed items are unmarked. Everything else is **[added]**.
 | | Gemini explicit cache (`cachedContents`) from `cache_control` | v1 | `Ket.AI.Adapter.Google.CacheManager` | OpenRouter |
 | | Auto `prompt_cache_key` for OpenAI targets **[added]** | v1 | `Ket.AI.PromptCache` | — |
 | | Exact-match response cache **[added]** | v1 | `Ket.AI.Cache` | Helicone |
-| | Semantic cache **[added]** | later | `Ket.AI.Cache.Semantic` | Portkey |
+| | Semantic cache **[added]** | v1 (§25, R-22) | `Ket.AI.Cache.Semantic` | Portkey |
 | Conversations | Conversation id tracking, `ctx.conversation.length/usage`, `setModel`, `setModelReasoningEffort` | v1 | `Ket.AI.Conversations` | — |
 | Spend | Spend counters exposed to scripts (`ctx.spending` = env, `ctx.user.spending` = user, OD-04) and to the app API (`ai.spend.current`) | v1 | `Ket.AI.Budgets.Counters` | — |
 | | Budgets (env/key/user/alias; block, downgrade, notify) **[added]** | v1 | `Ket.AI.Budgets` | Portkey, LiteLLM |
@@ -105,10 +105,10 @@ Owner-listed items are unmarked. Everything else is **[added]**.
 | | Estimator: v0 heuristic, learned per-project model, `source=estimated` feedback rows, prefilled `<AIFeedback>` widget, evaluation dashboard — owner-listed, all v1 (OD-12) | v1 | `Ket.AI.Satisfaction`, `Ket.Feedback` | — |
 | | Sampled LLM judge, opt-in (OD-60) | v1 | `Ket.AI.Satisfaction` | — |
 | Guardrails | PII block/redact, deny-lists, max cost/tokens, JSON-schema output check **[added]** | v1 | `Ket.AI.Guardrails` | Portkey |
-| | Moderation/prompt-injection via model or provider moderation endpoint **[added]** | later | `Ket.AI.Guardrails` | — |
+| | Moderation/prompt-injection via model or provider moderation endpoint **[added]** | v1 (§25, R-22) | `Ket.AI.Guardrails` | — |
 | Prompts | Managed prompts, versions, env labels, variables **[added]** (OD-14) | v1 | `Ket.AI.Prompts` | Langfuse |
 | | Playground (multi-model compare, replay logged request) **[added]** (OD-14) | v1 | `Ket.AI.Playground` | Helicone |
-| Evals | Datasets, evaluators (exact/regex/schema/LLM-judge/script), runs, online sampled evals **[added]** | later | `Ket.AI.Evals` | Langfuse |
+| Evals | Datasets, evaluators (exact/regex/schema/LLM-judge/script), runs, online sampled evals **[added]** | v1 (§25, R-22) | `Ket.AI.Evals` | Langfuse |
 | AI-native | Every AI action is an Op → secret-key REST + MCP + agent tools, including everything scripts can do (smartDecide, conversation overrides, spend reads, estimates) (R-3) | v1 | `Ket.Ops.AI.*` | — |
 
 Decided
@@ -1728,3 +1728,44 @@ Risks
 - Vendor churn in video and decision APIs (see §23). Mitigation above.
 - Unit-price catalogs for images, video and audio are less standardized than token prices, and OpenRouter's `/models` sync may not carry them **[verify]**. Mitigation: `ai_catalog_overrides`, upstream-reported cost preferred, missing-price flag on the row.
 - Buffering 32 MB uploads and multi-MB base64 results costs memory per request. Mitigation: the AI2 budget class, a per-node cap on concurrent large bodies (`ai_max_concurrent_large_bodies`, default 64), and `413` beyond it.
+
+---
+
+## 25. OpenRouter-parity additions (R-22, 2026-11-22)
+
+Owner: "everything needed for a modern AI proxy (OpenRouter level of availability of features)". This section adds what §1–§24 did not cover and promotes the "later" rows of §1 (Gemini Interactions, batch, image edits/variations, audio translations, Bedrock Converse, semantic cache, moderation/prompt-injection guardrails, evals) to v1. Everything stays an Op (REST, MCP, scripts), tested against `bench/mock-provider` and fixtures only (OD-72); dashboard pages go to track F.
+
+### 25.1 Model variants and request presets (#162)
+- **Variant suffixes** on any model slug or alias, parsed before routing (§7.1 step 1) and recorded in the request row (`variant`): `:nitro` (sort targets by throughput), `:floor` (sort by effective price), `:free` (only targets whose catalog price is 0), `:online` (enable the web plugin, §25.2), `:thinking` (reasoning on at the model's default effort), `:extended` (the larger-context target of the same model, §7.7 context fallback). Unknown suffix: `400 invalid_model_variant`. Variants compose (`m:online:nitro`).
+- **Presets** (`ai_presets`, project-level, versioned, env labels like prompts §15.1): a named request template (model or alias, `provider{}` preferences, params, system prompt, plugins, transforms, guardrails, log level). Used as `model: "@preset/<name>"`, or `preset: "<name>"` next to a model; request fields override the preset, but a preset's guardrails cannot be removed by the request. Ops `ai.presets.*`.
+
+### 25.2 Plugins (#163)
+Request field `plugins: [{id, ...}]` (OpenRouter shape), also settable by presets, routing rules and scripts (`ctx.request.setPlugins`).
+- **`web`** (web search). Engine order: provider-native search when the chosen target supports it (OpenAI `web_search` tool, Anthropic `web_search` server tool, Gemini `google_search` grounding, OpenRouter `:online`), else an external **search provider** from a registry like AI providers (`ai_search_providers`: `{slug, kind: exa|tavily|brave|serper|searxng|custom, baseUrl, apiKey secret}`; `custom` = script hook `ai.search(slug).query`). Options `max_results` (default 5), `search_prompt`, `engine`, `web_search_options.search_context_size`. Results are injected as a system message with numbered sources; responses carry normalized `annotations[{type: url_citation, url, title, start_index, end_index}]` in every ingress format. Search cost is billed per request in `usage.cost` (`search_requests`, price from the provider row). Egress follows the script egress policy (03 §5.5).
+- **`file-parser`**: PDFs and documents for targets without native file input. Engines: `native` (pass through when the target accepts files), `pdf-text` (built-in text extraction in `ket_native` with an MIT/Apache Rust crate, page and size limits), `ocr` (an alias of kind `ocr` or a vision model, configurable). Parsed text is cached by file sha256 (`ai_file_parse_cache`, 7 days).
+- **`response-healing`**: when `response_format` is `json_schema`/`json_object` and the model returns malformed or schema-invalid JSON, Ket repairs it locally (strip fences, close brackets, fix trailing commas, coerce obvious types) and validates against the schema; if still invalid and `healing.retry` (default 1) allows, it re-asks the same target with the validator error. Non-stream only; streams get a final `ket.healing` event with the repaired object. Recorded as `healed: true`.
+
+### 25.3 Message transforms (#164)
+Request field `transforms: ["middle-out"]` (OpenRouter shape), also a per-alias default. `middle-out` keeps the system prompt, the first user turn and the most recent turns and drops middle messages until the prompt fits the target's context (token estimate from the catalog tokenizer family, conservative). Default on for targets with context ≤ 8k (OpenRouter behavior), off otherwise. More transforms: `truncate-tool-results` (cap each tool result to N tokens) and `strip-images-if-unsupported`. Every applied transform is recorded (`transforms_applied`) and visible to `ai.onResponse` hooks.
+
+### 25.4 Endpoint stats, status and accounting (#165)
+- `GET /ai/v1/models/{slug}/endpoints`: per target uptime (5-min buckets, 30 days, from `Ket.AI.Router.Health`), p50/p95 latency and TTFT, throughput tok/s, error rate, price, context and supported params, in OpenRouter's shape. `GET /ai/v1/generation?id=<request id>`: the request row's stats (tokens incl. cached and reasoning, cost, latency, provider, attempts, cache discount) for the caller's own requests.
+- `usage: {include: true}` returns `usage.cost`, `cost_details` and `cache_discount` in the response and the final stream chunk; always on for `sk` callers.
+- **Zero-completion insurance**: a request that ends with no output tokens and a provider error or an empty response is not counted against budgets and gets `cost: 0`; the provider cost is still recorded as `provider_cost` for reconciliation.
+- **App attribution**: the `HTTP-Referer` and `X-Title` request headers (and `ket-app`) become an `app` dimension on the request row, in spend counters and in insights.
+- Status: Op `ai.status` (per provider and target health summary; incidents are breaker-open periods).
+
+### 25.5 Multimodal chat inputs (#170)
+The translation matrix (§5.3) gains audio input parts (`input_audio`), video input parts (Gemini native, URL or inline) and file parts by URL, base64 or uploaded file id (§25.6), with per-target capability checks from the catalog (`supports_audio_input`, `supports_video_input`, `supports_file_input`) and either `strict` rejection or the file-parser plugin fallback.
+
+### 25.6 Batch, Files, edits and translations (#166)
+`/ai/v1/batches` (OpenAI Batch shape; translated to Anthropic Message Batches and Gemini batch mode; one request row per item at completion; budgets reserved at submit), `/ai/v1/files` (upload, list, get, delete; stored in `Ket.Storage`; referenced by id in chat and batches; retention configurable), `/ai/v1/images/edits` and `/ai/v1/images/variations`, `/ai/v1/audio/translations`, the Bedrock Converse `custom` template (OD-62, promoted) and Gemini Interactions ingress.
+
+### 25.7 Realtime (#169)
+`/ai/v1/realtime`: WebSocket passthrough for OpenAI Realtime-compatible targets and Gemini Live (via its adapter), with the same auth, routing (model chosen at connect), budgets (reserved per minute, settled at close), logging levels (no audio bytes in logs) and usage accounting in audio seconds and tokens. One process per session, with idle and max-duration limits.
+
+### 25.8 Semantic cache, moderation and evals (#167, #168)
+- Semantic cache (§8.8, promoted): embeddings via an env `embedding` alias, vectors in ClickHouse with cosine search, per-alias threshold (default 0.95), TTL, scoped per env and per user unless shared; never used for requests with tools or temperature > 0.5 unless the alias opts in.
+- Moderation and prompt-injection guardrails (§14, promoted): `moderation` via a provider moderation endpoint or a `ket-guard` alias; `prompt_injection_heuristic` (rules plus an optional classifier alias).
+- Evals (§15.3, promoted): datasets (from logged requests or uploads), evaluators (exact, regex, JSON schema, LLM-judge alias, script hook `ai.eval.score`), runs against aliases, presets and prompt versions with cost caps, online sampled evals on live traffic, results as Ops and ClickHouse rows.
+
