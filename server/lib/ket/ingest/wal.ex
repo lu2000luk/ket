@@ -55,6 +55,8 @@ defmodule Ket.Ingest.WAL do
   """
   @spec pipeline(keyword(), keyword(), [{atom(), Supervisor.child_spec(), pos_integer()}]) ::
           Supervisor.child_spec()
+  # t is from the closed Rows.tables() list
+  # sobelow_skip ["DOS.BinToAtom"]
   def pipeline(log_opts, batcher_opts \\ [], budgeted \\ []) do
     batchers = for t <- Rows.tables(), do: {Batcher, [table: t] ++ batcher_opts}
     # the batchers' default checkpoint names: a table a release dropped no longer pins truncation

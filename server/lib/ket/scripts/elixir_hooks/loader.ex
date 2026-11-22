@@ -178,6 +178,8 @@ defmodule Ket.Scripts.ElixirHooks.Loader do
   # --- loading -----------------------------------------------------------------------------------------------
 
   # the archive is ours (written by Build, sha-checked by the caller): it may create atoms
+  # the archive is ours (written by Build, sha256-checked by the caller) and names new modules, so :safe cannot apply
+  # sobelow_skip ["Misc.BinToTerm"]
   defp decode(archive) when is_binary(archive) do
     case :erlang.binary_to_term(archive) do
       %{v: 1, namespace: ns, modules: [_ | _] = modules} when is_atom(ns) ->
@@ -192,6 +194,8 @@ defmodule Ket.Scripts.ElixirHooks.Loader do
 
   defp decode(_), do: :error
 
+  # ns is the namespace of a verified archive
+  # sobelow_skip ["DOS.ModuleConcat"]
   defp install(key, ns, modules, meta, st) do
     # a reload of the same key replaces its code: the old row's modules are the same names
     :ets.delete(@table, key)

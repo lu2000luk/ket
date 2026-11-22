@@ -21,6 +21,8 @@ defmodule Ket.Scripts.ElixirHooks.Build do
   @reserved ~w(Ket KetWeb KetHooks Elixir Kernel)a
 
   @doc "The module namespace of version `scv_id`: `KetHooks.V<16 hex of sha256(id)>`."
+  # one namespace per version, from the sha256 of its id
+  # sobelow_skip ["DOS.ModuleConcat"]
   def namespace(scv_id) when is_binary(scv_id) do
     hex = :crypto.hash(:sha256, scv_id) |> Base.encode16(case: :lower) |> binary_part(0, 16)
     Module.concat(["KetHooks", "V" <> hex])
@@ -97,6 +99,8 @@ defmodule Ket.Scripts.ElixirHooks.Build do
 
   # All files compile as one block, so references between them are checked once every module exists. Each file is
   # parsed at its own line offset (`layout`), which maps diagnostics back to file and line.
+  # ns is the version namespace from namespace/1
+  # sobelow_skip ["DOS.ModuleConcat"]
   defp compile(ns, files) do
     layout = layout(files)
 
@@ -162,6 +166,8 @@ defmodule Ket.Scripts.ElixirHooks.Build do
 
   defp locate(_line, _layout), do: {nil, nil}
 
+  # compiling the hook author's code is the feature (03 §13); script authors are trusted admins (R-1)
+  # sobelow_skip ["DOS.ModuleConcat", "RCE.Compile"]
   defp do_compile(ns, _files, layout) do
     quoted =
       Enum.map(layout, fn {name, src, base, _} ->
@@ -193,6 +199,8 @@ defmodule Ket.Scripts.ElixirHooks.Build do
     end
   end
 
+  # root is a top-level alias of the trusted author's source
+  # sobelow_skip ["DOS.ModuleConcat"]
   defp reserved?(root),
     do: root in @reserved or Code.ensure_loaded?(Module.concat([root]))
 
@@ -201,6 +209,8 @@ defmodule Ket.Scripts.ElixirHooks.Build do
   defp top_modules({:defmodule, _, [{:__aliases__, _, [h | _]}, _]}) when is_atom(h), do: [h]
   defp top_modules(_), do: []
 
+  # the segments of our own KetHooks.V<hex> namespace
+  # sobelow_skip ["DOS.StringToAtom"]
   defp rewrite(ast, ns, tops) do
     segments = ns |> Module.split() |> Enum.map(&String.to_atom/1)
 

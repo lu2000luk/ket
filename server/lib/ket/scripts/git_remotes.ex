@@ -91,6 +91,8 @@ defmodule Ket.Scripts.GitRemotes do
   defp creator(_r, _project),
     do: {:error, "the link was not created by a member: enable it again as a member"}
 
+  # tmp is a random private temp dir
+  # sobelow_skip ["Traversal.FileModule"]
   defp mirror(r, project, actor, trigger) do
     repo = GitDeploy.repo(project.id)
     tmp = Path.join(System.tmp_dir!(), "ket-remote-#{System.unique_integer([:positive])}")
@@ -159,6 +161,8 @@ defmodule Ket.Scripts.GitRemotes do
 
   defp fetch(_r, _auth, [], _tmp), do: {:ok, %{}}
 
+  # tmp is a random private temp dir
+  # sobelow_skip ["Traversal.FileModule"]
   defp fetch(r, auth, changed, tmp) do
     File.mkdir_p!(tmp)
     Client.fetch(r.url, auth, Enum.map(changed, & &1.sha), tmp_dir: tmp)

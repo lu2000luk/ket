@@ -93,6 +93,8 @@ defmodule Ket.Scripts.Runtime do
   end
 
   # sockets and configs live here: a fresh private dir, or an explicit one that only this user can write
+  # a random private dir under System.tmp_dir!/0, checked by safe_path!/1
+  # sobelow_skip ["Traversal.FileModule"]
   defp runtime_dir(nil) do
     dir =
       Path.join(
@@ -106,6 +108,8 @@ defmodule Ket.Scripts.Runtime do
     dir
   end
 
+  # the operator-configured runtime dir, checked by safe_path!/1 and for ownership
+  # sobelow_skip ["Traversal.FileModule"]
   defp runtime_dir(dir) do
     safe_path!(dir)
     File.mkdir_p!(dir)

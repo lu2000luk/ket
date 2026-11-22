@@ -27,7 +27,8 @@ defmodule Ket.Events.Jobs.Discover do
 
   @impl Oban.Worker
   def perform(%Oban.Job{args: args}) do
-    opts = for {k, v} <- args, k in ~w(lookback_s sample_rows), do: {String.to_atom(k), v}
+    opts =
+      for {k, v} <- args, k in ~w(lookback_s sample_rows), do: {String.to_existing_atom(k), v}
 
     case run(opts) do
       {:ok, _} -> :ok

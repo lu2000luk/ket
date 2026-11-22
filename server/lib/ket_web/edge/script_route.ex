@@ -235,6 +235,9 @@ defmodule KetWeb.Edge.ScriptRoute do
 
   # --- response ------------------------------------------------------------------------------------------------
 
+  # the body a trusted script's route returns is the feature; Ket types it text/plain or JSON unless the script names a
+  # type
+  # sobelow_skip ["XSS.SendResp"]
   defp respond(conn, r) do
     case response(r) do
       {:ok, status, headers, body, type} ->

@@ -22,6 +22,8 @@ defmodule Ket.Git.Object do
 
   @doc "The object id of `body` as `type`."
   @spec sha(type(), iodata()) :: sha()
+  # SHA-1 object ids are the git object format, not a security primitive
+  # sobelow_skip ["Crypto.WeakHash"]
   def sha(type, body) do
     :crypto.hash(:sha, [
       Atom.to_string(type),

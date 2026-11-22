@@ -10,6 +10,9 @@ defmodule KetWeb.Objects do
   alias KetWeb.Problem
 
   @spec call(Plug.Conn.t(), String.t()) :: Plug.Conn.t()
+  # type is from a closed list, served as an attachment with nosniff
+  # path is Storage.local_path/1 of the key in an HMAC-signed token, validated and contained by Ket.Storage
+  # sobelow_skip ["XSS.ContentType", "Traversal.SendFile"]
   def call(%{method: method} = conn, token) when method in ["GET", "HEAD"] do
     with {:ok, %{key: key, filename: name}} <- Ket.Storage.verify(token),
          {:ok, path} <- Ket.Storage.local_path(key) do

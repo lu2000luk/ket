@@ -19,6 +19,8 @@ defmodule Ket.Scripts.Runtime.Cgroup do
     end
   end
 
+  # fixed cgroup v2 paths, base from operator config; mount found on PATH with fixed args
+  # sobelow_skip ["CI.System", "Traversal.FileModule"]
   defp do_delegate(base) do
     if File.touch(Path.join(@root, "cgroup.procs")) != :ok do
       mount =

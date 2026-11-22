@@ -153,6 +153,8 @@ defmodule Ket.Scripts.Build do
 
   @doc "Runs the pipeline for `version` in the calling process (see the moduledoc); returns the final version."
   @spec run(Version.t(), map()) :: {:ok, Version.t()} | {:error, Version.t()}
+  # dir is a random private dir under System.tmp_dir!/0
+  # sobelow_skip ["Traversal.FileModule"]
   def run(%Version{} = v, input) do
     t0 = System.monotonic_time(:millisecond)
 
@@ -187,6 +189,8 @@ defmodule Ket.Scripts.Build do
   end
 
   # steps 1-2: sources, specifiers, deps
+  # source paths passed source_path?/1 (relative, no ..); dep paths are deps/<sha>.mjs built by Ket.Scripts.Deps
+  # sobelow_skip ["Traversal.FileModule"]
   defp prepare(dir, entry, v, input) do
     for {p, text} <- input.files do
       path = Path.join([dir, "src", p])
@@ -335,6 +339,8 @@ defmodule Ket.Scripts.Build do
   defp bare?(p),
     do: not String.starts_with?(p, ["node:", "cloudflare:", ".", "/", "http:", "https:", "data:"])
 
+  # fixed file names inside the private build dir
+  # sobelow_skip ["Traversal.FileModule"]
   defp pass2(dir, entry, aliases, api) do
     args =
       [
@@ -423,6 +429,8 @@ defmodule Ket.Scripts.Build do
         "column" => String.to_integer(col)
       })
 
+  # fixed file names inside the private build dir
+  # sobelow_skip ["Traversal.FileModule"]
   defp read_json(path) do
     with {:ok, bin} <- File.read(path), {:ok, m} <- Jason.decode(bin) do
       {:ok, m}
@@ -450,6 +458,8 @@ defmodule Ket.Scripts.Build do
               "include" => ["src", "ket-types/index.d.ts", "ket-env.d.ts"]
             })
 
+  # fixed file names inside the private build dir
+  # sobelow_skip ["Traversal.FileModule"]
   defp typecheck(dir, specs, required?) do
     bin = Application.get_env(:ket, :boot, [])[:tsc_bin] || "tsc"
 

@@ -71,6 +71,9 @@ defmodule Ket.Query.Paths do
     ]
   end
 
+  # cleaning patterns are written by insight authors (trusted, R-1), compiled only to validate; ClickHouse runs them
+  # with RE2
+  # sobelow_skip ["DOS.Regex"]
   defp node_checks(ast, o) do
     [
       {Enum.all?([ast.breakdown, ast.formula, ast.compare], &is_nil/1),

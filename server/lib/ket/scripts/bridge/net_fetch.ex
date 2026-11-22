@@ -180,7 +180,9 @@ defmodule Ket.Scripts.Bridge.NetFetch do
   # --- input -------------------------------------------------------------------------------------------------
 
   defp redirect_mode(nil), do: {:ok, :follow}
-  defp redirect_mode(m) when m in ["follow", "manual", "error"], do: {:ok, String.to_atom(m)}
+  defp redirect_mode("follow"), do: {:ok, :follow}
+  defp redirect_mode("manual"), do: {:ok, :manual}
+  defp redirect_mode("error"), do: {:ok, :error}
   defp redirect_mode(_), do: invalid("redirect must be follow, manual or error")
 
   defp headers(h) when is_map(h) do

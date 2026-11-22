@@ -71,6 +71,8 @@ defmodule Ket.Scripts.Runtime.Proc do
   defp collect(_, acc), do: {:cont, acc}
 
   @impl true
+  # dir is the pool's private runtime dir
+  # sobelow_skip ["Traversal.FileModule"]
   def init(opts) do
     Process.flag(:trap_exit, true)
     {pool, n} = id = {Keyword.fetch!(opts, :pool), Keyword.fetch!(opts, :n)}
@@ -137,6 +139,8 @@ defmodule Ket.Scripts.Runtime.Proc do
     :ets.update_element(@procs, st.id, {5, :dead})
   end
 
+  # socket and config paths under the private runtime dir
+  # sobelow_skip ["Traversal.FileModule"]
   defp start(%{id: {pool, n}} = st) do
     boot = Base.encode16(:crypto.strong_rand_bytes(6), case: :lower)
     proc = Jason.encode!(%{pool: pool, n: n, boot: boot, compat: @compat_date})

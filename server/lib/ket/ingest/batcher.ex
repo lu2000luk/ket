@@ -103,6 +103,8 @@ defmodule Ket.Ingest.Batcher do
     }
 
   @impl true
+  # table is from the closed Rows.tables() list; one atom per table
+  # sobelow_skip ["DOS.BinToAtom"]
   def init(opts) do
     # terminate/2 flushes on a graceful stop
     Process.flag(:trap_exit, true)

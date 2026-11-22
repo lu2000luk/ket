@@ -40,6 +40,8 @@ defmodule Ket.Crashes.Spool do
     end
   end
 
+  # path is the spool dir (under KET_WAL_DIR) plus a server-generated att_ id
+  # sobelow_skip ["Traversal.FileModule"]
   defp open_file(path) do
     File.mkdir_p!(Path.dirname(path))
     :file.open(path, [:write, :raw, :binary, :exclusive])
@@ -80,6 +82,8 @@ defmodule Ket.Crashes.Spool do
 
   @doc "Removes a spooled file and gives its bytes back to the cap."
   @spec delete(%{path: String.t(), size: non_neg_integer()}) :: :ok
+  # path comes from a ref close/1 returned (spool dir + generated id), never request data
+  # sobelow_skip ["Traversal.FileModule"]
   def delete(%{path: path, size: size}) do
     if File.rm(path) == :ok, do: release(size)
     :ok
@@ -147,6 +151,8 @@ defmodule Ket.Crashes.Spool do
   their bytes. Returns `%{deleted: n, bytes: n}` and emits `[:ket, :crashes, :spool]` with this node's usage.
   """
   @spec sweep(pos_integer(), integer()) :: %{deleted: non_neg_integer(), bytes: non_neg_integer()}
+  # paths are listed from the spool dir itself
+  # sobelow_skip ["Traversal.FileModule"]
   def sweep(retention_s \\ retention_s(), now \\ System.os_time(:second)) do
     # seed the counter before removing anything, or the seed would miss the file a release then subtracts
     used()

@@ -9,7 +9,7 @@ defmodule Ket.Flags.Snapshot do
   - `:ket_flags` (ordered_set), one row per flag: `{{env_id, key}, compiled_flag}` (`Ket.Flags.Eval`'s map);
   - `:ket_flag_sets` (ordered_set), the target sets (up to 1M ids each) out of the flag rows, so a read copies no
     set: one row `{{{env_id, digest}, id}}` per member plus a marker `{{{env_id, digest}, 0}}`; the compiled
-    flag's target is `{:ets, :ket_flag_sets, {env_id, digest}}` (`digest` = md5 of the sorted ids, so an unchanged
+    flag's target is `{:ets, :ket_flag_sets, {env_id, digest}}` (`digest` = sha256 of the sorted ids, so an unchanged
     set keeps its rows across reloads), tested with `:ets.member/2`.
   An evaluation reads the env row, then the requested flags and, transitively, their prerequisites. Only this
   process writes: flag rows first, then the env row, then deletes of removed flags, so a reader racing a reload may
@@ -343,7 +343,7 @@ defmodule Ket.Flags.Snapshot do
 
   defp store_set(env_id, %MapSet{} = set) do
     ids = Enum.sort(set)
-    ref = {env_id, :erlang.md5(:erlang.term_to_binary(ids))}
+    ref = {env_id, :crypto.hash(:sha256, :erlang.term_to_binary(ids))}
 
     # one insert of a list is atomic: a reader sees the whole set or none of it
     if not :ets.member(@sets, {ref, 0}),
