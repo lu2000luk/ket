@@ -1130,6 +1130,8 @@ export interface Schemas {
     variant?: string | null;
     /** the flag's variant keys (the editor's choices) */
     variants?: Array<string>;
+    /** set by flags.set_user_override when the stored override cannot take effect here (allow_user_overrides off, flag disabled) */
+    warning?: string | null;
   };
   FlagsCheckLifecycleOutput: {
     /** archived flags whose 30 days ended now: they left the payloads */
@@ -2335,6 +2337,8 @@ export interface Schemas {
     deployment?: Schemas["ScriptDeployment"] | null;
     /** true: committed, the handler registry is installed on every node and the version was prewarmed */
     ready?: boolean;
+    /** e.g. the version sets per-user overrides (ctx.user.flags.set) of a flag whose allow_user_overrides is off here: they are stored but ignored */
+    warnings?: Array<string>;
   };
   ScriptDeployment: {
     /** who approved a capability escalation */
@@ -2506,7 +2510,7 @@ export interface Schemas {
     hooks?: Array<{ [key: string]: unknown }>;
     /** `scv_` id */
     id?: string;
-    /** {hooks: [{id, options}], capabilities, schedules: [{name, cron, tz}]} */
+    /** {hooks: [{id, options}], capabilities, schedules: [{name, cron, tz}], flag_overrides?: [flag keys the script sets per-user overrides of]} */
     manifest?: { [key: string]: unknown };
     message?: string | null;
     /** 1, 2, 3... per script */

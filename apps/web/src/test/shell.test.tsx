@@ -96,8 +96,8 @@ describe("env chrome", () => {
   });
 
   it("pages of later steps show a placeholder inside the shell", async () => {
-    const { findByText } = renderRoute("/acme/app/production/webhooks", { api: signedInApi() });
-    expect(await findByText("Webhooks is not available yet")).toBeTruthy();
+    const { findByText } = renderRoute("/acme/app/production/behavior", { api: signedInApi() });
+    expect(await findByText("Behavior spaces is not available yet")).toBeTruthy();
   });
 });
 

@@ -1148,7 +1148,15 @@ declare global {
     }
     /** ctx.user.flags: per-user overrides stored in the reserved "$flags." KV namespace (bridge op flags.override). */
     interface UserFlags {
-      get(key: FlagKey): Promise<{ readonly variant: string; readonly expiresAt: EpochMs | null } | null>;
+      /** The stored override; source names who set it (member:mem_…, api:key_…, script:scv_…). */
+      get(key: FlagKey): Promise<{ readonly variant: string; readonly expiresAt: EpochMs | null; readonly source?: string; readonly setAt?: EpochMs } | null>;
+      /**
+       * Stores a per-user override (Op flags.set_user_override, audited as this script). It is stored either way,
+       * but evaluation serves it only while, in this environment:
+       * - the flag has `allow_user_overrides` on (off by default; it makes the flag server-evaluated), and
+       * - the flag is enabled (a disabled flag serves its off value before overrides are read).
+       * Otherwise the invocation log gets a `warn` line saying why, and the build/deploy warn for a literal key.
+       */
       set(key: FlagKey, variant: string, opts?: { ttlMs?: number }): Promise<void>;
       clear(key: FlagKey): Promise<void>;
       evaluate<K extends FlagKey>(key: K): Promise<FlagResult<FlagVal<K>>>;
@@ -1165,13 +1173,115 @@ declare global {
       /** Env-level change (needs flags:"write" and allow_script_control on the flag); audited as the script actor;
        *  production may require approval. Bridge op flags.set_state. */
       setState(patch: { enabled?: boolean; rollout?: { ruleId?: string; percent: number }; comment: string }): Promise<void>;
+      /** The incremental rollout plan of one rule (rule id, default "$default" = default_serve; 05 §5.1). Writes need
+       *  flags:"write", are audited as the script actor and are not allowed from request-path hooks. */
+      rollout(ruleId?: string): RolloutHandle;
+      /** Schedules a change of this flag's env state at `at` (ISO time; 05 §5.3; bridge op flags.schedule_change);
+       *  checked now and again when it applies. Needs flags:"write"; not from request-path hooks. */
+      schedule(patch: FlagStatePatch, opts: { at: string; comment?: string; dryRun?: boolean }): Promise<ScheduledChange>;
+      /** This flag's scheduled changes (bridge op flags.list_scheduled_changes). */
+      scheduledChanges(opts?: { status?: ScheduledChange["status"]; limit?: number; after?: string }): Promise<{ scheduled_changes: ScheduledChange[]; next: string | null }>;
+    }
+    /** What flags.update sets, plus enabled (snake_case as the Op takes it). */
+    interface FlagStatePatch {
+      enabled?: boolean;
+      off_variant?: string;
+      default_serve?: JsonObject;
+      rules?: JsonObject[];
+      targets?: JsonObject;
+      prerequisites?: Array<{ flag: string; variants: string[] }>;
+      bucket_by?: string;
+      track_exposures?: boolean;
+      hook_enabled?: boolean;
+      allow_user_overrides?: boolean;
+      allow_script_control?: boolean;
+    }
+    /** Output of the scheduled change ops. */
+    interface ScheduledChange {
+      readonly id: string;
+      readonly key: string;
+      readonly env_id: string;
+      readonly run_at: string;
+      readonly patch: Readonly<FlagStatePatch>;
+      readonly status: "pending" | "applied" | "failed" | "cancelled";
+      readonly comment: string | null;
+      readonly created_by: string;
+      readonly applied_at: string | null;
+      readonly applied_version: number | null;
+      readonly error: string | null;
+      readonly cancelled_by: string | null;
+    }
+    interface ScheduledChangeHandle {
+      get(): Promise<ScheduledChange>;
+      update(o: { at?: string; patch?: FlagStatePatch; comment?: string }): Promise<ScheduledChange>;
+      cancel(comment?: string): Promise<ScheduledChange>;
+    }
+    /** One guard's evidence from the last check (05 §5.2). */
+    interface GuardResult {
+      readonly metric: string;
+      readonly action: "pause" | "rollback";
+      readonly breached: boolean;
+      readonly reason?: "relative_increase" | "relative_decrease" | "absolute" | null;
+      readonly treatment?: { readonly n: number; readonly mean: number | null };
+      readonly control?: { readonly n: number; readonly mean: number | null };
+      readonly checks: ReadonlyArray<{ readonly test: string; readonly threshold: number; readonly breached: boolean; readonly lift?: number; readonly bound?: number; readonly value?: number | null; readonly error?: string | null }>;
+      readonly error?: string;
+    }
+    /** 0..100000 (1 = 0.001 %). */
+    type RolloutBp = number;
+    type RolloutStep = { rollout: RolloutBp; at?: string; after_ms?: number };
+    type BusinessHours = { tz: string; days: Array<1 | 2 | 3 | 4 | 5 | 6 | 7>; from: string; to: string };
+    /** Stored JSON shape (snake_case), as flags.set_rollout_plan takes it. */
+    type RolloutPlanSpec =
+      | { mode: "steps"; steps: RolloutStep[]; business_hours?: BusinessHours; split?: Array<[string, number]> }
+      | { mode: "linear"; from: RolloutBp; to: RolloutBp; step: number; every_ms: number; start_at?: string; business_hours?: BusinessHours; split?: Array<[string, number]> };
+    type RolloutGuard = { metric: string; action: "pause" | "rollback"; max_relative_increase?: number; max_relative_decrease?: number; max_absolute?: number; min_units?: number; event?: string };
+    /** Output of flags.get_rollout_plan. */
+    interface RolloutPlan {
+      readonly id: string;
+      readonly key: string;
+      readonly rule_id: string;
+      readonly plan: RolloutPlanSpec;
+      readonly guards: readonly RolloutGuard[];
+      readonly status: "active" | "paused" | "halted" | "completed" | "cancelled";
+      readonly current_step: number;
+      readonly next_at: string | null;
+      readonly stepped_at: string | null;
+      readonly applied_rollout: RolloutBp | null;
+      readonly halt_reason: Readonly<JsonObject> | null;
+      readonly started_at: string | null;
+      readonly guards_checked_at: string | null;
+      readonly guard_results: readonly GuardResult[] | null;
+      readonly schedule: ReadonlyArray<{ step: number; rollout: RolloutBp; applied: boolean; due_at: string | null }>;
+    }
+    interface RolloutHandle {
+      get(): Promise<RolloutPlan>;
+      /** Replaces the rule's plan; a first step due now is applied at once. dryRun: validate only. */
+      set(plan: RolloutPlanSpec, opts?: { guards?: RolloutGuard[]; dryRun?: boolean }): Promise<RolloutPlan>;
+      pause(comment?: string): Promise<RolloutPlan>;
+      resume(comment?: string): Promise<RolloutPlan>;
+      cancel(comment?: string): Promise<RolloutPlan>;
+      /** Apply the next step now. */
+      advance(comment?: string): Promise<RolloutPlan>;
+      /** Run the guards now (bridge op flags.check_rollout_guards); a breach halts the plan unless dryRun. */
+      checkGuards(opts?: { dryRun?: boolean }): Promise<{ plan: RolloutPlan; results: GuardResult[]; halted: "pause" | "rollback" | null }>;
     }
     interface FlagsApi {
       flag<K extends FlagKey>(key: K): FlagHandle<K>;
       /** Value read (server-side evaluation for a user). */
       get<K extends FlagKey>(key: K, user?: UserRef): Promise<FlagVal<K>>;
-      /** Per-user override by variant key (null clears). Read by every evaluation path, including SDK local eval bootstrap. */
+      /**
+       * Per-user override by variant key (null clears). Read by every evaluation path, including SDK local eval
+       * bootstrap. Served only while the flag has `allow_user_overrides` on in this environment (default off) and is
+       * enabled (disabled wins over an override); otherwise it is stored but ignored, and the invocation log says so.
+       */
       override<K extends FlagKey>(user: UserRef, key: K, variant: string | null, opts?: { ttlMs?: number }): Promise<void>;
+      /** The environment's rollout plans (bridge op flags.list_rollout_plans), paged with limit/after. */
+      rolloutPlans(opts?: { key?: FlagKey; status?: RolloutPlan["status"]; limit?: number; after?: string }): Promise<{ plans: RolloutPlan[]; next: string | null }>;
+      /** The environment's scheduled flag changes by run_at (bridge op flags.list_scheduled_changes). */
+      scheduledChanges(opts?: { key?: FlagKey; status?: ScheduledChange["status"]; limit?: number; after?: string }): Promise<{ scheduled_changes: ScheduledChange[]; next: string | null }>;
+      /** One scheduled change by `fsc_` id. */
+      scheduledChange(id: string): ScheduledChangeHandle;
     }
 
     // ───────── Journeys & messaging (05 §11) ─────────
@@ -1237,6 +1347,8 @@ declare global {
       readonly flag_key: string; readonly rule_id: string; readonly control_variant: string;
       readonly primary_metric_id: string; readonly started_at: string | null; readonly stopped_at: string | null;
       readonly analysis: Readonly<JsonObject>; readonly decision: Readonly<JsonObject> | null;
+      /** Why it stopped: experiments.stop ("manual") or a breached guardrail with stop_on_guardrail. */
+      readonly stop_reason: "manual" | "guardrail" | null;
       readonly [field: string]: unknown;
     }
     interface ExperimentVariantResult {
@@ -1252,12 +1364,32 @@ declare global {
       readonly engine: "frequentist" | "bayesian"; readonly sequential: boolean; readonly alpha: number; readonly control: string;
       readonly srm: { readonly p: number; readonly ok: boolean; readonly units: Readonly<Record<string, number>> };
       readonly multi_exposed: number; readonly trustworthy: boolean;
-      readonly guardrails: { readonly breached: ReadonlyArray<{ readonly metric: string; readonly variant: string }> };
+      readonly guardrails: { readonly breached: ReadonlyArray<{ readonly metric: string; readonly key?: string; readonly variant: string }>; readonly untested?: ReadonlyArray<{ readonly metric: string; readonly key?: string; readonly variant: string; readonly error: string }> };
+      readonly banners: ReadonlyArray<ExperimentBanner>;
       readonly metrics: ReadonlyArray<{
         readonly metric: string; readonly key?: string; readonly role: "primary" | "secondary" | "guardrail";
         readonly type: string; readonly direction: "increase" | "decrease"; readonly exploratory: boolean; readonly cuped: boolean;
         readonly variants: ReadonlyArray<ExperimentVariantResult>;
       }>;
+    }
+    interface ExperimentBanner {
+      readonly level: "error" | "warning" | "info";
+      readonly code: "srm_mismatch" | "guardrail_breached" | "stopped_on_guardrail" | "guardrail_untested" | "multi_exposed" | "low_sample" | "metric_error";
+      readonly message: string; readonly metric?: string; readonly key?: string; readonly variant?: string;
+    }
+    interface ExperimentReadout {
+      readonly experiment_id: string; readonly key: string; readonly status: ExperimentStatus; readonly computed_at: string | null;
+      readonly verdict: "no_data" | "untrustworthy" | "guardrail_breached" | "ship" | "keep_control" | "inconclusive";
+      readonly recommended_variant: string | null; readonly shipped_variant: string | null;
+      /** Plain-text narrative built from the facts (never contradicts a significance flag). */
+      readonly summary: string;
+      readonly facts: ReadonlyArray<{
+        readonly metric: string; readonly key: string | null; readonly role: "primary" | "secondary" | "guardrail"; readonly variant: string;
+        readonly n: number; readonly effect: number | null; readonly relative: boolean; readonly interval: readonly [number, number] | null;
+        readonly p: number | null; readonly chance_to_win: number | null; readonly significant: boolean;
+        readonly outcome: "win" | "loss" | "inconclusive" | null; readonly harmed: boolean;
+      }>;
+      readonly banners: ReadonlyArray<ExperimentBanner>;
     }
     /** Per-variant sufficient statistics (x = CUPED covariate or ratio denominator). */
     interface SufficientStats {
@@ -1291,7 +1423,11 @@ declare global {
       results(key: string): Promise<StoredExperimentResult | null>;
       /** Analyze now (at most once a minute per experiment). */
       analyze(key: string): Promise<StoredExperimentResult>;
+      /** Verdict, recommended variant, facts, banners and a narrative from the latest analysis. */
+      readout(key: string): Promise<ExperimentReadout>;
       start(key: string): Promise<Experiment>;
+      /** Re-freeze the (edited) rule and start the analysis window over. */
+      restart(key: string): Promise<Experiment>;
       stop(key: string): Promise<Experiment>;
       conclude(key: string, variant: string, opts?: { applyFlag?: boolean; comment?: string }): Promise<Experiment>;
       /** The stats engine on statistics the script brings (no experiment, no ClickHouse). */
@@ -1307,7 +1443,18 @@ declare global {
       /** Top 32 dimensions by |z|, e.g. {"evt:purchase": 1.8}. */
       readonly dims: Readonly<Record<string, number>>;
     }
-    interface BehaviorApi { vector(user: UserRef, space: string): Promise<BehaviorVector | null> }
+    interface BehaviorCluster {
+      /** 1-based, as in BehaviorVector.cluster. */
+      readonly cluster: number; readonly share: number; readonly vectors: number | null;
+      readonly centroid: ReadonlyArray<number>;
+      /** Input features with the largest |centroid value|, e.g. {"evt:purchase": 1.9}. */
+      readonly top: Readonly<Record<string, number>>;
+    }
+    interface BehaviorApi {
+      vector(user: UserRef, space: string): Promise<BehaviorVector | null>;
+      /** The space's k-means clusters (Op behavior_spaces.clusters); needs policies: "read". k is 0 without clusters. */
+      clusters(space: string, opts?: { version?: number }): Promise<{ readonly modelVersion: number | null; readonly k: number; readonly clusters: ReadonlyArray<BehaviorCluster> }>;
+    }
     /** flag key → variant key */
     type PolicyAssignment = Readonly<Record<string, string>>;
     /** A user's row of the last assignment run (margin = gain over control, since = when the assignment began). */
@@ -1339,6 +1486,8 @@ declare global {
       readonly model_version: number | null; readonly current_model: number | null; readonly assigned_model: number | null;
       /** true when the model was fitted with deltaSource "observational" (possibly biased). */
       readonly biased: boolean;
+      /** "possibly biased (observational)" when biased, else null. */
+      readonly badge: string | null;
       readonly row: PolicyAssignmentRow | null;
     }
     /** Op policies.assign: queued, or with wait the run's summary. */
@@ -1378,6 +1527,23 @@ declare global {
       readonly deltas?: Readonly<JsonObject>;
       readonly diagnostics?: Readonly<JsonObject>;
     }
+    /** Op policies.results / policies.check: the policy's experiment, arms holdout / explore / policy (05 §8.6.5). */
+    interface PolicyResults {
+      readonly policy_id: string; readonly key: string; readonly status: "draft" | "learning" | "active" | "paused" | "halted";
+      readonly halt_reason: Readonly<JsonObject> | null;
+      /** policies.check: this check halted the policy. */
+      readonly halted: boolean;
+      readonly experiment_id: string | null; readonly experiment_status: string | null; readonly started_at: string | null;
+      /** The comparison arm: "holdout", or "explore" without a holdout. */
+      readonly control: "holdout" | "explore" | null;
+      readonly arms: ReadonlyArray<{ readonly arm: "holdout" | "explore" | "policy"; readonly share: number }>;
+      readonly biased: boolean;
+      /** "possibly biased (observational)" when biased. */
+      readonly badge: string | null;
+      readonly readout: Readonly<JsonObject> | null;
+      /** {computed_at, window_end, result}; result.vs_explore compares the policy arm with the explore arm. */
+      readonly result: Readonly<JsonObject> | null;
+    }
     interface PolicyHandle {
       /** The policy (Op policies.get); needs policies: "read". */
       get(): Promise<Readonly<JsonObject>>;
@@ -1389,6 +1555,10 @@ declare global {
       /** The user's stored assignment (Op policies.assignment); null: none, the flags serve the rule's fallback. */
       assignment(user: UserRef): Promise<PolicyAssignment | null>;
       explain(user: UserRef): Promise<PolicyExplain>;
+      /** The latest evaluation (Op policies.results); needs policies: "read". */
+      results(): Promise<PolicyResults>;
+      /** Analyzes now and halts on harm (Op policies.check, at most once a minute); needs policies: "write". */
+      check(): Promise<PolicyResults>;
       /** Dry run on a sample of users (Op policies.preview): arm and variant shares, margins, caps. */
       preview(opts?: { sample?: number; minMarginZ?: number }): Promise<Readonly<JsonObject>>;
       /** Needs policies: "write"; same validation and audit as Op policies.update; status "active" starts or resumes, "paused" pauses. */

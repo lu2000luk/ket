@@ -407,6 +407,17 @@
             "type": "boolean",
             "x-struct": null,
             "x-validate": null
+          },
+          "warnings": {
+            "description": "e.g. the version sets per-user overrides (ctx.user.flags.set) of a flag whose allow_user_overrides is off here: they are stored but ignored",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
           }
         },
         "title": "ScriptDeployResult",
@@ -6050,6 +6061,13 @@
             "type": "array",
             "x-struct": null,
             "x-validate": null
+          },
+          "warning": {
+            "description": "set by flags.set_user_override when the stored override cannot take effect here (allow_user_overrides off, flag disabled)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
           }
         },
         "title": "FlagUserOverride",
@@ -10484,7 +10502,7 @@
             "x-validate": null
           },
           "manifest": {
-            "description": "{hooks: [{id, options}], capabilities, schedules: [{name, cron, tz}]}",
+            "description": "{hooks: [{id, options}], capabilities, schedules: [{name, cron, tz}], flag_overrides?: [flag keys the script sets per-user overrides of]}",
             "type": "object",
             "x-struct": null,
             "x-validate": null
