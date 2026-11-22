@@ -524,4 +524,104 @@ defmodule Ket.AI.ProvidersTest do
 
     assert {:ok, _} = Secrets.get(c.p.id, "SHARED")
   end
+
+  test "review fixes: secret refs, reused and orphan secrets, probe_path, keys, audit, bad ids",
+       c do
+    base = %{"org_id" => c.org.id, "project_id" => c.p.id}
+
+    {:ok, _} =
+      Secrets.create(
+        %{org_id: c.org.id, project_id: c.p.id},
+        %{name: "DB_PASSWORD", values: %{c.prod.id => "db-s3cret"}},
+        "t"
+      )
+
+    # only who may reveal a secret (never an agent) points a provider at it; agents also stop at confirmation today
+    %Actor{} = padmin = c.padmin
+    agent = %Actor{padmin | kind: :agent, on_behalf_of: padmin.id}
+    target = %{org_id: c.org.id, project_id: c.p.id, env_id: nil}
+    refs = %{api_key_secret: "DB_PASSWORD"}
+
+    assert {:error, %{code: :forbidden}} =
+             Ket.Ops.AI.Schemas.secret_ref_allowed(agent, refs, target)
+
+    assert :ok = Ket.Ops.AI.Schemas.secret_ref_allowed(padmin, refs, target)
+    assert :ok = Ket.Ops.AI.Schemas.secret_ref_allowed(agent, %{}, target)
+
+    # a reused secret is never rotated through api_key
+    {:ok, reuse} =
+      project_provider(c, c.padmin, %{"slug" => "reuse", "api_key_secret" => "DB_PASSWORD"})
+
+    assert {:error, %{code: :invalid_input}} =
+             run(
+               "ai_providers.update",
+               c.padmin,
+               Map.merge(base, %{"id" => reuse.id, "api_key" => "x"})
+             )
+
+    assert {:ok, "db-s3cret"} = Secrets.value(c.p.id, c.prod.id, "DB_PASSWORD")
+
+    # remove_key erases the secret Ket created; a same-named secret is not adopted
+    {:ok, own} = project_provider(c, c.padmin, %{"api_key" => "sk-old"})
+
+    assert {:ok, _} =
+             run(
+               "ai_providers.update",
+               c.padmin,
+               Map.merge(base, %{"id" => own.id, "remove_key" => true})
+             )
+
+    assert {:error, %{code: :not_found}} = Secrets.get(c.p.id, "ai_provider_router_key")
+
+    {:ok, _} =
+      Secrets.create(
+        %{org_id: c.org.id, project_id: c.p.id},
+        %{name: "ai_provider_router_key", values: %{c.prod.id => "user-made"}},
+        "t"
+      )
+
+    assert {:error, %{code: :conflict}} =
+             run(
+               "ai_providers.update",
+               c.padmin,
+               Map.merge(base, %{"id" => own.id, "api_key" => "sk-new"})
+             )
+
+    assert {:ok, "user-made"} = Secrets.value(c.p.id, c.prod.id, "ai_provider_router_key")
+
+    # probe_path is a path; keys have no control characters
+    for bad <- ["@10.0.0.5:8080/x", "models", "/x?y=1"] do
+      assert {:error, _} =
+               project_provider(c, c.padmin, %{
+                 "slug" => "pp",
+                 "settings" => %{"probe_path" => bad}
+               })
+    end
+
+    assert {:error, %{code: :invalid_input}} =
+             project_provider(c, c.padmin, %{"slug" => "nl", "api_key" => "sk-abc
+"})
+
+    {:ok, pp} =
+      project_provider(c, c.padmin, %{
+        "slug" => "pp",
+        "settings" => %{"probe_path" => "/health"},
+        "api_key" => "sk-good"
+      })
+
+    # the test call is audited
+    assert {:ok, %{ok: true}} =
+             run(
+               "ai_providers.test",
+               c.padmin,
+               Map.merge(base, %{"id" => pp.id, "env_id" => c.prod.id})
+             )
+
+    assert_receive {:upstream, "GET", "/p/health", _}
+    assert Repo.exists?(from(e in Entry, where: e.op == "read:ai_providers.test"))
+
+    # a malformed provider_id is invalid input, not a 500
+    assert {:error, %{code: :invalid_input}} =
+             run("ai_direct_models.list", c.dev, %{"env_id" => c.prod.id, "provider_id" => "abc"})
+  end
 end

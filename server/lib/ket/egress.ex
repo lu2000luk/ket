@@ -321,6 +321,8 @@ defmodule Ket.Egress do
 
   defp remaining(deadline), do: max(deadline - System.monotonic_time(:millisecond), 0)
 
+  # Mint puts the rejected header value in the reason: drop it (it can be a key)
+  defp error(%{reason: {:invalid_header_value, name, _value}}), do: {:invalid_header_value, name}
   defp error(%{reason: reason}), do: reason
   defp error(reason), do: reason
 end

@@ -4950,7 +4950,7 @@
       "AiProvidersTestOutput": {
         "properties": {
           "error": {
-            "description": "provider_auth_failed, upstream_status, upstream_timeout, unreachable, nxdomain, blocked:<reason>, no_key",
+            "description": "provider_auth_failed, upstream_status, upstream_timeout, unreachable, nxdomain, invalid_header, blocked:<reason>, no_key",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -28728,7 +28728,7 @@
                     "x-validate": null
                   },
                   "api_key_secret": {
-                    "description": "use an existing project secret (name or `sec_` id) as the key",
+                    "description": "use an existing project secret (name or `sec_` id) as the key (needs secrets:reveal)",
                     "type": "string",
                     "x-struct": null,
                     "x-validate": null
@@ -33026,7 +33026,7 @@
                     "x-validate": null
                   },
                   "api_key_secret": {
-                    "description": "use an existing project secret (name or `sec_` id) as the key",
+                    "description": "use an existing project secret (name or `sec_` id) as the key (needs secrets:reveal)",
                     "type": "string",
                     "x-struct": null,
                     "x-validate": null
@@ -33108,7 +33108,7 @@
                     "x-validate": null
                   },
                   "remove_key": {
-                    "description": "make the provider keyless (the secret is kept)",
+                    "description": "make the provider keyless (erases the key secret Ket created; a reused one is kept)",
                     "type": "boolean",
                     "x-struct": null,
                     "x-validate": null

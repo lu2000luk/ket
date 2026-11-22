@@ -216,6 +216,7 @@ defmodule Ket.AI.Providers do
            )
            |> normalize(),
          {:ok, updated} <- row |> ProviderRow.changeset(fields) |> Repo.update(),
+         :ok <- if(attrs[:remove_key] == true, do: drop_key(row), else: :ok),
          {:ok, updated} <- store_key(updated, attrs, Map.get(t, :env_id), created_by) do
       changed(t.org_id)
       {:ok, e} = get(t, updated.id)
@@ -350,21 +351,40 @@ defmodule Ket.AI.Providers do
          do: set_secret(row, s.id)
   end
 
-  # the provider's current key secret, else `ai_provider_<slug>_key` (created when missing)
-  defp project_secret(%{api_key_secret_id: sid} = row, _by) when is_binary(sid),
-    do: Secrets.get(row.project_id, sid)
+  # the provider's own key secret `ai_provider_<slug>_key` (created when missing). A reused secret
+  # (api_key_secret) is never rotated here and a same-named secret is never adopted: both would let ai:admin
+  # overwrite or pick up a secret it may not write or reveal.
+  defp project_secret(%{api_key_secret_id: sid} = row, _by) when is_binary(sid) do
+    with {:ok, s} <- Secrets.get(row.project_id, sid) do
+      if s.name == key_secret_name(row.slug),
+        do: {:ok, s},
+        else:
+          {:error,
+           Error.new(
+             :invalid_input,
+             "this provider's key is the project secret #{s.name}: change it with secrets.set, or pass remove_key first"
+           )}
+    end
+  end
 
   defp project_secret(row, by) do
     name = key_secret_name(row.slug)
 
     case Secrets.get(row.project_id, name) do
-      {:ok, s} ->
-        {:ok, s}
+      {:ok, _} ->
+        {:error, name_taken(name)}
 
       {:error, %Error{code: :not_found}} ->
         Secrets.create(row, %{name: name, description: "apiKey of AI provider #{row.slug}"}, by)
     end
   end
+
+  defp name_taken(name),
+    do:
+      Error.new(
+        :conflict,
+        "a secret #{name} exists and is not this provider's: pass api_key_secret to use it, or delete it"
+      )
 
   defp org_secret(%{api_key_secret_id: sid} = row, _by) when is_binary(sid),
     do: Secrets.get_org(row.org_id, sid)
@@ -373,8 +393,8 @@ defmodule Ket.AI.Providers do
     name = key_secret_name(row.slug)
 
     case Secrets.get_org(row.org_id, name) do
-      {:ok, s} ->
-        {:ok, s}
+      {:ok, _} ->
+        {:error, name_taken(name)}
 
       {:error, %Error{code: :not_found}} ->
         Secrets.create_org(
@@ -467,9 +487,19 @@ defmodule Ket.AI.Providers do
         {:error,
          Error.new(:invalid_input, "pass one of api_key, api_keys, api_key_secret, remove_key")}
 
+      # the key goes into an HTTP header: a pasted newline would only fail later as an opaque error
+      not Enum.all?(keys_given(attrs), &(is_binary(&1) and not String.match?(&1, ~r/[ -]/))) ->
+        {:error,
+         Error.new(:invalid_input, "an apiKey has no control characters (a pasted line break?)")}
+
       true ->
         :ok
     end
+  end
+
+  defp keys_given(attrs) do
+    Enum.reject([attrs[:api_key]], &is_nil/1) ++
+      if(is_map(attrs[:api_keys]), do: Map.values(attrs.api_keys), else: [])
   end
 
   defp script(_t, nil), do: {:ok, nil}
@@ -573,12 +603,14 @@ defmodule Ket.AI.Providers do
   @doc "The provider with `slug` in `env_id`'s effective set (project first, then org)."
   @spec lookup(String.t(), String.t()) :: {:ok, Provider.t()} | {:error, Error.t()}
   def lookup(env_id, slug) do
-    case Enum.find(effective(env_id), &(&1.slug == slug)) do
+    # find the slug first: only the match's key is decrypted
+    case Enum.find(visible(env_id), &(&1.row.slug == slug)) do
       nil ->
         {:error, Error.new(:unknown_model, "no provider #{inspect(slug)} in this environment")}
 
-      p ->
-        {:ok, p}
+      e ->
+        {:ok,
+         compile(e, env_id, Secrets.names(Enum.reject([e.row.api_key_secret_id], &is_nil/1)))}
     end
   end
 
@@ -701,9 +733,13 @@ defmodule Ket.AI.Providers do
   @spec list_direct(String.t(), String.t() | nil, keyword()) ::
           {:ok, {[DirectModel.t()], String.t() | nil}} | {:error, Error.t()}
   def list_direct(env_id, provider_id, opts) do
-    q = from(d in DirectModel, where: d.env_id == ^env_id)
-    q = if provider_id, do: where(q, [d], d.provider_id == ^provider_id), else: q
-    Repo.Page.query(q, [asc: :provider_id, asc: :upstream_model], opts[:limit], opts[:after])
+    if provider_id && Ket.ID.decode(provider_id, "prv") == :error do
+      {:error, Error.new(:invalid_input, "provider_id is a prv_ id")}
+    else
+      q = from(d in DirectModel, where: d.env_id == ^env_id)
+      q = if provider_id, do: where(q, [d], d.provider_id == ^provider_id), else: q
+      Repo.Page.query(q, [asc: :provider_id, asc: :upstream_model], opts[:limit], opts[:after])
+    end
   end
 
   @doc """
