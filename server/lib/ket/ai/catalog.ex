@@ -267,13 +267,19 @@ defmodule Ket.AI.Catalog do
 
   @doc """
   The cost of `usage` (`Ket.AI.Usage` fields) at the prices of `data`, in micro-USD: `{micros, missing_price?}`.
-  An upstream-reported cost (`upstream_cost_micros`) wins (04 §24.1).
+  An upstream-reported cost (`upstream_cost_micros`) wins (04 §24.1). Tokens are priced per million, plus
+  `price_request`, plus the non-token units of §24.1 per unit: `images_out` × `price_image` (or
+  `unit_prices.image["<size>:<quality>"]` with `variant`), `video_seconds` × `price_video_second` (or
+  `unit_prices.video_second["<resolution>"]`), `audio_seconds_in/out` × `price_audio_second_in/out`, `input_chars`
+  × `price_char_in`, `search_units` × `price_search_unit`. A used unit or token field without a price sets
+  `missing_price?`.
   """
-  @spec cost(map() | nil, map()) :: {non_neg_integer(), boolean()}
-  def cost(_data, %{upstream_cost_micros: c}) when is_integer(c), do: {c, false}
-  def cost(nil, _usage), do: {0, true}
+  @spec cost(map() | nil, map(), String.t() | nil) :: {non_neg_integer(), boolean()}
+  def cost(data, usage, variant \\ nil)
+  def cost(_data, %{upstream_cost_micros: c}, _variant) when is_integer(c), do: {c, false}
+  def cost(nil, _usage, _variant), do: {0, true}
 
-  def cost(data, usage) do
+  def cost(data, usage, variant) do
     parts =
       for {f, price} <- [
             input: "price_input",
@@ -284,10 +290,40 @@ defmodule Ket.AI.Catalog do
           ],
           do: {Map.get(usage, f, 0) || 0, data[price]}
 
-    missing = Enum.any?(parts, fn {n, p} -> n > 0 and not is_integer(p) end)
+    units =
+      for {f, price, table} <- [
+            {:images_out, "price_image", "image"},
+            {:video_seconds, "price_video_second", "video_second"},
+            {:audio_seconds_in, "price_audio_second_in", nil},
+            {:audio_seconds_out, "price_audio_second_out", nil},
+            {:input_chars, "price_char_in", nil},
+            {:search_units, "price_search_unit", nil}
+          ],
+          do: {Map.get(usage, f, 0) || 0, unit_price(data, price, table, variant)}
+
+    missing = Enum.any?(parts ++ units, fn {n, p} -> n > 0 and not is_integer(p) end)
     sum = Enum.reduce(parts, 0, fn {n, p}, acc -> acc + n * if(is_integer(p), do: p, else: 0) end)
+
+    unit_sum =
+      Enum.reduce(units, 0, fn {n, p}, acc ->
+        acc + if(is_integer(p), do: round(n * p), else: 0)
+      end)
+
     request = if is_integer(data["price_request"]), do: data["price_request"], else: 0
-    {div(sum + 500_000, 1_000_000) + request, missing}
+    {div(sum + 500_000, 1_000_000) + unit_sum + request, missing}
+  end
+
+  # a variant price (`unit_prices.<table>.<variant>`) beats the flat one
+  defp unit_price(data, flat, table, variant) do
+    with t when is_binary(t) <- table,
+         v when is_binary(v) <- variant,
+         %{} = prices <- data["unit_prices"],
+         %{} = by_variant <- prices[t],
+         p when is_integer(p) and p >= 0 <- by_variant[v] do
+      p
+    else
+      _ -> data[flat]
+    end
   end
 
   @doc """
