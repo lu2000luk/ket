@@ -65,6 +65,35 @@ defmodule Ket.Scripts.Observe.Read do
     end
   end
 
+  @doc """
+  Per-version health of `script_id` in `env_id` for invocations after `since` (03 §9.5, the canary monitor):
+  `{:ok, %{scv_id => %{n, errors, err, p99_us}}}`; `err` is the share of non-`ok` invocations. Filtered rows are
+  per-minute aggregates of skipped calls, not invocations, and are left out.
+  """
+  @spec version_stats(String.t(), String.t(), DateTime.t(), keyword()) ::
+          {:ok, map()} | {:error, Error.t()}
+  def version_stats(env_id, script_id, %DateTime{} = since, opts \\ []) do
+    with {:ok, env} <- uuid(env_id, "env"),
+         {:ok, scr} <- uuid(script_id, "scr"),
+         {:ok, db} <- database(opts) do
+      sql = """
+      SELECT toString(version_id), count(), countIf(status != 'ok'), quantile(0.99)(wall_us)
+      FROM #{db}.script_invocations
+      WHERE env_id = {env:UUID} AND script_id = {scr:UUID} AND status != 'filtered'
+        AND ts > fromUnixTimestamp64Milli({since:Int64}, 'UTC')
+      GROUP BY version_id
+      """
+
+      with {:ok, rows} <-
+             query(opts, sql, %{"env" => env, "scr" => scr, "since" => ms(since)}) do
+        {:ok,
+         Map.new(rows, fn [v, n, e, p99] ->
+           {id("scv", v), %{n: n, errors: e, err: e / n, p99_us: round(p99)}}
+         end)}
+      end
+    end
+  end
+
   @doc "One invocation of `env_id` by its `inv_` id: `{:ok, row}` or `not_found`."
   @spec invocation(String.t(), String.t(), keyword()) :: {:ok, map()} | {:error, Error.t()}
   def invocation(env_id, inv_id, opts \\ []) do

@@ -196,6 +196,11 @@ defmodule Ket.Telemetry do
         tags: [:op, :status]
       ),
       counter("ket.scripts.dead_letter.total", event_name: [:ket, :scripts, :dead_letter]),
+      # 03 §9.5: CanaryMonitor verdicts (outcome: rolled_back, stepped, promoted)
+      counter("ket.scripts.canary.total",
+        event_name: [:ket, :scripts, :canary],
+        tags: [:outcome]
+      ),
       # 03 §14.2: per-invocation outcomes (class: request, post_ack, background, durable)
       counter("ket.scripts.invocations.total",
         event_name: [:ket, :scripts, :dispatch],

@@ -17,7 +17,8 @@ defmodule Ket.Scripts do
   Control plane (roadmap #52, 03 §9): `Ket.Scripts.Store` (scripts and versions), `Ket.Scripts.Build` (the build
   pipeline: esbuild, `Ket.Scripts.Deps` for esm.sh imports, the manifest via `Ket.Scripts.Manifest`, artifacts in
   `Ket.Scripts.Bundles`), `Ket.Scripts.Deployments` (deploy, rollback, promote, pause, resume, the registry source)
-  and `Ket.Scripts.Capabilities` (validation, escalation, bridge grants).
+  and `Ket.Scripts.Capabilities` (validation, escalation, bridge grants). `Ket.Scripts.Canary`: canary verdicts and
+  the automatic rollback, steps and promotion run by `Ket.Scripts.Jobs.CanaryMonitor` (03 §9.5, roadmap #58).
   """
   use Boundary,
     deps: [
@@ -48,6 +49,7 @@ defmodule Ket.Scripts do
       Bridge,
       Build,
       Bundles,
+      Canary,
       Capabilities,
       DeadLetters,
       Deployment,
@@ -64,6 +66,7 @@ defmodule Ket.Scripts do
       EventHooks.StoredCounts,
       HookCatalog,
       HookUser,
+      Jobs.CanaryMonitor,
       Jobs.Cron,
       Jobs.Invoke,
       Jobs.PruneCaptures,
@@ -85,7 +88,7 @@ defmodule Ket.Scripts do
     ]
 
   alias Ket.Scripts.{Build, Deployments}
-  alias Ket.Scripts.Jobs.PruneCaptures
+  alias Ket.Scripts.Jobs.{CanaryMonitor, PruneCaptures}
 
   @doc "Per-node children: the build task supervisor and registry, the esm.sh client pool, the quarantine hook."
   def child_specs,
@@ -102,11 +105,12 @@ defmodule Ket.Scripts do
   @doc """
   Oban queues and crontab run by `Ket.Jobs` on `jobs` nodes (03 §10.2, §14.3, 01 §7.5): `scripts` (durable
   invocations, retries, webhooks, cron) and `scripts_spill` (durable event hooks the edge's hook WAL consumer spilled
-  over its budget); crontab: the per-minute cron scheduler and the daily ctx-capture prune.
+  over its budget); crontab: the per-minute cron scheduler, the daily ctx-capture prune and the per-minute canary
+  monitor sweep (03 §9.5).
   """
   def jobs,
     do: [
       queues: [scripts: 20, scripts_spill: 10],
-      crontab: [Ket.Scripts.Jobs.Scheduler.cron(), PruneCaptures.cron()]
+      crontab: [Ket.Scripts.Jobs.Scheduler.cron(), PruneCaptures.cron(), CanaryMonitor.cron()]
     ]
 end

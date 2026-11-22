@@ -4235,6 +4235,69 @@
         "x-struct": "Elixir.Ket.Ops.Connectors.Connector",
         "x-validate": null
       },
+      "ScriptsCanaryStatusOutput": {
+        "properties": {
+          "action": {
+            "description": "what the monitor does on its next check",
+            "enum": [
+              "hold",
+              "off",
+              "rollback",
+              "step",
+              "promote"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "canary": {
+            "$ref": "#/components/schemas/ScriptCanaryVersionStats"
+          },
+          "deployment": {
+            "$ref": "#/components/schemas/ScriptDeployment"
+          },
+          "next_rollout_bp": {
+            "description": "the share a step would set",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next_step_at": {
+            "description": "earliest time of the next rollout step (null without steps)",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "policy": {
+            "description": "auto_rollback over the defaults",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "reason": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "since": {
+            "description": "start of the window",
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "stable": {
+            "$ref": "#/components/schemas/ScriptCanaryVersionStats"
+          }
+        },
+        "title": "ScriptsCanaryStatusOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Scripts.CanaryStatus.Output",
+        "x-validate": null
+      },
       "Plugin": {
         "properties": {
           "app": {
@@ -5155,6 +5218,14 @@
             "x-struct": null,
             "x-validate": null
           },
+          "rollout_at": {
+            "description": "when rollout_bp last changed (canary steps); null = created_at",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "rollout_bp": {
             "description": "canary share in basis points (10000 = all)",
             "type": "integer",
@@ -5868,6 +5939,45 @@
         "title": "InsightSeries",
         "type": "object",
         "x-struct": "Elixir.Ket.Query.Ast.Series",
+        "x-validate": null
+      },
+      "ScriptCanaryVersionStats": {
+        "nullable": true,
+        "properties": {
+          "err": {
+            "description": "error share 0..1",
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "errors": {
+            "description": "invocations whose status is not ok",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "n": {
+            "description": "invocations in the window",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "p99_us": {
+            "description": "p99 wall time, microseconds",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version_id": {
+            "description": "`scv_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ScriptCanaryVersionStats",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Scripts.CanaryStatus.Stats",
         "x-validate": null
       },
       "InsightsWebOutput": {
@@ -13919,7 +14029,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Makes the active canary deployment the stable one for every user, in one step: the old stable deployment is\nsuperseded (and stays the rollback target). Schedules switch to the promoted version.\n",
+        "description": "Makes the active canary deployment the stable one for every user, in one step: the old stable deployment is\nsuperseded (and stays the rollback target). Schedules switch to the promoted version. With rollout_bp below\n10000 it only raises (or lowers) the canary's share of users, in basis points, and restarts the automatic step\nclock.\n",
         "operationId": "scripts.promote",
         "parameters": [
           {
@@ -13957,6 +14067,14 @@
                     "description": "why, kept on the deployment and in audit",
                     "maxLength": 500,
                     "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "rollout_bp": {
+                    "description": "below 10000: only set the canary's share (a manual rollout step); omitted or 10000: promote",
+                    "maximum": 10000,
+                    "minimum": 1,
+                    "type": "integer",
                     "x-struct": null,
                     "x-validate": null
                   }
@@ -16900,6 +17018,66 @@
           }
         },
         "summary": "List installed hook handlers",
+        "tags": [
+          "scripts"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/scripts/{script_id}/canary": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "The live canary of a script against its stable version over the last 10 minutes of invocations (from the\ncanary's start when later): invocations, error share and p99 per version, the effective auto_rollback policy,\nand what the canary monitor does on its next check (every 30 s): hold (too few invocations, or healthy and\nwaiting for the next step), rollback (error rate over max(stable x max_error_rate_x, stable + 1 %), or p99 over\nstable x p99_x), step (the next rollout share) or promote (healthy at the last step). Read only.\n",
+        "operationId": "scripts.canary_status",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`scr_` id or slug of the script",
+            "in": "path",
+            "name": "script_id",
+            "required": true,
+            "schema": {
+              "description": "`scr_` id or slug of the script",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptsCanaryStatusOutput"
+                }
+              }
+            },
+            "description": "Compare a canary with stable"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Compare a canary with stable",
         "tags": [
           "scripts"
         ]

@@ -17,6 +17,8 @@ defmodule Ket.Scripts.Deployment do
     field :track, Ecto.Enum, values: [:stable, :canary]
     field :branch, :string, default: ""
     field :rollout_bp, :integer, default: 10_000
+    # when rollout_bp last changed (nil = inserted_at): the canary step clock (03 §9.5)
+    field :rollout_at, :utc_datetime_usec
     field :status, Ecto.Enum, values: @statuses
     field :granted_caps, Ket.Types.JSON, default: %{}
     field :auto_rollback, Ket.Types.JSON, default: %{}

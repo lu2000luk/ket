@@ -219,6 +219,7 @@ defmodule Ket.Ops do
     Ket.Ops.ScriptVersions.Diff,
     Ket.Ops.ScriptVersions.Get,
     Ket.Ops.ScriptVersions.List,
+    Ket.Ops.Scripts.CanaryStatus,
     Ket.Ops.Scripts.Create,
     Ket.Ops.Scripts.Delete,
     Ket.Ops.Scripts.Deploy,
