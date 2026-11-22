@@ -12,8 +12,8 @@ defmodule KetWeb.AI.Proxy do
       `retry.ttfb_timeout_ms` replace the node settings for the request. `ket-model` is the alias slug and
       `ket-route-reason` `alias` (else `direct`).
 
-    * Non-streamed: the body is buffered (`max_body_bytes`, 32 MB) and sent unchanged; usage comes from
-      `Ket.AI.Usage.extract/2`.
+    * Non-streamed: the answer is buffered (`max_response_bytes`, 256 MB) and sent unchanged; usage comes from
+      `Ket.AI.Usage.extract/2`. An answer lost after a 2xx (over the cap, timeout, closed) records estimated usage.
     * Streamed: client headers go out on the upstream's first 2xx, then every upstream chunk is written as is and fed
       to `Ket.AI.SSE.Scan`. A silent upstream gets `: ping` comments every `keepalive_ms` (15 s). A mid-stream
       failure ends the stream with the format's error event (§3.5).
@@ -38,7 +38,7 @@ defmodule KetWeb.AI.Proxy do
   `usage` (with the §24.1 unit fields), `usage_estimated`, `finish_reason`), which the `ai_requests` writer (#79) consumes.
 
   Settings (`config :ket, Ket.AI`): `keepalive_ms`, `ttfb_timeout_ms` and `idle_timeout_ms` (300 s each),
-  `drain_max_ms`, `max_body_bytes`, `max_attempts`. `ket-timeout-ms` lowers the two timeouts for one request.
+  `drain_max_ms`, `max_body_bytes` (request), `max_response_bytes`, `max_attempts`. `ket-timeout-ms` lowers the two timeouts for one request.
   shortcut: these are node settings with the alias mapping's retry values on top; per-env values (04 §3.6) and the
   alias `total_timeout_ms` deadline across attempts plug in with #76/#80.
   """
@@ -55,6 +55,8 @@ defmodule KetWeb.AI.Proxy do
     idle_timeout_ms: 300_000,
     drain_max_ms: 300_000,
     max_body_bytes: 32 * 1024 * 1024,
+    # a 2048-input float embeddings answer is ~126 MB at 3072 dims
+    max_response_bytes: 256 * 1024 * 1024,
     max_attempts: 3
   }
   @error_body_max 1_048_576
@@ -400,7 +402,7 @@ defmodule KetWeb.AI.Proxy do
   # --- non-streamed -----------------------------------------------------------------------------------------------
 
   defp whole(conn, ctx, r, n, t_sent) do
-    case Relay.read_body(r, ctx.cfg.max_body_bytes, ctx.cfg.ttfb_timeout_ms) do
+    case Relay.read_body(r, ctx.cfg.max_response_bytes, ctx.cfg.ttfb_timeout_ms) do
       {:ok, body} ->
         t_done = now_us()
         {body, exact} = translate(ctx, body)
@@ -432,20 +434,45 @@ defmodule KetWeb.AI.Proxy do
         conn
 
       {:error, :too_large} ->
-        fail(
+        lost(
           conn,
           ctx,
+          r,
           Error.new(:upstream_error, "the provider's response is over the size cap"),
           n
         )
 
       {:error, :timeout} ->
-        fail(conn, ctx, Error.new(:upstream_timeout, "the provider did not finish in time"), n)
+        lost(conn, ctx, r, Error.new(:upstream_timeout, "the provider did not finish in time"), n)
 
       {:error, _} ->
-        fail(conn, ctx, Error.new(:upstream_error, "the provider closed the connection"), n)
+        lost(conn, ctx, r, Error.new(:upstream_error, "the provider closed the connection"), n)
     end
   end
+
+  # the body was lost after a 2xx: the provider billed the call, so record Ket's estimated usage
+  defp lost(conn, ctx, %{status: s}, %Error{} = e, n) when s in 200..299 do
+    conn = AI.error(conn, ctx.req.format, e, ctx.rid)
+    {usage, _} = settle(ctx, nil)
+
+    emit(
+      ctx,
+      n,
+      %{
+        status: :error,
+        error: e.code,
+        http_status: e.status,
+        usage: usage,
+        usage_estimated: true
+      },
+      now_us(),
+      0
+    )
+
+    conn
+  end
+
+  defp lost(conn, ctx, _r, e, n), do: fail(conn, ctx, e, n)
 
   # a translated answer in the client's shape (Google embeddings, 04 §24.2); `exact` is false when its usage is Ket's
   defp translate(%{translated: true} = ctx, body),

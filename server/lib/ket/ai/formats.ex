@@ -136,13 +136,15 @@ defmodule Ket.AI.Formats do
 
   defp embed_input(s) when is_binary(s), do: {:ok, 1, div(byte_size(s) + 3, 4)}
 
+  # one flat token array is one input, bounded only by the body cap
+  defp embed_input([t | _] = l) when is_integer(t) do
+    if Enum.all?(l, &token?/1), do: {:ok, 1, length(l)}, else: embed_error()
+  end
+
   defp embed_input([_ | _] = l) when length(l) <= @max_inputs do
     cond do
       Enum.all?(l, &is_binary/1) ->
         {:ok, length(l), div(Enum.reduce(l, 0, &(byte_size(&1) + &2)) + 3, 4)}
-
-      Enum.all?(l, &token?/1) ->
-        {:ok, 1, length(l)}
 
       Enum.all?(l, &(is_list(&1) and &1 != [] and Enum.all?(&1, fn t -> token?(t) end))) ->
         {:ok, length(l), Enum.reduce(l, 0, &(length(&1) + &2))}

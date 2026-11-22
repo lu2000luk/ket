@@ -56,6 +56,8 @@ defmodule Ket.AI.Adapter.Google do
   # Voyage-style `input_type` maps to Gemini's task type
   @task_types %{"query" => "RETRIEVAL_QUERY", "document" => "RETRIEVAL_DOCUMENT"}
 
+  @google_batch_max 100
+
   defp embed_request(b, model) do
     input = b["input"]
 
@@ -65,6 +67,14 @@ defmodule Ket.AI.Adapter.Google do
 
       not (is_binary(input) or (is_list(input) and Enum.all?(input, &is_binary/1))) ->
         unsupported("token-array input is not served by Google embeddings")
+
+      # shortcut: Gemini's batchEmbedContents takes at most 100 requests; chunk across calls if clients need more
+      is_list(input) and length(input) > @google_batch_max ->
+        {:error,
+         Ket.Error.new(
+           :invalid_input,
+           "Google embeddings take at most #{@google_batch_max} inputs"
+         )}
 
       true ->
         req =
