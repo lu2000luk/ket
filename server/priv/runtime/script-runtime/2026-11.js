@@ -22,6 +22,7 @@ __export(api_exports, {
   journeys: () => journeys,
   makeUser: () => makeUser,
   messaging: () => messaging,
+  policies: () => policies,
   resolveConfig: () => resolveConfig,
   schedules: () => schedules2,
   secretsApi: () => secretsApi,
@@ -1020,6 +1021,33 @@ var experiments = {
   }),
   metrics: (o = {}) => cur().call("metrics.list", { limit: o.limit, after: o.after })
 };
+function policyHandle(key) {
+  return {
+    get: () => cur().call("policies.get", { id: key }),
+    async update(patch) {
+      const targets = patch.targets;
+      await cur().call("policies.update", {
+        id: key,
+        preset: patch.preset,
+        explore_bp: patch.exploreBp,
+        holdout_bp: patch.holdoutBp,
+        delta_source: patch.deltaSource,
+        min_margin_z: patch.minMarginZ,
+        caps: patch.caps,
+        target_weights: targets ? Object.fromEntries(targets.map((t) => [t.key, t.weight])) : void 0
+      });
+    },
+    fit: (o = {}) => cur().call("policies.fit", { id: key, wait: o.wait }),
+    model: (version) => cur().call("policies.model", { id: key, version }),
+    models: (o = {}) => cur().call("policies.models", { id: key, limit: o.limit, after: o.after }),
+    assignment: (user) => cur().call("policies.assignment", { id: key, user: uref(user) }),
+    explain: (user) => cur().call("policies.explain", { id: key, user: uref(user) })
+  };
+}
+var policies = {
+  policy: policyHandle,
+  list: (o = {}) => cur().call("policies.list", { status: o.status, limit: o.limit, after: o.after })
+};
 var computed = {
   // shortcut: value()'s ttlMs option is not forwarded; the dispatcher (#49) owns the cache TTL
   value: (key) => defs({}, { compute: `computed.compute:${key}` }),
@@ -1062,6 +1090,7 @@ Object.assign(globalThis, {
       "jobs",
       "computed",
       "experiments",
+      "policies",
       "http",
       "webhooks"
     ].map((k) => [k, rest[k]])

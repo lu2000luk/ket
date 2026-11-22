@@ -47,4 +47,21 @@ schedules.cron("exp", "0 * * * *").run = async () => {
 // @ts-expect-error experiments takes "read" | "write"
 capabilities({ experiments: "admin" });
 
+// policies (05 §8.6): models carry the bias flag and the fit state
+capabilities({ policies: "write" });
+schedules.cron("pol", "0 4 * * *").run = async () => {
+  const p = policies.policy("checkout");
+  await p.update({ preset: "aggressive", deltaSource: "observational" });
+  const m = await p.model();
+  expectType<Equal<typeof m.state, "ready" | "learning" | "blocked">>();
+  sink(
+    m.biased,
+    m.badge,
+    (await p.fit({ wait: true })).model?.version,
+    (await policies.list()).next,
+  );
+  // @ts-expect-error presets are a closed set
+  await p.update({ preset: "reckless" });
+};
+
 export {};

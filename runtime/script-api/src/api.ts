@@ -932,6 +932,41 @@ export const experiments = {
     cur().call("metrics.list", { limit: o.limit, after: o.after }),
 };
 
+// 05 §8.6: behavior policies (bridge ops = the policies.* Ops, capability `policies`)
+function policyHandle(key: string) {
+  return {
+    get: () => cur().call("policies.get", { id: key }),
+    async update(patch: Obj) {
+      // shortcut: patch.status (pause/resume) needs the lifecycle Ops of #153 and is not sent yet
+      const targets = patch.targets as ReadonlyArray<{ key: string; weight: number }> | undefined;
+      await cur().call("policies.update", {
+        id: key,
+        preset: patch.preset,
+        explore_bp: patch.exploreBp,
+        holdout_bp: patch.holdoutBp,
+        delta_source: patch.deltaSource,
+        min_margin_z: patch.minMarginZ,
+        caps: patch.caps,
+        target_weights: targets
+          ? Object.fromEntries(targets.map((t) => [t.key, t.weight]))
+          : undefined,
+      });
+    },
+    fit: (o: { wait?: boolean } = {}) => cur().call("policies.fit", { id: key, wait: o.wait }),
+    model: (version?: number) => cur().call("policies.model", { id: key, version }),
+    models: (o: { limit?: number; after?: string } = {}) =>
+      cur().call("policies.models", { id: key, limit: o.limit, after: o.after }),
+    assignment: (user: unknown) => cur().call("policies.assignment", { id: key, user: uref(user) }),
+    explain: (user: unknown) => cur().call("policies.explain", { id: key, user: uref(user) }),
+  };
+}
+
+export const policies = {
+  policy: policyHandle,
+  list: (o: { status?: string; limit?: number; after?: string } = {}) =>
+    cur().call("policies.list", { status: o.status, limit: o.limit, after: o.after }),
+};
+
 export const computed = {
   // shortcut: value()'s ttlMs option is not forwarded; the dispatcher (#49) owns the cache TTL
   value: (key: string) => defs({}, { compute: `computed.compute:${key}` }),

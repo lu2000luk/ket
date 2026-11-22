@@ -690,3 +690,42 @@ describe("experiments", () => {
     expect(ops[3]?.args).toEqual({ metric: "m", n_per_arm: 1000 });
   });
 });
+
+describe("policies", () => {
+  test("policies.policy(k) reaches the policies.* bridge ops with the Op inputs", async () => {
+    const { env, seen } = fake((op) => {
+      if (op === "policies.fit")
+        return { ok: true, data: { id: "pol_1", queued: true, model: null } };
+      if (op === "policies.model") return { ok: true, data: { version: 2, biased: true } };
+      return { ok: true, data: { key: "checkout" } };
+    });
+    g.crash.report = async () => {
+      const p = g.policies.policy("checkout");
+      await p.update({
+        preset: "conservative",
+        deltaSource: "randomized",
+        targets: [{ key: "buyer", weight: 2 }],
+      });
+      const fit = await p.fit({ wait: false });
+      const model = await p.model();
+      return { fit, model };
+    };
+    const out = (await entry(env).e.invoke(call("crash.report"))) as G;
+    expect(out.result).toEqual({
+      fit: { id: "pol_1", queued: true, model: null },
+      model: { version: 2, biased: true },
+    });
+    const ops = seen.flatMap((s) =>
+      s.kind === "call" ? [{ op: s.op, args: s.args }] : (s.ops ?? []),
+    );
+    expect(ops.map((o) => o.op)).toEqual(["policies.update", "policies.fit", "policies.model"]);
+    expect(ops[0]?.args).toEqual({
+      id: "checkout",
+      preset: "conservative",
+      delta_source: "randomized",
+      target_weights: { buyer: 2 },
+    });
+    expect(ops[1]?.args).toEqual({ id: "checkout", wait: false });
+    expect(ops[2]?.args).toEqual({ id: "checkout" });
+  });
+});
