@@ -30,9 +30,15 @@ defmodule KetWeb.AI.Proxy do
       `retry-after` ≤ 2 s is retried on the same target up to `max_attempts` (3); any other upstream error is passed
       through with its status and body; transport failures → `upstream_error` (502) / `upstream_timeout` (504).
 
+  Prompt caching (#77, 04 §8): the sticky key (`Ket.AI.Router.Sticky.key/3`) orders the targets (sticky pick first)
+  and gives OA-format targets an auto `prompt_cache_key`; a response with cache reads warms a derived key. OA-format
+  responses get OpenRouter-shaped usage (`Ket.AI.CacheReport`; the final usage chunk of a stream), and non-streamed
+  responses the `ket-cost-micros` / `ket-cache-read-tokens` / `ket-cache-write-tokens` headers.
+
   Every request ends with the telemetry event `[:ket, :ai, :request]` (measurements `duration_us`, `overhead_us`
   (Ket's own time, §3.2), `ttft_us`; metadata ids, formats, `status`, `abort_action`, `usage`, `usage_estimated`,
-  `finish_reason`), which the `ai_requests` writer (#79) consumes.
+  `finish_reason`, `cost_micros`, `uncached_cost_micros`, `cache_savings_micros`, `sticky`, `cache_reset_reason`),
+  which the `ai_requests` writer (#79) consumes.
 
   Settings (`config :ket, Ket.AI`): `keepalive_ms`, `ttfb_timeout_ms` and `idle_timeout_ms` (300 s each),
   `drain_max_ms`, `max_body_bytes`, `max_attempts`. `ket-timeout-ms` lowers the two timeouts for one request.
@@ -41,7 +47,8 @@ defmodule KetWeb.AI.Proxy do
   """
   import Plug.Conn
 
-  alias Ket.AI.{Adapter, Attempt, Formats, Relay, Snapshot, Translate, Usage}
+  alias Ket.AI.{Adapter, Attempt, CacheReport, Cost, Formats, Relay, Snapshot, Translate, Usage}
+  alias Ket.AI.Router.Sticky
   alias Ket.AI.SSE.Scan
   alias Ket.AI.Translate.Stream, as: TStream
   alias Ket.Error
@@ -114,11 +121,15 @@ defmodule KetWeb.AI.Proxy do
   defp prepare(conn, auth, format, raw, opts) do
     with {:ok, req} <- Formats.parse(format, raw, opts),
          snap = Snapshot.get(auth.env_id),
-         {:ok, [t | _]} <- Snapshot.resolve(snap, req.model, auth.kind),
+         {:ok, targets} <- Snapshot.resolve(snap, req.model, auth.kind),
+         sticky_key = Sticky.key(format, req.body, conn.req_headers),
+         {[t | _], sticky} <-
+           Sticky.order(targets, auth.env_id, sticky_key, route_pinned: pinned?(conn, req.body)),
          :ok <- chat_kind(t),
          {:ok, adapter} <- adapter(t.provider) do
       formats = adapter.formats(t.provider, :chat, t.upstream_model)
       native = format in formats
+      conversation_id = AI.header(conn, "ket-conversation-id")
 
       # count_tokens endpoints reject generation params (Anthropic: "Extra inputs are not permitted")
       body = if req.op == :chat, do: with_params(req.body, t), else: req.body
@@ -135,6 +146,9 @@ defmodule KetWeb.AI.Proxy do
          notes: nil,
          mode: Translate.mode(AI.header(conn, "ket-translation"), req.model),
          abort: abort_action(conn, auth, t),
+         sticky_key: sticky_key,
+         sticky: sticky,
+         prices: Cost.prices(t.provider, t.upstream_model),
          attempt: %Attempt{
            format: format,
            upstream_model: t.upstream_model,
@@ -143,7 +157,8 @@ defmodule KetWeb.AI.Proxy do
            forward_provider_prefs: Map.get(t, :forward_provider_prefs, false),
            stream: req.stream,
            client_headers: conn.req_headers,
-           conversation_id: AI.header(conn, "ket-conversation-id")
+           conversation_id: conversation_id,
+           prompt_cache_key: auto_cache_key(auth, req, t, sticky_key, conversation_id)
          }
        }}
     end
@@ -190,6 +205,21 @@ defmodule KetWeb.AI.Proxy do
   end
 
   defp alias_config(cfg, _target), do: cfg
+
+  # 04 §8.4: an explicit route disables stickiness
+  defp pinned?(conn, body) do
+    AI.header(conn, "ket-route") != nil or
+      (is_map(body) and is_map(body["provider"]) and body["provider"]["order"] not in [nil, :null])
+  end
+
+  # 04 §8.3: OA-format targets get a stable per-group key unless the client set one
+  # shortcut: the per-alias opt-out arrives with the alias settings (#75)
+  defp auto_cache_key(auth, req, t, key, conversation_id) do
+    if req.op == :chat and req.format in [:oa_chat, :oa_resp] and
+         t.provider.api_type in [:openai, :openrouter] and
+         is_map(req.body) and not is_binary(req.body["prompt_cache_key"]),
+       do: Sticky.prompt_cache_key(auth.env_id, key, conversation_id)
+  end
 
   defp adapter(p) do
     case Adapter.module(p) do
@@ -380,19 +410,25 @@ defmodule KetWeb.AI.Proxy do
 
         case client_body(ctx, r, body) do
           {:ok, ctype, out} ->
+            billed = billed(ctx, u)
+            out = CacheReport.body(ctx.req.format, out, ctx.prices)
+
             conn =
               conn
               |> ket_headers(ctx, r, n)
+              |> put_headers(CacheReport.headers(billed[:raw_usage], billed))
               |> server_timing(t_sent - ctx.t0 + (now_us() - t_done))
               |> put_resp_header("content-type", ctype)
               |> send_resp(r.status, out)
+
+            warm(ctx, billed[:raw_usage])
 
             emit(
               ctx,
               n,
               Map.merge(
                 %{status: :ok, http_status: r.status, finish_reason: finish},
-                billed(ctx, u)
+                Map.delete(billed, :raw_usage)
               ),
               now_us(),
               t_sent - ctx.t0 + (now_us() - t_done)
@@ -404,7 +440,7 @@ defmodule KetWeb.AI.Proxy do
           {:error, e} ->
             conn = AI.error(conn, ctx.req.format, e, ctx.rid)
             fields = %{status: :upstream_error, error: e.code, http_status: e.status}
-            emit(ctx, n, Map.merge(fields, billed(ctx, u)), now_us(), 0)
+            emit(ctx, n, Map.merge(fields, Map.delete(billed(ctx, u), :raw_usage)), now_us(), 0)
             conn
         end
 
@@ -427,9 +463,12 @@ defmodule KetWeb.AI.Proxy do
   # count_tokens calls are free: no usage, so they are never costed or budgeted
   defp billed(%{req: %{op: :count_tokens}}, _u), do: %{}
 
+  # `raw_usage` (nil when the provider sent none) feeds the cache headers and sticky warm-up; not emitted
   defp billed(ctx, u) do
     usage = Usage.normalize(ctx.egress, u)
-    %{usage: usage || estimated(nil, ctx, 0), usage_estimated: usage == nil}
+
+    %{usage: usage || estimated(nil, ctx, 0), usage_estimated: usage == nil, raw_usage: usage}
+    |> Map.merge(Cost.compute(usage, ctx.prices, ctx.egress))
   end
 
   defp client_body(%{translated: false}, r, body),
@@ -461,7 +500,15 @@ defmodule KetWeb.AI.Proxy do
 
     overhead = t_sent - ctx.t0 + (now_us() - t_head)
     tr = if ctx.translated, do: TStream.new(ctx.egress, ctx.req.format, ctx.rid)
-    acc = %{conn: conn, scan: Scan.new(ctx.egress), tr: tr, gone_at: nil, action: nil}
+
+    acc = %{
+      conn: conn,
+      scan: Scan.new(ctx.egress),
+      tr: tr,
+      report: CacheReport.Stream.new(ctx.req.format, ctx.prices),
+      gone_at: nil,
+      action: nil
+    }
 
     result =
       Relay.stream(r, acc, &relay(&1, &2, ctx),
@@ -472,9 +519,11 @@ defmodule KetWeb.AI.Proxy do
     {status, acc} = stream_result(result, ctx)
     scan = Scan.finish(acc.scan)
     exact = status == :ok or acc.action == :drain
-    usage = Scan.usage(scan)
+    seen = Scan.usage(scan)
     failed = scan.error || (acc.tr != nil and acc.tr.failed)
     status = if status == :ok and failed, do: :upstream_error, else: status
+    usage = if exact and seen, do: seen, else: estimated(seen, ctx, scan.out_bytes)
+    if exact, do: warm(ctx, usage)
 
     emit(
       ctx,
@@ -483,11 +532,12 @@ defmodule KetWeb.AI.Proxy do
         status: status,
         http_status: r.status,
         abort_action: acc.action,
-        usage: if(exact and usage, do: usage, else: estimated(usage, ctx, scan.out_bytes)),
-        usage_estimated: not (exact and usage != nil),
+        usage: usage,
+        usage_estimated: not (exact and seen != nil),
         finish_reason: scan.finish,
         first_token_at: scan.first_token_at
-      },
+      }
+      |> Map.merge(Cost.compute(usage, ctx.prices, ctx.egress)),
       now_us(),
       overhead
     )
@@ -495,20 +545,23 @@ defmodule KetWeb.AI.Proxy do
     acc.conn
   end
 
-  defp stream_result({:ok, acc}, _ctx),
-    do: {if(acc.action, do: :client_aborted, else: :ok), flush(acc)}
+  defp stream_result({:ok, acc}, ctx),
+    do: {if(acc.action, do: :client_aborted, else: :ok), acc |> flush() |> flush_report(ctx)}
 
   defp stream_result({:halted, acc}, _ctx), do: {:client_aborted, acc}
 
   defp stream_result({:error, reason, acc}, ctx),
     do: {:upstream_error, mid_stream_error(acc, ctx, reason)}
 
-  defp relay({:data, bin}, %{tr: nil} = acc, ctx),
-    do: write(%{acc | scan: Scan.feed(acc.scan, bin, now_us())}, bin, ctx)
+  defp relay({:data, bin}, %{tr: nil} = acc, ctx) do
+    {out, report} = CacheReport.Stream.feed(acc.report, bin)
+    write(%{acc | scan: Scan.feed(acc.scan, bin, now_us()), report: report}, out, ctx)
+  end
 
   defp relay({:data, bin}, acc, ctx) do
     {out, tr} = TStream.feed(acc.tr, bin)
-    write(%{acc | scan: Scan.feed(acc.scan, bin, now_us()), tr: tr}, out, ctx)
+    {out, report} = CacheReport.Stream.feed(acc.report, IO.iodata_to_binary(out))
+    write(%{acc | scan: Scan.feed(acc.scan, bin, now_us()), tr: tr, report: report}, out, ctx)
   end
 
   defp relay(:ping, acc, ctx), do: write(acc, ": ping\n\n", ctx)
@@ -518,7 +571,8 @@ defmodule KetWeb.AI.Proxy do
 
   defp flush(acc) do
     {out, tr} = TStream.finish(acc.tr)
-    acc = %{acc | tr: tr}
+    {out, report} = CacheReport.Stream.feed(acc.report, IO.iodata_to_binary(out))
+    acc = %{acc | tr: tr, report: report}
 
     with nil <- acc.gone_at,
          true <- IO.iodata_length(out) > 0,
@@ -546,6 +600,21 @@ defmodule KetWeb.AI.Proxy do
       do: {:halt, %{acc | action: :drain_cut}},
       else: {:cont, acc}
   end
+
+  # the held partial line of the usage rewriter, at upstream end of stream
+  defp flush_report(acc, ctx) do
+    case CacheReport.Stream.flush(acc.report) do
+      tail when tail in ["", []] -> acc
+      tail -> acc |> write(tail, ctx) |> elem(1)
+    end
+  end
+
+  # 04 §8.4: a cache hit activates a derived sticky key
+  defp warm(ctx, %{cache_read: n}) when n > 0, do: Sticky.warm(ctx.auth.env_id, ctx.sticky_key)
+  defp warm(_ctx, _usage), do: :ok
+
+  defp put_headers(conn, headers),
+    do: Enum.reduce(headers, conn, fn {k, v}, conn -> put_resp_header(conn, k, v) end)
 
   defp gone(acc, %{abort: :drain}), do: {:cont, %{acc | gone_at: now_ms(), action: :drain}}
   defp gone(acc, _ctx), do: {:halt, %{acc | gone_at: now_ms(), action: :cancel}}
@@ -665,7 +734,12 @@ defmodule KetWeb.AI.Proxy do
           usage: nil,
           usage_estimated: false,
           finish_reason: nil,
-          error: nil
+          error: nil,
+          cost_micros: nil,
+          uncached_cost_micros: nil,
+          cache_savings_micros: nil,
+          sticky: ctx.sticky.sticky,
+          cache_reset_reason: ctx.sticky.cache_reset_reason
         },
         Map.delete(fields, :first_token_at)
       )

@@ -693,6 +693,15 @@ OA-format responses get the following. Non-stream: in the body. Stream: in the f
 - Internally everything is micros in `ai_requests`: `cost_micros`, `uncached_cost_micros`, `cache_savings_micros`.
 - Dashboard: hit rate (`cache_read / total_prompt`), savings and write overhead by alias, provider and target, plus "cache resets" counted by `cache_reset_reason` (`model_change | fallback | sticky_unhealthy | conversation_set_model | effort_change`).
 
+As built (Milestone D, #77):
+- Modules: `Ket.AI.PromptCache` (markers, §8.3, plus the shared per-node Cachex `:ket_ai_prompt_cache` in the `ai` role), `Ket.AI.Router.Sticky` (§8.4), `Ket.AI.Cost` and `Ket.AI.CacheReport` (§8.5), `Ket.AI.Adapter.Google.CacheManager` (§8.6). The passthrough proxy uses them now. The translator (#74) calls `PromptCache.to_anthropic/1`, `strip/1`, `last_marker/1`, `reject_cached_content/2` and `CacheManager.apply/4`. The router (#76) calls `Sticky.order/4` with its breaker predicate (`healthy?`).
+- Passthrough edit: OpenRouter-style content-part `cache_control` sent to an `openai` apiType target is removed. For models in the provider setting `prompt_cache_breakpoint_models` (id prefixes) it becomes `prompt_cache_breakpoint{ttl}` instead. `openrouter` targets keep the markers.
+- Prices: until the catalog (#75) exists, prices come from the provider setting `prices` (`{"<upstream model>" | "*": {price_*: micro-USD per M tokens}}`). With no prices and no upstream cost, `cost`, `cost_details` and `cache_discount` are left out. Ket does not report a made-up 0. The token fields are always set. When prices are unknown, sticky eligibility treats every built-in apiType target as caching.
+- Gemini explicit caching is turned on per model by the provider setting `explicit_cache_models` (id prefixes). The minimum prefix size is `cache_min_tokens` (default 1024, estimated as bytes / 4). Concurrent misses make one create.
+- Non-streamed responses in every format get the `ket-cost-micros` / `ket-cache-*` headers. They are not limited to AN/GM. Telemetry `[:ket, :ai, :request]` carries `cost_micros`, `uncached_cost_micros`, `cache_savings_micros`, `sticky` and `cache_reset_reason` for the `ai_requests` writer (#79).
+- A derived sticky key is warmed by any response with cache reads. A `prompt_cache_key` fallback key activates like a derived key. The auto `prompt_cache_key` rate is counted per node. The `ket.auto` pin (OD-63) is left to conversations (#78). Gemini bodies are not decoded on the hot path, so they get explicit sticky keys only.
+- The mock provider simulates caching: with the `cache=1` knob a repeated prompt reports cache reads, and the first request reports writes. It also serves `POST …/cachedContents`.
+
 ### 8.6 Gemini explicit cache manager (v1)
 
 `Ket.AI.Adapter.Google.CacheManager`: when a request carries markers and targets a GM model with `cache_mode: explicit`:

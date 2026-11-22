@@ -18,7 +18,12 @@ defmodule Ket.AI.ProviderRow do
     "zdr" => :boolean,
     "supports_stream" => :boolean,
     "stream_batch_ms" => :integer,
-    "probe_path" => :string
+    "probe_path" => :string,
+    # prompt caching (04 §8, #77): per-model prices, explicit-marker models, Gemini explicit cache minimum
+    "prices" => :prices,
+    "prompt_cache_breakpoint_models" => :prefixes,
+    "explicit_cache_models" => :prefixes,
+    "cache_min_tokens" => :integer
   }
   # set by Ket from the request or the transport; a static provider header must not override them
   @reserved_headers ~w(host content-length transfer-encoding connection keep-alive upgrade te trailer
@@ -158,6 +163,9 @@ defmodule Ket.AI.ProviderRow do
         {:string, v} when is_binary(v) and byte_size(v) <= 200 -> []
         {:boolean, v} when is_boolean(v) -> []
         {:integer, v} when k == "stream_batch_ms" and is_integer(v) and v in 1..250 -> []
+        {:integer, v} when k == "cache_min_tokens" and is_integer(v) and v in 0..1_000_000 -> []
+        {:prefixes, v} when is_list(v) -> prefix_errors(field, k, v)
+        {:prices, v} when is_map(v) -> Ket.AI.Cost.price_errors(field, v)
         _ -> [{field, "invalid value of #{k}"}]
       end
     end)
@@ -169,5 +177,11 @@ defmodule Ket.AI.ProviderRow do
     if is_binary(v) and byte_size(v) <= 200 and (v == "" or v =~ ~r/\A\/[^?#@\s]*\z/),
       do: [],
       else: [{field, "probe_path is empty or a path starting with / (no ?, #, @ or spaces)"}]
+  end
+
+  defp prefix_errors(field, k, list) do
+    if length(list) <= 100 and Enum.all?(list, &(is_binary(&1) and byte_size(&1) in 1..200)),
+      do: [],
+      else: [{field, "#{k}: at most 100 model id prefixes"}]
   end
 end

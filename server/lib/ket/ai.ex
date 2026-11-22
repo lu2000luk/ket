@@ -7,10 +7,13 @@ defmodule Ket.AI do
   (env AI snapshot, §4.3), `Ket.AI.Adapter` and its four apiType adapters (§4.2), `Ket.AI.Relay` and `Ket.AI.Conns`
   (upstream HTTP/1.1 on Mint, §3.3), `Ket.AI.Formats` (ingress parse and error envelopes), `Ket.AI.SSE.Scan` and
   `Ket.AI.Usage` (passthrough usage, §3.4, §5.5); translation (#74): `Ket.AI.IR`, `Ket.AI.Translate` (codecs per format,
-  `Translate.Stream` for SSE) and `Ket.AI.ParamMatrix` (`priv/ai/param_matrix.json`, §5.3). The `/ai/` routes are `KetWeb.AI`. Ops: `ai_providers.*` and
-  `ai_direct_models.*` (`Ket.Ops.AI.*`). Model registry (#75): `Ket.AI.Catalog` (shipped `priv/ai/catalog.json`, the
-  daily OpenRouter sync `Ket.AI.Jobs.CatalogSync`, per-project overrides) and `Ket.AI.Aliases` (alias definitions and
-  per-env mappings, resolved by `Ket.AI.Snapshot`); Ops `ai_aliases.*` and `ai_catalog.*`.
+  `Translate.Stream` for SSE) and `Ket.AI.ParamMatrix` (`priv/ai/param_matrix.json`, §5.3); prompt caching (#77, §8):
+  `Ket.AI.PromptCache` (markers), `Ket.AI.Router.Sticky` (sticky routing), `Ket.AI.Cost` and `Ket.AI.CacheReport`
+  (OpenRouter-shaped usage, cost), `Ket.AI.Adapter.Google.CacheManager` (Gemini explicit cache). The `/ai/` routes are
+  `KetWeb.AI`. Ops: `ai_providers.*` and `ai_direct_models.*` (`Ket.Ops.AI.*`). Model registry (#75): `Ket.AI.Catalog`
+  (shipped `priv/ai/catalog.json`, the daily OpenRouter sync `Ket.AI.Jobs.CatalogSync`, per-project overrides) and
+  `Ket.AI.Aliases` (alias definitions and per-env mappings, resolved by `Ket.AI.Snapshot`); Ops `ai_aliases.*` and
+  `ai_catalog.*`.
   """
   use Boundary,
     deps: [
@@ -26,12 +29,16 @@ defmodule Ket.AI do
     ],
     exports: [
       Adapter,
+      Adapter.Google.CacheManager,
       AliasMapping,
       Aliases,
       Attempt,
+      CacheReport,
+      CacheReport.Stream,
       Catalog,
       CatalogEntry,
       CatalogOverride,
+      Cost,
       Conns,
       DirectModel,
       Formats,
@@ -43,10 +50,12 @@ defmodule Ket.AI do
       Probe,
       Provider,
       ProviderDisable,
+      PromptCache,
       ProviderRow,
       Providers,
       Redacted,
       Relay,
+      Router.Sticky,
       Snapshot,
       SSE.Scan,
       Translate,

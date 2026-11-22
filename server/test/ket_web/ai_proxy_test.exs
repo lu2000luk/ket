@@ -89,6 +89,7 @@ defmodule KetWeb.AIProxyTest do
     {:ok, {_, port}} = ThousandIsland.listener_info(bandit)
 
     c = %{
+      up: up,
       env: env.id,
       target: target,
       port: port,
@@ -1081,5 +1082,131 @@ defmodule KetWeb.AIProxyTest do
 
     _ = upstream()
     assert {_, %{status: :ok, usage: nil, usage_estimated: false}} = event()
+  end
+
+  # --- prompt cache (#77) -------------------------------------------------------------------------------------------
+
+  defp cached_provider(c, slug, type, base, model) do
+    prices = %{
+      "price_input" => 1_000_000,
+      "price_cache_read" => 100_000,
+      "price_output" => 2_000_000
+    }
+
+    {:ok, %{row: row}} =
+      Providers.create(
+        c.target,
+        %{
+          slug: slug,
+          api_type: type,
+          base_url: base,
+          settings: %{"prices" => %{"*" => prices}},
+          api_key: "up-" <> slug
+        },
+        "t"
+      )
+
+    {:ok, _} = Providers.set_direct(c.env, row.id, model, true, :cancel)
+    row.id
+  end
+
+  test "cache hits are reported in OpenRouter-shaped usage, streamed and not", c do
+    cached_provider(c, "oac", :openai, c.up <> "/v1", "gpt;cache=1")
+    msgs = %{messages: [%{role: "system", content: "rules"}, %{role: "user", content: "hi"}]}
+
+    r = chat(c, "oac/gpt;cache=1", msgs)
+    assert %{"usage" => u1} = json(r)
+    assert %{"prompt_tokens_details" => %{"cached_tokens" => 0}, "is_byok" => true} = u1
+    assert u1["cost"] > 0 and u1["cache_discount"] == 0.0
+    assert h(r, "ket-cache-read-tokens") == "0"
+    key = JSON.decode!(upstream().body)["prompt_cache_key"]
+    assert byte_size(key) == 32
+    {_, meta} = event()
+    assert %{sticky: false, cost_micros: cost1} = meta
+    assert cost1 == round(u1["cost"] * 1_000_000)
+
+    r = chat(c, "oac/gpt;cache=1", msgs)
+    assert %{"usage" => u2} = json(r)
+    read = u2["prompt_tokens_details"]["cached_tokens"]
+    assert read > 0 and read == u2["prompt_tokens"] - 1
+    assert u2["cost"] < u1["cost"] and u2["cache_discount"] > 0
+    assert u2["cost_details"]["upstream_inference_cost"] == u2["cost"]
+    assert h(r, "ket-cache-read-tokens") == Integer.to_string(read)
+    assert JSON.decode!(upstream().body)["prompt_cache_key"] == key
+    {_, meta} = event()
+    assert meta.cache_savings_micros > 0 and meta.usage.cache_read == read
+
+    # the hit warmed the derived sticky key; the stream's final usage chunk carries the same fields
+    r = chat(c, "oac/gpt;cache=1", Map.put(msgs, :stream, true))
+    assert String.ends_with?(r.body, "data: [DONE]
+
+")
+
+    [usage_chunk] =
+      for "data: {" <> _ = l <- String.split(r.body, "
+"),
+          l =~ ~s("usage":{),
+          do: JSON.decode!(binary_part(l, 6, byte_size(l) - 6))
+
+    # the stream body is a little longer, so the mock reports its own (larger) cached count
+    assert %{"is_byok" => true, "prompt_tokens_details" => %{"cached_tokens" => read3}} =
+             usage_chunk["usage"]
+
+    assert read3 >= read
+
+    assert usage_chunk["usage"]["cache_discount"] > 0
+    upstream()
+    {_, meta} = event()
+    assert %{sticky: true, stream: true, usage_estimated: false} = meta
+    assert meta.cost_micros == round(usage_chunk["usage"]["cost"] * 1_000_000)
+
+    # a client key is never replaced; an explicit session is sticky from the first request
+    chat(c, "oac/gpt;cache=1", Map.merge(msgs, %{prompt_cache_key: "mine", session_id: "s-1"}))
+    assert JSON.decode!(upstream().body)["prompt_cache_key"] == "mine"
+    {_, meta} = event()
+    assert meta.sticky
+  end
+
+  test "anthropic: body unchanged, cache reads and writes in ket-cache-* headers", c do
+    allow(c, "ant", "claude;cache=1")
+
+    body = %{
+      model: "ant/claude;cache=1",
+      max_tokens: 10,
+      system: [%{type: "text", text: "rules", cache_control: %{type: "ephemeral"}}],
+      messages: [%{role: "user", content: "hi"}]
+    }
+
+    headers = [{"x-api-key", c.sk}]
+    r = post(c, "/ai/v1/messages", body, headers)
+    assert %{"usage" => %{"cache_creation_input_tokens" => w}} = json(r)
+    refute Map.has_key?(json(r)["usage"], "is_byok")
+    assert w > 0 and h(r, "ket-cache-write-tokens") == Integer.to_string(w)
+    sent = JSON.decode!(upstream().body)
+    assert [%{"cache_control" => %{"type" => "ephemeral"}}] = sent["system"]
+    refute Map.has_key?(sent, "prompt_cache_key")
+    event()
+
+    r = post(c, "/ai/v1/messages", body, headers)
+    assert %{"usage" => %{"cache_read_input_tokens" => ^w}} = json(r)
+    assert h(r, "ket-cache-read-tokens") == Integer.to_string(w)
+    upstream()
+    event()
+  end
+
+  test "OpenRouter-style cache_control parts: removed for openai targets, kept for openrouter",
+       c do
+    part = %{type: "text", text: "doc", cache_control: %{type: "ephemeral"}}
+    msgs = %{messages: [%{role: "user", content: [part]}]}
+
+    chat(c, "oai/gpt", msgs)
+    sent = upstream().body
+    refute sent =~ "cache_control"
+    assert %{"messages" => [%{"content" => [%{"text" => "doc"}]}]} = JSON.decode!(sent)
+    event()
+
+    chat(c, "or/m", msgs)
+    assert upstream().body =~ ~s("cache_control")
+    event()
   end
 end

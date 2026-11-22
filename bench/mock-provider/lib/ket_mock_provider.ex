@@ -17,6 +17,8 @@ defmodule KetMock.Provider do
     * async job mode: `POST …/videos` → `queued`, `GET …/videos/<id>` advances one state per poll
       (`queued → in_progress → completed`, or `failed` with `video_fail=1`), `GET …/videos/<id>/content`,
       `DELETE …/videos/<id>` (cancel)
+    * Gemini explicit cache: `POST …/cachedContents` (stores the prefix size; a later `generateContent` naming it in
+      `cachedContent` reports it as `cachedContentTokenCount`)
     * probes: `GET …/models` (OpenRouter's models list from `bench/fixtures/ai/openrouter_models.json`, or
       `openrouter_models_v2.json` with `?catalog=v2`: the catalog sync's source), `GET …/key`
     * media: `GET …/media/<name>` answers a tiny PNG (`.png`) or PDF (`.pdf`), for URL inlining tests
@@ -33,6 +35,10 @@ defmodule KetMock.Provider do
       `encrypted_content` `enc-mock`); `tools=1` a `get_weather({"city":"Paris"})` tool call after the text, with the
       format's tool-call stop reason (streamed arguments come in two chunks)
     * `code=1` (Gemini, non-streamed) adds an `executableCode` part, which Ket cannot translate
+    * prompt cache (04 §8): `cache=1` remembers each prompt (messages, system, tools, input, contents): the first
+      request reports a cache write (Anthropic `cache_creation_input_tokens`, OpenAI-format `cache_write_tokens` when
+      the body carries `cache_control` markers), a repeat reports all but one prompt token as cache reads in the
+      format's own fields; `cached=N` / `cache_write=N` force the numbers
 
   Every streamed event carries `mock_ts` (µs, `System.os_time/1`) so a client can measure inter-chunk delay.
   With `notify: pid`, each request is sent as `{:mock_request, %{method, path, query, headers, body, conn}}` where
@@ -103,10 +109,11 @@ defmodule KetMock.Provider do
   end
 
   # path_info reversed: the route is the tail, any base-URL prefix is ignored
-  defp route(conn, "POST", ["completions", "chat" | _], body, _o), do: chat(conn, :oa, decode(body))
-  defp route(conn, "POST", ["responses" | _], body, _o), do: chat(conn, :rs, decode(body))
+  defp route(conn, "POST", ["completions", "chat" | _], body, o), do: chat(conn, :oa, decode(body), o)
+  defp route(conn, "POST", ["responses" | _], body, o), do: chat(conn, :rs, decode(body), o)
   defp route(conn, "POST", ["count_tokens", "messages" | _], body, _o), do: count(conn, body)
-  defp route(conn, "POST", ["messages" | _], body, _o), do: chat(conn, :an, decode(body))
+  defp route(conn, "POST", ["messages" | _], body, o), do: chat(conn, :an, decode(body), o)
+  defp route(conn, "POST", ["cachedContents" | _], body, o), do: gm_cache_create(conn, decode(body), o)
   defp route(conn, "POST", ["embeddings" | _], body, _o), do: embeddings(conn, decode(body))
   defp route(conn, "POST", ["rerank" | _], body, _o), do: rerank(conn, decode(body))
   defp route(conn, "POST", ["generations", "images" | _], body, _o), do: images(conn, decode(body))
@@ -129,9 +136,9 @@ defmodule KetMock.Provider do
     conn |> put_resp_header("content-type", type) |> send_resp(200, bytes)
   end
 
-  defp route(conn, "POST", rev, body, _o) do
+  defp route(conn, "POST", rev, body, o) do
     case gemini(rev) do
-      {model, action} -> gm(conn, model, action, decode(body))
+      {model, action} -> gm(conn, model, action, decode(body), o)
       nil -> json(conn, 404, %{error: %{message: "no such route"}})
     end
   end
@@ -206,15 +213,15 @@ defmodule KetMock.Provider do
 
   # --- chat -------------------------------------------------------------------------------------------------------
 
-  defp chat(conn, fmt, req) do
+  defp chat(conn, fmt, req, o) do
     model = req["model"]
-    k = knobs(conn, model)
+    k = conn |> knobs(model) |> cache(fmt, req, o)
     stream = req["stream"] == true
     chat_reply(conn, fmt, model, k, stream, req)
   end
 
-  defp gm(conn, model, action, req) do
-    k = knobs(conn, model)
+  defp gm(conn, model, action, req, o) do
+    k = conn |> knobs(model) |> cache(:gm, req, o)
 
     case action do
       "generateContent" -> chat_reply(conn, :gm, model, k, false, req)
@@ -236,25 +243,68 @@ defmodule KetMock.Provider do
     end
   end
 
+  # --- prompt cache ---------------------------------------------------------------------------------------------
+
+  # `_cache` = {read, write} prompt tokens, computed once per request
+  defp cache(k, fmt, req, o) do
+    input = est(req)
+
+    stored =
+      case req["cachedContent"] do
+        name when is_binary(name) -> Agent.get(o.jobs, &Map.get(&1, {:gm_cache, name}, 0))
+        _ -> 0
+      end
+
+    {read, write} =
+      if k["cache"] == "1" do
+        prompt = Map.take(req, ~w(messages system tools input instructions contents systemInstruction))
+        h = :erlang.phash2(prompt)
+        seen = Agent.get_and_update(o.jobs, &{Map.has_key?(&1, {:seen, h}), Map.put(&1, {:seen, h}, true)})
+        marked = String.contains?(JSON.encode!(req), "cache_control")
+
+        cond do
+          seen -> {max(input - 1, 0), 0}
+          fmt == :an or marked -> {0, max(input - 1, 0)}
+          true -> {0, 0}
+        end
+      else
+        {0, 0}
+      end
+
+    Map.put(k, "_cache", {int(k, "cached", read) + stored, int(k, "cache_write", write), stored})
+  end
+
+  defp gm_cache_create(conn, req, o) do
+    name = "cachedContents/mock-#{System.unique_integer([:positive])}"
+    tokens = est(Map.drop(req, ["model", "ttl"]))
+    Agent.update(o.jobs, &Map.put(&1, {:gm_cache, name}, tokens))
+    json(conn, 200, %{name: name, model: req["model"], usageMetadata: %{totalTokenCount: tokens}})
+  end
+
   defp text(k), do: binary_part(String.duplicate("tok ", 64), 0, min(int(k, "chunk_bytes", 4), 256))
 
   defp usage(fmt, k, req) do
-    input = est(req)
+    {read, write, stored} = Map.get(k, "_cache", {0, 0, 0})
+    input = est(req) + stored
     output = int(k, "chunks", 5)
 
     case fmt do
       :oa ->
         u = %{prompt_tokens: input, completion_tokens: output, total_tokens: input + output}
+        u = if read + write > 0, do: Map.put(u, :prompt_tokens_details, %{cached_tokens: read, cache_write_tokens: write}), else: u
         if c = k["cost"], do: Map.put(u, :cost, elem(Float.parse(c), 0)), else: u
 
       :rs ->
-        %{input_tokens: input, output_tokens: output, total_tokens: input + output}
+        u = %{input_tokens: input, output_tokens: output, total_tokens: input + output}
+        if read > 0, do: Map.put(u, :input_tokens_details, %{cached_tokens: read}), else: u
 
       :an ->
-        %{input_tokens: input, output_tokens: output}
+        u = %{input_tokens: max(input - read - write, 0), output_tokens: output}
+        if read + write > 0, do: Map.merge(u, %{cache_read_input_tokens: read, cache_creation_input_tokens: write}), else: u
 
       :gm ->
-        %{promptTokenCount: input, candidatesTokenCount: output, totalTokenCount: input + output}
+        u = %{promptTokenCount: input, candidatesTokenCount: output, totalTokenCount: input + output}
+        if read > 0, do: Map.put(u, :cachedContentTokenCount, read), else: u
     end
   end
 
@@ -466,7 +516,12 @@ defmodule KetMock.Provider do
            role: "assistant",
            model: model,
            content: [],
-           usage: %{input_tokens: input, output_tokens: 1, cache_read_input_tokens: 0}
+           usage: %{
+             input_tokens: input,
+             output_tokens: 1,
+             cache_read_input_tokens: (u && u[:cache_read_input_tokens]) || 0,
+             cache_creation_input_tokens: (u && u[:cache_creation_input_tokens]) || 0
+           }
          }
        }},
       {"ping", %{type: "ping"}}
