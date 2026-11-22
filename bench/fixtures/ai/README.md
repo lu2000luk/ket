@@ -16,3 +16,7 @@ a provider changes its format.
   `x-mock-fixture: <name>`, the `client_response`, and the normalized `usage` plus `usage_estimated` the request event
   must carry. `provider` (`api_type`, `base_path`, `settings`) and `catalog` (an override for the model) set the case
   up. Asserted in `server/test/ket_web/ai_kinds_test.exs`.
+- `realtime/<format>.jsonl`: one recorded realtime session per protocol (`oa_realtime` OpenAI Realtime GA events,
+  `gm_live` Gemini Live messages), one line per frame `{"from": "client"|"server", "frame": {...}, "binary": true?}`.
+  `bench/mock-provider` replays them (`KetMock.Realtime`) and `server/test/ket_web/ai_realtime_test.exs` asserts the
+  frames, the usage (tokens and audio seconds) and that no audio payload reaches a stored body or a log.

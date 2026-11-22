@@ -52,9 +52,23 @@ defmodule Ket.AI.Spend do
   scope and of each id in `ids` (`%{key:, user:, alias:}`, nil skipped).
   """
   @spec add(String.t(), map(), integer(), non_neg_integer(), non_neg_integer()) :: :ok
-  def add(env_id, ids, ts_ms, tokens, cost) do
+  def add(env_id, ids, ts_ms, tokens, cost),
+    do: bump(env_id, ids, ts_ms, [{2, 1}, {3, tokens}, {4, cost}])
+
+  @doc """
+  Reserves `cost` micro-USD of an unfinished request at `ts_ms` in the same windows as `add/5` (no request, no
+  tokens), so in-flight spend shows in the counters; `release/4` with the same arguments takes it back. Realtime
+  sessions reserve per minute and release at close, when `add/5` counts the real usage (04 §25.7).
+  """
+  @spec reserve(String.t(), map(), integer(), non_neg_integer()) :: :ok
+  def reserve(env_id, ids, ts_ms, cost), do: bump(env_id, ids, ts_ms, [{4, cost}])
+
+  @doc "Takes back a `reserve/4` (same arguments)."
+  @spec release(String.t(), map(), integer(), non_neg_integer()) :: :ok
+  def release(env_id, ids, ts_ms, cost), do: bump(env_id, ids, ts_ms, [{4, -cost}])
+
+  defp bump(env_id, ids, ts_ms, ops) do
     starts = starts(env_id, div(ts_ms, 1000))
-    ops = [{2, 1}, {3, tokens}, {4, cost}]
 
     for {scope, id} <- scope_ids(ids), {unit, start} <- starts do
       k = {env_id, scope, id, unit, start}

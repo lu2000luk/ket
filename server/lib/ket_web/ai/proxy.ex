@@ -682,7 +682,9 @@ defmodule KetWeb.AI.Proxy do
   defp identity(_conn, _auth, obs), do: {:ok, obs}
 
   # 04 §2.2 request extensions for the row; headers win over body fields
-  defp observe_fields(conn, auth, req) do
+  @doc false
+  # also read by KetWeb.AI.Realtime
+  def observe_fields(conn, auth, req) do
     body = if is_map(req.body), do: req.body, else: %{}
     meta = if is_map(body["metadata"]), do: body["metadata"], else: %{}
 

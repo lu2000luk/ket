@@ -6,6 +6,8 @@ defmodule Ket.AI.Adapter.Google do
   Chat is `gm_gen`: `…/models/<model>:generateContent`, streams `:streamGenerateContent?alt=sse`. The client's bytes
   are forwarded unchanged (the model is in the path, lever L1 of §19). Other kinds per §24.1: embeddings through
   `:batchEmbedContents`, images and STT through `:generateContent`, TTS through the Interactions API **[verify]**.
+  Kind `realtime` is Gemini Live (`gm_live`, §25.7): the WebSocket
+  `<host>/ws/google.ai.generativelanguage.<v1beta|v1alpha>.GenerativeService.BidiGenerateContent`.
   """
   @behaviour Ket.AI.Adapter
 
@@ -23,6 +25,7 @@ defmodule Ket.AI.Adapter.Google do
       :image -> [:gm_image]
       :tts -> [:gm_tts]
       :stt -> [:gm_stt]
+      :realtime -> [:gm_live]
       _ -> []
     end
   end
@@ -134,6 +137,15 @@ defmodule Ket.AI.Adapter.Google do
 
   defp values(%{"values" => v}) when is_list(v), do: v
   defp values(_), do: []
+
+  # the Live endpoint sits at the host root, next to the versioned REST paths
+  @impl true
+  def realtime(p, a) do
+    root = String.replace(String.trim_trailing(p.base_url, "/"), ~r"/v1(beta|alpha)?\z", "")
+    version = if a.api_version in ["v1alpha", "v1beta"], do: a.api_version, else: "v1beta"
+    path = "/ws/google.ai.generativelanguage.#{version}.GenerativeService.BidiGenerateContent"
+    Adapter.ws(p, root <> path, [])
+  end
 
   @impl true
   def classify_error(status, headers, body), do: Adapter.classify(status, headers, body)

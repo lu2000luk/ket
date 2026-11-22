@@ -11,7 +11,8 @@ defmodule Ket.AI.Adapter do
 
   Formats: chat `:oa_chat | :oa_resp | :an_msg | :gm_gen`; other kinds `:oa_embed`, `:gm_embed`, `:rerank`,
   `:oa_image`, `:gm_image`, `:oa_video`, `:oa_speech`, `:gm_tts`, `:oa_transcribe`, `:or_stt`, `:gm_stt`,
-  `:or_decision` (their endpoints arrive with #140 to #143).
+  `:or_decision` (their endpoints arrive with #140 to #143); kind `:realtime` (04 §25.7, #169) is `:oa_realtime`
+  (OpenAI Realtime) or `:gm_live` (Gemini Live), whose upstream WebSocket the optional `realtime/2` callback builds.
 
   As built (#140): `formats/4` is what the proxy and the alias checks ask (the adapter's `formats/3` plus `:rerank`
   on an `openai` server whose catalog row has the `supports_rerank` capability); `translate_response/3` converts a
@@ -20,7 +21,8 @@ defmodule Ket.AI.Adapter do
   alias Ket.AI.{Attempt, Probe, Provider}
   alias Ket.Error
 
-  @type kind :: :chat | :embedding | :rerank | :image | :video | :tts | :stt | :decision
+  @type kind ::
+          :chat | :embedding | :rerank | :image | :video | :tts | :stt | :decision | :realtime
   @type request :: %{
           method: String.t(),
           url: String.t(),
@@ -37,6 +39,9 @@ defmodule Ket.AI.Adapter do
               verdict()
   @callback cache_profile(Provider.t(), upstream_model :: String.t()) :: map()
   @callback health_probe(Provider.t()) :: {:ok, non_neg_integer()} | {:error, term()}
+  @doc "The upstream WebSocket upgrade (`method` GET, an `http(s)` URL, headers) of a realtime session."
+  @callback realtime(Provider.t(), Attempt.t()) :: {:ok, request()} | {:error, Error.t()}
+  @optional_callbacks realtime: 2
 
   @adapters %{
     openai: Ket.AI.Adapter.OpenAI,
@@ -45,7 +50,7 @@ defmodule Ket.AI.Adapter do
     google: Ket.AI.Adapter.Google
   }
 
-  @kinds [:chat, :embedding, :rerank, :image, :video, :tts, :stt, :decision]
+  @kinds [:chat, :embedding, :rerank, :image, :video, :tts, :stt, :decision, :realtime]
   @retry_cap_ms 60_000
 
   @doc "The model kinds of 04 §24.1."
@@ -104,20 +109,27 @@ defmodule Ket.AI.Adapter do
   @spec post(Provider.t(), String.t(), [{String.t(), String.t()}], map() | binary(), boolean()) ::
           {:ok, request()}
   def post(p, url, extra, body, stream) do
-    base = Provider.headers(p)
-    names = MapSet.new(base, &elem(&1, 0))
-    # client headers never replace the provider's own (its auth, or a static header)
-    extra = Enum.reject(extra, fn {k, _} -> MapSet.member?(names, k) end)
-
     accept = if stream, do: "text/event-stream", else: "application/json"
 
     {:ok,
      %{
        method: "POST",
        url: url,
-       headers: [{"content-type", "application/json"}, {"accept", accept} | base ++ extra],
+       headers: [{"content-type", "application/json"}, {"accept", accept} | headers(p, extra)],
        body: if(is_map(body), do: :json.encode(body), else: body)
      }}
+  end
+
+  @doc "A WebSocket upgrade GET to `url` (an `http(s)` URL) with the provider's headers and `extra` client headers."
+  @spec ws(Provider.t(), String.t(), [{String.t(), String.t()}]) :: {:ok, request()}
+  def ws(p, url, extra),
+    do: {:ok, %{method: "GET", url: url, headers: headers(p, extra), body: ""}}
+
+  # client headers never replace the provider's own (its auth, or a static header)
+  defp headers(p, extra) do
+    base = Provider.headers(p)
+    names = MapSet.new(base, &elem(&1, 0))
+    base ++ Enum.reject(extra, fn {k, _} -> MapSet.member?(names, k) end)
   end
 
   @doc "The body with `model` set to the attempt's upstream model."

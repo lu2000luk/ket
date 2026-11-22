@@ -26,6 +26,8 @@ defmodule Ket.AI do
   Smart routing (#76): `Ket.AI.Router` (the §7.1 pipeline, target filter and order), `Ket.AI.RoutingRules` (env rules,
   KEX), `Ket.AI.Hooks` (`ai.onRequest.initialPickModel`), `Ket.AI.Decide` (smartDecide, bridge op `ai.smart_decide`,
   `ket.auto`) and `Ket.AI.Router.Health` (breakers, EWMAs); Ops `ai_routing_rules.*` and `ai_decide.run`.
+  Realtime (#169, §25.7): `Ket.AI.Realtime` (session usage, audio seconds, log copies) and `Ket.AI.Realtime.Upstream`
+  (the provider WebSocket); the sessions are `KetWeb.AI.Realtime`.
   """
   use Boundary,
     deps: [
@@ -98,6 +100,8 @@ defmodule Ket.AI do
       ProviderRow,
       Providers,
       RateLimit,
+      Realtime,
+      Realtime.Upstream,
       Redact,
       Redact.PII,
       Redacted,

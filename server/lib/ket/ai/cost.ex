@@ -2,7 +2,8 @@ defmodule Ket.AI.Cost do
   @moduledoc """
   Request cost from prices × normalized usage (04 §6.1, §8.5). Prices are integer **micro-USD per million tokens**
   (`price_input`, `price_output`, `price_cache_read`, `price_cache_write_5m`, `price_cache_write_1h`,
-  `price_cache_write_30m`, `price_cache_write_12h`) plus `price_request` (micro-USD per request).
+  `price_cache_write_30m`, `price_cache_write_12h`) plus `price_request` (micro-USD per request) and, for realtime
+  audio (`audio_seconds_in/out` in the usage, #169), `price_audio_second_in/out` (micro-USD per second).
 
   `compute/3` gives `cost_micros` (OpenRouter's own `usage.cost` when the upstream reported one, it is authoritative),
   `uncached_cost_micros` (every prompt token at `price_input`) and `cache_savings_micros = uncached − cost`
@@ -17,7 +18,7 @@ defmodule Ket.AI.Cost do
   """
 
   @fields ~w(price_input price_output price_cache_read price_cache_write_5m price_cache_write_1h
-    price_cache_write_30m price_cache_write_12h price_request)
+    price_cache_write_30m price_cache_write_12h price_request price_audio_second_in price_audio_second_out)
 
   @type prices :: %{optional(String.t()) => non_neg_integer()}
   @type t :: %{
@@ -86,7 +87,7 @@ defmodule Ket.AI.Cost do
       Map.get(u, :cache_write_1h, 0) * price(p, "price_cache_write_1h", w5) +
       Map.get(u, :cache_write_30m, 0) * price(p, "price_cache_write_30m", input) +
       Map.get(u, :cache_write_12h, 0) * price(p, "price_cache_write_12h", input) +
-      output(u, p, format) + price(p, "price_request") * 1_000_000
+      output(u, p, format) + audio(u, p) + price(p, "price_request") * 1_000_000
   end
 
   defp uncached(u, p, format) do
@@ -94,9 +95,20 @@ defmodule Ket.AI.Cost do
       u.input + u.cache_read + u.cache_write_5m + Map.get(u, :cache_write_1h, 0) +
         Map.get(u, :cache_write_30m, 0) + Map.get(u, :cache_write_12h, 0)
 
-    prompt * price(p, "price_input") + output(u, p, format) +
+    prompt * price(p, "price_input") + output(u, p, format) + audio(u, p) +
       price(p, "price_request") * 1_000_000
   end
+
+  # realtime audio seconds (floats) at micro-USD per second, scaled like the token numerators
+  defp audio(u, p) do
+    round(
+      (secs(u[:audio_seconds_in]) * price(p, "price_audio_second_in") +
+         secs(u[:audio_seconds_out]) * price(p, "price_audio_second_out")) * 1_000_000
+    )
+  end
+
+  defp secs(s) when is_number(s) and s > 0, do: s
+  defp secs(_), do: 0
 
   defp output(u, p, :gm_gen), do: (u.output + u.reasoning) * price(p, "price_output")
   defp output(u, p, _format), do: u.output * price(p, "price_output")

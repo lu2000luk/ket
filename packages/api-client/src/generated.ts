@@ -583,6 +583,8 @@ export interface Schemas {
     log_level?: "metadata" | "full";
     log_level_source?: "env" | "header" | "script" | "opt_out";
     message_id?: string | null;
+    /** chat | realtime | … (04 §24.1, §25.7) */
+    model_kind?: string;
     properties?: { [key: string]: unknown };
     provider_id?: string | null;
     provider_slug?: string;
@@ -597,6 +599,10 @@ export interface Schemas {
     upstream_cost_micros?: number | null;
     upstream_model?: string;
     usage?: {
+      /** audio sent to the model (realtime) */
+      audio_seconds_in?: number;
+      /** audio the model sent back (realtime) */
+      audio_seconds_out?: number;
       cache_read?: number;
       cache_write_1h?: number;
       cache_write_5m?: number;

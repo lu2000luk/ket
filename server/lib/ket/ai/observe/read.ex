@@ -16,7 +16,8 @@ defmodule Ket.AI.Observe.Read do
   conversation_id, message_id, stream, input_tokens, output_tokens, cache_read_tokens, tokens_cache_write_5m,
   tokens_cache_write_1h, reasoning_tokens, cost_micros, upstream_cost_micros, usage_estimated, latency_ms, ttft_ms,
   ket_overhead_us, attempts, finish_reason, abort_action, ingress_format, egress_format, route_reason, client,
-  trace_id, log_level, log_level_source, body_key, toJSONString(properties)
+  trace_id, log_level, log_level_source, body_key, toJSONString(properties), model_kind, units_audio_s_in,
+  units_audio_s_out
   """
 
   @filters [
@@ -446,7 +447,10 @@ defmodule Ket.AI.Observe.Read do
            level,
            source,
            body_key,
-           props
+           props,
+           model_kind,
+           audio_in,
+           audio_out
          ],
          opts
        ) do
@@ -476,8 +480,11 @@ defmodule Ket.AI.Observe.Read do
         cache_read: cache_read,
         cache_write_5m: cw5,
         cache_write_1h: cw1h,
-        reasoning: reasoning
+        reasoning: reasoning,
+        audio_seconds_in: seconds(audio_in),
+        audio_seconds_out: seconds(audio_out)
       },
+      model_kind: model_kind,
       usage_estimated: estimated == 1,
       cost_micros: cost,
       upstream_cost_micros: upstream_cost,
@@ -498,6 +505,9 @@ defmodule Ket.AI.Observe.Read do
       properties: decode_props(props)
     }
   end
+
+  defp seconds(s) when is_number(s), do: Float.round(s * 1.0, 3)
+  defp seconds(_), do: 0.0
 
   defp decode_props(s) do
     case :json.decode(s) do

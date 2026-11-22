@@ -9377,6 +9377,18 @@
           },
           "usage": {
             "properties": {
+              "audio_seconds_in": {
+                "description": "audio sent to the model (realtime)",
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "audio_seconds_out": {
+                "description": "audio the model sent back (realtime)",
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              },
               "cache_read": {
                 "type": "integer",
                 "x-struct": null,
@@ -9441,6 +9453,12 @@
           },
           "id": {
             "description": "air_ id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "model_kind": {
+            "description": "chat | realtime | … (04 §24.1, §25.7)",
             "type": "string",
             "x-struct": null,
             "x-validate": null

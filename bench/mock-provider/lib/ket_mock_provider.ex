@@ -25,6 +25,10 @@ defmodule KetMock.Provider do
     * a bespoke wire format for `custom` providers (04 §4.4): `POST …/custom/generate` with
       `{model, input, stream}` → `{text, stop, tokens: {in, out}}`, streamed as SSE `event: token` (`{t}`) per chunk
       and a closing `event: done` (`{stop, tokens}`); errors are `{fault: {code, reason}}`
+    * realtime (04 §25.7), WebSocket upgrades: `GET …/realtime?model=…` (OpenAI Realtime, Bearer auth) and
+      `GET …/ws/google.ai.generativelanguage.<version>.GenerativeService.BidiGenerateContent` (Gemini Live,
+      `x-goog-api-key` or `?key=`). `KetMock.Realtime` replays a recorded session from
+      `bench/fixtures/ai/realtime/<session>.jsonl` (default `oa_realtime` / `gm_live`)
 
   Knobs, from `x-mock-<name>` request headers (set them as the provider's static `headers`) or from `;name=value`
   suffixes on the model id (`gpt;chunks=3;ttft=50`, which also works in a Gemini path segment):
@@ -53,10 +57,14 @@ defmodule KetMock.Provider do
       `confidence`)
     * `fixture` (header only): answer any route with the `upstream_response` (`status`, `body`) of
       `bench/fixtures/ai/kinds/<fixture>.json`, the golden fixtures of the non-chat kinds (04 §24.2)
+    * realtime: `session` the fixture name, `status` refuses the upgrade with that HTTP status, `close_after` N
+      closes the socket with 1011 after N server frames
 
   Every streamed event carries `mock_ts` (µs, `System.os_time/1`) so a client can measure inter-chunk delay.
   With `notify: pid`, each request is sent as `{:mock_request, %{method, path, query, headers, body, conn}}` where
-  `conn` is the connection's handler pid (one per keep-alive connection), so tests can see connection reuse.
+  `conn` is the connection's handler pid (one per keep-alive connection), so tests can see connection reuse; a
+  realtime session also sends `{:mock_realtime_in, opcode, frame}` per client frame (decoded JSON) and
+  `{:mock_realtime_closed, reason}`.
   """
   @behaviour Plug
   import Plug.Conn
@@ -156,6 +164,11 @@ defmodule KetMock.Provider do
   defp route(conn, "GET", ["content", id, "videos" | _], _b, o), do: video_content(conn, id, o)
   defp route(conn, "GET", [id, "videos" | _], _b, o), do: video_poll(conn, id, o)
   defp route(conn, "DELETE", [id, "videos" | _], _b, o), do: video_cancel(conn, id, o)
+  defp route(conn, "GET", ["realtime" | _], _b, o), do: realtime(conn, :oa, conn.query_params["model"], o)
+
+  defp route(conn, "GET", ["google.ai.generativelanguage." <> _, "ws" | _], _b, o),
+    do: realtime(conn, :gm, nil, o)
+
   defp route(conn, "GET", ["models" | _], _b, _o), do: models(conn)
   defp route(conn, "GET", ["key" | _], _b, _o), do: json(conn, 200, %{data: %{label: "mock"}})
 
@@ -964,7 +977,118 @@ defmodule KetMock.Provider do
     if found, do: json(conn, 200, %{id: id, status: "cancelled"}), else: json(conn, 404, %{error: %{message: "no such video"}})
   end
 
+  # --- realtime ---------------------------------------------------------------------------------------------------
+
+  defp realtime(conn, kind, model, o) do
+    k = knobs(conn, model)
+
+    authed =
+      case kind do
+        :oa -> match?(["Bearer " <> _], get_req_header(conn, "authorization"))
+        :gm -> get_req_header(conn, "x-goog-api-key") != [] or conn.query_params["key"] != nil
+      end
+
+    cond do
+      (status = int(k, "status", 0)) >= 400 ->
+        json(conn, status, %{error: %{message: "mock refused the session"}})
+
+      not authed ->
+        json(conn, 401, %{error: %{message: "missing key"}})
+
+      true ->
+        name = Map.get(k, "session", if(kind == :oa, do: "oa_realtime", else: "gm_live"))
+        st = %{script: KetMock.Realtime.load(name), notify: o[:notify], close_after: int(k, "close_after", 0), sent: 0}
+        upgrade_adapter(conn, :websocket, {KetMock.Realtime, st, [timeout: 60_000, compress: false]})
+    end
+  end
+
   defp json(conn, status, body) do
     conn |> put_resp_header("content-type", "application/json") |> send_resp(status, JSON.encode!(body))
+  end
+end
+
+defmodule KetMock.Realtime do
+  @moduledoc """
+  The mock's realtime sessions (04 §25.7): replays a fixture of `{"from": "client" | "server", "frame": {...},
+  "binary": true?}` lines. Server lines before the first client line go out at connect; each client frame consumes
+  the next client line (matched by its `type`, or its top-level keys for Gemini) and answers with the server lines
+  up to the next client line. A client frame that does not match gets an `error` frame; frames after the script
+  are ignored.
+  """
+  @behaviour WebSock
+
+  @dir Path.expand("../../fixtures/ai/realtime", __DIR__)
+
+  @doc "The lines of fixture `name` (letters, digits and `_` only)."
+  def load(name) do
+    if not String.match?(name, ~r/\A[a-z0-9_]{1,64}\z/), do: raise(ArgumentError, "bad session name")
+
+    Path.join(@dir, name <> ".jsonl")
+    |> File.read!()
+    |> String.split("\n", trim: true)
+    |> Enum.map(&JSON.decode!/1)
+  end
+
+  @impl true
+  def init(st) do
+    {lead, rest} = Enum.split_while(st.script, &(&1["from"] != "client"))
+    push(lead, %{st | script: rest})
+  end
+
+  @impl true
+  def handle_in({data, opcode: op}, st) do
+    frame =
+      case JSON.decode(data) do
+        {:ok, %{} = m} -> m
+        _ -> nil
+      end
+
+    if st.notify, do: send(st.notify, {:mock_realtime_in, op, frame})
+
+    case st.script do
+      [%{"from" => "client", "frame" => want} | rest] ->
+        if key(want) == key(frame) do
+          {replies, rest} = Enum.split_while(rest, &(&1["from"] != "client"))
+          push(replies, %{st | script: rest})
+        else
+          msg = "expected #{inspect(key(want))}, got #{inspect(key(frame))}"
+          {:push, [{:text, JSON.encode!(%{type: "error", error: %{type: "mock", message: msg}})}], st}
+        end
+
+      _ ->
+        {:ok, st}
+    end
+  end
+
+  @impl true
+  def handle_control(_frame, st), do: {:ok, st}
+
+  @impl true
+  def handle_info(_msg, st), do: {:ok, st}
+
+  @impl true
+  def terminate(reason, st) do
+    if st.notify, do: send(st.notify, {:mock_realtime_closed, reason})
+    :ok
+  end
+
+  defp key(%{"type" => t}), do: t
+  defp key(%{} = m), do: m |> Map.keys() |> Enum.sort()
+  defp key(_), do: nil
+
+  defp push(lines, st) do
+    frames = Enum.map(lines, &{if(&1["binary"], do: :binary, else: :text), JSON.encode!(&1["frame"])})
+    left = if st.close_after > 0, do: st.close_after - st.sent, else: nil
+
+    cond do
+      left != nil and length(frames) >= left ->
+        {:stop, :normal, {1011, "mock failure"}, Enum.take(frames, left), %{st | sent: st.close_after}}
+
+      frames == [] ->
+        {:ok, st}
+
+      true ->
+        {:push, frames, %{st | sent: st.sent + length(frames)}}
+    end
   end
 end
