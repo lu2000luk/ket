@@ -136,6 +136,59 @@ defmodule Ket.Insights.CacheExtraTest do
     end
   end
 
+  describe "background refresh reads" do
+    test "the background re-run does not renew its entry's last read; a real read does", %{
+      env: env
+    } do
+      test = self()
+
+      exec = fn c, _ ->
+        send(test, {:c, c})
+        {:ok, %Result{rows: [], meta: %{}}}
+      end
+
+      run = fn mode -> Insights.run(@ast, env_id: env, now: @now, cache: mode, executor: exec) end
+      {:ok, _} = run.(true)
+      assert_received {:c, c}
+      hk = Cache.hot_key(env, c)
+
+      Cache.hot(env, hk, %{run: fn -> :ok end, ms: 20_000, live: false})
+      old = System.monotonic_time(:millisecond) - 1000
+      :ets.update_element(:ket_insights_hot, {env, hk}, {4, old})
+      last_read = fn -> :ets.lookup_element(:ket_insights_hot, {env, hk}, 4) end
+
+      {:ok, _} = run.(:background)
+      assert last_read.() == old
+
+      {:ok, _} = run.(true)
+      assert last_read.() > old
+    end
+  end
+
+  describe "clock bucket" do
+    test "a day-TTL relative range turns over at local midnight, not UTC midnight", %{env: env} do
+      ast = %{
+        "kind" => "trends",
+        "date_range" => %{"from" => "-60d", "to" => "-30d", "timezone" => "Pacific/Auckland"},
+        "interval" => "day",
+        "series" => [%{"event" => "view", "math" => "total"}]
+      }
+
+      # Auckland has whole-hour offsets; skips the ClickHouse probe this stubbed run has no server for
+      :persistent_term.put({Insights, :whole_hour, "Pacific/Auckland"}, true)
+
+      cached? = fn now ->
+        {:ok, r} = Insights.run(ast, env_id: env, now: now, cache: true, executor: &ok/2)
+        r.meta.cached
+      end
+
+      # Auckland is UTC+12 in June: local midnight is 12:00 UTC, inside one UTC day
+      refute cached?.(~U[2026-06-10 11:00:00Z])
+      assert cached?.(~U[2026-06-10 11:30:00Z])
+      refute cached?.(~U[2026-06-10 12:30:00Z])
+    end
+  end
+
   describe "background refresh keys" do
     test "an epoch or config bump replaces the hot entry instead of adding one", %{env: env} do
       test = self()
@@ -432,4 +485,75 @@ defmodule Ket.Insights.CacheExtraTest do
   end
 
   defp total(r), do: r.series |> hd() |> Map.get(:total)
+
+  describe "incremental trends refresh: ranges it must not apply to (ClickHouse)" do
+    setup do
+      fx = F.setup_db()
+      on_exit(fn -> F.drop(fx) end)
+      %{fx: fx}
+    end
+
+    defp day(t0, n), do: "#{Date.add(DateTime.to_date(t0), -n)} 10:00:00"
+
+    # runs `ast` at t0 and 31 s later (a miss past the TTL bucket), with `late` events written in between
+    defp twice(fx, ast, late) do
+      env = F.env()
+      t0 = DateTime.utc_now() |> DateTime.truncate(:second)
+      F.events(fx, [{"i1", 1, "view", day(t0, 10), []}, {"i2", 1, "view", day(t0, 1), []}])
+
+      run = fn now ->
+        Insights.run(ast,
+          env_id: env,
+          database: fx.db,
+          canon_fn: fx.canon,
+          conn: fx.r,
+          now: now,
+          cache: true,
+          prefer: :raw
+        )
+      end
+
+      {:ok, _} = run.(t0)
+      if late != [], do: F.events(fx, for({id, n} <- late, do: {id, 2, "view", day(t0, n), []}))
+      {:ok, second} = run.(DateTime.add(t0, 31))
+      second
+    end
+
+    test "cumulative unique users count a returning actor once", %{fx: fx} do
+      second =
+        twice(
+          fx,
+          %{
+            "kind" => "trends",
+            "date_range" => %{"from" => "-30d"},
+            "interval" => "day",
+            "series" => [%{"event" => "view", "math" => "unique_users"}],
+            "trends" => %{"display" => "cumulative"}
+          },
+          []
+        )
+
+      assert second.series |> hd() |> Map.get(:data) |> List.last() |> Map.get(:value) == 1
+    end
+
+    test "a range starting inside its first bucket (-30d by week) is re-read in full", %{fx: fx} do
+      # a start on a Monday would be a whole week
+      n = if Date.day_of_week(Date.add(Date.utc_today(), -30)) == 1, do: 31, else: 30
+
+      second =
+        twice(
+          fx,
+          %{
+            "kind" => "trends",
+            "date_range" => %{"from" => "-#{n}d"},
+            "interval" => "week",
+            "series" => [%{"event" => "view", "math" => "total"}]
+          },
+          [{"i3", 25}]
+        )
+
+      # the late event is in an old (kept) week: only a full read sees it
+      assert total(second) == 3
+    end
+  end
 end

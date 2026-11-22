@@ -105,7 +105,9 @@ defmodule Ket.Insights do
 
   defp finish({:ok, results}, st) do
     %{ast: ast, opts: opts, ctx: ctx, prep: prep, compiled: compiled, cache: cache} = st
-    if cache, do: hot(ast, opts, ctx, prep, compiled, results, st.t0)
+    # the background re-run is not a read: it must not keep its own entry alive
+    if cache && opts[:cache] != :background,
+      do: hot(ast, opts, ctx, prep, compiled, results, st.t0)
 
     {:ok,
      ast
@@ -151,25 +153,30 @@ defmodule Ket.Insights do
     tail_ast =
       put_in(ast.date_range.from, boundary |> DateTime.from_unix!() |> DateTime.to_iso8601())
 
-    with {:ok, tast, tprep, tctx} <-
+    with {:ok, front} <- front(prep, ctx, conn),
+         {:ok, tast, tprep, tctx} <-
            Query.prepare(tail_ast, Keyword.put(ctx_opts, :now, ctx.now)),
          {:ok, [tc | _]} <-
            Query.compile_prepared(tast, tprep, %{tctx | rollup_tz_ok: ctx.rollup_tz_ok}),
-         {:ok, r} <- with_slot(ctx, fn -> execute.(tc, query_id(ctx, tc)) end),
-         {:ok, front} <- front(prep, ctx, conn) do
+         {:ok, r} <- with_slot(ctx, fn -> execute.(tc, query_id(ctx, tc)) end) do
       {:ok, {r, front}}
     end
   end
 
-  # the first bucket of the full range at the query clock (no table read)
+  # the first bucket of the full range at the query clock (no table read); `:full` when the range starts inside
+  # it: that partial bucket's kept value covered an earlier start
   defp front(prep, ctx, conn) do
     params = Params.new(ctx.env_id, prep.timezone, ctx.now)
     {with_sql, params} = Range.with_sql(prep.range, prep.interval, :current, params)
 
-    case Ch.query(conn, "WITH #{with_sql} SELECT toUnixTimestamp(from_fill)", params.map,
+    case Ch.query(
+           conn,
+           "WITH #{with_sql} SELECT toUnixTimestamp(from_fill), toUnixTimestamp(from_ts)",
+           params.map,
            settings: [readonly: 2]
          ) do
-      {:ok, %{rows: [[ts]]}} -> {:ok, ts}
+      {:ok, %{rows: [[ts, ts]]}} -> {:ok, ts}
+      {:ok, %{rows: [[_, _]]}} -> :full
       _ -> {:error, Error.new(:unavailable, "analytics store unavailable")}
     end
   end
@@ -182,7 +189,7 @@ defmodule Ket.Insights do
         else: System.monotonic_time(:millisecond) - t0
 
     Cache.hot(ctx.env_id, Cache.hot_key(ctx.env_id, c), %{
-      run: fn -> run(ast, Keyword.put(opts, :cache, :refresh)) end,
+      run: fn -> run(ast, Keyword.put(opts, :cache, :background)) end,
       ms: ms,
       live: Cache.ttl(prep, ctx.now) == 30_000
     })
@@ -313,16 +320,27 @@ defmodule Ket.Insights do
       now_ms = DateTime.to_unix(ctx.now, :millisecond)
 
       %{
-        refresh: mode == :refresh,
+        refresh: mode in [:refresh, :background],
         ttl: ttl,
         now: ctx.now,
         env_id: ctx.env_id,
         conn: conn,
         config_version: exec[:config_version],
-        now_bucket: if(Cache.relative?(prep), do: div(now_ms, ttl))
+        now_bucket: if(Cache.relative?(prep), do: div(now_ms + offset_ms(ctx.now, prep), ttl))
       }
     end
   end
+
+  # relative ranges move at local midnight, so the 24 h clock bucket does too (offsets are whole 15 minutes, so
+  # the 30 s and 5 min buckets are unchanged)
+  defp offset_ms(now, %{timezone: tz}) when is_binary(tz) do
+    case DateTime.shift_zone(now, tz) do
+      {:ok, l} -> (l.utc_offset + l.std_offset) * 1000
+      _ -> 0
+    end
+  end
+
+  defp offset_ms(_, _), do: 0
 
   defp execute_all(compiled, ctx, execute, cache, inc) do
     compiled

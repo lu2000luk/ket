@@ -27,8 +27,8 @@ defmodule Ket.Insights.Cache do
       :refresh, env_id}` per lookup, and per-env counters on each node (`stats/1`, `cluster_stats/1`).
     * Background refresh (02 §10.5 `RefreshDashboard`, without dashboards): an insight whose statements took over
       10 s is remembered on the node that ran it (`hot/3`, at most #{1000} entries, dropped after 24 h without a
-      read) and re-run with `cache: :refresh` every 15 minutes (every minute when its range ends in the last hour),
-      so the next read is a hit. The cache is per node, so this is a per-node timer, not an Oban job.
+      read; the re-run itself is not a read) and re-run with `cache: :background` every 15 minutes (every minute
+      when its range ends in the last hour), so the next read is a hit. The cache is per node, so this is a per-node timer, not an Oban job.
   """
   use GenServer
 
@@ -279,7 +279,7 @@ defmodule Ket.Insights.Cache do
 
   @doc """
   Remembers (or touches) a slow insight for the background refresh. `hot_key` names it within the env, `run` is
-  a 0-arity function re-running it with `cache: :refresh`, `ms` how long it took (only > 10 s is remembered),
+  a 0-arity function re-running it with `cache: :background`, `ms` how long it took (only > 10 s is remembered),
   `live` true when its range ends in the last hour.
   """
   @spec hot(String.t(), term, map) :: :ok
