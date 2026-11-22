@@ -9,8 +9,9 @@ defmodule Ket.Scripts.DevBridge do
   of `hook` when given. In a production environment the call is read-only: write ops never run and come back as
   would-do entries (the `scripts.test` live-read mode, 03 §14.4). Development, staging and custom environments take
   writes. `secrets.get` is refused (plaintext never leaves the server through the CLI; `ket dev` reads secrets from
-  `.env.local`); `net.fetch` substitutes secret refs here as usual. Host-only ops (`batch`, `invocation.complete`)
-  are refused; the CLI sends batches op by op.
+  `.env.local`); `net.fetch` substitutes secret refs here as usual, and the substituted values are masked in the
+  reply body it returns. The local manifest is the invocation's `grants` too, so the fine-grained checks apply.
+  Host-only ops (`batch`, `invocation.complete`) are refused; the CLI sends batches op by op.
   """
   alias Ket.Error
   alias Ket.Scripts.{Bridge, Capabilities, HookCatalog}
@@ -43,6 +44,8 @@ defmodule Ket.Scripts.DevBridge do
           org_id: target.org_id,
           scv_id: "scv_dev",
           capabilities: Capabilities.grants(caps),
+          # the local manifest narrows the coarse permissions per connector, event, ... (03 §9.4)
+          grants: caps,
           variant: :sync,
           on_behalf_of: opts[:member_id],
           hook: opts[:hook],
@@ -62,7 +65,7 @@ defmodule Ket.Scripts.DevBridge do
           {inv, {:dev, 0}, "dev", deadline, "scv_dev:dev:" <> target.env_id, :running}
         )
 
-        {:ok, reply(call(inv, op, args), drain(inv, []), read_only)}
+        {:ok, reply(scrub(inv, call(inv, op, args)), drain(inv, []), read_only)}
       after
         :ets.delete(@inflight, inv)
       end
@@ -72,6 +75,16 @@ defmodule Ket.Scripts.DevBridge do
   defp call(inv, op, args) do
     with {:ok, call} <- Dispatch.authorize(inv), do: Dispatch.run(call, op, args)
   end
+
+  # a secret net.fetch substituted never reaches the CLI, not even echoed back in the response body
+  defp scrub(inv, {:ok, %{body_b64: b64} = data}) when is_binary(b64) do
+    case Base.decode64(b64) do
+      {:ok, body} -> {:ok, %{data | body_b64: Base.encode64(Bridge.scrub(inv, body))}}
+      :error -> {:ok, data}
+    end
+  end
+
+  defp scrub(_inv, res), do: res
 
   defp reply({:ok, data}, would_do, ro),
     do: %{ok: true, data: data, would_do: would_do, read_only: ro}

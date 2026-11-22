@@ -7,7 +7,8 @@ defmodule Ket.Scripts.Bridge.TestMode do
   #     (secrets masked), body_preview}`, `events.trigger {name, props}`, any other `{op, args}`;
   #   * `mode: :mock`: reads answer from `mocks` (`kv` key => value, `connectors` name => rows, `fetch` [{url
   #     (prefix), method?, status?, headers?, body?}], `ops` op => data); an unmocked read is `unavailable`;
-  #   * `mode: :live_read`: reads hit real data (the capability checks still apply); `fetch` mocks still answer.
+  #   * `mode: :live_read`: reads hit real data (the capability checks still apply); `fetch` mocks still answer;
+  #   * `secrets.get` answers from `mocks.secrets` (name => value) in both modes, never from the vault.
   #
   # Capability, allowlist and quota checks ran before this, exactly as for a deployed invocation.
   alias Ket.Scripts.Bridge.Handlers
@@ -26,6 +27,9 @@ defmodule Ket.Scripts.Bridge.TestMode do
     send(test.sink, {:ket_would_do, call.inv, entry})
     {:ok, data}
   end
+
+  # the vault never answers a test, live_read included: the value would reach a scripts:write caller (03 §11)
+  def run(test, _call, "secrets.get", args, _real), do: mock(test.mocks, "secrets.get", args)
 
   def run(%{mode: :mock} = test, _call, op, args, _real), do: mock(test.mocks, op, args)
   def run(_test, _call, _op, _args, real), do: real.()
@@ -154,6 +158,18 @@ defmodule Ket.Scripts.Bridge.TestMode do
     case mocks["connectors"] do
       %{^name => rows} when is_list(rows) -> {:ok, %{rows: rows}}
       _ -> unmocked("appdb.query (connector #{inspect(name)})")
+    end
+  end
+
+  defp mock(mocks, "secrets.get", %{"name" => name}) do
+    case mocks["secrets"] do
+      %{^name => v} when is_binary(v) ->
+        {:ok, %{value: v}}
+
+      _ ->
+        {:error, :unavailable,
+         "no mock for secrets.get (#{inspect(name)}): add it to mocks.secrets (a test never reads the vault)",
+         nil}
     end
   end
 

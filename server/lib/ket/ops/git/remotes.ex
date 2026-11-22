@@ -287,7 +287,7 @@ defmodule Ket.Ops.GitRemotes.Common do
 
       true ->
         {:error,
-         Error.new(:forbidden, "setting the token needs secrets:write", %{
+         Error.new(:forbidden, "setting or retargeting the token needs secrets:write", %{
            permission: "secrets:write"
          })}
     end
@@ -550,13 +550,27 @@ defmodule Ket.Ops.GitRemotes.Update do
 
     with {:ok, r} <- Remotes.get(t.project_id, input.id),
          {:ok, env} <- Common.env(t, input.env_id || r.env_id),
-         :ok <- Common.secrets_allowed(actor, t, env, input),
+         :ok <- Common.secrets_allowed(actor, t, env, retarget(r, input, env)),
          {:ok, updated} <- update(actor, r, input, env),
          :ok <- Common.put_token(t, env, updated, input, actor),
          {:ok, updated, secret} <- webhook(updated, r, t, env, input.webhook) do
       {:ok, Common.render(actor, updated, secret), changes(r, updated)}
     end
   end
+
+  # 03 §21.6: sending the stored token elsewhere (url, kind, username or env) needs secrets:write like setting it
+  defp retarget(%{auth_secret: name} = r, input, env) when is_binary(name) do
+    moved? =
+      env.id != r.env_id or
+        Enum.any?([:url, :kind, :username], fn f ->
+          v = Map.get(input, f)
+          v != nil and to_string(v) != to_string(Map.get(r, f))
+        end)
+
+    if moved?, do: %{input | auth_secret: input.auth_secret || name}, else: input
+  end
+
+  defp retarget(_r, input, _env), do: input
 
   defp update(actor, r, input, env) do
     attrs =

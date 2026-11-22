@@ -27,7 +27,7 @@ defmodule Ket.Scripts.Replay do
   """
 
   alias Ket.Error
-  alias Ket.Scripts.{Dispatch, HookCatalog, Observe, Runtime}
+  alias Ket.Scripts.{Bridge, Dispatch, HookCatalog, Observe, Runtime}
   alias Ket.Scripts.Dispatch.{Effects, Result}
   alias Ket.Scripts.Observe.{Read, Redact, Writer}
 
@@ -311,6 +311,7 @@ defmodule Ket.Scripts.Replay do
       script: h.script,
       script_id: h[:script_id],
       deployment_id: t.deployment_id,
+      grants: t[:grants],
       on_behalf_of: t[:on_behalf_of]
     }
 
@@ -349,6 +350,7 @@ defmodule Ket.Scripts.Replay do
       Map.merge(job.target, %{
         scv_id: t.scv_id,
         capabilities: t.capabilities,
+        grants: t[:grants],
         on_behalf_of: t[:on_behalf_of],
         variant: if(job.background?, do: :background, else: :sync),
         request_path: job.family.request_path? and not job.background?,
@@ -385,6 +387,8 @@ defmodule Ket.Scripts.Replay do
 
     wall = System.monotonic_time(:microsecond) - t0
     {status, result, effects, error} = classify(resp, job.variant)
+    # 03 §11: what the test run returned never carries a secret value the bridge gave it
+    [result, effects] = Bridge.scrub(inv, [result, effects])
 
     body =
       case resp do

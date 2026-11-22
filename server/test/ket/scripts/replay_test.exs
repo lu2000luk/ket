@@ -331,6 +331,48 @@ defmodule Ket.Scripts.ReplayTest do
     assert out.version_key == @calc and out.script == "calc"
   end
 
+  test "captures and test runs never hold a secret's plaintext; a test never reads the vault",
+       c do
+    {:ok, _} =
+      Ket.Secrets.create(
+        %{org_id: c.owner.org_id, project_id: c.env.project_id},
+        %{name: "STRIPE_KEY", values: %{c.env.id => "sk_live_plaintext_42"}},
+        "test"
+      )
+
+    assert {:ok, _} =
+             Ops.run("script_settings.update", c.owner, %{
+               "env_id" => c.env.id,
+               "capture_ok_rate" => 1
+             })
+
+    Writer.capture_ok_rate(c.env.id)
+    :sys.get_state(Writer)
+    calls = [["secrets.get", %{"name" => "STRIPE_KEY"}]]
+
+    # the deployed hook gets the value and returns it; its capture keeps it masked
+    assert {:ok, %{results: [res]}} = dispatch!(c, "crash.report", %{"calls" => calls})
+    assert [%{"ok" => true, "data" => %{"value" => "sk_live_plaintext_42"}}] = res["answers"]
+    row = captured(c, "crash.report")
+
+    assert {:ok, out} = test_op(c, c.owner, %{"from" => %{"inv_id" => row.inv_id}})
+    assert out.mode == "live_read"
+    refute inspect(out) =~ "sk_live_plaintext_42"
+    assert [%{"data" => %{"value" => "[secret:STRIPE_KEY]"}}] = out.original["result"]["answers"]
+    # live_read too: secrets.get answers only from mocks.secrets
+    assert [%{"code" => "unavailable"}] = out.result["answers"]
+
+    assert {:ok, mocked} =
+             test_op(c, c.owner, %{
+               "hook" => "crash.report",
+               "fixture" => %{"calls" => calls},
+               "bridge" => "live_read",
+               "mocks" => %{"secrets" => %{"STRIPE_KEY" => "sk_test_mock"}}
+             })
+
+    assert [%{"ok" => true, "data" => %{"value" => "sk_test_mock"}}] = mocked.result["answers"]
+  end
+
   test "replay from a stored event rebuilds the ctx", %{fx: fx} = c do
     {:ok, bin} = Ket.ID.decode(c.env.id, "env")
     env_uuid = Ecto.UUID.load!(bin)

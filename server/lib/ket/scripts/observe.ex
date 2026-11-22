@@ -27,6 +27,7 @@ defmodule Ket.Scripts.Observe do
   """
 
   alias Ket.Ingest.Tail
+  alias Ket.Scripts.Bridge
   alias Ket.Scripts.Observe.{Read, Redact, Writer}
 
   @failures [:error, :timeout, :killed, :effect_rejected, :invalid_result]
@@ -235,12 +236,14 @@ defmodule Ket.Scripts.Observe do
         "user_id" => row.user_id,
         "request_id" => row.request_id,
         "ctx" => inv.ctx,
-        "output" => %{
-          "status" => Atom.to_string(inv.status),
-          "result" => resp["result"],
-          "effects" => list(resp["effects"]),
-          "error" => error_view(row)
-        }
+        # 03 §11: a returned or effected secret value never lands in a capture (the bridge still holds them here)
+        "output" =>
+          Bridge.scrub(row.inv_id, %{
+            "status" => Atom.to_string(inv.status),
+            "result" => resp["result"],
+            "effects" => list(resp["effects"]),
+            "error" => error_view(row)
+          })
       }
     }
   end

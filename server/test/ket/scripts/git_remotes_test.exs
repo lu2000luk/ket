@@ -246,6 +246,44 @@ defmodule Ket.Scripts.GitRemotesTest do
       assert {:ok, _} = Ops.run("git_remotes.delete", c.admin, %{project_id: c.prj.id, id: r.id})
       assert {:ok, %{remotes: []}} = Ops.run("git_remotes.list", c.dev, %{project_id: c.prj.id})
     end
+
+    test "sending a link's stored token elsewhere needs secrets:write", c do
+      assert {:ok, r} =
+               Ops.run("git_remotes.create", c.admin, %{
+                 project_id: c.prj.id,
+                 url: "https://github.com/acme/app.git",
+                 branch_map: [%{remote: "main", local: "env/dev"}],
+                 auth_secret: "GH_TOKEN",
+                 sync: false,
+                 webhook: false
+               })
+
+      update = fn actor, extra ->
+        Ops.run("git_remotes.update", actor, Map.merge(%{project_id: c.prj.id, id: r.id}, extra))
+      end
+
+      for moved <- [
+            %{url: "https://attacker.example/x.git"},
+            %{kind: "gitea"},
+            %{username: "someone"},
+            %{env_id: c.dev_env.id}
+          ] do
+        assert {:error, %Ket.Error{code: :forbidden, details: %{permission: "secrets:write"}}} =
+                 update.(c.dev, moved)
+      end
+
+      # the same values, or other fields, need no secrets:write
+      assert {:ok, _} =
+               update.(c.dev, %{
+                 url: r.url,
+                 kind: "github",
+                 auto_deploy: "canary",
+                 canary_percent: 10
+               })
+
+      assert {:ok, %{url: "https://attacker.example/x.git"}} =
+               update.(c.admin, %{url: "https://attacker.example/x.git"})
+    end
   end
 
   # --- syncs against the local bare repo ---------------------------------------------------------------------

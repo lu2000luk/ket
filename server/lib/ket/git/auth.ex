@@ -6,7 +6,8 @@ defmodule Ket.Git.Auth do
     `git`. shortcut: key grants (`match.branch`, #145) are not checked yet; they plug in after `Ket.Keys.authenticate/2`.
   - the member's login email and password (Argon2id), refused when the org requires 2FA or SSO (org settings
     `require_2fa` / `require_sso`, 01 §4.4): git can do neither, so such orgs use keys. A verified password is cached
-    for 5 minutes in ETS under `sha256(email ‖ password ‖ org)`, so a clone's 2–3 requests hash once.
+    for 5 minutes in ETS under `sha256(email ‖ password ‖ org)`, so a clone's 2–3 requests hash once; a hit still
+    re-reads the member, so disabling it or changing its password ends the cached login.
 
   Failures are counted per IP + username: after 10 in 5 minutes that pair is refused (`:rate_limited`) until the
   window ends. The table belongs to this process (one per node); a sweep drops expired rows every minute.
@@ -101,12 +102,12 @@ defmodule Ket.Git.Auth do
     digest = :crypto.hash(:sha256, [String.downcase(email), 0, password, 0, org.id])
     now = now()
 
-    case lookup({:ok, digest}) do
-      {member_id, exp} when exp > now ->
-        {:ok, member_actor(member_id, org)}
-
-      _ ->
-        verify(email, password, org, digest)
+    with {{member_id, hash}, exp} when exp > now <- lookup({:ok, digest}),
+         # a disabled member or a changed password ends the cached login: one indexed read, no Argon2
+         {%{id: ^member_id, password_hash: ^hash}, _role} <- Tenancy.login_member(email, org.id) do
+      {:ok, member_actor(member_id, org)}
+    else
+      _ -> verify(email, password, org, digest)
     end
   end
 
@@ -114,7 +115,7 @@ defmodule Ket.Git.Auth do
     case Tenancy.login_member(email, org.id) do
       {%{password_hash: hash} = m, _role} when is_binary(hash) ->
         if Argon2.verify_pass(password, hash) do
-          :ets.insert(@table, {{:ok, digest}, m.id, now() + @ttl_ms})
+          :ets.insert(@table, {{:ok, digest}, {m.id, hash}, now() + @ttl_ms})
           {:ok, member_actor(m.id, org)}
         else
           {:error, :invalid}
