@@ -152,7 +152,10 @@ defmodule Ket.Flags.LifecycleTest do
               ],
               next: nil
             }} =
-             Ops.run("flags.list_code_refs", c.actor, %{"project_id" => c.p.id, "key" => "inactive"})
+             Ops.run("flags.list_code_refs", c.actor, %{
+               "project_id" => c.p.id,
+               "key" => "inactive"
+             })
 
     # a re-upload replaces the branch's refs
     assert {:ok, %{stored: 0}} =
@@ -191,6 +194,7 @@ defmodule Ket.Flags.LifecycleTest do
 
     input = %{"project_id" => c.p.id, "key" => "f", "limit" => 4}
     assert {:ok, %{refs: page1, next: next}} = Ops.run("flags.list_code_refs", c.actor, input)
+
     assert {:ok, %{refs: page2, next: nil}} =
              Ops.run("flags.list_code_refs", c.actor, Map.put(input, "after", next))
 
@@ -234,7 +238,11 @@ defmodule Ket.Flags.LifecycleTest do
              )
 
     assert {:error, %Error{code: :invalid_input}} =
-             Ops.run("flags.exposures", c.actor, %{"env_id" => c.prod.id, "key" => "f", "days" => 91})
+             Ops.run("flags.exposures", c.actor, %{
+               "env_id" => c.prod.id,
+               "key" => "f",
+               "days" => 91
+             })
   end
 
   test "bad code refs are refused", c do

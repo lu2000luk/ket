@@ -25,6 +25,7 @@ defmodule Ket.Flags.Lifecycle do
 
   alias Ket.{Error, Repo, Tenancy}
   alias Ket.Flags.{CodeRef, EnvState, Flag}
+  alias Ket.Repo.Page
 
   @day_ms 86_400_000
   @launched_share 0.999
@@ -249,10 +250,10 @@ defmodule Ket.Flags.Lifecycle do
 
   @doc "A page of `code_refs/2` (`Ket.Repo.Page` cursor over repo, branch, path, line)."
   @spec code_refs_page(String.t(), String.t(), pos_integer() | nil, String.t() | nil) ::
-          {:ok, Ket.Repo.Page.page()} | {:error, Error.t()}
+          {:ok, Page.page()} | {:error, Error.t()}
   def code_refs_page(project_id, flag_key, limit, cursor),
     do:
-      Ket.Repo.Page.query(
+      Page.query(
         from(r in CodeRef, where: r.project_id == ^project_id and r.flag_key == ^flag_key),
         [asc: :repo, asc: :branch, asc: :path, asc: :line],
         limit,
