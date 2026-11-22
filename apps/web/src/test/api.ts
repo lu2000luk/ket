@@ -50,6 +50,7 @@ export const forbidden = () => {
 const ALL = [
   "insights:read",
   "sql:read",
+  "pii:read",
   "events:read",
   "users:read",
   "cohorts:read",

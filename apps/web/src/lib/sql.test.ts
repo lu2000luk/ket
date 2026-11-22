@@ -77,6 +77,29 @@ describe("sql helpers", () => {
     ]);
   });
 
+  it("sorts a time x ascending and drops unparseable times", () => {
+    const d = chartData(
+      {
+        columns: [
+          { name: "d", type: "Date" },
+          { name: "n", type: "UInt64" },
+        ],
+        rows: [
+          ["2026-03-02", 9],
+          ["garbage", 5],
+          ["2026-03-01", 2],
+        ],
+        sql: "",
+        meta: {},
+      },
+      { type: "line", x: "d", y: ["n"] },
+    );
+    expect(d.time).toBe(true);
+    expect(d.xs).toEqual([Date.UTC(2026, 2, 1) / 1000, Date.UTC(2026, 2, 2) / 1000]);
+    expect(d.ys).toEqual([[2, 9]]);
+    expect(d.labels).toEqual(["2026-03-01", "2026-03-02"]);
+  });
+
   it("reads ClickHouse times as UTC unless zoned", () => {
     expect(epochMs("2026-03-01 10:00:00.000")).toBe(Date.UTC(2026, 2, 1, 10));
     expect(epochMs("2026-03-01T10:00:00+01:00")).toBe(Date.UTC(2026, 2, 1, 9));

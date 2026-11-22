@@ -1,14 +1,24 @@
-// A SQL result as a uPlot line or bar chart (08 §2.2: uPlot for series; colors from the --chart-* tokens).
-// Lazy: only a result shown as a chart loads uPlot.
-import { useEffect, useRef } from "react";
+// A SQL result as a uPlot line or bar chart (08 §2.2: uPlot for series; colors from the CSS tokens, re-read on each
+// theme change). Lazy: only a result shown as a chart loads uPlot.
+import { useEffect, useRef, useState } from "react";
 import uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
 import { chartData, type SqlResult, type Viz } from "@/lib/sql";
 
-const color = (i: number) =>
-  getComputedStyle(document.documentElement)
-    .getPropertyValue(`--chart-${(i % 5) + 1}`)
-    .trim() || "#888";
+const token = (name: string, fallback: string) =>
+  getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+const color = (i: number) => token(`--chart-${(i % 5) + 1}`, "#888");
+
+/** Bumps on every `class` change of <html> (the theme toggles `dark` there), so the chart redraws in new colors. */
+function useThemeKey() {
+  const [key, setKey] = useState(0);
+  useEffect(() => {
+    const o = new MutationObserver(() => setKey((k) => k + 1));
+    o.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    return () => o.disconnect();
+  }, []);
+  return key;
+}
 
 export default function ResultChart({
   result,
@@ -20,11 +30,18 @@ export default function ResultChart({
   label: string;
 }) {
   const el = useRef<HTMLDivElement>(null);
+  const theme = useThemeKey();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `theme` only triggers a redraw with re-read tokens
   useEffect(() => {
     const host = el.current as HTMLElement;
-    const { xs, labels, ys } = chartData(result, viz);
-    const time = xs.length > 0 && xs.some((x, i) => x !== i);
+    const { xs, labels, ys, time } = chartData(result, viz);
     const bars = viz.type === "bar" ? uPlot.paths.bars?.({ size: [0.6, 64] }) : undefined;
+    const fg = token("--muted-foreground", "#666");
+    const axis = {
+      stroke: fg,
+      grid: { stroke: token("--border", "rgba(128,128,128,.15)"), width: 1 },
+      ticks: { stroke: token("--border", "rgba(128,128,128,.15)"), width: 1 },
+    };
     const u = new uPlot(
       {
         width: host.clientWidth || 800,
@@ -32,9 +49,12 @@ export default function ResultChart({
         scales: { x: { time } },
         axes: [
           time
-            ? {}
-            : { values: (_u: uPlot, splits: number[]) => splits.map((s) => labels[s] ?? "") },
-          {},
+            ? axis
+            : {
+                ...axis,
+                values: (_u: uPlot, splits: number[]) => splits.map((s) => labels[s] ?? ""),
+              },
+          axis,
         ],
         series: [
           {},
@@ -55,6 +75,6 @@ export default function ResultChart({
       ro.disconnect();
       u.destroy();
     };
-  }, [result, viz]);
+  }, [result, viz, theme]);
   return <div ref={el} role="img" aria-label={label} className="w-full" />;
 }

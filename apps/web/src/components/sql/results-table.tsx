@@ -40,9 +40,10 @@ export function ResultsTable({ result, label }: { result: SqlResult; label: stri
       <table className="w-full border-collapse text-sm" aria-rowcount={result.rows.length + 1}>
         <thead className="sticky top-0 z-10 bg-muted">
           <tr aria-rowindex={1}>
-            {result.columns.map((c) => (
+            {result.columns.map((c, i) => (
               <th
-                key={c.name}
+                // biome-ignore lint/suspicious/noArrayIndexKey: names repeat in joins (two `id` columns)
+                key={i}
                 scope="col"
                 className="whitespace-nowrap border-b px-3 py-2 text-start font-medium"
               >

@@ -7,6 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { CircleAlert, Download, Gauge, Play, Save, Square, Trash2 } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { isMac } from "@/components/shell/hotkeys";
 import { HistoryList, SavedList, SchemaBrowser } from "@/components/sql/panels";
 import { ResultsTable } from "@/components/sql/results-table";
 import { SaveDialog, type SaveValues } from "@/components/sql/save-dialog";
@@ -71,7 +72,8 @@ const ResultChart = lazy(() => import("@/components/sql/result-chart"));
 /** Async run knobs: the first answer waits `waitMs` server side, then the handle is polled every `pollMs`. */
 export const sqlTiming = { waitMs: 2000, pollMs: 500 };
 
-const INTERVALS = ["minute", "hour", "day", "week", "month", "year"];
+const INTERVALS = ["minute", "hour", "day", "week", "month", "year"] as const;
+const intervalLabel = (i: (typeof INTERVALS)[number]) => t(`sql.interval_${i}`);
 const DIALECTS: { value: Dialect; label: string }[] = [
   { value: "ketql", label: "KetQL" },
   { value: "clickhouse", label: "ClickHouse" },
@@ -91,6 +93,9 @@ type RunState =
   | { status: "done"; result: SqlResult }
   | { status: "error"; error: unknown }
   | { status: "cancelled" };
+
+type Estimate = { rows: number; marks: number; parts: number };
+type Translated = { sql: string; params: Record<string, unknown>; referenced_views: string[] };
 
 interface Draft {
   query: string;
@@ -128,6 +133,8 @@ const wait = (ms: number, signal: AbortSignal) =>
 function SqlPage() {
   const { project, env } = Route.useRouteContext();
   if (!can(project, "sql:read")) return <NoAccess />;
+  // sql.query / sql.download refuse raw rows without pii:read; say so instead of a page whose every run fails
+  if (!can(project, "pii:read")) return <NoAccess description={t("sql.no_pii")} />;
   return <SqlWorkspace key={env.id} />;
 }
 
@@ -147,14 +154,8 @@ function SqlWorkspace() {
   const [viz, setViz] = useState<Viz>({ type: "table" });
   const [current, setCurrent] = useState<Insight | null>(null);
   const [run, setRun] = useState<RunState>({ status: "idle" });
-  const [estimate, setEstimate] = useState<{ rows: number; marks: number; parts: number } | null>(
-    null,
-  );
-  const [translated, setTranslated] = useState<{
-    sql: string;
-    params: Record<string, unknown>;
-    referenced_views: string[];
-  } | null>(null);
+  const [estimateAt, setEstimate] = useState<(Estimate & { key: string }) | null>(null);
+  const [translatedAt, setTranslated] = useState<(Translated & { key: string }) | null>(null);
   const [aux, setAux] = useState<{ busy?: "estimate" | "translate" | "download"; error?: unknown }>(
     {},
   );
@@ -165,9 +166,26 @@ function SqlWorkspace() {
 
   const editor = useRef<EditorHandle | null>(null);
   const runCtl = useRef<AbortController | null>(null);
-  useEffect(() => () => runCtl.current?.abort(), []);
+  // the ClickHouse query of the run in flight, killed when the run is superseded or the page goes away
+  const runId = useRef<string | null>(null);
+  const stopRun = useCallback(() => {
+    runCtl.current?.abort();
+    const id = runId.current;
+    runId.current = null;
+    if (id) api.op("sql.query_cancel", { env_id: envId, query_id: id }).catch(() => {});
+  }, [api, envId]);
+  useEffect(() => stopRun, [stopRun]);
 
-  useEffect(() => writeDraft(envId, { query, dialect }), [envId, query, dialect]);
+  useEffect(() => {
+    const id = setTimeout(() => writeDraft(envId, { query, dialect }), 500);
+    return () => clearTimeout(id);
+  }, [envId, query, dialect]);
+
+  /** Outside edits (saved query, history, new) go to the editor imperatively; typing only flows out. */
+  const setText = useCallback((q: string) => {
+    setQuery(q);
+    editor.current?.setText(q);
+  }, []);
 
   const schemaQ = useOpQuery<SqlSchema>("sql.schema", { env_id: envId }, { staleTime: 5 * 60_000 });
 
@@ -182,7 +200,7 @@ function SqlWorkspace() {
     if (!loaded || !search.insight || loaded.id !== search.insight || !isSqlInsight(loaded)) return;
     const q = loaded.query;
     setCurrent(loaded);
-    setQuery(q.query);
+    setText(q.query);
     setDialect(q.dialect === "clickhouse" ? "clickhouse" : "ketql");
     setParams(
       Object.fromEntries(Object.entries(q.params ?? {}).map(([k, v]) => [k, v.default ?? ""])),
@@ -190,7 +208,7 @@ function SqlWorkspace() {
     const v = q.viz?.type === "line" || q.viz?.type === "bar" ? q.viz : { type: "table" as const };
     setViz(v);
     setResultTab(v.type === "table" ? "table" : "chart");
-  }, [loaded, search.insight]);
+  }, [loaded, search.insight, setText]);
 
   const paramDefs = useMemo(() => queryParams(query), [query]);
   const usedVars = useMemo(
@@ -202,6 +220,8 @@ function SqlWorkspace() {
       sqlInput(envId, { query, dialect, params, variables: dialect === "ketql" ? variables : {} }),
     [envId, query, dialect, params, variables],
   );
+  // estimate and translation describe the input they ran on; an edit hides them
+  const inputKey = JSON.stringify(input());
 
   const marker = useMemo(() => {
     if (run.status !== "error" || !(run.error instanceof ApiError)) return null;
@@ -213,22 +233,24 @@ function SqlWorkspace() {
 
   async function runQuery(refresh = false) {
     if (!query.trim()) return;
-    runCtl.current?.abort();
+    stopRun();
     const ctl = new AbortController();
     runCtl.current = ctl;
     const { signal } = ctl;
     setRun({ status: "running" });
     try {
-      let res = await api.op<SqlResult | QueryHandle>(
-        "sql.query",
-        {
-          ...input(),
-          async: true,
-          wait_ms: sqlTiming.waitMs,
-          ...(refresh ? { refresh: true } : {}),
-        },
-        { signal },
-      );
+      // not aborted with the run: a run cancelled during the first wait still learns its query_id to kill it
+      let res = await api.op<SqlResult | QueryHandle>("sql.query", {
+        ...input(),
+        async: true,
+        wait_ms: sqlTiming.waitMs,
+        ...(refresh ? { refresh: true } : {}),
+      });
+      if (signal.aborted) {
+        if (!("columns" in res) && res.status === "running")
+          api.op("sql.query_cancel", { env_id: envId, query_id: res.query_id }).catch(() => {});
+        return;
+      }
       let result: SqlResult | null = null;
       while (!result) {
         if ("columns" in res) {
@@ -252,6 +274,7 @@ function SqlWorkspace() {
           return;
         }
         if (signal.aborted) return;
+        runId.current = h.query_id;
         setRun({ status: "running", queryId: h.query_id, progress: h.progress });
         await wait(sqlTiming.pollMs, signal);
         res = await api.op<QueryHandle>(
@@ -268,13 +291,17 @@ function SqlWorkspace() {
       if (signal.aborted) return;
       setRun({ status: "error", error: e });
     } finally {
-      if (runCtl.current === ctl) runCtl.current = null;
+      if (runCtl.current === ctl) {
+        runCtl.current = null;
+        runId.current = null;
+      }
       void qc.invalidateQueries({ queryKey: ["sql.history"] });
     }
   }
 
   async function cancel() {
-    const id = run.status === "running" ? run.queryId : undefined;
+    const id = runId.current;
+    runId.current = null;
     runCtl.current?.abort();
     setRun({ status: "cancelled" });
     if (id) {
@@ -297,10 +324,12 @@ function SqlWorkspace() {
   }
 
   const doEstimate = () =>
-    aside("estimate", async () => setEstimate(await api.op("sql.estimate", input())));
+    aside("estimate", async () =>
+      setEstimate({ ...(await api.op<Estimate>("sql.estimate", input())), key: inputKey }),
+    );
   const doTranslate = () =>
     aside("translate", async () => {
-      setTranslated(await api.op("sql.translate", input()));
+      setTranslated({ ...(await api.op<Translated>("sql.translate", input())), key: inputKey });
       setResultTab("sql");
     });
   const doDownload = (format: "csv" | "json") =>
@@ -387,7 +416,7 @@ function SqlWorkspace() {
     if (i.id === search.insight && loaded?.id === i.id && isSqlInsight(loaded)) {
       // same insight again: reload its text
       setCurrent(loaded);
-      setQuery(loaded.query.query);
+      setText(loaded.query.query);
       return;
     }
     void navigate({ search: { insight: i.id } });
@@ -395,7 +424,7 @@ function SqlWorkspace() {
 
   function newQuery() {
     setCurrent(null);
-    setQuery("");
+    setText("");
     setParams({});
     setViz({ type: "table" });
     setRun({ status: "idle" });
@@ -404,11 +433,13 @@ function SqlWorkspace() {
   }
 
   function openRun(r: HistoryRun) {
-    setQuery(r.query);
+    setText(r.query);
     setDialect(r.dialect === "clickhouse" ? "clickhouse" : "ketql");
     editor.current?.focus();
   }
 
+  const estimate = estimateAt?.key === inputKey ? estimateAt : null;
+  const translated = translatedAt?.key === inputKey ? translatedAt : null;
   const canWrite = can(project, "insights:write");
   const running = run.status === "running";
   const result = run.status === "done" ? run.result : null;
@@ -448,7 +479,7 @@ function SqlWorkspace() {
 
       <section className="flex min-w-0 flex-1 flex-col gap-3" aria-labelledby="sql-title">
         <header className="flex flex-wrap items-center gap-2">
-          <h1 id="sql-title" className="me-auto font-semibold text-2xl">
+          <h1 id="sql-title" className="me-auto min-w-0 break-words font-semibold text-2xl">
             {current ? current.name : t("sql.title")}
             {current?.view_name && (
               <Badge variant="outline" className="ms-2 align-middle font-mono">
@@ -510,7 +541,10 @@ function SqlWorkspace() {
             <SqlEditor
               value={query}
               onChange={setQuery}
-              onRun={() => void runQuery()}
+              // a second Ctrl/Cmd+Enter while running is a no-op, not a second ClickHouse query
+              onRun={() => {
+                if (!running) void runQuery();
+              }}
               schema={schemaQ.data}
               error={marker}
               label={t("sql.editor")}
@@ -520,15 +554,18 @@ function SqlWorkspace() {
             />
           </Suspense>
         </div>
+        <p className="-mt-1 text-muted-foreground text-xs">
+          {t("sql.tab_hint", { keys: isMac() ? "Ctrl+Shift+M" : "Ctrl+M" })}
+        </p>
 
         {(paramDefs.length > 0 || usedVars.length > 0) && (
           <fieldset className="flex flex-wrap items-end gap-3 rounded-md border p-3">
             <legend className="px-1 text-muted-foreground text-sm">{t("sql.inputs")}</legend>
             {paramDefs.map((p) => (
-              <Field key={p.name} className="w-48">
-                <FieldLabel>
-                  <span className="font-mono">{p.name}</span>
-                  <span className="text-muted-foreground text-xs">{p.type}</span>
+              <Field key={p.name} className="w-48 min-w-0">
+                <FieldLabel className="min-w-0 flex-wrap">
+                  <span className="break-all font-mono">{p.name}</span>
+                  <span className="break-all text-muted-foreground text-xs">{p.type}</span>
                 </FieldLabel>
                 <Input
                   size="sm"
@@ -563,7 +600,7 @@ function SqlWorkspace() {
               <Field className="w-36">
                 <FieldLabel>{t("sql.interval")}</FieldLabel>
                 <Select
-                  items={INTERVALS.map((i) => ({ value: i, label: i }))}
+                  items={INTERVALS.map((i) => ({ value: i, label: intervalLabel(i) }))}
                   value={variables.interval ?? "day"}
                   onValueChange={(v) => setVariables((s) => ({ ...s, interval: String(v) }))}
                 >
@@ -573,7 +610,7 @@ function SqlWorkspace() {
                   <SelectPopup>
                     {INTERVALS.map((i) => (
                       <SelectItem key={i} value={i}>
-                        {i}
+                        {intervalLabel(i)}
                       </SelectItem>
                     ))}
                   </SelectPopup>
@@ -597,7 +634,7 @@ function SqlWorkspace() {
             <Button onClick={() => void runQuery()} disabled={!query.trim()}>
               <Play aria-hidden />
               {t("sql.run")}
-              <Kbd className="ms-1">Ctrl ↵</Kbd>
+              <Kbd className="ms-1">{isMac() ? "⌘ ↵" : "Ctrl ↵"}</Kbd>
             </Button>
           )}
           <Button
@@ -668,10 +705,12 @@ function SqlWorkspace() {
           </TabsList>
           <TabsPanel value="table" className="h-[28rem]">
             {result ? (
-              result.columns.length ? (
-                <ResultsTable result={result} label={t("sql.results")} />
-              ) : (
+              result.columns.length === 0 ? (
+                <p className="text-muted-foreground text-sm">{t("sql.no_columns")}</p>
+              ) : result.rows.length === 0 ? (
                 <p className="text-muted-foreground text-sm">{t("sql.no_rows")}</p>
+              ) : (
+                <ResultsTable result={result} label={t("sql.results")} />
               )
             ) : (
               <p className="text-muted-foreground text-sm">{t("sql.run_hint")}</p>
@@ -758,9 +797,13 @@ function RunStatus({ run }: { run: RunState }) {
     const p = run.progress;
     const pct = p?.fraction != null ? Math.round(p.fraction * 100) : null;
     return (
-      <div className="flex items-center gap-3" role="status" aria-live="polite">
+      <div className="flex items-center gap-3">
         <Spinner aria-hidden />
-        <span className="text-sm">
+        {/* announced once; the row counts beside it change on every poll and would chatter */}
+        <span className="sr-only" role="status">
+          {t("sql.running")}
+        </span>
+        <span className="text-sm" aria-hidden>
           {p?.read_rows != null
             ? t("sql.progress", {
                 rows: formatNumber(p.read_rows),

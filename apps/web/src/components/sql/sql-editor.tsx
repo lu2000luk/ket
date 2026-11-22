@@ -12,6 +12,8 @@ env.MonacoEnvironment ??= { getWorker: () => new EditorWorker() };
 
 export interface EditorHandle {
   insert(text: string): void;
+  /** Replaces the whole text (history, saved query, new) as one undoable edit. */
+  setText(text: string): void;
   focus(): void;
 }
 
@@ -138,7 +140,12 @@ export default function SqlEditor(props: SqlEditorProps) {
     });
     ed.current = editor;
     const subs: monaco.IDisposable[] = [
-      editor.onDidChangeModelContent(() => live.current.onChange(editor.getValue())),
+      editor.onDidChangeModelContent(() => {
+        const model = editor.getModel();
+        // an error marker points at text that is now edited; the next run sets a fresh one
+        if (model) monaco.editor.setModelMarkers(model, "ket", []);
+        live.current.onChange(editor.getValue());
+      }),
       monaco.languages.registerCompletionItemProvider("sql", {
         triggerCharacters: [".", "{", "'"],
         provideCompletionItems: (model, pos) => {
@@ -168,6 +175,13 @@ export default function SqlEditor(props: SqlEditorProps) {
         if (sel) editor.executeEdits("schema", [{ range: sel, text, forceMoveMarkers: true }]);
         editor.focus();
       },
+      setText(text) {
+        const model = editor.getModel();
+        if (!model || model.getValue() === text) return;
+        editor.pushUndoStop();
+        editor.executeEdits("outside", [{ range: model.getFullModelRange(), text }]);
+        editor.pushUndoStop();
+      },
       focus: () => editor.focus(),
     });
     return () => {
@@ -178,12 +192,8 @@ export default function SqlEditor(props: SqlEditorProps) {
     };
   }, []);
 
-  // outside edits (history, saved query) replace the text; typing round-trips unchanged
-  useEffect(() => {
-    const editor = ed.current;
-    if (editor && editor.getValue() !== props.value) editor.setValue(props.value);
-  }, [props.value]);
-
+  // `value` only seeds the editor: syncing every prop change would let a stale render echo eat a keystroke, so
+  // outside edits go through `EditorHandle.setText`
   useEffect(() => {
     const model = ed.current?.getModel();
     if (!model) return;

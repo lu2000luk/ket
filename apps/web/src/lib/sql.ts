@@ -142,26 +142,33 @@ export function defaultViz(columns: SqlColumn[]): Viz | null {
   return { type: isTimeType(x.type) ? "line" : "bar", x: x.name, y };
 }
 
-/** Columnar series for a chart: x as numbers (epoch seconds for times, the row index otherwise), y as numbers. */
+/** Columnar series for a chart: x as epoch seconds for a time column (rows sorted by it, unparseable ones
+ * dropped: uPlot needs ascending x), else the row index with `labels` as tick text; y as numbers. */
 export function chartData(
   result: SqlResult,
   viz: Viz,
-): { xs: number[]; labels: string[]; ys: (number | null)[][] } {
+): { xs: number[]; labels: string[]; ys: (number | null)[][]; time: boolean } {
   const xi = result.columns.findIndex((c) => c.name === viz.x);
   const time = xi >= 0 && isTimeType(result.columns[xi].type);
-  const labels = result.rows.map((r) => cellText(xi >= 0 ? r[xi] : ""));
-  const xs = result.rows.map((r, i) => {
-    const ms = time ? epochMs(String(r[xi])) : Number.NaN;
-    return Number.isNaN(ms) ? i : ms / 1000;
-  });
+  let rows = result.rows;
+  let xs: number[];
+  if (time) {
+    const keyed = rows
+      .map((r) => ({ r, x: epochMs(String(r[xi])) / 1000 }))
+      .filter((k) => !Number.isNaN(k.x))
+      .sort((a, b) => a.x - b.x);
+    rows = keyed.map((k) => k.r);
+    xs = keyed.map((k) => k.x);
+  } else xs = rows.map((_, i) => i);
+  const labels = rows.map((r) => cellText(xi >= 0 ? r[xi] : ""));
   const ys = (viz.y ?? []).map((name) => {
     const yi = result.columns.findIndex((c) => c.name === name);
-    return result.rows.map((r) => {
+    return rows.map((r) => {
       const n = Number(r[yi]);
       return yi < 0 || r[yi] === null || Number.isNaN(n) ? null : n;
     });
   });
-  return { xs, labels, ys };
+  return { xs, labels, ys, time };
 }
 
 /** A ClickHouse Date/DateTime JSON value (`2026-03-01`, `2026-03-01 10:00:00.000`, UTC unless zoned) as epoch ms. */

@@ -1,7 +1,7 @@
 // The SQL editor's side panels: schema browser (sql.schema, sql.column_values), saved queries and views
 // (insights.list kind sql) and the member's run history (sql.history).
-import { useInfiniteQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
 import { QueryError } from "@/components/states";
 import {
   Accordion,
@@ -210,6 +210,12 @@ function ValuesList({
   onInsert(text: string): void;
 }) {
   const [prefix, setPrefix] = useState("");
+  // one GROUP BY per pause in typing, not per key; the last list stays up meanwhile
+  const [sent, setSent] = useState("");
+  useEffect(() => {
+    const id = setTimeout(() => setSent(prefix), 250);
+    return () => clearTimeout(id);
+  }, [prefix]);
   const q = useOpQuery<{ values: { value: string; count: number }[] }>(
     "sql.column_values",
     {
@@ -217,9 +223,9 @@ function ValuesList({
       view,
       column,
       ...(property ? { property } : {}),
-      ...(prefix ? { prefix } : {}),
+      ...(sent ? { prefix: sent } : {}),
     },
-    { staleTime: 60_000 },
+    { staleTime: 60_000, placeholderData: keepPreviousData },
   );
   return (
     <div className="flex flex-col gap-2">
@@ -360,7 +366,10 @@ export function HistoryList({ envId, onOpen }: { envId: string; onOpen(run: Hist
               size="sm"
               className="h-auto w-full flex-col items-start py-1.5"
               onClick={() => onOpen(r)}
-              aria-label={t("sql.open_run", { when: formatDateTime(r.ran_at) })}
+              aria-label={t("sql.open_run", {
+                when: formatDateTime(r.ran_at),
+                query: r.query.trim().split(/\r?\n/)[0].slice(0, 120),
+              })}
             >
               <span className="line-clamp-2 w-full whitespace-pre-wrap break-all text-start font-mono text-xs">
                 {r.query}

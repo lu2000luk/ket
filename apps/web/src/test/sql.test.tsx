@@ -17,6 +17,7 @@ vi.mock("@/components/sql/sql-editor", () => ({
     useEffect(() => {
       p.onReady?.({
         insert: (s) => live.current.onChange(live.current.value + s),
+        setText: () => {},
         focus: () => {},
       });
     }, []);
@@ -46,7 +47,7 @@ const writer = () =>
         project(
           "app",
           [env("production", "production")],
-          ["sql:read", "insights:read", "insights:write"],
+          ["sql:read", "pii:read", "insights:read", "insights:write"],
         ),
       ]),
     ],
@@ -159,6 +160,86 @@ describe("SQL editor", () => {
     });
     const r = renderRoute(PATH, { api: setup({}, m) });
     expect(await r.findByText("No access")).toBeTruthy();
+  });
+
+  it("needs pii:read to run raw SQL", async () => {
+    const m = me({
+      orgs: [org("acme", [project("app", [env("production", "production")], ["sql:read"])])],
+    });
+    const r = renderRoute(PATH, { api: setup({}, m) });
+    expect(await r.findByText(/also needs the pii:read permission/)).toBeTruthy();
+  });
+
+  it("ignores Ctrl+Enter while a query runs", async () => {
+    sqlTiming.pollMs = 60_000;
+    const api = setup({ "sql.query": () => ({ status: "running", query_id: "qry_1" }) });
+    const r = renderRoute(PATH, { api });
+    const ed = await editor(r);
+    await r.user.click(r.getByRole("button", { name: /^Run Ctrl/ }));
+    await r.findByRole("button", { name: "Cancel" });
+    fireEvent.keyDown(ed, { key: "Enter", ctrlKey: true });
+    expect(api.calls.filter((c) => c.name === "sql.query")).toHaveLength(1);
+  });
+
+  it("kills the running query in ClickHouse when the page goes away", async () => {
+    sqlTiming.pollMs = 60_000;
+    const api = setup({
+      "sql.query": () => ({ status: "running", query_id: "qry_7" }),
+      "sql.query_cancel": () => ({ query_id: "qry_7", status: "cancelled" }),
+    });
+    const r = renderRoute(PATH, { api });
+    await editor(r);
+    await r.user.click(r.getByRole("button", { name: /^Run Ctrl/ }));
+    await r.findByRole("button", { name: "Cancel" });
+    r.unmount();
+    expect(api.calls.find((c) => c.name === "sql.query_cancel")?.input).toEqual({
+      env_id: "env_production",
+      query_id: "qry_7",
+    });
+  });
+
+  it("cancel during the first wait still kills the query once its id arrives", async () => {
+    let answer: (v: unknown) => void = () => {};
+    const api = setup({
+      "sql.query": () => new Promise((res) => (answer = res)),
+      "sql.query_cancel": () => ({ query_id: "qry_3", status: "cancelled" }),
+    });
+    const r = renderRoute(PATH, { api });
+    await editor(r);
+    await r.user.click(r.getByRole("button", { name: /^Run Ctrl/ }));
+    await r.user.click(await r.findByRole("button", { name: "Cancel" }));
+    expect(await r.findByText("Query cancelled.")).toBeTruthy();
+    answer({ status: "running", query_id: "qry_3" });
+    await waitFor(() =>
+      expect(api.calls.find((c) => c.name === "sql.query_cancel")?.input).toEqual({
+        env_id: "env_production",
+        query_id: "qry_3",
+      }),
+    );
+  });
+
+  it("says so when a query returns columns but no rows", async () => {
+    const r = renderRoute(PATH, { api: setup({ "sql.query": () => result([]) }) });
+    await editor(r);
+    await r.user.click(r.getByRole("button", { name: /^Run Ctrl/ }));
+    expect(await r.findByText("The query returned no rows.")).toBeTruthy();
+    expect(r.queryByRole("table")).toBeNull();
+  });
+
+  it("hides the estimate and translated SQL once the query changes", async () => {
+    const api = setup({
+      "sql.estimate": () => ({ rows: 10, marks: 1, parts: 1 }),
+      "sql.translate": () => ({ sql: "SELECT 'A'", params: {}, referenced_views: [] }),
+    });
+    const r = renderRoute(PATH, { api });
+    const ed = await editor(r);
+    await r.user.click(r.getByRole("button", { name: "Estimate" }));
+    await r.findByText(/Reads about 10 rows/);
+    await r.user.click(r.getByRole("button", { name: "Show ClickHouse SQL" }));
+    await r.findByText("SELECT 'A'");
+    type(ed, "SELECT 'B'");
+    expect(r.queryByText("SELECT 'A'")).toBeNull();
+    expect(r.queryByText(/Reads about 10 rows/)).toBeNull();
   });
 
   it("runs a query async-first and shows rows and stats; Ctrl+Enter runs too", async () => {
