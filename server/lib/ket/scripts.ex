@@ -49,7 +49,8 @@ defmodule Ket.Scripts do
       Ket.Storage,
       Ket.Tenancy,
       Ket.Types.JSON,
-      Ket.UserKV
+      Ket.UserKV,
+      Ket.Webhooks
     ],
     exports: [
       Bridge,
@@ -74,13 +75,16 @@ defmodule Ket.Scripts do
       EventHooks,
       EventHooks.StoredCounts,
       GitDeploy,
+      GitRemotes,
       HookCatalog,
       HookUser,
       Jobs.CanaryMonitor,
       Jobs.Cron,
       Jobs.Invoke,
+      Jobs.PollRemotes,
       Jobs.PruneCaptures,
       Jobs.Scheduler,
+      Jobs.SyncRemote,
       Jobs.WebhookReceive,
       Manifest,
       Observe,
@@ -98,7 +102,7 @@ defmodule Ket.Scripts do
     ]
 
   alias Ket.Scripts.{Build, Deployments}
-  alias Ket.Scripts.Jobs.{CanaryMonitor, PruneCaptures}
+  alias Ket.Scripts.Jobs.{CanaryMonitor, PollRemotes, PruneCaptures}
 
   @doc "Per-node children: the build task supervisor and registry, the esm.sh client pool, the quarantine hook."
   def child_specs,
@@ -116,11 +120,16 @@ defmodule Ket.Scripts do
   Oban queues and crontab run by `Ket.Jobs` on `jobs` nodes (03 §10.2, §14.3, 01 §7.5): `scripts` (durable
   invocations, retries, webhooks, cron) and `scripts_spill` (durable event hooks the edge's hook WAL consumer spilled
   over its budget); crontab: the per-minute cron scheduler, the daily ctx-capture prune and the per-minute canary
-  monitor sweep (03 §9.5).
+  monitor sweep (03 §9.5) and the per-minute linked-remote poll (03 §21.6).
   """
   def jobs,
     do: [
       queues: [scripts: 20, scripts_spill: 10],
-      crontab: [Ket.Scripts.Jobs.Scheduler.cron(), PruneCaptures.cron(), CanaryMonitor.cron()]
+      crontab: [
+        Ket.Scripts.Jobs.Scheduler.cron(),
+        PruneCaptures.cron(),
+        CanaryMonitor.cron(),
+        PollRemotes.cron()
+      ]
     ]
 end

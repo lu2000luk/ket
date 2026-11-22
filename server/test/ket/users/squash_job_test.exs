@@ -44,6 +44,7 @@ defmodule Ket.Users.Jobs.SquashJobTest do
              {"* * * * *", Ket.Scripts.Jobs.Scheduler},
              {"23 3 * * *", Ket.Scripts.Jobs.PruneCaptures},
              {"* * * * *", Ket.Scripts.Jobs.CanaryMonitor},
+             {"* * * * *", Ket.Scripts.Jobs.PollRemotes},
              {"17 4 * * *", Ket.Ingest.Jobs.RefreshGeoIP},
              {"7 * * * *", Ket.Events.Jobs.Discover},
              {"23 2 * * *", Ket.Behavior.Jobs.Compute, args: %{"mode" => "full"}},
