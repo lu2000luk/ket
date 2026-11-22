@@ -292,6 +292,7 @@ public class KetFlags internal constructor(private val k: Ket.Internals) {
             val p = vals
             vals = emptyMap()
             members = emptyMap()
+            active.clear() // `$active_flags` of the previous user must not tag the next one's crashes
             p
         }
         k.prefs.set(k.flagsKey, null)

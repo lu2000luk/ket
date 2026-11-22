@@ -155,7 +155,7 @@ public class UrlConnectionTransport(private val timeoutMs: Int = 30_000) : HttpT
     }
 }
 
-/** A memory queue: `persistence = false`, and the fallback when the platform store cannot open. */
+/** A memory queue: `persistence = false` and cookieless mode. */
 public class MemoryQueueStore(
     private val maxEvents: Int = QueueStore.MAX_EVENTS,
     private val maxBytes: Long = QueueStore.MAX_BYTES,

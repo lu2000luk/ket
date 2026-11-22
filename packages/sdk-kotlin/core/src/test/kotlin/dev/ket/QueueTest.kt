@@ -108,6 +108,19 @@ class QueueTest {
     }
 
     @Test
+    fun `Retry-After is capped at 5 min`() {
+        val e = Env()
+        e.http.batch.add { status(503, headers = mapOf("retry-after" to "86400")) }
+        val k = e.ket(Env.cfg(wire = Wire.JSON))
+        k.track("a")
+        k.flush()
+        e.s.run()
+        e.s.advance(300_000)
+        assertEquals(2, e.http.batches.size)
+        k.shutdown()
+    }
+
+    @Test
     fun `413 splits a batch in two with new batch ids and the same uuids`() {
         val e = Env()
         e.http.batch.add { status(413) }

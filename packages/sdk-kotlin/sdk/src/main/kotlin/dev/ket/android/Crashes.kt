@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
+import android.os.SystemClock
 import dev.ket.Ket
 
 private const val ANR_MS = 5_000L
@@ -32,11 +33,14 @@ internal class AnrWatchdog(private val ket: Ket, private val prefs: SharedPrefer
         while (!stopped) {
             ticked = false
             main.post { ticked = true }
+            val start = SystemClock.uptimeMillis()
             try {
                 sleep(ANR_MS)
             } catch (e: InterruptedException) {
                 return
             }
+            // overslept: the process was frozen (cached-apps freezer, SIGSTOP), so a missing tick says nothing
+            if (SystemClock.uptimeMillis() - start > 2 * ANR_MS) continue
             if (!ticked) {
                 if (!reported && !android.os.Debug.isDebuggerConnected()) {
                     reported = true

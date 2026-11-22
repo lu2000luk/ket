@@ -487,6 +487,7 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
         give(f)
         nextAt.remove(f.id)
         attempts.remove(f.id)
+        fresh.remove(f.id)
     }
 
     private fun identityFor(evs: List<KpkEvent>): List<KpkIdentity> = synchronized(lock) {
@@ -588,15 +589,16 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
 
     private fun useJson() = c.wire == Wire.JSON || forceJson
 
+    /** Capped at [BACKOFF_CAP]: a proxy in front of Ket must not stall the whole queue for hours. */
     private fun retryAfterMs(res: HttpResponse): Long {
         val v = res.headers["retry-after"] ?: return 0
-        v.trim().toLongOrNull()?.let { return maxOf(0, it * 1000) }
-        return try {
+        val ms = v.trim().toLongOrNull()?.let { if (it > Long.MAX_VALUE / 1000) Long.MAX_VALUE else it * 1000 } ?: try {
             val at = SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", Locale.US).parse(v)?.time ?: return 0
-            maxOf(0, at - clock.now())
+            at - clock.now()
         } catch (e: java.text.ParseException) {
             0
         }
+        return ms.coerceIn(0, BACKOFF_CAP.toLong())
     }
 
     private fun post(f: Frame): HttpResponse? {
@@ -671,6 +673,7 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
                 store.replace(f.id, emptyList())
                 nextAt.remove(f.id)
                 attempts.remove(f.id)
+                fresh.remove(f.id)
                 val j = jsonObject(String(res!!.body, Charsets.UTF_8))
                 if (j != null && j.containsKey("cfg_version")) synchronized(lock) { flagsInst }?.cfgVersion(j["cfg_version"])
                 continue
@@ -700,6 +703,7 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
                 if (store.replace(f.id, halves.map { it!!.record() })) halves.forEach { fresh.add(it!!.id) }
                 nextAt.remove(f.id)
                 attempts.remove(f.id)
+                fresh.remove(f.id)
                 continue
             }
             if (status == 415) {
@@ -876,7 +880,7 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
         drain(false)
     }
 
-    /** Stops capture, clears the queue, session and flag cache; only the decision is kept. */
+    /** Stops capture, clears the queue, stored crashes, session and flag cache; only the decision is kept. */
     public fun optOut() {
         synchronized(lock) {
             dec = false
@@ -885,7 +889,11 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
             save()
         }
         if (persist) prefs.set("ket:$h:flags", null)
-        io.execute { guard { store.clear() } }
+        io.execute {
+            guard { store.clear() }
+            // stored crashes carry the user's identity and token, recorded while consent was granted
+            guard { synchronized(crashSend) { crashes.ids().forEach(crashes::delete) } }
+        }
     }
 
     public fun hasOptedOut(): Boolean = synchronized(lock) { consentState() == ConsentMode.DENIED }

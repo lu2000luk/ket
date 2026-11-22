@@ -101,6 +101,18 @@ class FlagsTest {
     }
 
     @Test
+    fun `reset forgets the active flags of the previous user`() {
+        val e = env()
+        val k = e.ket(Env.cfg())
+        k.flags.getBool("b", false) // starts the load
+        e.s.run()
+        assertTrue(k.flags.getBool("b", false))
+        assertEquals(setOf("b"), k.flags.active().keys)
+        k.reset()
+        assertTrue(k.flags.active().isEmpty())
+    }
+
+    @Test
     fun `listeners see loads, changes and removals on reset`() {
         val e = env()
         val k = e.ket(Env.cfg())
