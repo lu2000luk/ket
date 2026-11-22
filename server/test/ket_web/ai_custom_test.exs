@@ -542,6 +542,9 @@ defmodule KetWeb.AICustomTest do
     assert hd(calls)["state"] == nil
     assert List.last(calls)["final"] == true
     assert Enum.all?(tl(calls), &(&1["state"] == %{"started" => true}))
+    # the client body rides on the first call only
+    assert [%{"content" => "hi"}] = hd(calls)["request"]["body"]["messages"]
+    assert Enum.all?(tl(calls), &(&1["request"]["body"] == nil))
 
     assert Enum.flat_map(calls, & &1["events"]) |> Enum.map(& &1["event"]) |> Enum.frequencies() ==
              %{"token" => 5, "done" => 1}
@@ -788,5 +791,117 @@ defmodule KetWeb.AICustomTest do
              })
 
     assert msg =~ "background"
+  end
+
+  test "rollback runs the deploy checks: a version without both directions does not go live", c do
+    version = fn number, ids ->
+      Repo.insert!(%Version{
+        script_id: c.script.id,
+        project_id: c.prj.id,
+        number: number,
+        status: :ready,
+        api_version: "2026-11",
+        compat_date: "2026-11-01",
+        bundle_sha256: :crypto.hash(:sha256, "b#{number}"),
+        source_sha256: :crypto.hash(:sha256, "s#{number}"),
+        manifest: %{
+          "hooks" => for(id <- ids, do: %{"id" => id, "options" => %{}}),
+          "capabilities" => %{},
+          "schedules" => []
+        },
+        deps: %{},
+        created_by: c.admin.id
+      })
+    end
+
+    plain = version.(1, [])
+
+    full =
+      version.(
+        2,
+        ["ai.provider.convertStream:cst"] ++
+          for(
+            slug <- ["cst", "syn"],
+            n <- ["convertRequest", "convertResponse"],
+            do: Custom.hook(slug, n)
+          )
+      )
+
+    live =
+      Repo.insert!(%Ket.Scripts.Deployment{
+        env_id: c.env.id,
+        script_id: c.script.id,
+        script_version_id: full.id,
+        track: :stable,
+        status: :active,
+        created_by: c.admin.id
+      })
+
+    assert {:error, %{code: :invalid_input, details: %{missing_hooks: [_ | _]}}} =
+             Ops.run("scripts.rollback", c.admin, %{
+               env_id: c.env.id,
+               script_id: "conv",
+               to_version_id: plain.id
+             })
+
+    assert Repo.reload(live).status == :active
+  end
+
+  test "upstream stream parsing: SSE split anywhere, CRLF/CR endings, an unterminated tail; raw lines" do
+    stream = "event: a\r\ndata: 1\r\n\r\ndata: x\rdata: y\r\rdata: é\n\ndata: {\"usage\":1}"
+
+    # every split point of the bytes gives the same events
+    for cut <- 0..byte_size(stream) do
+      <<x::binary-size(^cut), y::binary>> = stream
+      {e1, t1} = Custom.sse("", x)
+      {e2, t2} = Custom.sse(t1, y)
+
+      assert e1 ++ e2 ++ Custom.rest(true, t2) == [
+               %{"event" => "a", "data" => "1"},
+               %{"data" => "x\ny"},
+               %{"data" => "é"},
+               %{"data" => ~s({"usage":1})}
+             ]
+    end
+
+    # a CR at the end of a chunk may be half a CRLF: it is not a blank line yet
+    assert {[], t} = Custom.sse("", "data: 1\r")
+    assert {[], t} = Custom.sse(t, "\n")
+    assert {[%{"data" => "1"}], ""} = Custom.sse(t, "\n")
+
+    text = "{\"t\":\"é\"}\n{\"t\":\"b\"}\npartial"
+
+    for cut <- 0..byte_size(text) do
+      <<x::binary-size(^cut), y::binary>> = text
+      {e1, t1} = Custom.lines("", x)
+      {e2, t2} = Custom.lines(t1, y)
+      events = e1 ++ e2 ++ Custom.rest(false, t2)
+      # whole lines only: a codepoint split by the chunk boundary never makes an event base64
+      assert events == [
+               %{"data" => "{\"t\":\"é\"}\n"},
+               %{"data" => "{\"t\":\"b\"}\n"},
+               %{"data" => "partial"}
+             ]
+    end
+
+    assert Custom.rest(false, "") == []
+  end
+
+  test "emitted data splits on lone CR too; usage reports: all-zero is none, values clamped" do
+    assert IO.iodata_to_binary(Custom.sse_frame(nil, "a\revent: x")) ==
+             "data: a\ndata: event: x\n\n"
+
+    assert {:ok, nil} = Custom.usage(%{})
+    assert {:ok, nil} = Custom.usage(%{"inputTokens" => 0, "outputTokens" => 0})
+    assert {:ok, %{input: 0, upstream_cost_micros: 5}} = Custom.usage(%{"costMicros" => 5})
+
+    assert {:ok, %{input: 4_294_967_295, output: 4_294_967_295, upstream_cost_micros: cost}} =
+             Custom.usage(%{
+               "inputTokens" => 1.0e300,
+               "outputTokens" => 2 ** 40,
+               "costMicros" => 1.0e300
+             })
+
+    assert cost == 9_007_199_254_740_991
   end
 end

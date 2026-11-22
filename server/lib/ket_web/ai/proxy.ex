@@ -1191,13 +1191,18 @@ defmodule KetWeb.AI.Proxy do
     p = ctx.target.provider
     env = ctx.auth.env_id
     streams = ctx.req.stream and Custom.streams?(env, p)
-    # without convertStream the upstream call is non-streamed and the client stream is synthesized
-    base = Custom.ctx(p, %{ctx.attempt | n: n, stream: streams}, ctx.req.raw, env)
-    ctx = Map.put(ctx, :custom, %{base: base, streams: streams})
+    # the cap before the body is decoded into the ctx: bodies up to max_body_bytes are accepted
+    with :ok <- inline(ctx.req.raw) do
+      # without convertStream the upstream call is non-streamed and the client stream is synthesized
+      base = Custom.ctx(p, %{ctx.attempt | n: n, stream: streams}, ctx.req.raw, env)
+      # convertStream gets the client body on its first call only (a stream makes ~40 calls/s)
+      later = put_in(base, ["request", "body"], nil)
+      ctx = Map.put(ctx, :custom, %{base: base, later: later, streams: streams})
 
-    with :ok <- inline(ctx.req.raw),
-         {:ok, upstream} <- Custom.request(env, p, base, ctx.rid) do
-      custom_open(conn, ctx, upstream, n)
+      case Custom.request(env, p, base, ctx.rid) do
+        {:ok, upstream} -> custom_open(conn, ctx, upstream, n)
+        {:error, e} -> fail(conn, ctx, e, n)
+      end
     else
       {:error, e} -> fail(conn, ctx, e, n)
     end
@@ -1374,7 +1379,7 @@ defmodule KetWeb.AI.Proxy do
     acc.conn
   end
 
-  # upstream `text/event-stream` is parsed into events, anything else goes to the script as raw chunks
+  # upstream `text/event-stream` is parsed into events, anything else goes to the script as raw lines
   defp stream_acc(conn, r) do
     sse = String.contains?(content_type(r.headers, ""), "text/event-stream")
 
@@ -1383,7 +1388,8 @@ defmodule KetWeb.AI.Proxy do
       gone_at: nil,
       action: nil,
       hold: false,
-      sse: if(sse, do: "", else: nil),
+      sse: sse,
+      tail: "",
       pending: [],
       n: 0,
       bytes: 0,
@@ -1398,6 +1404,8 @@ defmodule KetWeb.AI.Proxy do
   end
 
   defp stream_end({:ok, acc}, ctx) do
+    # an unterminated last event or line (servers that close right after it) still reaches the script
+    acc = add(%{acc | tail: ""}, Custom.rest(acc.sse, acc.tail), "")
     {_, acc} = flush(acc, ctx, true)
     {stream_status(acc), acc}
   end
@@ -1452,14 +1460,13 @@ defmodule KetWeb.AI.Proxy do
     end
   end
 
-  defp buffer(%{sse: nil} = acc, bin), do: {:ok, add(acc, [Custom.raw_event(bin)], bin)}
-
   defp buffer(acc, bin) do
-    {events, tail} = Custom.sse(acc.sse, bin)
+    {events, tail} =
+      if acc.sse, do: Custom.sse(acc.tail, bin), else: Custom.lines(acc.tail, bin)
 
     if byte_size(tail) > Custom.max_inline(),
-      do: {:error, Error.new(:upstream_error, "an upstream stream event is over 1 MB")},
-      else: {:ok, add(%{acc | sse: tail}, events, bin)}
+      do: {:error, Error.new(:upstream_error, "an upstream stream event or line is over 1 MB")},
+      else: {:ok, add(%{acc | tail: tail}, events, bin)}
   end
 
   defp add(acc, events, bin),
@@ -1477,7 +1484,7 @@ defmodule KetWeb.AI.Proxy do
     case Custom.stream_batch(
            ctx.auth.env_id,
            p,
-           ctx.custom.base,
+           if(acc.flushed_at, do: ctx.custom.later, else: ctx.custom.base),
            events,
            acc.state,
            final,

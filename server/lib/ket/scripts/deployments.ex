@@ -370,6 +370,8 @@ defmodule Ket.Scripts.Deployments do
 
   defp rollback_stable(actor, t, s, cur, input) do
     with {:ok, v} <- rollback_version(s, cur, input[:to_version_id]),
+         # the version going live must pass the same checks as a deploy (04 §4.4 custom providers)
+         :ok <- deploy_checks(t, s, v),
          {:ok, approved_by} <- gate(actor, t, cur.granted_caps, v.manifest["capabilities"]) do
       put(actor, t, s, v, %{
         track: :stable,
