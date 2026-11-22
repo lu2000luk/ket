@@ -46,6 +46,7 @@ defmodule Ket.Scripts.GitDeploy do
   @max_parallel 4
   @slug ~r/^[a-z0-9][a-z0-9_-]{0,62}$/
   @canary_steps [25, 50, 100]
+  @ahead_limit 1000
 
   @doc "The env branch of environment slug `slug`."
   def env_ref(slug), do: "refs/heads/env/" <> slug
@@ -291,8 +292,15 @@ defmodule Ket.Scripts.GitDeploy do
   def tree_sha(%Version{} = v) do
     {files, pkg} =
       case Bundles.source(v) do
-        {:ok, src} -> {src.files, src.package_json}
-        {:error, _} -> {%{"MISSING_SOURCE" => "the sources of #{v.id} are not in storage\n"}, nil}
+        {:ok, src} ->
+          {src.files, src.package_json}
+
+        # only a source that is really gone gets the placeholder: it is stored for good
+        {:error, r} when r in [:no_source, :enoent] ->
+          {%{"MISSING_SOURCE" => "the sources of #{v.id} are not in storage\n"}, nil}
+
+        {:error, r} ->
+          raise "reading the sources of #{v.id} failed: #{inspect(r)}"
       end
 
     {:ok, t} = write_dir(v.project_id, files, pkg)
@@ -446,15 +454,22 @@ defmodule Ket.Scripts.GitDeploy do
     |> Enum.flat_map(fn {:ok, lines} -> lines end)
   end
 
+  # a `building` row whose build was interrupted (no build process, past the stale limit) counts as failed
   defp needs_build?(pid, slug, tree) do
-    not Repo.exists?(
-      from(v in Version,
-        join: s in Script,
-        on: s.id == v.script_id,
-        where:
-          v.project_id == ^pid and s.slug == ^slug and is_nil(s.deleted_at) and
-            v.tree_sha == ^tree and v.status in ^[:ready, :building]
-      )
+    pid
+    |> dir_versions(slug, tree)
+    |> where([v], v.status in ^[:ready, :building])
+    |> Repo.all()
+    |> Enum.all?(&(Store.expire(&1).status == :failed))
+  end
+
+  defp dir_versions(pid, slug, tree) do
+    from(v in Version,
+      join: s in Script,
+      on: s.id == v.script_id,
+      where:
+        v.project_id == ^pid and s.slug == ^slug and is_nil(s.deleted_at) and
+          v.tree_sha == ^tree
     )
   end
 
@@ -497,7 +512,7 @@ defmodule Ket.Scripts.GitDeploy do
       end)
 
     with {:ok, {v, build}} <- created,
-         {:ok, _} <- builder().run(v, build) do
+         {:ok, _} <- registered_run(v, build) do
       :ok
     else
       {:error, %Version{} = v} ->
@@ -505,8 +520,20 @@ defmodule Ket.Scripts.GitDeploy do
 
       {:error, e} ->
         m = if is_struct(e, Error), do: e.message, else: "invalid version"
-        {:ok, _} = Store.failed_version(s, input, m, actor.id)
+        # no row on failure: the gate then reports the dir as not built
+        _ = Store.failed_version(s, input, m, actor.id)
         {:error, m}
+    end
+  end
+
+  # registered like `Build.start/2`, so `Store.expire/1` tells a running build from an interrupted one
+  defp registered_run(v, build) do
+    {:ok, _} = Registry.register(Build.Registry, v.id, nil)
+
+    try do
+      builder().run(v, build)
+    after
+      Registry.unregister(Build.Registry, v.id)
     end
   end
 
@@ -642,18 +669,12 @@ defmodule Ket.Scripts.GitDeploy do
 
   # the version of a script directory: a ready one, else the newest
   defp version_of(pid, slug, tree) do
-    q =
-      from(v in Version,
-        join: s in Script,
-        on: s.id == v.script_id,
-        where:
-          v.project_id == ^pid and s.slug == ^slug and is_nil(s.deleted_at) and
-            v.tree_sha == ^tree,
-        order_by: [desc: v.number],
-        limit: 1
-      )
+    q = from(v in dir_versions(pid, slug, tree), order_by: [desc: v.number], limit: 1)
 
-    Repo.one(where(q, [v], v.status == :ready)) || Repo.one(q)
+    case Repo.one(where(q, [v], v.status == :ready)) || Repo.one(q) do
+      nil -> nil
+      v -> Store.expire(v)
+    end
   end
 
   # the deploy changes that make `env`'s live set equal `dirs` (03 §21.4 step 5)
@@ -891,11 +912,17 @@ defmodule Ket.Scripts.GitDeploy do
     with %Ref{sha: head} <- GitStore.ref(repo, env_ref(slug)),
          %Ref{sha: live} <- GitStore.ref(repo, deployed_ref(slug)) do
       load = &GitStore.bodies(repo.project_id, &1)
-      seen = Walk.closure(load, [live])
+      history = Enum.map(Walk.history(load, head, @ahead_limit), &elem(&1, 0))
 
-      load
-      |> Walk.history(head, 1000)
-      |> Enum.count(fn {sha, _} -> not MapSet.member?(seen, sha) end)
+      # usually the deployed commit is on the branch's first-parent line; else stop at its first ancestor there
+      case Enum.find_index(history, &(&1 == live)) do
+        nil ->
+          seen = Walk.commits(load, live, @ahead_limit)
+          Enum.count(Enum.take_while(history, &(not MapSet.member?(seen, &1))))
+
+        n ->
+          n
+      end
     else
       _ -> 0
     end

@@ -583,7 +583,8 @@ defmodule Ket.Ops.Environments.ProtectionUpdate do
 
   @impl true
   def run(_actor, input, opts) do
-    env = opts[:target].env
+    # re-read under lock: `settings` is rewritten whole, a stale copy would revert a concurrent settings change
+    env = Ket.Tenancy.lock_environment(opts[:target].env)
     old = List.wrap(env.settings["require_approval"])
     list = Enum.sort(Enum.uniq(input.require_approval))
 

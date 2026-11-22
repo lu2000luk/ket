@@ -233,14 +233,14 @@ defmodule Ket.Ops.Scripts.Update do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
+  def run(actor, input, opts) do
     with {:ok, s} <- Store.get_script(opts[:target].project_id, input.id),
          attrs =
            input
            |> Map.from_struct()
            |> Map.take([:name, :slug, :description])
            |> Map.reject(&(elem(&1, 1) == nil)),
-         {:ok, u} <- Store.update_script(s, attrs) do
+         {:ok, u} <- Store.update_script(s, attrs, actor.id) do
       changes = for {k, v} <- attrs, Map.get(s, k) != v, into: %{}, do: {k, [Map.get(s, k), v]}
       {:ok, Schemas.render_script(u), changes}
     end

@@ -6,7 +6,9 @@ defmodule Ket.Scripts.GitDeployTest do
 
   alias Ket.{Actor, Ops, Tenancy}
   alias Ket.Git.{Object, RefLog, Store}
-  alias Ket.Scripts.{Bundles, Deployment, DeployRequest, Dispatch, GitDeploy, Script, Version}
+  alias Ket.Ops.Environments.ProtectionUpdate
+  alias Ket.Scripts.{Bundles, Deployment, DeployRequest, DeployRequests, Dispatch, GitDeploy}
+  alias Ket.Scripts.{Script, Version}
   alias Ket.Tenancy.{Member, Membership, ProjectGrant}
 
   setup do
@@ -573,6 +575,164 @@ defmodule Ket.Scripts.GitDeployTest do
              Ops.run("deploy_requests.approve", c.admin, %{env_id: c.dev_env.id, id: dpr})
 
     assert v3.id in Enum.map(live(c.dev_env), & &1.script_version_id)
+
+    # the deployed ref is off the branch's first-parent line: ahead counts the branch commits it lacks
+    assert {:ok, %{envs: envs}} = Ops.run("git_repos.get", c.dev, %{project_id: c.prj.id})
+    assert %{ahead: 2} = Enum.find(envs, &(&1.slug == "dev"))
+  end
+
+  test "a decision of a request that is no longer pending is refused, not applied", c do
+    {:ok, _} = commit(c, c.admin, "env/production", [src("a", "// a1\n")])
+    protect(c, c.prod)
+    {:ok, %{deploy_request_id: id}} = commit(c, c.dev, "env/production", [src("a", "// a2\n")])
+    stale = Repo.get!(DeployRequest, id)
+    live_before = live(c.prod)
+
+    assert {:ok, %{status: :rejected}} =
+             Ops.run("deploy_requests.reject", c.admin, %{env_id: c.prod.id, id: id})
+
+    # an approve that read the row before the reject committed
+    assert {:error, %{code: :conflict}} =
+             DeployRequests.decide(stale, :applied, c.dev2, nil)
+
+    assert %{status: :rejected} = Repo.get!(DeployRequest, id)
+    assert live(c.prod) == live_before
+  end
+
+  test "a slug rename renames the env branch dirs; the next push keeps the script", c do
+    {:ok, _} = commit(c, c.dev, "env/dev", [src("welcome", "// w1\n")])
+    %Script{id: sid} = script(c, "welcome")
+    [%{id: dep_id}] = live(c.dev_env)
+
+    assert {:ok, %{slug: "welcome-mail"}} =
+             Ops.run("scripts.update", c.admin, %{
+               project_id: c.prj.id,
+               id: "welcome",
+               slug: "welcome-mail"
+             })
+
+    assert Map.keys(GitDeploy.dirs(c.prj.id, head(c, c.dev_env))) == ["welcome-mail"]
+    assert deployed(c, c.dev_env) == head(c, c.dev_env)
+    assert_deployed_is_live(c, c.dev_env)
+
+    # an unrelated push neither re-creates the old slug nor ends the renamed script
+    assert {:ok, %{messages: msgs}} =
+             commit(c, c.dev, "env/dev", [%{path: "README.md", content: "x"}])
+
+    assert fx(msgs) == []
+    refute Repo.get_by(Script, project_id: c.prj.id, slug: "welcome")
+    assert [%{id: ^dep_id, script_id: ^sid}] = live(c.dev_env)
+  end
+
+  test "an interrupted git build is rebuilt instead of blocking its tree", c do
+    {:ok, s} =
+      Ket.Scripts.Store.create_script(%{
+        project_id: c.prj.id,
+        slug: "stuck",
+        name: "Stuck",
+        runtime: :js,
+        origin: :git,
+        created_by: c.admin.id
+      })
+
+    {:ok, tree} = GitDeploy.write_dir(c.prj.id, %{"index.ts" => "// s\n"}, nil)
+
+    # the node died mid-build an hour ago: no build process, the row is still building
+    Repo.insert!(%Version{
+      script_id: s.id,
+      project_id: c.prj.id,
+      number: 1,
+      status: :building,
+      api_version: "2026-11",
+      compat_date: "2026-11-01",
+      tree_sha: tree,
+      created_by: c.admin.id,
+      inserted_at: DateTime.add(DateTime.utc_now(), -3600)
+    })
+
+    assert {:ok, %{messages: ["building scripts/stuck ... ok"]}} =
+             commit(c, c.dev, "feature", [src("stuck", "// s\n")])
+
+    assert [:failed, :ready] =
+             Repo.all(
+               from(v in Version,
+                 where: v.script_id == ^s.id,
+                 order_by: v.number,
+                 select: v.status
+               )
+             )
+  end
+
+  test "a version's tree keeps a non-default entry in script.json", c do
+    {:ok, s} =
+      Ket.Scripts.Store.create_script(%{
+        project_id: c.prj.id,
+        slug: "mainy",
+        name: "Mainy",
+        runtime: :js,
+        origin: :dashboard,
+        created_by: c.admin.id
+      })
+
+    files = %{"main.ts" => "// m\n"}
+
+    assert {:ok, v, _} =
+             Ket.Scripts.Store.new_version(s, %{files: files, entry: "main.ts"}, c.admin.id)
+
+    {:ok, tree} =
+      GitDeploy.write_dir(
+        c.prj.id,
+        Map.put(files, "script.json", ~s({\n  "entry": "main.ts"\n}\n)),
+        nil
+      )
+
+    assert v.tree_sha == tree
+  end
+
+  test "a version's tree is not written from a source that failed to read", c do
+    {:ok, s} =
+      Ket.Scripts.Store.create_script(%{
+        project_id: c.prj.id,
+        slug: "corrupt",
+        name: "Corrupt",
+        runtime: :js,
+        origin: :dashboard,
+        created_by: c.admin.id
+      })
+
+    # the stored bytes do not match their key: an integrity error, not a missing source
+    sha = :crypto.hash(:sha256, "the real archive")
+    {:ok, _} = Ket.Storage.put("script-sources/" <> Base.encode16(sha, case: :lower), "other")
+
+    v =
+      Repo.insert!(%Version{
+        script_id: s.id,
+        project_id: c.prj.id,
+        number: 1,
+        status: :ready,
+        api_version: "2026-11",
+        compat_date: "2026-11-01",
+        source_sha256: sha,
+        created_by: c.admin.id
+      })
+
+    assert_raise RuntimeError, ~r/reading the sources/, fn -> GitDeploy.tree_sha(v) end
+    assert Repo.get!(Version, v.id).tree_sha == nil
+  end
+
+  test "environments.protection_update keeps settings written since the env was loaded", c do
+    stale = c.prod
+    {:ok, _} = Tenancy.update_environment(c.prod, %{settings: %{"consent" => %{"mode" => "x"}}})
+
+    assert {:ok, _, _} =
+             ProtectionUpdate.run(
+               c.admin,
+               %{require_approval: ["scripts:deploy"]},
+               target: %{env: stale}
+             )
+
+    assert %{"consent" => %{"mode" => "x"}, "require_approval" => ["scripts:deploy"]} =
+             Tenancy.get_environment(c.prod.id).settings
   end
 
   test "scripts.deploy and scripts.rollback write commits on env/<env>", c do
