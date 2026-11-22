@@ -9,7 +9,8 @@ defmodule Ket.Crashes.Occurrences do
   `issue_id`.
 
   `opts`: `:conn` (default `Ket.CH.Read`), `:database` (default `ket`), `:mask_pii` (true: `distinct_id` and the
-  payload's `user` ids become nil, for callers without `pii:read`, 06 §5.4.3).
+  payload's `user` ids become nil and its breadcrumbs lose their free-form `data`, for callers without `pii:read`,
+  06 §5.4.3).
   """
 
   alias Ket.Error
@@ -289,12 +290,29 @@ defmodule Ket.Crashes.Occurrences do
         _ -> %{}
       end
 
-    if opts[:mask_pii] == true and is_map(event["user"]),
-      do: Map.put(event, "user", Map.new(event["user"], fn {k, _} -> {k, nil} end)),
-      else: event
+    if opts[:mask_pii] == true, do: mask(event), else: event
   rescue
     _ -> %{}
   end
+
+  defp mask(event) do
+    event =
+      if is_map(event["user"]),
+        do: Map.put(event, "user", Map.new(event["user"], fn {k, _} -> {k, nil} end)),
+        else: event
+
+    # breadcrumb `data` holds console arguments, form values and request bodies the SDK captured
+    case event["breadcrumbs"] do
+      crumbs when is_list(crumbs) ->
+        Map.put(event, "breadcrumbs", Enum.map(crumbs, &drop_data/1))
+
+      _ ->
+        event
+    end
+  end
+
+  defp drop_data(%{} = crumb), do: Map.delete(crumb, "data")
+  defp drop_data(crumb), do: crumb
 
   defp encode_cursor(%{ts: ts, id: id}),
     do: Base.url_encode64("#{DateTime.to_unix(ts, :millisecond)}:#{id}", padding: false)

@@ -18,6 +18,8 @@ defmodule Ket.Crashes.Normalize do
   is clamped to that day (as for events, 02 §6.5).
   """
 
+  alias Ket.Crashes.Context
+
   @max_exceptions 10
   @frames_old 50
   @frames_new 200
@@ -322,8 +324,15 @@ defmodule Ket.Crashes.Normalize do
   end
 
   defp extra(%{} = x) do
+    # `$active_flags` is bounded on its own so the 100-entry and 16 KiB limits never drop it
+    {flags, x} = Map.pop(x, "$active_flags")
     x = bound(x, @depth)
-    if byte_size(Jason.encode!(x)) > @max_extra, do: %{"_truncated" => true}, else: x
+    x = if byte_size(Jason.encode!(x)) > @max_extra, do: %{"_truncated" => true}, else: x
+
+    case Context.active_flags(%{"flags" => flags}) do
+      empty when empty == %{} -> x
+      flags -> Map.put(x, "$active_flags", flags)
+    end
   end
 
   defp extra(_), do: %{}

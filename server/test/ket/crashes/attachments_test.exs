@@ -120,7 +120,8 @@ defmodule Ket.Crashes.AttachmentsTest do
               %{
                 "timestamp" => (ts_ms - 2_000) / 1000,
                 "type" => "http",
-                "message" => "GET /cart 500"
+                "message" => "GET /cart 500",
+                "data" => %{"body" => "card=4111"}
               }
             ]
           },
@@ -212,6 +213,12 @@ defmodule Ket.Crashes.AttachmentsTest do
     assert {:error, %{code: :forbidden}} =
              Ops.run("attachments.get", agent, params, conn: c.fx.r)
 
+    # an MCP token is held to the same rule
+    mcp = %{agent | kind: :mcp, id: "key_x"}
+
+    assert {:error, %{code: :forbidden}} =
+             Ops.run("attachments.get", mcp, params, conn: c.fx.r)
+
     # past the retention: the object is pruned, the link is not_found
     assert {:ok, 2} = Attachments.prune(now: ts + 31 * 86_400_000)
 
@@ -295,7 +302,27 @@ defmodule Ket.Crashes.AttachmentsTest do
                conn: c.fx.r
              )
 
-    assert [%{"type" => "http", "message" => "GET /cart 500"}] = ctx.breadcrumbs
+    assert [%{"type" => "http", "message" => "GET /cart 500", "data" => _}] = ctx.breadcrumbs
+
+    # without pii:read the breadcrumbs lose their free-form data
+    agent = %Actor{
+      kind: :mcp,
+      id: "key_x",
+      org_id: c.org.id,
+      on_behalf_of: c.owner.id,
+      scopes: ["crashes:read"]
+    }
+
+    assert {:ok, masked} =
+             Ops.run(
+               "crashes.context",
+               agent,
+               %{"env_id" => c.env.id, "id" => payload["event_id"]},
+               conn: c.fx.r
+             )
+
+    assert [crumb] = masked.breadcrumbs
+    assert crumb["message"] == "GET /cart 500" and not Map.has_key?(crumb, "data")
     assert [%{event: "checkout_started", pathname: "/checkout"}] = ctx.events_before
 
     assert [beta, ghost, checkout] = ctx.flags
