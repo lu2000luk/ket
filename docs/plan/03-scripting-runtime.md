@@ -1079,7 +1079,11 @@ declare global {
     }
     interface AiClientResponse { status?: number; headers?: Record<string, string>; body: AiPayload; usage?: AiUsageReport }
     interface AiStreamEvent { readonly event?: string | null; readonly data?: string; readonly base64?: string }
-    interface AiStreamResult { emit: ReadonlyArray<{ event?: string; data?: string; base64?: string }>; state?: JsonValue; usage?: AiUsageReport }
+    interface AiStreamResult {
+      emit: ReadonlyArray<{ event?: string; data?: string; base64?: string }>; state?: JsonValue; usage?: AiUsageReport;
+      /** The upstream failed mid-stream (emit already holds the client's error event): Ket ends the stream and records it as failed. */
+      error?: { code?: string; message?: string };
+    }
     interface AiErrorVerdict { action: "retry" | "fallback" | "fatal"; code?: string; retryAfterMs?: number; message?: string }
     interface AiProviderContext extends BaseContext {
       readonly provider: { readonly id: string; readonly slug: string; readonly baseUrl: string; readonly settings: Readonly<JsonObject> };

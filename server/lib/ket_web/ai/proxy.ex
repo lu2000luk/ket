@@ -713,7 +713,8 @@ defmodule KetWeb.AI.Proxy do
     }
   end
 
-  defp stream_status(%{error: %Error{}}), do: :error
+  defp stream_status(%{error: %Error{code: :provider_script_failed}}), do: :error
+  defp stream_status(%{error: %Error{}}), do: :upstream_error
   defp stream_status(%{action: a}) when a != nil, do: :client_aborted
   defp stream_status(_), do: :ok
 
@@ -785,12 +786,18 @@ defmodule KetWeb.AI.Proxy do
             usage: out.usage || acc.usage
         }
 
-        if out.events == 0, do: {:cont, acc}, else: write_frames(acc, out.frames, ctx)
+        acc |> write_frames(out.frames, ctx) |> stream_failed(out.error)
 
       {:error, e} ->
         {:halt, script_fail(acc, ctx, e)}
     end
   end
+
+  # the script reported an upstream failure mid-stream: its error event is written, end the stream as failed
+  defp stream_failed(res, nil), do: res
+  defp stream_failed({_, acc}, e), do: {:halt, %{acc | error: e}}
+
+  defp write_frames(acc, [], _ctx), do: {:cont, acc}
 
   defp write_frames(acc, frames, ctx) do
     acc = %{

@@ -364,15 +364,18 @@ defmodule Ket.AI.Adapter.Custom do
   def to_response(_), do: {:error, "the result is not an object"}
 
   @doc """
-  An `AiStreamResult` → `{:ok, %{frames: iodata, events: n, state, usage}}` or `{:error, message}`: each emit
-  `{event?, data}` becomes an SSE frame, `{base64}` its raw bytes.
+  An `AiStreamResult` → `{:ok, %{frames: iodata, events: n, state, usage, error}}` or `{:error, message}`: each
+  emit `{event?, data}` becomes an SSE frame, `{base64}` its raw bytes. `error` (`{code?, message?}`) says the upstream
+  failed mid-stream (the script already emitted the client's error event): Ket ends the stream and records the failure.
   """
   @spec to_stream(term()) :: {:ok, map()} | {:error, String.t()}
   def to_stream(%{} = r) do
     with {:ok, frames} <- frames(r["emit"]),
          :ok <- state_size(r["state"]),
-         {:ok, usage} <- usage(r["usage"]) do
-      {:ok, %{frames: frames, events: length(frames), state: r["state"], usage: usage}}
+         {:ok, usage} <- usage(r["usage"]),
+         {:ok, error} <- stream_error(r["error"]) do
+      {:ok,
+       %{frames: frames, events: length(frames), state: r["state"], usage: usage, error: error}}
     end
   end
 
@@ -490,6 +493,19 @@ defmodule Ket.AI.Adapter.Custom do
 
   defp data_lines(data),
     do: data |> String.split(["\r\n", "\n"]) |> Enum.map(&["data: ", &1, "\n"])
+
+  defp stream_error(nil), do: {:ok, nil}
+
+  defp stream_error(%{} = e) do
+    code = Map.get(@verdict_codes, e["code"], :upstream_error)
+
+    msg =
+      if is_binary(e["message"]) and e["message"] != "", do: String.slice(e["message"], 0, 500)
+
+    {:ok, Error.new(code, msg || "the provider failed mid-stream")}
+  end
+
+  defp stream_error(_), do: {:error, "error must be an object {code?, message?}"}
 
   defp state_size(nil), do: :ok
 

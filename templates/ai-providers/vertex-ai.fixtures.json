@@ -173,7 +173,6 @@
         "stream": {
           "emit": [
             { "data": "{\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Hi\"}}]}" },
-            {},
             { "data": "[DONE]" }
           ],
           "usage": { "inputTokens": 6, "outputTokens": 2, "cacheReadTokens": 3 }
@@ -214,7 +213,7 @@
       }
     },
     {
-      "name": "upstream 401: the token cache is dropped and the attempt retried",
+      "name": "upstream 401: provider_auth_failed, fatal (a retry would sign the same JWT)",
       "input": {
         "client_format": "gemini.generate",
         "model": "gemini-2.5-flash",
@@ -224,7 +223,7 @@
           "body": { "error": { "code": 401, "status": "UNAUTHENTICATED" } }
         }
       },
-      "expect": { "verdict": { "action": "retry", "code": "provider_auth_failed" } }
+      "expect": { "verdict": { "action": "fatal", "code": "provider_auth_failed" } }
     },
     {
       "name": "openai.responses clients are refused (fail closed: 502 provider_script_failed)",

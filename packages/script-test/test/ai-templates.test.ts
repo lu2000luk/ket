@@ -288,7 +288,8 @@ describe("bedrock-sigv4: signing and the event stream", () => {
     const o1 = r1.result as J;
     expect(o1.emit.map((e: J) => e.event)).toEqual(["message_start", "content_block_start"]);
     expect(JSON.parse(o1.emit[0].data)).toEqual(EVENTS[0]);
-    expect(o1.usage).toBeUndefined();
+    // usage on every batch, so an abort before the final call still has message_start's counts
+    expect(o1.usage).toMatchObject({ inputTokens: 12, outputTokens: 1 });
     expect(o1.state.buf.length).toBeGreaterThan(0);
 
     const r2 = await call(
@@ -334,5 +335,67 @@ describe("bedrock-sigv4: signing and the event stream", () => {
       type: "error",
       error: { type: "rate_limit_error", message: "Too many requests" },
     });
+    // reported to Ket too, so the request is recorded as failed and its usage estimated
+    expect((r.result as J).error).toEqual({ code: "rate_limited", message: "Too many requests" });
+  });
+
+  const scopeOf = (r: J) =>
+    /Credential=[^/]+\/\d{8}\/([^/]+)\//.exec((r.result as J).headers.authorization)?.[1];
+
+  test("the region comes from VPC endpoint and .cn hosts; a non-AWS host fails closed", async () => {
+    const input = { client_format: "anthropic.messages", model: "m", body: { messages: [] } };
+    for (const [base, region] of [
+      ["https://vpce-0abc-1xyz.bedrock-runtime.eu-west-3.vpce.amazonaws.com", "eu-west-3"],
+      ["https://bedrock-runtime.cn-north-1.amazonaws.com.cn", "cn-north-1"],
+      ["https://bedrock-runtime.us-gov-west-1.amazonaws.com", "us-gov-west-1"],
+    ]) {
+      const r = await call(
+        "bedrock",
+        "convertRequest",
+        ctx("bedrock", base, input),
+        script,
+        secrets,
+      );
+      expect(r.status).toBe("ok");
+      expect(scopeOf(r)).toBe(region);
+    }
+    const bad = "https://bedrock-runtime.us-east-1.amazonaws.com.evil.io";
+    const r = await call("bedrock", "convertRequest", ctx("bedrock", bad, input), script, secrets);
+    expect(r.status).toBe("error");
+    expect(r.error?.message ?? "").toContain("base_url must be");
+  });
+
+  test("a client anthropic_version does not override Bedrock's", async () => {
+    const input = {
+      client_format: "anthropic.messages",
+      model: "m",
+      body: { anthropic_version: "2023-06-01", messages: [] },
+    };
+    const r = await call(
+      "bedrock",
+      "convertRequest",
+      ctx("bedrock", fx.base_url, input),
+      script,
+      secrets,
+    );
+    expect(JSON.parse((r.result as J).body).anthropic_version).toBe("bedrock-2023-05-31");
+  });
+
+  test("the usage-only openai.chat chunk reaches a client that asked for include_usage", async () => {
+    const usage = '{"choices":[],"usage":{"prompt_tokens":9,"completion_tokens":2}}';
+    const r = await call(
+      "bedrock",
+      "convertStream",
+      ctx(
+        "bedrock",
+        fx.base_url,
+        { model: "m", stream: true, body: { stream_options: { include_usage: true } } },
+        { events: [{ data: usage }, { data: "[DONE]" }], state: null, final: true },
+      ),
+      script,
+      secrets,
+    );
+    expect((r.result as J).emit).toEqual([{ data: usage }, { data: "[DONE]" }]);
+    expect((r.result as J).usage).toMatchObject({ inputTokens: 9, outputTokens: 2 });
   });
 });
