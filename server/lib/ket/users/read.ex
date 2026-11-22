@@ -1,0 +1,519 @@
+defmodule Ket.Users.Read do
+  @moduledoc """
+  End-user reads on ClickHouse (02 §9, §15): the users list, a profile, its devices and event counts, and the raw
+  event rows behind a user's timeline and the dashboard's event explorer. Every statement is scoped to one env
+  (`{env:UUID}`); ids, names and values are bound params, only validated filters (`Ket.Query.Filter`) reach SQL.
+  Users are canonical (merged identities count once, `ket_canon`), newest activity first.
+
+    * `list/2` reads the `users` aggregate (first/last seen, events, latest app user id, country, OS, app version)
+      with each user's current properties; `filters` are `user` and `cohort` scope filters, `search` matches the app
+      user id (substring), an exact anonymous / app user id or `usr_` id, and the `email` / `name` properties.
+    * `get/3`: the same aggregate for one user plus properties, the merged ids and the distinct ids seen.
+    * `devices/3`, `event_counts/3`: `user_devices` and `user_event_counts`.
+    * `events/2`: `events` rows, newest first, optionally of one user (`users.timeline`), by event names, any
+      insight filters and a time range (`events.list`).
+
+  `opts[:mask]` (a `MapSet` of PII-tagged keys, OD-26) replaces those property values with `"[pii]"`.
+  """
+  alias Ket.Error
+  alias Ket.Query.{Ctx, Filter, Limits, Params, Validate}
+
+  @max_page 1000
+  @max_ids 100
+  @search_props ["email", "name", "$email", "$name"]
+
+  # ---- users list ----
+
+  @doc """
+  One page of canonical users by last seen. `opts`: `:filters` (checked by `Ket.Query.Validate`; scopes `user`,
+  `cohort`), `:search`, `:limit` (1..1000, default 100), `:after` (`next`), `:mask`, `:conn`, `:database`,
+  `:canon_fn`.
+  """
+  def list(env_id, opts) do
+    limit = page(opts[:limit], 100)
+
+    with {:ok, ctx} <- ctx(env_id, opts),
+         {:ok, filters} <- user_filters(opts[:filters] || [], ctx),
+         {:ok, cursor} <- cursor(opts[:after]),
+         {:ok, search} <- search(env_id, opts[:search], opts[:mask]),
+         {sql, params} = list_sql(ctx, filters, search, cursor, limit),
+         {:ok, rows} <- query(ctx, opts, sql, params),
+         {:ok, props} <- props_of(ctx, opts, Enum.map(rows, &hd/1)) do
+      users =
+        for [u | _] = row <- rows,
+            do: Map.put(summary(row), :properties, mask(Map.get(props, u, %{}), opts[:mask]))
+
+      {:ok, %{users: users, next: if(length(rows) == limit, do: encode(List.last(rows)))}}
+    end
+  end
+
+  defp user_filters(filters, ctx) do
+    with {:ok, fs} <- Validate.filters(filters, ctx.limits) do
+      if Enum.all?(fs, &(&1.scope in ["user", "cohort"])),
+        do: {:ok, fs},
+        else: {:error, Error.new(:invalid_input, "user filters take scope user or cohort")}
+    end
+  end
+
+  @agg """
+  min(first_seen) AS fs, max(last_seen) AS ls, sum(event_count) AS n, argMaxIfMerge(app_user_id) AS app,
+  argMaxMerge(last_country) AS country, argMaxMerge(last_os) AS os, argMaxMerge(last_app_version) AS ver
+  """
+
+  defp list_sql(ctx, filters, search, cursor, limit) do
+    params = Params.new(ctx.env_id, "UTC", ctx.now)
+    {preds, params} = Enum.map_reduce(filters, params, &Filter.sql(&1, ctx, &2))
+    {outer, params} = search_preds(search, ctx, params)
+    {after_preds, params} = after_preds(cursor, params)
+
+    sql = """
+    SELECT toString(u), fs, ls, n, app, country, os, ver FROM (
+      SELECT #{ctx.canon_fn}(user_id) AS u, #{@agg}
+      FROM #{ctx.database}.users
+      WHERE env_id = {env:UUID}#{Enum.map_join(preds, "", &" AND #{&1}")}
+      GROUP BY u
+    )
+    WHERE 1#{Enum.map_join(outer ++ after_preds, "", &" AND #{&1}")}
+    ORDER BY ls DESC, u LIMIT #{limit}
+    """
+
+    {sql, params.map}
+  end
+
+  defp search(_env_id, nil, _mask), do: {:ok, nil}
+
+  defp search(_env_id, "usr_" <> _ = s, _mask) do
+    with {:ok, u} <- user_uuid(s), do: {:ok, {:user, u}}
+  end
+
+  defp search(env_id, s, mask) do
+    derived =
+      for kind <- [:anonymous, :app_user],
+          do: env_id |> Ket.ID.derive_user(kind, s) |> user_uuid() |> elem(1)
+
+    # PII-tagged keys are not searchable without pii:read (the match would reveal the value)
+    keys = Enum.reject(@search_props, &(mask && MapSet.member?(mask, &1)))
+    {:ok, {:text, s, derived, keys}}
+  end
+
+  defp search_preds(nil, _ctx, params), do: {[], params}
+
+  defp search_preds({:user, u}, ctx, params) do
+    {p, params} = Params.bind(params, u, "UUID")
+    {["u = #{ctx.canon_fn}(#{p})"], params}
+  end
+
+  defp search_preds({:text, s, derived, keys}, ctx, params) do
+    {p, params} = Params.bind(params, s, "String")
+    {ids, params} = Params.bind(params, derived, "Array(String)")
+    {ks, params} = Params.bind(params, keys, "Array(String)")
+
+    props =
+      "SELECT #{ctx.canon_fn}(user_id) FROM #{ctx.database}.user_properties " <>
+        "WHERE env_id = {env:UUID} AND has(#{ks}, key) AND is_deleted = 0 " <>
+        "AND positionCaseInsensitiveUTF8(JSONExtractString(value), #{p}) > 0"
+
+    {[
+       "(positionCaseInsensitiveUTF8(app, #{p}) > 0 OR " <>
+         "has(arrayMap(x -> #{ctx.canon_fn}(toUUID(x)), #{ids}), u) OR u IN (#{props}))"
+     ], params}
+  end
+
+  defp after_preds(nil, params), do: {[], params}
+
+  defp after_preds({ms, u}, params) do
+    {c, params} = Params.bind(params, ms, "Int64")
+    {k, params} = Params.bind(params, u, "UUID")
+    t = "toUnixTimestamp64Milli(ls)"
+    {["(#{t} < #{c} OR (#{t} = #{c} AND u > #{k}))"], params}
+  end
+
+  defp summary([u, fs, ls, n, app, country, os, ver]) do
+    %{
+      user_id: usr(u),
+      app_user_id: blank(app),
+      first_seen: fs,
+      last_seen: ls,
+      event_count: n,
+      country: blank(country),
+      os: blank(os),
+      app_version: blank(ver)
+    }
+  end
+
+  # ---- one user ----
+
+  @doc """
+  The profile of `user_id` (a `usr_` id; a merged-away id resolves to its canonical user): the `list/2` fields plus
+  `initial_referring_domain`, `initial_utm_source`, `properties`, `merged_ids` (`[%{user_id, distinct_id, reason,
+  merged_at}]`) and `distinct_ids` (`[%{distinct_id, first_seen, last_seen, event_count}]`, at most 100 each).
+  `not_found` when the user has neither events nor properties.
+  """
+  def get(env_id, user_id, opts) do
+    with {:ok, ctx} <- ctx(env_id, opts),
+         {:ok, u} <- user_uuid(user_id),
+         params = %{"env" => ctx.env_id, "u" => u},
+         {:ok, [row]} <- query(ctx, opts, profile_sql(ctx), params),
+         [canon | _] = row,
+         {:ok, props} <- props_of(ctx, opts, [canon]),
+         {:ok, merged} <- query(ctx, opts, merged_sql(ctx), params),
+         {:ok, distinct} <- query(ctx, opts, distinct_sql(ctx), params) do
+      props = Map.get(props, canon, %{})
+
+      if List.last(row) == 0 and props == %{} and merged == [] do
+        {:error, Error.new(:not_found, "user not found")}
+      else
+        {:ok, profile(row, props, merged, distinct, opts[:mask])}
+      end
+    end
+  end
+
+  defp profile_sql(ctx) do
+    """
+    SELECT toString(#{ctx.canon_fn}({u:UUID})), #{@agg},
+           argMinMerge(initial_referring_domain), argMinMerge(initial_utm_source), count()
+    FROM #{ctx.database}.users
+    WHERE env_id = {env:UUID} AND #{ctx.canon_fn}(user_id) = #{ctx.canon_fn}({u:UUID})
+    """
+  end
+
+  defp merged_sql(ctx) do
+    """
+    SELECT toString(from_user_id), argMax(from_distinct_id, version), toString(argMax(reason, version)),
+           max(created_at)
+    FROM #{ctx.database}.user_id_overrides
+    WHERE env_id = {env:UUID}
+    GROUP BY from_user_id
+    HAVING argMax(is_deleted, version) = 0 AND from_user_id != #{ctx.canon_fn}({u:UUID})
+       AND #{ctx.canon_fn}(from_user_id) = #{ctx.canon_fn}({u:UUID})
+    ORDER BY max(created_at) DESC LIMIT #{@max_ids}
+    """
+  end
+
+  # shortcut: `ket_canon(user_id) = ...` reads the env's events; pass the merged ids to use idx_user if slow
+  defp distinct_sql(ctx) do
+    """
+    SELECT distinct_id, min(ts), max(ts), count()
+    FROM #{ctx.database}.events
+    WHERE env_id = {env:UUID} AND #{ctx.canon_fn}(user_id) = #{ctx.canon_fn}({u:UUID}) AND distinct_id != ''
+    GROUP BY distinct_id ORDER BY max(ts) DESC LIMIT #{@max_ids}
+    """
+  end
+
+  defp profile(row, props, merged, distinct, mask) do
+    [u, fs, ls, n, app, country, os, ver, ref, utm, rows] = row
+    seen? = rows > 0 and n > 0
+
+    %{
+      user_id: usr(u),
+      app_user_id: blank(app),
+      first_seen: if(seen?, do: fs),
+      last_seen: if(seen?, do: ls),
+      event_count: if(seen?, do: n, else: 0),
+      country: blank(country),
+      os: blank(os),
+      app_version: blank(ver),
+      initial_referring_domain: blank(ref),
+      initial_utm_source: blank(utm),
+      properties: mask(props, mask),
+      merged_ids:
+        for(
+          [id, d, reason, at] <- merged,
+          do: %{user_id: usr(id), distinct_id: blank(d), reason: reason, merged_at: at}
+        ),
+      distinct_ids:
+        for(
+          [d, f, l, c] <- distinct,
+          do: %{distinct_id: d, first_seen: f, last_seen: l, event_count: c}
+        )
+    }
+  end
+
+  @doc "A user's devices, latest first (at most 100): `%{devices: [%{device_id, first_seen, last_seen, ...}]}`."
+  def devices(env_id, user_id, opts) do
+    with {:ok, ctx} <- ctx(env_id, opts), {:ok, u} <- user_uuid(user_id) do
+      sql = """
+      SELECT toString(device_id), min(first_seen), max(last_seen) AS ls, sum(event_count), argMaxMerge(os),
+             argMaxMerge(os_version), argMaxMerge(browser), argMaxMerge(device_type), argMaxMerge(device_model),
+             argMaxMerge(app_version)
+      FROM #{ctx.database}.user_devices
+      WHERE env_id = {env:UUID} AND #{ctx.canon_fn}(user_id) = #{ctx.canon_fn}({u:UUID})
+      GROUP BY device_id ORDER BY ls DESC LIMIT #{@max_ids}
+      """
+
+      with {:ok, rows} <- query(ctx, opts, sql, %{"env" => ctx.env_id, "u" => u}) do
+        {:ok,
+         %{
+           devices:
+             for [id, fs, ls, n, os, osv, br, dt, dm, av] <- rows do
+               %{
+                 device_id: id,
+                 first_seen: fs,
+                 last_seen: ls,
+                 event_count: n,
+                 os: blank(os),
+                 os_version: blank(osv),
+                 browser: blank(br),
+                 device_type: blank(dt),
+                 device_model: blank(dm),
+                 app_version: blank(av)
+               }
+             end
+         }}
+      end
+    end
+  end
+
+  @doc """
+  A user's event counts over the last `opts[:days]` days (default 90): `%{events: [%{event, count, last_day}]}` by
+  count (at most 1000) and `daily: [%{day, count}]` (all events per day, oldest first).
+  """
+  def event_counts(env_id, user_id, opts) do
+    days = opts[:days] || 90
+
+    with {:ok, ctx} <- ctx(env_id, opts), {:ok, u} <- user_uuid(user_id) do
+      base = """
+      FROM #{ctx.database}.user_event_counts
+      WHERE env_id = {env:UUID} AND #{ctx.canon_fn}(user_id) = #{ctx.canon_fn}({u:UUID})
+        AND day > today() - #{days}
+      """
+
+      params = %{"env" => ctx.env_id, "u" => u}
+
+      with {:ok, events} <-
+             query(
+               ctx,
+               opts,
+               "SELECT event, sum(count) AS c, max(day) #{base} GROUP BY event ORDER BY c DESC, event LIMIT #{@max_page}",
+               params
+             ),
+           {:ok, daily} <-
+             query(ctx, opts, "SELECT day, sum(count) #{base} GROUP BY day ORDER BY day", params) do
+        {:ok,
+         %{
+           events: for([e, c, d] <- events, do: %{event: e, count: c, last_day: d}),
+           daily: for([d, c] <- daily, do: %{day: d, count: c})
+         }}
+      end
+    end
+  end
+
+  # ---- events ----
+
+  @doc """
+  One page of `events` rows, newest first. `opts`: `:user_id` (a `usr_` id: that canonical user's events),
+  `:events` (names), `:filters` (insight filters, checked here; `:group_types` for group scope), `:since` /
+  `:until` (`DateTime`; without a user, `since` defaults to 30 days ago), `:include_bots` (default false), `:limit` (1..1000, default
+  100), `:after` (`next`), `:mask`, `:conn`, `:database`, `:canon_fn`.
+  """
+  def events(env_id, opts) do
+    limit = page(opts[:limit], 100)
+
+    with {:ok, ctx} <- ctx(env_id, opts),
+         {:ok, filters} <- Validate.filters(opts[:filters] || [], ctx.limits),
+         {:ok, user} <- optional_user(opts[:user_id]),
+         {:ok, cursor} <- cursor(opts[:after]),
+         {sql, params} = events_sql(ctx, opts, filters, user, cursor, limit),
+         {:ok, rows} <- query(ctx, opts, sql, params) do
+      events = Enum.map(rows, &event_row(&1, opts[:mask]))
+      {:ok, %{events: events, next: if(length(rows) == limit, do: encode_event(List.last(rows)))}}
+    end
+  end
+
+  defp events_sql(ctx, opts, filters, user, cursor, limit) do
+    params = Params.new(ctx.env_id, "UTC", ctx.now)
+    {preds, params} = Enum.map_reduce(filters, params, &Filter.sql(&1, ctx, &2))
+    # a user's timeline reads all retention; the explorer defaults to the last 30 days
+    since = opts[:since] || if(is_nil(user), do: DateTime.add(ctx.now, -30, :day))
+
+    {preds, params} =
+      case since do
+        nil ->
+          {preds, params}
+
+        s ->
+          {p, params} = Params.bind(params, DateTime.to_unix(s, :millisecond), "Int64")
+          {["ts >= fromUnixTimestamp64Milli(#{p})" | preds], params}
+      end
+
+    {preds, params} =
+      case opts[:until] do
+        nil ->
+          {preds, params}
+
+        u ->
+          {p, params} = Params.bind(params, DateTime.to_unix(u, :millisecond), "Int64")
+          {["ts < fromUnixTimestamp64Milli(#{p})" | preds], params}
+      end
+
+    {preds, params} =
+      case opts[:events] do
+        names when is_list(names) and names != [] ->
+          {p, params} = Params.bind(params, names, "Array(String)")
+          {["has(#{p}, event)" | preds], params}
+
+        _ ->
+          {preds, params}
+      end
+
+    {preds, params} =
+      case user do
+        nil ->
+          {preds, params}
+
+        u ->
+          {p, params} = Params.bind(params, u, "UUID")
+          {["#{ctx.canon_fn}(user_id) = #{ctx.canon_fn}(#{p})" | preds], params}
+      end
+
+    preds = if opts[:include_bots], do: preds, else: ["is_bot = 0" | preds]
+
+    {preds, params} =
+      case cursor do
+        nil ->
+          {preds, params}
+
+        {ms, id} ->
+          {c, params} = Params.bind(params, ms, "Int64")
+          {k, params} = Params.bind(params, id, "UUID")
+          t = "toUnixTimestamp64Milli(ts)"
+          {["(#{t} < #{c} OR (#{t} = #{c} AND uuid < #{k}))" | preds], params}
+      end
+
+    sql = """
+    SELECT toString(uuid), event, ts, distinct_id, toString(#{ctx.canon_fn}(user_id)), toString(session_id),
+           toJSONString(properties), os, browser, device_type, country_code, city, pathname, url, screen_name,
+           app_version, lib, is_bot
+    FROM #{ctx.database}.events
+    WHERE env_id = {env:UUID}#{Enum.map_join(Enum.reverse(preds), "", &" AND #{&1}")}
+    ORDER BY ts DESC, uuid DESC LIMIT #{limit}
+    """
+
+    {sql, params.map}
+  end
+
+  @zero "00000000-0000-0000-0000-000000000000"
+
+  defp event_row(row, mask) do
+    [uuid, event, ts, distinct, u, session, props, os, br, dt, cc, city, path, url, screen, av, lib, bot] =
+      row
+
+    %{
+      uuid: uuid,
+      event: event,
+      ts: ts,
+      distinct_id: distinct,
+      user_id: usr(u),
+      session_id: if(session != @zero, do: session),
+      properties:
+        case Jason.decode(props) do
+          {:ok, %{} = p} -> mask(p, mask)
+          _ -> %{}
+        end,
+      os: blank(os),
+      browser: blank(br),
+      device_type: blank(dt),
+      country: blank(cc),
+      city: blank(city),
+      pathname: blank(path),
+      url: blank(url),
+      screen_name: blank(screen),
+      app_version: blank(av),
+      lib: blank(lib),
+      is_bot: bot == 1
+    }
+  end
+
+  defp optional_user(nil), do: {:ok, nil}
+  defp optional_user(id), do: user_uuid(id)
+
+  defp encode_event([uuid, _, ts | _]),
+    do: Base.url_encode64("#{DateTime.to_unix(ts, :millisecond)}:#{uuid}", padding: false)
+
+  # ---- helpers ----
+
+  defp ctx(env_id, opts) do
+    Ctx.new(
+      env_id: env_id,
+      database: Keyword.get(opts, :database, "ket"),
+      canon_fn: Keyword.get(opts, :canon_fn, "ket_canon"),
+      group_types: opts[:group_types] || %{},
+      op: Keyword.get(opts, :op, "users.read")
+    )
+  end
+
+  defp props_of(_ctx, _opts, []), do: {:ok, %{}}
+
+  defp props_of(ctx, opts, uuids) do
+    sql = """
+    SELECT toString(#{ctx.canon_fn}(user_id)) AS u, key, argMax(value, version)
+    FROM #{ctx.database}.user_properties
+    WHERE env_id = {env:UUID} AND #{ctx.canon_fn}(user_id) IN {us:Array(UUID)}
+    GROUP BY u, key HAVING argMax(is_deleted, version) = 0
+    """
+
+    with {:ok, rows} <- query(ctx, opts, sql, %{"env" => ctx.env_id, "us" => uuids}) do
+      {:ok,
+       rows
+       |> Enum.group_by(&hd/1, fn [_, k, v] -> {k, json_value(v)} end)
+       |> Map.new(fn {u, kvs} -> {u, Map.new(kvs)} end)}
+    end
+  end
+
+  # OD-26: PII-tagged values masked
+  defp mask(props, nil), do: props
+
+  defp mask(props, keys),
+    do: Map.new(props, fn {k, v} -> {k, if(MapSet.member?(keys, k), do: "[pii]", else: v)} end)
+
+  defp encode([u, _, ls | _]),
+    do: Base.url_encode64("#{DateTime.to_unix(ls, :millisecond)}:#{u}", padding: false)
+
+  defp cursor(nil), do: {:ok, nil}
+
+  defp cursor(s) do
+    with {:ok, text} <- Base.url_decode64(s, padding: false),
+         [ms, id] <- String.split(text, ":", parts: 2),
+         {n, ""} <- Integer.parse(ms),
+         {:ok, uuid} <- Ecto.UUID.cast(id) do
+      {:ok, {n, uuid}}
+    else
+      _ -> {:error, Error.new(:invalid_input, "after must be the next of a previous page")}
+    end
+  end
+
+  defp page(nil, default), do: default
+  defp page(n, _default), do: n |> min(@max_page) |> max(1)
+
+  defp query(ctx, opts, sql, params) do
+    comment = Jason.encode!(%{env_id: ctx.env_id, op: ctx.op})
+    settings = Limits.settings(ctx.limits, comment)
+
+    case Ch.query(opts[:conn] || Ket.CH.Read, sql, params, settings: settings) do
+      {:ok, %{rows: rows}} -> {:ok, rows}
+      {:error, _} -> {:error, Error.new(:unavailable, "analytics store unavailable")}
+    end
+  end
+
+  defp user_uuid(id) when is_binary(id) do
+    with {:ok, bin} <- Ket.ID.decode(id, "usr"), {:ok, u} <- Ecto.UUID.load(bin) do
+      {:ok, u}
+    else
+      _ -> {:error, Error.new(:invalid_input, "invalid user id")}
+    end
+  end
+
+  defp user_uuid(_), do: {:error, Error.new(:invalid_input, "invalid user id")}
+
+  defp usr(uuid), do: Ket.ID.encode("usr", Ecto.UUID.dump!(uuid))
+
+  defp blank(""), do: nil
+  defp blank(v), do: v
+
+  defp json_value(v) do
+    case Jason.decode(v) do
+      {:ok, term} -> term
+      {:error, _} -> v
+    end
+  end
+end
