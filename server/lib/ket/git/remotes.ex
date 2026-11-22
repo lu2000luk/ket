@@ -122,10 +122,16 @@ defmodule Ket.Git.Remotes do
     )
   end
 
-  @doc "`%{ref name => url}` of the local branches enabled links of `repo` own (see the moduledoc)."
-  @spec mirrored(Repository.t()) :: %{String.t() => String.t()}
-  def mirrored(%Repository{id: id}) do
-    for r <- Repo.all(from r in Remote, where: r.repo_id == ^id and r.enabled),
+  @doc """
+  `%{ref name => url}` of the local branches enabled links of `repo` own (see the moduledoc), leaving out link
+  `except` (a sync checks its template results against the other links).
+  """
+  @spec mirrored(Repository.t(), String.t() | nil) :: %{String.t() => String.t()}
+  def mirrored(%Repository{id: id}, except \\ nil) do
+    q = from r in Remote, where: r.repo_id == ^id and r.enabled
+    q = if except, do: where(q, [r], r.id != ^except), else: q
+
+    for r <- Repo.all(q),
         local <- owned(r),
         into: %{},
         do: {"refs/heads/" <> local, r.url}

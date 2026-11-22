@@ -13,8 +13,8 @@ defmodule Ket.Scripts.GitRemotesTest do
   alias Ket.{Actor, Ops, Tenancy}
   alias Ket.Git.{Object, Remote, Remotes, Store}
   alias Ket.Ingest.RateLimit
-  alias Ket.Scripts.{Deployment, DeployRequest, GitDeploy}
-  alias Ket.Scripts.Jobs.PollRemotes
+  alias Ket.Scripts.{Deployment, DeployRequest, GitDeploy, GitRemotes}
+  alias Ket.Scripts.Jobs.{PollRemotes, SyncRemote}
   alias Ket.Tenancy.{Member, Membership, ProjectGrant}
   alias Ket.Test.FakeGitRemote, as: Fake
   alias Ket.Webhooks.IncomingDelivery
@@ -245,6 +245,92 @@ defmodule Ket.Scripts.GitRemotesTest do
 
       assert {:ok, _} = Ops.run("git_remotes.delete", c.admin, %{project_id: c.prj.id, id: r.id})
       assert {:ok, %{remotes: []}} = Ops.run("git_remotes.list", c.dev, %{project_id: c.prj.id})
+    end
+
+    test "sending an existing secret to a host needs secrets:reveal", c do
+      base = %{
+        project_id: c.prj.id,
+        url: "https://github.com/acme/app.git",
+        branch_map: [%{remote: "main", local: "env/dev"}],
+        sync: false,
+        webhook: false
+      }
+
+      {:ok, r} =
+        Ops.run("git_remotes.create", c.admin, Map.merge(base, %{auth_secret: "TK", token: "t"}))
+
+      forbidden = fn actor, op, input ->
+        assert {:error, %Ket.Error{code: :forbidden, details: %{permission: "secrets:reveal"}}} =
+                 Ops.run(op, actor, input)
+      end
+
+      upd = &Map.merge(%{project_id: c.prj.id, id: r.id}, &1)
+      # pointing the link (and its secret) at another host, env, user or kind
+      forbidden.(c.dev, "git_remotes.update", upd.(%{url: "https://attacker.example/x.git"}))
+      forbidden.(c.dev, "git_remotes.update", upd.(%{env_id: c.dev_env.id}))
+      forbidden.(c.dev, "git_remotes.update", upd.(%{username: "x"}))
+      forbidden.(c.dev, "git_remotes.update", upd.(%{kind: "gitea"}))
+      # naming an existing secret
+      other = Map.merge(base, %{auth_secret: "TK", branch_map: [%{remote: "a", local: "a"}]})
+      forbidden.(c.dev, "git_remotes.create", other)
+      assert Repo.get!(Remote, r.id).url == base.url
+
+      # other fields, and the admin
+      assert {:ok, _} = Ops.run("git_remotes.update", c.dev, upd.(%{poll_seconds: 600}))
+      assert {:ok, _} = Ops.run("git_remotes.create", c.admin, other)
+
+      assert {:ok, %{url: "https://git.example.com/x.git"}} =
+               Ops.run(
+                 "git_remotes.update",
+                 c.admin,
+                 upd.(%{url: "https://git.example.com/x.git"})
+               )
+    end
+
+    test "a new kind recreates the webhook with the new scheme", c do
+      {:ok, r} =
+        Ops.run("git_remotes.create", c.admin, %{
+          project_id: c.prj.id,
+          url: "https://git.company.com/acme/app.git",
+          branch_map: [%{remote: "main", local: "env/dev"}],
+          sync: false
+        })
+
+      assert %{kind: "gitea", webhook: %{id: old, scheme: "gitea"}} = r
+
+      assert {:ok, %{webhook: %{id: new, scheme: "gitlab", secret: secret}}} =
+               Ops.run("git_remotes.update", c.admin, %{
+                 project_id: c.prj.id,
+                 id: r.id,
+                 kind: "gitlab"
+               })
+
+      assert new != old
+
+      body = ~s({"ref":"refs/heads/main"})
+      assert post(new, body, [{"x-gitlab-token", secret}]).status == 202
+    end
+
+    test "one sync per link at a time: a second answers busy, its job snoozes", c do
+      {:ok, r} =
+        Ops.run("git_remotes.create", c.admin, %{
+          project_id: c.prj.id,
+          url: "https://github.com/acme/app.git",
+          branch_map: [%{remote: "main", local: "env/dev"}],
+          sync: false,
+          webhook: false
+        })
+
+      busy =
+        :global.trans({{GitRemotes, r.id}, self()}, fn ->
+          Task.async(fn ->
+            {GitRemotes.sync(r.id, "poll"), SyncRemote.perform(%Oban.Job{args: %{"rmt" => r.id}})}
+          end)
+          |> Task.await()
+        end)
+
+      assert {{:ok, %{status: "busy", remote_id: id}}, {:snooze, _}} = busy
+      assert id == r.id
     end
   end
 
@@ -499,6 +585,64 @@ defmodule Ket.Scripts.GitRemotesTest do
       # an unlinked repo takes pushes again
       {:ok, _} = Ops.run("git_remotes.delete", c.admin, %{project_id: c.prj.id, id: r.id})
       assert {:ok, _} = commit.("env/dev")
+    end
+
+    test "templates never take over other links' or users' branches; only imported heads are deleted",
+         c do
+      for b <- ~w(main free feature-y), do: Fake.commit!(c.work, b, script("// #{b}\n"))
+      a = link!(c, %{webhook: false, branch_map: [%{remote: "main", local: "main"}]})
+      assert %{branches: [%{local: "main", status: "ok"}]} = sync!(c, a)
+      main = head(c, "main").sha
+
+      commit = fn branch ->
+        Ops.run("git_commits.create", c.admin, %{
+          project_id: c.prj.id,
+          branch: branch,
+          message: "direct",
+          files: [%{path: "scripts/hello/index.ts", content: "// direct\n"}]
+        })
+      end
+
+      assert {:ok, _} = commit.("free")
+      free = head(c, "free").sha
+
+      b = link!(c, %{webhook: false, branch_map: [%{remote: "*", local: "$1"}]})
+      %{status: "ok", branches: bs} = sync!(c, b)
+
+      assert Enum.sort(Enum.map(bs, &{&1.remote, &1.status})) == [
+               {"feature-y", "ok"},
+               {"free", "skipped"},
+               {"main", "skipped"}
+             ]
+
+      assert head(c, "main").sha == main and head(c, "free").sha == free
+      assert Map.keys(state(b)["branches"]) == ["feature-y"]
+      # the user's branch still takes pushes
+      assert {:ok, _} = commit.("free")
+
+      # a branch with other commits on top survives the remote delete
+      upd = fn extra ->
+        Ops.run(
+          "git_remotes.update",
+          c.admin,
+          Map.merge(%{project_id: c.prj.id, id: b.id}, extra)
+        )
+      end
+
+      {:ok, _} = upd.(%{enabled: false})
+      assert {:ok, _} = commit.("feature-y")
+      {:ok, _} = upd.(%{enabled: true})
+      Fake.delete_branch!(c.work, "feature-y")
+      assert %{branches: gone} = sync!(c, b)
+      assert %{status: "forgotten"} = Enum.find(gone, &(&1.remote == "feature-y"))
+      assert head(c, "feature-y")
+
+      # a branch that only stops mapping is forgotten, not deleted
+      Fake.commit!(c.work, "feature-z", script("// z\n"))
+      assert %{branches: [%{remote: "feature-z", status: "ok"} | _]} = sync!(c, b)
+      {:ok, _} = upd.(%{branch_map: [%{remote: "other/*", local: "$1"}]})
+      assert %{branches: [%{remote: "feature-z", status: "forgotten"}]} = sync!(c, b)
+      assert head(c, "feature-z")
     end
 
     test "a creator without scripts:write pauses the link; enabling it again hands it over", c do
