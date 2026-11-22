@@ -8,7 +8,7 @@ defmodule Ket.Crashes.Sessions do
       update with `errors > 0` counts as `errored`;
     * Sentry `sessions` (server-mode aggregates): `{aggregates: [{started, did?, exited, errored, abnormal,
       crashed}], attrs.release}`: one row per counted session with a deterministic synthetic session id.
-      shortcut: at most 1000 rows per item (the rest is dropped and counted); a per-row weight column would lift it.
+      shortcut: at most 1000 rows per envelope (the rest is dropped and counted); a per-row weight column would lift it.
 
   Pure: `entries/4` never raises on hostile input; a malformed item yields no rows. Status order (`ok < exited <
   errored < abnormal < crashed`) makes `max(status)` the worst. `sid` is a UUID (32 hex or dashed) or any other
@@ -31,10 +31,10 @@ defmodule Ket.Crashes.Sessions do
   @spec entries(String.t(), [map()], integer(), boolean()) ::
           {[{:crash_session, map()}], non_neg_integer(), map()}
   def entries(env_id, items, received_at, keep_ids?) do
-    {rows, dropped} =
-      Enum.reduce(items, {[], 0}, fn item, {acc, dropped} ->
-        {rows, d} = item_rows(env_id, item, received_at, keep_ids?)
-        {acc ++ rows, dropped + d}
+    {rows, dropped, _left} =
+      Enum.reduce(items, {[], 0, @max_rows}, fn item, {acc, dropped, left} ->
+        {rows, d} = item_rows(env_id, item, received_at, keep_ids?, left)
+        {acc ++ rows, dropped + d, left - length(rows)}
       end)
 
     releases =
@@ -45,14 +45,17 @@ defmodule Ket.Crashes.Sessions do
     {Enum.map(rows, &{:crash_session, &1}), dropped, releases}
   end
 
-  defp item_rows(env_id, %{type: type, payload: payload}, received_at, keep?) do
+  # `left`: the envelope's remaining row budget (one request must not fan out into 100 x 1000 rows)
+  defp item_rows(_env_id, _item, _received_at, _keep?, left) when left <= 0, do: {[], 1}
+
+  defp item_rows(env_id, %{type: type, payload: payload}, received_at, keep?, left) do
     case Jason.decode(payload) do
-      {:ok, %{} = j} -> rows(type, env_id, j, received_at, keep?)
+      {:ok, %{} = j} -> rows(type, env_id, j, received_at, keep?, left)
       _ -> {[], 1}
     end
   end
 
-  defp rows("sessions", env_id, j, received_at, keep?) do
+  defp rows("sessions", env_id, j, received_at, keep?, max_rows) do
     release = release(j["attrs"])
     aggs = if is_list(j["aggregates"]), do: j["aggregates"], else: []
 
@@ -67,8 +70,7 @@ defmodule Ket.Crashes.Sessions do
 
     # the counts are untrusted: rows are generated within the budget, the rest only counted
     {rows, dropped, _left} =
-      Enum.reduce(buckets, {[], 0, @max_rows}, fn {a, ts, name, status, n},
-                                                  {acc, dropped, left} ->
+      Enum.reduce(buckets, {[], 0, max_rows}, fn {a, ts, name, status, n}, {acc, dropped, left} ->
         take = min(n, left)
         user = user(env_id, a["did"], keep?)
 
@@ -84,7 +86,7 @@ defmodule Ket.Crashes.Sessions do
     {rows, dropped}
   end
 
-  defp rows(type, env_id, j, received_at, keep?) when type in ["session", "ket.session"] do
+  defp rows(type, env_id, j, received_at, keep?, _left) when type in ["session", "ket.session"] do
     ts = time(j["timestamp"] || j["started"], received_at)
     sid = session_id(j["sid"])
 
@@ -102,7 +104,7 @@ defmodule Ket.Crashes.Sessions do
     end
   end
 
-  defp rows(_type, _env_id, _j, _received_at, _keep?), do: {[], 0}
+  defp rows(_type, _env_id, _j, _received_at, _keep?, _left), do: {[], 0}
 
   defp row(release, ts, sid, user, status, seq, errors, duration),
     do: %{

@@ -251,7 +251,9 @@ defmodule Ket.Crashes.Grouping.Rules do
   end
 
   defp re?(nil, _value), do: true
-  defp re?(re, value), do: Regex.match?(re, value || "")
+
+  # capped like `Ket.Crashes.Grouping` rule inputs: globs on 8 KiB attacker strings backtrack polynomially
+  defp re?(re, value), do: Regex.match?(re, String.slice(value || "", 0, 1024))
 
   defp tag?(%{} = tags, {k, v}), do: tags[k] == v
   defp tag?(_tags, _kv), do: false
