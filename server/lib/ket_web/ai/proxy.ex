@@ -105,7 +105,9 @@ defmodule KetWeb.AI.Proxy do
          {:ok, [t | _]} <- Snapshot.resolve(snap, req.model, auth.kind),
          {:ok, adapter} <- adapter(t.provider) do
       # a custom provider's script takes every client format (04 §4.4)
-      formats = if adapter == Custom, do: [], else: adapter.formats(t.provider, :chat, t.upstream_model)
+      formats =
+        if adapter == Custom, do: [], else: adapter.formats(t.provider, :chat, t.upstream_model)
+
       native = adapter == Custom or format in formats
 
       {:ok,
