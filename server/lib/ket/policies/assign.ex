@@ -367,13 +367,22 @@ defmodule Ket.Policies.Assign do
     with {:ok, caps} <- cap_counts(spec, ctx, params) do
       c = Score.compile(spec.model.scorers, spec.model.diagnostics["scoring"])
       dims = spec[:dims] || []
-      st = %{written: 0, skipped: 0, caps: caps, compiled: c, dims: dims, rows: []}
+
+      st = %{
+        written: 0,
+        skipped: 0,
+        caps: caps,
+        compiled: c,
+        dims: dims,
+        rows: [],
+        overridden: false
+      }
+
       st = Map.put(st, :decide, %{batches: 0, overridden: 0, invalid: 0, failed: 0})
 
-      with {:ok, st} <- decide_pages(spec, ctx, params, nil, st),
-           {:ok, _} <- corrections(spec, ctx, st.rows) do
+      with {:ok, st} <- decide_pages(spec, ctx, params, nil, st) do
         {:ok,
-         %{written: st.written, skipped: st.skipped, decide: st.decide, overridden: st.rows != []}}
+         %{written: st.written, skipped: st.skipped, decide: st.decide, overridden: st.overridden}}
       end
     end
   end
@@ -447,8 +456,16 @@ defmodule Ket.Policies.Assign do
 
     with {:ok, %{rows: rows}} <- Compute.query(ctx, decide_sql(ctx), params),
          {:ok, entries, st} <- decide_batch(spec, rows, st),
+         # each page's overrides are flushed now (at run + 1 ms, which no later page reads), not held for the run
+         {:ok, _} <- corrections(spec, ctx, st.rows),
          {:ok, s} <- put_all(spec, entries) do
-      st = %{st | written: st.written + length(entries) - s, skipped: st.skipped + s}
+      st = %{
+        st
+        | written: st.written + length(entries) - s,
+          skipped: st.skipped + s,
+          rows: [],
+          overridden: st.overridden or st.rows != []
+      }
 
       if length(rows) == @decide_page,
         do: decide_pages(spec, ctx, params, hd(List.last(rows)), st),
@@ -552,7 +569,7 @@ defmodule Ket.Policies.Assign do
 
     rows = for {u, _a, {row, _}} <- chosen, do: {u, row}
     entries = for {u, a, extra} <- chosen, do: {u.u, if(extra, do: elem(extra, 1), else: a)}
-    {:ok, entries, %{st | rows: st.rows ++ rows}}
+    {:ok, entries, %{st | rows: rows}}
   end
 
   defp override(u, nil, _cands, controls, st) do

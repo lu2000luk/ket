@@ -24,6 +24,7 @@ defmodule Ket.Policies.Jobs.Fit do
     # the policies.target hook's rule: a failure fails the fit until its last attempt, which keeps the last target
     case Ket.Policies.fit_job(id,
            attempt: job.attempt,
+           fit_id: job.id,
            last_attempt: job.attempt >= job.max_attempts
          ) do
       {:ok, _} ->

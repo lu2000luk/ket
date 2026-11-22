@@ -41,6 +41,7 @@ defmodule Ket.Policies do
   """
   use Boundary,
     deps: [
+      Ket.Audit,
       Ket.Behavior,
       Ket.Actor,
       Ket.Error,
@@ -264,11 +265,8 @@ defmodule Ket.Policies do
   for the experiment; unset keeps the experiment's (first start: `$policy_distance` is the primary).
   """
   @spec start(String.t(), String.t(), map()) :: {:ok, Policy.t()} | {:error, Error.t()}
-  def start(env_id, ref, attrs \\ %{}) do
-    with {:ok, p} <- get(env_id, ref),
-         :ok <- from(p, [:draft, :paused, :halted], "start"),
-         do: go(p, attrs)
-  end
+  def start(env_id, ref, attrs \\ %{}),
+    do: go(env_id, ref, [:draft, :paused, :halted], "start", attrs)
 
   @doc "Pauses a learning or active policy: every user gets the rule's fallback until `resume/3`."
   @spec pause(String.t(), String.t(), map()) :: {:ok, Policy.t()} | {:error, Error.t()}
@@ -283,16 +281,15 @@ defmodule Ket.Policies do
   data before, harm included, is not carried over). `attrs` as `start/3`.
   """
   @spec resume(String.t(), String.t(), map()) :: {:ok, Policy.t()} | {:error, Error.t()}
-  def resume(env_id, ref, attrs \\ %{}) do
-    with {:ok, p} <- get(env_id, ref),
-         :ok <- from(p, [:paused, :halted], "resume"),
-         do: go(p, attrs)
-  end
+  def resume(env_id, ref, attrs \\ %{}), do: go(env_id, ref, [:paused, :halted], "resume", attrs)
 
-  # start and resume: the experiment's window starts with serving, in the same transaction as the status
-  defp go(p, attrs) do
+  # start and resume: the experiment's window starts with serving, in the same transaction as the status; the row
+  # is locked so a concurrent update cannot leave the experiment with stale shares
+  defp go(env_id, ref, allowed, verb, attrs) do
     Repo.transact_write(fn ->
-      with {:ok, e} <- run_experiment(p, attrs) do
+      with {:ok, p} <- get(env_id, ref, lock: true),
+           :ok <- from(p, allowed, verb),
+           {:ok, e} <- run_experiment(p, attrs) do
         changes = %{status: serving_status(p), halt_reason: nil, experiment_id: e.id}
         save(p, Ecto.Changeset.change(p, changes), true)
       end
@@ -357,10 +354,30 @@ defmodule Ket.Policies do
             experiment_id: p.experiment_id
           })
 
+          # an Op halt is audited by Ket.Ops; a guardrail halt of the guard job is audited here
+          if is_nil(attrs[:actor]), do: audit_halt(p2, why)
+
           {:ok, p2}
         end
       end)
     end
+  end
+
+  defp audit_halt(p, why) do
+    prj = Tenancy.get_project(p.project_id)
+
+    {:ok, _} =
+      Ket.Audit.record(%{
+        org_id: prj.org_id,
+        project_id: prj.id,
+        env_id: p.env_id,
+        actor_kind: "system",
+        actor_id: "system",
+        op: "policies.halt",
+        resource_type: "policies",
+        resource_id: p.id,
+        changes: %{"status" => "halted", "halt_reason" => why}
+      })
   end
 
   # ---- evaluation and guardrails (05 §8.6.5) ----
@@ -649,7 +666,12 @@ defmodule Ket.Policies do
     if Enum.any?(p.definition["targets"], &(&1["kind"] == "script")) do
       hooks = hooks(opts)
       prev = previous_targets(p)
-      today = Date.to_iso8601(opts[:today] || Date.utc_today())
+
+      # one fit job (its retries included) shares the bridge idempotency key; outside a job, one per day
+      run =
+        if opts[:fit_id],
+          do: "job#{opts[:fit_id]}",
+          else: Date.to_iso8601(opts[:today] || Date.utc_today())
 
       fn t, dims ->
         ctx = fn ->
@@ -660,7 +682,7 @@ defmodule Ket.Policies do
           }
         end
 
-        trigger = "policy-target:#{p.id}:#{t["key"]}:#{today}"
+        trigger = "policy-target:#{p.id}:#{t["key"]}:#{run}"
 
         case hooks.run_job(p.env_id, "policies.target:" <> p.key, ctx, trigger_id: trigger) do
           :none ->
