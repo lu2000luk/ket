@@ -25,6 +25,16 @@ defmodule Ket.Connectors do
     6. the node-local pool (`Ket.Connectors.Pool`, `{connector, env, version}`), bounded at `max_concurrency` calls
        in flight (`rate_limited`, reason `connector_busy`)
 
+  Credentials (03 §12.4, 01 §13): stored as a `Ket.Vault` envelope (`credentials/1` opens them), never returned. A
+  string value may hold secret refs (`https://ket-secret.invalid/<name>`, e.g. `"password":
+  "https://ket-secret.invalid/DB_PASSWORD"`): a pool start replaces each with the environment's current value of
+  that project secret (unknown -> `not_found`, reason `secret`), and a change to the project's secrets retires the
+  pools that used refs, so a rotated password reaches the next call. Every plaintext a pool was started with (ref
+  values by secret name, literal values as `<connector>.<key>`, never usernames) is masked out of connect errors and
+  handed to `query/5`'s `on_secrets` callback (the bridge scrubs it from the invocation's logs). Keyring rotation:
+  `rewrap/1` (job `Ket.Connectors.Jobs.Rewrap`, Op `vault.rewrap`) seals plaintext rows left from before the vault
+  and re-wraps envelopes on an old keyring key.
+
   Egress (03 §12.3): the host is resolved by `Ket.Egress` and the pool connects to the pinned address. Loopback,
   link-local and metadata addresses are always refused; private ranges are allowed unless the config's
   `private_network` is false (OD-29). `config :ket, Ket.Connectors, allow_hosts: [...]` exempts exact hosts (tests,
@@ -40,12 +50,15 @@ defmodule Ket.Connectors do
       Ket.Error,
       Ket.ID,
       Ket.Repo,
+      Ket.Secrets,
       Ket.Tenancy,
       Ket.Types.JSON,
+      Ket.Vault,
       Ket.Webhooks
     ],
     exports: [
       Connector,
+      Jobs.Rewrap,
       Driver,
       EnvConfig,
       Pool,
@@ -60,13 +73,14 @@ defmodule Ket.Connectors do
 
   use Supervisor
 
-  import Ecto.Query, only: [from: 2]
+  import Ecto.Query, only: [from: 2, dynamic: 2]
   import Cachex.Spec, only: [hook: 1]
 
   require Logger
 
-  alias Ket.{Actor, Error, Repo}
+  alias Ket.{Actor, Error, Repo, Vault}
   alias Ket.Connectors.{Connector, EnvConfig, Pool}
+  alias Ket.Connectors.Jobs.Rewrap
 
   @breaker :ket_connectors_breaker
   @cache :ket_connectors
@@ -75,6 +89,8 @@ defmodule Ket.Connectors do
   @max_rows 10_000
   @default_rows 1000
   @max_cache_ms 300_000
+  @secret_ref ~r"https://ket-secret\.invalid/([A-Za-z_][A-Za-z0-9_-]{0,63})"
+  @min_mask 6
   @drivers %{
     postgres: Ket.Connectors.Postgres,
     mysql: Ket.Connectors.MySQL,
@@ -90,6 +106,9 @@ defmodule Ket.Connectors do
           required(:project_id) => String.t(),
           optional(:env_id) => String.t() | nil
         }
+
+  @doc "Oban crontab (`Ket.Jobs`): the daily credentials rewrap, on the default queue."
+  def jobs, do: [queues: [], crontab: [Rewrap.cron()]]
 
   # --- supervision ------------------------------------------------------------------------------------------------
 
@@ -217,15 +236,14 @@ defmodule Ket.Connectors do
       settings =
         Map.merge(url_settings, stringify(attrs[:settings] || (old && old.settings) || %{}))
 
-      creds = credentials(attrs[:credentials], url_creds, old)
-
-      cs =
-        EnvConfig.changeset(
-          old || %EnvConfig{connector_id: c.id, env_id: target.env_id},
-          fields(attrs, settings, creds, old, actor)
-        )
-
-      with :ok <- validate(driver, settings, creds),
+      with {:ok, creds} <- new_credentials(attrs[:credentials], url_creds, old),
+           :ok <- validate(driver, settings, creds),
+           {:ok, sealed} <- seal(c.id, target.env_id, creds),
+           cs =
+             EnvConfig.changeset(
+               old || %EnvConfig{connector_id: c.id, env_id: target.env_id},
+               fields(attrs, settings, creds, sealed, old, actor)
+             ),
            {:ok, _ip} <-
              guard(driver.host(settings), Ecto.Changeset.get_field(cs, :private_network)),
            {:ok, e} <- save(cs, old) do
@@ -237,16 +255,17 @@ defmodule Ket.Connectors do
   end
 
   # given credentials merge over the URL's; neither keeps the stored ones
-  defp credentials(nil, url, old) when url == %{}, do: (old && old.credentials) || %{}
-  defp credentials(nil, url, _old), do: url
-  defp credentials(given, url, _old), do: Map.merge(url, stringify(given))
+  defp new_credentials(nil, url, nil) when url == %{}, do: {:ok, %{}}
+  defp new_credentials(nil, url, old) when url == %{}, do: credentials(old)
+  defp new_credentials(nil, url, _old), do: {:ok, url}
+  defp new_credentials(given, url, _old), do: {:ok, Map.merge(url, stringify(given))}
 
-  defp fields(attrs, settings, creds, old, actor) do
+  defp fields(attrs, settings, creds, sealed, old, actor) do
     attrs
     |> Map.take([:mode, :private_network, :pool_size, :max_concurrency, :statement_timeout_ms])
+    |> Map.merge(sealed)
     |> Map.merge(%{
       settings: settings,
-      credentials: creds,
       fingerprint: fingerprint(creds),
       status: if(Map.get(attrs, :enabled, true) == false, do: :disabled, else: :untested),
       version: if(old, do: old.version + 1, else: 1),
@@ -263,6 +282,149 @@ defmodule Ket.Connectors do
       {:error, msg} -> {:error, Error.new(:invalid_input, msg)}
     end
   end
+
+  # --- credentials at rest -----------------------------------------------------------------------------------------
+
+  @doc """
+  The stored credentials of config `e` in plaintext, secret refs unresolved: `%{}` when it has none, `unavailable`
+  when no configured key opens them.
+  """
+  @spec credentials(EnvConfig.t()) :: {:ok, map()} | {:error, Error.t()}
+  def credentials(%EnvConfig{credentials_enc: nil} = e), do: {:ok, e.legacy_credentials || %{}}
+
+  def credentials(%EnvConfig{credentials_enc: ct} = e) do
+    case Vault.decrypt(ct, aad(e.connector_id, e.env_id)) do
+      {:ok, json} ->
+        case Jason.decode(json) do
+          {:ok, %{} = m} -> {:ok, m}
+          _ -> {:error, Error.new(:unavailable, "the stored credentials do not decrypt")}
+        end
+
+      {:error, :unknown_kid} ->
+        {:error, Error.new(:unavailable, "the key #{e.kid} is not in KET_ENCRYPTION_KEYS")}
+
+      {:error, :kms_error} ->
+        {:error, Error.new(:unavailable, "the KMS (KET_KMS_URI) could not unwrap the data key")}
+
+      {:error, _} ->
+        {:error, Error.new(:unavailable, "the stored credentials do not decrypt")}
+    end
+  end
+
+  # the columns that store `creds`; no credentials need no keyring
+  defp seal(_connector_id, _env_id, creds) when creds == %{},
+    do: {:ok, %{credentials_enc: nil, kid: nil, legacy_credentials: nil}}
+
+  defp seal(connector_id, env_id, creds) do
+    case Vault.encrypt(Jason.encode!(creds), aad(connector_id, env_id)) do
+      {:ok, ct, kid} ->
+        {:ok, %{credentials_enc: ct, kid: kid, legacy_credentials: nil}}
+
+      {:error, :no_keys} ->
+        {:error,
+         Error.new(:unavailable, "no encryption keyring: set KET_ENCRYPTION_KEYS (01 §13)")}
+
+      {:error, _} ->
+        {:error, Error.new(:unavailable, "the KMS (KET_KMS_URI) could not wrap the data key")}
+    end
+  end
+
+  defp aad(connector_id, env_id), do: "cnn:#{connector_id}:#{env_id}"
+
+  @doc """
+  Keyring rotation for connector credentials (01 §13): seals up to `limit` configs still holding plaintext
+  credentials from before the vault, and re-wraps up to `limit` envelopes whose kid is a non-active keyring key
+  under the active backend (payloads untouched, compare-and-set on the old kid). Returns
+  `%{rewrapped, sealed, failed, remaining}`.
+  """
+  @spec rewrap(pos_integer()) :: %{
+          rewrapped: non_neg_integer(),
+          sealed: non_neg_integer(),
+          failed: non_neg_integer(),
+          remaining: non_neg_integer()
+        }
+  def rewrap(limit \\ 500) do
+    {sealed, failed_seal} =
+      Repo.all(from(e in unsealed(), limit: ^limit))
+      |> Enum.reduce({0, 0}, fn e, {ok, failed} ->
+        case seal(e.connector_id, e.env_id, e.legacy_credentials) do
+          {:ok, cols} ->
+            # compare-and-set: a concurrent configure already sealed the row
+            {n, _} =
+              Repo.update_all(from(x in unsealed(), where: ^row(e)), set: Map.to_list(cols))
+
+            {ok + n, failed}
+
+          {:error, _} ->
+            {ok, failed + 1}
+        end
+      end)
+
+    stale = Vault.stale_kids()
+
+    {rewrapped, failed_wrap} =
+      Enum.reduce(stale_rows(stale, limit), {0, 0}, fn e, {ok, failed} ->
+        case Vault.rewrap(e.credentials_enc) do
+          {:ok, ct, kid} ->
+            {n, _} =
+              Repo.update_all(from(x in EnvConfig, where: ^row(e), where: x.kid == ^e.kid),
+                set: [credentials_enc: ct, kid: kid]
+              )
+
+            {ok + n, failed}
+
+          {:error, _} ->
+            {ok, failed + 1}
+        end
+      end)
+
+    remaining =
+      if stale == [],
+        do: unsealed_count(),
+        else:
+          unsealed_count() +
+            Repo.one(from(e in EnvConfig, where: e.kid in ^stale, select: count()))
+
+    %{
+      rewrapped: rewrapped,
+      sealed: sealed,
+      failed: failed_seal + failed_wrap,
+      remaining: remaining
+    }
+  end
+
+  defp stale_rows([], _limit), do: []
+
+  defp stale_rows(stale, limit),
+    do: Repo.all(from(e in EnvConfig, where: e.kid in ^stale, limit: ^limit))
+
+  defp unsealed,
+    do:
+      from(e in EnvConfig, where: is_nil(e.credentials_enc) and not is_nil(e.legacy_credentials))
+
+  defp row(e), do: dynamic([x], x.connector_id == ^e.connector_id and x.env_id == ^e.env_id)
+
+  @doc """
+  The stored credential envelopes per kid, like `Ket.Secrets.kids/0`: `[%{kid, values, current, known}]`
+  (plaintext rows from before the vault are `unsealed_count/0`).
+  """
+  @spec kids() :: [map()]
+  def kids do
+    from(e in EnvConfig,
+      where: not is_nil(e.kid),
+      group_by: e.kid,
+      select: {e.kid, count()},
+      order_by: e.kid
+    )
+    |> Repo.all()
+    |> Enum.map(fn {kid, n} ->
+      %{kid: kid, values: n, current: Vault.current?(kid), known: Vault.known?(kid)}
+    end)
+  end
+
+  @doc "How many configs still hold plaintext credentials from before the vault (`rewrap/1` seals them)."
+  @spec unsealed_count() :: non_neg_integer()
+  def unsealed_count, do: Repo.one(from(e in unsealed(), select: count()))
 
   @doc "Removes the connector's config in the target environment."
   def unconfigure(target, ref) do
@@ -470,7 +632,7 @@ defmodule Ket.Connectors do
          {:ok, e} <- configured(c, target.env_id) do
       t0 = System.monotonic_time(:millisecond)
 
-      result = ping(driver, e, timeout)
+      result = ping(driver, c, e, timeout)
 
       ms = System.monotonic_time(:millisecond) - t0
       {status, error} = if result == :ok, do: {:ok, nil}, else: {:failing, elem(result, 1)}
@@ -491,10 +653,16 @@ defmodule Ket.Connectors do
     end
   end
 
-  defp ping(driver, e, timeout) do
-    case resolve(driver, e) do
-      {:ok, cfg} -> driver.ping(cfg, timeout)
-      {:error, %Error{message: m}} -> {:error, m}
+  defp ping(driver, c, e, timeout) do
+    case resolve(driver, c, e) do
+      {:ok, cfg} ->
+        case driver.ping(cfg, timeout) do
+          {:error, m} when is_binary(m) -> {:error, mask(m, cfg.secrets)}
+          other -> other
+        end
+
+      {:error, %Error{message: m}} ->
+        {:error, m}
     end
   end
 
@@ -505,16 +673,22 @@ defmodule Ket.Connectors do
     end
   end
 
-  defp resolve(driver, %EnvConfig{} = e) do
+  defp resolve(driver, %Connector{} = c, %EnvConfig{} = e) do
     host = driver.host(e.settings)
 
-    with {:ok, ip} <- guard(host, e.private_network) do
+    with {:ok, ip} <- guard(host, e.private_network),
+         {:ok, stored} <- credentials(e),
+         {:ok, creds, secrets} <- substitute(c, e.env_id, [], stored, %{}) do
       {:ok,
        %{
          ip: ip,
          host: host,
          settings: e.settings,
-         credentials: e.credentials || %{},
+         credentials: creds,
+         # Pool-only keys (removed before the driver starts): what to mask, and the project whose secret changes
+         # retire the pool (its refs may resolve to new values)
+         secrets: secrets,
+         watch_secrets: if(Regex.match?(@secret_ref, Jason.encode!(stored)), do: c.project_id),
          tls: e.settings["tls"],
          mode: e.mode,
          pool_size: e.pool_size,
@@ -525,13 +699,75 @@ defmodule Ket.Connectors do
     end
   end
 
+  # every secret ref in a credential string replaced by the env's current value (read past the 60 s cache: a pool
+  # starts right after a secret change retired the old one); `secrets` labels each plaintext that reaches the driver
+  defp substitute(c, env_id, path, %{} = m, secrets) do
+    Enum.reduce_while(m, {:ok, %{}, secrets}, fn {k, v}, {:ok, acc, s} ->
+      case substitute(c, env_id, path ++ [k], v, s) do
+        {:ok, v, s} -> {:cont, {:ok, Map.put(acc, k, v), s}}
+        {:error, _} = err -> {:halt, err}
+      end
+    end)
+  end
+
+  defp substitute(c, env_id, path, v, secrets) when is_binary(v) do
+    case @secret_ref |> Regex.scan(v, capture: :all_but_first) |> List.flatten() |> Enum.uniq() do
+      [] ->
+        {:ok, v, literal(c, path, v, secrets)}
+
+      names ->
+        with {:ok, values} <- secret_values(c, env_id, names),
+             do: {:ok, replace_refs(v, values), Map.merge(secrets, values)}
+    end
+  end
+
+  defp substitute(_c, _env_id, _path, v, secrets), do: {:ok, v, secrets}
+
+  defp replace_refs(v, values),
+    do: Regex.replace(@secret_ref, v, fn _, n -> Map.fetch!(values, n) end)
+
+  # a username is not a secret: masking it would only garble logs
+  defp literal(c, path, v, secrets) do
+    if List.last(path) in ["username", "user"],
+      do: secrets,
+      else: Map.put(secrets, Enum.join([c.name | path], "."), v)
+  end
+
+  defp secret_values(c, env_id, names) do
+    Enum.reduce_while(names, {:ok, %{}}, fn name, {:ok, acc} ->
+      case Ket.Secrets.reveal(c.project_id, name, env_id) do
+        {:ok, v, _version} ->
+          {:cont, {:ok, Map.put(acc, name, v)}}
+
+        {:error, %Error{code: :not_found}} ->
+          {:halt,
+           {:error,
+            Error.new(:not_found, "secret #{name} has no value in this environment", %{
+              reason: "secret"
+            })}}
+
+        {:error, %Error{}} = err ->
+          {:halt, err}
+      end
+    end)
+  end
+
+  # `text` with every credential plaintext of at least 6 bytes replaced by `[secret:<label>]`, longest first
+  defp mask(text, secrets) do
+    secrets
+    |> Enum.filter(fn {_, v} -> byte_size(v) >= @min_mask end)
+    |> Enum.sort_by(fn {_, v} -> -byte_size(v) end)
+    |> Enum.reduce(text, fn {label, v}, acc -> String.replace(acc, v, "[secret:#{label}]") end)
+  end
+
   # --- query ------------------------------------------------------------------------------------------------------
 
   @doc """
   Runs `kind_op` with `payload` on connector `ref` (name, `cnn_` id or `%Connector{}`) in the target environment.
   Opts: `access` (`:read` default, `:write`, or `:prefer_write`: write where the config is `read_write`, else
   read), `timeout_ms`, `max_rows`, `cache_ttl_ms`, `deadline_mono_ms` (the caller's deadline,
-  `System.monotonic_time(:millisecond)`).
+  `System.monotonic_time(:millisecond)`), `on_secrets` (called with `%{label => plaintext}`, the credential
+  values of the pool, before a call that reaches the connector; the bridge records them for log redaction).
   """
   def query(target, ref, kind_op, payload, opts \\ [])
       when is_binary(kind_op) and is_map(payload) do
@@ -541,7 +777,7 @@ defmodule Ket.Connectors do
          access = access(Keyword.get(opts, :access, :read), e.mode),
          :ok <- usable(c, e, access),
          {:ok, qopts} <- query_opts(e, opts, access) do
-      run = fn -> execute(c, e, driver, kind_op, payload, qopts) end
+      run = fn -> execute(c, e, driver, kind_op, payload, qopts, opts[:on_secrets]) end
       cached(c, e, kind_op, payload, qopts, opts[:cache_ttl_ms], fn -> measure(c, e, run) end)
     end
   end
@@ -641,11 +877,13 @@ defmodule Ket.Connectors do
     result
   end
 
-  defp execute(c, e, driver, op, payload, qopts) do
+  defp execute(c, e, driver, op, payload, qopts, on_secrets) do
     key = {c.id, e.env_id, e.version}
 
     with :ok <- breaker_closed(c, e),
-         {:ok, entry} <- pool(key, driver, e) do
+         {:ok, entry} <- pool(key, driver, c, e) do
+      if on_secrets, do: on_secrets.(Pool.secrets(entry))
+
       outcome(c, e, Pool.run(entry, e.max_concurrency, &driver.query(&1, op, payload, qopts)))
     else
       {:error, {:connect, _}} = failed -> outcome(c, e, failed)
@@ -653,10 +891,17 @@ defmodule Ket.Connectors do
     end
   end
 
-  defp pool(key, driver, e) do
+  defp pool(key, driver, c, e) do
     case Pool.lookup(key) do
-      nil -> with({:ok, cfg} <- resolve(driver, e), do: Pool.checkout(key, driver, cfg))
+      nil -> with({:ok, cfg} <- resolve(driver, c, e), do: start_pool(key, driver, cfg))
       entry -> {:ok, entry}
+    end
+  end
+
+  defp start_pool(key, driver, cfg) do
+    case Pool.checkout(key, driver, cfg) do
+      {:error, {:connect, msg}} -> {:error, {:connect, mask(msg, cfg.secrets)}}
+      other -> other
     end
   end
 

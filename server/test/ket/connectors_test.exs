@@ -189,10 +189,12 @@ defmodule Ket.ConnectorsTest do
       assert e.username == "reader"
       {:ok, cnn} = Connectors.get(%{project_id: c.project}, "main")
 
-      assert Connectors.config(cnn, c.env).credentials == %{
-               "username" => "reader",
-               "password" => "p@ss"
-             }
+      assert Connectors.credentials(Connectors.config(cnn, c.env)) ==
+               {:ok,
+                %{
+                  "username" => "reader",
+                  "password" => "p@ss"
+                }}
 
       assert {:error, %{code: :invalid_input}} =
                Ops.run("connectors.configure", c.admin, %{

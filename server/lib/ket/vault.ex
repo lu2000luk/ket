@@ -80,6 +80,10 @@ defmodule Ket.Vault do
     end
   end
 
+  @doc "The keyring kids whose records `rewrap/1` should move (every keyring kid but the active one)."
+  @spec stale_kids() :: [kid()]
+  def stale_kids, do: for({kid, _} <- keys(), not current?(kid), do: kid)
+
   @doc "Whether `kid` can be unwrapped with the current configuration."
   @spec known?(kid()) :: boolean()
   def known?("kms:" <> _), do: kms() != nil

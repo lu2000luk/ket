@@ -8,6 +8,11 @@ defmodule Ket.Connectors.Pool do
 
   `run/3` bounds the calls in flight on this node at `max_concurrency`: above it the call fails at once with
   `rate_limited` (reason `connector_busy`), so scripts never pile up behind a slow customer DB.
+
+  Credentials: the plaintext values the pool started with (`cfg.secrets`, label -> value) stay in this process's
+  state, never in the registry entry; `secrets/1` asks for them. A pool whose credentials hold secret refs
+  (`cfg.watch_secrets` = the project id) unregisters itself on `{:secrets_changed, project_id}` and drains, so the
+  next call starts a pool with the current values while calls in flight finish.
   """
   use GenServer, restart: :temporary
 
@@ -66,6 +71,16 @@ defmodule Ket.Connectors.Pool do
     end
   end
 
+  @doc "The credential plaintexts (`%{label => value}`) the pool of `entry` was started with."
+  def secrets(%{secrets?: true, pid: pid}) do
+    GenServer.call(pid, :secrets, 1_000)
+  catch
+    # the pool stopped meanwhile: the call that follows fails to connect and reports no credentials
+    :exit, _ -> %{}
+  end
+
+  def secrets(_entry), do: %{}
+
   @doc "Stops this node's pools of `connector_id` in `env_id` other than `version` once they are idle."
   def drain(connector_id, env_id, version) do
     spec = [{{{connector_id, env_id, :"$1"}, :"$2", :_}, [{:"/=", :"$1", version}], [:"$2"]}]
@@ -82,22 +97,32 @@ defmodule Ket.Connectors.Pool do
   @impl true
   def init({key, driver, cfg}) do
     Process.flag(:trap_exit, true)
+    {secrets, cfg} = Map.pop(cfg, :secrets, %{})
+    {watch, cfg} = Map.pop(cfg, :watch_secrets)
 
     case driver.start(cfg) do
-      {:ok, handle} -> register(key, driver, handle)
+      {:ok, handle} -> register(key, driver, handle, secrets, watch)
       {:error, reason} -> {:stop, reason}
     end
   end
 
-  defp register(key, driver, handle) do
+  defp register(key, driver, handle, secrets, watch) do
     counter = :atomics.new(2, signed: true)
     :atomics.put(counter, 2, now())
-    entry = %{handle: handle, driver: driver, counter: counter}
+
+    entry = %{
+      handle: handle,
+      driver: driver,
+      counter: counter,
+      pid: self(),
+      secrets?: secrets != %{}
+    }
 
     case Registry.register(@registry, key, entry) do
       {:ok, _} ->
+        if watch, do: Phoenix.PubSub.subscribe(Ket.PubSub, Ket.Secrets.topic())
         Process.send_after(self(), :idle, @check_ms)
-        {:ok, %{entry: entry, draining: false}}
+        {:ok, %{entry: entry, draining: false, key: key, secrets: secrets, watch: watch}}
 
       {:error, {:already_registered, _}} ->
         driver.stop(handle)
@@ -107,6 +132,12 @@ defmodule Ket.Connectors.Pool do
 
   @impl true
   def handle_info(:drain, state), do: idle(%{state | draining: true})
+
+  def handle_info({:secrets_changed, project_id}, %{watch: project_id} = state) do
+    Registry.unregister(@registry, state.key)
+    idle(%{state | draining: true})
+  end
+
   def handle_info(:idle, state), do: idle(state)
   def handle_info({:EXIT, _pid, reason}, state), do: {:stop, {:shutdown, reason}, state}
   def handle_info(_msg, state), do: {:noreply, state}
@@ -121,6 +152,9 @@ defmodule Ket.Connectors.Pool do
       {:noreply, state}
     end
   end
+
+  @impl true
+  def handle_call(:secrets, _from, state), do: {:reply, state.secrets, state}
 
   @impl true
   def terminate(_reason, %{entry: entry}), do: entry.driver.stop(entry.handle)

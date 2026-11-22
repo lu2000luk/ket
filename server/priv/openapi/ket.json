@@ -3046,14 +3046,20 @@
       },
       "VaultRewrapOutput": {
         "properties": {
+          "connectors_job_id": {
+            "description": "the connector credentials' Oban job (an already queued one is reused)",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
           "job_id": {
-            "description": "the Oban job (an already queued one is reused)",
+            "description": "the secrets' Oban job (an already queued one is reused)",
             "type": "integer",
             "x-struct": null,
             "x-validate": null
           },
           "rewrap_pending": {
-            "description": "values still wrapped by a non-active keyring key",
+            "description": "values still wrapped by a non-active keyring key, plus connector credentials still unencrypted",
             "type": "integer",
             "x-struct": null,
             "x-validate": null
@@ -3315,7 +3321,7 @@
             "x-validate": null
           },
           "kids": {
-            "description": "stored secret values per kid",
+            "description": "stored secret values and connector credentials per kid",
             "items": {
               "properties": {
                 "current": {
@@ -3374,13 +3380,19 @@
             "x-validate": null
           },
           "rewrap_pending": {
-            "description": "values still wrapped by a non-active keyring key",
+            "description": "values still wrapped by a non-active keyring key, plus connector credentials still unencrypted",
             "type": "integer",
             "x-struct": null,
             "x-validate": null
           },
           "unreadable": {
             "description": "values whose kid no configured key unwraps",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "unsealed": {
+            "description": "connector configs whose credentials are still stored unencrypted (from before the vault)",
             "type": "integer",
             "x-struct": null,
             "x-validate": null
@@ -15073,7 +15085,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Queues the vault.rewrap job at once (it also runs daily): it erases revoked secret versions, then re-wraps the\ndata key of every value still on a non-active keyring key under the active backend (the new first key of\nKET_ENCRYPTION_KEYS, or KET_KMS_URI); payloads are untouched. Keyring rotation: prepend a new key, restart,\ncall this, wait until vault.status shows rewrap_pending 0, then drop the old key. Only one job runs at a time.\n",
+        "description": "Queues the vault.rewrap jobs at once (they also run daily): they erase revoked secret versions, seal connector\ncredentials still stored unencrypted, then re-wrap the data key of every secret value and connector credential\nstill on a non-active keyring key under the active backend (the new first key of KET_ENCRYPTION_KEYS, or\nKET_KMS_URI); payloads are untouched. Keyring rotation: prepend a new key, restart,\ncall this, wait until vault.status shows rewrap_pending 0, then drop the old key. Only one job runs at a time.\n",
         "operationId": "vault.rewrap",
         "parameters": [
           {
@@ -20643,7 +20655,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "The key inventory of secrets at rest: the backend that wraps new data keys (keyring KET_ENCRYPTION_KEYS or\nKMS KET_KMS_URI), the active kid, the keyring's kids, and how many stored values each kid wraps. rewrap_pending\ncounts values still on an old keyring key (vault.rewrap moves them); an old key may be dropped from the keyring\nonce it wraps nothing. unreadable counts values no configured key can open (a key was dropped too early).\nNever returns key material.\n",
+        "description": "The key inventory of secrets at rest: the backend that wraps new data keys (keyring KET_ENCRYPTION_KEYS or\nKMS KET_KMS_URI), the active kid, the keyring's kids, and how many stored values (script secrets and connector\ncredentials) each kid wraps. rewrap_pending counts values still on an old keyring key plus unsealed connector\ncredentials (vault.rewrap moves and seals them); an old key may be dropped from the keyring once it wraps\nnothing. unreadable counts values no configured key can open (a key was dropped too early).\nNever returns key material.\n",
         "operationId": "vault.status",
         "parameters": [
           {

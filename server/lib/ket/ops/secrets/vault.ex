@@ -16,7 +16,30 @@ defmodule Ket.Ops.Vault.Schemas do
     }
 
   def pending,
-    do: %Schema{type: :integer, description: "values still wrapped by a non-active keyring key"}
+    do: %Schema{
+      type: :integer,
+      description:
+        "values still wrapped by a non-active keyring key, plus connector credentials still unencrypted"
+    }
+
+  @doc "Secret values and connector credential envelopes per kid, merged."
+  def kids do
+    (Ket.Secrets.kids() ++ Ket.Connectors.kids())
+    |> Enum.group_by(& &1.kid)
+    |> Enum.map(fn {_kid, [k | _] = rows} ->
+      %{k | values: rows |> Enum.map(& &1.values) |> Enum.sum()}
+    end)
+    |> Enum.sort_by(& &1.kid)
+  end
+
+  @doc "What `vault.rewrap` still has to move."
+  def pending(kids),
+    do:
+      kids
+      |> Enum.filter(&(&1.known and not &1.current))
+      |> Enum.map(& &1.values)
+      |> Enum.sum()
+      |> Kernel.+(Ket.Connectors.unsealed_count())
 end
 
 defmodule Ket.Ops.Vault.Status do
@@ -65,7 +88,7 @@ defmodule Ket.Ops.Vault.Status do
         },
         kids: %Schema{
           type: :array,
-          description: "stored secret values per kid",
+          description: "stored secret values and connector credentials per kid",
           items: %Schema{
             type: :object,
             properties: %{
@@ -80,6 +103,11 @@ defmodule Ket.Ops.Vault.Status do
           }
         },
         rewrap_pending: Schemas.pending(),
+        unsealed: %Schema{
+          type: :integer,
+          description:
+            "connector configs whose credentials are still stored unencrypted (from before the vault)"
+        },
         unreadable: %Schema{
           type: :integer,
           description: "values whose kid no configured key unwraps"
@@ -93,9 +121,10 @@ defmodule Ket.Ops.Vault.Status do
     summary: "Show the encryption key inventory",
     description: """
     The key inventory of secrets at rest: the backend that wraps new data keys (keyring KET_ENCRYPTION_KEYS or
-    KMS KET_KMS_URI), the active kid, the keyring's kids, and how many stored values each kid wraps. rewrap_pending
-    counts values still on an old keyring key (vault.rewrap moves them); an old key may be dropped from the keyring
-    once it wraps nothing. unreadable counts values no configured key can open (a key was dropped too early).
+    KMS KET_KMS_URI), the active kid, the keyring's kids, and how many stored values (script secrets and connector
+    credentials) each kid wraps. rewrap_pending counts values still on an old keyring key plus unsealed connector
+    credentials (vault.rewrap moves and seals them); an old key may be dropped from the keyring once it wraps
+    nothing. unreadable counts values no configured key can open (a key was dropped too early).
     Never returns key material.
     """,
     permission: "instance:admin",
@@ -118,6 +147,7 @@ defmodule Ket.Ops.Vault.Status do
             %{kid: "k2", values: 40, current: true, known: true}
           ],
           rewrap_pending: 3,
+          unsealed: 0,
           unreadable: 0
         },
         note: "mid-rotation: k1 still wraps three values"
@@ -127,18 +157,15 @@ defmodule Ket.Ops.Vault.Status do
   @impl true
   def run(_actor, _input, _opts) do
     s = Ket.Vault.status()
-    kids = Ket.Secrets.kids()
+    kids = Schemas.kids()
 
     {:ok,
      Map.merge(s, %{
        backend: s.backend && Atom.to_string(s.backend),
        kms: s.kms && %{s.kms | provider: Atom.to_string(s.kms.provider)},
        kids: kids,
-       rewrap_pending:
-         kids
-         |> Enum.filter(&(&1.known and not &1.current))
-         |> Enum.map(& &1.values)
-         |> Enum.sum(),
+       rewrap_pending: Schemas.pending(kids),
+       unsealed: Ket.Connectors.unsealed_count(),
        unreadable: kids |> Enum.reject(& &1.known) |> Enum.map(& &1.values) |> Enum.sum()
      })}
   end
@@ -166,7 +193,11 @@ defmodule Ket.Ops.Vault.Rewrap do
       properties: %{
         job_id: %Schema{
           type: :integer,
-          description: "the Oban job (an already queued one is reused)"
+          description: "the secrets' Oban job (an already queued one is reused)"
+        },
+        connectors_job_id: %Schema{
+          type: :integer,
+          description: "the connector credentials' Oban job (an already queued one is reused)"
         },
         rewrap_pending: Schemas.pending()
       }
@@ -177,9 +208,10 @@ defmodule Ket.Ops.Vault.Rewrap do
     name: "vault.rewrap",
     summary: "Re-wrap secrets under the active key",
     description: """
-    Queues the vault.rewrap job at once (it also runs daily): it erases revoked secret versions, then re-wraps the
-    data key of every value still on a non-active keyring key under the active backend (the new first key of
-    KET_ENCRYPTION_KEYS, or KET_KMS_URI); payloads are untouched. Keyring rotation: prepend a new key, restart,
+    Queues the vault.rewrap jobs at once (they also run daily): they erase revoked secret versions, seal connector
+    credentials still stored unencrypted, then re-wrap the data key of every secret value and connector credential
+    still on a non-active keyring key under the active backend (the new first key of KET_ENCRYPTION_KEYS, or
+    KET_KMS_URI); payloads are untouched. Keyring rotation: prepend a new key, restart,
     call this, wait until vault.status shows rewrap_pending 0, then drop the old key. Only one job runs at a time.
     """,
     permission: "instance:admin",
@@ -194,7 +226,7 @@ defmodule Ket.Ops.Vault.Rewrap do
     examples: [
       %{
         input: %{org_id: Schemas.org()},
-        output: %{job_id: 4211, rewrap_pending: 3},
+        output: %{job_id: 4211, connectors_job_id: 4212, rewrap_pending: 3},
         note: "after prepending k2 to the keyring"
       }
     ]
@@ -202,13 +234,13 @@ defmodule Ket.Ops.Vault.Rewrap do
   @impl true
   def run(_actor, _input, _opts) do
     {:ok, job} = Oban.insert(Rewrap.new(%{}))
+    {:ok, cjob} = Oban.insert(Ket.Connectors.Jobs.Rewrap.new(%{}))
 
-    pending =
-      Ket.Secrets.kids()
-      |> Enum.filter(&(&1.known and not &1.current))
-      |> Enum.map(& &1.values)
-      |> Enum.sum()
-
-    {:ok, %{job_id: job.id, rewrap_pending: pending}, %{job_id: [nil, job.id]}}
+    {:ok,
+     %{
+       job_id: job.id,
+       connectors_job_id: cjob.id,
+       rewrap_pending: Schemas.pending(Schemas.kids())
+     }, %{job_id: [nil, job.id], connectors_job_id: [nil, cjob.id]}}
   end
 end

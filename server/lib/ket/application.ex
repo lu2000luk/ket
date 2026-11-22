@@ -123,6 +123,7 @@ defmodule Ket.Application do
       Ket.Revenue.jobs(),
       Ket.Behavior.jobs(),
       Ket.Secrets.jobs(),
+      Ket.Connectors.jobs(),
       Ket.Git.jobs()
     ]
 
