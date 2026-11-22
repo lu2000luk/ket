@@ -34,7 +34,14 @@ defmodule KetWeb.AI.Proxy do
   Every request ends with the telemetry event `[:ket, :ai, :request]` (measurements `duration_us`, `overhead_us`
   (Ket's own time, §3.2), `ttft_us`; metadata ids, formats, `status`, `abort_action`, `usage`, `usage_estimated`,
   `finish_reason`, `route_reason`, `route_trace`, `hook_status`, `tags`, `log_mode`, `attempt_log`,
-  `cache_reset_reason`), which the `ai_requests` writer (#79) consumes.
+  `cache_reset_reason`, `conversation_id`, `message_id`, `parent_message_id`, `conv_state`,
+  `conversation_hook_status`), which the `ai_requests` writer (#79) consumes.
+
+  Conversations (04 §9): a request with a conversation answers `ket-conversation-id: cnv_…` and `ket-message-id:
+  msg_…` (the client's `ket-message-id` when it is a `msg_` id, else a new one; its parent is the conversation's last
+  message). After a served response the conversation's counters are cast to its owner (`Ket.AI.Conversations.record/2`,
+  usage, cost at the target's catalog prices, last target) and the `.background` conversation hooks run with this
+  request's usage counted.
 
   Settings (`config :ket, Ket.AI`): `keepalive_ms`, `ttfb_timeout_ms` and `idle_timeout_ms` (300 s each),
   `drain_max_ms`, `max_body_bytes`, `max_attempts`. `ket-timeout-ms` lowers the two timeouts for one request.
@@ -43,7 +50,7 @@ defmodule KetWeb.AI.Proxy do
   """
   import Plug.Conn
 
-  alias Ket.AI.{Adapter, Attempt, Catalog, Formats, Relay, Router, Snapshot, Usage}
+  alias Ket.AI.{Adapter, Attempt, Catalog, Conversations, Formats, Relay, Router, Snapshot, Usage}
   alias Ket.AI.Router.Health
   alias Ket.AI.SSE.Scan
   alias Ket.Error
@@ -149,10 +156,20 @@ defmodule KetWeb.AI.Proxy do
          attempt_log: [],
          abort: abort_action(conn, auth, t, plan.abort),
          conversation_id: AI.header(conn, "ket-conversation-id"),
+         message_id: plan.conversation && message_id(AI.header(conn, "ket-message-id")),
          client_headers: conn.req_headers
        }}
     end
   end
+
+  defp message_id(id) when is_binary(id) do
+    case Ket.ID.decode(id, "msg") do
+      {:ok, _} -> id
+      :error -> Ket.ID.generate("msg")
+    end
+  end
+
+  defp message_id(_), do: Ket.ID.generate("msg")
 
   # the attempt of target `t`: the client body with alias defaults (client wins), rule/hook params and the target's
   # overrides (target wins); Ket-only fields removed for non-OpenRouter providers
@@ -625,6 +642,7 @@ defmodule KetWeb.AI.Proxy do
       |> put_resp_header("ket-upstream-model", ctx.target.upstream_model)
       |> put_resp_header("ket-attempts", Integer.to_string(n))
       |> put_resp_header("ket-route-reason", route_reason(ctx))
+      |> conversation_headers(ctx)
 
     Enum.reduce(r.headers, conn, fn {k, v}, conn ->
       case upstream_header(k) do
@@ -633,6 +651,14 @@ defmodule KetWeb.AI.Proxy do
       end
     end)
   end
+
+  defp conversation_headers(conn, %{plan: %{conversation: %{id: id}}, message_id: msg}),
+    do:
+      conn
+      |> put_resp_header("ket-conversation-id", id)
+      |> put_resp_header("ket-message-id", msg)
+
+  defp conversation_headers(conn, _ctx), do: conn
 
   # the plan's reason, `fallback` once another target than the planned first one serves
   defp route_reason(ctx) do
@@ -668,6 +694,7 @@ defmodule KetWeb.AI.Proxy do
 
   defp emit(ctx, n, fields, t_end, overhead_us) do
     p = ctx.target.provider
+    conv = ctx.plan[:conversation]
 
     ttft =
       case fields[:first_token_at] do
@@ -707,11 +734,45 @@ defmodule KetWeb.AI.Proxy do
           log_mode: ctx.plan.log_mode,
           attempt_log: ctx.attempt_log,
           # the owner's rule (04 A8): a provider or model change resets the prompt cache
-          cache_reset_reason: if(fallback?(ctx), do: "fallback")
+          cache_reset_reason: if(fallback?(ctx), do: "fallback", else: ctx.plan[:cache_reset]),
+          conversation_id: conv && conv.id,
+          message_id: ctx[:message_id],
+          parent_message_id: conv && conv.entry.last_message_id,
+          conv_state: conv && conv.state,
+          conversation_hook_status: ctx.plan[:conversation_hook_status] || "none"
         },
         Map.delete(fields, :first_token_at)
       )
     )
+
+    if conv && fields[:status] in [:ok, :client_aborted],
+      do: conversation_after(ctx, conv, fields)
+
+    :ok
+  end
+
+  # 04 §9.2 update path: counters to the owner, then the .background conversation hooks (§9.3)
+  defp conversation_after(ctx, conv, fields) do
+    t = ctx.target
+    usage = fields[:usage] || %{}
+    snap = Snapshot.get(ctx.auth.env_id)
+    data = with %{data: d} <- Catalog.entry(t.provider, t.upstream_model, snap.overrides), do: d
+    {cost, _missing} = Catalog.cost(data, usage)
+
+    Conversations.record(conv, %{
+      usage: usage,
+      cost_micros: cost,
+      messages: Map.get(conv, :length, 0),
+      target: {t.provider.id, t.upstream_model},
+      message_id: ctx[:message_id]
+    })
+
+    if ctx.plan[:bg_ctx] && fields[:status] == :ok,
+      do:
+        Conversations.background(conv, ctx.plan.bg_ctx, Map.put(usage, :cost_micros, cost),
+          rid: ctx.rid,
+          aliases: Map.get(snap, :aliases, %{})
+        )
   end
 
   defp now_us, do: System.monotonic_time(:microsecond)

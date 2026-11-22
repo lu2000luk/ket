@@ -204,8 +204,13 @@ defmodule KetWeb.AIRoutingTest do
     assert {p1, p2} == {c.providers["oai"], c.providers["or"]}
     assert meta.cache_reset_reason == "fallback"
 
-    assert [%{stage: "resolve"}, %{stage: "rules"}, %{stage: "hook"}, %{stage: "targets"}] =
-             meta.route_trace
+    assert [
+             %{stage: "resolve"},
+             %{stage: "rules"},
+             %{stage: "conversation"},
+             %{stage: "hook"},
+             %{stage: "targets"}
+           ] = meta.route_trace
 
     # exhausted: the last upstream error is passed through
     alias!(c, "worse", [{"oai", "bad;status=503", %{}}, {"or", "m;status=502", %{priority: 1}}])
