@@ -1,0 +1,61 @@
+{
+  "data": [
+    {
+      "id": "anthropic/claude-sonnet-4.5",
+      "canonical_slug": "anthropic/claude-4.5-sonnet-20250929",
+      "name": "Anthropic: Claude Sonnet 4.5",
+      "created": 1759161676,
+      "context_length": 1000000,
+      "architecture": {"modality": "text+image->text", "input_modalities": ["text", "image", "file"], "output_modalities": ["text"], "tokenizer": "Claude", "instruct_type": null},
+      "pricing": {"prompt": "0.000003", "completion": "0.000015", "request": "0", "image": "0.0048", "web_search": "0.01", "internal_reasoning": "0", "input_cache_read": "0.0000003", "input_cache_write": "0.00000375"},
+      "top_provider": {"context_length": 1000000, "max_completion_tokens": 64000, "is_moderated": true},
+      "per_request_limits": null,
+      "supported_parameters": ["include_reasoning", "max_tokens", "reasoning", "response_format", "stop", "structured_outputs", "temperature", "tool_choice", "tools", "top_k", "top_p"]
+    },
+    {
+      "id": "openai/gpt-4o-mini",
+      "name": "OpenAI: GPT-4o-mini",
+      "context_length": 128000,
+      "architecture": {"modality": "text+image->text", "input_modalities": ["text", "image", "file"], "output_modalities": ["text"], "tokenizer": "GPT"},
+      "pricing": {"prompt": "0.00000015", "completion": "0.0000006", "request": "0", "image": "0.000217", "input_cache_read": "0.000000075"},
+      "top_provider": {"context_length": 128000, "max_completion_tokens": 16384, "is_moderated": true},
+      "supported_parameters": ["max_tokens", "response_format", "seed", "stop", "structured_outputs", "temperature", "tool_choice", "tools", "top_p"]
+    },
+    {
+      "id": "mock/tiny-decider",
+      "name": "Mock: Tiny Decider",
+      "context_length": 32768,
+      "architecture": {"modality": "text->text", "input_modalities": ["text"], "output_modalities": ["text"]},
+      "pricing": {"prompt": "0.00000001", "completion": "0.00000002", "request": "0"},
+      "top_provider": {"context_length": 32768, "max_completion_tokens": 4096},
+      "supported_parameters": ["max_tokens", "response_format", "structured_outputs"]
+    },
+    {
+      "id": "mock/free-chat:free",
+      "name": "Mock: Free Chat (free)",
+      "context_length": 8192,
+      "architecture": {"modality": "text->text", "input_modalities": ["text"], "output_modalities": ["text"]},
+      "pricing": {"prompt": "0", "completion": "0"},
+      "top_provider": {"context_length": 8192, "max_completion_tokens": null},
+      "supported_parameters": ["max_tokens", "structured_outputs"]
+    },
+    {
+      "id": "openrouter/auto",
+      "name": "Auto Router",
+      "context_length": 2000000,
+      "architecture": {"modality": "text+image->text", "input_modalities": ["text", "image"], "output_modalities": ["text"]},
+      "pricing": {"prompt": "-1", "completion": "-1"},
+      "top_provider": {"context_length": null, "max_completion_tokens": null},
+      "supported_parameters": ["tools"]
+    },
+    {
+      "id": "mock/painter",
+      "name": "Mock: Painter",
+      "context_length": 4096,
+      "architecture": {"modality": "text->image", "input_modalities": ["text"], "output_modalities": ["image"]},
+      "pricing": {"prompt": "0.000001", "completion": "0.00004", "request": "0.002"},
+      "top_provider": {"context_length": 4096},
+      "supported_parameters": []
+    }
+  ]
+}

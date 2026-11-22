@@ -1,0 +1,611 @@
+defmodule Ket.AI.Catalog do
+  @moduledoc """
+  The model catalog (04 §6.1): per `(provider, upstream_model)` the model `kind` (§24.1), context window, max output,
+  prices, cache mode and capabilities.
+
+  Sources, highest priority first:
+
+    1. the project's overrides (`ai_catalog_overrides`, `override/4`): fields merged over the base row (`null`
+       clears one); a model in no other source (a custom provider's, a self-hosted one) is declared here;
+    2. the synced catalog (`ai_catalog_entries`, `sync/1`, the daily `Ket.AI.Jobs.CatalogSync` from OpenRouter's
+       `/models` when `KET_AI_CATALOG_SYNC=true`), one row per change so `entry_at/4` prices any past time exactly;
+    3. the shipped `priv/ai/catalog.json`, refreshed each release.
+
+  Base rows are keyed by **source**, a preset id of `priv/ai/presets.json`. A provider reads the sources whose preset
+  has its apiType and `base_url` host, plus its apiType itself for the single-vendor protocols (`openrouter`,
+  `anthropic`, `google`), first match wins (`sources/1`). An `openai`-type provider on any other host (vLLM,
+  Ollama, …) has no base rows: declare its models with overrides.
+
+  Prices are integers: token prices in micro-USD per million tokens, `price_request` / `price_image` /
+  `price_*_second` / `price_char_in` / `price_search_unit` in micro-USD per unit. The merged base catalog lives in
+  `:persistent_term` (reloaded after a sync and on `:ai_catalog_changed`); overrides are read per project and kept
+  in the env snapshot (`Ket.AI.Snapshot`).
+  """
+  import Ecto.Query
+
+  alias Ket.AI.{CatalogEntry, CatalogOverride, Presets, ProviderRow, Providers, Snapshot}
+  alias Ket.AI.Catalog.OpenRouter
+  alias Ket.{Error, Repo, Tenancy}
+
+  @path Path.expand("../../../priv/ai/catalog.json", __DIR__)
+  @external_resource @path
+  @shipped_doc @path |> File.read!() |> Jason.decode!()
+  @shipped_from @shipped_doc |> Map.fetch!("effective_from") |> DateTime.from_iso8601() |> elem(1)
+  @shipped Map.fetch!(@shipped_doc, "sources")
+
+  @key {__MODULE__, :base}
+  @sync_url "https://openrouter.ai/api/v1/models"
+  @sync_source "openrouter"
+
+  @ints ~w(context_window max_output default_max_tokens cache_min_tokens max_documents price_input price_output
+    price_cache_read price_cache_write_5m price_cache_write_1h price_cache_write_30m price_cache_write_12h
+    price_request price_image price_audio_second_in price_audio_second_out price_video_second price_char_in
+    price_search_unit)
+  @kinds ~w(chat embedding rerank image video tts stt decision)
+  @kind_atoms Map.new(Ket.AI.Adapter.kinds(), &{Atom.to_string(&1), &1})
+  @cache_modes ~w(explicit_markers automatic implicit none)
+  @capabilities ~w(tools vision pdf audio json_schema reasoning forced_tool_choice sampling_params
+    mid_conversation_system budget_tokens mid_conversation_effort thinking_required supports_rerank)
+  @efforts ~w(minimal low medium high xhigh max)
+  @fields Map.merge(Map.new(@ints, &{&1, :integer}), %{
+            "kind" => {:enum, @kinds},
+            "name" => :string,
+            "cache_mode" => {:enum, @cache_modes},
+            "capabilities" => {:list, @capabilities},
+            "effort_levels" => {:list, @efforts},
+            "formats" => {:list, nil},
+            "unit_prices" => :map
+          })
+  @max_override_bytes 16_384
+
+  @type entry :: %{
+          data: map(),
+          origin: String.t(),
+          overridden: boolean(),
+          effective_from: DateTime.t() | nil
+        }
+
+  @doc "The catalog fields and their types (`:integer`, `:string`, `:map`, `{:enum, values}`, `{:list, values}`)."
+  def fields, do: @fields
+
+  @doc "The capability names (04 §6.1)."
+  def capabilities, do: @capabilities
+
+  @doc "The model kinds as strings."
+  def kinds, do: @kinds
+
+  @doc "The kind atom of a catalog `data` map (`:chat` when it has none)."
+  @spec kind(map() | nil) :: atom()
+  def kind(%{"kind" => k}), do: Map.get(@kind_atoms, k, :chat)
+  def kind(_), do: :chat
+
+  @doc "Whether the daily sync is on (`KET_AI_CATALOG_SYNC`, default true)."
+  def sync_enabled?, do: Keyword.get(config(), :catalog_sync, true)
+
+  defp config, do: Application.get_env(:ket, Ket.AI, [])
+
+  # --- base catalog -----------------------------------------------------------------------------------------------
+
+  @doc "The shipped plus synced catalog: `%{source => %{model => entry}}` (cached)."
+  @spec base() :: %{String.t() => %{String.t() => entry()}}
+  def base do
+    case :persistent_term.get(@key, nil) do
+      nil -> reload()
+      b -> b
+    end
+  end
+
+  @doc "Rebuilds the cached base catalog on this node (after a sync, or on `:ai_catalog_changed`)."
+  def reload do
+    case synced_current() do
+      {:ok, rows} ->
+        b = merge_synced(shipped(), rows)
+        :persistent_term.put(@key, b)
+        b
+
+      # the app DB is not reachable from this process yet: serve the shipped rows, retry on the next call
+      :error ->
+        shipped()
+    end
+  end
+
+  @doc "Drops this node's cached base catalog (the next `base/0` rebuilds it)."
+  def invalidate, do: :persistent_term.erase(@key)
+
+  defp shipped do
+    Map.new(@shipped, fn {src, models} ->
+      {src,
+       Map.new(models, fn {m, d} ->
+         {m, %{data: d, origin: "shipped", overridden: false, effective_from: @shipped_from}}
+       end)}
+    end)
+  end
+
+  defp merge_synced(base, rows) do
+    Enum.reduce(rows, base, fn r, acc ->
+      models = Map.get(acc, r.source, %{})
+
+      models =
+        if r.data["removed"] == true,
+          do: Map.delete(models, r.upstream_model),
+          else:
+            Map.put(models, r.upstream_model, %{
+              data: r.data,
+              origin: "sync",
+              overridden: false,
+              effective_from: r.effective_from
+            })
+
+      Map.put(acc, r.source, models)
+    end)
+  end
+
+  # the latest row per (source, model)
+  # every synced row, oldest first: folding them leaves the latest per (source, model)
+  # shortcut: reads the whole history (ecto_libsql has no join on a subquery); a few rows per price change, fine for
+  # years of daily syncs, switch to a "current" flag column if it ever grows large
+  defp synced_current do
+    {:ok, Repo.all(from(e in CatalogEntry, order_by: [asc: e.effective_from]))}
+  rescue
+    _ in [DBConnection.ConnectionError, DBConnection.OwnershipError] -> :error
+  end
+
+  @doc """
+  The base sources of a provider (or provider row), in priority order: presets with its apiType and `base_url`
+  host, then the apiType itself for `openrouter`, `anthropic` and `google`.
+  """
+  @spec sources(map()) :: [String.t()]
+  def sources(%{api_type: type, base_url: url}) do
+    t = to_string(type)
+    host = host(url)
+
+    by_host =
+      for p <- Presets.all(),
+          p["api_type"] == t,
+          host != nil and host(p["base_url"]) == host,
+          do: p["id"]
+
+    Enum.uniq(by_host ++ if(type in [:openrouter, :anthropic, :google], do: [t], else: []))
+  end
+
+  defp host(url) when is_binary(url), do: URI.parse(url).host
+  defp host(_), do: nil
+
+  # --- lookups ----------------------------------------------------------------------------------------------------
+
+  @doc "A project's overrides: `%{{provider_id, model} => %{data, updated_at}}`."
+  @spec overrides(String.t() | nil) :: map()
+  def overrides(nil), do: %{}
+
+  def overrides(project_id) do
+    from(o in CatalogOverride, where: o.project_id == ^project_id)
+    |> Repo.all()
+    |> Map.new(
+      &{{&1.provider_id, &1.upstream_model}, %{data: &1.data, updated_at: &1.updated_at}}
+    )
+  end
+
+  @doc "The current entry of `model` on provider `p` (overrides from `overrides/1`), nil when no source has it."
+  @spec entry(map(), String.t(), map()) :: entry() | nil
+  def entry(p, model, overrides \\ %{}) do
+    base = Enum.find_value(sources(p), fn s -> get_in(base(), [s, model]) end)
+    with_override(base, Map.get(overrides, {p.id, model}))
+  end
+
+  defp with_override(nil, nil), do: nil
+  defp with_override(base, nil), do: base
+
+  defp with_override(nil, ov),
+    do: %{
+      data: clean(ov.data),
+      origin: "override",
+      overridden: true,
+      effective_from: ov.updated_at
+    }
+
+  defp with_override(base, ov),
+    do: %{base | data: clean(Map.merge(base.data, ov.data)), overridden: true}
+
+  defp clean(data), do: Map.reject(data, fn {_, v} -> is_nil(v) end)
+
+  @doc "Every model of provider `p`: `%{model => entry}` (base sources merged, first wins, then overrides)."
+  @spec models(map(), map()) :: %{String.t() => entry()}
+  def models(p, overrides \\ %{}) do
+    b = base()
+
+    base_models =
+      p
+      |> sources()
+      |> Enum.reverse()
+      |> Enum.reduce(%{}, fn s, acc -> Map.merge(acc, Map.get(b, s, %{})) end)
+
+    own = for {{pid, m}, _} <- overrides, pid == p.id, do: m
+
+    (Map.keys(base_models) ++ own)
+    |> Enum.uniq()
+    |> Map.new(fn m -> {m, with_override(base_models[m], Map.get(overrides, {p.id, m}))} end)
+  end
+
+  @doc """
+  The entry of `model` on `p` as it was at `at` (04 §6.1: historical cost recomputation): the synced row in effect
+  then, else the shipped one, with the project's current override merged.
+  """
+  @spec entry_at(map(), String.t(), DateTime.t(), map()) :: entry() | nil
+  def entry_at(p, model, %DateTime{} = at, overrides \\ %{}) do
+    base =
+      Enum.find_value(sources(p), fn s ->
+        case synced_at(s, model, at) do
+          %CatalogEntry{data: %{"removed" => true}} ->
+            nil
+
+          %CatalogEntry{} = r ->
+            %{data: r.data, origin: "sync", overridden: false, effective_from: r.effective_from}
+
+          nil ->
+            case get_in(@shipped, [s, model]) do
+              nil ->
+                nil
+
+              d ->
+                %{data: d, origin: "shipped", overridden: false, effective_from: @shipped_from}
+            end
+        end
+      end)
+
+    with_override(base, Map.get(overrides, {p.id, model}))
+  end
+
+  defp synced_at(source, model, at) do
+    Repo.one(
+      from(e in CatalogEntry,
+        where: e.source == ^source and e.upstream_model == ^model and e.effective_from <= ^at,
+        order_by: [desc: e.effective_from],
+        limit: 1
+      )
+    )
+  end
+
+  @doc """
+  The cost of `usage` (`Ket.AI.Usage` fields) at the prices of `data`, in micro-USD: `{micros, missing_price?}`.
+  An upstream-reported cost (`upstream_cost_micros`) wins (04 §24.1).
+  """
+  @spec cost(map() | nil, map()) :: {non_neg_integer(), boolean()}
+  def cost(_data, %{upstream_cost_micros: c}) when is_integer(c), do: {c, false}
+  def cost(nil, _usage), do: {0, true}
+
+  def cost(data, usage) do
+    parts =
+      for {f, price} <- [
+            input: "price_input",
+            output: "price_output",
+            cache_read: "price_cache_read",
+            cache_write_5m: "price_cache_write_5m",
+            cache_write_1h: "price_cache_write_1h"
+          ],
+          do: {Map.get(usage, f, 0) || 0, data[price]}
+
+    missing = Enum.any?(parts, fn {n, p} -> n > 0 and not is_integer(p) end)
+    sum = Enum.reduce(parts, 0, fn {n, p}, acc -> acc + n * if(is_integer(p), do: p, else: 0) end)
+    request = if is_integer(data["price_request"]), do: data["price_request"], else: 0
+    {div(sum + 500_000, 1_000_000) + request, missing}
+  end
+
+  @doc """
+  The default target of `ket.decider` (04 §7.5) among `providers` (usable ones): a `decision`-kind model first, else
+  the cheapest priced chat model with `json_schema`; `:free` variants are skipped. `{provider, model}` or nil.
+  """
+  @spec cheapest_decider([map()], map()) :: {map(), String.t()} | nil
+  def cheapest_decider(providers, overrides) do
+    candidates =
+      for p <- providers,
+          p.usable,
+          {m, e} <- models(p, overrides),
+          not String.ends_with?(m, ":free"),
+          decider?(e.data),
+          is_integer(e.data["price_input"]) and is_integer(e.data["price_output"]),
+          do:
+            {{kind(e.data) != :decision, e.data["price_input"] + e.data["price_output"], p.slug,
+              m}, p, m}
+
+    case Enum.min_by(candidates, &elem(&1, 0), fn -> nil end) do
+      nil -> nil
+      {_, p, m} -> {p, m}
+    end
+  end
+
+  defp decider?(d),
+    do: kind(d) == :decision or (kind(d) == :chat and "json_schema" in (d["capabilities"] || []))
+
+  # --- browsing (Ops) ---------------------------------------------------------------------------------------------
+
+  @doc """
+  The catalog of an environment for the browser (04 §18.2): every model of every provider in its effective set,
+  with its direct-access state. Filters (all optional): `provider_id`, `kind`, `capability`, `q` (substring of the
+  model id or name, case-insensitive). Sorted by `<slug>/<model>`.
+  """
+  @spec browse(String.t(), map()) :: [map()]
+  def browse(env_id, filters \\ %{}) do
+    snap = Snapshot.get(env_id)
+    q = filters[:q] && String.downcase(filters[:q])
+
+    for {_slug, p} <- snap.providers,
+        filters[:provider_id] in [nil, p.id],
+        {m, e} <- models(p, Map.get(snap, :overrides, %{})),
+        filters[:kind] in [nil, e.data["kind"] || "chat"],
+        filters[:capability] in [nil | e.data["capabilities"] || []],
+        q == nil or String.contains?(String.downcase(m <> " " <> (e.data["name"] || "")), q) do
+      view(p, m, e, snap.direct)
+    end
+    |> Enum.sort_by(& &1.model)
+  end
+
+  @doc "One model of `env_id`'s catalog (`not_found` when the provider is not in its effective set)."
+  @spec get(String.t(), String.t(), String.t()) :: {:ok, map()} | {:error, Error.t()}
+  def get(env_id, provider_id, model) do
+    snap = Snapshot.get(env_id)
+
+    case Enum.find(Map.values(snap.providers), &(&1.id == provider_id)) do
+      nil ->
+        {:error, Error.new(:not_found, "no provider #{inspect(provider_id)} in this environment")}
+
+      p ->
+        case entry(p, model, Map.get(snap, :overrides, %{})) do
+          nil ->
+            {:error,
+             Error.new(
+               :not_found,
+               "#{p.slug}/#{model} is not in the catalog (ai_catalog.override)"
+             )}
+
+          e ->
+            {:ok, view(p, model, e, snap.direct)}
+        end
+    end
+  end
+
+  defp view(p, m, e, direct) do
+    abort = Map.get(direct, {p.id, m})
+
+    %{
+      provider_id: p.id,
+      provider_slug: p.slug,
+      upstream_model: m,
+      model: "#{p.slug}/#{m}",
+      origin: e.origin,
+      overridden: e.overridden,
+      effective_from: e.effective_from,
+      direct_access: abort != nil,
+      on_client_abort: abort,
+      data: e.data
+    }
+  end
+
+  # --- overrides --------------------------------------------------------------------------------------------------
+
+  @doc """
+  Sets (replaces) the project's override of `(provider_id, model)` with `data` (catalog fields; `null` clears a base
+  field), or removes it with `data = nil`. The provider must be the project's or its org's. Returns
+  `{override_or_nil, previous_or_nil}`.
+  """
+  @spec override(String.t(), String.t(), String.t(), map() | nil) ::
+          {:ok, {CatalogOverride.t() | nil, CatalogOverride.t() | nil}} | {:error, Error.t()}
+  def override(project_id, provider_id, model, data) do
+    with {:ok, prj} <- project(project_id),
+         :ok <- provider_of(prj, provider_id),
+         :ok <- valid_model(model),
+         {:ok, data} <- validate(data) do
+      prev =
+        Repo.get_by(CatalogOverride,
+          project_id: project_id,
+          provider_id: provider_id,
+          upstream_model: model
+        )
+
+      result =
+        if data do
+          row = %CatalogOverride{
+            project_id: project_id,
+            provider_id: provider_id,
+            upstream_model: model,
+            data: data,
+            updated_at: DateTime.utc_now()
+          }
+
+          Repo.insert!(row,
+            on_conflict: {:replace, [:data, :updated_at]},
+            conflict_target: [:project_id, :provider_id, :upstream_model]
+          )
+
+          row
+        else
+          if prev, do: Repo.delete!(prev)
+          nil
+        end
+
+      Repo.after_commit(fn -> Snapshot.flush(:all, prj.org_id) end)
+      {:ok, {result, prev}}
+    end
+  end
+
+  defp project(id) do
+    case Tenancy.get_project(id) do
+      nil -> {:error, Error.new(:not_found, "no project #{inspect(id)}")}
+      p -> {:ok, p}
+    end
+  end
+
+  defp provider_of(prj, provider_id) do
+    case Repo.get(ProviderRow, provider_id) do
+      %ProviderRow{deleted_at: nil, org_id: org, project_id: pid}
+      when org == prj.org_id and pid in [nil, prj.id] ->
+        :ok
+
+      _ ->
+        {:error, Error.new(:not_found, "no provider #{inspect(provider_id)} in this project")}
+    end
+  end
+
+  @doc false
+  def valid_model(m) when is_binary(m) and byte_size(m) in 1..256 do
+    if String.valid?(m) and not String.match?(m, ~r/[\x00-\x1f\x7f]/),
+      do: :ok,
+      else: {:error, Error.new(:invalid_input, "upstream_model is printable text")}
+  end
+
+  def valid_model(_), do: {:error, Error.new(:invalid_input, "upstream_model is 1 to 256 bytes")}
+
+  @doc "Validates override `data` (string or atom keys): `{:ok, string_keyed}`; nil passes as nil."
+  @spec validate(map() | nil) :: {:ok, map() | nil} | {:error, Error.t()}
+  def validate(nil), do: {:ok, nil}
+
+  def validate(data) when is_map(data) do
+    data = Map.new(data, fn {k, v} -> {to_string(k), v} end)
+
+    bad =
+      for {k, v} <- data, v != nil, msg = field_error(Map.get(@fields, k), v), do: {k, msg}
+
+    cond do
+      byte_size(:json.encode(data) |> IO.iodata_to_binary()) > @max_override_bytes ->
+        {:error, Error.new(:invalid_input, "data is over #{@max_override_bytes} bytes")}
+
+      bad != [] ->
+        {:error,
+         Error.new(:invalid_input, "invalid catalog fields", %{
+           errors: Map.new(bad, fn {k, m} -> {k, [m]} end)
+         })}
+
+      true ->
+        {:ok, data}
+    end
+  end
+
+  def validate(_), do: {:error, Error.new(:invalid_input, "data is an object")}
+
+  defp field_error(nil, _), do: "unknown field"
+  defp field_error(:integer, v) when is_integer(v) and v >= 0, do: nil
+  defp field_error(:integer, _), do: "a non-negative integer"
+  defp field_error(:string, v) when is_binary(v) and byte_size(v) <= 200, do: nil
+  defp field_error(:string, _), do: "a string of at most 200 bytes"
+  defp field_error(:map, v) when is_map(v), do: nil
+  defp field_error(:map, _), do: "an object"
+
+  defp field_error({:enum, vs}, v),
+    do: if(v in vs, do: nil, else: "one of #{Enum.join(vs, ", ")}")
+
+  defp field_error({:list, vs}, v) when is_list(v) and length(v) <= 50 do
+    if Enum.all?(v, &(is_binary(&1) and byte_size(&1) <= 64 and (vs == nil or &1 in vs))),
+      do: nil,
+      else: list_msg(vs)
+  end
+
+  defp field_error({:list, vs}, _), do: list_msg(vs)
+
+  defp list_msg(nil), do: "a list of at most 50 strings"
+  defp list_msg(vs), do: "a list of: #{Enum.join(vs, ", ")}"
+
+  # --- sync -------------------------------------------------------------------------------------------------------
+
+  @doc """
+  Pulls OpenRouter's public models list (`config :ket, Ket.AI, catalog_sync_url:`, default
+  `#{@sync_url}`) through `Ket.Egress`, normalizes it (`Ket.AI.Catalog.OpenRouter`) and stores a new
+  `ai_catalog_entries` version for each model whose data changed (and a `removed` marker for each model no longer
+  listed). Refused while `KET_AI_CATALOG_SYNC=false`. Returns `%{source, models, changed, removed}`.
+  """
+  @spec sync(keyword()) :: {:ok, map()} | {:error, Error.t()}
+  def sync(opts \\ []) do
+    with {:ok, models} <- fetch_sync(opts), do: store(@sync_source, models)
+  end
+
+  @doc "The fetch half of `sync/1` (no DB writes): `{:ok, %{model => data}}`."
+  @spec fetch_sync(keyword()) :: {:ok, map()} | {:error, Error.t()}
+  def fetch_sync(opts \\ []) do
+    if sync_enabled?(),
+      do: fetch(Keyword.get(opts, :url, config()[:catalog_sync_url] || @sync_url)),
+      else:
+        {:error,
+         Error.new(
+           :invalid_input,
+           "catalog sync is off on this install (KET_AI_CATALOG_SYNC=false)"
+         )}
+  end
+
+  defp fetch(url) do
+    result =
+      Ket.Egress.request("GET", url, [{"accept", "application/json"}], "",
+        timeout: 60_000,
+        max_body: 64 * 1024 * 1024,
+        allow_private: true,
+        allow_hosts: Keyword.get(config(), :allow_hosts, [])
+      )
+
+    with {:ok, %{status: 200, body: body}} <- result,
+         {:ok, doc} <- Jason.decode(body),
+         {:ok, models} when map_size(models) > 0 <- OpenRouter.parse(doc) do
+      {:ok, models}
+    else
+      {:ok, %{status: s}} ->
+        {:error, Error.new(:upstream_error, "the catalog source answered #{s}")}
+
+      {:ok, %{}} ->
+        {:error, Error.new(:upstream_error, "the catalog source listed no models")}
+
+      {:error, %Jason.DecodeError{}} ->
+        {:error, Error.new(:upstream_error, "the catalog source sent invalid JSON")}
+
+      {:error, :bad_shape} ->
+        {:error, Error.new(:upstream_error, "the catalog source sent no data list")}
+
+      {:error, reason} ->
+        {:error,
+         Error.new(:upstream_error, "the catalog source is unreachable (#{inspect(reason)})")}
+    end
+  end
+
+  @doc """
+  The store half of `sync/1`: writes the changed rows of `models` (`%{model => data}`) under `source` (the
+  OpenRouter sync uses `"openrouter"`); after commit reloads the base catalog and tells the other nodes.
+  """
+  @spec store(String.t(), map()) :: {:ok, map()}
+  def store(source, models) do
+    now = DateTime.utc_now()
+
+    {:ok, current} = synced_current()
+    current = for r <- current, r.source == source, into: %{}, do: {r.upstream_model, r.data}
+
+    changed =
+      for {m, d} <- models, Map.get(current, m) != d, do: row(source, m, d, now)
+
+    removed =
+      for {m, d} <- current,
+          d["removed"] != true,
+          not Map.has_key?(models, m),
+          do: row(source, m, %{"removed" => true}, now)
+
+    rows = changed ++ removed
+
+    write = fn ->
+      rows |> Enum.chunk_every(200) |> Enum.each(&Repo.insert_all(CatalogEntry, &1))
+
+      Repo.after_commit(fn ->
+        reload()
+        Phoenix.PubSub.broadcast(Ket.PubSub, Providers.topic(), :ai_catalog_changed)
+        Snapshot.flush(:all, nil)
+      end)
+
+      {:ok, length(rows)}
+    end
+
+    {:ok, _} = if(Repo.in_transaction?(), do: write.(), else: Repo.transact_write(write))
+
+    {:ok,
+     %{
+       source: source,
+       models: map_size(models),
+       changed: length(changed),
+       removed: length(removed)
+     }}
+  end
+
+  defp row(source, m, d, now),
+    do: %{source: source, upstream_model: m, effective_from: now, data: d, inserted_at: now}
+end
