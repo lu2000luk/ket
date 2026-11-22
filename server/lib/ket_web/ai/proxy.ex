@@ -153,10 +153,10 @@ defmodule KetWeb.AI.Proxy do
     Capture,
     Conversations,
     Cost,
-    Formats,
     Decisions,
-    Media,
+    Formats,
     LogLevel,
+    Media,
     Observe,
     Relay
   }
@@ -391,6 +391,8 @@ defmodule KetWeb.AI.Proxy do
     end
   end
 
+  # a Plug.Upload path is the temp file Plug.Parsers wrote, never request input
+  # sobelow_skip ["Traversal.FileModule"]
   defp rm_uploads(%Plug.Upload{path: path}), do: File.rm(path)
   defp rm_uploads(%{} = m), do: Enum.each(m, fn {_, v} -> rm_uploads(v) end)
   defp rm_uploads(l) when is_list(l), do: Enum.each(l, &rm_uploads/1)
@@ -407,6 +409,8 @@ defmodule KetWeb.AI.Proxy do
     end)
   end
 
+  # a Plug.Upload path is the temp file Plug.Parsers wrote, never request input
+  # sobelow_skip ["Traversal.FileModule"]
   defp upload(%Plug.Upload{path: path} = u) do
     read = File.read(path)
     File.rm(path)
@@ -532,78 +536,7 @@ defmodule KetWeb.AI.Proxy do
   defp for_target(ctx, t) do
     case adapter(t.provider) do
       {:ok, adapter} ->
-        base = ctx.base
-        # a custom provider's script takes every client format (04 §4.4)
-        formats =
-          if adapter == Custom, do: [], else: adapter.formats(t.provider, :chat, t.upstream_model)
-
-        # a non-chat kind (04 §24.1) is passthrough, or Google embeddings translated by the adapter: its egress
-        # stays the client format (the answer is translated back before usage is read), the attempt names the wire one
-        kind_egress =
-          if base.kind != :chat,
-            do: kind_egress(t, base, Snapshot.get(ctx.auth.env_id).overrides) || base.format
-
-        with :ok <- custom_ok(adapter, base.format, base),
-             {:ok, body} <- decision_body(base, kind_egress, t, ctx.snap),
-             # count_tokens endpoints reject generation params (Anthropic: "Extra inputs are not permitted")
-             req =
-               if(base.op == :chat,
-                 do: %{base | body: body_for(body, t, ctx.plan.params)},
-                 else: base
-               ),
-             :ok <- images_ok(base, kind_egress, ctx.snap),
-             {:ok, req, warnings} <- fit(kind_egress, req, ctx.mode == :lenient) do
-          {:ok,
-           Map.merge(ctx, %{
-             # a translated `n > 1` image request is one upstream call per image (04 §24.3)
-             calls: Adapter.calls(kind_egress, req.body),
-             target: t,
-             req: req,
-             adapter: adapter,
-             native:
-               if(kind_egress,
-                 do: kind_egress == base.format,
-                 else: adapter == Custom or base.format in formats
-               ),
-             egress:
-               if(kind_egress, do: base.format, else: Translate.pick_format(base.format, formats)),
-             translated: kind_egress != nil and kind_egress != base.format,
-             notes: nil,
-             # audio (#143): the catalog row (its `billing`) and what a translated target dropped (`ket-warning`)
-             entry:
-               if(base.kind in [:tts, :stt],
-                 do: Catalog.entry(t.provider, t.upstream_model, ctx.snap.overrides)
-               ),
-             warnings: warnings,
-             # message transforms (#164): run per target, the limits are the target's catalog row
-             limits:
-               Transforms.limits(
-                 (e = Catalog.entry(t.provider, t.upstream_model, ctx.snap.overrides)) && e.data,
-                 t.provider.api_type
-               ),
-             requested_transforms: requested_transforms(base, t),
-             transforms_applied: [],
-             pre_ir: nil,
-             prices: Cost.prices(t.provider, t.upstream_model),
-             attempt: %Attempt{
-               format: kind_egress || base.format,
-               upstream_model: t.upstream_model,
-               body: req |> attempt_body() |> upstream_body(req.kind),
-               op: req.op,
-               forward_provider_prefs: Map.get(t, :forward_provider_prefs, false),
-               # Google speech streams only for headerless PCM; WAV comes unary (04 §24.5)
-               stream:
-                 if(kind_egress == :gm_tts,
-                   do: req.body["response_format"] == "pcm",
-                   else: req.stream
-                 ),
-               client_headers: ctx.client_headers,
-               conversation_id: ctx.conversation_id,
-               prompt_cache_key:
-                 auto_cache_key(ctx.auth, req, t, ctx.sticky_key, ctx.conversation_id)
-             }
-           })}
-        end
+        for_adapter(ctx, t, adapter)
 
       :error ->
         {:error,
@@ -614,23 +547,100 @@ defmodule KetWeb.AI.Proxy do
     end
   end
 
+  defp for_adapter(ctx, t, adapter) do
+    base = ctx.base
+
+    # a non-chat kind (04 §24.1) is passthrough, or Google embeddings translated by the adapter: its egress
+    # stays the client format (the answer is translated back before usage is read), the attempt names the wire one
+    kind_egress =
+      if base.kind != :chat,
+        do: kind_egress(t, base, Snapshot.get(ctx.auth.env_id).overrides) || base.format
+
+    with :ok <- custom_ok(adapter, base.format, base),
+         {:ok, body} <- decision_body(base, kind_egress, t, ctx.snap),
+         req = target_req(base, body, t, ctx.plan.params),
+         :ok <- images_ok(base, kind_egress, ctx.snap),
+         {:ok, req, warnings} <- fit(kind_egress, req, ctx.mode == :lenient) do
+      {:ok, Map.merge(ctx, target_fields(ctx, t, adapter, kind_egress, req, warnings))}
+    end
+  end
+
+  # count_tokens endpoints reject generation params (Anthropic: "Extra inputs are not permitted")
+  defp target_req(%{op: :chat} = base, body, t, params),
+    do: %{base | body: body_for(body, t, params)}
+
+  defp target_req(base, _body, _t, _params), do: base
+
+  defp target_fields(ctx, t, adapter, kind_egress, req, warnings) do
+    base = ctx.base
+    # a custom provider's script takes every client format (04 §4.4)
+    formats =
+      if adapter == Custom, do: [], else: adapter.formats(t.provider, :chat, t.upstream_model)
+
+    entry = Catalog.entry(t.provider, t.upstream_model, ctx.snap.overrides)
+
+    %{
+      # a translated `n > 1` image request is one upstream call per image (04 §24.3)
+      calls: Adapter.calls(kind_egress, req.body),
+      target: t,
+      req: req,
+      adapter: adapter,
+      native: native_target?(kind_egress, adapter, base.format, formats),
+      egress: target_egress(kind_egress, base.format, formats),
+      translated: kind_egress != nil and kind_egress != base.format,
+      notes: nil,
+      # audio (#143): the catalog row (its `billing`) and what a translated target dropped (`ket-warning`)
+      entry: if(base.kind in [:tts, :stt], do: entry),
+      warnings: warnings,
+      # message transforms (#164): run per target, the limits are the target's catalog row
+      limits: Transforms.limits(entry && entry.data, t.provider.api_type),
+      requested_transforms: requested_transforms(base, t),
+      transforms_applied: [],
+      pre_ir: nil,
+      prices: Cost.prices(t.provider, t.upstream_model),
+      attempt: target_attempt(ctx, t, req, kind_egress)
+    }
+  end
+
+  defp native_target?(nil, adapter, format, formats), do: adapter == Custom or format in formats
+  defp native_target?(kind_egress, _adapter, format, _formats), do: kind_egress == format
+
+  defp target_egress(nil, format, formats), do: Translate.pick_format(format, formats)
+  defp target_egress(_kind_egress, format, _formats), do: format
+
+  defp target_attempt(ctx, t, req, kind_egress) do
+    %Attempt{
+      format: kind_egress || ctx.base.format,
+      upstream_model: t.upstream_model,
+      body: req |> attempt_body() |> upstream_body(req.kind),
+      op: req.op,
+      forward_provider_prefs: Map.get(t, :forward_provider_prefs, false),
+      # Google speech streams only for headerless PCM; WAV comes unary (04 §24.5)
+      stream:
+        if(kind_egress == :gm_tts,
+          do: req.body["response_format"] == "pcm",
+          else: req.stream
+        ),
+      client_headers: ctx.client_headers,
+      conversation_id: ctx.conversation_id,
+      prompt_cache_key: auto_cache_key(ctx.auth, req, t, ctx.sticky_key, ctx.conversation_id)
+    }
+  end
+
   # the `transforms` field (04 §25.3): the target's override, the client's (for Gemini, from the raw body), else the
   # alias default
   defp requested_transforms(base, t) do
-    body =
-      cond do
-        is_map(base.body) ->
-          base.body
-
-        is_binary(base[:raw]) and :binary.match(base.raw, "\"transforms\"") != :nomatch ->
-          Usage.decode(base.raw)
-
-        true ->
-          nil
-      end
+    body = transforms_body(base)
 
     Map.get(t[:params_override] || %{}, "transforms") || (is_map(body) && body["transforms"]) ||
       Map.get(t[:default_params] || %{}, "transforms")
+  end
+
+  defp transforms_body(%{body: body}) when is_map(body), do: body
+
+  defp transforms_body(base) do
+    if is_binary(base[:raw]) and :binary.match(base.raw, "\"transforms\"") != :nomatch,
+      do: Usage.decode(base.raw)
   end
 
   # 04 §25.3: transforms run on the IR; passthrough re-encodes in the ingress format only when one changed the
@@ -870,35 +880,31 @@ defmodule KetWeb.AI.Proxy do
     post = Guardrails.applicable(snap.guardrails, :post, models, auth.key_id)
     guard = %{post: post, back: %{}, flags: [], reason: nil}
 
-    if pre == [] do
-      {:ok, req, plan, guard}
-    else
-      req = decoded(req)
+    if pre == [],
+      do: {:ok, req, plan, guard},
+      else: run_pre(pre, snap, decoded(req), {plan, auth, guard})
+  end
 
-      with {:ok, _} <- json_object(req.body),
-           {:ok, r} <-
-             Guardrails.pre(pre, %{
-               format: req.format,
-               body: req.body,
-               est_input_tokens: req.est_input_tokens,
-               snap: snap,
-               who: %{org_id: auth.org_id, env_id: auth.env_id}
-             }) do
-        req = if r.changed, do: rebody(req, r.body), else: req
-        guard = %{guard | back: r.back, flags: r.flags}
-
-        case r.route do
-          nil ->
-            {:ok, req, plan, guard}
-
-          model ->
-            with {:ok, targets} <- Snapshot.resolve(snap, model, auth.kind),
-                 do:
-                   {:ok, req, %{plan | targets: targets, model: model},
-                    %{guard | reason: "guardrail"}}
-        end
-      end
+  defp run_pre(pre, snap, req, {plan, auth, guard}) do
+    with {:ok, _} <- json_object(req.body),
+         {:ok, r} <-
+           Guardrails.pre(pre, %{
+             format: req.format,
+             body: req.body,
+             est_input_tokens: req.est_input_tokens,
+             snap: snap,
+             who: %{org_id: auth.org_id, env_id: auth.env_id}
+           }) do
+      req = if r.changed, do: rebody(req, r.body), else: req
+      pre_route(r.route, snap, req, {plan, auth, %{guard | back: r.back, flags: r.flags}})
     end
+  end
+
+  defp pre_route(nil, _snap, req, {plan, _auth, guard}), do: {:ok, req, plan, guard}
+
+  defp pre_route(model, snap, req, {plan, auth, guard}) do
+    with {:ok, targets} <- Snapshot.resolve(snap, model, auth.kind),
+         do: {:ok, req, %{plan | targets: targets, model: model}, %{guard | reason: "guardrail"}}
   end
 
   # {exact cache opts | nil, semantic plan | nil, req}: the `ket-cache` header, else the alias's `response_cache`
@@ -907,8 +913,7 @@ defmodule KetWeb.AI.Proxy do
     env_id = auth.env_id
     header = Cache.options(AI.header(conn, "ket-cache"))
 
-    semantic? =
-      header != :off and SemanticCache.settings(t) != nil and (header == nil or header.semantic)
+    semantic? = semantic_on?(header, t)
 
     alias_exact? =
       header == nil and match?(%{mapping: %{response_cache: %{"enabled" => true}}}, t)
@@ -919,6 +924,11 @@ defmodule KetWeb.AI.Proxy do
     {exact_opts(o, conn, req, t, env_id),
      if(semantic?, do: semantic_plan(conn, req, t, auth, header)), req}
   end
+
+  defp semantic_on?(:off, _t), do: false
+
+  defp semantic_on?(header, t),
+    do: SemanticCache.settings(t) != nil and (header == nil or header.semantic)
 
   defp alias_cache(%{mapping: %{response_cache: rc}}, body) do
     if is_map(body) and not tools?(body),
@@ -1292,22 +1302,32 @@ defmodule KetWeb.AI.Proxy do
     sub = obs.app_user_id
     claimed = limit(AI.header(conn, "ket-user-id"), 200)
 
-    cond do
-      vk.require_user_token and sub == nil ->
-        {:error, Error.new(:unauthenticated, "this key needs a valid ket-user-token")}
-
-      sub != nil and claimed not in [nil, sub] ->
-        {:error, Error.new(:forbidden, "ket-user-id does not match the ket-user-token")}
-
-      vk.bound_user_id != nil and (sub || claimed) not in [nil, vk.bound_user_id] ->
-        {:error, Error.new(:forbidden, "this key is bound to another user")}
-
-      true ->
-        {:ok, %{obs | app_user_id: vk.bound_user_id || sub || obs.app_user_id}}
+    case identity_error(vk, sub, claimed) do
+      nil -> {:ok, %{obs | app_user_id: vk.bound_user_id || sub || obs.app_user_id}}
+      e -> {:error, e}
     end
   end
 
   defp identity(_conn, _auth, obs), do: {:ok, obs}
+
+  defp identity_error(vk, sub, claimed) do
+    cond do
+      vk.require_user_token and sub == nil ->
+        Error.new(:unauthenticated, "this key needs a valid ket-user-token")
+
+      sub != nil and claimed not in [nil, sub] ->
+        Error.new(:forbidden, "ket-user-id does not match the ket-user-token")
+
+      bound_to_other?(vk.bound_user_id, sub || claimed) ->
+        Error.new(:forbidden, "this key is bound to another user")
+
+      true ->
+        nil
+    end
+  end
+
+  defp bound_to_other?(nil, _who), do: false
+  defp bound_to_other?(bound, who), do: who not in [nil, bound]
 
   # 04 §2.2 request extensions for the row; headers win over body fields
   @doc false
@@ -1650,39 +1670,42 @@ defmodule KetWeb.AI.Proxy do
   defp attempt(conn, %{adapter: Custom} = ctx, n), do: custom_attempt(conn, ctx, n)
 
   defp attempt(conn, ctx, n) do
-    t = ctx.target
-    p = t.provider
-    hkey = Health.key(ctx.auth.env_id, t)
+    case ctx.adapter.build(ctx.target.provider, plugged(ctx, %{ctx.attempt | n: n}), ctx.req.raw) do
+      {:ok, upstream} -> open_upstream(conn, ctx, upstream, n)
+      {:error, e} -> next(conn, log_attempt(ctx, %{error: e.code}), n, {:error, e})
+    end
+  end
 
-    case ctx.adapter.build(p, plugged(ctx, %{ctx.attempt | n: n}), ctx.req.raw) do
-      {:ok, upstream} ->
-        t_sent = now_us()
-        ttfb = max(min(ctx.cfg.ttfb_timeout_ms, ctx.deadline - now_ms()), 1)
+  defp open_upstream(conn, ctx, upstream, n) do
+    hkey = Health.key(ctx.auth.env_id, ctx.target)
+    t_sent = now_us()
+    ttfb = max(min(ctx.cfg.ttfb_timeout_ms, ctx.deadline - now_ms()), 1)
 
-        case Relay.open(upstream, ttfb_ms: ttfb) do
-          {:ok, %{status: s} = r} when s in 200..299 ->
-            Health.record(hkey, :ok, ttft_ms: div(now_us() - t_sent, 1000))
-            ctx = log_attempt(ctx, %{status: s})
+    case Relay.open(upstream, ttfb_ms: ttfb) do
+      {:ok, %{status: s} = r} when s in 200..299 ->
+        Health.record(hkey, :ok, ttft_ms: div(now_us() - t_sent, 1000))
+        deliver(conn, log_attempt(ctx, %{status: s}), r, n, t_sent)
 
-            cond do
-              ctx.req.kind == :video -> video(conn, ctx, r, n, t_sent)
-              ctx.req.kind == :tts -> speech(conn, ctx, r, n, t_sent)
-              ctx.req.stream -> stream(conn, ctx, r, n, t_sent)
-              true -> whole(conn, ctx, r, n, t_sent)
-            end
+      {:ok, r} ->
+        upstream_error(conn, ctx, r, n)
 
-          {:ok, r} ->
-            upstream_error(conn, ctx, r, n)
-
-          {:error, reason} ->
-            Health.record(hkey, :error)
-            e = transport_error(p, reason)
-            next(conn, log_attempt(ctx, %{error: e.code}), n, {:error, e})
-        end
-
-      {:error, e} ->
+      {:error, reason} ->
+        Health.record(hkey, :error)
+        e = transport_error(ctx.target.provider, reason)
         next(conn, log_attempt(ctx, %{error: e.code}), n, {:error, e})
     end
+  end
+
+  defp deliver(conn, %{req: %{kind: :video}} = ctx, r, n, t_sent),
+    do: video(conn, ctx, r, n, t_sent)
+
+  defp deliver(conn, %{req: %{kind: :tts}} = ctx, r, n, t_sent),
+    do: speech(conn, ctx, r, n, t_sent)
+
+  defp deliver(conn, ctx, r, n, t_sent) do
+    if ctx.req.stream,
+      do: stream(conn, ctx, r, n, t_sent),
+      else: whole(conn, ctx, r, n, t_sent)
   end
 
   defp log_attempt(ctx, fields) do
@@ -1716,49 +1739,42 @@ defmodule KetWeb.AI.Proxy do
         {:error, _} -> ""
       end
 
-    t = ctx.target
-    hkey = Health.key(ctx.auth.env_id, t)
     ctx = log_attempt(ctx, %{status: r.status})
-
-    case ctx.adapter.classify_error(r.status, r.headers, body) do
-      # the only target left: retry it after a short retry-after (§7.7)
-      {:retry, _, ms} when n < ctx.cfg.max_attempts and ctx.queue == [] ->
-        if ms > 0, do: Process.sleep(ms)
-        attempt(conn, ctx, n + 1)
-
-      {verdict, :rate_limited, ms} when verdict in [:retry, :fallback] ->
-        Health.record(hkey, :rate_limited, retry_ms: ms)
-        next(conn, ctx, n, {:upstream, r, body, :rate_limited})
-
-      {:fallback, :context_length_exceeded, _} ->
-        next(
-          conn,
-          %{ctx | queue: larger(ctx, t)},
-          n,
-          {:upstream, r, body, :context_length_exceeded}
-        )
-
-      {:fallback, code, _} ->
-        Health.record(hkey, :error)
-        next(conn, ctx, n, {:upstream, r, body, code})
-
-      {:fatal, :provider_auth_failed, _} ->
-        Health.record(hkey, :auth)
-
-        fail(
-          conn,
-          ctx,
-          Error.new(
-            :provider_auth_failed,
-            "provider #{t.provider.slug} rejected its key (#{r.status})"
-          ),
-          n
-        )
-
-      {_, code, _} ->
-        pass_upstream(conn, ctx, r, body, code, n)
-    end
+    verdict = ctx.adapter.classify_error(r.status, r.headers, body)
+    on_verdict(verdict, conn, ctx, {r, body}, n)
   end
+
+  # the only target left: retry it after a short retry-after (§7.7)
+  defp on_verdict({:retry, _, ms}, conn, %{cfg: %{max_attempts: max}, queue: []} = ctx, _rb, n)
+       when n < max do
+    if ms > 0, do: Process.sleep(ms)
+    attempt(conn, ctx, n + 1)
+  end
+
+  defp on_verdict({verdict, :rate_limited, ms}, conn, ctx, {r, body}, n)
+       when verdict in [:retry, :fallback] do
+    Health.record(Health.key(ctx.auth.env_id, ctx.target), :rate_limited, retry_ms: ms)
+    next(conn, ctx, n, {:upstream, r, body, :rate_limited})
+  end
+
+  defp on_verdict({:fallback, :context_length_exceeded, _}, conn, ctx, {r, body}, n) do
+    ctx = %{ctx | queue: larger(ctx, ctx.target)}
+    next(conn, ctx, n, {:upstream, r, body, :context_length_exceeded})
+  end
+
+  defp on_verdict({:fallback, code, _}, conn, ctx, {r, body}, n) do
+    Health.record(Health.key(ctx.auth.env_id, ctx.target), :error)
+    next(conn, ctx, n, {:upstream, r, body, code})
+  end
+
+  defp on_verdict({:fatal, :provider_auth_failed, _}, conn, ctx, {r, _body}, n) do
+    Health.record(Health.key(ctx.auth.env_id, ctx.target), :auth)
+    msg = "provider #{ctx.target.provider.slug} rejected its key (#{r.status})"
+    fail(conn, ctx, Error.new(:provider_auth_failed, msg), n)
+  end
+
+  defp on_verdict({_, code, _}, conn, ctx, {r, body}, n),
+    do: pass_upstream(conn, ctx, r, body, code, n)
 
   # a context-length failure only falls back to targets with a larger (or unknown) window
   defp larger(ctx, t) do
@@ -1775,6 +1791,8 @@ defmodule KetWeb.AI.Proxy do
     end
   end
 
+  # an API answer: the provider's own error body (an admin-configured upstream) or Ket's JSON, never a page
+  # sobelow_skip ["XSS.SendResp"]
   defp pass_upstream(conn, ctx, r, body, code, n) do
     {ctype, body} =
       cond do
@@ -1901,7 +1919,8 @@ defmodule KetWeb.AI.Proxy do
           ctx = Map.put(ctx, :spent, add_usage(ctx[:spent], extra[:normalized]))
           next(conn, log_attempt(ctx, %{error: e.code}), n, {:error, e})
         else
-          whole_answer(conn, ctx, r, n, t_sent, t_done, body, exact, extra, image)
+          answer = %{r: r, t_sent: t_sent, t_done: t_done, body: body, exact: exact}
+          whole_answer(conn, ctx, n, Map.merge(answer, %{extra: extra, image: image}))
         end
 
       {:error, :too_large} ->
@@ -1921,117 +1940,129 @@ defmodule KetWeb.AI.Proxy do
     end
   end
 
-  defp whole_answer(conn, ctx, r, n, t_sent, t_done, body, exact, extra, image) do
+  # `a`: the answer of one attempt (`r`, `body`, `exact`, `extra`, `image`, `t_sent`, `t_done`)
+  defp whole_answer(conn, ctx, n, %{image: image} = a) do
     if image && ctx.translated && image.count == 0 do
       # a blocked prompt is still billed upstream: record its usage
       e = Error.new(:upstream_error, "the provider returned no image")
-      fail(conn, ctx, e, n, Map.delete(billed(ctx, image.usage, exact, image), :raw_usage))
+      fail(conn, ctx, e, n, Map.delete(billed(ctx, image.usage, a.exact, image), :raw_usage))
     else
-      {u, finish} =
-        cond do
-          image -> {image.usage, nil}
-          # a plain-text transcript carries its usage beside the body
-          Map.has_key?(extra, :usage) -> {extra.usage, nil}
-          # a decision from a chat model: usage the translation already normalized (lossless)
-          Map.has_key?(extra, :normalized) -> {{:normalized, extra.normalized}, nil}
-          true -> whole_usage(ctx, body)
-        end
+      {u, finish} = answer_usage(ctx, a)
+      a = Map.merge(a, %{usage: u, finish: finish})
 
-      result =
-        with {:ok, ctype, out} <-
-               if(e = extra[:error], do: {:error, e}, else: client_body(ctx, r, body)),
-             do: plugin_respond(ctx, body, ctype, out)
-
-      case result do
-        {:reask, ir} ->
-          # response-healing (04 §25.2): the same target again, with the failed answer and the validator's error
-          bytes = if is_binary(body), do: byte_size(body), else: 0
-          spent = billed(Map.put(ctx, :out_bytes, bytes), u, exact, image).usage
-          h = ctx.run.healing
-          ctx = Map.put(ctx, :spent, spent)
-
-          case plugin_ir(%{ctx | run: %{ctx.run | ir: ir, healing: %{h | retry: h.retry - 1}}}) do
-            {:ok, ctx} -> start(conn, ctx, n)
-            {:error, e} -> fail(conn, ctx, e, n)
-          end
-
-        {:ok, ctype, out, healed} ->
-          ctype = extra[:content_type] || ctype
-
-          # no usage in the body: estimate output from its size, else it would count as an insured empty completion
-          bytes = if is_binary(body), do: byte_size(body), else: 0
-          billed = billed(Map.put(ctx, :out_bytes, bytes), u, exact, image)
-          Health.usage(Health.key(ctx.auth.env_id, ctx.target), billed[:raw_usage])
-          # translations and plugins answer iodata; the usage rewrites below splice a binary
-          out = if is_list(out), do: IO.iodata_to_binary(out), else: out
-
-          # the accounting fields first: the cache report keeps a `cost` it finds (04 §8.5), the splice skips one
-          out =
-            if ctx[:usage_include] == true and is_binary(out) and billed[:usage] != nil,
-              do:
-                AccountingFields.splice(
-                  ctx.req.format,
-                  out,
-                  billed[:raw_usage],
-                  charge(ctx, billed.usage, :ok)
-                ),
-              else: out
-
-          out = CacheReport.body(ctx.req.format, out, ctx.prices)
-
-          store(ctx, fn ->
-            %{status: r.status, content_type: ctype, body: out, usage: billed[:raw_usage]}
-          end)
-
-          warm(ctx, billed[:raw_usage])
-
-          fields =
-            Map.merge(
-              %{
-                http_status: r.status,
-                finish_reason: finish,
-                response: body,
-                response_kind: :json,
-                upstream_us: t_done - t_sent,
-                healed: healed
-              },
-              Map.delete(billed, :raw_usage)
-            )
-            |> Map.merge(image_fields(ctx, image))
-
-          headers =
-            {r.headers,
-             CacheReport.headers(billed[:raw_usage], billed) ++
-               image_warning(ctx, image) ++ if(healed, do: [{"ket-healed", "1"}], else: [])}
-
-          respond(conn, ctx, headers, n, r.status, ctype, out, fields, fn ->
-            t_sent - ctx.t0 + (now_us() - t_done)
-          end)
-
-        # the provider answered (and billed) but Ket cannot render it: a 502 that keeps the usage
-        {:error, e} ->
-          conn = AI.error(conn, ctx.req.format, e, ctx.rid)
-
-          fields = %{
-            status: :upstream_error,
-            error: e.code,
-            http_status: e.status,
-            response: body,
-            response_kind: :json,
-            upstream_us: t_done - t_sent
-          }
-
-          emit(
-            ctx,
-            n,
-            Map.merge(fields, Map.delete(billed(ctx, u, exact, image), :raw_usage)),
-            now_us(),
-            0
-          )
-
-          conn
+      case answer_result(ctx, a) do
+        {:reask, ir} -> reask(conn, ctx, n, a, ir)
+        {:ok, ctype, out, healed} -> answer_ok(conn, ctx, n, a, {ctype, out, healed})
+        {:error, e} -> answer_unrenderable(conn, ctx, n, a, e)
       end
     end
+  end
+
+  defp answer_usage(ctx, %{image: image, extra: extra, body: body}) do
+    cond do
+      image -> {image.usage, nil}
+      # a plain-text transcript carries its usage beside the body
+      Map.has_key?(extra, :usage) -> {extra.usage, nil}
+      # a decision from a chat model: usage the translation already normalized (lossless)
+      Map.has_key?(extra, :normalized) -> {{:normalized, extra.normalized}, nil}
+      true -> whole_usage(ctx, body)
+    end
+  end
+
+  defp answer_result(_ctx, %{extra: %{error: e}}) when e not in [nil, false], do: {:error, e}
+
+  defp answer_result(ctx, %{r: r, body: body}) do
+    with {:ok, ctype, out} <- client_body(ctx, r, body),
+         do: plugin_respond(ctx, body, ctype, out)
+  end
+
+  # no usage in the body: estimate output from its size, else it would count as an insured empty completion
+  defp answer_billed(ctx, a) do
+    bytes = if is_binary(a.body), do: byte_size(a.body), else: 0
+    billed(Map.put(ctx, :out_bytes, bytes), a.usage, a.exact, a.image)
+  end
+
+  # response-healing (04 §25.2): the same target again, with the failed answer and the validator's error
+  defp reask(conn, ctx, n, a, ir) do
+    h = ctx.run.healing
+    ctx = Map.put(ctx, :spent, answer_billed(ctx, a).usage)
+
+    case plugin_ir(%{ctx | run: %{ctx.run | ir: ir, healing: %{h | retry: h.retry - 1}}}) do
+      {:ok, ctx} -> start(conn, ctx, n)
+      {:error, e} -> fail(conn, ctx, e, n)
+    end
+  end
+
+  defp answer_ok(conn, ctx, n, a, {ctype, out, healed}) do
+    %{r: r, image: image, t_sent: t_sent, t_done: t_done} = a
+    ctype = a.extra[:content_type] || ctype
+    billed = answer_billed(ctx, a)
+    Health.usage(Health.key(ctx.auth.env_id, ctx.target), billed[:raw_usage])
+    out = accounted(ctx, out, billed)
+
+    store(ctx, fn ->
+      %{status: r.status, content_type: ctype, body: out, usage: billed[:raw_usage]}
+    end)
+
+    warm(ctx, billed[:raw_usage])
+
+    fields =
+      %{
+        http_status: r.status,
+        finish_reason: a.finish,
+        response: a.body,
+        response_kind: :json,
+        upstream_us: t_done - t_sent,
+        healed: healed
+      }
+      |> Map.merge(Map.delete(billed, :raw_usage))
+      |> Map.merge(image_fields(ctx, image))
+
+    headers =
+      {r.headers,
+       CacheReport.headers(billed[:raw_usage], billed) ++
+         image_warning(ctx, image) ++ if(healed, do: [{"ket-healed", "1"}], else: [])}
+
+    respond(conn, ctx, headers, n, {r.status, ctype, out}, fields, fn ->
+      t_sent - ctx.t0 + (now_us() - t_done)
+    end)
+  end
+
+  # translations and plugins answer iodata; the usage rewrites splice a binary. The accounting fields first: the
+  # cache report keeps a `cost` it finds (04 §8.5), the splice skips one
+  defp accounted(ctx, out, billed) do
+    out = if is_list(out), do: IO.iodata_to_binary(out), else: out
+
+    out =
+      if ctx[:usage_include] == true and is_binary(out) and billed[:usage] != nil,
+        do:
+          AccountingFields.splice(
+            ctx.req.format,
+            out,
+            billed[:raw_usage],
+            charge(ctx, billed.usage, :ok)
+          ),
+        else: out
+
+    CacheReport.body(ctx.req.format, out, ctx.prices)
+  end
+
+  # the provider answered (and billed) but Ket cannot render it: a 502 that keeps the usage
+  defp answer_unrenderable(conn, ctx, n, a, e) do
+    conn = AI.error(conn, ctx.req.format, e, ctx.rid)
+
+    fields = %{
+      status: :upstream_error,
+      error: e.code,
+      http_status: e.status,
+      response: a.body,
+      response_kind: :json,
+      upstream_us: a.t_done - a.t_sent
+    }
+
+    billed = Map.delete(billed(ctx, a.usage, a.exact, a.image), :raw_usage)
+    emit(ctx, n, Map.merge(fields, billed), now_us(), 0)
+    conn
   end
 
   # plugins on a whole chat answer: citations, then healing (which may re-ask)
@@ -2088,7 +2119,9 @@ defmodule KetWeb.AI.Proxy do
 
   # post guardrails and rehydration, then the response (shared by upstream bodies and cache hits);
   # `headers` = {upstream headers, Ket's cost headers}
-  defp respond(conn, ctx, {up_headers, extra}, n, status, ctype, body, fields, overhead) do
+  # an API answer (the provider's or a cached one, in its own content type), never a page Ket renders
+  # sobelow_skip ["XSS.SendResp"]
+  defp respond(conn, ctx, {up_headers, extra}, n, {status, ctype, body}, fields, overhead) do
     case Guardrails.post(ctx.guard.post, ctx.req.format, body, ctx.guard.back, guard_ctx(ctx)) do
       {:ok, out, flags} ->
         ov = overhead.()
@@ -2168,22 +2201,24 @@ defmodule KetWeb.AI.Proxy do
       finish_reason: finish
     }
 
-    respond(conn, ctx, {[], []}, 0, v.status, v.content_type, body, fields, fn ->
+    respond(conn, ctx, {[], []}, 0, {v.status, v.content_type, body}, fields, fn ->
       now_us() - ctx.t0
     end)
   end
 
   defp hit(conn, ctx, %{chunks: chunks} = v) do
     source = fn acc, fun ->
-      Enum.reduce_while(chunks, {:ok, acc}, fn bin, {:ok, acc} ->
-        case fun.({:data, bin}, acc) do
-          {:cont, acc} -> {:cont, {:ok, acc}}
-          {:halt, acc} -> {:halt, {:halted, acc}}
-        end
-      end)
+      Enum.reduce_while(chunks, {:ok, acc}, &replay_chunk(&1, &2, fun))
     end
 
     run_stream(conn, ctx, %{status: v.status, headers: []}, 0, now_us(), source, v.usage)
+  end
+
+  defp replay_chunk(bin, {:ok, acc}, fun) do
+    case fun.({:data, bin}, acc) do
+      {:cont, acc} -> {:cont, {:ok, acc}}
+      {:halt, acc} -> {:halt, {:halted, acc}}
+    end
   end
 
   defp zero(ctx), do: Usage.normalize(ctx.req.format, %{})
@@ -2374,72 +2409,27 @@ defmodule KetWeb.AI.Proxy do
   # (guardrail text, cache entry); a `buffered` post guardrail holds the client bytes in `held` until it passes.
   defp run_stream(conn, ctx, r, n, t_sent, source, saved) do
     t_head = now_us()
-    post = ctx.guard.post
-    hold = Enum.any?(post, &(&1.stream_mode == :buffered))
+    hold = Enum.any?(ctx.guard.post, &(&1.stream_mode == :buffered))
     write_cache = n > 0 and writes_cache?(ctx)
-    collect = hold or post != [] or write_cache or (n > 0 and Map.get(ctx, :online, []) != [])
+    # `buf` is needed by a post guardrail, the cache entry or an online eval
+    collect = hold or ctx.guard.post != [] or write_cache or online?(ctx, n)
 
     conn = if hold, do: conn, else: open_stream(conn, ctx, r, n, t_sent, t_head)
     overhead = t_sent - ctx.t0 + (now_us() - t_head)
-    tr = if ctx.translated, do: TStream.new(ctx.egress, ctx.req.format, ctx.rid)
 
-    acc = %{
-      conn: conn,
-      scan: Scan.new(ctx.egress),
-      tr: tr,
-      report: CacheReport.Stream.new(ctx.req.format, ctx.prices),
-      cap: Capture.new(ctx.cfg.max_body_bytes),
-      tap: if(Plugins.tap?(ctx[:run]), do: Plugins.tap_new(ctx.egress)),
-      healed: false,
-      gone_at: nil,
-      action: nil,
-      held_done: false,
-      buf: if(collect, do: [], else: nil),
-      size: 0,
-      hold: hold,
-      held: [],
-      limit: if(hold, do: ctx.cfg.max_body_bytes, else: @collect_max)
-    }
+    {status, acc} =
+      stream_result(source.(stream_acc(conn, ctx, hold, collect), &relay(&1, &2, ctx)), ctx)
 
-    {status, acc} = stream_result(source.(acc, &relay(&1, &2, ctx)), ctx)
     scan = Scan.finish(acc.scan)
     exact = status == :ok or acc.action == :drain
     seen = Scan.usage(scan)
-    failed = scan.error || (acc.tr != nil and acc.tr.failed)
-    status = if status == :ok and failed, do: :upstream_error, else: status
+    status = stream_status(status, scan, acc)
     {conn, status, flags} = finish_stream(acc, ctx, r, n, t_sent, t_head, status)
 
-    # only a stream that reached its terminal event: a clean close mid-answer is not replayed
-    if write_cache and status == :ok and scan.finish != nil and is_list(acc.buf) and
-         acc.size <= @cache_entry_max,
-       do: store(ctx, fn -> %{status: r.status, chunks: Enum.reverse(acc.buf), usage: seen} end)
+    if write_cache, do: stream_store(ctx, r, status, scan, acc, seen)
 
-    usage_fields =
-      if n == 0 do
-        %{usage: zero(ctx), saved_usage: saved, usage_estimated: false}
-      else
-        usage = if exact and seen, do: seen, else: estimated(seen, ctx, scan.out_bytes)
-        if exact, do: warm(ctx, usage)
-        if exact, do: Health.usage(Health.key(ctx.auth.env_id, ctx.target), seen)
-
-        Map.merge(
-          %{usage: usage, usage_estimated: not (exact and seen != nil)},
-          Cost.compute(usage, ctx.prices, ctx.egress)
-        )
-      end
-
-    conn =
-      if n > 0,
-        do:
-          usage_tail(
-            %{acc | conn: conn},
-            ctx,
-            status,
-            seen || usage_fields.usage,
-            charge(ctx, usage_fields.usage, status)
-          ).conn,
-        # a cache hit has no usage event, but the held `data: [DONE]` still ends it
-        else: usage_tail(%{acc | conn: conn}, ctx, :hit, nil, nil).conn
+    usage_fields = stream_usage(ctx, n, saved, exact, seen, scan.out_bytes)
+    conn = stream_tail(%{acc | conn: conn}, ctx, n, status, seen, usage_fields)
 
     emit(
       ctx,
@@ -2460,9 +2450,79 @@ defmodule KetWeb.AI.Proxy do
       overhead
     )
 
-    if status == :ok and is_list(acc.buf), do: online_after(ctx, n, stream_text(ctx, acc.buf))
-
+    stream_online(ctx, n, status, acc.buf)
     conn
+  end
+
+  defp stream_online(ctx, n, :ok, buf) when is_list(buf),
+    do: online_after(ctx, n, stream_text(ctx, buf))
+
+  defp stream_online(_ctx, _n, _status, _buf), do: :ok
+
+  defp online?(ctx, n), do: n > 0 and Map.get(ctx, :online, []) != []
+
+  defp stream_acc(conn, ctx, hold, collect) do
+    %{
+      conn: conn,
+      scan: Scan.new(ctx.egress),
+      tr: if(ctx.translated, do: TStream.new(ctx.egress, ctx.req.format, ctx.rid)),
+      report: CacheReport.Stream.new(ctx.req.format, ctx.prices),
+      cap: Capture.new(ctx.cfg.max_body_bytes),
+      tap: if(Plugins.tap?(ctx[:run]), do: Plugins.tap_new(ctx.egress)),
+      healed: false,
+      gone_at: nil,
+      action: nil,
+      held_done: false,
+      buf: if(collect, do: [], else: nil),
+      size: 0,
+      hold: hold,
+      held: [],
+      limit: if(hold, do: ctx.cfg.max_body_bytes, else: @collect_max)
+    }
+  end
+
+  # a 2xx stream whose events (or translation) failed is an upstream error
+  defp stream_status(:ok, scan, acc) do
+    if scan.error || (acc.tr != nil and acc.tr.failed), do: :upstream_error, else: :ok
+  end
+
+  defp stream_status(status, _scan, _acc), do: status
+
+  # only a stream that reached its terminal event: a clean close mid-answer is not replayed
+  defp stream_store(ctx, r, status, scan, acc, seen) do
+    if status == :ok and scan.finish != nil and is_list(acc.buf) and acc.size <= @cache_entry_max,
+      do: store(ctx, fn -> %{status: r.status, chunks: Enum.reverse(acc.buf), usage: seen} end)
+  end
+
+  defp stream_usage(ctx, 0, saved, _exact, _seen, _out_bytes),
+    do: %{usage: zero(ctx), saved_usage: saved, usage_estimated: false}
+
+  defp stream_usage(ctx, _n, _saved, exact, seen, out_bytes) do
+    usage = if exact and seen, do: seen, else: estimated(seen, ctx, out_bytes)
+
+    if exact do
+      warm(ctx, usage)
+      Health.usage(Health.key(ctx.auth.env_id, ctx.target), seen)
+    end
+
+    Map.merge(
+      %{usage: usage, usage_estimated: not (exact and seen != nil)},
+      Cost.compute(usage, ctx.prices, ctx.egress)
+    )
+  end
+
+  # a cache hit has no usage event, but the held `data: [DONE]` still ends it
+  defp stream_tail(acc, ctx, 0, _status, _seen, _usage_fields),
+    do: usage_tail(acc, ctx, :hit, nil, nil).conn
+
+  defp stream_tail(acc, ctx, _n, status, seen, usage_fields) do
+    usage_tail(
+      acc,
+      ctx,
+      status,
+      seen || usage_fields.usage,
+      charge(ctx, usage_fields.usage, status)
+    ).conn
   end
 
   defp open_stream(conn, ctx, r, n, t_sent, t_head) do
@@ -2502,16 +2562,18 @@ defmodule KetWeb.AI.Proxy do
     else
       case Guardrails.post_text(ctx.guard.post, stream_text(ctx, acc.buf), guard_ctx(ctx)) do
         {:ok, flags} ->
-          conn = open_stream(acc.conn, ctx, r, n, t_sent, t_head)
-
-          case chunk(conn, acc.held) do
-            {:ok, conn} -> {conn, status, flags}
-            {:error, _} -> {conn, :client_aborted, flags}
-          end
+          acc.conn |> open_stream(ctx, r, n, t_sent, t_head) |> send_held(acc.held, status, flags)
 
         {:error, e, flags} ->
           {AI.error(acc.conn, ctx.req.format, e, ctx.rid), :guardrail_blocked, flags}
       end
+    end
+  end
+
+  defp send_held(conn, held, status, flags) do
+    case chunk(conn, held) do
+      {:ok, conn} -> {conn, status, flags}
+      {:error, _} -> {conn, :client_aborted, flags}
     end
   end
 
@@ -2797,18 +2859,23 @@ defmodule KetWeb.AI.Proxy do
     env = ctx.auth.env_id
     streams = ctx.req.stream and Custom.streams?(env, p)
     # the cap before the body is decoded into the ctx: bodies up to max_body_bytes are accepted
-    with :ok <- inline(ctx.req.raw) do
-      # without convertStream the upstream call is non-streamed and the client stream is synthesized
-      base = Custom.ctx(p, %{ctx.attempt | n: n, stream: streams}, ctx.req.raw, env)
-      # convertStream gets the client body on its first call only (a stream makes ~40 calls/s)
-      later = put_in(base, ["request", "body"], nil)
-      ctx = Map.put(ctx, :custom, %{base: base, later: later, streams: streams})
+    case inline(ctx.req.raw) do
+      :ok -> custom_request(conn, ctx, n, streams)
+      {:error, e} -> fail(conn, ctx, e, n)
+    end
+  end
 
-      case Custom.request(env, p, base, ctx.rid) do
-        {:ok, upstream} -> custom_open(conn, ctx, upstream, n)
-        {:error, e} -> fail(conn, ctx, e, n)
-      end
-    else
+  defp custom_request(conn, ctx, n, streams) do
+    p = ctx.target.provider
+    env = ctx.auth.env_id
+    # without convertStream the upstream call is non-streamed and the client stream is synthesized
+    base = Custom.ctx(p, %{ctx.attempt | n: n, stream: streams}, ctx.req.raw, env)
+    # convertStream gets the client body on its first call only (a stream makes ~40 calls/s)
+    later = put_in(base, ["request", "body"], nil)
+    ctx = Map.put(ctx, :custom, %{base: base, later: later, streams: streams})
+
+    case Custom.request(env, p, base, ctx.rid) do
+      {:ok, upstream} -> custom_open(conn, ctx, upstream, n)
       {:error, e} -> fail(conn, ctx, e, n)
     end
   end
@@ -2908,6 +2975,8 @@ defmodule KetWeb.AI.Proxy do
     end
   end
 
+  # the custom provider script's answer (an admin-written script) in its own content type: an API answer, not a page
+  # sobelow_skip ["XSS.SendResp"]
   defp custom_respond(conn, ctx, r, n, out, t_sent, t_done, fields) do
     synth = ctx.req.stream and out.status in 200..299
     conn = ket_headers(conn, ctx, r.headers, n)
@@ -3154,6 +3223,8 @@ defmodule KetWeb.AI.Proxy do
   # --- speech (04 §24.5) ------------------------------------------------------------------------------------------
 
   # Google WAV comes unary: decoded and sent whole; the output seconds are measured from its header
+  # the audio bytes go out with the provider's audio content type: not a page
+  # sobelow_skip ["XSS.SendResp"]
   defp speech(conn, %{attempt: %{format: :gm_tts, stream: false}} = ctx, r, n, t_sent) do
     case Relay.read_body(r, ctx.cfg.max_response_bytes, ctx.cfg.ttfb_timeout_ms) do
       {:ok, body} ->
@@ -3216,17 +3287,10 @@ defmodule KetWeb.AI.Proxy do
     fmt = ctx.req.body["response_format"] || "mp3"
     sse = ctx.req.body["stream_format"] == "sse"
 
-    ctype =
-      cond do
-        gm -> "audio/l16; rate=24000; channels=1"
-        sse -> content_type(r.headers, "text/event-stream")
-        true -> content_type(r.headers, speech_mime(fmt))
-      end
-
     conn =
       conn
       |> ket_headers(ctx, r.headers, n)
-      |> put_resp_header("content-type", ctype)
+      |> put_resp_header("content-type", speech_ctype(gm, sse, fmt, r.headers))
       |> put_resp_header("cache-control", "no-cache")
       |> put_resp_header("x-accel-buffering", "no")
       |> server_timing(t_sent - ctx.t0 + (now_us() - t_head))
@@ -3252,24 +3316,9 @@ defmodule KetWeb.AI.Proxy do
 
     # shortcut: raw audio has no error frame, so a mid-stream failure ends the response early and only the
     # request row says upstream_error; a trailer-based signal would need HTTP/2 trailers end to end
-    {status, acc} =
-      case result do
-        {:ok, acc} -> {:ok, flush_gm(acc)}
-        {:halted, acc} -> {:client_aborted, acc}
-        {:error, _reason, acc} -> {:upstream_error, acc}
-      end
-
-    raw_usage =
-      cond do
-        acc.usage -> acc.usage
-        sse -> elem(Usage.extract(:oa_speech, acc.tail), 0)
-        true -> nil
-      end
-
-    # SSE carries base64 audio inside JSON events: about 3/4 of the bytes are audio
-    audio_bytes = if sse, do: div(acc.bytes * 3, 4), else: acc.bytes
-    secs = Audio.estimate_seconds(if(gm, do: "pcm", else: fmt), audio_bytes)
-    {usage, _} = speech_usage(ctx, raw_usage, secs)
+    {status, acc} = speech_result(result)
+    secs = Audio.estimate_seconds(if(gm, do: "pcm", else: fmt), speech_audio_bytes(acc, sse))
+    {usage, _} = speech_usage(ctx, speech_raw_usage(acc, sse), secs)
 
     emit(
       ctx,
@@ -3291,6 +3340,22 @@ defmodule KetWeb.AI.Proxy do
 
     acc.conn
   end
+
+  defp speech_ctype(true, _sse, _fmt, _headers), do: "audio/l16; rate=24000; channels=1"
+  defp speech_ctype(_gm, true, _fmt, headers), do: content_type(headers, "text/event-stream")
+  defp speech_ctype(_gm, _sse, fmt, headers), do: content_type(headers, speech_mime(fmt))
+
+  defp speech_result({:ok, acc}), do: {:ok, flush_gm(acc)}
+  defp speech_result({:halted, acc}), do: {:client_aborted, acc}
+  defp speech_result({:error, _reason, acc}), do: {:upstream_error, acc}
+
+  defp speech_raw_usage(%{usage: u}, _sse) when u not in [nil, false], do: u
+  defp speech_raw_usage(acc, true), do: elem(Usage.extract(:oa_speech, acc.tail), 0)
+  defp speech_raw_usage(_acc, _sse), do: nil
+
+  # SSE carries base64 audio inside JSON events: about 3/4 of the bytes are audio
+  defp speech_audio_bytes(acc, true), do: div(acc.bytes * 3, 4)
+  defp speech_audio_bytes(acc, _sse), do: acc.bytes
 
   # a last Google SSE frame the upstream closed without a blank line after it
   defp flush_gm(%{gm: buf} = acc) when is_binary(buf) and buf != "",
@@ -3474,102 +3539,21 @@ defmodule KetWeb.AI.Proxy do
   end
 
   defp emit(ctx, n, fields, t_end, overhead_us) do
-    p = ctx.target.provider
-    custom = p.api_type == :custom
     Budgets.settle(ctx.adm, Observe.tokens(fields[:usage]))
     conv = ctx.plan[:conversation]
 
     # 04 §13.3: what this request says about the conversation's previous assistant message (numbers only)
     follow = conv && followup(ctx.req, conv)
-
-    ttft =
-      case fields[:first_token_at] do
-        nil -> nil
-        at -> at - ctx.t0
-      end
+    ttft = ttft(fields[:first_token_at], ctx.t0)
 
     :telemetry.execute(
       [:ket, :ai, :request],
       %{duration_us: t_end - ctx.t0, overhead_us: overhead_us, ttft_us: ttft},
-      Map.merge(
-        %{
-          request_id: ctx.rid,
-          org_id: ctx.auth.org_id,
-          env_id: ctx.auth.env_id,
-          key_id: ctx.auth.key_id,
-          key_kind: ctx.auth.kind,
-          model: model_name(ctx),
-          alias_id: ctx.target[:alias_id],
-          provider_id: p.id,
-          api_type: p.api_type,
-          upstream_model: ctx.target.upstream_model,
-          model_kind: ctx.req.kind,
-          ingress_format: ctx.req.format,
-          egress_format:
-            if(custom,
-              do: :custom,
-              else:
-                if(ctx.req.kind == :chat,
-                  do: ctx.egress || ctx.req.format,
-                  else: ctx.attempt.format
-                )
-            ),
-          translated: custom or ctx.translated,
-          dropped_params: if(ctx.notes, do: ctx.notes.dropped, else: []),
-          clamped_params: if(ctx.notes, do: ctx.notes.clamped, else: []),
-          warnings: if(ctx.notes, do: ctx.notes.warnings, else: []),
-          transforms_applied: Map.get(ctx, :transforms_applied, []),
-          stream: ctx.req.stream,
-          plugins: plugin_meta(ctx, :plugins, []),
-          web_engine: plugin_meta(ctx, :web_engine, nil),
-          search_requests: plugin_meta(ctx, :search_requests, 0),
-          search_cost_micros: plugin_meta(ctx, :search_cost_micros, 0),
-          files_parsed: plugin_meta(ctx, :files_parsed, 0),
-          plugin_usage: if(ctx[:run], do: ctx.run.usage),
-          healed: false,
-          attempts: n,
-          abort_action: nil,
-          usage: nil,
-          usage_estimated: false,
-          finish_reason: nil,
-          error: nil,
-          cost_micros: nil,
-          uncached_cost_micros: nil,
-          cache_savings_micros: nil,
-          sticky: ctx.sticky.sticky,
-          # the owner's rule (04 A8): a provider or model change resets the prompt cache
-          cache_reset_reason:
-            if(fallback?(ctx),
-              do: "fallback",
-              else: ctx.plan[:cache_reset] || ctx.sticky.cache_reset_reason
-            ),
-          cache_status: cache_status(ctx),
-          semantic_cache: (ctx[:semantic] || %{})[:status],
-          cache_similarity: (ctx[:semantic] || %{})[:similarity],
-          saved_usage: nil,
-          guardrail_flags: ctx.guard.flags,
-          prompt_version_id: ctx.prompt_version_id,
-          origin: :app,
-          purpose: nil,
-          route_reason: route_reason(ctx),
-          route_trace: ctx.plan.trace,
-          variant: Map.get(ctx.plan, :variant),
-          preset_id: get_in(ctx.plan, [:preset, :id]),
-          preset_version: get_in(ctx.plan, [:preset, :version]),
-          guardrails: Map.get(ctx.plan, :guardrails, []),
-          hook_status: ctx.plan.hook_status,
-          tags: ctx.plan.tags,
-          log_mode: ctx.plan.log_mode,
-          attempt_log: ctx.attempt_log,
-          conversation_id: conv && conv.id,
-          message_id: ctx.obs.message_id,
-          parent_message_id: conv && conv.entry.last_message_id,
-          conv_state: conv && conv.state,
-          conversation_hook_status: ctx.plan[:conversation_hook_status] || "none",
-          followup_features: follow && follow.features
-        },
-        Map.drop(fields, [:first_token_at, :response, :response_kind, :upstream_us])
-      )
+      ctx
+      |> request_meta(n)
+      |> Map.merge(feature_meta(ctx))
+      |> Map.merge(plan_meta(ctx, conv, follow))
+      |> Map.merge(Map.drop(fields, [:first_token_at, :response, :response_kind, :upstream_us]))
     )
 
     observe(ctx, n, fields, t_end, overhead_us, ttft)
@@ -3580,6 +3564,102 @@ defmodule KetWeb.AI.Proxy do
     if conv, do: satisfaction(ctx, conv, fields, follow, ttft)
 
     :ok
+  end
+
+  defp ttft(nil, _t0), do: nil
+  defp ttft(at, t0), do: at - t0
+
+  # the telemetry metadata of a request; the outcome fields are the defaults `emit/5`'s fields override
+  defp request_meta(ctx, n) do
+    p = ctx.target.provider
+
+    %{
+      request_id: ctx.rid,
+      org_id: ctx.auth.org_id,
+      env_id: ctx.auth.env_id,
+      key_id: ctx.auth.key_id,
+      key_kind: ctx.auth.kind,
+      model: model_name(ctx),
+      alias_id: ctx.target[:alias_id],
+      provider_id: p.id,
+      api_type: p.api_type,
+      upstream_model: ctx.target.upstream_model,
+      model_kind: ctx.req.kind,
+      ingress_format: ctx.req.format,
+      egress_format: egress_meta(ctx),
+      translated: p.api_type == :custom or ctx.translated,
+      stream: ctx.req.stream,
+      healed: false,
+      attempts: n,
+      abort_action: nil,
+      usage: nil,
+      usage_estimated: false,
+      finish_reason: nil,
+      error: nil,
+      cost_micros: nil,
+      uncached_cost_micros: nil,
+      cache_savings_micros: nil,
+      saved_usage: nil,
+      origin: :app,
+      purpose: nil
+    }
+  end
+
+  defp egress_meta(%{target: %{provider: %{api_type: :custom}}}), do: :custom
+  defp egress_meta(%{req: %{kind: :chat}} = ctx), do: ctx.egress || ctx.req.format
+  defp egress_meta(ctx), do: ctx.attempt.format
+
+  defp feature_meta(ctx) do
+    notes = ctx.notes || %{dropped: [], clamped: [], warnings: []}
+    semantic = ctx[:semantic] || %{}
+
+    %{
+      dropped_params: notes.dropped,
+      clamped_params: notes.clamped,
+      warnings: notes.warnings,
+      transforms_applied: Map.get(ctx, :transforms_applied, []),
+      plugins: plugin_meta(ctx, :plugins, []),
+      web_engine: plugin_meta(ctx, :web_engine, nil),
+      search_requests: plugin_meta(ctx, :search_requests, 0),
+      search_cost_micros: plugin_meta(ctx, :search_cost_micros, 0),
+      files_parsed: plugin_meta(ctx, :files_parsed, 0),
+      plugin_usage: if(ctx[:run], do: ctx.run.usage),
+      sticky: ctx.sticky.sticky,
+      # the owner's rule (04 A8): a provider or model change resets the prompt cache
+      cache_reset_reason:
+        if(fallback?(ctx),
+          do: "fallback",
+          else: ctx.plan[:cache_reset] || ctx.sticky.cache_reset_reason
+        ),
+      cache_status: cache_status(ctx),
+      semantic_cache: semantic[:status],
+      cache_similarity: semantic[:similarity],
+      guardrail_flags: ctx.guard.flags
+    }
+  end
+
+  defp plan_meta(ctx, conv, follow) do
+    plan = ctx.plan
+
+    %{
+      prompt_version_id: ctx.prompt_version_id,
+      route_reason: route_reason(ctx),
+      route_trace: plan.trace,
+      variant: Map.get(plan, :variant),
+      preset_id: get_in(plan, [:preset, :id]),
+      preset_version: get_in(plan, [:preset, :version]),
+      guardrails: Map.get(plan, :guardrails, []),
+      hook_status: plan.hook_status,
+      tags: plan.tags,
+      log_mode: plan.log_mode,
+      attempt_log: ctx.attempt_log,
+      conversation_id: conv && conv.id,
+      message_id: ctx.obs.message_id,
+      parent_message_id: conv && conv.entry.last_message_id,
+      conv_state: conv && conv.state,
+      conversation_hook_status: plan[:conversation_hook_status] || "none",
+      followup_features: follow && follow.features
+    }
   end
 
   # after the response: a failure here must not touch the client's request

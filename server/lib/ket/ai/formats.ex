@@ -459,27 +459,28 @@ defmodule Ket.AI.Formats do
   # format: the container's magic bytes first, then the declared format or the file extension
   defp file(data, filename, ctype, format) do
     c = Audio.detect(data)
-
-    ext =
-      if is_binary(filename),
-        do: filename |> Path.extname() |> String.trim_leading(".") |> String.downcase()
-
-    fmt =
-      cond do
-        c != nil -> Audio.ext(c)
-        is_binary(format) and format != "" -> format
-        ext not in [nil, ""] -> ext
-        true -> "wav"
-      end
+    fmt = audio_format(c, format, filename)
 
     %{
       "data" => data,
       "format" => fmt,
-      "filename" =>
-        if(is_binary(filename) and filename != "", do: filename, else: "audio." <> fmt),
-      "content_type" => if(is_binary(ctype) and ctype != "", do: ctype, else: Audio.mime(c))
+      "filename" => present(filename) || "audio." <> fmt,
+      "content_type" => present(ctype) || Audio.mime(c)
     }
   end
+
+  defp audio_format(c, _format, _filename) when c != nil, do: Audio.ext(c)
+
+  defp audio_format(nil, format, filename) do
+    ext =
+      if is_binary(filename),
+        do: filename |> Path.extname() |> String.trim_leading(".") |> String.downcase()
+
+    present(format) || present(ext) || "wav"
+  end
+
+  defp present(s) when is_binary(s) and s != "", do: s
+  defp present(_), do: nil
 
   defp granularities(v) when v in [nil, :null], do: :ok
 

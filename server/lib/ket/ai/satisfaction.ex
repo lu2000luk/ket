@@ -72,7 +72,7 @@ defmodule Ket.AI.Satisfaction do
   @doc "The model input names, in order."
   def input_names, do: @inputs
 
-  @doc "Model `heuristic-1`: `%{\"version\", \"bias\", \"weights\"}`."
+  @doc ~s(Model `heuristic-1`: `%{"version", "bias", "weights"}`.)
   def heuristic, do: @heuristic
 
   @doc "The built-in sentiment option set (06 §3.6)."
@@ -129,39 +129,43 @@ defmodule Ket.AI.Satisfaction do
 
   def followup(req, conv, now_ms) do
     msgs = messages(req[:body])
-    e = conv.entry
-    # a user turn without text (an Anthropic tool_result) is not a user message here
-    user? = fn m -> role(m) == "user" and text(m) != "" end
-    users = for m <- msgs, user?.(m), do: text(m)
-    last = List.last(users)
+    users = for m <- msgs, user_message?(m), do: text(m)
 
-    if last do
-      {after_last, upto} = msgs |> Enum.reverse() |> Enum.split_while(&(not user?.(&1)))
-      prefix = upto |> tl() |> Enum.reverse()
-
-      changes = %{
-        last_user_hash: hash([last]),
-        last_prefix_hash: if(prefix != [], do: hash(Enum.map(prefix, &msg_io/1))),
-        last_full_hash: hash(Enum.map(msgs, &msg_io/1))
-      }
-
-      cond do
-        e.turns == 0 or e[:last_message_id] == nil ->
-          %{features: nil, changes: changes, texts: nil}
-
-        # the same user message with new messages after it: a tool loop step, not a reply to the answer
-        after_last != [] and changes.last_user_hash == e[:last_user_hash] and
-            changes.last_full_hash != e[:last_full_hash] ->
-          %{features: nil, changes: changes, texts: nil}
-
-        true ->
-          %{
-            features: follow_features(e, changes, users, last, now_ms),
-            changes: changes,
-            texts: texts(msgs, users)
-          }
-      end
+    case List.last(users) do
+      nil -> nil
+      last -> followup_of(msgs, users, last, conv.entry, now_ms)
     end
+  end
+
+  # a user turn without text (an Anthropic tool_result) is not a user message here
+  defp user_message?(m), do: role(m) == "user" and text(m) != ""
+
+  defp followup_of(msgs, users, last, e, now_ms) do
+    {after_last, upto} = msgs |> Enum.reverse() |> Enum.split_while(&(not user_message?(&1)))
+    prefix = upto |> tl() |> Enum.reverse()
+
+    changes = %{
+      last_user_hash: hash([last]),
+      last_prefix_hash: if(prefix != [], do: hash(Enum.map(prefix, &msg_io/1))),
+      last_full_hash: hash(Enum.map(msgs, &msg_io/1))
+    }
+
+    if first_or_continuation?(e, after_last, changes) do
+      %{features: nil, changes: changes, texts: nil}
+    else
+      %{
+        features: follow_features(e, changes, users, last, now_ms),
+        changes: changes,
+        texts: texts(msgs, users)
+      }
+    end
+  end
+
+  defp first_or_continuation?(e, after_last, changes) do
+    # the same user message with new messages after it: a tool loop step, not a reply to the answer
+    e.turns == 0 or e[:last_message_id] == nil or
+      (after_last != [] and changes.last_user_hash == e[:last_user_hash] and
+         changes.last_full_hash != e[:last_full_hash])
   end
 
   defp msg_io(m), do: [role(m) || "", 0, text(m)]

@@ -11,8 +11,8 @@ defmodule KetWeb.AITransformsTest do
   @claude "claude;max_context=1500"
   @gpt_nu "gpt;max_context=1500;no_usage=1"
 
-  alias Ket.{Keys, Tenancy}
   alias Ket.AI.{Catalog, Providers}
+  alias Ket.{Keys, Tenancy}
 
   setup do
     previous = Application.get_env(:ket, Ket.AI)

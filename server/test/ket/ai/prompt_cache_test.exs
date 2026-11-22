@@ -6,8 +6,9 @@ defmodule Ket.AI.PromptCacheTest do
   use ExUnit.Case, async: false
   use ExUnitProperties
 
-  alias Ket.AI.{CacheReport, Cost, PromptCache, Provider, Redacted, Usage}
+  alias Ket.AI.Adapter.Google
   alias Ket.AI.Adapter.Google.CacheManager
+  alias Ket.AI.{CacheReport, Cost, PromptCache, Provider, Redacted, Usage}
   alias Ket.AI.Router.Sticky
 
   @dir Path.expand("../../../../bench/fixtures/ai/stream", __DIR__)
@@ -490,7 +491,7 @@ defmodule Ket.AI.PromptCacheTest do
       assert {^body, :failed} = CacheManager.apply(down, "gemini-2.5-flash", body, 1)
 
       assert %{mode: :explicit, cache_min_tokens: 5} =
-               Ket.AI.Adapter.Google.cache_profile(p, "gemini-2.5-flash")
+               Google.cache_profile(p, "gemini-2.5-flash")
     end
   end
 end

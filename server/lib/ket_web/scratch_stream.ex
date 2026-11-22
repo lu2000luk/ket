@@ -64,36 +64,43 @@ defmodule KetWeb.ScratchStream do
   defp loop(conn, st) do
     receive do
       {:ket_scratch_event, run, ev} when run == st.run ->
-        case {chunk(conn, frame(ev)), ev.event} do
-          {{:ok, conn}, "done"} -> conn
-          {{:ok, conn}, _} -> loop(conn, %{st | last: ev.id})
-          {{:error, _}, _} -> conn
-        end
+        on_event(conn, st, ev)
 
       :ket_scratch_ping ->
         ping()
-
-        case Ops.run(@op, st.actor, Map.merge(st.input, %{"after" => st.last, "limit" => 1})) do
-          {:ok, _} ->
-            case chunk(conn, ": ping\n\n") do
-              {:ok, conn} -> loop(conn, st)
-              {:error, _} -> conn
-            end
-
-          {:error, e} ->
-            err = Jason.encode!(%{code: e.code, message: e.message})
-
-            case chunk(conn, ["event: error\ndata: ", err, "\n\n"]) do
-              {:ok, conn} -> conn
-              {:error, _} -> conn
-            end
-        end
+        on_ping(conn, st)
 
       # Bandit's own messages stay for Bandit's selective receives (as KetWeb.EventsTail)
       other
       when not (is_tuple(other) and tuple_size(other) == 2 and
                     elem(other, 0) in [:bandit, :plug_conn]) ->
         loop(conn, st)
+    end
+  end
+
+  defp on_event(conn, st, ev) do
+    case {chunk(conn, frame(ev)), ev.event} do
+      {{:ok, conn}, "done"} -> conn
+      {{:ok, conn}, _} -> loop(conn, %{st | last: ev.id})
+      {{:error, _}, _} -> conn
+    end
+  end
+
+  defp on_ping(conn, st) do
+    case Ops.run(@op, st.actor, Map.merge(st.input, %{"after" => st.last, "limit" => 1})) do
+      {:ok, _} ->
+        case chunk(conn, ": ping\n\n") do
+          {:ok, conn} -> loop(conn, st)
+          {:error, _} -> conn
+        end
+
+      {:error, e} ->
+        err = Jason.encode!(%{code: e.code, message: e.message})
+
+        case chunk(conn, ["event: error\ndata: ", err, "\n\n"]) do
+          {:ok, conn} -> conn
+          {:error, _} -> conn
+        end
     end
   end
 

@@ -98,6 +98,7 @@ end
 
 defmodule Ket.Ops.AI.Conversations.List do
   @moduledoc "Op `ai_conversations.list` (04 §9, §18.1)."
+  alias Ket.AI.Conversations
   alias Ket.Ops.AI.Conversation
   alias Ket.Ops.AI.ConversationSchemas, as: S
   alias Ket.Ops.Page
@@ -164,7 +165,7 @@ defmodule Ket.Ops.AI.Conversations.List do
   def run(_actor, input, opts) do
     with {:ok, user_id} <- user(input.user_id),
          {:ok, {rows, next}} <-
-           Ket.AI.Conversations.list(
+           Conversations.list(
              opts[:target].env_id,
              Page.opts(input) ++ [user_id: user_id]
            ),
@@ -183,6 +184,7 @@ end
 
 defmodule Ket.Ops.AI.Conversations.Get do
   @moduledoc "Op `ai_conversations.get` (04 §9)."
+  alias Ket.AI.Conversations
   alias Ket.Ops.AI.Conversation
   alias Ket.Ops.AI.ConversationSchemas, as: S
 
@@ -223,11 +225,12 @@ defmodule Ket.Ops.AI.Conversations.Get do
 
   @impl true
   def run(_actor, input, opts),
-    do: Ket.AI.Conversations.get(opts[:target].env_id, input.conversation)
+    do: Conversations.get(opts[:target].env_id, input.conversation)
 end
 
 defmodule Ket.Ops.AI.Conversations.SetOverride do
   @moduledoc "Op `ai_conversations.set_override` (04 §9.3, §16: the app-API side of setModel / effort)."
+  alias Ket.AI.Conversations
   alias Ket.Ops.AI.Conversation
   alias Ket.Ops.AI.ConversationSchemas, as: S
   alias OpenApiSpex.Schema
@@ -247,7 +250,7 @@ defmodule Ket.Ops.AI.Conversations.SetOverride do
           maxLength: 512,
           description: "alias slug, `mdl_` id or `<provider>/<model>` for the following requests"
         },
-        effort: %Schema{type: :string, enum: Ket.AI.Conversations.efforts()},
+        effort: %Schema{type: :string, enum: Conversations.efforts()},
         params: %Schema{
           type: :object,
           additionalProperties: false,
@@ -302,7 +305,7 @@ defmodule Ket.Ops.AI.Conversations.SetOverride do
     attrs = input |> Ket.Op.params() |> Map.take([:model, :effort, :params])
 
     with {:ok, view} <-
-           Ket.AI.Conversations.set_override(opts[:target].env_id, input.conversation, attrs),
+           Conversations.set_override(opts[:target].env_id, input.conversation, attrs),
          do: {:ok, Keyword.merge(opts, view: view, attrs: attrs)}
   end
 
@@ -313,6 +316,7 @@ end
 
 defmodule Ket.Ops.AI.Conversations.ClearOverride do
   @moduledoc "Op `ai_conversations.clear_override` (04 §9.3: clearOverrides)."
+  alias Ket.AI.Conversations
   alias Ket.Ops.AI.Conversation
   alias Ket.Ops.AI.ConversationSchemas, as: S
 
@@ -356,7 +360,7 @@ defmodule Ket.Ops.AI.Conversations.ClearOverride do
   @impl true
   def prepare(_actor, input, opts) do
     with {:ok, view} <-
-           Ket.AI.Conversations.clear_override(opts[:target].env_id, input.conversation),
+           Conversations.clear_override(opts[:target].env_id, input.conversation),
          do: {:ok, Keyword.put(opts, :view, view)}
   end
 

@@ -17,6 +17,7 @@ defmodule Ket.AI.Adapter.OpenRouter do
 
   alias Ket.AI.Adapter
   alias Ket.AI.Adapter.OpenAI
+  alias Ket.AI.Usage
 
   @paths %{
     oa_chat: "/chat/completions",
@@ -34,20 +35,21 @@ defmodule Ket.AI.Adapter.OpenRouter do
   @impl true
   def api_type, do: :openrouter
 
+  @formats %{
+    chat: [:oa_chat, :oa_resp, :an_msg],
+    embedding: [:oa_embed],
+    rerank: [:rerank],
+    video: [:oa_video],
+    tts: [:oa_speech],
+    stt: [:or_stt],
+    decision: [:or_decision]
+  }
+
   @impl true
-  def formats(p, kind, _model) do
-    case kind do
-      :chat -> [:oa_chat, :oa_resp, :an_msg]
-      :embedding -> [:oa_embed]
-      :rerank -> [:rerank]
-      :image -> if p.settings["image_route"] == "chat", do: [:or_image], else: [:oa_image]
-      :video -> [:oa_video]
-      :tts -> [:oa_speech]
-      :stt -> [:or_stt]
-      :decision -> [:or_decision]
-      _ -> []
-    end
-  end
+  def formats(p, :image, _model),
+    do: if(p.settings["image_route"] == "chat", do: [:or_image], else: [:oa_image])
+
+  def formats(_p, kind, _model), do: Map.get(@formats, kind, [])
 
   @impl true
   def build(p, %{format: :or_decision} = a, raw) do
@@ -110,41 +112,36 @@ defmodule Ket.AI.Adapter.OpenRouter do
   `data:<mime>;base64,` URL becomes `{b64_json}` (the message text as `revised_prompt`); usage and `cost` summed.
   """
   @spec images_response([binary()], map()) :: {binary(), boolean()}
-  def images_response(bodies, ctx) do
-    results =
-      for body <- bodies do
-        doc =
-          case Ket.AI.Usage.decode(body) do
-            %{} = d -> d
-            _ -> %{}
-          end
+  def images_response(bodies, ctx),
+    do: bodies |> Enum.map(&image_result/1) |> Adapter.images_body(ctx)
 
-        msg =
-          case doc do
-            %{"choices" => [%{"message" => %{} = m} | _]} -> m
-            _ -> %{}
-          end
-
-        images =
-          for %{"image_url" => %{"url" => "data:" <> rest}} <- List.wrap(msg["images"]),
-              [meta, b64] <- [String.split(rest, ",", parts: 2)],
-              do: {meta |> String.split(";") |> hd(), b64}
-
-        usage =
-          case doc["usage"] do
-            %{} = u -> {u["prompt_tokens"], u["completion_tokens"], u["cost"]}
-            _ -> nil
-          end
-
-        %{
-          images: images,
-          text: if(is_binary(msg["content"]), do: msg["content"], else: ""),
-          usage: usage
-        }
+  defp image_result(body) do
+    doc =
+      case Usage.decode(body) do
+        %{} = d -> d
+        _ -> %{}
       end
 
-    Adapter.images_body(results, ctx)
+    msg = image_message(doc)
+
+    %{
+      images: data_images(msg["images"]),
+      text: if(is_binary(msg["content"]), do: msg["content"], else: ""),
+      usage: image_usage(doc["usage"])
+    }
   end
+
+  defp image_message(%{"choices" => [%{"message" => %{} = m} | _]}), do: m
+  defp image_message(_), do: %{}
+
+  defp data_images(images) do
+    for %{"image_url" => %{"url" => "data:" <> rest}} <- List.wrap(images),
+        [meta, b64] <- [String.split(rest, ",", parts: 2)],
+        do: {meta |> String.split(";") |> hd(), b64}
+  end
+
+  defp image_usage(%{} = u), do: {u["prompt_tokens"], u["completion_tokens"], u["cost"]}
+  defp image_usage(_), do: nil
 
   defp patch(body, a) do
     body = if a.forward_provider_prefs, do: body, else: Map.delete(body, "provider")
