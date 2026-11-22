@@ -135,6 +135,7 @@ export const OPS = {
   "flags.dry_run": ["POST", "/environments/{env_id}/flags/{key}/dry_run", "Preview a flag change against sample users"],
   "flags.evaluate": ["POST", "/environments/{env_id}/flags/evaluate", "Evaluate flags for a context"],
   "flags.explain": ["POST", "/environments/{env_id}/flags/{key}/explain", "Explain one flag's value for a context or user"],
+  "flags.exposures": ["GET", "/environments/{env_id}/flags/{key}/exposures", "A flag's daily exposures per variant"],
   "flags.get": ["GET", "/environments/{env_id}/flags/{key}", "Get a flag in an environment"],
   "flags.get_rollout_plan": ["GET", "/environments/{env_id}/flags/{key}/rollout-plans/{rule_id}", "Get a rule's rollout plan"],
   "flags.get_scheduled_change": ["GET", "/environments/{env_id}/scheduled-changes/{id}", "Get a scheduled flag change"],

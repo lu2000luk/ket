@@ -695,5 +695,39 @@ defmodule Ket.Flags.Lifecycle do
         cursor
       )
 
+  @doc """
+  Daily exposures of `flag_key` in one environment over the last `days` days (today included), per variant:
+  `[%{day: "2026-11-20", variant, units, exposures}]` by day and variant, from ClickHouse `flag_exposures`
+  (`units` = distinct users). Opts as `report/2`: `:conn`, `:database`, `:now`.
+  """
+  @spec exposures(String.t(), String.t(), pos_integer(), keyword()) ::
+          {:ok, [map()]} | {:error, Error.t()}
+  def exposures(env_id, flag_key, days, opts \\ []) do
+    db = Keyword.get(opts, :database, "ket")
+    true = Regex.match?(~r/\A[A-Za-z_][A-Za-z0-9_]*\z/, db)
+    today = DateTime.to_date(opts[:now] || DateTime.utc_now())
+
+    sql = """
+    SELECT toString(day), variant, uniqExact(user_id), sum(exposures)
+    FROM #{db}.flag_exposures
+    WHERE env_id = {env:UUID} AND flag_key = {key:String} AND day >= {from:Date}
+    GROUP BY day, variant
+    ORDER BY day, variant
+    """
+
+    params = %{"env" => uuid(env_id), "key" => flag_key, "from" => Date.add(today, 1 - days)}
+
+    case Ch.query(Keyword.get(opts, :conn, Ket.CH.Read), sql, params) do
+      {:ok, %{rows: rows}} ->
+        {:ok,
+         Enum.map(rows, fn [day, v, units, n] ->
+           %{day: day, variant: v, units: units, exposures: n}
+         end)}
+
+      {:error, _} ->
+        {:error, Error.new(:unavailable, "analytics store unavailable")}
+    end
+  end
+
   defp tx(fun), do: if(Repo.in_transaction?(), do: fun.(), else: Repo.transact_write(fun))
 end

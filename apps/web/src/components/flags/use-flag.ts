@@ -1,0 +1,31 @@
+// The flag of the current `/flags/$flagKey` route, from the query cache its loader filled (08 §2.6).
+import { useQueryClient } from "@tanstack/react-query";
+import { useOpMutation, useOpQuery } from "@/lib/api";
+import type { EnvFlag } from "@/lib/flags";
+import { t } from "@/lib/i18n";
+import { toast } from "@/lib/toast";
+
+export const flagInput = (envId: string, key: string) => ({ env_id: envId, key });
+
+export function useFlag(envId: string, key: string) {
+  return useOpQuery<EnvFlag>("flags.get", flagInput(envId, key));
+}
+
+/** `flags.toggle` with an optimistic switch and rollback on error (08 §2.6). */
+export function useToggle(envId: string) {
+  const qc = useQueryClient();
+  return useOpMutation<EnvFlag, { env_id: string; key: string; enabled: boolean }>("flags.toggle", {
+    onMutate: async ({ key, enabled }) => {
+      const qk = ["flags.get", flagInput(envId, key)];
+      await qc.cancelQueries({ queryKey: qk });
+      const prev = qc.getQueryData<EnvFlag>(qk);
+      if (prev) qc.setQueryData(qk, { ...prev, enabled });
+      return { qk, prev };
+    },
+    onError: (err, _input, ctx) => {
+      const c = ctx as { qk: unknown[]; prev?: EnvFlag } | undefined;
+      if (c?.prev) qc.setQueryData(c.qk, c.prev);
+      toast.error(err, t("flags.toggle_failed"));
+    },
+  });
+}

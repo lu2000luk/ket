@@ -177,6 +177,7 @@ defmodule Ket.Ops do
     Ket.Ops.Flags.DryRun,
     Ket.Ops.Flags.Evaluate,
     Ket.Ops.Flags.Explain,
+    Ket.Ops.Flags.Exposures,
     Ket.Ops.Flags.Get,
     Ket.Ops.Flags.GetRolloutPlan,
     Ket.Ops.Flags.GetScheduledChange,

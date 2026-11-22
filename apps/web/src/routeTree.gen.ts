@@ -43,6 +43,8 @@ import { Route as OrgProjectEnvDeployRequestsRequestIdRouteImport } from './rout
 import { Route as OrgProjectEnvEventsExploreRouteImport } from './routes/$org.$project.$env.events.explore'
 import { Route as OrgProjectEnvEventsLiveRouteImport } from './routes/$org.$project.$env.events.live'
 import { Route as OrgProjectEnvEventsWarningsRouteImport } from './routes/$org.$project.$env.events.warnings'
+import { Route as OrgProjectEnvFlagsIndexRouteImport } from './routes/$org.$project.$env.flags.index'
+import { Route as OrgProjectEnvFlagsFlagKeyRouteImport } from './routes/$org.$project.$env.flags.$flagKey'
 import { Route as OrgProjectEnvGroupsIndexRouteImport } from './routes/$org.$project.$env.groups.index'
 import { Route as OrgProjectEnvInsightsIndexRouteImport } from './routes/$org.$project.$env.insights.index'
 import { Route as OrgProjectEnvInsightsInsightIdRouteImport } from './routes/$org.$project.$env.insights.$insightId'
@@ -54,6 +56,13 @@ import { Route as OrgProjectEnvUsersIndexRouteImport } from './routes/$org.$proj
 import { Route as OrgProjectEnvUsersUserIdRouteImport } from './routes/$org.$project.$env.users.$userId'
 import { Route as OrgProjectEnvEventsDefinitionsIndexRouteImport } from './routes/$org.$project.$env.events.definitions.index'
 import { Route as OrgProjectEnvEventsDefinitionsNameRouteImport } from './routes/$org.$project.$env.events.definitions.$name'
+import { Route as OrgProjectEnvFlagsFlagKeyIndexRouteImport } from './routes/$org.$project.$env.flags.$flagKey.index'
+import { Route as OrgProjectEnvFlagsFlagKeyEnvironmentsRouteImport } from './routes/$org.$project.$env.flags.$flagKey.environments'
+import { Route as OrgProjectEnvFlagsFlagKeyExplainRouteImport } from './routes/$org.$project.$env.flags.$flagKey.explain'
+import { Route as OrgProjectEnvFlagsFlagKeyHistoryRouteImport } from './routes/$org.$project.$env.flags.$flagKey.history'
+import { Route as OrgProjectEnvFlagsFlagKeySettingsRouteImport } from './routes/$org.$project.$env.flags.$flagKey.settings'
+import { Route as OrgProjectEnvFlagsFlagKeyUsageRouteImport } from './routes/$org.$project.$env.flags.$flagKey.usage'
+import { Route as OrgProjectEnvFlagsFlagKeyVariantsRouteImport } from './routes/$org.$project.$env.flags.$flagKey.variants'
 import { Route as OrgProjectEnvGroupsGroupTypeGroupKeyRouteImport } from './routes/$org.$project.$env.groups.$groupType.$groupKey'
 import { Route as OrgProjectEnvScriptsScriptIdIndexRouteImport } from './routes/$org.$project.$env.scripts.$scriptId.index'
 import { Route as OrgProjectEnvScriptsScriptIdDeploymentsRouteImport } from './routes/$org.$project.$env.scripts.$scriptId.deployments'
@@ -239,6 +248,17 @@ const OrgProjectEnvEventsWarningsRoute =
     path: '/events/warnings',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
+const OrgProjectEnvFlagsIndexRoute = OrgProjectEnvFlagsIndexRouteImport.update({
+  id: '/flags/',
+  path: '/flags/',
+  getParentRoute: () => OrgProjectEnvRoute,
+} as any)
+const OrgProjectEnvFlagsFlagKeyRoute =
+  OrgProjectEnvFlagsFlagKeyRouteImport.update({
+    id: '/flags/$flagKey',
+    path: '/flags/$flagKey',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvGroupsIndexRoute =
   OrgProjectEnvGroupsIndexRouteImport.update({
     id: '/groups/',
@@ -303,6 +323,48 @@ const OrgProjectEnvEventsDefinitionsNameRoute =
     id: '/events/definitions/$name',
     path: '/events/definitions/$name',
     getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvFlagsFlagKeyIndexRoute =
+  OrgProjectEnvFlagsFlagKeyIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => OrgProjectEnvFlagsFlagKeyRoute,
+  } as any)
+const OrgProjectEnvFlagsFlagKeyEnvironmentsRoute =
+  OrgProjectEnvFlagsFlagKeyEnvironmentsRouteImport.update({
+    id: '/environments',
+    path: '/environments',
+    getParentRoute: () => OrgProjectEnvFlagsFlagKeyRoute,
+  } as any)
+const OrgProjectEnvFlagsFlagKeyExplainRoute =
+  OrgProjectEnvFlagsFlagKeyExplainRouteImport.update({
+    id: '/explain',
+    path: '/explain',
+    getParentRoute: () => OrgProjectEnvFlagsFlagKeyRoute,
+  } as any)
+const OrgProjectEnvFlagsFlagKeyHistoryRoute =
+  OrgProjectEnvFlagsFlagKeyHistoryRouteImport.update({
+    id: '/history',
+    path: '/history',
+    getParentRoute: () => OrgProjectEnvFlagsFlagKeyRoute,
+  } as any)
+const OrgProjectEnvFlagsFlagKeySettingsRoute =
+  OrgProjectEnvFlagsFlagKeySettingsRouteImport.update({
+    id: '/settings',
+    path: '/settings',
+    getParentRoute: () => OrgProjectEnvFlagsFlagKeyRoute,
+  } as any)
+const OrgProjectEnvFlagsFlagKeyUsageRoute =
+  OrgProjectEnvFlagsFlagKeyUsageRouteImport.update({
+    id: '/usage',
+    path: '/usage',
+    getParentRoute: () => OrgProjectEnvFlagsFlagKeyRoute,
+  } as any)
+const OrgProjectEnvFlagsFlagKeyVariantsRoute =
+  OrgProjectEnvFlagsFlagKeyVariantsRouteImport.update({
+    id: '/variants',
+    path: '/variants',
+    getParentRoute: () => OrgProjectEnvFlagsFlagKeyRoute,
   } as any)
 const OrgProjectEnvGroupsGroupTypeGroupKeyRoute =
   OrgProjectEnvGroupsGroupTypeGroupKeyRouteImport.update({
@@ -373,6 +435,7 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/events/explore': typeof OrgProjectEnvEventsExploreRoute
   '/$org/$project/$env/events/live': typeof OrgProjectEnvEventsLiveRoute
   '/$org/$project/$env/events/warnings': typeof OrgProjectEnvEventsWarningsRoute
+  '/$org/$project/$env/flags/$flagKey': typeof OrgProjectEnvFlagsFlagKeyRouteWithChildren
   '/$org/$project/$env/insights/$insightId': typeof OrgProjectEnvInsightsInsightIdRoute
   '/$org/$project/$env/insights/new': typeof OrgProjectEnvInsightsNewRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRouteWithChildren
@@ -381,15 +444,23 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/cohorts/': typeof OrgProjectEnvCohortsIndexRoute
   '/$org/$project/$env/connectors/': typeof OrgProjectEnvConnectorsIndexRoute
   '/$org/$project/$env/deploy-requests/': typeof OrgProjectEnvDeployRequestsIndexRoute
+  '/$org/$project/$env/flags/': typeof OrgProjectEnvFlagsIndexRoute
   '/$org/$project/$env/groups/': typeof OrgProjectEnvGroupsIndexRoute
   '/$org/$project/$env/insights/': typeof OrgProjectEnvInsightsIndexRoute
   '/$org/$project/$env/scripts/': typeof OrgProjectEnvScriptsIndexRoute
   '/$org/$project/$env/users/': typeof OrgProjectEnvUsersIndexRoute
   '/$org/$project/$env/events/definitions/$name': typeof OrgProjectEnvEventsDefinitionsNameRoute
+  '/$org/$project/$env/flags/$flagKey/environments': typeof OrgProjectEnvFlagsFlagKeyEnvironmentsRoute
+  '/$org/$project/$env/flags/$flagKey/explain': typeof OrgProjectEnvFlagsFlagKeyExplainRoute
+  '/$org/$project/$env/flags/$flagKey/history': typeof OrgProjectEnvFlagsFlagKeyHistoryRoute
+  '/$org/$project/$env/flags/$flagKey/settings': typeof OrgProjectEnvFlagsFlagKeySettingsRoute
+  '/$org/$project/$env/flags/$flagKey/usage': typeof OrgProjectEnvFlagsFlagKeyUsageRoute
+  '/$org/$project/$env/flags/$flagKey/variants': typeof OrgProjectEnvFlagsFlagKeyVariantsRoute
   '/$org/$project/$env/groups/$groupType/$groupKey': typeof OrgProjectEnvGroupsGroupTypeGroupKeyRoute
   '/$org/$project/$env/scripts/$scriptId/deployments': typeof OrgProjectEnvScriptsScriptIdDeploymentsRoute
   '/$org/$project/$env/scripts/$scriptId/invocations': typeof OrgProjectEnvScriptsScriptIdInvocationsRoute
   '/$org/$project/$env/events/definitions/': typeof OrgProjectEnvEventsDefinitionsIndexRoute
+  '/$org/$project/$env/flags/$flagKey/': typeof OrgProjectEnvFlagsFlagKeyIndexRoute
   '/$org/$project/$env/scripts/$scriptId/': typeof OrgProjectEnvScriptsScriptIdIndexRoute
   '/$org/$project/$env/scripts/$scriptId/versions/$versionId': typeof OrgProjectEnvScriptsScriptIdVersionsVersionIdRoute
   '/$org/$project/$env/scripts/$scriptId/versions/': typeof OrgProjectEnvScriptsScriptIdVersionsIndexRoute
@@ -429,15 +500,23 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/cohorts': typeof OrgProjectEnvCohortsIndexRoute
   '/$org/$project/$env/connectors': typeof OrgProjectEnvConnectorsIndexRoute
   '/$org/$project/$env/deploy-requests': typeof OrgProjectEnvDeployRequestsIndexRoute
+  '/$org/$project/$env/flags': typeof OrgProjectEnvFlagsIndexRoute
   '/$org/$project/$env/groups': typeof OrgProjectEnvGroupsIndexRoute
   '/$org/$project/$env/insights': typeof OrgProjectEnvInsightsIndexRoute
   '/$org/$project/$env/scripts': typeof OrgProjectEnvScriptsIndexRoute
   '/$org/$project/$env/users': typeof OrgProjectEnvUsersIndexRoute
   '/$org/$project/$env/events/definitions/$name': typeof OrgProjectEnvEventsDefinitionsNameRoute
+  '/$org/$project/$env/flags/$flagKey/environments': typeof OrgProjectEnvFlagsFlagKeyEnvironmentsRoute
+  '/$org/$project/$env/flags/$flagKey/explain': typeof OrgProjectEnvFlagsFlagKeyExplainRoute
+  '/$org/$project/$env/flags/$flagKey/history': typeof OrgProjectEnvFlagsFlagKeyHistoryRoute
+  '/$org/$project/$env/flags/$flagKey/settings': typeof OrgProjectEnvFlagsFlagKeySettingsRoute
+  '/$org/$project/$env/flags/$flagKey/usage': typeof OrgProjectEnvFlagsFlagKeyUsageRoute
+  '/$org/$project/$env/flags/$flagKey/variants': typeof OrgProjectEnvFlagsFlagKeyVariantsRoute
   '/$org/$project/$env/groups/$groupType/$groupKey': typeof OrgProjectEnvGroupsGroupTypeGroupKeyRoute
   '/$org/$project/$env/scripts/$scriptId/deployments': typeof OrgProjectEnvScriptsScriptIdDeploymentsRoute
   '/$org/$project/$env/scripts/$scriptId/invocations': typeof OrgProjectEnvScriptsScriptIdInvocationsRoute
   '/$org/$project/$env/events/definitions': typeof OrgProjectEnvEventsDefinitionsIndexRoute
+  '/$org/$project/$env/flags/$flagKey': typeof OrgProjectEnvFlagsFlagKeyIndexRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdIndexRoute
   '/$org/$project/$env/scripts/$scriptId/versions/$versionId': typeof OrgProjectEnvScriptsScriptIdVersionsVersionIdRoute
   '/$org/$project/$env/scripts/$scriptId/versions': typeof OrgProjectEnvScriptsScriptIdVersionsIndexRoute
@@ -475,6 +554,7 @@ export interface FileRoutesById {
   '/$org/$project/$env/events/explore': typeof OrgProjectEnvEventsExploreRoute
   '/$org/$project/$env/events/live': typeof OrgProjectEnvEventsLiveRoute
   '/$org/$project/$env/events/warnings': typeof OrgProjectEnvEventsWarningsRoute
+  '/$org/$project/$env/flags/$flagKey': typeof OrgProjectEnvFlagsFlagKeyRouteWithChildren
   '/$org/$project/$env/insights/$insightId': typeof OrgProjectEnvInsightsInsightIdRoute
   '/$org/$project/$env/insights/new': typeof OrgProjectEnvInsightsNewRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRouteWithChildren
@@ -483,15 +563,23 @@ export interface FileRoutesById {
   '/$org/$project/$env/cohorts/': typeof OrgProjectEnvCohortsIndexRoute
   '/$org/$project/$env/connectors/': typeof OrgProjectEnvConnectorsIndexRoute
   '/$org/$project/$env/deploy-requests/': typeof OrgProjectEnvDeployRequestsIndexRoute
+  '/$org/$project/$env/flags/': typeof OrgProjectEnvFlagsIndexRoute
   '/$org/$project/$env/groups/': typeof OrgProjectEnvGroupsIndexRoute
   '/$org/$project/$env/insights/': typeof OrgProjectEnvInsightsIndexRoute
   '/$org/$project/$env/scripts/': typeof OrgProjectEnvScriptsIndexRoute
   '/$org/$project/$env/users/': typeof OrgProjectEnvUsersIndexRoute
   '/$org/$project/$env/events/definitions/$name': typeof OrgProjectEnvEventsDefinitionsNameRoute
+  '/$org/$project/$env/flags/$flagKey/environments': typeof OrgProjectEnvFlagsFlagKeyEnvironmentsRoute
+  '/$org/$project/$env/flags/$flagKey/explain': typeof OrgProjectEnvFlagsFlagKeyExplainRoute
+  '/$org/$project/$env/flags/$flagKey/history': typeof OrgProjectEnvFlagsFlagKeyHistoryRoute
+  '/$org/$project/$env/flags/$flagKey/settings': typeof OrgProjectEnvFlagsFlagKeySettingsRoute
+  '/$org/$project/$env/flags/$flagKey/usage': typeof OrgProjectEnvFlagsFlagKeyUsageRoute
+  '/$org/$project/$env/flags/$flagKey/variants': typeof OrgProjectEnvFlagsFlagKeyVariantsRoute
   '/$org/$project/$env/groups/$groupType/$groupKey': typeof OrgProjectEnvGroupsGroupTypeGroupKeyRoute
   '/$org/$project/$env/scripts/$scriptId/deployments': typeof OrgProjectEnvScriptsScriptIdDeploymentsRoute
   '/$org/$project/$env/scripts/$scriptId/invocations': typeof OrgProjectEnvScriptsScriptIdInvocationsRoute
   '/$org/$project/$env/events/definitions/': typeof OrgProjectEnvEventsDefinitionsIndexRoute
+  '/$org/$project/$env/flags/$flagKey/': typeof OrgProjectEnvFlagsFlagKeyIndexRoute
   '/$org/$project/$env/scripts/$scriptId/': typeof OrgProjectEnvScriptsScriptIdIndexRoute
   '/$org/$project/$env/scripts/$scriptId/versions/$versionId': typeof OrgProjectEnvScriptsScriptIdVersionsVersionIdRoute
   '/$org/$project/$env/scripts/$scriptId/versions/': typeof OrgProjectEnvScriptsScriptIdVersionsIndexRoute
@@ -530,6 +618,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/events/explore'
     | '/$org/$project/$env/events/live'
     | '/$org/$project/$env/events/warnings'
+    | '/$org/$project/$env/flags/$flagKey'
     | '/$org/$project/$env/insights/$insightId'
     | '/$org/$project/$env/insights/new'
     | '/$org/$project/$env/scripts/$scriptId'
@@ -538,15 +627,23 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/cohorts/'
     | '/$org/$project/$env/connectors/'
     | '/$org/$project/$env/deploy-requests/'
+    | '/$org/$project/$env/flags/'
     | '/$org/$project/$env/groups/'
     | '/$org/$project/$env/insights/'
     | '/$org/$project/$env/scripts/'
     | '/$org/$project/$env/users/'
     | '/$org/$project/$env/events/definitions/$name'
+    | '/$org/$project/$env/flags/$flagKey/environments'
+    | '/$org/$project/$env/flags/$flagKey/explain'
+    | '/$org/$project/$env/flags/$flagKey/history'
+    | '/$org/$project/$env/flags/$flagKey/settings'
+    | '/$org/$project/$env/flags/$flagKey/usage'
+    | '/$org/$project/$env/flags/$flagKey/variants'
     | '/$org/$project/$env/groups/$groupType/$groupKey'
     | '/$org/$project/$env/scripts/$scriptId/deployments'
     | '/$org/$project/$env/scripts/$scriptId/invocations'
     | '/$org/$project/$env/events/definitions/'
+    | '/$org/$project/$env/flags/$flagKey/'
     | '/$org/$project/$env/scripts/$scriptId/'
     | '/$org/$project/$env/scripts/$scriptId/versions/$versionId'
     | '/$org/$project/$env/scripts/$scriptId/versions/'
@@ -586,15 +683,23 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/cohorts'
     | '/$org/$project/$env/connectors'
     | '/$org/$project/$env/deploy-requests'
+    | '/$org/$project/$env/flags'
     | '/$org/$project/$env/groups'
     | '/$org/$project/$env/insights'
     | '/$org/$project/$env/scripts'
     | '/$org/$project/$env/users'
     | '/$org/$project/$env/events/definitions/$name'
+    | '/$org/$project/$env/flags/$flagKey/environments'
+    | '/$org/$project/$env/flags/$flagKey/explain'
+    | '/$org/$project/$env/flags/$flagKey/history'
+    | '/$org/$project/$env/flags/$flagKey/settings'
+    | '/$org/$project/$env/flags/$flagKey/usage'
+    | '/$org/$project/$env/flags/$flagKey/variants'
     | '/$org/$project/$env/groups/$groupType/$groupKey'
     | '/$org/$project/$env/scripts/$scriptId/deployments'
     | '/$org/$project/$env/scripts/$scriptId/invocations'
     | '/$org/$project/$env/events/definitions'
+    | '/$org/$project/$env/flags/$flagKey'
     | '/$org/$project/$env/scripts/$scriptId'
     | '/$org/$project/$env/scripts/$scriptId/versions/$versionId'
     | '/$org/$project/$env/scripts/$scriptId/versions'
@@ -631,6 +736,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/events/explore'
     | '/$org/$project/$env/events/live'
     | '/$org/$project/$env/events/warnings'
+    | '/$org/$project/$env/flags/$flagKey'
     | '/$org/$project/$env/insights/$insightId'
     | '/$org/$project/$env/insights/new'
     | '/$org/$project/$env/scripts/$scriptId'
@@ -639,15 +745,23 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/cohorts/'
     | '/$org/$project/$env/connectors/'
     | '/$org/$project/$env/deploy-requests/'
+    | '/$org/$project/$env/flags/'
     | '/$org/$project/$env/groups/'
     | '/$org/$project/$env/insights/'
     | '/$org/$project/$env/scripts/'
     | '/$org/$project/$env/users/'
     | '/$org/$project/$env/events/definitions/$name'
+    | '/$org/$project/$env/flags/$flagKey/environments'
+    | '/$org/$project/$env/flags/$flagKey/explain'
+    | '/$org/$project/$env/flags/$flagKey/history'
+    | '/$org/$project/$env/flags/$flagKey/settings'
+    | '/$org/$project/$env/flags/$flagKey/usage'
+    | '/$org/$project/$env/flags/$flagKey/variants'
     | '/$org/$project/$env/groups/$groupType/$groupKey'
     | '/$org/$project/$env/scripts/$scriptId/deployments'
     | '/$org/$project/$env/scripts/$scriptId/invocations'
     | '/$org/$project/$env/events/definitions/'
+    | '/$org/$project/$env/flags/$flagKey/'
     | '/$org/$project/$env/scripts/$scriptId/'
     | '/$org/$project/$env/scripts/$scriptId/versions/$versionId'
     | '/$org/$project/$env/scripts/$scriptId/versions/'
@@ -902,6 +1016,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvEventsWarningsRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/flags/': {
+      id: '/$org/$project/$env/flags/'
+      path: '/flags'
+      fullPath: '/$org/$project/$env/flags/'
+      preLoaderRoute: typeof OrgProjectEnvFlagsIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/flags/$flagKey': {
+      id: '/$org/$project/$env/flags/$flagKey'
+      path: '/flags/$flagKey'
+      fullPath: '/$org/$project/$env/flags/$flagKey'
+      preLoaderRoute: typeof OrgProjectEnvFlagsFlagKeyRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/groups/': {
       id: '/$org/$project/$env/groups/'
       path: '/groups'
@@ -979,6 +1107,55 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvEventsDefinitionsNameRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/flags/$flagKey/': {
+      id: '/$org/$project/$env/flags/$flagKey/'
+      path: '/'
+      fullPath: '/$org/$project/$env/flags/$flagKey/'
+      preLoaderRoute: typeof OrgProjectEnvFlagsFlagKeyIndexRouteImport
+      parentRoute: typeof OrgProjectEnvFlagsFlagKeyRoute
+    }
+    '/$org/$project/$env/flags/$flagKey/environments': {
+      id: '/$org/$project/$env/flags/$flagKey/environments'
+      path: '/environments'
+      fullPath: '/$org/$project/$env/flags/$flagKey/environments'
+      preLoaderRoute: typeof OrgProjectEnvFlagsFlagKeyEnvironmentsRouteImport
+      parentRoute: typeof OrgProjectEnvFlagsFlagKeyRoute
+    }
+    '/$org/$project/$env/flags/$flagKey/explain': {
+      id: '/$org/$project/$env/flags/$flagKey/explain'
+      path: '/explain'
+      fullPath: '/$org/$project/$env/flags/$flagKey/explain'
+      preLoaderRoute: typeof OrgProjectEnvFlagsFlagKeyExplainRouteImport
+      parentRoute: typeof OrgProjectEnvFlagsFlagKeyRoute
+    }
+    '/$org/$project/$env/flags/$flagKey/history': {
+      id: '/$org/$project/$env/flags/$flagKey/history'
+      path: '/history'
+      fullPath: '/$org/$project/$env/flags/$flagKey/history'
+      preLoaderRoute: typeof OrgProjectEnvFlagsFlagKeyHistoryRouteImport
+      parentRoute: typeof OrgProjectEnvFlagsFlagKeyRoute
+    }
+    '/$org/$project/$env/flags/$flagKey/settings': {
+      id: '/$org/$project/$env/flags/$flagKey/settings'
+      path: '/settings'
+      fullPath: '/$org/$project/$env/flags/$flagKey/settings'
+      preLoaderRoute: typeof OrgProjectEnvFlagsFlagKeySettingsRouteImport
+      parentRoute: typeof OrgProjectEnvFlagsFlagKeyRoute
+    }
+    '/$org/$project/$env/flags/$flagKey/usage': {
+      id: '/$org/$project/$env/flags/$flagKey/usage'
+      path: '/usage'
+      fullPath: '/$org/$project/$env/flags/$flagKey/usage'
+      preLoaderRoute: typeof OrgProjectEnvFlagsFlagKeyUsageRouteImport
+      parentRoute: typeof OrgProjectEnvFlagsFlagKeyRoute
+    }
+    '/$org/$project/$env/flags/$flagKey/variants': {
+      id: '/$org/$project/$env/flags/$flagKey/variants'
+      path: '/variants'
+      fullPath: '/$org/$project/$env/flags/$flagKey/variants'
+      preLoaderRoute: typeof OrgProjectEnvFlagsFlagKeyVariantsRouteImport
+      parentRoute: typeof OrgProjectEnvFlagsFlagKeyRoute
+    }
     '/$org/$project/$env/groups/$groupType/$groupKey': {
       id: '/$org/$project/$env/groups/$groupType/$groupKey'
       path: '/groups/$groupType/$groupKey'
@@ -1024,6 +1201,37 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface OrgProjectEnvFlagsFlagKeyRouteChildren {
+  OrgProjectEnvFlagsFlagKeyEnvironmentsRoute: typeof OrgProjectEnvFlagsFlagKeyEnvironmentsRoute
+  OrgProjectEnvFlagsFlagKeyExplainRoute: typeof OrgProjectEnvFlagsFlagKeyExplainRoute
+  OrgProjectEnvFlagsFlagKeyHistoryRoute: typeof OrgProjectEnvFlagsFlagKeyHistoryRoute
+  OrgProjectEnvFlagsFlagKeySettingsRoute: typeof OrgProjectEnvFlagsFlagKeySettingsRoute
+  OrgProjectEnvFlagsFlagKeyUsageRoute: typeof OrgProjectEnvFlagsFlagKeyUsageRoute
+  OrgProjectEnvFlagsFlagKeyVariantsRoute: typeof OrgProjectEnvFlagsFlagKeyVariantsRoute
+  OrgProjectEnvFlagsFlagKeyIndexRoute: typeof OrgProjectEnvFlagsFlagKeyIndexRoute
+}
+
+const OrgProjectEnvFlagsFlagKeyRouteChildren: OrgProjectEnvFlagsFlagKeyRouteChildren =
+  {
+    OrgProjectEnvFlagsFlagKeyEnvironmentsRoute:
+      OrgProjectEnvFlagsFlagKeyEnvironmentsRoute,
+    OrgProjectEnvFlagsFlagKeyExplainRoute:
+      OrgProjectEnvFlagsFlagKeyExplainRoute,
+    OrgProjectEnvFlagsFlagKeyHistoryRoute:
+      OrgProjectEnvFlagsFlagKeyHistoryRoute,
+    OrgProjectEnvFlagsFlagKeySettingsRoute:
+      OrgProjectEnvFlagsFlagKeySettingsRoute,
+    OrgProjectEnvFlagsFlagKeyUsageRoute: OrgProjectEnvFlagsFlagKeyUsageRoute,
+    OrgProjectEnvFlagsFlagKeyVariantsRoute:
+      OrgProjectEnvFlagsFlagKeyVariantsRoute,
+    OrgProjectEnvFlagsFlagKeyIndexRoute: OrgProjectEnvFlagsFlagKeyIndexRoute,
+  }
+
+const OrgProjectEnvFlagsFlagKeyRouteWithChildren =
+  OrgProjectEnvFlagsFlagKeyRoute._addFileChildren(
+    OrgProjectEnvFlagsFlagKeyRouteChildren,
+  )
+
 interface OrgProjectEnvScriptsScriptIdRouteChildren {
   OrgProjectEnvScriptsScriptIdDeploymentsRoute: typeof OrgProjectEnvScriptsScriptIdDeploymentsRoute
   OrgProjectEnvScriptsScriptIdInvocationsRoute: typeof OrgProjectEnvScriptsScriptIdInvocationsRoute
@@ -1068,6 +1276,7 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvEventsExploreRoute: typeof OrgProjectEnvEventsExploreRoute
   OrgProjectEnvEventsLiveRoute: typeof OrgProjectEnvEventsLiveRoute
   OrgProjectEnvEventsWarningsRoute: typeof OrgProjectEnvEventsWarningsRoute
+  OrgProjectEnvFlagsFlagKeyRoute: typeof OrgProjectEnvFlagsFlagKeyRouteWithChildren
   OrgProjectEnvInsightsInsightIdRoute: typeof OrgProjectEnvInsightsInsightIdRoute
   OrgProjectEnvInsightsNewRoute: typeof OrgProjectEnvInsightsNewRoute
   OrgProjectEnvScriptsScriptIdRoute: typeof OrgProjectEnvScriptsScriptIdRouteWithChildren
@@ -1076,6 +1285,7 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvCohortsIndexRoute: typeof OrgProjectEnvCohortsIndexRoute
   OrgProjectEnvConnectorsIndexRoute: typeof OrgProjectEnvConnectorsIndexRoute
   OrgProjectEnvDeployRequestsIndexRoute: typeof OrgProjectEnvDeployRequestsIndexRoute
+  OrgProjectEnvFlagsIndexRoute: typeof OrgProjectEnvFlagsIndexRoute
   OrgProjectEnvGroupsIndexRoute: typeof OrgProjectEnvGroupsIndexRoute
   OrgProjectEnvInsightsIndexRoute: typeof OrgProjectEnvInsightsIndexRoute
   OrgProjectEnvScriptsIndexRoute: typeof OrgProjectEnvScriptsIndexRoute
@@ -1104,6 +1314,7 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvEventsExploreRoute: OrgProjectEnvEventsExploreRoute,
   OrgProjectEnvEventsLiveRoute: OrgProjectEnvEventsLiveRoute,
   OrgProjectEnvEventsWarningsRoute: OrgProjectEnvEventsWarningsRoute,
+  OrgProjectEnvFlagsFlagKeyRoute: OrgProjectEnvFlagsFlagKeyRouteWithChildren,
   OrgProjectEnvInsightsInsightIdRoute: OrgProjectEnvInsightsInsightIdRoute,
   OrgProjectEnvInsightsNewRoute: OrgProjectEnvInsightsNewRoute,
   OrgProjectEnvScriptsScriptIdRoute:
@@ -1113,6 +1324,7 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvCohortsIndexRoute: OrgProjectEnvCohortsIndexRoute,
   OrgProjectEnvConnectorsIndexRoute: OrgProjectEnvConnectorsIndexRoute,
   OrgProjectEnvDeployRequestsIndexRoute: OrgProjectEnvDeployRequestsIndexRoute,
+  OrgProjectEnvFlagsIndexRoute: OrgProjectEnvFlagsIndexRoute,
   OrgProjectEnvGroupsIndexRoute: OrgProjectEnvGroupsIndexRoute,
   OrgProjectEnvInsightsIndexRoute: OrgProjectEnvInsightsIndexRoute,
   OrgProjectEnvScriptsIndexRoute: OrgProjectEnvScriptsIndexRoute,

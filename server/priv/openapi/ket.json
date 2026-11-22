@@ -5886,6 +5886,54 @@
         "x-struct": "Elixir.Ket.Ops.Policies.Assignment.Output",
         "x-validate": null
       },
+      "FlagsExposuresOutput": {
+        "properties": {
+          "days": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "series": {
+            "description": "one row per day and variant that had exposures, by day then variant",
+            "items": {
+              "properties": {
+                "day": {
+                  "format": "date",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "exposures": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "units": {
+                  "description": "distinct users exposed",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "variant": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "FlagsExposuresOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Flags.Exposures.Output",
+        "x-validate": null
+      },
       "InsightFunnelExclusion": {
         "additionalProperties": false,
         "description": "an attempt that does `event` after reaching step `from_step` and before `to_step` (0-based) is broken",
@@ -14013,7 +14061,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Sets a flag's state in one environment: off_variant, default_serve, rules (evaluated in order; each has a KEX\n`expr` and either `serve`, a percentage `rollout` 0..100000 with a `split`, or a behavior `policy`: {id,\nfallback}, the policy must list this flag; see policies.create), targets (unit ids per variant),\nprerequisites, bucket_by and the switches. Fields not passed are kept; lists replace the stored list. Rule\nexpressions are compiled at save; an invalid one fails with its line and column. Turn the flag on or off\nwith flags.toggle.\n",
+        "description": "Sets a flag's state in one environment: off_variant, default_serve, rules (evaluated in order; each has a KEX\n`expr` and either `serve`, a percentage `rollout` 0..100000 with a `split`, or a behavior `policy`: {id,\nfallback}, the policy must list this flag; see policies.create), targets (unit ids per variant),\nprerequisites, bucket_by and the switches. Fields not passed are kept; lists replace the stored list. Rule\nexpressions are compiled at save; an invalid one fails with its line and column. With expected_version the\nwrite is refused (conflict) when the state changed since. Turn the flag on or off with flags.toggle.\n",
         "operationId": "flags.update",
         "parameters": [
           {
@@ -14066,6 +14114,13 @@
                   "default_serve": {
                     "description": "`{\"variant\": k}` or `{\"rollout\": 0..100000, \"split\": [[k, weight], ...]}` (weights sum to 100000)",
                     "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "expected_version": {
+                    "description": "refuse with conflict unless the stored state is at this version (stale editors)",
+                    "minimum": 1,
+                    "type": "integer",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -34115,7 +34170,7 @@
     "/api/v1/projects/{project_id}/flags/{key}": {
       "patch": {
         "callbacks": {},
-        "description": "Changes project-level fields of a flag: name, description, variants, enum_values, value_schema, lifecycle,\nowner, tags, expires_on, client_visible, or the key (new_key). value_type cannot change. Fields not passed are\nkept; variants replaces the whole list. A variant still served in an environment (off_variant, rules,\ntargets) or required by another flag's prerequisite cannot be removed, and a flag that is another flag's\nprerequisite cannot be renamed.\n",
+        "description": "Changes project-level fields of a flag: name, description, variants, enum_values, value_schema, lifecycle,\nowner, tags, expires_on, client_visible, or the key (new_key). value_type cannot change. Fields not passed are\nkept (clear unsets owner_member_id, expires_on, description or value_schema); variants replaces the whole list. A variant still served in an environment (off_variant, rules,\ntargets) or required by another flag's prerequisite cannot be removed, and a flag that is another flag's\nprerequisite cannot be renamed.\n",
         "operationId": "flags.update_definition",
         "parameters": [
           {
@@ -34149,6 +34204,23 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "clear": {
+                    "description": "optional fields to unset",
+                    "items": {
+                      "enum": [
+                        "owner_member_id",
+                        "expires_on",
+                        "description",
+                        "value_schema"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "client_visible": {
                     "description": "may be served to pk (client) SDKs",
                     "type": "boolean",
@@ -44082,6 +44154,83 @@
         "x-ket-permission": "flags:write",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/flags/{key}/exposures": {
+      "get": {
+        "callbacks": {},
+        "description": "Counts the $flag_exposure events of one flag in this environment per day and variant over the last days\ndays (1..90, default 30, today included): units = distinct users exposed, exposures = exposure count (SDKs\ndedupe per user, flag and variant for an hour). Days without exposures are absent. A flag with exposure\ntracking off (remote config by default) has none.\n",
+        "operationId": "flags.exposures",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Flag key",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "Flag key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "how many days back, today included (default 30)",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "description": "how many days back, today included (default 30)",
+              "maximum": 90,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlagsExposuresOutput"
+                }
+              }
+            },
+            "description": "A flag's daily exposures per variant"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "A flag's daily exposures per variant",
+        "tags": [
+          "flags"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "flags:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/projects/{project_id}/elixir_hooks/{id}": {
