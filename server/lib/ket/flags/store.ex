@@ -94,6 +94,60 @@ defmodule Ket.Flags.Store do
     end
   end
 
+  @doc """
+  The flags `keys` (at most 100) of environment `env_id`'s project with their versions there at `at` (crash
+  "flags at crash time", 06 §2.8): `%{key => %{flag_id, name, version_at, version}}`. `version_at` is the env
+  revision in force at `at` (1 for a flag created by then that had no env revision yet, nil for a flag created
+  later), `version` the current one. Unknown and deleted keys are absent.
+  """
+  @spec versions_at(String.t(), [String.t()], DateTime.t()) :: map()
+  def versions_at(env_id, keys, %DateTime{} = at) do
+    keys = Enum.take(keys, 100)
+
+    with [_ | _] <- keys, {:ok, env} <- env(env_id) do
+      flags =
+        Repo.all(
+          from f in Flag,
+            where: f.project_id == ^env.project_id and f.key in ^keys and is_nil(f.deleted_at)
+        )
+
+      ids = Enum.map(flags, & &1.id)
+
+      current =
+        Map.new(
+          Repo.all(
+            from s in EnvState,
+              where: s.env_id == ^env_id and s.flag_id in ^ids,
+              select: {s.flag_id, s.version}
+          )
+        )
+
+      in_force =
+        Map.new(
+          Repo.all(
+            from r in Revision,
+              where: r.env_id == ^env_id and r.flag_id in ^ids and r.inserted_at <= ^at,
+              group_by: r.flag_id,
+              select: {r.flag_id, max(r.version)}
+          )
+        )
+
+      Map.new(flags, fn f ->
+        created? = DateTime.compare(f.inserted_at, at) != :gt
+
+        {f.key,
+         %{
+           flag_id: f.id,
+           name: f.name,
+           version_at: Map.get(in_force, f.id) || if(created?, do: 1),
+           version: Map.get(current, f.id, 1)
+         }}
+      end)
+    else
+      _ -> %{}
+    end
+  end
+
   @doc "Flag `key` as environment `env_id` sees it, archived or not."
   @spec get(String.t(), String.t()) :: {:ok, EnvFlag.t()} | {:error, Error.t()}
   def get(env_id, key) do

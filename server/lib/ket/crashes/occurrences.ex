@@ -356,7 +356,7 @@ defmodule Ket.Crashes.Occurrences do
         _ -> %{}
       end
 
-    if opts[:mask_pii] and is_map(event["user"]),
+    if opts[:mask_pii] == true and is_map(event["user"]),
       do: Map.put(event, "user", Map.new(event["user"], fn {k, _} -> {k, nil} end)),
       else: event
   rescue
