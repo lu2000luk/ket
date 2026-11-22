@@ -5,17 +5,22 @@ defmodule Ket.Scripts.Observe.Writer do
   Ket.Scripts.Observe, writer: false` leaves it out, as in tests that start their own).
 
   Rows arrive by cast (`push/3`) and are inserted as RowBinary every `flush_ms` (1 s) or at `max_rows` (10,000),
-  one insert per table. A failed insert keeps its rows for the next flush; past `max_buffer` (100,000 rows per
-  table) the oldest are dropped (`[:ket, :scripts, :observe, :dropped]`, `%{rows}`, `%{table, reason}`), as are
+  one insert per table. A failed insert keeps its rows for the next timed flush (reaching `max_rows` again does
+  not retry until one insert succeeded, so a ClickHouse outage never re-encodes the buffer per push); past
+  `max_buffer` (100,000 rows per table) the oldest are dropped (`[:ket, :scripts, :observe, :dropped]`, `%{rows}`, `%{table, reason}`), as are
   pushes while the mailbox holds more than `max_queue` (10,000) messages, so a slow ClickHouse never grows memory
   without bound or slows dispatch. `filtered` invocations are counted in ETS per minute and flushed as one row
   per (env, script, version, deployment, hook, class) and minute, the count in `effects` (03 §14.1).
 
   A capture is masked (PII-tagged properties, unless the deployment holds `pii`), encoded and written to
-  `Ket.Storage` when its push is handled. The per-env `capture_ok_rate` (`Ket.Scripts.Observe.Settings`) is cached
+  `Ket.Storage` by a task (at most `max_capture_tasks`, 8, at once), so a slow object store never blocks rows and
+  logs. Captures past `max_captures_per_min` (600) per env and minute, while that many tasks run, or while the
+  mailbox holds more than a tenth of `max_queue` are dropped (counted, `table: "script-ctx"`), which bounds the
+  memory queued captures take during a failure storm. The per-env `capture_ok_rate` (`Ket.Scripts.Observe.Settings`) is cached
   here for 30 s; a miss answers 0 and loads it in this process, so dispatch never reads the app DB.
 
-  Options: `conn` (default `Ket.CH.Write`), `flush_ms`, `max_rows`, `max_buffer`, `max_queue`; also read from
+  Options: `conn` (default `Ket.CH.Write`), `flush_ms`, `max_rows`, `max_buffer`, `max_queue`,
+  `max_capture_tasks`, `max_captures_per_min`; also read from
   `config :ket, Ket.Scripts.Observe`. Telemetry `[:ket, :scripts, :observe, :flush]` (`%{rows}`, `%{table,
   result}`).
   """
@@ -89,8 +94,16 @@ defmodule Ket.Scripts.Observe.Writer do
     "effect_rejected" => 9
   }
   @levels %{"debug" => 1, "info" => 2, "warn" => 3, "error" => 4}
+  @runtimes %{"js" => 1, "elixir" => 2}
 
-  @defaults [flush_ms: 1_000, max_rows: 10_000, max_buffer: 100_000, max_queue: 10_000]
+  @defaults [
+    flush_ms: 1_000,
+    max_rows: 10_000,
+    max_buffer: 100_000,
+    max_queue: 10_000,
+    max_capture_tasks: 8,
+    max_captures_per_min: 600
+  ]
 
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
 
@@ -110,14 +123,44 @@ defmodule Ket.Scripts.Observe.Writer do
       {:message_queue_len, n} when n > max ->
         dropped(length(logs) + if(row, do: 1, else: 0), "script_invocations", :overload)
 
-      {:message_queue_len, _} ->
-        GenServer.cast(pid, {:push, row, logs, capture})
+      {:message_queue_len, n} ->
+        GenServer.cast(pid, {:push, row, logs, capture && keep_capture(row, capture, n, max)})
 
       _ ->
         :ok
     end
 
     :ok
+  end
+
+  # captures are the big messages: shed them first, and past the per-env rate
+  defp keep_capture(row, capture, queue_len, max_queue) do
+    minute = div(System.os_time(:second), 60)
+    cap = config([], :max_captures_per_min)
+
+    cond do
+      queue_len > div(max_queue, 10) ->
+        capture_dropped(:overload)
+
+      :ets.update_counter(
+        @envs,
+        {:captures, row.env_id, minute},
+        1,
+        {{:captures, row.env_id, minute}, 0}
+      ) >
+          cap ->
+        capture_dropped(:rate)
+
+      true ->
+        capture
+    end
+  rescue
+    ArgumentError -> capture
+  end
+
+  defp capture_dropped(reason) do
+    dropped(1, "script-ctx", reason)
+    nil
   end
 
   @doc "Counts one `filtered` invocation in its minute (`key`: env_id, script_id, version_id, deployment_id, hook, hook_class)."
@@ -173,14 +216,15 @@ defmodule Ket.Scripts.Observe.Writer do
         do: :ets.new(t, [:named_table, :public, :set, write_concurrency: true])
 
     Phoenix.PubSub.subscribe(Ket.PubSub, Settings.topic())
-    st = %{opts: opts, invs: [], logs: [], n: 0}
+    {:ok, tasks} = Task.Supervisor.start_link()
+    st = %{opts: opts, invs: [], logs: [], n: 0, retry: false, tasks: tasks, caps: %{}}
     schedule(st)
     {:ok, st}
   end
 
   @impl true
   def handle_cast({:push, row, logs, capture}, st) do
-    if capture, do: write_capture(row, capture)
+    st = if capture, do: start_capture(st, row, capture), else: st
 
     st = %{
       st
@@ -189,7 +233,8 @@ defmodule Ket.Scripts.Observe.Writer do
         n: st.n + length(logs) + if(row, do: 1, else: 0)
     }
 
-    {:noreply, if(st.n >= config(st.opts, :max_rows), do: insert(st), else: st)}
+    full? = st.n >= config(st.opts, :max_rows) and not st.retry
+    {:noreply, if(full?, do: insert(st), else: st)}
   end
 
   def handle_cast({:load, env_id}, st) do
@@ -212,13 +257,14 @@ defmodule Ket.Scripts.Observe.Writer do
 
   @impl true
   def handle_call(:flush_all, _from, st) do
-    st = st |> take_filtered(true) |> insert()
+    st = st |> await_captures() |> take_filtered(true) |> insert()
     {:reply, if(st.n == 0, do: :ok, else: {:error, :insert_failed}), st}
   end
 
   @impl true
   def handle_info(:flush, st) do
     st = st |> take_filtered(false) |> insert()
+    old_capture_counts()
     schedule(st)
     {:noreply, st}
   end
@@ -228,10 +274,19 @@ defmodule Ket.Scripts.Observe.Writer do
     {:noreply, st}
   end
 
+  # a capture task finished (it reports its own failure)
+  def handle_info({ref, _}, %{caps: caps} = st) when is_map_key(caps, ref) do
+    Process.demonitor(ref, [:flush])
+    {:noreply, %{st | caps: Map.delete(caps, ref)}}
+  end
+
+  def handle_info({:DOWN, ref, _, _, _}, st),
+    do: {:noreply, %{st | caps: Map.delete(st.caps, ref)}}
+
   def handle_info(_msg, st), do: {:noreply, st}
 
   @impl true
-  def terminate(_reason, st), do: st |> take_filtered(true) |> insert()
+  def terminate(_reason, st), do: st |> await_captures() |> take_filtered(true) |> insert()
 
   defp schedule(st), do: Process.send_after(self(), :flush, config(st.opts, :flush_ms))
 
@@ -250,7 +305,7 @@ defmodule Ket.Scripts.Observe.Writer do
   defp insert(st) do
     {invs, ni} = insert_table(st, "script_invocations", @inv_columns, @inv_types, st.invs)
     {logs, nl} = insert_table(st, "script_logs", @log_columns, @log_types, st.logs)
-    %{st | invs: invs, logs: logs, n: ni + nl}
+    %{st | invs: invs, logs: logs, n: ni + nl, retry: ni + nl > 0}
   end
 
   defp insert_table(_st, _table, _cols, _types, []), do: {[], 0}
@@ -294,10 +349,10 @@ defmodule Ket.Scripts.Observe.Writer do
         ArgumentError -> []
       end
 
-    for {k, _} <- entries, do: :ets.delete(@filtered, k)
-
+    # take, not delete: an increment between the select and here is counted, not lost
     rows =
-      for {{minute, env, script, version, dpl, hook, class}, n} <- entries do
+      for {k, _} <- entries,
+          {{minute, env, script, version, dpl, hook, class}, n} <- :ets.take(@filtered, k) do
         encode_inv(%{
           env_id: env,
           ts: DateTime.from_unix!(minute * 60),
@@ -343,7 +398,7 @@ defmodule Ket.Scripts.Observe.Writer do
       nullable(r.deployment_id, "dpl"),
       r.hook,
       Map.fetch!(@classes, r.hook_class),
-      1,
+      Map.get(@runtimes, r.runtime, 1),
       r.trigger_id |> to_string() |> binary_slice(0, 256),
       nullable(r.user_id, "usr"),
       Map.fetch!(@statuses, r.status),
@@ -400,6 +455,37 @@ defmodule Ket.Scripts.Observe.Writer do
   end
 
   # --- captures -------------------------------------------------------------------------------------------------
+
+  defp start_capture(st, row, capture) do
+    if map_size(st.caps) >= config(st.opts, :max_capture_tasks) do
+      dropped(1, "script-ctx", :overload)
+      st
+    else
+      task = Task.Supervisor.async_nolink(st.tasks, fn -> write_capture(row, capture) end)
+      %{st | caps: Map.put(st.caps, task.ref, true)}
+    end
+  end
+
+  defp await_captures(st) do
+    for {ref, _} <- st.caps do
+      receive do
+        {^ref, _} -> Process.demonitor(ref, [:flush])
+        {:DOWN, ^ref, _, _, _} -> :ok
+      after
+        30_000 -> Process.demonitor(ref, [:flush])
+      end
+    end
+
+    %{st | caps: %{}}
+  end
+
+  # per-minute capture counters of closed minutes
+  defp old_capture_counts do
+    minute = div(System.os_time(:second), 60)
+    :ets.select_delete(@envs, [{{{:captures, :_, :"$1"}, :_}, [{:<, :"$1", minute}], [true]}])
+  rescue
+    ArgumentError -> 0
+  end
 
   defp write_capture(row, %{snapshot: snap} = c) do
     snap =

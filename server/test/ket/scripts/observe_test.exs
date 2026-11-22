@@ -372,22 +372,120 @@ defmodule Ket.Scripts.ObserveTest do
 
     # a snapshot captured 8 days ago
     old = "#{c.org.id}/#{c.prj.id}/#{c.env.id}/script-ctx/2026/11/inv_old.json"
-    {:ok, _} = Ket.Storage.put(old, "{}")
+    {:ok, _} = Ket.Storage.put(old, ~s({"ctx":{"n":1},"output":{}}))
     {:ok, env_bin} = Ket.ID.decode(c.env.id, "env")
+    old_inv = Ket.ID.generate("inv")
+    {:ok, inv_bin} = Ket.ID.decode(old_inv, "inv")
 
     Ch.query!(
       fx.w,
       """
       INSERT INTO #{fx.db}.script_invocations (env_id, ts, inv_id, script_id, version_id, hook, hook_class,
         runtime, status, ctx_ref)
-      VALUES ({env:UUID}, now64(3) - INTERVAL 8 DAY, generateUUIDv7(), toUUID('00000000-0000-0000-0000-000000000000'),
+      VALUES ({env:UUID}, now64(3) - INTERVAL 8 DAY, {inv:UUID}, toUUID('00000000-0000-0000-0000-000000000000'),
         toUUID('00000000-0000-0000-0000-000000000000'), 'crash.report', 'sync', 'js', 'error', {ref:String})
       """,
-      %{"env" => Ecto.UUID.load!(env_bin), "ref" => old}
+      %{"env" => Ecto.UUID.load!(env_bin), "inv" => Ecto.UUID.load!(inv_bin), "ref" => old}
     )
+
+    # a get never serves a snapshot past the lifecycle, even one the pruner has not deleted yet
+    assert {:ok, %{capture: nil}} =
+             Ops.run(
+               "script_invocations.get",
+               c.owner,
+               %{"env_id" => c.env.id, "inv_id" => old_inv},
+               c.o
+             )
 
     assert {:ok, 1} = Observe.prune_captures(c.o)
     assert {:error, _} = Ket.Storage.get(old)
+  end
+
+  test "Elixir rows, spans over several lines, oversized attrs stay valid JSON", c do
+    spans =
+      for n <- 1..300,
+          do: %{"op" => "user.kv.get", "start_offset_us" => n, "dur_us" => 1, "status" => "ok"}
+
+    big = %{"blob" => String.duplicate("x\"y", 10_000)}
+
+    resp =
+      {:ok,
+       %{
+         "result" => %{"ok" => true},
+         "effects" => [],
+         "logs" => [
+           %{
+             "ts" => System.os_time(:millisecond),
+             "lvl" => "info",
+             "msg" => "big",
+             "attrs" => big
+           }
+         ],
+         "spans" => spans
+       }}
+
+    i = inv(c, c.env, %{runtime: :elixir, resp: resp})
+    :ok = Observe.record(i)
+    :ok = Writer.flush()
+
+    assert {:ok, got} =
+             Ops.run(
+               "script_invocations.get",
+               c.owner,
+               %{"env_id" => c.env.id, "inv_id" => i.inv_id},
+               c.o
+             )
+
+    assert got.invocation.runtime == "elixir"
+    assert length(got.spans) == 256
+    assert [%{message: "big", attrs: %{"truncated" => t}}] = got.logs
+    assert is_binary(t) and t =~ "blob"
+  end
+
+  test "a failed insert retries on the timer only; captures past the per-minute cap are dropped",
+       c do
+    stop_supervised!(Writer)
+    # a real server without the tables: inserts fail at once
+    {:ok, bad} = Ch.start_link(F.conn() ++ [database: "system"])
+    start_supervised!({Writer, conn: bad, flush_ms: 3_600_000, max_rows: 1})
+    old = Application.get_env(:ket, Ket.Scripts.Observe, [])
+    Application.put_env(:ket, Ket.Scripts.Observe, Keyword.put(old, :max_captures_per_min, 1))
+    on_exit(fn -> Application.put_env(:ket, Ket.Scripts.Observe, old) end)
+
+    me = self()
+    id = "obs-#{System.unique_integer()}"
+
+    :telemetry.attach_many(
+      id,
+      [[:ket, :scripts, :observe, :flush], [:ket, :scripts, :observe, :dropped]],
+      fn name, m, meta, _ -> send(me, {name, m, meta}) end,
+      nil
+    )
+
+    on_exit(fn -> :telemetry.detach(id) end)
+
+    fail = %{status: :error, resp: {:ok, %{"error" => %{"name" => "E", "message" => "m"}}}}
+
+    for _ <- 1..3 do
+      :ok = Observe.record(inv(c, c.env, fail))
+    end
+
+    :sys.get_state(Writer)
+
+    # one insert attempt (the first push filled max_rows); the next pushes wait for the timer
+    assert_received {[:ket, :scripts, :observe, :flush], _,
+                     %{table: "script_invocations", result: :error}}
+
+    refute_received {[:ket, :scripts, :observe, :flush], _, _}
+
+    # the first capture of the minute is stored, the others are counted as dropped
+    assert_received {[:ket, :scripts, :observe, :dropped], %{rows: 1},
+                     %{table: "script-ctx", reason: :rate}}
+
+    assert_received {[:ket, :scripts, :observe, :dropped], %{rows: 1},
+                     %{table: "script-ctx", reason: :rate}}
+
+    assert {:error, :insert_failed} = Writer.flush()
   end
 
   test "Redact.scrub and mask_pii" do

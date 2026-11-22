@@ -7,14 +7,16 @@ defmodule Ket.Scripts.Bridge.TestMode do
   #     (secrets masked), body_preview}`, `events.trigger {name, props}`, any other `{op, args}`;
   #   * `mode: :mock`: reads answer from `mocks` (`kv` key => value, `connectors` name => rows, `fetch` [{url
   #     (prefix), method?, status?, headers?, body?}], `ops` op => data); an unmocked read is `unavailable`;
-  #   * `mode: :live_read`: reads hit real data (the capability checks still apply); `fetch` mocks still answer.
+  #   * `mode: :live_read`: reads hit real data (the capability checks still apply); `fetch` mocks still answer;
+  #     connectors run read-only whatever the grant (`Grants.connector/2`), and `ext.call` (a loaded Elixir function
+  #     that may write anything) is a would-do in both modes, answering `mocks.ops["ext.call"]` or `{}`.
   #
   # Capability, allowlist and quota checks ran before this, exactly as for a deployed invocation.
   alias Ket.Scripts.Bridge.Handlers
   alias Ket.Scripts.Observe.Redact
 
   @writes ~w(user.kv.cas user.kv.incr users.set_props events.trigger computed.set computed.delete flags.override
-    flags.set_state net.fetch jobs.enqueue ai.complete offers.grant offers.revoke journeys.enroll)
+    flags.set_state net.fetch jobs.enqueue ai.complete offers.grant offers.revoke journeys.enroll ext.call)
   @preview 256
 
   def writes, do: @writes
@@ -71,7 +73,15 @@ defmodule Ket.Scripts.Bridge.TestMode do
   defp would_do(_test, _call, "computed.delete", args),
     do: {%{op: "computed.delete", key: args["key"]}, %{deleted: true}}
 
-  defp would_do(_test, _call, op, args), do: {%{op: op, args: args}, %{}}
+  defp would_do(test, _call, op, args) do
+    data =
+      case test.mocks["ops"] do
+        %{^op => d} -> d
+        _ -> %{}
+      end
+
+    {%{op: op, args: args}, data}
+  end
 
   # the key's current value: the kv mock, or (live_read) the stored one
   defp current(%{mode: :mock, mocks: mocks}, _call, args) do

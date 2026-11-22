@@ -52,13 +52,18 @@ defmodule Ket.Scripts.Bridge.Grants do
 
   @doc """
   The access the invocation has on connector `name`: `{:ok, :prefer_write | :read}` or `forbidden`. From `grants`
-  (`connectors: {name: "read" | "write"}`) when the context has them, else from the capability list.
+  (`connectors: {name: "read" | "write"}`) when the context has them, else from the capability list; always
+  `:read` in a `scripts.test` invocation.
   """
   def connector(call, name) do
-    case call[:grants] do
-      g when is_map(g) -> granted_connector(get(get(g, "connectors") || %{}, name), name)
-      _ -> listed_connector(call[:capabilities] || [], name)
-    end
+    access =
+      case call[:grants] do
+        g when is_map(g) -> granted_connector(get(get(g, "connectors") || %{}, name), name)
+        _ -> listed_connector(call[:capabilities] || [], name)
+      end
+
+    # scripts.test (03 §14.4): a test or replay never writes to a customer DB, whatever the grant
+    if access == {:ok, :prefer_write} and is_map(call[:test]), do: {:ok, :read}, else: access
   end
 
   defp granted_connector("write", _name), do: {:ok, :prefer_write}

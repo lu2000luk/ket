@@ -18,7 +18,8 @@ defmodule Ket.Scripts.ElixirHooks.Runner do
 
   @doc """
   Invokes `hook` of the loaded `key` with `ctx`. Opts: `:deadline_ms` (required), `:bridge_ctx` (the invocation's
-  bridge context, see `Ket.Scripts.Bridge`; without it every API call is `unavailable`), `:request_id`,
+  bridge context, see `Ket.Scripts.Bridge`; without it every API call is `unavailable`), `:inv` (the invocation
+  id, generated when absent), `:request_id`,
   `:idempotency_key`, `:dry_run` (writes captured as `would_do`, returned in the answer).
   """
   def invoke(key, hook, ctx, opts) do
@@ -41,7 +42,7 @@ defmodule Ket.Scripts.ElixirHooks.Runner do
 
       %{module: mod} ->
         deadline_ms = Keyword.fetch!(opts, :deadline_ms)
-        inv = Ket.ID.generate("inv")
+        inv = opts[:inv] || Ket.ID.generate("inv")
         deadline = now_ms() + deadline_ms
         ref = make_ref()
         api = api(inv, hook, deadline, ref, opts)
