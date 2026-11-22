@@ -60,6 +60,9 @@ defmodule Ket.Git do
   @doc "Per-node children: the auth cache and failure counters."
   def child_specs, do: [Ket.Git.Auth]
 
+  @doc "The live org of a `/<org>/...` path, or nil."
+  def lookup_org(org_slug), do: Tenancy.get_org_by_slug(org_slug)
+
   @doc "The live org and project of a `/<org>/<project>.git` path."
   @spec lookup(String.t(), String.t()) :: {:ok, map(), map()} | :error
   def lookup(org_slug, project_slug) do
@@ -100,6 +103,17 @@ defmodule Ket.Git do
     Enum.filter(refs, fn ref -> Map.get(readable, Map.get(envs, env_slug(ref.name)), true) end)
   end
 
+  @doc "Whether `actor` may see the ref `name`: the one-ref form of `visible_refs/3`."
+  @spec ref_visible?(Ket.Actor.t(), map(), String.t()) :: boolean()
+  def ref_visible?(actor, project, name) do
+    with slug when is_binary(slug) <- env_slug(name),
+         %{id: env_id} <- Enum.find(Tenancy.list_environments(project.id), &(&1.slug == slug)) do
+      Ket.Authz.can?(actor, "scripts:read", resource(project, env_id))
+    else
+      _ -> true
+    end
+  end
+
   @doc "The environment slug an env ref belongs to (`refs/heads/env/<slug>`, `refs/ket/deployed/<slug>`), else nil."
   def env_slug("refs/heads/env/" <> slug), do: slug
   def env_slug("refs/ket/deployed/" <> slug), do: slug
@@ -107,14 +121,16 @@ defmodule Ket.Git do
 
   @doc """
   Resolves a revision to a commit (or any object for a full id): a 40-hex id, `HEAD`, a full ref name, a branch or a
-  tag name (annotated tags peeled to their target).
+  tag name (annotated tags peeled to their target). A named ref `actor` cannot see (`ref_visible?/3`) does not
+  match; a full id is a capability and is not checked against the visible refs.
   """
-  @spec resolve(map(), Ket.Git.Repository.t(), String.t()) :: {:ok, Object.sha()} | :error
-  def resolve(project, repo, rev) do
-    with {:ok, sha} <- rev_sha(repo, rev), do: peel(project.id, sha)
+  @spec resolve(Ket.Actor.t(), map(), Ket.Git.Repository.t(), String.t()) ::
+          {:ok, Object.sha()} | :error
+  def resolve(actor, project, repo, rev) do
+    with {:ok, sha} <- rev_sha(actor, project, repo, rev), do: peel(project.id, sha)
   end
 
-  defp rev_sha(repo, rev) do
+  defp rev_sha(actor, project, repo, rev) do
     case Object.from_hex(rev) do
       {:ok, sha} ->
         {:ok, sha}
@@ -125,7 +141,7 @@ defmodule Ket.Git do
             do: ["refs/heads/" <> repo.default_branch],
             else: [rev, "refs/heads/" <> rev, "refs/tags/" <> rev]
 
-        Enum.find_value(names, :error, &ref_sha(repo, &1))
+        Enum.find_value(names, :error, &ref_sha(actor, project, repo, &1))
     end
   end
 
@@ -148,9 +164,9 @@ defmodule Ket.Git do
     end
   end
 
-  defp ref_sha(repo, name) do
+  defp ref_sha(actor, project, repo, name) do
     case Store.ref(repo, name) do
-      %Ref{sha: sha} -> {:ok, sha}
+      %Ref{sha: sha} -> if ref_visible?(actor, project, name), do: {:ok, sha}
       nil -> nil
     end
   end

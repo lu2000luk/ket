@@ -175,12 +175,12 @@ defmodule Ket.Ops.Git.Log do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
+  def run(actor, input, opts) do
     t = opts[:target]
     repo = GitDeploy.repo(t.project_id)
     limit = min(input.limit || 50, 200)
 
-    with {:ok, start} <- start(t, repo, input) do
+    with {:ok, start} <- start(actor, t, repo, input) do
       {commits, next} = scan(t.project_id, start, input.path, limit, @scan, [])
 
       {:ok,
@@ -189,14 +189,14 @@ defmodule Ket.Ops.Git.Log do
   end
 
   # the cursor is the id of the next commit to look at
-  defp start(_t, _repo, %{after: cursor}) when is_binary(cursor) do
+  defp start(_actor, _t, _repo, %{after: cursor}) when is_binary(cursor) do
     case Object.from_hex(cursor) do
       {:ok, sha} -> {:ok, sha}
       :error -> {:error, Error.new(:invalid_input, "bad cursor")}
     end
   end
 
-  defp start(t, repo, input), do: Schemas.resolve(t, repo, input.ref)
+  defp start(actor, t, repo, input), do: Schemas.resolve(actor, t, repo, input.ref)
 
   defp scan(_pid, nil, _path, _limit, _left, acc), do: {Enum.reverse(acc), nil}
   defp scan(_pid, sha, _path, _limit, 0, acc), do: {Enum.reverse(acc), Object.hex(sha)}
@@ -339,12 +339,12 @@ defmodule Ket.Ops.Git.TreesGet do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
+  def run(actor, input, opts) do
     t = opts[:target]
     repo = GitDeploy.repo(t.project_id)
     path = String.trim(input.path || "", "/")
 
-    with {:ok, commit_sha} <- Schemas.resolve(t, repo, input.ref),
+    with {:ok, commit_sha} <- Schemas.resolve(actor, t, repo, input.ref),
          {:ok, c} <- Schemas.commit(t.project_id, commit_sha),
          {:ok, "40000", tree} <- dir(Schemas.at_path(t.project_id, c.tree, path), path) do
       {entries, truncated} = list(t.project_id, tree, path, input.recursive == true)
@@ -471,10 +471,10 @@ defmodule Ket.Ops.Git.BlobsGet do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
+  def run(actor, input, opts) do
     t = opts[:target]
 
-    with {:ok, sha} <- blob_sha(t, input),
+    with {:ok, sha} <- blob_sha(actor, t, input),
          {:ok, body} <- blob(t.project_id, sha) do
       {enc, content} =
         if String.valid?(body), do: {"utf-8", body}, else: {"base64", Base.encode64(body)}
@@ -490,19 +490,20 @@ defmodule Ket.Ops.Git.BlobsGet do
     end
   end
 
-  defp blob_sha(_t, %{sha: hex}) when is_binary(hex) do
+  defp blob_sha(_actor, _t, %{sha: hex}) when is_binary(hex) do
     case Object.from_hex(hex) do
       {:ok, sha} -> {:ok, sha}
       :error -> {:error, Error.new(:invalid_input, "sha must be a 40-hex object id")}
     end
   end
 
-  defp blob_sha(_t, %{path: nil}), do: {:error, Error.new(:invalid_input, "pass path or sha")}
+  defp blob_sha(_actor, _t, %{path: nil}),
+    do: {:error, Error.new(:invalid_input, "pass path or sha")}
 
-  defp blob_sha(t, input) do
+  defp blob_sha(actor, t, input) do
     repo = GitDeploy.repo(t.project_id)
 
-    with {:ok, commit_sha} <- Schemas.resolve(t, repo, input.ref),
+    with {:ok, commit_sha} <- Schemas.resolve(actor, t, repo, input.ref),
          {:ok, c} <- Schemas.commit(t.project_id, commit_sha),
          {:ok, mode, sha} <- Schemas.at_path(t.project_id, c.tree, input.path) do
       if mode == "40000",

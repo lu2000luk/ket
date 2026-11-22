@@ -300,6 +300,22 @@ defmodule Ket.Git.OpsTest do
 
     assert [%{name: "refs/heads/main"}] =
              Ket.Git.visible_refs(limited, %{id: c.prj.id, org_id: c.org.id}, repo)
+
+    # the REST reads resolve only refs the actor can see
+    {:ok, staging} =
+      Tenancy.create_environment(%{
+        project_id: c.prj.id,
+        slug: "staging",
+        name: "S",
+        kind: :staging
+      })
+
+    limited = %{c.viewer | env_ids: [staging.id]}
+    tree = fn actor, ref -> Ops.run("git_trees.get", actor, %{project_id: c.prj.id, ref: ref}) end
+    assert {:ok, _} = tree.(limited, "main")
+    assert {:error, %{code: :not_found}} = tree.(limited, "env/production")
+    assert {:error, %{code: :not_found}} = tree.(limited, "refs/heads/env/production")
+    assert {:ok, _} = tree.(c.viewer, "env/production")
   end
 
   test "GC deletes unreachable objects older than the grace period", c do
@@ -313,6 +329,18 @@ defmodule Ket.Git.OpsTest do
     assert Store.existing(c.prj.id, [orphan]) == MapSet.new()
     {:ok, head} = Object.from_hex(hex)
     assert MapSet.member?(Store.existing(c.prj.id, [head]), head)
+
+    # an old unreachable object that a push or commit stores again gets a fresh age: GC keeps it
+    {:ok, [again]} = Store.write(c.prj.id, [blob("again")])
+    old = DateTime.add(DateTime.utc_now(), -3 * 86_400, :second)
+
+    Repo.update_all(from(o in Ket.Git.StoredObject, where: o.sha == ^again),
+      set: [inserted_at: old]
+    )
+
+    {:ok, [^again]} = Store.write(c.prj.id, [blob("again")])
+    assert GC.collect(repo) == 0
+    assert MapSet.member?(Store.existing(c.prj.id, [again]), again)
     assert :ok = perform_job(GC)
   end
 

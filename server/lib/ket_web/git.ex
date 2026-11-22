@@ -10,13 +10,14 @@ defmodule KetWeb.Git do
   | `GET info/refs?service=git-receive-pack` | v0 ref advertisement (`Ket.Git.ReceivePack`) |
   | `POST git-receive-pack` | commands + pack → the `git_refs.update` Op (`Ket.Git.Apply`), `report-status` |
 
-  Auth is HTTP Basic (`Ket.Git.Auth`): 401 with `WWW-Authenticate: Basic realm="Ket"` without valid credentials,
-  429 after 10 failures in 5 minutes per IP + username. Reading needs `scripts:read`, pushing `scripts:write`
+  Auth is HTTP Basic (`Ket.Git.Auth`): 401 with `WWW-Authenticate: Basic realm="Ket"` without valid credentials
+  (or for an unknown org), 429 after 10 failures in 5 minutes per IP + username or 30 per IP. Reading needs `scripts:read`, pushing `scripts:write`
   (403 otherwise); an unknown org or project is 404 for an authenticated caller.
 
   Limits (`config :ket, KetWeb.Git`): `max_pack_bytes` (50 MiB, 413 above), `max_request_bytes` for upload-pack
   (8 MiB), `push_timeout_ms` (120 s from the request start), and the pack limits of `Ket.Git.Pack`
-  (`max_objects` 100,000, `max_depth` 50). Request bodies may be gzip-compressed (`content-encoding: gzip`).
+  (`max_objects` 100,000, `max_depth` 50). A push past `push_timeout_ms` is refused if its ref update has not
+  started yet; one already updating refs runs to the end. Request bodies may be gzip-compressed (`content-encoding: gzip`).
   """
   import Plug.Conn
 
@@ -74,13 +75,15 @@ defmodule KetWeb.Git do
     |> text(401, body)
   end
 
-  # credentials first (git retries with them after the 401), then the repo, then the permission
+  # credentials first (git retries with them after the 401), then the repo, then the permission: an unknown org is
+  # 401 and an unknown project 404 only once authenticated, so slugs cannot be probed without credentials
   defp with_repo(conn, org_slug, slug, service, fun) do
     header = conn |> get_req_header("authorization") |> List.first()
 
     with {:header, true} <- {:header, header != nil},
-         {:repo, {:ok, org, project}} <- {:repo, Git.lookup(org_slug, slug)},
+         {:auth, %{} = org} <- {:auth, Git.lookup_org(org_slug)},
          {:auth, {:ok, actor}} <- {:auth, Auth.authenticate(header, org, ip(conn))},
+         {:repo, {:ok, _org, project}} <- {:repo, Git.lookup(org_slug, slug)},
          {:perm, true} <- {:perm, allowed?(service, actor, project)} do
       actor = %{actor | request_id: request_id(conn)}
       fun.(conn, %{actor: actor, project: project, repo: GitDeploy.repo(project.id)})
@@ -100,7 +103,7 @@ defmodule KetWeb.Git do
           "this org requires 2FA or SSO: use a ket_pat_ or ket_sat_ key with the git surface as the password\n"
         )
 
-      {:auth, {:error, _}} ->
+      {:auth, _} ->
         challenge(conn, "invalid credentials\n")
 
       {:perm, false} ->
@@ -207,11 +210,13 @@ defmodule KetWeb.Git do
 
     File.mkdir_p!(tmp)
     meta = [ip: ip(conn), user_agent: conn |> get_req_header("user-agent") |> List.first()]
-    task = Task.async(fn -> push(ctx, req, deadline, tmp, meta) end)
+    # 0 = ref update not started, 1 = started (runs to the end), 2 = cancelled by the deadline
+    gate = :atomics.new(1, [])
+    task = Task.async(fn -> push(Map.put(ctx, :gate, gate), req, deadline, tmp, meta) end)
     left = max(deadline - System.monotonic_time(:millisecond), 0)
 
     try do
-      case Task.yield(task, left) || Task.shutdown(task, :brutal_kill) do
+      case Task.yield(task, left) || stop(task, gate) do
         {:ok, out} ->
           out
 
@@ -225,6 +230,14 @@ defmodule KetWeb.Git do
     after
       File.rm_rf(tmp)
     end
+  end
+
+  # past the deadline: cancel a push whose ref update has not started; once it has, let it finish so the report
+  # matches what happened
+  defp stop(task, gate) do
+    if :atomics.compare_exchange(gate, 1, 0, 2) == :ok,
+      do: Task.shutdown(task, :brutal_kill),
+      else: Task.yield(task, :infinity)
   end
 
   defp push(ctx, req, deadline, tmp, meta) do
@@ -289,6 +302,15 @@ defmodule KetWeb.Git do
   end
 
   defp run_update(ctx, cmds, atomic, options, meta) do
+    if :atomics.compare_exchange(ctx.gate, 1, 0, 1) == :ok do
+      update(ctx, cmds, atomic, options, meta)
+    else
+      {Map.new(cmds, &{&1.name, %{name: &1.name, status: "ng", reason: "push took too long"}}),
+       []}
+    end
+  end
+
+  defp update(ctx, cmds, atomic, options, meta) do
     params = %{
       project_id: ctx.project.id,
       refs: for(c <- cmds, do: %{name: c.name, old: hex(c.old), new: hex(c.new)}),
