@@ -146,7 +146,13 @@ defmodule Ket.AI.Relay do
         fn
           {:data, bin}, acc ->
             acc = [acc | bin]
-            if IO.iodata_length(acc) > max, do: {:halt, :too_large}, else: {:cont, acc}
+
+            cond do
+              IO.iodata_length(acc) > max -> {:halt, :too_large}
+              # a byte dripped every < 1 s never yields a :ping, so the total deadline is checked here too
+              now() > deadline -> {:halt, :timeout}
+              true -> {:cont, acc}
+            end
 
           :ping, acc ->
             if now() > deadline, do: {:halt, :timeout}, else: {:cont, acc}

@@ -1,7 +1,7 @@
 defmodule Ket.AI.SSE.Scan do
   @moduledoc """
   The passthrough SSE scanner (04 §3.4): fed every upstream chunk the relay forwards unchanged, it keeps only the
-  incomplete last line (`tail`, capped at `@max_tail`), the usage, the finish reason, the first-token time and a
+  incomplete last line (`tail`, capped at `@max_tail`; a longer line is skipped, `overflow` is set while skipping), the usage, the finish reason, the first-token time and a
   running count of content bytes (for the partial-usage estimate of §3.5). Ordinary delta events are never
   JSON-decoded:
 
@@ -40,7 +40,19 @@ defmodule Ket.AI.SSE.Scan do
   @doc "Feeds one chunk; `now` stamps the first token."
   @spec feed(t() | nil, binary(), integer()) :: t() | nil
   def feed(nil, _bin, _now), do: nil
-  def feed(%{overflow: true} = s, _bin, _now), do: s
+
+  # an over-long line (e.g. a base64 image in one Gemini `data:` event) is dropped up to its newline; scanning resumes
+  # after it, so the small usage event that follows is still seen
+  def feed(%{overflow: true} = s, bin, now) do
+    case :binary.match(bin, "
+") do
+      :nomatch ->
+        s
+
+      {p, 1} ->
+        feed(%{s | overflow: false}, binary_part(bin, p + 1, byte_size(bin) - p - 1), now)
+    end
+  end
 
   def feed(s, bin, now) do
     [first | rest] = :binary.split(bin, "\n", [:global])

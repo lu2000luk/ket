@@ -84,6 +84,27 @@ defmodule Ket.AI.SSE.ScanTest do
     assert scan(:oa_chat, [:binary.copy("a", 70_000)]).overflow
   end
 
+  test "an over-long line is skipped and the events after it are still scanned" do
+    big =
+      "data: {\"candidates\":[{\"content\":{\"parts\":[{\"inlineData\":{\"data\":\"" <>
+        :binary.copy("A", 200_000) <> "\"}}]}}]}
+
+"
+
+    last =
+      ~s(data: {"candidates":[{"finishReason":"STOP"}],) <>
+        ~s("usageMetadata":{"promptTokenCount":5,"candidatesTokenCount":9}}
+
+)
+
+    # split inside the long line, so it spans several chunks
+    {a, b} = String.split_at(big, 70_000)
+    s = scan(:gm_gen, [a, b <> last])
+    refute s.overflow
+    assert s.finish == "STOP"
+    assert %{input: 5, output: 9} = Scan.usage(s)
+  end
+
   describe "Usage" do
     test "extract/2 decodes only the usage subtree of a whole body, last one wins" do
       body =
