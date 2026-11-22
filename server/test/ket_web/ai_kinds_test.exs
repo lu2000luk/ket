@@ -269,11 +269,14 @@ defmodule KetWeb.AIKindsTest do
     assert r.status == 400
     assert error_code(r) == "unsupported_feature"
     assert r.json["error"]["message"] =~ "embedding"
+    # refused in the attempt loop (#76), so the request is logged
+    assert %{status: :error, error: :unsupported_feature, model_kind: :embedding} = event()
 
     allow(c, "gem", "rerank-x")
     r = rerank(c, "gem/rerank-x")
     assert r.status == 400
     assert error_code(r) == "unsupported_feature"
+    assert %{status: :error, error: :unsupported_feature} = event()
 
     # oair serves rerank when the alias is set; after it stops, the next target serves the request
     {:ok, _} = Aliases.create(c.prj, %{slug: "rr", kind: "rerank"})
@@ -281,8 +284,9 @@ defmodule KetWeb.AIKindsTest do
     {:ok, _} =
       Aliases.set_targets(c.env, "rr", %{
         targets: [
-          %{provider_id: c.providers["oair"], upstream_model: "rerank-v3.5"},
-          %{provider_id: c.providers["or"], upstream_model: "cohere/rerank-v3.5"}
+          %{provider_id: c.providers["oair"], upstream_model: "rerank-v3.5", priority: 0},
+          # a lower tier, so the weighted pick (#76) always starts at oair
+          %{provider_id: c.providers["or"], upstream_model: "cohere/rerank-v3.5", priority: 1}
         ]
       })
 

@@ -30,6 +30,14 @@ defmodule KetMock.Provider do
     * `cost` OpenRouter `usage.cost` in USD, `no_usage=1` leaves usage out, `video_fail=1`
     * `fixture` (header only): answer any route with the `upstream_response` (`status`, `body`) of
       `bench/fixtures/ai/kinds/<fixture>.json`, the golden fixtures of the non-chat kinds (04 §24.2)
+    * structured output (smartDecide, 04 §7.5): a non-streamed request with OpenAI `response_format` json_schema,
+      an Anthropic forced tool (`tool_choice.type: "tool"`) or a Gemini `generationConfig.responseSchema` gets
+      `{"choice": c, "confidence": conf}` in that format's shape, `c` the `choice` knob (`true`/`false` for a
+      boolean schema) or else the schema's first enum value; `confidence` the `confidence` knob (default 0.9).
+      Decisions `choice` questions answer probabilities over their `criteria` keys (the `choice` knob gets
+      `confidence`). A schema whose properties are question objects with an `answer` (Ket's translated decisions,
+      04 §24.7) gets every question answered by type: boolean the `choice` knob (default true), enum the `choice`
+      knob or the first value, number 0.5, a box `{0, 0, 0.5, 0.5}`, with `confidence`
 
   Every streamed event carries `mock_ts` (µs, `System.os_time/1`) so a client can measure inter-chunk delay.
   With `notify: pid`, each request is sent as `{:mock_request, %{method, path, query, headers, body, conn}}` where
@@ -264,6 +272,83 @@ defmodule KetMock.Provider do
   defp est(req), do: max(div(byte_size(JSON.encode!(req)), 4), 1)
 
   defp whole(fmt, model, k, req) do
+    case decision(fmt, k, req) do
+      nil -> plain(fmt, model, k, req)
+      answer -> structured(fmt, model, k, req, answer)
+    end
+  end
+
+  # the {choice, confidence} a structured-output request asked for, or nil
+  defp decision(fmt, k, req) do
+    schema =
+      case fmt do
+        :oa -> get_in(req, ["response_format", "json_schema", "schema"])
+        :an -> if get_in(req, ["tool_choice", "type"]) == "tool", do: get_in(req, ["tools", Access.at(0), "input_schema"])
+        :gm -> get_in(req, ["generationConfig", "responseSchema"])
+        _ -> nil
+      end
+
+    case schema do
+      %{"properties" => %{"choice" => c}} -> choice_answer(c, k)
+      %{"properties" => %{} = qs} when map_size(qs) > 0 -> question_answers(qs, k)
+      _ -> nil
+    end
+  end
+
+  # Ket's translated decisions (04 §24.7): every question object gets an `answer` of its schema type
+  defp question_answers(qs, k) do
+    if Enum.all?(qs, fn {_, q} -> is_map(q["properties"]) and is_map(q["properties"]["answer"]) end) do
+      {conf, _} = Float.parse(Map.get(k, "confidence", "0.9"))
+
+      Map.new(qs, fn {name, q} ->
+        a = q["properties"]["answer"]
+
+        answer =
+          case String.downcase(a["type"] || "") do
+            "boolean" -> Map.get(k, "choice", "true") == "true"
+            "number" -> 0.5
+            "object" -> %{"x_min" => 0.0, "y_min" => 0.0, "x_max" => 0.5, "y_max" => 0.5}
+            _ -> if k["choice"] in (a["enum"] || []), do: k["choice"], else: hd(a["enum"] || ["mock"])
+          end
+
+        {name, %{"answer" => answer, "confidence" => conf}}
+      end)
+    end
+  end
+
+  defp choice_answer(c, k) do
+    {conf, _} = Float.parse(Map.get(k, "confidence", "0.9"))
+
+    choice =
+      cond do
+        String.downcase(c["type"] || "") == "boolean" -> Map.get(k, "choice", "true") == "true"
+        k["choice"] -> k["choice"]
+        true -> hd(c["enum"] || ["none"])
+      end
+
+    %{"choice" => choice, "confidence" => conf}
+  end
+
+  defp structured(fmt, model, k, req, answer) do
+    u = if k["no_usage"] == "1", do: nil, else: usage(fmt, k, req)
+    text = JSON.encode!(answer)
+
+    case fmt do
+      :oa ->
+        %{id: "chatcmpl-mock", object: "chat.completion", created: 0, model: model,
+          choices: [%{index: 0, message: %{role: "assistant", content: text}, finish_reason: "stop"}], usage: u}
+
+      :an ->
+        %{id: "msg_mock", type: "message", role: "assistant", model: model, stop_reason: "tool_use", usage: u,
+          content: [%{type: "tool_use", id: "toolu_mock", name: get_in(req, ["tool_choice", "name"]), input: answer}]}
+
+      :gm ->
+        %{candidates: [%{content: %{role: "model", parts: [%{text: text}]}, finishReason: "STOP", index: 0}],
+          usageMetadata: u, modelVersion: model}
+    end
+  end
+
+  defp plain(fmt, model, k, req) do
     content = String.duplicate(text(k), int(k, "chunks", 5))
     u = if k["no_usage"] == "1", do: nil, else: usage(fmt, k, req)
 
@@ -532,9 +617,20 @@ defmodule KetMock.Provider do
   defp transcribe(conn, _body), do: json(conn, 200, %{text: "mock transcript", usage: %{seconds: 1}})
 
   defp decisions(conn, req) do
+    k = knobs(conn, req["model"])
+
     answers =
-      Map.new(req["questions"] || %{}, fn {name, q} ->
-        {name, %{type: q["type"], probabilities: %{yes: 0.9, no: 0.1}, confidence: 0.9}}
+      Map.new(req["questions"] || %{}, fn
+        {name, %{"type" => "choice", "criteria" => %{} = criteria} = q} ->
+          keys = Map.keys(criteria) |> Enum.sort()
+          pick = if k["choice"] in keys, do: k["choice"], else: hd(keys ++ ["none"])
+          {conf, _} = Float.parse(Map.get(k, "confidence", "0.9"))
+          rest = if length(keys) > 1, do: (1 - conf) / (length(keys) - 1), else: 0.0
+          probs = Map.new(keys, &{&1, if(&1 == pick, do: conf, else: rest)})
+          {name, %{type: q["type"], probabilities: probs, confidence: conf}}
+
+        {name, q} ->
+          {name, %{type: q["type"], probabilities: %{yes: 0.9, no: 0.1}, confidence: 0.9}}
       end)
 
     json(conn, 200, Map.put(answers, :usage, %{prompt_tokens: est(req), cost: 0.0}))

@@ -3,7 +3,8 @@ defmodule Ket.AI.Snapshot do
   The env AI snapshot of 04 §4.3 for the hot path: ETS `:ket_ai_snapshot`, one entry per environment holding its
   effective providers compiled with that environment's key (`Ket.AI.Providers.effective/1`), its direct-access
   models (OD-57), the project's aliases with this environment's mappings (`Ket.AI.Aliases.compiled/2`, 04 §6.2), its
-  catalog overrides and the default `ket.decider` target (§7.5) when that alias has no mapping. A request reads it with one ETS lookup; no app-DB call while the entry is fresh.
+  catalog overrides, the default `ket.decider` target (§7.5) when that alias has no mapping, and the environment's
+  compiled routing rules (`Ket.AI.RoutingRules.compiled/1`, §7.2). A request reads it with one ETS lookup; no app-DB call while the entry is fresh.
 
   The request process that misses loads the entry (one effective-set read plus the 60 s secrets cache). An entry
   lives `@ttl_ms` (the secrets cache TTL, so a rotated key reaches the proxy within about two minutes) and is dropped
@@ -17,7 +18,7 @@ defmodule Ket.AI.Snapshot do
 
   import Ecto.Query
 
-  alias Ket.AI.{Aliases, Catalog, DirectModel, Provider, Providers}
+  alias Ket.AI.{Aliases, Catalog, DirectModel, Provider, Providers, RoutingRules}
   alias Ket.{Error, Repo, Tenancy}
 
   @table :ket_ai_snapshot
@@ -29,6 +30,7 @@ defmodule Ket.AI.Snapshot do
           aliases: %{String.t() => map()},
           overrides: map(),
           decider: {Provider.t(), String.t()} | nil,
+          rules: [map()],
           at: integer()
         }
 
@@ -135,6 +137,7 @@ defmodule Ket.AI.Snapshot do
       aliases: aliases,
       overrides: overrides,
       decider: decider,
+      rules: RoutingRules.compiled(env_id),
       at: now
     }
   end
@@ -174,8 +177,8 @@ defmodule Ket.AI.Snapshot do
   is direct access, allowed only when the model's toggle is on in this environment. `vk` callers need
   `allow_raw_models` for direct names (§10.4), which arrives with #82.
 
-  shortcut: weighted random choice inside a tier, health and the other strategies arrive with #76; this order is
-  the fallback order the router walks.
+  This is the configured order; `Ket.AI.Router` filters it and picks within each tier (04 §7.6). `ket.auto` is the
+  router's (smartDecide), not an alias.
   """
   @spec resolve(t(), String.t() | nil, atom()) :: {:ok, [target()]} | {:error, Error.t()}
   def resolve(snap, model, key_kind) when model in [nil, ""] do
@@ -194,7 +197,7 @@ defmodule Ket.AI.Snapshot do
       {:error,
        Error.new(
          :unsupported_feature,
-         "ket.auto needs smart routing (04 §7.5), not available yet"
+         "ket.auto is chosen per request by smartDecide (04 §7.5); it has no fixed targets"
        )}
 
   def resolve(snap, model, key_kind) do

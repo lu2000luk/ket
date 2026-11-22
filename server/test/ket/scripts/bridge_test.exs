@@ -427,7 +427,7 @@ defmodule Ket.Scripts.BridgeTest do
       )
 
     for name <-
-          ~w(jobs.enqueue ai.smart_decide ai.complete flags.set_state offers.grant offers.revoke journeys.enroll),
+          ~w(jobs.enqueue ai.complete flags.set_state offers.grant offers.revoke journeys.enroll),
         do:
           assert(
             {503, _, %{"code" => "unavailable", "detail" => "not available yet: " <> _}} =
@@ -1405,7 +1405,8 @@ defmodule Ket.Scripts.BridgeTest do
       assert {403, _, %{"details" => %{"capability" => "ai: complete"}}} =
                op(sock, inv, "ai.complete", %{})
 
-      assert {503, _, %{"code" => "unavailable"}} = op(sock, inv, "ai.smart_decide", %{})
+      # past the grant check: smartDecide itself (#76) refuses the empty input
+      assert {400, _, %{"code" => "invalid_input"}} = op(sock, inv, "ai.smart_decide", %{})
 
       for name <- ~w(jobs.enqueue offers.grant journeys.enroll),
           do: assert({403, _, %{"code" => "forbidden_capability"}} = op(sock, inv, name, %{}))

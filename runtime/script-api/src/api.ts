@@ -288,7 +288,10 @@ export async function buildCtx(inv: Inv, call: Call): Promise<Obj> {
   inv.idempotencyKey = (inSnap.idempotencyKey as string) ?? call.idempotencyKey ?? inv.id;
   inv.hook = call.hook;
   inv.timezone = ((snap.project as Obj | undefined)?.timezone as string) ?? "UTC";
-  const models = cfg.models as Obj[];
+  const lastUser = (snap.request as Obj | undefined)?.lastUserMessage;
+  inv.decideInput = typeof lastUser === "string" ? lastUser : undefined;
+  // AI request ctxs carry the env's aliases as ModelRefs (04 §7.3); the config snapshot's list is the fallback
+  const models = (Array.isArray(snap.models) ? snap.models : cfg.models) as Obj[];
   const ctx: Obj = {
     ...snap,
     invocation: {
@@ -687,7 +690,7 @@ export const utils = {
       const r = await inv.call<{ choice: unknown }>("ai.smart_decide", {
         mode,
         ...sel,
-        input,
+        input: input ?? inv.decideInput,
         instructions,
         timeout_ms: timeoutMs,
         cache_ttl_ms: cacheTtlMs,
