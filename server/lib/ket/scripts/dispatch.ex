@@ -738,7 +738,11 @@ defmodule Ket.Scripts.Dispatch do
               end)
             )
 
-        unless started, do: skip(h, t, s, :shed)
+        unless started do
+          # gives a wasted half-open probe back
+          Breaker.record({t.deployment_id, s.hook}, :shed)
+          skip(h, t, s, :shed)
+        end
     end
   end
 

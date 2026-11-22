@@ -403,12 +403,14 @@ async function netFetch(url: string, init: FetchInit = {}): Promise<Response> {
     body = JSON.stringify(init.json);
     headers["content-type"] ??= "application/json";
   }
-  const r = await cur().call<{
+  const inv = cur();
+  const r = await inv.call<{
     status: number;
     headers?: Record<string, string>;
     body_b64?: string;
   }>("net.fetch", {
     url_ref: url,
+    seq: inv.nextFetchSeq(),
     method: init.method ?? (body === undefined ? "GET" : "POST"),
     headers,
     body_b64: body === undefined ? undefined : b64(bytes(body)),

@@ -750,6 +750,28 @@ defmodule Ket.Scripts.BridgeTest do
       refute Map.has_key?(get, "idempotency-key")
     end
 
+    test "a durable fetch's key takes the shim's program-order seq, not the arrival order", %{
+      sock: sock,
+      url: url
+    } do
+      inv = invocation(variant: :durable, idempotency_key: "k2")
+      # the shim's second fetch arrives first
+      assert {200, _, _} = op(sock, inv, "net.fetch", %{url_ref: url, method: "POST", seq: 2})
+      assert_received {:upstream, "POST", _, %{"idempotency-key" => "k2:2"}, _}
+
+      {:ok, %{status: 201}} =
+        Finch.build(
+          :post,
+          "http://bridge/bridge/v1/net.fetch",
+          [{"ket-invocation", inv}, {"ket-target-url", url}, {"ket-seq", "1"}],
+          "a",
+          unix_socket: sock
+        )
+        |> Finch.request(__MODULE__.Finch)
+
+      assert_received {:upstream, "POST", _, %{"idempotency-key" => "k2:1"}, "a"}
+    end
+
     test "the raw form from the host's Egress entrypoint passes HTTP through", %{
       sock: sock,
       url: url

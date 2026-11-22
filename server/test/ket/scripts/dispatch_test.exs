@@ -594,6 +594,37 @@ defmodule Ket.Scripts.DispatchTest do
     assert %{state: :closed, window_calls: 1, window_failures: 1} = Dispatch.Breaker.state(key2)
   end
 
+  test "only the probe's success closes an open breaker, and an uncounted probe is handed out again" do
+    alias Dispatch.Breaker
+    key = {"dpl_probe", "computed.compute:x"}
+    for _ <- 1..5, do: Breaker.record(key, :error)
+    assert %{state: :open} = Breaker.state(key)
+
+    # a call that started before it opened ends ok: still open
+    Breaker.record(key, :ok)
+    assert %{state: :open} = Breaker.state(key)
+    refute Breaker.allow?(key)
+
+    half_open = fn ->
+      :ets.update_element(
+        :ket_dispatch_breaker,
+        key,
+        {3, System.monotonic_time(:millisecond) - 1}
+      )
+    end
+
+    # the probe is shed before it ran: the next caller gets a probe at once
+    half_open.()
+    assert Breaker.allow?(key)
+    refute Breaker.allow?(key)
+    Breaker.record(key, :shed)
+    assert Breaker.allow?(key)
+
+    # that probe succeeds: closed
+    Breaker.record(key, :ok)
+    assert %{state: :closed, consecutive_failures: 0} = Breaker.state(key)
+  end
+
   test "results are validated against the family's result_schema", %{env: env} do
     install!(env, %{
       "ai.onRequest.initialPickModel" => [h("a", "scv_num:a"), h("b", "scv_ok:b", %{priority: 1})],

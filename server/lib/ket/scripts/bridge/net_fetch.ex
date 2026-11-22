@@ -23,7 +23,8 @@ defmodule Ket.Scripts.Bridge.NetFetch do
        body may be at most `min(max_bytes, 8 MiB, the invocation's remaining response bytes)`; a larger one is
        `quota_exceeded` (reason `response_too_large`), never silently cut.
     5. Durable invocations add `Idempotency-Key: <idempotency key>:<n>` to non-GET requests unless the script set
-       one (`n` counts this invocation's fetches).
+       one (`n` is the `seq` the shim numbers its fetches with in program order, so concurrent fetches keep their
+       key on a retry; without `seq`, this invocation's fetch count).
     6. Redirects (`redirect`: `follow` default, `manual`, `error`): at most 10 hops; each hop goes through steps 2
        and 3 again. 303 (and 301/302 after POST) continue as GET without a body. A hop to another origin drops
        `authorization`, `cookie`, `proxy-authorization` and every header that carried a secret ref.
@@ -58,7 +59,7 @@ defmodule Ket.Scripts.Bridge.NetFetch do
          {:ok, max} <- max_bytes(call, args["max_bytes"]),
          {:ok, target, subs} <- substitute(call, url, %{}),
          {:ok, headers, secret_keys, subs} <- substitute_headers(call, headers, subs),
-         headers = idempotency(call, method, headers),
+         headers = idempotency(call, method, headers, args["seq"]),
          {:ok, headers, subs} <- sign(call, args["sign"], body, headers, subs),
          :ok <- Secrets.track(call, subs),
          {:ok, uri} <- parse(target, url) do
@@ -243,12 +244,12 @@ defmodule Ket.Scripts.Bridge.NetFetch do
   end
 
   # 03 §5.5 step 5: the same key on every retry of a durable invocation, so the receiver can dedupe
-  defp idempotency(call, method, headers) do
+  defp idempotency(call, method, headers, seq) do
     key = call[:idempotency_key]
 
     if ((call.variant == :durable and key) && method != "GET") and
          not List.keymember?(headers, "idempotency-key", 0) do
-      n = Registry.count(call.inv, :net_fetch, 0)
+      n = seq(seq) || Registry.count(call.inv, :net_fetch, 0)
       [{"idempotency-key", "#{key}:#{n}"} | headers]
     else
       headers
@@ -384,6 +385,15 @@ defmodule Ket.Scripts.Bridge.NetFetch do
       acc -> Map.update(acc, k, Secrets.mask(v, subs), &(&1 <> ", " <> Secrets.mask(v, subs)))
     end
   end
+
+  defp seq(s) when is_binary(s) do
+    case Integer.parse(s) do
+      {n, ""} -> int(n)
+      _ -> nil
+    end
+  end
+
+  defp seq(s), do: int(s)
 
   defp int(n) when is_integer(n) and n > 0, do: n
   defp int(_), do: nil
