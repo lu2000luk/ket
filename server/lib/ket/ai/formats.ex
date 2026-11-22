@@ -196,7 +196,7 @@ defmodule Ket.AI.Formats do
          items: 1,
          stream: true,
          est_input_tokens: div(byte_size(input) + 3, 4),
-         est_units: %{input_chars: String.length(input)}
+         est_units: %{input_chars: input |> String.codepoints() |> length()}
        }}
     end
   end
@@ -220,7 +220,7 @@ defmodule Ket.AI.Formats do
          body: body,
          items: 1,
          est_input_tokens: 0,
-         est_units: %{audio_seconds_in: Audio.duration(file["data"]) || 0}
+         est_units: %{audio_seconds_in: Audio.billable_seconds(file["data"])}
        }}
     end
   end

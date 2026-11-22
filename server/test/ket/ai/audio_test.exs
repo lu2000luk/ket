@@ -51,6 +51,53 @@ defmodule Ket.AI.AudioTest do
     assert Audio.duration(ogg) == 1.0
   end
 
+  test "Ogg: only the tail is scanned, so a body of fake page markers is cheap and gives nil" do
+    head =
+      <<"OggS", 0, 2, 0::64, 1::32, 0::32, 0::32, 1, 19>> <> "OpusHead" <> <<1, 2, 0::16, 0::88>>
+
+    junk = :binary.copy(<<"OggS", 1>>, 400_000)
+    assert Audio.duration(head <> junk) == nil
+  end
+
+  test "billable seconds: never under the size at a bitrate ceiling, also for unknown containers" do
+    assert Audio.billable_seconds(wav(8000, :binary.copy(<<128>>, 4000))) == 0.5
+    assert Audio.billable_seconds(:binary.copy(<<0>>, 400_000)) == 10.0
+    # a WAV whose byte_rate lies high is held at 96 kHz 24-bit stereo
+    lying =
+      wav(8000, :binary.copy(<<128>>, 1_152_000))
+      |> String.replace(
+        <<8000::32-little, 8000::32-little>>,
+        <<8000::32-little, 100_000_000::32-little>>
+      )
+
+    assert Audio.billable_seconds(lying) == 2.0
+  end
+
+  test "multipart: the client's part content-type is reduced to type/subtype, else taken from the bytes" do
+    data = wav(8000, "ab")
+
+    ct = fn ct ->
+      {_, io} =
+        Ket.AI.Adapter.multipart(%{
+          "file" => %{"data" => data, "filename" => "a", "content_type" => ct}
+        })
+
+      [_, rest] = String.split(IO.iodata_to_binary(io), "content-type: ", parts: 2)
+      rest |> String.split("\r\n\r\n", parts: 2) |> hd()
+    end
+
+    assert ct.("audio/wav; codecs=1") == "audio/wav"
+    assert ct.("audio/wav\r\nx-evil: 1") == "audio/wav"
+    assert ct.("bad\nvalue") == "audio/wav"
+    assert ct.(nil) == "audio/wav"
+  end
+
+  test "Google speech SSE: a final frame without a blank line is flushed by feeding one" do
+    frame = ~s(data: {"delta":{"data":"#{Base.encode64("pcm")}"}})
+    assert {buf, [], nil} = Ket.AI.Adapter.speech_stream_feed(:gm_tts, "", frame)
+    assert {"", ["pcm"], _} = Ket.AI.Adapter.speech_stream_feed(:gm_tts, buf, "\n\n")
+  end
+
   test "FLAC from STREAMINFO" do
     info =
       <<4096::16, 4096::16, 0::24, 0::24, 44_100::20, 1::3, 15::5, 88_200::36>> <>

@@ -61,6 +61,17 @@ defmodule Ket.AI.Audio do
     _ -> nil
   end
 
+  @doc """
+  Seconds to bill for an uploaded `bin`: the header's duration, but never less than the size at a generous
+  bitrate ceiling (96 kHz 24-bit stereo for WAV/FLAC, 320 kbps otherwise), so a header that lies short or an
+  unrecognised container does not bill about 0.
+  """
+  @spec billable_seconds(binary()) :: float()
+  def billable_seconds(bin) when is_binary(bin) do
+    ceiling = if detect(bin) in [:wav, :flac], do: 576_000, else: 40_000
+    max(duration(bin) || 0.0, Float.round(byte_size(bin) / ceiling, 3))
+  end
+
   # nominal bytes per second of the TTS response formats (04 §24.5): OpenAI's pcm/wav are 24 kHz 16-bit mono, the
   # compressed ones are typical bitrates
   @rates %{
@@ -205,7 +216,11 @@ defmodule Ket.AI.Audio do
 
   defp ogg(_), do: nil
 
+  # only the tail: an Ogg page is at most 65_307 bytes, and matching the whole upload would allocate per "OggS"
   defp last_granule(bin) do
+    from = max(byte_size(bin) - 65_334, 0)
+    bin = binary_part(bin, from, byte_size(bin) - from)
+
     bin
     |> :binary.matches("OggS")
     |> Enum.reverse()

@@ -365,6 +365,28 @@ defmodule KetWeb.AIAudioTest do
     assert %{usage: %{input: 2, input_chars: 8}, usage_estimated: true} = event()
   end
 
+  test "token-billed speech estimates output tokens from the seconds when the provider reports none",
+       c do
+    allow(c, "oai", "gpt-4o-mini-tts")
+
+    {:ok, _} =
+      Catalog.override(c.prj, c.providers["oai"], "gpt-4o-mini-tts", %{
+        "kind" => "tts",
+        "billing" => "tokens"
+      })
+
+    r =
+      json_request(c, "/ai/v1/audio/speech", %{
+        "model" => "oai/gpt-4o-mini-tts",
+        "input" => "abcdefgh",
+        "voice" => "a"
+      })
+
+    assert r.status == 200
+    assert %{usage: %{audio_seconds_out: s, output: out}, usage_estimated: true} = event()
+    assert out == round(s * 25)
+  end
+
   test "a mid-stream upstream failure ends the audio early and the row says upstream_error", c do
     allow(c, "oai", "tts-1;chunks=3;fail_after=1")
 
@@ -466,6 +488,51 @@ defmodule KetWeb.AIAudioTest do
     assert parts["temperature"] == "0.2"
     assert parts["model"] == "whisper-1"
     assert %{model_kind: :stt, usage: %{audio_seconds_in: 0.5}, usage_estimated: true} = event()
+  end
+
+  test "extra multipart file parts are removed after the request", c do
+    allow(c, "oai", "whisper-1")
+    marker = "ket-extra-" <> Base.encode16(:crypto.strong_rand_bytes(8))
+    boundary = "testboundary42"
+
+    body =
+      IO.iodata_to_binary([
+        "--#{boundary}\r\ncontent-disposition: form-data; name=\"model\"\r\n\r\noai/whisper-1\r\n",
+        "--#{boundary}\r\ncontent-disposition: form-data; name=\"other\"; filename=\"x.bin\"\r\n\r\n",
+        marker,
+        "\r\n",
+        "--#{boundary}\r\ncontent-disposition: form-data; name=\"file\"; filename=\"a.wav\"\r\n",
+        "content-type: audio/wav\r\n\r\n",
+        wav(8000, :binary.copy(<<128>>, 800)),
+        "\r\n--#{boundary}--\r\n"
+      ])
+
+    r =
+      send_request(
+        c,
+        "/ai/v1/audio/transcriptions",
+        "multipart/form-data; boundary=#{boundary}",
+        body
+      )
+
+    assert r.status in 200..499
+
+    left =
+      for f <- Path.wildcard(Path.join(System.tmp_dir!(), "plug-*/**/*")),
+          File.regular?(f),
+          File.read(f) == {:ok, marker},
+          do: f
+
+    assert left == []
+  end
+
+  test "a text/srt/vtt transcript is never scanned for usage (a spoken usage object)" do
+    spoken = ~s(1\n00:00:00 --> 00:00:01\n"usage":{"seconds":1}\n)
+
+    for f <- ~w(text srt vtt) do
+      ctx = %{req: %{kind: :stt, format: :oa_transcribe, body: %{"response_format" => f}}}
+      assert KetWeb.AI.Proxy.whole_usage(ctx, spoken) == {nil, nil}
+    end
   end
 
   test "a JSON transcription to an openai server is sent as multipart", c do

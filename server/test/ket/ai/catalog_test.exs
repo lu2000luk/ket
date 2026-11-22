@@ -308,6 +308,22 @@ defmodule Ket.AI.CatalogTest do
     assert Catalog.cost(%{"price_input" => 20_000}, %{input: 0}) == {0, false}
   end
 
+  test "cost: a row's billing prices only its own units (shipped audio rows)" do
+    rows =
+      Path.expand("../../../priv/ai/catalog.json", __DIR__)
+      |> File.read!()
+      |> JSON.decode!()
+      |> get_in(["sources", "openai"])
+
+    tts = %{input_chars: 100, audio_seconds_out: 5.0, input: 25, output: 125}
+    assert Catalog.cost(rows["tts-1"], tts) == {1_500, false}
+    # 25 × $0.6/M + 125 × $12/M
+    assert Catalog.cost(rows["gpt-4o-mini-tts"], tts) == {1_515, false}
+    stt = %{audio_seconds_in: 10.0, input: 250}
+    assert Catalog.cost(rows["whisper-1"], stt) == {1_000, false}
+    assert Catalog.cost(rows["gpt-4o-mini-transcribe"], stt) == {313, false}
+  end
+
   test "the default decider: cheapest priced json_schema chat model, :free skipped", c do
     snap = Ket.AI.Snapshot.get(c.env.id)
     providers = Map.values(snap.providers)

@@ -160,7 +160,7 @@ defmodule Ket.AI.Adapter do
       "\r\ncontent-disposition: form-data; name=\"file\"; filename=\"",
       safe_name(file["filename"]),
       "\"\r\ncontent-type: ",
-      file["content_type"],
+      safe_type(file["content_type"], file["data"]),
       "\r\n\r\n",
       file["data"],
       "\r\n"
@@ -179,6 +179,12 @@ defmodule Ket.AI.Adapter do
   # a filename inside a quoted header parameter
   defp safe_name(n) when is_binary(n), do: String.replace(n, ["\"", "\r", "\n", "\\"], "_")
   defp safe_name(_), do: "audio"
+
+  # the client's part content-type goes upstream as a header: only a bare `type/subtype`, else from the bytes
+  defp safe_type(ct, data) do
+    t = if is_binary(ct), do: ct |> String.split(";") |> hd() |> String.trim(), else: ""
+    if t =~ ~r{\A[\w.+-]+/[\w.+-]+\z}, do: t, else: Ket.AI.Audio.mime(Ket.AI.Audio.detect(data))
+  end
 
   @doc """
   A transcription body as OpenRouter's JSON form (04 §24.6): the file base64-encoded into
