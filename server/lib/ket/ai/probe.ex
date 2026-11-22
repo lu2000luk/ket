@@ -28,16 +28,20 @@ defmodule Ket.AI.Probe do
 
     case result do
       {:ok, %{status: s}} when s in 200..299 -> %{ok: true, status: s, latency_ms: ms, error: nil}
-      {:ok, %{status: s}} when s in [401, 403] -> fail(s, ms, "provider_auth_failed")
-      {:ok, %{status: s}} -> fail(s, ms, "upstream_status")
-      {:error, :timeout} -> fail(nil, ms, "upstream_timeout")
-      {:error, {:blocked, reason}} -> fail(nil, ms, "blocked:#{reason}")
-      {:error, :nxdomain} -> fail(nil, ms, "nxdomain")
-      {:error, :invalid_url} -> fail(nil, ms, "invalid_url")
-      {:error, {:invalid_header_value, _}} -> fail(nil, ms, "invalid_header")
-      {:error, _} -> fail(nil, ms, "unreachable")
+      {:ok, %{status: s}} -> fail(s, ms, status_code(s))
+      {:error, e} -> fail(nil, ms, error_code(e))
     end
   end
+
+  defp status_code(s) when s in [401, 403], do: "provider_auth_failed"
+  defp status_code(_s), do: "upstream_status"
+
+  defp error_code(:timeout), do: "upstream_timeout"
+  defp error_code({:blocked, reason}), do: "blocked:#{reason}"
+  defp error_code(:nxdomain), do: "nxdomain"
+  defp error_code(:invalid_url), do: "invalid_url"
+  defp error_code({:invalid_header_value, _}), do: "invalid_header"
+  defp error_code(_), do: "unreachable"
 
   defp fail(status, ms, code), do: %{ok: false, status: status, latency_ms: ms, error: code}
 end

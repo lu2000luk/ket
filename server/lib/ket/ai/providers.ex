@@ -25,6 +25,7 @@ defmodule Ket.AI.Providers do
   import Ecto.Query
 
   alias Ket.{Error, Repo, Secrets, Tenancy}
+  alias Ket.Scripts.Store
 
   alias Ket.AI.{
     DirectModel,
@@ -151,17 +152,18 @@ defmodule Ket.AI.Providers do
           {:ok, entry(), map()} | {:error, term()}
   def update(t, id, attrs, created_by) do
     tx(fn ->
-      with {:ok, %{row: row}} <- get(t, id) do
-        if row.project_id == nil and t.project_id != nil,
-          do: toggle_org(t, row, attrs),
-          else: update_own(t, row, attrs, created_by)
-      end
+      with {:ok, %{row: row}} <- get(t, id), do: update_row(t, row, attrs, created_by)
     end)
     |> case do
       {:ok, {entry, changes}} -> {:ok, entry, changes}
       e -> e
     end
   end
+
+  defp update_row(%{project_id: tp} = t, %{project_id: nil} = row, attrs, _by) when tp != nil,
+    do: toggle_org(t, row, attrs)
+
+  defp update_row(t, row, attrs, created_by), do: update_own(t, row, attrs, created_by)
 
   defp toggle_org(t, row, attrs) do
     case attrs do
@@ -351,14 +353,15 @@ defmodule Ket.AI.Providers do
 
   defp project_values(row, values, created_by) do
     with {:ok, s} <- project_secret(row, created_by),
-         :ok <-
-           Enum.reduce_while(values, :ok, fn {env, key}, :ok ->
-             case Secrets.rotate(row.project_id, s.id, to_string(env), key, created_by) do
-               {:ok, _, _} -> {:cont, :ok}
-               e -> {:halt, e}
-             end
-           end),
+         :ok <- Enum.reduce_while(values, :ok, &rotate_env(row, s.id, &1, &2, created_by)),
          do: set_secret(row, s.id)
+  end
+
+  defp rotate_env(row, secret_id, {env, key}, :ok, created_by) do
+    case Secrets.rotate(row.project_id, secret_id, to_string(env), key, created_by) do
+      {:ok, _, _} -> {:cont, :ok}
+      e -> {:halt, e}
+    end
   end
 
   # the provider's own key secret `ai_provider_<slug>_key` (created when missing). A reused secret
@@ -515,7 +518,7 @@ defmodule Ket.AI.Providers do
   defp script(_t, nil), do: {:ok, nil}
 
   defp script(%{project_id: pid}, ref) when is_binary(pid) do
-    case Ket.Scripts.Store.get_script(pid, ref) do
+    case Store.get_script(pid, ref) do
       {:ok, %{runtime: :js, id: id}} -> {:ok, id}
       {:ok, _} -> {:error, Error.new(:invalid_input, "a conversion script is a js script")}
       e -> e
@@ -761,30 +764,9 @@ defmodule Ket.AI.Providers do
       prev =
         Repo.get_by(DirectModel, env_id: env_id, provider_id: provider_id, upstream_model: model)
 
-      if enabled do
-        row = %DirectModel{
-          env_id: env_id,
-          provider_id: provider_id,
-          upstream_model: model,
-          on_client_abort: on_client_abort || (prev && prev.on_client_abort) || :cancel,
-          updated_at: DateTime.utc_now()
-        }
-
-        Repo.insert!(row,
-          on_conflict: {:replace, [:on_client_abort, :updated_at]},
-          conflict_target: [:env_id, :provider_id, :upstream_model]
-        )
-
-        direct_changed(env_id)
-        {:ok, {row, prev}}
-      else
-        if prev do
-          Repo.delete!(prev)
-          direct_changed(env_id)
-        end
-
-        {:ok, {nil, prev}}
-      end
+      if enabled,
+        do: enable_direct(env_id, provider_id, model, on_client_abort, prev),
+        else: disable_direct(env_id, prev)
     else
       :not_visible ->
         {:error, Error.new(:not_found, "no provider #{inspect(provider_id)} in this environment")}
@@ -792,6 +774,32 @@ defmodule Ket.AI.Providers do
       e ->
         e
     end
+  end
+
+  defp enable_direct(env_id, provider_id, model, on_client_abort, prev) do
+    row = %DirectModel{
+      env_id: env_id,
+      provider_id: provider_id,
+      upstream_model: model,
+      on_client_abort: on_client_abort || (prev && prev.on_client_abort) || :cancel,
+      updated_at: DateTime.utc_now()
+    }
+
+    Repo.insert!(row,
+      on_conflict: {:replace, [:on_client_abort, :updated_at]},
+      conflict_target: [:env_id, :provider_id, :upstream_model]
+    )
+
+    direct_changed(env_id)
+    {:ok, {row, prev}}
+  end
+
+  defp disable_direct(_env_id, nil), do: {:ok, {nil, nil}}
+
+  defp disable_direct(env_id, prev) do
+    Repo.delete!(prev)
+    direct_changed(env_id)
+    {:ok, {nil, prev}}
   end
 
   defp direct_changed(env_id), do: Repo.after_commit(fn -> Snapshot.flush(env_id, nil) end)

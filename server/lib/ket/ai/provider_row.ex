@@ -6,6 +6,8 @@ defmodule Ket.AI.ProviderRow do
   """
   use Ket.ID.Schema, prefix: "prv"
 
+  alias Ket.AI.Cost
+
   @type t :: %__MODULE__{}
 
   @api_types [:openrouter, :anthropic, :google, :openai, :custom]
@@ -100,28 +102,24 @@ defmodule Ket.AI.ProviderRow do
     custom? = get_field(cs, :api_type) == :custom
     script? = get_field(cs, :script_id) != nil
     org? = get_field(cs, :project_id) == nil
+    env? = get_field(cs, :env_id) != nil
 
-    cond do
-      custom? and org? ->
-        add_error(
-          cs,
-          :api_type,
-          "an org provider cannot be custom: conversion scripts are project scripts"
-        )
-
-      org? and get_field(cs, :env_id) != nil ->
-        add_error(cs, :env_id, "an org provider has no environment restriction")
-
-      custom? and not script? ->
-        add_error(cs, :script_id, "is required for apiType custom")
-
-      script? and not custom? ->
-        add_error(cs, :script_id, "is only for apiType custom")
-
-      true ->
-        cs
+    case script_error(custom?, script?, org?, env?) do
+      nil -> cs
+      {field, message} -> add_error(cs, field, message)
     end
   end
+
+  # (custom?, script?, org?, env?), first match wins
+  defp script_error(true, _, true, _),
+    do: {:api_type, "an org provider cannot be custom: conversion scripts are project scripts"}
+
+  defp script_error(_, _, true, true),
+    do: {:env_id, "an org provider has no environment restriction"}
+
+  defp script_error(true, false, _, _), do: {:script_id, "is required for apiType custom"}
+  defp script_error(false, true, _, _), do: {:script_id, "is only for apiType custom"}
+  defp script_error(_, _, _, _), do: nil
 
   defp base_url_errors(field, url) do
     case URI.new(url) do
@@ -161,26 +159,34 @@ defmodule Ket.AI.ProviderRow do
 
   defp header_errors(field, _), do: [{field, "must be an object of at most 32 string headers"}]
 
-  defp settings_errors(field, settings) when is_map(settings) do
-    Enum.flat_map(settings, fn {k, v} ->
-      case {Map.get(@settings, k), v} do
-        {nil, _} -> [{field, "unknown setting #{inspect(k)}"}]
-        # appended to base_url: a path only, else `@host` or `?` would send the key elsewhere
-        {:string, v} when k == "probe_path" -> probe_path_errors(field, v)
-        {:string, v} when k == "image_route" and v in ["images", "chat"] -> []
-        {:string, _} when k == "image_route" -> [{field, "image_route is images or chat"}]
-        {:string, v} when is_binary(v) and byte_size(v) <= 200 -> []
-        {:boolean, v} when is_boolean(v) -> []
-        {:integer, v} when k == "stream_batch_ms" and is_integer(v) and v in 1..250 -> []
-        {:integer, v} when k == "cache_min_tokens" and is_integer(v) and v in 0..1_000_000 -> []
-        {:prefixes, v} when is_list(v) -> prefix_errors(field, k, v)
-        {:prices, v} when is_map(v) -> Ket.AI.Cost.price_errors(field, v)
-        _ -> [{field, "invalid value of #{k}"}]
-      end
-    end)
-  end
+  defp settings_errors(field, settings) when is_map(settings),
+    do:
+      Enum.flat_map(settings, fn {k, v} -> setting_errors(field, k, Map.get(@settings, k), v) end)
 
   defp settings_errors(field, _), do: [{field, "must be an object"}]
+
+  # (field, key, declared type, value)
+  defp setting_errors(field, k, nil, _), do: [{field, "unknown setting #{inspect(k)}"}]
+  # appended to base_url: a path only, else `@host` or `?` would send the key elsewhere
+  defp setting_errors(field, "probe_path", :string, v), do: probe_path_errors(field, v)
+  defp setting_errors(_field, "image_route", :string, v) when v in ["images", "chat"], do: []
+
+  defp setting_errors(field, "image_route", :string, _),
+    do: [{field, "image_route is images or chat"}]
+
+  defp setting_errors(_field, _k, :string, v) when is_binary(v) and byte_size(v) <= 200, do: []
+  defp setting_errors(_field, _k, :boolean, v) when is_boolean(v), do: []
+
+  defp setting_errors(_field, "stream_batch_ms", :integer, v) when is_integer(v) and v in 1..250,
+    do: []
+
+  defp setting_errors(_field, "cache_min_tokens", :integer, v)
+       when is_integer(v) and v in 0..1_000_000,
+       do: []
+
+  defp setting_errors(field, k, :prefixes, v) when is_list(v), do: prefix_errors(field, k, v)
+  defp setting_errors(field, _k, :prices, v) when is_map(v), do: Cost.price_errors(field, v)
+  defp setting_errors(field, k, _type, _v), do: [{field, "invalid value of #{k}"}]
 
   defp probe_path_errors(field, v) do
     if is_binary(v) and byte_size(v) <= 200 and (v == "" or v =~ ~r/\A\/[^?#@\s]*\z/),

@@ -8,7 +8,7 @@ defmodule KetWeb.AISemanticTest do
   use Ket.RepoCase, async: false
 
   alias Ket.{Actor, Keys, Ops, Tenancy}
-  alias Ket.AI.{Aliases, Providers}
+  alias Ket.AI.{Aliases, Budgets, Providers}
   alias Ket.QueryFixture, as: F
   alias Ket.Tenancy.{Member, Membership}
 
@@ -316,7 +316,7 @@ defmodule KetWeb.AISemanticTest do
     seed(c, @golden["seed"], user: "alice")
 
     {:ok, vk, _, _} =
-      Ket.AI.Budgets.create_virtual_key(
+      Budgets.create_virtual_key(
         %{id: c.env},
         c.actor.org_id,
         %{name: "vk", allowed_aliases: ["chat"]},

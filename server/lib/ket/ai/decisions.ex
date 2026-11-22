@@ -41,9 +41,8 @@ defmodule Ket.AI.Decisions do
   @spec validate(map()) :: {:ok, pos_integer()} | {:error, Error.t()}
   def validate(b) do
     with :ok <- state(b["state"]),
-         :ok <- no_stream(b["stream"]),
-         {:ok, n} <- questions(b["questions"]) do
-      {:ok, n}
+         :ok <- no_stream(b["stream"]) do
+      questions(b["questions"])
     end
   end
 
@@ -183,7 +182,7 @@ defmodule Ket.AI.Decisions do
   def system_prompt(qs) do
     "Answer every question about the user's input. Questions:\n" <>
       Enum.map_join(qs, "\n", &question_line/1) <>
-      "\nFor each question give \"answer\" and your confidence from 0 to 1 in \"confidence\". " <>
+      ~s(\nFor each question give "answer" and your confidence from 0 to 1 in "confidence". ) <>
       "A noul question is answered true for yes; a score question with a number from 0 (lowest) to 1 " <>
       "(highest); a box question with the bounding box as fractions of the image (x_min, y_min, x_max, y_max)."
   end
@@ -441,18 +440,17 @@ defmodule Ket.AI.Decisions do
         {:ok, Map.put(base, "probabilities", %{a => c})}
 
       keys ->
-        if a in keys do
-          rest = if length(keys) > 1, do: (1 - c) / (length(keys) - 1), else: 0.0
-
-          {:ok,
-           Map.put(base, "probabilities", Map.new(keys, &{&1, if(&1 == a, do: c, else: rest)}))}
-        else
-          :error
-        end
+        if a in keys, do: {:ok, Map.put(base, "probabilities", spread(keys, a, c))}, else: :error
     end
   end
 
   defp typed(_q, _a, _c, _base), do: :error
+
+  # the chosen option gets the confidence, the others share the rest evenly
+  defp spread(keys, a, c) do
+    rest = if length(keys) > 1, do: (1 - c) / (length(keys) - 1), else: 0.0
+    Map.new(keys, &{&1, if(&1 == a, do: c, else: rest)})
+  end
 
   defp confidence(c) when is_number(c), do: clamp(c)
   defp confidence(_), do: 0.5

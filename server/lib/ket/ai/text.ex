@@ -12,6 +12,8 @@ defmodule Ket.AI.Text do
     * `sse_output/2` rebuilds the assistant text of a streamed response from its SSE bytes.
   """
 
+  alias Ket.AI.Usage
+
   @skip ~w(role type id tool_call_id tool_use_id call_id name media_type mime_type mimeType url
     image_url file_id signature model cache_control finish_reason stop_reason finishReason object status)
   # objects whose strings are all caller data (tool `input` / `args` / `arguments`, Gemini functionResponse
@@ -202,7 +204,7 @@ defmodule Ket.AI.Text do
       _ -> []
     end)
     |> Enum.map_join(fn data ->
-      case Ket.AI.Usage.decode(data) do
+      case Usage.decode(data) do
         %{} = ev -> delta(format, ev)
         _ -> ""
       end

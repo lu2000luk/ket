@@ -14,7 +14,7 @@ defmodule Ket.Scripts.Scratch.Run do
   use GenServer, restart: :temporary
 
   alias Ket.Cluster
-  alias Ket.Scripts.{Bridge, Build, Runtime}
+  alias Ket.Scripts.{Bridge, Build, Runtime, Scratch}
   alias Ket.Scripts.Observe.Redact
   alias Ket.Scripts.Runtime.Router
 
@@ -63,7 +63,7 @@ defmodule Ket.Scripts.Scratch.Run do
         %{owner: o, env_id: e} = st
       )
       when owner != o or env_id != e,
-      do: {:reply, Ket.Scripts.Scratch.not_found(), st}
+      do: {:reply, Scratch.not_found(), st}
 
   def handle_call({:events, _owner, _env, after_id, limit, sub}, _from, st) do
     evs = st.events |> Enum.reverse() |> Enum.filter(&(&1.id > after_id))
@@ -79,7 +79,7 @@ defmodule Ket.Scripts.Scratch.Run do
 
   def handle_call({:cancel, owner, env_id}, _from, %{owner: o, env_id: e} = st)
       when owner != o or env_id != e,
-      do: {:reply, Ket.Scripts.Scratch.not_found(), st}
+      do: {:reply, Scratch.not_found(), st}
 
   def handle_call({:cancel, _owner, _env}, _from, %{status: nil} = st) do
     expire(st.run_id)

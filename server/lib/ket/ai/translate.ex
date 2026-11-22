@@ -342,22 +342,28 @@ defmodule Ket.AI.Translate do
       else: {:ok, st}
   end
 
+  # kind => {its parameter matrix flag, its catalog capability}
+  @input_parts %{
+    audio: {:audio_input, "audio"},
+    video: {:video_input, "video"},
+    file: {:file_input, "pdf"}
+  }
+
   @doc """
   Whether `target` takes `kind` (`:audio | :video | :file`) input parts when sent `format` (04 §25.5): the format
   has the part, the parameter matrix flag is on and the catalog row lists the capability (`audio`, `video`, `pdf`;
   unchecked when the model has no row). OpenRouter takes files for every model (it parses them itself).
   """
   @spec accepts?(:audio | :video | :file, atom(), target()) :: boolean()
+  def accepts?(:file, _format, %{api_type: :openrouter}), do: true
+
   def accepts?(kind, format, target) do
+    {flag, cap} = Map.fetch!(@input_parts, kind)
     flags = ParamMatrix.flags(target.api_type, target.upstream_model)
     caps = Map.get(target, :capabilities)
-    listed? = fn cap -> caps == nil or cap in caps end
 
-    case kind do
-      :audio -> format in [:oa_chat, :gm_gen] and flags.audio_input and listed?.("audio")
-      :video -> format in [:oa_chat, :gm_gen] and flags.video_input and listed?.("video")
-      :file -> target.api_type == :openrouter or (flags.file_input and listed?.("pdf"))
-    end
+    (kind == :file or format in [:oa_chat, :gm_gen]) and Map.fetch!(flags, flag) and
+      (caps == nil or cap in caps)
   end
 
   defp model_name(st), do: "#{st.target.slug}/#{st.target.upstream_model}"
@@ -409,7 +415,7 @@ defmodule Ket.AI.Translate do
         lossy(
           st,
           "file_input",
-          "file input is not supported by #{model_name(st)}; add plugins: [{\"id\": \"file-parser\"}] " <>
+          ~s(file input is not supported by #{model_name(st)}; add plugins: [{"id": "file-parser"}] ) <>
             "to send its text",
           &drop_blocks(&1, fn b -> document?(b) end)
         ),

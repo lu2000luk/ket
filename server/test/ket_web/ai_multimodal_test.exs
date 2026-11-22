@@ -6,8 +6,8 @@ defmodule KetWeb.AIMultimodalTest do
   # text in lenient mode, translated or on passthrough. Shares the AI snapshot: not async.
   use Ket.RepoCase, async: false
 
-  alias Ket.{Keys, Tenancy}
   alias Ket.AI.{Catalog, Providers}
+  alias Ket.{Keys, Tenancy}
 
   @pdf Path.expand("../fixtures/ai/plugins/hello.pdf", __DIR__)
 

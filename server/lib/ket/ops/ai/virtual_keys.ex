@@ -168,6 +168,7 @@ end
 
 defmodule Ket.Ops.AI.VirtualKeys.List do
   @moduledoc "Op `ai_virtual_keys.list` (04 §10.4, §18.1)."
+  alias Ket.AI.Budgets
   alias Ket.Ops.AI.VirtualKey
   alias Ket.Ops.Page
   alias OpenApiSpex.Schema
@@ -222,7 +223,7 @@ defmodule Ket.Ops.AI.VirtualKeys.List do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, {rows, next}} <-
-           Ket.AI.Budgets.list_virtual_keys(opts[:target].env_id, Page.opts(input)),
+           Budgets.list_virtual_keys(opts[:target].env_id, Page.opts(input)),
          do:
            {:ok,
             %{virtual_keys: Enum.map(rows, fn {k, v} -> VirtualKey.view(k, v) end), next: next}}
@@ -231,6 +232,7 @@ end
 
 defmodule Ket.Ops.AI.VirtualKeys.Get do
   @moduledoc "Op `ai_virtual_keys.get` (04 §10.4)."
+  alias Ket.AI.Budgets
   alias Ket.Ops.AI.VirtualKey
 
   defmodule Input do
@@ -262,13 +264,14 @@ defmodule Ket.Ops.AI.VirtualKeys.Get do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, {k, v}} <- Ket.AI.Budgets.get_virtual_key(opts[:target].env_id, input.id),
+    with {:ok, {k, v}} <- Budgets.get_virtual_key(opts[:target].env_id, input.id),
          do: {:ok, VirtualKey.view(k, v)}
   end
 end
 
 defmodule Ket.Ops.AI.VirtualKeys.Create do
   @moduledoc "Op `ai_virtual_keys.create` (04 §10.4)."
+  alias Ket.AI.Budgets
   alias Ket.Ops.AI.VirtualKey
   alias OpenApiSpex.Schema
 
@@ -345,7 +348,7 @@ defmodule Ket.Ops.AI.VirtualKeys.Create do
     by = if is_binary(actor.id) and String.starts_with?(actor.id, "mem_"), do: actor.id
 
     with {:ok, token, key, vk} <-
-           Ket.AI.Budgets.create_virtual_key(t.env, t.org_id, attrs(input), by) do
+           Budgets.create_virtual_key(t.env, t.org_id, attrs(input), by) do
       view = VirtualKey.view(key, vk)
       {:ok, %{token: token, virtual_key: view}, VirtualKey.changes(%{}, view)}
     end
@@ -364,6 +367,7 @@ end
 
 defmodule Ket.Ops.AI.VirtualKeys.Update do
   @moduledoc "Op `ai_virtual_keys.update` (04 §10.4)."
+  alias Ket.AI.Budgets
   alias Ket.Ops.AI.VirtualKey
   alias Ket.Ops.AI.VirtualKeys.Create
 
@@ -409,7 +413,7 @@ defmodule Ket.Ops.AI.VirtualKeys.Update do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, {key, new, old}} <-
-           Ket.AI.Budgets.update_virtual_key(
+           Budgets.update_virtual_key(
              opts[:target].env_id,
              input.id,
              input
@@ -425,6 +429,7 @@ end
 
 defmodule Ket.Ops.AI.VirtualKeys.Revoke do
   @moduledoc "Op `ai_virtual_keys.revoke` (04 §10.4)."
+  alias Ket.AI.Budgets
   alias Ket.Ops.AI.VirtualKey
 
   defmodule Input do
@@ -466,7 +471,7 @@ defmodule Ket.Ops.AI.VirtualKeys.Revoke do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, {k, v}} <- Ket.AI.Budgets.revoke_virtual_key(opts[:target].env_id, input.id),
+    with {:ok, {k, v}} <- Budgets.revoke_virtual_key(opts[:target].env_id, input.id),
          do: {:ok, VirtualKey.view(k, v), %{revoked: [false, true]}}
   end
 end
