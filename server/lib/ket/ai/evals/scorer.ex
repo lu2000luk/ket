@@ -19,7 +19,7 @@ defmodule Ket.AI.Evals.Scorer do
       boolean or `{score, passed, reason}`. shortcut: it runs on the environment's normal workerd pool; a separate
       test pool (04 §15.3) plugs in with the runtime's pool split (#57).
   """
-  alias Ket.AI.{Catalog, Decide, Snapshot}
+  alias Ket.AI.{Catalog, Decide, Snapshot, Usage}
   alias Ket.Flags.Schema
   alias Ket.Scripts.Dispatch
 
@@ -57,6 +57,8 @@ defmodule Ket.AI.Evals.Scorer do
   def check(kind, _config) when kind in @kinds, do: {:error, "config is an object"}
   def check(_kind, _config), do: {:error, "kind is one of #{Enum.join(@kinds, ", ")}"}
 
+  # an admin-configured evaluator pattern, at most 1024 bytes; scoring runs it under a match limit
+  # sobelow_skip ["DOS.Regex"]
   defp check_kind("regex", %{"pattern" => p} = c) when is_binary(p) and byte_size(p) in 1..1024 do
     case :re.compile(p, re_opts(c)) do
       {:ok, _} -> :ok
@@ -91,15 +93,13 @@ defmodule Ket.AI.Evals.Scorer do
   defp check_kind("llm_judge", %{"rubric" => r} = c)
        when is_binary(r) and byte_size(r) in 1..8192 do
     cond do
-      not (is_nil(c["model"]) or (is_binary(c["model"]) and byte_size(c["model"]) in 1..512)) ->
+      not model_ok?(c["model"]) ->
         {:error, "model is an alias or <provider>/<model>"}
 
       not labels_ok?(c["labels"]) ->
         {:error, "labels lists 2 to 10 {label, score} with scores in 0..1"}
 
-      not (is_nil(c["pass_threshold"]) or
-               (is_number(c["pass_threshold"]) and c["pass_threshold"] >= 0 and
-                  c["pass_threshold"] <= 1)) ->
+      not threshold_ok?(c["pass_threshold"]) ->
         {:error, "pass_threshold is in 0..1"}
 
       true ->
@@ -109,6 +109,10 @@ defmodule Ket.AI.Evals.Scorer do
 
   defp check_kind("llm_judge", _), do: {:error, "llm_judge needs rubric (1 to 8192 bytes)"}
   defp check_kind(_kind, _c), do: :ok
+
+  defp model_ok?(m), do: is_nil(m) or (is_binary(m) and byte_size(m) in 1..512)
+
+  defp threshold_ok?(t), do: is_nil(t) or (is_number(t) and t >= 0 and t <= 1)
 
   defp mode_ok(%{"mode" => m}) when m not in [nil, "all", "any"],
     do: {:error, "mode is all or any"}
@@ -156,6 +160,8 @@ defmodule Ket.AI.Evals.Scorer do
     end
   end
 
+  # the pattern passed check_kind/2 (admin-configured, at most 1024 bytes) and runs under a match limit
+  # sobelow_skip ["DOS.Regex"]
   defp run("regex", c, s, _ctx) do
     {:ok, re} = :re.compile(c["pattern"], re_opts(c))
 
@@ -199,7 +205,7 @@ defmodule Ket.AI.Evals.Scorer do
       |> String.replace(~r/\A```(?:json)?\s*/, "")
       |> String.replace(~r/\s*```\z/, "")
 
-    case Ket.AI.Usage.decode(text) do
+    case Usage.decode(text) do
       nil ->
         verdict(false, "the output is not JSON")
 
@@ -258,36 +264,10 @@ defmodule Ket.AI.Evals.Scorer do
 
   defp run("script", c, s, ctx) do
     e = ctx.evaluator
-
-    hook_ctx = fn ->
-      %{
-        "evaluator" => %{"id" => e.id, "slug" => e.slug, "name" => e.name, "config" => c},
-        "input" => s[:input] || %{},
-        "inputText" => s[:input_text] || "",
-        "output" => s.output,
-        "expected" => s[:expected],
-        "metadata" => s[:metadata] || %{},
-        "runId" => ctx[:run_id],
-        "onlineEvalId" => ctx[:online_eval_id],
-        "itemId" => ctx[:item_id],
-        "requestId" => ctx[:request_id],
-        "subject" => ctx[:subject]
-      }
-    end
-
-    trigger =
-      Enum.join(
-        [
-          ctx[:run_id] || ctx[:online_eval_id],
-          ctx[:item_id] || ctx[:request_id],
-          ctx[:subject],
-          e.id
-        ],
-        ":"
-      )
+    hook_ctx = fn -> script_ctx(e, c, s, ctx) end
 
     case Dispatch.run(ctx.env_id, @hook, hook_ctx,
-           trigger_id: trigger,
+           trigger_id: trigger_id(e, ctx),
            request_id: ctx[:request_id],
            inline: true
          ) do
@@ -296,6 +276,34 @@ defmodule Ket.AI.Evals.Scorer do
       {:error, %{message: m}} -> error("the ai.eval.score hook failed: #{m}")
       _ -> error("the ai.eval.score hook failed")
     end
+  end
+
+  defp script_ctx(e, c, s, ctx) do
+    %{
+      "evaluator" => %{"id" => e.id, "slug" => e.slug, "name" => e.name, "config" => c},
+      "input" => s[:input] || %{},
+      "inputText" => s[:input_text] || "",
+      "output" => s.output,
+      "expected" => s[:expected],
+      "metadata" => s[:metadata] || %{},
+      "runId" => ctx[:run_id],
+      "onlineEvalId" => ctx[:online_eval_id],
+      "itemId" => ctx[:item_id],
+      "requestId" => ctx[:request_id],
+      "subject" => ctx[:subject]
+    }
+  end
+
+  defp trigger_id(e, ctx) do
+    Enum.join(
+      [
+        ctx[:run_id] || ctx[:online_eval_id],
+        ctx[:item_id] || ctx[:request_id],
+        ctx[:subject],
+        e.id
+      ],
+      ":"
+    )
   end
 
   defp script_result(n) when is_number(n), do: number_score(n, nil, "scored by script")

@@ -162,8 +162,8 @@ end
 
 defmodule Ket.Ops.AI.Spend.Query do
   @moduledoc "Op `ai_spend.query` (04 §18.1): AI spend per window, optionally grouped."
-  alias Ket.AI.{Spend, Window}
   alias Ket.AI.Observe.Read
+  alias Ket.AI.{Spend, Window}
   alias Ket.Error
   alias OpenApiSpex.Schema
 
@@ -279,16 +279,30 @@ defmodule Ket.Ops.AI.Spend.Query do
     tz = Spend.tz(env_id)
     to = parse(input.to) || DateTime.utc_now()
 
-    from =
-      parse(input.from) ||
-        DateTime.from_unix!(
-          Enum.reduce(1..30, Window.start(period, DateTime.to_unix(to), tz), fn _, s ->
-            Window.prev(period, s, tz)
-          end)
-        )
+    from = parse(input.from) || default_from(period, to, tz)
 
+    with :ok <- check_window(input.period, period, from, to),
+         {:ok, rows} <-
+           Read.spend(
+             env_id,
+             %{period: period, tz: tz, from: from, to: to, group_by: @groups[input.group_by]},
+             Keyword.take(opts, [:conn])
+           ),
+         do: {:ok, %{period: Atom.to_string(period), timezone: tz, rows: rows}}
+  end
+
+  # 30 periods back from the one holding `to`
+  defp default_from(period, to, tz) do
+    DateTime.from_unix!(
+      Enum.reduce(1..30, Window.start(period, DateTime.to_unix(to), tz), fn _, s ->
+        Window.prev(period, s, tz)
+      end)
+    )
+  end
+
+  defp check_window(unit, period, from, to) do
     cond do
-      period == nil or (input.period && input.period not in @units) ->
+      period == nil or (unit && unit not in @units) ->
         {:error, Error.new(:invalid_input, "period is not a window unit")}
 
       DateTime.compare(from, to) != :lt ->
@@ -298,15 +312,7 @@ defmodule Ket.Ops.AI.Spend.Query do
         {:error, Error.new(:invalid_input, "minute periods cover at most one day")}
 
       true ->
-        group = @groups[input.group_by]
-
-        with {:ok, rows} <-
-               Read.spend(
-                 env_id,
-                 %{period: period, tz: tz, from: from, to: to, group_by: group},
-                 Keyword.take(opts, [:conn])
-               ),
-             do: {:ok, %{period: Atom.to_string(period), timezone: tz, rows: rows}}
+        :ok
     end
   end
 

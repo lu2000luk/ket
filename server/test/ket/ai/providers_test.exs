@@ -4,8 +4,10 @@ defmodule Ket.AI.ProvidersTest do
   use Ket.RepoCase, async: false
 
   alias Ket.{Actor, Ops, Secrets, Tenancy}
-  alias Ket.AI.{Provider, Providers, Redacted}
+  alias Ket.AI.{Provider, Providers, Redacted, Snapshot}
   alias Ket.Audit.Entry
+  alias Ket.Ops.AI.Schemas
+  alias Ket.Scripts.Store
   alias Ket.Secrets.Value
   alias Ket.Tenancy.{Member, Membership, ProjectGrant}
 
@@ -246,7 +248,7 @@ defmodule Ket.AI.ProvidersTest do
     assert {:ok, %{drain_max_ms: 60_000}} =
              run("ai_settings.update", c.owner, %{"env_id" => id, "drain_max_ms" => 60_000})
 
-    assert %{drain_max_ms: 60_000} = Ket.AI.Snapshot.get(id)
+    assert %{drain_max_ms: 60_000} = Snapshot.get(id)
     assert {:ok, %{drain_max_ms: 60_000}} = run("ai_settings.update", c.owner, %{"env_id" => id})
 
     assert {:error, %{code: :invalid_input}} =
@@ -258,7 +260,7 @@ defmodule Ket.AI.ProvidersTest do
     assert {:ok, %{drain_max_ms: nil}} =
              run("ai_settings.update", c.owner, %{"env_id" => id, "drain_max_ms" => 0})
 
-    assert %{drain_max_ms: nil} = Ket.AI.Snapshot.get(id)
+    assert %{drain_max_ms: nil} = Snapshot.get(id)
   end
 
   test "<slug>/<model> resolves project first, then org, behind the direct access toggle", c do
@@ -435,7 +437,7 @@ defmodule Ket.AI.ProvidersTest do
 
     # custom needs a js script of the project; never at org level
     {:ok, script} =
-      Ket.Scripts.Store.create_script(%{
+      Store.create_script(%{
         project_id: c.p.id,
         slug: "conv",
         name: "Conv",
@@ -611,10 +613,10 @@ defmodule Ket.AI.ProvidersTest do
     refs = %{api_key_secret: "DB_PASSWORD"}
 
     assert {:error, %{code: :forbidden}} =
-             Ket.Ops.AI.Schemas.secret_ref_allowed(agent, refs, target)
+             Schemas.secret_ref_allowed(agent, refs, target)
 
-    assert :ok = Ket.Ops.AI.Schemas.secret_ref_allowed(padmin, refs, target)
-    assert :ok = Ket.Ops.AI.Schemas.secret_ref_allowed(agent, %{}, target)
+    assert :ok = Schemas.secret_ref_allowed(padmin, refs, target)
+    assert :ok = Schemas.secret_ref_allowed(agent, %{}, target)
 
     # a reused secret is never rotated through api_key
     {:ok, reuse} =

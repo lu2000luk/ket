@@ -23,7 +23,16 @@ defmodule Ket.AI.Catalog do
   """
   import Ecto.Query
 
-  alias Ket.AI.{CatalogEntry, CatalogOverride, Presets, ProviderRow, Providers, Snapshot}
+  alias Ket.AI.{
+    AbortPolicy,
+    CatalogEntry,
+    CatalogOverride,
+    Presets,
+    ProviderRow,
+    Providers,
+    Snapshot
+  }
+
   alias Ket.AI.Catalog.OpenRouter
   alias Ket.{Error, Repo, Tenancy}
 
@@ -234,28 +243,27 @@ defmodule Ket.AI.Catalog do
   """
   @spec entry_at(map(), String.t(), DateTime.t(), map()) :: entry() | nil
   def entry_at(p, model, %DateTime{} = at, overrides \\ %{}) do
-    base =
-      Enum.find_value(sources(p), fn s ->
-        case synced_at(s, model, at) do
-          %CatalogEntry{data: %{"removed" => true}} ->
-            nil
-
-          %CatalogEntry{} = r ->
-            %{data: r.data, origin: "sync", overridden: false, effective_from: r.effective_from}
-
-          nil ->
-            case get_in(@shipped, [s, model]) do
-              nil ->
-                nil
-
-              d ->
-                %{data: d, origin: "shipped", overridden: false, effective_from: @shipped_from}
-            end
-        end
-      end)
-
+    base = Enum.find_value(sources(p), &source_entry_at(&1, model, at))
     with_override(base, Map.get(overrides, {p.id, model}))
   end
+
+  defp source_entry_at(s, model, at) do
+    case synced_at(s, model, at) do
+      %CatalogEntry{data: %{"removed" => true}} ->
+        nil
+
+      %CatalogEntry{} = r ->
+        %{data: r.data, origin: "sync", overridden: false, effective_from: r.effective_from}
+
+      nil ->
+        shipped_entry(get_in(@shipped, [s, model]))
+    end
+  end
+
+  defp shipped_entry(nil), do: nil
+
+  defp shipped_entry(d),
+    do: %{data: d, origin: "shipped", overridden: false, effective_from: @shipped_from}
 
   defp synced_at(source, model, at) do
     Repo.one(
@@ -283,30 +291,8 @@ defmodule Ket.AI.Catalog do
   def cost(nil, _usage, _variant), do: {0, true}
 
   def cost(data, usage, variant) do
-    parts =
-      for {f, price} <- [
-            input: "price_input",
-            output: "price_output",
-            cache_read: "price_cache_read",
-            cache_write_5m: "price_cache_write_5m",
-            cache_write_1h: "price_cache_write_1h"
-          ],
-          billed?(data["billing"], f),
-          do: {Map.get(usage, f, 0) || 0, data[price]}
-
-    units =
-      for {f, price, table} <- [
-            {:images_out, "price_image", "image"},
-            {:video_seconds, "price_video_second", "video_second"},
-            {:audio_seconds_in, "price_audio_second_in", nil},
-            {:audio_seconds_out, "price_audio_second_out", nil},
-            {:input_chars, "price_char_in", nil},
-            {:search_units, "price_search_unit", nil}
-          ],
-          billed?(data["billing"], f),
-          do:
-            {Map.get(usage, f, 0) || 0,
-             unit_price(data, price, table, variant) || in_tokens(f, usage, data)}
+    parts = token_parts(data, usage)
+    units = unit_parts(data, usage, variant)
 
     missing = Enum.any?(parts ++ units, fn {n, p} -> n > 0 and not is_integer(p) end)
     sum = Enum.reduce(parts, 0, fn {n, p}, acc -> acc + n * if(is_integer(p), do: p, else: 0) end)
@@ -319,6 +305,33 @@ defmodule Ket.AI.Catalog do
     request = if is_integer(data["price_request"]), do: data["price_request"], else: 0
     # never 0 for a priced token count, so a stream of tiny requests still reaches a budget
     {max(div(sum + 500_000, 1_000_000), min(sum, 1)) + unit_sum + request, missing}
+  end
+
+  defp token_parts(data, usage) do
+    for {f, price} <- [
+          input: "price_input",
+          output: "price_output",
+          cache_read: "price_cache_read",
+          cache_write_5m: "price_cache_write_5m",
+          cache_write_1h: "price_cache_write_1h"
+        ],
+        billed?(data["billing"], f),
+        do: {Map.get(usage, f, 0) || 0, data[price]}
+  end
+
+  defp unit_parts(data, usage, variant) do
+    for {f, price, table} <- [
+          {:images_out, "price_image", "image"},
+          {:video_seconds, "price_video_second", "video_second"},
+          {:audio_seconds_in, "price_audio_second_in", nil},
+          {:audio_seconds_out, "price_audio_second_out", nil},
+          {:input_chars, "price_char_in", nil},
+          {:search_units, "price_search_unit", nil}
+        ],
+        billed?(data["billing"], f),
+        do:
+          {Map.get(usage, f, 0) || 0,
+           unit_price(data, price, table, variant) || in_tokens(f, usage, data)}
   end
 
   # a model that bills its images as output tokens (gpt-image, Gemini image) has no per-image price (04 §24.1)
@@ -466,7 +479,7 @@ defmodule Ket.AI.Catalog do
       overridden: e.overridden,
       effective_from: e.effective_from,
       direct_access: abort != nil,
-      on_client_abort: Ket.AI.AbortPolicy.label(abort),
+      on_client_abort: AbortPolicy.label(abort),
       data: e.data
     }
   end
@@ -492,30 +505,32 @@ defmodule Ket.AI.Catalog do
           upstream_model: model
         )
 
-      result =
-        if data do
-          row = %CatalogOverride{
-            project_id: project_id,
-            provider_id: provider_id,
-            upstream_model: model,
-            data: data,
-            updated_at: DateTime.utc_now()
-          }
-
-          Repo.insert!(row,
-            on_conflict: {:replace, [:data, :updated_at]},
-            conflict_target: [:project_id, :provider_id, :upstream_model]
-          )
-
-          row
-        else
-          if prev, do: Repo.delete!(prev)
-          nil
-        end
-
+      result = put_override(project_id, provider_id, model, data, prev)
       Repo.after_commit(fn -> Snapshot.flush(:all, prj.org_id) end)
       {:ok, {result, prev}}
     end
+  end
+
+  defp put_override(_project_id, _provider_id, _model, nil, prev) do
+    if prev, do: Repo.delete!(prev)
+    nil
+  end
+
+  defp put_override(project_id, provider_id, model, data, _prev) do
+    row = %CatalogOverride{
+      project_id: project_id,
+      provider_id: provider_id,
+      upstream_model: model,
+      data: data,
+      updated_at: DateTime.utc_now()
+    }
+
+    Repo.insert!(row,
+      on_conflict: {:replace, [:data, :updated_at]},
+      conflict_target: [:project_id, :provider_id, :upstream_model]
+    )
+
+    row
   end
 
   defp project(id) do

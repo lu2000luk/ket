@@ -16,6 +16,7 @@ defmodule KetWeb.AI.Batches do
   alias Ket.AI.{Batches, Files, Snapshot}
   alias Ket.Error
   alias KetWeb.AI
+  alias KetWeb.AI.Proxy
 
   @max_json 1_048_576
 
@@ -32,7 +33,7 @@ defmodule KetWeb.AI.Batches do
   end
 
   defp run(conn, auth, owner, :file_create) do
-    case KetWeb.AI.Proxy.parse_form(conn, Files.max_bytes() + 65_536) do
+    case Proxy.parse_form(conn, Files.max_bytes() + 65_536) do
       {:ok, params, conn} ->
         with {:ok, data, name, ctype} <- upload(params["file"]),
              {:ok, f} <-
@@ -135,6 +136,8 @@ defmodule KetWeb.AI.Batches do
   end
 
   # the uploaded part is read once; Plug removes its temp file when the request process ends
+  # `path` is the temp file Plug.Upload wrote, never request input
+  # sobelow_skip ["Traversal.FileModule"]
   defp upload(%Plug.Upload{path: path, filename: name, content_type: ctype}) do
     case File.read(path) do
       {:ok, data} ->
@@ -208,6 +211,8 @@ defmodule KetWeb.AI.Batches do
     end
   end
 
+  # the path comes from Ket.AI.Files' own storage; the body is sent as a nosniff attachment, never as HTML
+  # sobelow_skip ["Traversal.SendFile", "XSS.SendResp"]
   defp send_content(conn, f, source) do
     conn =
       conn

@@ -49,7 +49,9 @@ defmodule Ket.AI.Evals.Results do
     )
   end
 
-  defp encode(r, now) do
+  defp encode(r, now), do: encode_subject(r, now) ++ encode_score(r) ++ encode_cost(r)
+
+  defp encode_subject(r, now) do
     [
       uuid(r.env_id),
       r[:ts] || now,
@@ -57,14 +59,24 @@ defmodule Ket.AI.Evals.Results do
       r[:online_eval_id] || "",
       r[:item_id] || "",
       r[:request_id] || "",
-      r[:subject] || "",
+      r[:subject] || ""
+    ]
+  end
+
+  defp encode_score(r) do
+    [
       min(r[:subject_index] || 0, 255),
       r[:evaluator_id] || "",
       r[:evaluator_kind] || "",
       r[:score] && r.score / 1,
       bool(r[:passed]),
       r[:reason] || "",
-      r[:error] || "",
+      r[:error] || ""
+    ]
+  end
+
+  defp encode_cost(r) do
+    [
       cut(r[:output] || ""),
       r[:subject_cost_micros] || 0,
       r[:eval_cost_micros] || 0,
@@ -119,17 +131,18 @@ defmodule Ket.AI.Evals.Results do
         "offset" => offset
       }
 
-      case query(sql, params) do
-        {:ok, rows} ->
-          page = rows |> Enum.take(limit) |> Enum.map(&view/1)
-          next = if length(rows) > limit, do: cursor(offset + limit)
-          {:ok, {page, next}}
-
-        {:error, _} ->
-          {:error, Error.new(:unavailable, "ClickHouse did not answer the results query")}
-      end
+      page(query(sql, params), limit, offset)
     end
   end
+
+  defp page({:ok, rows}, limit, offset) do
+    page = rows |> Enum.take(limit) |> Enum.map(&view/1)
+    next = if length(rows) > limit, do: cursor(offset + limit)
+    {:ok, {page, next}}
+  end
+
+  defp page({:error, _}, _limit, _offset),
+    do: {:error, Error.new(:unavailable, "ClickHouse did not answer the results query")}
 
   defp query(sql, params) do
     case Ch.query(conn(:read_conn, Ket.CH.Read), sql, params) do

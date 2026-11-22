@@ -8,8 +8,8 @@ defmodule KetWeb.AIBudgetsTest do
   use Ket.RepoCase, async: false
 
   alias Ket.{Actor, Ops, Tenancy}
-  alias Ket.AI.{Providers, Spend}
   alias Ket.AI.Budgets.Concurrency
+  alias Ket.AI.{Providers, Spend}
   alias Ket.Fixtures.UserToken
 
   @actor %Actor{kind: :system, id: "system"}

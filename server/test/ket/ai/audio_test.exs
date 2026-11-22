@@ -2,7 +2,7 @@ defmodule Ket.AI.AudioTest do
   # Container durations from headers only (04 §24.1): synthetic headers per container.
   use ExUnit.Case, async: true
 
-  alias Ket.AI.Audio
+  alias Ket.AI.{Adapter, Audio}
 
   defp wav(rate, data),
     do:
@@ -78,7 +78,7 @@ defmodule Ket.AI.AudioTest do
 
     ct = fn ct ->
       {_, io} =
-        Ket.AI.Adapter.multipart(%{
+        Adapter.multipart(%{
           "file" => %{"data" => data, "filename" => "a", "content_type" => ct}
         })
 
@@ -94,8 +94,8 @@ defmodule Ket.AI.AudioTest do
 
   test "Google speech SSE: a final frame without a blank line is flushed by feeding one" do
     frame = ~s(data: {"delta":{"data":"#{Base.encode64("pcm")}"}})
-    assert {buf, [], nil} = Ket.AI.Adapter.speech_stream_feed(:gm_tts, "", frame)
-    assert {"", ["pcm"], _} = Ket.AI.Adapter.speech_stream_feed(:gm_tts, buf, "\n\n")
+    assert {buf, [], nil} = Adapter.speech_stream_feed(:gm_tts, "", frame)
+    assert {"", ["pcm"], _} = Adapter.speech_stream_feed(:gm_tts, buf, "\n\n")
   end
 
   test "FLAC from STREAMINFO" do
