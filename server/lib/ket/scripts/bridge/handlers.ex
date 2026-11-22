@@ -242,11 +242,11 @@ defmodule Ket.Scripts.Bridge.Handlers do
     for line <- lines, is_map(line) do
       level = Map.get(@levels, line["lvl"], :info)
       # 03 §11: secret values this invocation received never reach the log
+      # the exact-value scrub first: a cut or redacted copy of a secret would no longer match
       msg =
-        Secrets.scrub(
-          call.inv,
-          line["msg"] |> to_string() |> Observe.Redact.scrub() |> String.slice(0, @max_line)
-        )
+        Secrets.scrub(call.inv, to_string(line["msg"]))
+        |> Observe.Redact.scrub()
+        |> String.slice(0, @max_line)
 
       Logger.log(level, "script #{call.inv}: " <> msg)
     end
@@ -267,11 +267,11 @@ defmodule Ket.Scripts.Bridge.Handlers do
     for line <- Enum.take(logs, @max_lines), is_map(line) do
       level = Map.get(@levels, line["lvl"], :info)
 
+      # the exact-value scrub first: a cut or redacted copy of a secret would no longer match
       msg =
-        Secrets.scrub(
-          call.inv,
-          line["msg"] |> to_string() |> Observe.Redact.scrub() |> String.slice(0, @max_line)
-        )
+        Secrets.scrub(call.inv, to_string(line["msg"]))
+        |> Observe.Redact.scrub()
+        |> String.slice(0, @max_line)
 
       Logger.log(level, "script #{call.inv}: " <> msg)
     end

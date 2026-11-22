@@ -5,7 +5,7 @@ defmodule Ket.SecretsTest do
   alias Ket.{Actor, Ops, Secrets, Tenancy}
   alias Ket.Audit.Entry
   alias Ket.Scripts.EgressPolicy
-  alias Ket.Secrets.Value
+  alias Ket.Secrets.{Cache, Value}
   alias Ket.Tenancy.{Member, ProjectGrant}
 
   @value "https://discord.com/api/webhooks/1/tok3n-prod"
@@ -255,5 +255,17 @@ defmodule Ket.SecretsTest do
 
       assert [_, _] = Repo.all(from(e in Entry, where: e.op == "script_egress.update"))
     end
+  end
+
+  test "the plaintext cache ignores a put from a read that started before a drop" do
+    key = {"prj_cache_gen", "env_x", "NAME"}
+    assert {:miss, gen} = Cache.fetch(key)
+    Cache.drop("prj_cache_gen")
+    Cache.put(key, "replaced", gen)
+    assert {:miss, gen2} = Cache.fetch(key)
+
+    Cache.put(key, "current", gen2)
+    assert {:ok, "current"} = Cache.fetch(key)
+    Cache.drop("prj_cache_gen")
   end
 end

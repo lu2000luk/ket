@@ -1009,6 +1009,8 @@ defmodule Ket.Connectors do
   @doc "Updates the project's connector settings."
   def update_settings(project_id, %{} = attrs) do
     with p when not is_nil(p) <- Ket.Tenancy.get_project(project_id),
+         # re-read under a row lock, so a concurrent settings writer (script_egress.update) is not reverted
+         p = Ket.Tenancy.lock_project(p),
          old = read_settings(p),
          new = Map.merge(old, Map.take(attrs, [:model_queries])),
          settings =

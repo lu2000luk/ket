@@ -222,9 +222,9 @@ defmodule Ket.Secrets do
       {:ok, v} ->
         {:ok, v}
 
-      :miss ->
+      {:miss, gen} ->
         with {:ok, v, _} <- reveal_by_name(project_id, env_id, name) do
-          Cache.put(key, v)
+          Cache.put(key, v, gen)
           {:ok, v}
         end
     end

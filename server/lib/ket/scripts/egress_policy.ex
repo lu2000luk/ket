@@ -104,14 +104,17 @@ defmodule Ket.Scripts.EgressPolicy do
     end
   end
 
-  @doc "The parsed policy of `project_id`, cached per node for 10 s. App DB unreachable: the defaults, for 2 s."
-  @spec rules(String.t()) :: t()
-  def rules(project_id) do
+  @doc """
+  The parsed policy of `project_id`, cached per node for 10 s. App DB unreachable: the last cached policy for 2 s
+  more, else `unavailable` (fail closed, never the permissive defaults).
+  """
+  @spec rules(String.t(), (String.t() -> struct() | nil)) :: t() | {:error, Error.t()}
+  def rules(project_id, get_project \\ &Ket.Tenancy.get_project/1) do
     now = System.monotonic_time(:millisecond)
 
     case lookup(project_id) do
       {p, expires} when expires > now -> p
-      _ -> load(project_id, now)
+      cached -> load(project_id, now, cached, get_project)
     end
   end
 
@@ -124,9 +127,9 @@ defmodule Ket.Scripts.EgressPolicy do
     ArgumentError -> nil
   end
 
-  defp load(project_id, now) do
+  defp load(project_id, now, cached, get_project) do
     s =
-      case Ket.Tenancy.get_project(project_id) do
+      case get_project.(project_id) do
         nil -> @defaults
         p -> effective(p.settings)
       end
@@ -138,7 +141,13 @@ defmodule Ket.Scripts.EgressPolicy do
         "script egress settings of #{project_id} unavailable: #{Exception.message(e)}"
       )
 
-      put(project_id, compile(@defaults), now + 2_000)
+      case cached do
+        {p, _} ->
+          put(project_id, p, now + 2_000)
+
+        nil ->
+          {:error, Error.new(:unavailable, "the project's egress policy could not be loaded")}
+      end
   end
 
   @doc false

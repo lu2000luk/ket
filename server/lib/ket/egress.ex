@@ -66,7 +66,8 @@ defmodule Ket.Egress do
     deny = Keyword.get(opts, :deny, [])
     # an explicitly allowed target may be private (01 §13 per-target override)
     private? = Keyword.get(opts, :allow_private, false) or allow != []
-    host = String.downcase(host)
+    # `host.` resolves like `host`, so the rules must see it without the root dot
+    host = host |> String.downcase() |> String.trim_trailing(".")
 
     with {:ok, [ip | _] = ips} <- addresses(host) do
       cond do
@@ -163,14 +164,18 @@ defmodule Ket.Egress do
          if(mode == :any, do: Enum.any?(ips, in_any?), else: Enum.all?(ips, in_any?)))
   end
 
-  defp in_cidr?(ip, {:cidr, net, bits}) do
-    {n1, a} = int(v4_of(ip))
+  # an IPv6 address that carries an IPv4 one (the forms blocked/2 judges as IPv4) matches IPv4 rules too
+  defp in_cidr?(ip, cidr), do: cidr_hit?(ip, cidr) or cidr_hit?(v4_of(ip), cidr)
+
+  defp cidr_hit?(ip, {:cidr, net, bits}) do
+    {n1, a} = int(ip)
     {n2, b} = int(net)
     n1 == n2 and a >>> (n1 - bits) == b >>> (n2 - bits)
   end
 
-  # an IPv4-mapped IPv6 address matches IPv4 rules
-  defp v4_of({0, 0, 0, 0, 0, 0xFFFF, x, y}), do: v4(x, y)
+  defp v4_of({0, 0, 0, 0, 0, m, x, y}) when m in [0, 0xFFFF], do: v4(x, y)
+  defp v4_of({0x64, 0xFF9B, 0, 0, 0, 0, x, y}), do: v4(x, y)
+  defp v4_of({0x2002, x, y, _, _, _, _, _}), do: v4(x, y)
   defp v4_of(ip), do: ip
 
   defp int({a, b, c, d}), do: {32, (a <<< 24) + (b <<< 16) + (c <<< 8) + d}

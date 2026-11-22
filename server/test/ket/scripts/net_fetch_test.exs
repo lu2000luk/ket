@@ -5,7 +5,7 @@ defmodule Ket.Scripts.NetFetchTest do
   import ExUnit.CaptureLog
 
   alias Ket.{Actor, Ops, Secrets, Tenancy}
-  alias Ket.Scripts.Bridge
+  alias Ket.Scripts.{Bridge, EgressPolicy}
 
   @tok "s3cr3t-token-value"
 
@@ -45,6 +45,13 @@ defmodule Ket.Scripts.NetFetchTest do
     defp route(conn, "/echo", _) do
       auth = conn |> get_req_header("authorization") |> List.first() || ""
       conn |> put_resp_header("x-echo", auth) |> send_resp(200, "echoed")
+    end
+
+    # echoes the request's credentials in the body, and reports the raw query string
+    defp route(conn, "/echo-body", _) do
+      send(Application.fetch_env!(:ket, :net_fetch_test_pid), {:query, conn.query_string})
+      auth = conn |> get_req_header("authorization") |> List.first() || ""
+      send_resp(conn, 200, "you sent " <> auth)
     end
 
     # never answers in time: the caller's timeout ends it (the handler dies with the test)
@@ -188,6 +195,71 @@ defmodule Ket.Scripts.NetFetchTest do
 
       assert_received {:upstream, "GET", _, "/hooked/very-secret-path/extra", _, _}
       assert url == ref("HOOK") <> "/extra"
+    end
+
+    test "a ref past the start of the URL is not filled in; an echoed secret is masked in the body",
+         c do
+      inv = invocation(c)
+
+      # e.g. fetch(endUserAvatarUrl) with `?k=<ref>` planted by the end user: sent as it is
+      assert {200, %{"data" => %{"status" => 200, "body_b64" => b64}}} =
+               fetch(c, inv, %{
+                 url_ref: c.base <> "/echo-body?k=" <> ref("HOOK"),
+                 headers: %{"authorization" => "Bearer " <> ref("TOK")}
+               })
+
+      assert_received {:upstream, "GET", _, "/echo-body", %{"authorization" => "Bearer " <> @tok},
+                       _}
+
+      assert_received {:query, q}
+      assert URI.decode_query(q) == %{"k" => ref("HOOK")}
+      refute q =~ "very-secret-path"
+      assert Base.decode64!(b64) == "you sent Bearer " <> ref("TOK")
+
+      # an unknown name past the start is not looked up either (no not_found oracle)
+      assert {200, _} = fetch(c, inv, %{url_ref: c.base <> "/x?k=" <> ref("MISSING")})
+    end
+
+    @tag :capture_log
+    test "log lines are scrubbed before they are cut and redacted", c do
+      inv = invocation(c)
+      assert {200, _} = op(c, inv, "secrets.get", %{name: "TOK"})
+
+      log =
+        capture_log([level: :debug], fn ->
+          assert {200, _} =
+                   op(c, inv, "log.flush", %{
+                     lines: [%{lvl: "error", msg: String.duplicate("a", 4_090) <> @tok}]
+                   })
+        end)
+
+      refute log =~ String.slice(@tok, 0, 6)
+    end
+
+    @tag :capture_log
+    test "app DB down: the last cached policy stays, none cached is unavailable (fail closed)",
+         c do
+      down = fn _ -> raise DBConnection.ConnectionError, "pool exhausted" end
+      EgressPolicy.invalidate(c.p.id)
+      assert {:error, %{code: :unavailable}} = EgressPolicy.rules(c.p.id, down)
+
+      strict = %{block_private: true, allow: [], deny: [{:cidr, {10, 20, 0, 0}, 16}]}
+      # an expired entry: the load fails, so it is kept instead of the permissive defaults
+      :ets.insert(EgressPolicy.table(), {c.p.id, strict, 0})
+      assert EgressPolicy.rules(c.p.id, down) == strict
+      EgressPolicy.invalidate(c.p.id)
+    end
+
+    test "a registry that cannot record the values refuses instead of crashing with them", c do
+      inv = invocation(c)
+      :sys.suspend(Bridge.Registry)
+
+      try do
+        assert {:error, %Ket.Error{code: :unavailable}} =
+                 Bridge.Registry.track_secrets(inv, %{"TOK" => @tok})
+      after
+        :sys.resume(Bridge.Registry)
+      end
     end
 
     test "per environment: staging gets staging values; unknown names are not_found", c do

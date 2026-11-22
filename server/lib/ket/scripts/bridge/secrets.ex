@@ -17,10 +17,9 @@ defmodule Ket.Scripts.Bridge.Secrets do
 
   @doc "Bridge op `secrets.get`: `{name}` -> `{value}`; the value is recorded for scrubbing."
   def get(call, %{"name" => name}) when is_binary(name) do
-    with {:ok, v} <- lookup(call, name) do
-      track(call, %{name => v})
-      {:ok, %{value: v}}
-    end
+    with {:ok, v} <- lookup(call, name),
+         :ok <- track(call, %{name => v}),
+         do: {:ok, %{value: v}}
   end
 
   def get(_call, _args), do: {:error, Error.new(:invalid_input, "secrets.get needs name")}
