@@ -34,6 +34,7 @@ defmodule Ket.AI.Conversations do
   @system ~w(system developer)
   @timeout_ms 5
   @idle_ms 1_800_000
+  @retention_ms 90 * 86_400_000
   @pin_ttl_min 60
 
   @type ident :: %{
@@ -62,7 +63,7 @@ defmodule Ket.AI.Conversations do
         header(headers, "x-session-id"),
         header(headers, "ket-conversation-id")
       ]
-      |> Enum.find(&(is_binary(&1) and byte_size(&1) in 1..@max_explicit))
+      |> Enum.find(&valid_key?/1)
 
     cond do
       explicit ->
@@ -97,6 +98,12 @@ defmodule Ket.AI.Conversations do
         nil
     end
   end
+
+  # headers may carry obs-text: a key that is not UTF-8 or holds NUL would fail the row insert and JSON encoding
+  defp valid_key?(k),
+    do:
+      is_binary(k) and byte_size(k) in 1..@max_explicit and String.valid?(k) and
+        not String.contains?(k, <<0>>)
 
   @doc "The conversation an Op names: a `cnv_` id, or the app's own id (as `ket-conversation-id` would)."
   @spec explicit(String.t(), String.t(), String.t() | nil) :: ident()
@@ -144,13 +151,16 @@ defmodule Ket.AI.Conversations do
   defp system?(%{"role" => r}), do: r in @system
   defp system?(_), do: false
 
-  @doc "JSON with object keys sorted (the canonical bytes of 04 §8.4); `nil` is empty."
+  @doc """
+  JSON with object keys sorted (the canonical bytes of 04 §8.4); `nil` is empty. `cache_control` keys are left out:
+  clients move those markers to the latest turn, which would split the conversation.
+  """
   @spec canonical(term()) :: iodata()
   def canonical(nil), do: ""
   def canonical(term), do: :json.encode(term, &encoder/2)
 
   defp encoder(m, enc) when is_map(m),
-    do: :json.encode_key_value_list(Enum.sort(Map.to_list(m)), enc)
+    do: :json.encode_key_value_list(Enum.sort(Map.to_list(Map.delete(m, "cache_control"))), enc)
 
   defp encoder(other, enc), do: :json.encode_value(other, enc)
 
@@ -242,8 +252,15 @@ defmodule Ket.AI.Conversations do
 
   defp fx_change("ai.conversation.set_metadata", %{"key" => k} = e, acc, _aliases)
        when is_binary(k) and byte_size(k) in 1..100 do
-    v = e["value"] |> to_string() |> String.slice(0, 1_000)
-    Map.update(acc, :metadata, %{k => v}, &Map.put(&1, k, v))
+    # scalars only: a map or list from a script would raise in to_string/1 on the request path
+    case e["value"] do
+      v when is_binary(v) or is_number(v) or is_boolean(v) ->
+        v = v |> to_string() |> String.slice(0, 1_000)
+        Map.update(acc, :metadata, %{k => v}, &Map.put(&1, k, v))
+
+      _ ->
+        acc
+    end
   end
 
   defp fx_change("ai.conversation.clear_overrides", _e, acc, _aliases),
@@ -502,6 +519,34 @@ defmodule Ket.AI.Conversations do
     {:ok, ended}
   end
 
+  @doc """
+  Retention: deletes conversations ended more than `conversation_retention_ms` (90 days) ago, their `ai_conversations`
+  row and their `shard_state` entry, at most `limit` per call. Untrusted session ids would otherwise grow both tables
+  forever.
+  """
+  @spec purge(keyword()) :: {:ok, non_neg_integer()}
+  def purge(opts \\ []) do
+    cutoff =
+      DateTime.add(
+        DateTime.utc_now(),
+        -Keyword.get(opts, :retention_ms, cfg(:conversation_retention_ms, @retention_ms)),
+        :millisecond
+      )
+
+    rows =
+      Repo.all(
+        from c in Conversation,
+          where: c.ended_at < ^cutoff,
+          select: {c.env_id, c.id},
+          limit: ^Keyword.get(opts, :limit, 1_000)
+      )
+
+    :ok = Ket.Shard.Store.DB.delete(for {env, id} <- rows, do: {env, {:cnv, id}})
+    ids = Enum.map(rows, &elem(&1, 1))
+    {n, _} = Repo.delete_all(from c in Conversation, where: c.id in ^ids)
+    {:ok, n}
+  end
+
   @doc false
   def end_op(state, fallback, cutoff_ms, now) do
     e = Map.get(state, :cnv) || fallback
@@ -537,7 +582,8 @@ defmodule Ket.AI.Conversations do
     }
 
     case Dispatch.run(r.env_id, "ai.conversation.ended", fn -> ctx end,
-           trigger_id: r.id <> ":ended",
+           # per end: a reopened conversation ends again, and its bridge writes must not dedupe as replays
+           trigger_id: "#{r.id}:ended:#{r.ended_ms}",
            user: r.user_id
          ) do
       %Task{} = t ->
@@ -614,7 +660,7 @@ defmodule Ket.AI.Conversations do
     with {:ok, ident} <- ref(env_id, ref) do
       case Ket.Shard.read(key(ident), {__MODULE__, :peek, []}, timeout: 2_000) do
         {:ok, %{} = e} ->
-          {:ok, entry_view(e, Repo.get(Conversation, ident.id))}
+          {:ok, entry_view(e, Repo.get_by(Conversation, id: ident.id, env_id: env_id))}
 
         _ ->
           case Repo.get_by(Conversation, id: ident.id, env_id: env_id) do

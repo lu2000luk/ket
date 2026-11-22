@@ -137,6 +137,81 @@ defmodule Ket.AI.ConversationsTest do
 
     # request effects are not conversation changes
     assert Conversations.changes([%{"t" => "ai.tag", "key" => "a", "value" => "b"}]) == %{}
+
+    # a non-scalar metadata value is ignored instead of raising on the request path
+    assert Conversations.changes([
+             %{"t" => "ai.conversation.set_metadata", "key" => "k", "value" => %{"a" => 1}},
+             %{"t" => "ai.conversation.set_metadata", "key" => "n", "value" => 3}
+           ]) == %{metadata: %{"n" => "3"}}
+  end
+
+  test "identity hardening: invalid header keys are ignored, cache_control does not split", c do
+    first = %{"role" => "user", "content" => "hi"}
+    body = %{"messages" => [first]}
+    derived = Conversations.identify(c.env, :oa_chat, body, [], {"usr_a", nil})
+
+    for bad <- [<<0xFF, 0xFE>>, "a" <> <<0>> <> "b"] do
+      assert Conversations.identify(
+               c.env,
+               :oa_chat,
+               body,
+               [{"x-session-id", bad}],
+               {"usr_a", nil}
+             ) ==
+               derived
+    end
+
+    marked = %{"messages" => [Map.put(first, "cache_control", %{"type" => "ephemeral"})]}
+    assert Conversations.identify(c.env, :oa_chat, marked, [], {"usr_a", nil}).id == derived.id
+  end
+
+  test "a cnv_ id sent from another env never overwrites this env's row", c do
+    env = Repo.get!(Ket.Tenancy.Environment, c.env)
+
+    {:ok, other} =
+      Tenancy.create_environment(%{
+        project_id: env.project_id,
+        slug: "stg",
+        name: "S",
+        kind: :staging
+      })
+
+    ident = Conversations.explicit(c.env, "mine")
+    Conversations.record(Conversations.open(ident), %{usage: %{input: 1, output: 1}, messages: 1})
+    eventually(fn -> match?(%{entry: %{turns: 1}}, Conversations.open(ident)) end)
+    :ok = Writer.flush()
+
+    # env `other` names the same cnv_ id (it leaked through a response header)
+    foreign = Conversations.explicit(other.id, ident.id, "usr_x")
+    assert foreign.id == ident.id
+    fc = Conversations.open(foreign)
+    Conversations.record(fc, %{usage: %{input: 9, output: 9}, messages: 5})
+    Conversations.record(fc, %{usage: %{input: 9, output: 9}, messages: 5})
+    eventually(fn -> match?(%{entry: %{turns: 2}}, Conversations.open(foreign)) end)
+    :ok = Writer.flush()
+
+    assert %{env_id: env_id, turns: 1, user_id: nil} = Repo.get(Ket.AI.Conversation, ident.id)
+    assert env_id == c.env
+  end
+
+  test "retention: conversations ended past it are deleted, shard rows too", c do
+    ident = Conversations.explicit(c.env, "old-1", nil)
+    Conversations.record(Conversations.open(ident), %{usage: %{input: 1, output: 1}, messages: 1})
+    eventually(fn -> match?(%{state: "ok"}, Conversations.open(ident)) end)
+    :ok = Writer.flush()
+
+    assert {:ok, 0} = Conversations.purge(retention_ms: -60_000)
+    assert {:ok, 1} = Conversations.end_idle(idle_ms: -60_000)
+    :ok = Writer.flush()
+    assert {:ok, 0} = Conversations.purge()
+    assert {:ok, 1} = Conversations.purge(retention_ms: -60_000)
+    assert Repo.get(Ket.AI.Conversation, ident.id) == nil
+
+    key = {c.env, {:cnv, "cnv_retention_probe"}}
+    {:ok, []} = Ket.Shard.Store.DB.write(nil, [{key, %{a: 1}, 0, 1}])
+    assert {:ok, {%{a: 1}, 1}} = Ket.Shard.Store.DB.load(nil, key)
+    :ok = Ket.Shard.Store.DB.delete([key])
+    assert {:ok, {%{}, 0}} = Ket.Shard.Store.DB.load(nil, key)
   end
 
   test "the owner counts every request; the row follows; Ops read and override", c do

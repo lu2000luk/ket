@@ -325,6 +325,22 @@ defmodule KetWeb.AIConversationsTest do
     assert %{"id" => ^cnv, "turns" => 4} = ended["conversation"]
   end
 
+  test "the effort override is clamped to the overriding model's levels, not the requested one's",
+       c do
+    {:ok, _} =
+      Catalog.override(c.prj.id, c.provider, "cheap", %{
+        "kind" => "chat",
+        "effort_levels" => ["medium", "high"]
+      })
+
+    assert {:ok, _} =
+             Conversations.set_override(c.env, "c-eff", %{model: "cheaper", effort: "low"})
+
+    r = chat(c, "default", [%{role: "user", content: "x"}], [{"ket-conversation-id", "c-eff"}])
+    assert h(r, "ket-model") == "cheaper"
+    assert %{"model" => "cheap", "reasoning_effort" => "medium"} = upstream().json
+  end
+
   # --- ket.auto pin and app-API overrides ---------------------------------------------------------------------------
 
   test "ket.auto is pinned per conversation; set_override and clear_override route the next requests",

@@ -512,23 +512,28 @@ defmodule Ket.AI.Router do
 
     e = st.conv.entry
     params = Map.merge(st.params, Hooks.params(input.req.format, e.params_override || %{}))
-    st = %{st | params: Map.merge(params, effort(snap, input.req, st.targets, e.effort_override))}
     decision = "#{st.conv.state}, #{fired}"
 
-    case e.model_override do
-      nil ->
-        {:ok, st, decision}
+    {st, decision} =
+      case e.model_override do
+        nil ->
+          {st, decision}
 
-      m ->
-        case resolve(snap, input, m, :sk) do
-          {:ok, name, ts, _} ->
-            {:ok, Map.merge(st, %{model: name, targets: ts, reason: "conversation"}),
-             "#{decision}, override #{name}"}
+        m ->
+          case resolve(snap, input, m, :sk) do
+            {:ok, name, ts, _} ->
+              {Map.merge(st, %{model: name, targets: ts, reason: "conversation"}),
+               "#{decision}, override #{name}"}
 
-          {:error, err} ->
-            {:ok, st, "#{decision}, override #{m} ignored: #{err.code}"}
-        end
-    end
+            {:error, err} ->
+              {st, "#{decision}, override #{m} ignored: #{err.code}"}
+          end
+      end
+
+    # after the model override: the effort is clamped to the levels of the model actually called
+    {:ok,
+     %{st | params: Map.merge(params, effort(snap, input.req, st.targets, e.effort_override))},
+     decision}
   end
 
   # persists a request's conversation changes and notes what moves the prompt cache
