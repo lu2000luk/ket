@@ -1,4 +1,5 @@
-// Sends dotnet-exception to SENTRY_DSN (set by ../record.mjs --family dotnet).
+// Sends dotnet-exception to SENTRY_DSN (set by ../record.mjs --family dotnet or ../smoke.mjs --sdk dotnet);
+// prints an `event_id=<hex>` line for the smoke.
 using Sentry;
 
 using (SentrySdk.Init(o =>
@@ -28,7 +29,7 @@ using (SentrySdk.Init(o =>
     }
     catch (Exception b)
     {
-        SentrySdk.CaptureException(b);
+        Console.WriteLine($"event_id={SentrySdk.CaptureException(b)}");
     }
     await SentrySdk.FlushAsync(TimeSpan.FromSeconds(5));
 }

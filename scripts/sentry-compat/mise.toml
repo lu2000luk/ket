@@ -1,0 +1,5 @@
+# Toolchains for the Python, Go and .NET Sentry SDK runs (record.mjs, smoke.mjs); the root mise.toml does not carry them.
+[tools]
+python = "3.13.12"
+go = "1.26.4"
+dotnet = "10.0.103"

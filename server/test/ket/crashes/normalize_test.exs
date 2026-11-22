@@ -56,7 +56,9 @@ defmodule Ket.Crashes.NormalizeTest do
        ["System.IO.IOException", "System.InvalidOperationException"], "u_123", []},
       {"cocoa-exception", "cocoa", "fatal", false, ["EXC_BAD_ACCESS"], "u_42", ["attachment"]},
       {"android-exception", "java", "error", false, ["IllegalStateException", "RuntimeException"],
-       "u_7", ["client_report"]}
+       "u_7", ["client_report"]},
+      {"android-attachment", "java", "error", true, ["NullPointerException"], "u_7",
+       ["attachment", "attachment"]}
     ]
 
     for {name, platform, level, handled, types, user, others} <- @cases do
@@ -122,7 +124,7 @@ defmodule Ket.Crashes.NormalizeTest do
     end
 
     test "session envelopes carry no crash" do
-      for name <- ["node-session", "node-sessions"] do
+      for name <- ~w(node-session node-sessions cocoa-session android-session) do
         {r, nil} = fixture(name)
         assert r.warnings == %{deferred_item: 1}
       end

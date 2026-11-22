@@ -1,4 +1,5 @@
-// Sends go-exception and go-message to SENTRY_DSN (set by ../record.mjs --family go).
+// Sends go-exception and go-message to SENTRY_DSN (set by ../record.mjs --family go or ../smoke.mjs --sdk go);
+// prints one `event_id=<hex>` line per event for the smoke.
 package main
 
 import (
@@ -28,12 +29,20 @@ func main() {
 	})
 
 	cause := errors.New("database connection refused")
-	sentry.CaptureException(fmt.Errorf("failed to load dashboard: %w", cause))
+	printID(sentry.CaptureException(fmt.Errorf("failed to load dashboard: %w", cause)))
 	if !sentry.Flush(5 * time.Second) {
 		os.Exit(1)
 	}
-	sentry.CaptureMessage("hello")
+	printID(sentry.CaptureMessage("hello"))
 	if !sentry.Flush(5 * time.Second) {
 		os.Exit(1)
 	}
+}
+
+func printID(id *sentry.EventID) {
+	if id == nil {
+		fmt.Fprintln(os.Stderr, "event dropped by the SDK")
+		os.Exit(1)
+	}
+	fmt.Printf("event_id=%s\n", *id)
 }

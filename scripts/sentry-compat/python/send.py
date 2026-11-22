@@ -1,4 +1,5 @@
-# Sends python-exception and python-message to SENTRY_DSN (set by ../record.mjs --family python).
+# Sends python-exception and python-message to SENTRY_DSN (set by ../record.mjs --family python or
+# ../smoke.mjs --sdk python); prints one `event_id=<hex>` line per event for the smoke.
 import os
 
 import sentry_sdk
@@ -21,8 +22,8 @@ try:
     except ConnectionError as a:
         raise RuntimeError("failed to load dashboard") from a
 except RuntimeError as b:
-    sentry_sdk.capture_exception(b)
+    print(f"event_id={sentry_sdk.capture_exception(b)}")
 sentry_sdk.flush()
 
-sentry_sdk.capture_message("hello", level="warning")
+print(f"event_id={sentry_sdk.capture_message('hello', level='warning')}")
 sentry_sdk.flush()

@@ -1,0 +1,3 @@
+{"sent_at":"2026-11-21T18:00:05.000Z","sdk":{"name":"sentry.cocoa","version":"8.40.0"}}
+{"type":"session","length":278}
+{"sid":"3c2b1a09-8f7e-4d6c-9b5a-4f3e2d1c0b9a","did":"u_42","init":false,"seq":3,"started":"2026-11-21T17:58:00.000Z","timestamp":"2026-11-21T18:00:00.250Z","status":"crashed","errors":1,"duration":120.25,"attrs":{"release":"com.example.app@2.0.1+45","environment":"production"}}

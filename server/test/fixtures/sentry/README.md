@@ -6,7 +6,7 @@ path, query, the relevant headers and a note. All were recorded on 2026-11-21 by
 `scripts/sentry-compat/record.mjs`. It runs a capture listener on 127.0.0.1 and answers
 `200 {"id":"<event_id>"}`. The DSN is `http://ket_pk_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA@127.0.0.1:<port>/i/v1/sentry/7`,
 so it has a non-hex Ket key and a path prefix. Every SDK accepted both and POSTed to
-`/i/v1/sentry/api/7/envelope/`. Two fixtures are hand-built (see below); the rest are recordings.
+`/i/v1/sentry/api/7/envelope/`. Five fixtures are hand-built (see below); the rest are recordings.
 
 | Fixture | SDK | Version | Auth | Encoding |
 | --- | --- | --- | --- | --- |
@@ -32,7 +32,10 @@ envelope bytes, not its exact gzip stream.
 `view_hierarchy` attachment) and `android-exception` (`sentry.java.android` 7.20.0 shape: a chained
 Java exception, a `proguard` debug image, a `client_report` item) were written by hand from the
 Sentry envelope and event payload docs (develop.sentry.dev), because neither SDK can run on this
-machine (no macOS, no Android device). Their `.json` notes say so.
+machine (no macOS, no Android device). The same SDK shapes cover sessions and attachments:
+`cocoa-session` (the `crashed` session update sent on the next launch), `android-session` (a clean
+`exited` session) and `android-attachment` (a handled `NullPointerException` with a 1x1 PNG `screenshot.png`
+and a text `app.log` attachment; item lengths computed, not typed). Their `.json` notes say so.
 
 ## Re-recording
 
@@ -51,3 +54,7 @@ node record.mjs --family dotnet -- "$TEMP/ket-sentry-dotnet/SentryCompat.exe"
 
 The listener keeps only the first envelope of each SDK-initiated item type (`session`,
 `sessions`), because the SDK repeats them on every flush.
+
+The live counterpart is the `sentry-sdk` CI job: `smoke.mjs` sends real events with `@sentry/node`, and with
+`python/send.py`, `go/` and `dotnet/` (`node smoke.mjs --sdk <name> -- <cmd...>`; each prints `event_id=<hex>` lines),
+to a composed Ket and waits for every id in `ket.crash_occurrences`. Toolchains for those three: `scripts/sentry-compat/mise.toml`.
