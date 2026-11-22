@@ -1,0 +1,116 @@
+{
+  "expect": {
+    "gm_gen": {
+      "candidates": [
+        {
+          "content": {
+            "parts": [
+              {
+                "text": "Hello!"
+              }
+            ],
+            "role": "model"
+          },
+          "finishReason": "STOP",
+          "index": 0
+        }
+      ],
+      "modelVersion": "claude-sonnet-5-5",
+      "responseId": "msg_1",
+      "usageMetadata": {
+        "cachedContentTokenCount": 1000,
+        "candidatesTokenCount": 12,
+        "promptTokenCount": 1030,
+        "totalTokenCount": 1042
+      }
+    },
+    "oa_chat": {
+      "choices": [
+        {
+          "finish_reason": "stop",
+          "index": 0,
+          "logprobs": null,
+          "message": {
+            "content": "Hello!",
+            "refusal": null,
+            "role": "assistant"
+          }
+        }
+      ],
+      "created": 0,
+      "id": "msg_1",
+      "model": "claude-sonnet-5-5",
+      "object": "chat.completion",
+      "usage": {
+        "completion_tokens": 12,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens": 1230,
+        "prompt_tokens_details": {
+          "cache_write_tokens": 200,
+          "cached_tokens": 1000
+        },
+        "total_tokens": 1242
+      }
+    },
+    "oa_resp": {
+      "created_at": 0,
+      "error": null,
+      "id": "msg_1",
+      "model": "claude-sonnet-5-5",
+      "object": "response",
+      "output": [
+        {
+          "content": [
+            {
+              "annotations": [],
+              "text": "Hello!",
+              "type": "output_text"
+            }
+          ],
+          "id": "msg_*",
+          "role": "assistant",
+          "status": "completed",
+          "type": "message"
+        }
+      ],
+      "status": "completed",
+      "usage": {
+        "input_tokens": 1230,
+        "input_tokens_details": {
+          "cached_tokens": 1000
+        },
+        "output_tokens": 12,
+        "output_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "total_tokens": 1242
+      }
+    }
+  },
+  "input": {
+    "content": [
+      {
+        "text": "Hello!",
+        "type": "text"
+      }
+    ],
+    "id": "msg_1",
+    "model": "claude-sonnet-5-5",
+    "role": "assistant",
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "type": "message",
+    "usage": {
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 50,
+        "ephemeral_5m_input_tokens": 150
+      },
+      "cache_creation_input_tokens": 200,
+      "cache_read_input_tokens": 1000,
+      "input_tokens": 30,
+      "output_tokens": 12
+    }
+  }
+}

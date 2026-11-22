@@ -1,0 +1,110 @@
+{
+  "expect": {
+    "an_msg": {
+      "content": [
+        {
+          "text": "Once upon",
+          "type": "text"
+        }
+      ],
+      "id": "resp_3",
+      "model": "gpt-5.5",
+      "role": "assistant",
+      "stop_reason": "max_tokens",
+      "stop_sequence": null,
+      "type": "message",
+      "usage": {
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 0,
+          "ephemeral_5m_input_tokens": 0
+        },
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "input_tokens": 5,
+        "output_tokens": 2
+      }
+    },
+    "gm_gen": {
+      "candidates": [
+        {
+          "content": {
+            "parts": [
+              {
+                "text": "Once upon"
+              }
+            ],
+            "role": "model"
+          },
+          "finishReason": "MAX_TOKENS",
+          "index": 0
+        }
+      ],
+      "modelVersion": "gpt-5.5",
+      "responseId": "resp_3",
+      "usageMetadata": {
+        "candidatesTokenCount": 2,
+        "promptTokenCount": 5,
+        "totalTokenCount": 7
+      }
+    },
+    "oa_chat": {
+      "choices": [
+        {
+          "finish_reason": "length",
+          "index": 0,
+          "logprobs": null,
+          "message": {
+            "content": "Once upon",
+            "refusal": null,
+            "role": "assistant"
+          }
+        }
+      ],
+      "created": 0,
+      "id": "resp_3",
+      "model": "gpt-5.5",
+      "object": "chat.completion",
+      "usage": {
+        "completion_tokens": 2,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens": 5,
+        "prompt_tokens_details": {
+          "cache_write_tokens": 0,
+          "cached_tokens": 0
+        },
+        "total_tokens": 7
+      }
+    }
+  },
+  "input": {
+    "created_at": 1,
+    "id": "resp_3",
+    "incomplete_details": {
+      "reason": "max_output_tokens"
+    },
+    "model": "gpt-5.5",
+    "object": "response",
+    "output": [
+      {
+        "content": [
+          {
+            "text": "Once upon",
+            "type": "output_text"
+          }
+        ],
+        "id": "msg_3",
+        "role": "assistant",
+        "status": "incomplete",
+        "type": "message"
+      }
+    ],
+    "status": "incomplete",
+    "usage": {
+      "input_tokens": 5,
+      "output_tokens": 2,
+      "total_tokens": 7
+    }
+  }
+}

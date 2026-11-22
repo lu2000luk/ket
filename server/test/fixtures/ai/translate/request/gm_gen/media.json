@@ -1,0 +1,71 @@
+{
+  "expect": {
+    "an_msg": {
+      "error": "unsupported_feature",
+      "message": "audio input is not supported (prv serves an_msg); send ket-translation: lenient to drop it"
+    },
+    "oa_chat": {
+      "body": {
+        "messages": [
+          {
+            "content": [
+              {
+                "text": "What is this?",
+                "type": "text"
+              },
+              {
+                "image_url": {
+                  "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk"
+                },
+                "type": "image_url"
+              },
+              {
+                "input_audio": {
+                  "data": "UklGRiQAAABXQVZFZm10IBAAAAABAAEA",
+                  "format": "wav"
+                },
+                "type": "input_audio"
+              }
+            ],
+            "role": "user"
+          }
+        ],
+        "model": "gpt-4.1"
+      },
+      "notes": {
+        "clamped": [],
+        "dropped": [],
+        "warnings": []
+      }
+    },
+    "oa_resp": {
+      "error": "unsupported_feature",
+      "message": "audio input is not supported (prv serves oa_resp); send ket-translation: lenient to drop it"
+    }
+  },
+  "input": {
+    "contents": [
+      {
+        "parts": [
+          {
+            "text": "What is this?"
+          },
+          {
+            "inlineData": {
+              "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk",
+              "mimeType": "image/png"
+            }
+          },
+          {
+            "inlineData": {
+              "data": "UklGRiQAAABXQVZFZm10IBAAAAABAAEA",
+              "mimeType": "audio/wav"
+            }
+          }
+        ],
+        "role": "user"
+      }
+    ]
+  },
+  "note": "inline image and audio parts"
+}

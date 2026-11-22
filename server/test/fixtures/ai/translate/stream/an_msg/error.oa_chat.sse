@@ -1,0 +1,6 @@
+data: {"choices":[{"delta":{"content":"","role":"assistant"},"finish_reason":null,"index":0}],"created":0,"id":"msg_8","model":"claude-sonnet-5-5","object":"chat.completion.chunk"}
+
+data: {"error":{"code":"upstream_error","ket_request_id":"air_test","message":"provider: Overloaded","param":null,"type":"api_error"}}
+
+data: [DONE]
+

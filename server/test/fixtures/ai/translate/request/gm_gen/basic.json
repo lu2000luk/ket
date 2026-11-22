@@ -1,0 +1,188 @@
+{
+  "expect": {
+    "an_msg": {
+      "body": {
+        "max_tokens": 300,
+        "messages": [
+          {
+            "content": "Hi",
+            "role": "user"
+          },
+          {
+            "content": "Hello.",
+            "role": "assistant"
+          },
+          {
+            "content": "Count to 3",
+            "role": "user"
+          }
+        ],
+        "model": "claude-sonnet-5-5",
+        "output_config": {
+          "effort": "low"
+        },
+        "stop_sequences": [
+          "END"
+        ],
+        "system": "You are terse.",
+        "thinking": {
+          "type": "adaptive"
+        }
+      },
+      "notes": {
+        "clamped": [],
+        "dropped": [
+          "temperature",
+          "top_k",
+          "top_p"
+        ],
+        "warnings": []
+      }
+    },
+    "oa_chat": {
+      "body": {
+        "max_completion_tokens": 300,
+        "messages": [
+          {
+            "content": "You are terse.",
+            "role": "system"
+          },
+          {
+            "content": "Hi",
+            "role": "user"
+          },
+          {
+            "content": "Hello.",
+            "role": "assistant"
+          },
+          {
+            "content": "Count to 3",
+            "role": "user"
+          }
+        ],
+        "model": "gpt-4.1",
+        "stop": [
+          "END"
+        ],
+        "temperature": 0.4,
+        "top_p": 0.8
+      },
+      "notes": {
+        "clamped": [],
+        "dropped": [
+          "top_k",
+          "reasoning_effort"
+        ],
+        "warnings": []
+      }
+    },
+    "oa_resp": {
+      "body": {
+        "include": [
+          "reasoning.encrypted_content"
+        ],
+        "input": [
+          {
+            "content": [
+              {
+                "text": "Hi",
+                "type": "input_text"
+              }
+            ],
+            "role": "user"
+          },
+          {
+            "content": [
+              {
+                "text": "Hello.",
+                "type": "output_text"
+              }
+            ],
+            "role": "assistant",
+            "type": "message"
+          },
+          {
+            "content": [
+              {
+                "text": "Count to 3",
+                "type": "input_text"
+              }
+            ],
+            "role": "user"
+          }
+        ],
+        "instructions": "You are terse.",
+        "max_output_tokens": 300,
+        "model": "gpt-5.5",
+        "reasoning": {
+          "effort": "low"
+        },
+        "store": false
+      },
+      "notes": {
+        "clamped": [],
+        "dropped": [
+          "stop",
+          "temperature",
+          "top_k",
+          "top_p"
+        ],
+        "warnings": []
+      }
+    }
+  },
+  "input": {
+    "contents": [
+      {
+        "parts": [
+          {
+            "text": "Hi"
+          }
+        ],
+        "role": "user"
+      },
+      {
+        "parts": [
+          {
+            "text": "Hello."
+          }
+        ],
+        "role": "model"
+      },
+      {
+        "parts": [
+          {
+            "text": "Count to 3"
+          }
+        ],
+        "role": "user"
+      }
+    ],
+    "generationConfig": {
+      "maxOutputTokens": 300,
+      "stopSequences": [
+        "END"
+      ],
+      "temperature": 0.4,
+      "thinkingConfig": {
+        "thinkingLevel": "low"
+      },
+      "topK": 30,
+      "topP": 0.8
+    },
+    "safetySettings": [
+      {
+        "category": "HARM_CATEGORY_HATE_SPEECH",
+        "threshold": "BLOCK_NONE"
+      }
+    ],
+    "systemInstruction": {
+      "parts": [
+        {
+          "text": "You are terse."
+        }
+      ]
+    }
+  },
+  "note": "systemInstruction, user/model turns, generationConfig sampling, thinkingLevel"
+}

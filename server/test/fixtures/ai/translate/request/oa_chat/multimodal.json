@@ -1,0 +1,152 @@
+{
+  "expect": {
+    "an_msg": {
+      "body": {
+        "max_tokens": 500,
+        "messages": [
+          {
+            "content": [
+              {
+                "cache_control": {
+                  "ttl": "1h",
+                  "type": "ephemeral"
+                },
+                "text": "Describe both.",
+                "type": "text"
+              },
+              {
+                "source": {
+                  "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk",
+                  "media_type": "image/png",
+                  "type": "base64"
+                },
+                "type": "image"
+              },
+              {
+                "source": {
+                  "data": "JVBERi0xLjQKJcfsj6IKMSAwIG9iago=",
+                  "media_type": "application/pdf",
+                  "type": "base64"
+                },
+                "title": "doc.pdf",
+                "type": "document"
+              }
+            ],
+            "role": "user"
+          }
+        ],
+        "model": "claude-sonnet-5-5"
+      },
+      "notes": {
+        "clamped": [],
+        "dropped": [],
+        "warnings": [
+          "detail_dropped"
+        ]
+      }
+    },
+    "gm_gen": {
+      "body": {
+        "contents": [
+          {
+            "parts": [
+              {
+                "text": "Describe both."
+              },
+              {
+                "inlineData": {
+                  "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk",
+                  "mimeType": "image/png"
+                }
+              },
+              {
+                "inlineData": {
+                  "data": "JVBERi0xLjQKJcfsj6IKMSAwIG9iago=",
+                  "mimeType": "application/pdf"
+                }
+              }
+            ],
+            "role": "user"
+          }
+        ],
+        "generationConfig": {
+          "maxOutputTokens": 500
+        }
+      },
+      "notes": {
+        "clamped": [],
+        "dropped": [],
+        "warnings": [
+          "detail_dropped"
+        ]
+      }
+    },
+    "oa_resp": {
+      "body": {
+        "input": [
+          {
+            "content": [
+              {
+                "text": "Describe both.",
+                "type": "input_text"
+              },
+              {
+                "detail": "high",
+                "image_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk",
+                "type": "input_image"
+              },
+              {
+                "file_data": "data:application/pdf;base64,JVBERi0xLjQKJcfsj6IKMSAwIG9iago=",
+                "filename": "doc.pdf",
+                "type": "input_file"
+              }
+            ],
+            "role": "user"
+          }
+        ],
+        "max_output_tokens": 500,
+        "model": "gpt-5.5",
+        "store": false
+      },
+      "notes": {
+        "clamped": [],
+        "dropped": [],
+        "warnings": []
+      }
+    }
+  },
+  "input": {
+    "max_completion_tokens": 500,
+    "messages": [
+      {
+        "content": [
+          {
+            "cache_control": {
+              "ttl": "1h",
+              "type": "ephemeral"
+            },
+            "text": "Describe both.",
+            "type": "text"
+          },
+          {
+            "image_url": {
+              "detail": "high",
+              "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk"
+            },
+            "type": "image_url"
+          },
+          {
+            "file": {
+              "file_data": "data:application/pdf;base64,JVBERi0xLjQKJcfsj6IKMSAwIG9iago=",
+              "filename": "doc.pdf"
+            },
+            "type": "file"
+          }
+        ],
+        "role": "user"
+      }
+    ],
+    "model": "oai/gpt"
+  },
+  "note": "image (data URL with detail), PDF file part, cache_control on a text part"
+}

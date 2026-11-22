@@ -1,0 +1,175 @@
+{
+  "expect": {
+    "an_msg": {
+      "body": {
+        "max_tokens": 16000,
+        "messages": [
+          {
+            "content": "Paris weather",
+            "role": "user"
+          }
+        ],
+        "model": "claude-opus-5-5",
+        "tool_choice": {
+          "type": "auto"
+        },
+        "tools": [
+          {
+            "input_schema": {
+              "properties": {
+                "city": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "city"
+              ],
+              "type": "object"
+            },
+            "name": "get_weather",
+            "strict": true
+          }
+        ]
+      },
+      "notes": {
+        "clamped": [
+          "tool_choice=auto"
+        ],
+        "dropped": [],
+        "warnings": []
+      }
+    },
+    "gm_gen": {
+      "body": {
+        "contents": [
+          {
+            "parts": [
+              {
+                "text": "Paris weather"
+              }
+            ],
+            "role": "user"
+          }
+        ],
+        "toolConfig": {
+          "functionCallingConfig": {
+            "allowedFunctionNames": [
+              "get_weather"
+            ],
+            "mode": "ANY"
+          }
+        },
+        "tools": [
+          {
+            "functionDeclarations": [
+              {
+                "name": "get_weather",
+                "parametersJsonSchema": {
+                  "properties": {
+                    "city": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "city"
+                  ],
+                  "type": "object"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "notes": {
+        "clamped": [],
+        "dropped": [],
+        "warnings": []
+      }
+    },
+    "oa_resp": {
+      "body": {
+        "input": [
+          {
+            "content": [
+              {
+                "text": "Paris weather",
+                "type": "input_text"
+              }
+            ],
+            "role": "user"
+          }
+        ],
+        "model": "gpt-5.5",
+        "store": false,
+        "tool_choice": {
+          "name": "get_weather",
+          "type": "function"
+        },
+        "tools": [
+          {
+            "name": "get_weather",
+            "parameters": {
+              "properties": {
+                "city": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "city"
+              ],
+              "type": "object"
+            },
+            "strict": false,
+            "type": "function"
+          }
+        ]
+      },
+      "notes": {
+        "clamped": [],
+        "dropped": [],
+        "warnings": []
+      }
+    }
+  },
+  "input": {
+    "messages": [
+      {
+        "content": "Paris weather",
+        "role": "user"
+      }
+    ],
+    "model": "oai/gpt",
+    "tool_choice": {
+      "function": {
+        "name": "get_weather"
+      },
+      "type": "function"
+    },
+    "tools": [
+      {
+        "function": {
+          "name": "get_weather",
+          "parameters": {
+            "properties": {
+              "city": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "city"
+            ],
+            "type": "object"
+          }
+        },
+        "type": "function"
+      }
+    ]
+  },
+  "mode": "lenient",
+  "note": "the same in lenient mode: auto + strict tools + x-ket-clamped-params",
+  "targets": {
+    "an_msg": {
+      "model": "claude-opus-5-5"
+    }
+  }
+}

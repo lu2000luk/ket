@@ -1,0 +1,287 @@
+{
+  "expect": {
+    "gm_gen": {
+      "body": {
+        "contents": [
+          {
+            "parts": [
+              {
+                "inlineData": {
+                  "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk",
+                  "mimeType": "image/png"
+                }
+              },
+              {
+                "inlineData": {
+                  "data": "JVBERi0xLjQKJcfsj6IKMSAwIG9iago=",
+                  "mimeType": "application/pdf"
+                }
+              },
+              {
+                "text": "What is shown?"
+              }
+            ],
+            "role": "user"
+          },
+          {
+            "parts": [
+              {
+                "text": "A dot."
+              }
+            ],
+            "role": "model"
+          },
+          {
+            "parts": [
+              {
+                "text": "Sure?"
+              }
+            ],
+            "role": "user"
+          }
+        ],
+        "generationConfig": {
+          "maxOutputTokens": 2000,
+          "responseJsonSchema": {
+            "additionalProperties": false,
+            "properties": {
+              "answer": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "answer"
+            ],
+            "type": "object"
+          },
+          "responseMimeType": "application/json",
+          "thinkingConfig": {
+            "includeThoughts": true,
+            "thinkingLevel": "high"
+          }
+        }
+      },
+      "notes": {
+        "clamped": [
+          "reasoning_effort=high"
+        ],
+        "dropped": [],
+        "warnings": []
+      }
+    },
+    "oa_chat": {
+      "body": {
+        "max_completion_tokens": 2000,
+        "messages": [
+          {
+            "content": [
+              {
+                "image_url": {
+                  "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk"
+                },
+                "type": "image_url"
+              },
+              {
+                "file": {
+                  "file_data": "data:application/pdf;base64,JVBERi0xLjQKJcfsj6IKMSAwIG9iago=",
+                  "filename": "doc.pdf"
+                },
+                "type": "file"
+              },
+              {
+                "text": "What is shown?",
+                "type": "text"
+              }
+            ],
+            "role": "user"
+          },
+          {
+            "content": "A dot.",
+            "role": "assistant"
+          },
+          {
+            "content": "Sure?",
+            "role": "user"
+          }
+        ],
+        "model": "gpt-4.1",
+        "response_format": {
+          "json_schema": {
+            "name": "response",
+            "schema": {
+              "additionalProperties": false,
+              "properties": {
+                "answer": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "answer"
+              ],
+              "type": "object"
+            },
+            "strict": true
+          },
+          "type": "json_schema"
+        }
+      },
+      "notes": {
+        "clamped": [],
+        "dropped": [
+          "reasoning_effort"
+        ],
+        "warnings": []
+      }
+    },
+    "oa_resp": {
+      "body": {
+        "include": [
+          "reasoning.encrypted_content"
+        ],
+        "input": [
+          {
+            "content": [
+              {
+                "detail": "auto",
+                "image_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk",
+                "type": "input_image"
+              },
+              {
+                "file_data": "data:application/pdf;base64,JVBERi0xLjQKJcfsj6IKMSAwIG9iago=",
+                "filename": "doc.pdf",
+                "type": "input_file"
+              },
+              {
+                "text": "What is shown?",
+                "type": "input_text"
+              }
+            ],
+            "role": "user"
+          },
+          {
+            "content": [
+              {
+                "text": "A dot.",
+                "type": "output_text"
+              }
+            ],
+            "role": "assistant",
+            "type": "message"
+          },
+          {
+            "content": [
+              {
+                "text": "Sure?",
+                "type": "input_text"
+              }
+            ],
+            "role": "user"
+          }
+        ],
+        "max_output_tokens": 2000,
+        "model": "gpt-5.5",
+        "reasoning": {
+          "effort": "xhigh"
+        },
+        "store": false,
+        "text": {
+          "format": {
+            "name": "response",
+            "schema": {
+              "additionalProperties": false,
+              "properties": {
+                "answer": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "answer"
+              ],
+              "type": "object"
+            },
+            "strict": true,
+            "type": "json_schema"
+          }
+        }
+      },
+      "notes": {
+        "clamped": [
+          "reasoning_effort=xhigh"
+        ],
+        "dropped": [],
+        "warnings": []
+      }
+    }
+  },
+  "input": {
+    "max_tokens": 2000,
+    "messages": [
+      {
+        "content": [
+          {
+            "source": {
+              "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk",
+              "media_type": "image/png",
+              "type": "base64"
+            },
+            "type": "image"
+          },
+          {
+            "source": {
+              "data": "JVBERi0xLjQKJcfsj6IKMSAwIG9iago=",
+              "media_type": "application/pdf",
+              "type": "base64"
+            },
+            "title": "doc.pdf",
+            "type": "document"
+          },
+          {
+            "text": "What is shown?",
+            "type": "text"
+          }
+        ],
+        "role": "user"
+      },
+      {
+        "content": [
+          {
+            "data": "opaque",
+            "type": "redacted_thinking"
+          },
+          {
+            "text": "A dot.",
+            "type": "text"
+          }
+        ],
+        "role": "assistant"
+      },
+      {
+        "content": "Sure?",
+        "role": "user"
+      }
+    ],
+    "model": "ant/claude",
+    "output_config": {
+      "effort": "max",
+      "format": {
+        "schema": {
+          "additionalProperties": false,
+          "properties": {
+            "answer": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "answer"
+          ],
+          "type": "object"
+        },
+        "type": "json_schema"
+      }
+    },
+    "thinking": {
+      "type": "adaptive"
+    }
+  },
+  "note": "adaptive thinking + effort max, structured output, base64 image and PDF document, redacted thinking replay"
+}
