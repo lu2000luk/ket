@@ -10,7 +10,7 @@ import { Api } from "../src/api.ts";
 import { main } from "../src/cli.ts";
 import { loadProject } from "../src/config.ts";
 import { startDev } from "../src/dev.ts";
-import { guard, remoteBridge } from "../src/local/emulator.ts";
+import { guard, newTrace, remoteBridge, runOp, World } from "../src/local/emulator.ts";
 import * as fixtures from "../src/local/fixtures.ts";
 import { LocalRuntime } from "../src/local/runtime.ts";
 import { fakeKet } from "./fake-server.ts";
@@ -247,4 +247,35 @@ test("ket dev via main starts and stops cleanly", async () => {
   });
   assert.equal(code, 0, out);
   assert.match(out, /ket dev: http:\/\/127\.0\.0\.1:\d+/);
+});
+
+test("the emulator keeps flag overrides and setState like the server's flags ops", async () => {
+  const world = new World();
+  world.flags = { f: true };
+  const inv = { world, trace: newTrace(), hook: "crash.report", capabilities: { flags: "write" } };
+  const op = async (name: string, args: Record<string, unknown>) => {
+    const r = await runOp(inv, name, args);
+    assert.ok(r.ok, JSON.stringify(r));
+    return r.data as Record<string, unknown>;
+  };
+  assert.equal((await op("flags.evaluate", { key: "f" })).value, true);
+  await op("flags.override", { key: "f", user: "usr_1", variant: "off" });
+  const o = (await op("flags.get_override", { key: "f", user: "usr_1" })).override as {
+    variant: string;
+  };
+  assert.equal(o.variant, "off");
+  assert.equal((await op("flags.evaluate", { key: "f", user: "usr_1" })).reasonDetail, "OVERRIDE");
+  await op("flags.override", { key: "f", user: "usr_1", variant: null });
+  assert.equal((await op("flags.get_override", { key: "f", user: "usr_1" })).override, null);
+  await op("flags.set_state", { key: "f", enabled: false, comment: "kill" });
+  assert.equal((await op("flags.evaluate", { key: "f" })).reason, "DISABLED");
+  assert.deepEqual(world.flagStates.f, { enabled: false, comment: "kill" });
+  const bad = await runOp(inv, "flags.set_state", { key: "f", enabled: true });
+  assert.equal(bad.ok, false);
+  const denied = await runOp({ ...inv, capabilities: { flags: "override" } }, "flags.set_state", {
+    key: "f",
+    enabled: true,
+    comment: "x",
+  });
+  assert.equal(!denied.ok && denied.error.code, "forbidden_capability");
 });

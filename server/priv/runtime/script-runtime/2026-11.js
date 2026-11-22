@@ -346,14 +346,10 @@ function kvApi(inv, user) {
 function flagsApi(inv, user) {
   const override = (key, variant, ttlMs) => inv.call("flags.override", { key, user, variant, ttl_ms: ttlMs }).then(() => void 0);
   return {
-    // the stored override lives in the reserved KV namespace; reading it is a plain KV read
+    // the stored override in the reserved "$flags." namespace, read with flags:read (not kv:read)
     async get(key) {
-      const r = await inv.call("user.kv.get", {
-        user,
-        keys: [`$flags.${key}`]
-      });
-      const cell = r.values?.[`$flags.${key}`];
-      return cell?.v ?? null;
+      const r = await inv.call("flags.get_override", { key, user });
+      return r.override ?? null;
     },
     set: (key, variant, opts) => override(key, variant, opts?.ttlMs),
     clear: (key) => override(key, null),

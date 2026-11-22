@@ -333,6 +333,54 @@ describe("invoke", () => {
   });
 });
 
+describe("flags", () => {
+  test("setState, get, override and ctx.user.flags map to their bridge ops", async () => {
+    const { env, seen } = fake((op) => {
+      if (op === "flags.get_override")
+        return { ok: true, data: { override: { variant: "on", expiresAt: null } } };
+      if (op === "flags.evaluate") return { ok: true, data: { key: "f", value: true } };
+      return { ok: true, data: {} };
+    });
+    g.crash.report = async (ctx: G) => {
+      const set = await g.flags.flag("f").setState({
+        enabled: false,
+        rollout: { ruleId: "r1", percent: 25 },
+        comment: "auto-kill",
+      });
+      await g.flags.flag("f").setState({ enabled: true, comment: "back" });
+      const value = await g.flags.get("f", { appId: "a1" });
+      await g.flags.override("usr_2", "f", "on", { ttlMs: 1000 });
+      await g.flags.override("usr_2", "f", null);
+      const override = await ctx.user.flags.get("f");
+      await ctx.user.flags.set("f", "off");
+      await ctx.user.flags.clear("f");
+      const result = await ctx.user.flags.evaluate("f");
+      return { set: set ?? "void", value, override, result };
+    };
+    const out = (await entry(env).e.invoke(call("crash.report"))) as G;
+    expect(out.result).toEqual({
+      set: "void",
+      value: true,
+      override: { variant: "on", expiresAt: null },
+      result: { key: "f", value: true },
+    });
+    expect(seen.map((s) => [s.op, s.args])).toEqual([
+      [
+        "flags.set_state",
+        { key: "f", enabled: false, rollout: { rule_id: "r1", percent: 25 }, comment: "auto-kill" },
+      ],
+      ["flags.set_state", { key: "f", enabled: true, rollout: undefined, comment: "back" }],
+      ["flags.evaluate", { key: "f", user: { app_id: "a1" } }],
+      ["flags.override", { key: "f", user: "usr_2", variant: "on", ttl_ms: 1000 }],
+      ["flags.override", { key: "f", user: "usr_2", variant: null, ttl_ms: undefined }],
+      ["flags.get_override", { key: "f", user: "usr_1" }],
+      ["flags.override", { key: "f", user: "usr_1", variant: "off", ttl_ms: undefined }],
+      ["flags.override", { key: "f", user: "usr_1", variant: null, ttl_ms: undefined }],
+      ["flags.evaluate", { key: "f", user: "usr_1" }],
+    ]);
+  });
+});
+
 describe("user KV", () => {
   test("get, getMany, set, delete and idempotency keys", async () => {
     const { env, seen } = fake((op, args) =>
