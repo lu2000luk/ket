@@ -129,4 +129,24 @@ class FlagsTest {
         assertEquals(3, seen.size) // the refetch for the new anonymous id
         assertTrue(k.flags.getBool("b", false))
     }
+
+    @Test
+    fun `an archived flag serves its frozen value with reason STATIC, then the default once Ket drops it (OD-49)`() {
+        val e = Env()
+        var archived = true
+        e.http.flags = {
+            ok(if (archived) """{"version": 1, "flags": {"old": {"value": "B", "variant": "b", "reason": "STATIC", "ruleId": "r1", "fv": 3}}}""" else """{"version": 2, "flags": {}}""")
+        }
+        val k = e.ket(Env.cfg())
+        assertEquals("mine", k.flags.getString("old", "mine")) // starts the load
+        e.s.run()
+        assertEquals("B", k.flags.getString("old", "mine"))
+        val d = k.flags.getDetails("old", "mine")
+        assertEquals("STATIC", d.reason)
+        assertEquals("b", d.variant)
+        archived = false
+        k.flags.refresh()
+        e.s.run()
+        assertEquals("mine", k.flags.getString("old", "mine"))
+    }
 }

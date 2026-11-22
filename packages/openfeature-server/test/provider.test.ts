@@ -133,6 +133,43 @@ describe("KetProvider in the OpenFeature server SDK", () => {
     expect(await c.getObjectValue("cfg", {}, PRO)).toEqual({ a: 2 });
   });
 
+  test("an archived flag resolves its frozen rules with reason STATIC (OD-49); once dropped, the default", async () => {
+    rules = payload(1, [
+      ...FLAGS,
+      def(
+        "old",
+        "boolean",
+        [
+          ["off", false],
+          ["on", true],
+        ],
+        { archived: true },
+      ),
+    ]);
+    const k = ket();
+    await OpenFeature.setProviderAndWait(new KetProvider(k));
+    const c = OpenFeature.getClient();
+    expect(await c.getBooleanDetails("old", false, PRO)).toMatchObject({
+      value: true,
+      variant: "on",
+      reason: StandardResolutionReasons.STATIC,
+      flagMetadata: { ruleId: "r1" },
+    });
+    expect(await c.getBooleanValue("old", true, { targetingKey: "u_2" })).toBe(false);
+
+    // 30 days after archiving Ket's payload no longer holds it
+    const changed = new Promise<string[] | undefined>((r) =>
+      c.addHandler(ProviderEvents.ConfigurationChanged, (d) => r(d?.flagsChanged)),
+    );
+    rules = payload(2);
+    await c.getBooleanValue("beta", false); // swrMs 0: a read refetches the rules
+    expect(await changed).toEqual(["old"]);
+    expect(await c.getBooleanDetails("old", true, PRO)).toMatchObject({
+      value: true,
+      errorCode: ErrorCode.FLAG_NOT_FOUND,
+    });
+  });
+
   test("errors: not found, type mismatch (also integer and enum checks)", async () => {
     await OpenFeature.setProviderAndWait(new KetProvider(ket()));
     const c = OpenFeature.getClient();

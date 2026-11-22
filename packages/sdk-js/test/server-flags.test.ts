@@ -186,6 +186,45 @@ describe("rules and the server stream (05 §6.3, §6.4)", () => {
     expect(k.flags.evaluate(CTX, "h", "z").value).toBe("A");
   });
 
+  test("an archived flag (OD-49): rules keep evaluating with reason STATIC until it leaves the payload", async () => {
+    const rule = { id: "r1", if: ["==", ["v", "user.props.plan"], "pro"], serve: "b" };
+    const old = flag("old", "a", { archived: true, rules: [rule] });
+    const h = server(payload(10, [old]));
+    const k = mk();
+    await k.flags.ready();
+    await tick();
+    const pro = { user: { appId: "u_1", props: { plan: "pro" } } };
+    expect(k.flags.evaluate(pro, "old", "z")).toMatchObject({
+      value: "B",
+      variant: "b",
+      reason: "STATIC",
+      ruleId: "r1",
+    });
+    expect(k.flags.evaluate(CTX, "old", "z")).toMatchObject({ value: "A", reason: "STATIC" });
+    expect(k.flags.getString(pro, "old", "z")).toBe("B");
+
+    // 30 days later Ket rebuilds the payload without it: the caller's default
+    h.streams[0].send("patch", { version: 11, base: 10, upsert: [], delete: ["old"] });
+    await tick();
+    expect(k.flags.evaluate(pro, "old", "z")).toMatchObject({
+      value: "z",
+      reason: "ERROR",
+      errorCode: "FLAG_NOT_FOUND",
+    });
+
+    // flags.restore brings it back unchanged, no longer archived
+    h.streams[0].send("patch", {
+      version: 12,
+      base: 11,
+      upsert: [flag("old", "a", { rules: [rule] })],
+    });
+    await tick();
+    expect(k.flags.evaluate(pro, "old", "z")).toMatchObject({
+      value: "B",
+      reason: "TARGETING_MATCH",
+    });
+  });
+
   test("60 s without data reconnects from the current version", async () => {
     fake();
     const h = server(payload(5, [flag("f", "a")]));

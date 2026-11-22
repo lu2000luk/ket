@@ -174,6 +174,34 @@ describe("remote evaluation", () => {
     expect(ket.flags.peek("f", "d")).toBe("d");
   });
 
+  test("an archived flag (OD-49): its frozen value with reason STATIC, then the caller's default", async () => {
+    // within 30 days of archiving Ket keeps evaluating the frozen state (per-user variants stay); after that the
+    // flag is gone from the answer and every read falls back to the caller's default
+    let archived = true;
+    mockEdge((r) =>
+      r.path === EVAL
+        ? flagsBody(
+            archived
+              ? { old: { value: "B", variant: "b", reason: "STATIC", ruleId: "r1", fv: 3 } }
+              : {},
+          )
+        : undefined,
+    );
+    const ket = mk({ consent: "granted" });
+    await ket.flags.ready();
+    expect(ket.flags.getValue("old", "mine")).toBe("B");
+    expect(ket.flags.getDetails("old", "mine")).toMatchObject({
+      value: "B",
+      variant: "b",
+      reason: "STATIC",
+      ruleId: "r1",
+    });
+    archived = false;
+    await ket.flags.refresh();
+    expect(ket.flags.getValue("old", "mine")).toBe("mine");
+    expect(ket.flags.isEnabled("old")).toBe(false);
+  });
+
   test("an unchanged JSON value does not notify; a throwing listener does not stop the others", async () => {
     mockEdge((r) =>
       r.path === EVAL ? flagsBody({ cfg: { value: { a: 1 }, reason: "X" } }) : undefined,
