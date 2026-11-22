@@ -522,6 +522,7 @@ Registered prefixes (all plan files MUST use these; add new ones here):
 | `plm` | policy model (05 §8.6) | `rpt` | scheduled report (02 §10.9) |
 | `repo` | git repository, one per project (03 §21) | `rmt` | linked git remote (03 §21.6) |
 | `dpr` | deploy request: a deploy waiting for env approval (03 §21.4) | `sqh` | SQL editor query history entry (02 §10.7) |
+| `rtl` | AI rate limit (04 §10.3, added by #82) | | |
 
 CI lint `plan-registry` (§3.4) greps `docs/plan/*.md` for `` `[a-z]{2,4}_` `` id prefixes in code spans and `KET_[A-Z_]+` env vars and fails when one is not registered in this file.
 

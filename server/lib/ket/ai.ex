@@ -9,27 +9,39 @@ defmodule Ket.AI do
   `Ket.AI.Usage` (passthrough usage, §3.4, §5.5); spend and logging (#79): `Ket.AI.Window` (R-12 windows),
   `Ket.AI.Spend` (live counters, §10.1), `Ket.AI.Cost`, `Ket.AI.Settings` (env AI settings), `Ket.AI.LogLevel`
   (§12.1), `Ket.AI.Capture` (response capture buffer), `Ket.AI.Redact` (§12.3) and `Ket.AI.Observe` (request rows,
-  bodies, DSR and lifecycle; `Ket.AI.Observe.Writer`, `Ket.AI.Observe.Read`). The `/ai/` routes are `KetWeb.AI`.
-  Ops: `ai_providers.*`, `ai_direct_models.*`, `ai_settings.*`, `ai_spend.*` and `ai_requests.*` (`Ket.Ops.AI.*`).
+  bodies, DSR and lifecycle; `Ket.AI.Observe.Writer`, `Ket.AI.Observe.Read`); budgets, rate limits and virtual keys
+  (#82): `Ket.AI.Budgets` (`Ket.AI.Budget`, `Ket.AI.RateLimit`, `Ket.AI.VirtualKey`, the per-node state owner
+  `Ket.AI.Budgets.Concurrency`, Valkey `Ket.AI.Budgets.Global`). The `/ai/` routes are `KetWeb.AI`.
+  Ops: `ai_providers.*`, `ai_direct_models.*`, `ai_settings.*`, `ai_spend.*`, `ai_requests.*`, `ai_budgets.*`,
+  `ai_rate_limits.*` and `ai_virtual_keys.*` (`Ket.Ops.AI.*`).
   """
   use Boundary,
     deps: [
+      Ket.Actor,
       Ket.CH,
+      Ket.Cluster,
+      Ket.Cohorts,
       Ket.Egress,
       Ket.Error,
       Ket.ID,
       Ket.Ingest,
+      Ket.Keys,
       Ket.Repo,
       Ket.Scripts,
       Ket.Secrets,
       Ket.Storage,
       Ket.Tenancy,
       Ket.Types.JSON,
-      Ket.Vault
+      Ket.Vault,
+      Ket.Webhooks
     ],
     exports: [
       Adapter,
       Attempt,
+      Budget,
+      Budgets,
+      Budgets.Concurrency,
+      Budgets.Global,
       Capture,
       Conns,
       Cost,
@@ -46,6 +58,7 @@ defmodule Ket.AI do
       ProviderDisable,
       ProviderRow,
       Providers,
+      RateLimit,
       Redact,
       Redacted,
       Relay,
@@ -54,6 +67,7 @@ defmodule Ket.AI do
       Spend,
       SSE.Scan,
       Usage,
+      VirtualKey,
       Window
     ]
 

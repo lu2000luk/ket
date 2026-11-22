@@ -93,7 +93,10 @@ defmodule Ket.Roles do
         do: [Ket.AI.Observe.Writer],
         else: []
 
-    [Ket.AI.Snapshot, Ket.AI.Conns, Ket.AI.Spend] ++ writer
+    # budgets and rate limits (§10.2, §10.3): the per-node limit state, and Valkey when KET_VALKEY_URL is set
+    global = if Ket.AI.Budgets.Global.url(), do: [Ket.AI.Budgets.Global], else: []
+
+    [Ket.AI.Snapshot, Ket.AI.Conns, Ket.AI.Spend, Ket.AI.Budgets.Concurrency] ++ global ++ writer
   end
 
   defp children(_role), do: []

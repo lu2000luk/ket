@@ -10,7 +10,9 @@ defmodule Ket.Keys do
   `keys:<hash8>`, since a node would need a subscription per key to hear those. Anti-entropy: `Ket.Keys.Cache`
   re-checks the DB every 10 s (01 §5.5) and reloads in full every ~5 min and after a node reconnects.
   """
-  use Boundary, deps: [Ket.Actor, Ket.ID, Ket.Repo, Ket.Types.JSON], exports: [Cache, UserToken]
+  use Boundary,
+    deps: [Ket.Actor, Ket.ID, Ket.Repo, Ket.Types.JSON],
+    exports: [Cache, Key, UserToken]
 
   import Ecto.Query
 

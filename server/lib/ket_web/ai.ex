@@ -9,13 +9,14 @@ defmodule KetWeb.AI do
     * `GET /ai/v1/models`: the `<slug>/<model>` names with direct access on that the key may use
 
   Auth (§2.1): the key arrives as `Authorization: Bearer`, `x-api-key` (Anthropic SDK), `x-goog-api-key` or `?key=`
-  (Google SDK). `ket_sk_` and `ket_vk_` are accepted, `ket_pk_` gets `403 forbidden`. Every response carries
+  (Google SDK). `ket_sk_` and `ket_vk_` are accepted, `ket_pk_` gets `403 forbidden`. A `ket_vk_` request with an
+  `Origin` header must come from one of the key's `allowed_origins` (04 §10.4), else `403`. Every response carries
   `ket-request-id: air_…`; errors use the ingress format's envelope (§2.4). The proxying is `KetWeb.AI.Proxy`.
   """
   import Plug.Conn
 
   alias Ket.{Error, Keys}
-  alias Ket.AI.{Formats, Snapshot}
+  alias Ket.AI.{Budgets, Formats, Snapshot}
   alias KetWeb.AI.Proxy
 
   @allow_headers "authorization, content-type, x-api-key, x-goog-api-key, anthropic-version, anthropic-beta, " <>
@@ -23,7 +24,8 @@ defmodule KetWeb.AI do
                    "ket-message-id, ket-client, ket-properties, ket-trace-id, ket-parent-id, ket-log, ket-cache, " <>
                    "ket-translation, ket-timeout-ms, ket-consent, x-ket-consent, x-session-id"
   @expose_headers "ket-request-id, ket-message-id, ket-model, ket-provider, ket-upstream-model, ket-attempts, " <>
-                    "ket-route-reason, ket-estimated, retry-after, server-timing"
+                    "ket-route-reason, ket-estimated, retry-after, server-timing, ratelimit-limit, " <>
+                    "ratelimit-remaining, ratelimit-reset"
 
   @doc "Serves one `/ai/…` request."
   @spec call(Plug.Conn.t()) :: Plug.Conn.t()
@@ -96,11 +98,37 @@ defmodule KetWeb.AI do
     do: {:error, :gm_gen, Error.new(:not_found, "no such route")}
 
   defp with_auth(conn, format, rid, fun) do
-    case authenticate(conn) do
-      {:ok, auth} -> fun.(conn, auth)
+    with {:ok, auth} <- authenticate(conn),
+         {:ok, conn, auth} <- browser(conn, auth) do
+      fun.(conn, auth)
+    else
       {:error, e} -> error(conn, format, e, rid)
     end
   end
+
+  # 04 §10.4: a vk answers browsers only from its allowed_origins (then CORS names the origin, not `*`)
+  defp browser(conn, %{kind: :vk} = auth) do
+    vk = Budgets.vk(Snapshot.get(auth.env_id), auth.key_id)
+    auth = Map.put(auth, :vk, vk)
+
+    case header(conn, "origin") do
+      nil ->
+        {:ok, conn, auth}
+
+      origin ->
+        if Budgets.origin_allowed?(vk, origin),
+          do:
+            {:ok,
+             conn
+             |> put_resp_header("access-control-allow-origin", origin)
+             |> put_resp_header("vary", "origin"), auth},
+          else:
+            {:error,
+             Error.new(:forbidden, "this key does not accept browser requests from #{origin}")}
+    end
+  end
+
+  defp browser(conn, auth), do: {:ok, conn, auth}
 
   defp authenticate(conn) do
     token =
@@ -138,31 +166,25 @@ defmodule KetWeb.AI do
     end
   end
 
-  # aliases join this list with #75; a vk key gets direct names with `allow_raw_models` (#82)
-  defp models(conn, %{env_id: env_id, kind: kind}) do
+  # aliases join this list with #75; a vk key sees the direct names it may use (allowed_aliases, allow_raw_models)
+  defp models(conn, %{env_id: env_id} = auth) do
     snap = Snapshot.get(env_id)
     by_id = Map.new(snap.providers, fn {_slug, p} -> {p.id, p} end)
 
     data =
-      if kind == :sk,
-        do:
-          for(
-            {{prv_id, model}, _} <- snap.direct,
-            p = by_id[prv_id],
-            p != nil and p.usable,
-            do: %{
-              "id" => "#{p.slug}/#{model}",
-              "object" => "model",
-              "created" => 0,
-              "owned_by" => p.slug
-            }
-          )
-          |> Enum.sort_by(& &1["id"]),
-        else: []
+      for {{prv_id, model}, _} <- snap.direct,
+          p = by_id[prv_id],
+          p != nil and p.usable,
+          id = "#{p.slug}/#{model}",
+          auth.kind == :sk or Budgets.model_allowed?(auth.vk, id),
+          do: %{"id" => id, "object" => "model", "created" => 0, "owned_by" => p.slug}
 
     conn
     |> put_resp_content_type("application/json")
-    |> send_resp(200, :json.encode(%{"object" => "list", "data" => data}))
+    |> send_resp(
+      200,
+      :json.encode(%{"object" => "list", "data" => Enum.sort_by(data, & &1["id"])})
+    )
   end
 
   @doc "Sends `e` in `format`'s error envelope (04 §2.4)."

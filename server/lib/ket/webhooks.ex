@@ -63,9 +63,30 @@ defmodule Ket.Webhooks do
   # the subscribable event catalog; later steps add their types here
   @event_types ~w(computed.updated export.succeeded export.failed connector.failing connector.recovered
                   git_remote.failing git_remote.recovered script.canary_rolled_back script.canary_stepped
-                  script.canary_promoted script.quarantined)
+                  script.canary_promoted script.quarantined ai.budget.threshold)
 
   @catalog %{
+    "ai.budget.threshold" => %{
+      description:
+        "An AI budget (04 §10.2) crossed one of its alert thresholds (percent of its cost or token limit) in the " <>
+          "current window; once per budget, measured id (the env, a key, a user or an alias), window and threshold.",
+      example: %{
+        budget_id: "bdg_01h455vb4pex5vsknk084sn02q",
+        name: "monthly cap",
+        scope: "env",
+        scope_id: nil,
+        measured: %{scope: "env", id: nil},
+        period: "month",
+        window_start: "2026-03-01T00:00:00Z",
+        window_end: "2026-04-01T00:00:00Z",
+        threshold: 80,
+        spent_cost_micros: 80_500_000,
+        spent_tokens: 1_200_000,
+        limit_cost_micros: 100_000_000,
+        limit_tokens: nil,
+        action: "block"
+      }
+    },
     "computed.updated" => %{
       description:
         "A computed value of a webhook-enabled key was set, deleted or expired early (02 §11.3); at most one per " <>
@@ -473,7 +494,8 @@ defmodule Ket.Webhooks do
   @doc """
   Queues event `type` of environment `env_id` with `data.object` = `object`. Call it inside the transaction of the
   change, so the job commits or rolls back with it. `coalesce: key` sends at most one event per key and second,
-  carrying the latest `object` (02 §11.3).
+  carrying the latest `object` (02 §11.3). `dedupe: key` sends at most one event per key while its job is kept
+  (alerts several nodes may raise, 04 §10.2).
   """
   @spec enqueue(String.t(), String.t(), Actor.t(), map(), keyword()) :: :ok
   def enqueue(type, env_id, %Actor{} = actor, object, opts \\ []) when type in @event_types do
@@ -487,15 +509,23 @@ defmodule Ket.Webhooks do
       coalesce: opts[:coalesce]
     }
 
+    args = if opts[:dedupe], do: Map.put(args, :dedupe, opts[:dedupe]), else: args
+
     job =
-      if opts[:coalesce],
-        do:
+      cond do
+        opts[:dedupe] ->
+          Dispatch.new(args, unique: [period: :infinity, keys: [:dedupe]])
+
+        opts[:coalesce] ->
           Dispatch.new(args,
             schedule_in: 1,
             unique: [period: :infinity, keys: [:coalesce], states: :scheduled],
             replace: [scheduled: [:args]]
-          ),
-        else: Dispatch.new(args)
+          )
+
+        true ->
+          Dispatch.new(args)
+      end
 
     {:ok, _} = Oban.insert(job)
     :ok

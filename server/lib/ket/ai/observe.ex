@@ -11,10 +11,13 @@ defmodule Ket.AI.Observe do
     3. The row is published on the live tail stream `ai_requests` (`Ket.Ingest.Tail`, nothing without a viewer),
        then telemetry `[:ket, :ai, :observe, :recorded]` (`%{cost_micros}`, `%{env_id, request_id, log_level,
        log_level_source}`).
+    4. Budget alerts (`Ket.AI.Budgets.after_request/2`, #82): thresholds crossed by this request.
 
   `forget_user/3` (DSR) and `prune_bodies/1` (the daily lifecycle of stored body objects) are here too.
   """
-  alias Ket.AI.{Capture, Cost, LogLevel, Snapshot, Spend}
+  require Logger
+
+  alias Ket.AI.{Budgets, Capture, Cost, LogLevel, Snapshot, Spend}
   alias Ket.AI.Observe.{Read, Writer}
 
   @doc """
@@ -71,7 +74,23 @@ defmodule Ket.AI.Observe do
       log_level_source: source
     })
 
+    budget_alerts(snap, r, user_id)
     {level, source}
+  end
+
+  # last: an alert that cannot be queued must not cost the request its row
+  defp budget_alerts(snap, r, user_id) do
+    Budgets.after_request(snap, %{
+      env_id: r.env_id,
+      project_id: snap.env.project_id,
+      key_id: r.key_id,
+      kind: r.key_kind,
+      user_id: user_id,
+      alias_id: r[:alias_id],
+      model: r[:model]
+    })
+  rescue
+    e -> Logger.warning("AI budget alerts of #{r.request_id} not sent: #{Exception.message(e)}")
   end
 
   defp user_id(%{app_user_id: u, env_id: env_id}) when is_binary(u) and u != "",

@@ -33,7 +33,20 @@ defmodule KetWeb.AI.Proxy do
 
   require Logger
 
-  alias Ket.AI.{Adapter, Attempt, Capture, Formats, LogLevel, Observe, Relay, Snapshot, Usage}
+  alias Ket.AI.{
+    Adapter,
+    Attempt,
+    Budgets,
+    Capture,
+    Cost,
+    Formats,
+    LogLevel,
+    Observe,
+    Relay,
+    Snapshot,
+    Usage
+  }
+
   alias Ket.AI.SSE.Scan
   alias Ket.Error
   alias KetWeb.AI
@@ -60,7 +73,7 @@ defmodule KetWeb.AI.Proxy do
         case prepare(conn, auth, format, raw, opts) do
           {:ok, ctx} ->
             ctx = Map.merge(ctx, %{cfg: cfg, rid: rid, t0: t0, ts_ms: ts_ms, auth: auth})
-            dispatch(put_resp_header(conn, "ket-message-id", ctx.obs.message_id), ctx)
+            admit(put_resp_header(conn, "ket-message-id", ctx.obs.message_id), ctx)
 
           {:error, e} ->
             AI.error(conn, format, e, rid)
@@ -70,6 +83,68 @@ defmodule KetWeb.AI.Proxy do
         AI.error(conn, format, e, rid)
     end
   end
+
+  # budgets and rate limits (04 §10.2, §10.3); slots and reservations are given back however the request ends
+  defp admit(conn, %{req: %{op: :count_tokens}} = ctx), do: dispatch(conn, ctx)
+
+  defp admit(conn, ctx) do
+    case Budgets.admit(ctx.snap, admission_facts(ctx)) do
+      {:ok, adm} ->
+        case downgrade(conn, ctx, adm) do
+          {:ok, ctx} ->
+            try do
+              conn
+              |> put_headers(adm.headers)
+              |> dispatch(%{ctx | adm: adm})
+            after
+              Budgets.release(adm)
+            end
+
+          {:error, e} ->
+            Budgets.release(adm)
+            fail(conn, ctx, e, 0)
+        end
+
+      {:error, e, headers} ->
+        fail(put_headers(conn, headers), ctx, e, 0)
+    end
+  end
+
+  defp admission_facts(ctx) do
+    req = ctx.req
+    t = ctx.target
+    est = Budgets.estimate(req.body, req.est_input_tokens)
+
+    %{
+      env_id: ctx.auth.env_id,
+      project_id: ctx.snap.env.project_id,
+      tz: ctx.snap.env.tz,
+      key_id: ctx.auth.key_id,
+      kind: ctx.auth.kind,
+      user_id: user_id(ctx.auth.env_id, ctx.obs.app_user_id),
+      alias_id: nil,
+      model: req.model,
+      est_tokens: est,
+      est_cost:
+        Cost.compute(
+          %{input: req.est_input_tokens, output: est - req.est_input_tokens},
+          Cost.prices(t.provider.id, t.upstream_model)
+        )
+    }
+  end
+
+  defp user_id(env_id, u) when is_binary(u), do: Ket.ID.derive_user(env_id, :app_user, u)
+  defp user_id(_env_id, _u), do: nil
+
+  defp downgrade(_conn, ctx, %{downgrade: nil}), do: {:ok, ctx}
+
+  defp downgrade(conn, ctx, %{downgrade: model}) do
+    with {:ok, ctx} <- target(%{ctx | route: "budget"}, conn, ctx.auth, model),
+         do: {:ok, %{ctx | req: %{ctx.req | model: model}}}
+  end
+
+  defp put_headers(conn, headers),
+    do: Enum.reduce(headers, conn, fn {k, v}, conn -> put_resp_header(conn, k, v) end)
 
   defp config(conn) do
     cfg = Map.merge(@defaults, Map.new(Application.get_env(:ket, Ket.AI, [])))
@@ -106,20 +181,30 @@ defmodule KetWeb.AI.Proxy do
   defp prepare(conn, auth, format, raw, opts) do
     with {:ok, req} <- Formats.parse(format, raw, opts),
          snap = Snapshot.get(auth.env_id),
-         {:ok, [t | _]} <- Snapshot.resolve(snap, req.model, auth.kind),
-         {:ok, adapter} <- adapter(t.provider) do
-      native = format in adapter.formats(t.provider, :chat, t.upstream_model)
+         {:ok, obs} <- identity(conn, auth, observe_fields(conn, req)),
+         :ok <- vk_model(auth, req.model) do
+      target(
+        %{req: req, snap: snap, obs: obs, route: "direct", adm: Budgets.none()},
+        conn,
+        auth,
+        req.model
+      )
+    end
+  end
 
+  defp target(ctx, conn, auth, model) do
+    req = ctx.req
+
+    with {:ok, [t | _]} <- Snapshot.resolve(ctx.snap, model, auth.kind),
+         {:ok, adapter} <- adapter(t.provider) do
       {:ok,
-       %{
-         req: req,
+       Map.merge(ctx, %{
          target: t,
          adapter: adapter,
-         native: native,
+         native: req.format in adapter.formats(t.provider, :chat, t.upstream_model),
          abort: abort_action(conn, auth, t),
-         obs: observe_fields(conn, req),
          attempt: %Attempt{
-           format: format,
+           format: req.format,
            upstream_model: t.upstream_model,
            body: req.body,
            op: req.op,
@@ -127,9 +212,52 @@ defmodule KetWeb.AI.Proxy do
            client_headers: conn.req_headers,
            conversation_id: AI.header(conn, "ket-conversation-id")
          }
-       }}
+       })}
     end
   end
+
+  # 04 §10.4: what a virtual key may name, and who its caller is
+  defp vk_model(%{kind: :vk, vk: vk}, model) do
+    if Budgets.model_allowed?(vk, model || "default"),
+      do: :ok,
+      else:
+        {:error,
+         Error.new(:model_not_allowed, "this key may not use #{inspect(model || "default")}")}
+  end
+
+  defp vk_model(_auth, _model), do: :ok
+
+  defp identity(conn, %{kind: :vk, vk: vk, env_id: env_id}, obs) do
+    sub =
+      case AI.header(conn, "ket-user-token") do
+        nil ->
+          nil
+
+        token ->
+          case Ket.Keys.verify_user_token(env_id, token) do
+            {:ok, sub} -> sub
+            {:error, _} -> nil
+          end
+      end
+
+    claimed = obs.app_user_id
+
+    cond do
+      vk.require_user_token and sub == nil ->
+        {:error, Error.new(:unauthenticated, "this key needs a valid ket-user-token")}
+
+      sub != nil and claimed not in [nil, sub] ->
+        {:error, Error.new(:forbidden, "ket-user-id does not match the ket-user-token")}
+
+      vk.bound_user_id != nil and (sub || claimed) not in [nil, vk.bound_user_id] ->
+        {:error, Error.new(:forbidden, "this key is bound to another user")}
+
+      true ->
+        {:ok, %{obs | app_user_id: vk.bound_user_id || sub || claimed}}
+    end
+  end
+
+  defp identity(_conn, _auth, obs), do: {:ok, obs}
 
   # 04 §2.2 request extensions for the row; headers win over body fields
   defp observe_fields(conn, req) do
@@ -513,7 +641,7 @@ defmodule KetWeb.AI.Proxy do
       |> put_resp_header("ket-provider", ctx.target.provider.id)
       |> put_resp_header("ket-upstream-model", ctx.target.upstream_model)
       |> put_resp_header("ket-attempts", Integer.to_string(n))
-      |> put_resp_header("ket-route-reason", "direct")
+      |> put_resp_header("ket-route-reason", ctx.route)
 
     Enum.reduce(r.headers, conn, fn {k, v}, conn ->
       case upstream_header(k) do
@@ -547,6 +675,7 @@ defmodule KetWeb.AI.Proxy do
 
   defp emit(ctx, n, fields, t_end, overhead_us) do
     p = ctx.target.provider
+    Budgets.settle(ctx.adm, Observe.tokens(fields[:usage]))
 
     ttft =
       case fields[:first_token_at] do

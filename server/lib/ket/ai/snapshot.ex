@@ -2,7 +2,8 @@ defmodule Ket.AI.Snapshot do
   @moduledoc """
   The env AI snapshot of 04 §4.3 for the hot path: ETS `:ket_ai_snapshot`, one entry per environment holding its
   effective providers compiled with that environment's key (`Ket.AI.Providers.effective/1`), its direct-access
-  models (OD-57), its AI settings (`Ket.AI.Settings`, custom redaction patterns compiled) and the env facts the
+  models (OD-57), its AI settings (`Ket.AI.Settings`, custom redaction patterns compiled), its budgets, rate limits and virtual
+  key settings (`Ket.AI.Budgets.compile/1`) and the env facts the
   request row and the spend windows need (`org_id`, `project_id`, `retention_days`, the project timezone `tz`). A request reads it with one ETS lookup; no app-DB call while the entry is fresh.
 
   The request process that misses loads the entry (one effective-set read plus the 60 s secrets cache). An entry
@@ -16,7 +17,7 @@ defmodule Ket.AI.Snapshot do
 
   import Ecto.Query
 
-  alias Ket.AI.{DirectModel, Provider, Providers, Settings, Window}
+  alias Ket.AI.{Budgets, DirectModel, Provider, Providers, Settings, Window}
   alias Ket.{Error, Repo}
 
   @table :ket_ai_snapshot
@@ -36,6 +37,7 @@ defmodule Ket.AI.Snapshot do
             body_retention_days: pos_integer(),
             redact: [{String.t(), term()}]
           },
+          limits: map(),
           at: integer()
         }
 
@@ -121,6 +123,7 @@ defmodule Ket.AI.Snapshot do
         body_retention_days: ai["body_retention_days"],
         redact: Settings.compile(ai["redact_patterns"])
       },
+      limits: Budgets.compile(env_id),
       at: now
     }
   end
@@ -155,15 +158,12 @@ defmodule Ket.AI.Snapshot do
   @doc """
   Resolves a model name against `snap` (04 §2.2): `<provider_slug>/<upstream_model>` is direct access, allowed only
   when the model's toggle is on in this environment. Aliases arrive with #75; until then any other name is
-  `unknown_model`. `vk` callers need `allow_raw_models` for direct names (§10.4), which arrives with #82.
+  `unknown_model`. What a `vk` caller may name (`allowed_aliases`, `allow_raw_models`, §10.4) is checked by the
+  proxy first (`Ket.AI.Budgets.model_allowed?/2`).
   """
   @spec resolve(t(), String.t() | nil, atom()) :: {:ok, [target()]} | {:error, Error.t()}
   def resolve(_snap, model, _key_kind) when model in [nil, ""],
     do: {:error, Error.new(:unknown_model, "no model given and alias default is not configured")}
-
-  # shortcut: vk keys get no direct access until #82 adds `allow_raw_models` to their settings
-  def resolve(_snap, model, :vk),
-    do: {:error, Error.new(:model_not_allowed, "this key may not use #{model} directly")}
 
   def resolve(snap, model, _key_kind) do
     with [slug, upstream] when upstream != "" <- String.split(model, "/", parts: 2),

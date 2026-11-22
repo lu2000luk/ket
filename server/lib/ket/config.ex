@@ -24,6 +24,7 @@ defmodule Ket.Config do
     app_db_read_url: [type: {:or, [:string, nil]}],
     app_db_pool_size: [type: :pos_integer, default: 20],
     ch_url: [type: {:or, [:string, nil]}],
+    valkey_url: [type: {:or, [:string, nil]}],
     ch_read_url: [type: {:or, [:string, nil]}],
     ch_cluster: [type: {:or, [:string, nil]}],
     ch_user: [type: {:or, [:string, nil]}],
@@ -138,12 +139,14 @@ defmodule Ket.Config do
     # sqlite connectors may open local files (03 §12.2; off: in Docker paths rarely exist, a typo could open Ket's)
     {:connectors_allow_local_files, "KET_CONNECTORS_ALLOW_LOCAL_FILES", :bool, false},
     # object storage (01 §7.6): file:///<absolute dir> (Ket.Storage.FS); an S3 backend is not built yet
-    {:storage_url, "KET_STORAGE_URL", :storage_url, false}
+    {:storage_url, "KET_STORAGE_URL", :storage_url, false},
+    # optional Valkey/Redis (01 §6.2 L2): global AI rate limits (04 §10.3)
+    {:valkey_url, "KET_VALKEY_URL", :url, false}
   ]
 
   @unechoed [:secret, :secret_any, :url, :db_url, :keyring]
   @secrets [:secret_key_base, :ch_password, :encryption_keys]
-  @url_keys [:app_db_url, :app_db_read_url, :ch_url, :ch_read_url]
+  @url_keys [:app_db_url, :app_db_read_url, :ch_url, :ch_read_url, :valkey_url]
 
   @doc "Every role name, in canonical order."
   def roles, do: @roles
