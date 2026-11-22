@@ -384,7 +384,8 @@ defmodule KetWeb.AI.Proxy do
   end
 
   # the variables of `on_client_abort.when` (`AbortPolicy.vars/0`), built only when a `when` policy is decided
-  defp abort_vars(acc, ctx) do
+  @doc false
+  def abort_vars(acc, ctx) do
     req = ctx.req
     body = if is_map(req.body), do: req.body, else: %{}
     headers = ctx.attempt.client_headers
@@ -398,7 +399,8 @@ defmodule KetWeb.AI.Proxy do
         "est_input_tokens" => req.est_input_tokens,
         "messages_length" => messages_length(body),
         "has_tools" => match?([_ | _], body["tools"]),
-        "properties" => properties(headers, body)
+        # vk callers are end users: their properties must not steer a drain the owner pays for
+        "properties" => if(ctx.auth.kind == :vk, do: %{}, else: properties(headers, body))
       },
       "client" => client_header(headers, "ket-client"),
       "key" => %{"id" => ctx.auth.key_id, "kind" => Atom.to_string(ctx.auth.kind)},

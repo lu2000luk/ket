@@ -19,6 +19,9 @@ defmodule Ket.AI.AbortPolicyTest do
     assert {:error, %{code: :invalid_input}} = AbortPolicy.parse("stop")
     assert {:error, %{code: :invalid_input}} = AbortPolicy.parse(%{when: "true", other: 1})
 
+    assert {:error, %{code: :invalid_input}} =
+             AbortPolicy.parse(%{"when" => "true", "other" => 1})
+
     # unknown variables name the schema, a non-bool is rejected, server lookups are refused
     assert {:error, %{details: %{errors: [%{message: msg}]}}} =
              AbortPolicy.parse(%{when: "user.id == \"u\""})
@@ -72,7 +75,13 @@ defmodule Ket.AI.AbortPolicyTest do
     end
 
     assert AbortPolicy.load("{\"x\":1}") == :error
-    assert AbortPolicy.compile(%{when: "nope.x"}) == :cancel
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        assert AbortPolicy.compile(%{when: "nope.x"}) == :cancel
+      end)
+
+    assert log =~ "on_client_abort.when no longer compiles"
     assert AbortPolicy.view(:drain) == "drain"
     assert AbortPolicy.view(%{when: "true"}) == %{when: "true"}
   end
@@ -86,5 +95,31 @@ defmodule Ket.AI.AbortPolicyTest do
     assert {:error, %{hint: hint}} = Ket.Flags.Expr.compile("user.props.x == 1", vars: vars)
     assert hint =~ "a.b, p.*"
     assert {:error, _} = Ket.Flags.Expr.compile("p == 1", vars: vars)
+  end
+
+  test "the proxy hides request.properties from vk (end-user) callers" do
+    ctx = fn kind ->
+      %{
+        req: %{
+          body: %{"metadata" => %{"resumable" => "1"}},
+          model: "m",
+          format: :openai,
+          stream: true,
+          est_input_tokens: 1
+        },
+        attempt: %{client_headers: [{"ket-properties", ~s({"resumable":"1"})}]},
+        target: %{provider: %{slug: "oai", api_type: :openai}, upstream_model: "m"},
+        auth: %{key_id: "k", kind: kind},
+        t0: System.monotonic_time(:microsecond)
+      }
+    end
+
+    acc = %{scan: %{out_bytes: 0}}
+    p = AbortPolicy.compile(%{when: ~s(request.properties.resumable == "1")})
+
+    for {kind, want} <- [sk: :drain, vk: :cancel] do
+      vars = KetWeb.AI.Proxy.abort_vars(acc, ctx.(kind))
+      assert AbortPolicy.decide(nil, p, fn -> vars end) == want
+    end
   end
 end

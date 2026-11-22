@@ -13,6 +13,7 @@ defmodule Ket.AI.AbortPolicy do
   """
   use Ecto.Type
 
+  require Logger
   alias Ket.Error
   alias Ket.Flags.{Expr, KIR}
   alias Ket.Flags.KIR.Eval
@@ -50,7 +51,7 @@ defmodule Ket.AI.AbortPolicy do
   @spec parse(term()) :: {:ok, t()} | {:error, Error.t()}
   def parse(v) when v in [:cancel, "cancel"], do: {:ok, :cancel}
   def parse(v) when v in [:drain, "drain"], do: {:ok, :drain}
-  def parse(%{"when" => src}), do: parse(%{when: src})
+  def parse(%{"when" => src} = m) when map_size(m) == 1, do: parse(%{when: src})
 
   def parse(%{when: src} = m) when is_binary(src) and map_size(m) == 1 do
     case compile_src(src) do
@@ -77,8 +78,12 @@ defmodule Ket.AI.AbortPolicy do
   @spec compile(t()) :: compiled()
   def compile(%{when: src}) do
     case compile_src(src) do
-      {:ok, kir} -> {:when, kir}
-      {:error, _} -> :cancel
+      {:ok, kir} ->
+        {:when, kir}
+
+      {:error, e} ->
+        Logger.warning("on_client_abort.when no longer compiles (#{e.message}); using cancel")
+        :cancel
     end
   end
 

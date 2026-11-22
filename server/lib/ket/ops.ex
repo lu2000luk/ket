@@ -77,6 +77,8 @@ defmodule Ket.Ops do
     Ket.Ops.AI.Providers.Resolve,
     Ket.Ops.AI.Providers.Test,
     Ket.Ops.AI.Providers.Update,
+    Ket.Ops.AI.Settings.Get,
+    Ket.Ops.AI.Settings.Update,
     Ket.Ops.Behavior.VectorGet,
     Ket.Ops.BehaviorSpaces.Create,
     Ket.Ops.BehaviorSpaces.Delete,

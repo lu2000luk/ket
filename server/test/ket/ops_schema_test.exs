@@ -75,7 +75,8 @@ defmodule Ket.OpsSchemaTest do
   defp check(value, %Schema{anyOf: [_ | _] = alts}, path), do: any_of(value, alts, path)
 
   defp check(value, %Schema{enum: [_ | _] = enum}, path) do
-    if to_string(value) in Enum.map(enum, &to_string/1),
+    # a map can meet an enum alternative of a oneOf (e.g. on_client_abort "cancel" | {when})
+    if not is_map(value) and to_string(value) in Enum.map(enum, &to_string/1),
       do: [],
       else: ["#{path}: #{inspect(value)} not in enum"]
   end
