@@ -102,6 +102,29 @@ schedules.cron("pol", "0 4 * * *").run = async () => {
   );
   // @ts-expect-error presets are a closed set
   await p.update({ preset: "reckless" });
+  const r = await p.results();
+  expectType<Equal<typeof r.control, "holdout" | "explore" | null>>();
+  sink(
+    r.badge,
+    r.arms[0]?.share,
+    (await p.check()).halted,
+    (await p.explain({ id: "usr_1" })).badge,
+  );
 };
+
+// policies.target / policies.decide hooks (03 §6.2, 05 §8.6.6)
+policies.policy("checkout").target = async (ctx) => {
+  sink(ctx.policy.target, ctx.policy.dims.length);
+  return { dims: { "evt:purchase": 2, "evt:checkout_view": 1.5 } };
+};
+policies.policy("checkout").decide = async (ctx) => {
+  const out: Record<string, Ket.PolicyAssignment | null> = {};
+  for (const u of ctx.batch) if ((u.dims["evt:refund"] ?? 0) > 2) out[u.userId] = null;
+  sink(ctx.policy.modelVersion, ctx.batch[0]?.scores[0]?.margin, ctx.batch[0]?.current);
+  return out;
+};
+// @ts-expect-error a target is {dims} or {cohort}
+policies.policy("checkout").target = async () => ({ vector: [1, 2] });
+behavior.vector({ id: "usr_1" }, "core").then((v) => sink(v?.dims, v?.cluster));
 
 export {};

@@ -1068,6 +1068,12 @@ function policyUser(u) {
   return { user_id: o.id || void 0, app_user_id: o.appId || void 0 };
 }
 function policyHandle(key) {
+  return defs(policyOps(key), {
+    target: `policies.target:${key}`,
+    decide: `policies.decide:${key}`
+  });
+}
+function policyOps(key) {
   return {
     get: () => cur().call("policies.get", { id: key }),
     async update(patch) {
@@ -1105,7 +1111,10 @@ function policyHandle(key) {
       });
       return r.assignment ?? null;
     },
-    explain: (user) => cur().call("policies.explain", { id: key, ...policyUser(user) })
+    explain: (user) => cur().call("policies.explain", { id: key, ...policyUser(user) }),
+    // 05 §8.6.5: the policy's experiment (policy vs explore vs holdout) and its guardrails
+    results: () => cur().call("policies.results", { id: key }),
+    check: () => cur().call("policies.check", { id: key })
   };
 }
 var policies = {

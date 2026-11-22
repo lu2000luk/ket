@@ -988,6 +988,13 @@ function policyUser(u: unknown): Obj {
 }
 
 function policyHandle(key: string) {
+  return defs(policyOps(key), {
+    target: `policies.target:${key}`,
+    decide: `policies.decide:${key}`,
+  });
+}
+
+function policyOps(key: string) {
   return {
     get: () => cur().call("policies.get", { id: key }),
     async update(patch: Obj) {
@@ -1032,6 +1039,9 @@ function policyHandle(key: string) {
       return r.assignment ?? null;
     },
     explain: (user: unknown) => cur().call("policies.explain", { id: key, ...policyUser(user) }),
+    // 05 §8.6.5: the policy's experiment (policy vs explore vs holdout) and its guardrails
+    results: () => cur().call("policies.results", { id: key }),
+    check: () => cur().call("policies.check", { id: key }),
   };
 }
 
