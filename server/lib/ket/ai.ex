@@ -9,7 +9,9 @@ defmodule Ket.AI do
   `Ket.AI.Usage` (passthrough usage, §3.4, §5.5); spend and logging (#79): `Ket.AI.Window` (R-12 windows),
   `Ket.AI.Spend` (live counters, §10.1), `Ket.AI.Cost`, `Ket.AI.Settings` (env AI settings), `Ket.AI.LogLevel`
   (§12.1), `Ket.AI.Capture` (response capture buffer), `Ket.AI.Redact` (§12.3) and `Ket.AI.Observe` (request rows,
-  bodies, DSR and lifecycle; `Ket.AI.Observe.Writer`, `Ket.AI.Observe.Read`). The `/ai/` routes are `KetWeb.AI`.
+  bodies, DSR and lifecycle; `Ket.AI.Observe.Writer`, `Ket.AI.Observe.Read`); realtime (#169, §25.7):
+  `Ket.AI.Realtime` (session usage, audio seconds, log copies) and `Ket.AI.Realtime.Upstream` (the provider
+  WebSocket). The `/ai/` routes are `KetWeb.AI` (realtime sessions: `KetWeb.AI.Realtime`).
   Ops: `ai_providers.*`, `ai_direct_models.*`, `ai_settings.*`, `ai_spend.*` and `ai_requests.*` (`Ket.Ops.AI.*`).
   """
   use Boundary,
@@ -46,6 +48,8 @@ defmodule Ket.AI do
       ProviderDisable,
       ProviderRow,
       Providers,
+      Realtime,
+      Realtime.Upstream,
       Redact,
       Redacted,
       Relay,

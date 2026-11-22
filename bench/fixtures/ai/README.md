@@ -7,3 +7,7 @@ a provider changes its format.
 
 - `stream/<format>.sse`: one complete stream per ingress format (`oa_chat`, `oa_resp`, `an_msg`, `gm_gen`). The
   expected usage and finish reason are asserted in `server/test/ket/ai/sse_scan_test.exs`.
+- `realtime/<format>.jsonl`: one recorded realtime session per protocol (`oa_realtime` OpenAI Realtime GA events,
+  `gm_live` Gemini Live messages), one line per frame `{"from": "client"|"server", "frame": {...}, "binary": true?}`.
+  `bench/mock-provider` replays them (`KetMock.Realtime`) and `server/test/ket_web/ai_realtime_test.exs` asserts the
+  frames, the usage (tokens and audio seconds) and that no audio payload reaches a stored body or a log.

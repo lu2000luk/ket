@@ -7,16 +7,20 @@ defmodule KetWeb.AI do
     * `POST /ai/v1beta/models/{model}:generateContent`, `:streamGenerateContent?alt=sse` and `:countTokens`
       (Gemini; `/ai/v1/models/...` is the same route, §2 Risks)
     * `GET /ai/v1/models`: the `<slug>/<model>` names with direct access on that the key may use
+    * `GET /ai/v1/realtime?model=…` (WebSocket, OpenAI Realtime or Gemini Live by the target) and
+      `GET /ai/ws/google.ai.generativelanguage.<v1beta|v1alpha>.GenerativeService.BidiGenerateContent` (Gemini Live,
+      the model in the `setup` message): realtime sessions (04 §25.7), `KetWeb.AI.Realtime`
 
   Auth (§2.1): the key arrives as `Authorization: Bearer`, `x-api-key` (Anthropic SDK), `x-goog-api-key` or `?key=`
-  (Google SDK). `ket_sk_` and `ket_vk_` are accepted, `ket_pk_` gets `403 forbidden`. Every response carries
+  (Google SDK), and on WebSocket upgrades the `openai-insecure-api-key.<key>` subprotocol (browsers). `ket_sk_` and
+  `ket_vk_` are accepted, `ket_pk_` gets `403 forbidden`. Every response carries
   `ket-request-id: air_…`; errors use the ingress format's envelope (§2.4). The proxying is `KetWeb.AI.Proxy`.
   """
   import Plug.Conn
 
   alias Ket.{Error, Keys}
   alias Ket.AI.{Formats, Snapshot}
-  alias KetWeb.AI.Proxy
+  alias KetWeb.AI.{Proxy, Realtime}
 
   @allow_headers "authorization, content-type, x-api-key, x-goog-api-key, anthropic-version, anthropic-beta, " <>
                    "ket-user-id, ket-anonymous-id, ket-session-id, ket-user-token, ket-conversation-id, " <>
@@ -41,6 +45,10 @@ defmodule KetWeb.AI do
       {:proxy, format, opts} ->
         with_auth(conn, format, rid, &Proxy.call(&1, &2, format, opts, rid))
 
+      {:realtime, format, version} ->
+        err = if format == :gm_live, do: :gm_gen, else: :oa_chat
+        with_auth(conn, err, rid, &Realtime.upgrade(&1, &2, format, version, rid))
+
       {:error, format, e} ->
         error(conn, format, e, rid)
     end
@@ -55,6 +63,17 @@ defmodule KetWeb.AI do
     do: {:proxy, :an_msg, [op: :count_tokens]}
 
   defp route("GET", ["ai", "v1", "models"], _q), do: :models
+  defp route("GET", ["ai", "v1", "realtime"], _q), do: {:realtime, nil, nil}
+
+  defp route("GET", ["ai", "ws", "google.ai.generativelanguage." <> rest], _q) do
+    case String.split(rest, ".", parts: 2) do
+      [v, "GenerativeService.BidiGenerateContent"] when v in ["v1beta", "v1alpha"] ->
+        {:realtime, :gm_live, v}
+
+      _ ->
+        {:error, :gm_gen, Error.new(:not_found, "no such route")}
+    end
+  end
 
   defp route("POST", ["ai", v, "models" | rest], q) when v in ["v1beta", "v1"] and rest != [],
     do: gemini(rest |> Enum.map(&URI.decode/1) |> Enum.join("/"), q)
@@ -105,7 +124,7 @@ defmodule KetWeb.AI do
   defp authenticate(conn) do
     token =
       bearer(conn) || header(conn, "x-api-key") || header(conn, "x-goog-api-key") ||
-        conn.query_params["key"]
+        conn.query_params["key"] || subprotocol_key(conn)
 
     case Keys.authenticate(token) do
       {:ok, %{key_kind: kind, env_ids: [env_id]} = a} when kind in [:sk, :vk] ->
@@ -121,6 +140,19 @@ defmodule KetWeb.AI do
       _ ->
         {:error, Error.new(:unauthenticated, "a ket_sk_ or ket_vk_ key is required")}
     end
+  end
+
+  # browsers cannot set headers on a WebSocket: OpenAI's SDKs send the key as a subprotocol
+  defp subprotocol_key(conn) do
+    conn
+    |> get_req_header("sec-websocket-protocol")
+    |> Enum.flat_map(&String.split(&1, ","))
+    |> Enum.find_value(fn p ->
+      case String.trim(p) do
+        "openai-insecure-api-key." <> key -> key
+        _ -> nil
+      end
+    end)
   end
 
   defp bearer(conn) do

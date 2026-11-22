@@ -6,7 +6,10 @@
 //   just ai-smoke
 //
 // Per apiType (one cheap model each, with direct access on): non-streamed, streamed, a tool call, and two identical
-// requests with a long shared prefix (the second must report cached tokens). Transcripts go to
+// requests with a long shared prefix (the second must report cached tokens). Realtime (04 §25.7):
+// SMOKE_REALTIME="openai=oai/gpt-realtime-mini,google=gem/gemini-live-2.5-flash" runs one text turn per protocol over
+// /ai/v1/realtime (OpenAI) and the Gemini Live path; transcripts go to live/<apiType>/realtime.jsonl and frame types
+// missing from bench/fixtures/ai/realtime/<format>.jsonl are reported. Transcripts go to
 // bench/fixtures/ai/live/<apiType>/; event types and fields that the golden streams in bench/fixtures/ai/stream do
 // not have are reported, so a fixture can be refreshed.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -17,13 +20,19 @@ const here = dirname(fileURLToPath(import.meta.url));
 const fixtures = join(here, "../fixtures/ai");
 const BASE = `${process.env.KET_URL || "http://127.0.0.1:8080"}/ai`;
 const KEY = process.env.KET_KEY;
+const REALTIME = Object.fromEntries(
+  (process.env.SMOKE_REALTIME || "")
+    .split(",")
+    .filter(Boolean)
+    .map((kv) => kv.split("=", 2)),
+);
 const MODELS = Object.fromEntries(
   (process.env.SMOKE_MODELS || "")
     .split(",")
     .filter(Boolean)
     .map((kv) => kv.split("=", 2)),
 );
-if (!KEY || Object.keys(MODELS).length === 0) {
+if (!KEY || Object.keys(MODELS).length + Object.keys(REALTIME).length === 0) {
   console.error("set KET_KEY and SMOKE_MODELS (apiType=slug/model,...)");
   process.exit(2);
 }
@@ -193,5 +202,80 @@ for (const [apiType, model] of Object.entries(MODELS)) {
   const fresh = [...shapes_of(cases.stream.text)].filter((s) => !golden.has(s));
   if (fresh.length)
     console.log(`${apiType}: stream shapes not in the golden fixture:\n  ${fresh.join("\n  ")}`);
+}
+// one text turn over a realtime WebSocket; resolves with the frames seen
+function realtime(apiType, model) {
+  const ws_base = BASE.replace(/^http/, "ws");
+  const gemini = apiType === "google";
+  const url = gemini
+    ? `${ws_base}/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${KEY}`
+    : `${ws_base}/v1/realtime?model=${encodeURIComponent(model)}`;
+  const ws = gemini
+    ? new WebSocket(url)
+    : new WebSocket(url, ["realtime", `openai-insecure-api-key.${KEY}`]);
+  const frames = [];
+  const send = (f) => {
+    frames.push({ from: "client", frame: f });
+    ws.send(JSON.stringify(f));
+  };
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      ws.close();
+      resolve({ ok: false, frames, why: "timeout" });
+    }, 30_000);
+    const done = (ok, why) => {
+      clearTimeout(timer);
+      ws.close();
+      resolve({ ok, frames, why });
+    };
+    ws.onopen = () => {
+      if (gemini) send({ setup: { model: `models/${model}`, generationConfig: { responseModalities: ["TEXT"] } } });
+    };
+    ws.onerror = () => done(false, "socket error");
+    ws.onclose = (e) => done(false, `closed ${e.code} ${e.reason}`);
+    ws.onmessage = async (e) => {
+      const text = typeof e.data === "string" ? e.data : await e.data.text();
+      const f = JSON.parse(text);
+      frames.push({ from: "server", frame: f });
+      if (gemini) {
+        if (f.setupComplete)
+          send({ clientContent: { turns: [{ role: "user", parts: [{ text: "Say hi." }] }], turnComplete: true } });
+        if (f.serverContent?.turnComplete) done(true);
+      } else {
+        if (f.type === "session.created") {
+          send({ type: "session.update", session: { type: "realtime", output_modalities: ["text"] } });
+          send({
+            type: "conversation.item.create",
+            item: { type: "message", role: "user", content: [{ type: "input_text", text: "Say hi." }] },
+          });
+          send({ type: "response.create" });
+        }
+        if (f.type === "response.done") done(true);
+        if (f.type === "error") done(false, f.error?.message);
+      }
+    };
+  });
+}
+
+const frameKey = ({ from, frame }) => `${from}:${frame.type || Object.keys(frame).sort().join(",")}`;
+
+for (const [apiType, model] of Object.entries(REALTIME)) {
+  const format = apiType === "google" ? "gm_live" : "oa_realtime";
+  const dir = join(fixtures, "live", apiType);
+  mkdirSync(dir, { recursive: true });
+  const t0 = performance.now();
+  const r = await realtime(apiType, model);
+  writeFileSync(join(dir, "realtime.jsonl"), r.frames.map((f) => JSON.stringify(f)).join("\n"));
+  console.log(`${apiType} realtime: ${r.ok ? "ok" : `failed (${r.why})`} ${Math.round(performance.now() - t0)} ms`);
+  if (!r.ok) failed++;
+  const golden = new Set(
+    readFileSync(join(fixtures, "realtime", `${format}.jsonl`), "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => frameKey(JSON.parse(l))),
+  );
+  const fresh = [...new Set(r.frames.map(frameKey))].filter((k) => !golden.has(k));
+  if (fresh.length)
+    console.log(`${apiType}: realtime frames not in the golden fixture:\n  ${fresh.join("\n  ")}`);
 }
 process.exit(failed ? 1 : 0);
