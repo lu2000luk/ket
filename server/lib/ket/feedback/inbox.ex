@@ -163,13 +163,16 @@ defmodule Ket.Feedback.Inbox do
       ids = Enum.filter(ids, &match?({:ok, _}, Ket.ID.decode(&1, "fbk")))
       set = changes |> stamp() |> Map.to_list()
 
-      {n, _} =
+      {n, updated} =
         Repo.update_all(
-          from(e in Entry, where: e.env_id == ^env_id and e.id in ^ids and is_nil(e.deleted_at)),
+          from(e in Entry,
+            where: e.env_id == ^env_id and e.id in ^ids and is_nil(e.deleted_at),
+            select: e.id
+          ),
           set: set
         )
 
-      remirror_all(ids, changes)
+      remirror_all(updated, changes)
       {:ok, n}
     end
   end
@@ -314,17 +317,9 @@ defmodule Ket.Feedback.Inbox do
 
     now = DateTime.utc_now()
 
-    existing =
-      Repo.one(
-        from(e in Entry,
-          where: e.env_id == ^env_id and e.source == "estimated" and e.ai_message_id == ^msg,
-          limit: 1
-        )
-      )
-
     result =
       Repo.transact(fn ->
-        with {:ok, e} <- upsert(existing, env_id, msg, score, meta, est, now) do
+        with {:ok, e} <- upsert(estimate(env_id, msg), env_id, msg, score, meta, est, now) do
           {:ok, _} = Oban.insert(Submitted.new(%{id: e.id}))
           {:ok, e}
         end
@@ -342,8 +337,34 @@ defmodule Ket.Feedback.Inbox do
   def record_estimate(_env_id, _est),
     do: {:error, Error.new(:invalid_input, "an estimate needs message_id and score")}
 
+  defp estimate(env_id, msg),
+    do:
+      Repo.one(
+        from(e in Entry,
+          where: e.env_id == ^env_id and e.source == "estimated" and e.ai_message_id == ^msg,
+          limit: 1
+        )
+      )
+
+  # a concurrent estimate of the same message may insert first (unique index `feedback_estimate`): update that one
   defp upsert(nil, env_id, msg, score, meta, est, now) do
-    Repo.insert(%Entry{
+    e = new_estimate(env_id, msg, score, meta, est, now)
+    fields = e |> Map.from_struct() |> Map.drop([:__meta__])
+
+    case Repo.insert_all(Entry, [fields], on_conflict: :nothing) do
+      {1, _} -> {:ok, e}
+      {0, _} -> upsert(estimate(env_id, msg), env_id, msg, score, meta, est, now)
+    end
+  end
+
+  defp upsert(%Entry{} = e, _env_id, _msg, score, meta, _est, now),
+    do:
+      e
+      |> Ecto.Changeset.change(estimated_score: score / 1, metadata: meta, updated_at: now)
+      |> Repo.update()
+
+  defp new_estimate(env_id, msg, score, meta, est, now) do
+    %Entry{
       id: Ket.ID.generate("fbk"),
       env_id: env_id,
       source: "estimated",
@@ -356,14 +377,28 @@ defmodule Ket.Feedback.Inbox do
       tags: [],
       inserted_at: now,
       updated_at: now
-    })
+    }
   end
 
-  defp upsert(%Entry{} = e, _env_id, _msg, score, meta, _est, now),
-    do:
-      e
-      |> Ecto.Changeset.change(estimated_score: score / 1, metadata: meta, updated_at: now)
-      |> Repo.update()
+  # -- erasure (06 C8, §5.6)
+
+  @doc """
+  Deletes every feedback row of person `user_id` (`usr_`, `Ket.ID.derive_user/3`) in `env_id`, with their
+  screenshots. The ClickHouse mirrors are erased by the DSR path (`ket:dsr`). Returns how many rows went.
+  """
+  @spec erase_subject(String.t(), String.t()) :: {:ok, non_neg_integer()}
+  def erase_subject(env_id, "usr_" <> _ = user_id) do
+    {n, keys} =
+      Repo.delete_all(
+        from(e in Entry,
+          where: e.env_id == ^env_id and e.user_id == ^user_id,
+          select: e.screenshot_key
+        )
+      )
+
+    for k <- keys, k != nil, do: Ket.Storage.delete(k)
+    {:ok, n}
+  end
 
   defp id_or_nil(v, prefix) when is_binary(v),
     do: if(match?({:ok, _}, Ket.ID.decode(v, prefix)), do: v)
