@@ -21,6 +21,9 @@ defmodule KetWeb.AI do
     * `GET /ai/v1/realtime?model=…` (WebSocket, OpenAI Realtime or Gemini Live by the target) and
       `GET /ai/ws/google.ai.generativelanguage.<v1beta|v1alpha>.GenerativeService.BidiGenerateContent` (Gemini Live,
       the model in the `setup` message): realtime sessions (04 §25.7), `KetWeb.AI.Realtime`
+    * `GET /ai/v1/models/{model}/endpoints` (the model may contain slashes) and `GET /ai/v1/generation?id=air_…`:
+      endpoint stats and one request's generation stats in OpenRouter's shapes (`Ket.AI.Endpoints`, 04 §25.4). A
+      `vk` key reads only its own requests' generations; an unknown or not yet written id is `404`.
 
   Auth (§2.1): the key arrives as `Authorization: Bearer`, `x-api-key` (Anthropic SDK), `x-goog-api-key` or `?key=`
   (Google SDK), and on WebSocket upgrades the `openai-insecure-api-key.<key>` subprotocol (browsers). `ket_sk_` and
@@ -38,7 +41,7 @@ defmodule KetWeb.AI do
                    "ket-user-id, ket-anonymous-id, ket-session-id, ket-user-token, ket-conversation-id, " <>
                    "ket-message-id, ket-client, ket-properties, ket-trace-id, ket-parent-id, ket-log, ket-cache, " <>
                    "ket-translation, ket-timeout-ms, ket-consent, x-ket-consent, x-session-id, ket-on-client-abort, " <>
-                   "if-none-match"
+                   "if-none-match, ket-app, http-referer, x-title"
   @expose_headers "ket-request-id, ket-message-id, ket-model, ket-provider, ket-upstream-model, ket-attempts, " <>
                     "ket-route-reason, ket-estimated, ket-cache, ket-warning, x-ket-dropped-params, x-ket-clamped-params, " <>
                     "retry-after, server-timing, etag, ratelimit-limit, ratelimit-remaining, ratelimit-reset"
@@ -61,6 +64,11 @@ defmodule KetWeb.AI do
 
       {:output, id, index} ->
         with_auth(conn, :oa_image, rid, &output(&1, &2, id, index, rid))
+      {:endpoints, model} ->
+        with_auth(conn, :oa_chat, rid, &endpoints(&1, &2, model, rid))
+
+      {:generation, id} ->
+        with_auth(conn, :oa_chat, rid, &generation(&1, &2, id, rid))
 
       {:proxy, format, opts} ->
         with_auth(conn, format, rid, &Proxy.call(&1, &2, format, opts, rid))
@@ -95,6 +103,14 @@ defmodule KetWeb.AI do
   defp route("GET", ["ai", "v1", "models"], _q), do: :models
   defp route("GET", ["ai", "v1", "prompts", slug], _q), do: {:prompt, URI.decode(slug)}
   defp route("GET", ["ai", "v1", "realtime"], _q), do: {:realtime, nil, nil}
+  defp route("GET", ["ai", "v1", "generation"], q), do: {:generation, q["id"]}
+
+  defp route("GET", ["ai", "v1", "models" | rest], _q) when length(rest) >= 2 do
+    case Enum.split(rest, -1) do
+      {model, ["endpoints"]} -> {:endpoints, model |> Enum.map(&URI.decode/1) |> Enum.join("/")}
+      _ -> {:error, :oa_chat, Error.new(:not_found, "no such route")}
+    end
+  end
 
   defp route("GET", ["ai", "ws", "google.ai.generativelanguage." <> rest], _q) do
     case String.split(rest, ".", parts: 2) do
@@ -354,6 +370,36 @@ defmodule KetWeb.AI do
       %{data: d} -> to_string(Catalog.kind(d))
       _ -> "chat"
     end
+  end
+
+  defp endpoints(conn, auth, model, rid) do
+    case Ket.AI.Endpoints.endpoints(auth.env_id, model, auth.kind) do
+      {:ok, out} -> json(conn, out)
+      {:error, e} -> error(conn, :oa_chat, e, rid)
+    end
+  end
+
+  defp generation(conn, auth, id, rid) do
+    opts = Ket.AI.Endpoints.ch_opts([]) ++ [mask_pii: true]
+
+    with true <-
+           is_binary(id) ||
+             {:error, Error.new(:invalid_input, "id (an air_ request id) is required")},
+         {:ok, row} <- Ket.AI.Observe.Read.get(auth.env_id, id, opts),
+         true <- auth.kind == :sk or row.key_id == auth.key_id or {:error, not_found()} do
+      json(conn, Ket.AI.Endpoints.generation(auth.env_id, row))
+    else
+      {:error, %Error{code: :not_found}} -> error(conn, :oa_chat, not_found(), rid)
+      {:error, e} -> error(conn, :oa_chat, e, rid)
+    end
+  end
+
+  defp not_found, do: Error.new(:not_found, "generation not found")
+
+  defp json(conn, body) do
+    conn
+    |> put_resp_content_type("application/json")
+    |> send_resp(200, JSON.encode_to_iodata!(body))
   end
 
   @doc "Sends `e` in `format`'s error envelope (04 §2.4)."

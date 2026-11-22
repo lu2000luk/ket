@@ -38,6 +38,9 @@ defmodule Ket.AI do
   request presets with env labels); Ops `ai_presets.*`.
   Message transforms (#164): `Ket.AI.Transforms` (middle-out, truncate-tool-results,
   strip-images-if-unsupported, 04 §25.3).
+  Endpoint stats and accounting (#165): `Ket.AI.Endpoints` (`/ai/v1/models/{model}/endpoints`, `/ai/v1/generation`,
+  Ops `ai_endpoints.list` and `ai_status.get`), zero-completion insurance in `Ket.AI.Cost.charge/4`, the `app`
+  dimension on rows and spend counters.
   """
   use Boundary,
     deps: [
@@ -89,6 +92,7 @@ defmodule Ket.AI do
       Decide,
       Decisions,
       DirectModel,
+      Endpoints,
       Formats,
       Guardrail,
       Guardrails,

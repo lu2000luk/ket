@@ -1,7 +1,7 @@
 defmodule Ket.AI.Spend do
   @moduledoc """
   Live spend counters (04 §10.1, R-12): `{requests, tokens, cost_micros}` per scope (`env`, `key` (`key_`), `user`
-  (`usr_`), `alias` (`mdl_`)) and window, for every `Ket.AI.Window` unit (minute to year, calendar-aligned in the
+  (`usr_`), `alias` (`mdl_`), `app` (the app name of 04 §25.4)) and window, for every `Ket.AI.Window` unit (minute to year, calendar-aligned in the
   project timezone, 01 §4.9). A counter is keyed `(env, scope, id, unit, window_start)`: a new window starts at
   zero, no reset job; the previous window stays readable until the one after it ends.
 
@@ -35,10 +35,10 @@ defmodule Ket.AI.Spend do
   @topic "ai_spend"
   @zero "00000000-0000-0000-0000-000000000000"
   @prefix %{"key" => {:key, "key"}, "user" => {:user, "usr"}, "alias" => {:alias, "mdl"}}
-  @scopes [:key, :user, :alias]
+  @scopes [:key, :user, :alias, :app]
   @retry_ms 10_000
 
-  @type scope :: :env | :key | :user | :alias
+  @type scope :: :env | :key | :user | :alias | :app
   @type value :: %{
           requests: non_neg_integer(),
           tokens: non_neg_integer(),
@@ -49,7 +49,7 @@ defmodule Ket.AI.Spend do
 
   @doc """
   Counts one finished request of `env_id` at `ts_ms` (unix ms, the request's receipt) in every window of the env
-  scope and of each id in `ids` (`%{key:, user:, alias:}`, nil skipped).
+  scope and of each id in `ids` (`%{key:, user:, alias:, app:}`, nil skipped).
   """
   @spec add(String.t(), map(), integer(), non_neg_integer(), non_neg_integer()) :: :ok
   def add(env_id, ids, ts_ms, tokens, cost),
@@ -445,6 +445,9 @@ defmodule Ket.AI.Spend do
 
   defp scope_id("env", _), do: {:ok, :env, ""}
 
+  defp scope_id("app", ""), do: :error
+  defp scope_id("app", app), do: {:ok, :app, app}
+
   defp scope_id(scope, uuid) when is_map_key(@prefix, scope) do
     {atom, prefix} = @prefix[scope]
 
@@ -461,21 +464,24 @@ defmodule Ket.AI.Spend do
     cut = if unit == :minute, do: from, else: max(from, until - Integer.mod(until, 900))
 
     sql = """
-    SELECT w, s.1, toString(s.2), sum(r), sum(t), sum(c) FROM (
+    SELECT w, s.1, s.2, sum(r), sum(t), sum(c) FROM (
       SELECT if(bucket >= toDateTime({cur:Int64}, 'UTC'), 1, 0) AS w, key_id, user_id, alias_id,
+        CAST(app, 'String') AS app,
         toUInt64(requests) AS r, toUInt64(tokens) AS t, toUInt64(cost_micros) AS c
       FROM ai_spend_15m
       WHERE env_id = {env:UUID} AND bucket >= toDateTime({from:Int64}, 'UTC') AND bucket < toDateTime({cut:Int64}, 'UTC')
       UNION ALL
       SELECT if(ts >= fromUnixTimestamp64Milli({cur_ms:Int64}, 'UTC'), 1, 0) AS w, key_id, user_id, alias_id,
-        toUInt64(1) AS r, toUInt64(input_tokens) + output_tokens + cache_read_tokens + cache_write_tokens AS t,
+        CAST(app, 'String') AS app, toUInt64(1) AS r,
+        if(insured = 1, 0, toUInt64(input_tokens) + output_tokens + cache_read_tokens + cache_write_tokens) AS t,
         toUInt64(greatest(cost_micros, 0)) AS c
       FROM ai_requests FINAL
       WHERE env_id = {env:UUID} AND ts >= fromUnixTimestamp64Milli({cut_ms:Int64}, 'UTC')
         AND ts < fromUnixTimestamp64Milli({until_ms:Int64}, 'UTC')
     )
-    ARRAY JOIN [('env', toUUID('#{@zero}')), ('key', key_id), ('user', user_id), ('alias', alias_id)] AS s
-    WHERE s.1 = 'env' OR s.2 != toUUID('#{@zero}')
+    ARRAY JOIN [('env', ''), ('key', toString(key_id)), ('user', toString(user_id)),
+      ('alias', toString(alias_id)), ('app', app)] AS s
+    WHERE s.1 = 'env' OR (s.2 != '#{@zero}' AND s.2 != '')
     GROUP BY w, s.1, s.2
     """
 

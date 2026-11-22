@@ -98,6 +98,13 @@ defmodule KetWeb.AI.Proxy do
   `cache_reset_reason` is also `conversation_set_model` / `effort_change` (the plan's), and the metadata carries
   `conversation_id`, `message_id`, `parent_message_id`, `conv_state` and `conversation_hook_status`.
 
+  Accounting (04 §25.4): every finished request is priced with zero-completion insurance (`Ket.AI.Cost.charge/4`,
+  in `Ket.AI.Observe`). With OpenRouter's `usage: {include: true}` (always for `sk` callers) the response carries
+  `cost`, `cost_details` and `cache_discount` (`KetWeb.AI.AccountingFields`; OA bodies already get them from
+  `Ket.AI.CacheReport`): spliced into the usage object of a non-streamed body, or as a final usage event of a
+  complete stream (OpenAI chat: before `data: [DONE]`). The `usage` field is not forwarded to non-OpenRouter
+  providers. `ket-app`, `X-Title` or the `HTTP-Referer` (`Referer`) host name the request's `app`.
+
   Conversations (04 §9): a request with a conversation answers `ket-conversation-id: cnv_…` (the `ai_requests` row
   gets that id) next to `ket-message-id` (its parent is the conversation's last message). After a served response the
   conversation's counters are cast to its owner (`Ket.AI.Conversations.record/2`, usage, cost, last target) and the
@@ -150,6 +157,7 @@ defmodule KetWeb.AI.Proxy do
   alias Ket.AI.Translate.Stream, as: TStream
   alias Ket.Error
   alias KetWeb.AI
+  alias KetWeb.AI.AccountingFields
 
   @defaults %{
     keepalive_ms: 15_000,
@@ -434,7 +442,8 @@ defmodule KetWeb.AI.Proxy do
            base_url: base_url(conn),
            # conversations are chat-only (04 §24.1)
            conversation_id: if(req.kind == :chat, do: AI.header(conn, "ket-conversation-id")),
-           client_headers: conn.req_headers
+           client_headers: conn.req_headers,
+          usage_include: usage_include?(auth, req)
          },
          {:ok, ctx} <- for_target(ctx, t) do
       {cache, req} =
@@ -967,10 +976,14 @@ defmodule KetWeb.AI.Proxy do
 
     if t.provider.api_type == :openrouter,
       do: body,
-      else: Map.drop(body, ["provider", "plugins"])
+      else: body |> Map.drop(["provider", "plugins"]) |> drop_usage_include()
   end
 
   defp body_for(body, _t, _params), do: body
+
+  # `usage: {include: …}` is OpenRouter's (Ket answers it itself, 04 §25.4); other providers reject unknown fields
+  defp drop_usage_include(%{"usage" => %{"include" => _}} = body), do: Map.delete(body, "usage")
+  defp drop_usage_include(body), do: body
 
   defp alias_config(cfg, %{mapping: %{retry: r}}) do
     cfg
@@ -1052,6 +1065,7 @@ defmodule KetWeb.AI.Proxy do
         ),
       message_id: message_id(AI.header(conn, "ket-message-id")),
       client: limit(AI.header(conn, "ket-client"), 64),
+      app: app(conn),
       trace_id: limit(AI.header(conn, "ket-trace-id"), 128),
       properties: properties(AI.header(conn, "ket-properties"), meta),
       log_header: AI.header(conn, "ket-log"),
@@ -1061,6 +1075,28 @@ defmodule KetWeb.AI.Proxy do
         )
     }
   end
+
+  # 04 §25.4: OpenRouter's `usage: {include: true}`; always on for sk callers
+  defp usage_include?(%{kind: :sk}, _req), do: true
+  defp usage_include?(_auth, %{body: %{"usage" => %{"include" => true}}}), do: true
+  defp usage_include?(_auth, _req), do: false
+
+  # 04 §25.4 app attribution: ket-app, else OpenRouter's X-Title, else the HTTP-Referer (or browser Referer) host
+  defp app(conn) do
+    limit(AI.header(conn, "ket-app"), 128) || limit(AI.header(conn, "x-title"), 128) ||
+      referer_host(AI.header(conn, "http-referer") || AI.header(conn, "referer"))
+  end
+
+  defp referer_host(nil), do: nil
+
+  defp referer_host(url) when byte_size(url) <= 2048 do
+    case URI.parse(url) do
+      %URI{host: h} when is_binary(h) and h != "" -> limit(String.downcase(h), 128)
+      _ -> nil
+    end
+  end
+
+  defp referer_host(_), do: nil
 
   @doc false
   # 04 §2.2: a vk caller (client side) names its user only with a verified ket-user-token, so ids cannot be
@@ -1560,6 +1596,17 @@ defmodule KetWeb.AI.Proxy do
           Health.usage(Health.key(ctx.auth.env_id, ctx.target), billed[:raw_usage])
           out = CacheReport.body(ctx.req.format, out, ctx.prices)
 
+          out =
+            if ctx[:usage_include] == true and is_binary(out) and billed[:usage] != nil,
+              do:
+                AccountingFields.splice(
+                  ctx.req.format,
+                  out,
+                  billed[:raw_usage],
+                  charge(ctx, billed.usage, :ok)
+                ),
+              else: out
+
           store(ctx, fn ->
             %{status: r.status, content_type: ctype, body: out, usage: billed[:raw_usage]}
           end)
@@ -1934,6 +1981,7 @@ defmodule KetWeb.AI.Proxy do
       cap: Capture.new(ctx.cfg.max_body_bytes),
       gone_at: nil,
       action: nil,
+      held_done: false,
       buf: if(collect, do: [], else: nil),
       size: 0,
       hold: hold,
@@ -1967,6 +2015,18 @@ defmodule KetWeb.AI.Proxy do
           Cost.compute(usage, ctx.prices, ctx.egress)
         )
       end
+
+    conn =
+      if n > 0,
+        do:
+          usage_tail(
+            %{acc | conn: conn},
+            ctx,
+            status,
+            seen || usage_fields.usage,
+            charge(ctx, usage_fields.usage, status)
+          ).conn,
+        else: conn
 
     emit(
       ctx,
@@ -2060,7 +2120,7 @@ defmodule KetWeb.AI.Proxy do
     {out, report} = CacheReport.Stream.feed(acc.report, bin)
     scan = Scan.feed(acc.scan, bin, now_us())
     acc = collect(%{acc | scan: scan, report: report, cap: Capture.add(acc.cap, bin)}, bin)
-    if acc.buf == :overflow and acc.hold, do: {:halt, acc}, else: write(acc, out, ctx)
+    if acc.buf == :overflow and acc.hold, do: {:halt, acc}, else: write_out(acc, out, ctx)
   end
 
   defp relay({:data, bin}, acc, ctx) do
@@ -2071,7 +2131,7 @@ defmodule KetWeb.AI.Proxy do
     acc =
       collect(%{acc | scan: scan, tr: tr, report: report, cap: Capture.add(acc.cap, bin)}, bin)
 
-    if acc.buf == :overflow and acc.hold, do: {:halt, acc}, else: write(acc, out, ctx)
+    if acc.buf == :overflow and acc.hold, do: {:halt, acc}, else: write_out(acc, out, ctx)
   end
 
   defp relay(:ping, %{hold: true} = acc, _ctx), do: {:cont, acc}
@@ -2096,7 +2156,7 @@ defmodule KetWeb.AI.Proxy do
     acc = %{acc | tr: tr, report: report}
 
     if acc.gone_at == nil and IO.iodata_length(out) > 0,
-      do: acc |> write(out, ctx) |> elem(1),
+      do: acc |> write_out(out, ctx) |> elem(1),
       else: acc
   end
 
@@ -2125,8 +2185,58 @@ defmodule KetWeb.AI.Proxy do
   defp flush_report(acc, ctx) do
     case CacheReport.Stream.flush(acc.report) do
       tail when tail in ["", []] -> acc
-      tail -> acc |> write(tail, ctx) |> elem(1)
+      tail -> acc |> write_out(tail, ctx) |> elem(1)
     end
+  end
+
+  # 04 §25.4: with usage included, OpenAI chat's `data: [DONE]` waits until the usage chunk is out.
+  # shortcut: a [DONE] split across two client chunks passes through (the usage chunk then follows it)
+  defp write_out(acc, out, %{usage_include: true, req: %{format: :oa_chat}} = ctx) do
+    bin = IO.iodata_to_binary(out)
+
+    case :binary.split(bin, "data: [DONE]") do
+      [before, tail] ->
+        if String.trim(tail) == "",
+          do: write(%{acc | held_done: true}, before, ctx),
+          else: write(acc, bin, ctx)
+
+      _ ->
+        write(acc, bin, ctx)
+    end
+  end
+
+  defp write_out(acc, out, ctx), do: write(acc, out, ctx)
+
+  # the final usage event of a stream with usage included (a complete stream only: a failed one already ended with
+  # the format's error event, a gone client gets nothing)
+  defp usage_tail(%{gone_at: nil} = acc, %{usage_include: true} = ctx, :ok, %{} = usage, charge) do
+    tail = AccountingFields.stream_event(ctx.req.format, ctx.rid, ctx.req.model, usage, charge)
+    tail = if acc.held_done, do: [tail, "data: [DONE]" <> <<10, 10>>], else: tail
+
+    case chunk(acc.conn, tail) do
+      {:ok, conn} -> %{acc | conn: conn}
+      {:error, _} -> acc
+    end
+  end
+
+  defp usage_tail(%{held_done: true, gone_at: nil} = acc, _ctx, _status, _usage, _charge) do
+    case chunk(acc.conn, "data: [DONE]" <> <<10, 10>>) do
+      {:ok, conn} -> %{acc | conn: conn}
+      {:error, _} -> acc
+    end
+  end
+
+  defp usage_tail(acc, _ctx, _status, _usage, _charge), do: acc
+
+  # what the request costs at the target's prices, with zero-completion insurance (04 §25.4)
+  defp charge(ctx, usage, status) do
+    format = ctx.egress || ctx.req.format
+
+    Map.put(
+      Cost.charge(usage, ctx.prices, format, status),
+      :breakdown,
+      Cost.breakdown(usage, ctx.prices, format)
+    )
   end
 
   # 04 §8.4: a cache hit activates a derived sticky key

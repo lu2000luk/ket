@@ -17,7 +17,7 @@ defmodule Ket.AI.Observe.Read do
   tokens_cache_write_1h, reasoning_tokens, cost_micros, upstream_cost_micros, usage_estimated, latency_ms, ttft_ms,
   ket_overhead_us, attempts, finish_reason, abort_action, ingress_format, egress_format, route_reason, client,
   trace_id, log_level, log_level_source, body_key, toJSONString(properties), model_kind, units_audio_s_in,
-  units_audio_s_out
+  units_audio_s_out, app, insured, provider_cost_micros, toString(alias_id), model_alias
   """
 
   @filters [
@@ -28,13 +28,14 @@ defmodule Ket.AI.Observe.Read do
     {:key_id, "key_id = {key_id:UUID}", "UUID"},
     {:user_id, "user_id = {user_id:UUID}", "UUID"},
     {:conversation_id, "conversation_id = {conversation_id:String}", "String"},
-    {:log_level, "log_level = {log_level:String}", "String"}
+    {:log_level, "log_level = {log_level:String}", "String"},
+    {:app, "app = {app:String}", "String"}
   ]
   @prefixes %{provider_id: "prv", key_id: "key", user_id: "usr"}
 
   @doc """
   Requests of `env_id`, newest first. `filters`: `from`/`to` (DateTime), `status`, `provider_id`,
-  `upstream_model`, `requested_model`, `key_id`, `user_id`, `conversation_id`, `log_level`, `limit` (1..200,
+  `upstream_model`, `requested_model`, `key_id`, `user_id`, `conversation_id`, `log_level`, `app`, `limit` (1..200,
   default 50), `after`. `{:ok, %{requests: [...], next: cursor | nil}}`.
   """
   @spec list(String.t(), map(), keyword()) :: {:ok, map()} | {:error, Error.t()}
@@ -174,7 +175,7 @@ defmodule Ket.AI.Observe.Read do
 
   @doc """
   Spend of `env_id` per `period` window (any `Ket.AI.Window` unit, calendar-aligned in `tz`) in `[from, to)`,
-  optionally grouped by `key`, `user`, `alias`, `model` or `provider`. Minute windows read the raw rows, others the
+  optionally grouped by `key`, `user`, `alias`, `model`, `provider` or `app`. Minute windows read the raw rows, others the
   15-minute rollup. `{:ok, [%{window_start, group, requests, tokens, cost_micros}]}`, oldest window first.
   """
   @spec spend(String.t(), map(), keyword()) :: {:ok, [map()]} | {:error, Error.t()}
@@ -211,6 +212,9 @@ defmodule Ket.AI.Observe.Read do
 
         :provider ->
           "toString(#{if table == "ai_requests", do: "provider_connection_id", else: "provider_id"})"
+
+        :app ->
+          "CAST(app, 'String')"
       end
 
     sql = """
@@ -245,13 +249,14 @@ defmodule Ket.AI.Observe.Read do
   defp spend_source(:minute),
     do:
       {"ai_requests FINAL", "ts",
-       "count(), sum(toUInt64(input_tokens) + output_tokens + cache_read_tokens + cache_write_tokens), sum(toUInt64(greatest(cost_micros, 0)))"}
+       "count(), sum(if(insured = 1, 0, toUInt64(input_tokens) + output_tokens + cache_read_tokens + cache_write_tokens)), sum(toUInt64(greatest(cost_micros, 0)))"}
 
   defp spend_source(_),
     do: {"ai_spend_15m", "bucket", "sum(requests), sum(tokens), sum(cost_micros)"}
 
   defp group_id(nil, _), do: nil
   defp group_id(_, @zero), do: nil
+  defp group_id(:app, ""), do: nil
 
   defp group_id(by, g) when by in [:key, :user, :alias, :provider] do
     prefix = %{key: "key", user: "usr", alias: "mdl", provider: "prv"}[by]
@@ -263,6 +268,122 @@ defmodule Ket.AI.Observe.Read do
   end
 
   defp group_id(_, g), do: g
+
+  # --- endpoint stats (04 §25.4) ----------------------------------------------------------------------------------
+
+  # provider-attributable failures: what uptime counts against a target (a client abort is neither)
+  @bad "status IN ('error', 'upstream_error')"
+  @q "0.5, 0.75, 0.9, 0.95, 0.99"
+
+  @doc """
+  Per-target stats of `env_id` from the request rows for `targets` (`[{provider_id, upstream_model}]`), over the
+  last 30 minutes and the last 30 days before `now_ms`: `%{{provider_id, model} => %{"30m" => w, "30d" => w}}`,
+  `w` = `%{requests, errors, uptime, latency_ms, ttft_ms, throughput}`. `uptime` (percent, nil without requests)
+  is the mean over the window's non-empty 5-minute buckets of their success share; `latency_ms` and `ttft_ms`
+  (streamed requests) and `throughput` (output tokens per second of generation) are `%{p50, p75, p90, p95, p99}`
+  of successful requests (nil without any). Rows exist at log level metadata and full only.
+  """
+  @spec endpoint_stats(String.t(), [{String.t(), String.t()}], integer(), keyword()) ::
+          {:ok, map()} | {:error, Error.t()}
+  def endpoint_stats(env_id, targets, now_ms, opts \\ [])
+  def endpoint_stats(_env_id, [], _now_ms, _opts), do: {:ok, %{}}
+
+  def endpoint_stats(env_id, targets, now_ms, opts) do
+    sql = """
+    SELECT p, m, win, sum(n), sum(bad), avg(1 - bad / n), #{nz("quantilesMerge(#{@q})(lat)")},
+      #{nz("quantilesMerge(#{@q})(ttft)")}, #{nz("quantilesMerge(#{@q})(tps)")}, sum(ok_n), sum(ttft_n), sum(tps_n)
+    FROM (
+      SELECT toString(provider_connection_id) AS p, CAST(resolved_model, 'String') AS m, toStartOfFiveMinutes(ts) AS b,
+        count() AS n, countIf(#{@bad}) AS bad,
+        quantilesStateIf(#{@q})(latency_ms, status = 'ok') AS lat,
+        quantilesStateIf(#{@q})(ttft_ms, status = 'ok' AND stream = 1 AND ttft_ms > 0) AS ttft,
+        quantilesStateIf(#{@q})(output_tokens * 1000 / greatest(toInt64(upstream_ms) - if(stream = 1, ttft_ms, 0), 1),
+          status = 'ok' AND output_tokens > 0) AS tps,
+        countIf(status = 'ok') AS ok_n, countIf(status = 'ok' AND stream = 1 AND ttft_ms > 0) AS ttft_n,
+        countIf(status = 'ok' AND output_tokens > 0) AS tps_n
+      FROM ai_requests FINAL
+      WHERE env_id = {env:UUID} AND ts >= fromUnixTimestamp64Milli({since:Int64}, 'UTC')
+        AND ts < fromUnixTimestamp64Milli({until:Int64}, 'UTC') AND status != 'client_aborted'
+        AND provider_connection_id IN {pids:Array(UUID)} AND resolved_model IN {models:Array(String)}
+      GROUP BY p, m, b
+    )
+    ARRAY JOIN if(b >= toStartOfFiveMinutes(fromUnixTimestamp64Milli({m30:Int64}, 'UTC')), ['30m', '30d'], ['30d'])
+      AS win
+    GROUP BY p, m, win
+    """
+
+    params = %{
+      "env" => uuid!(env_id, "env"),
+      "since" => now_ms - 30 * 86_400_000,
+      "until" => now_ms + 1,
+      "m30" => now_ms - 30 * 60_000,
+      "pids" => targets |> Enum.map(fn {p, _} -> uuid!(p, "prv") end) |> Enum.uniq(),
+      "models" => targets |> Enum.map(&elem(&1, 1)) |> Enum.uniq()
+    }
+
+    with {:ok, rows} <- query(opts, sql, params) do
+      {:ok,
+       Enum.reduce(rows, %{}, fn [p, m, win, n, bad, up, lat, ttft, tps, ok_n, ttft_n, tps_n],
+                                 acc ->
+         w = %{
+           requests: n,
+           errors: bad,
+           uptime: if(n > 0, do: Float.round(up * 100, 3)),
+           latency_ms: quantiles(lat, ok_n),
+           ttft_ms: quantiles(ttft, ttft_n),
+           throughput: quantiles(tps, tps_n)
+         }
+
+         Map.update(acc, {enc("prv", p), m}, %{win => w}, &Map.put(&1, win, w))
+       end)}
+    end
+  end
+
+  # quantiles of an empty set are NaN, which the row decoder cannot represent
+  defp nz(expr), do: "arrayMap(x -> if(isFinite(x), x, 0), #{expr})"
+
+  defp quantiles(_q, 0), do: nil
+
+  defp quantiles([p50, p75, p90, p95, p99], _n),
+    do: %{p50: r(p50), p75: r(p75), p90: r(p90), p95: r(p95), p99: r(p99)}
+
+  defp quantiles(_q, _n), do: nil
+
+  defp r(v) when is_float(v), do: Float.round(v, 1)
+  defp r(v), do: v
+
+  @doc """
+  The 5-minute uptime buckets of one target in the 30 days before `now_ms` (non-empty buckets only, oldest first):
+  `[%{start, requests, errors}]`.
+  """
+  @spec uptime_buckets(String.t(), String.t(), String.t(), integer(), keyword()) ::
+          {:ok, [map()]} | {:error, Error.t()}
+  def uptime_buckets(env_id, provider_id, model, now_ms, opts \\ []) do
+    with {:ok, prv} <- id(provider_id, "prv", "provider_id") do
+      sql = """
+      SELECT toUnixTimestamp(toStartOfFiveMinutes(ts)) AS b, count(), countIf(#{@bad})
+      FROM ai_requests FINAL
+      WHERE env_id = {env:UUID} AND provider_connection_id = {prv:UUID} AND resolved_model = {model:String}
+        AND ts >= fromUnixTimestamp64Milli({since:Int64}, 'UTC') AND status != 'client_aborted'
+      GROUP BY b ORDER BY b LIMIT 8700
+      """
+
+      params = %{
+        "env" => uuid!(env_id, "env"),
+        "prv" => prv,
+        "model" => model,
+        "since" => now_ms - 30 * 86_400_000
+      }
+
+      with {:ok, rows} <- query(opts, sql, params),
+           do:
+             {:ok,
+              for(
+                [b, n, bad] <- rows,
+                do: %{start: DateTime.from_unix!(b), requests: n, errors: bad}
+              )}
+    end
+  end
 
   # --- lifecycle ------------------------------------------------------------------------------------------------
 
@@ -450,7 +571,12 @@ defmodule Ket.AI.Observe.Read do
            props,
            model_kind,
            audio_in,
-           audio_out
+           audio_out,
+           app,
+           insured,
+           provider_cost,
+           alias_id,
+           alias
          ],
          opts
        ) do
@@ -502,7 +628,12 @@ defmodule Ket.AI.Observe.Read do
       log_level: level,
       log_level_source: source,
       has_body: body_key != "",
-      properties: decode_props(props)
+      properties: decode_props(props),
+      app: blank(app),
+      insured: insured == 1,
+      provider_cost_micros: provider_cost,
+      alias_id: enc("mdl", alias_id),
+      alias: blank(alias)
     }
   end
 

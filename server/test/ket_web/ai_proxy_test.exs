@@ -304,7 +304,9 @@ defmodule KetWeb.AIProxyTest do
 
     assert r.body =~ "event: message_start"
     upstream()
-    assert String.ends_with?(r.body, "event: message_stop\ndata: " <> last_data(r.body))
+    # sk callers always get the usage event of 04 §25.4 after the upstream's own events
+    [relayed, _usage] = String.split(r.body, "event: ket.usage\n")
+    assert String.ends_with?(relayed, "event: message_stop\ndata: " <> last_data(relayed))
     {_, meta} = event()
     assert %{status: :ok, finish_reason: "end_turn", usage: %{output: 5}} = meta
     assert meta.usage.input > 0

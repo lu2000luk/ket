@@ -2648,6 +2648,59 @@
         "x-struct": "Elixir.Ket.Ops.Flags.EnvFlag",
         "x-validate": null
       },
+      "AiEndpointsListOutput": {
+        "properties": {
+          "data": {
+            "description": "OpenRouter's /models/{id}/endpoints `data`, Ket's figures under each endpoint's `ket`",
+            "properties": {
+              "architecture": {
+                "additionalProperties": true,
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "created": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "description": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "endpoints": {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "name": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiEndpointsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Endpoints.List.Output",
+        "x-validate": null
+      },
       "PluginsListOutput": {
         "properties": {
           "dir": {
@@ -9952,6 +10005,13 @@
             "x-struct": null,
             "x-validate": null
           },
+          "alias_id": {
+            "description": "`mdl_...` the serving alias",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "usage_estimated": {
             "type": "boolean",
             "x-struct": null,
@@ -9989,6 +10049,13 @@
             "x-struct": null,
             "x-validate": null
           },
+          "app": {
+            "description": "app attribution: ket-app, X-Title or the HTTP-Referer host (04 §25.4)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "key_kind": {
             "type": "string",
             "x-struct": null,
@@ -10017,6 +10084,12 @@
             "x-validate": null
           },
           "error_code": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "alias": {
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -10109,6 +10182,12 @@
             "x-struct": null,
             "x-validate": null
           },
+          "provider_cost_micros": {
+            "description": "what the provider charges (equals cost_micros unless insured)",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
           "provider_slug": {
             "type": "string",
             "x-struct": null,
@@ -10123,6 +10202,12 @@
           "finish_reason": {
             "nullable": true,
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "insured": {
+            "description": "zero-completion insurance: no output and a provider error or empty response, cost 0",
+            "type": "boolean",
             "x-struct": null,
             "x-validate": null
           },
@@ -10723,7 +10808,8 @@
               "env",
               "user",
               "key",
-              "alias"
+              "alias",
+              "app"
             ],
             "type": "string",
             "x-struct": null,
@@ -13064,6 +13150,160 @@
         "title": "EventsVolumeOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Events.Volume.Output",
+        "x-validate": null
+      },
+      "AiStatusGetOutput": {
+        "properties": {
+          "providers": {
+            "items": {
+              "properties": {
+                "api_type": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "provider_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "slug": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "status": {
+                  "enum": [
+                    "operational",
+                    "degraded",
+                    "down"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "targets": {
+                  "items": {
+                    "properties": {
+                      "factor": {
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "incidents": {
+                        "items": {
+                          "properties": {
+                            "duration_ms": {
+                              "type": "integer",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "kind": {
+                              "enum": [
+                                "open",
+                                "auth",
+                                "degraded"
+                              ],
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "started_at": {
+                              "format": "date-time",
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            }
+                          },
+                          "type": "object",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "requests_last_30d": {
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "state": {
+                        "enum": [
+                          "closed",
+                          "open",
+                          "half_open"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "status": {
+                        "description": "0 healthy, -1 degraded/throttled, -2 half-open, -3 open",
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "upstream_model": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "uptime_last_30d": {
+                        "nullable": true,
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "uptime_last_30m": {
+                        "nullable": true,
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "unusable_reason": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "usable": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "operational",
+              "degraded",
+              "down"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiStatusGetOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Status.Get.Output",
         "x-validate": null
       },
       "ScriptSettings": {
@@ -25987,7 +26227,7 @@
     "/api/v1/environments/{env_id}/ai/spend/current": {
       "get": {
         "callbacks": {},
-        "description": "Live AI proxy spend of the environment (or of one user_id, key_id or alias_id; at most one) in the current\nminute, hour, day, week, month and year windows: requests, tokens (input + output + cache reads and writes)\nand cost_micros (micro-USD). Windows are calendar-aligned in the project timezone (minute and hour on the\nclock, day/week/month/year from local midnight, weeks start Monday). These are the numbers scripts read as\nctx.spending and ctx.user.spending and that budgets check.\n",
+        "description": "Live AI proxy spend of the environment (or of one user_id, key_id, alias_id or app; at most one) in the current\nminute, hour, day, week, month and year windows: requests, tokens (input + output + cache reads and writes)\nand cost_micros (micro-USD). Windows are calendar-aligned in the project timezone (minute and hour on the\nclock, day/week/month/year from local midnight, weeks start Monday). These are the numbers scripts read as\nctx.spending and ctx.user.spending and that budgets check.\n",
         "operationId": "ai_spend.current",
         "parameters": [
           {
@@ -26009,6 +26249,19 @@
             "required": false,
             "schema": {
               "description": "one model alias (`mdl_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "one app (ket-app, X-Title or HTTP-Referer host)",
+            "in": "query",
+            "name": "app",
+            "required": false,
+            "schema": {
+              "description": "one app (ket-app, X-Title or HTTP-Referer host)",
+              "maxLength": 128,
               "type": "string",
               "x-struct": null,
               "x-validate": null
@@ -36264,6 +36517,57 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/ai/status": {
+      "get": {
+        "callbacks": {},
+        "description": "Health of the environment's AI providers and their targets (alias targets, direct models and any target with\nrecent traffic): circuit breaker state (closed, open, half_open), the selection factor, uptime in percent over\nthe last 30 minutes and 30 days (from logged requests: provider errors count against it, client aborts do\nnot), and recent incidents (breaker-open periods, rejected keys, degraded periods announced by other nodes).\nstatus is operational, degraded or down per provider and overall. Breaker state and incidents are this node's.\n",
+        "operationId": "ai_status.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiStatusGetOutput"
+                }
+              }
+            },
+            "description": "Read AI provider status"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read AI provider status",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "ai:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/exports/{id}": {
       "get": {
         "callbacks": {},
@@ -37136,7 +37440,7 @@
     "/api/v1/environments/{env_id}/ai/spend": {
       "get": {
         "callbacks": {},
-        "description": "AI proxy spend of the environment per period window (minute, hour, day (default), week, month or year,\ncalendar-aligned in the project timezone) in [from, to): requests, tokens and cost_micros (micro-USD). group_by\nsplits each window by key, user, alias, model (upstream model) or provider; group is null for requests without\none. from defaults to 30 periods before to (now). Minute periods cover at most one day. At most 10,000 rows,\noldest window first. Use it to find what drives cost.\n",
+        "description": "AI proxy spend of the environment per period window (minute, hour, day (default), week, month or year,\ncalendar-aligned in the project timezone) in [from, to): requests, tokens and cost_micros (micro-USD). group_by\nsplits each window by key, user, alias, model (upstream model), provider or app; group is null for requests without\none. from defaults to 30 periods before to (now). Minute periods cover at most one day. At most 10,000 rows,\noldest window first. Use it to find what drives cost.\n",
         "operationId": "ai_spend.query",
         "parameters": [
           {
@@ -37174,7 +37478,8 @@
                 "user",
                 "alias",
                 "model",
-                "provider"
+                "provider",
+                "app"
               ],
               "type": "string",
               "x-struct": null,
@@ -38284,6 +38589,82 @@
         "x-ket-long-running": true,
         "x-ket-permission": "experiments:write",
         "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/ai/endpoints": {
+      "get": {
+        "callbacks": {},
+        "description": "The endpoints (targets) of an alias or a direct model name in the environment, in OpenRouter's\n/models/{id}/endpoints shape (the same as GET /ai/v1/models/{model}/endpoints): per endpoint the provider,\ncontext length, max completion tokens, pricing (USD per token as strings), supported parameters, health\nstatus (0 healthy, -1 degraded, -2 half-open, -3 open), uptime_last_30m, latency_last_30m (TTFT ms) and\nthroughput_last_30m (tokens per second) percentiles. Each endpoint's `ket` object adds the provider id,\nweight, priority, breaker state, incidents and the same figures over 30 days; buckets: true adds the\n5-minute uptime buckets of the last 30 days. Stats come from logged requests (not log level none).\n",
+        "operationId": "ai_endpoints.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "also return each endpoint's 5-minute uptime buckets of the last 30 days",
+            "in": "query",
+            "name": "buckets",
+            "required": false,
+            "schema": {
+              "description": "also return each endpoint's 5-minute uptime buckets of the last 30 days",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "an alias slug or a `<provider_slug>/<upstream_model>` direct name",
+            "in": "query",
+            "name": "model",
+            "required": true,
+            "schema": {
+              "description": "an alias slug or a `<provider_slug>/<upstream_model>` direct name",
+              "maxLength": 300,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiEndpointsListOutput"
+                }
+              }
+            },
+            "description": "List a model's endpoints with stats"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List a model's endpoints with stats",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "ai:read",
+        "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
     },
@@ -52006,7 +52387,7 @@
     "/api/v1/environments/{env_id}/ai/requests": {
       "get": {
         "callbacks": {},
-        "description": "Lists the environment's logged AI proxy requests, newest first: model, provider, status, usage, cost_micros,\nlatency, log level and whether bodies are stored. Requests at log level none have no row (they still count in\nspend). Filters: from/to, status, provider_id, upstream_model, requested_model, key_id, user_id,\nconversation_id, log_level. app_user_id is null without pii:read. Paged with limit (default 50) and after.\n",
+        "description": "Lists the environment's logged AI proxy requests, newest first: model, provider, status, usage, cost_micros,\nlatency, log level and whether bodies are stored. Requests at log level none have no row (they still count in\nspend). Filters: from/to, status, provider_id, upstream_model, requested_model, key_id, user_id,\nconversation_id, log_level, app. app_user_id is null without pii:read. Paged with limit (default 50) and after.\n",
         "operationId": "ai_requests.list",
         "parameters": [
           {
@@ -52028,6 +52409,19 @@
             "required": false,
             "schema": {
               "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the app attribution",
+            "in": "query",
+            "name": "app",
+            "required": false,
+            "schema": {
+              "description": "the app attribution",
+              "maxLength": 128,
               "type": "string",
               "x-struct": null,
               "x-validate": null

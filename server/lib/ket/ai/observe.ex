@@ -2,8 +2,9 @@ defmodule Ket.AI.Observe do
   @moduledoc """
   What happens when an AI request ends (04 §10.1, §12): `record/1`, called by the proxy in the request process.
 
-    1. Cost (`Ket.AI.Cost.of/3`, at the `prices` the proxy resolved) and the spend counters (`Ket.AI.Spend.add/5`) for the env, key, user and alias:
-       counted at every log level, `none` included.
+    1. Cost (`Ket.AI.Cost.charge/4` at the `prices` the proxy resolved, zero-completion insurance, 04 §25.4) and
+       the spend counters (`Ket.AI.Spend.add/5`) for the env, key, user, alias and app: counted at every log
+       level, `none` included. An insured request counts as a request with 0 tokens and 0 cost.
     2. The effective log level (`Ket.AI.LogLevel.resolve/5`: env setting, `ket-log` header, script override,
        consent header). `none` stops here; `metadata` emits the `ai_requests` row; `full` also hands the raw request
        and the captured response to `Ket.AI.Observe.Writer`, which checks the user's opt-out properties, replaces
@@ -33,8 +34,8 @@ defmodule Ket.AI.Observe do
   `provider_id`, `provider_slug`, `api_type`, `upstream_model`, `ingress_format`, `egress_format`, `translated`,
   `stream`, `attempts`, `status`, `abort_action`, `error`, `http_status`, `usage` (with `audio_seconds_in` /
   `audio_seconds_out` for realtime sessions), `usage_estimated`, `model_kind` (default `chat`),
-  `finish_reason`, `prices` (`Ket.AI.Cost.prices/2`), `duration_us`, `ttft_us`, `overhead_us`, `upstream_us`), the
-  log inputs (`log_header`,
+  `finish_reason`, `prices` (`Ket.AI.Cost.prices/2`), `duration_us`, `ttft_us`, `overhead_us`, `upstream_us`,
+  `app`; `charge` when the proxy already computed `Ket.AI.Cost.charge/4`), the log inputs (`log_header`,
   `consent_denied`, `script_log_mode`) and the bodies (`request_body`, `response`: a binary or a
   `Ket.AI.Capture`, `response_kind`: `:json | :sse`). Returns the effective `{level, source}`.
   """
@@ -42,9 +43,14 @@ defmodule Ket.AI.Observe do
   def record(r) do
     snap = Snapshot.get(r.env_id)
     user_id = user_id(r)
-    cost = Cost.of(r[:usage], r[:prices], r[:egress_format] || r[:ingress_format])
-    ids = %{key: r.key_id, user: user_id, alias: r[:alias_id]}
-    Spend.add(r.env_id, ids, r.ts_ms, tokens(r[:usage]), cost)
+
+    charge =
+      r[:charge] ||
+        Cost.charge(r[:usage], r[:prices], r[:egress_format] || r[:ingress_format], r.status)
+
+    cost = charge.cost
+    ids = %{key: r.key_id, user: user_id, alias: r[:alias_id], app: blank(r[:app])}
+    Spend.add(r.env_id, ids, r.ts_ms, if(charge.insured, do: 0, else: tokens(r[:usage])), cost)
 
     {level, source} =
       LogLevel.resolve(
@@ -58,7 +64,7 @@ defmodule Ket.AI.Observe do
     {response, kind} = truncate(response(r[:response], level), r[:response_kind] || :json)
 
     if level != :none do
-      row = row(r, snap, user_id, cost, level, source)
+      row = r |> row(snap, user_id, cost, level, source) |> Map.merge(charge_fields(r, charge))
 
       bodies =
         if level == :full,
@@ -101,6 +107,16 @@ defmodule Ket.AI.Observe do
   rescue
     e -> Logger.warning("AI budget alerts of #{r.request_id} not sent: #{Exception.message(e)}")
   end
+
+  defp charge_fields(r, charge),
+    do: %{
+      app: r[:app] || "",
+      insured: charge.insured,
+      provider_cost_micros: charge.provider
+    }
+
+  defp blank(v) when is_binary(v) and v != "", do: v
+  defp blank(_), do: nil
 
   defp user_id(%{app_user_id: u, env_id: env_id}) when is_binary(u) and u != "",
     do: Ket.ID.derive_user(env_id, :app_user, u)
@@ -196,7 +212,7 @@ defmodule Ket.AI.Observe do
     row
     |> Map.take(
       ~w(request_id status http_status error model upstream_model provider_id key_kind user_id stream
-         input output cost_micros latency_ms ttft_ms log_level)a
+         input output cost_micros latency_ms ttft_ms log_level app insured)a
     )
     |> Map.merge(%{event: "ai.request", ts: row.ts})
   end

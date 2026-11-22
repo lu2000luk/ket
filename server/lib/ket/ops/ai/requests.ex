@@ -62,7 +62,23 @@ defmodule Ket.Ops.AI.Request do
       log_level: %Schema{type: :string, enum: ["metadata", "full"]},
       log_level_source: %Schema{type: :string, enum: ["env", "header", "script", "opt_out"]},
       has_body: %Schema{type: :boolean},
-      properties: %Schema{type: :object, additionalProperties: true}
+      properties: %Schema{type: :object, additionalProperties: true},
+      app: %Schema{
+        type: :string,
+        nullable: true,
+        description: "app attribution: ket-app, X-Title or the HTTP-Referer host (04 §25.4)"
+      },
+      insured: %Schema{
+        type: :boolean,
+        description:
+          "zero-completion insurance: no output and a provider error or empty response, cost 0"
+      },
+      provider_cost_micros: %Schema{
+        type: :integer,
+        description: "what the provider charges (equals cost_micros unless insured)"
+      },
+      alias_id: %Schema{type: :string, nullable: true, description: "`mdl_...` the serving alias"},
+      alias: %Schema{type: :string, nullable: true}
     }
   })
 
@@ -116,7 +132,12 @@ defmodule Ket.Ops.AI.Request do
           log_level: "metadata",
           log_level_source: "env",
           has_body: false,
-          properties: %{}
+          properties: %{},
+          app: "acme-web",
+          insured: false,
+          provider_cost_micros: 5_460,
+          alias_id: nil,
+          alias: nil
         },
         extra
       )
@@ -149,7 +170,8 @@ defmodule Ket.Ops.AI.Requests.List do
             key_id: %Schema{type: :string, description: "`key_...`"},
             user_id: %Schema{type: :string, description: "`usr_...`"},
             conversation_id: %Schema{type: :string},
-            log_level: %Schema{type: :string, enum: ["metadata", "full"]}
+            log_level: %Schema{type: :string, enum: ["metadata", "full"]},
+            app: %Schema{type: :string, maxLength: 128, description: "the app attribution"}
           },
           Page.input()
         ),
@@ -176,7 +198,7 @@ defmodule Ket.Ops.AI.Requests.List do
     Lists the environment's logged AI proxy requests, newest first: model, provider, status, usage, cost_micros,
     latency, log level and whether bodies are stored. Requests at log level none have no row (they still count in
     spend). Filters: from/to, status, provider_id, upstream_model, requested_model, key_id, user_id,
-    conversation_id, log_level. app_user_id is null without pii:read. Paged with limit (default 50) and after.
+    conversation_id, log_level, app. app_user_id is null without pii:read. Paged with limit (default 50) and after.
     """,
     permission: "ai:read",
     scope: :environment,

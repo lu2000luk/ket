@@ -17,7 +17,15 @@ defmodule Ket.AI.Cost do
 
   As built (Milestone D, #77): prices come from the provider's `settings.prices` (`{"<upstream model>" | "*":
   {price_*: int}}`) via `prices/2`. shortcut: the model catalog (#75) adds catalog prices under these overrides.
+
+  `charge/4` (04 §25.4) is what a finished request costs the env: `provider` (what the provider charges), `cost`
+  (what budgets and spend count) and `insured`. **Zero-completion insurance**: a request that ended with no output
+  tokens and a provider error or an empty response (`status` `:ok`, `:error` or `:upstream_error`) is insured:
+  `cost` 0, `provider` still recorded. A client abort is never insured. `breakdown/3` splits the computed cost into
+  prompt and completion parts and the cache discount (#165).
   """
+
+  @insured_statuses [:ok, :error, :upstream_error]
 
   @fields ~w(price_input price_output price_cache_read price_cache_write_5m price_cache_write_1h
     price_cache_write_30m price_cache_write_12h price_request price_audio_second_in price_audio_second_out)
@@ -75,6 +83,48 @@ defmodule Ket.AI.Cost do
   """
   @spec of(map() | nil, prices() | nil, atom()) :: non_neg_integer()
   def of(usage, prices, format), do: max(compute(usage, prices, format).cost_micros || 0, 0)
+
+  @doc """
+  What a finished request costs: `%{provider: micros, cost: micros, insured: boolean}` for `usage` at `prices` and
+  the request's final `status` (zero-completion insurance, see the moduledoc).
+  """
+  @spec charge(map() | nil, prices() | nil, atom(), atom()) :: %{
+          provider: non_neg_integer(),
+          cost: non_neg_integer(),
+          insured: boolean()
+        }
+  def charge(usage, prices, format, status) do
+    provider = of(usage, prices, format)
+    insured = status in @insured_statuses and out_tokens(usage) == 0
+    %{provider: provider, cost: if(insured, do: 0, else: provider), insured: insured}
+  end
+
+  defp out_tokens(%{output: n}) when is_integer(n) and n > 0, do: n
+  defp out_tokens(_), do: 0
+
+  @doc """
+  The prompt and completion parts of the computed cost in micro-USD (the request price and audio in the prompt
+  part) and the cache discount: what the cache reads saved against the uncached input price. Zeros without usage
+  or a priced entry.
+  """
+  @spec breakdown(map() | nil, prices() | nil, atom()) :: %{
+          prompt: non_neg_integer(),
+          completion: non_neg_integer(),
+          cache_discount: non_neg_integer()
+        }
+  def breakdown(%{} = u, %{"price_input" => i, "price_output" => o} = p, format)
+      when is_integer(i) and is_integer(o) do
+    out = output(u, p, format)
+    saved = u.cache_read * max(price(p, "price_input") - price(p, "price_cache_read", price(p, "price_input")), 0)
+
+    %{
+      prompt: div(actual(u, p, format) - out + 500_000, 1_000_000),
+      completion: div(out + 500_000, 1_000_000),
+      cache_discount: div(saved + 500_000, 1_000_000)
+    }
+  end
+
+  def breakdown(_usage, _prices, _format), do: %{prompt: 0, completion: 0, cache_discount: 0}
 
   defp diff(a, b) when is_integer(a) and is_integer(b), do: a - b
   defp diff(_, _), do: nil

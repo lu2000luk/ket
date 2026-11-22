@@ -36,7 +36,7 @@ defmodule Ket.AI.Observe.Writer do
     ttft_ms upstream_ms body_key properties received_at retention_days key_id key_kind alias_id api_type
     ingress_format egress_format translated attempts abort_action finish_reason ket_overhead_us
     tokens_cache_write_5m tokens_cache_write_1h usage_estimated upstream_cost_micros client trace_id log_level
-    log_level_source model_kind units_audio_s_in units_audio_s_out)
+    log_level_source model_kind units_audio_s_in units_audio_s_out app insured provider_cost_micros)
   @req_types [
     "UUID",
     "DateTime64(3, 'UTC')",
@@ -91,7 +91,10 @@ defmodule Ket.AI.Observe.Writer do
     "LowCardinality(String)",
     "LowCardinality(String)",
     "Float32",
-    "Float32"
+    "Float32",
+    "LowCardinality(String)",
+    "UInt8",
+    "Int64"
   ]
   @body_columns ~w(env_id ts request_id user_id request response request_ref response_ref response_kind redactions
     body_retention_days)
@@ -478,7 +481,10 @@ defmodule Ket.AI.Observe.Writer do
       r.log_level_source,
       Map.get(r, :model_kind, "chat"),
       Map.get(r, :audio_s_in, 0.0),
-      Map.get(r, :audio_s_out, 0.0)
+      Map.get(r, :audio_s_out, 0.0),
+      binary_slice(Map.get(r, :app, ""), 0, 128),
+      if(Map.get(r, :insured, false), do: 1, else: 0),
+      Map.get(r, :provider_cost_micros) || r.cost_micros
     ]
   end
 

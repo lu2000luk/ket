@@ -237,7 +237,8 @@ SELECT a.uuid AS uuid, a.ts AS timestamp, a.conversation_id AS conversation_id, 
   a.cache_read_tokens AS cache_read_tokens, a.cache_write_tokens AS cache_write_tokens,
   a.reasoning_tokens AS reasoning_tokens, a.cost_micros AS cost_micros, a.latency_ms AS latency_ms,
   a.ttft_ms AS ttft_ms, a.upstream_ms AS upstream_ms, a.cache AS cache, a.properties AS properties,
-  a.received_at AS received_at
+  a.received_at AS received_at, CAST(a.app, 'String') AS app, a.insured AS insured,
+  a.provider_cost_micros AS provider_cost_micros
 FROM {database}.ai_requests AS a
 LEFT JOIN ket_sql_{env_hex}.user_id_overrides AS o ON o.from_user_id = a.user_id
 WHERE a.env_id = toUUID('{env_id}');

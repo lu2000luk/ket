@@ -17,12 +17,19 @@ defmodule Ket.AI.Router.Health do
 
   Factors (`factor/2`): closed 1.0, degraded 0.3, half-open 0.1, open or throttled 0.
 
+  Incidents (04 §25.4, `incidents/1`): every breaker-open period (`open`, `auth` for a rejected key) and every
+  degraded period another node announced, newest first, the last 20 per target in ETS `:ket_ai_health_incidents`.
+  shortcut: incidents are node-local and lost on restart; move them to a table when a status history page needs
+  more than the recent ones (the 30-day uptime comes from the request rows, `Ket.AI.Observe.Read`).
+
   As built (Milestone D, #76): one tumbling 60 s window instead of six 10 s buckets; no background `health_probe`
   (probes are the admitted live requests of a half-open target, so an idle install sends nothing upstream).
   """
   use GenServer
 
   @table :ket_ai_health
+  @incidents :ket_ai_health_incidents
+  @max_incidents 20
   @topic "ai_health"
   @window_ms 60_000
   @min_reqs 20
@@ -66,6 +73,7 @@ defmodule Ket.AI.Router.Health do
       read_concurrency: true
     ])
 
+    :ets.new(@incidents, [:named_table, :public, :set, write_concurrency: true])
     Phoenix.PubSub.subscribe(Ket.PubSub, @topic)
     {:ok, nil}
   end
@@ -76,6 +84,7 @@ defmodule Ket.AI.Router.Health do
     now = now()
     row(key, now)
     :ets.update_element(@table, key, {@degraded, now + ms})
+    incident(key, "degraded", ms)
     {:noreply, s}
   end
 
@@ -138,7 +147,7 @@ defmodule Ket.AI.Router.Health do
     :ets.update_element(@table, key, {@throttle, now + ms})
   end
 
-  defp do_record(key, :auth, _opts, now), do: open(key, now, @auth_open_ms)
+  defp do_record(key, :auth, _opts, now), do: open(key, now, @auth_open_ms, "auth")
 
   defp do_record(key, :error, _opts, now) do
     [_reqs, errs, consec] =
@@ -163,10 +172,40 @@ defmodule Ket.AI.Router.Health do
     end
   end
 
-  defp open(key, now, ms) do
+  defp open(key, now, ms, kind \\ "open") do
     until = now + ms
     :ets.update_element(@table, key, [{@state, :open}, {@until, until}, {@open, ms}])
+    incident(key, kind, ms)
     Phoenix.PubSub.broadcast(Ket.PubSub, @topic, {:ai_health_open, node(), key, ms})
+  end
+
+  # read-modify-write: two opens of one target in the same instant may keep one of them (a log, not a counter)
+  defp incident(key, kind, ms) do
+    i = %{kind: kind, started_at_ms: System.os_time(:millisecond), duration_ms: ms}
+
+    old =
+      case :ets.lookup(@incidents, key) do
+        [{_, l}] -> l
+        [] -> []
+      end
+
+    :ets.insert(@incidents, {key, Enum.take([i | old], @max_incidents)})
+  rescue
+    ArgumentError -> :ok
+  end
+
+  @doc """
+  The recent incidents of `key` on this node, newest first: `[%{kind: "open" | "auth" | "degraded",
+  started_at_ms, duration_ms}]` (wall-clock ms).
+  """
+  @spec incidents(key()) :: [map()]
+  def incidents(key) do
+    case :ets.lookup(@incidents, key) do
+      [{_, l}] -> l
+      [] -> []
+    end
+  rescue
+    ArgumentError -> []
   end
 
   defp ewma(_key, _pos, nil, _scale), do: :ok
@@ -301,8 +340,25 @@ defmodule Ket.AI.Router.Health do
   end
 
   @doc "Forgets `key` (closed, no history); every key with `:all`."
-  def reset(:all), do: :ets.delete_all_objects(@table)
-  def reset(key), do: :ets.delete(@table, key)
+  def reset(:all) do
+    try do
+      :ets.delete_all_objects(@incidents)
+    rescue
+      ArgumentError -> :ok
+    end
+
+    :ets.delete_all_objects(@table)
+  end
+
+  def reset(key) do
+    try do
+      :ets.delete(@incidents, key)
+    rescue
+      ArgumentError -> :ok
+    end
+
+    :ets.delete(@table, key)
+  end
 
   defp safe_lookup(key) do
     lookup(key)
