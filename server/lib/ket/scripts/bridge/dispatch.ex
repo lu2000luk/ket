@@ -53,10 +53,30 @@ defmodule Ket.Scripts.Bridge.Dispatch do
     label = if valid_op(op) == :ok and match?({:ok, _}, lookup(op)), do: op, else: "invalid"
 
     :telemetry.span([:ket, :scripts, :bridge, :call], %{op: label}, fn ->
+      t0 = System.monotonic_time(:microsecond)
       result = execute(call, op, args)
+      scratch_call(call, label, args, result, System.monotonic_time(:microsecond) - t0)
       {result, %{op: label, status: status(result)}}
     end)
   end
+
+  # 03 §22: a scratch run streams each bridge call (its log flushes are the `log` events themselves)
+  defp scratch_call(%{scratch: %{sink: sink}} = call, op, args, result, us)
+       when op != "log.flush" do
+    text =
+      case Jason.encode(Secrets.scrub(call.inv, args)) do
+        {:ok, json} -> json |> Ket.Scripts.Observe.Redact.scrub() |> String.slice(0, 1_024)
+        _ -> nil
+      end
+
+    send(
+      sink,
+      {:ket_scratch, call.inv,
+       {:call, %{op: op, args: text, status: to_string(status(result)), us: us}}}
+    )
+  end
+
+  defp scratch_call(_call, _op, _args, _result, _us), do: :ok
 
   defp status({:ok, _}), do: :ok
   defp status({:error, code, _, _}), do: code
@@ -67,13 +87,96 @@ defmodule Ket.Scripts.Bridge.Dispatch do
          :ok <- valid_op(op),
          {:ok, {cap, handler}} <- lookup(op),
          :ok <- hook_allows(call, op),
+         :ok <- scratch_allows(call, op, cap, handler),
          :ok <- allowed(call, cap),
          {:ok, args} <- object(args),
          :ok <- Grants.check(call, op, args),
          :ok <- metered(call, op) do
-      run_handler(call[:test], handler, call, op, args)
+      call[:test]
+      |> run_handler(handler, call, op, args)
+      |> scratch_audit(call, op, cap, handler)
+      |> scratch_mask(call, handler)
     end
   end
+
+  # OD-26 for a scratch caller without pii:read: what non-Op handlers answer has PII-tagged values masked (an Op
+  # masks its own output for that caller)
+  defp scratch_mask({:ok, data}, %{scratch: %{mask: %MapSet{} = keys}}, handler)
+       when elem(handler, 0) != :op,
+       do: {:ok, Ket.Scripts.Observe.Redact.mask_pii(data, keys)}
+
+  defp scratch_mask(result, _call, _handler), do: result
+
+  # 03 §22: a scratch run is read-only unless started with allow_writes (ext.call counts as a write: its effects are
+  # unknown); utils.scratchpad is its alone, and
+  # secrets.get (no catalog capability) needs the caller's secrets:read
+  defp scratch_allows(%{scratch: %{} = s} = call, op, cap, handler) do
+    cond do
+      s.read_only and (writes?(cap, handler) or op == "ext.call") ->
+        {:error, :forbidden_capability,
+         "#{op} writes: this scratch run is read-only (start it with allow_writes)",
+         %{reason: "scratch_read_only"}}
+
+      op == "secrets.get" and "secrets:read" not in call.capabilities ->
+        {:error, :forbidden_capability, "reading secrets needs secrets:read", nil}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp scratch_allows(_call, "scratchpad." <> _, _cap, _handler),
+    do:
+      {:error, :forbidden_capability, "utils.scratchpad is only available in a scratch run",
+       %{reason: "not_scratch"}}
+
+  defp scratch_allows(_call, _op, _cap, _handler), do: :ok
+
+  @doc false
+  # whether an op writes: a capability other than `<resource>:read`, or an Op that is not `risk: :read`
+  def writes?(cap, handler) do
+    (is_binary(cap) and not String.ends_with?(cap, ":read")) or
+      case handler do
+        {:op, name} -> op_writes?(name)
+        {:op, name, _} -> op_writes?(name)
+        _ -> false
+      end
+  end
+
+  defp op_writes?(name) do
+    case ops().fetch(name) do
+      {:ok, op} -> op.risk != :read
+      :error -> false
+    end
+  end
+
+  # a scratch write through a non-Op handler gets its audit row here (Ops audit themselves, as the member)
+  defp scratch_audit({:ok, _} = ok, %{scratch: %{actor: a, run_id: run}} = call, op, cap, handler)
+       when elem(handler, 0) != :op do
+    with true <- writes?(cap, handler),
+         {:error, _} <-
+           Ket.Audit.record(%{
+             org_id: call.org_id,
+             project_id: call.project_id,
+             env_id: call.env_id,
+             actor_kind: Atom.to_string(a.kind),
+             actor_id: a.id,
+             on_behalf_of: a.on_behalf_of,
+             key_id: a.key_id,
+             via: "scratchpad",
+             op: "bridge:" <> op,
+             resource_type: "scripts",
+             resource_id: run,
+             changes: %{"run_id" => [nil, run]},
+             request_id: run
+           }) do
+      Logger.error("scratch run #{run}: the audit row of #{op} failed")
+    end
+
+    ok
+  end
+
+  defp scratch_audit(result, _call, _op, _cap, _handler), do: result
 
   defp run_handler(nil, handler, call, _op, args), do: invoke(handler, call, args)
 
@@ -207,7 +310,12 @@ defmodule Ket.Scripts.Bridge.Dispatch do
     end
   end
 
-  @doc "The `%Ket.Actor{kind: :script}` of an invocation: its capabilities are its scopes, its environment its only one."
+  @doc """
+  The `%Ket.Actor{kind: :script}` of an invocation: its capabilities are its scopes, its environment its only one.
+  A scratch run (03 §22) acts as its caller (`via: :scratchpad`, the run id as request id).
+  """
+  def actor(%{scratch: %{actor: %Actor{} = a}}), do: a
+
   def actor(call) do
     %Actor{
       kind: :script,

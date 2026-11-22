@@ -337,7 +337,7 @@ defmodule Ket.Users.Read do
 
   @doc """
   One page of `events` rows, newest first. `opts`: `:user_id` (a `usr_` id: that canonical user's events),
-  `:events` (names), `:filters` (insight filters, checked here; `:group_types` for group scope), `:since` /
+  `:uuid` (one event), `:session_id` (one session's events), `:events` (names), `:filters` (insight filters, checked here; `:group_types` for group scope), `:since` /
   `:until` (`DateTime`; without a user, `since` defaults to 30 days ago), `:include_bots` (default false), `:limit` (1..1000, default
   100), `:after` (`next`), `:mask`, `:conn`, `:database`, `:canon_fn`.
   """
@@ -360,14 +360,24 @@ defmodule Ket.Users.Read do
   defp events_sql(ctx, opts, filters, user, cursor, limit) do
     params = Params.new(ctx.env_id, "UTC", ctx.now)
     {preds, params} = Enum.map_reduce(filters, params, &Filter.sql(&1, ctx, &2))
-    # a user's timeline reads all retention; the explorer defaults to the last 30 days
-    since = opts[:since] || if(is_nil(user), do: DateTime.add(ctx.now, -30, :day))
+
+    # a user's timeline, one event or one session read all retention; the explorer defaults to the last 30 days
+    one? = opts[:uuid] != nil or opts[:session_id] != nil
+    since = opts[:since] || if(is_nil(user) and not one?, do: DateTime.add(ctx.now, -30, :day))
     names = if opts[:events] in [nil, []], do: nil, else: opts[:events]
     canon = ctx.canon_fn
 
     {extra, params} =
       Enum.flat_map_reduce(
-        [since: since, until: opts[:until], events: names, user: user, cursor: cursor],
+        [
+          since: since,
+          until: opts[:until],
+          events: names,
+          user: user,
+          uuid: opts[:uuid],
+          session: opts[:session_id],
+          cursor: cursor
+        ],
         params,
         fn
           {_, nil}, params -> {[], params}
@@ -402,6 +412,16 @@ defmodule Ket.Users.Read do
   defp event_pred({:events, names}, _canon, params) do
     {p, params} = Params.bind(params, names, "Array(String)")
     {["has(#{p}, event)"], params}
+  end
+
+  defp event_pred({:uuid, id}, _canon, params) do
+    {p, params} = Params.bind(params, id, "UUID")
+    {["uuid = #{p}"], params}
+  end
+
+  defp event_pred({:session, id}, _canon, params) do
+    {p, params} = Params.bind(params, id, "UUID")
+    {["session_id = #{p}"], params}
   end
 
   defp event_pred({:user, ids}, _canon, params) do

@@ -69,8 +69,12 @@ defmodule Ket.Scripts.Bridge.Grants do
         _ -> listed_connector(call[:capabilities] || [], name)
       end
 
-    # scripts.test (03 §14.4): a test or replay never writes to a customer DB, whatever the grant
-    if access == {:ok, :prefer_write} and is_map(call[:test]), do: {:ok, :read}, else: access
+    # scripts.test (03 §14.4): a test or replay never writes to a customer DB, whatever the grant; nor does a
+    # read-only scratch run (03 §22)
+    if access == {:ok, :prefer_write} and
+         (is_map(call[:test]) or get_in(call, [:scratch, :read_only]) == true),
+       do: {:ok, :read},
+       else: access
   end
 
   defp granted_connector("write", _name), do: {:ok, :prefer_write}

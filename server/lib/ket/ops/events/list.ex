@@ -23,6 +23,18 @@ defmodule Ket.Ops.Events.List do
         filters:
           Schemas.filters("insight filters (event, user, cohort or group scope), all must match"),
         user_id: %Schema{type: :string, description: "only this user's events (`usr_...`)"},
+        uuid: %Schema{
+          type: :string,
+          pattern:
+            "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+          description: "only the event with this uuid (all retention)"
+        },
+        session_id: %Schema{
+          type: :string,
+          pattern:
+            "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+          description: "only this session's events (all retention)"
+        },
         since: %Schema{
           type: :string,
           format: :"date-time",
@@ -59,7 +71,7 @@ defmodule Ket.Ops.Events.List do
     Lists the environment's stored events, newest first: name, time, distinct id, canonical `usr_` id, session,
     properties and the device, location and page context. `events` keeps only those names, `filters` any insight
     filter (event, user, cohort or group scope; all must match), `user_id` one user's events (merged identities
-    included), `since` (default 30 days ago) / `until` bound the time, `include_bots` adds events flagged as
+    included), `uuid` one event, `session_id` one session's events, `since` (default 30 days ago) / `until` bound the time, `include_bots` adds events flagged as
     bots. `limit` per page (default 100, at most 1000); pass `next` as `after` for the following page (null at
     the end). Live events: events.tail. Without pii:read, PII-tagged property values are "[pii]".
     """,
@@ -90,6 +102,8 @@ defmodule Ket.Ops.Events.List do
       opts[:target].env_id,
       Schemas.read_opts(opts,
         user_id: input.user_id,
+        uuid: input.uuid,
+        session_id: input.session_id,
         events: input.events,
         filters: input.filters,
         since: input.since,

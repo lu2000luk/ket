@@ -241,7 +241,8 @@ defmodule Ket.Scripts.Bridge.Handlers do
   def log_flush(call, %{"lines" => lines}) when is_list(lines) do
     lines = Enum.take(lines, @max_lines)
 
-    for line <- lines, is_map(line) do
+    # a scratch run's lines go to its live console only (03 §22)
+    for line <- lines, is_map(line), is_nil(call[:scratch]) do
       level = Map.get(@levels, line["lvl"], :info)
       # 03 §11: secret values this invocation received never reach the log
       # the exact-value scrub first: a cut or redacted copy of a secret would no longer match
@@ -304,7 +305,17 @@ defmodule Ket.Scripts.Bridge.Handlers do
     {:ok, %{}}
   end
 
-  # script_logs (03 §14.1); a scripts.test invocation reports to its caller instead
+  # script_logs (03 §14.1); a scratch run (03 §22) and a scripts.test invocation report to their caller instead
+  defp late(%{scratch: %{sink: sink}} = call, logs, errors, _spans) do
+    send(
+      sink,
+      {:ket_scratch, call.inv,
+       {:logs, Secrets.scrub(call.inv, logs), Secrets.scrub(call.inv, errors)}}
+    )
+
+    :ok
+  end
+
   defp late(%{test: %{sink: sink}} = call, logs, errors, spans) do
     send(
       sink,

@@ -108,6 +108,18 @@ defmodule KetWeb.EventsTail do
     end
   end
 
+  @doc false
+  # the caller of a stream: a Bearer key (with the peer IP) or the dashboard session; KetWeb.ScratchStream too
+  def actor(conn, request_id, env_id) do
+    ip =
+      Ket.Ingest.client_ip(
+        conn.remote_ip,
+        conn |> get_req_header("x-forwarded-for") |> List.first()
+      )
+
+    authorize(bearer(conn) || session(conn), ip, request_id, env_id)
+  end
+
   defp session(conn) do
     case KetWeb.Session.rest_actor(conn) do
       {:ok, _actor, token} -> {:session, token}

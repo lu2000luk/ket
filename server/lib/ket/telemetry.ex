@@ -191,6 +191,11 @@ defmodule Ket.Telemetry do
         unit: ms,
         tags: [:pool, :status]
       ),
+      # scratch runs (03 §22): ket_scripts_scratch_runs_total{outcome}
+      counter("ket.scripts.scratch.runs.total",
+        event_name: [:ket, :scripts, :scratch, :run],
+        tags: [:outcome]
+      ),
       counter("ket.scripts.process.restarts.total",
         event_name: [:ket, :scripts, :proc, :down],
         tags: [:pool]
