@@ -1,7 +1,7 @@
 name: native
 
 # Rust NIF checks per crate (docs/plan/01 §3.4 `native`, §11.4, 02 §4.14): ket_wire (wire codec) and ket_native
-# (numeric kernels and measured-hot offloads).
+# (numeric kernels and measured-hot offloads); and the ket-symbolizer sidecar (06 §2.5).
 on:
   workflow_dispatch: # manual only (owner, 2026-11-21)
 
@@ -71,3 +71,26 @@ jobs:
           name: fuzz-artifacts-${{ matrix.crate }}-${{ github.run_id }}
           path: server/native/${{ matrix.crate }}/fuzz/artifacts
           if-no-files-found: ignore
+
+  symbolizer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: native/symbolizer
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.2.10
+        with:
+          install_args: rust
+      - run: rustup component add rustfmt clippy
+      - uses: taiki-e/install-action@v2.90.3
+        with:
+          tool: cargo-audit@0.23.0,cargo-deny@0.20.2
+      - run: grep -q '^#!\[forbid(unsafe_code)\]' src/lib.rs src/main.rs
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      # golden outputs per artifact type (tests/fixtures)
+      - run: cargo test --locked
+      - run: cargo audit
+      - run: cargo deny check

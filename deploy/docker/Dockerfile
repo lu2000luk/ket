@@ -21,6 +21,9 @@ COPY packages/script-types /src/packages/script-types
 # the custom AI provider script templates (04 §4.4, #84) are compiled into Ket.AI.Templates
 COPY templates/ai-providers /src/templates/ai-providers
 RUN mix release --path /out
+# ket-symbolizer, the crash symbolication sidecar of jobs nodes (06 §2.5), from its pinned Cargo.lock
+COPY native/symbolizer /src/native/symbolizer
+RUN cd /src/native/symbolizer && cargo build --release --locked && cp target/release/ket-symbolizer /usr/local/bin/ket-symbolizer
 # workerd for the scripts runtime (03 §3), pinned with the tarball's sha256 (03 §16 supply chain)
 ARG TARGETARCH
 RUN case "$TARGETARCH" in       amd64|"") a=64; sum=ea2c2fa9849666d460a572f02d21b3e057a0ebaba23af49386e9b4dee5ef7faf ;;       arm64) a=arm64; sum=2680e5abc2498bb8e44506666d870c97aa6585c7f7e39bb5dbcf5b0b6857f35f ;;       *) echo "unsupported TARGETARCH $TARGETARCH" >&2; exit 1 ;;     esac  && curl -sSfL -o /tmp/wd.tgz "https://registry.npmjs.org/@cloudflare/workerd-linux-$a/-/workerd-linux-$a-1.20261120.1.tgz"  && echo "$sum  /tmp/wd.tgz" | sha256sum -c -  && tar xzf /tmp/wd.tgz -C /usr/local/bin --strip-components=2 package/bin/workerd
@@ -35,14 +38,16 @@ RUN mkdir -p /geoip && for e in city asn; do       curl -sSfL -o /tmp/$e.gz "htt
 
 FROM debian:trixie-20261104-slim
 RUN apt-get update && apt-get install -y --no-install-recommends libstdc++6 libssl3t64 libncurses6 ca-certificates \
- && rm -rf /var/lib/apt/lists/* && useradd --system --create-home --home-dir /var/lib/ket ket
+ && rm -rf /var/lib/apt/lists/* && useradd --system --create-home --home-dir /var/lib/ket ket && install -d -o ket -g ket /var/lib/ket/symcache
 COPY --from=build /out /opt/ket
 COPY --from=build --chown=ket:ket /geoip /var/lib/ket/geoip
 COPY --from=build /usr/local/bin/workerd /usr/local/bin/workerd
+COPY --from=build /usr/local/bin/ket-symbolizer /usr/local/bin/ket-symbolizer
 COPY --from=build /usr/local/bin/esbuild /usr/local/bin/esbuild
 COPY --from=build /opt/tsc /opt/tsc
 USER ket
-# the image runs as non-root, which cannot delegate a cgroup subtree; see README "Resource limits for scripts"
-ENV LANG=C.UTF-8 KET_WORKERD_MODE=nocgroup KET_TSC_BIN=/opt/tsc/lib/tsc
+# the image runs as non-root, which cannot delegate a cgroup subtree (workerd, ket-symbolizer); see README
+# "Resource limits for scripts"
+ENV LANG=C.UTF-8 KET_WORKERD_MODE=nocgroup KET_SYMBOLIZER_MODE=nocgroup KET_TSC_BIN=/opt/tsc/lib/tsc
 ENTRYPOINT ["/opt/ket/bin/ket"]
 CMD ["start"]

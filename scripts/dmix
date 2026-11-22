@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 # Run mix for server/ in a pinned Linux container (argon2_elixir/muontrap don't build on plain Windows).
-# deps/, _build/, the NIF .so files and each crate's cargo target/ (ket_wire, ket_native) live in per-checkout Docker volumes (native VM disk, incremental), seeded from the
+# deps/, _build/, the NIF .so files and each crate's cargo target/ (ket_wire, ket_native, native/symbolizer) live in per-checkout Docker volumes (native VM disk, incremental), seeded from the
 # main checkout's volumes on first use so a fresh worktree starts compiled.
 # Usage: scripts/dmix <mix args...>   e.g. MIX_ENV=test scripts/dmix test (DMIX_BIN runs another command, e.g. elixir)
 set -e
@@ -8,7 +8,7 @@ root=$(cd "$(dirname "$0")/.." && (pwd -W 2>/dev/null || pwd))
 key=$(basename "$root" | tr -c 'a-zA-Z0-9_.\n-' '-')
 img=ket-dev:4  # bump when dev.Dockerfile changes
 docker image inspect $img >/dev/null 2>&1 || docker build -q -t $img -f "$(dirname "$0")/dev.Dockerfile" "$(dirname "$0")" >/dev/null
-for v in deps build nif target ntarget; do
+for v in deps build nif target ntarget starget; do
   if ! docker volume inspect "ket-$v-$key" >/dev/null 2>&1; then
     docker volume create "ket-$v-$key" >/dev/null
     if [ "$key" != ket ] && docker volume inspect "ket-$v-ket" >/dev/null 2>&1; then
@@ -21,6 +21,6 @@ test_env=$(env | sed -n 's/^\(KET_[A-Za-z0-9_]*\)=.*/-e \1/p' | grep -v KET_DEPS
 MSYS_NO_PATHCONV=1 exec docker run --rm -i $test_env \
   -v "$root:/repo" -v "ket-deps-$key:/repo/server/deps" -v "ket-build-$key:/repo/server/_build" \
   -v "ket-nif-$key:/repo/server/priv/native" -v "ket-target-$key:/repo/server/native/ket_wire/target" \
-  -v "ket-ntarget-$key:/repo/server/native/ket_native/target" \
+  -v "ket-ntarget-$key:/repo/server/native/ket_native/target" -v "ket-starget-$key:/repo/native/symbolizer/target" \
   -v ket-hex:/root/.hex -v ket-cargo:/usr/local/cargo/registry \
   $DMIX_DOCKER_ARGS -w /repo/server -e MIX_ENV -e KET_DEPS_HOST=host.docker.internal $img ${DMIX_BIN:-mix} "$@"
