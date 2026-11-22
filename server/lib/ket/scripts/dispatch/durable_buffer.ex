@@ -6,7 +6,9 @@ defmodule Ket.Scripts.Dispatch.DurableBuffer do
   (`Ket.Application`), since any node may fire a hook; a node without it inserts in the caller.
 
   Bounded: past 10 000 buffered invocations (the Oban insert rate fell behind, R6) new ones are shed with
-  `[:ket, :scripts, :hook, :dropped]` (`reason: :buffer_full`). Pending invocations are inserted on shutdown.
+  `[:ket, :scripts, :hook, :dropped]` (`reason: :buffer_full`). The count is an atomic the caller checks before it
+  casts, so the cap also holds while an insert stalls and casts would pile up in the mailbox. Pending invocations
+  are inserted on shutdown.
   """
   use GenServer
 
@@ -15,7 +17,11 @@ defmodule Ket.Scripts.Dispatch.DurableBuffer do
   @flush_ms 50
   @max 10_000
 
-  def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
+  def start_link(opts \\ []) do
+    # set before the name is registered: `add/1` finds the counter whenever it finds the process
+    :persistent_term.put(__MODULE__, :atomics.new(1, signed: true))
+    GenServer.start_link(__MODULE__, opts, name: __MODULE__)
+  end
 
   @doc "Queues durable invocation args for the next insert."
   @spec add([map()]) :: :ok
@@ -28,8 +34,24 @@ defmodule Ket.Scripts.Dispatch.DurableBuffer do
         :ok
 
       pid ->
-        GenServer.cast(pid, {:add, args})
+        pending = :persistent_term.get(__MODULE__)
+        n = length(args)
+        over = max(:atomics.add_get(pending, 1, n) - @max, 0)
+        {keep, shed} = Enum.split(args, n - min(over, n))
+        if shed != [], do: :atomics.sub(pending, 1, length(shed))
+        shed(shed)
+        if keep != [], do: GenServer.cast(pid, {:add, keep})
+        :ok
     end
+  end
+
+  defp shed(args) do
+    for {env, n} <- Enum.frequencies_by(args, & &1["env"]),
+        do:
+          :telemetry.execute([:ket, :scripts, :hook, :dropped], %{count: n}, %{
+            env: env,
+            reason: :buffer_full
+          })
   end
 
   @doc "Inserts what is buffered now (tests, drain)."
@@ -44,18 +66,8 @@ defmodule Ket.Scripts.Dispatch.DurableBuffer do
 
   @impl true
   def handle_cast({:add, args}, st) do
-    room = @max - st.n
-    {keep, shed} = Enum.split(args, max(room, 0))
-
-    for {env, n} <- Enum.frequencies_by(shed, & &1["env"]),
-        do:
-          :telemetry.execute([:ket, :scripts, :hook, :dropped], %{count: n}, %{
-            env: env,
-            reason: :buffer_full
-          })
-
     timer = st.timer || Process.send_after(self(), :flush, @flush_ms)
-    {:noreply, %{st | buf: Enum.reverse(keep, st.buf), n: st.n + length(keep), timer: timer}}
+    {:noreply, %{st | buf: Enum.reverse(args, st.buf), n: st.n + length(args), timer: timer}}
   end
 
   @impl true
@@ -72,6 +84,7 @@ defmodule Ket.Scripts.Dispatch.DurableBuffer do
   defp insert(st) do
     if st.timer, do: Process.cancel_timer(st.timer)
     Invoke.spill(Enum.reverse(st.buf), :scripts)
+    :atomics.sub(:persistent_term.get(__MODULE__), 1, st.n)
     %{st | buf: [], n: 0, timer: nil}
   end
 end

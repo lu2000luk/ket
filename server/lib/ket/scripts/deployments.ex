@@ -578,6 +578,18 @@ defmodule Ket.Scripts.Deployments do
     end
   end
 
+  @doc "The envs with a live deployment (the registry's boot load, `Ket.Scripts.Dispatch.Registry`)."
+  @spec live_envs() :: [String.t()]
+  def live_envs do
+    Repo.all(
+      from(d in Deployment,
+        where: d.status == :active and d.branch == "",
+        distinct: true,
+        select: d.env_id
+      )
+    )
+  end
+
   defp active(env_id) do
     Repo.all(
       from(d in Deployment,

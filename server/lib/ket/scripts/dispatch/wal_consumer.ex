@@ -11,7 +11,9 @@ defmodule Ket.Scripts.Dispatch.WalConsumer do
     * A failed first attempt is handed to Oban (`Ket.Scripts.Jobs.Invoke`, queue `scripts`, retried with backoff,
       then a dead letter). Its checkpoint (`:scripts_hooks`) moves past a record once each of its invocations
       completed or was handed over, written every `check_ms` (1 s); a restart resumes there (at-least-once; bridge
-      writes dedupe by the idempotency key `sha256(hook ‖ event uuid ‖ dpl)`).
+      writes dedupe by the idempotency key `sha256(hook ‖ event uuid ‖ dpl)`). A failure whose Oban insert fails
+      (app DB down) is not handed over: its record stays unfinished and it runs again after `retry_ms` (10 s), until
+      it succeeds, is handed over, or the budget spills it.
     * Budget: when the log past its checkpoint exceeds `max_bytes` (`KET_SCRIPTS_WAL_HOOK_MAX_BYTES`, 2 GiB) or its
       oldest unfinished record is older than `max_lag_s` (`KET_SCRIPTS_WAL_HOOK_MAX_LAG_S`, 3600 s), it **spills**:
       the running invocations are stopped, and they, the queued ones and every durable invocation of the unread range
@@ -21,7 +23,10 @@ defmodule Ket.Scripts.Dispatch.WalConsumer do
       once twice its byte budget lies past it (`Ket.Ingest.WAL.Log` `budgeted:`), so a consumer that crashed for
       good cannot hold segments either; a crash loop stops it (its `:transient` supervisor) instead of the pipeline.
       Records truncated past it are reported (`[:ket, :scripts, :wal_consumer, :lost]`, an error log).
-    * While no env has a durable event hook it does not read the log at all, it only moves its checkpoint.
+    * While no env has a durable event hook it does not read the log at all, it only moves its checkpoint. Until
+      the registry's boot load finished (`Ket.Scripts.Dispatch.registry_ready?/0`) it neither reads nor spills, so
+      a restart does not skip records whose env is not installed yet.
+    * Each read takes at most 100 records or 32 MiB (also per spill chunk), so a backlog never sits in its heap.
 
   Telemetry every check: `[:ket, :scripts, :wal_consumer, :lag]` (`bytes`, `ms`, `inflight`, `queued`), the lag
   the ingest plan exposes (03 §10 risks); spills emit `[:ket, :scripts, :wal_consumer, :spill]` (`count`, `bytes`,
@@ -40,8 +45,9 @@ defmodule Ket.Scripts.Dispatch.WalConsumer do
   alias Ket.Scripts.Jobs.Invoke
 
   @name :scripts_hooks
-  @read 256
-  @spill_read 1_000
+  # one read: at most 100 records (the batchers' chunk) or 32 MiB of them, also per spill chunk
+  @read 100
+  @read_bytes 32 * 1024 * 1024
   @gib 1024 * 1024 * 1024
   # the handed-over first failure waits one backoff step before its retry
   @retry_in_s 10
@@ -72,7 +78,8 @@ defmodule Ket.Scripts.Dispatch.WalConsumer do
   end
 
   @doc """
-  Options: `max_bytes`, `max_lag_s`, `max_inflight` (256), `check_ms` (1000, or `:infinity`), `server` (registered name, default
+  Options: `max_bytes`, `max_lag_s`, `max_inflight` (256), `check_ms` (1000, or `:infinity`), `retry_ms` (10 000, the
+  re-run delay of a failure Oban did not take), `server` (registered name, default
   this module), `name` (checkpoint, `:scripts_hooks`) and `run` (`(args, attempt -> result)`, default
   `Ket.Scripts.Dispatch.run_durable/2`).
   """
@@ -84,8 +91,9 @@ defmodule Ket.Scripts.Dispatch.WalConsumer do
   def check(server \\ __MODULE__), do: GenServer.call(server, :check, :infinity)
 
   @doc """
-  `%{checkpoint, head, lag_bytes, lag_ms, inflight, queued, records, retried, spilled, dropped}`: `retried` first
-  attempts handed to Oban, `spilled` invocations moved to `scripts_spill`, `dropped` the ones no insert took.
+  `%{checkpoint, head, lag_bytes, lag_ms, inflight, queued, waiting, records, retried, spilled, dropped}`: `waiting`
+  failures Oban did not take (re-run after `retry_ms`), `retried` first attempts handed to Oban, `spilled`
+  invocations moved to `scripts_spill`, `dropped` the ones no spill insert took.
   """
   @spec status(GenServer.server()) :: map()
   def status(server \\ __MODULE__), do: GenServer.call(server, :status)
@@ -122,6 +130,10 @@ defmodule Ket.Scripts.Dispatch.WalConsumer do
         max_bytes: Keyword.get(opts, :max_bytes, 2 * @gib),
         max_lag_ms: Keyword.get(opts, :max_lag_s, 3_600) * 1_000,
         check_ms: check_ms,
+        # first failures Oban did not take: re-run after `retry_ms`, their records stay unfinished
+        waiting: [],
+        retry_ms: Keyword.get(opts, :retry_ms, @retry_in_s * 1_000),
+        retry_timer: nil,
         retried: 0,
         spilled: 0,
         dropped: 0
@@ -138,7 +150,7 @@ defmodule Ket.Scripts.Dispatch.WalConsumer do
 
   @impl true
   def handle_call(:check, _from, st) do
-    st = check_budget(st)
+    st = st |> check_budget() |> fill()
     {:reply, status_of(st), st}
   end
 
@@ -150,7 +162,12 @@ defmodule Ket.Scripts.Dispatch.WalConsumer do
 
   def handle_info(:check, st) do
     tick(st.check_ms)
-    {:noreply, check_budget(st)}
+    {:noreply, st |> check_budget() |> fill()}
+  end
+
+  def handle_info(:retry, st) do
+    queued = Enum.reduce(Enum.reverse(st.waiting), st.queued, &:queue.in/2)
+    {:noreply, fill(%{st | waiting: [], retry_timer: nil, queued: queued})}
   end
 
   # a finished invocation (Task.Supervisor.async_nolink reply)
@@ -184,6 +201,10 @@ defmodule Ket.Scripts.Dispatch.WalConsumer do
       st.next >= st.head ->
         advance(st)
 
+      # the boot load has not installed every env yet: a record skipped now would never run, so hold
+      not Dispatch.registry_ready?() ->
+        st
+
       # nothing anywhere to invoke: skip the reads
       not Dispatch.durable_any?() ->
         advance(%{st | next: st.head})
@@ -194,7 +215,7 @@ defmodule Ket.Scripts.Dispatch.WalConsumer do
   end
 
   defp read(st) do
-    case Log.read_range(st.next, st.head, @read) do
+    case Log.read_range(st.next, st.head, @read, @read_bytes) do
       {:ok, entries, cursor} ->
         stop = if cursor == :eof, do: st.head, else: cursor
         {:ok, advance(%{Enum.reduce(entries, st, &take/2) | next: stop})}
@@ -251,11 +272,19 @@ defmodule Ket.Scripts.Dispatch.WalConsumer do
     end
   end
 
+  # `:unsaved`: the Oban insert failed (app DB down), the invocation must not count as handed over
   defp handoff(args) do
     case Invoke.spill([Map.put(args, "a0", 1)], :scripts, schedule_in: @retry_in_s) do
       1 -> :retried
-      0 -> :dropped
+      0 -> :unsaved
     end
+  end
+
+  # an unsaved failure keeps its record unfinished and runs again after `retry_ms` (or spills with the backlog)
+  defp finished(st, ref, :unsaved) do
+    {{_task, pos, args}, inflight} = Map.pop(st.inflight, ref)
+    timer = st.retry_timer || Process.send_after(self(), :retry, st.retry_ms)
+    %{st | inflight: inflight, waiting: [{pos, args} | st.waiting], retry_timer: timer}
   end
 
   defp finished(st, ref, result) do
@@ -266,8 +295,7 @@ defmodule Ket.Scripts.Dispatch.WalConsumer do
       st
       | inflight: inflight,
         recs: Map.put(st.recs, pos, {left - 1, ms}),
-        retried: st.retried + if(result == :retried, do: 1, else: 0),
-        dropped: st.dropped + if(result == :dropped, do: 1, else: 0)
+        retried: st.retried + if(result == :retried, do: 1, else: 0)
     }
   end
 
@@ -322,9 +350,9 @@ defmodule Ket.Scripts.Dispatch.WalConsumer do
     id = uuid(uuid)
     user = user_id(env_id, anon, app)
 
-    # shortcut: the WAL record has no key kind, so identity-verified stands in for sk (a pk event with a valid
-    # user token is trusted too); carry the key kind in the WAL columns if end users must never set an origin
-    origin = Dispatch.origin(props, if(verified == true, do: :sk, else: :pk))
+    # shortcut: the WAL record has no ingest key kind, and an end user's verified pk event could forge
+    # `$script_chain`/`$script_depth` to skip or break hooks, so no WAL event carries an origin (script-emitted
+    # events lose loop protection on this path only); carry the key kind in the WAL columns to restore it
 
     ctx = %{
       "event" => %{
@@ -332,7 +360,7 @@ defmodule Ket.Scripts.Dispatch.WalConsumer do
         "name" => name,
         "ts" => ts,
         "receivedAt" => received([{ev, cols}]),
-        "props" => props,
+        "props" => Map.drop(props, ~w($script_data $script_chain $script_depth)),
         "sessionId" => ses && uuid(ses),
         "deviceId" => cols[:device_id],
         "source" => source(props["$source"]),
@@ -347,8 +375,7 @@ defmodule Ket.Scripts.Dispatch.WalConsumer do
 
     Dispatch.durable_jobs(env_id, "events.trigger.background:" <> name, ctx,
       trigger_id: id,
-      user: user,
-      origin: origin
+      user: user
     )
   end
 
@@ -396,7 +423,9 @@ defmodule Ket.Scripts.Dispatch.WalConsumer do
       %{consumer: st.name}
     )
 
-    st = if bytes > st.max_bytes or ms > st.max_lag_ms, do: spill(st, bytes, ms), else: st
+    # before the boot load nothing knows the durable hooks of the range, so a spill would drop them all
+    over? = bytes > st.max_bytes or ms > st.max_lag_ms
+    st = if over? and Dispatch.registry_ready?(), do: spill(st, bytes, ms), else: st
     save(st)
   end
 
@@ -454,7 +483,7 @@ defmodule Ket.Scripts.Dispatch.WalConsumer do
           not match?({:ok, _}, Task.shutdown(task, :brutal_kill)),
           do: args
 
-    held = held ++ for({_pos, args} <- :queue.to_list(st.queued), do: args)
+    held = held ++ for({_pos, args} <- :queue.to_list(st.queued) ++ st.waiting, do: args)
     target = st.head
     {n, total} = add(spill_args(held), spill_range(st, st.next, target))
 
@@ -469,6 +498,7 @@ defmodule Ket.Scripts.Dispatch.WalConsumer do
       | recs: %{},
         order: :queue.new(),
         queued: :queue.new(),
+        waiting: [],
         inflight: %{},
         next: target,
         ckpt: target,
@@ -486,7 +516,7 @@ defmodule Ket.Scripts.Dispatch.WalConsumer do
   defp spill_range(_st, from, target) when from >= target, do: {0, 0}
 
   defp spill_range(st, from, target) do
-    case Log.read_range(from, target, @spill_read) do
+    case Log.read_range(from, target, @read, @read_bytes) do
       {:ok, entries, cursor} ->
         args =
           Enum.flat_map(entries, fn {_pos, env, evs} -> env |> invocations(evs) |> elem(0) end)
@@ -521,6 +551,7 @@ defmodule Ket.Scripts.Dispatch.WalConsumer do
       lag_ms: ms,
       inflight: map_size(st.inflight),
       queued: :queue.len(st.queued),
+      waiting: length(st.waiting),
       records: map_size(st.recs),
       retried: st.retried,
       spilled: st.spilled,
