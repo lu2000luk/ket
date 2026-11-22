@@ -208,7 +208,9 @@ defmodule KetWeb.AI do
   defp generation(conn, auth, id, rid) do
     opts = Ket.AI.Endpoints.ch_opts([]) ++ [mask_pii: true]
 
-    with true <- is_binary(id) || {:error, Error.new(:invalid_input, "id (an air_ request id) is required")},
+    with true <-
+           is_binary(id) ||
+             {:error, Error.new(:invalid_input, "id (an air_ request id) is required")},
          {:ok, row} <- Ket.AI.Observe.Read.get(auth.env_id, id, opts),
          true <- auth.kind == :sk or row.key_id == auth.key_id or {:error, not_found()} do
       json(conn, Ket.AI.Endpoints.generation(auth.env_id, row))
@@ -223,7 +225,7 @@ defmodule KetWeb.AI do
   defp json(conn, body) do
     conn
     |> put_resp_content_type("application/json")
-    |> send_resp(200, :json.encode(body))
+    |> send_resp(200, JSON.encode_to_iodata!(body))
   end
 
   @doc "Sends `e` in `format`'s error envelope (04 §2.4)."

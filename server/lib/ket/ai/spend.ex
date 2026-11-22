@@ -306,6 +306,7 @@ defmodule Ket.AI.Spend do
       nil ->
         :ets.insert(@meta, {{:loading, env_id}})
         task = Task.Supervisor.async_nolink(st.tasks, fn -> load(env_id, :base, st) end)
+
         %{
           st
           | loads: Map.put(st.loads, task.ref, {env_id, if(from, do: [from], else: []), task.pid})

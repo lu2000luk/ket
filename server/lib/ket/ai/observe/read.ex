@@ -273,7 +273,7 @@ defmodule Ket.AI.Observe.Read do
 
   # provider-attributable failures: what uptime counts against a target (a client abort is neither)
   @bad "status IN ('error', 'upstream_error')"
-  @q "[0.5, 0.75, 0.9, 0.95, 0.99]"
+  @q "0.5, 0.75, 0.9, 0.95, 0.99"
 
   @doc """
   Per-target stats of `env_id` from the request rows for `targets` (`[{provider_id, upstream_model}]`), over the
@@ -323,7 +323,8 @@ defmodule Ket.AI.Observe.Read do
 
     with {:ok, rows} <- query(opts, sql, params) do
       {:ok,
-       Enum.reduce(rows, %{}, fn [p, m, win, n, bad, up, lat, ttft, tps, ok_n, ttft_n, tps_n], acc ->
+       Enum.reduce(rows, %{}, fn [p, m, win, n, bad, up, lat, ttft, tps, ok_n, ttft_n, tps_n],
+                                 acc ->
          w = %{
            requests: n,
            errors: bad,
@@ -377,7 +378,10 @@ defmodule Ket.AI.Observe.Read do
       with {:ok, rows} <- query(opts, sql, params),
            do:
              {:ok,
-              for([b, n, bad] <- rows, do: %{start: DateTime.from_unix!(b), requests: n, errors: bad})}
+              for(
+                [b, n, bad] <- rows,
+                do: %{start: DateTime.from_unix!(b), requests: n, errors: bad}
+              )}
     end
   end
 

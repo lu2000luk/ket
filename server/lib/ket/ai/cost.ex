@@ -63,7 +63,8 @@ defmodule Ket.AI.Cost do
   @doc "Catalog prices (the entry's `data`) of `upstream_model` on provider `provider_id` in env snapshot `snap`."
   @spec prices(map(), String.t() | nil, String.t() | nil) :: map() | nil
   def prices(snap, provider_id, upstream_model) when is_binary(upstream_model) do
-    with %{} = p <- Enum.find_value(snap.providers, fn {_, p} -> if p.id == provider_id, do: p end),
+    with %{} = p <-
+           Enum.find_value(snap.providers, fn {_, p} -> if p.id == provider_id, do: p end),
          %{data: data} <- Ket.AI.Catalog.entry(p, upstream_model, Map.get(snap, :overrides, %{})),
          do: data
   end

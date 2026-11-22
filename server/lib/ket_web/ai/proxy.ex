@@ -58,7 +58,21 @@ defmodule KetWeb.AI.Proxy do
 
   require Logger
 
-  alias Ket.AI.{Adapter, Attempt, Capture, Catalog, Cost, Formats, LogLevel, Observe, Relay, Router, Snapshot, Usage}
+  alias Ket.AI.{
+    Adapter,
+    Attempt,
+    Capture,
+    Catalog,
+    Cost,
+    Formats,
+    LogLevel,
+    Observe,
+    Relay,
+    Router,
+    Snapshot,
+    Usage
+  }
+
   alias Ket.AI.Router.Health
   alias Ket.AI.SSE.Scan
   alias Ket.Error
@@ -273,7 +287,6 @@ defmodule KetWeb.AI.Proxy do
       end)
       |> Enum.take(64)
       |> Map.new()
-
 
   defp total_timeout(%{mapping: %{total_timeout_ms: ms}}) when is_integer(ms) and ms > 0, do: ms
   defp total_timeout(_), do: 600_000
@@ -603,7 +616,11 @@ defmodule KetWeb.AI.Proxy do
         usage = Usage.normalize(ctx.req.format, u)
         recorded = usage || estimated(nil, ctx, 0)
         charge = charge(ctx, recorded, :ok)
-        out = if ctx.usage_include, do: AccountingFields.splice(ctx.req.format, body, usage, charge), else: body
+
+        out =
+          if ctx.usage_include,
+            do: AccountingFields.splice(ctx.req.format, body, usage, charge),
+            else: body
 
         conn =
           conn
@@ -729,6 +746,8 @@ defmodule KetWeb.AI.Proxy do
     end
   end
 
+  defp relay(:ping, acc, ctx), do: write(acc, ": ping\n\n", ctx)
+
   # 04 §25.4: with usage included, OpenAI chat's `data: [DONE]` waits until the usage chunk is out.
   # shortcut: a [DONE] split across two upstream chunks passes through (the usage chunk then follows it)
   defp hold_done(bin, %{usage_include: true, req: %{format: :oa_chat}}) do
@@ -740,9 +759,9 @@ defmodule KetWeb.AI.Proxy do
 
   defp hold_done(_bin, _ctx), do: :pass
 
-  # the final usage event of a stream with usage included (an ended stream only; a gone client gets nothing)
-  defp usage_tail(%{gone_at: nil} = acc, %{usage_include: true} = ctx, status, usage, charge)
-       when status in [:ok, :upstream_error] do
+  # the final usage event of a stream with usage included (a complete stream only: a failed one already ended with
+  # the format's error event, a gone client gets nothing)
+  defp usage_tail(%{gone_at: nil} = acc, %{usage_include: true} = ctx, :ok, usage, charge) do
     tail = AccountingFields.stream_event(ctx.req.format, ctx.rid, ctx.req.model, usage, charge)
     tail = if acc.held_done, do: [tail, "data: [DONE]" <> <<10, 10>>], else: tail
 
@@ -768,8 +787,6 @@ defmodule KetWeb.AI.Proxy do
     prices = Cost.prices(snap, p.id, ctx.target.upstream_model)
     Map.put(Cost.charge(usage, prices, status), :breakdown, Cost.breakdown(usage, prices))
   end
-
-  defp relay(:ping, acc, ctx), do: write(acc, ": ping\n\n", ctx)
 
   defp write(%{gone_at: nil} = acc, data, ctx) do
     case chunk(acc.conn, data) do

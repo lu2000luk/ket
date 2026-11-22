@@ -198,7 +198,10 @@ defmodule Ket.Ops.AI.Spend.Query do
           description: "default 30 periods before to"
         },
         to: %Schema{type: :string, format: :"date-time", description: "exclusive, default now"},
-        group_by: %Schema{type: :string, enum: ["key", "user", "alias", "model", "provider", "app"]}
+        group_by: %Schema{
+          type: :string,
+          enum: ["key", "user", "alias", "model", "provider", "app"]
+        }
       },
       required: [:env_id],
       additionalProperties: false

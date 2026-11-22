@@ -37,7 +37,8 @@ defmodule Ket.AI.Endpoints do
   The endpoints of `model` in `env_id` for a key of `key_kind` (same resolution as a request:
   `Ket.AI.Snapshot.resolve/3`). Opts: `now_ms`, `conn` (ClickHouse). `{:ok, %{"data" => …}}`.
   """
-  @spec endpoints(String.t(), String.t(), atom(), keyword()) :: {:ok, map()} | {:error, Ket.Error.t()}
+  @spec endpoints(String.t(), String.t(), atom(), keyword()) ::
+          {:ok, map()} | {:error, Ket.Error.t()}
   def endpoints(env_id, model, key_kind, opts \\ []) do
     snap = Snapshot.get(env_id)
 
@@ -172,7 +173,11 @@ defmodule Ket.AI.Endpoints do
   defp per_unit(v), do: dec(v, 1_000_000)
 
   defp dec(v, div) when is_integer(v) and v > 0,
-    do: Decimal.new(v) |> Decimal.div(Decimal.new(div)) |> Decimal.normalize() |> Decimal.to_string(:normal)
+    do:
+      Decimal.new(v)
+      |> Decimal.div(Decimal.new(div))
+      |> Decimal.normalize()
+      |> Decimal.to_string(:normal)
 
   defp dec(_v, _div), do: "0"
 
@@ -205,7 +210,8 @@ defmodule Ket.AI.Endpoints do
     for i <- Health.incidents(key) do
       %{
         "kind" => i.kind,
-        "started_at" => i.started_at_ms |> DateTime.from_unix!(:millisecond) |> DateTime.to_iso8601(),
+        "started_at" =>
+          i.started_at_ms |> DateTime.from_unix!(:millisecond) |> DateTime.to_iso8601(),
         "duration_ms" => i.duration_ms
       }
     end

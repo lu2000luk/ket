@@ -61,7 +61,8 @@ defmodule Ket.Ops.AI.Request do
       },
       insured: %Schema{
         type: :boolean,
-        description: "zero-completion insurance: no output and a provider error or empty response, cost 0"
+        description:
+          "zero-completion insurance: no output and a provider error or empty response, cost 0"
       },
       provider_cost_micros: %Schema{
         type: :integer,

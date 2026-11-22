@@ -44,7 +44,7 @@ defmodule KetWeb.AI.AccountingFields do
          {:ok, olen} <- Usage.object_len(body, start),
          obj = binary_part(body, start, olen),
          :nomatch <- :binary.match(obj, ~s("cost":)) do
-      inner = fields(charge) |> :json.encode() |> IO.iodata_to_binary()
+      inner = JSON.encode!(fields(charge))
       inner = binary_part(inner, 1, byte_size(inner) - 2)
       empty? = String.trim(binary_part(obj, 1, olen - 2)) == ""
       sep = if empty?, do: "", else: ","
@@ -121,5 +121,5 @@ defmodule KetWeb.AI.AccountingFields do
     ["event: ket.usage\n", data(%{"type" => "ket.usage", "request_id" => rid, "usage" => usage})]
   end
 
-  defp data(m), do: ["data: ", :json.encode(m), "\n\n"]
+  defp data(m), do: ["data: ", JSON.encode_to_iodata!(m), "\n\n"]
 end

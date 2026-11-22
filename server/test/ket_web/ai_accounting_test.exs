@@ -79,7 +79,12 @@ defmodule KetWeb.AIAccountingTest do
     {:ok, prj} = Tenancy.create_project(%{org_id: org.id, slug: "app", name: "App"})
 
     {:ok, env} =
-      Tenancy.create_environment(%{project_id: prj.id, slug: "dev", name: "D", kind: :development})
+      Tenancy.create_environment(%{
+        project_id: prj.id,
+        slug: "dev",
+        name: "D",
+        kind: :development
+      })
 
     key = fn kind ->
       {:ok, k, _} = Keys.issue(%{kind: kind, org_id: org.id, env_id: env.id, name: "#{kind}"})
@@ -158,7 +163,12 @@ defmodule KetWeb.AIAccountingTest do
 
   # one chat request; waits until it is recorded and written. `{rid, response, cost_micros}`
   defp chat(c, model, opts \\ []) do
-    body = Map.merge(%{model: "oai/" <> model, messages: [%{role: "user", content: "hi"}]}, opts[:body] || %{})
+    body =
+      Map.merge(
+        %{model: "oai/" <> model, messages: [%{role: "user", content: "hi"}]},
+        opts[:body] || %{}
+      )
+
     auth = {"authorization", "Bearer " <> Keyword.get(opts, :key, c.sk)}
     r = http(c, "POST", "/ai/v1/chat/completions", body, [auth | Keyword.get(opts, :headers, [])])
     rid = h(r, "ket-request-id")
@@ -196,7 +206,11 @@ defmodule KetWeb.AIAccountingTest do
   defp shape(nil, _fixture, _path), do: []
 
   defp shape(ours, fixture, path),
-    do: if(kind(ours) == kind(fixture), do: [], else: ["#{path}: #{kind(ours)} vs #{kind(fixture)}"])
+    do:
+      if(kind(ours) == kind(fixture),
+        do: [],
+        else: ["#{path}: #{kind(ours)} vs #{kind(fixture)}"]
+      )
 
   defp kind(v) when is_number(v), do: :number
   defp kind(v) when is_binary(v), do: :string
@@ -208,7 +222,8 @@ defmodule KetWeb.AIAccountingTest do
 
   # --- tests --------------------------------------------------------------------------------------------------------
 
-  test "usage.include: cost in the body, insurance on empty and failed completions, spend counts neither", c do
+  test "usage.include: cost in the body, insurance on empty and failed completions, spend counts neither",
+       c do
     {rid, r, cost} = chat(c, "gpt", body: %{usage: %{include: true}})
 
     assert r.status == 200
@@ -241,7 +256,12 @@ defmodule KetWeb.AIAccountingTest do
 
     # the ClickHouse side agrees (anti-entropy reads the rollups and the raw rows without insured tokens)
     :ok = Spend.tick(anti_entropy: true)
-    assert Spend.current(c.env, :env, nil).day == %{requests: 3, tokens: tokens, cost_micros: cost}
+
+    assert Spend.current(c.env, :env, nil).day == %{
+             requests: 3,
+             tokens: tokens,
+             cost_micros: cost
+           }
   end
 
   test "streams end with the usage chunk before [DONE]; other formats get ket.usage", c do
@@ -259,30 +279,43 @@ defmodule KetWeb.AIAccountingTest do
     assert usage_chunk["usage"]["completion_tokens"] == 5
 
     # the event shapes of the other formats
-    charge = %{provider: 7, cost: 7, insured: false, breakdown: %{prompt: 2, completion: 5, cache_discount: 1}}
+    charge = %{
+      provider: 7,
+      cost: 7,
+      insured: false,
+      breakdown: %{prompt: 2, completion: 5, cache_discount: 1}
+    }
+
     u = %{input: 3, output: 4, cache_read: 2, cache_write_5m: 0, cache_write_1h: 0, reasoning: 1}
 
     an = IO.iodata_to_binary(AccountingFields.stream_event(:an_msg, "air_x", "m", u, charge))
     assert "event: ket.usage\ndata: " <> json = String.trim_trailing(an)
-    assert %{"type" => "ket.usage", "usage" => %{"cost" => 7.0e-6, "cache_discount" => 1.0e-6}} = JSON.decode!(json)
+
+    assert %{"type" => "ket.usage", "usage" => %{"cost" => 7.0e-6, "cache_discount" => 1.0e-6}} =
+             JSON.decode!(json)
 
     gm = IO.iodata_to_binary(AccountingFields.stream_event(:gm_gen, "air_x", "m", u, charge))
+
     assert %{"usageMetadata" => %{"promptTokenCount" => 5, "cost" => 7.0e-6}} =
              gm |> String.trim() |> String.replace_prefix("data: ", "") |> JSON.decode!()
 
     # splice: into the usage object, untouched without one or with a provider cost
     body = ~s({"id":"x","usage":{"prompt_tokens":3}})
+
     assert %{"usage" => %{"prompt_tokens" => 3, "cost" => 7.0e-6}} =
              JSON.decode!(AccountingFields.splice(:oa_chat, body, u, charge))
 
     assert %{"usage" => %{"cost" => 7.0e-6}} =
              JSON.decode!(AccountingFields.splice(:oa_chat, ~s({"usage":{}}), u, charge))
 
-    assert AccountingFields.splice(:oa_chat, ~s({"usage":{"cost":1}}), u, charge) == ~s({"usage":{"cost":1}})
+    assert AccountingFields.splice(:oa_chat, ~s({"usage":{"cost":1}}), u, charge) ==
+             ~s({"usage":{"cost":1}})
+
     assert AccountingFields.splice(:oa_chat, ~s({"id":"x"}), u, charge) == ~s({"id":"x"})
   end
 
-  test "the app dimension: ket-app, X-Title, the referer host; rows, counters and the rollup", c do
+  test "the app dimension: ket-app, X-Title, the referer host; rows, counters and the rollup",
+       c do
     {r1, _, _} = chat(c, "gpt", headers: [{"x-title", "My App"}])
     {r2, _, _} = chat(c, "gpt", headers: [{"http-referer", "https://Foo.Example.com/page?q=1"}])
     {r3, _, _} = chat(c, "gpt", headers: [{"ket-app", "cli"}, {"x-title", "ignored"}])
@@ -317,14 +350,18 @@ defmodule KetWeb.AIAccountingTest do
     assert Spend.current(c.env, :app, "foo.example.com", wait: true).day.requests == 1
   end
 
-  test "endpoints and generation match OpenRouter's shapes; vk keys see only their own generations", c do
+  test "endpoints and generation match OpenRouter's shapes; vk keys see only their own generations",
+       c do
     {rid, _, cost} = chat(c, "gpt")
     {_rid, _, _} = chat(c, "gpt", body: %{stream: true, stream_options: %{include_usage: true}})
 
     {200, ep} = get_json(c, "/ai/v1/models/oai/gpt/endpoints")
     assert shape(ep, fixture("openrouter_endpoints.json")) == []
     [e] = ep["data"]["endpoints"]
-    assert e["tag"] == "oai" and e["provider_name"] == "Mock AI" and e["context_length"] == 128_000
+
+    assert e["tag"] == "oai" and e["provider_name"] == "Mock AI" and
+             e["context_length"] == 128_000
+
     assert e["pricing"]["prompt"] == "0.000001" and e["pricing"]["completion"] == "0.000002"
     assert e["uptime_last_30m"] == 100.0 and e["status"] == 0
     assert "tools" in e["supported_parameters"] and "response_format" in e["supported_parameters"]
@@ -388,6 +425,9 @@ defmodule KetWeb.AIAccountingTest do
     assert %{cost: 1_002, insured: false} = Cost.charge(%{u | output: 1}, prices, :ok)
 
     assert %{prompt: 1_100, completion: 2, cache_discount: 900} =
-             Cost.breakdown(%{input: 1_000, output: 1, cache_read: 1_000}, Map.put(prices, "price_cache_read", 100_000))
+             Cost.breakdown(
+               %{input: 1_000, output: 1, cache_read: 1_000},
+               Map.put(prices, "price_cache_read", 100_000)
+             )
   end
 end

@@ -32,6 +32,7 @@ defmodule Ket.AI.Observe do
   def record(r) do
     snap = Snapshot.get(r.env_id)
     user_id = user_id(r)
+
     charge =
       r[:charge] ||
         Cost.charge(r[:usage], Cost.prices(snap, r.provider_id, r.upstream_model), r.status)

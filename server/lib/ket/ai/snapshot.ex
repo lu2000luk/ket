@@ -21,7 +21,17 @@ defmodule Ket.AI.Snapshot do
 
   import Ecto.Query
 
-  alias Ket.AI.{Aliases, Catalog, DirectModel, Provider, Providers, RoutingRules, Settings, Window}
+  alias Ket.AI.{
+    Aliases,
+    Catalog,
+    DirectModel,
+    Provider,
+    Providers,
+    RoutingRules,
+    Settings,
+    Window
+  }
+
   alias Ket.{Error, Repo, Tenancy}
 
   @table :ket_ai_snapshot

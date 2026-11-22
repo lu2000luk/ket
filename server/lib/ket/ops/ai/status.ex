@@ -167,7 +167,8 @@ defmodule Ket.Ops.AI.Endpoints.List do
       properties: %{
         data: %Schema{
           type: :object,
-          description: "OpenRouter's /models/{id}/endpoints `data`, Ket's figures under each endpoint's `ket`",
+          description:
+            "OpenRouter's /models/{id}/endpoints `data`, Ket's figures under each endpoint's `ket`",
           properties: %{
             id: %Schema{type: :string},
             name: %Schema{type: :string},
@@ -244,7 +245,13 @@ defmodule Ket.Ops.AI.Endpoints.List do
 
     with {:ok, out} <- Endpoints.endpoints(env_id, input.model, :sk, ch ++ [now_ms: now]) do
       if Map.get(input, :buckets) == true,
-        do: {:ok, update_in(out, ["data", "endpoints"], &Enum.map(&1, fn e -> buckets(e, env_id, now, ch) end))},
+        do:
+          {:ok,
+           update_in(
+             out,
+             ["data", "endpoints"],
+             &Enum.map(&1, fn e -> buckets(e, env_id, now, ch) end)
+           )},
         else: {:ok, out}
     end
   end
