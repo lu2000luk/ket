@@ -75,7 +75,13 @@ defmodule Ket.Op do
               doc:
                 "a `:read` Op still writes an audit row, op `read:<name>` (06 §5.9 sensitive reads)"
             ],
-            long_running: [type: :boolean, default: false]
+            long_running: [type: :boolean, default: false],
+            deprecated: [
+              type: :any,
+              default: nil,
+              doc:
+                "nil or `%{since: Date.t(), sunset: Date.t() | nil}`: `Deprecation`/`Sunset` headers (08 §3.2)"
+            ]
           )
 
   defstruct [:module | Keyword.keys(@schema.schema)]
@@ -121,10 +127,19 @@ defmodule Ket.Op do
       String.length(op.description) > 1200 ->
         raise ArgumentError, "#{inspect(module)}: description over 1200 chars"
 
+      not deprecation?(op.deprecated) ->
+        raise ArgumentError,
+              "#{inspect(module)}: deprecated must be %{since: Date, sunset: Date | nil}"
+
       true ->
         op
     end
   end
+
+  defp deprecation?(nil), do: true
+  defp deprecation?(%{since: %Date{}, sunset: %Date{}}), do: true
+  defp deprecation?(%{since: %Date{}} = d), do: Map.get(d, :sunset) == nil
+  defp deprecation?(_), do: false
 
   @doc "The input struct as a map without the fields the caller left out (nil)."
   @spec params(struct()) :: map()

@@ -47,7 +47,6 @@ defmodule KetWeb.Edge.Router do
     },
     user_token: %{header: "ket-user-token", kpk_section: "0x81"}
   }
-  @request_id ~r/\A[A-Za-z0-9._:-]{1,128}\z/
 
   plug(:match)
   plug(:request_id)
@@ -132,17 +131,7 @@ defmodule KetWeb.Edge.Router do
     end
   end
 
-  defp request_id(conn, _) do
-    id =
-      case header(conn, "x-request-id") do
-        id when is_binary(id) -> if Regex.match?(@request_id, id), do: id, else: new_request_id()
-        nil -> new_request_id()
-      end
-
-    put_resp_header(conn, "x-request-id", id)
-  end
-
-  defp new_request_id, do: Base.url_encode64(:crypto.strong_rand_bytes(15))
+  defp request_id(conn, _), do: conn |> KetWeb.RequestId.put() |> elem(0)
 
   # a header/`?k=` key is checked before a slot is taken or the body read (02 §6.1); the in-flight bound covers the
   # body read and the sync hooks, not OPTIONS, capabilities or the post-ack fan-out (02 §6.3)
