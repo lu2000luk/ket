@@ -62,7 +62,8 @@ defmodule Ket.Webhooks do
 
   # the subscribable event catalog; later steps add their types here
   @event_types ~w(computed.updated export.succeeded export.failed connector.failing connector.recovered
-                  git_remote.failing git_remote.recovered)
+                  git_remote.failing git_remote.recovered script.canary_rolled_back script.canary_stepped
+                  script.canary_promoted script.quarantined)
 
   @catalog %{
     "computed.updated" => %{
@@ -153,6 +154,57 @@ defmodule Ket.Webhooks do
         kind: "postgres",
         status: "ok",
         error: nil
+      }
+    },
+    "script.canary_rolled_back" => %{
+      description:
+        "The canary monitor rolled a script's canary back (03 §9.5): its error rate or p99 crossed the policy " <>
+          "limit against stable. `reason` says which; stable keeps serving every invocation.",
+      example: %{
+        deployment_id: "dpl_01h455vb4pex5vsknk084sn02q",
+        script_id: "scr_01h455vb4pex5vsknk084sn02q",
+        script_version_id: "scv_01h455vb4pex5vsknk084sn02q",
+        rollout_bp: 1_000,
+        outcome: "rolled_back",
+        reason: "error rate 20.0 % over 1.5 % (stable 0.5 %)"
+      }
+    },
+    "script.canary_stepped" => %{
+      description:
+        "The canary monitor moved a healthy canary to its next rollout step (03 §9.5); `rollout_bp` is the new " <>
+          "share in basis points.",
+      example: %{
+        deployment_id: "dpl_01h455vb4pex5vsknk084sn02q",
+        script_id: "scr_01h455vb4pex5vsknk084sn02q",
+        script_version_id: "scv_01h455vb4pex5vsknk084sn02q",
+        rollout_bp: 2_500,
+        outcome: "stepped",
+        reason: "healthy at 5.0 %"
+      }
+    },
+    "script.canary_promoted" => %{
+      description:
+        "The canary monitor promoted a healthy canary at its last step: it is now the stable deployment (03 §9.5).",
+      example: %{
+        deployment_id: "dpl_01h455vb4pex5vsknk084sn02q",
+        script_id: "scr_01h455vb4pex5vsknk084sn02q",
+        script_version_id: "scv_01h455vb4pex5vsknk084sn02q",
+        rollout_bp: 10_000,
+        outcome: "promoted",
+        reason: "healthy at 25.0 %"
+      }
+    },
+    "script.quarantined" => %{
+      description:
+        "A script version was quarantined after repeated watchdog kills (03 §3.4): its active deployments in the " <>
+          "environment are `quarantined` until `scripts.resume`; a canary or stable fallback serves meanwhile.",
+      example: %{
+        deployment_id: "dpl_01h455vb4pex5vsknk084sn02q",
+        script_id: "scr_01h455vb4pex5vsknk084sn02q",
+        script_version_id: "scv_01h455vb4pex5vsknk084sn02q",
+        track: "stable",
+        outcome: "quarantined",
+        reason: "quarantined after repeated watchdog kills"
       }
     },
     "webhook.test" => %{

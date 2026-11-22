@@ -159,6 +159,7 @@ defmodule Ket.Scripts.CanaryTest do
   test "a bad canary is rolled back automatically from its ClickHouse invocations",
        %{fx: fx} = c do
     d = canary(c, %{min_invocations: 100})
+    did0 = d.id
     k2 = Version.version_key(c.v2, c.env.id)
     assert [%{canary: %{version_key: ^k2}, canary_bp: 500}] = handlers(c)
     o = [conn: fx.r, database: fx.db]
@@ -195,8 +196,17 @@ defmodule Ket.Scripts.CanaryTest do
 
     Phoenix.PubSub.subscribe(Ket.PubSub, "deploy:" <> c.env.id)
     telemetry()
+    start_supervised!({Oban, Keyword.put(Ket.Jobs.options(false, []), :testing, :manual)})
 
     assert {:ok, :rolled_back} = Canary.check(d.id, [now: now] ++ o)
+
+    # the alert: a webhook event of the env
+    assert [%{"type" => "script.canary_rolled_back", "env_id" => env_id, "object" => obj}] =
+             webhook_jobs()
+
+    assert env_id == c.env.id
+    assert %{"deployment_id" => ^did0, "outcome" => "rolled_back", "rollout_bp" => 500} = obj
+    assert obj["reason"] =~ "error rate"
 
     assert %{
              status: :rolled_back,
@@ -271,6 +281,33 @@ defmodule Ket.Scripts.CanaryTest do
 
     assert {:ok, :done} = Canary.check(d.id, at.(1_300))
   end
+
+  test "steps and the promotion send webhook events", c do
+    start_supervised!({Oban, Keyword.put(Ket.Jobs.options(false, []), :testing, :manual)})
+    d = canary(c, %{steps: [25, 100], step_every_s: 60, min_invocations: 10})
+    ok = %{n: 500, errors: 1, err: 0.002, p99_us: 1_000}
+    at = fn s -> [now: DateTime.add(d.inserted_at, s), stats: %{c.v1.id => ok, c.v2.id => ok}] end
+
+    assert {:ok, {:stepped, 2_500}} = Canary.check(d.id, at.(61))
+    assert {:ok, :promoted} = Canary.check(d.id, at.(122))
+
+    assert [
+             %{"type" => "script.canary_stepped", "object" => %{"rollout_bp" => 2_500}},
+             %{"type" => "script.canary_promoted", "object" => %{"rollout_bp" => 10_000} = o}
+           ] = webhook_jobs()
+
+    assert o["script_version_id"] == c.v2.id
+  end
+
+  defp webhook_jobs,
+    do:
+      Repo.all(
+        from(j in Oban.Job,
+          where: j.worker == "Ket.Webhooks.Dispatch",
+          order_by: j.id,
+          select: j.args
+        )
+      )
 
   test "verdict rules: error floor, p99 with its floor, holds and the last step" do
     p = Canary.policy(%{"min_invocations" => 100})
