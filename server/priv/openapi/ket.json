@@ -38582,7 +38582,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "The scripts' setState on the app API: enabled (false = kill switch) and/or rollout {rule_id?, percent 0..100}\nof one rule, in one new state version whose revision and audit entry keep comment. Without rule_id the rollout\ngoes to the only rule that splits traffic; rule_id \"$default\" is the default serve; a fixed-serve rule becomes a\nrollout of its variant. A change that changes nothing writes nothing. Scripts need allow_script_control on the\nflag and are refused where the environment requires approval for flags:write.\n",
+        "description": "The scripts' setState on the app API: enabled (false = kill switch) and/or rollout {rule_id?, percent 0..100}\nof one rule, in one new state version whose revision and audit entry keep comment. Without rule_id the rollout\ngoes to the only rule that splits traffic; rule_id \"$default\" is the default serve; a fixed-serve rule becomes a\nrollout of its variant. A change that changes nothing writes nothing. Where the environment requires approval\nfor flags:write the change waits for a second member (only turning the flag off is exempt). Scripts need\nallow_script_control on the flag and are refused there.\n",
         "operationId": "flags.set_state",
         "parameters": [
           {

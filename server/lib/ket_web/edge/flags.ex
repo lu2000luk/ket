@@ -353,7 +353,8 @@ defmodule KetWeb.Edge.Flags do
            flag_id: f.id,
            variant: i["variant"],
            reason: str(i["reason"]),
-           rule_id: str(i["ruleId"]),
+           # an unverified caller never had a server-evaluated result: its rule id would only poison guard arms
+           rule_id: if(verified or not f.server, do: str(i["ruleId"])),
            flag_version: if(is_integer(i["fv"]), do: i["fv"], else: f.fv),
            experiment_id: if(verified, do: experiment(f.exp, i["ruleId"])),
            unit: str(i["unit"]),

@@ -158,6 +158,23 @@ defmodule Ket.Flags.SchedulesTest do
     refute state(c).enabled
   end
 
+  test "a script schedules only a flag that allows script control", c do
+    script = %Actor{kind: :script, id: "scv_x", org_id: c.org.id}
+    patch = %{"enabled" => true}
+
+    create = fn ->
+      Schedules.create(c.prod, "f", %{run_at: at(3600), patch: patch}, script, @t0)
+    end
+
+    {:ok, _} = Store.update(c.prod, "f", %{allow_script_control: false}, @sys)
+
+    assert {:error, %Error{code: :forbidden, details: %{reason: "script_control_disabled"}}} =
+             create.()
+
+    {:ok, _} = Store.update(c.prod, "f", %{allow_script_control: true}, @sys)
+    assert {:ok, %ScheduledChange{}} = create.()
+  end
+
   test "update reschedules a pending change; cancel stops it; decided changes are final", c do
     {:ok, ch} = schedule(c, %{"enabled" => true}, at(60))
 

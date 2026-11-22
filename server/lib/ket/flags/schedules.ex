@@ -99,6 +99,7 @@ defmodule Ket.Flags.Schedules do
     tx(fn ->
       with {:ok, c} <- get(env_id, id),
            :ok <- pending(c, "update"),
+           :ok <- take(c),
            {:ok, run_at} <- given(attrs[:run_at], c.run_at, &run_at(&1, now)),
            {:ok, patch} <- given(attrs[:patch], c.patch, &check_patch/1),
            {:ok, comment} <- comment(Map.get(attrs, :comment, c.comment)),
@@ -123,6 +124,7 @@ defmodule Ket.Flags.Schedules do
     tx(fn ->
       with {:ok, c} <- get(env_id, id),
            :ok <- pending(c, "cancel"),
+           :ok <- take(c),
            {:ok, comment} <- comment(comment || c.comment) do
         c
         |> Ecto.Changeset.change(
@@ -216,6 +218,16 @@ defmodule Ket.Flags.Schedules do
     end
   end
 
+  # update/cancel: a no-op compare-and-set that row-locks the pending change against the tick's claim/2
+  defp take(c) do
+    from(x in ScheduledChange, where: x.id == ^c.id and x.status == :pending)
+    |> Repo.update_all(set: [status: :pending])
+    |> case do
+      {1, _} -> :ok
+      {0, _} -> {:error, Error.new(:conflict, "the change was taken meanwhile")}
+    end
+  end
+
   defp set_version(c, version),
     do:
       Repo.update_all(from(x in ScheduledChange, where: x.id == ^c.id),
@@ -285,8 +297,29 @@ defmodule Ket.Flags.Schedules do
   defp comment(c) when is_binary(c) and byte_size(c) <= @max_comment, do: {:ok, c}
   defp comment(_), do: Check.err("comment", "at most #{@max_comment} bytes")
 
+  # a script schedules only what flags.set_state would let it change now (the flag's allow_script_control)
+  defp applies(env_id, key, patch, %Actor{kind: :script} = actor) do
+    case Store.get(env_id, key) do
+      {:ok, %{allow_script_control: false}} ->
+        {:error,
+         Error.new(
+           :forbidden,
+           "flag #{key} does not allow script control in this environment (allow_script_control)",
+           %{reason: "script_control_disabled"}
+         )}
+
+      {:ok, _} ->
+        preview(env_id, key, patch, actor)
+
+      error ->
+        error
+    end
+  end
+
+  defp applies(env_id, key, patch, actor), do: preview(env_id, key, patch, actor)
+
   # the patch must apply to the current state (a rolled-back write)
-  defp applies(env_id, key, patch, actor) do
+  defp preview(env_id, key, patch, actor) do
     case Store.preview(fn -> Store.patch(env_id, key, atoms(patch), actor) end, fn -> nil end) do
       {:ok, _, _} -> :ok
       error -> error

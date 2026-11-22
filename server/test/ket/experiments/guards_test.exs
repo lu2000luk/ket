@@ -251,8 +251,33 @@ defmodule Ket.Experiments.GuardsTest do
       assert Rollouts.tick(DateTime.add(c.now, 2 * 86_400)) == 0
       assert Guards.check_due(now: DateTime.add(c.now, 3600)) == 0
 
-      assert {:ok, %{status: :active}} =
-               Rollouts.resume(c.env, %{key: "f", rule_id: "r2"}, c.admin)
+      # resume compares from the resume on: the evidence that halted it does not halt it again
+      resumed = DateTime.add(c.now, 60)
+
+      assert {:ok, %{status: :active, started_at: ^resumed, guards_checked_at: nil}} =
+               Rollouts.resume(c.env, %{key: "f", rule_id: "r2"}, c.admin, resumed)
+
+      assert Guards.check_due(now: DateTime.add(c.now, 120)) == 1
+      assert %{status: :active} = plan(c)
+    end
+
+    test "a step waits for a recent, error-free guard check", c do
+      plan!(c, [@crash])
+      due = DateTime.add(c.now, 86_400)
+      # never checked: the tick leaves it
+      assert Rollouts.tick(due) == 0
+
+      :ok = Rollouts.record_guards(plan(c), [%{metric: "$crash_rate", error: "down"}], due)
+      assert Rollouts.tick(due) == 0
+
+      # a clean check long ago is stale too
+      :ok = Rollouts.record_guards(plan(c), [%{metric: "$crash_rate"}], c.now)
+      assert Rollouts.tick(due) == 0
+
+      assert Guards.check_due(now: due) == 1
+      assert Rollouts.tick(due) == 1
+      assert %{status: :completed} = plan(c)
+      assert rule(c, "r2")["rollout"] == 50_000
     end
 
     test "no regression: the evidence is stored and the plan keeps going", c do
