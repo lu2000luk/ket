@@ -159,6 +159,7 @@ end
 
 defmodule Ket.Ops.Environments.Update do
   @moduledoc "Op `environments.update` (08 §2.5 `/settings/environments`)."
+  alias Ket.Compliance.Retention
   alias Ket.Ops.Environments.Create.Output, as: Env
   alias Ket.Ops.Environments.Example, as: EnvList
   alias Ket.Ops.Orgs.Update, as: OrgUpdate
@@ -215,7 +216,17 @@ defmodule Ket.Ops.Environments.Update do
     env = opts[:target].env
     attrs = input |> Ket.Op.params() |> Map.take([:name, :kind, :retention_days])
 
-    with {:ok, updated} <- Ket.Tenancy.update_environment(env, attrs),
-         do: {:ok, Env.render(updated), OrgUpdate.changes(env, updated, Map.keys(attrs))}
+    with {:ok, updated} <- Ket.Tenancy.update_environment(env, attrs) do
+      # 06 §5.5.2: a shorter events retention deletes the older rows at the next daily window
+      if updated.retention_days != env.retention_days,
+        do:
+          Retention.env_retention_changed(
+            updated,
+            env.retention_days,
+            updated.retention_days
+          )
+
+      {:ok, Env.render(updated), OrgUpdate.changes(env, updated, Map.keys(attrs))}
+    end
   end
 end

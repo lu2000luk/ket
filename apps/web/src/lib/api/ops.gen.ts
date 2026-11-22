@@ -403,6 +403,8 @@ export const OPS = {
   "registries.archive": ["DELETE", "/projects/{project_id}/registries", "Archive a custom registry entry"],
   "registries.list": ["GET", "/projects/{project_id}/registries", "List a project's registry entries"],
   "registries.upsert": ["PUT", "/projects/{project_id}/registries", "Add or update a registry entry"],
+  "retention_policies.list": ["GET", "/environments/{env_id}/retention-policies", "List an environment's retention policies"],
+  "retention_policies.update": ["PUT", "/environments/{env_id}/retention-policies/{data_kind}", "Change how long an environment keeps a data kind"],
   "revenue_customers.list": ["GET", "/environments/{env_id}/revenue-customers", "List customer links"],
   "revenue_customers.map": ["POST", "/environments/{env_id}/revenue-customers", "Map a provider customer to a user"],
   "revenue_settings.get": ["GET", "/environments/{env_id}/revenue-settings", "Get the revenue settings"],

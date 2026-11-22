@@ -474,6 +474,8 @@ defmodule Ket.Ops do
     Ket.Ops.Policies.Resume,
     Ket.Ops.Policies.Start,
     Ket.Ops.Policies.Update,
+    Ket.Ops.RetentionPolicies.List,
+    Ket.Ops.RetentionPolicies.Update,
     Ket.Ops.Revenue.CustomersList,
     Ket.Ops.Revenue.CustomersMap,
     Ket.Ops.Revenue.Query,
