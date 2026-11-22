@@ -90,7 +90,7 @@ defmodule Ket.Ops.Flags.CopyState do
   def run(actor, input, opts) do
     t = opts[:target]
 
-    with :ok <- Definition.can_read(actor, t, input.from_env_id),
+    with :ok <- Definition.can_read(actor, t, input.from_env_id, input.key),
          {:ok, old} <- Store.get(t.env_id, input.key),
          {:ok, new} <- Store.copy_state(input.from_env_id, t.env_id, input.key, actor) do
       {:ok, EnvFlag.render(new),

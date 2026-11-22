@@ -95,7 +95,7 @@ defmodule Ket.Ops.Flags.Diff do
   end
 
   defp envs(actor, t, input) do
-    with :ok <- Definition.can_read(actor, t, input.other_env_id),
+    with :ok <- Definition.can_read(actor, t, input.other_env_id, input.key),
          {:ok, a} <- Store.get(t.env_id, input.key),
          {:ok, b} <- Store.get(input.other_env_id, input.key) do
       {:ok,

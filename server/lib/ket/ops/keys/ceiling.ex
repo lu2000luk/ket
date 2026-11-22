@@ -7,12 +7,21 @@ defmodule Ket.Ops.Keys.Ceiling do
   alias Ket.{Actor, Authz, Tenancy}
   alias Ket.Keys.Grants
 
+  # every scope x name pattern is one authz check (3-4 reads): bounds the work one keys.create (or listing) does
+  @max_checks 1000
+
   @doc "Why `creator` may not issue `grants` (normalized, string keys) in `org_id`: `[]` when it may."
   @spec violations(Actor.t(), String.t(), [map()]) :: [String.t()]
   def violations(creator, org_id, grants) do
-    for {g, i} <- Enum.with_index(grants),
-        v <- grant_violations(creator, org_id, g),
-        do: "grants[#{i}]: #{v}"
+    checks = grants |> Enum.map(&(length(scope_ids(&1)) * length(keys(&1)))) |> Enum.sum()
+
+    if checks > @max_checks do
+      ["grants name #{checks} scope and name-pattern combinations, at most #{@max_checks}"]
+    else
+      for {g, i} <- Enum.with_index(grants),
+          v <- grant_violations(creator, org_id, g),
+          do: "grants[#{i}]: #{v}"
+    end
   end
 
   defp grant_violations(creator, org_id, g) do
@@ -50,8 +59,20 @@ defmodule Ket.Ops.Keys.Ceiling do
   defp scopes(%{"projects" => "*"}, org_id), do: [%{org_id: org_id}]
   defp scopes(%{"envs" => ids}, org_id), do: for(e <- ids, do: %{org_id: org_id, env_id: e})
 
-  defp scopes(%{"projects" => ids}, org_id),
-    do: for(p <- ids, do: %{org_id: org_id, project_id: p})
+  # a project grant covers every env of the project, so the creator must hold it on each one: an env-scoped creator
+  # grant also covers project-level resources of its project (01 §4.5) and would otherwise pass for the whole project
+  defp scopes(%{"projects" => ids}, org_id) do
+    for p <- ids,
+        res <- [
+          %{org_id: org_id, project_id: p}
+          | for(e <- Tenancy.list_environments(p), do: %{org_id: org_id, env_id: e.id})
+        ],
+        do: res
+  end
+
+  defp scope_ids(%{"envs" => ids}) when is_list(ids), do: ids
+  defp scope_ids(%{"projects" => ids}) when is_list(ids), do: ids
+  defp scope_ids(_), do: [nil]
 
   # a pattern is checked as a name: a creator glob that matches the pattern's text matches every name it does
   defp keys(%{"match" => m}), do: for({k, pats} <- m, p <- List.wrap(pats), do: {k, p})
@@ -62,14 +83,16 @@ defmodule Ket.Ops.Keys.Ceiling do
     if key, do: "#{scope} (#{elem(key, 0)} #{elem(key, 1)})", else: scope
   end
 
-  defp owner?(%Actor{kind: :system}, _org_id), do: true
+  @doc "Whether `actor` is (or acts for) the org owner."
+  @spec owner?(Actor.t(), String.t()) :: boolean()
+  def owner?(%Actor{kind: :system}, _org_id), do: true
 
-  defp owner?(%Actor{kind: kind} = a, org_id) when kind in [:member, :mcp, :agent] do
+  def owner?(%Actor{kind: kind} = a, org_id) when kind in [:member, :mcp, :agent] do
     id = if kind == :member, do: a.id, else: a.on_behalf_of
     id != nil and "owner" in Tenancy.member_roles(id, org_id, nil)
   end
 
-  defp owner?(_actor, _org_id), do: false
+  def owner?(_actor, _org_id), do: false
 
   @doc """
   Whether every grant of `new` is covered by one grant of `old` (`keys.update`: grants can only shrink). `old` nil

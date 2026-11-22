@@ -172,7 +172,10 @@ defmodule Ket.Ops.Flags.DryRun do
              else: {:error, Ket.Error.new(:invalid_input, "at most #{@max_samples} samples")}
            ),
          :ok <-
-           if(input.from_env_id, do: Definition.can_read(actor, t, input.from_env_id), else: :ok),
+           if(input.from_env_id,
+             do: Definition.can_read(actor, t, input.from_env_id, input.key),
+             else: :ok
+           ),
          {:ok, old} <- Store.get(t.env_id, input.key),
          {:ok, new, {:ok, version, loaded}} <-
            Store.preview(fn -> write(t.env_id, input, actor) end, fn ->

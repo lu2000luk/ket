@@ -192,9 +192,9 @@ defmodule Ket.Authz do
 
   defp kind_granted(actor, perms, res), do: Enum.filter(perms, &kind_grants?(actor, &1, res))
 
-  # org-level Ops need a member token (01 §4.3)
+  # org-level Ops need a member token (01 §4.3); an sk never mints keys, or a leaked one would outlive its revocation
   defp kind_grants?(%Actor{kind: :api_key, key_kind: :sk}, perm, res),
-    do: res.project_id != nil and not org_only?(perm)
+    do: res.project_id != nil and not org_only?(perm) and not String.starts_with?(perm, "keys:")
 
   # a sat is its grants only (01 §4.5), and grants_allow?/3 already checked them
   defp kind_grants?(%Actor{kind: :service_account, grants: grants}, _perm, _res),

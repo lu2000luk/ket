@@ -20714,7 +20714,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Issues a new token for a pk, sk, sat or pat key with the same grants, restrictions, expiry and rotation family\n(audit identity), and returns it once (`token`). The old token keeps working for `grace_s` seconds (default one\nday), then expires.\n",
+        "description": "Issues a new token for a pk, sk, sat or pat key with the same grants, restrictions, expiry and rotation family\n(audit identity), and returns it once (`token`). The old token keeps working for `grace_s` seconds (default one\nday), then expires. The caller must be able to issue the key's grants (as for keys.create); a pat is rotated\nonly by its member or the org owner.\n",
         "operationId": "keys.rotate",
         "parameters": [
           {

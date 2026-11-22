@@ -482,6 +482,129 @@ defmodule Ket.KeysGrantsTest do
     end
   end
 
+  describe "review fixes" do
+    test "an env-scoped creator grant never mints a project-wide key; the check count is capped",
+         c do
+      {_, _, bot} =
+        sat(c, [%{perm: "keys:write", projects: "*"}, %{perm: "flags:write", envs: [c.stg]}])
+
+      create = fn actor, grants ->
+        Ops.run("keys.create", actor, %{
+          "org_id" => c.org.id,
+          "kind" => "sat",
+          "name" => "x",
+          "grants" => grants
+        })
+      end
+
+      assert {:error, %{code: :forbidden, details: %{violations: [_ | _]}}} =
+               create.(bot, [%{"perm" => "flags:write", "projects" => [c.p.id]}])
+
+      assert {:ok, _} = create.(bot, [%{"perm" => "flags:write", "envs" => [c.stg]}])
+
+      owner = member(c, "owner")
+      assert {:ok, _} = create.(owner, [%{"perm" => "flags:write", "projects" => [c.p.id]}])
+
+      pats = for i <- 1..20, do: "p#{i}-*"
+      match = Map.new(Grants.matchers(), &{&1, pats})
+      heavy = for _ <- 1..11, do: %{"perm" => "flags:read", "envs" => [c.stg], "match" => match}
+
+      assert {:error, %{code: :forbidden, details: %{violations: ["grants name 1100 " <> _]}}} =
+               create.(owner, heavy)
+    end
+
+    test "keys.rotate applies the creator ceiling; a pat only by its member or the owner", c do
+      owner = member(c, "owner")
+      admin = member(c, "admin")
+      rotate = &Ops.run("keys.rotate", &1, %{"org_id" => c.org.id, "key_id" => &2})
+
+      {:ok, %{id: audit_key}} =
+        Ops.run("keys.create", owner, %{
+          "org_id" => c.org.id,
+          "kind" => "sat",
+          "name" => "auditor",
+          "grants" => [%{"perm" => "members:read", "projects" => "*"}]
+        })
+
+      assert {:error, %{code: :forbidden}} = rotate.(admin, audit_key)
+      assert {:ok, %{token: _, id: audit2}} = rotate.(owner, audit_key)
+
+      {:ok, %{id: pat}} =
+        Ops.run("keys.create", owner, %{
+          "org_id" => c.org.id,
+          "kind" => "pat",
+          "name" => "laptop",
+          "expires_at" => DateTime.utc_now() |> DateTime.add(86_400) |> DateTime.to_iso8601()
+        })
+
+      assert {:error, %{code: :forbidden}} = rotate.(admin, pat)
+      assert {:ok, _} = rotate.(owner, pat)
+
+      # a restricted key-holder rotates neither a broader key nor a key without grants
+      {_, _, bot} =
+        sat(c, [%{perm: "keys:write", projects: "*"}, %{perm: "flags:read", envs: [c.stg]}])
+
+      {:ok, _, sk} = Keys.issue(%{kind: :sk, org_id: c.org.id, env_id: c.stg, name: "k"})
+      assert {:error, %{code: :forbidden}} = rotate.(bot, sk.id)
+      assert {:error, %{code: :forbidden}} = rotate.(bot, audit2)
+
+      {:ok, %{id: narrow}} =
+        Ops.run("keys.create", owner, %{
+          "org_id" => c.org.id,
+          "kind" => "sat",
+          "name" => "narrow",
+          "grants" => [%{"perm" => "flags:read", "envs" => [c.stg]}]
+        })
+
+      assert {:ok, _} = rotate.(bot, narrow)
+    end
+
+    test "keys.update never widens a legacy-scopes key", c do
+      owner = member(c, "owner")
+
+      {:ok, _, sk} =
+        Keys.issue(%{
+          kind: :sk,
+          org_id: c.org.id,
+          env_id: c.stg,
+          name: "k",
+          scopes: ["flags:read"]
+        })
+
+      upd =
+        &Ops.run("keys.update", owner, %{"org_id" => c.org.id, "key_id" => sk.id, "grants" => &1})
+
+      assert {:error, %{code: :forbidden}} = upd.([%{"perm" => "scripts:admin", "envs" => "*"}])
+      assert {:ok, _} = upd.([%{"perm" => "flags:read", "envs" => [c.stg]}])
+    end
+
+    test "an sk never holds keys:*", c do
+      {:ok, token, _} = Keys.issue(%{kind: :sk, org_id: c.org.id, env_id: c.stg, name: "k"})
+      {:ok, sk} = Keys.authenticate(token, "rest", nil)
+      refute Authz.can?(sk, "keys:write", %{org_id: c.org.id, env_id: c.stg})
+
+      assert {:error, %{code: :forbidden}} =
+               Ops.run("keys.create", sk, %{
+                 "org_id" => c.org.id,
+                 "env_id" => c.stg,
+                 "kind" => "sk",
+                 "name" => "x"
+               })
+    end
+
+    test "a match.flag key reads another env's flag in flags.diff", c do
+      {_, _, bot} =
+        sat(c, [%{perm: "flags:read", projects: [c.p.id], match: %{flag: "checkout-*"}}])
+
+      diff =
+        &Ops.run("flags.diff", bot, %{"env_id" => c.prod, "key" => &1, "other_env_id" => c.stg})
+
+      assert {:ok, %{to: %{env_id: stg}}} = diff.("checkout-v2")
+      assert stg == c.stg
+      assert {:error, %{code: :forbidden}} = diff.("pricing")
+    end
+  end
+
   describe "Ket.Keys.Grants" do
     test "globs" do
       g = &Grants.glob?(String.split(&1, "*"), &2)

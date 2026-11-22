@@ -611,7 +611,7 @@ defmodule Ket.Ops.Keys.Update do
 
   defp shrinks(new, key) do
     with {:ok, n} <- Grants.validate(new),
-         true <- Ceiling.subset?(n, key.grants) do
+         true <- Ceiling.subset?(n, key.grants || legacy(key.scopes)) do
       :ok
     else
       {:error, m} ->
@@ -621,6 +621,12 @@ defmodule Ket.Ops.Keys.Update do
         {:error, Error.new(:forbidden, "grants can only shrink: issue a new key to widen one")}
     end
   end
+
+  # legacy scopes are grants on every env (01 §4.5); ["all"] (or none) is unrestricted
+  defp legacy(scopes) when is_list(scopes) and scopes != ["all"],
+    do: for(s <- scopes, is_binary(s), do: %{"perm" => s, "envs" => "*"})
+
+  defp legacy(_scopes), do: nil
 
   defp update(k, attrs) do
     case Keys.update(k, attrs) do
@@ -691,7 +697,7 @@ end
 defmodule Ket.Ops.Keys.Rotate do
   @moduledoc "Op `keys.rotate` (01 §4.3, R-19)."
   alias Ket.{Error, Keys}
-  alias Ket.Ops.Keys.{Key, Schemas}
+  alias Ket.Ops.Keys.{Ceiling, Key, Schemas}
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -723,7 +729,8 @@ defmodule Ket.Ops.Keys.Rotate do
     description: """
     Issues a new token for a pk, sk, sat or pat key with the same grants, restrictions, expiry and rotation family
     (audit identity), and returns it once (`token`). The old token keeps working for `grace_s` seconds (default one
-    day), then expires.
+    day), then expires. The caller must be able to issue the key's grants (as for keys.create); a pat is rotated
+    only by its member or the org owner.
     """,
     permission: "keys:write",
     scope: :org,
@@ -751,6 +758,7 @@ defmodule Ket.Ops.Keys.Rotate do
   def run(actor, input, opts) do
     with {:ok, k} <- Schemas.fetch(opts[:target], input.key_id),
          :ok <- rotatable(k),
+         :ok <- may_rotate(actor, k),
          {:ok, token, new} <- rotate(k, input.grace_s || 86_400, actor) do
       {:ok, Map.put(Schemas.render(new), :token, token),
        %{rotated_from: [nil, k.id], id: [nil, new.id]}}
@@ -761,6 +769,34 @@ defmodule Ket.Ops.Keys.Rotate do
 
   defp rotatable(%{kind: kind}),
     do: {:error, Error.new(:invalid_input, "#{kind} tokens are not rotated")}
+
+  # the new token carries the key's authority: only a caller who could issue that key gets it (keys.create's ceiling)
+  defp may_rotate(actor, %{kind: :pat} = k) do
+    if Schemas.creator_member(actor) == k.member_id or Ceiling.owner?(actor, k.org_id),
+      do: :ok,
+      else: forbidden("only its member or the org owner rotates a personal access token")
+  end
+
+  defp may_rotate(%{grants: g}, %{grants: nil, kind: kind})
+       when is_map(g) and kind in [:sat, :sk],
+       do: forbidden("a key with grants can only rotate keys with grants")
+
+  defp may_rotate(_actor, %{grants: nil}), do: :ok
+
+  defp may_rotate(actor, k) do
+    case Ceiling.violations(actor, k.org_id, k.grants) do
+      [] ->
+        :ok
+
+      v ->
+        {:error,
+         Error.new(:forbidden, "the key's grants exceed the caller's permissions", %{
+           violations: v
+         })}
+    end
+  end
+
+  defp forbidden(m), do: {:error, Error.new(:forbidden, m)}
 
   defp rotate(k, grace, actor) do
     case Keys.rotate(k, grace, Schemas.creator_member(actor) || k.created_by) do

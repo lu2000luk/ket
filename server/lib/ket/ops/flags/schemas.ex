@@ -98,8 +98,14 @@ defmodule Ket.Ops.Flags.Definition do
 
   @doc false
   # another environment an Op reads (copy source, diff/preview against it): same project, flags:read on it
-  def can_read(actor, target, env_id) do
-    resource = %{org_id: target.org_id, project_id: target.project_id, env_id: env_id}
+  def can_read(actor, target, env_id, key) do
+    # the flag key, so a key grant's match.flag covers the check (a keyless check fails closed)
+    resource = %{
+      org_id: target.org_id,
+      project_id: target.project_id,
+      env_id: env_id,
+      key: {"flag", key}
+    }
 
     if is_binary(env_id) and Ket.Authz.can?(actor, "flags:read", resource),
       do: :ok,

@@ -783,6 +783,29 @@ defmodule Ket.Scripts.GitDeployTest do
     assert_deployed_is_live(c, c.dev_env)
   end
 
+  test "an env-scoped key moves only its own env branch (R-19)", c do
+    {:ok, token, _} =
+      Ket.Keys.issue(%{
+        kind: :sat,
+        org_id: c.org.id,
+        name: "ci",
+        grants: [%{perm: "scripts:deploy", envs: [c.dev_env.id]}]
+      })
+
+    {:ok, bot} = Ket.Keys.authenticate(token, "rest", nil)
+
+    assert {:error, %{message: msg}} = commit(c, bot, "env/production", [src("a", "// p
+")])
+    assert msg =~ "grants do not cover"
+    assert Repo.aggregate(DeployRequest, :count) == 0
+
+    assert {:ok, %{messages: msgs, deploy_request_id: nil}} =
+             commit(c, bot, "env/dev", [src("a", "// d
+")])
+
+    assert "deployed scripts/a in dev" in msgs
+  end
+
   test "git_branches.promote moves an env branch to another revision's tree", c do
     {:ok, _} = commit(c, c.dev, "env/dev", [src("a", "// a1\n")])
     {:ok, _} = commit(c, c.admin, "env/production", [%{path: "README.md", content: "prod\n"}])
