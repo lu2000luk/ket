@@ -33,7 +33,44 @@ defmodule KetWeb.ApiSpecTest do
   test "operation ids are unique", %{json: json} do
     ids = for {_, item} <- json["paths"], {_, %{"operationId" => id}} <- item, do: id
     assert ids == Enum.uniq(ids)
-    assert length(ids) == length(Ket.Ops.all()) + length(KetWeb.ApiSpec.edge_routes())
+
+    assert length(ids) ==
+             length(Ket.Ops.all()) + length(KetWeb.ApiSpec.edge_routes()) +
+               length(KetWeb.ApiSpec.api_routes())
+  end
+
+  test "Op metadata travels as x-ket-* vendor extensions; list Ops name their page", %{json: json} do
+    op = get_in(json, ["paths", "/api/v1/environments/{env_id}/flags", "get"])
+
+    assert %{
+             "x-ket-permission" => "flags:read",
+             "x-ket-scope" => "environment",
+             "x-ket-risk" => "read",
+             "x-ket-confirm" => "never",
+             "x-ket-page" => %{"items" => "flags", "cursor" => "next"}
+           } = op
+
+    update = get_in(json, ["paths", "/api/v1/environments/{env_id}/flags/{key}", "patch"])
+    assert update["x-ket-permission"] == "flags:write"
+    refute Map.has_key?(update, "x-ket-page")
+
+    # every Op with `limit`/`after` and one array in its output is pageable
+    pageable =
+      for op <- Ket.Ops.all(),
+          Map.has_key?(op.input.schema().properties, :after),
+          do: {op.name, KetWeb.ApiSpec.page(op.input.schema(), op.output.schema())}
+
+    assert pageable != []
+
+    assert Enum.all?(pageable, fn {_, page} -> match?(%{"items" => _}, page) end),
+           inspect(pageable)
+  end
+
+  test "the batch and document routes", %{json: json} do
+    assert %{"operationId" => "api.batch"} = get_in(json, ["paths", "/api/v1/batch", "post"])
+
+    assert %{"operationId" => "api.openapi", "security" => []} =
+             get_in(json, ["paths", "/api/v1/openapi.json", "get"])
   end
 
   test "the edge routes are documented", %{json: json} do

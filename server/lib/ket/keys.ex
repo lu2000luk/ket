@@ -137,7 +137,7 @@ defmodule Ket.Keys do
   @doc """
   ETS-only authentication: the actor, or `:error` for anything unusable (unknown, revoked, expired, malformed).
   `surface` (`"git"`, `"rest"`, `"mcp"`): the key's `surfaces` must contain it (R-19, 01 §4.3); nil skips the check.
-  shortcut: only git passes a surface today; REST and MCP check theirs with the #145 grants.
+  shortcut: git and REST (`KetWeb.OpsRouter`) pass theirs; MCP checks its own with the #145 grants.
   """
   @spec authenticate(term(), String.t() | nil) :: {:ok, Ket.Actor.t()} | :error
   def authenticate(token, surface \\ nil)
