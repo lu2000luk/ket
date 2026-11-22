@@ -540,6 +540,128 @@
         "x-struct": "Elixir.Ket.Ops.Scripts.DeployResult",
         "x-validate": null
       },
+      "AiSatisfactionSummaryOutput": {
+        "properties": {
+          "from": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "groups": {
+            "items": {
+              "properties": {
+                "abandon_rate": {
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "copy_rate": {
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "coverage": {
+                  "description": "share with confidence ≥ the env threshold",
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "key": {
+                  "description": "the group (alias `mdl_` id, model, day, ...)",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "labelled": {
+                  "description": "messages with explicit or judge labels",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "mean_label": {
+                  "nullable": true,
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "mean_score": {
+                  "nullable": true,
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "messages": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "predicted_ratings": {
+                  "description": "counts of predicted rating 1..5",
+                  "items": {
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "regenerate_rate": {
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "to": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "worst_conversations": {
+            "items": {
+              "properties": {
+                "conversation_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "mean_score": {
+                  "nullable": true,
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "messages": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiSatisfactionSummaryOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Satisfaction.Summary.Output",
+        "x-validate": null
+      },
       "AiConversationsListOutput": {
         "properties": {
           "conversations": {
@@ -2088,6 +2210,147 @@
         "title": "CrashSettings",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.CrashSettings.Settings",
+        "x-validate": null
+      },
+      "AiSatisfactionEstimate": {
+        "description": "the satisfaction estimate of one assistant message (04 §13.3)",
+        "properties": {
+          "alias_id": {
+            "description": "`mdl_` id of the serving alias",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "confidence": {
+            "description": "0..1",
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "conversation_id": {
+            "description": "`cnv_` id",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "estimated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "explicit_rating": {
+            "description": "the user's own feedback as 1..5, when given",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "judge": {
+            "description": "LLM judge satisfaction 1..5, 0 when not judged",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "label": {
+            "description": "the training label 0..1 (explicit, or the judge's weak label)",
+            "nullable": true,
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "message_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "message_id": {
+            "description": "`msg_` id (the ket-message-id response header)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "model_version": {
+            "description": "`heuristic-1` or the learned `stm_` version",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "predicted_rating": {
+            "description": "legacy 1..5 view: round(1 + 4 × score)",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "predicted_value": {
+            "description": "the configured sentiment option nearest the score (06 §3.6)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "score": {
+            "description": "P(positive feedback), 0..1",
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "signals": {
+            "additionalProperties": {
+              "type": "number",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "the model inputs present (copy, regenerate, rephrase, judge, ...)",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "stage": {
+            "enum": [
+              "provisional",
+              "final",
+              "updated"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "top_factors": {
+            "additionalProperties": {
+              "type": "number",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updates": {
+            "description": "late re-estimates (at most 3)",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "upstream_model": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "user_id": {
+            "description": "`usr_` id",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiSatisfactionEstimate",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.SatisfactionEstimate",
         "x-validate": null
       },
       "CohortsSizeHistoryOutput": {
@@ -5683,6 +5946,29 @@
         "x-struct": "Elixir.Ket.Ops.GitRemotes.List.Output",
         "x-validate": null
       },
+      "AiSatisfactionGetEstimatesOutput": {
+        "properties": {
+          "estimates": {
+            "items": {
+              "$ref": "#/components/schemas/AiSatisfactionEstimate"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiSatisfactionGetEstimatesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Satisfaction.GetEstimates.Output",
+        "x-validate": null
+      },
       "WebhookDelivery": {
         "properties": {
           "attempts": {
@@ -7683,6 +7969,37 @@
         "x-struct": "Elixir.Ket.Ops.SQL.Query.Output",
         "x-validate": null
       },
+      "AiSatisfactionSettings": {
+        "properties": {
+          "confidence_threshold": {
+            "description": "estimates at or above it count as covered (default 0.7)",
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "enabled": {
+            "description": "estimates are written (default true)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "judge_sample": {
+            "description": "share of follow-ups sent to the ket.judge alias (default 0: off, OD-60)",
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiSatisfactionSettings",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.SatisfactionSettings",
+        "x-validate": null
+      },
       "ScriptDeployment": {
         "properties": {
           "approved_by": {
@@ -8451,6 +8768,28 @@
         "title": "AiAlias",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.Alias",
+        "x-validate": null
+      },
+      "AiSatisfactionEvaluateOutput": {
+        "properties": {
+          "metrics": {
+            "additionalProperties": true,
+            "description": "holdout metrics: n, positives, auc, brier, ece, spearman, coverage, negative_precision (nulls when undefined)",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version": {
+            "description": "`heuristic-1` or the promoted `stm_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiSatisfactionEvaluateOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Satisfaction.Evaluate.Output",
         "x-validate": null
       },
       "GitIdent": {
@@ -9396,6 +9735,128 @@
         "title": "FlagsStaleReportOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Flags.StaleReport.Output",
+        "x-validate": null
+      },
+      "AiSatisfactionRetrainOutput": {
+        "properties": {
+          "current_metrics": {
+            "additionalProperties": true,
+            "description": "holdout metrics: n, positives, auc, brier, ece, spearman, coverage, negative_precision (nulls when undefined)",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "labels": {
+            "properties": {
+              "holdout": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "neg": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "pos": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "reason": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "promoted",
+              "not_promoted",
+              "too_few_labels"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version": {
+            "nullable": true,
+            "properties": {
+              "compared_metrics": {
+                "additionalProperties": true,
+                "description": "holdout metrics: n, positives, auc, brier, ece, spearman, coverage, negative_precision (nulls when undefined)",
+                "nullable": true,
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "gate": {
+                "description": "promoted, holdout_too_small, ece_above_0.05 or auc_below_current",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "history": {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "id": {
+                "description": "`stm_` id",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "inserted_at": {
+                "format": "date-time",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "kind": {
+                "enum": [
+                  "logistic",
+                  "heuristic"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "metrics": {
+                "additionalProperties": true,
+                "description": "holdout metrics: n, positives, auc, brier, ece, spearman, coverage, negative_precision (nulls when undefined)",
+                "nullable": true,
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "promoted": {
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiSatisfactionRetrainOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Satisfaction.Retrain.Output",
         "x-validate": null
       },
       "RevenueSettings": {
@@ -11306,6 +11767,113 @@
         "title": "AiRoutingRule",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.RoutingRule",
+        "x-validate": null
+      },
+      "AiSatisfactionModelStatus": {
+        "properties": {
+          "bias": {
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "current_version": {
+            "description": "`heuristic-1` or the promoted `stm_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "versions": {
+            "description": "newest first, at most 10",
+            "items": {
+              "properties": {
+                "compared_metrics": {
+                  "additionalProperties": true,
+                  "description": "holdout metrics: n, positives, auc, brier, ece, spearman, coverage, negative_precision (nulls when undefined)",
+                  "nullable": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "gate": {
+                  "description": "promoted, holdout_too_small, ece_above_0.05 or auc_below_current",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "history": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "description": "`stm_` id",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "inserted_at": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "kind": {
+                  "enum": [
+                    "logistic",
+                    "heuristic"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "metrics": {
+                  "additionalProperties": true,
+                  "description": "holdout metrics: n, positives, auc, brier, ece, spearman, coverage, negative_precision (nulls when undefined)",
+                  "nullable": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "promoted": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "weights": {
+            "additionalProperties": {
+              "type": "number",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiSatisfactionModelStatus",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.SatisfactionModelStatus",
         "x-validate": null
       },
       "ScriptInvocationsListOutput": {
@@ -14171,6 +14739,100 @@
         "summary": "Reject a deploy request",
         "tags": [
           "scripts"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/ai/satisfaction/summary": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Aggregates the environment's satisfaction estimates over a message-time range (default the last 7 days, at most\n400): per group (none, alias, model, day, stage or model_version) the message count, mean score, labelled\nmessages and their mean label, the predicted 1..5 rating distribution, the signal funnel (copy, regenerate and\nabandon rates) and coverage at the confidence threshold; plus the 10 conversations with the lowest mean score.\n",
+        "operationId": "ai_satisfaction.summary",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "default 7 days before `to`",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "description": "default 7 days before `to`",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "default none",
+            "in": "query",
+            "name": "group_by",
+            "required": false,
+            "schema": {
+              "description": "default none",
+              "enum": [
+                "none",
+                "alias",
+                "model",
+                "day",
+                "stage",
+                "model_version"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "exclusive; default now",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "description": "exclusive; default now",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSatisfactionSummaryOutput"
+                }
+              }
+            },
+            "description": "Summarize AI satisfaction"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Summarize AI satisfaction",
+        "tags": [
+          "ai"
         ]
       }
     },
@@ -20749,6 +21411,54 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/ai/satisfaction/model/retrain": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Trains a new learned satisfaction model for the project now, as the nightly job does: labels of the last 90\ndays, the last 14 days held out. It needs 500 training labels with 50 per class (else too_few_labels and\nheuristic-1 stays). The new version is stored either way and promoted only through the gate (holdout AUC ≥ the\ncurrent version's − 0.01, ECE ≤ 0.05); the reason says why not.\n",
+        "operationId": "ai_satisfaction.retrain",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSatisfactionRetrainOutput"
+                }
+              }
+            },
+            "description": "Retrain the AI satisfaction model"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Retrain the AI satisfaction model",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
     "/f/v1/rules": {
       "get": {
         "callbacks": {},
@@ -21431,6 +22141,153 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/ai/satisfaction/estimates": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Satisfaction estimates of assistant messages (04 §13.3): score (P(positive feedback)), the configured\nsentiment option it maps to (predicted_value), a 1..5 rating view, confidence, top factors and stage\n(provisional at the response, final when the window closes, updated on late signals). An app backend reads\nthem with its secret key and passes {predictedValue, predictedRating, confidence} to the <AIFeedback> widget;\npublishable and virtual keys never get them. Filter by message_ids (the ket-message-id headers),\nconversation_id, stage or message time. Paged by `limit` and `after` (message id order).\n",
+        "operationId": "ai_satisfaction.get_estimates",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only this conversation",
+            "in": "query",
+            "name": "conversation_id",
+            "required": false,
+            "schema": {
+              "description": "only this conversation",
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "message time, inclusive",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "description": "message time, inclusive",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only these messages (`msg_` ids)",
+            "in": "query",
+            "name": "message_ids",
+            "required": false,
+            "schema": {
+              "description": "only these messages (`msg_` ids)",
+              "items": {
+                "maxLength": 64,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "maxItems": 200,
+              "type": "array",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "stage",
+            "required": false,
+            "schema": {
+              "enum": [
+                "provisional",
+                "final",
+                "updated"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "message time, exclusive",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "description": "message time, exclusive",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSatisfactionGetEstimatesOutput"
+                }
+              }
+            },
+            "description": "Get AI satisfaction estimates"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get AI satisfaction estimates",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/cohorts/{id}": {
       "delete": {
         "callbacks": {},
@@ -22050,6 +22907,54 @@
         "summary": "Write a computed value",
         "tags": [
           "computed"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/ai/satisfaction/model/evaluate": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Scores the project's current satisfaction model (learned or heuristic-1) against the last 14 days of labelled\nmessages: AUC-ROC, Brier score, ECE (10 bins), Spearman rho of the 1..5 ratings, coverage at the confidence\nthreshold and precision of negative flags; appended to the version's history like the nightly job.\n",
+        "operationId": "ai_satisfaction.evaluate",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSatisfactionEvaluateOutput"
+                }
+              }
+            },
+            "description": "Evaluate the AI satisfaction model"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Evaluate the AI satisfaction model",
+        "tags": [
+          "ai"
         ]
       }
     },
@@ -27231,6 +28136,134 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/ai/satisfaction/settings": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "The environment's satisfaction settings (04 §13.3): enabled, judge_sample (the share of follow-ups whose\nprevious exchange is rated by the ket.judge alias; 0 = off) and confidence_threshold.\n",
+        "operationId": "ai_satisfaction.get_settings",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSatisfactionSettings"
+                }
+              }
+            },
+            "description": "Get AI satisfaction settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get AI satisfaction settings",
+        "tags": [
+          "ai"
+        ]
+      },
+      "patch": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Changes the environment's satisfaction settings; omitted fields are kept. judge_sample > 0 sends a sample of\nend-user exchanges (the prompt, the answer and the next user message) to the ket.judge alias, so it needs\nai:admin; requests whose log mode is none or metadata are never judged. enabled: false stops new estimates.\nApplies within 30 seconds on every node.\n",
+        "operationId": "ai_satisfaction.update_settings",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "confidence_threshold": {
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "judge_sample": {
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.Satisfaction.UpdateSettings.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSatisfactionSettings"
+                }
+              }
+            },
+            "description": "Change AI satisfaction settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change AI satisfaction settings",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
     "/i/v1/import": {
       "post": {
         "callbacks": {},
@@ -28510,7 +29543,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Reads one conversation by `cnv_` id or by the app's own conversation id, live from its state owner (the\r\ncounters and overrides the next request will see).\r\n",
+        "description": "Reads one conversation by `cnv_` id or by the app's own conversation id, live from its state owner (the\ncounters and overrides the next request will see).\n",
         "operationId": "ai_conversations.get",
         "parameters": [
           {
@@ -32267,6 +33300,54 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/ai/satisfaction/model": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "The project's satisfaction model: the version in use (heuristic-1 until a learned version passes the promotion\ngate: holdout AUC ≥ the current version's − 0.01 and ECE ≤ 0.05), its weights, and the last 10 versions with\ntheir holdout metrics, gate verdict and nightly evaluation history (AUC over time, coverage). A project trains\nonce it has 500 labels (explicit thumbs, ratings or sentiments) with 50 per class in the last 90 days.\n",
+        "operationId": "ai_satisfaction.model_status",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSatisfactionModelStatus"
+                }
+              }
+            },
+            "description": "Get the AI satisfaction model status"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get the AI satisfaction model status",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/computed": {
       "get": {
         "callbacks": {},
@@ -33741,7 +34822,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Lists the environment's AI conversations, newest first (04 §9): turns, cumulative usage and cost, and the\r\nmodel / effort / params overrides set by conversation hooks (setModel, setModelReasoningEffort) or by\r\nai_conversations.set_override. Rows trail the live state by about a second. Paged by `limit` and `after`.\r\n",
+        "description": "Lists the environment's AI conversations, newest first (04 §9): turns, cumulative usage and cost, and the\nmodel / effort / params overrides set by conversation hooks (setModel, setModelReasoningEffort) or by\nai_conversations.set_override. Rows trail the live state by about a second. Paged by `limit` and `after`.\n",
         "operationId": "ai_conversations.list",
         "parameters": [
           {
@@ -35559,7 +36640,7 @@
       "delete": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Removes a conversation's model, effort and params overrides (the script API's clearOverrides): the following\r\nrequests route by the requested model, rules and hooks again.\r\n",
+        "description": "Removes a conversation's model, effort and params overrides (the script API's clearOverrides): the following\nrequests route by the requested model, rules and hooks again.\n",
         "operationId": "ai_conversations.clear_override",
         "parameters": [
           {
@@ -35619,7 +36700,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "The app-API equivalent of a conversation hook's setModel / setModelReasoningEffort (04 §9.3): the given\r\noverrides apply to every following request of the conversation (it may not have started yet: name it by the\r\napp's id). `model` must resolve in the environment; switching provider or model resets that conversation's\r\nprovider prompt cache. Omitted fields keep their value; ai_conversations.clear_override removes them.\r\nDurable before it returns.\r\n",
+        "description": "The app-API equivalent of a conversation hook's setModel / setModelReasoningEffort (04 §9.3): the given\noverrides apply to every following request of the conversation (it may not have started yet: name it by the\napp's id). `model` must resolve in the environment; switching provider or model resets that conversation's\nprovider prompt cache. Omitted fields keep their value; ai_conversations.clear_override removes them.\nDurable before it returns.\n",
         "operationId": "ai_conversations.set_override",
         "parameters": [
           {

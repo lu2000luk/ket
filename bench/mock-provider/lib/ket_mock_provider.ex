@@ -33,7 +33,8 @@ defmodule KetMock.Provider do
       `{"choice": c, "confidence": conf}` in that format's shape, `c` the `choice` knob (`true`/`false` for a
       boolean schema) or else the schema's first enum value; `confidence` the `confidence` knob (default 0.9).
       Decisions `choice` questions answer probabilities over their `criteria` keys (the `choice` knob gets
-      `confidence`)
+      `confidence`). A schema with a `satisfaction` property (the satisfaction judge, 04 §13.3) gets
+      `{"satisfaction": n, "reasons": ["mock judge"]}`, `n` the `satisfaction` knob (default 4)
 
   Every streamed event carries `mock_ts` (µs, `System.os_time/1`) so a client can measure inter-chunk delay.
   With `notify: pid`, each request is sent as `{:mock_request, %{method, path, query, headers, body, conn}}` where
@@ -269,6 +270,17 @@ defmodule KetMock.Provider do
         _ -> nil
       end
 
+    case schema do
+      # the satisfaction judge (04 §13.3): `satisfaction` knob, default 4
+      %{"properties" => %{"satisfaction" => _}} ->
+        %{"satisfaction" => String.to_integer(Map.get(k, "satisfaction", "4")), "reasons" => ["mock judge"]}
+
+      _ ->
+        choice_answer(schema, k)
+    end
+  end
+
+  defp choice_answer(schema, k) do
     with %{"properties" => %{"choice" => c}} <- schema do
       {conf, _} = Float.parse(Map.get(k, "confidence", "0.9"))
 

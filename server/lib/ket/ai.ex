@@ -15,10 +15,14 @@ defmodule Ket.AI do
   `ket.auto`) and `Ket.AI.Router.Health` (breakers, EWMAs); Ops `ai_routing_rules.*` and `ai_decide.run`.
   Conversations (#78): `Ket.AI.Conversations` (identity, shard-owned state, `ai.conversation.*` hooks, overrides),
   `Ket.AI.Conversations.Writer` (`ai_conversations` batches) and `Ket.AI.Jobs.ConversationsEnded`; Ops
-  `ai_conversations.*`.
+  `ai_conversations.*`. Satisfaction (#81): `Ket.AI.Satisfaction` (features, `heuristic-1`, scoring, option mapping),
+  `Ket.AI.Satisfaction.Estimator` (provisional / final / updated), `.Writer` (request side), `.Store` (CH),
+  `.Learn` (learned model, evaluation, promotion gate), `.Judge` (`ket.judge`), `.Settings` and the jobs
+  `.Jobs.Estimate`, `.Jobs.Sweep`, `.Jobs.Train`, `.Jobs.Evaluate` (queue `ai_async`); Ops `ai_satisfaction.*`.
   """
   use Boundary,
     deps: [
+      Ket.CH,
       Ket.Egress,
       Ket.Error,
       Ket.Flags,
@@ -62,14 +66,35 @@ defmodule Ket.AI do
       Router.Health,
       RoutingRule,
       RoutingRules,
+      Satisfaction,
+      Satisfaction.Estimator,
+      Satisfaction.Jobs.Estimate,
+      Satisfaction.Jobs.Evaluate,
+      Satisfaction.Jobs.Sweep,
+      Satisfaction.Jobs.Train,
+      Satisfaction.Judge,
+      Satisfaction.Learn,
+      Satisfaction.Settings,
+      Satisfaction.Store,
+      Satisfaction.Writer,
+      SatisfactionModel,
       Snapshot,
       SSE.Scan,
       Usage
     ]
 
   @doc false
-  # Oban: the daily catalog sync (04 §6.1; the job itself checks KET_AI_CATALOG_SYNC) and the idle-conversation
-  # sweep that fires ai.conversation.ended (04 §9)
+  # Oban: the daily catalog sync (04 §6.1; the job itself checks KET_AI_CATALOG_SYNC), the idle-conversation
+  # sweep that fires ai.conversation.ended (04 §9) and the satisfaction jobs on `ai_async` (04 §13.3, 01 §7.5)
   def jobs,
-    do: [crontab: [Ket.AI.Jobs.CatalogSync.cron(), Ket.AI.Jobs.ConversationsEnded.cron()]]
+    do: [
+      queues: [ai_async: 10],
+      crontab: [
+        Ket.AI.Jobs.CatalogSync.cron(),
+        Ket.AI.Jobs.ConversationsEnded.cron(),
+        Ket.AI.Satisfaction.Jobs.Sweep.cron(),
+        Ket.AI.Satisfaction.Jobs.Train.cron(),
+        Ket.AI.Satisfaction.Jobs.Evaluate.cron()
+      ]
+    ]
 end

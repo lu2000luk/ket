@@ -30,7 +30,8 @@ defmodule Ket.Users.Jobs.SquashJobTest do
              scripts_spill: 10,
              scripts_cron: 1,
              revenue: 5,
-             rollups: 2
+             rollups: 2,
+             ai_async: 10
            ]
 
     assert [
@@ -54,7 +55,10 @@ defmodule Ket.Users.Jobs.SquashJobTest do
              {"43 4 * * *", Ket.Connectors.Jobs.Rewrap},
              {"41 4 * * 0", Ket.Git.Jobs.GC},
              {"37 3 * * *", Ket.AI.Jobs.CatalogSync},
-             {"*/5 * * * *", Ket.AI.Jobs.ConversationsEnded}
+             {"*/5 * * * *", Ket.AI.Jobs.ConversationsEnded},
+             {"* * * * *", Ket.AI.Satisfaction.Jobs.Sweep},
+             {"17 3 * * *", Ket.AI.Satisfaction.Jobs.Train},
+             {"47 3 * * *", Ket.AI.Satisfaction.Jobs.Evaluate}
            ] =
              Keyword.fetch!(opts[:plugins], Oban.Cron)[:crontab]
 

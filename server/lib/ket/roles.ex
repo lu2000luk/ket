@@ -90,10 +90,12 @@ defmodule Ket.Roles do
     if Runtime.enabled?(), do: [{Runtime, boot}, {Dispatch, boot}], else: []
   end
 
-  # the env AI snapshot, the idle upstream connections of the proxy, target health and the decision cache
-  # (04 §3.1, §4.3, §7.5, §7.8)
+  # the env AI snapshot, the idle upstream connections of the proxy, target health, the decision cache and the
+  # satisfaction writer with its judge tasks (04 §3.1, §4.3, §7.5, §7.8, §13.3)
   defp children(:ai),
-    do: [Ket.AI.Snapshot, Ket.AI.Conns, Ket.AI.Router.Health, Ket.AI.Decide]
+    do:
+      [Ket.AI.Snapshot, Ket.AI.Conns, Ket.AI.Router.Health, Ket.AI.Decide] ++
+        Ket.AI.Satisfaction.Writer.child_specs()
 
   defp children(_role), do: []
 end

@@ -64,7 +64,8 @@ defmodule Ket.AI.AliasesTest do
 
     assert [
              %{alias: %{slug: "default", id: nil, kind: :chat}},
-             %{alias: %{slug: "ket.decider", kind: :decision}}
+             %{alias: %{slug: "ket.decider", kind: :decision}},
+             %{alias: %{slug: "ket.judge", kind: :chat}}
            ] = page
 
     for slug <- ["ket.judge", "ket.auto", "ket.decider"] do
@@ -329,6 +330,7 @@ defmodule Ket.AI.AliasesTest do
               aliases: [
                 %{slug: "default"},
                 %{slug: "ket.decider"},
+                %{slug: "ket.judge"},
                 %{slug: "smart", mappings: [m]}
               ],
               next: nil

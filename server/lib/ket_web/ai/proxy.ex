@@ -50,7 +50,19 @@ defmodule KetWeb.AI.Proxy do
   """
   import Plug.Conn
 
-  alias Ket.AI.{Adapter, Attempt, Catalog, Conversations, Formats, Relay, Router, Snapshot, Usage}
+  alias Ket.AI.{
+    Adapter,
+    Attempt,
+    Catalog,
+    Conversations,
+    Formats,
+    Relay,
+    Router,
+    Satisfaction,
+    Snapshot,
+    Usage
+  }
+
   alias Ket.AI.Router.Health
   alias Ket.AI.SSE.Scan
   alias Ket.Error
@@ -696,6 +708,9 @@ defmodule KetWeb.AI.Proxy do
     p = ctx.target.provider
     conv = ctx.plan[:conversation]
 
+    # 04 §13.3: what this request says about the conversation's previous assistant message (numbers only)
+    follow = conv && Satisfaction.followup(ctx.req, conv)
+
     ttft =
       case fields[:first_token_at] do
         nil -> nil
@@ -739,20 +754,51 @@ defmodule KetWeb.AI.Proxy do
           message_id: ctx[:message_id],
           parent_message_id: conv && conv.entry.last_message_id,
           conv_state: conv && conv.state,
-          conversation_hook_status: ctx.plan[:conversation_hook_status] || "none"
+          conversation_hook_status: ctx.plan[:conversation_hook_status] || "none",
+          followup_features: follow && follow.features
         },
         Map.delete(fields, :first_token_at)
       )
     )
 
     if conv && fields[:status] in [:ok, :client_aborted],
-      do: conversation_after(ctx, conv, fields)
+      do: conversation_after(ctx, conv, fields, follow)
+
+    if conv, do: satisfaction(ctx, conv, fields, follow, ttft)
 
     :ok
   end
 
+  # 04 §13.3: the provisional estimate of this message and the window close of the previous one
+  defp satisfaction(ctx, conv, fields, follow, ttft_us) do
+    if Satisfaction.Writer.running?() do
+      env = ctx.auth.env_id
+      parent = conv.entry.last_message_id
+      texts = follow && follow.texts
+
+      Satisfaction.Writer.observe(%{
+        env_id: env,
+        message_id: ctx[:message_id],
+        conversation_id: conv.id,
+        parent_message_id: parent,
+        user_id: conv.user_id,
+        alias_id: ctx.target[:alias_id],
+        upstream_model: ctx.target.upstream_model,
+        status: fields[:status],
+        finish_reason: fields[:finish_reason],
+        ttft_ms: ttft_us && div(ttft_us, 1000),
+        ewma_ms: Health.ttft_ms(Health.key(env, ctx.target)),
+        out_tokens: get_in(fields, [:usage, :output]),
+        at: System.os_time(:millisecond),
+        followup: follow && follow.features,
+        judge_texts:
+          if(parent && texts && Satisfaction.Writer.judge?(env, ctx.plan.log_mode), do: texts)
+      })
+    end
+  end
+
   # 04 §9.2 update path: counters to the owner, then the .background conversation hooks (§9.3)
-  defp conversation_after(ctx, conv, fields) do
+  defp conversation_after(ctx, conv, fields, follow) do
     t = ctx.target
     usage = fields[:usage] || %{}
     snap = Snapshot.get(ctx.auth.env_id)
@@ -764,7 +810,9 @@ defmodule KetWeb.AI.Proxy do
       cost_micros: cost,
       messages: Map.get(conv, :length, 0),
       target: {t.provider.id, t.upstream_model},
-      message_id: ctx[:message_id]
+      message_id: ctx[:message_id],
+      # regenerate vs edit detection on the next request (04 §13.1)
+      changes: if(follow, do: %{last_user_hash: follow.hash}, else: %{})
     })
 
     if ctx.plan[:bg_ctx] && fields[:status] == :ok,
