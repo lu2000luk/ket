@@ -9,7 +9,17 @@ defmodule Ket.Ops.FeedbackSettings.Update do
     %{"value" => "bad", "label" => "Bad", "icon" => "😞", "score" => 0.0},
     %{"value" => "good", "label" => "Good", "icon" => "🙂", "score" => 1.0}
   ]
-  @nullable [:sentiment_options, :kinds, :email_field, :screenshots, :consent_text, :ai_triage]
+  @nullable [
+    :sentiment_options,
+    :kinds,
+    :email_field,
+    :screenshots,
+    :consent_text,
+    :ai_triage,
+    :ai_triage_daily_cap,
+    :cluster_threshold,
+    :survey_cooldown_days
+  ]
 
   defmodule Input do
     @moduledoc false
@@ -40,7 +50,9 @@ defmodule Ket.Ops.FeedbackSettings.Update do
     sentiment_options: 2..10 options {value ^[a-z][a-z0-9_]{0,31}$ unique, label 1..40 chars, icon <= 16 chars,
     score 0..1 unique}, list order = display order; an env list replaces the project's whole. Stored feedback keeps
     its value, label and score; a removed value is still accepted from widgets for 24 h. Also kinds (1..20 keys),
-    email_field, screenshots, consent_text (<= 500 chars) and ai_triage (sends feedback text to your AI provider).
+    email_field, screenshots, consent_text (<= 500 chars), ai_triage (sends feedback text to your AI provider
+    through the feedback_triage and embeddings model aliases), ai_triage_daily_cap, cluster_threshold and
+    survey_cooldown_days.
     """,
     permission: "feedback:write",
     scope: :project,

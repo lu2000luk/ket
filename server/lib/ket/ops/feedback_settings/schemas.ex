@@ -43,7 +43,10 @@ defmodule Ket.Ops.FeedbackSettings.Settings do
     email_field: %Schema{type: :boolean, nullable: true},
     screenshots: %Schema{type: :boolean, nullable: true},
     consent_text: %Schema{type: :string, nullable: true},
-    ai_triage: %Schema{type: :boolean, nullable: true}
+    ai_triage: %Schema{type: :boolean, nullable: true},
+    ai_triage_daily_cap: %Schema{type: :integer, minimum: 0, maximum: 1_000_000, nullable: true},
+    cluster_threshold: %Schema{type: :number, minimum: 0.5, maximum: 0.99, nullable: true},
+    survey_cooldown_days: %Schema{type: :integer, minimum: 0, maximum: 365, nullable: true}
   }
 
   OpenApiSpex.schema(%{
@@ -118,6 +121,9 @@ defmodule Ket.Ops.FeedbackSettings.Settings do
           screenshots: true,
           consent_text: nil,
           ai_triage: false,
+          ai_triage_daily_cap: 2000,
+          cluster_threshold: 0.82,
+          survey_cooldown_days: 14,
           version: "kq3ZcB0bLw8e1m2X"
         },
         source: "builtin"

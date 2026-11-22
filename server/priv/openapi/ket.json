@@ -5070,6 +5070,22 @@
         "x-struct": "Elixir.Ket.Ops.Insights.Query.Output",
         "x-validate": null
       },
+      "SurveysEvaluateOutput": {
+        "properties": {
+          "surveys": {
+            "items": {
+              "$ref": "#/components/schemas/SurveyDelivery"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "SurveysEvaluateOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Surveys.Evaluate.Output",
+        "x-validate": null
+      },
       "BehaviorSpaceModel": {
         "properties": {
           "clusters": {
@@ -5561,6 +5577,22 @@
                 "x-struct": null,
                 "x-validate": null
               },
+              "ai_triage_daily_cap": {
+                "maximum": 1000000,
+                "minimum": 0,
+                "nullable": true,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "cluster_threshold": {
+                "maximum": 0.99,
+                "minimum": 0.5,
+                "nullable": true,
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              },
               "consent_text": {
                 "nullable": true,
                 "type": "string",
@@ -5636,6 +5668,14 @@
                 },
                 "nullable": true,
                 "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "survey_cooldown_days": {
+                "maximum": 365,
+                "minimum": 0,
+                "nullable": true,
+                "type": "integer",
                 "x-struct": null,
                 "x-validate": null
               },
@@ -5691,6 +5731,22 @@
                 "x-struct": null,
                 "x-validate": null
               },
+              "ai_triage_daily_cap": {
+                "maximum": 1000000,
+                "minimum": 0,
+                "nullable": true,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "cluster_threshold": {
+                "maximum": 0.99,
+                "minimum": 0.5,
+                "nullable": true,
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              },
               "consent_text": {
                 "nullable": true,
                 "type": "string",
@@ -5766,6 +5822,14 @@
                 },
                 "nullable": true,
                 "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "survey_cooldown_days": {
+                "maximum": 365,
+                "minimum": 0,
+                "nullable": true,
+                "type": "integer",
                 "x-struct": null,
                 "x-validate": null
               }
@@ -8088,6 +8152,26 @@
         "x-struct": "Elixir.Ket.Ops.Events.ListProperties.Output",
         "x-validate": null
       },
+      "FeedbackTriageOutput": {
+        "properties": {
+          "ai_triage": {
+            "description": "the env's ai_triage setting",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "queued": {
+            "description": "a triage job was queued",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "FeedbackTriageOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Feedback.Triage.Output",
+        "x-validate": null
+      },
       "VaultRewrapOutput": {
         "properties": {
           "connectors_job_id": {
@@ -8557,6 +8641,59 @@
         "title": "MetricsListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Metrics.List.Output",
+        "x-validate": null
+      },
+      "SurveysResultsOutput": {
+        "properties": {
+          "questions": {
+            "items": {
+              "additionalProperties": true,
+              "description": "id, type, answered, distribution {answer: count}; nps: promoters, passives, detractors, nps (-100..100); csat: csat (% of 4-5), average; ces and rating: average",
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "responses": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sentiment": {
+            "properties": {
+              "average_score": {
+                "nullable": true,
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "counts": {
+                "additionalProperties": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "survey_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "SurveysResultsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Surveys.Results.Output",
         "x-validate": null
       },
       "FlagsDryRunOutput": {
@@ -9801,6 +9938,84 @@
         "x-struct": "Elixir.Ket.Ops.Crashes.Occurrence",
         "x-validate": null
       },
+      "FeedbackCluster": {
+        "properties": {
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`fcl_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "issue_id": {
+            "description": "linked issue (`iss_`)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "merged_into_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "size": {
+            "description": "feedback rows in the cluster",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "open",
+              "closed",
+              "merged"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "summary": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "title": {
+            "description": "generated by the triage model, editable",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "title_edited": {
+            "description": "a member set the title: never regenerated",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "FeedbackCluster",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.FeedbackClusters.Item",
+        "x-validate": null
+      },
       "GitBlobsGetOutput": {
         "properties": {
           "content": {
@@ -10640,6 +10855,77 @@
         "title": "SqlColumnValuesOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.SQL.ColumnValues.Output",
+        "x-validate": null
+      },
+      "SurveyState": {
+        "properties": {
+          "ends_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "starts_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "active",
+              "paused",
+              "completed"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "survey_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "targeting": {
+            "properties": {
+              "percentage": {
+                "maximum": 100,
+                "minimum": 0,
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "when": {
+                "description": "KEX boolean (flag targeting)",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "SurveyState",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Surveys.State",
         "x-validate": null
       },
       "GitLogOutput": {
@@ -13460,6 +13746,51 @@
         "x-struct": "Elixir.Ket.Ops.Git.RefsUpdate.Output",
         "x-validate": null
       },
+      "SurveyDelivery": {
+        "description": "what SDKs get from /f/v1/evaluate include surveys",
+        "properties": {
+          "description": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "feedback_config": {
+            "additionalProperties": true,
+            "description": "the widget config (GET /i/v1/feedback/config)",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/SurveyQuestion"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "SurveyDelivery",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Surveys.Wire",
+        "x-validate": null
+      },
       "PolicyModel": {
         "properties": {
           "badge": {
@@ -15584,6 +15915,29 @@
         "title": "Environment",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Environments.Create.Output",
+        "x-validate": null
+      },
+      "SurveysListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "surveys": {
+            "items": {
+              "$ref": "#/components/schemas/Survey"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "SurveysListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Surveys.List.Output",
         "x-validate": null
       },
       "EventsTailFrame": {
@@ -19682,6 +20036,152 @@
         "x-struct": "Elixir.Ket.Ops.Flags.Explain.Output",
         "x-validate": null
       },
+      "SurveyQuestion": {
+        "properties": {
+          "choices": {
+            "description": "single_choice / multi_choice: 2..20",
+            "items": {
+              "properties": {
+                "label": {
+                  "maxLength": 100,
+                  "minLength": 1,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "value": {
+                  "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "required": [
+                "value",
+                "label"
+              ],
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "high_label": {
+            "maxLength": 60,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "unique in the survey",
+            "pattern": "^[a-z][a-z0-9_]{0,31}$",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "low_label": {
+            "maxLength": 60,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "prompt": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "required": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "scale": {
+            "description": "rating only (default 5)",
+            "maximum": 10,
+            "minimum": 2,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sentiment_options": {
+            "description": "rating / csat only: overrides the env's sentiment options for this question",
+            "items": {
+              "properties": {
+                "icon": {
+                  "description": "emoji or icon name",
+                  "maxLength": 16,
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "label": {
+                  "maxLength": 40,
+                  "minLength": 1,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "score": {
+                  "description": "0 worst .. 1 best, unique",
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "value": {
+                  "description": "stable key, stored",
+                  "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "required": [
+                "value",
+                "label",
+                "score"
+              ],
+              "title": "SentimentOption",
+              "type": "object",
+              "x-struct": "Elixir.Ket.Ops.FeedbackSettings.Option",
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "type": {
+            "description": "nps 0..10, csat 1..5, ces 1..7, rating 1..scale",
+            "enum": [
+              "nps",
+              "csat",
+              "ces",
+              "rating",
+              "single_choice",
+              "multi_choice",
+              "open_text"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "prompt"
+        ],
+        "title": "SurveyQuestion",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Surveys.Question",
+        "x-validate": null
+      },
       "UsersSetPropertiesOutput": {
         "properties": {
           "accepted": {
@@ -20067,6 +20567,82 @@
         "title": "AiBudget",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.Budget",
+        "x-validate": null
+      },
+      "Survey": {
+        "properties": {
+          "archived": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "description": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`srv_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/SurveyQuestion"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "states": {
+            "description": "surveys.get only: the state in each environment",
+            "items": {
+              "$ref": "#/components/schemas/SurveyState"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "type": {
+            "description": "the first question's type",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "Survey",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Surveys.Item",
         "x-validate": null
       },
       "FlagDefinition": {
@@ -20654,6 +21230,13 @@
             "x-struct": null,
             "x-validate": null
           },
+          "ai_triaged_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "message": {
             "nullable": true,
             "type": "string",
@@ -20824,6 +21407,13 @@
             "x-struct": null,
             "x-validate": null
           },
+          "survey_id": {
+            "description": "`srv_` id of a survey response",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "issue_id": {
             "nullable": true,
             "type": "string",
@@ -20844,6 +21434,7 @@
             "x-validate": null
           },
           "cluster_id": {
+            "description": "`fcl_` id (AI clustering)",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -21540,6 +22131,29 @@
         "title": "AiSatisfactionModelStatus",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.SatisfactionModelStatus",
+        "x-validate": null
+      },
+      "FeedbackClustersListOutput": {
+        "properties": {
+          "clusters": {
+            "items": {
+              "$ref": "#/components/schemas/FeedbackCluster"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "FeedbackClustersListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.FeedbackClusters.List.Output",
         "x-validate": null
       },
       "ScriptInvocationsListOutput": {
@@ -29161,7 +29775,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "`{context, keys?, client_only?, exposures?}` → `{version, flags: {key: result}}` (05 §6.2).",
+        "description": "`{context, keys?, client_only?, exposures?, include?: [\"surveys\"]}` → `{version, flags: {key: result}, surveys?}` (05 §6.2, 06 §3.5).",
         "operationId": "edge.f_v1_evaluate.post",
         "parameters": [],
         "requestBody": {
@@ -30596,6 +31210,169 @@
         },
         "x-ket-permission": "flags:read",
         "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/feedback-clusters/{id}": {
+      "get": {
+        "callbacks": {},
+        "description": "Reads one feedback cluster: title and summary (generated by the triage model unless a member edited the\ntitle), size, status (open, closed, merged with merged_into_id) and the linked issue. Its feedback rows are\nfeedback.list with cluster_id.\n",
+        "operationId": "feedback_clusters.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`fcl_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`fcl_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackCluster"
+                }
+              }
+            },
+            "description": "Read one feedback cluster"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read one feedback cluster",
+        "tags": [
+          "feedback"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "feedback:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Edits a feedback cluster: title (once set by a member it is never regenerated by the triage model), summary\n(null clears it) and status open or closed (a closed cluster takes no new feedback; new similar feedback starts\na new cluster). Omitted fields are kept.\n",
+        "operationId": "feedback_clusters.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`fcl_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`fcl_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "status": {
+                    "enum": [
+                      "open",
+                      "closed"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "summary": {
+                    "maxLength": 2000,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "title": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.FeedbackClusters.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackCluster"
+                }
+              }
+            },
+            "description": "Edit a feedback cluster"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Edit a feedback cluster",
+        "tags": [
+          "feedback"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-idempotent": true,
+        "x-ket-permission": "feedback:write",
+        "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
     },
@@ -36097,6 +36874,91 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/environments/{env_id}/surveys/{survey_id}/results": {
+      "get": {
+        "callbacks": {},
+        "description": "Aggregates a survey's responses in the environment (optionally since / until): the response count; per\nquestion the answer distribution and, by type, NPS (promoters 9-10, passives 7-8, detractors 0-6, nps = %\npromoters - % detractors, -100..100), CSAT (% of answers 4-5 and the average), the average CES or rating, and\nchoice counts; plus the stored sentiment (average score 0..1 and counts per option value, removed options\nincluded). Responses are feedback rows with source survey (feedback.list survey_id lists them); the\n$survey_response event carries the same answers for insights such as an NPS trend.\n",
+        "operationId": "surveys.results",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`srv_` id or key",
+            "in": "path",
+            "name": "survey_id",
+            "required": true,
+            "schema": {
+              "description": "`srv_` id or key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SurveysResultsOutput"
+                }
+              }
+            },
+            "description": "Survey results and NPS"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Survey results and NPS",
+        "tags": [
+          "feedback"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "surveys:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/scripts/handlers/reload": {
       "post": {
         "callbacks": {},
@@ -37961,6 +38823,340 @@
         "tags": [
           "edge"
         ]
+      }
+    },
+    "/api/v1/projects/{project_id}/surveys": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the project's surveys (definitions shared by its environments), newest first (default 50, at most 200;\npass `next` as `after`); archived ones only with archived=true. A survey has a unique key, a name and 1..20\nquestions (nps, csat, ces, rating, single_choice, multi_choice, open_text). Whether and to whom it runs is set\nper environment with surveys.set_state; responses and NPS are surveys.results.\n",
+        "operationId": "surveys.list",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "true: list archived surveys instead",
+            "in": "query",
+            "name": "archived",
+            "required": false,
+            "schema": {
+              "description": "true: list archived surveys instead",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SurveysListOutput"
+                }
+              }
+            },
+            "description": "List surveys"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List surveys",
+        "tags": [
+          "feedback"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "surveys"
+        },
+        "x-ket-permission": "surveys:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Defines a survey for the project (a draft in every environment until surveys.set_state activates it). key is\nunique per project. questions: 1..20 of {id unique, type nps (0..10) | csat (1..5) | ces (1..7) | rating\n(1..scale, scale 2..10) | single_choice | multi_choice (choices 2..20 {value, label}) | open_text, prompt,\nrequired, low_label, high_label}; a rating or csat question may carry its own sentiment_options (the\nfeedback_settings option schema), which win over the environment's options for that question. The first\nanswered nps/csat/ces/rating question sets the response's rating.\n",
+        "operationId": "surveys.create",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "description": {
+                    "maxLength": 2000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "key": {
+                    "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "questions": {
+                    "items": {
+                      "properties": {
+                        "choices": {
+                          "description": "single_choice / multi_choice: 2..20",
+                          "items": {
+                            "properties": {
+                              "label": {
+                                "maxLength": 100,
+                                "minLength": 1,
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "value": {
+                                "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              }
+                            },
+                            "required": [
+                              "value",
+                              "label"
+                            ],
+                            "type": "object",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "type": "array",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "high_label": {
+                          "maxLength": 60,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "id": {
+                          "description": "unique in the survey",
+                          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "low_label": {
+                          "maxLength": 60,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "prompt": {
+                          "maxLength": 500,
+                          "minLength": 1,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "required": {
+                          "type": "boolean",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "scale": {
+                          "description": "rating only (default 5)",
+                          "maximum": 10,
+                          "minimum": 2,
+                          "type": "integer",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "sentiment_options": {
+                          "description": "rating / csat only: overrides the env's sentiment options for this question",
+                          "items": {
+                            "properties": {
+                              "icon": {
+                                "description": "emoji or icon name",
+                                "maxLength": 16,
+                                "nullable": true,
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "label": {
+                                "maxLength": 40,
+                                "minLength": 1,
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "score": {
+                                "description": "0 worst .. 1 best, unique",
+                                "maximum": 1,
+                                "minimum": 0,
+                                "type": "number",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "value": {
+                                "description": "stable key, stored",
+                                "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              }
+                            },
+                            "required": [
+                              "value",
+                              "label",
+                              "score"
+                            ],
+                            "title": "SentimentOption",
+                            "type": "object",
+                            "x-struct": "Elixir.Ket.Ops.FeedbackSettings.Option",
+                            "x-validate": null
+                          },
+                          "type": "array",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "type": {
+                          "description": "nps 0..10, csat 1..5, ces 1..7, rating 1..scale",
+                          "enum": [
+                            "nps",
+                            "csat",
+                            "ces",
+                            "rating",
+                            "single_choice",
+                            "multi_choice",
+                            "open_text"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "type",
+                        "prompt"
+                      ],
+                      "title": "SurveyQuestion",
+                      "type": "object",
+                      "x-struct": "Elixir.Ket.Ops.Surveys.Question",
+                      "x-validate": null
+                    },
+                    "maxItems": 20,
+                    "minItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "key",
+                  "name",
+                  "questions"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Surveys.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Survey"
+                }
+              }
+            },
+            "description": "Create a survey"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create a survey",
+        "tags": [
+          "feedback"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "surveys:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
       }
     },
     "/ofrep/v1/evaluate/flags": {
@@ -45114,7 +46310,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Sets feedback settings for a project (the default) or, with env_id, an environment override; omitted keys are\nkept, null clears a key at this scope (the env then falls back to the project, the project to the built-in).\nsentiment_options: 2..10 options {value ^[a-z][a-z0-9_]{0,31}$ unique, label 1..40 chars, icon <= 16 chars,\nscore 0..1 unique}, list order = display order; an env list replaces the project's whole. Stored feedback keeps\nits value, label and score; a removed value is still accepted from widgets for 24 h. Also kinds (1..20 keys),\nemail_field, screenshots, consent_text (<= 500 chars) and ai_triage (sends feedback text to your AI provider).\n",
+        "description": "Sets feedback settings for a project (the default) or, with env_id, an environment override; omitted keys are\nkept, null clears a key at this scope (the env then falls back to the project, the project to the built-in).\nsentiment_options: 2..10 options {value ^[a-z][a-z0-9_]{0,31}$ unique, label 1..40 chars, icon <= 16 chars,\nscore 0..1 unique}, list order = display order; an env list replaces the project's whole. Stored feedback keeps\nits value, label and score; a removed value is still accepted from widgets for 24 h. Also kinds (1..20 keys),\nemail_field, screenshots, consent_text (<= 500 chars), ai_triage (sends feedback text to your AI provider\nthrough the feedback_triage and embeddings model aliases), ai_triage_daily_cap, cluster_threshold and\nsurvey_cooldown_days.\n",
         "operationId": "feedback_settings.update",
         "parameters": [
           {
@@ -45139,6 +46335,22 @@
                   "ai_triage": {
                     "nullable": true,
                     "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ai_triage_daily_cap": {
+                    "maximum": 1000000,
+                    "minimum": 0,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "cluster_threshold": {
+                    "maximum": 0.99,
+                    "minimum": 0.5,
+                    "nullable": true,
+                    "type": "number",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -45223,6 +46435,14 @@
                     },
                     "nullable": true,
                     "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "survey_cooldown_days": {
+                    "maximum": 365,
+                    "minimum": 0,
+                    "nullable": true,
+                    "type": "integer",
                     "x-struct": null,
                     "x-validate": null
                   }
@@ -47367,6 +48587,82 @@
           "items": "invocations"
         },
         "x-ket-permission": "scripts:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/surveys/evaluate": {
+      "post": {
+        "callbacks": {},
+        "description": "Evaluates the environment's active surveys for a flag context, as POST /f/v1/evaluate with include surveys does\nfor SDKs, without recording anything: the user's cooldown (survey_cooldown_days since $survey_last_shown), the\nsurveys they answered, each survey's window, percentage and targeting when are applied, and at most one survey\nis returned in the SDK form (questions with their effective sentiment_options, the widget feedback_config).\nThe context is trusted (profile props, cohorts and User Store are filled for user.appId).\n",
+        "operationId": "surveys.evaluate",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "context": {
+                    "additionalProperties": true,
+                    "description": "the flag evaluation context, e.g. {\"user\": {\"appId\": \"u_1\", \"props\": {\"plan\": \"pro\"}}}",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "context"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Surveys.Evaluate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SurveysEvaluateOutput"
+                }
+              }
+            },
+            "description": "Preview which survey a user gets"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Preview which survey a user gets",
+        "tags": [
+          "feedback"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "surveys:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
@@ -52746,7 +54042,7 @@
     "/api/v1/environments/{env_id}/feedback": {
       "get": {
         "callbacks": {},
-        "description": "Lists the environment's feedback, newest first (default 50, at most 200 per page; pass `next` as `after`).\nFilters (exact): status, source, kind, sentiment_value (the stored option value), crash_id (feedback from the\ncrash report dialog of that crash), app_user_id, ai_conversation_id, ai_message_id, assignee_member_id.\nSatisfaction estimates (source=estimated, never what a user said) are left out unless source=estimated is\nasked for. Each row carries the frozen sentiment {value, label, score}, rating, message, status, priority,\ncategory, tags, links and has_screenshot; feedback.get adds a screenshot link. email, app_user_id and\nanonymous_id are null for callers without pii:read.\n",
+        "description": "Lists the environment's feedback, newest first (default 50, at most 200 per page; pass `next` as `after`).\nFilters (exact): status, source, kind, sentiment_value (the stored option value), crash_id (feedback from the\ncrash report dialog of that crash), app_user_id, ai_conversation_id, ai_message_id, assignee_member_id,\ncategory, ai_category, ai_sentiment_value, priority, cluster_id, survey_id; q searches message and AI summary\n(case-insensitive substring), tag, triaged (AI triage done or pending), since/until (submit time).\nSatisfaction estimates (source=estimated, never what a user said) are left out unless source=estimated is\nasked for. Each row carries the frozen sentiment {value, label, score}, rating, message, status, priority,\ncategory, tags, links and has_screenshot; feedback.get adds a screenshot link. email, app_user_id and\nanonymous_id are null for callers without pii:read, who cannot filter by app_user_id either.\n",
         "operationId": "feedback.list",
         "parameters": [
           {
@@ -52768,6 +54064,17 @@
             "required": false,
             "schema": {
               "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "ai_category",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
               "type": "string",
               "x-struct": null,
               "x-validate": null
@@ -52799,6 +54106,17 @@
           },
           {
             "in": "query",
+            "name": "ai_sentiment_value",
+            "required": false,
+            "schema": {
+              "maxLength": 32,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
             "name": "app_user_id",
             "required": false,
             "schema": {
@@ -52815,6 +54133,29 @@
             "required": false,
             "schema": {
               "description": "`mem_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`fcl_` id",
+            "in": "query",
+            "name": "cluster_id",
+            "required": false,
+            "schema": {
+              "description": "`fcl_` id",
               "type": "string",
               "x-struct": null,
               "x-validate": null
@@ -52860,10 +54201,47 @@
           },
           {
             "in": "query",
+            "name": "priority",
+            "required": false,
+            "schema": {
+              "maximum": 5,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "search: case-insensitive substring of the message or AI summary",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "search: case-insensitive substring of the message or AI summary",
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
             "name": "sentiment_value",
             "required": false,
             "schema": {
               "maxLength": 32,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "format": "date-time",
               "type": "string",
               "x-struct": null,
               "x-validate": null
@@ -52894,6 +54272,52 @@
                 "closed",
                 "spam"
               ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`srv_` id: that survey's responses",
+            "in": "query",
+            "name": "survey_id",
+            "required": false,
+            "schema": {
+              "description": "`srv_` id: that survey's responses",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "AI triage done (true) or pending (false)",
+            "in": "query",
+            "name": "triaged",
+            "required": false,
+            "schema": {
+              "description": "AI triage done (true) or pending (false)",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "format": "date-time",
               "type": "string",
               "x-struct": null,
               "x-validate": null
@@ -55603,6 +57027,95 @@
         "x-ket-long-running": true,
         "x-ket-permission": "data:export",
         "x-ket-risk": "egress",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/feedback-clusters/{id}/issue": {
+      "post": {
+        "callbacks": {},
+        "description": "Links a feedback cluster to a crash or bug issue (`iss_` id), or unlinks it with issue_id null. Links are\nalways set by a member or script: triage never links on its own.\n",
+        "operationId": "feedback_clusters.link_issue",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`fcl_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`fcl_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "issue_id": {
+                    "description": "`iss_` id; null unlinks",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "issue_id"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.FeedbackClusters.LinkIssue.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackCluster"
+                }
+              }
+            },
+            "description": "Link a feedback cluster to an issue"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Link a feedback cluster to an issue",
+        "tags": [
+          "feedback"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-idempotent": true,
+        "x-ket-permission": "feedback:write",
+        "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
     },
@@ -64169,6 +65682,58 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/feedback/triage": {
+      "post": {
+        "callbacks": {},
+        "description": "Queues AI triage of the environment's feedback that has not been triaged yet, older rows included (the\nautomatic sweep looks at the last 24 hours only). Needs the env's ai_triage setting on (feedback_settings.update;\nfeedback text goes PII-redacted to your AI provider through the feedback_triage model alias, and the\nembeddings alias for clustering). Triage sets ai.category, ai.sentiment_value (one of the configured sentiment\noptions), urgency, language and summary, marks spam and assigns clusters; at most ai_triage_daily_cap rows per\nday (default 2000), the rest stay untriaged.\n",
+        "operationId": "feedback.triage",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackTriageOutput"
+                }
+              }
+            },
+            "description": "Run AI feedback triage now"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Run AI feedback triage now",
+        "tags": [
+          "feedback"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-idempotent": true,
+        "x-ket-permission": "feedback:write",
+        "x-ket-risk": "egress",
+        "x-ket-scope": "environment"
+      }
+    },
     "/c/v1/fn/{script}/{path}": {
       "get": {
         "callbacks": {},
@@ -67360,6 +68925,102 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/environments/{env_id}/feedback-clusters": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the environment's feedback clusters, newest first (default 50, at most 200; pass `next` as `after`).\nClusters come from AI triage (feedback_settings ai_triage on, an embeddings model alias): feedback whose text\nembedding is close to a cluster's centroid joins it, and a nightly pass merges near-identical clusters. Each has\na generated title and summary (editable), size, status (open, closed, merged; merged ones are left out unless\nstatus=merged is asked for) and an optional linked issue. List a cluster's feedback with feedback.list\ncluster_id.\n",
+        "operationId": "feedback_clusters.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "open",
+                "closed",
+                "merged"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackClustersListOutput"
+                }
+              }
+            },
+            "description": "List feedback clusters"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List feedback clusters",
+        "tags": [
+          "feedback"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "clusters"
+        },
+        "x-ket-permission": "feedback:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/flags/{key}/exposures": {
       "get": {
         "callbacks": {},
@@ -67434,6 +69095,133 @@
         "x-ket-confirm": "never",
         "x-ket-permission": "flags:read",
         "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/surveys/{survey_id}/state": {
+      "put": {
+        "callbacks": {},
+        "description": "Sets a survey's state in one environment: status (draft, active, paused, completed; only active surveys are\nserved, active or paused ones accept responses), targeting {when: a KEX boolean over the flag context, e.g.\nuser.props.plan == \"pro\" or inCohort(\"power_users\"), percentage 0..100 of users hashed on their id} (null\nclears it: everyone), and an optional starts_at / ends_at window. Omitted fields are kept. Served through\n/f/v1/evaluate include surveys: at most one survey per user per survey_cooldown_days (default 14), never one the\nuser already answered.\n",
+        "operationId": "surveys.set_state",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`srv_` id or key",
+            "in": "path",
+            "name": "survey_id",
+            "required": true,
+            "schema": {
+              "description": "`srv_` id or key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "ends_at": {
+                    "format": "date-time",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "starts_at": {
+                    "format": "date-time",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "status": {
+                    "enum": [
+                      "draft",
+                      "active",
+                      "paused",
+                      "completed"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "targeting": {
+                    "additionalProperties": false,
+                    "nullable": true,
+                    "properties": {
+                      "percentage": {
+                        "maximum": 100,
+                        "minimum": 0,
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "when": {
+                        "maxLength": 4096,
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Surveys.SetState.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SurveyState"
+                }
+              }
+            },
+            "description": "Run or target a survey in an environment"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Run or target a survey in an environment",
+        "tags": [
+          "feedback"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-idempotent": true,
+        "x-ket-permission": "surveys:write",
+        "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
     },
@@ -67852,6 +69640,380 @@
         "tags": [
           "edge"
         ]
+      }
+    },
+    "/api/v1/projects/{project_id}/surveys/{id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Deletes a survey definition and its state in every environment. Stored responses (feedback rows with source\nsurvey) stay, with their survey_id and answers. To stop a survey but keep it, use surveys.update archived or\nsurveys.set_state status paused/completed.\n",
+        "operationId": "surveys.delete",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`srv_` id or the survey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`srv_` id or the survey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Survey"
+                }
+              }
+            },
+            "description": "Delete a survey"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete a survey",
+        "tags": [
+          "feedback"
+        ],
+        "x-ket-confirm": "destructive",
+        "x-ket-permission": "surveys:write",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "project"
+      },
+      "get": {
+        "callbacks": {},
+        "description": "Reads one survey by `srv_` id or key: its questions (with any per-question sentiment_options override) and its\nstate in each environment (status draft, active, paused or completed; targeting when, a KEX condition like a\nflag rule, and percentage; the starts_at / ends_at window).\n",
+        "operationId": "surveys.get",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`srv_` id or the survey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`srv_` id or the survey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Survey"
+                }
+              }
+            },
+            "description": "Read one survey"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read one survey",
+        "tags": [
+          "feedback"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "surveys:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes a survey's name, description (null clears it), questions (replaced whole, same rules as\nsurveys.create) or archived flag (an archived survey is never served; its responses stay). The key cannot\nchange. Stored responses keep the answers and the sentiment label and score they were given.\n",
+        "operationId": "surveys.update",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`srv_` id or key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`srv_` id or key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "archived": {
+                    "description": "archived surveys are never served",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "description": {
+                    "maxLength": 2000,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "questions": {
+                    "items": {
+                      "properties": {
+                        "choices": {
+                          "description": "single_choice / multi_choice: 2..20",
+                          "items": {
+                            "properties": {
+                              "label": {
+                                "maxLength": 100,
+                                "minLength": 1,
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "value": {
+                                "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              }
+                            },
+                            "required": [
+                              "value",
+                              "label"
+                            ],
+                            "type": "object",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "type": "array",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "high_label": {
+                          "maxLength": 60,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "id": {
+                          "description": "unique in the survey",
+                          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "low_label": {
+                          "maxLength": 60,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "prompt": {
+                          "maxLength": 500,
+                          "minLength": 1,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "required": {
+                          "type": "boolean",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "scale": {
+                          "description": "rating only (default 5)",
+                          "maximum": 10,
+                          "minimum": 2,
+                          "type": "integer",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "sentiment_options": {
+                          "description": "rating / csat only: overrides the env's sentiment options for this question",
+                          "items": {
+                            "properties": {
+                              "icon": {
+                                "description": "emoji or icon name",
+                                "maxLength": 16,
+                                "nullable": true,
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "label": {
+                                "maxLength": 40,
+                                "minLength": 1,
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "score": {
+                                "description": "0 worst .. 1 best, unique",
+                                "maximum": 1,
+                                "minimum": 0,
+                                "type": "number",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "value": {
+                                "description": "stable key, stored",
+                                "pattern": "^[a-z][a-z0-9_]{0,31}$",
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              }
+                            },
+                            "required": [
+                              "value",
+                              "label",
+                              "score"
+                            ],
+                            "title": "SentimentOption",
+                            "type": "object",
+                            "x-struct": "Elixir.Ket.Ops.FeedbackSettings.Option",
+                            "x-validate": null
+                          },
+                          "type": "array",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "type": {
+                          "description": "nps 0..10, csat 1..5, ces 1..7, rating 1..scale",
+                          "enum": [
+                            "nps",
+                            "csat",
+                            "ces",
+                            "rating",
+                            "single_choice",
+                            "multi_choice",
+                            "open_text"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "type",
+                        "prompt"
+                      ],
+                      "title": "SurveyQuestion",
+                      "type": "object",
+                      "x-struct": "Elixir.Ket.Ops.Surveys.Question",
+                      "x-validate": null
+                    },
+                    "maxItems": 20,
+                    "minItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Surveys.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Survey"
+                }
+              }
+            },
+            "description": "Change a survey"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change a survey",
+        "tags": [
+          "feedback"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-idempotent": true,
+        "x-ket-permission": "surveys:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/environments/{env_id}/deploy-requests/{id}/approve": {

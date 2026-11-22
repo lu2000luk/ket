@@ -6,7 +6,11 @@ defmodule Ket.Feedback.Settings do
     * `sentiment_options`: the option list (`Ket.Feedback.Sentiment`); nil = not set at this scope
     * `kinds`: the feedback kinds the widget offers and the edge accepts (default bug, idea, praise, question, other)
     * `email_field` (default true), `screenshots` (default true), `consent_text` (default nil): widget fields
-    * `ai_triage` (default false, OD-28): AI triage of this env's feedback (#91 reads it)
+    * `ai_triage` (default false, OD-28): AI triage of this env's feedback (`Ket.AI.FeedbackTriage`)
+    * `ai_triage_daily_cap` (default 2,000, 0..1,000,000): items triaged per env per UTC day; the rest stays
+      untriaged (visible)
+    * `cluster_threshold` (default 0.82, 0.5..0.99): the cosine similarity for joining a cluster
+    * `survey_cooldown_days` (default 14, 0..365): at most one survey per user in this many days
 
   Every key resolves the same way: **env override ?? project default ?? built-in**, whole values (an env list
   replaces the project's, never item by item); a nil at env scope falls back. `effective/2` also says where
@@ -27,7 +31,10 @@ defmodule Ket.Feedback.Settings do
     "email_field" => true,
     "screenshots" => true,
     "consent_text" => nil,
-    "ai_triage" => false
+    "ai_triage" => false,
+    "ai_triage_daily_cap" => 2_000,
+    "cluster_threshold" => 0.82,
+    "survey_cooldown_days" => 14
   }
   @kind ~r/\A[a-z][a-z0-9_]{0,31}\z/
 
@@ -186,5 +193,8 @@ defmodule Ket.Feedback.Settings do
         Enum.all?(v, &(is_binary(&1) and &1 =~ @kind))
 
   defp valid?("consent_text", v), do: is_binary(v) and String.length(v) <= 500
+  defp valid?("ai_triage_daily_cap", v), do: is_integer(v) and v in 0..1_000_000
+  defp valid?("cluster_threshold", v), do: is_number(v) and v >= 0.5 and v <= 0.99
+  defp valid?("survey_cooldown_days", v), do: is_integer(v) and v in 0..365
   defp valid?(_bool, v), do: is_boolean(v)
 end

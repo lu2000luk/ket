@@ -10,7 +10,10 @@ defmodule Ket.Feedback.Jobs.Submitted do
     3. the ClickHouse mirrors (`Ket.Feedback.Store`), with the effects already applied;
     4. the `$feedback` event (props `$feedback_id`, `kind`, `source`, `sentiment_value`, `sentiment_score`,
        `rating`, `rating_scale`, `category`, `$crash_id`, `$ai_conversation_id`, `$ai_message_id`,
-       `has_screenshot`) through the edge's server ingest path, when the row has a user.
+       `has_screenshot`) through the edge's server ingest path, when the row has a user;
+    5. for a survey response (06 §3.5): `$survey_response` (props `$survey_id`, `$feedback_id`, `survey_key`,
+       `rating`, `rating_scale`, `nps_category`, `sentiment_value`, `sentiment_score`, `answers`) and the user's
+       `$survey.<srv_id>` User Store mark.
 
   Estimated rows (`source = "estimated"`) and re-mirrors after an edit (`mirror_only`) do step 3 only. A retry
   repeats every step; each is idempotent (hook bridge writes dedupe on the trigger id, the tables replace by id).
@@ -18,7 +21,7 @@ defmodule Ket.Feedback.Jobs.Submitted do
   use Oban.Worker, queue: :default, max_attempts: 10
 
   alias Ket.Error
-  alias Ket.Feedback.{Entry, Inbox, Settings, Store}
+  alias Ket.Feedback.{Entry, Inbox, Settings, Store, Survey, Surveys}
   alias Ket.Repo
   alias Ket.Scripts.{Dispatch, HookUser}
 
@@ -49,7 +52,59 @@ defmodule Ket.Feedback.Jobs.Submitted do
       dedupe: "feedback.created:" <> e.id
     )
 
-    with :ok <- mirror(e, cfg), do: event(e)
+    with :ok <- mirror(e, cfg),
+         :ok <- event(e),
+         do: survey(e)
+  end
+
+  # 06 §3.5: a survey response is also `$survey_response` (the NPS trend), and its user is not asked again
+  defp survey(%{survey_id: nil}), do: :ok
+
+  defp survey(e) do
+    at = DateTime.to_unix(e.inserted_at, :millisecond)
+    if e.user_id && markable?(e), do: Surveys.mark_responded(e.env_id, e.user_id, e.survey_id, at)
+
+    # free text stays in the feedback row (masked there); the analytics event keeps scores and choices
+    answers = Map.drop((e.metadata || %{})["answers"] || %{}, open_text_ids(e.survey_id))
+
+    props =
+      %{
+        "$survey_id" => e.survey_id,
+        "$feedback_id" => e.id,
+        "survey_key" => (e.metadata || %{})["survey_key"],
+        "rating" => e.rating,
+        "rating_scale" => e.rating_scale,
+        "nps_category" => nps_category(e),
+        "sentiment_value" => e.sentiment_value,
+        "sentiment_score" => e.sentiment_score,
+        "answers" => answers
+      }
+      |> Map.reject(fn {_, v} -> is_nil(v) end)
+
+    send_event(e, "$survey_response", props, survey_uuid(e.id))
+  end
+
+  defp open_text_ids(survey_id) do
+    case Repo.get(Survey, survey_id) do
+      %{questions: qs} -> for %{"type" => "open_text", "id" => id} <- qs, do: id
+      nil -> []
+    end
+  end
+
+  # an unproven claimed appId may not mark that user answered (unless the env accepts claimed identities)
+  defp markable?(e),
+    do:
+      e.identity_verified or is_nil(e.app_user_id) or
+        not Ket.Keys.require_verified_identity?(e.env_id)
+
+  defp nps_category(%{rating_scale: 10, rating: r}) when r >= 9, do: "promoter"
+  defp nps_category(%{rating_scale: 10, rating: r}) when r >= 7, do: "passive"
+  defp nps_category(%{rating_scale: 10, rating: r}) when is_integer(r), do: "detractor"
+  defp nps_category(_e), do: nil
+
+  # a second event of the same row needs its own stable uuid (events dedupe on it)
+  defp survey_uuid(id) do
+    Ecto.UUID.load!(binary_part(:crypto.hash(:sha256, "survey:" <> id), 0, 16))
   end
 
   defp mirror(e, cfg) do
@@ -123,33 +178,39 @@ defmodule Ket.Feedback.Jobs.Submitted do
 
   defp webhook_object(e), do: Map.drop(Inbox.render(e, mask_pii: true), [:screenshot_url])
 
-  defp event(%{app_user_id: nil, anonymous_id: nil}), do: :ok
-
   defp event(e) do
+    props =
+      Map.reject(
+        %{
+          "$feedback_id" => e.id,
+          "kind" => e.kind,
+          "source" => e.source,
+          "sentiment_value" => e.sentiment_value,
+          "sentiment_score" => e.sentiment_score,
+          "rating" => e.rating,
+          "rating_scale" => e.rating_scale,
+          "category" => e.category,
+          "$crash_id" => e.crash_id,
+          "$ai_conversation_id" => e.ai_conversation_id,
+          "$ai_message_id" => e.ai_message_id,
+          "has_screenshot" => e.screenshot_key != nil
+        },
+        fn {_, v} -> is_nil(v) end
+      )
+
+    send_event(e, "$feedback", props, uuid(e.id))
+  end
+
+  defp send_event(%{app_user_id: nil, anonymous_id: nil}, _name, _props, _uuid), do: :ok
+
+  defp send_event(e, name, props, uuid) do
     ev = %{
-      "event" => "$feedback",
-      "uuid" => uuid(e.id),
+      "event" => name,
+      "uuid" => uuid,
       "ts" => DateTime.to_unix(e.inserted_at, :millisecond),
       "app_user_id" => e.app_user_id,
       "anonymous_id" => e.anonymous_id,
-      "properties" =>
-        Map.reject(
-          %{
-            "$feedback_id" => e.id,
-            "kind" => e.kind,
-            "source" => e.source,
-            "sentiment_value" => e.sentiment_value,
-            "sentiment_score" => e.sentiment_score,
-            "rating" => e.rating,
-            "rating_scale" => e.rating_scale,
-            "category" => e.category,
-            "$crash_id" => e.crash_id,
-            "$ai_conversation_id" => e.ai_conversation_id,
-            "$ai_message_id" => e.ai_message_id,
-            "has_screenshot" => e.screenshot_key != nil
-          },
-          fn {_, v} -> is_nil(v) end
-        )
+      "properties" => props
     }
 
     case append(e.env_id, ev) do

@@ -32,7 +32,7 @@ defmodule Ket.Feedback.Ingest do
   import Ecto.Query, only: [from: 2]
 
   alias Ket.Error
-  alias Ket.Feedback.{Entry, Sentiment, Settings}
+  alias Ket.Feedback.{Entry, Sentiment, Settings, Surveys}
   alias Ket.Feedback.Jobs.Submitted
   alias Ket.Ingest.{RateLimit, Tail}
   alias Ket.{Repo, Tenancy}
@@ -42,6 +42,8 @@ defmodule Ket.Feedback.Ingest do
   @max_items 10
   @max_message 10_000
   @max_metadata 4_096
+  # 20 open-text answers of 2,000 characters (up to 4 bytes each), plus the client's 4 KiB
+  @max_survey_metadata 196_608
   @max_screenshot 5 * 1024 * 1024
   @types ~w(ket.feedback feedback user_report)
 
@@ -227,10 +229,17 @@ defmodule Ket.Feedback.Ingest do
     kinds = cfg["kinds"]
 
     with {:ok, kind} <- kind(f.kind, kinds),
-         {:ok, sentiment} <- sentiment(f.sentiment, cfg),
-         {:ok, {rating, scale}} <- rating(f.rating, f.rating_scale),
          {:ok, source} <- source(f.source, cfg["project"]),
-         :ok <- metadata(f.metadata) do
+         # the client's own metadata keeps the 4 KiB bound; checked survey answers get their own
+         :ok <- metadata(without_answers(f.metadata), @max_metadata),
+         {:ok, f, scfg} <- Surveys.response(f, source, cfg),
+         {:ok, sentiment} <- sentiment(f.sentiment, scfg),
+         {:ok, {rating, scale}} <- rating(f.rating, f.rating_scale),
+         :ok <-
+           metadata(
+             f.metadata,
+             if(source == "survey", do: @max_survey_metadata, else: @max_metadata)
+           ) do
       id = Ket.ID.generate("fbk")
       now = DateTime.utc_now()
       {sv, sl, ss} = sentiment || {nil, nil, nil}
@@ -265,6 +274,7 @@ defmodule Ket.Feedback.Ingest do
          ai_request_id: f.ai_request_id,
          screenshot_key: nil,
          metadata: f.metadata,
+         survey_id: Map.get(f, :survey_id),
          tags: [],
          inserted_at: now,
          updated_at: now
@@ -316,12 +326,18 @@ defmodule Ket.Feedback.Ingest do
       {:error,
        Error.new(:invalid_input, "unknown feedback source #{inspect(s)}", %{reason: "source"})}
 
-  defp metadata(m) do
+  defp without_answers(%{} = m), do: Map.delete(m, "answers")
+  defp without_answers(m), do: m
+
+  defp metadata(m, max) do
     json = Jason.encode!(m)
 
     cond do
-      byte_size(json) > @max_metadata ->
-        {:error, Error.new(:invalid_input, "metadata is over 4 KiB", %{reason: "metadata"})}
+      byte_size(json) > max ->
+        {:error,
+         Error.new(:invalid_input, "metadata is over #{div(max, 1_024)} KiB", %{
+           reason: "metadata"
+         })}
 
       # Jason writes a NUL as the escape `\u0000`
       String.contains?(json, ~S(\u0000)) ->

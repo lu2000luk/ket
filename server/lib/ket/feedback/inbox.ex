@@ -23,11 +23,13 @@ defmodule Ket.Feedback.Inbox do
   @screenshot_ttl 3_600
 
   @filters ~w(status source kind sentiment_value crash_id app_user_id ai_conversation_id ai_message_id
-              assignee_member_id)a
+              assignee_member_id category ai_category ai_sentiment_value priority cluster_id survey_id)a
 
   @doc """
-  A page of `env_id`'s feedback, newest first. `filters`: the `@filters` fields (exact match), `limit`, `after`.
-  Estimated rows (`source = "estimated"`) are listed only when `source: "estimated"` is asked for.
+  A page of `env_id`'s feedback, newest first. `filters`: the `@filters` fields (exact match), `q` (search: a
+  case-insensitive substring of the message or the AI summary), `tag` (rows carrying that tag), `triaged`
+  (true / false: AI triage done or pending), `since` / `until` (submit time), `limit`, `after`. Estimated rows
+  (`source = "estimated"`) are listed only when `source: "estimated"` is asked for.
   """
   @spec list(String.t(), map()) :: {:ok, {[Entry.t()], String.t() | nil}} | {:error, Error.t()}
   def list(env_id, filters) do
@@ -42,10 +44,47 @@ defmodule Ket.Feedback.Inbox do
         end
       end)
 
-    Repo.Page.query(q, [desc: :id], filters[:limit], filters[:after])
+    q
+    |> search(filters[:q])
+    |> tag(filters[:tag])
+    |> triaged(filters[:triaged])
+    |> range(filters[:since], filters[:until])
+    |> Repo.Page.query([desc: :id], filters[:limit], filters[:after])
   rescue
     Ecto.Query.CastError ->
       {:error, Error.new(:invalid_input, "a filter value has the wrong form")}
+  end
+
+  # `%` and `\` are dropped (neither database escapes them without ESCAPE); `_` matches one character
+  defp search(q, s) when is_binary(s) and s != "" do
+    pattern = "%" <> (s |> String.downcase() |> String.replace(["%", "\\"], "")) <> "%"
+
+    where(
+      q,
+      [e],
+      like(fragment("lower(?)", e.message), ^pattern) or
+        like(fragment("lower(?)", e.ai_summary), ^pattern)
+    )
+  end
+
+  defp search(q, _s), do: q
+
+  defp tag(q, t) when is_binary(t) do
+    if Repo.dialect() == :postgres,
+      do: where(q, [e], fragment("? @> ?::jsonb", e.tags, ^Jason.encode!([t]))),
+      else:
+        where(q, [e], fragment("EXISTS (SELECT 1 FROM json_each(?) WHERE value = ?)", e.tags, ^t))
+  end
+
+  defp tag(q, _t), do: q
+
+  defp triaged(q, true), do: where(q, [e], not is_nil(e.ai_triaged_at))
+  defp triaged(q, false), do: where(q, [e], is_nil(e.ai_triaged_at))
+  defp triaged(q, _), do: q
+
+  defp range(q, since, until) do
+    q = if since, do: where(q, [e], e.inserted_at >= ^since), else: q
+    if until, do: where(q, [e], e.inserted_at < ^until), else: q
   end
 
   @doc "One row of `env_id`, or a not_found error."
@@ -110,6 +149,8 @@ defmodule Ket.Feedback.Inbox do
         language: e.ai_language
       },
       cluster_id: e.cluster_id,
+      survey_id: e.survey_id,
+      ai_triaged_at: e.ai_triaged_at,
       inserted_at: e.inserted_at,
       updated_at: e.updated_at
     }
