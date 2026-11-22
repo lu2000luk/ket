@@ -44,8 +44,8 @@ defmodule Ket.Ops.Experiments.Start do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
-    with {:ok, e} <- Ket.Experiments.start(opts[:target].env_id, input.id),
+  def run(actor, input, opts) do
+    with {:ok, e} <- Ket.Experiments.start(opts[:target].env_id, input.id, actor),
          do: {:ok, Experiment.render(e), %{status: ["draft", "running"]}}
   end
 end
@@ -73,8 +73,9 @@ defmodule Ket.Ops.Experiments.Stop do
     name: "experiments.stop",
     summary: "Stop an experiment",
     description: """
-    Stops a running experiment: the analysis window ends now and new exposures no longer count; the flag rule
-    keeps serving its split until the experiment is concluded (which ships a variant) or the flag is edited.
+    Stops a running experiment (stop_reason "manual"; a breached guardrail with stop_on_guardrail stops it with
+    "guardrail"): the analysis window ends now and new exposures no longer count; the flag rule keeps serving its
+    split until the experiment is concluded (which ships a variant) or the flag is edited.
     """,
     permission: "experiments:write",
     scope: :environment,
@@ -93,9 +94,11 @@ defmodule Ket.Ops.Experiments.Stop do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
-    with {:ok, e} <- Ket.Experiments.stop(opts[:target].env_id, input.id),
-         do: {:ok, Experiment.render(e), %{status: ["running", "stopped"]}}
+  def run(actor, input, opts) do
+    with {:ok, e} <- Ket.Experiments.stop(opts[:target].env_id, input.id, actor),
+         do:
+           {:ok, Experiment.render(e),
+            %{status: ["running", "stopped"], stop_reason: [nil, "manual"]}}
   end
 end
 
@@ -144,11 +147,11 @@ defmodule Ket.Ops.Experiments.Restart do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
+  def run(actor, input, opts) do
     env = opts[:target].env_id
 
     with {:ok, old} <- Ket.Experiments.get(env, input.id),
-         {:ok, e} <- Ket.Experiments.restart(env, input.id),
+         {:ok, e} <- Ket.Experiments.restart(env, input.id, actor),
          do:
            {:ok, Experiment.render(e),
             %{started_at: [old.started_at, e.started_at], frozen: [old.frozen, e.frozen]}}

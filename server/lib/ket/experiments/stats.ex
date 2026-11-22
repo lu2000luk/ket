@@ -87,20 +87,107 @@ defmodule Ket.Experiments.Stats do
           m.role == "guardrail",
           v <- m.variants,
           v[:harm][:breached] == true,
-          do: %{metric: m.metric, variant: v.variant}
+          do: %{metric: m.metric, key: m.key, variant: v.variant}
+
+    srm = %{p: srm_p, ok: srm_p >= cfg.srm_alpha, units: Map.new(Enum.zip(order, units))}
 
     %{
       engine: cfg.engine,
       sequential: cfg.engine == "frequentist" and cfg.sequential == true,
       alpha: cfg.alpha,
       control: control,
-      srm: %{p: srm_p, ok: srm_p >= cfg.srm_alpha, units: Map.new(Enum.zip(order, units))},
+      srm: srm,
       multi_exposed: input[:multi_exposed] || 0,
       trustworthy: srm_p >= cfg.srm_alpha,
       guardrails: %{breached: breached},
+      banners: banners(srm, input[:multi_exposed] || 0, metrics, breached),
       metrics: metrics
     }
   end
+
+  # ---- banners ----
+
+  @min_units 100
+  @multi_share 0.01
+
+  @doc """
+  The notices a results page shows above the numbers (05 §8.4), most severe first: `srm_mismatch` (error: results
+  untrustworthy), `guardrail_breached` (error, per metric and variant), `multi_exposed` (warning: more than 1 % of
+  units saw several variants), `low_sample` (info: a variant below 100 units), `metric_error` (info: a comparison
+  the engine could not compute, e.g. zero variance). Each is `%{level, code, message}` plus `metric`/`key`/`variant`
+  where it applies.
+  """
+  @spec banners(map, non_neg_integer, [map], [map]) :: [map]
+  def banners(srm, multi, metrics, breached) do
+    total = srm.units |> Map.values() |> Enum.sum()
+
+    srm_b =
+      if srm.ok,
+        do: [],
+        else: [
+          %{
+            level: "error",
+            code: "srm_mismatch",
+            message:
+              "Sample ratio mismatch (p = #{num(srm.p)}): exposed units do not match the split " <>
+                "weights, so the results are untrustworthy until the cause is found."
+          }
+        ]
+
+    guard =
+      for b <- breached,
+          do: %{
+            level: "error",
+            code: "guardrail_breached",
+            metric: b.metric,
+            key: b.key,
+            variant: b.variant,
+            message: "Guardrail #{b.key || b.metric} is harmed in variant #{b.variant}."
+          }
+
+    multi_b =
+      if multi > 0 and multi / max(total + multi, 1) > @multi_share,
+        do: [
+          %{
+            level: "warning",
+            code: "multi_exposed",
+            message:
+              "#{multi} units (#{pct(multi / (total + multi))}) saw more than one variant and are excluded."
+          }
+        ],
+        else: []
+
+    low =
+      for {v, n} <- Enum.sort(srm.units),
+          n < @min_units,
+          do: %{
+            level: "info",
+            code: "low_sample",
+            variant: v,
+            message:
+              "Variant #{v} has #{n} units; results stay noisy until every variant has #{@min_units}."
+          }
+
+    errors =
+      for m <- metrics,
+          v <- tl(m.variants),
+          v[:error] not in [nil, ""],
+          do: %{
+            level: "info",
+            code: "metric_error",
+            metric: m.metric,
+            key: m.key,
+            variant: v.variant,
+            message: "#{m.key || m.metric} in #{v.variant}: #{v.error}"
+          }
+
+    srm_b ++ guard ++ multi_b ++ low ++ errors
+  end
+
+  defp num(x) when is_float(x), do: :erlang.float_to_binary(x, [{:decimals, 4}, :compact])
+  defp num(x), do: to_string(x)
+
+  defp pct(x), do: :erlang.float_to_binary(x * 100.0, [{:decimals, 1}]) <> " %"
 
   defp order(variants, control),
     do: [control | Enum.reject(Enum.uniq(variants), &(&1 == control))]

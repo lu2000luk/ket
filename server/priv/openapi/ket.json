@@ -448,6 +448,17 @@
             "x-struct": null,
             "x-validate": null
           },
+          "stop_reason": {
+            "description": "why it stopped: experiments.stop, or a breached guardrail with stop_on_guardrail",
+            "enum": [
+              "manual",
+              "guardrail"
+            ],
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "stopped_at": {
             "format": "date-time",
             "nullable": true,
@@ -3203,7 +3214,7 @@
             "x-validate": null
           },
           "result": {
-            "description": "05 §8.4: engine, sequential, alpha, control, srm {p, ok, units}, multi_exposed, trustworthy, guardrails\n{breached: [{metric, variant}]}, metrics: [{metric, key, role, type, direction, exploratory, cuped,\nvariants: [control {variant, n, mean, stddev, mean_cuped?}, treatments {variant, n, mean, stddev, effect,\nlift?, uplift {mean, stddev}, ci, p, cs?, p_sequential?, p_adjusted, significant, outcome\nwin|loss|inconclusive, chance_to_win?, risk?, risk_control?, harm? {breached, p, bound, effect}, error}]}]\n",
+            "description": "05 §8.4: engine, sequential, alpha, control, srm {p, ok, units}, multi_exposed, trustworthy, guardrails\n{breached: [{metric, key, variant}]}, banners [{level error|warning|info, code srm_mismatch |\nguardrail_breached | stopped_on_guardrail | multi_exposed | low_sample | metric_error, message, metric?,\nkey?, variant?}], metrics: [{metric, key, role, type, direction, exploratory, cuped,\nvariants: [control {variant, n, mean, stddev, mean_cuped?}, treatments {variant, n, mean, stddev, effect,\nlift?, uplift {mean, stddev}, ci, p, cs?, p_sequential?, p_adjusted, significant, outcome\nwin|loss|inconclusive, chance_to_win?, risk?, risk_control?, harm? {breached, p, bound, effect}, error}]}]\n",
             "type": "object",
             "x-struct": null,
             "x-validate": null
@@ -3880,6 +3891,91 @@
         "title": "VaultStatusOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Vault.Status.Output",
+        "x-validate": null
+      },
+      "ExperimentsReadoutOutput": {
+        "properties": {
+          "banners": {
+            "description": "the result's banners: {level error|warning|info, code, message, metric?, variant?}",
+            "items": {
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "computed_at": {
+            "description": "the analysis the readout is from",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "experiment_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "facts": {
+            "description": "per metric and treatment: metric, key, role, variant, n, effect, relative, interval, p, chance_to_win, significant, outcome, harmed",
+            "items": {
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "recommended_variant": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "shipped_variant": {
+            "description": "the concluded decision",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "summary": {
+            "description": "plain-text narrative, one line per point",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "verdict": {
+            "enum": [
+              "no_data",
+              "untrustworthy",
+              "guardrail_breached",
+              "ship",
+              "keep_control",
+              "inconclusive"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ExperimentsReadoutOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Experiments.Readout.Output",
         "x-validate": null
       },
       "EventsUpdatePropertyOutput": {
@@ -16477,7 +16573,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Stops a running experiment: the analysis window ends now and new exposures no longer count; the flag rule\nkeeps serving its split until the experiment is concluded (which ships a variant) or the flag is edited.\n",
+        "description": "Stops a running experiment (stop_reason \"manual\"; a breached guardrail with stop_on_guardrail stops it with\n\"guardrail\"): the analysis window ends now and new exposures no longer count; the flag rule keeps serving its\nsplit until the experiment is concluded (which ships a variant) or the flag is edited.\n",
         "operationId": "experiments.stop",
         "parameters": [
           {
@@ -23795,7 +23891,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Runs an analysis now instead of waiting for the hourly one (at most once a minute per experiment, else\nrate_limited): exposure counts and per-variant sufficient statistics of every metric from ClickHouse, then the\nstats engine; stores and returns the result (experiments.results shape). Guardrail breaches and SRM failures\nfire their webhooks.\n",
+        "description": "Runs an analysis now instead of waiting for the hourly one (at most once a minute per experiment, else\nrate_limited): exposure counts and per-variant sufficient statistics of every metric from ClickHouse, then the\nstats engine; stores and returns the result (experiments.results shape, with banners). New guardrail breaches\nand SRM failures fire their webhooks; a breach stops a running experiment with stop_on_guardrail. A concluded\nexperiment takes one final analysis when none ran since it stopped, then is read-only (conflict).\n",
         "operationId": "experiments.analyze",
         "parameters": [
           {
@@ -24353,6 +24449,66 @@
         "summary": "Load an Elixir hook version",
         "tags": [
           "scripts"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/experiments/{id}/readout": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Turns an experiment's latest analysis into a verdict: no_data, untrustworthy (sample ratio mismatch),\nguardrail_breached (keep control), ship (the primary metric's best significant winner), keep_control (every\ntreatment loses) or inconclusive; the recommended variant, the facts (effect, interval, p, significance,\noutcome, guardrail harm per metric and variant), the result's banners and a plain-text summary built from the\nsame facts, so it never contradicts a significance flag. Run experiments.analyze first for fresh numbers.\n",
+        "operationId": "experiments.readout",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`exp_` id or the experiment key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`exp_` id or the experiment key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentsReadoutOutput"
+                }
+              }
+            },
+            "description": "Read out an experiment"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read out an experiment",
+        "tags": [
+          "experiments"
         ]
       }
     },

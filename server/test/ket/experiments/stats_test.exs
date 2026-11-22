@@ -131,7 +131,7 @@ defmodule Ket.Experiments.StatsTest do
 
       assert variant(res, 1, "on").harm.breached
       refute variant(res, 2, "on").harm.breached
-      assert res.guardrails.breached == [%{metric: "g1", variant: "on"}]
+      assert [%{metric: "g1", variant: "on"}] = res.guardrails.breached
 
       if seq,
         do: assert(variant(res, 1, "on").harm.bound < 0),

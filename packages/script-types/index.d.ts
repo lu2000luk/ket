@@ -614,6 +614,8 @@ declare global {
       readonly flag_key: string; readonly rule_id: string; readonly control_variant: string;
       readonly primary_metric_id: string; readonly started_at: string | null; readonly stopped_at: string | null;
       readonly analysis: Readonly<JsonObject>; readonly decision: Readonly<JsonObject> | null;
+      /** Why it stopped: experiments.stop ("manual") or a breached guardrail with stop_on_guardrail. */
+      readonly stop_reason: "manual" | "guardrail" | null;
       readonly [field: string]: unknown;
     }
     interface ExperimentVariantResult {
@@ -629,12 +631,32 @@ declare global {
       readonly engine: "frequentist" | "bayesian"; readonly sequential: boolean; readonly alpha: number; readonly control: string;
       readonly srm: { readonly p: number; readonly ok: boolean; readonly units: Readonly<Record<string, number>> };
       readonly multi_exposed: number; readonly trustworthy: boolean;
-      readonly guardrails: { readonly breached: ReadonlyArray<{ readonly metric: string; readonly variant: string }> };
+      readonly guardrails: { readonly breached: ReadonlyArray<{ readonly metric: string; readonly key?: string; readonly variant: string }> };
+      readonly banners: ReadonlyArray<ExperimentBanner>;
       readonly metrics: ReadonlyArray<{
         readonly metric: string; readonly key?: string; readonly role: "primary" | "secondary" | "guardrail";
         readonly type: string; readonly direction: "increase" | "decrease"; readonly exploratory: boolean; readonly cuped: boolean;
         readonly variants: ReadonlyArray<ExperimentVariantResult>;
       }>;
+    }
+    interface ExperimentBanner {
+      readonly level: "error" | "warning" | "info";
+      readonly code: "srm_mismatch" | "guardrail_breached" | "stopped_on_guardrail" | "multi_exposed" | "low_sample" | "metric_error";
+      readonly message: string; readonly metric?: string; readonly key?: string; readonly variant?: string;
+    }
+    interface ExperimentReadout {
+      readonly experiment_id: string; readonly key: string; readonly status: ExperimentStatus; readonly computed_at: string | null;
+      readonly verdict: "no_data" | "untrustworthy" | "guardrail_breached" | "ship" | "keep_control" | "inconclusive";
+      readonly recommended_variant: string | null; readonly shipped_variant: string | null;
+      /** Plain-text narrative built from the facts (never contradicts a significance flag). */
+      readonly summary: string;
+      readonly facts: ReadonlyArray<{
+        readonly metric: string; readonly key: string | null; readonly role: "primary" | "secondary" | "guardrail"; readonly variant: string;
+        readonly n: number; readonly effect: number | null; readonly relative: boolean; readonly interval: readonly [number, number] | null;
+        readonly p: number | null; readonly chance_to_win: number | null; readonly significant: boolean;
+        readonly outcome: "win" | "loss" | "inconclusive" | null; readonly harmed: boolean;
+      }>;
+      readonly banners: ReadonlyArray<ExperimentBanner>;
     }
     /** Per-variant sufficient statistics (x = CUPED covariate or ratio denominator). */
     interface SufficientStats {
@@ -668,7 +690,11 @@ declare global {
       results(key: string): Promise<StoredExperimentResult | null>;
       /** Analyze now (at most once a minute per experiment). */
       analyze(key: string): Promise<StoredExperimentResult>;
+      /** Verdict, recommended variant, facts, banners and a narrative from the latest analysis. */
+      readout(key: string): Promise<ExperimentReadout>;
       start(key: string): Promise<Experiment>;
+      /** Re-freeze the (edited) rule and start the analysis window over. */
+      restart(key: string): Promise<Experiment>;
       stop(key: string): Promise<Experiment>;
       conclude(key: string, variant: string, opts?: { applyFlag?: boolean; comment?: string }): Promise<Experiment>;
       /** The stats engine on statistics the script brings (no experiment, no ClickHouse). */

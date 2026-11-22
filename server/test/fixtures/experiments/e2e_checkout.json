@@ -1,0 +1,18 @@
+{
+  "description": "End-to-end experiment fixture (05 §8, #69): units per arm exposed through rule r1 of flag f, one second apart from start + 1 h; unit i of an arm does an event when i % 100 < its pct, `after_hours` after its exposure. purchase lifts 10 % -> 30 %, crash is flat, error rises 10 % -> 30 % (a decrease-is-better guardrail that the treatment harms).",
+  "units_per_arm": 1000,
+  "start_hours_ago": 72,
+  "arms": {
+    "off": {"first_user": 1, "events": {"purchase": 10, "crash": 10, "error": 10}},
+    "on": {"first_user": 5001, "events": {"purchase": 30, "crash": 10, "error": 30}}
+  },
+  "event_after_hours": {"purchase": 2, "crash": 1, "error": 1},
+  "purchase_revenue": 20,
+  "expected": {
+    "units": {"off": 1000, "on": 1000},
+    "purchase_mean": {"off": 0.1, "on": 0.3},
+    "revenue_mean": {"off": 2.0, "on": 6.0},
+    "verdict_before_breach": "ship",
+    "verdict_after_breach": "guardrail_breached"
+  }
+}

@@ -366,14 +366,35 @@ defmodule Ket.ExperimentsTest do
                  Experiments.save(%{experiment: e, result: res, window_end: now, now: now})
                end)
 
-      assert {:ok, %{status: :stopped, analyzed_at: %DateTime{}}} = Experiments.get(c.env, "exp")
+      assert {:ok, %{status: :stopped, stop_reason: "guardrail", analyzed_at: %DateTime{}}} =
+               Experiments.get(c.env, "exp")
 
       types =
         Repo.all(from j in Oban.Job, where: j.worker == "Ket.Webhooks.Dispatch", select: j.args)
         |> Enum.map(& &1["type"])
         |> Enum.sort()
 
-      assert types == ["experiment.guardrail_breached", "experiment.srm_mismatch"]
+      assert types == [
+               "experiment.guardrail_breached",
+               "experiment.srm_mismatch",
+               "experiment.started",
+               "experiment.stopped"
+             ]
+
+      # the same breach and SRM failure in the next analysis of the window do not alert again
+      {:ok, e} = Experiments.get(c.env, "exp")
+      later = DateTime.add(now, 1)
+
+      assert {:ok, _} =
+               Repo.transact_write(fn ->
+                 Experiments.save(%{experiment: e, result: res, window_end: later, now: later})
+               end)
+
+      assert Repo.aggregate(
+               from(j in Oban.Job, where: j.worker == "Ket.Webhooks.Dispatch"),
+               :count
+             ) ==
+               4
     end
   end
 

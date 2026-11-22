@@ -55,6 +55,18 @@ schedules.cron("exp", "0 * * * *").run = async () => {
     res.metrics[0]?.variants[0]?.p,
     (await experiments.power({ mean: 0.1, sd: 0.3, mde: 0.05 })).n_per_arm,
   );
+  const ro = await experiments.readout("checkout-v2");
+  expectType<
+    Equal<
+      typeof ro.verdict,
+      "no_data" | "untrustworthy" | "guardrail_breached" | "ship" | "keep_control" | "inconclusive"
+    >
+  >();
+  sink(
+    ro.banners[0]?.code,
+    res.banners.length,
+    (await experiments.restart("checkout-v2")).stop_reason,
+  );
   // @ts-expect-error metric types are a closed set
   const bad: Ket.ExperimentComputeInput["metrics"][number]["type"] = "median";
   sink(bad);
