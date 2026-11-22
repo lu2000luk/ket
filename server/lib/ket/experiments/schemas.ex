@@ -86,6 +86,8 @@ defmodule Ket.Experiments.Experiment do
   An experiment of an environment (`experiments`, 05 §2.2, §8.1): bound to one rule of a flag, analyzed with
   `analysis` (`Ket.Experiments.Stats.settings/1`). `gate` is the KIR condition the flag payload prepends to the
   bound rule while running (layer range, holdout exclusion); `frozen` the rule's `expr`/`rollout`/`split` at start.
+  A policy's experiment (`policy_id` set, `Ket.Experiments.run_policy_experiment/2`) binds no rule: `frozen.split`
+  holds its arms `holdout`, `explore` and `policy` with the policy's shares.
   """
   use Ket.ID.Schema, prefix: "exp"
 
@@ -119,6 +121,9 @@ defmodule Ket.Experiments.Experiment do
     field :stop_reason, :string
     field :analyzed_at, :utc_datetime_usec
     field :decision, Ket.Types.JSON
+
+    # set on the experiment a behavior policy runs (05 §8.6.5): arms by the policy's bucket, no bound rule
+    field :policy_id, Ket.ID.Type, prefix: "pol"
     timestamps()
   end
 

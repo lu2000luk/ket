@@ -19,6 +19,13 @@ defmodule Ket.Experiments.SQL do
   `builtin/3` computes the built-in guard metrics `$crash_rate` (units with a crash in `crash_occurrences` after
   their first exposure) and `$ai_error_rate` (per unit errored ÷ all `ai_requests` after it, a ratio).
 
+  Behavior policies (05 §8.6.5): a window with `policy: %{rules, distance}` groups the primary flag's exposures
+  through the policy's rules by arm: `explore` (rule `<rule>#explore`), `holdout` (detail `POLICY_HOLDOUT`) and
+  `policy` (`POLICY`, `POLICY_LEARNING`: the exploit bucket, personalized or not yet); `POLICY_OFF` (excluded,
+  paused, halted) is in no arm. The built-in metric `$policy_distance` (`{"builtin": "policy_distance"}`) is per
+  unit `Σ_k (a_k v_k² − 2 b_k v_k) + c` over the user's current vector in the policy model's space model
+  (`distance`: `space`, `model_version`, `a`, `b`, `c`); units without such a vector are left out.
+
   shortcut: quantile metrics sort each variant's per-unit values in ClickHouse (`groupArray`); switch to a
   `quantileExact` pass per variant when experiments reach tens of millions of units.
   """
@@ -36,6 +43,7 @@ defmodule Ket.Experiments.SQL do
           required(:flag_key) => String.t(),
           optional(:experiment) => String.t(),
           optional(:rule) => String.t(),
+          optional(:policy) => %{rules: [String.t()], distance: map() | nil} | nil,
           required(:start) => DateTime.t(),
           required(:end) => DateTime.t(),
           required(:cuped_days) => pos_integer(),
@@ -62,6 +70,9 @@ defmodule Ket.Experiments.SQL do
   metrics.
   """
   @spec metric(ctx, window, Metric.t(), map, boolean) :: {:ok, [map]} | {:error, Error.t()}
+  def metric(ctx, w, %Metric{definition: %{"builtin" => "policy_distance"}}, _units, _cuped?),
+    do: policy_distance(ctx, w)
+
   def metric(ctx, w, %Metric{} = m, _units, cuped?) do
     d = m.definition
     cuped? = cuped? and d["kind"] in ["conversion", "mean"] and d["agg"] != "avg"
@@ -138,6 +149,16 @@ defmodule Ket.Experiments.SQL do
     {"rule_id IN (#{r}, #{fr})", "if(rule_id = #{r}, 'treatment', 'control')", p}
   end
 
+  # a policy's arms by its bucket (see the moduledoc)
+  defp exposure_group(p, %{policy: %{rules: rules}}) do
+    {r, p} = Params.bind(p, rules ++ Enum.map(rules, &(&1 <> "#explore")), "Array(String)")
+
+    {"has(#{r}, rule_id) AND (endsWith(rule_id, '#explore') OR " <>
+       "reason_detail IN ('POLICY', 'POLICY_LEARNING', 'POLICY_HOLDOUT'))",
+     "multiIf(endsWith(rule_id, '#explore'), 'explore', reason_detail = 'POLICY_HOLDOUT', 'holdout', 'policy')",
+     p}
+  end
+
   defp exposure_group(p, w) do
     {exp, p} = Params.bind(p, w.experiment, "UUID")
     {"experiment_id = #{exp}", "variant", p}
@@ -182,6 +203,42 @@ defmodule Ket.Experiments.SQL do
 
     run_stats(ctx, %{"kind" => "builtin"}, exposed, unit_sql, "y", p)
   end
+
+  # `$policy_distance` (05 §8.6.5): the policy's target distance of each unit's current vector
+  defp policy_distance(ctx, %{policy: %{distance: %{a: [_ | _] = a} = d}} = w) do
+    q = ctx.q
+    {exposed, p} = exposed(q, params(ctx), w, true)
+    {sp, p} = Params.bind(p, d.space, "UUID")
+    {mv, p} = Params.bind(p, d.model_version, "UInt64")
+    {av, p} = Params.bind(p, Enum.map(a, &(&1 * 1.0)), "Array(Float64)")
+    {bv, p} = Params.bind(p, Enum.map(d.b, &(&1 * 1.0)), "Array(Float64)")
+    {cv, p} = Params.bind(p, d.c * 1.0, "Float64")
+
+    unit_sql = """
+    SELECT e.u AS u, e.variant AS variant,
+      arraySum(arrayMap((x, ak, bk) -> ak * x * x - 2 * bk * x, v.vec, #{av}, #{bv})) + #{cv} AS y, 0.0 AS x
+    FROM exposed AS e
+    INNER JOIN (
+      SELECT user_id AS u, arrayMap(z -> toFloat64(z), vec) AS vec
+      FROM #{q.database}.user_behavior_vectors FINAL
+      WHERE env_id = {env:UUID} AND space_id = #{sp} AND model_version = #{mv}
+        AND length(vec) = #{length(a)}
+    ) AS v ON v.u = e.u
+    """
+
+    run_stats(ctx, %{"kind" => "builtin"}, exposed, unit_sql, "y", p)
+  end
+
+  # no targets yet (no fitted model): no units
+  defp policy_distance(_ctx, %{policy: %{}}), do: {:ok, []}
+
+  defp policy_distance(_ctx, _w),
+    do:
+      {:error,
+       Error.new(
+         :invalid_input,
+         "$policy_distance is only computed in a behavior policy's experiment"
+       )}
 
   # ---- per unit ----
 
