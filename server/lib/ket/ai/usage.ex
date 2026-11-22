@@ -46,6 +46,9 @@ defmodule Ket.AI.Usage do
     end
   end
 
+  # a Decisions answer is keyed by the client's question names: only the top-level `usage` is the usage
+  def extract(:or_decision, body) when is_binary(body), do: {field(decode(body), "usage"), nil}
+
   def extract(format, body) when is_binary(body) do
     {key, finish_key} = keys(format)
     {find(body, key), string_after(body, finish_key)}

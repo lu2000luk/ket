@@ -1012,7 +1012,14 @@ defmodule Ket.AI.Router do
   defp last_user(:or_decision, %{"state" => s}, _msgs) when is_binary(s), do: s
 
   defp last_user(:or_decision, %{"state" => items}, _msgs) when is_list(items),
-    do: items |> Enum.filter(&is_binary/1) |> Enum.join("\n")
+    do:
+      items
+      |> Enum.flat_map(fn
+        s when is_binary(s) -> [s]
+        %{"type" => "text", "text" => s} when is_binary(s) -> [s]
+        _ -> []
+      end)
+      |> Enum.join("\n")
 
   defp last_user(_format, _b, msgs), do: Hooks.last_user_message(msgs)
 

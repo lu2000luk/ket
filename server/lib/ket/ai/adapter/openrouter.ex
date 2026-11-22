@@ -53,8 +53,16 @@ defmodule Ket.AI.Adapter.OpenRouter do
   def build(p, %{format: :or_decision} = a, raw) do
     uri = URI.parse(p.base_url)
     origin = URI.to_string(%URI{scheme: uri.scheme, host: uri.host, port: uri.port})
+    # `<prefix>/api/v1` maps to `<prefix>/api/alpha/decisions` (a gateway in front keeps its path)
+    path = String.trim_trailing(uri.path || "", "/")
+
+    prefix =
+      if String.ends_with?(path, "/api/v1"),
+        do: String.replace_suffix(path, "/api/v1", ""),
+        else: ""
+
     body = if is_map(a.body), do: a.body |> patch(a) |> Adapter.with_model(a), else: raw
-    Adapter.post(p, origin <> "/api/alpha/decisions", [], body, false)
+    Adapter.post(p, origin <> prefix <> "/api/alpha/decisions", [], body, false)
   end
 
   def build(p, %{format: :or_image} = a, raw),

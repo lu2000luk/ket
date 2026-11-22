@@ -1348,7 +1348,8 @@ defmodule KetWeb.AI.Proxy do
         error: code,
         http_status: r.status,
         response: body,
-        response_kind: :json
+        response_kind: :json,
+        usage: ctx[:spent]
       },
       now_us(),
       0
@@ -1375,7 +1376,9 @@ defmodule KetWeb.AI.Proxy do
     conn = AI.error(conn, ctx.req.format, e, ctx.rid)
 
     fields =
-      %{status: :error} |> Map.merge(extra) |> Map.merge(%{error: e.code, http_status: e.status})
+      %{status: :error, usage: ctx[:spent]}
+      |> Map.merge(extra)
+      |> Map.merge(%{error: e.code, http_status: e.status})
 
     emit(ctx, n, fields, now_us(), 0)
     conn
@@ -1391,76 +1394,14 @@ defmodule KetWeb.AI.Proxy do
         {body, exact, extra} = translate(ctx, bodies)
         {body, image} = images(ctx, body)
 
-        if image && ctx.translated && image.count == 0 do
-          # a blocked prompt is still billed upstream: record its usage
-          e = Error.new(:upstream_error, "the provider returned no image")
-          fail(conn, ctx, e, n, Map.delete(billed(ctx, image.usage, exact, image), :raw_usage))
+        if Map.has_key?(extra, :miss) do
+          # a 2xx decision answer outside the schema: its tokens count, the next target is tried
+          e = extra.miss
+          Health.record(Health.key(ctx.auth.env_id, ctx.target), :error)
+          ctx = Map.put(ctx, :spent, add_usage(ctx[:spent], extra[:normalized]))
+          next(conn, log_attempt(ctx, %{error: e.code}), n, {:error, e})
         else
-          {u, finish} =
-            cond do
-              image -> {image.usage, nil}
-              # a plain-text transcript carries its usage beside the body
-              Map.has_key?(extra, :usage) -> {extra.usage, nil}
-              true -> whole_usage(ctx, body)
-            end
-
-          case if(e = extra[:error], do: {:error, e}, else: client_body(ctx, r, body)) do
-            {:ok, ctype, out} ->
-              ctype = extra[:content_type] || ctype
-              billed = billed(ctx, u, exact, image)
-              Health.usage(Health.key(ctx.auth.env_id, ctx.target), billed[:raw_usage])
-              out = CacheReport.body(ctx.req.format, out, ctx.prices)
-
-              store(ctx, fn ->
-                %{status: r.status, content_type: ctype, body: out, usage: billed[:raw_usage]}
-              end)
-
-              warm(ctx, billed[:raw_usage])
-
-              fields =
-                Map.merge(
-                  %{
-                    http_status: r.status,
-                    finish_reason: finish,
-                    response: body,
-                    response_kind: :json,
-                    upstream_us: t_done - t_sent
-                  },
-                  Map.delete(billed, :raw_usage)
-                )
-                |> Map.merge(image_fields(ctx, image))
-
-              headers =
-                {r.headers,
-                 CacheReport.headers(billed[:raw_usage], billed) ++ image_warning(ctx, image)}
-
-              respond(conn, ctx, headers, n, r.status, ctype, out, fields, fn ->
-                t_sent - ctx.t0 + (now_us() - t_done)
-              end)
-
-            # the provider answered (and billed) but Ket cannot render it: a 502 that keeps the usage
-            {:error, e} ->
-              conn = AI.error(conn, ctx.req.format, e, ctx.rid)
-
-              fields = %{
-                status: :upstream_error,
-                error: e.code,
-                http_status: e.status,
-                response: body,
-                response_kind: :json,
-                upstream_us: t_done - t_sent
-              }
-
-              emit(
-                ctx,
-                n,
-                Map.merge(fields, Map.delete(billed(ctx, u, exact, image), :raw_usage)),
-                now_us(),
-                0
-              )
-
-              conn
-          end
+          whole_answer(conn, ctx, r, n, t_sent, t_done, body, exact, extra, image)
         end
 
       {:error, :too_large} ->
@@ -1480,14 +1421,98 @@ defmodule KetWeb.AI.Proxy do
     end
   end
 
+  defp whole_answer(conn, ctx, r, n, t_sent, t_done, body, exact, extra, image) do
+    if image && ctx.translated && image.count == 0 do
+      # a blocked prompt is still billed upstream: record its usage
+      e = Error.new(:upstream_error, "the provider returned no image")
+      fail(conn, ctx, e, n, Map.delete(billed(ctx, image.usage, exact, image), :raw_usage))
+    else
+      {u, finish} =
+        cond do
+          image -> {image.usage, nil}
+          # a plain-text transcript carries its usage beside the body
+          Map.has_key?(extra, :usage) -> {extra.usage, nil}
+          # a decision from a chat model: usage the translation already normalized (lossless)
+          Map.has_key?(extra, :normalized) -> {{:normalized, extra.normalized}, nil}
+          true -> whole_usage(ctx, body)
+        end
+
+      case if(e = extra[:error], do: {:error, e}, else: client_body(ctx, r, body)) do
+        {:ok, ctype, out} ->
+          ctype = extra[:content_type] || ctype
+          billed = billed(ctx, u, exact, image)
+          Health.usage(Health.key(ctx.auth.env_id, ctx.target), billed[:raw_usage])
+          out = CacheReport.body(ctx.req.format, out, ctx.prices)
+
+          store(ctx, fn ->
+            %{status: r.status, content_type: ctype, body: out, usage: billed[:raw_usage]}
+          end)
+
+          warm(ctx, billed[:raw_usage])
+
+          fields =
+            Map.merge(
+              %{
+                http_status: r.status,
+                finish_reason: finish,
+                response: body,
+                response_kind: :json,
+                upstream_us: t_done - t_sent
+              },
+              Map.delete(billed, :raw_usage)
+            )
+            |> Map.merge(image_fields(ctx, image))
+
+          headers =
+            {r.headers,
+             CacheReport.headers(billed[:raw_usage], billed) ++ image_warning(ctx, image)}
+
+          respond(conn, ctx, headers, n, r.status, ctype, out, fields, fn ->
+            t_sent - ctx.t0 + (now_us() - t_done)
+          end)
+
+        # the provider answered (and billed) but Ket cannot render it: a 502 that keeps the usage
+        {:error, e} ->
+          conn = AI.error(conn, ctx.req.format, e, ctx.rid)
+
+          fields = %{
+            status: :upstream_error,
+            error: e.code,
+            http_status: e.status,
+            response: body,
+            response_kind: :json,
+            upstream_us: t_done - t_sent
+          }
+
+          emit(
+            ctx,
+            n,
+            Map.merge(fields, Map.delete(billed(ctx, u, exact, image), :raw_usage)),
+            now_us(),
+            0
+          )
+
+          conn
+      end
+    end
+  end
+
   # count_tokens calls are free: no usage, so they are never costed or budgeted
   defp billed(%{req: %{op: :count_tokens}}, _u, _exact, _image), do: %{}
 
   # `raw_usage` (nil when the provider sent none) feeds the cache headers and sticky warm-up; not emitted
   # `exact` is false when a translated answer's usage is Ket's own
   defp billed(ctx, u, exact, image) do
-    usage = Usage.normalize(ctx.egress, u)
+    usage =
+      case u do
+        {:normalized, n} -> n
+        u -> Usage.normalize(ctx.egress, u)
+      end
+
     {settled, est} = settle(ctx, usage, image)
+
+    # shortcut: earlier unusable attempts' tokens (ctx.spent) are counted but not costed, cost them per target if needed
+    settled = add_usage(ctx[:spent], settled)
 
     # a transcript's header seconds are a measurement, so they are priced
     priced = if ctx.req.kind == :stt, do: settled, else: usage
@@ -1615,11 +1640,13 @@ defmodule KetWeb.AI.Proxy do
   defp lost(conn, ctx, _r, e, n), do: fail(conn, ctx, e, n)
 
   # a translated answer in the client's shape (Google embeddings 04 §24.2, decisions from a chat model §24.7); `exact`
-  # is false when its usage is Ket's; a chat answer outside the decision schema is a 502 (`extra.error`)
+  # is false when its usage is Ket's; a chat answer outside the decision schema moves on to the next target
+  # (`extra.miss`, its tokens in `extra.normalized`)
   defp translate(%{translated: true, req: %{kind: :decision}} = ctx, body) do
     case Decisions.from_chat(ctx.attempt.format, body, ctx.req.body) do
-      {:error, e} -> {body, false, %{error: e}}
-      {out, exact} -> {out, exact, %{}}
+      {:error, e, u} -> {body, false, %{miss: e, normalized: u}}
+      {out, nil} -> {out, false, %{}}
+      {out, u} -> {out, true, %{normalized: u}}
     end
   end
 
@@ -1632,6 +1659,17 @@ defmodule KetWeb.AI.Proxy do
       })
 
   defp translate(_ctx, body), do: {body, true, %{}}
+
+  # tokens of earlier attempts that answered 2xx but unusably (04 §24.7) add to the request's usage
+  defp add_usage(nil, u), do: u
+  defp add_usage(spent, nil), do: spent
+
+  defp add_usage(spent, u),
+    do:
+      Map.merge(spent, u, fn
+        _k, a, b when is_integer(a) and is_integer(b) -> a + b
+        _k, a, b -> b || a
+      end)
 
   # 04 §24.3: the remaining calls of a translated `n > 1` image request, one after another; a failed call ends the
   # series (the images so far are returned)
