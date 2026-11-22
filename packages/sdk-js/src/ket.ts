@@ -1,16 +1,7 @@
-import {
-  CONSENT_AI_LOGGING,
-  CONSENT_ANALYTICS,
-  CONSENT_COOKIELESS,
-  CONSENT_MARKETING,
-  CONSENT_PERSONALIZATION,
-  CONSENT_PRESENT,
-  CONSENT_REPLAY,
-  type KpkEvent,
-  type Props,
-} from "@ket/wire";
+import { CONSENT_PRESENT, type KpkEvent, type Props } from "@ket/wire";
 import { cleanUrl } from "./autocapture/url.ts";
 import { loadAutocapture } from "./autocapture-hook.ts";
+import { type ConsentCore, createConsent, type Decision, PURPOSES } from "./consent.ts";
 import { createFlags, type FlagsInternal } from "./flags.ts";
 import { buildFrame, type Identity, jsonBody, stamp, withUuids } from "./frame.ts";
 import { type Counters, sanitize } from "./limits.ts";
@@ -18,11 +9,18 @@ import { type Frame, LsStore, MemStore, openIdb, type Store } from "./store.ts";
 import type {
   AutocaptureOptions,
   CaptureOptions,
+  ConsentBootstrap,
+  ConsentMeta,
+  ConsentMode,
+  ConsentOptions,
+  ConsentState,
   Ket,
+  KetConsent,
   KetEvent,
   KetOptions,
   KetPlugin,
   KetPluginApi,
+  Purpose,
 } from "./types.ts";
 import {
   byteLen,
@@ -54,7 +52,16 @@ const RETRYABLE = new Set([404, 405, 408, 421, 429]);
 const ASCII_TOKEN = /^[\x21-\x7e]{1,4096}$/;
 const TOKEN_TIMEOUT = 10_000;
 /** Sent whatever `sampleRate` says: dropping them would unlink identities. */
-const UNSAMPLED = new Set(["$identify", "$create_alias", "$set", "$groupidentify", "$opt_in"]);
+const UNSAMPLED = new Set([
+  "$identify",
+  "$create_alias",
+  "$set",
+  "$groupidentify",
+  "$opt_in",
+  "$consent",
+]);
+/** Proof records waiting to be sent while analytics is not granted (memory only). */
+const MAX_PROOFS = 20;
 /** 04 §13.2 signal (and value) for each 02 §14.3 `AIInteractionType`; other names pass as they are. */
 const AI_SIGNAL: Record<string, [string, string?]> = {
   edit_prompt: ["edit"],
@@ -70,8 +77,12 @@ interface Persisted {
   uid?: string | null;
   sp?: Props;
   groups?: Record<string, string>;
-  /** The consent decision: set by optIn / optOut. */
+  /** Legacy decision of optIn / optOut (before per-purpose consent): read, never written. */
   dec?: "granted" | "denied";
+  /** The per-purpose consent decision (06 §5.3.2). */
+  cd?: Decision;
+  /** The last bootstrap mode while storing was allowed (opt_out), so a reload need not wait for it. */
+  cm?: { m: ConsentMode; r: string | null; at: number };
 }
 
 interface Session {
@@ -116,9 +127,22 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
   if (existing) return existing;
 
   const h = hash(reg);
-  const cookieless = !!o.cookieless;
-  const persist = !cookieless && o.persistence !== "memory" && o.persistence !== "none";
-  const mode = o.consent ?? "auto";
+  const co: ConsentOptions = typeof o.consent === "object" && o.consent ? o.consent : {};
+  const legacy = typeof o.consent === "string" ? o.consent : undefined;
+  // a fixed mode; null is auto (the region's, from the bootstrap). Legacy "pending" is opt_in,
+  // "granted" / "denied" an app decision for every purpose.
+  const fixed: ConsentMode | null =
+    co.mode && co.mode !== "auto"
+      ? co.mode
+      : o.cookieless
+        ? "cookieless"
+        : legacy === "pending"
+          ? "opt_in"
+          : legacy === "granted" || legacy === "denied"
+            ? "opt_out"
+            : null;
+  let cookieless = fixed === "cookieless";
+  let persist = !cookieless && o.persistence !== "memory" && o.persistence !== "none";
   const flushAt = o.flushAt ?? 20;
   const flushMs = o.flushIntervalMs ?? 10_000;
   const idleMs = clamp(o.sessionIdleMinutes ?? 30, 5, 240) * 60_000;
@@ -146,32 +170,40 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
   let uid: string | null = cookieless ? null : (ps.uid ?? null);
   let sp: Props = ps.sp ?? {};
   let groups: Record<string, string> = ps.groups ?? {};
-  let dec = ps.dec;
   const tokens = new Map<string, string>();
   if (o.userToken && uid) tokens.set(uid, o.userToken);
+  let cm = persist ? ps.cm : undefined;
 
-  const consentState = (): "granted" | "denied" | "pending" =>
-    dec ?? (mode === "auto" ? "granted" : mode);
-  // Nothing is stored before the user has decided, and nothing after a denial.
-  const mayStore = () => persist && consentState() === "granted";
-  const storedDec = (): Persisted["dec"] => {
-    try {
-      return (JSON.parse(ls.get(psKey) ?? "{}") as Persisted | null)?.dec;
-    } catch {
-      return undefined;
-    }
-  };
-  /** `decision`: optIn/optOut in this tab; otherwise a decision another tab stored wins. */
+  const cs: ConsentCore = createConsent({
+    o: co,
+    h,
+    ls,
+    psKey,
+    persist,
+    fixed,
+    app: legacy === "granted" || legacy === "denied" ? legacy === "granted" : undefined,
+    cached: cm && Date.now() - cm.at < DAY ? cm.m : null,
+    respectGpc: co.respectGPC ?? o.respectGpc,
+    ck: () => cookieless,
+  });
+  if (co.bootstrap) cs.resolve(co.bootstrap);
+  const consentState = () => cs.state("analytics");
+  // Nothing is stored before the user has decided (or the region needs no opt-in), nothing after a denial.
+  const mayStore = () =>
+    persist && consentState() === "granted" && (!!cs.live() || cs.resolved() === "opt_out");
+  /** `decision`: set in this tab; otherwise a decision another tab stored wins. */
   const save = (decision = false) => {
-    if (!persist) return;
-    const sd = decision ? undefined : storedDec();
-    if (sd && sd !== dec) {
-      dec = sd;
-      if (sd === "denied") denied();
+    if (!decision) {
+      const prev = cs.get();
+      if (cs.adopt()) transition(prev);
     }
-    if (mayStore()) ls.set(psKey, JSON.stringify({ aid, uid, sp, groups, dec }));
-    else ls.set(psKey, dec ? JSON.stringify({ dec }) : null);
-    if (o.anonymousIdCookie && (mayStore() || dec === "denied")) aidCookie(o.anonymousIdCookie);
+    const cd = cs.persisted();
+    if (decision) cs.writeCookie();
+    if (!persist && !cd) return;
+    if (mayStore()) ls.set(psKey, JSON.stringify({ aid, uid, sp, groups, cd, cm }));
+    else ls.set(psKey, cd ? JSON.stringify({ cd }) : null);
+    if (persist && o.anonymousIdCookie && (mayStore() || consentState() === "denied"))
+      aidCookie(o.anonymousIdCookie);
   };
   const aidCookie = (name: string) => {
     try {
@@ -183,24 +215,7 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
       // No document: nothing to write.
     }
   };
-  const consentBits = (): number => {
-    const s = consentState();
-    let b = cookieless ? CONSENT_COOKIELESS : 0;
-    if (s === "denied") return b | CONSENT_PRESENT;
-    if (s === "granted" && (dec || mode === "granted")) {
-      b |=
-        CONSENT_PRESENT |
-        CONSENT_ANALYTICS |
-        CONSENT_MARKETING |
-        CONSENT_PERSONALIZATION |
-        CONSENT_REPLAY |
-        CONSENT_AI_LOGGING;
-      const gpc = (globalThis.navigator as { globalPrivacyControl?: boolean } | undefined)
-        ?.globalPrivacyControl;
-      if (o.respectGpc !== false && gpc === true) b &= ~CONSENT_MARKETING;
-    }
-    return b;
-  };
+  const consentBits = () => cs.bits();
 
   const valid = (x: Partial<Session> | null): Session | null =>
     x && typeof x.id === "string" && x.id && (x.start as number) > 0 && (x.last as number) > 0
@@ -359,8 +374,9 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
     c: CaptureOptions & { app_user_id?: string; unset?: string[] } = {},
   ) => {
     if (stopped) return;
+    const proof = name === "$consent";
     const state = consentState();
-    if (state === "denied") return;
+    if (state === "denied" && !proof) return;
     const sessionId = touch(Date.now());
     // Per session: the uuid's last 32 bits are random.
     const sampled = rate < 1 && !UNSAMPLED.has(name);
@@ -381,7 +397,7 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
       ...(Object.keys(groups).length ? { groups: { ...groups } } : {}),
     };
     let out = sanitize(ev, counters, log);
-    if (out && o.beforeSend) {
+    if (out && o.beforeSend && !proof) {
       try {
         out = o.beforeSend(out);
       } catch (e) {
@@ -401,7 +417,11 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
         log("event listener threw", e);
       }
     }
-    if (state === "pending") {
+    if (proof && state !== "granted") {
+      out.uuid ??= uuidv7(out.ts);
+      proofs = [...proofs, out].slice(-MAX_PROOFS);
+      void sendProofs();
+    } else if (state === "pending") {
       held = held.filter((x) => Date.now() - x.at < HOLD_MS).slice(-(HOLD_MAX - 1));
       held.push({ ev: out, at: Date.now() });
     } else enqueue(out);
@@ -741,7 +761,7 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
     }
   };
 
-  // ---- consent ------------------------------------------------------------------------
+  // ---- consent (06 §5.3) ---------------------------------------------------------------
   const release = () => {
     const now = Date.now();
     const bits = consentBits();
@@ -749,25 +769,236 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
     held = [];
   };
 
-  /** What a denial removes in this tab: held events, the session and the flags cache. */
+  /**
+   * What revoking analytics removes in this tab: held and queued events, the session, the flags
+   * cache and the identity (a new anonymous id, no app user, no super properties or groups).
+   */
   const denied = () => {
     held = [];
     forgetSession();
     if (persist) ls.set(flagsKey, null);
     if (o.flags?.disableWhenOptedOut) flagsInst?.reopen();
+    aid = newAnonymousId();
+    uid = null;
+    sp = {};
+    groups = {};
+    if (storeCache)
+      chain = chain.then(async () => (await getStore()).clear()).catch((e) => log(e));
   };
-  // Another tab decided: follow it, so this tab neither keeps sending nor undoes it on save().
-  const onStorage = (e: StorageEvent) => {
-    if (!persist || e.key !== psKey) return;
-    const d = storedDec();
-    if (!d || d === dec) return;
-    dec = d;
-    if (d === "denied") denied();
+
+  const consentCbs = new Set<(s: ConsentState) => void>();
+  /** Google Consent Mode v2 (`googleConsentMode`): `gtag('consent', 'update', …)`, else the dataLayer. */
+  const gcm = (st: ConsentState) => {
+    if (!co.googleConsentMode) return;
+    const g = (p: Purpose) => (st[p] === "granted" ? "granted" : "denied");
+    const ad = g("marketing");
+    const u = {
+      analytics_storage: g("analytics"),
+      ad_storage: ad,
+      ad_user_data: ad,
+      ad_personalization: ad,
+      personalization_storage: g("personalization"),
+    };
+    const w = globalThis as { gtag?: (...a: unknown[]) => void; dataLayer?: unknown[] };
+    if (typeof w.gtag === "function") w.gtag("consent", "update", u);
     else {
+      const dl = (w.dataLayer ??= []);
+      // gtag.js reads Arguments objects from the dataLayer, not arrays
+      (function (..._a: unknown[]) {
+        // biome-ignore lint/complexity/noArguments: gtag's own dataLayer format
+        dl.push(arguments);
+      })("consent", "update", u);
+    }
+  };
+  const notify = () => {
+    const st = cs.get();
+    for (const cb of consentCbs) {
+      try {
+        cb(st);
+      } catch (e) {
+        log("consent listener threw", e);
+      }
+    }
+    gcm(st);
+    if (typeof window !== "undefined" && typeof CustomEvent !== "undefined")
+      window.dispatchEvent(new CustomEvent("ket:consent", { detail: st }));
+  };
+  /** Applies a change of the analytics state: release held events, or wipe what a revoke removes. */
+  const transition = (prev: ConsentState) => {
+    const now = cs.state("analytics");
+    if (now === "denied" && prev.analytics !== "denied") denied();
+    else if (now === "granted" && prev.analytics !== "granted") {
       release();
       if (o.flags?.disableWhenOptedOut) flagsInst?.reopen();
       void drain(false);
+    } else if (prev.analytics === "granted" && now === "pending") denied();
+    notify();
+  };
+
+  // Proof records (`$consent`) are strictly necessary: sent even while analytics is denied, one by
+  // one through `/i/v1/e`, memory only; a failed send is retried on the next decision or flush.
+  let proofs: KpkEvent[] = [];
+  let proving: Promise<void> | null = null;
+  const sendProofs = (): Promise<void> => {
+    proving ??= (async () => {
+      while (proofs.length && !stopped) {
+        try {
+          const res = await fetch(`${host}/i/v1/e`, {
+            method: "POST",
+            headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+            body: JSON.stringify(proofs[0]),
+            keepalive: true,
+            signal: timeoutSignal(),
+          });
+          if (!res.ok && (res.status >= 500 || RETRYABLE.has(res.status))) return;
+        } catch (e) {
+          log("consent record not sent", e);
+          return;
+        }
+        proofs = proofs.slice(1);
+      }
+    })().finally(() => {
+      proving = null;
+    });
+    return proving;
+  };
+
+  let tcString: string | undefined;
+  const decide = (
+    update: Partial<Record<Purpose, boolean>>,
+    meta: ConsentMeta = {},
+    tc?: string,
+  ) => {
+    if (stopped) return;
+    const prev = cs.get();
+    const p = {} as Record<Purpose, boolean>;
+    for (const k of PURPOSES) p[k] = update[k] ?? prev[k] === "granted";
+    const d = cs.decide(p, tc);
+    transition(prev);
+    save(true);
+    const bv = meta.bannerVersion ?? cs.boot()?.banner?.version;
+    const tcf = tc ?? tcString;
+    capture("$consent", {
+      purposes: cs.get(),
+      ...(d.pv ? { policy_version: d.pv } : {}),
+      ...(bv ? { banner_version: bv } : {}),
+      source: meta.source ?? "api",
+      gpc: cs.gpc(),
+      ...(tcf ? { tcf } : {}),
+    });
+  };
+
+  let readyDone: () => void = () => {};
+  const ready = new Promise<void>((r) => {
+    readyDone = r;
+  });
+  /** Applies a bootstrap answer (or its failure: null). */
+  const resolved = (b: ConsentBootstrap | null) => {
+    const prev = cs.get();
+    cs.resolve(b);
+    const m = cs.resolved();
+    if (m === "cookieless" && !cookieless) {
+      // the region is cookieless: nothing is stored from now on, identities become daily ids
+      cookieless = true;
+      const keep = held; // the edge replaces their ids with daily ones
+      denied();
+      held = keep;
+      if (persist) ls.set(psKey, null);
+      persist = false;
+      storeCache = undefined;
     }
+    cm =
+      m === "opt_out" && !fixed
+        ? { m, r: cs.boot()?.consent_region ?? null, at: Date.now() }
+        : undefined;
+    readyDone();
+    transition(prev);
+    save();
+  };
+  const fetchBoot = async () => {
+    let b: ConsentBootstrap | null = null;
+    try {
+      const res = await fetch(`${host}/f/v1/bootstrap`, {
+        headers: { authorization: `Bearer ${key}` },
+        signal: timeoutSignal(5_000),
+      });
+      const j = res.ok ? await res.json() : null;
+      if (j && typeof j.consent_mode === "string") b = j as ConsentBootstrap;
+    } catch (e) {
+      log("consent bootstrap unavailable", e);
+    }
+    if (stopped) readyDone();
+    else resolved(b);
+  };
+
+  type TcData = {
+    eventStatus?: string;
+    gdprApplies?: boolean;
+    tcString?: string;
+    purpose?: { consents?: Record<string, boolean> };
+  };
+  /** IAB TCF v2 (`tcf: true`): the CMP's purposes 1+8/9, 1+7, 1+10 become a decision. */
+  const listenTcf = () => {
+    const tcf = (globalThis as { __tcfapi?: (...a: unknown[]) => void }).__tcfapi;
+    if (typeof tcf !== "function") return log("tcf: no __tcfapi on the page");
+    tcf("addEventListener", 2, (d: TcData | null, ok: boolean) => {
+      if (!ok || !d || !["tcloaded", "useractioncomplete"].includes(d.eventStatus ?? "")) return;
+      tcString = d.tcString;
+      if (d.gdprApplies === false || !d.tcString || cs.live()?.tc === d.tcString) return;
+      const c = d.purpose?.consents ?? {};
+      const p1 = !!c[1];
+      decide(
+        {
+          analytics: p1 && (!!c[8] || !!c[9]),
+          marketing: p1 && !!c[7],
+          personalization: p1 && !!c[10],
+        },
+        { source: "tcf" },
+        d.tcString,
+      );
+    });
+  };
+
+  const every = (v: boolean) =>
+    Object.fromEntries(PURPOSES.map((p) => [p, v])) as Record<Purpose, boolean>;
+  const consent: KetConsent = {
+    get: () => cs.get(),
+    set: (update, meta) => decide(update ?? {}, meta),
+    grantAll: (meta) => decide(every(true), meta),
+    denyAll: (meta) => decide(every(false), meta),
+    onChange(cb) {
+      consentCbs.add(cb);
+      return () => void consentCbs.delete(cb);
+    },
+    showSettings() {
+      if (typeof window !== "undefined" && typeof CustomEvent !== "undefined")
+        window.dispatchEvent(new CustomEvent("ket:consent-settings", { detail: { key } }));
+    },
+    get region() {
+      return cs.boot()?.consent_region ?? null;
+    },
+    get mode() {
+      const m = cs.resolved();
+      return m === "unknown" ? null : m;
+    },
+    ready,
+    get needsPrompt() {
+      return cs.needsPrompt();
+    },
+    get banner() {
+      return cs.boot()?.banner ?? null;
+    },
+    get decidedAt() {
+      const d = cs.live();
+      return d && d.at > 0 ? d.at : null;
+    },
+  };
+
+  // Another tab decided: follow it, so this tab neither keeps sending nor undoes it on save().
+  const onStorage = (e: StorageEvent) => {
+    if (!persist || e.key !== psKey) return;
+    const prev = cs.get();
+    if (cs.adopt()) transition(prev);
   };
 
   // ---- plugins and lifecycle ----------------------------------------------------------
@@ -931,27 +1162,37 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
       identityChanged(true);
     },
     optIn() {
-      dec = "granted";
-      save(true);
-      release();
+      consent.grantAll({ source: "api" });
       capture("$opt_in");
-      if (o.flags?.disableWhenOptedOut) flagsInst?.reopen();
-      void drain(false);
     },
-    optOut() {
-      dec = "denied";
-      denied();
-      save(true); // keeps the decision only: the anonymous id and super properties are gone
+    // keeps the decision only: the anonymous id and super properties are gone
+    optOut: () => consent.denyAll({ source: "api" }),
+    hasOptedOut: () => consentState() === "denied",
+    hasOptedIn: () => consentState() === "granted" && !!cs.live(),
+    consent,
+    async forgetMe() {
+      try {
+        await o.onForgetMe?.({ anonymousId: aid, appUserId: uid });
+      } catch (e) {
+        log("onForgetMe failed", e);
+      }
+      held = [];
       if (storeCache)
         chain = chain.then(async () => (await getStore()).clear()).catch((e) => log(e));
-    },
-    hasOptedOut: () => consentState() === "denied",
-    hasOptedIn: () => dec === "granted" || (!dec && mode === "granted"),
-    get consent() {
-      return consentState();
+      await chain;
+      forgetSession();
+      if (persist) ls.set(flagsKey, null);
+      uid = null;
+      aid = newAnonymousId();
+      sp = {};
+      groups = {};
+      save();
+      identityChanged(true);
     },
     async flush() {
+      await ready;
       await chain;
+      await sendProofs();
       await drain(true);
     },
     async shutdown() {
@@ -1028,6 +1269,8 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
           "ket-session-id": ket.sessionId,
           ...(c?.conversationId ? { "ket-conversation-id": c.conversationId } : {}),
           ...(t ? { "ket-user-token": t } : {}),
+          // 06 §5.3.3 step 4: ai_logging decides whether the AI proxy stores bodies; only a recorded state
+          ...(consentBits() & CONSENT_PRESENT ? { "ket-consent": String(consentBits()) } : {}),
         };
       },
       trackInteraction(i) {
@@ -1113,6 +1356,10 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
     });
   }
   save();
+  if (fixed || co.bootstrap) readyDone();
+  else void fetchBoot();
+  if (co.tcf) listenTcf();
+  if (cs.live()) gcm(cs.get());
   for (const p of o.plugins ?? []) ket.use(p);
   const ac = normalizeAutocapture(o.autocapture);
   if (Object.values(ac).some(Boolean))

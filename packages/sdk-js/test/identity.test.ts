@@ -269,13 +269,15 @@ describe("user tokens (identity verification)", () => {
   test("ai.headers carries the user, session, conversation and token", () => {
     mockEdge();
     const ket = mk({ consent: "granted" });
-    expect(Object.keys(ket.ai.headers())).toEqual(["ket-session-id"]);
+    // the recorded consent goes along for the AI proxy's ai_logging (06 §5.3.3 step 4)
+    expect(Object.keys(ket.ai.headers())).toEqual(["ket-session-id", "ket-consent"]);
     ket.identify("u_1", undefined, undefined, { userToken: "t.o.k" });
     expect(ket.ai.headers({ conversationId: "c1" })).toEqual({
       "ket-user-id": "u_1",
       "ket-session-id": ket.sessionId,
       "ket-conversation-id": "c1",
       "ket-user-token": "t.o.k",
+      "ket-consent": String(0x401f),
     });
   });
 });
