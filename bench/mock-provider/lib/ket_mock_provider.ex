@@ -18,8 +18,11 @@ defmodule KetMock.Provider do
     * kinds: `POST …/embeddings`, `…/rerank`, `…/images/generations`, `…/audio/speech` (chunked raw bytes),
       `…/audio/transcriptions` (multipart or JSON), `…/decisions` (OpenRouter Decisions)
     * async job mode: `POST …/videos` → `queued`, `GET …/videos/<id>` advances one state per poll
-      (`queued → in_progress → completed`, or `failed` with `video_fail=1`), `GET …/videos/<id>/content`,
-      `DELETE …/videos/<id>` (cancel)
+      (`queued → in_progress → completed`, or `failed` with `video_fail=1`, or stays `in_progress` with
+      `video_hang=1`), `GET …/videos/<id>/content` (`video_bytes/0`, a single `Range` answered `206`; `410` with
+      `video_gone=1`), `DELETE …/videos/<id>` (cancel). `video_shape=openrouter` answers a finished job in
+      OpenRouter's shape (`unsigned_urls`, `usage.cost` 0.25), `video_shape=openai` in OpenAI's (`seconds`, no
+      outputs, no cost); the default lists `outputs` with `usage.cost` 0.1. Knobs are read at submit.
     * probes: `GET …/models` (OpenRouter's models list from `bench/fixtures/ai/openrouter_models.json`, or
       `openrouter_models_v2.json` with `?catalog=v2`: the catalog sync's source), `GET …/key`
 
@@ -30,7 +33,7 @@ defmodule KetMock.Provider do
       `chunk_bytes` bytes of text per chunk (default 4, `tok `), `ping=1` an SSE comment before the first chunk
     * `status` an error status in the format's native envelope, `retry_after` seconds for it
     * `fail_after` N: close the connection after N content chunks (mid-stream failure)
-    * `cost` OpenRouter `usage.cost` in USD, `no_usage=1` leaves usage out, `video_fail=1`
+    * `cost` OpenRouter `usage.cost` in USD, `no_usage=1` leaves usage out, the video knobs above
     * `fixture` (header only): answer any route with the `upstream_response` (`status`, `body`) of
       `bench/fixtures/ai/kinds/<fixture>.json`, the golden fixtures of the non-chat kinds (04 §24.2)
 
@@ -607,22 +610,52 @@ defmodule KetMock.Provider do
   defp video_submit(conn, req, o) do
     k = knobs(conn, req["model"])
     id = "vid_mock_#{System.unique_integer([:positive])}"
-    Agent.update(o.jobs, &Map.put(&1, id, %{status: "queued", fail: k["video_fail"] == "1", duration: req["duration"] || 4}))
-    json(conn, 202, %{id: id, object: "video", status: "queued", polling_url: "/videos/#{id}"})
+
+    job = %{
+      status: "queued",
+      fail: k["video_fail"] == "1",
+      hang: k["video_hang"] == "1",
+      gone: k["video_gone"] == "1",
+      shape: k["video_shape"],
+      duration: req["duration"] || 4
+    }
+
+    if (status = int(k, "status", 0)) >= 400 do
+      error(conn, :oa, status, k)
+    else
+      Agent.update(o.jobs, &Map.put(&1, id, job))
+      json(conn, 202, %{id: id, object: "video", status: "queued", polling_url: "/videos/#{id}"})
+    end
   end
 
   defp video_poll(conn, id, o) do
     job =
       Agent.get_and_update(o.jobs, fn jobs ->
         case jobs[id] do
-          nil -> {nil, jobs}
-          j -> j = advance(j); {j, Map.put(jobs, id, j)}
+          nil ->
+            {nil, jobs}
+
+          j ->
+            j = advance(j)
+            {j, Map.put(jobs, id, j)}
         end
       end)
 
     case job do
       nil ->
         json(conn, 404, %{error: %{message: "no such video"}})
+
+      %{status: "completed", shape: "openrouter"} = j ->
+        json(conn, 200, %{
+          id: id,
+          generation_id: "gen_#{id}",
+          status: "completed",
+          unsigned_urls: ["/videos/#{id}/content?index=0"],
+          usage: %{cost: 0.25, video_seconds: j.duration}
+        })
+
+      %{status: "completed", shape: "openai"} = j ->
+        json(conn, 200, %{id: id, object: "video", status: "completed", progress: 100, seconds: "#{j.duration}"})
 
       %{status: "completed"} = j ->
         json(conn, 200, %{
@@ -634,7 +667,11 @@ defmodule KetMock.Provider do
         })
 
       %{status: "failed"} ->
-        json(conn, 200, %{id: id, status: "failed", error: %{code: "mock_failure", message: "mock video failed"}})
+        json(conn, 200, %{
+          id: id,
+          status: "failed",
+          error: %{code: "mock_failure", message: "mock video failed"}
+        })
 
       j ->
         json(conn, 200, %{id: id, status: j.status, progress: if(j.status == "queued", do: 0, else: 50)})
@@ -642,14 +679,40 @@ defmodule KetMock.Provider do
   end
 
   defp advance(%{status: "queued"} = j), do: %{j | status: "in_progress"}
+  defp advance(%{status: "in_progress", hang: true} = j), do: j
   defp advance(%{status: "in_progress", fail: true} = j), do: %{j | status: "failed"}
   defp advance(%{status: "in_progress"} = j), do: %{j | status: "completed"}
   defp advance(j), do: j
 
+  # a 64-byte MP4-looking payload (`ftyp` box, then filler), served with single-range support
+  @video <<0, 0, 0, 24, "ftypmp42", 0, 0, 0, 0>> <> :binary.copy("v", 48)
+
+  @doc "The bytes `GET …/videos/<id>/content` serves."
+  def video_bytes, do: @video
+
   defp video_content(conn, id, o) do
     case Agent.get(o.jobs, & &1[id]) do
+      %{status: "completed", gone: true} ->
+        json(conn, 410, %{error: %{message: "content expired"}})
+
       %{status: "completed"} ->
-        conn |> put_resp_header("content-type", "video/mp4") |> send_resp(200, <<0, 0, 0, 24, "ftypmp42">>)
+        conn = conn |> put_resp_header("content-type", "video/mp4") |> put_resp_header("accept-ranges", "bytes")
+        size = byte_size(@video)
+
+        with ["bytes=" <> spec] <- get_req_header(conn, "range"),
+             [a, b] <- String.split(spec, "-", parts: 2),
+             {from, ""} <- Integer.parse(a),
+             to = (case Integer.parse(b) do
+                     {t, ""} -> min(t, size - 1)
+                     _ -> size - 1
+                   end),
+             true <- from <= to do
+          conn
+          |> put_resp_header("content-range", "bytes #{from}-#{to}/#{size}")
+          |> send_resp(206, binary_part(@video, from, to - from + 1))
+        else
+          _ -> send_resp(conn, 200, @video)
+        end
 
       _ ->
         json(conn, 404, %{error: %{message: "no content"}})
