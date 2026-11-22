@@ -32,7 +32,13 @@ defmodule Ket.Ops.AI.Settings do
       env_id: %Schema{type: :string},
       log_level: %Schema{type: :string, enum: ["none", "metadata", "full"]},
       body_retention_days: %Schema{type: :integer},
-      redact_patterns: %Schema{type: :array, items: @pattern}
+      redact_patterns: %Schema{type: :array, items: @pattern},
+      drain_max_ms: %Schema{
+        type: :integer,
+        nullable: true,
+        description:
+          "longest a drain runs after the client left (ms); null = the node default (300 s)"
+      }
     }
   })
 
@@ -45,7 +51,12 @@ defmodule Ket.Ops.AI.Settings do
       log_level: s["log_level"],
       body_retention_days: s["body_retention_days"],
       redact_patterns:
-        Enum.map(s["redact_patterns"], &%{name: &1["name"], pattern: &1["pattern"]})
+        Enum.map(s["redact_patterns"], &%{name: &1["name"], pattern: &1["pattern"]}),
+      drain_max_ms:
+        case env.settings do
+          %{"ai" => %{"drain_max_ms" => ms}} when is_integer(ms) and ms > 0 -> ms
+          _ -> nil
+        end
     }
   end
 
@@ -57,7 +68,8 @@ defmodule Ket.Ops.AI.Settings do
           env_id: "env_01h455vb4pex5vsknk084sn02q",
           log_level: "metadata",
           body_retention_days: 30,
-          redact_patterns: []
+          redact_patterns: [],
+          drain_max_ms: nil
         },
         extra
       )
@@ -88,7 +100,8 @@ defmodule Ket.Ops.AI.Settings.Get do
     Reads the environment's AI proxy logging settings: log_level (none keeps only spend counters, metadata stores
     one row per request, full also stores the redacted request and response bodies; default metadata),
     body_retention_days (default 30) and the custom redaction patterns applied to stored bodies on top of the
-    built-in detectors (email, phone, card, IBAN, SSN, IP, secrets).
+    built-in detectors (email, phone, card, IBAN, SSN, IP, secrets); and drain_max_ms, the longest a `drain`
+    client-abort policy keeps reading after the client left (null = the node default, 300 s).
     """,
     permission: "ai:read",
     scope: :environment,
@@ -125,7 +138,13 @@ defmodule Ket.Ops.AI.Settings.Update do
         env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
         log_level: %Schema{type: :string, enum: ["none", "metadata", "full"]},
         body_retention_days: %Schema{type: :integer, minimum: 1, maximum: 3650},
-        redact_patterns: %Schema{type: :array, maxItems: 20, items: Settings.pattern_schema()}
+        redact_patterns: %Schema{type: :array, maxItems: 20, items: Settings.pattern_schema()},
+        drain_max_ms: %Schema{
+          type: :integer,
+          minimum: 0,
+          maximum: 3_600_000,
+          description: "1..3600000 ms; 0 restores the node default"
+        }
       },
       required: [:env_id],
       additionalProperties: false
@@ -140,7 +159,9 @@ defmodule Ket.Ops.AI.Settings.Update do
     every request: none (counters only), metadata (request rows) or full (rows plus redacted bodies). Callers may
     still override it per request (ket-log header, scripts) and an end user's opt-out always caps it at metadata.
     body_retention_days is 1..3650. redact_patterns (at most 20, each {name, pattern}, no backreferences or
-    lookaround) replace the custom detectors. Proxy nodes apply the change within seconds.
+    lookaround) replace the custom detectors. drain_max_ms (1..3600000 ms, 0 restores the node default of 300 s) is
+    how long a `drain` client-abort policy keeps reading the upstream after the client left before it is cut
+    (abort_action drain_cut). Proxy nodes apply the change within seconds.
     """,
     permission: "ai:admin",
     scope: :environment,
@@ -163,7 +184,8 @@ defmodule Ket.Ops.AI.Settings.Update do
   def run(_actor, input, opts) do
     # re-read under lock: `settings` is rewritten whole, a stale copy would revert a concurrent change
     env = Ket.Tenancy.lock_environment(opts[:target].env)
-    old = Ket.AI.Settings.effective(env.settings)
+    # keep stored keys the logging settings do not own (drain_max_ms)
+    old = Map.merge(Map.get(env.settings || %{}, "ai", %{}), Ket.AI.Settings.effective(env.settings))
     params = Ket.Op.params(input)
 
     with {:ok, patterns} <- patterns(params, old) do
@@ -172,6 +194,7 @@ defmodule Ket.Ops.AI.Settings.Update do
         |> put(params, :log_level)
         |> put(params, :body_retention_days)
         |> Map.put("redact_patterns", patterns)
+        |> drain_max_ms(params)
 
       with {:ok, env} <-
              Ket.Tenancy.update_environment(env, %{
@@ -192,6 +215,14 @@ defmodule Ket.Ops.AI.Settings.Update do
 
       :error ->
         {:ok, old["redact_patterns"]}
+    end
+  end
+
+  defp drain_max_ms(acc, params) do
+    case Map.fetch(params, :drain_max_ms) do
+      {:ok, 0} -> Map.delete(acc, "drain_max_ms")
+      {:ok, ms} -> Map.put(acc, "drain_max_ms", ms)
+      :error -> acc
     end
   end
 

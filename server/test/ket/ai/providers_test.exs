@@ -239,6 +239,28 @@ defmodule Ket.AI.ProvidersTest do
              run("ai_direct_models.set", c.owner, Map.put(base, "on_client_abort", "stop"))
   end
 
+  test "ai_settings: drain_max_ms is read, set, reset, bounded and admin-only", c do
+    id = c.prod.id
+    assert {:ok, %{drain_max_ms: nil}} = run("ai_settings.get", c.dev, %{"env_id" => id})
+
+    assert {:ok, %{drain_max_ms: 60_000}} =
+             run("ai_settings.update", c.owner, %{"env_id" => id, "drain_max_ms" => 60_000})
+
+    assert %{drain_max_ms: 60_000} = Ket.AI.Snapshot.get(id)
+    assert {:ok, %{drain_max_ms: 60_000}} = run("ai_settings.update", c.owner, %{"env_id" => id})
+
+    assert {:error, %{code: :invalid_input}} =
+             run("ai_settings.update", c.owner, %{"env_id" => id, "drain_max_ms" => 3_600_001})
+
+    assert {:error, %{code: :forbidden}} =
+             run("ai_settings.update", c.dev, %{"env_id" => id, "drain_max_ms" => 5})
+
+    assert {:ok, %{drain_max_ms: nil}} =
+             run("ai_settings.update", c.owner, %{"env_id" => id, "drain_max_ms" => 0})
+
+    assert %{drain_max_ms: nil} = Ket.AI.Snapshot.get(id)
+  end
+
   test "<slug>/<model> resolves project first, then org, behind the direct access toggle", c do
     {:ok, org_p} = org_provider(c)
 
