@@ -23,3 +23,5 @@ request, 03 §6.2): a 20-key evaluation with no hook, one hooked flag (cache mis
 `bench-micro` gate; run on request: `cd server && MIX_ENV=test mix run bench/flags/hook_latency.exs` (Windows:
 `MIX_ENV=test scripts/dmix run bench/flags/hook_latency.exs`).
 `authz.exs`: P29 (R-19, #145) API key authenticate + grant check for a key with 50 grants and a 20-CIDR allowlist, in memory (no DB). `cd server && MIX_ENV=test mix run --no-start bench/authz.exs` (Windows: `MIX_ENV=test scripts/dmix run --no-start bench/authz.exs`).
+
+`scripts_dispatch_branch.exs`: R16 (03 §21.7, #160) dispatch step 1b: no branch flag in scope, then one and three in-scope branch flags evaluated once plus the per-script pick. `cd server && MIX_ENV=test mix run --no-start bench/scripts_dispatch_branch.exs` (Windows: `MIX_ENV=test scripts/dmix run --no-start bench/scripts_dispatch_branch.exs`).

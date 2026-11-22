@@ -2,7 +2,9 @@ defmodule Ket.Scripts.Dispatch.Registry do
   @moduledoc false
   # The compiled handler registry of each env (03 §6.3 step 1): one row `{{:scripts, env_id}, version, compiled}`
   # in `:ket_scripts_cfg`, the `:ket_cfg` snapshot convention (01 §5.5), with
-  # `compiled = %{project_id, org_id, hooks: %{hook_id => {family_id, variant, [handler]}}, events: MapSet}`.
+  # `compiled = %{project_id, org_id, hooks: %{hook_id => {family_id, variant, [handler]}}, events: MapSet,
+  # routing: %{hook_id => {family_id, variant, %{slug => %{flags: [key], branches: %{branch => handler | :none}}}}}}`
+  # (branch routing, 03 §21.7, `Ket.Scripts.BranchRouting`; a hook only branch deployments handle is there alone).
   # One row per env, so `install/2` is a single atomic insert and a dispatch reads one consistent version.
   #
   # Every node holds the table (this GenServer is started per node by `Ket.Application`): edge and API nodes read
@@ -80,10 +82,17 @@ defmodule Ket.Scripts.Dispatch.Registry do
     EventHooks.create_tables()
   end
 
-  def install(env_id, %{version: v, project_id: p, org_id: o, hooks: hooks})
+  def install(env_id, %{version: v, project_id: p, org_id: o, hooks: hooks} = registry)
       when is_binary(env_id) and is_binary(p) and is_binary(o) and is_map(hooks) and
              is_integer(v) do
     parsed = for {id, [_ | _] = hs} <- hooks, do: {id, hs, HookCatalog.parse_id(id)}
+
+    routing =
+      for {id, per_slug} <- Map.get(registry, :routing) || %{},
+          map_size(per_slug) > 0,
+          {:ok, x} <- [HookCatalog.parse_id(id)],
+          into: %{},
+          do: {id, {x.family, x.variant, per_slug}}
 
     case Enum.find(parsed, &match?({_, _, {:error, _}}, &1)) do
       {_, _, error} ->
@@ -100,7 +109,15 @@ defmodule Ket.Scripts.Dispatch.Registry do
                {x.family, x.variant, Enum.sort_by(hs, &{Map.get(&1, :priority, 0), &1.script})}}
             end),
           events:
-            MapSet.new(for {_, _, {:ok, %{family: "events.trigger", key: k}}} <- parsed, do: k)
+            MapSet.new(
+              for({_, _, {:ok, %{family: "events.trigger", key: k}}} <- parsed, do: k) ++
+                for(
+                  {id, {"events.trigger", _, _}} <- routing,
+                  {:ok, %{key: k}} <- [HookCatalog.parse_id(id)],
+                  do: k
+                )
+            ),
+          routing: routing
         }
 
         put(env_id, v, compiled)
@@ -206,19 +223,49 @@ defmodule Ket.Scripts.Dispatch.Registry do
     ArgumentError -> []
   end
 
+  # a hook only branch deployments handle has no env-set handlers: dispatch routes them (03 §21.7)
   def lookup(env_id, hook_id) do
     case read(env_id) do
       %{hooks: %{^hook_id => {family_id, variant, handlers}}} = env ->
         {family_id, variant, handlers, env}
+
+      %{routing: %{^hook_id => {family_id, variant, _}}} = env ->
+        {family_id, variant, [], env}
 
       _ ->
         nil
     end
   end
 
+  # every handler the hook may run: the env set's, plus a branch handler of each script only branches have
+  # (whether the hook has handlers and their options, e.g. a compute's TTL)
   def handlers(env_id, hook_id) do
     case lookup(env_id, hook_id) do
-      {_, _, handlers, _} -> handlers
+      {_, _, handlers, env} -> handlers ++ branch_only(env, hook_id, handlers)
+      nil -> []
+    end
+  end
+
+  defp branch_only(env, hook_id, handlers) do
+    case env[:routing][hook_id] do
+      {_, _, per_slug} ->
+        slugs = MapSet.new(handlers, & &1.script)
+
+        for {slug, e} <- per_slug,
+            not MapSet.member?(slugs, slug),
+            h <- Enum.take(for({_, %{} = h} <- Enum.sort(e.branches), do: h), 1),
+            do: h
+
+      nil ->
+        []
+    end
+  end
+
+  @doc false
+  # every branch handler of the hook (durable retries find their deployment among them)
+  def branch_handlers(env, hook_id) do
+    case env[:routing][hook_id] do
+      {_, _, per_slug} -> for {_, e} <- per_slug, {_, %{} = h} <- e.branches, do: h
       nil -> []
     end
   end
@@ -226,11 +273,24 @@ defmodule Ket.Scripts.Dispatch.Registry do
   # [{hook_id, handler}] of the sync `http.route` hooks that `script` handles
   def routes(env_id, script) do
     case read(env_id) do
-      %{hooks: hooks} ->
-        for {"http.route:" <> _ = id, {_, :sync, hs}} <- hooks,
-            h <- hs,
-            h.script == script,
-            do: {id, h}
+      %{hooks: hooks} = env ->
+        own =
+          for {"http.route:" <> _ = id, {_, :sync, hs}} <- hooks,
+              h <- hs,
+              h.script == script,
+              do: {id, h}
+
+        # routes only a branch of the script has (dispatch routes the request by its flags)
+        ids = MapSet.new(own, &elem(&1, 0))
+
+        branch =
+          for {"http.route:" <> _ = id, {_, :sync, per_slug}} <- env[:routing] || %{},
+              not MapSet.member?(ids, id),
+              %{branches: bs} <- [per_slug[script]],
+              h <- Enum.take(for({_, %{} = h} <- Enum.sort(bs), do: h), 1),
+              do: {id, h}
+
+        own ++ branch
 
       nil ->
         []

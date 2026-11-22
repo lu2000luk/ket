@@ -43,7 +43,11 @@ defmodule Ket.Flags.Store do
   named policy's serving state (`policies`, read schemaless here: Ket.Policies depends on Ket.Flags), and
   `Ket.Policies` calls `refresh/1` when that state changes.
 
-  Not here yet: branch flags (R-15).
+  Branch flags (R-15, 03 §21.7): `branch_priority` is unique among the project's (non-deleted) branch flags. Routing
+  is a deploy: every state write of a branch flag (and a definition change of one that is enabled) calls the
+  `config :ket, Ket.Flags.Store, branch_routing: mod` module's `flag_written/4` in the same transaction
+  (`Ket.Scripts.BranchRouting`: `scripts:deploy` on the env, then the env's branch deployments or a deploy request);
+  its error rolls the write back.
   """
 
   import Ecto.Query, only: [from: 2, where: 3]
@@ -389,6 +393,7 @@ defmodule Ket.Flags.Store do
     tx(fn ->
       with {:ok, d} <- Check.definition(attrs, nil),
            :ok <- json_budget(d, project_id, nil),
+           :ok <- priority_ok(d, project_id, nil),
            do: save_definition(%Flag{project_id: project_id, salt: salt()}, d, actor, true)
     end)
   end
@@ -408,6 +413,7 @@ defmodule Ket.Flags.Store do
            :ok <- dependents_ok(flag, d),
            :ok <- overrides_ok(flag, d),
            :ok <- json_budget(d, project_id, flag.id),
+           :ok <- priority_ok(d, project_id, flag.id),
            do: save_definition(flag, d, actor)
     end)
   end
@@ -976,7 +982,8 @@ defmodule Ket.Flags.Store do
          {:ok, s} <- Check.state(changes, base, flag, graph),
          {:ok, row} <- write_row(existing, if(new?, do: 1, else: 2), flag, env_id, s, actor),
          {:ok, _} <-
-           revision(flag.id, env_id, row.version, state_json(row), actor, opts[:comment]) do
+           revision(flag.id, env_id, row.version, state_json(row), actor, opts[:comment]),
+         :ok <- routed(flag, env_id, actor, not new? and (changes != %{} or row.enabled)) do
       if not new?, do: Rollouts.state_written(flag, env_id, base, row, actor, opts[:plan])
 
       hint = if Map.keys(changes) == [:enabled], do: {flag.key, row.enabled, row.version}
@@ -984,6 +991,31 @@ defmodule Ket.Flags.Store do
       {:ok, row}
     end
   end
+
+  # R-15: routing is a deploy (see the moduledoc); `authorize?`: the write changes what the env routes
+  defp routed(%{value_type: :branch} = flag, env_id, actor, authorize?) do
+    case Application.get_env(:ket, __MODULE__, [])[:branch_routing] do
+      nil -> :ok
+      mod -> mod.flag_written(actor, env_id, flag.key, authorize: authorize?)
+    end
+  end
+
+  defp routed(_flag, _env_id, _actor, _authorize?), do: :ok
+
+  # R-15: branch priorities break routing ties, so no two branch flags of a project share one
+  defp priority_ok(%{value_type: :branch, branch_priority: p}, project_id, flag_id) do
+    q =
+      from f in Flag,
+        where:
+          f.project_id == ^project_id and f.value_type == :branch and f.branch_priority == ^p and
+            is_nil(f.deleted_at)
+
+    if Repo.exists?(if(flag_id, do: where(q, [f], f.id != ^flag_id), else: q)),
+      do: Check.err("branch_priority", "another branch flag of the project has priority #{p}"),
+      else: :ok
+  end
+
+  defp priority_ok(_d, _project_id, _flag_id), do: :ok
 
   defp write_row(nil, version, flag, env_id, s, actor),
     do:

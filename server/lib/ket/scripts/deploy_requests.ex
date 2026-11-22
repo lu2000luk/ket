@@ -177,7 +177,7 @@ defmodule Ket.Scripts.DeployRequests do
   # a script whose live version moved away from both the request's base and its target
   defp conflicts(t, d) do
     for c <- d.changes,
-        live <- [live_version(t.env_id, c["script"], c["track"])],
+        live <- [live_version(t.env_id, c["script"], c["track"], c["branch"] || "")],
         conflict?(c, live),
         uniq: true,
         do: c["slug"]
@@ -188,8 +188,10 @@ defmodule Ket.Scripts.DeployRequests do
   defp conflict?(%{"op" => "end"}, nil), do: false
   defp conflict?(c, live), do: live != c["base"]
 
-  defp live_version(env_id, script_id, track) do
-    case Deployments.live(env_id, script_id, if(track == "canary", do: :canary, else: :stable)) do
+  defp live_version(env_id, script_id, track, branch) do
+    track = if track == "canary", do: :canary, else: :stable
+
+    case Deployments.live(env_id, script_id, track, branch) do
       nil -> nil
       d -> d.script_version_id
     end

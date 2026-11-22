@@ -38,6 +38,12 @@ defmodule Ket.Scripts.Dispatch do
   `script|hook` is already in the event's chain and gives the invocation its depth, which the bridge's
   `events.trigger` checks (at most 3).
 
+  Branch routing (03 §6.3 step 1b, §21.7, `Ket.Scripts.BranchRouting`): when the registry has `routing` for the
+  hook, the in-scope branch flags are evaluated once for the invocation's `:user` and each routed script's handler
+  is swapped for its branch deployment's (or dropped, when that branch version lacks the hook), before every other
+  step; with no branch flag in scope nothing is evaluated. Durable jobs keep the branch deployment they were
+  routed to across retries.
+
   Results (rule 7) are checked against the family's `result_schema` (`Ket.Scripts.Dispatch.Result`); an invalid one
   is the handler's failure, status `invalid_result`. Deadlines (rule 6): no invocation when the remaining budget is
   under 2 ms plus the hook's p50 (`Ket.Scripts.Dispatch.Stats`), status `rejected`. The breaker (rule 5) opens on 5
@@ -72,7 +78,7 @@ defmodule Ket.Scripts.Dispatch do
   alias Ket.Flags.Hash
   alias Ket.Scripts.Bridge.Events
   alias Ket.Scripts.Dispatch.{Breaker, DurableBuffer, Effects, Registry, Result, Stats}
-  alias Ket.Scripts.{ElixirHooks, HookCatalog, Observe, Runtime, Schedules}
+  alias Ket.Scripts.{BranchRouting, ElixirHooks, HookCatalog, Observe, Runtime, Schedules}
   alias Ket.Scripts.Jobs.Invoke
 
   @background Ket.Scripts.Dispatch.Background
@@ -164,6 +170,7 @@ defmodule Ket.Scripts.Dispatch do
 
       {family_id, variant, handlers, env} ->
         handlers
+        |> routed(env_id, hook_id, env, opts)
         |> select(hook_id, opts)
         |> route(env_id, hook_id, {family_id, variant, env}, ctx_fun, opts)
     end
@@ -207,6 +214,30 @@ defmodule Ket.Scripts.Dispatch do
     ctx = ctx_fun.()
     DurableBuffer.add(for h <- durable, do: job_args(env_id, hook_id, h, env, ctx, opts))
     fn -> ctx end
+  end
+
+  # step 1b (03 §21.7): branch flags in scope of this hook swap handlers for branch deployments'.
+  # shortcut: a forwarded invocation is routed on both nodes (the result is the same; exposures dedupe per node)
+  defp routed(handlers, env_id, hook_id, env, opts) do
+    case env[:routing][hook_id] do
+      {_, _, per_slug} -> BranchRouting.select(env_id, handlers, per_slug, opts[:user])
+      nil -> handlers
+    end
+  end
+
+  @doc """
+  The handlers `hook_id` would run in `env_id` for opts `:user`, `:script` and `:origin` (`run/4`'s selection,
+  branch routing included), `[]` when none; nothing is invoked.
+  """
+  @spec resolve(String.t(), String.t(), keyword()) :: [map()]
+  def resolve(env_id, hook_id, opts \\ []) do
+    case Registry.lookup(env_id, hook_id) do
+      {_, _, handlers, env} ->
+        handlers |> routed(env_id, hook_id, env, opts) |> select(hook_id, opts)
+
+      nil ->
+        []
+    end
   end
 
   defp select(handlers, hook_id, opts) do
@@ -310,7 +341,6 @@ defmodule Ket.Scripts.Dispatch do
     end
   end
 
-  # step 1b, branch routing (03 §21.7, a later issue), replaces `handlers` here
   defp dispatch(env_id, hook_id, {family_id, variant, handlers, env}, ctx_fun, opts) do
     {:ok, family} = HookCatalog.family(family_id)
 
@@ -354,7 +384,7 @@ defmodule Ket.Scripts.Dispatch do
     entries =
       for id <- [hook_id, alias_id],
           {f, v, hs, env} <- List.wrap(Registry.lookup(env_id, id)),
-          hs <- [select(hs, id, opts)],
+          hs <- [hs |> routed(env_id, id, env, opts) |> select(id, opts)],
           hs != [],
           do: {id, {f, v, hs, env}}
 
@@ -460,7 +490,7 @@ defmodule Ket.Scripts.Dispatch do
       {family_id, variant, handlers, env} ->
         {:ok, family} = HookCatalog.family(family_id)
 
-        for h <- select(handlers, hook_id, opts),
+        for h <- handlers |> routed(env_id, hook_id, env, opts) |> select(hook_id, opts),
             family.always_durable? or (variant == :background and h[:durable] == true),
             do: job_args(env_id, hook_id, h, env, ctx, opts)
 
@@ -526,7 +556,7 @@ defmodule Ket.Scripts.Dispatch do
 
   defp durable_local(a, attempt) do
     with {family_id, variant, hs, env} <- Registry.lookup(a["env"], a["hook"]),
-         %{} = h <- Enum.find(hs, &(&1.script_id == a["scr"])),
+         %{} = h <- durable_handler(hs, env, a),
          {:ok, family} <- HookCatalog.family(family_id),
          %{} = v <- durable_variant(family, variant) do
       t = pinned(h, a["dpl"])
@@ -572,6 +602,20 @@ defmodule Ket.Scripts.Dispatch do
           {:error, _} = error -> error
         end
     end
+  end
+
+  # a retry keeps the deployment it was routed to (a branch one, 03 §21.7) while the registry has it, else the
+  # script's env-set handler
+  defp durable_handler(hs, env, a) do
+    dpl = a["dpl"]
+
+    Enum.find(
+      hs ++ Registry.branch_handlers(env, a["hook"]),
+      &(&1.script_id == a["scr"] and
+          (&1.stable.deployment_id == dpl or
+             (&1[:canary] != nil and &1.canary.deployment_id == dpl)))
+    ) || Enum.find(hs, &(&1.script_id == a["scr"])) ||
+      Enum.find(Registry.branch_handlers(env, a["hook"]), &(&1.script_id == a["scr"]))
   end
 
   # the plain path of an always-durable family is durable already; `.background` takes the durable timeouts
@@ -1036,8 +1080,12 @@ defmodule Ket.Scripts.Dispatch do
         []
 
       {_, compiled} ->
-        for {id, {_, _, hs}} <- compiled.hooks,
-            h <- hs,
+        branch =
+          for {id, _} <- Map.get(compiled, :routing, %{}),
+              h <- Registry.branch_handlers(compiled, id),
+              do: {id, h}
+
+        for {id, h} <- for({id, {_, _, hs}} <- compiled.hooks, h <- hs, do: {id, h}) ++ branch,
             t <- [h.stable, h[:canary]],
             t != nil,
             uniq: true,
