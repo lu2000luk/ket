@@ -1,0 +1,451 @@
+defmodule KetWeb.OpsRouter do
+  @moduledoc """
+  The app API `/api/v1` (01 §9.3, 08 §3.1, R-3), generated from the Op registry: every registered Op answers at
+  its `http` method and path (`match/2`; a literal segment wins over a `:param` one), so nothing is
+  dashboard-only or script-only.
+
+  Per request:
+
+  1. `x-request-id` in/out (`KetWeb.RequestId`), put on the actor: audit, logs and the problem body carry it.
+  2. `authorization: Bearer <ket_ key>` (`Ket.Keys.authenticate/2` on the `rest` surface): `sk` for its env and
+     project, `pat` (and the other member tokens) as the member. Missing or unusable: `401 unauthenticated`.
+  3. Per-actor rate limit (08 §3.4, `Ket.Ingest.RateLimit.check_api/3`, default 600/min burst 100,
+     `config :ket, #{inspect(__MODULE__)}, rate: {per_second, burst}`): `ratelimit-limit`, `ratelimit-remaining`,
+     `ratelimit-reset` on every answer, `429 rate_limited` with `retry-after` over it.
+  4. Input: path params (URL-decoded), plus the query string for GET/DELETE or the JSON object body for
+     POST/PUT/PATCH (≤ 8 MiB). Query values for array or object fields may be JSON text (`["a","b"]`) or, for
+     arrays, comma-separated; numbers and booleans are cast by the Op's input schema.
+  5. `Idempotency-Key` on a non-GET request (`Ket.Idempotency`): a retry gets the stored response
+     (`idempotent-replayed: true`).
+  6. `Ket.Ops.run/4` (cast, authz, confirm gate, audit with ip and user agent), then `200` with the output as
+     JSON, or RFC 9457 problem+json (`KetWeb.Problem`) for a `%Ket.Error{}`. A deprecated Op (`deprecated:` in
+     `use Ket.Op`) adds `Deprecation`, `Sunset` and `Link` headers and counts `ket_api_deprecated_calls_total`.
+
+  Routes besides the Ops: `GET /api/v1/openapi.json` (the committed document, public, ETag), `POST /api/v1/batch`
+  (≤ 50 `{name, input}` calls, each authorized and audited on its own, non-atomic, results in order, one
+  rate-limit token per call). `events.tail` streams through `KetWeb.EventsTail`.
+
+  shortcut: no `ket_session` cookie / `x-ket-csrf` yet; member browser sessions arrive with `Ket.Accounts` (#98)
+  and plug into `authenticate/2`.
+  """
+  @behaviour Plug
+
+  import Plug.Conn
+
+  require Logger
+
+  alias Ket.{Error, Idempotency, Ingest, Keys, Ops}
+  alias KetWeb.{EventsTail, Problem, RequestId}
+
+  @max_body 8 * 1024 * 1024
+  @max_batch 50
+  @default_rate {10, 100}
+
+  @routes Ops.all()
+          |> Enum.map(fn op ->
+            {method, path} = op.http
+
+            segs =
+              for s <- String.split(path, "/", trim: true) do
+                case s do
+                  ":" <> p -> {p}
+                  s -> s
+                end
+              end
+
+            {method |> Atom.to_string() |> String.upcase(), segs, op.name}
+          end)
+          # a literal segment before a param one, left to right: `cohorts/from_insight` before `cohorts/:id`
+          |> Enum.sort_by(fn {_m, segs, _n} -> Enum.map(segs, &is_tuple/1) end)
+
+  @index Enum.group_by(
+           @routes,
+           fn {m, segs, _} -> {m, length(segs)} end,
+           fn {_, segs, n} -> {segs, n} end
+         )
+  @methods ~w(GET POST PUT PATCH DELETE)
+
+  @doc "Every Op route as `{method, segments, op_name}` (`{param}` tuples for path params), in match order."
+  def routes, do: @routes
+
+  @doc """
+  The Op that answers `method` on `path_info`: `{:ok, op_name, %{param => raw_value}}`, `{:error,
+  :method_not_allowed}` when only other methods match, or `:error`.
+  """
+  @spec match(String.t(), [String.t()]) ::
+          {:ok, String.t(), %{String.t() => String.t()}} | {:error, :method_not_allowed} | :error
+  def match(method, path_info) do
+    n = length(path_info)
+
+    case find(Map.get(@index, {method, n}, []), path_info) do
+      {:ok, _, _} = ok ->
+        ok
+
+      :error ->
+        if Enum.any?(
+             @methods -- [method],
+             &(find(Map.get(@index, {&1, n}, []), path_info) != :error)
+           ),
+           do: {:error, :method_not_allowed},
+           else: :error
+    end
+  end
+
+  defp find(routes, path_info) do
+    Enum.find_value(routes, :error, fn {segs, name} ->
+      case bind(segs, path_info, %{}) do
+        {:ok, params} -> {:ok, name, params}
+        :error -> nil
+      end
+    end)
+  end
+
+  defp bind([], [], acc), do: {:ok, acc}
+  defp bind([{p} | segs], [v | rest], acc), do: bind(segs, rest, Map.put(acc, p, v))
+  defp bind([s | segs], [s | rest], acc), do: bind(segs, rest, acc)
+  defp bind(_segs, _path, _acc), do: :error
+
+  @impl true
+  def init(opts), do: opts
+
+  @impl true
+  def call(conn, _opts) do
+    {conn, request_id} = RequestId.put(conn)
+    route(conn, request_id)
+  end
+
+  defp route(%{method: m, path_info: ["api", "v1", "openapi.json"]} = conn, _rid)
+       when m in ["GET", "HEAD"],
+       do: openapi(conn)
+
+  defp route(%{method: "POST", path_info: ["api", "v1", "batch"]} = conn, rid),
+    do: serve(conn, rid, &batch_cost/1, &batch/3)
+
+  defp route(conn, rid) do
+    case match(conn.method, conn.path_info) do
+      # the stream authenticates and re-checks on its own heartbeat
+      {:ok, "events.tail", %{"env_id" => env_id}} ->
+        EventsTail.call(conn, env_id)
+
+      {:ok, name, path_params} ->
+        {:ok, op} = Ops.fetch(name)
+        conn = deprecation(conn, op)
+        serve(conn, rid, fn _ -> 1 end, &run_op(&1, &2, &3, op, path_params))
+
+      {:error, :method_not_allowed} ->
+        Problem.send(conn, Error.new(:method_not_allowed, "method not allowed on this route"))
+
+      :error ->
+        Problem.send(conn, Error.new(:not_found, "no such route"))
+    end
+  end
+
+  # authenticate → body → rate limit → idempotency → `fun.(conn, actor, body)`, which answers `{:ok, output}` or
+  # `{:error, %Ket.Error{}}`
+  defp serve(conn, rid, cost, fun) do
+    with {:ok, actor} <- authenticate(conn, rid),
+         {:ok, body, raw, conn} <- read_json(conn),
+         {:ok, conn} <- limit(conn, actor, cost.(body)) do
+      idempotent(conn, actor, raw, fn -> fun.(conn, actor, body) end)
+    else
+      {:error, %Error{code: :unauthenticated} = e} ->
+        conn |> put_resp_header("www-authenticate", "Bearer") |> Problem.send(e)
+
+      {:error, %Error{} = e} ->
+        Problem.send(conn, e)
+
+      {:error, %Error{} = e, conn} ->
+        Problem.send(conn, e)
+    end
+  end
+
+  # shortcut: bearer keys only; the `ket_session` cookie (with `x-ket-csrf` on writes) joins here with #98
+  defp authenticate(conn, rid) do
+    with ["Bearer " <> token | _] <- get_req_header(conn, "authorization"),
+         {:ok, actor} <- Keys.authenticate(String.trim(token), "rest") do
+      {:ok, %{actor | request_id: rid}}
+    else
+      [] ->
+        {:error, Error.new(:unauthenticated, "missing credentials: authorization: Bearer <key>")}
+
+      _ ->
+        {:error, Error.new(:unauthenticated, "invalid, expired or revoked credentials")}
+    end
+  end
+
+  defp read_json(%{method: m} = conn) when m in ["GET", "HEAD", "DELETE"],
+    do: {:ok, %{}, "", conn}
+
+  defp read_json(conn) do
+    case read_body(conn, length: @max_body, read_length: 262_144, read_timeout: 15_000) do
+      {:ok, "", conn} ->
+        {:ok, %{}, "", conn}
+
+      {:ok, raw, conn} ->
+        case Jason.decode(raw) do
+          {:ok, %{} = body} -> {:ok, body, raw, conn}
+          _ -> {:error, Error.new(:invalid_input, "the body must be a JSON object"), conn}
+        end
+
+      {:more, _, conn} ->
+        {:error, Error.new(:payload_too_large, "the request body is over 8 MiB"), conn}
+
+      {:error, _} ->
+        {:error, Error.new(:request_timeout, "the request body timed out")}
+    end
+  end
+
+  defp limit(conn, actor, cost) do
+    rate = Keyword.get(Application.get_env(:ket, __MODULE__, []), :rate, @default_rate)
+
+    case Ingest.RateLimit.check_api({actor.kind, actor.key_id || actor.id}, cost, rate) do
+      {:ok, remaining, reset} ->
+        {:ok,
+         conn
+         |> put_resp_header("ratelimit-limit", to_string(elem(rate, 1)))
+         |> put_resp_header("ratelimit-remaining", to_string(remaining))
+         |> put_resp_header("ratelimit-reset", to_string(reset))}
+
+      {:error, secs} ->
+        conn =
+          conn
+          |> put_resp_header("ratelimit-limit", to_string(elem(rate, 1)))
+          |> put_resp_header("ratelimit-remaining", "0")
+          |> put_resp_header("ratelimit-reset", to_string(secs))
+
+        {:error, Error.new(:rate_limited, "too many requests", %{retry_after: secs}), conn}
+    end
+  end
+
+  defp idempotent(%{method: "GET"} = conn, _actor, _raw, fun), do: answer(conn, fun.())
+
+  defp idempotent(conn, actor, raw, fun) do
+    case get_req_header(conn, "idempotency-key") do
+      [] ->
+        answer(conn, fun.())
+
+      [key | _] when byte_size(key) in 1..255 ->
+        scope = "#{actor.kind}:#{actor.key_id || actor.id}"
+
+        hash =
+          :crypto.hash(:sha256, [
+            conn.method,
+            " ",
+            conn.request_path,
+            "?",
+            conn.query_string,
+            "\n",
+            raw
+          ])
+
+        case Idempotency.begin(scope, key, hash) do
+          :new ->
+            {status, body} = encode(conn, fun.())
+            Idempotency.finish(scope, key, status, body)
+            send_encoded(conn, status, body)
+
+          {:replay, status, body} ->
+            conn |> put_resp_header("idempotent-replayed", "true") |> send_encoded(status, body)
+
+          {:error, %Error{} = e} ->
+            Problem.send(conn, e)
+        end
+
+      _ ->
+        Problem.send(conn, Error.new(:invalid_input, "Idempotency-Key must be 1 to 255 bytes"))
+    end
+  end
+
+  defp answer(conn, result) do
+    case result do
+      {:error, %Error{details: %{retry_after: _}} = e} ->
+        Problem.send(conn, e)
+
+      result ->
+        {status, body} = encode(conn, result)
+        send_encoded(conn, status, body)
+    end
+  end
+
+  defp encode(conn, {:ok, output}) do
+    {200, Jason.encode!(output)}
+  rescue
+    # a result the encoder cannot handle is a bug in the Op: logged, never shown
+    e ->
+      Logger.error("api output encoding failed: " <> Exception.format(:error, e, __STACKTRACE__))
+      encode(conn, {:error, Error.new(:internal, "internal error")})
+  end
+
+  defp encode(conn, {:error, %Error{} = e}),
+    do: {e.status, Jason.encode!(Problem.body(e, request_id(conn)))}
+
+  defp send_encoded(conn, status, body) do
+    type = if status < 300, do: "application/json", else: "application/problem+json"
+    conn |> put_resp_content_type(type) |> send_resp(status, body)
+  end
+
+  defp request_id(conn), do: conn |> get_resp_header("x-request-id") |> List.first()
+
+  # --- one Op ---------------------------------------------------------------------------------------------------
+
+  defp run_op(conn, actor, body, op, path_params) do
+    with {:ok, path} <- decode_path(path_params) do
+      base =
+        case op.http do
+          {m, _} when m in [:get, :delete] ->
+            conn
+            |> fetch_query_params()
+            |> Map.fetch!(:query_params)
+            |> query_input(op.input.schema())
+
+          _ ->
+            body
+        end
+
+      Ops.run(op.name, actor, Map.merge(base, path), audit_opts(conn))
+    end
+  end
+
+  defp decode_path(params) do
+    {:ok, Map.new(params, fn {k, v} -> {k, URI.decode(v)} end)}
+  rescue
+    ArgumentError -> {:error, Error.new(:invalid_input, "malformed percent-encoding in the path")}
+  end
+
+  defp audit_opts(conn) do
+    ip =
+      Ingest.client_ip(conn.remote_ip, conn |> get_req_header("x-forwarded-for") |> List.first())
+
+    [ip: ip, user_agent: conn |> get_req_header("user-agent") |> List.first()]
+  end
+
+  @doc false
+  # query strings carry text: array and object fields may come as JSON text, arrays also comma-separated
+  def query_input(query, %OpenApiSpex.Schema{properties: props}) do
+    by_name = Map.new(props || %{}, fn {k, s} -> {Atom.to_string(k), s} end)
+    Map.new(query, fn {k, v} -> {k, coerce_value(v, schema(Map.get(by_name, k)))} end)
+  end
+
+  defp schema(mod) when is_atom(mod) and mod not in [nil, true, false], do: mod.schema()
+  defp schema(s), do: s
+
+  defp coerce_value(v, %OpenApiSpex.Schema{type: :array}) when is_binary(v) do
+    case json(v) do
+      {:ok, list} when is_list(list) -> list
+      _ -> if v == "", do: [], else: String.split(v, ",")
+    end
+  end
+
+  defp coerce_value(v, %OpenApiSpex.Schema{type: :object}) when is_binary(v) do
+    case json(v) do
+      {:ok, %{} = map} -> map
+      _ -> v
+    end
+  end
+
+  defp coerce_value(v, _schema), do: v
+
+  defp json("[" <> _ = v), do: Jason.decode(v)
+  defp json("{" <> _ = v), do: Jason.decode(v)
+  defp json(_v), do: :error
+
+  @doc false
+  # 08 §3.2: RFC 9745 `Deprecation`, RFC 8594 `Sunset`, the changelog relative to the instance
+  def deprecation(conn, %{deprecated: nil}), do: conn
+
+  def deprecation(conn, %{deprecated: d} = op) do
+    :telemetry.execute([:ket, :api, :deprecated_call], %{count: 1}, %{op: op.name})
+    since = d.since |> DateTime.new!(~T[00:00:00]) |> DateTime.to_unix()
+
+    conn =
+      conn
+      |> put_resp_header("deprecation", "@#{since}")
+      |> put_resp_header("link", ~s(</docs/reference/api/changelog.md>; rel="deprecation"))
+
+    case d[:sunset] do
+      nil -> conn
+      sunset -> put_resp_header(conn, "sunset", http_date(sunset))
+    end
+  end
+
+  @doc false
+  def http_date(%Date{} = d),
+    do: d |> DateTime.new!(~T[00:00:00]) |> Calendar.strftime("%a, %d %b %Y %H:%M:%S GMT")
+
+  # --- batch ----------------------------------------------------------------------------------------------------
+
+  defp batch_cost(%{"ops" => ops}) when is_list(ops) and ops != [],
+    do: min(length(ops), @max_batch)
+
+  defp batch_cost(_body), do: 1
+
+  defp batch(conn, actor, %{"ops" => ops}) when is_list(ops) and length(ops) in 1..@max_batch do
+    rid = request_id(conn)
+    opts = audit_opts(conn)
+    {:ok, %{results: Enum.map(ops, &batch_item(&1, actor, rid, opts))}}
+  end
+
+  defp batch(_conn, _actor, _body),
+    do:
+      {:error,
+       Error.new(
+         :invalid_input,
+         "the body must be {ops: [{name, input}]} with 1 to #{@max_batch} calls"
+       )}
+
+  defp batch_item(%{"name" => "events.tail"}, _actor, rid, _opts),
+    do: failed(Error.new(:invalid_input, "events.tail streams: call it on its own route"), rid)
+
+  defp batch_item(%{"name" => name} = call, actor, rid, opts) when is_binary(name) do
+    case {Map.get(call, "input", %{}), Map.keys(call) -- ["name", "input"]} do
+      {%{} = input, []} ->
+        case Ops.run(name, actor, input, opts) do
+          {:ok, output} -> %{ok: true, output: output}
+          {:error, %Error{} = e} -> failed(e, rid)
+        end
+
+      _ ->
+        failed(Error.new(:invalid_input, "each call is {name, input} with an object input"), rid)
+    end
+  end
+
+  defp batch_item(_call, _actor, rid, _opts),
+    do: failed(Error.new(:invalid_input, "each call is {name, input}"), rid)
+
+  defp failed(e, rid), do: %{ok: false, error: Problem.body(e, rid)}
+
+  # --- the OpenAPI document --------------------------------------------------------------------------------------
+
+  # the committed document (a test keeps it equal to `KetWeb.ApiSpec.spec/0`), read once per node (08 §3.5 AP2)
+  defp openapi(conn) do
+    {body, etag} =
+      case :persistent_term.get({__MODULE__, :openapi}, nil) do
+        nil ->
+          body = File.read!(Application.app_dir(:ket, "priv/openapi/ket.json"))
+
+          etag =
+            ~s("#{:crypto.hash(:sha256, body) |> binary_part(0, 16) |> Base.url_encode64(padding: false)}")
+
+          :persistent_term.put({__MODULE__, :openapi}, {body, etag})
+          {body, etag}
+
+        cached ->
+          cached
+      end
+
+    conn =
+      conn
+      |> put_resp_header("etag", etag)
+      |> put_resp_header("cache-control", "public, max-age=300")
+
+    matches? =
+      conn
+      |> get_req_header("if-none-match")
+      |> Enum.flat_map(&String.split(&1, ","))
+      |> Enum.any?(&(String.trim(&1) in [etag, "*"]))
+
+    if matches?,
+      do: send_resp(conn, 304, ""),
+      else: conn |> put_resp_content_type("application/json") |> send_resp(200, body)
+  end
+end

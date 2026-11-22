@@ -1,9 +1,23 @@
 defmodule KetWeb.Problem do
-  @moduledoc "RFC 9457 `application/problem+json` for a `%Ket.Error{}` (01 §9.2)."
+  @moduledoc """
+  RFC 9457 `application/problem+json` for a `%Ket.Error{}` (01 §9.2, 08 §3.4): `type` `urn:ket:error:<code>`,
+  `title`, `status`, `code`, `details` and, once `KetWeb.RequestId` set the response's `x-request-id`, `request_id`.
+  """
   import Plug.Conn
 
   @spec send(Plug.Conn.t(), Ket.Error.t()) :: Plug.Conn.t()
   def send(conn, %Ket.Error{} = e) do
+    request_id = conn |> get_resp_header("x-request-id") |> List.first()
+
+    conn
+    |> retry_after(e.details[:retry_after])
+    |> put_resp_content_type("application/problem+json")
+    |> send_resp(e.status, Jason.encode!(body(e, request_id)))
+  end
+
+  @doc "The problem document of `e` as a map (also one failed item of `POST /api/v1/batch`)."
+  @spec body(Ket.Error.t(), String.t() | nil) :: map()
+  def body(%Ket.Error{} = e, request_id \\ nil) do
     body = %{
       type: "urn:ket:error:#{e.code}",
       title: e.message,
@@ -12,10 +26,7 @@ defmodule KetWeb.Problem do
       details: Map.delete(e.details, :retry_after)
     }
 
-    conn
-    |> retry_after(e.details[:retry_after])
-    |> put_resp_content_type("application/problem+json")
-    |> send_resp(e.status, Jason.encode!(body))
+    if request_id, do: Map.put(body, :request_id, request_id), else: body
   end
 
   defp retry_after(conn, nil), do: conn
