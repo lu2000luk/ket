@@ -2,7 +2,7 @@ defmodule Ket.Ops.Flags.SetRolloutPlan do
   @moduledoc "Op `flags.set_rollout_plan` (05 §5.1, §16): an incremental rollout of one rule."
 
   alias Ket.Flags.{Rollouts, Store}
-  alias Ket.Ops.Flags.RolloutPlan
+  alias Ket.Ops.Flags.{RolloutPlan, SetState}
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -46,8 +46,8 @@ defmodule Ket.Ops.Flags.SetRolloutPlan do
     (>= 60000), start_at? (e.g. +10 % a day). Optional business_hours {tz, days (ISO 1..7), from, to "HH:MM"}: steps
     only advance inside them. Optional split [[variant, weight]] for the rule; else it keeps its split (a serve rule
     becomes [[variant, 100000]]). A first step due now is applied at once; a step job checks every minute. A manual
-    change of that rule's rollout, removing the rule or the kill switch pauses the plan. guards are stored for
-    guarded rollouts. dry_run returns the schedule without storing.
+    change of that rule's rollout, removing the rule or the kill switch pauses the plan. guards are stored but not
+    evaluated yet (no automatic pause or rollback until guarded rollouts land, #70). dry_run returns the schedule without storing.
     """,
     permission: "flags:write",
     scope: :environment,
@@ -78,7 +78,9 @@ defmodule Ket.Ops.Flags.SetRolloutPlan do
     attrs = %{rule_id: input.rule_id, plan: input.plan, guards: input.guards}
     set = fn -> Rollouts.set(env_id, input.key, attrs, actor) end
 
-    if input.dry_run, do: dry_run(set), else: render(set.())
+    with :ok <- SetState.script_gate(actor, input.key, opts[:target]) do
+      if input.dry_run, do: dry_run(set), else: render(set.())
+    end
   end
 
   defp render({:ok, plan}), do: {:ok, RolloutPlan.render(plan)}

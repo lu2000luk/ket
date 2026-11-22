@@ -666,7 +666,8 @@ defmodule Ket.Flags.Store do
     with :ok <- sets_ok(changes, flag, env_id),
          {:ok, s} <- Check.state(changes, base, flag, graph),
          {:ok, row} <- write_row(existing, if(new?, do: 1, else: 2), flag, env_id, s, actor),
-         {:ok, _} <- revision(flag.id, env_id, row.version, state_json(row), actor, opts[:comment]) do
+         {:ok, _} <-
+           revision(flag.id, env_id, row.version, state_json(row), actor, opts[:comment]) do
       if not new?, do: Rollouts.state_written(flag, env_id, base, row, actor, opts[:plan])
 
       hint = if Map.keys(changes) == [:enabled], do: {flag.key, row.enabled, row.version}

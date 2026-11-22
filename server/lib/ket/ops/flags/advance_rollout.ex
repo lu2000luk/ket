@@ -2,7 +2,7 @@ defmodule Ket.Ops.Flags.AdvanceRollout do
   @moduledoc "Op `flags.advance_rollout` (05 §5.1, §16)."
 
   alias Ket.Flags.Rollouts
-  alias Ket.Ops.Flags.RolloutPlan
+  alias Ket.Ops.Flags.{RolloutPlan, SetState}
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -46,7 +46,8 @@ defmodule Ket.Ops.Flags.AdvanceRollout do
   def run(actor, input, opts) do
     env_id = opts[:target].env_id
 
-    with {:ok, old} <- Rollouts.get(env_id, RolloutPlan.ref(input)),
+    with :ok <- SetState.script_gate(actor, input.key, opts[:target]),
+         {:ok, old} <- Rollouts.get(env_id, RolloutPlan.ref(input)),
          {:ok, p} <- Rollouts.advance(env_id, RolloutPlan.ref(input), actor) do
       {:ok, RolloutPlan.render(p),
        %{

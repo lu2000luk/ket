@@ -1155,10 +1155,18 @@ defmodule Ket.Scripts.BridgeTest do
     test "rollout plan ops (05 §5.1): set, get, list, pause as the script actor; grants narrow writes",
          %{
            sock: sock,
-           inv: inv
+           inv: inv,
+           env: env
          } do
       w = inv.(["flags:write"], [])
       plan = %{mode: "steps", steps: [%{rollout: 2000}, %{after_ms: 3_600_000, rollout: 50_000}]}
+      set = %{key: "beta", rule_id: "$default", plan: plan}
+
+      assert {403, _, %{"details" => %{"reason" => "script_control_disabled"}}} =
+               op(sock, w, "flags.set_rollout_plan", set)
+
+      {:ok, _} =
+        Store.update(env, "beta", %{allow_script_control: true}, %Ket.Actor{kind: :system})
 
       assert {200, _,
               %{"data" => %{"status" => "active", "current_step" => 1, "rule_id" => "$default"}}} =

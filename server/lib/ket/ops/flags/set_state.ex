@@ -125,8 +125,7 @@ defmodule Ket.Ops.Flags.SetState do
 
     with :ok <- some_change(patch),
          {:ok, old} <- Store.get(target.env_id, input.key),
-         :ok <- script_allowed(actor, old, target.env),
-         :ok <- branch_allowed(actor, old, target),
+         :ok <- script_gate(actor, old, target),
          {:ok, new} <- Store.set_state(target.env_id, input.key, patch, input.comment, actor) do
       changes =
         old
@@ -142,6 +141,16 @@ defmodule Ket.Ops.Flags.SetState do
     do: {:error, Error.new(:invalid_input, "pass enabled and/or rollout")}
 
   defp some_change(_patch), do: :ok
+
+  @doc false
+  # the gates a write of a flag's env state passes beyond flags:write; shared with the rollout plan Ops
+  def script_gate(actor, key, target) when is_binary(key) do
+    with {:ok, flag} <- Store.get(target.env_id, key), do: script_gate(actor, flag, target)
+  end
+
+  def script_gate(actor, flag, target) do
+    with :ok <- script_allowed(actor, flag, target.env), do: branch_allowed(actor, flag, target)
+  end
 
   defp script_allowed(%Actor{kind: :script}, %{allow_script_control: false, key: key}, _env),
     do:

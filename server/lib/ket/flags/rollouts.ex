@@ -151,7 +151,7 @@ defmodule Ket.Flags.Rollouts do
     [{rollout, _} | _] = steps(row.plan)
 
     if DateTime.compare(row.next_at, now) != :gt,
-      do: apply_step(row, now, actor),
+      do: apply_step(row, now, actor, [:active]),
       else: probe(row, rollout, actor)
   end
 
@@ -224,7 +224,7 @@ defmodule Ket.Flags.Rollouts do
     tx(fn ->
       with {:ok, p} <- get(env_id, ref),
            :ok <- status_in(p, [:active, :paused], "advance"),
-           do: apply_step(p, usec(now), actor)
+           do: apply_step(p, usec(now), actor, [:active, :paused])
     end)
   end
 
@@ -248,15 +248,22 @@ defmodule Ket.Flags.Rollouts do
     |> Enum.count(&tick_one(&1, now))
   end
 
-  defp tick_one(p, now) do
+  @doc false
+  # one plan of a tick; `p` is the row the tick selected, re-read in the transaction (a human may have paused,
+  # replaced or stepped it since)
+  def tick_one(p, now) do
     org = org_id(p.env_id)
     actor = %Actor{kind: :system, id: "system", org_id: org, on_behalf_of: p.created_by}
 
-    case Repo.transact_write(fn -> apply_step(p, now, actor) end) do
+    case Repo.transact_write(fn -> tick_step(p, now, actor) end) do
       {:ok, _} ->
         true
 
       {:error, %Error{code: :conflict, details: %{cas: true}}} ->
+        false
+
+      # a concurrent state write took the revision version (unique constraint): retry next tick
+      {:error, %Error{code: :conflict, details: %{errors: _}}} ->
         false
 
       {:error, %Error{} = e} ->
@@ -265,6 +272,21 @@ defmodule Ket.Flags.Rollouts do
     end
   end
 
+  defp tick_step(p, now, actor) do
+    case get(p.env_id, %{id: p.id}) do
+      {:ok, %{status: :active, current_step: n, next_at: %DateTime{} = due} = fresh}
+      when n == p.current_step ->
+        if DateTime.compare(due, now) == :gt,
+          do: changed(),
+          else: apply_step(fresh, now, actor, [:active])
+
+      _ ->
+        changed()
+    end
+  end
+
+  defp changed, do: {:error, Error.new(:conflict, "the plan changed meanwhile", %{cas: true})}
+
   defp pause_on_error(p, e, now) do
     with {:ok, p} <- get(p.env_id, %{id: p.id}),
          do: stop(p, :paused, %{"reason" => "error", "message" => e.message, "at" => now})
@@ -272,7 +294,8 @@ defmodule Ket.Flags.Rollouts do
 
   # --- applying a step ----------------------------------------------------------------------------------------
 
-  defp apply_step(p, now, actor) do
+  # `statuses`: the plan statuses the step's compare-and-set accepts (only advance steps a paused plan)
+  defp apply_step(p, now, actor, statuses) do
     steps = steps(p.plan)
     n = p.current_step
 
@@ -281,13 +304,13 @@ defmodule Ket.Flags.Rollouts do
         save(p, status: :completed, next_at: nil)
 
       {rollout, _} ->
-        step_to(p, rollout, n + 1 == length(steps), now, actor)
+        step_to(p, rollout, n + 1 == length(steps), now, actor, statuses)
     end
   end
 
-  defp step_to(p, rollout, last?, now, actor) do
+  defp step_to(p, rollout, last?, now, actor, statuses) do
     with {:ok, old} <- put_rollout(p, rollout, actor),
-         :ok <- stepped(p, rollout, last?, now),
+         :ok <- stepped(p, rollout, last?, now, statuses),
          :ok <- audit_step(p, actor, old, rollout, p.current_step) do
       telemetry(p, if(last?, do: :completed, else: :step))
       get(p.env_id, %{id: p.id})
@@ -295,11 +318,11 @@ defmodule Ket.Flags.Rollouts do
   end
 
   # compare-and-set on current_step: a step is recorded once
-  defp stepped(p, rollout, last?, now) do
+  defp stepped(p, rollout, last?, now, statuses) do
     n = p.current_step
 
     from(x in RolloutPlan,
-      where: x.id == ^p.id and x.current_step == ^n and x.status in [:active, :paused]
+      where: x.id == ^p.id and x.current_step == ^n and x.status in ^statuses
     )
     |> Repo.update_all(
       set: [
@@ -314,7 +337,7 @@ defmodule Ket.Flags.Rollouts do
     )
     |> case do
       {1, _} -> :ok
-      {0, _} -> {:error, Error.new(:conflict, "the plan changed meanwhile", %{cas: true})}
+      {0, _} -> changed()
     end
   end
 
