@@ -167,7 +167,10 @@ defmodule Ket.AI.RedactTest do
 
     usage = %{input: 1_000, output: 500, cache_read: 2_000, cache_write_5m: 0, cache_write_1h: 0}
     assert Cost.of(nil, nil, :oa_chat) == 0
-    assert Cost.of(Map.put(usage, :upstream_cost_micros, 77), %{"price_input" => 1}, :oa_chat) == 77
+
+    assert Cost.of(Map.put(usage, :upstream_cost_micros, 77), %{"price_input" => 1}, :oa_chat) ==
+             77
+
     assert Cost.of(usage, nil, :oa_chat) == 0
     # $3/M in, $15/M out, $0.30/M cache read, 10 µ$ per request
     prices = %{

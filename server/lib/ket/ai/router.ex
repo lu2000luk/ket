@@ -41,7 +41,18 @@ defmodule Ket.AI.Router do
   out_ratio` uses the per-target EWMAs of `Ket.AI.Router.Health` (out_ratio 0.25 before any data); a target without
   a catalog price counts as 1000 USD per million tokens, and one without a TTFT as 1 s.
   """
-  alias Ket.AI.{Catalog, Conversations, Decide, Hooks, RequestPresets, RoutingRules, Snapshot, Variants}
+  alias Ket.AI.{
+    Catalog,
+    Conversations,
+    Decide,
+    Hooks,
+    RequestPresets,
+    RoutingRules,
+    Snapshot,
+    Transforms,
+    Variants
+  }
+
   alias Ket.AI.Router.Health
   alias Ket.Error
 
@@ -836,7 +847,17 @@ defmodule Ket.AI.Router do
       data = with %{data: d} <- Catalog.entry(t.provider, t.upstream_model, overrides), do: d
       %{t: t, key: key, data: data, factor: Health.factor(key, now)}
     end)
-    |> Enum.filter(&(&1.factor > 0 and eligible?(&1, prefs, needs)))
+    |> then(fn cands ->
+      fit = Enum.filter(cands, &(&1.factor > 0 and eligible?(&1, prefs, needs)))
+      # targets that only middle-out (04 §25.3) makes fit serve when none fits as is
+      if fit == [],
+        do:
+          Enum.filter(
+            cands,
+            &(&1.factor > 0 and eligible?(&1, prefs, Map.put(needs, :trim, true)))
+          ),
+        else: fit
+    end)
     |> order_extended(prefs, needs)
     |> Enum.map(& &1.t)
   end
@@ -870,7 +891,8 @@ defmodule Ket.AI.Router do
       (prefs["data_collection"] != "deny" or p.settings["zdr"] == true or
          p.settings["no_train"] == true) and
       within_price?(d, prefs["max_price"]) and capable?(d, needs, prefs["require_parameters"]) and
-      fits?(d, needs.est_tokens) and free?(d, needs)
+      (fits?(d, needs.est_tokens) or (needs[:trim] == true and trims?(d, needs[:transforms]))) and
+      free?(d, needs)
   end
 
   # a provider is named by slug or prv_ id
@@ -922,6 +944,14 @@ defmodule Ket.AI.Router do
 
   defp fits?(%{"context_window" => cw}, est) when is_integer(cw) and cw > 0, do: est * 1.1 <= cw
   defp fits?(_, _), do: true
+
+  # middle-out (04 §25.3) trims the prompt to the target's window after routing; an invalid list is the proxy's 400
+  defp trims?(d, requested) do
+    case Transforms.plan(requested, Transforms.limits(d, nil)) do
+      {:ok, ts} -> List.keymember?(ts, "middle-out", 0)
+      {:error, _} -> true
+    end
+  end
 
   defp order(cands, %{"order" => order} = prefs) when is_list(order) and order != [] do
     {listed, rest} = Enum.split_with(cands, &member?(order, &1.t.provider, false))
@@ -1066,7 +1096,8 @@ defmodule Ket.AI.Router do
       sampling: Enum.any?(@sampling, &Map.has_key?(b, &1)),
       # shortcut: the estimate is raw body bytes / 4, so inline base64 images would fail every window; image requests
       # skip the context filter until the estimate counts text only
-      est_tokens: if(images?(b), do: 0, else: req.est_input_tokens)
+      est_tokens: if(images?(b), do: 0, else: req.est_input_tokens),
+      transforms: b["transforms"]
     }
   end
 

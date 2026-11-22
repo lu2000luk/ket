@@ -70,7 +70,7 @@ defmodule Ket.Repo.Migrations.CreateAiEvals do
       add :name, :text, null: false
       add :evaluator_ids, :map, null: false
       add :sample_rate, :float, null: false
-      add :models, :map, null: false, default: []
+      add :models, :map, null: false, default: fragment("'[]'")
       add :enabled, :boolean, null: false, default: true
       timestamps()
     end

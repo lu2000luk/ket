@@ -631,8 +631,17 @@ defmodule KetWeb.AIProxyTest do
 
     assert hd(ids) == "smart"
 
+    # a vk key lists the aliases it may use (#82)
+    {:ok, vk, _, _} =
+      Ket.AI.Budgets.create_virtual_key(
+        %{id: c.env},
+        c.target.org_id,
+        %{name: "vk smart", allowed_aliases: ["smart"]},
+        nil
+      )
+
     assert %{"data" => [%{"id" => "smart"}]} =
-             json(request(c, "GET", "/ai/v1/models", bearer(c.vk), nil))
+             json(request(c, "GET", "/ai/v1/models", bearer(vk), nil))
   end
 
   test "count_tokens through an alias does not get its generation params", c do
@@ -841,7 +850,10 @@ defmodule KetWeb.AIProxyTest do
         _ -> nil
       end)
 
-    %{"response" => %{"status" => status}} = List.last(events)
+    # the ket.usage event (04 §25.4, sk callers) follows response.completed
+    %{"response" => %{"status" => status}} =
+      events |> Enum.reject(&(&1["type"] == "ket.usage")) |> List.last()
+
     {Enum.join(text), name, Enum.join(args), status}
   end
 
@@ -1192,11 +1204,14 @@ defmodule KetWeb.AIProxyTest do
 
 ")
 
-    [usage_chunk] =
-      for "data: {" <> _ = l <- String.split(r.body, "
+    # the last usage chunk is Ket's own (usage included for sk callers, 04 §25.4)
+    usage_chunk =
+      List.last(
+        for "data: {" <> _ = l <- String.split(r.body, "
 "),
-          l =~ ~s("usage":{),
-          do: JSON.decode!(binary_part(l, 6, byte_size(l) - 6))
+            l =~ ~s("usage":{),
+            do: JSON.decode!(binary_part(l, 6, byte_size(l) - 6))
+      )
 
     # the stream body is a little longer, so the mock reports its own (larger) cached count
     assert %{"is_byok" => true, "prompt_tokens_details" => %{"cached_tokens" => read3}} =
@@ -1230,7 +1245,7 @@ defmodule KetWeb.AIProxyTest do
     headers = [{"x-api-key", c.sk}]
     r = post(c, "/ai/v1/messages", body, headers)
     assert %{"usage" => %{"cache_creation_input_tokens" => w}} = json(r)
-    refute Map.has_key?(json(r)["usage"], "is_byok")
+    refute Map.has_key?(json(r)["usage"], "prompt_tokens")
     assert w > 0 and h(r, "ket-cache-write-tokens") == Integer.to_string(w)
     sent = JSON.decode!(upstream().body)
     assert [%{"cache_control" => %{"type" => "ephemeral"}}] = sent["system"]

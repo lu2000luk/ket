@@ -117,6 +117,15 @@ defmodule Ket.AI.Translate do
     end
   end
 
+  # Interactions (#166) is Google's own API: passthrough only
+  def decode(%{format: :gm_int}),
+    do:
+      {:error,
+       Error.new(
+         :unsupported_feature,
+         "Interactions requests are not translated: send them to a Google target with the Interactions API"
+       )}
+
   def decode(%{format: f, body: %{} = body}), do: guard(fn -> codec(f).decode_request(body) end)
   def decode(_req), do: {:error, Error.new(:invalid_input, "the body is not a JSON object")}
 

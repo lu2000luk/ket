@@ -229,7 +229,10 @@ function realtime(apiType, model) {
       resolve({ ok, frames, why });
     };
     ws.onopen = () => {
-      if (gemini) send({ setup: { model: `models/${model}`, generationConfig: { responseModalities: ["TEXT"] } } });
+      if (gemini)
+        send({
+          setup: { model: `models/${model}`, generationConfig: { responseModalities: ["TEXT"] } },
+        });
     };
     ws.onerror = () => done(false, "socket error");
     ws.onclose = (e) => done(false, `closed ${e.code} ${e.reason}`);
@@ -239,14 +242,26 @@ function realtime(apiType, model) {
       frames.push({ from: "server", frame: f });
       if (gemini) {
         if (f.setupComplete)
-          send({ clientContent: { turns: [{ role: "user", parts: [{ text: "Say hi." }] }], turnComplete: true } });
+          send({
+            clientContent: {
+              turns: [{ role: "user", parts: [{ text: "Say hi." }] }],
+              turnComplete: true,
+            },
+          });
         if (f.serverContent?.turnComplete) done(true);
       } else {
         if (f.type === "session.created") {
-          send({ type: "session.update", session: { type: "realtime", output_modalities: ["text"] } });
+          send({
+            type: "session.update",
+            session: { type: "realtime", output_modalities: ["text"] },
+          });
           send({
             type: "conversation.item.create",
-            item: { type: "message", role: "user", content: [{ type: "input_text", text: "Say hi." }] },
+            item: {
+              type: "message",
+              role: "user",
+              content: [{ type: "input_text", text: "Say hi." }],
+            },
           });
           send({ type: "response.create" });
         }
@@ -257,7 +272,8 @@ function realtime(apiType, model) {
   });
 }
 
-const frameKey = ({ from, frame }) => `${from}:${frame.type || Object.keys(frame).sort().join(",")}`;
+const frameKey = ({ from, frame }) =>
+  `${from}:${frame.type || Object.keys(frame).sort().join(",")}`;
 
 for (const [apiType, model] of Object.entries(REALTIME)) {
   const format = apiType === "google" ? "gm_live" : "oa_realtime";
@@ -266,7 +282,9 @@ for (const [apiType, model] of Object.entries(REALTIME)) {
   const t0 = performance.now();
   const r = await realtime(apiType, model);
   writeFileSync(join(dir, "realtime.jsonl"), r.frames.map((f) => JSON.stringify(f)).join("\n"));
-  console.log(`${apiType} realtime: ${r.ok ? "ok" : `failed (${r.why})`} ${Math.round(performance.now() - t0)} ms`);
+  console.log(
+    `${apiType} realtime: ${r.ok ? "ok" : `failed (${r.why})`} ${Math.round(performance.now() - t0)} ms`,
+  );
   if (!r.ok) failed++;
   const golden = new Set(
     readFileSync(join(fixtures, "realtime", `${format}.jsonl`), "utf8")

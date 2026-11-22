@@ -253,6 +253,7 @@ defmodule Ket.AI.Endpoints do
   def generation(env_id, row) do
     u = row.usage
     prompt = u.input + u.cache_read + u.cache_write_5m + u.cache_write_1h
+
     provider =
       Enum.find_value(Snapshot.get(env_id).providers, fn {_, p} ->
         if p.id == row.provider_id, do: p

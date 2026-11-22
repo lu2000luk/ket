@@ -185,7 +185,9 @@ defmodule Ket.Ops.AI.Settings.Update do
     # re-read under lock: `settings` is rewritten whole, a stale copy would revert a concurrent change
     env = Ket.Tenancy.lock_environment(opts[:target].env)
     # keep stored keys the logging settings do not own (drain_max_ms)
-    old = Map.merge(Map.get(env.settings || %{}, "ai", %{}), Ket.AI.Settings.effective(env.settings))
+    old =
+      Map.merge(Map.get(env.settings || %{}, "ai", %{}), Ket.AI.Settings.effective(env.settings))
+
     params = Ket.Op.params(input)
 
     with {:ok, patterns} <- patterns(params, old) do

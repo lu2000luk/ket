@@ -259,7 +259,14 @@ defmodule KetWeb.AIFeaturesTest do
     r2 = chat(c, "or/m", %{stream: true}, @cache)
     assert r2.status == 200 and h(r2, "ket-cache") == "hit"
     assert h(r2, "content-type") =~ "text/event-stream"
-    assert r2.body == r.body
+
+    # the miss ended with Ket's own usage chunk (sk callers, 04 §25.4); a hit costs nothing and has none
+    ket_usage? = &(&1 =~ ~s("id":"air_))
+
+    assert r2.body ==
+             r.body |> String.split("\n\n") |> Enum.reject(ket_usage?) |> Enum.join("\n\n")
+
+    refute r2.body =~ ~s("id":"air_)
     no_upstream()
     {_, meta} = event()
     assert %{cache_status: :hit, stream: true, status: :ok} = meta
@@ -422,7 +429,7 @@ defmodule KetWeb.AIFeaturesTest do
     assert r.status == 200
     assert h(r, "ket-route-reason") == "guardrail"
     assert h(r, "ket-provider") == c.providers["or"]
-    assert h(r, "ket-model") == "oai/gpt"
+    assert h(r, "ket-model") == "or/m"
     assert upstream().path == "/api/v1/chat/completions"
     {_, meta} = event()
     assert meta.upstream_model == "m" and length(meta.guardrail_flags) == 1

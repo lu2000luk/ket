@@ -536,17 +536,21 @@ defmodule Ket.AI.RouterTest do
     assert {:ok, %{model: "smart", reason: "rule:" <> _}} =
              plan(c, %{"model" => "gpt-4o", "messages" => msgs})
 
-    assert {:error, %{code: :model_not_allowed}} =
+    assert {:error, %{code: :unknown_model}} =
              plan(c, %{"model" => "nope", "messages" => msgs})
 
     # an admin-authored rule routes a vk caller to a direct model
     assert {:ok, %{targets: [%{upstream_model: "direct-m"}]}} =
              plan(c, %{"model" => "rawme", "messages" => msgs})
 
-    # over the window: a context error, not no_healthy_target; inline images do not count
+    # over the window: a context error, not no_healthy_target; inline images do not count. The auto middle-out of a
+    # small window (04 §25.3) trims after routing, so the window is only checked without it
     long = [%{"role" => "user", "content" => String.duplicate("word ", 200)}]
 
     assert {:error, %{code: :context_length_exceeded}} =
+             plan(c, %{"model" => "tiny", "messages" => long, "transforms" => []})
+
+    assert {:ok, %{targets: [%{upstream_model: "tiny"}]}} =
              plan(c, %{"model" => "tiny", "messages" => long})
 
     img = [

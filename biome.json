@@ -18,6 +18,7 @@
       "!packages/script-types/test/env",
       "!server/priv/ua_inspector",
       "!server/test/fixtures",
+      "!bench/fixtures",
       "!server/priv/openapi",
       "!apps/web/src/components/ui",
       "!apps/web/src/lib/utils.ts"

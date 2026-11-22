@@ -600,7 +600,6 @@ defmodule KetWeb.Edge.RouterTest do
 
     test "prefixes of subsystems that are not built answer a Ket.Error 404" do
       for path <- [
-            "/ai/v1/chat/completions",
             "/f/v0/x",
             "/c/v0/x",
             "/ofrep/v1/x",
@@ -608,7 +607,7 @@ defmodule KetWeb.Edge.RouterTest do
             "/"
           ] do
         conn = call(:get, path)
-        assert {conn.status, body(conn)["code"]} == {404, "not_found"}
+        assert {conn.status, body(conn)["code"]} == {404, "not_found"}, path
         assert ["application/problem+json" <> _] = get_resp_header(conn, "content-type")
       end
     end
