@@ -7,8 +7,8 @@ defmodule KetWeb.AIDecisionsTest do
   # and the shipped Jev row as smartDecide's default decider. Shares the key cache and the AI snapshot: not async.
   use Ket.RepoCase, async: false
 
+  alias Ket.AI.{Aliases, Catalog, Decide, Decisions, Providers, Snapshot, Usage}
   alias Ket.{Keys, Tenancy}
-  alias Ket.AI.{Aliases, Catalog, Decide, Decisions, Providers}
 
   @fixtures Path.expand("../../../bench/fixtures/ai/kinds", __DIR__)
   @golden ~w(openrouter_decisions openai_chat_decisions anthropic_chat_decisions google_chat_decisions)
@@ -248,7 +248,7 @@ defmodule KetWeb.AIDecisionsTest do
     assert %{model_kind: :decision, translated: false, usage: %{output: 0, input: n}} = event()
     assert n > 0
 
-    p = Ket.AI.Snapshot.get(c.env).providers["or"]
+    p = Snapshot.get(c.env).providers["or"]
 
     assert %{data: %{"kind" => "decision", "price_output" => 0}} =
              Catalog.entry(p, "typesafe/jev-1.14")
@@ -522,7 +522,7 @@ defmodule KetWeb.AIDecisionsTest do
     native =
       ~s({"usage":{"prompt_tokens":7},"q":{"type":"noul","x":{"usage":{"prompt_tokens":0}}}})
 
-    assert {%{"prompt_tokens" => 7}, nil} = Ket.AI.Usage.extract(:or_decision, native)
+    assert {%{"prompt_tokens" => 7}, nil} = Usage.extract(:or_decision, native)
   end
 
   test "a 2xx chat answer outside the schema counts its tokens and falls back to the next target",

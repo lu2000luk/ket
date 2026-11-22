@@ -690,7 +690,12 @@ defmodule Ket.AI.Translate.OAChat do
             {[{:tool_start, i, s(c, "id") || IR.id("call"), s(f, "name") || ""}],
              %{st | tools: Map.put(st.tools, i, true)}}
 
-      args = if (a = s(f, "arguments")) && a != "", do: [{:tool_args, i, a}], else: []
+      args =
+        case s(f, "arguments") do
+          a when a in [nil, ""] -> []
+          a -> [{:tool_args, i, a}]
+        end
+
       {evs ++ start ++ args, st}
     end)
   end

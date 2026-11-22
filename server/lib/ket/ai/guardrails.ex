@@ -37,7 +37,7 @@ defmodule Ket.AI.Guardrails do
   """
   import Ecto.Query
 
-  alias Ket.AI.{Guardrail, Internal, Snapshot, Text}
+  alias Ket.AI.{Guardrail, Internal, Snapshot, Text, Usage}
   alias Ket.AI.Redact.PII, as: Redact
   alias Ket.{Error, Repo}
   alias Ket.Flags.Schema
@@ -108,6 +108,8 @@ defmodule Ket.AI.Guardrails do
   def rules, do: for({id, w, _} <- @rules, do: {id, w})
 
   # compiled at runtime: a compiled :re pattern is not portable across OTP builds
+  # the sources are the module's own @rules, never input
+  # sobelow_skip ["DOS.Regex"]
   defp builtin_rules do
     case :persistent_term.get({__MODULE__, :rules}, nil) do
       nil ->
@@ -161,19 +163,22 @@ defmodule Ket.AI.Guardrails do
         {:error,
          Error.new(:invalid_input, "an environment has at most #{@max_per_env} guardrails")}
       else
-        pos = clamp(attrs[:position], n)
-        shift(env_id, pos, 1)
-
-        with {:ok, attrs} <- normalize(attrs),
-             {:ok, g} <-
-               %Guardrail{env_id: env_id}
-               |> Guardrail.changeset(Map.put(attrs, :position, pos))
-               |> Repo.insert() do
-          changed(env_id)
-          {:ok, g}
-        end
+        insert(env_id, clamp(attrs[:position], n), attrs)
       end
     end)
+  end
+
+  defp insert(env_id, pos, attrs) do
+    shift(env_id, pos, 1)
+
+    with {:ok, attrs} <- normalize(attrs),
+         {:ok, g} <-
+           %Guardrail{env_id: env_id}
+           |> Guardrail.changeset(Map.put(attrs, :position, pos))
+           |> Repo.insert() do
+      changed(env_id)
+      {:ok, g}
+    end
   end
 
   @doc "Updates a guardrail's fields (not its position: `reorder/2`). Returns `{new, old}`."
@@ -212,12 +217,7 @@ defmodule Ket.AI.Guardrails do
       by_id = Map.new(rows, &{&1.id, &1})
 
       if Enum.sort(ids) == Enum.sort(Map.keys(by_id)) and length(Enum.uniq(ids)) == length(ids) do
-        ids
-        |> Enum.with_index()
-        |> Enum.each(fn {id, i} ->
-          from(g in Guardrail, where: g.id == ^id) |> Repo.update_all(set: [position: i])
-        end)
-
+        ids |> Enum.with_index() |> Enum.each(&set_position/1)
         changed(env_id)
         {:ok, ids |> Enum.with_index() |> Enum.map(fn {id, i} -> %{by_id[id] | position: i} end)}
       else
@@ -229,6 +229,9 @@ defmodule Ket.AI.Guardrails do
       end
     end)
   end
+
+  defp set_position({id, i}),
+    do: from(g in Guardrail, where: g.id == ^id) |> Repo.update_all(set: [position: i])
 
   defp fields(g),
     do: %{
@@ -355,16 +358,7 @@ defmodule Ket.AI.Guardrails do
 
     case cfg["patterns"] do
       [_ | _] = ps when length(ps) <= 50 ->
-        Enum.reduce_while(ps, {:ok, []}, fn
-          p, {:ok, acc} when is_binary(p) and byte_size(p) in 1..512 ->
-            case :re.compile(p, [:unicode | opts]) do
-              {:ok, re} -> {:cont, {:ok, [re | acc]}}
-              {:error, _} -> {:halt, {:error, "pattern #{inspect(p)} does not compile"}}
-            end
-
-          p, _ ->
-            {:halt, {:error, "pattern #{inspect(p)} must be a string of 1 to 512 bytes"}}
-        end)
+        Enum.reduce_while(ps, {:ok, []}, &deny_pattern(&1, &2, opts))
         |> case do
           {:ok, res} -> {:ok, %{redact: %{detectors: [], custom: Enum.reverse(res)}}}
           e -> e
@@ -505,6 +499,18 @@ defmodule Ket.AI.Guardrails do
     end
   end
 
+  # admin-configured guardrail patterns, at most 512 bytes each (trusted authors, R-1)
+  # sobelow_skip ["DOS.Regex"]
+  defp deny_pattern(p, {:ok, acc}, opts) when is_binary(p) and byte_size(p) in 1..512 do
+    case :re.compile(p, [:unicode | opts]) do
+      {:ok, re} -> {:cont, {:ok, [re | acc]}}
+      {:error, _} -> {:halt, {:error, "pattern #{inspect(p)} does not compile"}}
+    end
+  end
+
+  defp deny_pattern(p, _acc, _opts),
+    do: {:halt, {:error, "pattern #{inspect(p)} must be a string of 1 to 512 bytes"}}
+
   defp roles(l) when is_list(l) and l != [] do
     if Enum.all?(l, &(&1 in @roles)),
       do: {:ok, Enum.map(l, &String.to_existing_atom/1)},
@@ -517,18 +523,11 @@ defmodule Ket.AI.Guardrails do
     ps
     |> Enum.with_index()
     |> Enum.reduce_while({:ok, []}, fn {p, i}, {:ok, acc} ->
-      {src, w} =
-        case p do
-          %{"pattern" => src} = m -> {src, Map.get(m, "weight", 1.0)}
-          src -> {src, 1.0}
-        end
+      case weighted_pattern(p) do
+        {:ok, w, re} ->
+          {:cont, {:ok, [{"custom_#{i}", w, re} | acc]}}
 
-      with true <- (is_binary(src) and byte_size(src) in 1..512) || :bad,
-           true <- (is_number(w) and w > 0 and w <= 100) || :bad,
-           {:ok, re} <- :re.compile(src, [:unicode, :caseless, :multiline]) do
-        {:cont, {:ok, [{"custom_#{i}", w, re} | acc]}}
-      else
-        _ ->
+        :bad ->
           {:halt,
            {:error,
             "patterns[#{i}] is a regex string (1 to 512 bytes) or {pattern, weight 0 to 100}"}}
@@ -541,6 +540,23 @@ defmodule Ket.AI.Guardrails do
   end
 
   defp weighted(_), do: {:error, "patterns is a list of at most 50 entries"}
+
+  defp weighted_pattern(%{"pattern" => src} = m),
+    do: weighted_pattern(src, Map.get(m, "weight", 1.0))
+
+  defp weighted_pattern(src), do: weighted_pattern(src, 1.0)
+
+  # admin-configured guardrail patterns, at most 512 bytes each (trusted authors, R-1)
+  # sobelow_skip ["DOS.Regex"]
+  defp weighted_pattern(src, w)
+       when is_binary(src) and byte_size(src) in 1..512 and is_number(w) and w > 0 and w <= 100 do
+    case :re.compile(src, [:unicode, :caseless, :multiline]) do
+      {:ok, re} -> {:ok, w, re}
+      {:error, _} -> :bad
+    end
+  end
+
+  defp weighted_pattern(_src, _w), do: :bad
 
   # shortcut: prices come from the guardrail until the catalog (#77) prices the target; then they become optional
   defp price(cfg, k) do
@@ -743,7 +759,7 @@ defmodule Ket.AI.Guardrails do
   def verdict(answer) do
     a = answer |> String.trim() |> String.downcase()
 
-    case Ket.AI.Usage.decode(a) do
+    case Usage.decode(a) do
       %{"flagged" => f} when is_boolean(f) ->
         f
 
@@ -799,32 +815,38 @@ defmodule Ket.AI.Guardrails do
   def post(guards, format, body, back, ctx) do
     ctx = Map.put(ctx, :back, back)
 
-    case Ket.AI.Usage.decode(body) do
-      %{} = decoded ->
-        guards
-        |> Enum.reduce_while({:ok, decoded, []}, fn g, {:ok, d, flags} ->
-          case post_one(g, format, d, ctx) do
-            {:ok, d2} -> {:cont, {:ok, d2, flags}}
-            {:flag, d2} -> {:cont, {:ok, d2, flags ++ [g.id]}}
-            {:error, e} -> {:halt, {:error, e, flags ++ [g.id]}}
-          end
-        end)
-        |> case do
-          {:ok, d, flags} ->
-            {d, _} =
-              if map_size(back) == 0,
-                do: {d, nil},
-                else: Text.map_response(format, d, nil, &{Redact.rehydrate(&1, back), &2})
-
-            {:ok, if(d == decoded, do: body, else: Text.encode(d)), flags}
-
-          e ->
-            e
-        end
-
-      _ ->
-        {:ok, body, []}
+    case Usage.decode(body) do
+      %{} = decoded -> post_decoded(guards, format, body, decoded, ctx)
+      _ -> {:ok, body, []}
     end
+  end
+
+  defp post_decoded(guards, format, body, decoded, ctx) do
+    guards
+    |> Enum.reduce_while({:ok, decoded, []}, &post_step(&1, &2, format, ctx))
+    |> case do
+      {:ok, d, flags} ->
+        d = rehydrate(format, d, ctx.back)
+        {:ok, if(d == decoded, do: body, else: Text.encode(d)), flags}
+
+      e ->
+        e
+    end
+  end
+
+  defp post_step(g, {:ok, d, flags}, format, ctx) do
+    case post_one(g, format, d, ctx) do
+      {:ok, d2} -> {:cont, {:ok, d2, flags}}
+      {:flag, d2} -> {:cont, {:ok, d2, flags ++ [g.id]}}
+      {:error, e} -> {:halt, {:error, e, flags ++ [g.id]}}
+    end
+  end
+
+  defp rehydrate(_format, d, back) when map_size(back) == 0, do: d
+
+  defp rehydrate(format, d, back) do
+    {d, _} = Text.map_response(format, d, nil, &{Redact.rehydrate(&1, back), &2})
+    d
   end
 
   defp post_one(%{check: "moderation"} = g, format, d, ctx) do
@@ -874,7 +896,7 @@ defmodule Ket.AI.Guardrails do
   defp post_act(_g, d, _format), do: {:flag, d}
 
   defp schema_ok?(g, text) do
-    case Ket.AI.Usage.decode(String.trim(text)) do
+    case Usage.decode(String.trim(text)) do
       nil -> false
       v -> Schema.validate(g.cfg.schema, nulls(v)) == :ok
     end

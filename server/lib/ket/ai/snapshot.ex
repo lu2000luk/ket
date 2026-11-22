@@ -33,7 +33,10 @@ defmodule Ket.AI.Snapshot do
     Budgets,
     Catalog,
     DirectModel,
+    Evals,
     Guardrails,
+    LogLevel,
+    Media,
     Prompts,
     Provider,
     Providers,
@@ -41,6 +44,7 @@ defmodule Ket.AI.Snapshot do
     RoutingRules,
     Search,
     Settings,
+    Videos,
     Window
   }
 
@@ -158,57 +162,71 @@ defmodule Ket.AI.Snapshot do
   end
 
   defp load(env_id, now) do
-    direct =
-      from(d in DirectModel,
-        where: d.env_id == ^env_id,
-        select: {{d.provider_id, d.upstream_model}, d.on_client_abort}
-      )
-      |> Repo.all()
-      |> Map.new(fn {k, policy} -> {k, AbortPolicy.compile(policy)} end)
-
     providers = Map.new(Providers.effective(env_id), &{&1.slug, &1})
     env = Tenancy.get_environment(env_id)
+    env_settings = env && env.settings
     project_id = env && env.project_id
     prj = project_id && Tenancy.get_project(project_id)
-    ai = Settings.effective(env && env.settings)
-    aliases = if project_id, do: Aliases.compiled(project_id, env_id), else: %{}
+    aliases = per_project(project_id, &Aliases.compiled(&1, env_id), %{})
     overrides = Catalog.overrides(project_id)
-
-    decider =
-      case aliases["ket.decider"] do
-        %{mapping: nil} -> Catalog.cheapest_decider(Map.values(providers), overrides)
-        _ -> nil
-      end
 
     %{
       providers: providers,
-      direct: direct,
+      direct: direct_models(env_id),
       aliases: aliases,
       overrides: overrides,
-      decider: decider,
-      env: %{
-        org_id: prj && prj.org_id,
-        project_id: env && env.project_id,
-        retention_days: (env && env.retention_days) || 365,
-        tz: if(prj && Window.valid_tz?(prj.timezone), do: prj.timezone, else: "UTC")
-      },
-      settings: %{
-        log_level: Ket.AI.LogLevel.parse(ai["log_level"]),
-        body_retention_days: ai["body_retention_days"],
-        redact: Settings.compile(ai["redact_patterns"])
-      },
+      decider: decider(aliases, providers, overrides),
+      env: env_facts(env, prj),
+      settings: ai_settings(Settings.effective(env_settings)),
       limits: Budgets.compile(env_id),
       drain_max_ms: drain_max_ms(env),
       guardrails: Guardrails.load(env_id),
       prompts: Prompts.load(env_id),
       rules: RoutingRules.compiled(env_id),
       project_id: project_id,
-      media: Ket.AI.Media.settings(env && env.settings),
-      video_ttl_min: Ket.AI.Videos.ttl_min(env && env.settings),
-      presets: if(project_id, do: RequestPresets.compiled(project_id, env_id), else: %{}),
-      search: if(project_id, do: Search.compiled(project_id, env_id), else: []),
-      online_evals: Ket.AI.Evals.load_online(env_id),
+      media: Media.settings(env_settings),
+      video_ttl_min: Videos.ttl_min(env_settings),
+      presets: per_project(project_id, &RequestPresets.compiled(&1, env_id), %{}),
+      search: per_project(project_id, &Search.compiled(&1, env_id), []),
+      online_evals: Evals.load_online(env_id),
       at: now
+    }
+  end
+
+  defp direct_models(env_id) do
+    from(d in DirectModel,
+      where: d.env_id == ^env_id,
+      select: {{d.provider_id, d.upstream_model}, d.on_client_abort}
+    )
+    |> Repo.all()
+    |> Map.new(fn {k, policy} -> {k, AbortPolicy.compile(policy)} end)
+  end
+
+  # `fun.(project_id)`, or `empty` for an env without a project
+  defp per_project(nil, _fun, empty), do: empty
+  defp per_project(project_id, fun, _empty), do: fun.(project_id)
+
+  defp decider(aliases, providers, overrides) do
+    case aliases["ket.decider"] do
+      %{mapping: nil} -> Catalog.cheapest_decider(Map.values(providers), overrides)
+      _ -> nil
+    end
+  end
+
+  defp env_facts(env, prj) do
+    %{
+      org_id: prj && prj.org_id,
+      project_id: env && env.project_id,
+      retention_days: (env && env.retention_days) || 365,
+      tz: if(prj && Window.valid_tz?(prj.timezone), do: prj.timezone, else: "UTC")
+    }
+  end
+
+  defp ai_settings(ai) do
+    %{
+      log_level: LogLevel.parse(ai["log_level"]),
+      body_retention_days: ai["body_retention_days"],
+      redact: Settings.compile(ai["redact_patterns"])
     }
   end
 

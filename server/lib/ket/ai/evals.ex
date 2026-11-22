@@ -15,7 +15,7 @@ defmodule Ket.AI.Evals do
   """
   import Ecto.Query
 
-  alias Ket.AI.{EvalDataset, EvalItem, EvalRun, Evaluator, OnlineEval, Prompts, Snapshot}
+  alias Ket.AI.{EvalDataset, EvalItem, EvalRun, Evaluator, OnlineEval, Prompts, Snapshot, Text}
   alias Ket.AI.Evals.Scorer
   alias Ket.{Error, Repo, Tenancy}
 
@@ -125,36 +125,37 @@ defmodule Ket.AI.Evals do
     tx(fn ->
       with {:ok, d} <- fetch_dataset(project_id, ref),
            :ok <- count_ok(items, d),
-           {:ok, rows} <- normalize_items(items, source) do
-        at = now()
-
-        # ids sorted so the list order (by id) is the insertion order within one millisecond too
-        ids = rows |> Enum.map(fn _ -> Ket.ID.generate("dsi") end) |> Enum.sort()
-
-        rows =
-          rows
-          |> Enum.zip(ids)
-          |> Enum.map(fn {r, id} ->
-            Map.merge(r, %{id: id, dataset_id: d.id, inserted_at: at})
-          end)
-
-        for chunk <- Enum.chunk_every(rows, 200), do: Repo.insert_all(EvalItem, chunk)
-        n = length(rows)
-
-        # conditional: concurrent adds that read the same item_count cannot pass the limit together
-        from(x in EvalDataset,
-          where: x.id == ^d.id and x.item_count + ^n <= ^@max_items_per_dataset
-        )
-        |> Repo.update_all(inc: [item_count: n], set: [updated_at: at])
-        |> case do
-          {1, _} ->
-            {:ok, {%{d | item_count: d.item_count + n, updated_at: at}, Enum.map(rows, & &1.id)}}
-
-          _ ->
-            invalid("a dataset holds at most #{@max_items_per_dataset} items")
-        end
-      end
+           {:ok, rows} <- normalize_items(items, source),
+           do: insert_items(d, rows)
     end)
+  end
+
+  defp insert_items(d, rows) do
+    at = now()
+
+    # ids sorted so the list order (by id) is the insertion order within one millisecond too
+    ids = rows |> Enum.map(fn _ -> Ket.ID.generate("dsi") end) |> Enum.sort()
+
+    rows =
+      rows
+      |> Enum.zip(ids)
+      |> Enum.map(fn {r, id} -> Map.merge(r, %{id: id, dataset_id: d.id, inserted_at: at}) end)
+
+    for chunk <- Enum.chunk_every(rows, 200), do: Repo.insert_all(EvalItem, chunk)
+    n = length(rows)
+
+    # conditional: concurrent adds that read the same item_count cannot pass the limit together
+    from(x in EvalDataset,
+      where: x.id == ^d.id and x.item_count + ^n <= ^@max_items_per_dataset
+    )
+    |> Repo.update_all(inc: [item_count: n], set: [updated_at: at])
+    |> case do
+      {1, _} ->
+        {:ok, {%{d | item_count: d.item_count + n, updated_at: at}, Enum.map(rows, & &1.id)}}
+
+      _ ->
+        invalid("a dataset holds at most #{@max_items_per_dataset} items")
+    end
   end
 
   @doc """
@@ -204,19 +205,20 @@ defmodule Ket.AI.Evals do
     rows
     |> Enum.reject(&(&1 == [""]))
     |> Enum.with_index(2)
-    |> Enum.reduce_while({:ok, []}, fn {row, n}, {:ok, acc} ->
-      if length(row) != length(header) do
-        {:halt, invalid("CSV row #{n} has #{length(row)} fields, the header #{length(header)}")}
-      else
-        case csv_item(Enum.zip(header, row)) do
-          {:ok, item} -> {:cont, {:ok, [item | acc]}}
-          {:error, msg} -> {:halt, invalid("CSV row #{n}: #{msg}")}
-        end
-      end
-    end)
+    |> Enum.reduce_while({:ok, []}, &csv_row(&1, &2, header))
     |> case do
       {:ok, items} -> {:ok, Enum.reverse(items)}
       e -> e
+    end
+  end
+
+  defp csv_row({row, n}, _acc, header) when length(row) != length(header),
+    do: {:halt, invalid("CSV row #{n} has #{length(row)} fields, the header #{length(header)}")}
+
+  defp csv_row({row, n}, {:ok, acc}, header) do
+    case csv_item(Enum.zip(header, row)) do
+      {:ok, item} -> {:cont, {:ok, [item | acc]}}
+      {:error, msg} -> {:halt, invalid("CSV row #{n}: #{msg}")}
     end
   end
 
@@ -306,16 +308,7 @@ defmodule Ket.AI.Evals do
   # one item as row fields, or why it is not valid
   def item(%{} = item) do
     item = Map.new(item, fn {k, v} -> {to_string(k), v} end)
-
-    messages =
-      case {item["input"], item["messages"]} do
-        {s, ms} when is_binary(s) and (is_list(ms) or is_nil(ms)) ->
-          (ms || []) ++ [%{"role" => "user", "content" => s}]
-
-        # a non-list messages is refused by messages_ok/1
-        {_, ms} ->
-          ms
-      end
+    messages = item_messages(item["input"], item["messages"])
 
     input =
       Map.reject(
@@ -324,17 +317,9 @@ defmodule Ket.AI.Evals do
       )
 
     with :ok <- messages_ok(messages),
-         :ok <-
-           if(is_nil(item["variables"]) or is_map(item["variables"]),
-             do: :ok,
-             else: {:error, "variables is an object"}
-           ),
+         :ok <- object_ok(item["variables"], "variables"),
          :ok <- if(input == %{}, do: {:error, "needs input, messages or variables"}, else: :ok),
-         :ok <-
-           if(is_nil(item["metadata"]) or is_map(item["metadata"]),
-             do: :ok,
-             else: {:error, "metadata is an object"}
-           ),
+         :ok <- object_ok(item["metadata"], "metadata"),
          {:ok, expected} <- expected(item["expected"]),
          :ok <- size_ok(input, item["metadata"], expected) do
       {:ok, %{input: input, expected: expected, metadata: item["metadata"] || %{}}}
@@ -342,6 +327,15 @@ defmodule Ket.AI.Evals do
   end
 
   def item(_), do: {:error, "is an object"}
+
+  defp item_messages(s, ms) when is_binary(s) and (is_list(ms) or is_nil(ms)),
+    do: (ms || []) ++ [%{"role" => "user", "content" => s}]
+
+  # a non-list messages is refused by messages_ok/1
+  defp item_messages(_s, ms), do: ms
+
+  defp object_ok(v, _name) when is_nil(v) or is_map(v), do: :ok
+  defp object_ok(_v, name), do: {:error, "#{name} is an object"}
 
   defp messages_ok(nil), do: :ok
 
@@ -361,7 +355,7 @@ defmodule Ket.AI.Evals do
 
   defp expected(nil), do: {:ok, nil}
   defp expected(s) when is_binary(s), do: {:ok, s}
-  defp expected(v), do: {:ok, v |> Ket.AI.Text.encode()}
+  defp expected(v), do: {:ok, Text.encode(v)}
 
   defp size_ok(input, metadata, expected) do
     n =
@@ -461,21 +455,25 @@ defmodule Ket.AI.Evals do
     if length(refs) > @max_evaluators do
       invalid("at most #{@max_evaluators} evaluators")
     else
-      Enum.reduce_while(Enum.uniq(refs), {:ok, []}, fn ref, {:ok, acc} ->
-        case fetch_evaluator(project_id, to_string(ref)) do
-          {:ok, e} -> {:cont, {:ok, [e | acc]}}
-          e -> {:halt, e}
-        end
-      end)
-      |> case do
-        {:ok, es} -> {:ok, Enum.reverse(es)}
-        e -> e
-      end
+      fetch_evaluators(project_id, Enum.uniq(refs))
     end
   end
 
   def evaluators(_project_id, _refs),
     do: invalid("evaluators lists 1 to #{@max_evaluators} evaluators")
+
+  defp fetch_evaluators(project_id, refs) do
+    Enum.reduce_while(refs, {:ok, []}, fn ref, {:ok, acc} ->
+      case fetch_evaluator(project_id, to_string(ref)) do
+        {:ok, e} -> {:cont, {:ok, [e | acc]}}
+        e -> {:halt, e}
+      end
+    end)
+    |> case do
+      {:ok, es} -> {:ok, Enum.reverse(es)}
+      e -> e
+    end
+  end
 
   @doc "The live evaluators among `ids` (deleted ones are skipped)."
   @spec evaluators_by_id([String.t()]) :: [Evaluator.t()]
@@ -527,7 +525,7 @@ defmodule Ket.AI.Evals do
   defp subjects(target, list)
        when is_list(list) and list != [] and length(list) <= @max_subjects do
     Enum.reduce_while(list, {:ok, []}, fn s, {:ok, acc} ->
-      case subject(target, Map.new(s, fn {k, v} -> {to_string(k), v} end)) do
+      case subject(target, string_keys(s)) do
         {:ok, s} -> {:cont, {:ok, [s | acc]}}
         e -> {:halt, e}
       end
@@ -539,6 +537,8 @@ defmodule Ket.AI.Evals do
   end
 
   defp subjects(_target, _list), do: invalid("subjects lists 1 to #{@max_subjects} subjects")
+
+  defp string_keys(m), do: Map.new(m, fn {k, v} -> {to_string(k), v} end)
 
   defp subject(_target, %{"model" => m, "prompt" => nil}), do: subject(nil, %{"model" => m})
 
@@ -652,17 +652,16 @@ defmodule Ket.AI.Evals do
           {:ok, {EvalRun.t(), EvalRun.t()}} | {:error, Error.t()}
   def cancel_run(env_id, id) do
     tx(fn ->
-      with {:ok, r} <- get_run(env_id, id) do
-        if r.status in [:queued, :running] do
-          {:ok,
-           {r |> Ecto.Changeset.change(status: :canceled, finished_at: now()) |> Repo.update!(),
-            r}}
-        else
-          invalid("run #{id} is #{r.status}")
-        end
-      end
+      with {:ok, r} <- get_run(env_id, id), do: cancel(r)
     end)
   end
+
+  defp cancel(%EvalRun{status: status} = r) when status in [:queued, :running],
+    do:
+      {:ok,
+       {r |> Ecto.Changeset.change(status: :canceled, finished_at: now()) |> Repo.update!(), r}}
+
+  defp cancel(r), do: invalid("run #{r.id} is #{r.status}")
 
   # --- online evals -----------------------------------------------------------------------------------------------
 
@@ -690,17 +689,18 @@ defmodule Ket.AI.Evals do
     tx(fn ->
       n = Repo.aggregate(from(o in OnlineEval, where: o.env_id == ^target.env_id), :count)
 
-      with :ok <-
-             if(n < @max_online_per_env,
-               do: :ok,
-               else: invalid("an environment has at most #{@max_online_per_env} online evals")
-             ),
+      with :ok <- online_room(n),
            {:ok, f} <- online_fields(target, %{models: [], enabled: true}, attrs) do
         changed(target.env_id)
         {:ok, Repo.insert!(struct(OnlineEval, Map.put(f, :env_id, target.env_id)))}
       end
     end)
   end
+
+  defp online_room(n) when n < @max_online_per_env, do: :ok
+
+  defp online_room(_n),
+    do: invalid("an environment has at most #{@max_online_per_env} online evals")
 
   @doc "Updates an online eval. Returns `{new, old}`."
   @spec update_online(map(), String.t(), map()) ::

@@ -20,6 +20,7 @@ defmodule Ket.AI.Hooks do
   format's names), `ai.tag`, `ai.set_log_mode`, `ai.set_abort_behavior`; the `ai.conversation.*` effects are the
   router's (`Ket.AI.Conversations.changes/2`).
   """
+  alias Ket.AI.{Catalog, Conversations}
   alias Ket.Scripts.Dispatch
   alias Ket.Scripts.Dispatch.Registry
 
@@ -66,11 +67,11 @@ defmodule Ket.AI.Hooks do
     hooks = if conv.state == "new", do: @conversation_hooks, else: tl(@conversation_hooks)
 
     Enum.reduce(hooks, %{pick: nil, effects: [], status: "none"}, fn hook, acc ->
-      prior = Ket.AI.Conversations.changes(acc.effects, Map.get(snap, :aliases, %{}))
+      prior = Conversations.changes(acc.effects, Map.get(snap, :aliases, %{}))
 
       input = %{
         input
-        | conversation: %{conv | entry: Ket.AI.Conversations.put_changes(conv.entry, prior)}
+        | conversation: %{conv | entry: Conversations.put_changes(conv.entry, prior)}
       }
 
       chain = fn ctx, _result, effects -> chain_conversation(ctx, effects, snap) end
@@ -89,7 +90,7 @@ defmodule Ket.AI.Hooks do
   end
 
   defp chain_conversation(%{"conversation" => %{} = c} = ctx, effects, snap) do
-    ch = Ket.AI.Conversations.changes(effects, Map.get(snap, :aliases, %{}))
+    ch = Conversations.changes(effects, Map.get(snap, :aliases, %{}))
 
     c =
       c
@@ -186,7 +187,7 @@ defmodule Ket.AI.Hooks do
       "models" => models,
       "user" => input.user,
       "client" => f.client,
-      "conversation" => Ket.AI.Conversations.view(Map.get(input, :conversation), models),
+      "conversation" => Conversations.view(Map.get(input, :conversation), models),
       "spending" => spending(),
       "virtualKey" => nil
     }
@@ -216,27 +217,39 @@ defmodule Ket.AI.Hooks do
   def model_refs(snap) do
     by_id = Map.new(Map.values(snap.providers), &{&1.id, &1})
 
-    for {slug, a} <- Enum.sort(Map.get(snap, :aliases, %{})) do
-      t = first_target(a.mapping)
-      p = t && by_id[t["provider_id"]]
-      data = p && entry_data(Ket.AI.Catalog.entry(p, t["upstream_model"], snap.overrides))
-
-      %{
-        "alias" => slug,
-        "id" => a.id || slug,
-        "provider" => p && p.slug,
-        "apiType" => p && to_string(p.api_type),
-        "model" => t && t["upstream_model"],
-        "usageDescription" => a.usage_description,
-        "tags" => a.tags || [],
-        "contextWindow" => (data && data["context_window"]) || 0,
-        "pricing" => %{
-          "inputPerMTokMicros" => (data && data["price_input"]) || 0,
-          "outputPerMTokMicros" => (data && data["price_output"]) || 0
-        }
-      }
-    end
+    for {slug, a} <- Enum.sort(Map.get(snap, :aliases, %{})),
+        do: model_ref(slug, a, by_id, snap.overrides)
   end
+
+  defp model_ref(slug, a, by_id, overrides) do
+    t = first_target(a.mapping)
+    p = t && by_id[t["provider_id"]]
+    data = (p && entry_data(Catalog.entry(p, t["upstream_model"], overrides))) || %{}
+
+    %{
+      "alias" => slug,
+      "id" => a.id || slug,
+      "usageDescription" => a.usage_description,
+      "tags" => a.tags || [],
+      "contextWindow" => data["context_window"] || 0,
+      "pricing" => %{
+        "inputPerMTokMicros" => data["price_input"] || 0,
+        "outputPerMTokMicros" => data["price_output"] || 0
+      }
+    }
+    |> Map.merge(provider_fields(p, t))
+  end
+
+  # `p` is only set when the alias has a first target `t`
+  defp provider_fields(nil, t),
+    do: %{"provider" => nil, "apiType" => nil, "model" => t && t["upstream_model"]}
+
+  defp provider_fields(p, t),
+    do: %{
+      "provider" => p.slug,
+      "apiType" => to_string(p.api_type),
+      "model" => t["upstream_model"]
+    }
 
   defp first_target(%{targets: [t | _]}), do: t
   defp first_target(_), do: nil

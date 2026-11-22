@@ -13,7 +13,7 @@ defmodule Ket.AI.Adapter.OpenAI do
   """
   @behaviour Ket.AI.Adapter
 
-  alias Ket.AI.{Adapter, PromptCache}
+  alias Ket.AI.{Adapter, Formats, PromptCache}
 
   @paths %{
     oa_chat: "/chat/completions",
@@ -30,21 +30,20 @@ defmodule Ket.AI.Adapter.OpenAI do
   def api_type, do: :openai
 
   @impl true
-  def formats(p, kind, _model) do
-    s = p.settings
+  def formats(p, kind, _model), do: kind_formats(kind, p.settings)
 
-    case kind do
-      :chat -> [:oa_chat | if(s["supports_responses"] == true, do: [:oa_resp], else: [])]
-      :embedding -> [:oa_embed]
-      :rerank -> if s["supports_rerank"] == true, do: [:rerank], else: []
-      :image -> [:oa_image]
-      :video -> if s["supports_video"] == true, do: [:oa_video], else: []
-      :tts -> [:oa_speech]
-      :stt -> [:oa_transcribe]
-      :realtime -> if s["supports_realtime"] == false, do: [], else: [:oa_realtime]
-      _ -> []
-    end
-  end
+  defp kind_formats(:chat, s), do: [:oa_chat | only(s["supports_responses"] == true, :oa_resp)]
+  defp kind_formats(:embedding, _s), do: [:oa_embed]
+  defp kind_formats(:rerank, s), do: only(s["supports_rerank"] == true, :rerank)
+  defp kind_formats(:image, _s), do: [:oa_image]
+  defp kind_formats(:video, s), do: only(s["supports_video"] == true, :oa_video)
+  defp kind_formats(:tts, _s), do: [:oa_speech]
+  defp kind_formats(:stt, _s), do: [:oa_transcribe]
+  defp kind_formats(:realtime, s), do: only(s["supports_realtime"] != false, :oa_realtime)
+  defp kind_formats(_kind, _s), do: []
+
+  defp only(true, format), do: [format]
+  defp only(false, _format), do: []
 
   # OpenAI's Videos API names the length `seconds` (a string) and the frame `size` (`1280x720`); `seconds` always comes
   # from the validated `duration` (what the reservation priced), `size` from a `WxH` `resolution` (04 §24.4)
@@ -74,7 +73,7 @@ defmodule Ket.AI.Adapter.OpenAI do
       case b["duration"] do
         d when is_integer(d) -> d
         d when is_float(d) -> trunc(Float.ceil(d))
-        _ -> Ket.AI.Formats.default_video_seconds()
+        _ -> Formats.default_video_seconds()
       end
 
     b = Map.put(b, "seconds", Integer.to_string(secs))

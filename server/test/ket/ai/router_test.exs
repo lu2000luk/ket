@@ -6,7 +6,18 @@ defmodule Ket.AI.RouterTest do
   # snapshot, health table and decision cache: not async.
   use Ket.RepoCase, async: false
 
-  alias Ket.AI.{Aliases, Catalog, Decide, Providers, Router, RoutingRules, Snapshot}
+  alias Ket.AI.{
+    Aliases,
+    Catalog,
+    Decide,
+    Formats,
+    Hooks,
+    Providers,
+    Router,
+    RoutingRules,
+    Snapshot
+  }
+
   alias Ket.AI.Router.Health
   alias Ket.Flags.Expr
   alias Ket.Tenancy
@@ -482,7 +493,7 @@ defmodule Ket.AI.RouterTest do
   # --- review D #76 regressions -------------------------------------------------------------------------------------
 
   defp plan(c, body) do
-    {:ok, req} = Ket.AI.Formats.parse(:oa_chat, JSON.encode!(body), [])
+    {:ok, req} = Formats.parse(:oa_chat, JSON.encode!(body), [])
 
     Router.plan(Snapshot.get(c.env), %{
       env_id: c.env,
@@ -591,7 +602,7 @@ defmodule Ket.AI.RouterTest do
       %{"t" => "ai.tag", "v" => %{"b" => [1], "c" => 2}}
     ]
 
-    assert Ket.AI.Hooks.apply_effects(effects, :oa_chat, acc).tags ==
+    assert Hooks.apply_effects(effects, :oa_chat, acc).tags ==
              %{"a" => ~s({"x":1}), "b" => "[1]", "c" => "2"}
   end
 end
