@@ -74,7 +74,9 @@ defmodule Ket.AI.Playground do
         {:error, %Error{} = e} -> failed(model, e)
       end
 
-    emit(target, run_id, model, r, t0)
+    # the full normalized usage goes to telemetry only (the proxy's shape); the result keeps the short one
+    {full, r} = Map.pop(r, :full_usage)
+    emit(target, run_id, model, r, full, t0)
     Phoenix.PubSub.broadcast(Ket.PubSub, topic(run_id), {:ai_playground, run_id, r})
     r
   end
@@ -154,7 +156,8 @@ defmodule Ket.AI.Playground do
             :cache_write_1h,
             :reasoning
           ]),
-      cost_micros: usage && usage.upstream_cost_micros
+      cost_micros: usage && usage.upstream_cost_micros,
+      full_usage: usage
     }
 
     if s in 200..299 do
@@ -191,7 +194,7 @@ defmodule Ket.AI.Playground do
       error: %{code: Atom.to_string(e.code), message: e.message}
     }
 
-  defp emit(target, run_id, model, r, t0) do
+  defp emit(target, run_id, model, r, usage, t0) do
     :telemetry.execute(
       [:ket, :ai, :request],
       %{duration_us: System.monotonic_time(:microsecond) - t0, overhead_us: 0, ttft_us: nil},
@@ -211,8 +214,8 @@ defmodule Ket.AI.Playground do
         stream: false,
         attempts: 1,
         abort_action: nil,
-        usage: r.usage,
-        usage_estimated: false,
+        usage: usage,
+        usage_estimated: usage == nil,
         finish_reason: r.finish_reason,
         error: r.error && r.error.code,
         status: if(r.ok, do: :ok, else: :error),

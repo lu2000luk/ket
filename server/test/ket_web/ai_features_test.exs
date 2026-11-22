@@ -350,6 +350,17 @@ defmodule KetWeb.AIFeaturesTest do
              })
   end
 
+  test "key keeps include_usage and the forwarded anthropic headers" do
+    k = &Cache.key("env_1", "prv_1", "m", :oa_chat, :chat, true, &1, &2)
+    base = k.(%{"stream_options" => %{"include_usage" => false}}, [])
+    assert base == k.(%{}, [])
+    refute base == k.(%{"stream_options" => %{"include_usage" => true}}, [])
+    refute base == k.(%{}, [{"anthropic-beta", "x"}])
+
+    refute Cache.key("env_1", "p", "m", :oa_chat, :chat, false, %{}) ==
+             Cache.key("env_2", "p", "m", :oa_chat, :chat, false, %{})
+  end
+
   # --- guardrails ---------------------------------------------------------------------------------------------------
 
   test "pre: block before the provider, only for the models it applies to", c do
@@ -626,6 +637,9 @@ defmodule KetWeb.AIFeaturesTest do
 
     metas = for _ <- 1..4, do: elem(event(), 1)
     assert Enum.all?(metas, &(&1.origin == :ket_feature and &1.purpose == "playground"))
+    # the proxy's usage shape (with upstream_cost_micros); no usage is estimated
+    assert Enum.all?(metas, &(&1.usage == nil or Map.has_key?(&1.usage, :upstream_cost_micros)))
+    assert Enum.all?(metas, &(&1.usage_estimated == (&1.usage == nil)))
 
     assert {:error, %{code: :invalid_input}} =
              Ops.run("ai_playground.run", c.actor, %{"env_id" => c.env, "targets" => ["oai/gpt"]})

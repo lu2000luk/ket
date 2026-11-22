@@ -96,11 +96,22 @@ defmodule Ket.AI.Cache do
     end
   end
 
-  @doc "The cache key (hex sha256) of a routed request; `body` is the decoded client body."
-  @spec key(String.t(), String.t(), String.t(), atom(), atom(), boolean(), map()) :: String.t()
-  def key(env_id, provider_id, upstream_model, format, op, stream, body) do
+  @doc """
+  The cache key (hex sha256) of a routed request; `body` is the decoded client body, `headers` the forwarded
+  client headers that change the answer (`anthropic-version`, `anthropic-beta`).
+  """
+  @spec key(String.t(), String.t(), String.t(), atom(), atom(), boolean(), map(), [
+          {String.t(), String.t()}
+        ]) :: String.t()
+  def key(env_id, provider_id, upstream_model, format, op, stream, body, headers \\ []) do
+    # `include_usage` changes the replayed stream (a usage chunk or not); the rest of stream_options does not
+    usage? = match?(%{"stream_options" => %{"include_usage" => true}}, body)
     canon = body |> Map.drop(@dropped) |> canonical()
-    bin = :erlang.term_to_binary({format, op, stream, canon}, [:deterministic])
+
+    bin =
+      :erlang.term_to_binary({format, op, stream, canon, usage?, Enum.sort(headers)}, [
+        :deterministic
+      ])
 
     :crypto.hash(:sha256, [env_id, 0, provider_id, 0, upstream_model, 0, bin])
     |> Base.encode16(case: :lower)

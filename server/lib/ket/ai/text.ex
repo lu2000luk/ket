@@ -5,13 +5,18 @@ defmodule Ket.AI.Text do
 
     * `map_request/4` / `map_response/4` fold a function over the content strings of a decoded request or response
       body (messages, system prompts, contents, outputs), rewriting them; structural strings (`role`, `type`, ids,
-      tool names, media data and URLs) are skipped.
+      tool names, media URLs, base64 media `data`) are skipped, but never inside tool arguments (`input`, `args`,
+      `arguments`), where every string is the caller's. Signed or opaque reasoning (`thinking`, `redacted_thinking`,
+      `reasoning` blocks) is left untouched: a rewrite would break its signature.
     * `output/2` is the assistant text of a non-streamed response (first choice or candidate).
     * `sse_output/2` rebuilds the assistant text of a streamed response from its SSE bytes.
   """
 
-  @skip ~w(role type id tool_call_id tool_use_id call_id name media_type mime_type mimeType data url
+  @skip ~w(role type id tool_call_id tool_use_id call_id name media_type mime_type mimeType url
     image_url file_id signature model cache_control finish_reason stop_reason finishReason object status)
+  # objects whose strings are all caller data: walked without skipping any key
+  @raw ~w(input args arguments)
+  @signed ~w(thinking redacted_thinking reasoning)
 
   @request_roots %{
     oa_chat: ["messages"],
@@ -60,7 +65,7 @@ defmodule Ket.AI.Text do
     Enum.reduce(roots, {body, acc}, fn root, {b, acc} ->
       case b do
         %{^root => v} ->
-          {v, acc} = walk(v, acc, fun)
+          {v, acc} = walk(v, acc, fun, false)
           {Map.put(b, root, v), acc}
 
         _ ->
@@ -71,25 +76,36 @@ defmodule Ket.AI.Text do
 
   defp map_roots(body, _roots, acc, _fun), do: {body, acc}
 
-  defp walk(s, acc, fun) when is_binary(s), do: fun.(s, acc)
+  defp walk(s, acc, fun, _raw) when is_binary(s), do: fun.(s, acc)
 
-  defp walk(l, acc, fun) when is_list(l) do
-    {l, acc} = Enum.map_reduce(l, acc, &walk(&1, &2, fun))
-    {l, acc}
-  end
+  defp walk(l, acc, fun, raw) when is_list(l),
+    do: Enum.map_reduce(l, acc, &walk(&1, &2, fun, raw))
 
-  defp walk(%{} = m, acc, fun) do
-    Enum.reduce(m, {m, acc}, fn
-      {k, _v}, {m, acc} when k in @skip ->
+  defp walk(%{} = m, acc, fun, true), do: walk_map(m, acc, fun, fn _k -> true end)
+  defp walk(%{"type" => t} = m, acc, _fun, false) when t in @signed, do: {m, acc}
+  defp walk(%{} = m, acc, fun, false), do: walk_map(m, acc, fun, &(&1 in @raw))
+
+  defp walk(v, acc, _fun, _raw), do: {v, acc}
+
+  defp walk_map(m, acc, fun, raw?) do
+    Enum.reduce(m, {m, acc}, fn {k, v}, {m, acc} ->
+      if not raw?.(k) and skip?(k, m) do
         {m, acc}
-
-      {k, v}, {m, acc} ->
-        {v, acc} = walk(v, acc, fun)
+      else
+        {v, acc} = walk(v, acc, fun, raw?.(k))
         {Map.put(m, k, v), acc}
+      end
     end)
   end
 
-  defp walk(v, acc, _fun), do: {v, acc}
+  # `data` is media only beside a base64 / mime / audio-format tag (Anthropic `source`, Gemini `inlineData`, OpenAI
+  # `input_audio`); a plain-text document's `data` is read by the model
+  defp skip?("data", m),
+    do:
+      m["type"] == "base64" or Map.has_key?(m, "mimeType") or Map.has_key?(m, "mime_type") or
+        Map.has_key?(m, "format")
+
+  defp skip?(k, _m), do: k in @skip
 
   @doc "The assistant text of a decoded non-streamed response (first choice / candidate); `\"\"` when none."
   @spec output(atom(), map()) :: String.t()

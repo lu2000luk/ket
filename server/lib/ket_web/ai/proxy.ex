@@ -276,7 +276,8 @@ defmodule KetWeb.AI.Proxy do
     else
       req = decoded(req)
 
-      with {:ok, r} <-
+      with {:ok, _} <- json_object(req.body),
+           {:ok, r} <-
              Guardrails.pre(pre, %{
                format: req.format,
                body: req.body,
@@ -329,7 +330,8 @@ defmodule KetWeb.AI.Proxy do
                 req.format,
                 req.op,
                 req.stream,
-                req.body
+                req.body,
+                Adapter.forward(conn.req_headers, ["anthropic-version", "anthropic-beta"])
               )
 
             {Map.merge(o, %{key: key, status: if(o.read, do: :miss, else: :bypass), warning: nil}),
@@ -929,8 +931,10 @@ defmodule KetWeb.AI.Proxy do
     status = if status == :ok and failed, do: :upstream_error, else: status
     {conn, status, flags} = finish_stream(acc, ctx, r, n, t_sent, t_head, status)
 
-    if write_cache and status == :ok and is_list(acc.buf) and acc.size <= @cache_entry_max,
-      do: store(ctx, fn -> %{status: r.status, chunks: Enum.reverse(acc.buf), usage: seen} end)
+    # only a stream that reached its terminal event: a clean close mid-answer is not replayed
+    if write_cache and status == :ok and scan.finish != nil and is_list(acc.buf) and
+         acc.size <= @cache_entry_max,
+       do: store(ctx, fn -> %{status: r.status, chunks: Enum.reverse(acc.buf), usage: seen} end)
 
     usage_fields =
       if n == 0 do

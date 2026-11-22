@@ -7,7 +7,10 @@ defmodule Ket.AI.Redact.PII do
       area rules), `ip` (IPv4 and IPv6, checked by `:inet`), `secret` (`sk-…`, `ghp_…`, `AKIA…`, JWTs, `ket_*_`
       keys)
     * custom patterns: `:re` patterns compiled by `compile_custom/1`, run with a match limit so a pattern cannot
-      spin on hostile input (a value over 1 MB is cut to its first 1 MB for them).
+      spin on hostile input. They fail closed: a value over 1 MB, or one that trips the match limit, counts as a hit
+      (`any?/2`) and is redacted whole (`redact/3`).
+
+  The built-in patterns are linear on hostile input (bounded runs, lookbehind-anchored starts).
 
   `redact/3` replaces every hit with a placeholder (`[EMAIL_1]`, `[CARD_2]`, `[REDACTED_1]` for custom ones) that is
   stable within one request: the same value gets the same placeholder. The state's `back` map turns placeholders
@@ -31,14 +34,15 @@ defmodule Ket.AI.Redact.PII do
   @custom_max 1_048_576
   @match_limit 1_000_000
 
-  @email ~r/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/
+  # lookbehind: only the start of a local-part run is tried, so `aaa…a@` stays linear
+  @email ~r/(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/
   @phone ~r/(?<![\w+])\+?\d[\d ().-]{7,18}\d(?!\w)/
   @card ~r/(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)/
   @iban ~r/\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]){11,30}\b/
   @ssn ~r/(?<!\d)(\d{3})-(\d{2})-(\d{4})(?!\d)/
   @ipv4 ~r/(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?![\d.])/
   @ipv6 ~r/(?<![0-9A-Fa-f:])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![0-9A-Fa-f:])/
-  @secret ~r/\b(?:sk-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{36}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}|ket_(?:sk|vk|pk|pat|sat)_[A-Za-z0-9]{16,})/
+  @secret ~r/\b(?:sk-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{36}|AKIA[0-9A-Z]{16}|(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}|ket_(?:sk|vk|pk|pat|sat)_[A-Za-z0-9]{16,})/
 
   @type state :: %{seen: %{String.t() => String.t()}, back: %{String.t() => String.t()}, n: map()}
   @type compiled :: %{detectors: [String.t()], custom: [term()]}
@@ -78,7 +82,7 @@ defmodule Ket.AI.Redact.PII do
   @spec scan(String.t(), compiled()) :: [{String.t(), String.t()}]
   def scan(text, c) do
     builtin = for d <- c.detectors, v <- hits(d, text), do: {d, v}
-    custom = for re <- c.custom, v <- custom_hits(re, text), do: {"custom", v}
+    custom = for re <- c.custom, v <- custom_values(re, text), do: {"custom", v}
     builtin ++ custom
   end
 
@@ -87,7 +91,7 @@ defmodule Ket.AI.Redact.PII do
   def any?(text, c),
     do:
       Enum.any?(c.detectors, &(hits(&1, text) != [])) or
-        Enum.any?(c.custom, &(custom_hits(&1, text) != []))
+        Enum.any?(c.custom, &(custom_values(&1, text) != []))
 
   @doc "`text` with every hit replaced by its placeholder; the state remembers the mapping."
   @spec redact(String.t(), compiled(), state()) :: {String.t(), state()}
@@ -98,7 +102,7 @@ defmodule Ket.AI.Redact.PII do
       |> Enum.reduce({text, state}, fn d, {t, s} -> replace(t, hits(d, t), d, s) end)
 
     Enum.reduce(c.custom, {text, state}, fn re, {t, s} ->
-      replace(t, custom_hits(re, t), "custom", s)
+      replace(t, custom_values(re, t), "custom", s)
     end)
   end
 
@@ -168,9 +172,10 @@ defmodule Ket.AI.Redact.PII do
 
   defp matches(re, t), do: re |> Regex.scan(t) |> Enum.map(&hd/1)
 
-  defp custom_hits(re, t) do
-    t = if byte_size(t) > @custom_max, do: binary_part(t, 0, @custom_max), else: t
+  # fail closed: a text too large or too hard to check is one hit, the whole text
+  defp custom_values(_re, t) when byte_size(t) > @custom_max, do: [t]
 
+  defp custom_values(re, t) do
     case :re.run(t, re, [
            :global,
            :report_errors,
@@ -178,7 +183,8 @@ defmodule Ket.AI.Redact.PII do
            {:match_limit, @match_limit}
          ]) do
       {:match, ms} -> ms |> List.flatten() |> Enum.reject(&(&1 == ""))
-      _ -> []
+      :nomatch -> []
+      {:error, _} -> if t == "", do: [], else: [t]
     end
   end
 
