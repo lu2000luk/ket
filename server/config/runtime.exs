@@ -27,6 +27,8 @@ case result do
       crash_spool_max_bytes: boot[:crash_spool_max_bytes],
       crash_spool_retention_s: boot[:crash_spool_retention_s]
 
+    config :ket, Ket.AI.Cache, max_mb: boot[:ai_resp_cache_mb], valkey_url: boot[:valkey_url]
+
   {:error, message} ->
     IO.puts(:stderr, "ket: invalid configuration: " <> message)
     System.halt(1)

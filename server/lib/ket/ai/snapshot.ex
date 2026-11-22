@@ -1,12 +1,14 @@
 defmodule Ket.AI.Snapshot do
   @moduledoc """
   The env AI snapshot of 04 §4.3 for the hot path: ETS `:ket_ai_snapshot`, one entry per environment holding its
-  effective providers compiled with that environment's key (`Ket.AI.Providers.effective/1`) and its direct-access
-  models (OD-57). A request reads it with one ETS lookup; no app-DB call while the entry is fresh.
+  effective providers compiled with that environment's key (`Ket.AI.Providers.effective/1`), its direct-access
+  models (OD-57), its compiled guardrails (`Ket.AI.Guardrails.load/1`, §14) and its labelled prompt versions
+  (`Ket.AI.Prompts.load/1`, §15.1). A request reads it with one ETS lookup; no app-DB call while the entry is fresh.
 
   The request process that misses loads the entry (one effective-set read plus the 60 s secrets cache). An entry
   lives `@ttl_ms` (the secrets cache TTL, so a rotated key reaches the proxy within about two minutes) and is dropped
-  on `{:ai_providers_changed, org_id}` or `{:secrets_changed, _}` (every entry) or `{:ai_direct_models_changed, env_id}` (that env), flushed
+  on `{:ai_providers_changed, org_id}` or `{:secrets_changed, _}` (every entry) or `{:ai_direct_models_changed, env_id}` (that
+  env: direct models, guardrails or prompt labels changed), flushed
   locally by the writer and on other nodes by this process's PubSub subscription.
 
   Without the `ai` role running (no table) `get/1` loads uncached.
@@ -15,7 +17,7 @@ defmodule Ket.AI.Snapshot do
 
   import Ecto.Query
 
-  alias Ket.AI.{DirectModel, Provider, Providers}
+  alias Ket.AI.{DirectModel, Guardrails, Prompts, Provider, Providers}
   alias Ket.{Error, Repo}
 
   @table :ket_ai_snapshot
@@ -24,6 +26,8 @@ defmodule Ket.AI.Snapshot do
   @type t :: %{
           providers: %{String.t() => Provider.t()},
           direct: %{{String.t(), String.t()} => :cancel | :drain},
+          guardrails: [Guardrails.compiled()],
+          prompts: %{{String.t(), String.t()} => Ket.AI.PromptVersion.t()},
           at: integer()
         }
 
@@ -94,6 +98,8 @@ defmodule Ket.AI.Snapshot do
     %{
       providers: Map.new(Providers.effective(env_id), &{&1.slug, &1}),
       direct: direct,
+      guardrails: Guardrails.load(env_id),
+      prompts: Prompts.load(env_id),
       at: now
     }
   end
