@@ -933,31 +933,59 @@ export const experiments = {
 };
 
 // 05 §8.6: behavior policies (bridge ops = the policies.* Ops, capability `policies`)
+// a user as the policies.* Ops take it: user_id (usr_ id) and/or app_user_id (the bucketing unit)
+function policyUser(u: unknown): Obj {
+  if (typeof u === "string") return u.startsWith("usr_") ? { user_id: u } : { app_user_id: u };
+  const o = (u ?? {}) as { id?: string; appId?: string | null };
+  if (!o.id && !o.appId) throw new KetError("invalid_input", "expected a user (usr_… id or appId)");
+  return { user_id: o.id || undefined, app_user_id: o.appId || undefined };
+}
+
 function policyHandle(key: string) {
   return {
     get: () => cur().call("policies.get", { id: key }),
     async update(patch: Obj) {
-      // shortcut: patch.status (pause/resume) needs the lifecycle Ops of #153 and is not sent yet
       const targets = patch.targets as ReadonlyArray<{ key: string; weight: number }> | undefined;
-      await cur().call("policies.update", {
-        id: key,
-        preset: patch.preset,
-        explore_bp: patch.exploreBp,
-        holdout_bp: patch.holdoutBp,
-        delta_source: patch.deltaSource,
-        min_margin_z: patch.minMarginZ,
-        caps: patch.caps,
-        target_weights: targets
-          ? Object.fromEntries(targets.map((t) => [t.key, t.weight]))
-          : undefined,
-      });
+      const { status, ...rest } = patch;
+      if (Object.keys(rest).length > 0 || status === undefined)
+        await cur().call("policies.update", {
+          id: key,
+          preset: patch.preset,
+          explore_bp: patch.exploreBp,
+          holdout_bp: patch.holdoutBp,
+          delta_source: patch.deltaSource,
+          min_margin_z: patch.minMarginZ,
+          caps: patch.caps,
+          target_weights: targets
+            ? Object.fromEntries(targets.map((t) => [t.key, t.weight]))
+            : undefined,
+        });
+      // "active" starts a draft and resumes a paused or halted policy; "paused" pauses it
+      if (status === "active") await cur().call("policies.start", { id: key });
+      else if (status === "paused") await cur().call("policies.pause", { id: key });
+      else if (status !== undefined)
+        throw new KetError("invalid_input", 'status must be "active" or "paused"');
     },
+    start: () => cur().call("policies.start", { id: key }),
+    pause: () => cur().call("policies.pause", { id: key }),
+    resume: () => cur().call("policies.resume", { id: key }),
+    halt: (o: { note?: string } = {}) => cur().call("policies.halt", { id: key, note: o.note }),
+    assign: (o: { mode?: "full" | "incremental"; wait?: boolean } = {}) =>
+      cur().call("policies.assign", { id: key, mode: o.mode, wait: o.wait }),
+    preview: (o: { sample?: number; minMarginZ?: number } = {}) =>
+      cur().call("policies.preview", { id: key, sample: o.sample, min_margin_z: o.minMarginZ }),
     fit: (o: { wait?: boolean } = {}) => cur().call("policies.fit", { id: key, wait: o.wait }),
     model: (version?: number) => cur().call("policies.model", { id: key, version }),
     models: (o: { limit?: number; after?: string } = {}) =>
       cur().call("policies.models", { id: key, limit: o.limit, after: o.after }),
-    assignment: (user: unknown) => cur().call("policies.assignment", { id: key, user: uref(user) }),
-    explain: (user: unknown) => cur().call("policies.explain", { id: key, user: uref(user) }),
+    async assignment(user: unknown) {
+      const r = await cur().call<{ assignment: unknown }>("policies.assignment", {
+        id: key,
+        ...policyUser(user),
+      });
+      return r.assignment ?? null;
+    },
+    explain: (user: unknown) => cur().call("policies.explain", { id: key, ...policyUser(user) }),
   };
 }
 
