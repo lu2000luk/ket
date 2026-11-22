@@ -3,7 +3,7 @@ defmodule Ket.AI.Snapshot do
   The env AI snapshot of 04 §4.3 for the hot path: ETS `:ket_ai_snapshot`, one entry per environment holding its
   effective providers compiled with that environment's key (`Ket.AI.Providers.effective/1`), its direct-access
   models (OD-57), the project's aliases with this environment's mappings (`Ket.AI.Aliases.compiled/2`, 04 §6.2), its
-  catalog overrides and the default `ket.decider` target (§7.5) when that alias has no mapping. A request reads it with one ETS lookup; no app-DB call while the entry is fresh.
+  catalog overrides, its project id and media settings (`Ket.AI.Media.settings/1`, #141) and the default `ket.decider` target (§7.5) when that alias has no mapping. A request reads it with one ETS lookup; no app-DB call while the entry is fresh.
 
   The request process that misses loads the entry (one effective-set read plus the 60 s secrets cache). An entry
   lives `@ttl_ms` (the secrets cache TTL, so a rotated key reaches the proxy within about two minutes) and is dropped
@@ -29,6 +29,8 @@ defmodule Ket.AI.Snapshot do
           aliases: %{String.t() => map()},
           overrides: map(),
           decider: {Provider.t(), String.t()} | nil,
+          project_id: String.t() | nil,
+          media: map(),
           at: integer()
         }
 
@@ -119,7 +121,8 @@ defmodule Ket.AI.Snapshot do
       |> Map.new()
 
     providers = Map.new(Providers.effective(env_id), &{&1.slug, &1})
-    project_id = with %{project_id: pid} <- Tenancy.get_environment(env_id), do: pid
+    env = Tenancy.get_environment(env_id)
+    project_id = with %{project_id: pid} <- env, do: pid
     aliases = if project_id, do: Aliases.compiled(project_id, env_id), else: %{}
     overrides = Catalog.overrides(project_id)
 
@@ -135,6 +138,8 @@ defmodule Ket.AI.Snapshot do
       aliases: aliases,
       overrides: overrides,
       decider: decider,
+      project_id: project_id,
+      media: Ket.AI.Media.settings(env && env.settings),
       at: now
     }
   end

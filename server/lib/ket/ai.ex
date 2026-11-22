@@ -9,7 +9,9 @@ defmodule Ket.AI do
   `Ket.AI.Usage` (passthrough usage, §3.4, §5.5). The `/ai/` routes are `KetWeb.AI`. Ops: `ai_providers.*` and
   `ai_direct_models.*` (`Ket.Ops.AI.*`). Model registry (#75): `Ket.AI.Catalog` (shipped `priv/ai/catalog.json`, the
   daily OpenRouter sync `Ket.AI.Jobs.CatalogSync`, per-project overrides) and `Ket.AI.Aliases` (alias definitions and
-  per-env mappings, resolved by `Ket.AI.Snapshot`); Ops `ai_aliases.*` and `ai_catalog.*`.
+  per-env mappings, resolved by `Ket.AI.Snapshot`); Ops `ai_aliases.*` and `ai_catalog.*`. Generated media (#141):
+  `Ket.AI.Media` (env media settings, stored outputs, `/ai/v1/outputs`) and its daily retention job
+  `Ket.AI.Jobs.PruneMedia`.
   """
   use Boundary,
     deps: [
@@ -19,6 +21,7 @@ defmodule Ket.AI do
       Ket.Repo,
       Ket.Scripts,
       Ket.Secrets,
+      Ket.Storage,
       Ket.Tenancy,
       Ket.Types.JSON,
       Ket.Vault
@@ -35,6 +38,8 @@ defmodule Ket.AI do
       DirectModel,
       Formats,
       Jobs.CatalogSync,
+      Jobs.PruneMedia,
+      Media,
       ModelAlias,
       Presets,
       Probe,
@@ -50,6 +55,6 @@ defmodule Ket.AI do
     ]
 
   @doc false
-  # Oban: the daily catalog sync (04 §6.1); the job itself checks KET_AI_CATALOG_SYNC
-  def jobs, do: [crontab: [Ket.AI.Jobs.CatalogSync.cron()]]
+  # Oban: the daily catalog sync (04 §6.1; the job itself checks KET_AI_CATALOG_SYNC) and media retention (§24.8)
+  def jobs, do: [crontab: [Ket.AI.Jobs.CatalogSync.cron(), Ket.AI.Jobs.PruneMedia.cron()]]
 end
