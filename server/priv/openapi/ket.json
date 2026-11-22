@@ -529,6 +529,13 @@
             "x-struct": null,
             "x-validate": null
           },
+          "policy_id": {
+            "description": "the behavior policy this experiment evaluates (05 §8.6.5; arms holdout / explore / policy, driven by the policy's lifecycle)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "primary_metric_id": {
             "type": "string",
             "x-struct": null,
@@ -579,10 +586,11 @@
             "x-validate": null
           },
           "stop_reason": {
-            "description": "why it stopped: experiments.stop, or a breached guardrail with stop_on_guardrail",
+            "description": "why it stopped: experiments.stop, a breached guardrail with stop_on_guardrail, or its policy was deleted",
             "enum": [
               "manual",
-              "guardrail"
+              "guardrail",
+              "policy_deleted"
             ],
             "nullable": true,
             "type": "string",
@@ -4077,6 +4085,13 @@
             "x-struct": null,
             "x-validate": null
           },
+          "badge": {
+            "description": "\"possibly biased (observational)\" when biased, else null",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "biased": {
             "description": "possibly biased (observational) model",
             "type": "boolean",
@@ -6795,6 +6810,126 @@
         "x-struct": "Elixir.Ket.Ops.Admin.Config.Output",
         "x-validate": null
       },
+      "PolicyResults": {
+        "properties": {
+          "arms": {
+            "items": {
+              "properties": {
+                "arm": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "share": {
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "badge": {
+            "description": "\"possibly biased (observational)\" when biased, else null",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "biased": {
+            "description": "the serving model used observational data",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "control": {
+            "description": "the comparison arm: holdout, or explore without a holdout",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "experiment_id": {
+            "description": "null before the first start",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "experiment_status": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "halt_reason": {
+            "description": "{reason: manual | srm | guardrail | primary_metric, note?, breached?, srm?, at, experiment_id}",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "halted": {
+            "description": "policies.check: this check halted the policy",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "policy_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "readout": {
+            "description": "experiments.readout of the latest analysis (verdict, summary, facts, banners)",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "result": {
+            "description": "the latest analysis: {computed_at, window_end, result} (05 §8.4 shape: srm, guardrails, metrics per arm vs the control, banners, vs_explore: the policy arm against the explore arm or null)",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "started_at": {
+            "description": "the analysis window's start (each start, resume and share change restarts it)",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "learning",
+              "active",
+              "paused",
+              "halted"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "PolicyResults",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Policies.Results.Output",
+        "x-validate": null
+      },
       "EventsListOutput": {
         "properties": {
           "events": {
@@ -7603,6 +7738,13 @@
               "changed": {
                 "description": "users whose assignment changed",
                 "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "decide": {
+                "description": "with a policies.decide hook: batches, overridden, invalid (ignored overrides), failed (batches where the hook failed on the last attempt: the model's choice stood)",
+                "nullable": true,
+                "type": "object",
                 "x-struct": null,
                 "x-validate": null
               },
@@ -18262,6 +18404,69 @@
         ],
         "x-ket-confirm": "never",
         "x-ket-permission": "config:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/policies/{id}/results": {
+      "get": {
+        "callbacks": {},
+        "description": "The policy's experiment (created by policies.start): random arms by the policy's bucket on its first candidate\nflag, holdout (the fallback), explore (uniform random variants) and policy (personalized), compared on the\ntarget distance (ket-policy-distance, lower is better) and the owner's metrics. Returns the latest analysis\n(policy and explore vs the holdout, plus vs_explore: policy vs explore), its readout, the arms and the\n\"possibly biased (observational)\" badge of the serving model. Hourly checks halt the policy on harm (SRM, a\nbreached guardrail or the primary metric worse in the policy arm); policies.check runs one now.\n",
+        "operationId": "policies.results",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`pol_` id or the policy key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`pol_` id or the policy key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyResults"
+                }
+              }
+            },
+            "description": "Read a behavior policy's evaluation"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read a behavior policy's evaluation",
+        "tags": [
+          "experiments"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "experiments:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
@@ -36871,7 +37076,7 @@
     "/api/v1/environments/{env_id}/policies/{id}/halt": {
       "post": {
         "callbacks": {},
-        "description": "Halts a policy now (as its guardrails do on harm): every user gets the fallback of its flags' policy rules,\nhalt_reason records {reason: \"manual\", note, at}. policies.resume restarts it.\n",
+        "description": "Halts a policy now (as its guardrails do on harm): every user gets the fallback of its flags' policy rules,\nhalt_reason records {reason: \"manual\", note, at, experiment_id}; the webhook policy.halted fires.\npolicies.resume restarts it.\n",
         "operationId": "policies.halt",
         "parameters": [
           {
@@ -46789,7 +46994,7 @@
     "/api/v1/environments/{env_id}/policies/{id}/resume": {
       "post": {
         "callbacks": {},
-        "description": "Resumes a paused or halted policy: learning, or active when its current model is ready; a halted policy's\nhalt_reason is cleared. Check why it halted (halt_reason, the policy experiment) before resuming.\n",
+        "description": "Resumes a paused or halted policy: learning, or active when its current model is ready; a halted policy's\nhalt_reason is cleared and its experiment restarts (a fresh window: the harm that halted it is not carried\nover). Check why it halted (halt_reason, policies.results) before resuming.\n",
         "operationId": "policies.resume",
         "parameters": [
           {
@@ -46817,6 +47022,50 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "guardrail_metrics": {
+                    "description": "harm on any of these in the policy arm halts the policy",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 20,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "primary_metric": {
+                    "description": "metric id or key the policy is judged on (default ket-policy-distance, the target distance)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "secondary_metrics": {
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 20,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Policies.Resume.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -48901,10 +49150,74 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/environments/{env_id}/policies/{id}/check": {
+      "post": {
+        "callbacks": {},
+        "description": "Analyzes a learning or active policy's experiment now (at most once a minute) and applies its guardrails, as\nthe hourly check does: a sample ratio mismatch, a breached guardrail metric in the policy arm, or the policy\narm worse than the comparison arm (holdout, else explore) on the primary metric (one-sided, sequential) halts\nthe policy (every user gets the fallback; webhook policy.halted). Returns the new results; halted is true when\nthis check halted it.\n",
+        "operationId": "policies.check",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`pol_` id or the policy key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`pol_` id or the policy key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyResults"
+                }
+              }
+            },
+            "description": "Check a behavior policy's guardrails now"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Check a behavior policy's guardrails now",
+        "tags": [
+          "experiments"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-long-running": true,
+        "x-ket-permission": "experiments:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/policies/{id}/start": {
       "post": {
         "callbacks": {},
-        "description": "Starts a draft, paused or halted policy: its flags' policy rules (flags.update adds one: {\"policy\": {\"id\",\n\"fallback\"}}) begin serving: the holdout share gets the fallback, the explore share a uniform random variant\n(this is what fits learn from), the rest the variants the policy assigned them. Status learning until a fit\nfinds an exploitable variant (every non-explore user gets the fallback meanwhile), active when the current\nmodel is ready. Fits run daily; assignments after each fit and hourly.\n",
+        "description": "Starts a draft, paused or halted policy: its flags' policy rules (flags.update adds one: {\"policy\": {\"id\",\n\"fallback\"}}) begin serving: the holdout share gets the fallback, the explore share a uniform random variant\n(this is what fits learn from), the rest the variants the policy assigned them. Status learning until a fit\nfinds an exploitable variant (every non-explore user gets the fallback meanwhile), active when the current\nmodel is ready. Fits run daily; assignments after each fit and hourly. Also (re)starts the policy's\nexperiment (holdout vs explore vs policy arms on the first candidate flag; primary_metric default: the target\ndistance); hourly guardrail checks halt the policy on harm (policies.results, policies.check).\n",
         "operationId": "policies.start",
         "parameters": [
           {
@@ -48932,6 +49245,50 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "guardrail_metrics": {
+                    "description": "harm on any of these in the policy arm halts the policy",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 20,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "primary_metric": {
+                    "description": "metric id or key the policy is judged on (default ket-policy-distance, the target distance)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "secondary_metrics": {
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 20,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Policies.Start.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
