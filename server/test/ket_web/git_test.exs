@@ -106,6 +106,10 @@ defmodule KetWeb.GitTest do
     req(:post, "/acme/app.git/git-upload-pack", body, [dev(), @v2])
   end
 
+  # the commit the env refs of a new project's production were synthesized at
+  defp env_hex(c),
+    do: Object.hex(Store.ref(Store.get_repo(c.prj.id), "refs/heads/env/production").sha)
+
   # a commit with one file, its tree and blob, as objects
   defp one_commit(path, text, parents \\ []) do
     b = blob(text)
@@ -240,16 +244,23 @@ defmodule KetWeb.GitTest do
       assert req(:get, "/acme/app.git/HEAD", "", [dev()]).status == 404
     end
 
-    test "an empty repo: unborn HEAD, receive-pack advertises capabilities^{}" do
-      assert ls_refs() == ["unborn HEAD symref-target:refs/heads/main"]
+    test "a new project: unborn HEAD, the synthesized env refs; receive-pack advertises them",
+         c do
+      refs = ls_refs()
+      env = env_hex(c)
 
-      [_service, adv] =
+      assert refs == [
+               "unborn HEAD symref-target:refs/heads/main",
+               "#{env} refs/heads/env/production",
+               "#{env} refs/ket/deployed/production"
+             ]
+
+      [_service, adv | _] =
         lines(
           req(:get, "/acme/app.git/info/refs?service=git-receive-pack", "", [dev()]).resp_body
         )
 
-      assert adv =~
-               "0000000000000000000000000000000000000000 capabilities^{}\0report-status side-band-64k atomic"
+      assert adv =~ "#{env} refs/heads/env/production\0report-status side-band-64k atomic"
     end
 
     test "push, ls-refs (symrefs, peel, ref-prefix), fetch and include-tag", c do
@@ -278,9 +289,13 @@ defmodule KetWeb.GitTest do
 
       hex = Object.hex(c1)
 
+      env = env_hex(c)
+
       assert ls_refs() == [
                "#{hex} HEAD symref-target:refs/heads/main",
+               "#{env} refs/heads/env/production",
                "#{hex} refs/heads/main",
+               "#{env} refs/ket/deployed/production",
                "#{Object.hex(sha(tag))} refs/tags/v1 peeled:#{hex}"
              ]
 
@@ -403,7 +418,7 @@ defmodule KetWeb.GitTest do
           push_body(
             [
               {nil, c1, "refs/heads/main"},
-              {nil, c1, "refs/heads/env/production"},
+              {nil, c1, "refs/heads/env/staging"},
               {nil, c1, "refs/ket/deployed/production"}
             ],
             pack: pack_of(objs)
@@ -413,7 +428,7 @@ defmodule KetWeb.GitTest do
       assert lines(conn.resp_body, band: true) == [
                "unpack ok",
                "ok refs/heads/main",
-               "ng refs/heads/env/production env/* branches belong to environments and cannot be pushed yet",
+               "ng refs/heads/env/staging env branches are created with their environment",
                "ng refs/ket/deployed/production refs/ket/* is managed by Ket"
              ]
 
@@ -499,7 +514,7 @@ defmodule KetWeb.GitTest do
           {"content-encoding", "gzip"}
         ])
 
-      assert lines(conn.resp_body) == ["unborn HEAD symref-target:refs/heads/main"]
+      assert hd(lines(conn.resp_body)) == "unborn HEAD symref-target:refs/heads/main"
     end
   end
 
@@ -575,8 +590,9 @@ defmodule KetWeb.GitTest do
 
     test "clone of an empty repo, push, clone, fetch", c do
       empty = Path.join(c.root, "empty")
-      out = git!(c, c.root, ["clone", c.url, empty])
-      assert out =~ "empty repository"
+      git!(c, c.root, ["clone", "-q", c.url, empty])
+      # nothing to check out: main is unborn until the first push (only the env refs exist)
+      assert File.ls!(empty) == [".git"]
 
       a = work(c, "a")
       commit_file(c, a, "scripts/hello/index.ts", "export default {}\n")
@@ -642,6 +658,34 @@ defmodule KetWeb.GitTest do
       assert out =~ "refs/tags/v1^{}"
       git!(c, a, ["push", "-q", c.url, "--delete", "feature"])
       refute git!(c, a, ["ls-remote", c.url]) =~ "refs/heads/feature"
+    end
+
+    test "a push to env/production deploys; protected, it waits for a second member", c do
+      a = Path.join(c.root, "a")
+      git!(c, c.root, ["clone", "-q", c.url, a])
+      git!(c, a, ["checkout", "-q", "-b", "work", "origin/env/production"])
+      commit_file(c, a, "scripts/hello/index.ts", "// v1\n")
+      out = git!(c, a, ["push", "--progress", c.url, "HEAD:env/production"])
+      assert out =~ "remote: building scripts/hello ... ok"
+      assert out =~ "remote: deployed scripts/hello in production"
+
+      [env] = Tenancy.list_environments(c.prj.id)
+
+      {:ok, _} =
+        Tenancy.update_environment(env, %{settings: %{"require_approval" => ["scripts:deploy"]}})
+
+      commit_file(c, a, "scripts/hello/index.ts", "// v2\n")
+      out = git!(c, a, ["push", "-o", "ket.canary=10", c.url, "HEAD:env/production"])
+      assert out =~ "remote: deploy to production waits for approval: "
+      repo = Store.get_repo(c.prj.id)
+
+      refute Store.ref(repo, "refs/heads/env/production").sha ==
+               Store.ref(repo, "refs/ket/deployed/production").sha
+
+      # an env branch moves fast-forward only, even forced
+      git!(c, a, ["commit", "-q", "--amend", "-m", "rewritten"])
+      {out, code} = git(c, a, ["push", "--force", c.url, "HEAD:env/production"])
+      assert code != 0 and out =~ "non-fast-forward"
     end
 
     test "a pat as the password; bad credentials fail", c do

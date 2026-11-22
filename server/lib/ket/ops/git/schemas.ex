@@ -5,6 +5,7 @@ defmodule Ket.Ops.Git.Schemas do
   alias Ket.Git
   alias Ket.Git.{Object, Store}
   alias Ket.Ops.Scripts.Schemas, as: ScriptSchemas
+  alias Ket.Scripts.GitDeploy
   alias OpenApiSpex.Schema
 
   defdelegate project_input(title, extra, required \\ []), to: ScriptSchemas
@@ -48,7 +49,19 @@ defmodule Ket.Ops.Git.Schemas do
       protected: ["main"],
       max_branches: 100,
       branches: 1,
-      clone_path: "/acme/app.git"
+      clone_path: "/acme/app.git",
+      envs: [
+        %{
+          env_id: ids().env,
+          slug: "production",
+          branch: "env/production",
+          head: @sha,
+          deployed: @sha2,
+          ahead: 1,
+          protected: true,
+          pending_request_id: "dpr_01h455vb4pex5vsknk084sn02q"
+        }
+      ]
     }
 
   defmodule Ref do
@@ -121,6 +134,31 @@ defmodule Ket.Ops.Git.Schemas do
         clone_path: %Schema{
           type: :string,
           description: "`/<org>/<project>.git` on the public URL"
+        },
+        envs: %Schema{
+          type: :array,
+          description:
+            "per environment: its branch, what is deployed, and what waits for approval",
+          items: %Schema{
+            type: :object,
+            properties: %{
+              env_id: %Schema{type: :string},
+              slug: %Schema{type: :string},
+              branch: %Schema{type: :string, description: "`env/<slug>`"},
+              head: %Schema{type: :string, nullable: true, description: "the env branch head"},
+              deployed: %Schema{
+                type: :string,
+                nullable: true,
+                description: "`refs/ket/deployed/<slug>`: the live set"
+              },
+              ahead: %Schema{
+                type: :integer,
+                description: "commits on the branch not deployed (pending or rejected)"
+              },
+              protected: %Schema{type: :boolean, description: "deploys need a second member"},
+              pending_request_id: %Schema{type: :string, nullable: true}
+            }
+          }
         }
       }
     })
@@ -138,7 +176,18 @@ defmodule Ket.Ops.Git.Schemas do
         old: %Schema{type: :string, nullable: true},
         new: %Schema{type: :string, nullable: true},
         status: %Schema{type: :string, enum: ["ok", "ng"]},
-        reason: %Schema{type: :string, nullable: true}
+        reason: %Schema{type: :string, nullable: true},
+        messages: %Schema{
+          type: :array,
+          items: %Schema{type: :string},
+          description:
+            "what the update did: deploys, or where a deploy request waits for approval"
+        },
+        deploy_request_id: %Schema{
+          type: :string,
+          nullable: true,
+          description: "`dpr_` id when the deploy waits for approval"
+        }
       }
     })
   end
@@ -169,7 +218,8 @@ defmodule Ket.Ops.Git.Schemas do
       protected: Map.get(repo.settings, "protected", []),
       max_branches: Map.get(repo.settings, "max_branches", 100),
       branches: Store.branch_count(repo),
-      clone_path: "/#{org.slug}/#{project.slug}.git"
+      clone_path: "/#{org.slug}/#{project.slug}.git",
+      envs: GitDeploy.env_status(repo)
     }
   end
 

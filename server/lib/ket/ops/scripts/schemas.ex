@@ -336,7 +336,13 @@ defmodule Ket.Ops.Scripts.DeployResult do
     title: "ScriptDeployResult",
     type: :object,
     properties: %{
-      deployment: Ket.Ops.Scripts.Deployment,
+      deployment: %Schema{anyOf: [Ket.Ops.Scripts.Deployment], nullable: true},
+      deploy_request: %Schema{
+        anyOf: [Ket.Ops.Git.DeployRequest],
+        nullable: true,
+        description:
+          "set when the environment requires approval: the deploy waits for a second member"
+      },
       ready: %Schema{
         type: :boolean,
         description:

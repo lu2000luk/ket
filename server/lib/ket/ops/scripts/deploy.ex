@@ -1,27 +1,42 @@
 defmodule Ket.Ops.Scripts.DeployOps do
   @moduledoc false
   # the shared run of scripts.deploy / rollback / promote / pause / resume: the Deployments call, the result
-  # `{deployment, ready}` and the audit changes
+  # `{deployment, ready}` (or `{deploy_request, ready: false}` in a protected env) and the audit changes
+  alias Ket.Ops.Git.DeployRequest
   alias Ket.Ops.Scripts.Schemas
+  alias Ket.Scripts.DeployRequest, as: Request
 
   def run(fun, actor, input, opts) do
     params = Ket.Op.params(input) |> Map.update(:track, nil, &(&1 && String.to_existing_atom(&1)))
 
-    with {:ok, d} <- apply(Ket.Scripts.Deployments, fun, [actor, opts[:target], params]) do
-      {:ok, %{deployment: Schemas.render_deployment(d), ready: true},
-       %{
-         deployment_id: [d.previous_id, d.id],
-         script_id: [nil, d.script_id],
-         version_id: [nil, d.script_version_id],
-         track: [nil, d.track],
-         status: [nil, d.status]
-       }}
+    case apply(Ket.Scripts.Deployments, fun, [actor, opts[:target], params]) do
+      {:ok, %Request{} = r} ->
+        {:ok, %{deployment: nil, deploy_request: DeployRequest.render(r), ready: false},
+         %{deploy_request_id: [nil, r.id], script_id: [nil, params[:script_id]]}}
+
+      {:ok, d} ->
+        rendered(d)
+
+      error ->
+        error
     end
+  end
+
+  defp rendered(d) do
+    {:ok, %{deployment: Schemas.render_deployment(d), deploy_request: nil, ready: true},
+     %{
+       deployment_id: [d.previous_id, d.id],
+       script_id: [nil, d.script_id],
+       version_id: [nil, d.script_version_id],
+       track: [nil, d.track],
+       status: [nil, d.status]
+     }}
   end
 end
 
 defmodule Ket.Ops.Scripts.Deploy do
   @moduledoc "Op `scripts.deploy` (03 §9.3, §18)."
+  alias Ket.Ops.Git.DeployRequest
   alias Ket.Ops.Scripts.{DeployOps, DeployResult, Schemas}
   alias OpenApiSpex.Schema
 
@@ -62,7 +77,8 @@ defmodule Ket.Ops.Scripts.Deploy do
     canary (a share of users, sticky per user, rollout_bp basis points; needs a stable first). If the version asks
     for capabilities beyond the current grant (for example connectors.main: write), the caller needs scripts:grant
     and agents get confirmation_required listing them. In-flight invocations finish on the old version; new ones
-    use the new one. Returns once every node runs it. Undo with scripts.rollback.
+    use the new one. Returns once every node runs it; recorded as a commit on env/<env>. In a protected env it
+    returns a pending deploy_request instead (ready: false). Undo with scripts.rollback.
     """,
     permission: "scripts:deploy",
     scope: :environment,
@@ -97,6 +113,19 @@ defmodule Ket.Ops.Scripts.Deploy do
           ready: true
         },
         note: "5 % canary"
+      },
+      %{
+        input: %{
+          env_id: Schemas.ids().env,
+          script_id: "welcome-mail",
+          version_id: Schemas.ids().scv
+        },
+        output: %{
+          deployment: nil,
+          deploy_request: DeployRequest.example(%{source: "dashboard", cap_diff: %{}}),
+          ready: false
+        },
+        note: "a protected environment: the deploy waits for a second member"
       }
     ]
 

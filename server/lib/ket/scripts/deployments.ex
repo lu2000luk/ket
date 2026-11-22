@@ -25,8 +25,12 @@ defmodule Ket.Scripts.Deployments do
 
   Registry: per script its active stable deployment (or, with none, its active canary alone), per hook its
   `script_hooks` row, with the canary as `canary` target at `rollout_bp` when the canary version registers the same
-  hook. shortcut: hooks only the canary registers are installed at promotion; branch deployments (03 §21.7) and the
-  deploy-request gate of protected environments (01 §4.5, `dpr_`) arrive with roadmap #159/#160.
+  hook. shortcut: hooks only the canary registers are installed at promotion; branch deployments (03 §21.7) are
+  routed with roadmap #160.
+
+  Git (03 §21.4, #159): `deploy/3`, `rollback/3` and the canary's auto-rollback record the change as a commit on
+  `env/<env>` (`Ket.Scripts.GitDeploy.record/3`); in an environment that requires approval, `deploy/3` (and a
+  rollback to an explicit version) writes a deploy request instead of going live.
   """
   import Ecto.Query
 
@@ -40,6 +44,7 @@ defmodule Ket.Scripts.Deployments do
     Capabilities,
     Deployment,
     Dispatch,
+    GitDeploy,
     Hook,
     HookCatalog,
     Runtime,
@@ -55,8 +60,74 @@ defmodule Ket.Scripts.Deployments do
 
   # --- deploy ------------------------------------------------------------------------------------------------
 
-  @doc "Deploys `input.version_id` of `input.script_id` to the target env (see the moduledoc)."
+  @doc """
+  Deploys `input.version_id` of `input.script_id` to the target env (see the moduledoc) and records it as a commit
+  on `env/<env>` (03 §21.4). In an environment that requires approval for `scripts:deploy` (01 §4.5) nothing goes
+  live: the commit is written and a pending deploy request is returned instead (`{:ok, %DeployRequest{}}`).
+  """
   def deploy(%Actor{} = actor, t, input) do
+    if GitDeploy.protected?(env(t)),
+      do: request(actor, t, input, input[:track] || :stable),
+      else: deploy_recorded(actor, t, input)
+  end
+
+  defp deploy_recorded(actor, t, input) do
+    with {:ok, d} <- deploy_now(actor, t, input) do
+      GitDeploy.record(actor.id, t.env_id, message(d, input[:reason]))
+      {:ok, d}
+    end
+  end
+
+  # the deploy request of a dashboard/API deploy to a protected env: same checks as a deploy, then the request
+  defp request(actor, t, input, track) do
+    with {:ok, s} <- Store.get_script(t.project_id, input[:script_id]),
+         {:ok, v} <- ready_version(s, input[:version_id] || input[:to_version_id]),
+         stable = live(t.env_id, s.id, :stable),
+         :ok <- canary_base(track, stable),
+         {:ok, auto} <- auto_rollback(input[:auto_rollback]) do
+      change = %{
+        "op" => "deploy",
+        "script" => s.id,
+        "slug" => s.slug,
+        "version" => v.id,
+        "track" => Atom.to_string(track),
+        "rollout_bp" => input[:rollout_bp] || if(track == :canary, do: 1_000, else: 10_000),
+        "auto_rollback" => auto,
+        "base" => live_version(t.env_id, s.id, track)
+      }
+
+      diff = Capabilities.escalation(stable && stable.granted_caps, v.manifest["capabilities"])
+      cap_diff = if diff == [], do: %{}, else: %{s.slug => diff}
+
+      GitDeploy.propose(actor, env(t), change, cap_diff,
+        source: :dashboard,
+        message: input[:reason]
+      )
+    end
+  end
+
+  defp env(%{env: %{} = env}), do: env
+  defp env(t), do: Ket.Tenancy.get_environment(t.env_id)
+
+  defp live_version(env_id, script_id, track) do
+    case live(env_id, script_id, track) do
+      nil -> nil
+      d -> d.script_version_id
+    end
+  end
+
+  defp message(d, reason) do
+    v = Repo.get!(Version, d.script_version_id)
+    s = Repo.get!(Script, d.script_id)
+    head = "deploy scripts/#{s.slug} v#{v.number} (#{d.track})"
+    if reason, do: head <> "\n\n" <> reason, else: head
+  end
+
+  @doc """
+  The deploy itself, without the approval gate or the git record (the pipeline of `Ket.Scripts.GitDeploy` and
+  approved deploy requests call it). Internal input keys: `created_by`, `approved_by` (override the actor's).
+  """
+  def deploy_now(%Actor{} = actor, t, input) do
     track = input[:track] || :stable
 
     with {:ok, s} <- Store.get_script(t.project_id, input.script_id),
@@ -71,10 +142,24 @@ defmodule Ket.Scripts.Deployments do
         rollout_bp: input[:rollout_bp] || if(track == :canary, do: 1_000, else: 10_000),
         auto_rollback: auto,
         reason: input[:reason],
-        approved_by: approved_by,
+        approved_by: input[:approved_by] || approved_by,
+        created_by: input[:created_by],
         replaces: live(t.env_id, s.id, track),
         replaced_status: :superseded
       })
+    end
+  end
+
+  @doc "Ends the live deployment of `(script, track)` in the target env (`superseded`), e.g. its dir was removed."
+  def end_live(t, script_id, track, reason) do
+    case live(t.env_id, script_id, track) do
+      nil ->
+        {:ok, nil}
+
+      d ->
+        finish!(d, :superseded, DateTime.utc_now(), reason)
+        committed(t.env_id, [], d.id)
+        {:ok, Repo.reload(d)}
     end
   end
 
@@ -171,7 +256,7 @@ defmodule Ket.Scripts.Deployments do
       auto_rollback: o.auto_rollback,
       previous_id: o.replaces && o.replaces.id,
       reason: o.reason,
-      created_by: actor.id,
+      created_by: o[:created_by] || actor.id,
       approved_by: o.approved_by
     }
 
@@ -210,14 +295,25 @@ defmodule Ket.Scripts.Deployments do
   # --- rollback, promote, pause, resume ----------------------------------------------------------------------
 
   @doc "Rolls the stable track back to `to_version_id` (default: the previous deployment's version), or ends the canary."
+  # an explicit `to_version_id` on a protected env is a deploy of an arbitrary version: it waits for approval
   def rollback(%Actor{} = actor, t, input) do
     track = input[:track] || :stable
 
+    if track == :stable and is_binary(input[:to_version_id]) and GitDeploy.protected?(env(t)),
+      do: request(actor, t, input, :stable),
+      else: rollback_recorded(actor, t, input, track)
+  end
+
+  defp rollback_recorded(actor, t, input, track) do
     with {:ok, s} <- Store.get_script(t.project_id, input.script_id),
-         {:ok, cur} <- live!(t.env_id, s.id, track) do
-      if track == :canary,
-        do: end_canary(t, cur, input),
-        else: rollback_stable(actor, t, s, cur, input)
+         {:ok, cur} <- live!(t.env_id, s.id, track),
+         {:ok, d} <-
+           if(track == :canary,
+             do: end_canary(t, cur, input),
+             else: rollback_stable(actor, t, s, cur, input)
+           ) do
+      GitDeploy.record(actor.id, t.env_id, "rollback scripts/#{s.slug} (#{track})")
+      {:ok, d}
     end
   end
 
@@ -654,6 +750,7 @@ defmodule Ket.Scripts.Deployments do
   defp act(d, :rollback, reason, now) do
     finish!(d, :rolled_back, now, "auto-rollback: " <> reason)
     committed(d.env_id, [], d.id)
+    GitDeploy.record("system", d.env_id, "auto-rollback of canary #{d.id}: #{reason}")
 
     verdict_done(d, :rolled_back, "scripts.canary_rollback", reason, %{
       "status" => ["active", "rolled_back"]

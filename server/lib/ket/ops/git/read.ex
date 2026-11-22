@@ -1,7 +1,7 @@
 defmodule Ket.Ops.Git.ReposGet do
   @moduledoc "Op `git_repos.get` (03 §21): the project's repository and its settings."
-  alias Ket.Git.Store
   alias Ket.Ops.Git.Schemas
+  alias Ket.Scripts.GitDeploy
 
   defmodule Input do
     @moduledoc false
@@ -31,16 +31,16 @@ defmodule Ket.Ops.Git.ReposGet do
   @impl true
   def run(_actor, _input, opts) do
     t = opts[:target]
-    {:ok, Schemas.render_repo(Store.repo(t.project_id), t)}
+    {:ok, Schemas.render_repo(GitDeploy.repo(t.project_id), t)}
   end
 end
 
 defmodule Ket.Ops.Git.RefsList do
   @moduledoc "Op `git_refs.list` (03 §18): the refs of the repository the caller may see."
   alias Ket.Git
-  alias Ket.Git.Store
   alias Ket.Ops.Git.Schemas
   alias Ket.Ops.Page
+  alias Ket.Scripts.GitDeploy
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -97,7 +97,7 @@ defmodule Ket.Ops.Git.RefsList do
   def run(actor, input, opts) do
     t = opts[:target]
     project = Schemas.project(t)
-    refs = Git.visible_refs(actor, project, Store.repo(t.project_id))
+    refs = Git.visible_refs(actor, project, GitDeploy.repo(t.project_id))
 
     refs =
       if input.prefix,
@@ -112,9 +112,10 @@ end
 defmodule Ket.Ops.Git.Log do
   @moduledoc "Op `git.log` (03 §18): first-parent commit history."
   alias Ket.Error
-  alias Ket.Git.{Object, Store}
+  alias Ket.Git.Object
   alias Ket.Ops.Git.Schemas
   alias Ket.Ops.Page
+  alias Ket.Scripts.GitDeploy
   alias OpenApiSpex.Schema
 
   @scan 10_000
@@ -176,7 +177,7 @@ defmodule Ket.Ops.Git.Log do
   @impl true
   def run(_actor, input, opts) do
     t = opts[:target]
-    repo = Store.repo(t.project_id)
+    repo = GitDeploy.repo(t.project_id)
     limit = min(input.limit || 50, 200)
 
     with {:ok, start} <- start(t, repo, input) do
@@ -242,6 +243,7 @@ defmodule Ket.Ops.Git.TreesGet do
   alias Ket.Error
   alias Ket.Git.{Object, Store}
   alias Ket.Ops.Git.Schemas
+  alias Ket.Scripts.GitDeploy
   alias OpenApiSpex.Schema
 
   @max_entries 10_000
@@ -339,7 +341,7 @@ defmodule Ket.Ops.Git.TreesGet do
   @impl true
   def run(_actor, input, opts) do
     t = opts[:target]
-    repo = Store.repo(t.project_id)
+    repo = GitDeploy.repo(t.project_id)
     path = String.trim(input.path || "", "/")
 
     with {:ok, commit_sha} <- Schemas.resolve(t, repo, input.ref),
@@ -401,6 +403,7 @@ defmodule Ket.Ops.Git.BlobsGet do
   alias Ket.Error
   alias Ket.Git.{Object, Store}
   alias Ket.Ops.Git.Schemas
+  alias Ket.Scripts.GitDeploy
   alias OpenApiSpex.Schema
 
   @max 5 * 1024 * 1024
@@ -497,7 +500,7 @@ defmodule Ket.Ops.Git.BlobsGet do
   defp blob_sha(_t, %{path: nil}), do: {:error, Error.new(:invalid_input, "pass path or sha")}
 
   defp blob_sha(t, input) do
-    repo = Store.repo(t.project_id)
+    repo = GitDeploy.repo(t.project_id)
 
     with {:ok, commit_sha} <- Schemas.resolve(t, repo, input.ref),
          {:ok, c} <- Schemas.commit(t.project_id, commit_sha),
