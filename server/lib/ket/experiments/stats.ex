@@ -123,19 +123,6 @@ defmodule Ket.Experiments.Stats do
   def banners(srm, multi, metrics, breached, untested \\ []) do
     total = srm.units |> Map.values() |> Enum.sum()
 
-    srm_b =
-      if srm.ok,
-        do: [],
-        else: [
-          %{
-            level: "error",
-            code: "srm_mismatch",
-            message:
-              "Sample ratio mismatch (p = #{num(srm.p)}): exposed units do not match the split " <>
-                "weights, so the results are untrustworthy until the cause is found."
-          }
-        ]
-
     guard =
       for b <- breached,
           do: %{
@@ -159,18 +146,6 @@ defmodule Ket.Experiments.Stats do
               "Guardrail #{u.key || u.metric} moves toward harm in variant #{u.variant} but could not be " <>
                 "tested (#{u.error}); no harm is ruled out."
           }
-
-    multi_b =
-      if multi > 0 and multi / max(total + multi, 1) > @multi_share,
-        do: [
-          %{
-            level: "warning",
-            code: "multi_exposed",
-            message:
-              "#{multi} units (#{pct(multi / (total + multi))}) saw more than one variant and are excluded."
-          }
-        ],
-        else: []
 
     low =
       for {v, n} <- Enum.sort(srm.units),
@@ -196,7 +171,33 @@ defmodule Ket.Experiments.Stats do
             message: "#{m.key || m.metric} in #{v.variant}: #{v.error}"
           }
 
-    srm_b ++ guard ++ untested_b ++ multi_b ++ low ++ errors
+    srm_banner(srm) ++ guard ++ untested_b ++ multi_banner(multi, total) ++ low ++ errors
+  end
+
+  defp srm_banner(%{ok: true}), do: []
+
+  defp srm_banner(srm),
+    do: [
+      %{
+        level: "error",
+        code: "srm_mismatch",
+        message:
+          "Sample ratio mismatch (p = #{num(srm.p)}): exposed units do not match the split " <>
+            "weights, so the results are untrustworthy until the cause is found."
+      }
+    ]
+
+  defp multi_banner(multi, total) do
+    if multi > 0 and multi / max(total + multi, 1) > @multi_share,
+      do: [
+        %{
+          level: "warning",
+          code: "multi_exposed",
+          message:
+            "#{multi} units (#{pct(multi / (total + multi))}) saw more than one variant and are excluded."
+        }
+      ],
+      else: []
   end
 
   # guardrail comparisons the harm test could not compute (zero control mean or variance, e.g. a rare error event

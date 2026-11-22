@@ -76,9 +76,9 @@ defmodule Ket.Scripts.Dispatch do
 
   alias Ket.{ConfigVars, Error}
   alias Ket.Flags.Hash
+  alias Ket.Scripts.{BranchRouting, ElixirHooks, HookCatalog, Observe, Runtime, Schedules}
   alias Ket.Scripts.Bridge.Events
   alias Ket.Scripts.Dispatch.{Breaker, DurableBuffer, Effects, Registry, Result, Stats}
-  alias Ket.Scripts.{BranchRouting, ElixirHooks, HookCatalog, Observe, Runtime, Schedules}
   alias Ket.Scripts.Jobs.Invoke
 
   @background Ket.Scripts.Dispatch.Background
@@ -1076,21 +1076,24 @@ defmodule Ket.Scripts.Dispatch do
   # every (deployment, hook) of the env: breaker keys are global, so the env's own registry scopes them
   defp env_keys(env_id) do
     case Registry.entry(env_id) do
-      nil ->
-        []
-
-      {_, compiled} ->
-        branch =
-          for {id, _} <- Map.get(compiled, :routing, %{}),
-              h <- Registry.branch_handlers(compiled, id),
-              do: {id, h}
-
-        for {id, h} <- for({id, {_, _, hs}} <- compiled.hooks, h <- hs, do: {id, h}) ++ branch,
-            t <- [h.stable, h[:canary]],
-            t != nil,
-            uniq: true,
-            do: {t.deployment_id, id}
+      nil -> []
+      {_, compiled} -> compiled_keys(compiled)
     end
+  end
+
+  defp compiled_keys(compiled) do
+    branch =
+      for {id, _} <- Map.get(compiled, :routing, %{}),
+          h <- Registry.branch_handlers(compiled, id),
+          do: {id, h}
+
+    hooks = for {id, {_, _, hs}} <- compiled.hooks, h <- hs, do: {id, h}
+
+    for {id, h} <- hooks ++ branch,
+        t <- [h.stable, h[:canary]],
+        t != nil,
+        uniq: true,
+        do: {t.deployment_id, id}
   end
 
   @doc """

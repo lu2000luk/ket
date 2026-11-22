@@ -91,26 +91,26 @@ defmodule Ket.Flags.Overrides do
           {:ok, map() | nil} | {:error, Error.t()}
   def clear(env_id, key, user, opts \\ []) do
     with {:ok, usr} <- user_id(env_id, user),
-         {:ok, old} <- current(env_id, usr, key) do
-      cond do
-        old != nil ->
-          with {:ok, _} <-
-                 UserKV.delete(
-                   @system,
-                   env_id,
-                   usr,
-                   @prefix <> key,
-                   write_opts(timeout: opts[:timeout])
-                 ),
-               do: {:ok, old}
+         {:ok, old} <- current(env_id, usr, key),
+         do: clear_current(env_id, key, usr, old, opts)
+  end
 
-        match?({:error, %Error{code: :not_found}}, Store.get(env_id, key)) ->
-          {:error, Error.new(:not_found, "flag #{inspect(key)} not found")}
+  defp clear_current(env_id, key, _usr, nil, _opts) do
+    if match?({:error, %Error{code: :not_found}}, Store.get(env_id, key)),
+      do: {:error, Error.new(:not_found, "flag #{inspect(key)} not found")},
+      else: {:ok, nil}
+  end
 
-        true ->
-          {:ok, nil}
-      end
-    end
+  defp clear_current(env_id, key, usr, old, opts) do
+    with {:ok, _} <-
+           UserKV.delete(
+             @system,
+             env_id,
+             usr,
+             @prefix <> key,
+             write_opts(timeout: opts[:timeout])
+           ),
+         do: {:ok, old}
   end
 
   defp write_opts(opts), do: Keyword.reject(opts, &is_nil(elem(&1, 1)))

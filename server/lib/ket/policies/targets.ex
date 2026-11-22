@@ -142,34 +142,31 @@ defmodule Ket.Policies.Targets do
     do: skipped(dims, "no_hook")
 
   defp target(%{"kind" => "script"} = t, dims, model, ctx, {_, _, script} = env) do
-    case script.(t, dims) do
-      {:ok, %{"dims" => named}} when is_map(named) and map_size(named) > 0 ->
-        if Enum.all?(named, fn {k, v} -> is_binary(k) and is_number(v) end),
-          do: target(%{"kind" => "manual", "dims" => named}, dims, model, ctx, env),
-          else: skipped(dims, "hook_invalid")
-
-      {:ok, %{"cohort" => c}} when is_binary(c) ->
-        target(%{"kind" => "cohort", "cohort" => c}, dims, model, ctx, env)
-
-      {:ok, nil} ->
-        skipped(dims, "hook_undefined")
-
-      {:ok, _} ->
-        skipped(dims, "hook_invalid")
-
-      :none ->
-        skipped(dims, "no_hook")
-
-      {:stale, %{"t" => tv, "m" => m} = prev} when is_list(tv) and length(tv) == length(dims) ->
-        {:ok, %{"t" => tv, "m" => m, "n" => prev["n"] || 0, "stale" => true}}
-
-      {:stale, _} ->
-        skipped(dims, "hook_failed")
-
-      {:error, _} = e ->
-        e
+    case hook_target(script.(t, dims), dims) do
+      {:target, resolved} -> target(resolved, dims, model, ctx, env)
+      other -> other
     end
   end
+
+  defp hook_target({:ok, %{"dims" => named}}, dims) when is_map(named) and map_size(named) > 0 do
+    if Enum.all?(named, fn {k, v} -> is_binary(k) and is_number(v) end),
+      do: {:target, %{"kind" => "manual", "dims" => named}},
+      else: skipped(dims, "hook_invalid")
+  end
+
+  defp hook_target({:ok, %{"cohort" => c}}, _dims) when is_binary(c),
+    do: {:target, %{"kind" => "cohort", "cohort" => c}}
+
+  defp hook_target({:ok, nil}, dims), do: skipped(dims, "hook_undefined")
+  defp hook_target({:ok, _}, dims), do: skipped(dims, "hook_invalid")
+  defp hook_target(:none, dims), do: skipped(dims, "no_hook")
+
+  defp hook_target({:stale, %{"t" => tv, "m" => m} = prev}, dims)
+       when is_list(tv) and length(tv) == length(dims),
+       do: {:ok, %{"t" => tv, "m" => m, "n" => prev["n"] || 0, "stale" => true}}
+
+  defp hook_target({:stale, _}, dims), do: skipped(dims, "hook_failed")
+  defp hook_target({:error, _} = e, _dims), do: e
 
   defp seeds(ctx, space, mv, d) do
     sql = """

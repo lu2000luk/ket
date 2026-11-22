@@ -353,8 +353,8 @@ defmodule KetWeb.Edge.Flags do
   defp item?(_), do: false
 
   # {result, ts}: only for a tracked flag the caller may see and one of its variants
-  defp item_result(i, %{variants: variants} = f, a, verified) do
-    if f.track and (a.kind == :sk or f.client_visible) and Map.has_key?(variants, i["variant"]) do
+  defp item_result(i, %{variants: _} = f, a, verified) do
+    if recordable?(i, f, a) do
       [
         {%Result{
            key: i["key"],
@@ -364,8 +364,7 @@ defmodule KetWeb.Edge.Flags do
            reason_detail: short(i["reasonDetail"]),
            # an unverified caller never had a server-evaluated result: its rule id would only poison guard arms
            rule_id: if(verified or not f.server, do: rule(short(i["ruleId"]), verified)),
-           policy_model:
-             if(is_integer(i["policyModel"]) and i["policyModel"] >= 0, do: i["policyModel"]),
+           policy_model: policy_model(i["policyModel"]),
            flag_version: if(is_integer(i["fv"]), do: i["fv"], else: f.fv),
            experiment_id: if(verified, do: experiment(f.exp, i["ruleId"])),
            unit: str(i["unit"]),
@@ -378,6 +377,12 @@ defmodule KetWeb.Edge.Flags do
   end
 
   defp item_result(_i, _f, _a, _verified), do: []
+
+  defp recordable?(i, f, a),
+    do: f.track and (a.kind == :sk or f.client_visible) and Map.has_key?(f.variants, i["variant"])
+
+  defp policy_model(m) when is_integer(m) and m >= 0, do: m
+  defp policy_model(_), do: nil
 
   # only the server explores (Ket.Flags.Eval): an unverified caller cannot mark its exposure randomized for policy fits
   defp rule(id, false) when is_binary(id),

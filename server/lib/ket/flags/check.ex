@@ -75,18 +75,25 @@ defmodule Ket.Flags.Check do
 
   # --- definition ---------------------------------------------------------------------------------------------
 
+  # R-15: branch flags are never client-visible, so that is their default
+  defp branch_default(%{value_type: "branch"} = d, attrs, nil)
+       when not is_map_key(attrs, :client_visible),
+       do: %{d | client_visible: false}
+
+  defp branch_default(d, _attrs, _base), do: d
+
   @doc "Validates `attrs` over `base` (a `Ket.Flags.Flag`, or nil at create); returns the full definition map."
   @spec definition(map(), struct() | nil) :: {:ok, map()} | {:error, Error.t()}
   def definition(attrs, base) do
     d = if base, do: Map.take(base, def_fields()), else: @def_defaults
     d = Map.merge(d, json(Map.take(attrs, def_fields())))
-    d = %{d | value_type: str(d.value_type), lifecycle: str(d.lifecycle)}
 
-    # R-15: branch flags are never client-visible, so that is their default
     d =
-      if base == nil and d.value_type == "branch" and not Map.has_key?(attrs, :client_visible),
-        do: %{d | client_visible: false},
-        else: d
+      branch_default(
+        %{d | value_type: str(d.value_type), lifecycle: str(d.lifecycle)},
+        attrs,
+        base
+      )
 
     with :ok <-
            check(

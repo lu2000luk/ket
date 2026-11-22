@@ -3,6 +3,7 @@ defmodule KetWeb.EventsTailTest do
   # through `/api/v1`). Shares the key cache, the tail process and the in-memory WAL of the node: not async.
   use Ket.RepoCase, async: false
 
+  alias Ket.Accounts.Limiter
   alias Ket.Ingest.{RateLimit, Tail}
   alias Ket.{IngestWALMemory, Keys, Repo, Tenancy}
   alias Ket.Tenancy.{Member, Membership, ProjectGrant}
@@ -298,7 +299,7 @@ defmodule KetWeb.EventsTailTest do
 
   test "the dashboard's session cookie opens the stream (EventSource cannot send a bearer header)",
        c do
-    Ket.Accounts.Limiter.reset()
+    Limiter.reset()
 
     m =
       Repo.get_by!(Member, id: Repo.one!(from(g in ProjectGrant, select: g.member_id, limit: 1)))

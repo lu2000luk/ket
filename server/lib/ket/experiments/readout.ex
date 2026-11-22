@@ -161,12 +161,12 @@ defmodule Ket.Experiments.Readout do
       breached != [] or untested != [] ->
         for(
           b <- breached,
-          do: "Guardrail #{b["key"] || b["metric"]}: harm detected in #{b["variant"]}."
+          do: "Guardrail #{metric_name(b)}: harm detected in #{b["variant"]}."
         ) ++
           for(
             u <- untested,
             do:
-              "Guardrail #{u["key"] || u["metric"]}: moves toward harm in #{u["variant"]} but could not be " <>
+              "Guardrail #{metric_name(u)}: moves toward harm in #{u["variant"]} but could not be " <>
                 "tested (#{u["error"]}); harm is not ruled out."
           )
 
@@ -175,10 +175,12 @@ defmodule Ket.Experiments.Readout do
 
       true ->
         [
-          "Guardrails (#{Enum.map_join(guards, ", ", &(&1["key"] || &1["metric"]))}): no harm detected."
+          "Guardrails (#{Enum.map_join(guards, ", ", &metric_name/1)}): no harm detected."
         ]
     end
   end
+
+  defp metric_name(m), do: m["key"] || m["metric"]
 
   defp effect(%{"lift" => l}) when is_number(l), do: signed(l * 100) <> " %"
   defp effect(%{"effect" => d}) when is_number(d), do: signed(d)

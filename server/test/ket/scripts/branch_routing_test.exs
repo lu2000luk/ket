@@ -5,7 +5,7 @@ defmodule Ket.Scripts.BranchRoutingTest do
   use Ket.RepoCase, async: false
 
   alias Ket.{Actor, Ops, Tenancy}
-  alias Ket.Flags.Snapshot
+  alias Ket.Flags.{Snapshot, Store}
   alias Ket.Scripts.{BranchRouting, Deployment, DeployRequest, Dispatch, Script}
   alias Ket.Tenancy.{Member, Membership, ProjectGrant}
 
@@ -222,7 +222,7 @@ defmodule Ket.Scripts.BranchRoutingTest do
     sys = %Actor{kind: :system, id: "system", org_id: c.prj.org_id, on_behalf_of: outsider.id}
 
     assert {:error, %{code: :forbidden, details: %{permission: "scripts:deploy"}}} =
-             Ket.Flags.Store.patch(
+             Store.patch(
                c.env.id,
                "new-checkout",
                %{enabled: true, default_serve: %{"variant" => "on"}},
