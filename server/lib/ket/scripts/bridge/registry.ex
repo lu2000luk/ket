@@ -49,7 +49,7 @@ defmodule Ket.Scripts.Bridge.Registry do
   def count(inv, name, by),
     do: :ets.update_counter(@calls, inv, {Map.fetch!(@counters, name), by}, {inv, 0, 0, 0, 0, 0})
 
-  @doc "Records secret values (`%{name => value}`) that reached invocation `inv`, for `secrets/1`."
+  @doc "Records secret values (`%{name => value}`) that reached invocation `inv`, for `secrets/1`; every value is kept."
   def track_secrets(_inv, subs) when map_size(subs) == 0, do: :ok
 
   def track_secrets(inv, subs) do
@@ -63,7 +63,10 @@ defmodule Ket.Scripts.Bridge.Registry do
        Ket.Error.new(:unavailable, "the bridge registry did not record the secret values")}
   end
 
-  @doc "The secret values that reached `inv` (`%{name => value}`); a counter lookup when there are none."
+  @doc """
+  The secret values that reached `inv` as `%{value => name}` (keyed by value: a rotated secret keeps its older
+  value too); a counter lookup when there are none.
+  """
   def secrets(inv) do
     case :ets.lookup(@calls, inv) do
       [{_, _, _, _, _, n}] when n > 0 -> GenServer.call(__MODULE__, {:secrets, inv})
@@ -104,9 +107,11 @@ defmodule Ket.Scripts.Bridge.Registry do
 
   @impl true
   def handle_call({:track, inv, subs}, _from, st),
-    do: {:reply, :ok, Map.update(st, inv, subs, &Map.merge(&1, subs))}
+    do: {:reply, :ok, Map.update(st, inv, by_value(subs), &Map.merge(&1, by_value(subs)))}
 
   def handle_call({:secrets, inv}, _from, st), do: {:reply, Map.get(st, inv, %{}), st}
+
+  defp by_value(subs), do: Map.new(subs, fn {name, v} -> {v, name} end)
 
   @impl true
   def handle_info(:sweep, st) do

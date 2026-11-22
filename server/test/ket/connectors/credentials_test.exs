@@ -128,6 +128,68 @@ defmodule Ket.Connectors.CredentialsTest do
              Ops.run("connectors.test", c.admin, %{env_id: c.env, id: "cache"})
   end
 
+  defmodule NullDriver do
+    @moduledoc false
+    def start(_cfg), do: {:ok, :handle}
+    def stop(_handle), do: :ok
+  end
+
+  test "a pool whose secret rotates while it starts still retires", c do
+    key = {"cnn_race", c.env, 1}
+
+    # the values were read, then a rotation commits and broadcasts before the pool has registered
+    resolve = fn ->
+      Phoenix.PubSub.broadcast(Ket.PubSub, Secrets.topic(), {:secrets_changed, c.project})
+      {:ok, %{secrets: %{"REDIS_PW" => "pw-one-111"}, watch_secrets: c.project}}
+    end
+
+    assert {:ok, %{pid: pid}} = Pool.checkout(key, NullDriver, resolve, fn m, _ -> m end)
+    mon = Process.monitor(pid)
+    assert_receive {:DOWN, ^mon, :process, ^pid, _}, 5_000
+    assert Pool.lookup(key) == nil
+  end
+
+  test "secret refs need secrets:reveal and a human caller", c do
+    {:ok, _} = Secrets.create(c.t, %{name: "REDIS_PW", values: %{c.staging => "staging-pw"}}, "t")
+    mem = Repo.insert!(%Ket.Tenancy.Member{email: "dev@b.c"})
+
+    Repo.insert!(%Ket.Tenancy.ProjectGrant{
+      project_id: c.project,
+      member_id: mem.id,
+      role: "developer"
+    })
+
+    dev = %Ket.Actor{kind: :member, id: mem.id, org_id: c.org}
+    agent = %Ket.Actor{kind: :agent, id: "agt_x", org_id: c.org, on_behalf_of: c.member}
+
+    run = fn actor, extra ->
+      input = %{env_id: c.staging, id: "cache", settings: %{"host" => "127.0.0.1", "port" => 1}}
+      Ops.run("connectors.configure", actor, Map.merge(input, extra))
+    end
+
+    # a developer has connectors:write but not secrets:reveal
+    assert {:error, %{code: :forbidden, details: %{reason: "secret_refs"}}} =
+             run.(dev, %{credentials: %{"password" => ref("REDIS_PW")}})
+
+    assert {:ok, _} = run.(dev, %{credentials: %{"password" => "literal-pw"}})
+
+    # an admin may; afterwards neither the developer nor an agent can repoint it (the stored refs would follow)
+    {:ok, _} = configure(c, %{"password" => ref("REDIS_PW")}, c.staging)
+    assert {:error, %{code: :forbidden, details: %{reason: "secret_refs"}}} = run.(dev, %{})
+    assert {:error, %{code: :forbidden, details: %{reason: "secret_refs"}}} = run.(agent, %{})
+  end
+
+  test "an invocation keeps every value a secret had for its log redaction" do
+    start_supervised!(Ket.Scripts.Bridge.Registry)
+    inv = Ket.ID.generate("inv")
+    call = %{inv: inv}
+    Ket.Scripts.Bridge.Secrets.track(call, %{"DB_PW" => "old-value-1"})
+    Ket.Scripts.Bridge.Secrets.track(call, %{"DB_PW" => "new-value-2"})
+
+    assert Ket.Scripts.Bridge.Secrets.scrub(inv, "old-value-1 new-value-2") ==
+             "[secret:DB_PW] [secret:DB_PW]"
+  end
+
   test "the bridge records credential plaintexts for the invocation's log redaction", c do
     {:ok, _} = Secrets.create(c.t, %{name: "REDIS_PW", values: %{c.env => "pw-one-111"}}, "t")
 

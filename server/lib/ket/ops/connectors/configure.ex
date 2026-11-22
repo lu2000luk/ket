@@ -78,7 +78,8 @@ defmodule Ket.Ops.Connectors.Configure do
     (default true), pool_size 1-10 (default 3), max_concurrency (default 20), statement_timeout_ms (default 2000)
     and enabled. The host must pass the egress guard: loopback, link-local and metadata addresses are refused;
     private ranges only with private_network. Every change resets the status to untested and starts new pools;
-    run connectors.test to check it. Use a dedicated read-only database user.
+    run connectors.test to check it. Use a dedicated read-only database user. Credentials holding secret refs
+    (https://ket-secret.invalid/NAME) need secrets:reveal and a human caller (not agent or MCP).
     """,
     permission: "connectors:write",
     scope: :environment,
@@ -107,7 +108,12 @@ defmodule Ket.Ops.Connectors.Configure do
   def run(actor, input, opts) do
     attrs = input |> Ket.Op.params() |> Map.drop([:env_id, :id])
 
-    with {:ok, _c, e, old} <- Ket.Connectors.configure(opts[:target], input.id, attrs, actor) do
+    # a secret ref sends the secret's plaintext to the configured host: only for who may reveal it (never agent/MCP)
+    refs? =
+      actor.kind not in [:agent, :mcp] and Ket.Authz.can?(actor, "secrets:reveal", opts[:target])
+
+    with {:ok, _c, e, old} <-
+           Ket.Connectors.configure(opts[:target], input.id, attrs, actor, secret_refs: refs?) do
       keys = Map.keys(Map.drop(attrs, [:credentials, :url])) ++ [:version, :fingerprint]
       changes = Connector.changes(old, e, keys)
 

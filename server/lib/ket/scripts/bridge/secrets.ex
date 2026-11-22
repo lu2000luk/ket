@@ -58,7 +58,7 @@ defmodule Ket.Scripts.Bridge.Secrets do
         term
 
       subs ->
-        pairs = for {name, v} <- subs, byte_size(v) >= @min_scrub, do: {v, "[secret:#{name}]"}
+        pairs = for {v, name} <- subs, byte_size(v) >= @min_scrub, do: {v, "[secret:#{name}]"}
         # longest first, so a value containing another one is replaced whole
         walk(term, Enum.sort_by(pairs, &(-byte_size(elem(&1, 0)))))
     end
