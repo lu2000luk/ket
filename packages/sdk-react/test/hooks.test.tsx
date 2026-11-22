@@ -10,6 +10,7 @@ import {
   KetProvider,
   ketRootErrorHandlers,
   useComputed,
+  useConsent,
   useFlags,
   useFlagsReady,
   useKetIdentify,
@@ -66,6 +67,30 @@ afterEach(async () => {
 });
 
 const on = (value: unknown, variant = "on") => ({ value, variant, reason: "SPLIT" });
+
+describe("consent hook", () => {
+  test("useConsent re-renders on decisions and records them", async () => {
+    edge();
+    const ket = make({ consent: "pending" });
+    const Probe = () => {
+      const c = useConsent();
+      return (
+        <button type="button" onClick={() => c.set({ analytics: true }, { source: "settings" })}>
+          {`${c.state.analytics}/${c.state.marketing}`}
+        </button>
+      );
+    };
+    render(
+      <KetProvider client={ket}>
+        <Probe />
+      </KetProvider>,
+    );
+    expect(screen.getByRole("button").textContent).toBe("pending/pending");
+    act(() => screen.getByRole("button").click());
+    await waitFor(() => expect(screen.getByRole("button").textContent).toBe("granted/denied"));
+    expect(ket.consent.decidedAt).not.toBeNull();
+  });
+});
 
 describe("flag hooks", () => {
   test("useFlags follows every flag without logging exposures", async () => {
