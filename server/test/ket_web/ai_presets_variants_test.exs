@@ -7,9 +7,9 @@ defmodule KetWeb.AIPresetsVariantsTest do
   # health table: not async.
   use Ket.RepoCase, async: false
 
-  alias Ket.{Keys, Tenancy}
-  alias Ket.AI.{Aliases, Catalog, Formats, Providers, RequestPresets, Router, Snapshot}
+  alias Ket.AI.{Aliases, Catalog, Formats, Providers, RequestPresets, Router, Snapshot, Variants}
   alias Ket.AI.Router.Health
+  alias Ket.{Keys, Tenancy}
 
   setup do
     previous = Application.get_env(:ket, Ket.AI)
@@ -237,22 +237,22 @@ defmodule KetWeb.AIPresetsVariantsTest do
     t = fn api -> %{provider: %{api_type: api}} end
     d = %{"effort_levels" => ["low", "medium", "high"]}
 
-    assert Ket.AI.Variants.thinking(:oa_chat, t.(:openrouter), d, %{}) ==
+    assert Variants.thinking(:oa_chat, t.(:openrouter), d, %{}) ==
              %{"reasoning" => %{"enabled" => true}}
 
-    assert Ket.AI.Variants.thinking(:oa_chat, t.(:openai), d, %{}) ==
+    assert Variants.thinking(:oa_chat, t.(:openai), d, %{}) ==
              %{"reasoning_effort" => "medium"}
 
-    assert Ket.AI.Variants.thinking(:oa_resp, t.(:openai), nil, %{}) ==
+    assert Variants.thinking(:oa_resp, t.(:openai), nil, %{}) ==
              %{"reasoning" => %{"effort" => "medium"}}
 
-    assert Ket.AI.Variants.thinking(:an_msg, t.(:anthropic), d, %{"max_tokens" => 4000}) ==
+    assert Variants.thinking(:an_msg, t.(:anthropic), d, %{"max_tokens" => 4000}) ==
              %{"thinking" => %{"type" => "enabled", "budget_tokens" => 3999}}
 
-    assert Ket.AI.Variants.thinking(:an_msg, t.(:anthropic), d, %{"max_tokens" => 1000}) == %{}
-    assert Ket.AI.Variants.split(":nitro") == {"", ["nitro"]}
-    assert Ket.AI.Variants.split("nitro") == {"nitro", []}
-    assert Ket.AI.Variants.split("a:b:nitro:nitro") == {"a:b", ["nitro"]}
+    assert Variants.thinking(:an_msg, t.(:anthropic), d, %{"max_tokens" => 1000}) == %{}
+    assert Variants.split(":nitro") == {"", ["nitro"]}
+    assert Variants.split("nitro") == {"nitro", []}
+    assert Variants.split("a:b:nitro:nitro") == {"a:b", ["nitro"]}
 
     # through the proxy: the reasoning field reaches the provider, the client's own value wins
     r = chat(c, "m:thinking")

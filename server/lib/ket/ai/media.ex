@@ -12,6 +12,7 @@ defmodule Ket.AI.Media do
   shortcut: only base64 outputs are stored; an upstream `url` output (OpenAI dall-e) stays with the provider, and
   its expiry. Fetch it through `Ket.Egress` here if owners want those kept too.
   """
+  alias Ket.AI.Usage
   alias Ket.{Error, Storage}
 
   @defaults %{store: false, retention_days: 30, max_bytes: 512 * 1_048_576}
@@ -56,7 +57,7 @@ defmodule Ket.AI.Media do
   """
   @spec images(binary(), map()) :: {binary(), map()}
   def images(body, opts) do
-    case Ket.AI.Usage.decode(body) do
+    case Usage.decode(body) do
       %{"data" => data} = doc when is_list(data) ->
         outputs = for {item, i} <- Enum.with_index(data), do: describe(item, i)
         info = %{count: length(data), outputs: outputs, usage: usage(doc)}
@@ -247,18 +248,23 @@ defmodule Ket.AI.Media do
          true <- auth.kind == :sk or (auth.kind == :vk and m["key_id"] == auth.key_id),
          %{"ref" => ref, "mime" => mime} when is_binary(ref) <-
            Enum.find(outs, &(&1["index"] == i)) do
-      case Storage.local_path(ref) do
-        {:ok, path} ->
-          if File.regular?(path), do: {:ok, mime, {:file, path}}, else: not_found()
-
-        {:error, _} ->
-          case Storage.get(ref) do
-            {:ok, bin} -> {:ok, mime, {:data, bin}}
-            _ -> not_found()
-          end
-      end
+      source(ref, mime)
     else
       _ -> not_found()
+    end
+  end
+
+  # a local file is served from disk, anything else is read whole
+  defp source(ref, mime) do
+    case Storage.local_path(ref) do
+      {:ok, path} ->
+        if File.regular?(path), do: {:ok, mime, {:file, path}}, else: not_found()
+
+      {:error, _} ->
+        case Storage.get(ref) do
+          {:ok, bin} -> {:ok, mime, {:data, bin}}
+          _ -> not_found()
+        end
     end
   end
 
@@ -290,15 +296,17 @@ defmodule Ket.AI.Media do
 
     case Storage.list(prefix, limit: 100_000) do
       {:ok, keys} ->
-        Enum.count(keys, fn k ->
-          case k |> String.split("/") |> Enum.find(&String.starts_with?(&1, "air_")) |> ms() do
-            ms when is_integer(ms) and ms < cutoff -> Storage.delete(k) == :ok
-            _ -> false
-          end
-        end)
+        Enum.count(keys, &(expired?(&1, cutoff) and Storage.delete(&1) == :ok))
 
       {:error, _} ->
         0
+    end
+  end
+
+  defp expired?(k, cutoff) do
+    case k |> String.split("/") |> Enum.find(&String.starts_with?(&1, "air_")) |> ms() do
+      ms when is_integer(ms) -> ms < cutoff
+      _ -> false
     end
   end
 end

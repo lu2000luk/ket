@@ -24,7 +24,7 @@ defmodule Ket.AI.SemanticCache do
   The request header `ket-cache: off` skips both caches; `ket-cache: on;semantic=off` keeps only the exact one.
   Results count in `Ket.AI.Cache.stats/1` (`semantic_hits`, `semantic_misses`, `semantic_writes`).
   """
-  alias Ket.AI.{Internal, Text}
+  alias Ket.AI.{Cache, Internal, Text}
   alias Ket.Error
 
   @table "ai_semantic_cache"
@@ -51,40 +51,39 @@ defmodule Ket.AI.SemanticCache do
   @doc "Validates an alias's `response_cache.semantic` object (string keys); `{:ok, c}` keeps what was given."
   @spec validate(term()) :: {:ok, map()} | {:error, String.t()}
   def validate(%{} = c) do
-    bools = ~w(enabled multi_turn allow_tools allow_high_temperature)
-
-    cond do
-      Map.keys(c) -- @keys != [] ->
-        {:error, "response_cache.semantic takes #{Enum.join(@keys, ", ")}"}
-
-      Enum.any?(bools, &(Map.has_key?(c, &1) and not is_boolean(c[&1]))) ->
-        {:error, "response_cache.semantic: #{Enum.join(bools, ", ")} are booleans"}
-
-      not number_in?(c["threshold"], 0, 1) ->
-        {:error, "response_cache.semantic.threshold is a number from 0 to 1"}
-
-      not int_in?(c["ttl_s"], 1, @max_ttl_s) ->
-        {:error, "response_cache.semantic.ttl_s is 1 to #{@max_ttl_s}"}
-
-      Map.get(c, "scope", "user") not in ["user", "shared"] ->
-        {:error, "response_cache.semantic.scope is user or shared"}
-
-      not (c["embedding_model"] == nil or
-               (is_binary(c["embedding_model"]) and byte_size(c["embedding_model"]) in 1..512)) ->
-        {:error, "response_cache.semantic.embedding_model is a model name"}
-
-      not int_in?(c["lookup_timeout_ms"], 1, 5000) ->
-        {:error, "response_cache.semantic.lookup_timeout_ms is 1 to 5000"}
-
-      not int_in?(c["embed_timeout_ms"], 100, 30_000) ->
-        {:error, "response_cache.semantic.embed_timeout_ms is 100 to 30000"}
-
-      true ->
-        {:ok, c}
+    case Enum.find(checks(), fn {ok?, _msg} -> not ok?.(c) end) do
+      nil -> {:ok, c}
+      {_ok?, msg} -> {:error, msg}
     end
   end
 
   def validate(_), do: {:error, "response_cache.semantic is an object"}
+
+  @bools ~w(enabled multi_turn allow_tools allow_high_temperature)
+
+  # {passes?, error}, checked in order
+  defp checks do
+    [
+      {&(Map.keys(&1) -- @keys == []), "response_cache.semantic takes #{Enum.join(@keys, ", ")}"},
+      {fn c -> not Enum.any?(@bools, &(Map.has_key?(c, &1) and not is_boolean(c[&1]))) end,
+       "response_cache.semantic: #{Enum.join(@bools, ", ")} are booleans"},
+      {&number_in?(&1["threshold"], 0, 1),
+       "response_cache.semantic.threshold is a number from 0 to 1"},
+      {&int_in?(&1["ttl_s"], 1, @max_ttl_s),
+       "response_cache.semantic.ttl_s is 1 to #{@max_ttl_s}"},
+      {&(Map.get(&1, "scope", "user") in ["user", "shared"]),
+       "response_cache.semantic.scope is user or shared"},
+      {&model_name?(&1["embedding_model"]),
+       "response_cache.semantic.embedding_model is a model name"},
+      {&int_in?(&1["lookup_timeout_ms"], 1, 5000),
+       "response_cache.semantic.lookup_timeout_ms is 1 to 5000"},
+      {&int_in?(&1["embed_timeout_ms"], 100, 30_000),
+       "response_cache.semantic.embed_timeout_ms is 100 to 30000"}
+    ]
+  end
+
+  defp model_name?(nil), do: true
+  defp model_name?(m), do: is_binary(m) and byte_size(m) in 1..512
 
   defp number_in?(nil, _, _), do: true
   defp number_in?(n, lo, hi), do: is_number(n) and n >= lo and n <= hi
@@ -111,17 +110,27 @@ defmodule Ket.AI.SemanticCache do
       {before, last} = split_last_user(turns)
       users = Enum.count(turns, &(elem(&1, 0) == :user))
 
-      cond do
-        last in [nil, ""] -> {:bypass, "no user message"}
-        multi?(body) -> {:bypass, "n > 1"}
-        tools?(body) and not cfg["allow_tools"] -> {:bypass, "the request has tools"}
-        media?(Map.take(body, @turn_roots)) -> {:bypass, "non-text content"}
-        hot?(body) and not cfg["allow_high_temperature"] -> {:bypass, "temperature > 0.5"}
-        users > 1 and not cfg["multi_turn"] -> {:bypass, "more than one user turn"}
-        cfg["scope"] == "user" and user in [nil, ""] -> {:bypass, "no end-user id (scope user)"}
-        true -> ready(cfg, req, t, env_id, user, body, before, last)
+      case bypass_reason(cfg, body, users, user, last) do
+        nil -> ready(cfg, req, t, env_id, user, body, before, last)
+        why -> {:bypass, why}
       end
     end
+  end
+
+  # the first reason this request skips the semantic cache, or nil
+  defp bypass_reason(cfg, body, users, user, last) do
+    Enum.find_value(
+      [
+        {last in [nil, ""], "no user message"},
+        {multi?(body), "n > 1"},
+        {tools?(body) and not cfg["allow_tools"], "the request has tools"},
+        {media?(Map.take(body, @turn_roots)), "non-text content"},
+        {hot?(body) and not cfg["allow_high_temperature"], "temperature > 0.5"},
+        {users > 1 and not cfg["multi_turn"], "more than one user turn"},
+        {cfg["scope"] == "user" and user in [nil, ""], "no end-user id (scope user)"}
+      ],
+      fn {hit?, why} -> if hit?, do: why end
+    )
   end
 
   defp ready(cfg, req, t, env_id, user, body, before, last) do
@@ -244,6 +253,8 @@ defmodule Ket.AI.SemanticCache do
     :exit, e -> {:error, e}
   end
 
+  # `value` is Ket's own encoding of a cache value, read back from its table, and decoded with [:safe]
+  # sobelow_skip ["Misc.BinToTerm"]
   defp decode(value, sim) do
     {:ok,
      :erlang.binary_to_term(IO.iodata_to_binary(:zstd.decompress(Base.decode64!(value))), [:safe]),
@@ -271,7 +282,7 @@ defmodule Ket.AI.SemanticCache do
         })
       end)
 
-      Ket.AI.Cache.count(env_id, :semantic_write)
+      Cache.count(env_id, :semantic_write)
     end
 
     :ok

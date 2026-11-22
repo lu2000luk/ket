@@ -50,6 +50,7 @@ defmodule Ket.AI.Router do
     RoutingRules,
     Snapshot,
     Transforms,
+    Usage,
     Variants
   }
 
@@ -263,21 +264,54 @@ defmodule Ket.AI.Router do
     body = input.req.body
     prefs = prefs(body)
     rules = Map.get(snap, :rules, [])
-    hook? = Hooks.installed?(input.env_id)
-    auto? = input.req.model == "ket.auto"
-    conv = open_conversation(input)
-    conv_hook? = conv != nil and Hooks.conversation?(input.env_id)
-    bg? = conv != nil and Conversations.background?(input.env_id)
+    f = stage_flags(input)
+    conv = f.conv
 
     input =
-      if rules != [] or hook? or auto? or conv_hook? or bg?,
+      if needs_facts?(rules, f, input.req.model),
         do: Map.merge(input, %{facts: facts(input), user: user(input)}),
         else: Map.merge(input, %{facts: nil, user: nil})
 
     input =
       Map.put(input, :conversation, conv && Map.put(conv, :length, conv_length(input, conv)))
 
-    st = %{
+    st = initial_stage(input, pre, prefs)
+    rescue? = rescue?(rules, f)
+
+    with {:ok, st} <- timed("resolve", fn -> resolve_requested(snap, input, st, rescue?) end),
+         {:ok, st} <- timed("rules", fn -> apply_rules(snap, input, rules, st) end),
+         {:ok, st} <-
+           timed("conversation", fn -> run_conversation(snap, input, f.conv_hook?, st) end),
+         {:ok, st} <-
+           timed("hook", fn -> run_hook(snap, %{input | conversation: st.conv}, f.hook?, st) end),
+         {:ok, targets, st} <- order_all(snap, input, st) do
+      {:ok, stage_result(snap, input, pre, st, targets, f.bg?)}
+    end
+  end
+
+  defp stage_flags(input) do
+    hook? = Hooks.installed?(input.env_id)
+    conv = open_conversation(input)
+
+    %{
+      hook?: hook?,
+      conv: conv,
+      conv_hook?: conv != nil and Hooks.conversation?(input.env_id),
+      bg?: conv != nil and Conversations.background?(input.env_id)
+    }
+  end
+
+  defp needs_facts?(rules, f, model),
+    do: rules != [] or f.hook? or model == "ket.auto" or f.conv_hook? or f.bg?
+
+  # a conversation's model override or setModel may also route an unresolved name
+  defp rescue?(rules, f) do
+    rules != [] or f.hook? or f.conv_hook? or
+      (f.conv != nil and f.conv.entry.model_override != nil)
+  end
+
+  defp initial_stage(input, pre, prefs) do
+    %{
       model: input.req.model,
       reason: "alias",
       trace: pre.trace,
@@ -287,7 +321,7 @@ defmodule Ket.AI.Router do
       abort: nil,
       hook_status: "none",
       ignored_effects: [],
-      chain: chain_field(body),
+      chain: chain_field(input.req.body),
       chain_kind: input.auth.kind,
       unresolved: nil,
       prefs: prefs,
@@ -297,44 +331,33 @@ defmodule Ket.AI.Router do
       variants: pre.variants,
       preset_name: pre.preset && pre.preset.name
     }
+  end
 
-    # a conversation's model override or setModel may also route an unresolved name
-    rescue? =
-      rules != [] or hook? or conv_hook? or (conv != nil and conv.entry.model_override != nil)
-
-    with {:ok, st} <- timed("resolve", fn -> resolve_requested(snap, input, st, rescue?) end),
-         {:ok, st} <- timed("rules", fn -> apply_rules(snap, input, rules, st) end),
-         {:ok, st} <-
-           timed("conversation", fn -> run_conversation(snap, input, conv_hook?, st) end),
-         {:ok, st} <-
-           timed("hook", fn -> run_hook(snap, %{input | conversation: st.conv}, hook?, st) end),
-         {:ok, targets, st} <- order_all(snap, input, st) do
-      {:ok,
-       st
-       |> Map.take([
-         :model,
-         :reason,
-         :params,
-         :tags,
-         :log_mode,
-         :abort,
-         :hook_status,
-         :ignored_effects,
-         :prefs
-       ])
-       |> Map.merge(%{
-         targets: targets,
-         trace: Enum.reverse(st.trace),
-         conversation: st.conv,
-         conversation_hook_status: st.conv_status,
-         cache_reset: cache_reset(st, targets),
-         bg_ctx: if(bg?, do: bg_ctx(snap, %{input | conversation: st.conv}, st)),
-         body: input.req.body,
-         variant: Variants.label(pre.variants),
-         preset: pre.preset,
-         guardrails: pre.guardrails
-       })}
-    end
+  defp stage_result(snap, input, pre, st, targets, bg?) do
+    st
+    |> Map.take([
+      :model,
+      :reason,
+      :params,
+      :tags,
+      :log_mode,
+      :abort,
+      :hook_status,
+      :ignored_effects,
+      :prefs
+    ])
+    |> Map.merge(%{
+      targets: targets,
+      trace: Enum.reverse(st.trace),
+      conversation: st.conv,
+      conversation_hook_status: st.conv_status,
+      cache_reset: cache_reset(st, targets),
+      bg_ctx: if(bg?, do: bg_ctx(snap, %{input | conversation: st.conv}, st)),
+      body: input.req.body,
+      variant: Variants.label(pre.variants),
+      preset: pre.preset,
+      guardrails: pre.guardrails
+    })
   end
 
   defp timed(stage, fun) do
@@ -454,17 +477,17 @@ defmodule Ket.AI.Router do
 
       %{action: a, id: id} ->
         st = %{st | params: Map.merge(st.params, a["params"] || %{})}
+        rule_route(snap, input, st, a["route"], id)
+    end
+  end
 
-        case a["route"] do
-          nil ->
-            {:ok, %{st | reason: "rule:" <> id}, "#{id}: params"}
+  defp rule_route(_snap, _input, st, nil, id),
+    do: {:ok, %{st | reason: "rule:" <> id}, "#{id}: params"}
 
-          route ->
-            with {:ok, name, ts, _} <- resolve(snap, input, route, :sk) do
-              {:ok, Map.merge(st, %{model: name, targets: ts, reason: "rule:" <> id}),
-               "#{id}: route #{name}"}
-            end
-        end
+  defp rule_route(snap, input, st, route, id) do
+    with {:ok, name, ts, _} <- resolve(snap, input, route, :sk) do
+      {:ok, Map.merge(st, %{model: name, targets: ts, reason: "rule:" <> id}),
+       "#{id}: route #{name}"}
     end
   end
 
@@ -560,42 +583,45 @@ defmodule Ket.AI.Router do
     # ket.auto pin (04 §8.4)
     changes = Conversations.changes(out.effects, Map.get(snap, :aliases, %{}))
 
-    changes =
-      if out.pick && st.conv && st.conv.entry.auto_pin,
-        do: Map.put(changes, :auto_pin, nil),
-        else: changes
-
+    changes = unpin(changes, out.pick, st.conv)
     st = conv_changes(st, changes)
+    hook_pick(snap, input, st, out, changes)
+  end
 
-    case {out.pick, changes} do
-      {nil, %{model_override: m}} when is_binary(m) ->
-        case resolve(snap, input, m, :sk) do
-          {:ok, name, ts, _} ->
-            {:ok, Map.merge(st, %{model: name, targets: ts, reason: "conversation"}),
-             "setModel #{name}"}
+  defp unpin(changes, pick, conv) do
+    if pick && conv && conv.entry.auto_pin,
+      do: Map.put(changes, :auto_pin, nil),
+      else: changes
+  end
 
-          {:error, e} ->
-            {:ok, st, "setModel #{m} ignored: #{e.code}"}
-        end
+  defp hook_pick(snap, input, st, %{pick: nil}, %{model_override: m}) when is_binary(m) do
+    case resolve(snap, input, m, :sk) do
+      {:ok, name, ts, _} ->
+        {:ok, Map.merge(st, %{model: name, targets: ts, reason: "conversation"}),
+         "setModel #{name}"}
 
-      {nil, _} ->
-        {:ok, st, "keep (#{out.status})"}
+      {:error, e} ->
+        {:ok, st, "setModel #{m} ignored: #{e.code}"}
+    end
+  end
 
-      {[first | rest], _} ->
-        case resolve(snap, input, first, :sk) do
-          {:ok, name, ts, _} ->
-            {:ok,
-             Map.merge(st, %{
-               model: name,
-               targets: ts,
-               reason: "hook",
-               chain: rest,
-               chain_kind: :sk
-             }), "pick #{name}"}
+  defp hook_pick(_snap, _input, st, %{pick: nil} = out, _changes),
+    do: {:ok, st, "keep (#{out.status})"}
 
-          {:error, e} ->
-            {:ok, st, "pick #{first} ignored: #{e.code}"}
-        end
+  defp hook_pick(snap, input, st, %{pick: [first | rest]}, _changes) do
+    case resolve(snap, input, first, :sk) do
+      {:ok, name, ts, _} ->
+        {:ok,
+         Map.merge(st, %{
+           model: name,
+           targets: ts,
+           reason: "hook",
+           chain: rest,
+           chain_kind: :sk
+         }), "pick #{name}"}
+
+      {:error, e} ->
+        {:ok, st, "pick #{first} ignored: #{e.code}"}
     end
   end
 
@@ -757,13 +783,7 @@ defmodule Ket.AI.Router do
         do: [],
         else: chain_targets(snap, input, st, needs)
 
-    # allow_fallbacks false: the providers of `order` (already narrowed to them), else the first target
-    targets =
-      cond do
-        st.prefs["allow_fallbacks"] != false -> dedupe(primary ++ chain)
-        match?([_ | _], st.prefs["order"]) -> primary
-        true -> Enum.take(primary, 1)
-      end
+    targets = combine(st.prefs, primary, chain)
 
     targets =
       if "thinking" in st.variants,
@@ -779,22 +799,30 @@ defmodule Ket.AI.Router do
       )
 
     case targets do
-      [] when st.targets == [] and st.unresolved != nil ->
-        {:error, st.unresolved}
-
-      [] ->
-        if select(snap, input.env_id, st.targets, st.prefs, %{needs | est_tokens: 0}) != [],
-          do:
-            {:error,
-             Error.new(
-               :context_length_exceeded,
-               "the request is larger than the context window of every target of #{st.model}"
-             )},
-          else: no_target(st)
-
-      ts ->
-        {:ok, ts, st}
+      [] when st.targets == [] and st.unresolved != nil -> {:error, st.unresolved}
+      [] -> none_fit(snap, input, st, needs)
+      ts -> {:ok, ts, st}
     end
+  end
+
+  # allow_fallbacks false: the providers of `order` (already narrowed to them), else the first target
+  defp combine(prefs, primary, chain) do
+    cond do
+      prefs["allow_fallbacks"] != false -> dedupe(primary ++ chain)
+      match?([_ | _], prefs["order"]) -> primary
+      true -> Enum.take(primary, 1)
+    end
+  end
+
+  defp none_fit(snap, input, st, needs) do
+    if select(snap, input.env_id, st.targets, st.prefs, %{needs | est_tokens: 0}) != [],
+      do:
+        {:error,
+         Error.new(
+           :context_length_exceeded,
+           "the request is larger than the context window of every target of #{st.model}"
+         )},
+      else: no_target(st)
   end
 
   defp no_target(st) do
@@ -883,17 +911,23 @@ defmodule Ket.AI.Router do
          (d["price_request"] || 0) == 0)
   end
 
-  defp eligible?(%{t: t, data: d}, prefs, needs) do
-    p = t.provider
+  defp eligible?(%{t: t, data: d}, prefs, needs),
+    do: provider_allowed?(t.provider, prefs) and model_allowed?(d, prefs, needs)
 
+  defp provider_allowed?(p, prefs) do
     member?(prefs["only"], p, true) and not member?(prefs["ignore"], p, false) and
       (prefs["zdr"] != true or p.settings["zdr"] == true) and
       (prefs["data_collection"] != "deny" or p.settings["zdr"] == true or
-         p.settings["no_train"] == true) and
-      within_price?(d, prefs["max_price"]) and capable?(d, needs, prefs["require_parameters"]) and
-      (fits?(d, needs.est_tokens) or (needs[:trim] == true and trims?(d, needs[:transforms]))) and
-      free?(d, needs)
+         p.settings["no_train"] == true)
   end
+
+  defp model_allowed?(d, prefs, needs) do
+    within_price?(d, prefs["max_price"]) and capable?(d, needs, prefs["require_parameters"]) and
+      fits_or_trims?(d, needs) and free?(d, needs)
+  end
+
+  defp fits_or_trims?(d, needs),
+    do: fits?(d, needs.est_tokens) or (needs[:trim] == true and trims?(d, needs[:transforms]))
 
   # a provider is named by slug or prv_ id
   defp member?(nil, _p, default), do: default
@@ -1012,18 +1046,16 @@ defmodule Ket.AI.Router do
   defp pick(weighted) do
     total = weighted |> Enum.map(&elem(&1, 1)) |> Enum.sum()
 
-    if total <= 0 do
-      nil
-    else
-      r = :rand.uniform() * total
+    if total <= 0, do: nil, else: draw(weighted, :rand.uniform() * total)
+  end
 
-      Enum.reduce_while(weighted, r, fn {_, w} = item, left ->
-        if left <= w, do: {:halt, item}, else: {:cont, left - w}
-      end)
-      |> case do
-        {_, _} = item -> item
-        _ -> List.last(weighted)
-      end
+  defp draw(weighted, r) do
+    Enum.reduce_while(weighted, r, fn {_, w} = item, left ->
+      if left <= w, do: {:halt, item}, else: {:cont, left - w}
+    end)
+    |> case do
+      {_, _} = item -> item
+      _ -> List.last(weighted)
     end
   end
 
@@ -1159,7 +1191,7 @@ defmodule Ket.AI.Router do
   defp dig(_, _), do: nil
 
   defp gemini_body(%{format: :gm_gen, raw: raw}) do
-    case Ket.AI.Usage.decode(raw) do
+    case Usage.decode(raw) do
       %{} = m -> m
       _ -> %{}
     end
@@ -1208,7 +1240,7 @@ defmodule Ket.AI.Router do
     from_header =
       case header(headers, "ket-properties") do
         h when is_binary(h) and byte_size(h) <= 4096 ->
-          case Ket.AI.Usage.decode(h) do
+          case Usage.decode(h) do
             %{} = m -> m
             _ -> %{}
           end

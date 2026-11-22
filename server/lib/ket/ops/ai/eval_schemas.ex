@@ -1,6 +1,8 @@
 defmodule Ket.Ops.AI.Eval do
   @moduledoc false
   # shared schemas, views and examples of the eval Ops (04 §15.3, #168)
+  alias Ket.AI.Evals.Scorer
+  alias Ket.Ops.AI.{Guardrail, Prompt}
   alias OpenApiSpex.Schema
 
   @id "01h455vb4pex5vsknk084sn02q"
@@ -61,7 +63,7 @@ defmodule Ket.Ops.AI.Eval do
         project_id: %Schema{type: :string},
         slug: %Schema{type: :string},
         name: %Schema{type: :string},
-        kind: %Schema{type: :string, enum: Ket.AI.Evals.Scorer.kinds()},
+        kind: %Schema{type: :string, enum: Scorer.kinds()},
         config: %Schema{type: :object, additionalProperties: true},
         inserted_at: %Schema{type: :string, format: :"date-time"},
         updated_at: %Schema{type: :string, format: :"date-time"}
@@ -203,7 +205,7 @@ defmodule Ket.Ops.AI.Eval do
   def evaluator_fields,
     do: %{
       name: %Schema{type: :string, minLength: 1, maxLength: 200},
-      kind: %Schema{type: :string, enum: Ket.AI.Evals.Scorer.kinds()},
+      kind: %Schema{type: :string, enum: Scorer.kinds()},
       config: %Schema{
         type: :object,
         additionalProperties: true,
@@ -315,8 +317,8 @@ defmodule Ket.Ops.AI.Eval do
     for {k, v} <- new, old[k] != v, k not in [:updated_at], into: %{}, do: {k, [old[k], v]}
   end
 
-  def strings(v), do: Ket.Ops.AI.Guardrail.strings(v)
-  def created_by(actor), do: Ket.Ops.AI.Prompt.created_by(actor)
+  def strings(v), do: Guardrail.strings(v)
+  def created_by(actor), do: Prompt.created_by(actor)
 
   # --- examples ---------------------------------------------------------------------------------------------------
 

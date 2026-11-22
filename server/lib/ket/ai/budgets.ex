@@ -241,18 +241,22 @@ defmodule Ket.AI.Budgets do
         {:error, e, []}
 
       {:ok, rsv, downgrade, bid} ->
-        # the key's own limits first, and a rejection refunds what was taken: a flooding key cannot drain shared limits
-        rates = Enum.filter(List.wrap(vk && vk.rate) ++ l.rate_limits, &rate_id(&1, r))
+        admit_rates(l, vk, r, rsv, downgrade, bid)
+    end
+  end
 
-        case check_rates(rates, r, nodes(), %{@empty | reserved: rsv}) do
-          {:ok, adm} ->
-            {:ok, %{adm | downgrade: downgrade, budget_id: bid}}
+  # the key's own limits first, and a rejection refunds what was taken: a flooding key cannot drain shared limits
+  defp admit_rates(l, vk, r, rsv, downgrade, bid) do
+    rates = Enum.filter(List.wrap(vk && vk.rate) ++ l.rate_limits, &rate_id(&1, r))
 
-          {:error, e, headers, adm} ->
-            for {k, cost} <- adm.rpm ++ adm.tpm, do: adjust(k, -cost)
-            release(%{adm | reserved: rsv})
-            {:error, e, headers}
-        end
+    case check_rates(rates, r, nodes(), %{@empty | reserved: rsv}) do
+      {:ok, adm} ->
+        {:ok, %{adm | downgrade: downgrade, budget_id: bid}}
+
+      {:error, e, headers, adm} ->
+        for {k, cost} <- adm.rpm ++ adm.tpm, do: adjust(k, -cost)
+        release(%{adm | reserved: rsv})
+        {:error, e, headers}
     end
   end
 
@@ -809,16 +813,18 @@ defmodule Ket.AI.Budgets do
          cs = VirtualKey.changeset(old, redefault(old, attrs)),
          :ok <- valid(cs),
          :ok <- budget_in_env(env_id, Ecto.Changeset.get_field(cs, :budget_id)) do
-      Repo.transact_write(fn ->
-        with {:ok, key} <- rename(key, attrs[:name]),
-             {:ok, new} <-
-               cs
-               |> Ecto.Changeset.put_change(:updated_at, DateTime.utc_now())
-               |> Repo.update()
-               |> changed(env_id),
-             do: {:ok, {key, new, old}}
-      end)
+      Repo.transact_write(fn -> write_virtual_key(env_id, key, cs, old, attrs[:name]) end)
     end
+  end
+
+  defp write_virtual_key(env_id, key, cs, old, name) do
+    with {:ok, key} <- rename(key, name),
+         {:ok, new} <-
+           cs
+           |> Ecto.Changeset.put_change(:updated_at, DateTime.utc_now())
+           |> Repo.update()
+           |> changed(env_id),
+         do: {:ok, {key, new, old}}
   end
 
   # a key made browser-capable by an update gets the create default (user token required) unless it is sent

@@ -5,12 +5,14 @@ defmodule Ket.AI.Jobs.VideoSweep do
   """
   use Oban.Worker, queue: :default, max_attempts: 3, unique: [period: 50]
 
+  alias Ket.AI.Videos
+
   @doc "The `Oban.Cron` crontab entry."
   def cron, do: {"* * * * *", __MODULE__}
 
   @impl Oban.Worker
   def perform(_job) do
-    {:ok, _n} = Ket.AI.Videos.sweep()
+    {:ok, _n} = Videos.sweep()
     :ok
   end
 end

@@ -7,6 +7,8 @@ defmodule Ket.AI.Jobs.VideoCallback do
 
   use Oban.Worker, queue: :ai_async, max_attempts: length(@schedule) + 1
 
+  alias Ket.AI.Videos
+
   @doc "The retry delays in seconds."
   def schedule, do: @schedule
 
@@ -18,5 +20,5 @@ defmodule Ket.AI.Jobs.VideoCallback do
   def timeout(_job), do: 15_000
 
   @impl Oban.Worker
-  def perform(%Oban.Job{args: args}), do: Ket.AI.Videos.deliver(args)
+  def perform(%Oban.Job{args: args}), do: Videos.deliver(args)
 end

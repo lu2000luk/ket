@@ -1,5 +1,6 @@
 defmodule Ket.Ops.AI.Decide.Run do
   @moduledoc "Op `ai_decide.run` (04 §7.5, §18.1): smartDecide from the app API, the same `Ket.AI.Decide.run/3`."
+  alias Ket.AI.Decide
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -99,7 +100,7 @@ defmodule Ket.Ops.AI.Decide.Run do
     args = input |> Ket.Op.params() |> Map.drop([:env_id])
 
     with {:ok, out} <-
-           Ket.AI.Decide.run(opts[:target].env_id, args, parent_request_id: actor.request_id),
+           Decide.run(opts[:target].env_id, args, parent_request_id: actor.request_id),
          do: {:ok, Map.take(out, [:choice, :confidence, :status])}
   end
 end

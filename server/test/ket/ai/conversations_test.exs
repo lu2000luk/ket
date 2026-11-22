@@ -6,6 +6,7 @@ defmodule Ket.AI.ConversationsTest do
   alias Ket.{Actor, Ops, Tenancy}
   alias Ket.AI.{Aliases, Catalog, Conversations, Providers}
   alias Ket.AI.Conversations.Writer
+  alias Ket.Shard.Store.DB
   alias Ket.Tenancy.{Member, Membership, ProjectGrant}
 
   setup do
@@ -208,10 +209,10 @@ defmodule Ket.AI.ConversationsTest do
     assert Repo.get(Ket.AI.Conversation, ident.id) == nil
 
     key = {c.env, {:cnv, "cnv_retention_probe"}}
-    {:ok, []} = Ket.Shard.Store.DB.write(nil, [{key, %{a: 1}, 0, 1}])
-    assert {:ok, {%{a: 1}, 1}} = Ket.Shard.Store.DB.load(nil, key)
-    :ok = Ket.Shard.Store.DB.delete([key])
-    assert {:ok, {%{}, 0}} = Ket.Shard.Store.DB.load(nil, key)
+    {:ok, []} = DB.write(nil, [{key, %{a: 1}, 0, 1}])
+    assert {:ok, {%{a: 1}, 1}} = DB.load(nil, key)
+    :ok = DB.delete([key])
+    assert {:ok, {%{}, 0}} = DB.load(nil, key)
   end
 
   test "the owner counts every request; the row follows; Ops read and override", c do

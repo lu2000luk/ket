@@ -88,14 +88,15 @@ defmodule Ket.AI.VirtualKey do
       m when is_map(m) ->
         m = Map.new(m, fn {k, v} -> {to_string(k), v} end)
 
-        if Enum.all?(m, fn {k, v} ->
-             k in ["rpm", "tpm", "concurrency"] and (is_nil(v) or (is_integer(v) and v > 0))
-           end),
-           do: put_change(cs, :rate_limits, Map.reject(m, fn {_, v} -> is_nil(v) end)),
-           else: add_error(cs, :rate_limits, "takes rpm, tpm and concurrency, positive integers")
+        if Enum.all?(m, &rate_limit?/1),
+          do: put_change(cs, :rate_limits, Map.reject(m, &match?({_, nil}, &1))),
+          else: add_error(cs, :rate_limits, "takes rpm, tpm and concurrency, positive integers")
 
       _ ->
         add_error(cs, :rate_limits, "must be an object")
     end
   end
+
+  defp rate_limit?({k, v}),
+    do: k in ["rpm", "tpm", "concurrency"] and (is_nil(v) or (is_integer(v) and v > 0))
 end

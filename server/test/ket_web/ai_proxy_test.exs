@@ -6,8 +6,8 @@ defmodule KetWeb.AIProxyTest do
   # abort (cancel and drain), mid-stream failure, connection reuse. Shares the key cache and the AI snapshot: not async.
   use Ket.RepoCase, async: false
 
+  alias Ket.AI.{Aliases, Budgets, Providers, Snapshot}
   alias Ket.{Keys, Tenancy}
-  alias Ket.AI.Providers
 
   setup do
     previous = Application.get_env(:ket, Ket.AI)
@@ -424,7 +424,7 @@ defmodule KetWeb.AIProxyTest do
   test "client abort: the env's drain_max_ms cuts a drain (drain_cut, usage estimated)", c do
     env = Ket.Tenancy.get_environment(c.env)
     {:ok, _} = Ket.Tenancy.update_environment(env, %{settings: %{"ai" => %{"drain_max_ms" => 1}}})
-    Ket.AI.Snapshot.flush(c.env, nil)
+    Snapshot.flush(c.env, nil)
 
     allow(c, "oai", "gpt;chunks=40;chunk_ms=20", :drain)
     abort_midway(c, "oai/gpt;chunks=40;chunk_ms=20", [])
@@ -595,13 +595,13 @@ defmodule KetWeb.AIProxyTest do
 
   test "an alias routes to its target with default params, overrides and Ket headers", c do
     {:ok, _} =
-      Ket.AI.Aliases.create(c.target.project_id, %{
+      Aliases.create(c.target.project_id, %{
         slug: "smart",
         default_params: %{"temperature" => 0.5, "max_tokens" => 10}
       })
 
     {:ok, _} =
-      Ket.AI.Aliases.set_targets(c.env, "smart", %{
+      Aliases.set_targets(c.env, "smart", %{
         targets: [
           %{
             provider_id: c.providers["oai"],
@@ -633,7 +633,7 @@ defmodule KetWeb.AIProxyTest do
 
     # a vk key lists the aliases it may use (#82)
     {:ok, vk, _, _} =
-      Ket.AI.Budgets.create_virtual_key(
+      Budgets.create_virtual_key(
         %{id: c.env},
         c.target.org_id,
         %{name: "vk smart", allowed_aliases: ["smart"]},
@@ -646,13 +646,13 @@ defmodule KetWeb.AIProxyTest do
 
   test "count_tokens through an alias does not get its generation params", c do
     {:ok, _} =
-      Ket.AI.Aliases.create(c.target.project_id, %{
+      Aliases.create(c.target.project_id, %{
         slug: "smart",
         default_params: %{"temperature" => 0.5, "max_tokens" => 10}
       })
 
     {:ok, _} =
-      Ket.AI.Aliases.set_targets(c.env, "smart", %{
+      Aliases.set_targets(c.env, "smart", %{
         targets: [%{provider_id: c.providers["ant"], upstream_model: "claude"}]
       })
 
@@ -669,10 +669,10 @@ defmodule KetWeb.AIProxyTest do
 
   test "an alias of another kind is refused on a chat endpoint; no model needs alias default",
        c do
-    {:ok, _} = Ket.AI.Aliases.create(c.target.project_id, %{slug: "emb", kind: "embedding"})
+    {:ok, _} = Aliases.create(c.target.project_id, %{slug: "emb", kind: "embedding"})
 
     {:ok, _} =
-      Ket.AI.Aliases.set_targets(c.env, "emb", %{
+      Aliases.set_targets(c.env, "emb", %{
         targets: [%{provider_id: c.providers["oai"], upstream_model: "text-embedding-3-small"}]
       })
 
@@ -686,7 +686,7 @@ defmodule KetWeb.AIProxyTest do
     assert %{"error" => %{"code" => "unknown_model"}} = json(r)
 
     {:ok, _} =
-      Ket.AI.Aliases.set_targets(c.env, "default", %{
+      Aliases.set_targets(c.env, "default", %{
         targets: [%{provider_id: c.providers["ant"], upstream_model: "claude"}]
       })
 
