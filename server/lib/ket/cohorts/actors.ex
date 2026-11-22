@@ -196,6 +196,9 @@ defmodule Ket.Cohorts.Actors do
   defp breakdown(nil, _v, _ctx, _params), do: bad("the insight has no breakdown")
   defp breakdown(_bd, "$other", _ctx, _params), do: bad("$other is not a single breakdown value")
 
+  defp breakdown(_bd, v, _ctx, _params) when not (is_binary(v) or is_number(v)),
+    do: bad("breakdown is a string")
+
   defp breakdown(%{scope: "user", prop: prop}, v, ctx, params) do
     {sub, params} = Filter.user_prop_sql(ctx, params, prop, "ub_u", "ub_sx")
     from = "#{ctx.database}.events LEFT JOIN (#{sub}) AS ub ON #{ctx.canon_fn}(user_id) = ub.ub_u"
