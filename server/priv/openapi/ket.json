@@ -148,8 +148,26 @@
       },
       "ScriptDeployResult": {
         "properties": {
+          "deploy_request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeployRequest"
+              }
+            ],
+            "description": "set when the environment requires approval: the deploy waits for a second member",
+            "nullable": true,
+            "x-struct": null,
+            "x-validate": null
+          },
           "deployment": {
-            "$ref": "#/components/schemas/ScriptDeployment"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScriptDeployment"
+              }
+            ],
+            "nullable": true,
+            "x-struct": null,
+            "x-validate": null
           },
           "ready": {
             "description": "true: committed, the handler registry is installed on every node and the version was prewarmed",
@@ -458,6 +476,67 @@
           },
           "default_branch": {
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "envs": {
+            "description": "per environment: its branch, what is deployed, and what waits for approval",
+            "items": {
+              "properties": {
+                "ahead": {
+                  "description": "commits on the branch not deployed (pending or rejected)",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "branch": {
+                  "description": "`env/<slug>`",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "deployed": {
+                  "description": "`refs/ket/deployed/<slug>`: the live set",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "env_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "head": {
+                  "description": "the env branch head",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "pending_request_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "protected": {
+                  "description": "deploys need a second member",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "slug": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
             "x-struct": null,
             "x-validate": null
           },
@@ -2368,6 +2447,23 @@
           },
           "commit": {
             "$ref": "#/components/schemas/GitCommit"
+          },
+          "deploy_request_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "messages": {
+            "description": "builds, deploys, or where the deploy request waits",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
           }
         },
         "title": "GitCommitsCreateOutput",
@@ -2617,6 +2713,29 @@
         "title": "ScriptRuntime",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.ScriptRuntime.Get.Output",
+        "x-validate": null
+      },
+      "EnvironmentProtection": {
+        "properties": {
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "require_approval": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "EnvironmentProtection",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Environments.ProtectionUpdate.Output",
         "x-validate": null
       },
       "UsersMergeOutput": {
@@ -4044,6 +4163,183 @@
         "x-struct": "Elixir.Ket.Ops.Groups.ListTypes.Output",
         "x-validate": null
       },
+      "DeployRequest": {
+        "properties": {
+          "branch": {
+            "description": "`env/<env>` (or a free branch for branch deployments)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "cap_diff": {
+            "additionalProperties": {
+              "items": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "type": "array",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "per script slug, the capabilities the deploy adds: approving needs scripts:grant",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "changes": {
+            "items": {
+              "properties": {
+                "auto_rollback": {
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "base": {
+                  "description": "the live version when the request was written (conflict check)",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "op": {
+                  "enum": [
+                    "deploy",
+                    "end"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "rollout_bp": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "script": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "slug": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "track": {
+                  "enum": [
+                    "stable",
+                    "canary"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "version": {
+                  "description": "`scv_` deployed (deploy) or ended (end)",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "commit": {
+            "description": "40-hex commit the request deploys",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "decided_by": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`dpr_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "message": {
+            "description": "the deploy reason (`-o ket.message`)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "reason": {
+            "description": "why it waits, or the decision's reason",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source": {
+            "enum": [
+              "push",
+              "dashboard",
+              "api",
+              "remote",
+              "flag"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "applied",
+              "rejected",
+              "superseded",
+              "failed"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "description": "dashboard link",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "DeployRequest",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Git.DeployRequest",
+        "x-validate": null
+      },
       "BehaviorSpacesRecomputeOutput": {
         "properties": {
           "env_id": {
@@ -4864,6 +5160,24 @@
       },
       "GitRefResult": {
         "properties": {
+          "deploy_request_id": {
+            "description": "`dpr_` id when the deploy waits for approval",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "messages": {
+            "description": "what the update did: deploys, or where a deploy request waits for approval",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
           "name": {
             "type": "string",
             "x-struct": null,
@@ -5117,6 +5431,17 @@
       },
       "GitRefsUpdateOutput": {
         "properties": {
+          "messages": {
+            "description": "build progress: `building scripts/<slug> ... ok | failed: <diagnostic>`",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
           "refs": {
             "items": {
               "$ref": "#/components/schemas/GitRefResult"
@@ -6406,6 +6731,29 @@
         "title": "EventsTailFrame",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Events.Tail.Output",
+        "x-validate": null
+      },
+      "DeployRequestsListOutput": {
+        "properties": {
+          "deploy_requests": {
+            "items": {
+              "$ref": "#/components/schemas/DeployRequest"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "DeployRequestsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.DeployRequests.List.Output",
         "x-validate": null
       },
       "FlagsEvaluateOutput": {
@@ -11474,7 +11822,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Makes a ready version the live one of its script in the environment: stable (replaces the current stable) or\ncanary (a share of users, sticky per user, rollout_bp basis points; needs a stable first). If the version asks\nfor capabilities beyond the current grant (for example connectors.main: write), the caller needs scripts:grant\nand agents get confirmation_required listing them. In-flight invocations finish on the old version; new ones\nuse the new one. Returns once every node runs it. Undo with scripts.rollback.\n",
+        "description": "Makes a ready version the live one of its script in the environment: stable (replaces the current stable) or\ncanary (a share of users, sticky per user, rollout_bp basis points; needs a stable first). If the version asks\nfor capabilities beyond the current grant (for example connectors.main: write), the caller needs scripts:grant\nand agents get confirmation_required listing them. In-flight invocations finish on the old version; new ones\nuse the new one. Returns once every node runs it; recorded as a commit on env/<env>. In a protected env it\nreturns a pending deploy_request instead (ready: false). Undo with scripts.rollback.\n",
         "operationId": "scripts.deploy",
         "parameters": [
           {
@@ -11666,6 +12014,88 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/deploy-requests/{id}/reject": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Rejects a pending deploy request of this environment (the requester may also withdraw their own): nothing live\nchanges. The env branch keeps the commit, so it stays ahead of `refs/ket/deployed/<env>` until the next push or\na revert creates a new request.\n",
+        "operationId": "deploy_requests.reject",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`dpr_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`dpr_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "reason": {
+                    "description": "kept on the request",
+                    "maxLength": 500,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.DeployRequests.Reject.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeployRequest"
+                }
+              }
+            },
+            "description": "Reject a deploy request"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Reject a deploy request",
+        "tags": [
+          "scripts"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/flags/{key}/diff": {
       "get": {
         "callbacks": {},
@@ -11773,6 +12203,88 @@
         "summary": "Compare two states of a flag",
         "tags": [
           "flags"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/protection": {
+      "put": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Environment protection: with `scripts:deploy` in `require_approval`, every deploy to this environment (dashboard\nand API deploys, pushes to `env/<env>`, promotions) becomes a pending deploy request that a second member approves\n(deploy_requests.approve) before anything goes live. `flags:write` is stored for the flag approval gate.\n",
+        "operationId": "environments.protection_update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "require_approval": {
+                    "description": "permissions whose changes wait for a second member; [] turns protection off",
+                    "items": {
+                      "enum": [
+                        "scripts:deploy",
+                        "flags:write"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "uniqueItems": true,
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "require_approval"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Environments.ProtectionUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvironmentProtection"
+                }
+              }
+            },
+            "description": "Set an environment's approval gate"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Set an environment's approval gate",
+        "tags": [
+          "projects"
         ]
       }
     },
@@ -12094,7 +12606,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Creates, moves or deletes refs (`refs/heads/*`, `refs/tags/*`) to objects already in the repository, like a git\npush without a pack. Per ref: `old` (expected current id, 40 zeros = must not exist), `new` (null deletes).\nNon-fast-forward moves need `force` and never pass on protected branches; the default branch cannot be deleted;\n`env/*` branches and `refs/ket/*` are refused. Each ref answers `ok` or `ng` with a reason; `atomic` fails all\nrefs together (409 with details.refs).\n",
+        "description": "Creates, moves or deletes refs (`refs/heads/*`, `refs/tags/*`) to objects already in the repository, like a git\npush without a pack. Per ref: `old` (expected current id, 40 zeros = must not exist), `new` (null deletes).\nChanged `scripts/<slug>/` dirs are built first (deduped by tree; a failed build answers ng). Moving\n`env/<env>` (fast-forward only) deploys the diff to that env, or writes a pending deploy request when the env\nneeds approval or the caller lacks scripts:deploy or scripts:grant. Non-fast-forward moves need `force`, never\non protected branches; the default branch and env branches cannot be deleted; `refs/ket/*` is refused. Each ref\nanswers ok or ng with a reason and messages; `atomic` fails all refs together (409 with details.refs).\n",
         "operationId": "git_refs.update",
         "parameters": [
           {
@@ -16003,7 +16515,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Writes files (`content` utf-8 or base64, optional `mode`) or removes them (`delete: true`) on `branch` as one\ncommit; the REST alternative to a push. The parent is the branch head; pass `parent` to fail (409) if it moved.\nA missing branch is created from `from` (a revision; omitted = a root commit). Author defaults to the caller.\n`env/*` branches are refused until environment deploys through git exist.\n",
+        "description": "Writes files (`content` utf-8 or base64, optional `mode`) or removes them (`delete: true`) on `branch` as one\ncommit; the REST alternative to a push. The parent is the branch head; pass `parent` to fail (409) if it moved.\nA missing branch is created from `from` (a revision; omitted = a root commit). Author defaults to the caller.\nChanged `scripts/<slug>/` dirs are built first (a failed build refuses the commit). On `env/<env>` the commit is\na deploy (`canary` for a canary), or a pending deploy request when the env needs approval or the caller lacks\nscripts:deploy or scripts:grant; env branches are never created here.\n",
         "operationId": "git_commits.create",
         "parameters": [
           {
@@ -16053,6 +16565,14 @@
                     "description": "branch name; created when missing",
                     "maxLength": 100,
                     "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "canary": {
+                    "description": "on an env branch: deploy the changes as a canary of this percent (like `-o ket.canary`)",
+                    "maximum": 100,
+                    "minimum": 1,
+                    "type": "integer",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -27950,6 +28470,122 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/deploy-requests": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Deploys waiting for (or decided by) an environment's approval gate, newest first: pushes to `env/<env>`,\ndashboard deploys to protected envs, and deploys whose capabilities need scripts:grant the author lacks. Filter by\nenv, status (pending, applied, rejected, superseded, failed) or branch; only envs the caller can read. `limit`\nper page (default 50), pass `next` as `after`.\n",
+        "operationId": "deploy_requests.list",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "e.g. `env/production`",
+            "in": "query",
+            "name": "branch",
+            "required": false,
+            "schema": {
+              "description": "e.g. `env/production`",
+              "maxLength": 100,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only this environment",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "only this environment",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "pending",
+                "applied",
+                "rejected",
+                "superseded",
+                "failed"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeployRequestsListOutput"
+                }
+              }
+            },
+            "description": "List deploy requests"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List deploy requests",
+        "tags": [
+          "scripts"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/flags/{key}/archive": {
       "post": {
         "callbacks": {},
@@ -30169,6 +30805,66 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/deploy-requests/{id}": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "One deploy request: its env and branch, the commit, the changes (deploy or end per script and track, with the\nlive version they were computed against), the capability diff an approver must grant, status and decision.\n",
+        "operationId": "deploy_requests.get",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`dpr_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`dpr_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeployRequest"
+                }
+              }
+            },
+            "description": "Get a deploy request"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a deploy request",
+        "tags": [
+          "scripts"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/scripts/invocations/{inv_id}": {
       "get": {
         "callbacks": {},
@@ -31078,6 +31774,88 @@
         "summary": "Read a global computed value",
         "tags": [
           "edge"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/deploy-requests/{id}/approve": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Applies a pending deploy request of this environment: its changes go live in one transaction and\n`refs/ket/deployed/<env>` moves. Needs a second member (not the requester) in a dashboard session, scripts:deploy\non the env and scripts:grant when the request adds capabilities. A script deployed differently since the\nrequest was written fails it (status failed, the conflicting scripts in reason); push again to retry.\n",
+        "operationId": "deploy_requests.approve",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`dpr_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`dpr_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "reason": {
+                    "description": "kept on the request",
+                    "maxLength": 500,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.DeployRequests.Approve.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeployRequest"
+                }
+              }
+            },
+            "description": "Approve a deploy request"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Approve a deploy request",
+        "tags": [
+          "scripts"
         ]
       }
     },
@@ -31992,7 +32770,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Creates branch `name` at revision `from` (default `HEAD`). Names follow `git check-ref-format`, at most 100\nbytes; `env/` is reserved for environments. The repository holds at most `max_branches` branches (default 100).\n",
+        "description": "Creates branch `name` at revision `from` (default `HEAD`). Names follow `git check-ref-format`, at most 100\nbytes; `env/` is reserved for environments. The repository holds at most `max_branches` branches (default 100).\nScript directories of the commit are built first (deduped by tree); a failed build refuses the branch.\n",
         "operationId": "git_branches.create",
         "parameters": [
           {
@@ -32359,6 +33137,94 @@
         "summary": "Configure an app-DB connector in an environment",
         "tags": [
           "connectors"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/git/promote": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Moves `env/<env>` of this environment to the tree of `from` (e.g. `env/staging`): a fast-forward when the env\nbranch is an ancestor, otherwise a merge commit with `from`'s tree. Then the usual push pipeline: builds (cached by\ntree), the deploy of the changed scripts (`canary` for a canary), or a pending deploy request when the env needs\napproval or the caller lacks scripts:grant for new capabilities.\n",
+        "operationId": "git_branches.promote",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "canary": {
+                    "description": "deploy as a canary of this percent",
+                    "maximum": 100,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "from": {
+                    "description": "what to promote, e.g. `env/staging` or a commit id",
+                    "maxLength": 1024,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "message": {
+                    "description": "the deploy reason",
+                    "maxLength": 1000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "from"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Git.BranchesPromote.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitRefResult"
+                }
+              }
+            },
+            "description": "Promote a revision to an environment"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Promote a revision to an environment",
+        "tags": [
+          "scripts"
         ]
       }
     },

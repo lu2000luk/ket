@@ -23,7 +23,8 @@ defmodule KetWeb.Git do
   require Logger
 
   alias Ket.{Error, Git, Ingest, Ops}
-  alias Ket.Git.{Auth, Object, PktLine, ReceivePack, Store, UploadPack}
+  alias Ket.Git.{Auth, Object, PktLine, ReceivePack, UploadPack}
+  alias Ket.Scripts.GitDeploy
 
   @defaults [
     max_pack_bytes: 50 * 1024 * 1024,
@@ -82,7 +83,7 @@ defmodule KetWeb.Git do
          {:auth, {:ok, actor}} <- {:auth, Auth.authenticate(header, org, ip(conn))},
          {:perm, true} <- {:perm, allowed?(service, actor, project)} do
       actor = %{actor | request_id: request_id(conn)}
-      fun.(conn, %{actor: actor, project: project, repo: Store.repo(project.id)})
+      fun.(conn, %{actor: actor, project: project, repo: GitDeploy.repo(project.id)})
     else
       {:header, false} ->
         challenge(conn, "authentication required\n")
@@ -245,8 +246,14 @@ defmodule KetWeb.Git do
          {:unpack, {:ok, %{objects: n, missing: missing}}} <-
            {:unpack, ReceivePack.ingest(ctx.project.id, req, limits)} do
       progress = ReceivePack.progress(req.caps, "Ket: stored #{n} new objects\n")
-      results = update_refs(ctx, req, options, missing, meta)
-      [progress, ReceivePack.report(req.caps, :ok, results)]
+      {results, built, lines} = update_refs(ctx, req, options, missing, meta)
+
+      [
+        progress,
+        Enum.map(built, &ReceivePack.progress(req.caps, &1 <> "\n")),
+        Enum.map(lines, &ReceivePack.message(req.caps, &1 <> "\n")),
+        ReceivePack.report(req.caps, :ok, results)
+      ]
     else
       {:options, {:error, reason}} ->
         ReceivePack.report(req.caps, :ok, ng_all(req, reason))
@@ -260,19 +267,23 @@ defmodule KetWeb.Git do
     atomic = "atomic" in req.caps
     {lost, cmds} = Enum.split_with(req.commands, &(&1.name in missing))
 
-    by_name =
+    {by_name, built} =
       if (atomic and lost != []) or cmds == [],
-        do: %{},
+        do: {%{}, []},
         else: run_update(ctx, cmds, atomic, options, meta)
 
     # a ref left out of the update: its objects are missing, or (atomic) another ref's are
     fallback =
       if atomic and lost != [], do: "atomic push failed", else: "missing necessary objects"
 
-    for c <- req.commands do
-      reason = if c in lost, do: "missing necessary objects", else: fallback
-      Map.get(by_name, c.name, %{name: c.name, status: "ng", reason: reason})
-    end
+    results =
+      for c <- req.commands do
+        reason = if c in lost, do: "missing necessary objects", else: fallback
+        Map.get(by_name, c.name, %{name: c.name, status: "ng", reason: reason})
+      end
+
+    # build progress, and what each ref's update did (deploys, deploy requests): `remote:` lines
+    {results, built, for(r <- results, m <- Map.get(r, :messages, []), do: m)}
   end
 
   defp run_update(ctx, cmds, atomic, options, meta) do
@@ -285,14 +296,14 @@ defmodule KetWeb.Git do
     }
 
     case Ops.run("git_refs.update", ctx.actor, params, [via: :push] ++ meta) do
-      {:ok, %{refs: refs}} ->
-        Map.new(refs, &{&1.name, &1})
+      {:ok, %{refs: refs, messages: built}} ->
+        {Map.new(refs, &{&1.name, &1}), built}
 
       {:error, %Error{details: %{refs: refs}}} ->
-        Map.new(refs, &{&1.name, &1})
+        {Map.new(refs, &{&1.name, &1}), []}
 
       {:error, %Error{message: m}} ->
-        Map.new(cmds, &{&1.name, %{name: &1.name, status: "ng", reason: m}})
+        {Map.new(cmds, &{&1.name, %{name: &1.name, status: "ng", reason: m}}), []}
     end
   end
 

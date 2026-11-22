@@ -146,8 +146,13 @@ defmodule Ket.Git.OpsTest do
     assert {:error, %{code: :invalid_input}} =
              commit_files(c, "main", [%{path: "a/b", content: "x"}])
 
-    assert {:error, %{code: :conflict}} =
+    # an env branch takes commits (a deploy, 03 §21.4) but is never created by one
+    assert {:ok, %{deploy_request_id: nil}} =
              commit_files(c, "env/production", [%{path: "x", content: "x"}])
+
+    assert {:error,
+            %{code: :conflict, message: "env branches are created with their environment"}} =
+             commit_files(c, "env/nope", [%{path: "x", content: "x"}])
   end
 
   test "branches, refs and the ref-update pipeline", c do
@@ -172,7 +177,13 @@ defmodule Ket.Git.OpsTest do
     assert {:ok, %{refs: refs, next: nil}} =
              Ops.run("git_refs.list", c.viewer, %{project_id: c.prj.id})
 
-    assert Enum.map(refs, & &1.name) == ["refs/heads/feature/x", "refs/heads/main"]
+    # the env refs are synthesized with the repository (03 §21.4)
+    assert Enum.map(refs, & &1.name) == [
+             "refs/heads/env/production",
+             "refs/heads/feature/x",
+             "refs/heads/main",
+             "refs/ket/deployed/production"
+           ]
 
     # fast-forward main to the feature, then a non-fast-forward back needs force
     zero = String.duplicate("0", 40)

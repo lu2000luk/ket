@@ -19,6 +19,10 @@ defmodule Ket.Scripts do
   `Ket.Scripts.Bundles`), `Ket.Scripts.Deployments` (deploy, rollback, promote, pause, resume, the registry source)
   and `Ket.Scripts.Capabilities` (validation, escalation, bridge grants). `Ket.Scripts.Canary`: canary verdicts and
   the automatic rollback, steps and promotion run by `Ket.Scripts.Jobs.CanaryMonitor` (03 §9.5, roadmap #58).
+
+  Git (03 §21, roadmap #159): `Ket.Scripts.GitDeploy` (env branches synthesized from the deployments, branch
+  builds deduped by tree sha, deploys through pushes, the `Ket.Git.Effects` of the ref-update pipeline) and
+  `Ket.Scripts.DeployRequests` (pending deploys of protected environments, approved by a second member).
   """
   use Boundary,
     deps: [
@@ -35,6 +39,7 @@ defmodule Ket.Scripts do
       Ket.Error,
       Ket.Events,
       Ket.Flags,
+      Ket.Git,
       Ket.Hooks,
       Ket.ID,
       Ket.Ingest,
@@ -55,6 +60,8 @@ defmodule Ket.Scripts do
       DeadLetters,
       Deployment,
       Deployments,
+      DeployRequest,
+      DeployRequests,
       Deps,
       DevBridge,
       Dispatch,
@@ -66,6 +73,7 @@ defmodule Ket.Scripts do
       ElixirHooks.Version,
       EventHooks,
       EventHooks.StoredCounts,
+      GitDeploy,
       HookCatalog,
       HookUser,
       Jobs.CanaryMonitor,

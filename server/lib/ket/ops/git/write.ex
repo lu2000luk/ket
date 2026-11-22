@@ -1,11 +1,14 @@
 defmodule Ket.Ops.Git.RefsUpdate do
   @moduledoc """
   Op `git_refs.update`: moves refs to objects already in the repository, through `Ket.Git.Apply` (03 §21.4). `git
-  push` runs it after storing the pack (`via: :push` in opts, `force: true`: the client decides forcing).
+  push` runs it after storing the pack (`via: :push` in opts, `force: true`: the client decides forcing). Before the
+  transaction it builds the script directories of the new commits (`Ket.Scripts.GitDeploy.prebuild/3`); deploy
+  effects come from `Ket.Scripts.GitDeploy`.
   """
   alias Ket.Error
   alias Ket.Git.Apply
   alias Ket.Ops.Git.Schemas
+  alias Ket.Scripts.GitDeploy
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -66,7 +69,14 @@ defmodule Ket.Ops.Git.RefsUpdate do
     OpenApiSpex.schema(%{
       title: "GitRefsUpdateOutput",
       type: :object,
-      properties: %{refs: %Schema{type: :array, items: Schemas.RefResult}}
+      properties: %{
+        refs: %Schema{type: :array, items: Schemas.RefResult},
+        messages: %Schema{
+          type: :array,
+          items: %Schema{type: :string},
+          description: "build progress: `building scripts/<slug> ... ok | failed: <diagnostic>`"
+        }
+      }
     })
   end
 
@@ -76,9 +86,11 @@ defmodule Ket.Ops.Git.RefsUpdate do
     description: """
     Creates, moves or deletes refs (`refs/heads/*`, `refs/tags/*`) to objects already in the repository, like a git
     push without a pack. Per ref: `old` (expected current id, 40 zeros = must not exist), `new` (null deletes).
-    Non-fast-forward moves need `force` and never pass on protected branches; the default branch cannot be deleted;
-    `env/*` branches and `refs/ket/*` are refused. Each ref answers `ok` or `ng` with a reason; `atomic` fails all
-    refs together (409 with details.refs).
+    Changed `scripts/<slug>/` dirs are built first (deduped by tree; a failed build answers ng). Moving
+    `env/<env>` (fast-forward only) deploys the diff to that env, or writes a pending deploy request when the env
+    needs approval or the caller lacks scripts:deploy or scripts:grant. Non-fast-forward moves need `force`, never
+    on protected branches; the default branch and env branches cannot be deleted; `refs/ket/*` is refused. Each ref
+    answers ok or ng with a reason and messages; `atomic` fails all refs together (409 with details.refs).
     """,
     permission: "scripts:write",
     scope: :project,
@@ -102,27 +114,71 @@ defmodule Ket.Ops.Git.RefsUpdate do
               old: nil,
               new: Schemas.sha(),
               status: "ok",
-              reason: nil
+              reason: nil,
+              messages: [],
+              deploy_request_id: nil
             }
-          ]
+          ],
+          messages: ["building scripts/welcome-mail ... ok"]
         },
         note: "create a branch"
+      },
+      %{
+        input: %{
+          project_id: Schemas.ids().prj,
+          refs: [%{name: "refs/heads/env/production", old: Schemas.sha2(), new: Schemas.sha()}],
+          options: %{canary: 10}
+        },
+        output: %{
+          refs: [
+            %{
+              name: "refs/heads/env/production",
+              old: Schemas.sha2(),
+              new: Schemas.sha(),
+              status: "ok",
+              reason: nil,
+              messages: ["deployed scripts/welcome-mail in production (canary 10 %)"],
+              deploy_request_id: nil
+            }
+          ],
+          messages: []
+        },
+        note: "deploy to production as a 10 % canary"
       }
     ]
+
+  @impl true
+  def prepare(actor, input, opts) do
+    shas =
+      for r <- input.refs,
+          {:ok, sha} <- [Schemas.hex_or_nil(field(r, :new))],
+          sha != nil,
+          do: sha
+
+    {:ok,
+     Keyword.put(opts, :built, GitDeploy.prebuild(actor, Schemas.project(opts[:target]), shas))}
+  end
 
   @impl true
   def run(actor, input, opts) do
     apply_opts = [
       atomic: input.atomic == true,
       force: input.force == true,
-      via: Keyword.get(opts, :via, :api)
+      via: Keyword.get(opts, :via, :api),
+      effects: GitDeploy,
+      options: input.options
     ]
+
+    # env refs of new environments exist before the update
+    _ = GitDeploy.repo(opts[:target].project_id)
 
     with {:ok, updates} <- updates(input.refs),
          {:ok, results} <-
            Apply.ref_update(actor, Schemas.project(opts[:target]), updates, apply_opts) do
       moved = for r <- results, r.status == "ok", do: Map.take(r, [:name, :old, :new])
-      {:ok, %{refs: results}, %{refs: [nil, moved], options: [nil, input.options]}}
+
+      {:ok, %{refs: results, messages: opts[:built] || []},
+       %{refs: [nil, moved], options: [nil, input.options]}}
     end
   end
 
@@ -151,6 +207,7 @@ defmodule Ket.Ops.Git.BranchesCreate do
   @moduledoc "Op `git_branches.create` (03 §18)."
   alias Ket.Git.{Apply, Store}
   alias Ket.Ops.Git.Schemas
+  alias Ket.Scripts.GitDeploy
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -179,6 +236,7 @@ defmodule Ket.Ops.Git.BranchesCreate do
     description: """
     Creates branch `name` at revision `from` (default `HEAD`). Names follow `git check-ref-format`, at most 100
     bytes; `env/` is reserved for environments. The repository holds at most `max_branches` branches (default 100).
+    Script directories of the commit are built first (deduped by tree); a failed build refuses the branch.
     """,
     permission: "scripts:write",
     scope: :project,
@@ -196,15 +254,27 @@ defmodule Ket.Ops.Git.BranchesCreate do
     ]
 
   @impl true
+  def prepare(actor, input, opts) do
+    t = opts[:target]
+
+    with {:ok, sha} <- Schemas.resolve(t, GitDeploy.repo(t.project_id), input.from) do
+      GitDeploy.prebuild(actor, Schemas.project(t), [sha])
+      {:ok, opts}
+    end
+  end
+
+  @impl true
   def run(actor, input, opts) do
     t = opts[:target]
-    repo = Store.repo(t.project_id)
+    repo = GitDeploy.repo(t.project_id)
     name = "refs/heads/" <> input.name
 
     with {:ok, sha} <- Schemas.resolve(t, repo, input.from),
          {:ok, _} <-
            Schemas.single(
-             Apply.ref_update(actor, Schemas.project(t), [%{name: name, old: nil, new: sha}])
+             Apply.ref_update(actor, Schemas.project(t), [%{name: name, old: nil, new: sha}],
+               effects: GitDeploy
+             )
            ) do
       {:ok, Schemas.render_ref(Store.ref(repo, name))}
     end
@@ -216,6 +286,7 @@ defmodule Ket.Ops.Git.BranchesDelete do
   alias Ket.Error
   alias Ket.Git.{Apply, Store}
   alias Ket.Ops.Git.Schemas
+  alias Ket.Scripts.GitDeploy
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -263,7 +334,7 @@ defmodule Ket.Ops.Git.BranchesDelete do
   @impl true
   def run(actor, input, opts) do
     t = opts[:target]
-    repo = Store.repo(t.project_id)
+    repo = GitDeploy.repo(t.project_id)
     name = "refs/heads/" <> input.name
 
     case Store.ref(repo, name) do
@@ -273,9 +344,12 @@ defmodule Ket.Ops.Git.BranchesDelete do
       ref ->
         with {:ok, _} <-
                Schemas.single(
-                 Apply.ref_update(actor, Schemas.project(t), [
-                   %{name: name, old: ref.sha, new: nil}
-                 ])
+                 Apply.ref_update(
+                   actor,
+                   Schemas.project(t),
+                   [%{name: name, old: ref.sha, new: nil}],
+                   effects: GitDeploy
+                 )
                ) do
           {:ok, Schemas.render_ref(ref), %{name: [name, nil]}}
         end
@@ -289,6 +363,7 @@ defmodule Ket.Ops.Git.SettingsUpdate do
   alias Ket.Git
   alias Ket.Git.Store
   alias Ket.Ops.Git.Schemas
+  alias Ket.Scripts.GitDeploy
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -343,7 +418,7 @@ defmodule Ket.Ops.Git.SettingsUpdate do
   @impl true
   def run(_actor, input, opts) do
     t = opts[:target]
-    repo = Store.repo(t.project_id)
+    repo = GitDeploy.repo(t.project_id)
 
     settings =
       repo.settings
@@ -385,6 +460,7 @@ defmodule Ket.Ops.Git.CommitsCreate do
   alias Ket.Error
   alias Ket.Git.{Apply, Object, Store}
   alias Ket.Ops.Git.Schemas
+  alias Ket.Scripts.GitDeploy
   alias OpenApiSpex.Schema
 
   @max_files 1000
@@ -435,6 +511,13 @@ defmodule Ket.Ops.Git.CommitsCreate do
               "expected head of the branch (40-hex); the commit fails with 409 when it moved"
           },
           from: Schemas.rev(),
+          canary: %Schema{
+            type: :integer,
+            minimum: 1,
+            maximum: 100,
+            description:
+              "on an env branch: deploy the changes as a canary of this percent (like `-o ket.canary`)"
+          },
           author: %Schema{
             type: :object,
             properties: %{
@@ -459,7 +542,13 @@ defmodule Ket.Ops.Git.CommitsCreate do
       type: :object,
       properties: %{
         branch: %Schema{type: :string},
-        commit: Schemas.Commit
+        commit: Schemas.Commit,
+        messages: %Schema{
+          type: :array,
+          items: %Schema{type: :string},
+          description: "builds, deploys, or where the deploy request waits"
+        },
+        deploy_request_id: %Schema{type: :string, nullable: true}
       }
     })
   end
@@ -471,7 +560,9 @@ defmodule Ket.Ops.Git.CommitsCreate do
     Writes files (`content` utf-8 or base64, optional `mode`) or removes them (`delete: true`) on `branch` as one
     commit; the REST alternative to a push. The parent is the branch head; pass `parent` to fail (409) if it moved.
     A missing branch is created from `from` (a revision; omitted = a root commit). Author defaults to the caller.
-    `env/*` branches are refused until environment deploys through git exist.
+    Changed `scripts/<slug>/` dirs are built first (a failed build refuses the commit). On `env/<env>` the commit is
+    a deploy (`canary` for a canary), or a pending deploy request when the env needs approval or the caller lacks
+    scripts:deploy or scripts:grant; env branches are never created here.
     """,
     permission: "scripts:write",
     scope: :project,
@@ -488,16 +579,57 @@ defmodule Ket.Ops.Git.CommitsCreate do
           message: "add welcome-mail\n",
           files: [%{path: "scripts/welcome-mail/index.ts", content: "export default {}\n"}]
         },
-        output: %{branch: "refs/heads/main", commit: Schemas.commit_example()},
+        output: %{
+          branch: "refs/heads/main",
+          commit: Schemas.commit_example(),
+          messages: ["building scripts/welcome-mail ... ok"],
+          deploy_request_id: nil
+        },
         note: "one file"
       }
     ]
 
+  # the commit is written and its script dirs built before the transaction; `run/3` moves the branch
+  @impl true
+  def prepare(actor, input, opts) do
+    t = opts[:target]
+
+    with {:ok, made} <- make(actor, input, t) do
+      built = GitDeploy.prebuild(actor, Schemas.project(t), [made.sha])
+      {:ok, Keyword.put(opts, :made, Map.put(made, :built, built))}
+    end
+  end
+
   @impl true
   def run(actor, input, opts) do
     t = opts[:target]
+
+    with {:ok, made} <- if(opts[:made], do: {:ok, opts[:made]}, else: make(actor, input, t)),
+         {:ok, r} <-
+           Schemas.single(
+             Apply.ref_update(
+               actor,
+               Schemas.project(t),
+               [%{name: made.name, old: made.head, new: made.sha}],
+               effects: GitDeploy,
+               options: %{message: input.message, canary: input.canary}
+             )
+           ) do
+      {:ok, c} = Object.parse_commit(made.commit)
+
+      {:ok,
+       %{
+         branch: made.name,
+         commit: Schemas.render_commit(made.sha, c),
+         messages: Map.get(made, :built, []) ++ r.messages,
+         deploy_request_id: r.deploy_request_id
+       }, %{branch: [nil, made.name], commit: [nil, Object.hex(made.sha)]}}
+    end
+  end
+
+  defp make(actor, input, t) do
     pid = t.project_id
-    repo = Store.repo(pid)
+    repo = GitDeploy.repo(pid)
     name = "refs/heads/" <> input.branch
     head = Store.ref(repo, name)
 
@@ -507,17 +639,8 @@ defmodule Ket.Ops.Git.CommitsCreate do
          {:ok, tree, trees} <- build(pid, base_tree, changes),
          {:ok, tree, trees} <- root(tree, trees),
          commit = commit_body(actor, input, tree, parent),
-         {:ok, [sha]} <- write(pid, blobs ++ trees, commit),
-         {:ok, _} <-
-           Schemas.single(
-             Apply.ref_update(actor, Schemas.project(t), [
-               %{name: name, old: head && head.sha, new: sha}
-             ])
-           ) do
-      {:ok, c} = Object.parse_commit(commit)
-
-      {:ok, %{branch: name, commit: Schemas.render_commit(sha, c)},
-       %{branch: [nil, name], commit: [nil, Object.hex(sha)]}}
+         {:ok, [sha]} <- write(pid, blobs ++ trees, commit) do
+      {:ok, %{name: name, head: head && head.sha, sha: sha, commit: commit}}
     end
   end
 

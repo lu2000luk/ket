@@ -74,7 +74,7 @@ defmodule Ket.Scripts.Build do
   """
   @spec validate_files(term(), String.t()) :: :ok | {:error, Error.t()}
   def validate_files(files, entry) when is_map(files) do
-    bad = Enum.find(files, fn {p, t} -> not (is_binary(t) and valid_path?(p)) end)
+    bad = Enum.find(files, fn {p, t} -> not (is_binary(t) and source_path?(p)) end)
     size = files |> Enum.map(fn {p, t} -> byte_size(p) + byte_size(t) end) |> Enum.sum()
 
     cond do
@@ -97,7 +97,8 @@ defmodule Ket.Scripts.Build do
 
   def validate_files(_, _), do: invalid("files must be an object of path => source text")
 
-  defp valid_path?(p),
+  @doc "Whether `p` is a path `validate_files/2` accepts (relative, `[A-Za-z0-9_.-]` segments, a JS/TS/JSON file)."
+  def source_path?(p),
     do:
       is_binary(p) and byte_size(p) <= 256 and p =~ @path and ".." not in String.split(p, "/") and
         Path.extname(p) in @exts

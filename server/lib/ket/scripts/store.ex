@@ -8,7 +8,19 @@ defmodule Ket.Scripts.Store do
 
   alias Ket.{Error, Repo}
   alias Ket.Repo.Page
-  alias Ket.Scripts.{Build, Bundles, Capabilities, Deployment, Deployments, Hook, Script, Version}
+
+  alias Ket.Scripts.{
+    Build,
+    Bundles,
+    Capabilities,
+    Deployment,
+    Deployments,
+    GitDeploy,
+    Hook,
+    Script,
+    Version
+  }
+
   alias Ket.Scripts.Runtime.Proc
 
   # a build whose node died never finishes: after this it is reported failed
@@ -56,7 +68,11 @@ defmodule Ket.Scripts.Store do
     )
 
     with {:ok, s} <- Repo.update(Ecto.Changeset.change(s, deleted_at: now)) do
-      for env <- envs, do: Ket.Tenancy.bump_config_version(env)
+      for env <- envs do
+        Ket.Tenancy.bump_config_version(env)
+        GitDeploy.record(actor_id, env, "delete scripts/#{s.slug}")
+      end
+
       reload_after_commit(envs)
       {:ok, s}
     end
@@ -83,6 +99,20 @@ defmodule Ket.Scripts.Store do
   """
   @spec create_version(Script.t(), map(), String.t()) :: {:ok, Version.t()} | {:error, Error.t()}
   def create_version(%Script{} = s, input, created_by) do
+    with {:ok, v, build} <- new_version(s, input, created_by) do
+      Repo.after_commit(fn -> Build.start(v, build) end)
+      {:ok, v}
+    end
+  end
+
+  @doc """
+  Validates `input` and inserts the `building` row of a new version, without starting its build: `{:ok, version,
+  build_input}` for `Ket.Scripts.Build.run/2`. Every version is a git tree (03 §21.3): `input.tree_sha` (a pushed
+  `scripts/<slug>/` directory) or the tree written from the files here; `input.git_sha` is the commit it came from.
+  """
+  @spec new_version(Script.t(), map(), String.t()) ::
+          {:ok, Version.t(), map()} | {:error, Error.t()}
+  def new_version(%Script{} = s, input, created_by) do
     entry = input[:entry] || "index.ts"
     api = input[:api_version] || hd(Build.api_versions())
 
@@ -91,7 +121,8 @@ defmodule Ket.Scripts.Store do
          :ok <- package_json(input[:package_json]),
          :ok <- api_version(api),
          {:ok, src_sha} <- store_source(input),
-         {:ok, v} <- insert_version(s, api, src_sha, input, created_by) do
+         {:ok, tree} <- tree(s, input),
+         {:ok, v} <- insert_version(s, api, src_sha, Map.put(input, :tree_sha, tree), created_by) do
       build = %{
         files: input.files,
         entry: entry,
@@ -101,8 +132,30 @@ defmodule Ket.Scripts.Store do
         require_typecheck: require_typecheck?(s.project_id)
       }
 
-      Repo.after_commit(fn -> Build.start(v, build) end)
-      {:ok, v}
+      {:ok, v, build}
+    end
+  end
+
+  @doc """
+  Records a version of a pushed tree that cannot be built at all (`message`, e.g. an Elixir script or a missing
+  entry) as `failed`, so the push gate (03 §21.4 step 3) reports it like a build failure.
+  """
+  def failed_version(%Script{} = s, input, message, created_by) do
+    with {:ok, v} <- insert_version(s, hd(Build.api_versions()), nil, input, created_by) do
+      diag = %{"source" => "git", "severity" => "error", "message" => message}
+      Repo.update(Ecto.Changeset.change(v, status: :failed, diagnostics: [diag]))
+    end
+  end
+
+  defp tree(_s, %{tree_sha: <<_::binary-20>> = sha}), do: {:ok, sha}
+
+  defp tree(s, input) do
+    case GitDeploy.write_dir(s.project_id, input.files, input[:package_json]) do
+      {:ok, sha} ->
+        {:ok, sha}
+
+      {:error, r} ->
+        {:error, Error.new(:unavailable, "storing the git tree failed: #{inspect(r)}")}
     end
   end
 
@@ -130,6 +183,8 @@ defmodule Ket.Scripts.Store do
         compat_date: Proc.compat_date(),
         source_sha256: src_sha,
         message: input[:message],
+        tree_sha: input[:tree_sha],
+        git_sha: input[:git_sha],
         created_by: created_by
       })
     )
