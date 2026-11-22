@@ -99,7 +99,12 @@ defmodule Ket.Ops.Members.List do
     rows = Ket.Tenancy.list_org_members(opts[:target].org_id)
 
     with {:ok, {page, next}} <-
-           Ket.Repo.Page.list(rows, &(&1.member.email <> " " <> &1.member.id), input.limit, input.after),
+           Ket.Repo.Page.list(
+             rows,
+             &(&1.member.email <> " " <> &1.member.id),
+             input.limit,
+             input.after
+           ),
          do: {:ok, %{members: Enum.map(page, &render/1), next: next}}
   end
 

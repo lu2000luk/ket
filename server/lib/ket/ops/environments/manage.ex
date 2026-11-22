@@ -1,3 +1,25 @@
+defmodule Ket.Ops.Environments.Example do
+  @moduledoc false
+  @doc false
+  def example(extra \\ %{}),
+    do:
+      Map.merge(
+        %{
+          id: "env_01h455vb4pex5vsknk084sn02q",
+          project_id: "prj_01h455vb4pex5vsknk084sn02q",
+          slug: "production",
+          name: "Production",
+          kind: "production",
+          config_version: 3,
+          retention_days: 365,
+          identity_link_env_id: nil,
+          inserted_at: "2026-03-01T10:00:00.000Z",
+          updated_at: "2026-03-01T10:00:00.000Z"
+        },
+        extra
+      )
+end
+
 defmodule Ket.Ops.Environments.List do
   @moduledoc "Op `environments.list` (08 §2.5 `/settings/environments`)."
   alias Ket.Ops.Environments.Create.Output, as: Env
@@ -31,25 +53,6 @@ defmodule Ket.Ops.Environments.List do
     })
   end
 
-  @doc false
-  def example(extra \ %{}),
-    do:
-      Map.merge(
-        %{
-          id: "env_01h455vb4pex5vsknk084sn02q",
-          project_id: "prj_01h455vb4pex5vsknk084sn02q",
-          slug: "production",
-          name: "Production",
-          kind: "production",
-          config_version: 3,
-          retention_days: 365,
-          identity_link_env_id: nil,
-          inserted_at: "2026-03-01T10:00:00.000Z",
-          updated_at: "2026-03-01T10:00:00.000Z"
-        },
-        extra
-      )
-
   use Ket.Op,
     name: "environments.list",
     summary: "List the environments of a project",
@@ -67,7 +70,7 @@ defmodule Ket.Ops.Environments.List do
     examples: [
       %{
         input: %{project_id: "prj_01h455vb4pex5vsknk084sn02q"},
-        output: %{environments: [example()], next: nil},
+        output: %{environments: [Ket.Ops.Environments.Example.example()], next: nil},
         note: "one environment"
       }
     ]
@@ -85,7 +88,7 @@ end
 defmodule Ket.Ops.Environments.Get do
   @moduledoc "Op `environments.get` (08 §2.5 `/settings/environments`)."
   alias Ket.Ops.Environments.Create.Output, as: Env
-  alias Ket.Ops.Environments.List, as: EnvList
+  alias Ket.Ops.Environments.Example, as: EnvList
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -113,7 +116,8 @@ defmodule Ket.Ops.Environments.Get do
           require_approval: %Schema{
             type: :array,
             items: %Schema{type: :string},
-            description: "permissions whose changes wait for a second member (environments.protection_update)"
+            description:
+              "permissions whose changes wait for a second member (environments.protection_update)"
           }
         })
     })
@@ -155,7 +159,7 @@ end
 defmodule Ket.Ops.Environments.Update do
   @moduledoc "Op `environments.update` (08 §2.5 `/settings/environments`)."
   alias Ket.Ops.Environments.Create.Output, as: Env
-  alias Ket.Ops.Environments.List, as: EnvList
+  alias Ket.Ops.Environments.Example, as: EnvList
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -211,7 +215,6 @@ defmodule Ket.Ops.Environments.Update do
 
     with {:ok, updated} <- Ket.Tenancy.update_environment(env, attrs),
          do:
-           {:ok, Env.render(updated),
-            Ket.Ops.Orgs.Update.changes(env, updated, Map.keys(attrs))}
+           {:ok, Env.render(updated), Ket.Ops.Orgs.Update.changes(env, updated, Map.keys(attrs))}
   end
 end

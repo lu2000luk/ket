@@ -19,7 +19,12 @@ defmodule Ket.Ops.SettingsOpsTest do
       })
 
     {:ok, dev} =
-      Tenancy.create_environment(%{project_id: p.id, slug: "dev", name: "Dev", kind: :development})
+      Tenancy.create_environment(%{
+        project_id: p.id,
+        slug: "dev",
+        name: "Dev",
+        kind: :development
+      })
 
     %{org: org, p: p, prod: prod, dev: dev}
   end
@@ -40,7 +45,8 @@ defmodule Ket.Ops.SettingsOpsTest do
     admin = org_member(c, "admin")
     dev = project_member(c, "developer")
 
-    assert {:ok, %{slug: "acme", name: "Acme"}} = Ops.run("orgs.get", admin, %{"org_id" => c.org.id})
+    assert {:ok, %{slug: "acme", name: "Acme"}} =
+             Ops.run("orgs.get", admin, %{"org_id" => c.org.id})
 
     assert {:error, %{code: :forbidden}} =
              Ops.run("orgs.update", dev, %{"org_id" => c.org.id, "name" => "X"})
@@ -65,7 +71,10 @@ defmodule Ket.Ops.SettingsOpsTest do
     assert {:ok, %{timezone: "UTC"}} = Ops.run("projects.get", admin, %{"project_id" => c.p.id})
 
     assert {:error, %{code: :invalid_input}} =
-             Ops.run("projects.update", admin, %{"project_id" => c.p.id, "timezone" => "Mars/Base"})
+             Ops.run("projects.update", admin, %{
+               "project_id" => c.p.id,
+               "timezone" => "Mars/Base"
+             })
 
     assert {:ok, %{timezone: "Europe/Rome", name: "App"}} =
              Ops.run("projects.update", admin, %{

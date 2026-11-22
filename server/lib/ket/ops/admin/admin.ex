@@ -54,7 +54,8 @@ defmodule Ket.Ops.Admin.Health do
             schedulers: %Schema{type: :integer},
             admin_port: %Schema{
               type: :integer,
-              description: "internal port with /_health/live, /_health/ready, /metrics (never public)"
+              description:
+                "internal port with /_health/live, /_health/ready, /metrics (never public)"
             }
           }
         },
@@ -156,7 +157,9 @@ defmodule Ket.Ops.Admin.Health do
     boot = Application.get_env(:ket, :boot, [])
     roles = boot[:roles] || Ket.Config.roles()
     # tests pass `checks:` (the real ones probe ClickHouse and the WAL)
-    {ready?, checks, details} = Ket.Health.report(Keyword.get_lazy(opts, :checks, &Ket.Health.checks/0))
+    {ready?, checks, details} =
+      Ket.Health.report(Keyword.get_lazy(opts, :checks, &Ket.Health.checks/0))
+
     {uptime_ms, _} = :erlang.statistics(:wall_clock)
 
     {:ok,
@@ -201,7 +204,12 @@ defmodule Ket.Ops.Admin.Health do
     |> Enum.group_by(&elem(&1, 0))
     |> Enum.sort()
     |> Enum.map(fn {q, rows} ->
-      counts = for {_, s, n} <- rows, a = Enum.find(@states, &(to_string(&1) == s)), into: %{}, do: {a, n}
+      counts =
+        for {_, s, n} <- rows,
+            a = Enum.find(@states, &(to_string(&1) == s)),
+            into: %{},
+            do: {a, n}
+
       zero |> Map.merge(counts) |> Map.put(:queue, q)
     end)
   rescue
@@ -231,7 +239,8 @@ defmodule Ket.Ops.Admin.Config do
         env_vars: %Schema{
           type: :array,
           items: %Schema{type: :string},
-          description: "the KET_* variables the config reads (set by env var: locked, read-only here)"
+          description:
+            "the KET_* variables the config reads (set by env var: locked, read-only here)"
         }
       }
     })

@@ -19,7 +19,7 @@ defmodule Ket.Ops.Orgs.Output do
   def render(org), do: Map.take(org, [:id, :slug, :name, :inserted_at, :updated_at])
 
   @doc false
-  def example(extra \ %{}),
+  def example(extra \\ %{}),
     do:
       Map.merge(
         %{
@@ -137,7 +137,10 @@ defmodule Ket.Ops.Orgs.Update do
   @doc false
   def changes(old, new, fields),
     do:
-      for(f <- fields, Map.get(old, f) != Map.get(new, f), into: %{},
+      for(
+        f <- fields,
+        Map.get(old, f) != Map.get(new, f),
+        into: %{},
         do: {f, [Map.get(old, f), Map.get(new, f)]}
       )
 end

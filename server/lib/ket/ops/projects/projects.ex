@@ -22,7 +22,7 @@ defmodule Ket.Ops.Projects.Output do
     do: Map.take(p, [:id, :org_id, :slug, :name, :timezone, :inserted_at, :updated_at])
 
   @doc false
-  def example(extra \ %{}),
+  def example(extra \\ %{}),
     do:
       Map.merge(
         %{
@@ -197,8 +197,7 @@ defmodule Ket.Ops.Projects.Update do
     with :ok <- zone(attrs[:timezone]),
          {:ok, updated} <- Ket.Tenancy.update_project(p, attrs),
          do:
-           {:ok, Output.render(updated),
-            Ket.Ops.Orgs.Update.changes(p, updated, Map.keys(attrs))}
+           {:ok, Output.render(updated), Ket.Ops.Orgs.Update.changes(p, updated, Map.keys(attrs))}
   end
 
   defp zone(nil), do: :ok
