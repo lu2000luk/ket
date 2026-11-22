@@ -53,6 +53,8 @@ const BOOL = new Set([
   "no-browser",
   "force",
   "help",
+  "write",
+  "confirm",
 ]);
 export function parseArgs(argv: string[]): Args {
   const a: Args = { _: [], flags: {} };
@@ -92,6 +94,11 @@ export const HELP = `ket ${VERSION} — Ket scripts from your terminal (docs/pla
   ket scripts logs <script> --env <slug> [--follow] [--status error] [--limit <n>]
   ket scripts replay <inv_…|evt_…> --env <slug> [--local]
   ket scripts dead-letters --env <slug> [--retry <job_id>]
+  ket scratch <file> [--env <slug>] [--write [--confirm]] [--context <kind>:<id>] [--args <json>]
+                     [--timeout <ms>] [--json] [--save <slug>]
+                                                    run a file once as you, live logs (03 §22); read-only
+                                                    unless --write (--confirm in production); --save makes
+                                                    it a script draft instead
 
   Server and token: --url, KET_URL or url in ket.config; KET_TOKEN (a ket_sat_ key in CI) or ket login.
 `;
@@ -124,6 +131,8 @@ export async function main(argv: string[], io: Io): Promise<number> {
         return await types(p, a, io);
       case "dev":
         return await dev(p, a, io);
+      case "scratch":
+        return await scratch(p, a, io);
       case "scripts":
         switch (sub) {
           case "list":
@@ -677,6 +686,102 @@ async function rollback(p: Project, a: Args, io: Io): Promise<number> {
   });
   io.out(`${slug}: rolled back to ${d.version_id} (${d.id})\n`);
   return 0;
+}
+
+// ───────── scratch (03 §22) ─────────
+interface ScratchEvent {
+  id: number;
+  event: "log" | "call" | "result" | "error" | "done";
+  ts: number;
+  data: Obj;
+}
+
+async function scratch(p: Project, a: Args, io: Io): Promise<number> {
+  const file = a._[1];
+  if (!file)
+    throw new Error("usage: ket scratch <file> [--env <slug>] [--write] [--context <kind>:<id>]");
+  const source = readFileSync(join(io.cwd, file), "utf8");
+  const lang = /\.(m|c)?jsx?$/.test(file) ? "js" : "ts";
+  const c = api(p, a, io);
+  const env = envId(p, str(a, "env"));
+  const save = str(a, "save");
+  if (save) {
+    const r = await c.call<{ script: { id: string }; version: { id: string; status: string } }>(
+      "scripts.scratch_promote",
+      { env_id: env, source, lang, slug: save, message: `ket scratch ${file}` },
+    );
+    io.out(`saved as ${r.script.id} version ${r.version.id} (${r.version.status})\n`);
+    return 0;
+  }
+  const ctx = str(a, "context");
+  const [kind, ...id] = ctx?.split(":") ?? [];
+  const run = await c.call<{ run_id: string; read_only: boolean }>("scripts.scratch_run", {
+    env_id: env,
+    source,
+    lang,
+    allow_writes: a.flags.write === true,
+    confirm: a.flags.confirm === true ? true : undefined,
+    context: ctx ? { kind, id: id.join(":") } : undefined,
+    args: str(a, "args") ? JSON.parse(str(a, "args") as string) : undefined,
+    timeout_ms: str(a, "timeout") ? Number(str(a, "timeout")) : undefined,
+  });
+  if (!a.flags.json)
+    io.err(`${run.run_id}${run.read_only ? " (read-only)" : " (writes allowed)"}\n`);
+  const ctl = new AbortController();
+  void io.until?.then(() => {
+    ctl.abort();
+    void c.call("scripts.scratch_cancel", { env_id: env, run_id: run.run_id }).catch(() => {});
+  });
+  const path = `/api/v1/environments/${encodeURIComponent(env)}/scratch_runs/${encodeURIComponent(run.run_id)}/stream`;
+  let last = 0;
+  let status = "";
+  // the run keeps its events 10 min: a dropped stream resumes after the last id it saw
+  for (let attempt = 0; !status && attempt < 5 && !ctl.signal.aborted; attempt++) {
+    try {
+      for await (const f of c.sse(`${path}?after=${last}`, ctl.signal)) {
+        if (f.event === "error" && !f.data.startsWith('{"id"'))
+          throw new Error(`stream: ${f.data}`);
+        const ev = JSON.parse(f.data) as ScratchEvent;
+        last = ev.id;
+        if (a.flags.json) io.out(`${JSON.stringify(ev)}\n`);
+        else printScratch(ev, io);
+        if (ev.event === "done") status = String(ev.data.status);
+      }
+    } catch (e) {
+      if (ctl.signal.aborted) break;
+      if (e instanceof ApiError) throw e;
+      await sleep(500);
+    }
+  }
+  if (!status) io.err(`${run.run_id}: the stream ended before the run did\n`);
+  return status === "ok" ? 0 : 1;
+}
+
+function printScratch(ev: ScratchEvent, io: Io): void {
+  const d = ev.data;
+  switch (ev.event) {
+    case "log":
+      io.out(
+        `${String(d.level).padEnd(5)} ${d.message}${d.attrs ? ` ${JSON.stringify(d.attrs)}` : ""}\n`,
+      );
+      break;
+    case "call":
+      io.err(`  → ${d.op} ${d.status} ${Math.round(Number(d.us) / 100) / 10} ms\n`);
+      break;
+    case "result":
+      io.out(`${JSON.stringify(d.value, null, 2)}\n`);
+      break;
+    case "error":
+      io.err(`error: ${d.name}: ${d.message}\n${d.stack ? `${d.stack}\n` : ""}`);
+      for (const x of (d.diagnostics as Obj[] | undefined) ?? [])
+        io.err(`  ${x.file ?? ""}${x.line ? `:${x.line}` : ""} ${x.message}\n`);
+      break;
+    case "done":
+      io.err(
+        `${d.status} in ${d.wall_ms} ms${d.bridge_calls != null ? `, ${d.bridge_calls} bridge calls` : ""}\n`,
+      );
+      break;
+  }
 }
 
 // ───────── logs / replay / dead letters ─────────
