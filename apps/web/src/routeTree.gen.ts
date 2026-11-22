@@ -21,6 +21,7 @@ import { Route as AccountIndexRouteImport } from './routes/account.index'
 import { Route as AccountAppearanceRouteImport } from './routes/account.appearance'
 import { Route as AccountProfileRouteImport } from './routes/account.profile'
 import { Route as AccountSecurityRouteImport } from './routes/account.security'
+import { Route as AccountTokensRouteImport } from './routes/account.tokens'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminHealthRouteImport } from './routes/admin.health'
 import { Route as AdminQueuesRouteImport } from './routes/admin.queues'
@@ -30,6 +31,7 @@ import { Route as OrgProjectIndexRouteImport } from './routes/$org.$project.inde
 import { Route as OrgProjectEnvRouteImport } from './routes/$org.$project.$env'
 import { Route as OrgSettingsIndexRouteImport } from './routes/$org.settings.index'
 import { Route as OrgSettingsSplatRouteImport } from './routes/$org.settings.$'
+import { Route as OrgSettingsApiKeysRouteImport } from './routes/$org.settings.api-keys'
 import { Route as OrgSettingsGeneralRouteImport } from './routes/$org.settings.general'
 import { Route as OrgSettingsMembersRouteImport } from './routes/$org.settings.members'
 import { Route as OrgProjectEnvIndexRouteImport } from './routes/$org.$project.$env.index'
@@ -156,6 +158,11 @@ const AccountSecurityRoute = AccountSecurityRouteImport.update({
   path: '/security',
   getParentRoute: () => AccountRoute,
 } as any)
+const AccountTokensRoute = AccountTokensRouteImport.update({
+  id: '/tokens',
+  path: '/tokens',
+  getParentRoute: () => AccountRoute,
+} as any)
 const AdminIndexRoute = AdminIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -199,6 +206,11 @@ const OrgSettingsIndexRoute = OrgSettingsIndexRouteImport.update({
 const OrgSettingsSplatRoute = OrgSettingsSplatRouteImport.update({
   id: '/settings/$',
   path: '/settings/$',
+  getParentRoute: () => OrgRoute,
+} as any)
+const OrgSettingsApiKeysRoute = OrgSettingsApiKeysRouteImport.update({
+  id: '/settings/api-keys',
+  path: '/settings/api-keys',
   getParentRoute: () => OrgRoute,
 } as any)
 const OrgSettingsGeneralRoute = OrgSettingsGeneralRouteImport.update({
@@ -587,6 +599,7 @@ export interface FileRoutesByFullPath {
   '/account/appearance': typeof AccountAppearanceRoute
   '/account/profile': typeof AccountProfileRoute
   '/account/security': typeof AccountSecurityRoute
+  '/account/tokens': typeof AccountTokensRoute
   '/admin/health': typeof AdminHealthRoute
   '/admin/queues': typeof AdminQueuesRoute
   '/admin/settings': typeof AdminSettingsRoute
@@ -596,6 +609,7 @@ export interface FileRoutesByFullPath {
   '/admin/': typeof AdminIndexRoute
   '/$org/$project/$env': typeof OrgProjectEnvRouteWithChildren
   '/$org/settings/$': typeof OrgSettingsSplatRoute
+  '/$org/settings/api-keys': typeof OrgSettingsApiKeysRoute
   '/$org/settings/general': typeof OrgSettingsGeneralRoute
   '/$org/settings/members': typeof OrgSettingsMembersRoute
   '/$org/$project/': typeof OrgProjectIndexRoute
@@ -671,6 +685,7 @@ export interface FileRoutesByTo {
   '/account/appearance': typeof AccountAppearanceRoute
   '/account/profile': typeof AccountProfileRoute
   '/account/security': typeof AccountSecurityRoute
+  '/account/tokens': typeof AccountTokensRoute
   '/admin/health': typeof AdminHealthRoute
   '/admin/queues': typeof AdminQueuesRoute
   '/admin/settings': typeof AdminSettingsRoute
@@ -679,6 +694,7 @@ export interface FileRoutesByTo {
   '/account': typeof AccountIndexRoute
   '/admin': typeof AdminIndexRoute
   '/$org/settings/$': typeof OrgSettingsSplatRoute
+  '/$org/settings/api-keys': typeof OrgSettingsApiKeysRoute
   '/$org/settings/general': typeof OrgSettingsGeneralRoute
   '/$org/settings/members': typeof OrgSettingsMembersRoute
   '/$org/$project': typeof OrgProjectIndexRoute
@@ -757,6 +773,7 @@ export interface FileRoutesById {
   '/account/appearance': typeof AccountAppearanceRoute
   '/account/profile': typeof AccountProfileRoute
   '/account/security': typeof AccountSecurityRoute
+  '/account/tokens': typeof AccountTokensRoute
   '/admin/health': typeof AdminHealthRoute
   '/admin/queues': typeof AdminQueuesRoute
   '/admin/settings': typeof AdminSettingsRoute
@@ -766,6 +783,7 @@ export interface FileRoutesById {
   '/admin/': typeof AdminIndexRoute
   '/$org/$project/$env': typeof OrgProjectEnvRouteWithChildren
   '/$org/settings/$': typeof OrgSettingsSplatRoute
+  '/$org/settings/api-keys': typeof OrgSettingsApiKeysRoute
   '/$org/settings/general': typeof OrgSettingsGeneralRoute
   '/$org/settings/members': typeof OrgSettingsMembersRoute
   '/$org/$project/': typeof OrgProjectIndexRoute
@@ -847,6 +865,7 @@ export interface FileRouteTypes {
     | '/account/appearance'
     | '/account/profile'
     | '/account/security'
+    | '/account/tokens'
     | '/admin/health'
     | '/admin/queues'
     | '/admin/settings'
@@ -856,6 +875,7 @@ export interface FileRouteTypes {
     | '/admin/'
     | '/$org/$project/$env'
     | '/$org/settings/$'
+    | '/$org/settings/api-keys'
     | '/$org/settings/general'
     | '/$org/settings/members'
     | '/$org/$project/'
@@ -931,6 +951,7 @@ export interface FileRouteTypes {
     | '/account/appearance'
     | '/account/profile'
     | '/account/security'
+    | '/account/tokens'
     | '/admin/health'
     | '/admin/queues'
     | '/admin/settings'
@@ -939,6 +960,7 @@ export interface FileRouteTypes {
     | '/account'
     | '/admin'
     | '/$org/settings/$'
+    | '/$org/settings/api-keys'
     | '/$org/settings/general'
     | '/$org/settings/members'
     | '/$org/$project'
@@ -1016,6 +1038,7 @@ export interface FileRouteTypes {
     | '/account/appearance'
     | '/account/profile'
     | '/account/security'
+    | '/account/tokens'
     | '/admin/health'
     | '/admin/queues'
     | '/admin/settings'
@@ -1025,6 +1048,7 @@ export interface FileRouteTypes {
     | '/admin/'
     | '/$org/$project/$env'
     | '/$org/settings/$'
+    | '/$org/settings/api-keys'
     | '/$org/settings/general'
     | '/$org/settings/members'
     | '/$org/$project/'
@@ -1190,6 +1214,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AccountSecurityRouteImport
       parentRoute: typeof AccountRoute
     }
+    '/account/tokens': {
+      id: '/account/tokens'
+      path: '/tokens'
+      fullPath: '/account/tokens'
+      preLoaderRoute: typeof AccountTokensRouteImport
+      parentRoute: typeof AccountRoute
+    }
     '/admin/': {
       id: '/admin/'
       path: '/'
@@ -1251,6 +1282,13 @@ declare module '@tanstack/react-router' {
       path: '/settings/$'
       fullPath: '/$org/settings/$'
       preLoaderRoute: typeof OrgSettingsSplatRouteImport
+      parentRoute: typeof OrgRoute
+    }
+    '/$org/settings/api-keys': {
+      id: '/$org/settings/api-keys'
+      path: '/settings/api-keys'
+      fullPath: '/$org/settings/api-keys'
+      preLoaderRoute: typeof OrgSettingsApiKeysRouteImport
       parentRoute: typeof OrgRoute
     }
     '/$org/settings/general': {
@@ -1905,6 +1943,7 @@ interface OrgRouteChildren {
   OrgProjectRoute: typeof OrgProjectRouteWithChildren
   OrgIndexRoute: typeof OrgIndexRoute
   OrgSettingsSplatRoute: typeof OrgSettingsSplatRoute
+  OrgSettingsApiKeysRoute: typeof OrgSettingsApiKeysRoute
   OrgSettingsGeneralRoute: typeof OrgSettingsGeneralRoute
   OrgSettingsMembersRoute: typeof OrgSettingsMembersRoute
   OrgSettingsIndexRoute: typeof OrgSettingsIndexRoute
@@ -1916,6 +1955,7 @@ const OrgRouteChildren: OrgRouteChildren = {
   OrgProjectRoute: OrgProjectRouteWithChildren,
   OrgIndexRoute: OrgIndexRoute,
   OrgSettingsSplatRoute: OrgSettingsSplatRoute,
+  OrgSettingsApiKeysRoute: OrgSettingsApiKeysRoute,
   OrgSettingsGeneralRoute: OrgSettingsGeneralRoute,
   OrgSettingsMembersRoute: OrgSettingsMembersRoute,
   OrgSettingsIndexRoute: OrgSettingsIndexRoute,
@@ -1929,6 +1969,7 @@ interface AccountRouteChildren {
   AccountAppearanceRoute: typeof AccountAppearanceRoute
   AccountProfileRoute: typeof AccountProfileRoute
   AccountSecurityRoute: typeof AccountSecurityRoute
+  AccountTokensRoute: typeof AccountTokensRoute
   AccountIndexRoute: typeof AccountIndexRoute
 }
 
@@ -1936,6 +1977,7 @@ const AccountRouteChildren: AccountRouteChildren = {
   AccountAppearanceRoute: AccountAppearanceRoute,
   AccountProfileRoute: AccountProfileRoute,
   AccountSecurityRoute: AccountSecurityRoute,
+  AccountTokensRoute: AccountTokensRoute,
   AccountIndexRoute: AccountIndexRoute,
 }
 

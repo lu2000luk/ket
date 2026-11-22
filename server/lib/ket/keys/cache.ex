@@ -8,6 +8,8 @@ defmodule Ket.Keys.Cache do
   compiled grants (`Ket.Keys.Grants`).
   `:ket_identity` rows: `{env_id, [{kid, secret}], require_verified_identity, version}` (`environments.config_version`) for Ket user tokens (01 §4.7).
   `:ket_keys_used` collects `{key_id, last_used_us, ip}`, flushed to `api_keys.last_used_at`/`last_used_ip` every 60 s.
+  `:ket_keys_usage` counts calls as `{{key_id, hour_s, op, surface, ip}, calls, errors}` (#146 `keys.usage`), added
+  to `api_key_usage` by the same flush, which also drops rows older than 90 days.
   `:ket_keys_dead` holds `{hash | {scope, id}, monotonic_ms}` for revoked keys and evicted scopes, so a reload that read
   the DB before the revocation committed, or a `{:put}` that arrives late, cannot bring them back.
 
@@ -27,6 +29,9 @@ defmodule Ket.Keys.Cache do
 
   @by_hash :ket_keys_by_hash
   @used :ket_keys_used
+  @usage :ket_keys_usage
+  @usage_days 90
+  @usage_batch 500
   @dead :ket_keys_dead
   @identity :ket_identity
   @topic "keys:all"
@@ -63,7 +68,7 @@ defmodule Ket.Keys.Cache do
 
   @doc false
   def new_tables do
-    for t <- [@by_hash, @used, @dead, @identity] do
+    for t <- [@by_hash, @used, @usage, @dead, @identity] do
       :ets.new(t, [:set, :named_table, :public, read_concurrency: true, write_concurrency: true])
     end
 
@@ -146,6 +151,89 @@ defmodule Ket.Keys.Cache do
     :ets.insert(@used, {key_id, System.os_time(:microsecond), ip})
   rescue
     ArgumentError -> :error
+  end
+
+  @doc "Counts one call of `key_id` (`op` an Op name or a surface; `surface` and `ip` nil when unknown)."
+  def count(key_id, op, surface, ip, ok?) do
+    hour = div(System.os_time(:second), 3600) * 3600
+    k = {key_id, hour, op, to_string(surface || ""), ip || ""}
+    :ets.update_counter(@usage, k, [{2, 1}, {3, if(ok?, do: 0, else: 1)}], {k, 0, 0})
+    :ok
+  rescue
+    ArgumentError -> :error
+  end
+
+  @doc """
+  Adds the counted calls to `api_key_usage` (`ON CONFLICT` increments) and drops rows older than #{@usage_days}
+  days; returns the number of rows written. On failure the counts go back into the table for the next flush.
+  """
+  def flush_usage do
+    # take/2 removes each row atomically: a call counted meanwhile starts a new row
+    taken = for {k, _, _} <- :ets.tab2list(@usage), row <- :ets.take(@usage, k), do: row
+    write_usage(taken)
+  rescue
+    ArgumentError -> 0
+  end
+
+  defp write_usage(taken) do
+    cutoff = DateTime.add(DateTime.utc_now(), -@usage_days * 86_400, :second)
+    Ket.Repo.delete_all(from(u in Ket.Keys.Usage, where: u.hour < ^cutoff))
+    upsert_usage(taken)
+  rescue
+    e ->
+      for {k, c, n} <- taken, do: :ets.update_counter(@usage, k, [{2, c}, {3, n}], {k, 0, 0})
+      Logger.error("key usage flush failed: #{Exception.message(e)}")
+      0
+  end
+
+  defp upsert_usage([]), do: 0
+
+  defp upsert_usage(taken) do
+    now = DateTime.utc_now()
+    ids = taken |> Enum.map(&elem(elem(&1, 0), 0)) |> Enum.uniq()
+    # a key row that is gone would fail the whole batch on the foreign key
+    live =
+      from(k in Key, where: k.id in ^ids, select: k.id)
+      |> Ket.Repo.all()
+      |> MapSet.new()
+
+    rows =
+      for {{key_id, _, _, _, _}, _, _} = entry <- taken,
+          MapSet.member?(live, key_id),
+          do: usage_row(entry, now)
+
+    for chunk <- Enum.chunk_every(rows, @usage_batch) do
+      Ket.Repo.insert_all(Ket.Keys.Usage, chunk,
+        on_conflict:
+          from(u in Ket.Keys.Usage,
+            update: [
+              inc: [calls: fragment("EXCLUDED.calls"), errors: fragment("EXCLUDED.errors")],
+              set: [last_at: fragment("EXCLUDED.last_at")]
+            ]
+          ),
+        conflict_target: [:key_id, :hour, :op, :surface, :ip]
+      )
+    end
+
+    length(rows)
+  end
+
+  defp usage_row({{key_id, hour, op, surface, ip}, calls, errors}, now) do
+    hour = DateTime.from_unix!(hour * 1_000_000, :microsecond)
+
+    # shortcut: last_at is the flush time (capped to the hour), up to 60 s late; exact needs a per-call write
+    last = Enum.min([now, DateTime.add(hour, 3_599_999_999, :microsecond)], DateTime)
+
+    %{
+      key_id: key_id,
+      hour: hour,
+      op: op,
+      surface: surface,
+      ip: ip,
+      calls: calls,
+      errors: errors,
+      last_at: last
+    }
   end
 
   @doc "Applies a `keys:all` message to this node's table."
@@ -307,7 +395,11 @@ defmodule Ket.Keys.Cache do
   end
 
   def handle_info(:flush, state) do
-    Task.start(&flush/0)
+    Task.start(fn ->
+      flush()
+      flush_usage()
+    end)
+
     Process.send_after(self(), :flush, @flush_ms)
     {:noreply, state}
   end
@@ -328,7 +420,10 @@ defmodule Ket.Keys.Cache do
     do: {:reply, if(result == :error, do: :error, else: :ok), reloaded(state, result)}
 
   @impl true
-  def terminate(_reason, _state), do: flush()
+  def terminate(_reason, _state) do
+    flush()
+    flush_usage()
+  end
 
   defp reloaded(state, {:ok, fp}), do: %{state | fp: fp, loaded_at: now(), warned: false}
 

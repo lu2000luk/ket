@@ -8,6 +8,7 @@ defmodule Ket.Audit do
   import Ecto.Query, only: [from: 2, where: 3]
 
   alias Ket.Audit.Entry
+  alias Ket.Repo.Page
 
   @spec record(map()) :: {:ok, struct()} | {:error, Ecto.Changeset.t()}
   def record(attrs), do: Ket.Repo.insert(Entry.changeset(%Entry{}, attrs))
@@ -41,5 +42,22 @@ defmodule Ket.Audit do
       nil -> where(q, [e], false)
       t -> where(q, [e], e.inserted_at < ^t or (e.inserted_at == ^t and e.id < ^id))
     end
+  end
+
+  @doc """
+  The audit entries of `org_id` made with one of `key_ids` (`key_id`) or about one of them (resource `keys`), newest
+  first, `limit`/`after` paged (`Ket.Repo.Page`). `keys.audit` (#146).
+  """
+  @spec by_keys(String.t(), [String.t()], pos_integer() | nil, String.t() | nil) ::
+          {:ok, {[struct()], String.t() | nil}} | {:error, term()}
+  def by_keys(org_id, key_ids, limit, cursor) do
+    q =
+      from(e in Entry,
+        where:
+          e.org_id == ^org_id and
+            (e.key_id in ^key_ids or (e.resource_type == "keys" and e.resource_id in ^key_ids))
+      )
+
+    Page.query(q, [desc: :inserted_at, desc: :id], limit, cursor)
   end
 end

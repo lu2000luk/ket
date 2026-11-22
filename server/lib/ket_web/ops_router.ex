@@ -7,7 +7,7 @@ defmodule KetWeb.OpsRouter do
   Per request:
 
   1. `x-request-id` in/out (`KetWeb.RequestId`), put on the actor: audit, logs and the problem body carry it.
-  2. `authorization: Bearer <ket_ key>` (`Ket.Keys.authenticate/2` on the `rest` surface): `sk` for its env and
+  2. `authorization: Bearer <ket_ key>` (`Ket.Keys.authenticate/3` on the `rest` surface, with the peer IP): `sk` for its env and
      project, `pat` (and the other member tokens) as the member. Without the header, the dashboard's `ket_session`
      cookie (`Ket.Accounts`, 08 §2.8): the member, acting in the org of each Op's target, with `x-ket-csrf` required
      on every non-GET request (`403 forbidden` without it). Missing or unusable: `401 unauthenticated`.
@@ -30,8 +30,8 @@ defmodule KetWeb.OpsRouter do
   rate-limit token per call). `events.tail` streams through `KetWeb.EventsTail`.
 
   Dashboard calls authenticate with the `ket_session` cookie instead (`KetWeb.Session.rest_actor/1`; `x-ket-csrf` on
-  every non-GET): the member acts in the org of the resource each call names.
-  shortcut: no sudo (`403 reauth_required`) gate for sensitive Ops yet; it joins with the Op `sensitive` tag (08 §2.8).
+  every non-GET): the member acts in the org of the resource each call names. `keys.create`/`keys.rotate` need sudo
+  mode (`403 reauth_required`, 08 §2.8).
   """
   @behaviour Plug
 
@@ -39,7 +39,7 @@ defmodule KetWeb.OpsRouter do
 
   require Logger
 
-  alias Ket.{Error, Idempotency, Ingest, Keys, Ops}
+  alias Ket.{Accounts, Error, Idempotency, Ingest, Keys, Ops}
   alias KetWeb.{EventsTail, Problem, RequestId, Session}
 
   @max_body 8 * 1024 * 1024
@@ -133,16 +133,24 @@ defmodule KetWeb.OpsRouter do
         EventsTail.call(conn, env_id, rid)
 
       {:ok, name, path_params} ->
-        {:ok, op} = Ops.fetch(name)
-        conn = deprecation(conn, op)
-        mode = if op.secret_output, do: :secret, else: :store
-        serve(conn, rid, fn _ -> 1 end, &{run_op(&1, &2, &3, op, path_params), mode})
+        op_route(conn, rid, name, path_params)
 
       {:error, :method_not_allowed} ->
         Problem.send(conn, Error.new(:method_not_allowed, "method not allowed on this route"))
 
       :error ->
         Problem.send(conn, Error.new(:not_found, "no such route"))
+    end
+  end
+
+  defp op_route(conn, rid, name, path_params) do
+    {:ok, op} = Ops.fetch(name)
+    conn = deprecation(conn, op)
+    mode = if op.secret_output, do: :secret, else: :store
+
+    case sudo(conn, name) do
+      :ok -> serve(conn, rid, fn _ -> 1 end, &{run_op(&1, &2, &3, op, path_params), mode})
+      {:error, e} -> Problem.send(conn, e)
     end
   end
 
@@ -168,7 +176,7 @@ defmodule KetWeb.OpsRouter do
   # a Bearer key, else the dashboard's `ket_session` cookie (org placed per call by `Session.in_org/2`)
   defp authenticate(conn, rid) do
     with token when is_binary(token) <- EventsTail.bearer(conn),
-         {:ok, actor} <- Keys.authenticate(token, "rest") do
+         {:ok, actor} <- Keys.authenticate(token, "rest", client_ip(conn)) do
       {:ok, %{actor | request_id: rid}}
     else
       nil ->
@@ -188,6 +196,48 @@ defmodule KetWeb.OpsRouter do
         {:error, Error.new(:unauthenticated, "invalid, expired or revoked credentials")}
     end
   end
+
+  # the dashboard (#146): the `ket_session` cookie, `x-ket-csrf` on every write (08 §2.8); the actor has no org and
+  # acts in each Op's target org (`Ket.Ops`)
+  defp session(conn) do
+    token = fetch_cookies(conn).req_cookies["ket_session"]
+
+    case Accounts.authenticate(token) do
+      {:ok, session, _member} ->
+        if conn.method in ["GET", "HEAD"] or
+             Accounts.valid_csrf?(token, conn |> get_req_header("x-ket-csrf") |> List.first()),
+           do: {:ok, token, session},
+           else: {:error, Error.new(:forbidden, "missing or wrong x-ket-csrf header")}
+
+      :error ->
+        {:error,
+         Error.new(
+           :unauthenticated,
+           "missing credentials: authorization: Bearer <key> or a dashboard session"
+         )}
+    end
+  end
+
+  # 08 §2.8 sudo mode: a browser session issues credentials only within 10 minutes of re-entering its password;
+  # API credentials are not asked (they need keys:write themselves)
+  # shortcut: a fixed list until Ops carry a `sensitive` flag (08 §2.8 names secrets reveal, role changes, ...)
+  @sudo_ops ~w(keys.create keys.rotate)
+
+  defp sudo(conn, name) when name in @sudo_ops do
+    with [] <- get_req_header(conn, "authorization"),
+         {:ok, _token, session} <- session(conn),
+         false <- Accounts.sudo?(session) do
+      {:error, Error.new(:reauth_required, "re-enter your password to issue a credential")}
+    else
+      _ -> :ok
+    end
+  end
+
+  defp sudo(_conn, _name), do: :ok
+
+  defp client_ip(conn),
+    do:
+      Ingest.client_ip(conn.remote_ip, conn |> get_req_header("x-forwarded-for") |> List.first())
 
   defp read_json(%{method: m} = conn) when m in ["GET", "HEAD", "DELETE"],
     do: {:ok, %{}, "", conn}
@@ -380,12 +430,8 @@ defmodule KetWeb.OpsRouter do
     ArgumentError -> {:error, Error.new(:invalid_input, "malformed percent-encoding in the path")}
   end
 
-  defp audit_opts(conn) do
-    ip =
-      Ingest.client_ip(conn.remote_ip, conn |> get_req_header("x-forwarded-for") |> List.first())
-
-    [ip: ip, user_agent: conn |> get_req_header("user-agent") |> List.first()]
-  end
+  defp audit_opts(conn),
+    do: [ip: client_ip(conn), user_agent: conn |> get_req_header("user-agent") |> List.first()]
 
   @doc false
   # query strings carry text: array and object fields may come as JSON text, arrays also comma-separated

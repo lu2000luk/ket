@@ -248,6 +248,10 @@ defmodule Ket.Ops.Keys.List do
           org_id: Schemas.org_id(),
           env_id: %Schema{type: :string, description: "only this environment's keys (pk, sk, vk)"},
           kind: %Schema{type: :string, enum: ["pk", "sk", "vk", "pat", "sat", "mcp", "agt"]},
+          member_id: %Schema{
+            type: :string,
+            description: "only the tokens acting for this member (`mem_`: pat, mcp, agt)"
+          },
           include_revoked: %Schema{type: :boolean, description: "default false"}
         }),
       required: [:org_id],
@@ -271,9 +275,10 @@ defmodule Ket.Ops.Keys.List do
     summary: "List API keys",
     description: """
     The org's API keys and tokens (metadata only, never a token), newest first, `limit` per page (default 50); pass
-    `next` as `after`. Filter by `kind` or `env_id` (that environment's keys). Each key shows its R-19 grants, IP
-    allowlist, surfaces, expiry, last use, and `exceeds_creator`: a service account token whose grants its creating
-    member no longer holds (01 §4.5). Revoked keys only with `include_revoked`.
+    `next` as `after`. Filter by `kind`, `member_id` (a member's personal tokens) or `env_id` (that environment's
+    keys). Each key shows its R-19 grants, IP allowlist, surfaces, expiry, last use, and `exceeds_creator`: a
+    service account token whose grants its creating member no longer holds (01 §4.5). Revoked keys only with
+    `include_revoked`.
     """,
     permission: "keys:read",
     scope: :org,
@@ -297,6 +302,7 @@ defmodule Ket.Ops.Keys.List do
     o = [
       kind: input.kind && String.to_existing_atom(input.kind),
       env_id: t.env_id,
+      member_id: input.member_id,
       revoked: input.include_revoked == true,
       limit: input.limit,
       after: input.after
@@ -952,4 +958,353 @@ defmodule Ket.Ops.Keys.Check do
   defp keyed(res, nil, _name), do: res
   defp keyed(res, {m, :list}, name), do: Map.put(res, :key, {"#{m}", name || :any})
   defp keyed(res, {m, _}, name), do: Map.put(res, :key, {"#{m}", name})
+end
+
+defmodule Ket.Ops.Keys.Usage do
+  @moduledoc "Op `keys.usage` (07 §3.10, #146): a key's calls by Op, surface and IP."
+  alias Ket.{Error, Keys}
+  alias Ket.Ops.Keys.Schemas
+  alias Ket.Ops.Page
+  alias Ket.Repo.Page, as: Pages
+  alias OpenApiSpex.Schema
+
+  @max_days 90
+  @default_days 7
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "KeysUsageInput",
+      type: :object,
+      properties:
+        Map.merge(Page.input(), %{
+          org_id: Schemas.org_id(),
+          key_id: Schemas.key_id(),
+          since: %Schema{
+            type: :string,
+            format: :"date-time",
+            description: "start of the window (default 7 days ago, at most 90 days ago)"
+          },
+          op: %Schema{type: :string, description: "only this Op (or `git` / `sdk`)"},
+          surface: %Schema{type: :string, enum: ["rest", "mcp", "git", "sdk"]},
+          ip: %Schema{type: :string, description: "only calls from this peer address"},
+          family: %Schema{
+            type: :boolean,
+            description: "include the other keys of its rotation family (default true)"
+          }
+        }),
+      required: [:org_id, :key_id],
+      additionalProperties: false
+    })
+  end
+
+  defmodule Output do
+    @moduledoc false
+    require OpenApiSpex
+
+    @count %{calls: %Schema{type: :integer}, errors: %Schema{type: :integer}}
+    @nstr %Schema{type: :string, nullable: true}
+
+    OpenApiSpex.schema(%{
+      title: "KeysUsageOutput",
+      type: :object,
+      properties: %{
+        since: %Schema{type: :string, format: :"date-time"},
+        summary: %Schema{
+          type: :object,
+          description: "the whole window (every page)",
+          properties: %{
+            total: %Schema{type: :object, properties: @count},
+            series: %Schema{
+              type: :array,
+              description: "calls per hour, oldest first (hours without calls left out)",
+              items: %Schema{
+                type: :object,
+                properties: Map.put(@count, :hour, %Schema{type: :string, format: :"date-time"})
+              }
+            },
+            ops: %Schema{
+              type: :array,
+              description: "calls per Op, most first",
+              items: %Schema{
+                type: :object,
+                properties: Map.put(@count, :op, %Schema{type: :string})
+              }
+            }
+          }
+        },
+        rows: %Schema{
+          type: :array,
+          description: "calls per Op x surface x IP, most first (the paged list)",
+          items: %Schema{
+            type: :object,
+            properties:
+              Map.merge(@count, %{
+                op: %Schema{type: :string, description: "an Op name, or `git` / `sdk`"},
+                surface: @nstr,
+                ip: %Schema{
+                  type: :string,
+                  nullable: true,
+                  description: "null when unknown (public keys keep no IPs)"
+                },
+                last_at: %Schema{type: :string, format: :"date-time"}
+              })
+          }
+        },
+        truncated: %Schema{
+          type: :boolean,
+          description: "the window holds more hourly rows than one call reads: narrow it"
+        },
+        next: Page.next()
+      }
+    })
+  end
+
+  use Ket.Op,
+    name: "keys.usage",
+    summary: "Show an API key's usage",
+    description: """
+    How key `key_id` (with its rotation family unless `family` is false) was used since `since` (default 7 days,
+    at most 90): `summary` (totals, calls per hour, calls per Op) and `rows` per Op, surface (rest, mcp,
+    git, sdk) and peer IP with errors and last use, most calls first, `limit` per page; pass `next` as `after`.
+    Every Op call over the key counts, allowed or not; git and edge (sdk) requests count as `git` / `sdk`. Public
+    keys keep no IPs. Counts reach the database within about a minute.
+    """,
+    permission: "keys:read",
+    scope: :org,
+    input: Input,
+    output: Output,
+    http: {:get, "/api/v1/orgs/:org_id/keys/:key_id/usage"},
+    risk: :read,
+    toolset: :keys,
+    examples: [
+      %{
+        input: %{org_id: Schemas.ids().org, key_id: Schemas.ids().key, limit: 1},
+        output: %{
+          since: "2026-02-22T10:00:00.000Z",
+          summary: %{
+            total: %{calls: 42, errors: 1},
+            series: [%{hour: "2026-03-01T09:00:00.000Z", calls: 42, errors: 1}],
+            ops: [
+              %{op: "scripts.deploy", calls: 40, errors: 1},
+              %{op: "git", calls: 2, errors: 0}
+            ]
+          },
+          rows: [
+            %{
+              op: "scripts.deploy",
+              surface: "rest",
+              ip: "203.0.113.7",
+              calls: 40,
+              errors: 1,
+              last_at: "2026-03-01T09:59:00.000Z"
+            }
+          ],
+          truncated: false,
+          next: "WzQwLCJnaXQiXQ"
+        },
+        note: "a CI token deploying scripts and pushing over git"
+      }
+    ]
+
+  @impl true
+  def run(_actor, input, opts) do
+    with {:ok, k} <- Schemas.fetch(opts[:target], input.key_id),
+         {:ok, since} <- since(input.since) do
+      ids = if input.family == false, do: [k.id], else: Keys.family_ids(k)
+
+      {rows, truncated} =
+        Keys.usage(ids, since: since, op: input.op, surface: input.surface, ip: input.ip)
+
+      with {:ok, {page, next}} <- Pages.list(group(rows), &sort_key/1, input.limit, input.after) do
+        {:ok,
+         %{
+           since: since,
+           summary: %{
+             total: sum(rows),
+             series: by(rows, :hour) |> Enum.sort_by(& &1.hour, DateTime),
+             ops: by(rows, :op) |> Enum.sort_by(&{-&1.calls, &1.op})
+           },
+           rows: page,
+           truncated: truncated,
+           next: next
+         }}
+      end
+    end
+  end
+
+  defp sort_key(r), do: [-r.calls, r.op, r.surface || "", r.ip || ""]
+
+  defp since(nil), do: {:ok, DateTime.add(DateTime.utc_now(), -@default_days * 86_400, :second)}
+
+  defp since(%DateTime{} = d) do
+    floor = DateTime.add(DateTime.utc_now(), -@max_days * 86_400, :second)
+    {:ok, Enum.max([d, floor], DateTime)}
+  end
+
+  defp since(_), do: {:error, Error.new(:invalid_input, "since must be a date-time")}
+
+  defp by(rows, field) do
+    rows
+    |> Enum.group_by(&Map.fetch!(&1, field))
+    |> Enum.map(fn {v, rs} -> Map.put(sum(rs), field, v) end)
+  end
+
+  defp group(rows) do
+    rows
+    |> Enum.group_by(&{&1.op, &1.surface, &1.ip})
+    |> Enum.map(fn {{op, surface, ip}, rs} ->
+      rs
+      |> sum()
+      |> Map.merge(%{
+        op: op,
+        surface: blank(surface),
+        ip: blank(ip),
+        last_at: rs |> Enum.map(& &1.last_at) |> Enum.max(DateTime)
+      })
+    end)
+  end
+
+  defp sum(rows) do
+    %{
+      calls: rows |> Enum.map(& &1.calls) |> Enum.sum(),
+      errors: rows |> Enum.map(& &1.errors) |> Enum.sum()
+    }
+  end
+
+  defp blank(""), do: nil
+  defp blank(v), do: v
+end
+
+defmodule Ket.Ops.Keys.Audit do
+  @moduledoc "Op `keys.audit` (#146): the audit trail of an API key."
+  alias Ket.Ops.Keys.Schemas
+  alias Ket.Ops.Page
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "KeysAuditInput",
+      type: :object,
+      properties: Map.merge(Page.input(), %{org_id: Schemas.org_id(), key_id: Schemas.key_id()}),
+      required: [:org_id, :key_id],
+      additionalProperties: false
+    })
+  end
+
+  defmodule Output do
+    @moduledoc false
+    require OpenApiSpex
+
+    @nstr %Schema{type: :string, nullable: true}
+
+    OpenApiSpex.schema(%{
+      title: "KeysAuditOutput",
+      type: :object,
+      properties: %{
+        entries: %Schema{
+          type: :array,
+          items: %Schema{
+            type: :object,
+            properties: %{
+              id: %Schema{type: :string},
+              op: %Schema{
+                type: :string,
+                description: "Op name (`read:<name>` for an audited read)"
+              },
+              actor_kind: %Schema{type: :string},
+              actor_id: %Schema{type: :string},
+              on_behalf_of: @nstr,
+              key_id: %Schema{
+                type: :string,
+                nullable: true,
+                description: "the key that authenticated"
+              },
+              via: %Schema{
+                type: :string,
+                nullable: true,
+                description: "surface: rest, mcp, git, sdk"
+              },
+              resource_type: %Schema{type: :string},
+              resource_id: @nstr,
+              project_id: @nstr,
+              env_id: @nstr,
+              changes: %Schema{type: :object, description: "field: [old, new], secrets redacted"},
+              request_id: @nstr,
+              ip: @nstr,
+              user_agent: @nstr,
+              at: %Schema{type: :string, format: :"date-time"}
+            }
+          }
+        },
+        next: Page.next()
+      }
+    })
+  end
+
+  use Ket.Op,
+    name: "keys.audit",
+    summary: "Show an API key's audit trail",
+    description: """
+    The audit entries of key `key_id` and its rotation family, newest first, `limit` per page (pass `next` as
+    `after`): every audited Op the key called (with surface, IP and request id) and every change made to the key
+    itself (create, update, rotate, revoke).
+    """,
+    permission: "keys:read",
+    scope: :org,
+    input: Input,
+    output: Output,
+    http: {:get, "/api/v1/orgs/:org_id/keys/:key_id/audit"},
+    risk: :read,
+    toolset: :keys,
+    examples: [
+      %{
+        input: %{org_id: Schemas.ids().org, key_id: Schemas.ids().key},
+        output: %{
+          entries: [
+            %{
+              id: "aud_01h455vb4pex5vsknk084sn02q",
+              op: "scripts.deploy",
+              actor_kind: "service_account",
+              actor_id: Schemas.ids().key,
+              on_behalf_of: nil,
+              key_id: Schemas.ids().key,
+              via: "rest",
+              resource_type: "scripts",
+              resource_id: "scr_01h455vb4pex5vsknk084sn02q",
+              project_id: "prj_01h455vb4pex5vsknk084sn02q",
+              env_id: Schemas.ids().env,
+              changes: %{},
+              request_id: "req_1",
+              ip: "203.0.113.7",
+              user_agent: "curl/8.9",
+              at: "2026-03-01T10:00:00.000Z"
+            }
+          ],
+          next: nil
+        },
+        note: "a deploy made with the key"
+      }
+    ]
+
+  @fields [:id, :op, :actor_kind, :actor_id, :on_behalf_of, :key_id, :via, :resource_type] ++
+            [:resource_id, :project_id, :env_id, :changes, :request_id, :ip, :user_agent]
+
+  @impl true
+  def run(_actor, input, opts) do
+    t = opts[:target]
+
+    with {:ok, k} <- Schemas.fetch(t, input.key_id),
+         {:ok, {entries, next}} <-
+           Ket.Audit.by_keys(t.org_id, Ket.Keys.family_ids(k), input.limit, input.after) do
+      {:ok, %{entries: Enum.map(entries, &entry/1), next: next}}
+    end
+  end
+
+  defp entry(e), do: e |> Map.take(@fields) |> Map.put(:at, e.inserted_at)
 end

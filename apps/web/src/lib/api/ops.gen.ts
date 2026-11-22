@@ -215,6 +215,7 @@ export const OPS = {
   "insights.update": ["PATCH", "/projects/{project_id}/insights/{id}", "Update a saved insight"],
   "insights.web": ["POST", "/environments/{env_id}/web", "Web analytics dashboard"],
   "insights.web_live": ["GET", "/environments/{env_id}/web/live", "Current visitors"],
+  "keys.audit": ["GET", "/orgs/{org_id}/keys/{key_id}/audit", "Show an API key's audit trail"],
   "keys.check": ["POST", "/orgs/{org_id}/keys/{key_id}/check", "Check what an API key may do"],
   "keys.create": ["POST", "/orgs/{org_id}/keys", "Create an API key"],
   "keys.get": ["GET", "/orgs/{org_id}/keys/{key_id}", "Get an API key"],
@@ -222,6 +223,7 @@ export const OPS = {
   "keys.revoke": ["DELETE", "/orgs/{org_id}/keys/{key_id}", "Revoke an API key"],
   "keys.rotate": ["POST", "/orgs/{org_id}/keys/{key_id}/rotate", "Rotate an API key"],
   "keys.update": ["PATCH", "/orgs/{org_id}/keys/{key_id}", "Update an API key"],
+  "keys.usage": ["GET", "/orgs/{org_id}/keys/{key_id}/usage", "Show an API key's usage"],
   "layers.create": ["POST", "/environments/{env_id}/layers", "Create an experiment layer or holdout"],
   "layers.delete": ["DELETE", "/environments/{env_id}/layers/{id}", "Delete an experiment layer or holdout"],
   "layers.get": ["GET", "/environments/{env_id}/layers/{id}", "Get an experiment layer or holdout"],
@@ -350,3 +352,6 @@ export const OPS = {
 } as const satisfies Record<string, readonly [string, string, string]>;
 
 export type OpName = keyof typeof OPS;
+
+/** Every permission an Op checks (x-ket-permission), sorted: the API key grant editor's catalog. */
+export const PERMISSIONS = ["cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","data:export","events:read","events:write","experiments:read","experiments:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","keys:read","keys:write","members:read","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","users:delete","users:read","users:write"] as const;
