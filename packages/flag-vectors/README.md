@@ -111,6 +111,15 @@ Units (`bucketBy`): `user` = `user.appId`, else `user.anonymousId`; `anonymous` 
 `user.id` (server); `attr:<dot.path>` = that context path. A unit is a non-empty string or a safe integer written in
 base 10; anything else is missing. `experimentId` = `exp.id` when the result's ruleId is `exp.rule`.
 
+Rollout cases (05 §4.1, §5.1; names `rollout <flag> <context>`): the `ro-*` flags share one salt, so
+`ro-step-0` … `ro-step-100000` are one flag at the steps of a rollout plan and `ro-ab-25000` / `ro-ab-75000` one
+split at two steps. Across them a unit only ever joins (inclusion is monotonic in the rollout) and keeps its variant
+(the variant hash `v` ignores the rollout); a rule `salt` changes inclusion only, never the variant choice; a unit
+out of a rule's rollout falls through to the next rule; a disabled flag (kill switch) serves `off` whatever the
+rollout. Contexts `ro-*` cover 16 string units, an integer `appId`, non-ASCII units, `anonymous` and
+`attr:group.company.id` units and a missing unit; `hash.json` holds the `r`/`v` buckets of those units. The
+expectations come from an independent Python MurmurHash3 + evaluator, not from an SDK.
+
 Typed accessors (R-14), applied after a non-error result: `boolean`/`string`/`number` check the JS type, `integer`
 needs a safe integer (`3.0` is `3`), `enum` needs the flag's `enum` list to hold both the value and the caller
 default; `json` accepts anything. A mismatch gives the caller default, `ERROR`, `TYPE_MISMATCH`.
