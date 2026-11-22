@@ -3,6 +3,7 @@
 import { createFileRoute, Link, Outlet, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { Page, StatusBadge, useBase } from "@/components/scripts/parts";
+import { useScript } from "@/components/scripts/use-script";
 import { QueryError } from "@/components/states";
 import {
   AlertDialog,
@@ -15,7 +16,6 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useScript } from "@/components/scripts/use-script";
 import { useOpMutation } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { can } from "@/lib/session";
@@ -127,7 +127,9 @@ function ScriptLayout() {
       <AlertDialog open={deleting} onOpenChange={setDeleting}>
         <AlertDialogPopup>
           <AlertDialogHeader>
-            <AlertDialogTitle>{t("scripts.delete_title", { name: s?.name ?? "" })}</AlertDialogTitle>
+            <AlertDialogTitle>
+              {t("scripts.delete_title", { name: s?.name ?? "" })}
+            </AlertDialogTitle>
             <AlertDialogDescription>{t("scripts.delete_body")}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

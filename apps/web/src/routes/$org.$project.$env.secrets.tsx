@@ -59,7 +59,9 @@ function Secrets() {
       <PageHeader
         title={t("secrets.title")}
         description={t("secrets.description", { env: env.name })}
-        actions={write && <Button onClick={() => setDialog({ kind: "new" })}>{t("secrets.new")}</Button>}
+        actions={
+          write && <Button onClick={() => setDialog({ kind: "new" })}>{t("secrets.new")}</Button>
+        }
       />
       {q.isError ? (
         <QueryError error={q.error} retry={() => q.refetch()} />
@@ -93,7 +95,8 @@ function Secrets() {
                   <TableCell className="text-xs">
                     {here ? (
                       <>
-                        <code>{here.fingerprint}</code> · v{here.version} · <When at={here.updated_at} />
+                        <code>{here.fingerprint}</code> · v{here.version} ·{" "}
+                        <When at={here.updated_at} />
                       </>
                     ) : (
                       <span className="text-muted-foreground">{t("secrets.not_set")}</span>
@@ -102,12 +105,19 @@ function Secrets() {
                   <TableCell className="text-xs">
                     {(s.values ?? [])
                       .filter((v) => v.env_id !== env.id)
-                      .map((v) => project.environments.find((e) => e.id === v.env_id)?.name ?? v.env_id)
+                      .map(
+                        (v) =>
+                          project.environments.find((e) => e.id === v.env_id)?.name ?? v.env_id,
+                      )
                       .join(", ") || "—"}
                   </TableCell>
                   <TableCell className="flex justify-end gap-2">
                     {write && (
-                      <Button size="xs" variant="outline" onClick={() => setDialog({ kind: "set", s })}>
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        onClick={() => setDialog({ kind: "set", s })}
+                      >
                         {here ? t("secrets.rotate") : t("secrets.set")}
                       </Button>
                     )}
@@ -140,7 +150,10 @@ function Secrets() {
         </Table>
       )}
       {dialog && (
-        <SecretDialog secret={dialog.kind === "set" ? dialog.s : null} onClose={() => setDialog(null)} />
+        <SecretDialog
+          secret={dialog.kind === "set" ? dialog.s : null}
+          onClose={() => setDialog(null)}
+        />
       )}
       <Dialog open={!!revealed} onOpenChange={(o) => !o && setRevealed(null)}>
         <DialogPopup>
@@ -209,7 +222,9 @@ function SecretDialog({ secret, onClose }: { secret: Secret | null; onClose: () 
         <form onSubmit={submit} autoComplete="off">
           <DialogHeader>
             <DialogTitle>
-              {secret ? t("secrets.set_title", { name: secret.name ?? "", env: env.name }) : t("secrets.new")}
+              {secret
+                ? t("secrets.set_title", { name: secret.name ?? "", env: env.name })
+                : t("secrets.new")}
             </DialogTitle>
           </DialogHeader>
           <DialogPanel className="flex flex-col gap-3">
@@ -241,14 +256,14 @@ function SecretDialog({ secret, onClose }: { secret: Secret | null; onClose: () 
               />
             </Field>
             {secret && (
-              <label className="flex items-center gap-2 text-sm">
+              <div className="flex items-center gap-2 text-sm">
                 <Checkbox
                   checked={revoke}
                   onCheckedChange={(v) => setRevoke(v === true)}
                   aria-label={t("secrets.revoke_previous")}
                 />
                 {t("secrets.revoke_previous")}
-              </label>
+              </div>
             )}
             {error && (
               <p role="alert" className="text-destructive-foreground text-sm">

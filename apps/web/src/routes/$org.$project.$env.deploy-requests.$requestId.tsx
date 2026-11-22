@@ -34,7 +34,10 @@ function RequestPage() {
   const { project, me } = Route.useRouteContext();
   const { requestId } = Route.useParams();
   const qc = useQueryClient();
-  const q = useOpQuery<DeployRequest>("deploy_requests.get", { project_id: project.id, id: requestId });
+  const q = useOpQuery<DeployRequest>("deploy_requests.get", {
+    project_id: project.id,
+    id: requestId,
+  });
   const [reason, setReason] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const decided = (msg: string) => ({
@@ -60,7 +63,10 @@ function RequestPage() {
     <Page>
       <PageHeader
         title={r.message || t("requests.commit_title", { sha: shortSha(r.commit) })}
-        description={t("requests.to_env", { env: env?.name ?? r.env_id ?? "", branch: r.branch ?? "" })}
+        description={t("requests.to_env", {
+          env: env?.name ?? r.env_id ?? "",
+          branch: r.branch ?? "",
+        })}
         actions={<StatusBadge status={r.status} />}
       />
       <dl className="grid grid-cols-4 gap-3 text-sm">
@@ -179,7 +185,9 @@ function RequestPage() {
             <Button
               variant="destructive-outline"
               loading={reject.isPending}
-              onClick={() => reject.mutate({ env_id: r.env_id, id: r.id, ...(reason ? { reason } : {}) })}
+              onClick={() =>
+                reject.mutate({ env_id: r.env_id, id: r.id, ...(reason ? { reason } : {}) })
+              }
             >
               {mine ? t("requests.withdraw") : t("requests.reject")}
             </Button>
@@ -206,7 +214,7 @@ function ChangeDiff({ from, to }: { from: string; to: string }) {
   if (d.isError) return <QueryError error={d.error} />;
   if (!d.data) return <Skeleton className="h-24" />;
   return (
-    <div className="flex flex-col gap-3" aria-label={t("requests.diff")} role="region">
+    <section className="flex flex-col gap-3" aria-label={t("requests.diff")}>
       {(d.data.capabilities?.escalation ?? []).length > 0 && (
         <p className="text-warning-foreground text-sm">
           {t("versions.escalation")}: {(d.data.capabilities?.escalation ?? []).join(", ")}
@@ -222,6 +230,6 @@ function ChangeDiff({ from, to }: { from: string; to: string }) {
           </pre>
         </section>
       ))}
-    </div>
+    </section>
   );
 }

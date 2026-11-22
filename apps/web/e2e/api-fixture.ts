@@ -79,7 +79,8 @@ export async function mockApi(page: Page, opts: { signedIn?: boolean } = {}) {
       return route.fulfill(
         json(200, { id: "scr_abc123", slug: "abc123", name: "abc123", runtime: "js", live: [] }),
       );
-    if (path === "/api/v1/projects/prj_web/git/refs") return route.fulfill(json(200, { refs: [], next: null }));
+    if (path === "/api/v1/projects/prj_web/git/refs")
+      return route.fulfill(json(200, { refs: [], next: null }));
     if (path === "/api/v1/projects/prj_web/script-types")
       return route.fulfill(json(200, { api_version: "2026-11", env_d_ts: "", counts: {} }));
     if (path.endsWith("/events/volume"))

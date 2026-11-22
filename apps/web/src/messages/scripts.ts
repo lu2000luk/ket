@@ -182,10 +182,12 @@ export const scripts = {
   "git.delete": "Delete",
   "git.delete_branch": "Delete branch {name}",
   "git.deployed": "Deployed",
-  "git.description": "Every project is a git repository; env/<env> branches are what each environment runs.",
+  "git.description":
+    "Every project is a git repository; env/<env> branches are what each environment runs.",
   "git.edit_remote": "Edit linked remote",
   "git.env_branches": "Environment branches",
-  "git.env_branches_body": "A push or commit here is a deploy; protected environments wait for approval.",
+  "git.env_branches_body":
+    "A push or commit here is a deploy; protected environments wait for approval.",
   "git.from": "From",
   "git.head": "Head",
   "git.history": "History",
@@ -203,12 +205,14 @@ export const scripts = {
   "git.promote_into": "Promote into {env}",
   "git.promote_title": "Promote into {env}",
   "git.protected": "approval required",
-  "git.protected_body": "Branch globs (* only) that refuse non-fast-forward pushes and deletes, one per line.",
+  "git.protected_body":
+    "Branch globs (* only) that refuse non-fast-forward pushes and deletes, one per line.",
   "git.protected_patterns": "Protected branches",
   "git.protection": "Protection",
   "git.remote_enabled": "Sync {url}",
   "git.remotes": "Linked remotes",
-  "git.remotes_body": "Mirror a GitHub, Gitea or GitLab repository into this project on webhook or poll.",
+  "git.remotes_body":
+    "Mirror a GitHub, Gitea or GitLab repository into this project on webhook or poll.",
   "git.saved": "Git settings saved",
   "git.settings": "Repository settings",
   "git.sync": "Sync now",
@@ -228,7 +232,8 @@ export const scripts = {
   "hooks.breakers": "Circuit breakers",
   "hooks.counts": "Invocations (window)",
   "hooks.deployment": "Deployment",
-  "hooks.description": "Which hooks have active code in this environment, their metrics and breakers.",
+  "hooks.description":
+    "Which hooks have active code in this environment, their metrics and breakers.",
   "hooks.elixir": "Elixir hook modules",
   "hooks.failures": "{n} consecutive failures",
   "hooks.handlers": "Handlers",
@@ -269,7 +274,8 @@ export const scripts = {
   "jobs.catch_up": "catch-up",
   "jobs.cron": "Cron",
   "jobs.dead_letters": "Dead letters",
-  "jobs.dead_letters_body": "Durable invocations that used up their retries; the payload is never shown.",
+  "jobs.dead_letters_body":
+    "Durable invocations that used up their retries; the payload is never shown.",
   "jobs.description": "Script cron schedules and durable jobs of this environment.",
   "jobs.discard": "Delete",
   "jobs.discard_named": "Delete dead letter {id}",
@@ -332,11 +338,13 @@ export const scripts = {
     "Share (0 to 1) of successful invocations whose ctx is kept for replay; failures are always captured.",
   "scripts.create": "Create script",
   "scripts.delete": "Delete",
-  "scripts.delete_body": "Ends its deployments in every environment and removes its directory from git.",
+  "scripts.delete_body":
+    "Ends its deployments in every environment and removes its directory from git.",
   "scripts.delete_title": "Delete {name}?",
   "scripts.deleted": "Script deleted",
   "scripts.deny_hosts": "Denied hosts",
-  "scripts.description": "Code that runs on hooks, schedules and durable jobs. Live state is for {env}.",
+  "scripts.description":
+    "Code that runs on hooks, schedules and durable jobs. Live state is for {env}.",
   "scripts.description_label": "Description",
   "scripts.editor_loading": "Loading the editor",
   "scripts.empty": "No scripts yet. Create one or push to the project's git repository.",
@@ -358,7 +366,8 @@ export const scripts = {
   "scripts.runtime": "Runtime",
   "scripts.sections": "Script sections",
   "scripts.settings": "Script settings",
-  "scripts.settings_body": "Replay capture for this environment and network egress for the project.",
+  "scripts.settings_body":
+    "Replay capture for this environment and network egress for the project.",
   "scripts.settings_saved": "Settings saved",
   "scripts.slug": "Slug",
   "scripts.slug_body": "Lowercase letters, digits, - and _; also the git directory scripts/<slug>.",
@@ -405,7 +414,8 @@ export const scripts = {
   "test.logs": "Logs",
   "test.matches": "Matches the original",
   "test.mocks": "Mocks (JSON)",
-  "test.mocks_body": "kv {key: value}, connectors {name: rows}, fetch [{url, status, body}], ops {op: data}",
+  "test.mocks_body":
+    "kv {key: value}, connectors {name: rows}, fetch [{url, status, body}], ops {op: data}",
   "test.original": "Original output",
   "test.output": "Result",
   "test.replay_tab": "Replay",

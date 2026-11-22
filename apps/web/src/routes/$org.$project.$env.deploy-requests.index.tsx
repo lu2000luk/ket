@@ -2,7 +2,14 @@
 // remotes, branch routing), and the decided ones.
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { ChoiceField, EnvLink, Page, PageHeader, StatusBadge, When } from "@/components/scripts/parts";
+import {
+  ChoiceField,
+  EnvLink,
+  Page,
+  PageHeader,
+  StatusBadge,
+  When,
+} from "@/components/scripts/parts";
 import { QueryError } from "@/components/states";
 import { Skeleton } from "@/components/ui/skeleton";
 import {

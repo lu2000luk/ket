@@ -164,7 +164,9 @@ export function DeployDialog({
                     onChange={(e) => setEvery(e.target.value)}
                   />
                 </Field>
-                <FieldDescription className="col-span-3">{t("deploy.canary_body")}</FieldDescription>
+                <FieldDescription className="col-span-3">
+                  {t("deploy.canary_body")}
+                </FieldDescription>
               </div>
             )}
             <Field>
@@ -172,14 +174,14 @@ export function DeployDialog({
               <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
             </Field>
             {production && (
-              <label className="flex items-center gap-2 text-sm">
+              <div className="flex items-center gap-2 text-sm">
                 <Checkbox
                   checked={confirmed}
                   onCheckedChange={(v) => setConfirmed(v === true)}
                   aria-label={t("deploy.confirm_production")}
                 />
                 {t("deploy.confirm_production")}
-              </label>
+              </div>
             )}
             {busy && (
               <p role="status" className="text-muted-foreground text-sm">

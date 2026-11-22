@@ -184,7 +184,7 @@ export function TestPanel({
 
 export function TestResult({ result }: { result: Result }) {
   return (
-    <div className="flex flex-col gap-2 text-sm" aria-label={t("test.result")} role="region">
+    <section className="flex flex-col gap-2 text-sm" aria-label={t("test.result")}>
       <p className="flex items-center gap-2">
         <StatusBadge status={result.status} />
         <span className="text-muted-foreground">
@@ -235,7 +235,7 @@ export function TestResult({ result }: { result: Result }) {
           <Json value={result.original} />
         </>
       )}
-    </div>
+    </section>
   );
 }
 

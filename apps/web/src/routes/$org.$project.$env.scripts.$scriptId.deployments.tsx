@@ -210,7 +210,9 @@ function Canary({ scriptId, deploy }: { scriptId: string; deploy: boolean }) {
             <Button
               variant="destructive-outline"
               loading={rollback.isPending}
-              onClick={() => rollback.mutate({ env_id: env.id, script_id: scriptId, track: "canary" })}
+              onClick={() =>
+                rollback.mutate({ env_id: env.id, script_id: scriptId, track: "canary" })
+              }
             >
               {t("canary.rollback")}
             </Button>

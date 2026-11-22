@@ -3,14 +3,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
-import {
-  EnvLink,
-  Page,
-  PageHeader,
-  StatusBadge,
-  useBase,
-  When,
-} from "@/components/scripts/parts";
+import { EnvLink, Page, PageHeader, StatusBadge, useBase, When } from "@/components/scripts/parts";
 import { QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
@@ -290,7 +283,7 @@ function Settings() {
             />
             <FieldDescription>{t("scripts.hosts_body")}</FieldDescription>
           </Field>
-          <label className="flex items-center gap-2 text-sm">
+          <div className="flex items-center gap-2 text-sm">
             <Switch
               checked={!!egress.data?.block_private_network}
               disabled={!writable || egress.isPending}
@@ -300,7 +293,7 @@ function Settings() {
               aria-label={t("scripts.block_private")}
             />
             {t("scripts.block_private")}
-          </label>
+          </div>
           {writable && (
             <div>
               <Button type="submit" size="sm" loading={saveEgress.isPending}>
@@ -315,13 +308,7 @@ function Settings() {
   );
 }
 
-function NewScript({
-  open,
-  onOpenChange,
-}: {
-  open: boolean;
-  onOpenChange: (o: boolean) => void;
-}) {
+function NewScript({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const { project } = Route.useRouteContext();
   const navigate = useNavigate();
   const base = useBase();

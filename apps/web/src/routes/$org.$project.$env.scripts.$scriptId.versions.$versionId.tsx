@@ -32,8 +32,7 @@ function VersionPage() {
     limit: 100,
   });
   const previous =
-    against ??
-    list.data?.versions?.find((x) => (x.number ?? 0) === (v.data?.number ?? 0) - 1)?.id;
+    against ?? list.data?.versions?.find((x) => (x.number ?? 0) === (v.data?.number ?? 0) - 1)?.id;
 
   if (v.isError) return <QueryError error={v.error} retry={() => v.refetch()} />;
   if (!v.data) return <Skeleton className="m-6 h-40" />;
@@ -58,8 +57,8 @@ function VersionPage() {
         </Fact>
         <Fact label={t("versions.api_version")}>{ver.api_version}</Fact>
         <Fact label={t("versions.bundle")}>
-          {ver.bundle_bytes ? `${formatNumber(ver.bundle_bytes)} B` : "—"} ·{" "}
-          {ver.build_ms ?? "—"} ms
+          {ver.bundle_bytes ? `${formatNumber(ver.bundle_bytes)} B` : "—"} · {ver.build_ms ?? "—"}{" "}
+          ms
         </Fact>
       </dl>
       {ver.message && <p className="text-sm">{ver.message}</p>}

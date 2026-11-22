@@ -154,7 +154,13 @@ function EditorPage() {
     active && active in files ? active : (paths.find((p) => /^index\.[jt]s$/.test(p)) ?? paths[0]);
 
   async function build(): Promise<ScriptVersion> {
-    const v = await buildVersion(api, project.id, script.data?.id ?? "", files, message || undefined);
+    const v = await buildVersion(
+      api,
+      project.id,
+      script.data?.id ?? "",
+      files,
+      message || undefined,
+    );
     setLastBuild(v);
     setDiagnostics((v.diagnostics ?? []) as Diagnostic[]);
     await invalidateOp(qc, "script_versions.list");
@@ -273,7 +279,10 @@ function EditorPage() {
         </Alert>
       )}
       <div className="grid min-h-[480px] flex-1 grid-cols-[14rem_minmax(0,1fr)_26rem] gap-3">
-        <section aria-label={t("editor.files")} className="flex flex-col gap-2 rounded-lg border p-2">
+        <section
+          aria-label={t("editor.files")}
+          className="flex flex-col gap-2 rounded-lg border p-2"
+        >
           <div className="flex items-center justify-between">
             <h2 className="font-medium text-sm">{t("editor.files")}</h2>
             {writable && (
@@ -302,10 +311,13 @@ function EditorPage() {
                   >
                     {p}
                     {changed.includes(p) && (
-                      <span className="text-warning-foreground" aria-label={t("editor.modified")}>
-                        {" "}
-                        •
-                      </span>
+                      <>
+                        <span className="text-warning-foreground" aria-hidden>
+                          {" "}
+                          •
+                        </span>
+                        <span className="sr-only">{t("editor.modified")}</span>
+                      </>
                     )}
                   </button>
                   {writable && (
@@ -355,7 +367,11 @@ function EditorPage() {
                 <li
                   // biome-ignore lint/suspicious/noArrayIndexKey: diagnostics have no id
                   key={i}
-                  className={d.severity === "warning" ? "text-warning-foreground" : "text-destructive-foreground"}
+                  className={
+                    d.severity === "warning"
+                      ? "text-warning-foreground"
+                      : "text-destructive-foreground"
+                  }
                 >
                   <button
                     type="button"
@@ -379,9 +395,7 @@ function EditorPage() {
             </p>
           )}
         </section>
-        {script.data && (
-          <TestPanel script={script.data} build={build} lastBuild={lastBuild} />
-        )}
+        {script.data && <TestPanel script={script.data} build={build} lastBuild={lastBuild} />}
       </div>
 
       {script.data && (

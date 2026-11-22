@@ -15,7 +15,7 @@ import {
 } from "@/components/scripts/parts";
 import { QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
-import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
+import { Card, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogClose,
@@ -211,7 +211,8 @@ function Breakers() {
   if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} />;
   if (!q.data) return <Skeleton className="h-40 w-full" />;
   const rows = q.data.breakers ?? [];
-  if (rows.length === 0) return <p className="text-muted-foreground text-sm">{t("hooks.no_breakers")}</p>;
+  if (rows.length === 0)
+    return <p className="text-muted-foreground text-sm">{t("hooks.no_breakers")}</p>;
   return (
     <Table aria-label={t("hooks.breakers")}>
       <TableHeader>
@@ -363,12 +364,20 @@ function ElixirHooks() {
         </Table>
       )}
       <NewElixirHook open={creating} onOpenChange={setCreating} />
-      {testing && <TestElixirHook version={testing} envId={env.id} onClose={() => setTesting(null)} />}
+      {testing && (
+        <TestElixirHook version={testing} envId={env.id} onClose={() => setTesting(null)} />
+      )}
     </div>
   );
 }
 
-function NewElixirHook({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+function NewElixirHook({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+}) {
   const { project } = Route.useRouteContext();
   const qc = useQueryClient();
   const [slug, setSlug] = useState("");

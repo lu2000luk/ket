@@ -36,12 +36,15 @@ export function languageOf(path: string): string {
 }
 
 /** The files of a new script (03 §21.3 layout: script.json + the entry). */
-export function starterFiles(name: string, runtime: "js" | "elixir" = "js"): Record<string, string> {
+export function starterFiles(
+  name: string,
+  runtime: "js" | "elixir" = "js",
+): Record<string, string> {
   if (runtime === "elixir")
     return {
       "script.json": `${JSON.stringify({ name, runtime: "elixir" }, null, 2)}\n`,
       "lib/hooks.ex":
-        "defmodule Hooks do\n  # hook handlers: def handle(\"crash.report\", ctx), do: %{priority: 1}\nend\n",
+        'defmodule Hooks do\n  # hook handlers: def handle("crash.report", ctx), do: %{priority: 1}\nend\n',
     };
   return {
     "script.json": `${JSON.stringify({ name, runtime: "js" }, null, 2)}\n`,
@@ -54,8 +57,11 @@ export function starterFiles(name: string, runtime: "js" | "elixir" = "js"): Rec
  * `files`, `package.json` in `package_json`, `script.json` gives the entry; other files are not built (03 §21.4).
  */
 export function versionInput(files: Record<string, string>) {
-  const out: { files: Record<string, string>; package_json?: Record<string, unknown>; entry?: string } =
-    { files: {} };
+  const out: {
+    files: Record<string, string>;
+    package_json?: Record<string, unknown>;
+    entry?: string;
+  } = { files: {} };
   for (const [path, content] of Object.entries(files)) {
     if (path === "package.json") out.package_json = parseObject(content) ?? undefined;
     else if (path === "script.json") {
@@ -124,14 +130,19 @@ export const formatUs = (us?: number) =>
 
 export type VarType = "string" | "number" | "boolean" | "json";
 /** A typed value from its text form (`ok: false` with the reason when it does not fit the type). */
-export function parseValue(type: VarType, text: string): { ok: true; value: unknown } | { ok: false } {
+export function parseValue(
+  type: VarType,
+  text: string,
+): { ok: true; value: unknown } | { ok: false } {
   if (type === "string") return { ok: true, value: text };
   if (type === "number") {
     const n = Number(text);
     return text.trim() !== "" && Number.isFinite(n) ? { ok: true, value: n } : { ok: false };
   }
   if (type === "boolean")
-    return text === "true" || text === "false" ? { ok: true, value: text === "true" } : { ok: false };
+    return text === "true" || text === "false"
+      ? { ok: true, value: text === "true" }
+      : { ok: false };
   try {
     return { ok: true, value: JSON.parse(text) };
   } catch {

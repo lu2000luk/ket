@@ -90,7 +90,13 @@ function Connectors() {
   );
 }
 
-function NewConnector({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+function NewConnector({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+}) {
   const { project } = Route.useRouteContext();
   const qc = useQueryClient();
   const navigate = useNavigate();

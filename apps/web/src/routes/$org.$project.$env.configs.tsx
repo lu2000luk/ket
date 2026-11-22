@@ -90,10 +90,16 @@ function Configs() {
           <CardTitle>{t("configs.resolved", { env: env.name })}</CardTitle>
         </CardHeader>
         <CardPanel>
-          {resolved.data ? <Json value={resolved.data.vars ?? {}} /> : <Skeleton className="h-16" />}
+          {resolved.data ? (
+            <Json value={resolved.data.vars ?? {}} />
+          ) : (
+            <Skeleton className="h-16" />
+          )}
         </CardPanel>
       </Card>
-      {editing && <VarDialog v={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
+      {editing && (
+        <VarDialog v={editing === "new" ? null : editing} onClose={() => setEditing(null)} />
+      )}
     </Page>
   );
 }
@@ -238,7 +244,9 @@ function VarDialog({ v, onClose }: { v: ConfigVar | null; onClose: () => void })
       <DialogPopup>
         <form onSubmit={submit}>
           <DialogHeader>
-            <DialogTitle>{v ? t("configs.edit_title", { key: v.key ?? "" }) : t("configs.new")}</DialogTitle>
+            <DialogTitle>
+              {v ? t("configs.edit_title", { key: v.key ?? "" }) : t("configs.new")}
+            </DialogTitle>
           </DialogHeader>
           <DialogPanel className="flex flex-col gap-3">
             <Field>
@@ -249,7 +257,9 @@ function VarDialog({ v, onClose }: { v: ConfigVar | null; onClose: () => void })
                 pattern="[A-Za-z_][A-Za-z0-9_]{0,63}"
                 required
               />
-              {v && key !== v.key && <FieldDescription>{t("configs.rename_note")}</FieldDescription>}
+              {v && key !== v.key && (
+                <FieldDescription>{t("configs.rename_note")}</FieldDescription>
+              )}
             </Field>
             <ChoiceField
               label={t("configs.type")}

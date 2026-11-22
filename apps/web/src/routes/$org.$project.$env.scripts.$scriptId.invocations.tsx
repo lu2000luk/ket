@@ -2,7 +2,7 @@
 // filters and a live tail, one invocation's logs, bridge-span trace and captured ctx with replay, and log search.
 import { createFileRoute } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
-import { ChoiceField, Json, StatusBadge, When } from "@/components/scripts/parts";
+import { ChoiceField, Json, StatusBadge } from "@/components/scripts/parts";
 import { Spans, TestResult } from "@/components/scripts/test-panel";
 import { useScript } from "@/components/scripts/use-script";
 import { QueryError } from "@/components/states";
@@ -126,18 +126,18 @@ function InvocationList() {
             placeholder="crash.report"
           />
         </Field>
-        <label className="flex items-center gap-2 pb-1 text-sm">
+        <div className="flex items-center gap-2 pb-1 text-sm">
           <Switch
             checked={captured}
             onCheckedChange={setCaptured}
             aria-label={t("invocations.captured")}
           />
           {t("invocations.captured")}
-        </label>
-        <label className="flex items-center gap-2 pb-1 text-sm">
+        </div>
+        <div className="flex items-center gap-2 pb-1 text-sm">
           <Switch checked={live} onCheckedChange={setLive} aria-label={t("invocations.live")} />
           {t("invocations.live")}
-        </label>
+        </div>
       </div>
       {q.isError ? (
         <QueryError error={q.error} retry={() => q.refetch()} />
@@ -245,7 +245,10 @@ function InvocationDialog({ invId, onClose }: { invId: string; onClose: () => vo
                     ["version", inv.version_id],
                     ["wall", formatUs(inv.wall_us)],
                     ["cpu", typeof inv.cpu_us === "number" ? formatUs(inv.cpu_us) : "—"],
-                    ["bridge", `${inv.bridge_calls ?? 0} · ${formatUs(Number(inv.bridge_us ?? 0))}`],
+                    [
+                      "bridge",
+                      `${inv.bridge_calls ?? 0} · ${formatUs(Number(inv.bridge_us ?? 0))}`,
+                    ],
                     ["node", `${inv.node ?? ""} ${inv.cold ? "(cold)" : ""}`],
                   ] as const
                 ).map(([k, v]) => (

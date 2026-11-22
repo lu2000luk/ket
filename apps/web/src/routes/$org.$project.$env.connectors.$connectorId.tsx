@@ -120,7 +120,8 @@ function Status({ connector }: { connector: Connector }) {
             <div>
               <dt className="text-muted-foreground">{t("connectors.last_tested")}</dt>
               <dd>
-                <When at={cfg.last_tested_at} /> {cfg.last_latency_ms != null && `· ${cfg.last_latency_ms} ms`}
+                <When at={cfg.last_tested_at} />{" "}
+                {cfg.last_latency_ms != null && `· ${cfg.last_latency_ms} ms`}
               </dd>
             </div>
             <div>
@@ -271,18 +272,22 @@ function ConfigForm({ connector }: { connector: Connector }) {
               onChange={(e) => setConcurrency(e.target.value)}
             />
           </Field>
-          <label className="flex items-center gap-2 text-sm">
+          <div className="flex items-center gap-2 text-sm">
             <Switch
               checked={privateNet}
               onCheckedChange={setPrivateNet}
               aria-label={t("connectors.private_network")}
             />
             {t("connectors.private_network")}
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={t("connectors.enabled")} />
+          </div>
+          <div className="flex items-center gap-2 text-sm">
+            <Switch
+              checked={enabled}
+              onCheckedChange={setEnabled}
+              aria-label={t("connectors.enabled")}
+            />
             {t("connectors.enabled")}
-          </label>
+          </div>
           {error && (
             <p role="alert" className="col-span-2 text-destructive-foreground text-sm">
               {error}
@@ -347,7 +352,12 @@ function Console({ connector }: { connector: Connector }) {
             />
           )}
         </div>
-        <JsonField label={t("connectors.payload")} value={payload} onChange={setPayload} error={err} />
+        <JsonField
+          label={t("connectors.payload")}
+          value={payload}
+          onChange={setPayload}
+          error={err}
+        />
         <div>
           <Button
             loading={run.isPending}
@@ -355,7 +365,13 @@ function Console({ connector }: { connector: Connector }) {
               const p = parseJson(payload, {});
               if (!p.ok) return setErr(p.error);
               setErr(null);
-              run.mutate({ env_id: env.id, id: connector.id, kind_op: op, payload: p.value, access });
+              run.mutate({
+                env_id: env.id,
+                id: connector.id,
+                kind_op: op,
+                payload: p.value,
+                access,
+              });
             }}
           >
             {t("connectors.run")}

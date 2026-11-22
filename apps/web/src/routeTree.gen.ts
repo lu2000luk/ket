@@ -26,7 +26,22 @@ import { Route as OrgProjectEnvRouteImport } from './routes/$org.$project.$env'
 import { Route as OrgSettingsSplatRouteImport } from './routes/$org.settings.$'
 import { Route as OrgProjectEnvIndexRouteImport } from './routes/$org.$project.$env.index'
 import { Route as OrgProjectEnvSplatRouteImport } from './routes/$org.$project.$env.$'
+import { Route as OrgProjectEnvConfigsRouteImport } from './routes/$org.$project.$env.configs'
+import { Route as OrgProjectEnvHooksRouteImport } from './routes/$org.$project.$env.hooks'
+import { Route as OrgProjectEnvJobsRouteImport } from './routes/$org.$project.$env.jobs'
+import { Route as OrgProjectEnvSecretsRouteImport } from './routes/$org.$project.$env.secrets'
+import { Route as OrgProjectEnvConnectorsIndexRouteImport } from './routes/$org.$project.$env.connectors.index'
+import { Route as OrgProjectEnvConnectorsConnectorIdRouteImport } from './routes/$org.$project.$env.connectors.$connectorId'
+import { Route as OrgProjectEnvDeployRequestsIndexRouteImport } from './routes/$org.$project.$env.deploy-requests.index'
+import { Route as OrgProjectEnvDeployRequestsRequestIdRouteImport } from './routes/$org.$project.$env.deploy-requests.$requestId'
+import { Route as OrgProjectEnvScriptsIndexRouteImport } from './routes/$org.$project.$env.scripts.index'
 import { Route as OrgProjectEnvScriptsScriptIdRouteImport } from './routes/$org.$project.$env.scripts.$scriptId'
+import { Route as OrgProjectEnvSettingsGitRouteImport } from './routes/$org.$project.$env.settings.git'
+import { Route as OrgProjectEnvScriptsScriptIdIndexRouteImport } from './routes/$org.$project.$env.scripts.$scriptId.index'
+import { Route as OrgProjectEnvScriptsScriptIdDeploymentsRouteImport } from './routes/$org.$project.$env.scripts.$scriptId.deployments'
+import { Route as OrgProjectEnvScriptsScriptIdInvocationsRouteImport } from './routes/$org.$project.$env.scripts.$scriptId.invocations'
+import { Route as OrgProjectEnvScriptsScriptIdVersionsIndexRouteImport } from './routes/$org.$project.$env.scripts.$scriptId.versions.index'
+import { Route as OrgProjectEnvScriptsScriptIdVersionsVersionIdRouteImport } from './routes/$org.$project.$env.scripts.$scriptId.versions.$versionId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -113,11 +128,97 @@ const OrgProjectEnvSplatRoute = OrgProjectEnvSplatRouteImport.update({
   path: '/$',
   getParentRoute: () => OrgProjectEnvRoute,
 } as any)
+const OrgProjectEnvConfigsRoute = OrgProjectEnvConfigsRouteImport.update({
+  id: '/configs',
+  path: '/configs',
+  getParentRoute: () => OrgProjectEnvRoute,
+} as any)
+const OrgProjectEnvHooksRoute = OrgProjectEnvHooksRouteImport.update({
+  id: '/hooks',
+  path: '/hooks',
+  getParentRoute: () => OrgProjectEnvRoute,
+} as any)
+const OrgProjectEnvJobsRoute = OrgProjectEnvJobsRouteImport.update({
+  id: '/jobs',
+  path: '/jobs',
+  getParentRoute: () => OrgProjectEnvRoute,
+} as any)
+const OrgProjectEnvSecretsRoute = OrgProjectEnvSecretsRouteImport.update({
+  id: '/secrets',
+  path: '/secrets',
+  getParentRoute: () => OrgProjectEnvRoute,
+} as any)
+const OrgProjectEnvConnectorsIndexRoute =
+  OrgProjectEnvConnectorsIndexRouteImport.update({
+    id: '/connectors/',
+    path: '/connectors/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvConnectorsConnectorIdRoute =
+  OrgProjectEnvConnectorsConnectorIdRouteImport.update({
+    id: '/connectors/$connectorId',
+    path: '/connectors/$connectorId',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvDeployRequestsIndexRoute =
+  OrgProjectEnvDeployRequestsIndexRouteImport.update({
+    id: '/deploy-requests/',
+    path: '/deploy-requests/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvDeployRequestsRequestIdRoute =
+  OrgProjectEnvDeployRequestsRequestIdRouteImport.update({
+    id: '/deploy-requests/$requestId',
+    path: '/deploy-requests/$requestId',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvScriptsIndexRoute =
+  OrgProjectEnvScriptsIndexRouteImport.update({
+    id: '/scripts/',
+    path: '/scripts/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvScriptsScriptIdRoute =
   OrgProjectEnvScriptsScriptIdRouteImport.update({
     id: '/scripts/$scriptId',
     path: '/scripts/$scriptId',
     getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvSettingsGitRoute =
+  OrgProjectEnvSettingsGitRouteImport.update({
+    id: '/settings/git',
+    path: '/settings/git',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvScriptsScriptIdIndexRoute =
+  OrgProjectEnvScriptsScriptIdIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => OrgProjectEnvScriptsScriptIdRoute,
+  } as any)
+const OrgProjectEnvScriptsScriptIdDeploymentsRoute =
+  OrgProjectEnvScriptsScriptIdDeploymentsRouteImport.update({
+    id: '/deployments',
+    path: '/deployments',
+    getParentRoute: () => OrgProjectEnvScriptsScriptIdRoute,
+  } as any)
+const OrgProjectEnvScriptsScriptIdInvocationsRoute =
+  OrgProjectEnvScriptsScriptIdInvocationsRouteImport.update({
+    id: '/invocations',
+    path: '/invocations',
+    getParentRoute: () => OrgProjectEnvScriptsScriptIdRoute,
+  } as any)
+const OrgProjectEnvScriptsScriptIdVersionsIndexRoute =
+  OrgProjectEnvScriptsScriptIdVersionsIndexRouteImport.update({
+    id: '/versions/',
+    path: '/versions/',
+    getParentRoute: () => OrgProjectEnvScriptsScriptIdRoute,
+  } as any)
+const OrgProjectEnvScriptsScriptIdVersionsVersionIdRoute =
+  OrgProjectEnvScriptsScriptIdVersionsVersionIdRouteImport.update({
+    id: '/versions/$versionId',
+    path: '/versions/$versionId',
+    getParentRoute: () => OrgProjectEnvScriptsScriptIdRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
@@ -137,8 +238,23 @@ export interface FileRoutesByFullPath {
   '/$org/settings/$': typeof OrgSettingsSplatRoute
   '/$org/$project/': typeof OrgProjectIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
+  '/$org/$project/$env/configs': typeof OrgProjectEnvConfigsRoute
+  '/$org/$project/$env/hooks': typeof OrgProjectEnvHooksRoute
+  '/$org/$project/$env/jobs': typeof OrgProjectEnvJobsRoute
+  '/$org/$project/$env/secrets': typeof OrgProjectEnvSecretsRoute
   '/$org/$project/$env/': typeof OrgProjectEnvIndexRoute
-  '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRoute
+  '/$org/$project/$env/connectors/$connectorId': typeof OrgProjectEnvConnectorsConnectorIdRoute
+  '/$org/$project/$env/deploy-requests/$requestId': typeof OrgProjectEnvDeployRequestsRequestIdRoute
+  '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRouteWithChildren
+  '/$org/$project/$env/settings/git': typeof OrgProjectEnvSettingsGitRoute
+  '/$org/$project/$env/connectors/': typeof OrgProjectEnvConnectorsIndexRoute
+  '/$org/$project/$env/deploy-requests/': typeof OrgProjectEnvDeployRequestsIndexRoute
+  '/$org/$project/$env/scripts/': typeof OrgProjectEnvScriptsIndexRoute
+  '/$org/$project/$env/scripts/$scriptId/deployments': typeof OrgProjectEnvScriptsScriptIdDeploymentsRoute
+  '/$org/$project/$env/scripts/$scriptId/invocations': typeof OrgProjectEnvScriptsScriptIdInvocationsRoute
+  '/$org/$project/$env/scripts/$scriptId/': typeof OrgProjectEnvScriptsScriptIdIndexRoute
+  '/$org/$project/$env/scripts/$scriptId/versions/$versionId': typeof OrgProjectEnvScriptsScriptIdVersionsVersionIdRoute
+  '/$org/$project/$env/scripts/$scriptId/versions/': typeof OrgProjectEnvScriptsScriptIdVersionsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -153,8 +269,22 @@ export interface FileRoutesByTo {
   '/$org/settings/$': typeof OrgSettingsSplatRoute
   '/$org/$project': typeof OrgProjectIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
+  '/$org/$project/$env/configs': typeof OrgProjectEnvConfigsRoute
+  '/$org/$project/$env/hooks': typeof OrgProjectEnvHooksRoute
+  '/$org/$project/$env/jobs': typeof OrgProjectEnvJobsRoute
+  '/$org/$project/$env/secrets': typeof OrgProjectEnvSecretsRoute
   '/$org/$project/$env': typeof OrgProjectEnvIndexRoute
-  '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRoute
+  '/$org/$project/$env/connectors/$connectorId': typeof OrgProjectEnvConnectorsConnectorIdRoute
+  '/$org/$project/$env/deploy-requests/$requestId': typeof OrgProjectEnvDeployRequestsRequestIdRoute
+  '/$org/$project/$env/settings/git': typeof OrgProjectEnvSettingsGitRoute
+  '/$org/$project/$env/connectors': typeof OrgProjectEnvConnectorsIndexRoute
+  '/$org/$project/$env/deploy-requests': typeof OrgProjectEnvDeployRequestsIndexRoute
+  '/$org/$project/$env/scripts': typeof OrgProjectEnvScriptsIndexRoute
+  '/$org/$project/$env/scripts/$scriptId/deployments': typeof OrgProjectEnvScriptsScriptIdDeploymentsRoute
+  '/$org/$project/$env/scripts/$scriptId/invocations': typeof OrgProjectEnvScriptsScriptIdInvocationsRoute
+  '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdIndexRoute
+  '/$org/$project/$env/scripts/$scriptId/versions/$versionId': typeof OrgProjectEnvScriptsScriptIdVersionsVersionIdRoute
+  '/$org/$project/$env/scripts/$scriptId/versions': typeof OrgProjectEnvScriptsScriptIdVersionsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -174,8 +304,23 @@ export interface FileRoutesById {
   '/$org/settings/$': typeof OrgSettingsSplatRoute
   '/$org/$project/': typeof OrgProjectIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
+  '/$org/$project/$env/configs': typeof OrgProjectEnvConfigsRoute
+  '/$org/$project/$env/hooks': typeof OrgProjectEnvHooksRoute
+  '/$org/$project/$env/jobs': typeof OrgProjectEnvJobsRoute
+  '/$org/$project/$env/secrets': typeof OrgProjectEnvSecretsRoute
   '/$org/$project/$env/': typeof OrgProjectEnvIndexRoute
-  '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRoute
+  '/$org/$project/$env/connectors/$connectorId': typeof OrgProjectEnvConnectorsConnectorIdRoute
+  '/$org/$project/$env/deploy-requests/$requestId': typeof OrgProjectEnvDeployRequestsRequestIdRoute
+  '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRouteWithChildren
+  '/$org/$project/$env/settings/git': typeof OrgProjectEnvSettingsGitRoute
+  '/$org/$project/$env/connectors/': typeof OrgProjectEnvConnectorsIndexRoute
+  '/$org/$project/$env/deploy-requests/': typeof OrgProjectEnvDeployRequestsIndexRoute
+  '/$org/$project/$env/scripts/': typeof OrgProjectEnvScriptsIndexRoute
+  '/$org/$project/$env/scripts/$scriptId/deployments': typeof OrgProjectEnvScriptsScriptIdDeploymentsRoute
+  '/$org/$project/$env/scripts/$scriptId/invocations': typeof OrgProjectEnvScriptsScriptIdInvocationsRoute
+  '/$org/$project/$env/scripts/$scriptId/': typeof OrgProjectEnvScriptsScriptIdIndexRoute
+  '/$org/$project/$env/scripts/$scriptId/versions/$versionId': typeof OrgProjectEnvScriptsScriptIdVersionsVersionIdRoute
+  '/$org/$project/$env/scripts/$scriptId/versions/': typeof OrgProjectEnvScriptsScriptIdVersionsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -196,8 +341,23 @@ export interface FileRouteTypes {
     | '/$org/settings/$'
     | '/$org/$project/'
     | '/$org/$project/$env/$'
+    | '/$org/$project/$env/configs'
+    | '/$org/$project/$env/hooks'
+    | '/$org/$project/$env/jobs'
+    | '/$org/$project/$env/secrets'
     | '/$org/$project/$env/'
+    | '/$org/$project/$env/connectors/$connectorId'
+    | '/$org/$project/$env/deploy-requests/$requestId'
     | '/$org/$project/$env/scripts/$scriptId'
+    | '/$org/$project/$env/settings/git'
+    | '/$org/$project/$env/connectors/'
+    | '/$org/$project/$env/deploy-requests/'
+    | '/$org/$project/$env/scripts/'
+    | '/$org/$project/$env/scripts/$scriptId/deployments'
+    | '/$org/$project/$env/scripts/$scriptId/invocations'
+    | '/$org/$project/$env/scripts/$scriptId/'
+    | '/$org/$project/$env/scripts/$scriptId/versions/$versionId'
+    | '/$org/$project/$env/scripts/$scriptId/versions/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -212,8 +372,22 @@ export interface FileRouteTypes {
     | '/$org/settings/$'
     | '/$org/$project'
     | '/$org/$project/$env/$'
+    | '/$org/$project/$env/configs'
+    | '/$org/$project/$env/hooks'
+    | '/$org/$project/$env/jobs'
+    | '/$org/$project/$env/secrets'
     | '/$org/$project/$env'
+    | '/$org/$project/$env/connectors/$connectorId'
+    | '/$org/$project/$env/deploy-requests/$requestId'
+    | '/$org/$project/$env/settings/git'
+    | '/$org/$project/$env/connectors'
+    | '/$org/$project/$env/deploy-requests'
+    | '/$org/$project/$env/scripts'
+    | '/$org/$project/$env/scripts/$scriptId/deployments'
+    | '/$org/$project/$env/scripts/$scriptId/invocations'
     | '/$org/$project/$env/scripts/$scriptId'
+    | '/$org/$project/$env/scripts/$scriptId/versions/$versionId'
+    | '/$org/$project/$env/scripts/$scriptId/versions'
   id:
     | '__root__'
     | '/'
@@ -232,8 +406,23 @@ export interface FileRouteTypes {
     | '/$org/settings/$'
     | '/$org/$project/'
     | '/$org/$project/$env/$'
+    | '/$org/$project/$env/configs'
+    | '/$org/$project/$env/hooks'
+    | '/$org/$project/$env/jobs'
+    | '/$org/$project/$env/secrets'
     | '/$org/$project/$env/'
+    | '/$org/$project/$env/connectors/$connectorId'
+    | '/$org/$project/$env/deploy-requests/$requestId'
     | '/$org/$project/$env/scripts/$scriptId'
+    | '/$org/$project/$env/settings/git'
+    | '/$org/$project/$env/connectors/'
+    | '/$org/$project/$env/deploy-requests/'
+    | '/$org/$project/$env/scripts/'
+    | '/$org/$project/$env/scripts/$scriptId/deployments'
+    | '/$org/$project/$env/scripts/$scriptId/invocations'
+    | '/$org/$project/$env/scripts/$scriptId/'
+    | '/$org/$project/$env/scripts/$scriptId/versions/$versionId'
+    | '/$org/$project/$env/scripts/$scriptId/versions/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -366,6 +555,69 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvSplatRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/configs': {
+      id: '/$org/$project/$env/configs'
+      path: '/configs'
+      fullPath: '/$org/$project/$env/configs'
+      preLoaderRoute: typeof OrgProjectEnvConfigsRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/hooks': {
+      id: '/$org/$project/$env/hooks'
+      path: '/hooks'
+      fullPath: '/$org/$project/$env/hooks'
+      preLoaderRoute: typeof OrgProjectEnvHooksRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/jobs': {
+      id: '/$org/$project/$env/jobs'
+      path: '/jobs'
+      fullPath: '/$org/$project/$env/jobs'
+      preLoaderRoute: typeof OrgProjectEnvJobsRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/secrets': {
+      id: '/$org/$project/$env/secrets'
+      path: '/secrets'
+      fullPath: '/$org/$project/$env/secrets'
+      preLoaderRoute: typeof OrgProjectEnvSecretsRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/connectors/': {
+      id: '/$org/$project/$env/connectors/'
+      path: '/connectors'
+      fullPath: '/$org/$project/$env/connectors/'
+      preLoaderRoute: typeof OrgProjectEnvConnectorsIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/connectors/$connectorId': {
+      id: '/$org/$project/$env/connectors/$connectorId'
+      path: '/connectors/$connectorId'
+      fullPath: '/$org/$project/$env/connectors/$connectorId'
+      preLoaderRoute: typeof OrgProjectEnvConnectorsConnectorIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/deploy-requests/': {
+      id: '/$org/$project/$env/deploy-requests/'
+      path: '/deploy-requests'
+      fullPath: '/$org/$project/$env/deploy-requests/'
+      preLoaderRoute: typeof OrgProjectEnvDeployRequestsIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/deploy-requests/$requestId': {
+      id: '/$org/$project/$env/deploy-requests/$requestId'
+      path: '/deploy-requests/$requestId'
+      fullPath: '/$org/$project/$env/deploy-requests/$requestId'
+      preLoaderRoute: typeof OrgProjectEnvDeployRequestsRequestIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/scripts/': {
+      id: '/$org/$project/$env/scripts/'
+      path: '/scripts'
+      fullPath: '/$org/$project/$env/scripts/'
+      preLoaderRoute: typeof OrgProjectEnvScriptsIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/scripts/$scriptId': {
       id: '/$org/$project/$env/scripts/$scriptId'
       path: '/scripts/$scriptId'
@@ -373,19 +625,111 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvScriptsScriptIdRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/settings/git': {
+      id: '/$org/$project/$env/settings/git'
+      path: '/settings/git'
+      fullPath: '/$org/$project/$env/settings/git'
+      preLoaderRoute: typeof OrgProjectEnvSettingsGitRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/scripts/$scriptId/': {
+      id: '/$org/$project/$env/scripts/$scriptId/'
+      path: '/'
+      fullPath: '/$org/$project/$env/scripts/$scriptId/'
+      preLoaderRoute: typeof OrgProjectEnvScriptsScriptIdIndexRouteImport
+      parentRoute: typeof OrgProjectEnvScriptsScriptIdRoute
+    }
+    '/$org/$project/$env/scripts/$scriptId/deployments': {
+      id: '/$org/$project/$env/scripts/$scriptId/deployments'
+      path: '/deployments'
+      fullPath: '/$org/$project/$env/scripts/$scriptId/deployments'
+      preLoaderRoute: typeof OrgProjectEnvScriptsScriptIdDeploymentsRouteImport
+      parentRoute: typeof OrgProjectEnvScriptsScriptIdRoute
+    }
+    '/$org/$project/$env/scripts/$scriptId/invocations': {
+      id: '/$org/$project/$env/scripts/$scriptId/invocations'
+      path: '/invocations'
+      fullPath: '/$org/$project/$env/scripts/$scriptId/invocations'
+      preLoaderRoute: typeof OrgProjectEnvScriptsScriptIdInvocationsRouteImport
+      parentRoute: typeof OrgProjectEnvScriptsScriptIdRoute
+    }
+    '/$org/$project/$env/scripts/$scriptId/versions/': {
+      id: '/$org/$project/$env/scripts/$scriptId/versions/'
+      path: '/versions'
+      fullPath: '/$org/$project/$env/scripts/$scriptId/versions/'
+      preLoaderRoute: typeof OrgProjectEnvScriptsScriptIdVersionsIndexRouteImport
+      parentRoute: typeof OrgProjectEnvScriptsScriptIdRoute
+    }
+    '/$org/$project/$env/scripts/$scriptId/versions/$versionId': {
+      id: '/$org/$project/$env/scripts/$scriptId/versions/$versionId'
+      path: '/versions/$versionId'
+      fullPath: '/$org/$project/$env/scripts/$scriptId/versions/$versionId'
+      preLoaderRoute: typeof OrgProjectEnvScriptsScriptIdVersionsVersionIdRouteImport
+      parentRoute: typeof OrgProjectEnvScriptsScriptIdRoute
+    }
   }
 }
 
+interface OrgProjectEnvScriptsScriptIdRouteChildren {
+  OrgProjectEnvScriptsScriptIdDeploymentsRoute: typeof OrgProjectEnvScriptsScriptIdDeploymentsRoute
+  OrgProjectEnvScriptsScriptIdInvocationsRoute: typeof OrgProjectEnvScriptsScriptIdInvocationsRoute
+  OrgProjectEnvScriptsScriptIdIndexRoute: typeof OrgProjectEnvScriptsScriptIdIndexRoute
+  OrgProjectEnvScriptsScriptIdVersionsVersionIdRoute: typeof OrgProjectEnvScriptsScriptIdVersionsVersionIdRoute
+  OrgProjectEnvScriptsScriptIdVersionsIndexRoute: typeof OrgProjectEnvScriptsScriptIdVersionsIndexRoute
+}
+
+const OrgProjectEnvScriptsScriptIdRouteChildren: OrgProjectEnvScriptsScriptIdRouteChildren =
+  {
+    OrgProjectEnvScriptsScriptIdDeploymentsRoute:
+      OrgProjectEnvScriptsScriptIdDeploymentsRoute,
+    OrgProjectEnvScriptsScriptIdInvocationsRoute:
+      OrgProjectEnvScriptsScriptIdInvocationsRoute,
+    OrgProjectEnvScriptsScriptIdIndexRoute:
+      OrgProjectEnvScriptsScriptIdIndexRoute,
+    OrgProjectEnvScriptsScriptIdVersionsVersionIdRoute:
+      OrgProjectEnvScriptsScriptIdVersionsVersionIdRoute,
+    OrgProjectEnvScriptsScriptIdVersionsIndexRoute:
+      OrgProjectEnvScriptsScriptIdVersionsIndexRoute,
+  }
+
+const OrgProjectEnvScriptsScriptIdRouteWithChildren =
+  OrgProjectEnvScriptsScriptIdRoute._addFileChildren(
+    OrgProjectEnvScriptsScriptIdRouteChildren,
+  )
+
 interface OrgProjectEnvRouteChildren {
   OrgProjectEnvSplatRoute: typeof OrgProjectEnvSplatRoute
+  OrgProjectEnvConfigsRoute: typeof OrgProjectEnvConfigsRoute
+  OrgProjectEnvHooksRoute: typeof OrgProjectEnvHooksRoute
+  OrgProjectEnvJobsRoute: typeof OrgProjectEnvJobsRoute
+  OrgProjectEnvSecretsRoute: typeof OrgProjectEnvSecretsRoute
   OrgProjectEnvIndexRoute: typeof OrgProjectEnvIndexRoute
-  OrgProjectEnvScriptsScriptIdRoute: typeof OrgProjectEnvScriptsScriptIdRoute
+  OrgProjectEnvConnectorsConnectorIdRoute: typeof OrgProjectEnvConnectorsConnectorIdRoute
+  OrgProjectEnvDeployRequestsRequestIdRoute: typeof OrgProjectEnvDeployRequestsRequestIdRoute
+  OrgProjectEnvScriptsScriptIdRoute: typeof OrgProjectEnvScriptsScriptIdRouteWithChildren
+  OrgProjectEnvSettingsGitRoute: typeof OrgProjectEnvSettingsGitRoute
+  OrgProjectEnvConnectorsIndexRoute: typeof OrgProjectEnvConnectorsIndexRoute
+  OrgProjectEnvDeployRequestsIndexRoute: typeof OrgProjectEnvDeployRequestsIndexRoute
+  OrgProjectEnvScriptsIndexRoute: typeof OrgProjectEnvScriptsIndexRoute
 }
 
 const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvSplatRoute: OrgProjectEnvSplatRoute,
+  OrgProjectEnvConfigsRoute: OrgProjectEnvConfigsRoute,
+  OrgProjectEnvHooksRoute: OrgProjectEnvHooksRoute,
+  OrgProjectEnvJobsRoute: OrgProjectEnvJobsRoute,
+  OrgProjectEnvSecretsRoute: OrgProjectEnvSecretsRoute,
   OrgProjectEnvIndexRoute: OrgProjectEnvIndexRoute,
-  OrgProjectEnvScriptsScriptIdRoute: OrgProjectEnvScriptsScriptIdRoute,
+  OrgProjectEnvConnectorsConnectorIdRoute:
+    OrgProjectEnvConnectorsConnectorIdRoute,
+  OrgProjectEnvDeployRequestsRequestIdRoute:
+    OrgProjectEnvDeployRequestsRequestIdRoute,
+  OrgProjectEnvScriptsScriptIdRoute:
+    OrgProjectEnvScriptsScriptIdRouteWithChildren,
+  OrgProjectEnvSettingsGitRoute: OrgProjectEnvSettingsGitRoute,
+  OrgProjectEnvConnectorsIndexRoute: OrgProjectEnvConnectorsIndexRoute,
+  OrgProjectEnvDeployRequestsIndexRoute: OrgProjectEnvDeployRequestsIndexRoute,
+  OrgProjectEnvScriptsIndexRoute: OrgProjectEnvScriptsIndexRoute,
 }
 
 const OrgProjectEnvRouteWithChildren = OrgProjectEnvRoute._addFileChildren(

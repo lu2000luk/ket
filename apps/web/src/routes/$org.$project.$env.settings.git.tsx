@@ -45,7 +45,9 @@ import { isEnvBranch, type Out, shortSha } from "@/lib/scripts";
 import { can } from "@/lib/session";
 import { errorMessage, toast } from "@/lib/toast";
 
-export const Route = createFileRoute("/$org/$project/$env/settings/git")({ component: GitSettings });
+export const Route = createFileRoute("/$org/$project/$env/settings/git")({
+  component: GitSettings,
+});
 
 type Remote = Out<"git_remotes.get">;
 
@@ -81,11 +83,18 @@ function RepoCard({ repo }: { repo: Out<"git_repos.get"> }) {
         <CardDescription>{t("git.credentials_help")}</CardDescription>
       </CardHeader>
       <CardPanel className="flex items-center gap-2">
-        <Input readOnly value={`git clone ${url}`} aria-label={t("git.clone")} className="font-mono" />
+        <Input
+          readOnly
+          value={`git clone ${url}`}
+          aria-label={t("git.clone")}
+          className="font-mono"
+        />
         <Button
           variant="outline"
           onClick={() =>
-            void navigator.clipboard?.writeText(`git clone ${url}`).then(() => toast.success(t("git.copied")))
+            void navigator.clipboard
+              ?.writeText(`git clone ${url}`)
+              .then(() => toast.success(t("git.copied")))
           }
         >
           {t("git.copy")}
@@ -132,7 +141,10 @@ function EnvBranches({ repo }: { repo: Out<"git_repos.get"> }) {
                     "0"
                   )}
                   {e.pending_request_id && (
-                    <EnvLink to={`/deploy-requests/${e.pending_request_id}`} className="ms-2 text-xs underline">
+                    <EnvLink
+                      to={`/deploy-requests/${e.pending_request_id}`}
+                      className="ms-2 text-xs underline"
+                    >
                       {t("git.pending_request")}
                     </EnvLink>
                   )}
@@ -156,7 +168,9 @@ function EnvBranches({ repo }: { repo: Out<"git_repos.get"> }) {
         {promote && (
           <PromoteDialog
             target={promote}
-            sources={(repo.envs ?? []).filter((e) => e.env_id !== promote.envId).map((e) => e.branch ?? "")}
+            sources={(repo.envs ?? [])
+              .filter((e) => e.env_id !== promote.envId)
+              .map((e) => e.branch ?? "")}
             onClose={async () => {
               setPromote(null);
               await invalidateOp(qc, "git_repos.get");
@@ -214,11 +228,19 @@ function PromoteDialog({
             <Field>
               <FieldLabel>{t("git.promote_from")}</FieldLabel>
               <Input value={from} onChange={(e) => setFrom(e.target.value)} required />
-              <FieldDescription>{t("git.promote_from_body", { list: sources.join(", ") })}</FieldDescription>
+              <FieldDescription>
+                {t("git.promote_from_body", { list: sources.join(", ") })}
+              </FieldDescription>
             </Field>
             <Field>
               <FieldLabel>{t("git.canary_percent")}</FieldLabel>
-              <Input type="number" min={1} max={99} value={canary} onChange={(e) => setCanary(e.target.value)} />
+              <Input
+                type="number"
+                min={1}
+                max={99}
+                value={canary}
+                onChange={(e) => setCanary(e.target.value)}
+              />
             </Field>
             <Field>
               <FieldLabel>{t("deploy.reason")}</FieldLabel>
@@ -394,7 +416,13 @@ function Protection({ repo }: { repo: Out<"git_repos.get"> }) {
           </Field>
           <Field>
             <FieldLabel>{t("git.max_branches")}</FieldLabel>
-            <Input type="number" min={1} value={max} onChange={(e) => setMax(e.target.value)} disabled={!admin} />
+            <Input
+              type="number"
+              min={1}
+              value={max}
+              onChange={(e) => setMax(e.target.value)}
+              disabled={!admin}
+            />
           </Field>
           <Field className="row-span-2">
             <FieldLabel>{t("git.protected_patterns")}</FieldLabel>
@@ -432,7 +460,8 @@ function Remotes() {
   const sync = useOpMutation<Out<"git_remotes.sync">>("git_remotes.sync", {
     onSuccess: async (r) => {
       await invalidateOp(qc, "git_remotes.list");
-      if (r.status === "ok" || r.status === "queued") toast.success(t("git.synced", { status: r.status }));
+      if (r.status === "ok" || r.status === "queued")
+        toast.success(t("git.synced", { status: r.status }));
       else toast.error(new Error(r.error ?? r.status ?? ""), t("git.sync_failed"));
     },
     onError: (e) => toast.error(e),
@@ -478,7 +507,11 @@ function Remotes() {
                 <TableRow key={r.id}>
                   <TableCell className="max-w-72 truncate font-mono text-xs">
                     {r.url}
-                    {r.kind && <Badge variant="outline" className="ms-2">{r.kind}</Badge>}
+                    {r.kind && (
+                      <Badge variant="outline" className="ms-2">
+                        {r.kind}
+                      </Badge>
+                    )}
                   </TableCell>
                   <TableCell className="font-mono text-xs">
                     {(r.branch_map ?? []).map((m) => `${m.remote} → ${m.local}`).join(", ")}
@@ -487,7 +520,9 @@ function Remotes() {
                   <TableCell className="text-xs">
                     <When at={r.last_sync_at} />
                     {r.error && <div className="text-destructive-foreground">{r.error}</div>}
-                    {r.paused_reason && <div className="text-warning-foreground">{r.paused_reason}</div>}
+                    {r.paused_reason && (
+                      <div className="text-warning-foreground">{r.paused_reason}</div>
+                    )}
                   </TableCell>
                   <TableCell>
                     <Switch
@@ -556,7 +591,13 @@ function Remotes() {
   );
 }
 
-function RemoteDialog({ remote, onClose }: { remote: Remote | null; onClose: (r?: Remote) => void }) {
+function RemoteDialog({
+  remote,
+  onClose,
+}: {
+  remote: Remote | null;
+  onClose: (r?: Remote) => void;
+}) {
   const { project } = Route.useRouteContext();
   const api = useApi();
   const qc = useQueryClient();
@@ -674,7 +715,13 @@ function RemoteDialog({ remote, onClose }: { remote: Remote | null; onClose: (r?
             </Field>
             <Field>
               <FieldLabel>{t("git.poll_seconds")}</FieldLabel>
-              <Input type="number" min={0} max={86400} value={poll} onChange={(e) => setPoll(e.target.value)} />
+              <Input
+                type="number"
+                min={0}
+                max={86400}
+                value={poll}
+                onChange={(e) => setPoll(e.target.value)}
+              />
             </Field>
             {error && (
               <p role="alert" className="col-span-2 text-destructive-foreground text-sm">

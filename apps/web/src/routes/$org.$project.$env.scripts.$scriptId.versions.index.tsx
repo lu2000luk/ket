@@ -75,7 +75,9 @@ function Versions() {
           variant="outline"
           disabled={picked.length !== 2}
           onClick={() =>
-            void navigate({ href: `${base}/scripts/${scriptId}/versions/${newer}?against=${older}` })
+            void navigate({
+              href: `${base}/scripts/${scriptId}/versions/${newer}?against=${older}`,
+            })
           }
         >
           {t("versions.compare")}
@@ -115,7 +117,9 @@ function Versions() {
                 <TableCell>
                   <EnvLink to={`/scripts/${scriptId}/versions/${v.id}`}>v{v.number}</EnvLink>
                   {live?.version_id === v.id && (
-                    <span className="ms-2 text-success-foreground text-xs">{t("versions.live")}</span>
+                    <span className="ms-2 text-success-foreground text-xs">
+                      {t("versions.live")}
+                    </span>
                   )}
                 </TableCell>
                 <TableCell>
