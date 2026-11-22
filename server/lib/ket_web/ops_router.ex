@@ -279,6 +279,8 @@ defmodule KetWeb.OpsRouter do
   defp encode(conn, {:error, %Error{} = e}),
     do: {e.status, Jason.encode!(Problem.body(e, request_id(conn)))}
 
+  # type is one of two JSON media types; body is Jason output (the Op's JSON or a problem document)
+  # sobelow_skip ["XSS.ContentType", "XSS.SendResp"]
   defp send_encoded(conn, status, body) do
     type = if status < 300, do: "application/json", else: "application/problem+json"
     conn |> put_resp_content_type(type) |> send_resp(status, body)
@@ -416,7 +418,9 @@ defmodule KetWeb.OpsRouter do
 
   # --- the OpenAPI document --------------------------------------------------------------------------------------
 
-  # the committed document (a test keeps it equal to `KetWeb.ApiSpec.spec/0`), read once per node (08 §3.5 AP2)
+  # the committed document (a test keeps it equal to `KetWeb.ApiSpec.spec/0`), read once per node (08 §3.5 AP2);
+  # a constant path inside the release
+  # sobelow_skip ["Traversal.FileModule"]
   defp openapi(conn) do
     {body, etag} =
       case :persistent_term.get({__MODULE__, :openapi}, nil) do
