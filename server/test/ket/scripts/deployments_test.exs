@@ -400,6 +400,15 @@ defmodule Ket.Scripts.DeploymentsTest do
     assert %{status: :quarantined} = Repo.get!(Deployment, d.id)
     assert handlers(c.env) == []
 
+    # a second quarantine of the same version (another node's watchdog) changes nothing and sends no second alert
+    assert {:ok, []} = Deployments.quarantine(c.env.id, v.id)
+
+    assert 1 ==
+             Repo.aggregate(
+               from(j in Oban.Job, where: j.worker == "Ket.Webhooks.Dispatch"),
+               :count
+             )
+
     assert %{
              actor_kind: "system",
              resource_id: ^id,

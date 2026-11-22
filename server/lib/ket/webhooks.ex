@@ -159,7 +159,8 @@ defmodule Ket.Webhooks do
     "script.canary_rolled_back" => %{
       description:
         "The canary monitor rolled a script's canary back (03 §9.5): its error rate or p99 crossed the policy " <>
-          "limit against stable. `reason` says which; stable keeps serving every invocation.",
+          "limit against stable. `reason` says which. Stable, when one is active, serves every invocation; a canary " <>
+          "without an active stable leaves the script unserved.",
       example: %{
         deployment_id: "dpl_01h455vb4pex5vsknk084sn02q",
         script_id: "scr_01h455vb4pex5vsknk084sn02q",
