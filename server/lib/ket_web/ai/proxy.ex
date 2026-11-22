@@ -704,7 +704,8 @@ defmodule KetWeb.AI.Proxy do
 
   # lenient requests to a target without file input get their base64 documents parsed to text (04 §25.5)
   defp file_fallback(%{mode: :lenient, req: %{kind: :chat}, egress: egress} = ctx) when egress != nil do
-    if Translate.accepts?(:file, egress, translate_target(ctx)),
+    # the plugin is added only when there is a base64 document to parse
+    if Translate.accepts?(:file, egress, translate_target(ctx)) or not Translate.documents?(ctx.req),
       do: ctx.plugins,
       else: Plugins.with_file_parser(ctx.plugins)
   end

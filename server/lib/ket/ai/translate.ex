@@ -385,6 +385,15 @@ defmodule Ket.AI.Translate do
 
   defp document?(b), do: match?({:document, _, _}, b)
 
+  @doc "Whether `req` decodes and carries a base64 document (what the file-parser fallback parses, 04 §25.5)."
+  @spec documents?(map()) :: boolean()
+  def documents?(req) do
+    case decode(req) do
+      {:ok, ir, _} -> any_block?(ir, &match?({:document, %{data: _}, _}, &1))
+      _ -> false
+    end
+  end
+
   defp documents(st) do
     if any_block?(st.ir, &document?/1) and not accepts?(:file, st.to, st.target),
       do:
@@ -478,12 +487,25 @@ defmodule Ket.AI.Translate do
 
     fetch? = &url_block?(&1, kinds)
 
-    if any_block?(st.ir, fetch?),
-      do: inline_all(st, fetch?),
-      else: {:ok, st}
+    cond do
+      # OpenAI-compatible servers (vLLM) fetch video_url themselves: only web schemes and data URLs pass through Ket
+      to == :oa_chat and any_block?(st.ir, &local_video?/1) ->
+        {:error, Error.new(:invalid_input, "video URLs must be http(s) or base64 data URLs")}
+
+      any_block?(st.ir, fetch?) ->
+        inline_all(st, fetch?)
+
+      true ->
+        {:ok, st}
+    end
   end
 
   defp inline_urls(st), do: {:ok, st}
+
+  defp local_video?({:video, %{url: url}}) when is_binary(url),
+    do: not String.starts_with?(String.downcase(url), ["https://", "http://"])
+
+  defp local_video?(_b), do: false
 
   defp url_block?({k, %{url: url}, _}, kinds) when is_binary(url), do: k in kinds
   defp url_block?({:audio, %{url: url}}, kinds) when is_binary(url), do: :audio in kinds

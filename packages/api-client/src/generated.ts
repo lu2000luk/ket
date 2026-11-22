@@ -128,7 +128,7 @@ export interface Schemas {
     }>;
     project_id?: string;
     /** capabilities every target's catalog row must have */
-    requires?: Array<"tools" | "vision" | "pdf" | "audio" | "json_schema" | "reasoning" | "forced_tool_choice" | "sampling_params" | "mid_conversation_system" | "budget_tokens" | "mid_conversation_effort" | "thinking_required" | "supports_rerank">;
+    requires?: Array<"tools" | "vision" | "pdf" | "audio" | "video" | "json_schema" | "reasoning" | "forced_tool_choice" | "sampling_params" | "mid_conversation_system" | "budget_tokens" | "mid_conversation_effort" | "thinking_required" | "supports_rerank">;
     /** default and ket.decider */
     reserved?: boolean;
     slug?: string;
@@ -4391,7 +4391,7 @@ export interface Ops {
       /** Project id (`prj_...`) */
       project_id: string;
       /** capabilities every target's catalog row must have */
-      requires?: Array<"tools" | "vision" | "pdf" | "audio" | "json_schema" | "reasoning" | "forced_tool_choice" | "sampling_params" | "mid_conversation_system" | "budget_tokens" | "mid_conversation_effort" | "thinking_required" | "supports_rerank">;
+      requires?: Array<"tools" | "vision" | "pdf" | "audio" | "video" | "json_schema" | "reasoning" | "forced_tool_choice" | "sampling_params" | "mid_conversation_system" | "budget_tokens" | "mid_conversation_effort" | "thinking_required" | "supports_rerank">;
       /** `[A-Za-z0-9][A-Za-z0-9_.-]{0,127}`, unique in the project, case-sensitive; `ket.` is reserved */
       slug: string;
       tags?: Array<string>;
@@ -4516,7 +4516,7 @@ export interface Ops {
       /** Project id (`prj_...`) */
       project_id: string;
       /** capabilities every target's catalog row must have */
-      requires?: Array<"tools" | "vision" | "pdf" | "audio" | "json_schema" | "reasoning" | "forced_tool_choice" | "sampling_params" | "mid_conversation_system" | "budget_tokens" | "mid_conversation_effort" | "thinking_required" | "supports_rerank">;
+      requires?: Array<"tools" | "vision" | "pdf" | "audio" | "video" | "json_schema" | "reasoning" | "forced_tool_choice" | "sampling_params" | "mid_conversation_system" | "budget_tokens" | "mid_conversation_effort" | "thinking_required" | "supports_rerank">;
       /** rename (not reserved aliases) */
       slug?: string;
       tags?: Array<string>;
@@ -4697,7 +4697,7 @@ export interface Ops {
     input: {
       /** `next` of the previous page */
       after?: string;
-      capability?: "tools" | "vision" | "pdf" | "audio" | "json_schema" | "reasoning" | "forced_tool_choice" | "sampling_params" | "mid_conversation_system" | "budget_tokens" | "mid_conversation_effort" | "thinking_required" | "supports_rerank";
+      capability?: "tools" | "vision" | "pdf" | "audio" | "video" | "json_schema" | "reasoning" | "forced_tool_choice" | "sampling_params" | "mid_conversation_system" | "budget_tokens" | "mid_conversation_effort" | "thinking_required" | "supports_rerank";
       /** Environment id (`env_...`) */
       env_id: string;
       kind?: "chat" | "embedding" | "rerank" | "image" | "video" | "tts" | "stt" | "decision";

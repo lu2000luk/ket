@@ -706,6 +706,40 @@ defmodule Ket.AI.TranslateTest do
       }
     }
 
+  test "inlining: more than 16 document URLs to fetch fails before any fetch" do
+    docs =
+      for i <- 1..17,
+          do: %{
+            "type" => "document",
+            "source" => %{"type" => "url", "url" => "https://ket.example/#{i}.pdf"}
+          }
+
+    body = put_in(an_doc_url(), ["input", "messages"], [%{"role" => "user", "content" => docs}])
+    gm = %{api_type: :google, upstream_model: "gemini-3-flash", slug: "g"}
+
+    assert {:error, %{code: :invalid_input}} =
+             Translate.request(req(:an_msg, body), :gm_gen, gm, :lenient)
+  end
+
+  test "video URLs to OpenAI Chat must be http(s) or data URLs" do
+    body = %{
+      "model" => "m",
+      "contents" => [
+        %{
+          "role" => "user",
+          "parts" => [
+            %{"fileData" => %{"mimeType" => "video/mp4", "fileUri" => "file:///etc/passwd"}}
+          ]
+        }
+      ]
+    }
+
+    orr = %{api_type: :openrouter, upstream_model: "google/gemini-2.5-flash", slug: "r"}
+
+    assert {:error, %{code: :invalid_input}} =
+             Translate.request(req(:gm_gen, %{"input" => body}), :oa_chat, orr, :strict)
+  end
+
   test "docs/reference/ai-parameters.md is up to date (run `mix ket.gen.ai_params`)" do
     {path, text} = AiParams.output()
     assert File.read!(path) == text, "#{path} is stale: run `mix ket.gen.ai_params`"
