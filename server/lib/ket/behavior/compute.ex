@@ -248,19 +248,20 @@ defmodule Ket.Behavior.Compute do
     {_, scale} = layout(d)
     dims = length(scale)
 
-    f =
-      if d["transform"] in ~w(log1p_zscore log1p),
-        do: "arrayMap(v -> sign(v) * log1p(abs(v)), r_)",
-        else: "r_"
-
     # clamped and finite: end-user sums can overflow to ±inf, which f32 vectors and the kernels refuse
     "arrayMap((i, s) -> ifNotFinite(least(greatest(m.2[indexOf(m.1, toUInt16(i))] * s, -3.0e38), 3.0e38), 0), " <>
       "range(1, #{dims + 1}), #{lit(scale)}) AS r_, " <>
-      "#{f} AS f_"
+      "#{f_layer(d)} AS f_"
   end
 
-  # z_, x_ (normalized), y_ (reduced) and c_ (cluster) with a model's frozen stats
-  defp model_layers(stats) do
+  defp f_layer(d) do
+    if d["transform"] in ~w(log1p_zscore log1p),
+      do: "arrayMap(v -> sign(v) * log1p(abs(v)), r_)",
+      else: "r_"
+  end
+
+  # z_, x_ (normalized), y_ (reduced) and c_ (cluster) with a model's frozen stats; `raw` replaces r_ and f_
+  defp model_layers(stats, raw \\ nil) do
     z = "arrayMap((v, a, b) -> (v - a) / b, f_, #{lit(stats["mu"])}, #{lit(stats["sigma"])})"
 
     x =
@@ -286,7 +287,7 @@ defmodule Ket.Behavior.Compute do
           "toUInt16(0)"
       end
 
-    "#{raw_layers(stats["definition"])}, #{z} AS z_, #{x} AS x_, #{y} AS y_, #{c} AS c_"
+    "#{raw || raw_layers(stats["definition"])}, #{z} AS z_, #{x} AS x_, #{y} AS y_, #{c} AS c_"
   end
 
   @doc "Float literals (shortest round-trip form) of a list or a list of lists."
@@ -428,6 +429,203 @@ defmodule Ket.Behavior.Compute do
     """
 
     with {:ok, _} <- query(ctx, sql, Map.take(params, ["env", "space", "ver"])), do: :ok
+  end
+
+  # ---- per-unit windows (policy deltas, 05 §8.6.3) ----
+
+  # session averages keep their numerator at the dim and their session count at dim + @den until the window cut
+  @den 32_768
+
+  @doc """
+  `{sql, params}`: one row per row of `units` (a table expression of the caller's statement with `u` canonical
+  UUID, `wk` UInt32 key, `s`/`e` Dates) with `u`, `wk`, `vec` (Array(Float64): the model's normalized and reduced
+  vector of the user's behavior in `[s, e)`) and `cl` (its cluster, 0 without clusters). Rates are per day of the
+  unit's own window (`e − s` days), User Store dims take the latest value written before `e`, and a unit without
+  an event in its window gets the vector of zero raw values (no `min_events`). Only data in `[w.lo, w.hi)` is
+  read (Dates covering every window). `params` holds `env` and the window parameters; the caller adds its own.
+  """
+  @spec windowed(map(), ctx(), String.t(), %{lo: Date.t(), hi: Date.t()}) :: {String.t(), map()}
+  def windowed(stats, ctx, units, w) do
+    d = stats["definition"]
+    {feats, _} = layout(d)
+    %{database: db, canon_fn: canon} = ctx
+    {named, params} = named_events(feats)
+    mine = "u IN (SELECT u FROM #{units})"
+
+    events = """
+    SELECT #{canon}(user_id) AS u, day, toUInt16(#{event_key(feats, named)}) AS k, toFloat64(sum(count)) AS v
+    FROM #{db}.user_event_counts
+    WHERE env_id = {env:UUID} AND day >= {wlo:Date} AND day < {whi:Date}
+    GROUP BY u, day, k HAVING #{mine}
+    """
+
+    {props, params} =
+      feats
+      |> Enum.filter(&match?({%{"kind" => "property_sum"}, _}, &1))
+      |> Enum.with_index()
+      |> Enum.map_reduce(params, fn {{f, i}, j}, params ->
+        {:ok, ref} = Prop.resolve("event", f["property"])
+        {_, _, num} = Prop.exprs(ref)
+
+        sql = """
+        SELECT #{canon}(user_id) AS u, toDate(ts) AS day, toUInt16(#{i}) AS k,
+          toFloat64(sum(ifNull(#{num}, 0))) AS v
+        FROM #{db}.events
+        WHERE env_id = {env:UUID} AND event = {wpe#{j}:String} AND toDate(ts) >= {wlo:Date}
+          AND toDate(ts) < {whi:Date} AND is_bot = 0
+        GROUP BY u, day HAVING #{mine}
+        """
+
+        {sql, Map.put(params, "wpe#{j}", f["event"])}
+      end)
+
+    additive =
+      [events] ++ props ++ windowed_sessions(feats, ctx, mine) ++ windowed_days(feats, ctx, mine)
+
+    {kv, params} = windowed_kv(feats, ctx, units, params)
+
+    raw = """
+    SELECT ou, ow, sumMap([k], [v]) AS m FROM (
+      SELECT pu.u AS ou, pu.wk AS ow, t.k AS k, t.v AS v
+      FROM (#{Enum.join(additive, "UNION ALL\n")}) AS t
+      INNER JOIN #{units} AS pu ON t.u = pu.u
+      WHERE t.day >= pu.s AND t.day < pu.e
+    #{kv}) GROUP BY ou, ow
+    """
+
+    sql = """
+    SELECT u, wk, arrayMap(v -> toFloat64(v), y_) AS vec, c_ AS cl FROM (
+      SELECT u, wk, #{model_layers(stats, windowed_raw(d, feats))}
+      FROM (
+        SELECT pu.u AS u, pu.wk AS wk, r.m AS m, toFloat64(greatest(dateDiff('day', pu.s, pu.e), 1)) AS wd_
+        FROM #{units} AS pu
+        LEFT JOIN (#{raw}) AS r ON r.ou = pu.u AND r.ow = pu.wk
+      )
+    )
+    """
+
+    {sql, Map.merge(params, %{"env" => ctx.env_id, "wlo" => w.lo, "whi" => w.hi})}
+  end
+
+  # r_ and f_ over a window's map: rates per day of the unit's window, session averages from their two parts
+  defp windowed_raw(d, feats) do
+    rates =
+      Enum.flat_map(d["features"], &List.duplicate(rate?(&1), length(Definition.names([&1]))))
+
+    get = fn i -> "m.2[indexOf(m.1, toUInt16(#{i}))]" end
+
+    avg =
+      for {%{"kind" => "session", "metric" => mt}, i} <- feats,
+          mt in ~w(avg_duration_s bounce_rate),
+          into: MapSet.new(),
+          do: i
+
+    exprs =
+      rates
+      |> Enum.with_index(1)
+      |> Enum.map(fn {rate, i} ->
+        v =
+          cond do
+            MapSet.member?(avg, i) ->
+              "if(#{get.(i + @den)} = 0, 0, #{get.(i)} / #{get.(i + @den)})"
+
+            rate ->
+              "#{get.(i)} / wd_"
+
+            true ->
+              get.(i)
+          end
+
+        "ifNotFinite(least(greatest(toFloat64(#{v}), -3.0e38), 3.0e38), 0)"
+      end)
+
+    "[#{Enum.join(exprs, ", ")}] AS r_, #{f_layer(d)} AS f_"
+  end
+
+  # per session (bots excluded, by start day): the session count, the duration and bounce numerators and their
+  # session counts
+  defp windowed_sessions(feats, %{database: db, canon_fn: canon}, mine) do
+    tuples =
+      Enum.flat_map(feats, fn
+        {%{"kind" => "session", "metric" => "sessions_per_day"}, i} ->
+          ["(toUInt16(#{i}), toFloat64(1))"]
+
+        {%{"kind" => "session", "metric" => "avg_duration_s"}, i} ->
+          [
+            "(toUInt16(#{i}), toFloat64(dateDiff('millisecond', s, e) / 1000))",
+            "(toUInt16(#{i + @den}), toFloat64(1))"
+          ]
+
+        {%{"kind" => "session", "metric" => "bounce_rate"}, i} ->
+          [
+            "(toUInt16(#{i}), toFloat64(views <= 1 AND dateDiff('millisecond', s, e) < 10000))",
+            "(toUInt16(#{i + @den}), toFloat64(1))"
+          ]
+
+        _ ->
+          []
+      end)
+
+    if tuples == [] do
+      []
+    else
+      [
+        """
+        SELECT u, day, t.1 AS k, toFloat64(sum(t.2)) AS v FROM (
+          SELECT #{canon}(uid) AS u, toDate(s) AS day, [#{Enum.join(tuples, ", ")}] AS ts FROM (
+            SELECT session_id, any(user_id) AS uid, min(start_ts) AS s, max(end_ts) AS e,
+              sum(pageview_count) + sum(screen_count) AS views, max(is_bot) AS bot
+            FROM #{db}.sessions WHERE env_id = {env:UUID}
+              AND toDate(UUIDv7ToDateTime(session_id)) >= {wlo:Date} - 1
+              AND toDate(UUIDv7ToDateTime(session_id)) < {whi:Date} + 1
+            GROUP BY session_id
+            HAVING bot = 0 AND toDate(s) >= {wlo:Date} AND toDate(s) < {whi:Date}
+          ) WHERE #{mine}
+        ) ARRAY JOIN ts AS t
+        GROUP BY u, day, k
+        """
+      ]
+    end
+  end
+
+  defp windowed_days(feats, %{database: db, canon_fn: canon}, mine) do
+    for {%{"kind" => "session", "metric" => "active_days"}, i} <- feats do
+      """
+      SELECT #{canon}(user_id) AS u, day, toUInt16(#{i}) AS k, toFloat64(1) AS v
+      FROM #{db}.user_event_counts
+      WHERE env_id = {env:UUID} AND day >= {wlo:Date} AND day < {whi:Date}
+      GROUP BY u, day HAVING #{mine}
+      """
+    end
+  end
+
+  # the latest User Store value per (unit, key) written before the window's end: a UNION ALL branch of `raw`
+  defp windowed_kv(feats, %{database: db, canon_fn: canon}, units, params) do
+    case for({%{"kind" => "kv"} = f, i} <- feats, do: {f, i}) do
+      [] ->
+        {"", params}
+
+      kvs ->
+        {cases, params} = kvs |> Enum.with_index() |> Enum.map_reduce(params, &kv_case/2)
+        k = "multiIf(" <> Enum.map_join(cases, ", ", fn {c, e, _} -> "#{c}, #{e}" end) <> ", 0)"
+        v = "multiIf(" <> Enum.map_join(cases, ", ", fn {c, _, e} -> "#{c}, #{e}" end) <> ", 0)"
+
+        sql = """
+        UNION ALL
+        SELECT ou, ow, toUInt16(#{k}) AS k, toFloat64(#{v}) AS v FROM (
+          SELECT pu.u AS ou, pu.wk AS ow, t.key AS key, argMax(t.value, t.version) AS val
+          FROM (
+            SELECT #{canon}(user_id) AS u, key, value, version, toDate(ts) AS day FROM #{db}.user_kv_changes
+            WHERE env_id = {env:UUID} AND key IN {kvk:Array(String)} AND toDate(ts) < {whi:Date}
+          ) AS t
+          INNER JOIN #{units} AS pu ON t.u = pu.u
+          WHERE t.day < pu.e
+          GROUP BY ou, ow, key
+        ) WHERE k > 0
+        """
+
+        {sql, Map.put(params, "kvk", Enum.map(kvs, fn {f, _} -> f["key"] end))}
+    end
   end
 
   @doc "Removes every vector of a space in the env (a deleted space)."

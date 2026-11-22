@@ -20,6 +20,7 @@ Object.assign(globalThis, {
       "jobs",
       "computed",
       "experiments",
+      "policies",
       "http",
       "webhooks",
     ].map((k) => [k, (rest as Record<string, unknown>)[k]]),

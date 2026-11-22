@@ -44,7 +44,8 @@ defmodule Ket.Scripts.BridgeTest do
       "test.boom" => {nil, {Echo, :boom}},
       "test.fail" => {nil, {Echo, :fail}},
       "test.validate" => {"flags:read", {:op, "flags.validate_expression"}},
-      "test.denied" => {"users:read", {:op, "flags.validate_expression"}}
+      "test.denied" => {"users:read", {:op, "flags.validate_expression"}},
+      "test.standin" => {"users:read", {:op, "flags.validate_expression", "flags:read"}}
     })
 
     Application.put_env(:ket, Ket.Shard, profile_source: Profiles)
@@ -1863,6 +1864,16 @@ defmodule Ket.Scripts.BridgeTest do
 
       assert {403, _, %{"code" => "forbidden_capability"}} =
                op(sock, inv, "test.denied", %{expression: "true"})
+    end
+
+    test "a capability standing for an Op permission runs the Op for that call only",
+         %{sock: sock} = t do
+      inv = scripted(t, ["users:read"])
+
+      assert {200, _, %{"data" => %{"valid" => true}}} =
+               op(sock, inv, "test.standin", %{expression: "true"})
+
+      assert {403, _, _} = op(sock, inv, "test.denied", %{expression: "true"})
     end
 
     test "the actor is a script bound to its environment",

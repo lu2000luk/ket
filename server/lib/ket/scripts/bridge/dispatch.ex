@@ -175,6 +175,13 @@ defmodule Ket.Scripts.Bridge.Dispatch do
     do: {:error, :unavailable, "not available yet: " <> what, nil}
 
   defp invoke({:op, name}, call, args), do: guard(call, fn -> run_op(name, call, args) end)
+
+  # a script capability that stands for an Op permission (`policies` runs the experiments:* policies Ops)
+  defp invoke({:op, name, also}, call, args) do
+    call = Map.update!(call, :capabilities, &Enum.uniq((&1 || []) ++ [also]))
+    guard(call, fn -> run_op(name, call, args) end)
+  end
+
   defp invoke({mod, fun}, call, args), do: guard(call, fn -> apply(mod, fun, [call, args]) end)
 
   # The Op registry depends on this boundary (the script_* Ops), so it is resolved at run time here instead of

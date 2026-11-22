@@ -781,6 +781,7 @@ declare global {
       readonly biased: boolean;
     }
     interface PolicyPatch {
+      preset?: "conservative" | "balanced" | "aggressive";
       exploreBp?: number; holdoutBp?: number; deltaSource?: "randomized" | "observational"; minMarginZ?: number;
       targets?: ReadonlyArray<{ key: string; weight: number }>; caps?: Readonly<Record<string, number>>; status?: "active" | "paused";
     }
@@ -797,7 +798,25 @@ declare global {
         readonly scores: ReadonlyArray<{ readonly assignment: PolicyAssignment; readonly margin: number }>;
       }>;
     }
+    /** One fitted delta model (Op policies.model; policies.models omits deltas and diagnostics). */
+    interface PolicyModel {
+      readonly id: string; readonly version: number; readonly space_model_version: number;
+      readonly delta_source: "randomized" | "observational";
+      /** true when a delta came from observational data; badge is then "possibly biased (observational)". */
+      readonly biased: boolean; readonly badge: string | null;
+      readonly state: "ready" | "learning" | "blocked"; readonly current: boolean; readonly fitted_at: string;
+      /** flag → variant → {n, n_control, source, days, exploitable, delta, raw, se, shrink, theta?, naive?, clusters?} */
+      readonly deltas?: Readonly<JsonObject>;
+      readonly diagnostics?: Readonly<JsonObject>;
+    }
     interface PolicyHandle {
+      /** The policy (Op policies.get); needs policies: "read". */
+      get(): Promise<Readonly<JsonObject>>;
+      /** Fits the deltas (Op policies.fit): queued, or with wait the new model. Needs policies: "write". */
+      fit(opts?: { wait?: boolean }): Promise<{ readonly id: string; readonly queued: boolean; readonly model: PolicyModel | null }>;
+      /** A model with its deltas: version, else the serving one, else the latest (Op policies.model). */
+      model(version?: number): Promise<PolicyModel>;
+      models(opts?: { limit?: number; after?: string }): Promise<{ readonly models: ReadonlyArray<PolicyModel>; readonly next: string | null }>;
       assignment(user: UserRef): Promise<PolicyAssignment | null>;
       explain(user: UserRef): Promise<PolicyExplain>;
       /** Needs policies: "write"; same validation and audit as Op policies.update. */
@@ -807,7 +826,10 @@ declare global {
       /** Hook policies.decide:<key>: per assignment batch; return overrides by user id (null = fallback), others keep the model's choice. */
       get decide(): HookPoint<PolicyDecideContext>; set decide(h: HookSlot<PolicyDecideContext, Record<string, PolicyAssignment | null> | undefined>);
     }
-    interface PoliciesApi { policy(key: string): PolicyHandle }
+    interface PoliciesApi {
+      policy(key: string): PolicyHandle;
+      list(opts?: { status?: "draft" | "learning" | "active" | "paused" | "halted"; limit?: number; after?: string }): Promise<{ readonly policies: ReadonlyArray<Readonly<JsonObject>>; readonly next: string | null }>;
+    }
     /** Columnar: data[i] holds column i's values. */
     interface InsightTable { columns: ReadonlyArray<{ name: string; type: string }>; data: ReadonlyArray<ReadonlyArray<JsonValue>> }
     type InsightBlock =

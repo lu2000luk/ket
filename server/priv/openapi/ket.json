@@ -3230,6 +3230,35 @@
         "x-struct": "Elixir.Ket.Ops.Users.Merge.Output",
         "x-validate": null
       },
+      "PoliciesFitOutput": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "model": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PolicyModel"
+              }
+            ],
+            "description": "with wait: the new model",
+            "nullable": true,
+            "x-struct": null,
+            "x-validate": null
+          },
+          "queued": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "PoliciesFitOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Policies.Fit.Output",
+        "x-validate": null
+      },
       "ExperimentResult": {
         "properties": {
           "computed_at": {
@@ -5093,6 +5122,29 @@
         "x-struct": "Elixir.Ket.Ops.Git.DeployRequest",
         "x-validate": null
       },
+      "PoliciesModelsOutput": {
+        "properties": {
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/PolicyModel"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "PoliciesModelsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Policies.Models.Output",
+        "x-validate": null
+      },
       "BehaviorSpacesRecomputeOutput": {
         "properties": {
           "env_id": {
@@ -6230,6 +6282,88 @@
         "title": "GitRefsUpdateOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Git.RefsUpdate.Output",
+        "x-validate": null
+      },
+      "PolicyModel": {
+        "properties": {
+          "badge": {
+            "description": "\"possibly biased (observational)\" when biased, else null",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "biased": {
+            "description": "a delta came from observational data",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "current": {
+            "description": "the model serving uses",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "delta_source": {
+            "enum": [
+              "randomized",
+              "observational"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "deltas": {
+            "description": "{flag: {variant: {n, n_control, source, days, exploitable, delta (shrunk), raw, se, shrink, theta?, naive?, clusters?: {c: {n, n_control, delta, raw, se, w, exploitable}}}}} per space dim (models.get only)",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "diagnostics": {
+            "description": "state, controls, window, space, thresholds, srm, excluded, overlap, propensity, learning (per variant: reasons, needed, eta_days, mde), shrinkage, errors (models.get only)",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "fitted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`plm_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "space_model_version": {
+            "description": "the behavior space model the deltas are in",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "state": {
+            "description": "blocked: the explore arm failed SRM (not used); learning: no exploitable variant",
+            "enum": [
+              "ready",
+              "learning",
+              "blocked"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "PolicyModel",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Policies.Model",
         "x-validate": null
       },
       "ExperimentsPowerOutput": {
@@ -7757,6 +7891,98 @@
         "title": "DeployRequestsListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.DeployRequests.List.Output",
+        "x-validate": null
+      },
+      "Policy": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "current_model": {
+            "description": "the model version serving uses",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "definition": {
+            "description": "the normalized definition, defaults filled",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "experiment_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "fitted_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "halt_reason": {
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`pol_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "preset": {
+            "description": "conservative | balanced | aggressive when the shares match one, else null (custom)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "learning",
+              "active",
+              "paused",
+              "halted"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "Policy",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Policies.Policy",
         "x-validate": null
       },
       "FlagsClearFlagOverridesOutput": {
@@ -10648,6 +10874,29 @@
         "title": "FlagDefinition",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Flags.Definition",
+        "x-validate": null
+      },
+      "PoliciesListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "policies": {
+            "items": {
+              "$ref": "#/components/schemas/Policy"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "PoliciesListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Policies.List.Output",
         "x-validate": null
       },
       "CohortsExportOutput": {
@@ -19869,6 +20118,184 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/policies": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Lists the environment's behavior policies (or only one `status`), oldest first, `limit` per page (default\n50); pass `next` as `after` for the following page.\n",
+        "operationId": "policies.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "draft",
+                "learning",
+                "active",
+                "paused",
+                "halted"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PoliciesListOutput"
+                }
+              }
+            },
+            "description": "List behavior policies"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List behavior policies",
+        "tags": [
+          "experiments"
+        ]
+      },
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Creates a draft behavior policy (05 §8.6): candidate flags and variants whose delta vectors Ket estimates in\na behavior space, weighted targets in that space, explore/holdout shares (default Balanced: 10 % explore, 5 %\nholdout; presets conservative, balanced, aggressive) and delta_source: randomized (default; only explore-arm\nand experiment splits) or observational (also non-random switches, propensity adjusted, flagged possibly\nbiased). policies.fit estimates the deltas; policies.model shows them.\n",
+        "operationId": "policies.create",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "definition": {
+                    "description": "{\"space\": bsp_ id or key, \"candidates\": [{\"flag\", \"variants\": [2..16], \"control\"? (default: the flag's off\nvariant when listed, else the first), \"cost\"?: {variant: n}}] (1..8), \"targets\": [{\"key\", \"weight\",\n\"kind\": \"conditioned\" + \"event\", \"lookback_days\" | \"cohort\" + \"cohort\" | \"manual\" + \"dims\": {dim: z} |\n\"script\"}] (1..32), \"dim_weights\"?, \"distance\": \"sq_euclidean\"|\"cosine\", \"exclude\"? (KEX), \"caps\"?:\n{\"flag.variant\": share}, \"delta_source\": \"randomized\" (default) | \"observational\", \"explore_bp\" (1000),\n\"holdout_bp\" (500): 0..5000 each, sum <= 5000, one > 0; \"preset\"?: conservative | balanced | aggressive;\n\"min_margin_z\" (1), \"min_dwell_days\" (7), \"hysteresis\" (0.1), \"use_clusters\" (true),\n\"max_model_age_days\" (14), \"refit\": \"daily\" | \"manual\"}\n",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "key": {
+                    "description": "a-z, 0-9, _ and -",
+                    "maxLength": 64,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "key",
+                  "name",
+                  "definition"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Policies.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Policy"
+                }
+              }
+            },
+            "description": "Create a behavior policy"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create a behavior policy",
+        "tags": [
+          "experiments"
+        ]
+      }
+    },
     "/i/v1/sentry/api/{project}/envelope": {
       "post": {
         "callbacks": {},
@@ -20736,6 +21163,92 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/policies/{id}/models": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Lists the policy's fitted delta models, newest first, `limit` per page (default 50; `next` as `after`): the\nversion, the behavior space model its deltas are in, delta_source, the \"possibly biased (observational)\"\nbadge, the state (ready, learning, blocked by SRM) and which one serving uses. policies.model has the deltas.\n",
+        "operationId": "policies.models",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`pol_` id or the policy key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`pol_` id or the policy key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PoliciesModelsOutput"
+                }
+              }
+            },
+            "description": "List a policy's fitted models"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List a policy's fitted models",
+        "tags": [
+          "experiments"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/scripts/dead_letters/{id}": {
       "delete": {
         "callbacks": {},
@@ -20793,6 +21306,275 @@
         "summary": "Delete a script dead letter",
         "tags": [
           "scripts"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/policies/{id}": {
+      "delete": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Deletes a policy: it stops being fitted and its key can be reused. Its models stay in the database until the\nenvironment is purged.\n",
+        "operationId": "policies.delete",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`pol_` id or the policy key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`pol_` id or the policy key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Policy"
+                }
+              }
+            },
+            "description": "Delete a behavior policy"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete a behavior policy",
+        "tags": [
+          "experiments"
+        ]
+      },
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Returns a policy (by `pol_` id or key): its definition with defaults filled, the preset its shares match,\nits status and the model version serving uses. policies.model has the fitted deltas.\n",
+        "operationId": "policies.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`pol_` id or the policy key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`pol_` id or the policy key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Policy"
+                }
+              }
+            },
+            "description": "Get a behavior policy"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a behavior policy",
+        "tags": [
+          "experiments"
+        ]
+      },
+      "patch": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Changes a policy: `definition` replaces it; `preset`, `explore_bp`, `holdout_bp`, `delta_source`,\n`min_margin_z`, `caps` and `target_weights` patch the current one (shares 0..5000 bp each, sum <= 5000, at\nleast one > 0: the guardrails need a comparison arm). The key and bucketing salt are fixed. A new\ndelta_source takes effect at the next fit.\n",
+        "operationId": "policies.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`pol_` id or the policy key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`pol_` id or the policy key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "caps": {
+                    "additionalProperties": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "{\"flag.variant\": max share of assigned users}",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "definition": {
+                    "description": "{\"space\": bsp_ id or key, \"candidates\": [{\"flag\", \"variants\": [2..16], \"control\"? (default: the flag's off\nvariant when listed, else the first), \"cost\"?: {variant: n}}] (1..8), \"targets\": [{\"key\", \"weight\",\n\"kind\": \"conditioned\" + \"event\", \"lookback_days\" | \"cohort\" + \"cohort\" | \"manual\" + \"dims\": {dim: z} |\n\"script\"}] (1..32), \"dim_weights\"?, \"distance\": \"sq_euclidean\"|\"cosine\", \"exclude\"? (KEX), \"caps\"?:\n{\"flag.variant\": share}, \"delta_source\": \"randomized\" (default) | \"observational\", \"explore_bp\" (1000),\n\"holdout_bp\" (500): 0..5000 each, sum <= 5000, one > 0; \"preset\"?: conservative | balanced | aggressive;\n\"min_margin_z\" (1), \"min_dwell_days\" (7), \"hysteresis\" (0.1), \"use_clusters\" (true),\n\"max_model_age_days\" (14), \"refit\": \"daily\" | \"manual\"}\n",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "delta_source": {
+                    "enum": [
+                      "randomized",
+                      "observational"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "explore_bp": {
+                    "maximum": 5000,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "holdout_bp": {
+                    "maximum": 5000,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "min_margin_z": {
+                    "maximum": 10,
+                    "minimum": 0,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "preset": {
+                    "description": "fill explore_bp, holdout_bp and min_margin_z from a preset",
+                    "enum": [
+                      "conservative",
+                      "balanced",
+                      "aggressive"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "target_weights": {
+                    "additionalProperties": {
+                      "type": "number",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "{target key: new weight}",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Policies.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Policy"
+                }
+              }
+            },
+            "description": "Update a behavior policy"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Update a behavior policy",
+        "tags": [
+          "experiments"
         ]
       }
     },
@@ -24590,6 +25372,88 @@
         "summary": "Read a file",
         "tags": [
           "scripts"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/policies/{id}/fit": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Estimates the policy's delta vectors now instead of at the daily fit: per candidate variant the per-dimension\neffect on the behavior vector (post − pre exposure windows) against the flag's control, CUPED on randomized\nunits (explore arm, experiments) or, with delta_source observational, inverse-propensity-weighted\ndifference-in-differences on non-random switches too (the model is then flagged possibly biased). Below 1000\nunits per arm or 7 days the policy stays learning; an explore-arm SRM failure blocks the model. Queued by\ndefault; `wait: true` runs it in the call (long-running) and returns the model.\n",
+        "operationId": "policies.fit",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`pol_` id or the policy key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`pol_` id or the policy key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "wait": {
+                    "default": false,
+                    "description": "fit now and return the model instead of queuing the fit",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Policies.Fit.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PoliciesFitOutput"
+                }
+              }
+            },
+            "description": "Fit a policy's deltas now"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Fit a policy's deltas now",
+        "tags": [
+          "experiments"
         ]
       }
     },
@@ -32024,6 +32888,79 @@
         "summary": "OFREP single flag evaluation",
         "tags": [
           "edge"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/policies/{id}/model": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Returns one fitted model with its deltas: per candidate flag and variant, per behavior space dim, the shrunk\ndelta (what scoring uses), the raw estimate and its standard error, the unit counts, the source (randomized\nor observational, then also the naive unadjusted difference) and per-cluster deltas; and the diagnostics\n(SRM, excluded units, overlap trimming, propensity models, learning state with units still needed). Models\nwith observational deltas carry the \"possibly biased (observational)\" badge.\n",
+        "operationId": "policies.model",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`pol_` id or the policy key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`pol_` id or the policy key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "default: the model serving uses, else the latest",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "description": "default: the model serving uses, else the latest",
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyModel"
+                }
+              }
+            },
+            "description": "Get a policy model's deltas"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a policy model's deltas",
+        "tags": [
+          "experiments"
         ]
       }
     },

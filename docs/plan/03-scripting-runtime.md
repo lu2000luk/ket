@@ -756,6 +756,7 @@ declare global {
       offers?: boolean;                                       // ctx.user.offers.grant / revoke
       journeys?: boolean;                                     // journeys.enroll
       pii?: boolean;                                          // receive raw PII-tagged props (else masked)
+      experiments?: "read" | "write";                     // read: get/list/results/compute/power; write: analyze/start/stop/conclude
       policies?: "read" | "write";                        // policies.policy(k): read = assignment/explain, write = update (05 §8.6)
       // No net or secrets entries: any host and any project secret are allowed (R-1, §5.5, §11).
     }
@@ -1228,6 +1229,77 @@ declare global {
     }
     interface WebhooksApi { incoming(name: string): { get receive(): HookPoint<IncomingWebhookContext>; set receive(h: HookSlot<IncomingWebhookContext>) } }
 
+    // ───────── Experiments (05 §8) ─────────
+    /** Objects are the experiments.* Op outputs (snake_case). Reads need experiments: "read"; analyze/start/stop/conclude "write". */
+    type ExperimentStatus = "draft" | "running" | "stopped" | "concluded" | "archived";
+    interface Experiment {
+      readonly id: string; readonly key: string; readonly name: string; readonly status: ExperimentStatus;
+      readonly flag_key: string; readonly rule_id: string; readonly control_variant: string;
+      readonly primary_metric_id: string; readonly started_at: string | null; readonly stopped_at: string | null;
+      readonly analysis: Readonly<JsonObject>; readonly decision: Readonly<JsonObject> | null;
+      readonly [field: string]: unknown;
+    }
+    interface ExperimentVariantResult {
+      readonly variant: string; readonly n: number; readonly mean: number; readonly stddev: number; readonly mean_cuped?: number;
+      readonly effect?: number; readonly lift?: number; readonly uplift?: { readonly mean: number; readonly stddev: number };
+      readonly ci?: readonly [number, number]; readonly p?: number; readonly cs?: readonly [number, number]; readonly p_sequential?: number;
+      readonly p_adjusted?: number; readonly significant?: boolean; readonly outcome?: "win" | "loss" | "inconclusive";
+      readonly chance_to_win?: number; readonly risk?: number; readonly risk_control?: number;
+      readonly harm?: { readonly breached: boolean; readonly p: number | null; readonly bound: number; readonly effect: number };
+      readonly error?: string | null;
+    }
+    interface ExperimentResult {
+      readonly engine: "frequentist" | "bayesian"; readonly sequential: boolean; readonly alpha: number; readonly control: string;
+      readonly srm: { readonly p: number; readonly ok: boolean; readonly units: Readonly<Record<string, number>> };
+      readonly multi_exposed: number; readonly trustworthy: boolean;
+      readonly guardrails: { readonly breached: ReadonlyArray<{ readonly metric: string; readonly variant: string }> };
+      readonly metrics: ReadonlyArray<{
+        readonly metric: string; readonly key?: string; readonly role: "primary" | "secondary" | "guardrail";
+        readonly type: string; readonly direction: "increase" | "decrease"; readonly exploratory: boolean; readonly cuped: boolean;
+        readonly variants: ReadonlyArray<ExperimentVariantResult>;
+      }>;
+    }
+    /** Per-variant sufficient statistics (x = CUPED covariate or ratio denominator). */
+    interface SufficientStats {
+      variant: string; n: number; sum_y?: number; sum_y2?: number; sum_x?: number; sum_x2?: number; sum_xy?: number; x_pos?: number;
+      q_n?: number; q_nstar?: number; q?: number; q_lower?: number; q_upper?: number;
+    }
+    interface ExperimentComputeInput {
+      control: string; variants: ReadonlyArray<{ variant: string; n: number }>; weights?: Record<string, number>; multi_exposed?: number;
+      metrics: ReadonlyArray<{
+        metric: string; role?: "primary" | "secondary" | "guardrail";
+        type: "binomial" | "mean" | "ratio" | "quantile_unit" | "quantile_event"; direction?: "increase" | "decrease";
+        cuped?: boolean; numerator?: "count" | "binomial"; denominator?: "count" | "binomial"; quantile?: number;
+        variants: ReadonlyArray<SufficientStats>;
+      }>;
+      /** Same settings as an experiment's analysis (engine, alpha, sequential, n_star, cuped, prior_sd, correction, ...). */
+      analysis?: JsonObject;
+    }
+    interface ExperimentPowerInput {
+      metric?: string; days?: number; mean?: number; sd?: number; mde?: number; nPerArm?: number; alpha?: number; power?: number; arms?: number;
+    }
+    interface ExperimentPower {
+      readonly alpha: number; readonly power: number; readonly arms: number; readonly mean: number; readonly sd: number;
+      readonly baseline_units?: number; readonly mde?: number; readonly n_per_arm?: number; readonly n_total?: number;
+      readonly n_given?: number; readonly mde_given?: number; readonly power_given?: number;
+    }
+    interface StoredExperimentResult { readonly experiment_id: string; readonly computed_at: string; readonly window_end: string; readonly result: ExperimentResult }
+    interface ExperimentsApi {
+      get(key: string): Promise<Experiment>;
+      list(opts?: { status?: ExperimentStatus; limit?: number; after?: string }): Promise<{ readonly experiments: ReadonlyArray<Experiment>; readonly next: string | null }>;
+      /** The latest stored analysis, null before the first. */
+      results(key: string): Promise<StoredExperimentResult | null>;
+      /** Analyze now (at most once a minute per experiment). */
+      analyze(key: string): Promise<StoredExperimentResult>;
+      start(key: string): Promise<Experiment>;
+      stop(key: string): Promise<Experiment>;
+      conclude(key: string, variant: string, opts?: { applyFlag?: boolean; comment?: string }): Promise<Experiment>;
+      /** The stats engine on statistics the script brings (no experiment, no ClickHouse). */
+      compute(input: ExperimentComputeInput): Promise<ExperimentResult>;
+      power(input: ExperimentPowerInput): Promise<ExperimentPower>;
+      metrics(opts?: { limit?: number; after?: string }): Promise<{ readonly metrics: ReadonlyArray<Readonly<JsonObject>>; readonly next: string | null }>;
+    }
+
     // ───────── Behavior, policies, insight transforms (02 §9.6, §10.9; 05 §8.6) ─────────
     /** behavior.vector needs users: "read". */
     interface BehaviorVector {
@@ -1247,6 +1319,7 @@ declare global {
       readonly biased: boolean;
     }
     interface PolicyPatch {
+      preset?: "conservative" | "balanced" | "aggressive";
       exploreBp?: number; holdoutBp?: number; deltaSource?: "randomized" | "observational"; minMarginZ?: number;
       targets?: ReadonlyArray<{ key: string; weight: number }>; caps?: Readonly<Record<string, number>>; status?: "active" | "paused";
     }
@@ -1263,7 +1336,25 @@ declare global {
         readonly scores: ReadonlyArray<{ readonly assignment: PolicyAssignment; readonly margin: number }>;
       }>;
     }
+    /** One fitted delta model (Op policies.model; policies.models omits deltas and diagnostics). */
+    interface PolicyModel {
+      readonly id: string; readonly version: number; readonly space_model_version: number;
+      readonly delta_source: "randomized" | "observational";
+      /** true when a delta came from observational data; badge is then "possibly biased (observational)". */
+      readonly biased: boolean; readonly badge: string | null;
+      readonly state: "ready" | "learning" | "blocked"; readonly current: boolean; readonly fitted_at: string;
+      /** flag → variant → {n, n_control, source, days, exploitable, delta, raw, se, shrink, theta?, naive?, clusters?} */
+      readonly deltas?: Readonly<JsonObject>;
+      readonly diagnostics?: Readonly<JsonObject>;
+    }
     interface PolicyHandle {
+      /** The policy (Op policies.get); needs policies: "read". */
+      get(): Promise<Readonly<JsonObject>>;
+      /** Fits the deltas (Op policies.fit): queued, or with wait the new model. Needs policies: "write". */
+      fit(opts?: { wait?: boolean }): Promise<{ readonly id: string; readonly queued: boolean; readonly model: PolicyModel | null }>;
+      /** A model with its deltas: version, else the serving one, else the latest (Op policies.model). */
+      model(version?: number): Promise<PolicyModel>;
+      models(opts?: { limit?: number; after?: string }): Promise<{ readonly models: ReadonlyArray<PolicyModel>; readonly next: string | null }>;
       assignment(user: UserRef): Promise<PolicyAssignment | null>;
       explain(user: UserRef): Promise<PolicyExplain>;
       /** Needs policies: "write"; same validation and audit as Op policies.update. */
@@ -1273,7 +1364,10 @@ declare global {
       /** Hook policies.decide:<key>: per assignment batch; return overrides by user id (null = fallback), others keep the model's choice. */
       get decide(): HookPoint<PolicyDecideContext>; set decide(h: HookSlot<PolicyDecideContext, Record<string, PolicyAssignment | null> | undefined>);
     }
-    interface PoliciesApi { policy(key: string): PolicyHandle }
+    interface PoliciesApi {
+      policy(key: string): PolicyHandle;
+      list(opts?: { status?: "draft" | "learning" | "active" | "paused" | "halted"; limit?: number; after?: string }): Promise<{ readonly policies: ReadonlyArray<Readonly<JsonObject>>; readonly next: string | null }>;
+    }
     /** Columnar: data[i] holds column i's values. */
     interface InsightTable { columns: ReadonlyArray<{ name: string; type: string }>; data: ReadonlyArray<ReadonlyArray<JsonValue>> }
     type InsightBlock =
@@ -1296,7 +1390,13 @@ declare global {
 
     // ───────── Connectors (utils.app.db) ─────────
     interface QueryOptions { timeoutMs?: number; maxRows?: number; cacheTtlMs?: number }
-    interface SqlResult<R> { readonly rows: R[]; readonly rowCount: number; readonly columns: string[]; readonly truncated: boolean }
+    interface SqlResult<R> {
+      readonly rows: R[]; readonly rowCount: number; readonly columns: string[]; readonly truncated: boolean;
+      /** First keyword of the statement, lowercased ("select", "insert", ...). */
+      readonly command: string;
+      /** mysql / sqlite: the last AUTO_INCREMENT / rowid of a write, else null. */
+      readonly lastInsertId?: number | null;
+    }
     interface SqlClient { query<R extends JsonObject = JsonObject>(sql: string, params?: ReadonlyArray<JsonValue>, opts?: QueryOptions): Promise<SqlResult<R>> }
     interface RedisClient {
       get(key: string): Promise<string | null>; mget(keys: ReadonlyArray<string>): Promise<(string | null)[]>;
@@ -1311,21 +1411,48 @@ declare global {
       /** Raw command, checked against the connector's read/write command allowlist. */
       command(args: ReadonlyArray<string | number>): Promise<JsonValue>;
     }
+    /** Sort keys in order: an object keeps key order only for one key; use pairs for several. */
+    type MongoSort = JsonObject | ReadonlyArray<readonly [string, 1 | -1]>;
+    /** Filters and documents are extended JSON: {"$oid": hex}, {"$date": iso | ms}, {"$numberDecimal": s}, {"$numberLong": s},
+     *  {"$base64": b}. Results come back as plain JSON: ObjectIds as hex strings, dates ISO 8601. */
     interface MongoCollection<T extends JsonObject> {
-      findOne(filter: JsonObject, opts?: { projection?: JsonObject }): Promise<T | null>;
-      find(filter: JsonObject, opts?: { limit?: number; skip?: number; sort?: JsonObject; projection?: JsonObject }): Promise<T[]>;
-      countDocuments(filter: JsonObject): Promise<number>;
-      aggregate(pipeline: ReadonlyArray<JsonObject>, opts?: { maxRows?: number }): Promise<JsonObject[]>;   // $out/$merge rejected
-      insertOne(doc: T): Promise<{ insertedId: string }>;                                                    // write mode only
-      updateOne(filter: JsonObject, update: JsonObject, opts?: { upsert?: boolean }): Promise<{ matched: number; modified: number }>;
+      findOne(filter: JsonObject, opts?: { projection?: JsonObject; sort?: MongoSort; skip?: number }): Promise<T | null>;
+      /** At most maxRows documents (default 1000). */
+      find(filter: JsonObject, opts?: { limit?: number; skip?: number; sort?: MongoSort; projection?: JsonObject; hint?: string | JsonObject }): Promise<T[]>;
+      countDocuments(filter: JsonObject, opts?: { limit?: number; skip?: number }): Promise<number>;
+      estimatedDocumentCount(): Promise<number>;
+      distinct(field: string, filter?: JsonObject): Promise<JsonValue[]>;
+      /** $out / $merge need write mode; other pipelines get a closing $limit of maxRows. */
+      aggregate(pipeline: ReadonlyArray<JsonObject>, opts?: { maxRows?: number }): Promise<JsonObject[]>;
+      /** write mode only from here on */
+      insertOne(doc: T): Promise<{ insertedId: string }>;
+      insertMany(docs: ReadonlyArray<T>): Promise<{ insertedIds: string[]; insertedCount: number }>;   // ≤ 1000
+      updateOne(filter: JsonObject, update: JsonObject | ReadonlyArray<JsonObject>, opts?: { upsert?: boolean }): Promise<{ matched: number; modified: number; upsertedId: string | null }>;
+      updateMany(filter: JsonObject, update: JsonObject | ReadonlyArray<JsonObject>, opts?: { upsert?: boolean }): Promise<{ matched: number; modified: number; upsertedId: string | null }>;
+      replaceOne(filter: JsonObject, doc: T, opts?: { upsert?: boolean }): Promise<{ matched: number; modified: number; upsertedId: string | null }>;
       deleteOne(filter: JsonObject): Promise<{ deleted: number }>;
+      deleteMany(filter: JsonObject): Promise<{ deleted: number }>;
     }
     interface MongoClient { collection<T extends JsonObject = JsonObject>(name: string): MongoCollection<T> }
-    interface HttpResult { readonly status: number; readonly headers: Readonly<Record<string, string>>; json<T = JsonValue>(): T; text(): string }
+    interface HttpResult {
+      readonly status: number; readonly headers: Readonly<Record<string, string>>;
+      /** The text, or {$base64} when not UTF-8; cut at 4 MiB (truncated). */
+      readonly body: string | { readonly $base64: string }; readonly truncated: boolean;
+      json<T = JsonValue>(): T; text(): string;
+    }
+    /** Paths are relative to the connector's base URL (no "..", "//", "?" or "#"); read mode sends GET and HEAD only. */
+    interface HttpRequestOptions {
+      query?: Record<string, string | number | boolean | ReadonlyArray<string | number | boolean>>;
+      headers?: Record<string, string>; timeoutMs?: number;
+    }
     interface HttpConnectorClient {
-      request(method: HttpMethod, path: string, opts?: { query?: Record<string, string>; headers?: Record<string, string>; json?: JsonValue; timeoutMs?: number }): Promise<HttpResult>;
-      get(path: string, opts?: { query?: Record<string, string>; headers?: Record<string, string> }): Promise<HttpResult>;
-      post(path: string, json?: JsonValue, opts?: { headers?: Record<string, string> }): Promise<HttpResult>;
+      request(method: HttpMethod, path: string, opts?: HttpRequestOptions & { json?: JsonValue; body?: string; body_base64?: string }): Promise<HttpResult>;
+      get(path: string, opts?: HttpRequestOptions): Promise<HttpResult>;
+      head(path: string, opts?: HttpRequestOptions): Promise<HttpResult>;
+      delete(path: string, opts?: HttpRequestOptions): Promise<HttpResult>;
+      post(path: string, json?: JsonValue, opts?: HttpRequestOptions): Promise<HttpResult>;
+      put(path: string, json?: JsonValue, opts?: HttpRequestOptions): Promise<HttpResult>;
+      patch(path: string, json?: JsonValue, opts?: HttpRequestOptions): Promise<HttpResult>;
     }
     type ConnectorClient<K> =
       K extends "postgres" | "mysql" | "sqlite" | "clickhouse" ? SqlClient :
@@ -1423,6 +1550,7 @@ declare global {
   const schedules: Ket.SchedulesApi;
   const jobs: Ket.JobsApi;
   const computed: Ket.ComputedApi;
+  const experiments: Ket.ExperimentsApi;
   const http: Ket.HttpApi;
   const webhooks: Ket.WebhooksApi;
   const secrets: Ket.SecretsApi;
@@ -1493,6 +1621,8 @@ Risks
 
 **Added (Milestone C, #68).** Global `experiments` (`Ket.ExperimentsApi` in `index.d.ts`): `get`, `list`, `results` (latest stored analysis), `analyze`, `start`, `stop`, `conclude(key, variant, {applyFlag, comment})`, `compute` (the 05 §8.4 engine on statistics the script brings), `power`, `metrics`; each is the bridge op of the same-named Op (`experiments.*`, `metrics.list`), capability `experiments: "read" | "write"` (write for analyze/start/stop/conclude). Objects are the Op outputs (snake_case).
 Added (Milestone C, #69): `experiments.readout(key)` (verdict, facts, banners, narrative; read) and `experiments.restart(key)` (write); results carry `banners`, experiments `stop_reason`.
+
+**Added (Milestone C, #151).** Global `policies`: `policies.policy(key)` gets `get()`, `update(patch)` (patch also takes `preset`; `status` waits for the lifecycle Ops of #153), `fit({wait})`, `model(version?)` (`Ket.PolicyModel`, deltas and diagnostics) and `models({limit, after})`, and `policies.list(...)`; each is the bridge op of the same-named Op (`policies.*`). Capability `policies: "read" | "write"` stands for the `experiments:*` permission of those Ops for these calls only (catalog form `{:op, name, permission}`). `assignment`/`explain` answer `unavailable` until #152; the `target`/`decide` hooks are #153.
 
 ## 8. The owner's examples in the final API
 

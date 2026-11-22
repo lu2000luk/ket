@@ -7,7 +7,9 @@ defmodule Ket.Scripts.Bridge.Catalog do
     * handler: `{module, fun}` called as `module.fun(call, args)` (`call` = the invocation's context plus `inv`,
       `deadline_mono_ms`, `request_id`; `args` = the decoded JSON object) returning `{:ok, data}` or
       `{:error, %Ket.Error{}}`; `{:op, "name"}` runs the registered Op `name` as the invocation's script actor
-      (`Ket.Ops.run/4`, the Op's scope id is forced to the invocation's, 03 §16); `{:unavailable, what}` answers
+      (`Ket.Ops.run/4`, the Op's scope id is forced to the invocation's, 03 §16), `{:op, "name", permission}` the
+      same with `permission` added to the actor's scopes for that call (a script capability standing for an Op
+      permission: `policies` runs the `experiments:*` policies Ops); `{:unavailable, what}` answers
       `unavailable` ("not available yet: what").
 
   `invocation.complete` and the bundle route are host-only plumbing (the router serves them), not in this table.
@@ -81,6 +83,14 @@ defmodule Ket.Scripts.Bridge.Catalog do
     "flags.cancel_scheduled_change" => {"flags:write", {:op, "flags.cancel_scheduled_change"}},
     "flags.get_scheduled_change" => {"flags:read", {:op, "flags.get_scheduled_change"}},
     "flags.list_scheduled_changes" => {"flags:read", {:op, "flags.list_scheduled_changes"}},
+    "policies.list" => {"policies:read", {:op, "policies.list", "experiments:read"}},
+    "policies.get" => {"policies:read", {:op, "policies.get", "experiments:read"}},
+    "policies.model" => {"policies:read", {:op, "policies.model", "experiments:read"}},
+    "policies.models" => {"policies:read", {:op, "policies.models", "experiments:read"}},
+    "policies.update" => {"policies:write", {:op, "policies.update", "experiments:write"}},
+    "policies.fit" => {"policies:write", {:op, "policies.fit", "experiments:write"}},
+    "policies.assignment" => {"policies:read", {:unavailable, "policy assignments, #152"}},
+    "policies.explain" => {"policies:read", {:unavailable, "policies.explain, #152"}},
     "offers.active" => {"offers:read", {:unavailable, "offers, #119"}},
     "offers.grant" => {"offers:write", {:unavailable, "offers, #119"}},
     "offers.revoke" => {"offers:write", {:unavailable, "offers, #119"}},
