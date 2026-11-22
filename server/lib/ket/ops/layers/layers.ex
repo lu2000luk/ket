@@ -44,6 +44,8 @@ defmodule Ket.Ops.Layers.Create do
     output: Layer,
     http: {:post, "/api/v1/environments/:env_id/layers"},
     risk: :write,
+    # a new holdout re-gates running experiments at once, like layers.update
+    confirm: :production,
     toolset: :experiments,
     undo: {:inverse, "layers.delete"},
     examples: [

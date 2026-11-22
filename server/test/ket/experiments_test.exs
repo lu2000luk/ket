@@ -125,6 +125,12 @@ defmodule Ket.ExperimentsTest do
       assert %{direction: :decrease} =
                op!(c, "metrics.update", %{project_id: c.prj.id, id: id, direction: "decrease"})
 
+      # the audit records every changed field, not only definition and name
+      assert %{"direction" => _} =
+               Repo.one(
+                 from a in Ket.Audit.Entry, where: a.op == "metrics.update", select: a.changes
+               )
+
       for bad <- [
             %{kind: "mean", definition: %{event: "x", agg: "sum"}},
             %{kind: "ratio", definition: %{numerator: %{event: "a"}}},
@@ -260,6 +266,14 @@ defmodule Ket.ExperimentsTest do
                  "targets" => %{"on" => ["u1"]}
                })
 
+      # bucket_by re-randomizes every unit: frozen too
+      assert {:error, %{code: :conflict}} =
+               Ops.run("flags.update", c.admin, %{
+                 "env_id" => c.env,
+                 "key" => "f",
+                 "bucket_by" => "anonymous"
+               })
+
       # a running experiment only takes some edits
       assert {:error, %{code: :conflict}} =
                Ops.run("experiments.update", c.admin, %{env_id: c.env, id: "exp", rule_id: "r1"})
@@ -291,6 +305,15 @@ defmodule Ket.ExperimentsTest do
       assert {:error, %{code: :conflict}} =
                Ops.run("experiments.start", c.admin, %{env_id: c.env, id: "other"})
 
+      # the partial unique index holds even past the check (a concurrent start)
+      {:ok, other} = Experiments.get(c.env, "other")
+
+      assert_raise Ecto.ConstraintError, fn ->
+        Repo.transaction(fn ->
+          other |> Ecto.Changeset.change(status: :running) |> Repo.update!()
+        end)
+      end
+
       # metrics and layers in use stay
       assert {:error, %{code: :conflict}} =
                Ops.run("metrics.delete", c.admin, %{project_id: c.prj.id, id: "purchase"})
@@ -301,7 +324,9 @@ defmodule Ket.ExperimentsTest do
       assert %{status: :stopped, stopped_at: %DateTime{}} =
                op!(c, "experiments.stop", %{env_id: c.env, id: "exp"})
 
-      assert payload_flag(c)["exp"] == nil
+      # stopping untags exposures but keeps the gate: the split must not reach more units than while running
+      assert %{"exp" => nil, "rules" => [%{"id" => "r1", "if" => ["and", ["and" | _], _]}]} =
+               payload_flag(c)
 
       # stopped: the rule can change, restart re-freezes it
       assert {:ok, _} =
@@ -333,7 +358,8 @@ defmodule Ket.ExperimentsTest do
 
       assert [%{"id" => "r1", "serve" => "on"} = r] = flag.rules
       refute Map.has_key?(r, "split")
-      assert payload_flag(c)["exp"] == nil
+      assert %{"exp" => nil, "rules" => [pr]} = payload_flag(c)
+      refute match?(["and", ["and" | _], _], pr["if"])
 
       assert {:error, %{code: :conflict}} =
                Ops.run("experiments.update", c.admin, %{env_id: c.env, id: "exp", name: "x"})
@@ -347,6 +373,71 @@ defmodule Ket.ExperimentsTest do
 
       assert %{layers: [%{key: "hold"}]} =
                op!(c, "layers.list", %{env_id: c.env, kind: "holdout"})
+    end
+
+    test "experiments need a user-bucketed flag", c do
+      {:ok, _} =
+        Ops.run("flags.update", c.admin, %{
+          "env_id" => c.env,
+          "key" => "f",
+          "bucket_by" => "attr:group.company.id"
+        })
+
+      metric!(c, "purchase", "conversion", %{event: "purchase"})
+
+      assert {:error, %{code: :invalid_input, message: msg}} =
+               Ops.run("experiments.create", c.admin, %{
+                 env_id: c.env,
+                 key: "exp",
+                 name: "Exp",
+                 flag: "f",
+                 rule_id: "r1",
+                 primary_metric: "purchase"
+               })
+
+      assert msg =~ "bucketed by user"
+    end
+
+    test "conclude with apply_flag needs flags:write", c do
+      experiment!(c)
+      op!(c, "experiments.start", %{env_id: c.env, id: "exp"})
+      mem = Repo.insert!(%Member{email: "an@b.c"})
+      Repo.insert!(%Membership{org_id: c.admin.org_id, member_id: mem.id, role: "member"})
+
+      Repo.insert!(%Ket.Tenancy.ProjectGrant{
+        project_id: c.prj.id,
+        member_id: mem.id,
+        role: "analyst"
+      })
+
+      analyst = %Actor{kind: :member, id: mem.id, org_id: c.admin.org_id}
+      args = %{env_id: c.env, id: "exp", variant: "on"}
+
+      assert {:error, %{code: :forbidden}} = Ops.run("experiments.conclude", analyst, args)
+
+      assert {:ok, %{experiment: %{status: :concluded}, flag: nil}} =
+               Ops.run("experiments.conclude", analyst, Map.put(args, :apply_flag, false))
+    end
+
+    test "an analysis computed before a conclude does not revert it to stopped", c do
+      experiment!(c, %{stop_on_guardrail: true})
+      op!(c, "experiments.start", %{env_id: c.env, id: "exp"})
+      {:ok, stale} = Experiments.get(c.env, "exp")
+      {:ok, _, nil} = Experiments.conclude(c.env, "exp", "on", c.admin, apply_flag: false)
+
+      res = %{
+        srm: %{p: 0.5, ok: true, units: %{}},
+        guardrails: %{breached: [%{metric: "m", variant: "on"}]}
+      }
+
+      now = DateTime.utc_now()
+
+      assert {:ok, _} =
+               Repo.transact_write(fn ->
+                 Experiments.save(%{experiment: stale, result: res, window_end: now, now: now})
+               end)
+
+      assert {:ok, %{status: :concluded}} = Experiments.get(c.env, "exp")
     end
 
     test "alerts: a breached guardrail stops an opted-in experiment and fires webhooks", c do
@@ -708,6 +799,26 @@ defmodule Ket.ExperimentsTest do
                  control: "x",
                  variants: [],
                  metrics: []
+               })
+
+      # a quantile metric missing q or q_nstar is invalid input, not a crash
+      assert {:error, %{code: :invalid_input}} =
+               Ops.run("experiments.compute", c.admin, %{
+                 env_id: c.env,
+                 control: "off",
+                 variants: [%{variant: "off", n: 10}, %{variant: "on", n: 10}],
+                 metrics: [
+                   %{
+                     metric: "m",
+                     type: "quantile_unit",
+                     role: "primary",
+                     quantile: 0.5,
+                     variants: [
+                       %{variant: "off", n: 10, q_n: 10},
+                       %{variant: "on", n: 10, q_n: 10, q: 1.0}
+                     ]
+                   }
+                 ]
                })
     end
   end

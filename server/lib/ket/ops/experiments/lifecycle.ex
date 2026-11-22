@@ -213,7 +213,7 @@ defmodule Ket.Ops.Experiments.Conclude do
     description: """
     Concludes a running or stopped experiment: records the decision (variant, who, when, comment) and, unless
     apply_flag is false, updates the flag so the experiment's rule serves that variant to everyone it matches
-    (a flags.update, audited). Results stay readable; the experiment is read-only afterwards.
+    (a flags.update, audited; needs flags:write too). Results stay readable; the experiment is read-only afterwards.
     """,
     permission: "experiments:write",
     scope: :environment,
@@ -240,10 +240,23 @@ defmodule Ket.Ops.Experiments.Conclude do
   def run(actor, input, opts) do
     copts = [apply_flag: input.apply_flag != false, comment: input.comment]
 
-    with {:ok, e, f} <-
+    # shipping rewrites the flag's rule: the caller needs what flags.update needs (analysts and scripts granted
+    # only experiments:write may record the decision with apply_flag: false)
+    with :ok <- flag_write(actor, copts[:apply_flag], opts[:target]),
+         {:ok, e, f} <-
            Ket.Experiments.conclude(opts[:target].env_id, input.id, input.variant, actor, copts),
          do:
            {:ok, %{experiment: Experiment.render(e), flag: f && EnvFlag.render(f)},
             %{status: [nil, "concluded"], decision: [nil, e.decision]}}
+  end
+
+  defp flag_write(_actor, false, _target), do: :ok
+
+  defp flag_write(actor, true, target) do
+    if Ket.Authz.can?(actor, "flags:write", target),
+      do: :ok,
+      else:
+        {:error,
+         Ket.Error.new(:forbidden, "apply_flag needs flags:write", %{permission: "flags:write"})}
   end
 end
