@@ -7,7 +7,11 @@ defmodule Ket.Connectors.Pool do
   exists).
 
   `run/3` bounds the calls in flight on this node at `max_concurrency`: above it the call fails at once with
-  `rate_limited` (reason `connector_busy`), so scripts never pile up behind a slow customer DB.
+  `rate_limited` (reason `connector_busy`), so scripts never pile up behind a slow customer DB. It returns
+  `{:error, :gone}` when the pool stopped (or unregistered to stop) between `lookup/1` and the call: the pool
+  unregisters before its last in-flight check and `run/3` counts the call before it checks the registration, so a
+  call that gets through always finds the handle alive. `reached/1` records that the connector answered (the
+  last time is `reached_within?/2`).
 
   Credentials: the plaintext values the pool started with (`cfg.secrets`, label -> value) stay in this process's
   state, never in the registry entry; `secrets/1` asks for them. A pool whose credentials hold secret refs
@@ -62,14 +66,28 @@ defmodule Ket.Connectors.Pool do
          reason: "connector_busy"
        })}
     else
-      try do
-        :atomics.put(c, 2, now())
-        fun.(entry.handle)
-      after
+      if registered?(entry) do
+        try do
+          :atomics.put(c, 2, now())
+          fun.(entry.handle)
+        after
+          :atomics.sub(c, 1, 1)
+        end
+      else
         :atomics.sub(c, 1, 1)
+        {:error, :gone}
       end
     end
   end
+
+  defp registered?(%{pid: pid, key: key}),
+    do: match?([{^pid, _}], Registry.lookup(@registry, key))
+
+  @doc "Records that the connector of `entry` answered a call."
+  def reached(entry), do: :atomics.put(entry.counter, 3, now())
+
+  @doc "Whether the connector of `entry` answered a call in the last `ms`."
+  def reached_within?(entry, ms), do: now() - :atomics.get(entry.counter, 3) <= ms
 
   @doc "The credential plaintexts (`%{label => value}`) the pool of `entry` was started with."
   def secrets(%{secrets?: true, pid: pid}) do
@@ -107,14 +125,17 @@ defmodule Ket.Connectors.Pool do
   end
 
   defp register(key, driver, handle, secrets, watch) do
-    counter = :atomics.new(2, signed: true)
+    # slots: calls in flight, last call start, last answer (never yet: far in the past)
+    counter = :atomics.new(3, signed: true)
     :atomics.put(counter, 2, now())
+    :atomics.put(counter, 3, now() - 1_000_000_000_000)
 
     entry = %{
       handle: handle,
       driver: driver,
       counter: counter,
       pid: self(),
+      key: key,
       secrets?: secrets != %{}
     }
 
@@ -146,11 +167,20 @@ defmodule Ket.Connectors.Pool do
     idle_ms = if state.draining, do: 0, else: config(:idle_ms, 600_000)
 
     if :atomics.get(c, 1) == 0 and now() - :atomics.get(c, 2) >= idle_ms do
-      {:stop, :normal, state}
+      # unregister first: a call counted after this sees no entry (`run/3`), one counted before keeps us up
+      Registry.unregister(@registry, state.key)
+
+      if :atomics.get(c, 1) == 0,
+        do: {:stop, :normal, state},
+        else: recheck(%{state | draining: true})
     else
-      Process.send_after(self(), :idle, if(state.draining, do: 1_000, else: @check_ms))
-      {:noreply, state}
+      recheck(state)
     end
+  end
+
+  defp recheck(state) do
+    Process.send_after(self(), :idle, if(state.draining, do: 1_000, else: @check_ms))
+    {:noreply, state}
   end
 
   @impl true

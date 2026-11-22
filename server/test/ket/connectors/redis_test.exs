@@ -98,12 +98,55 @@ defmodule Ket.Connectors.RedisTest do
 
     assert {:error, %{code: :invalid_input}} = q(c, "scan", ["0", %{"count" => 5000}])
     assert {:error, %{code: :invalid_input}} = q(c, "command", [["SCAN", "0", "COUNT", "x"]])
+
+    # Redis uses the last COUNT
+    assert {:error, %{code: :invalid_input}} =
+             q(c, "command", [["SCAN", "0", "COUNT", "10", "COUNT", "100000000"]])
+
     assert {:error, %{code: :invalid_input}} = q(c, "nope", ["a"])
     assert {:error, %{code: :invalid_input}} = q(c, "get", [%{"no" => "map"}])
 
     sent = c.redis |> FakeRedis.commands() |> Enum.map(&hd/1)
     refute Enum.any?(sent, &(&1 in ~w(FLUSHALL FLUSHDB CONFIG EVAL KEYS SET SCAN)))
     assert Redis.allowlist().read |> Enum.member?("HGETALL")
+  end
+
+  test "collection reads above max_rows fail before the reply is fetched", c do
+    {:ok, _} = configure(c)
+    assert {:ok, 5} = w(c, "rpush", ["l", "1", "2", "3", "4", "5"])
+    assert {:ok, 3} = w(c, "sadd", ["s", "a", "b", "c"])
+    assert {:ok, 3} = w(c, "hset", ["h", %{"a" => 1, "b" => 2, "c" => 3}])
+
+    assert {:ok, ["1", "2", "3", "4", "5"]} = q(c, "lrange", ["l", 0, -1], max_rows: 5)
+    assert {:ok, ["1", "2", "3", "4", "5"]} = q(c, "lrange", ["l", 0, 100], max_rows: 5)
+    assert {:ok, ["4", "5"]} = q(c, "lrange", ["l", 3, 4], max_rows: 2)
+
+    assert {:error, %{code: :connector_error, message: "LRANGE has 5 elements" <> _}} =
+             q(c, "lrange", ["l", 0, -1], max_rows: 4)
+
+    assert {:error, %{code: :connector_error}} = q(c, "smembers", ["s"], max_rows: 2)
+    assert {:error, %{code: :connector_error}} = q(c, "hgetall", ["h"], max_rows: 2)
+    assert {:ok, %{"a" => "1"}} = q(c, "hgetall", ["h"], max_rows: 3)
+
+    assert {:error, %{code: :connector_error}} =
+             q(c, "pipeline", [[["GET", "a"], ["LRANGE", "l", "0", "-1"]]], max_rows: 4)
+
+    sent = c.redis |> FakeRedis.commands() |> Enum.map(&hd/1)
+    refute "SMEMBERS" in sent
+  end
+
+  test "a pool that stopped after lookup is gone, not a failed call", c do
+    {:ok, e} = configure(c)
+    {:ok, cnn} = Connectors.get(%{project_id: c.project}, "cache")
+    assert {:ok, _} = q(c, "get", ["a"])
+    entry = Pool.lookup({cnn.id, c.env, e.version})
+    ref = Process.monitor(entry.pid)
+    send(entry.pid, :drain)
+    assert_receive {:DOWN, ^ref, :process, _, :normal}, 5_000
+
+    assert {:error, :gone} = Pool.run(entry, 10, fn _ -> flunk("ran on a stopped pool") end)
+    assert {:ok, _} = q(c, "get", ["a"])
+    assert Connectors.breaker(cnn.id, c.env) == "closed"
   end
 
   test "a read_only config never writes, whatever the caller asks", c do

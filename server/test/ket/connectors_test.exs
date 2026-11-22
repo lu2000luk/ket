@@ -204,6 +204,32 @@ defmodule Ket.ConnectorsTest do
                })
     end
 
+    test "a new connection URL replaces the stored settings", c do
+      {:ok, _} = create(c, %{name: "main", kind: "postgres"})
+
+      {:ok, _} =
+        Ops.run("connectors.configure", c.admin, %{
+          env_id: c.env,
+          id: "main",
+          url: "postgres://u:p@127.0.0.1:6543/app?sslmode=require"
+        })
+
+      assert {:ok, e} =
+               Ops.run("connectors.configure", c.admin, %{
+                 env_id: c.env,
+                 id: "main",
+                 url: "postgres://u2:p2@127.0.0.1/app_staging"
+               })
+
+      # the old port, database and TLS are gone
+      assert e.settings == %{"host" => "127.0.0.1", "database" => "app_staging"}
+      assert e.username == "u2"
+
+      # neither url nor settings keeps the stored settings
+      assert {:ok, %{settings: %{"database" => "app_staging"}}} =
+               Ops.run("connectors.configure", c.admin, %{env_id: c.env, id: "main", pool_size: 2})
+    end
+
     test "configs are per environment", c do
       {:ok, _} = create(c)
       FakeRedis.put(c.redis, "k", "prod")
@@ -316,6 +342,14 @@ defmodule Ket.ConnectorsTest do
       FakeRedis.put(c.redis, "k", "changed")
       assert {:ok, %{result: "v"}} = run_query(c, c.admin, %{cache_ttl_ms: 60_000})
       assert {:ok, %{result: "changed"}} = run_query(c, c.admin, %{})
+    end
+
+    test "cache_ttl_ms does not keep results above 256 KiB", c do
+      big = String.duplicate("x", 300_000)
+      FakeRedis.put(c.redis, "k", big)
+      assert {:ok, %{result: ^big}} = run_query(c, c.admin, %{cache_ttl_ms: 60_000})
+      FakeRedis.put(c.redis, "k", "small")
+      assert {:ok, %{result: "small"}} = run_query(c, c.admin, %{cache_ttl_ms: 60_000})
     end
   end
 

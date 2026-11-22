@@ -185,6 +185,8 @@ defmodule Ket.Test.FakeRedis do
   defp cmd("HGETALL", [key], db, st),
     do: {Enum.flat_map(v(st, db, key) || %{}, fn {f, x} -> [f, x] end), st}
 
+  defp cmd("HLEN", [key], db, st), do: {map_size(v(st, db, key) || %{}), st}
+
   defp cmd("HDEL", [key | fs], db, st) do
     h = v(st, db, key) || %{}
     {Enum.count(fs, &Map.has_key?(h, &1)), store(st, db, key, Map.drop(h, fs))}

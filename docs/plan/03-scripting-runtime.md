@@ -1939,6 +1939,7 @@ Connectors are defined at the project level (name and kind). Credentials and tar
 - Per-connector circuit breaker: 5 consecutive connect failures → open 30 s → `status='failing'` + alert.
 - Result caps: `max_rows` default 1000 (max 10k), response ≤ 4 MB (truncated flag).
 - `cacheTtlMs` option → Cachex keyed by `sha256(connector, env, op, payload)` per node. Max TTL 5 min; read-only ops only.
+- As built (Milestone B, review b-b55): the cache holds at most 2000 entries and skips results above 256 KiB. A Postgres pool queue drop or client timeout counts as a connect failure only when the pool has had no answer for 10 s (else `rate_limited` / `deadline_exceeded`, breaker untouched). Redis `LRANGE`/`ZRANGE`/`ZRANGEBYSCORE`/`SMEMBERS`/`HGETALL` that could return more than `max_rows` elements first ask the count and fail above it; every SCAN `COUNT` is checked. A reconfigure with `url` replaces the stored settings.
 
 | Kind | Driver | Read-only enforcement | Timeouts | Notes |
 |---|---|---|---|---|
