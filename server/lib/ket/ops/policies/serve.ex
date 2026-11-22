@@ -102,6 +102,11 @@ defmodule Ket.Ops.Policies.Assign do
             scored: %Schema{type: :integer, description: "rows written (users scored)"},
             changed: %Schema{type: :integer, description: "users whose assignment changed"},
             written: %Schema{type: :integer, description: "User Store entries written"},
+            skipped: %Schema{
+              type: :integer,
+              description:
+                "users whose entry can never be written (User Store quota or invalid value)"
+            },
             watermark: %Schema{type: :integer}
           }
         }
@@ -145,7 +150,8 @@ defmodule Ket.Ops.Policies.Assign do
             model: 3,
             scored: 120_400,
             changed: 8210,
-            written: 8210,
+            written: 8209,
+            skipped: 1,
             watermark: 1_772_424_000_000_000
           }
         },
@@ -201,6 +207,7 @@ defmodule Ket.Ops.Policies.Assign do
         scored: r.scored,
         changed: r.changed,
         written: r.written,
+        skipped: r.skipped,
         watermark: r.watermark
       }
     }

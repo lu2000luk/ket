@@ -443,6 +443,7 @@ public class KetFlags internal constructor(private val k: KetServer) {
         r.flagId?.let { props["\$flag_id"] = it }
         r.variant?.let { props["\$variant"] = it }
         props["\$reason"] = r.reason
+        r.reasonDetail?.let { props["\$reason_detail"] = it }
         r.ruleId?.let { props["\$rule_id"] = it }
         r.flagVersion?.let { props["\$flag_version"] = it }
         r.experimentId?.let { props["\$experiment_id"] = it }

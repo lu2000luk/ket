@@ -345,7 +345,13 @@ defmodule Ket.Flags.Eval do
     }
 
   defp rule(r, refs),
-    do: Map.merge(serve(r), %{id: r["id"], cond: node(r["if"], refs), salt: r["salt"], guard: r["guard"] == true})
+    do:
+      Map.merge(serve(r), %{
+        id: r["id"],
+        cond: node(r["if"], refs),
+        salt: r["salt"],
+        guard: r["guard"] == true
+      })
 
   defp node(kir, refs) do
     case KIR.load(kir, refs) do
@@ -586,9 +592,15 @@ defmodule Ket.Flags.Eval do
         policy_result(f, p.fallback, "POLICY_HOLDOUT", r.id, unit, p.model)
 
       :explore ->
-        n = length(p.variants)
-        v = Enum.at(p.variants, div(Hash.bucket(p.salt, "v:" <> f.key, unit) * n, 100_000))
-        %{hit(f, v, "SPLIT", nil, r.id <> "#explore", unit) | policy_model: p.model}
+        # a candidate variant the flag has since lost is never served
+        case Enum.filter(p.variants, &is_map_key(f.variants, &1)) do
+          [] ->
+            policy_result(f, p.fallback, "POLICY_OFF", r.id, unit, p.model)
+
+          vs ->
+            v = Enum.at(vs, div(Hash.bucket(p.salt, "v:" <> f.key, unit) * length(vs), 100_000))
+            %{hit(f, v, "SPLIT", nil, r.id <> "#explore", unit) | policy_model: p.model}
+        end
 
       :exploit ->
         case assignment(env, f, p) do

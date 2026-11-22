@@ -20,6 +20,8 @@ export interface EvaluationDetails<T = FlagValue> {
   flagId?: string;
   /** Set when the serving rule is an experiment's (`$experiment_id`). */
   experimentId?: string;
+  /** The policy model that decided a `policy` rule's result (`$policy_model`). */
+  policyModel?: number;
 }
 
 /** The evaluation context of 05 §19 (camelCase: SDK data). */

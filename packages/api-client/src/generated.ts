@@ -1722,6 +1722,8 @@ export interface Schemas {
       run_at?: string;
       /** rows written (users scored) */
       scored?: number;
+      /** users whose entry can never be written (User Store quota or invalid value) */
+      skipped?: number;
       watermark?: number;
       /** User Store entries written */
       written?: number;

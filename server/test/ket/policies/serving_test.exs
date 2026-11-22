@@ -492,6 +492,29 @@ defmodule Ket.Policies.ServingTest do
                Policies.assign(c.env, "pg")
     end
 
+    test "a user whose User Store entry can never be written is skipped, the run still lands",
+         c do
+      create!(c, "pg")
+      model!(c, "pg", 1, @d1)
+      full = Enum.find(c.users, fn u -> elem(ref_best(u.v, @d1), 0) != @ctrl end)
+
+      # fill the user to 10 bytes under the 1 MiB User Store cap: the policy entry cannot fit
+      for i <- 0..63,
+          do:
+            {:ok, _} =
+              UserKV.put_reserved(c.env, full.usr, "$f#{i + 10}", String.duplicate("x", 16_000))
+
+      {:ok, _} = UserKV.put_reserved(c.env, full.usr, "$g", String.duplicate("x", 16_000))
+      {:ok, _} = UserKV.put_reserved(c.env, full.usr, "$h", String.duplicate("x", 8_170))
+
+      assert {:ok, %{changed: changed, written: written, skipped: 1}} =
+               Policies.assign(c.env, "pg")
+
+      assert written == changed - 1
+      assert kv(c, full.usr) == nil
+      assert {:ok, %{assigned_model: 1}} = Policies.get(c.env, "pg")
+    end
+
     test "policies.assign queues a job or runs with wait", c do
       create!(c, "pg")
       model!(c, "pg", 1, @d1)
@@ -669,6 +692,27 @@ defmodule Ket.Policies.ServingTest do
 
       assert %{step: "rule", policy: "pg", arm: "off", outcome: "match"} = List.last(steps)
     end
+
+    test "the explore arm never serves a candidate variant the flag lost", c do
+      create!(c, "pg")
+      model!(c, "pg", 1, @d1)
+
+      {:ok, _} =
+        rule!(c, "banner", [%{"expr" => "true", "policy" => %{"id" => "pg", "fallback" => "off"}}])
+
+      {:ok, _} =
+        Ops.run("flags.update_definition", c.admin, %{
+          "project_id" => c.prj.id,
+          "key" => "banner",
+          "variants" => [
+            %{"key" => "off", "value" => "none"},
+            %{"key" => "ten", "value" => "10%"}
+          ]
+        })
+
+      explored = for u <- c.users, r = serve(c, u.app), r.reason == "SPLIT", do: r.variant
+      assert explored != [] and Enum.all?(explored, &(&1 in ["off", "ten"]))
+    end
   end
 
   describe "lifecycle and read Ops" do
@@ -689,9 +733,36 @@ defmodule Ket.Policies.ServingTest do
 
       model!(c, "pg", 1, @d1)
       Repo.update_all(from(x in Policies.Policy, where: x.key == "pg"), set: [status: :paused])
-      # a ready model: resuming makes it active
+      # a ready model: resuming makes it active and queues the assignment run it serves from
+      Repo.delete_all(Oban.Job)
+
       assert {:ok, %{status: "active"}} =
                Ops.run("policies.resume", c.admin, %{env_id: c.env, id: "pg"})
+
+      assert [%{args: %{"mode" => "full"}}] =
+               Repo.all(from j in Oban.Job, where: j.worker == "Ket.Policies.Jobs.Assign")
+    end
+
+    test "a fit that finishes after a halt keeps the policy halted", c do
+      create!(c, "pg")
+      model!(c, "pg", 1, @d1)
+      {:ok, stale} = Policies.get(c.env, "pg")
+      {:ok, %{status: "halted"}} = Ops.run("policies.halt", c.admin, %{env_id: c.env, id: "pg"})
+
+      attrs = %{
+        space_model_version: 1,
+        delta_source: :randomized,
+        biased: false,
+        deltas: deltas(@d1),
+        scorers: [],
+        diagnostics: %{"state" => "ready"}
+      }
+
+      assert {:ok, %{version: 2}} =
+               Policies.save_fit(%{policy: stale, attrs: attrs, now: DateTime.utc_now()})
+
+      assert {:ok, %{status: :halted, current_model: 2, halt_reason: %{"reason" => "manual"}}} =
+               Policies.get(c.env, "pg")
     end
 
     test "assignment, explain and preview", c do
