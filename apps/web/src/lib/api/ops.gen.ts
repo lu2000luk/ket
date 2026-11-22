@@ -2,6 +2,16 @@
 export const OPS = {
   "admin.config": ["GET", "/orgs/{org_id}/admin/config", "The instance's boot config, secrets redacted"],
   "admin.health": ["GET", "/orgs/{org_id}/admin/health", "Instance health: node, cluster, readiness, job queues"],
+  "ai_direct_models.list": ["GET", "/environments/{env_id}/ai/direct-models", "List AI models with direct access"],
+  "ai_direct_models.set": ["PUT", "/environments/{env_id}/ai/direct-models", "Turn direct access to an AI model on or off"],
+  "ai_providers.create": ["POST", "/orgs/{org_id}/ai/providers", "Create an AI provider"],
+  "ai_providers.delete": ["DELETE", "/orgs/{org_id}/ai/providers/{id}", "Delete an AI provider"],
+  "ai_providers.get": ["GET", "/orgs/{org_id}/ai/providers/{id}", "Get an AI provider"],
+  "ai_providers.list": ["GET", "/orgs/{org_id}/ai/providers", "List AI providers"],
+  "ai_providers.presets": ["GET", "/orgs/{org_id}/ai/provider-presets", "List AI provider presets"],
+  "ai_providers.resolve": ["GET", "/environments/{env_id}/ai/resolve", "Resolve a direct AI model name"],
+  "ai_providers.test": ["POST", "/orgs/{org_id}/ai/providers/{id}/test", "Test an AI provider"],
+  "ai_providers.update": ["PATCH", "/orgs/{org_id}/ai/providers/{id}", "Update an AI provider"],
   "api.batch": ["POST", "/batch", "Run up to 50 Ops in one request"],
   "api.openapi": ["GET", "/openapi.json", "This OpenAPI document"],
   "approval_requests.approve": ["POST", "/environments/{env_id}/approval-requests/{id}/approve", "Approve a pending change"],
@@ -363,4 +373,4 @@ export const OPS = {
 export type OpName = keyof typeof OPS;
 
 /** Every permission an Op checks (x-ket-permission), sorted: the API key grant editor's catalog. */
-export const PERMISSIONS = ["cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","data:export","events:read","events:write","experiments:read","experiments:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","keys:read","keys:write","members:read","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","users:delete","users:read","users:write"] as const;
+export const PERMISSIONS = ["ai:admin","ai:read","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","data:export","events:read","events:write","experiments:read","experiments:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","keys:read","keys:write","members:read","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","users:delete","users:read","users:write"] as const;

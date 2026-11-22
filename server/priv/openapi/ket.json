@@ -71,6 +71,255 @@
         "x-struct": "Elixir.Ket.Ops.ScriptVersions.List.Output",
         "x-validate": null
       },
+      "AiProvider": {
+        "description": "a provider registry entry (04 §4.1); the apiKey is never part of it",
+        "properties": {
+          "api_type": {
+            "description": "selects the adapter; custom = a project conversion script (04 §4.4)",
+            "enum": [
+              "openrouter",
+              "anthropic",
+              "google",
+              "openai",
+              "custom"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "auth": {
+            "enum": [
+              "default",
+              "none"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "base_url": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "disabled": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "disabled_in": {
+            "description": "org provider under a project scope: env ids the project disabled it in (null = all)",
+            "items": {
+              "nullable": true,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "description": "null = every environment of the project",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "has_key": {
+            "description": "a key value exists (in some environment)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "headers": {
+            "additionalProperties": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "static extra headers (≤ 32); values may contain `{{apiKey}}`. Not secret: put credentials in api_key",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "provider id (`prv_...`)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key": {
+            "description": "the key secret's metadata; never the value",
+            "nullable": true,
+            "properties": {
+              "secret_id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "secret_name": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "values": {
+                "items": {
+                  "properties": {
+                    "env_id": {
+                      "description": "null for an org key",
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "fingerprint": {
+                      "description": "8 hex chars of sha256(key)",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "updated_at": {
+                      "format": "date-time",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "version": {
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "org_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "overridden_by": {
+            "description": "org provider under a project scope: the project provider with the same slug",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "owner": {
+            "enum": [
+              "org",
+              "project"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "description": "null = org-level provider",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "script_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "settings": {
+            "additionalProperties": false,
+            "properties": {
+              "api_version": {
+                "description": "anthropic-version (default 2023-06-01)",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "h2_ok": {
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "probe_path": {
+                "description": "path of the test GET, overriding the apiType's",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "region": {
+                "description": "compliance region tag (06 §5.13)",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "stream_batch_ms": {
+                "maximum": 250,
+                "minimum": 1,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "supports_responses": {
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "supports_stream": {
+                "description": "custom: the script has convertStream",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "zdr": {
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "slug": {
+            "description": "prefix of direct model names `<slug>/<model>`",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiProvider",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Provider",
+        "x-validate": null
+      },
       "ScriptDeadLettersRetryOutput": {
         "description": "{id, state}",
         "properties": {},
@@ -1162,6 +1411,70 @@
         "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.Vectors.Output",
         "x-validate": null
       },
+      "AiProvidersResolveOutput": {
+        "properties": {
+          "api_type": {
+            "enum": [
+              "openrouter",
+              "anthropic",
+              "google",
+              "openai",
+              "custom"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "base_url": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key_fingerprint": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "on_client_abort": {
+            "enum": [
+              "cancel",
+              "drain"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "owner": {
+            "enum": [
+              "org",
+              "project"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "provider_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "slug": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "upstream_model": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiProvidersResolveOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Providers.Resolve.Output",
+        "x-validate": null
+      },
       "GitRepo": {
         "properties": {
           "branches": {
@@ -1617,6 +1930,52 @@
         "x-struct": "Elixir.Ket.Ops.Environments.List.Output",
         "x-validate": null
       },
+      "AiDirectModel": {
+        "description": "direct access to `<provider slug>/<upstream_model>` in one environment (OD-57)",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "on_client_abort": {
+            "enum": [
+              "cancel",
+              "drain"
+            ],
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "provider_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "upstream_model": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiDirectModel",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.DirectModel",
+        "x-validate": null
+      },
       "GitTreesGetOutput": {
         "properties": {
           "commit": {
@@ -1933,6 +2292,139 @@
         "title": "ScriptHandlersStatsOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.ScriptHandlers.Stats.Output",
+        "x-validate": null
+      },
+      "AiProvidersPresetsOutput": {
+        "properties": {
+          "presets": {
+            "items": {
+              "properties": {
+                "api_type": {
+                  "description": "selects the adapter; custom = a project conversion script (04 §4.4)",
+                  "enum": [
+                    "openrouter",
+                    "anthropic",
+                    "google",
+                    "openai",
+                    "custom"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "auth": {
+                  "enum": [
+                    "default",
+                    "none"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "base_url": {
+                  "description": "<placeholders> must be replaced",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "headers": {
+                  "additionalProperties": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "description": "static extra headers (≤ 32); values may contain `{{apiKey}}`. Not secret: put credentials in api_key",
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "keyless": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "note": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "settings": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "api_version": {
+                      "description": "anthropic-version (default 2023-06-01)",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "h2_ok": {
+                      "type": "boolean",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "probe_path": {
+                      "description": "path of the test GET, overriding the apiType's",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "region": {
+                      "description": "compliance region tag (06 §5.13)",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "stream_batch_ms": {
+                      "maximum": 250,
+                      "minimum": 1,
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "supports_responses": {
+                      "type": "boolean",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "supports_stream": {
+                      "description": "custom: the script has convertStream",
+                      "type": "boolean",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "zdr": {
+                      "type": "boolean",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiProvidersPresetsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Providers.Presets.Output",
         "x-validate": null
       },
       "RevenueCustomersListOutput": {
@@ -7024,6 +7516,38 @@
         "x-struct": "Elixir.Ket.Ops.Git.DeployRequest",
         "x-validate": null
       },
+      "AiProvidersTestOutput": {
+        "properties": {
+          "error": {
+            "description": "provider_auth_failed, upstream_status, upstream_timeout, unreachable, nxdomain, blocked:<reason>, no_key",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "latency_ms": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ok": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "description": "the upstream HTTP status",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiProvidersTestOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Providers.Test.Output",
+        "x-validate": null
+      },
       "AdminConfigOutput": {
         "properties": {
           "config": {
@@ -7711,6 +8235,29 @@
         "title": "WebhookDelivery",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Webhooks.Delivery",
+        "x-validate": null
+      },
+      "AiDirectModelsListOutput": {
+        "properties": {
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/AiDirectModel"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiDirectModelsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.DirectModels.List.Output",
         "x-validate": null
       },
       "ComputedDefinition": {
@@ -12750,6 +13297,29 @@
         "title": "GroupPropertyDefinitions",
         "type": "array",
         "x-struct": "Elixir.Ket.Ops.Groups.PropertyDefinitions.Output",
+        "x-validate": null
+      },
+      "AiProvidersListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "providers": {
+            "items": {
+              "$ref": "#/components/schemas/AiProvider"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiProvidersListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Providers.List.Output",
         "x-validate": null
       },
       "ConnectorsListOutput": {
@@ -18839,6 +19409,81 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/ai/provider-presets": {
+      "get": {
+        "callbacks": {},
+        "description": "The shipped provider presets (OpenRouter, OpenAI, Anthropic, Google, Groq, Together, DeepSeek, xAI, Mistral,\nFireworks, vLLM, Ollama, LM Studio, Azure OpenAI, Bedrock Mantle): base_url, api_type, headers, auth and\nsettings that ai_providers.create's `preset` prefills. A preset is never referenced after the provider exists.\nA base_url with a <placeholder> (host, resource, region) must be replaced.\n",
+        "operationId": "ai_providers.presets",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "an environment (`env_...`) of the project (implies project scope): create restricts the provider to it; update rotates the key or disables an org provider only there; list and test use it",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "an environment (`env_...`) of the project (implies project scope): create restricts the provider to it; update rotates the key or disables an org provider only there; list and test use it",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Project id (`prj_...`): project scope (its providers plus the inherited org ones); absent = org scope",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "Project id (`prj_...`): project scope (its providers plus the inherited org ones); absent = org scope",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiProvidersPresetsOutput"
+                }
+              }
+            },
+            "description": "List AI provider presets"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List AI provider presets",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "ai:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/experiments/{id}/start": {
       "post": {
         "callbacks": {},
@@ -20157,6 +20802,198 @@
         "x-ket-permission": "pipelines:write",
         "x-ket-risk": "egress",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/environments/{env_id}/ai/direct-models": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the `<provider slug>/<upstream_model>` names that may be requested directly in this environment (the\nper-model direct access toggle, default off, OD-57), with their client-abort behaviour. Paged by provider then\nmodel, `limit` (default 50) and `after`; `provider_id` narrows to one provider.\n",
+        "operationId": "ai_direct_models.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only this provider's models (`prv_...`)",
+            "in": "query",
+            "name": "provider_id",
+            "required": false,
+            "schema": {
+              "description": "only this provider's models (`prv_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiDirectModelsListOutput"
+                }
+              }
+            },
+            "description": "List AI models with direct access"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List AI models with direct access",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "models"
+        },
+        "x-ket-permission": "ai:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "put": {
+        "callbacks": {},
+        "description": "Turns direct access to `<provider slug>/<upstream_model>` on or off in this environment (default off, OD-57).\nWhile on, a request naming that model goes straight to the provider instead of through an alias. The provider\nmust be usable in the environment (a project provider serving it, or an org provider the project has not\ndisabled or overridden). on_client_abort sets cancel or drain for these requests (04 §3.6).\n",
+        "operationId": "ai_direct_models.set",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "enabled": {
+                    "description": "true turns direct access on, false off",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "on_client_abort": {
+                    "description": "default cancel (04 §3.6)",
+                    "enum": [
+                      "cancel",
+                      "drain"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "provider_id": {
+                    "description": "a provider of the environment's effective set (`prv_...`)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "upstream_model": {
+                    "description": "the provider's model id",
+                    "maxLength": 256,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "provider_id",
+                  "upstream_model",
+                  "enabled"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.DirectModels.Set.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiDirectModel"
+                }
+              }
+            },
+            "description": "Turn direct access to an AI model on or off"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Turn direct access to an AI model on or off",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "production",
+        "x-ket-permission": "ai:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/layers": {
@@ -28560,6 +29397,103 @@
         "x-ket-permission": "scripts:read",
         "x-ket-risk": "read",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/orgs/{org_id}/ai/providers/{id}/test": {
+      "post": {
+        "callbacks": {},
+        "description": "Makes one cheap authenticated call to the provider (openai: GET /models; openrouter: GET /key; anthropic: GET\n/v1/models; google: GET /v1beta/models; custom or settings.probe_path: that path) with its key and headers, and\nreturns ok, the HTTP status and latency only, never a body. A project provider's key is per environment: pass\nenv_id. A failed test is still a successful call with ok false (401/403 = provider_auth_failed).\n",
+        "operationId": "ai_providers.test",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "provider id (`prv_...`)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "provider id (`prv_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "env_id": {
+                    "description": "an environment (`env_...`) of the project (implies project scope): create restricts the provider to it; update rotates the key or disables an org provider only there; list and test use it",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "description": "Project id (`prj_...`): project scope (its providers plus the inherited org ones); absent = org scope",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "timeout_ms": {
+                    "maximum": 30000,
+                    "minimum": 100,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.Providers.Test.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiProvidersTestOutput"
+                }
+              }
+            },
+            "description": "Test an AI provider"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Test an AI provider",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-permission": "ai:admin",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/projects/{project_id}/cohorts/{id}": {
@@ -40677,6 +41611,338 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/ai/providers": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists AI providers (baseUrl, apiType, headers, settings, key fingerprints; never the key). Org scope (org_id\nonly): the org-level providers. Project scope (project_id, optionally env_id): the effective set, the project's\nown providers (those serving env_id when given) plus the inherited org providers, each with owner, overridden_by\n(a project provider with the same slug wins) and disabled_in (envs the project turned it off in, null = all).\nPaged by slug, `limit` (default 50) and `after`.\n",
+        "operationId": "ai_providers.list",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "an environment (`env_...`) of the project (implies project scope): create restricts the provider to it; update rotates the key or disables an org provider only there; list and test use it",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "an environment (`env_...`) of the project (implies project scope): create restricts the provider to it; update rotates the key or disables an org provider only there; list and test use it",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Project id (`prj_...`): project scope (its providers plus the inherited org ones); absent = org scope",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "Project id (`prj_...`): project scope (its providers plus the inherited org ones); absent = org scope",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiProvidersListOutput"
+                }
+              }
+            },
+            "description": "List AI providers"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List AI providers",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "providers"
+        },
+        "x-ket-permission": "ai:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Creates a provider (R-8: data, not a vendor list). Org scope (org_id only; needs ai:admin granted at org\nscope): usable by every project, never custom, one key for all. Project scope (project_id): the project's own,\nfor every environment or only env_id; a project provider with an org provider's slug overrides it. apiType is\nopenrouter, anthropic, google, openai (any OpenAI-compatible server) or custom (needs script_id). The key is\nwrite-only and stored as a secret `ai_provider_<slug>_key` (per environment for projects): api_key, api_keys\nper env, or api_key_secret to reuse a project secret; keyless local servers need none. preset prefills fields.\nA model cannot pass keys.\n",
+        "operationId": "ai_providers.create",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "api_key": {
+                    "description": "the provider key (write-only): set for every environment the provider serves (or the target env_id); an org provider has one value for every project",
+                    "maxLength": 8192,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "api_key_secret": {
+                    "description": "use an existing project secret (name or `sec_` id) as the key",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "api_keys": {
+                    "additionalProperties": {
+                      "maxLength": 8192,
+                      "minLength": 1,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "per-environment keys `{env_id: key}` (project providers, write-only)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "api_type": {
+                    "description": "selects the adapter; custom = a project conversion script (04 §4.4)",
+                    "enum": [
+                      "openrouter",
+                      "anthropic",
+                      "google",
+                      "openai",
+                      "custom"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "auth": {
+                    "description": "none drops the apiType's default auth header (when headers carry their own)",
+                    "enum": [
+                      "default",
+                      "none"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "base_url": {
+                    "description": "upstream root, e.g. https://api.openai.com/v1",
+                    "maxLength": 2048,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "env_id": {
+                    "description": "an environment (`env_...`) of the project (implies project scope): create restricts the provider to it; update rotates the key or disables an org provider only there; list and test use it",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "headers": {
+                    "additionalProperties": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "static extra headers (≤ 32); values may contain `{{apiKey}}`. Not secret: put credentials in api_key",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "description": "display name (default: preset name or slug)",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "preset": {
+                    "description": "a preset id (ai_providers.presets) that prefills base_url, api_type, headers, auth, settings",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "description": "Project id (`prj_...`): project scope (its providers plus the inherited org ones); absent = org scope",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "script_id": {
+                    "description": "custom only: the project's js conversion script (`scr_` or slug)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "settings": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "api_version": {
+                        "description": "anthropic-version (default 2023-06-01)",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "h2_ok": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "probe_path": {
+                        "description": "path of the test GET, overriding the apiType's",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "region": {
+                        "description": "compliance region tag (06 §5.13)",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "stream_batch_ms": {
+                        "maximum": 250,
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "supports_responses": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "supports_stream": {
+                        "description": "custom: the script has convertStream",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "zdr": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "slug": {
+                    "description": "`[a-z0-9][a-z0-9_-]{0,31}`, unique per owner; direct model names are `<slug>/<model>`",
+                    "maxLength": 32,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "slug"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.Providers.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiProvider"
+                }
+              }
+            },
+            "description": "Create an AI provider"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create an AI provider",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "production",
+        "x-ket-permission": "ai:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/projects/{project_id}/cohorts": {
       "get": {
         "callbacks": {},
@@ -43880,6 +45146,70 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/environments/{env_id}/ai/resolve": {
+      "get": {
+        "callbacks": {},
+        "description": "Resolves `<slug>/<upstream_model>` the way the proxy does in this environment: the provider with that slug in\nthe effective set (project provider first, then org; org providers the project disabled are absent), then the\nmodel's direct access toggle (ai_direct_models.set). Errors: unknown_model (404), model_not_allowed (403, toggle\noff), no_healthy_target (503, provider disabled or without a key value here).\n",
+        "operationId": "ai_providers.resolve",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`<provider slug>/<upstream model>`",
+            "in": "query",
+            "name": "model",
+            "required": true,
+            "schema": {
+              "description": "`<provider slug>/<upstream model>`",
+              "maxLength": 300,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiProvidersResolveOutput"
+                }
+              }
+            },
+            "description": "Resolve a direct AI model name"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Resolve a direct AI model name",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "ai:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/projects/{project_id}/scripts/{script_id}/versions": {
       "get": {
         "callbacks": {},
@@ -46095,6 +47425,409 @@
         "x-ket-permission": "scripts:read",
         "x-ket-risk": "read",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/orgs/{org_id}/ai/providers/{id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Deletes a provider of the scope's owner (an org provider only at org scope; a project disables it instead).\nIts direct-model toggles and project disables go with it, and the key secret Ket created for it is erased unless\nanother provider uses it. `<slug>/<model>` names stop resolving to it at once (an org provider of the same slug\ntakes over for projects that override it). Cannot be undone.\n",
+        "operationId": "ai_providers.delete",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "provider id (`prv_...`)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "provider id (`prv_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "an environment (`env_...`) of the project (implies project scope): create restricts the provider to it; update rotates the key or disables an org provider only there; list and test use it",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "an environment (`env_...`) of the project (implies project scope): create restricts the provider to it; update rotates the key or disables an org provider only there; list and test use it",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Project id (`prj_...`): project scope (its providers plus the inherited org ones); absent = org scope",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "Project id (`prj_...`): project scope (its providers plus the inherited org ones); absent = org scope",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiProvider"
+                }
+              }
+            },
+            "description": "Delete an AI provider"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete an AI provider",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "destructive",
+        "x-ket-permission": "ai:admin",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "org"
+      },
+      "get": {
+        "callbacks": {},
+        "description": "Reads one provider: org scope sees org providers, project scope its own and the org's (with overridden_by and\ndisabled_in). The apiKey is write-only: has_key and the key secret's per-environment version and fingerprint\nare shown, never the value.\n",
+        "operationId": "ai_providers.get",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "provider id (`prv_...`)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "provider id (`prv_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "an environment (`env_...`) of the project (implies project scope): create restricts the provider to it; update rotates the key or disables an org provider only there; list and test use it",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "an environment (`env_...`) of the project (implies project scope): create restricts the provider to it; update rotates the key or disables an org provider only there; list and test use it",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Project id (`prj_...`): project scope (its providers plus the inherited org ones); absent = org scope",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "Project id (`prj_...`): project scope (its providers plus the inherited org ones); absent = org scope",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiProvider"
+                }
+              }
+            },
+            "description": "Get an AI provider"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an AI provider",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "ai:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes a provider of the scope's owner: name, base_url, api_type, script_id, headers, auth, settings,\ndisabled, and the key (api_key rotates the value in every environment the provider serves, or only env_id;\napi_keys; api_key_secret; remove_key). Rotation keeps the old key value readable for 24 h for in-flight calls.\nUnder a project scope an org provider only takes disabled (writes a project or env disable; the org row is never\nedited); override it by creating a project provider with its slug. Org providers need ai:admin at org scope. A\nmodel cannot pass keys.\n",
+        "operationId": "ai_providers.update",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "provider id (`prv_...`)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "provider id (`prv_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "api_key": {
+                    "description": "the provider key (write-only): set for every environment the provider serves (or the target env_id); an org provider has one value for every project",
+                    "maxLength": 8192,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "api_key_secret": {
+                    "description": "use an existing project secret (name or `sec_` id) as the key",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "api_keys": {
+                    "additionalProperties": {
+                      "maxLength": 8192,
+                      "minLength": 1,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "per-environment keys `{env_id: key}` (project providers, write-only)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "api_type": {
+                    "description": "selects the adapter; custom = a project conversion script (04 §4.4)",
+                    "enum": [
+                      "openrouter",
+                      "anthropic",
+                      "google",
+                      "openai",
+                      "custom"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "auth": {
+                    "enum": [
+                      "default",
+                      "none"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "base_url": {
+                    "maxLength": 2048,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "disabled": {
+                    "description": "turn the provider off; for an org provider under a project scope: for this project (or env_id)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "env_id": {
+                    "description": "an environment (`env_...`) of the project (implies project scope): create restricts the provider to it; update rotates the key or disables an org provider only there; list and test use it",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "headers": {
+                    "additionalProperties": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "static extra headers (≤ 32); values may contain `{{apiKey}}`. Not secret: put credentials in api_key",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "description": "Project id (`prj_...`): project scope (its providers plus the inherited org ones); absent = org scope",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "remove_key": {
+                    "description": "make the provider keyless (the secret is kept)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "script_id": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "settings": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "api_version": {
+                        "description": "anthropic-version (default 2023-06-01)",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "h2_ok": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "probe_path": {
+                        "description": "path of the test GET, overriding the apiType's",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "region": {
+                        "description": "compliance region tag (06 §5.13)",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "stream_batch_ms": {
+                        "maximum": 250,
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "supports_responses": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "supports_stream": {
+                        "description": "custom: the script has convertStream",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "zdr": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.Providers.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiProvider"
+                }
+              }
+            },
+            "description": "Update an AI provider"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Update an AI provider",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "production",
+        "x-ket-permission": "ai:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/policies/{id}/assignment": {
@@ -51853,6 +53586,9 @@
   ],
   "servers": [],
   "tags": [
+    {
+      "name": "ai"
+    },
     {
       "name": "cohorts"
     },
