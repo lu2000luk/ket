@@ -34,6 +34,8 @@ defmodule Ket.AI do
   `ai_conversations.*`.
   Generated media (#141): `Ket.AI.Media` (env media settings, stored outputs, `/ai/v1/outputs`) and its daily
   retention job `Ket.AI.Jobs.PruneMedia`.
+  OpenRouter parity (§25.1, #162): `Ket.AI.Variants` (model variant suffixes) and `Ket.AI.RequestPresets` (versioned
+  request presets with env labels); Ops `ai_presets.*`.
   """
   use Boundary,
     deps: [
@@ -120,6 +122,10 @@ defmodule Ket.AI do
       Redact.PII,
       Redacted,
       Relay,
+      RequestPreset,
+      RequestPresetLabel,
+      RequestPresetVersion,
+      RequestPresets,
       Router,
       Router.Health,
       Router.Sticky,
@@ -135,6 +141,7 @@ defmodule Ket.AI do
       Translate.Stream,
       Usage,
       VirtualKey,
+      Variants,
       Window
     ]
 

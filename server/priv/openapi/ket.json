@@ -4938,6 +4938,136 @@
         "x-struct": "Elixir.Ket.Ops.Events.Capture.Output",
         "x-validate": null
       },
+      "AiPresetsVersionsOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "versions": {
+            "items": {
+              "properties": {
+                "inserted_at": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "note": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "template": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "guardrails": {
+                      "description": "guardrail ids or names; a request cannot remove them",
+                      "items": {
+                        "maxLength": 128,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "maxItems": 50,
+                      "type": "array",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "log_level": {
+                      "enum": [
+                        "none",
+                        "metadata",
+                        "full"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "model": {
+                      "description": "alias, <provider>/<model> or ket.auto, variant suffixes allowed (smart:nitro); used by model @preset/<name>",
+                      "maxLength": 512,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "params": {
+                      "additionalProperties": true,
+                      "description": "request fields applied when the request omits them (not model, stream, preset)",
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "plugins": {
+                      "description": "OpenRouter plugins [{id, ...}] when the request has none",
+                      "items": {
+                        "additionalProperties": true,
+                        "required": [
+                          "id"
+                        ],
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "maxItems": 20,
+                      "type": "array",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "provider": {
+                      "additionalProperties": true,
+                      "description": "OpenRouter provider{} preferences; the request's keys win",
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "system": {
+                      "description": "system prompt when the request has none",
+                      "maxLength": 32768,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "transforms": {
+                      "items": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "maxItems": 20,
+                      "type": "array",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "version": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiPresetsVersionsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.RequestPresets.Versions.Output",
+        "x-validate": null
+      },
       "EnvironmentDetail": {
         "properties": {
           "config_version": {
@@ -5139,6 +5269,29 @@
         "title": "AiGuardrail",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.Guardrail",
+        "x-validate": null
+      },
+      "AiPresetsListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "presets": {
+            "items": {
+              "$ref": "#/components/schemas/AiPreset"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiPresetsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.RequestPresets.List.Output",
         "x-validate": null
       },
       "IngestSettings": {
@@ -6301,6 +6454,185 @@
         "x-struct": "Elixir.Ket.Ops.Users.Get.Output",
         "x-validate": null
       },
+      "AiPreset": {
+        "description": "a request preset (04 §25.1) at one version, with its env labels (label → version per environment)",
+        "properties": {
+          "description": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "labels": {
+            "items": {
+              "properties": {
+                "env_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "label": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "updated_at": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "version": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "latest_version": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "note": {
+            "description": "the version's change note",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "template": {
+            "additionalProperties": false,
+            "properties": {
+              "guardrails": {
+                "description": "guardrail ids or names; a request cannot remove them",
+                "items": {
+                  "maxLength": 128,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "maxItems": 50,
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "log_level": {
+                "enum": [
+                  "none",
+                  "metadata",
+                  "full"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "model": {
+                "description": "alias, <provider>/<model> or ket.auto, variant suffixes allowed (smart:nitro); used by model @preset/<name>",
+                "maxLength": 512,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "params": {
+                "additionalProperties": true,
+                "description": "request fields applied when the request omits them (not model, stream, preset)",
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "plugins": {
+                "description": "OpenRouter plugins [{id, ...}] when the request has none",
+                "items": {
+                  "additionalProperties": true,
+                  "required": [
+                    "id"
+                  ],
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "maxItems": 20,
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "provider": {
+                "additionalProperties": true,
+                "description": "OpenRouter provider{} preferences; the request's keys win",
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "system": {
+                "description": "system prompt when the request has none",
+                "maxLength": 32768,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "transforms": {
+                "items": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "maxItems": 20,
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version": {
+            "description": "the version shown",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiPreset",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.RequestPreset",
+        "x-validate": null
+      },
       "ScriptRuntime": {
         "properties": {
           "api_versions": {
@@ -6937,6 +7269,40 @@
         "x-struct": "Elixir.Ket.Ops.Insights.WebLive.Output",
         "x-validate": null
       },
+      "AiPresetsSetLabelOutput": {
+        "properties": {
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "label": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "preset": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "previous_version": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiPresetsSetLabelOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.RequestPresets.SetLabel.Output",
+        "x-validate": null
+      },
       "AiAliasesResolveOutput": {
         "properties": {
           "model": {
@@ -7508,6 +7874,78 @@
         "title": "AiProvidersSimulateConvertOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.Providers.SimulateConvert.Output",
+        "x-validate": null
+      },
+      "AiPresetsRenderOutput": {
+        "properties": {
+          "body": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "guardrails": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "log_level": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "model": {
+            "description": "the model routing resolves",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "preset": {
+            "nullable": true,
+            "properties": {
+              "id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "label": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "name": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "version": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "variant": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiPresetsRenderOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.RequestPresets.Render.Output",
         "x-validate": null
       },
       "EventsUpdatePropertyOutput": {
@@ -8324,6 +8762,34 @@
         "title": "GitBlobsGetOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Git.BlobsGet.Output",
+        "x-validate": null
+      },
+      "AiPresetsDeleteLabelOutput": {
+        "properties": {
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "label": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "preset": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiPresetsDeleteLabelOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.RequestPresets.DeleteLabel.Output",
         "x-validate": null
       },
       "ConsentConfig": {
@@ -22555,6 +23021,93 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/ai/presets/render": {
+      "post": {
+        "callbacks": {},
+        "description": "Shows what the proxy does with a request body before routing (04 §25.1), without calling a model: the preset\nit names (model \"@preset/<name>[@label]\" or field preset) merged in with request fields winning, the variant\nsuffixes split off the model (:nitro, :floor, :free, :online, :thinking, :extended), the guardrails that will\nrun (the preset's plus the request's) and the resulting body. Unknown presets or labels are unknown_model;\nan unknown suffix is invalid_model_variant.\n",
+        "operationId": "ai_presets.render",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "body": {
+                    "additionalProperties": true,
+                    "description": "a request body, e.g. {model: \"@preset/support\", messages: [...]}",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "format": {
+                    "description": "the ingress format of body (default oa_chat)",
+                    "enum": [
+                      "oa_chat",
+                      "oa_resp",
+                      "an_msg"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "body"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.RequestPresets.Render.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiPresetsRenderOutput"
+                }
+              }
+            },
+            "description": "Render an AI request through its preset"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Render an AI request through its preset",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "ai:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/flags/{key}/diff": {
       "get": {
         "callbacks": {},
@@ -26897,6 +27450,182 @@
         ],
         "x-ket-confirm": "production",
         "x-ket-permission": "experiments:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/ai/presets/{preset}/labels/{label}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Removes a label of a request preset in one environment; requests naming that label then fail with unknown_model.",
+        "operationId": "ai_presets.delete_label",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "preset id (`pst_...`) or name",
+            "in": "path",
+            "name": "preset",
+            "required": true,
+            "schema": {
+              "description": "preset id (`pst_...`) or name",
+              "maxLength": 128,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "an env label, e.g. production or staging",
+            "in": "path",
+            "name": "label",
+            "required": true,
+            "schema": {
+              "description": "an env label, e.g. production or staging",
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiPresetsDeleteLabelOutput"
+                }
+              }
+            },
+            "description": "Remove an AI preset label"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Remove an AI preset label",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "production",
+        "x-ket-permission": "ai:write",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "environment"
+      },
+      "put": {
+        "callbacks": {},
+        "description": "Moves (or creates) a label of a request preset in one environment to a version (04 §25.1). Requests naming\n\"@preset/<name>@<label>\" (or preset \"<name>@<label>\") in this environment use that version. Moving the label\nback to the previous version is the rollback; the audit row keeps both versions.\n",
+        "operationId": "ai_presets.set_label",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "preset id (`pst_...`) or name",
+            "in": "path",
+            "name": "preset",
+            "required": true,
+            "schema": {
+              "description": "preset id (`pst_...`) or name",
+              "maxLength": 128,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "an env label, e.g. production or staging",
+            "in": "path",
+            "name": "label",
+            "required": true,
+            "schema": {
+              "description": "an env label, e.g. production or staging",
+              "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "version": {
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "version"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.RequestPresets.SetLabel.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiPresetsSetLabelOutput"
+                }
+              }
+            },
+            "description": "Point an AI preset label at a version"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Point an AI preset label at a version",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "production",
+        "x-ket-permission": "ai:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
@@ -48013,6 +48742,340 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/projects/{project_id}/ai/presets/{preset}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Deletes a request preset and its env labels; requests naming it then fail with unknown_model.",
+        "operationId": "ai_presets.delete",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "preset id (`pst_...`) or name",
+            "in": "path",
+            "name": "preset",
+            "required": true,
+            "schema": {
+              "description": "preset id (`pst_...`) or name",
+              "maxLength": 128,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiPreset"
+                }
+              }
+            },
+            "description": "Delete an AI request preset"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete an AI request preset",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "destructive",
+        "x-ket-permission": "ai:write",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "project"
+      },
+      "get": {
+        "callbacks": {},
+        "description": "Reads one request preset by id or name at a version (default the latest), with its env labels.",
+        "operationId": "ai_presets.get",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "preset id (`pst_...`) or name",
+            "in": "path",
+            "name": "preset",
+            "required": true,
+            "schema": {
+              "description": "preset id (`pst_...`) or name",
+              "maxLength": 128,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "default the latest",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "description": "default the latest",
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiPreset"
+                }
+              }
+            },
+            "description": "Get an AI request preset"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an AI request preset",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "ai:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes a request preset's name or description, and its template: each given template field replaces the\nlatest version's, `unset` removes fields. A changed template is stored as a new immutable version (latest);\nenvironment labels keep pointing at their versions until moved with ai_presets.set_label, so pinned\nenvironments do not change.\n",
+        "operationId": "ai_presets.update",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "preset id (`pst_...`) or name",
+            "in": "path",
+            "name": "preset",
+            "required": true,
+            "schema": {
+              "description": "preset id (`pst_...`) or name",
+              "maxLength": 128,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "description": {
+                    "maxLength": 2000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "guardrails": {
+                    "description": "guardrail ids or names; a request cannot remove them",
+                    "items": {
+                      "maxLength": 128,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "log_level": {
+                    "enum": [
+                      "none",
+                      "metadata",
+                      "full"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "model": {
+                    "description": "alias, <provider>/<model> or ket.auto, variant suffixes allowed (smart:nitro); used by model @preset/<name>",
+                    "maxLength": 512,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "note": {
+                    "description": "the new version's note",
+                    "maxLength": 2000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "params": {
+                    "additionalProperties": true,
+                    "description": "request fields applied when the request omits them (not model, stream, preset)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "plugins": {
+                    "description": "OpenRouter plugins [{id, ...}] when the request has none",
+                    "items": {
+                      "additionalProperties": true,
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 20,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "provider": {
+                    "additionalProperties": true,
+                    "description": "OpenRouter provider{} preferences; the request's keys win",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "system": {
+                    "description": "system prompt when the request has none",
+                    "maxLength": 32768,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "transforms": {
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 20,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "unset": {
+                    "description": "template fields to remove",
+                    "items": {
+                      "enum": [
+                        "model",
+                        "provider",
+                        "params",
+                        "system",
+                        "plugins",
+                        "transforms",
+                        "guardrails",
+                        "log_level"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.RequestPresets.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiPreset"
+                }
+              }
+            },
+            "description": "Update an AI request preset"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Update an AI request preset",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "ai:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
+      }
+    },
     "/api/v1/environments/{env_id}/approval-requests/{id}/approve": {
       "post": {
         "callbacks": {},
@@ -58439,6 +59502,252 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/projects/{project_id}/ai/presets": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the project's request presets (04 §25.1) by name, each at its latest version with every environment's\nlabels. A preset is a named request template (model or alias, provider{} preferences, params, system prompt,\nplugins, transforms, guardrails, log level) used as model \"@preset/<name>\" or as the body field preset next\nto a model. Paged by `limit` and `after`.\n",
+        "operationId": "ai_presets.list",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiPresetsListOutput"
+                }
+              }
+            },
+            "description": "List AI request presets"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List AI request presets",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "presets"
+        },
+        "x-ket-permission": "ai:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Creates a request preset (04 §25.1) at version 1. Template fields: model (an alias, <provider>/<model> or\nket.auto, variant suffixes like :nitro allowed), provider (OpenRouter provider{} preferences), params (request\nfields used when the request omits them), system (system prompt when the request has none), plugins,\ntransforms, guardrails (always applied: a request cannot remove them) and log_level (none, metadata, full).\nRequests use it as model \"@preset/<name>[@<label>|@<version>]\" or body preset \"<name>\" next to their own\nmodel; request fields override the preset. Names are unique in the project (conflict).\n",
+        "operationId": "ai_presets.create",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "description": {
+                    "maxLength": 2000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "guardrails": {
+                    "description": "guardrail ids or names; a request cannot remove them",
+                    "items": {
+                      "maxLength": 128,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "log_level": {
+                    "enum": [
+                      "none",
+                      "metadata",
+                      "full"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "model": {
+                    "description": "alias, <provider>/<model> or ket.auto, variant suffixes allowed (smart:nitro); used by model @preset/<name>",
+                    "maxLength": 512,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "description": "used as @preset/<name>",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "note": {
+                    "description": "version 1's change note",
+                    "maxLength": 2000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "params": {
+                    "additionalProperties": true,
+                    "description": "request fields applied when the request omits them (not model, stream, preset)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "plugins": {
+                    "description": "OpenRouter plugins [{id, ...}] when the request has none",
+                    "items": {
+                      "additionalProperties": true,
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 20,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "provider": {
+                    "additionalProperties": true,
+                    "description": "OpenRouter provider{} preferences; the request's keys win",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "system": {
+                    "description": "system prompt when the request has none",
+                    "maxLength": 32768,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "transforms": {
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 20,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.RequestPresets.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiPreset"
+                }
+              }
+            },
+            "description": "Create an AI request preset"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create an AI request preset",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "ai:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
+      }
+    },
     "/c/v1/values/{key}": {
       "get": {
         "callbacks": {},
@@ -60091,6 +61400,100 @@
         "x-ket-permission": "ai:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/projects/{project_id}/ai/presets/{preset}/versions": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists a request preset's immutable versions, newest first, with templates and notes. Paged by `limit` and `after`.",
+        "operationId": "ai_presets.versions",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "preset id (`pst_...`) or name",
+            "in": "path",
+            "name": "preset",
+            "required": true,
+            "schema": {
+              "description": "preset id (`pst_...`) or name",
+              "maxLength": 128,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiPresetsVersionsOutput"
+                }
+              }
+            },
+            "description": "List an AI request preset's versions"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List an AI request preset's versions",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "versions"
+        },
+        "x-ket-permission": "ai:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/environments/{env_id}/export_destinations": {

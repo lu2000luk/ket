@@ -506,6 +506,7 @@ Registered prefixes (all plan files MUST use these; add new ones here):
 | `grd` | AI guardrail (04) | `stm` | satisfaction model (04) |
 | `dst` | eval dataset (04) | `evl` | evaluator (04) |
 | `evr` | eval run (04) | `fsc` | flag scheduled change (05) |
+| `pst` | AI request preset (04 §25.1) | | |
 | `frp` | flag rollout plan (05) | `met` | experiment metric (05) |
 | `lyr` | experiment layer (05) | `chn` | messaging channel (05) |
 | `sub` | subscription preference (05) | `enr` | journey enrollment (05) |
@@ -1086,7 +1087,7 @@ Risks
 
 ### 9.2 Errors
 
-`%Ket.Error{code: atom, message: String.t, details: map, status: 400..599}`. Codes are snake_case and stable (documented in API reference): `invalid_input`, `invalid_id`, `not_found`, `forbidden`, `unauthenticated`, `conflict`, `rate_limited`, `quota_exceeded`, `query_concurrency`, `deadline_exceeded`, `upstream_error`, `unavailable`, `confirmation_required`, `identity_unverified`, `reauth_required`, `sso_required`, `tail_limit`, `forbidden_capability`, `effect_rejected`, `hook_failed`, `compute_failed`, `script_error`; AI (04 §2.4): `budget_exceeded`, `model_not_allowed`, `unknown_model`, `unsupported_feature`, `guardrail_blocked`, `no_healthy_target`, `upstream_timeout`, `context_length_exceeded`, `provider_auth_failed`, `provider_script_failed`; flags/messaging (05 §20): `invalid_expression`, `flag_not_found`, `prerequisite_cycle`, `experiment_locked`, `journey_invalid`, `template_invalid`, `consent_required`, `channel_unverified`. `invalid_input` carries `details.reason` (e.g. `reserved_key`, `reserved_alias`). `quota_exceeded` is only for resource limits (KV value size, script limits), never billing. HTTP responses use RFC 9457 `application/problem+json` with `type: "<KET_DOCS_URL>/reference/errors.md#<code>"` (the install's own bundled markdown; there is no Ket docs domain, OD-75), plus `code` and `request_id`.
+`%Ket.Error{code: atom, message: String.t, details: map, status: 400..599}`. Codes are snake_case and stable (documented in API reference): `invalid_input`, `invalid_id`, `not_found`, `forbidden`, `unauthenticated`, `conflict`, `rate_limited`, `quota_exceeded`, `query_concurrency`, `deadline_exceeded`, `upstream_error`, `unavailable`, `confirmation_required`, `identity_unverified`, `reauth_required`, `sso_required`, `tail_limit`, `forbidden_capability`, `effect_rejected`, `hook_failed`, `compute_failed`, `script_error`; AI (04 §2.4): `budget_exceeded`, `model_not_allowed`, `unknown_model`, `unsupported_feature`, `guardrail_blocked`, `no_healthy_target`, `upstream_timeout`, `context_length_exceeded`, `provider_auth_failed`, `provider_script_failed`, `invalid_model_variant` (04 §25.1); flags/messaging (05 §20): `invalid_expression`, `flag_not_found`, `prerequisite_cycle`, `experiment_locked`, `journey_invalid`, `template_invalid`, `consent_required`, `channel_unverified`. `invalid_input` carries `details.reason` (e.g. `reserved_key`, `reserved_alias`). `quota_exceeded` is only for resource limits (KV value size, script limits), never billing. HTTP responses use RFC 9457 `application/problem+json` with `type: "<KET_DOCS_URL>/reference/errors.md#<code>"` (the install's own bundled markdown; there is no Ket docs domain, OD-75), plus `code` and `request_id`.
 
 ### 9.3 Ops registry (single source for REST, MCP, agent)
 
