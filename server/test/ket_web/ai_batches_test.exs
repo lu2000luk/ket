@@ -54,7 +54,7 @@ defmodule KetWeb.AIBatchesTest do
       })
 
     {:ok, sk, _} = Keys.issue(%{kind: :sk, org_id: org.id, env_id: env.id, name: "sk"})
-    {:ok, vk, _} = Keys.issue(%{kind: :vk, org_id: org.id, env_id: env.id, name: "vk"})
+    {:ok, vk, vk_key} = Keys.issue(%{kind: :vk, org_id: org.id, env_id: env.id, name: "vk"})
     target = %{org_id: org.id, project_id: prj.id}
 
     providers =
@@ -106,10 +106,13 @@ defmodule KetWeb.AIBatchesTest do
 
     %{
       env: env.id,
+      org_id: org.id,
+      prj_id: prj.id,
       port: port,
       providers: providers,
       sk: sk,
       vk: vk,
+      vk_id: vk_key.id,
       admin: %Actor{kind: :member, id: mem.id, org_id: org.id, request_id: "req-1"}
     }
   end
@@ -267,7 +270,10 @@ defmodule KetWeb.AIBatchesTest do
 
     assert request(c, "GET", "/ai/v1/files?purpose=vision").json["data"] == []
     assert request(c, "GET", "/ai/v1/files/#{id}").json["id"] == id
-    assert request(c, "GET", "/ai/v1/files/#{id}/content").body == data
+    content = request(c, "GET", "/ai/v1/files/#{id}/content")
+    assert content.body == data
+    assert {"x-content-type-options", "nosniff"} in content.headers
+    assert {"content-disposition", "attachment"} in content.headers
 
     # a vk key sees only its own files
     assert request(c, "GET", "/ai/v1/files/#{id}", nil, key: c.vk).status == 404
@@ -446,7 +452,7 @@ defmodule KetWeb.AIBatchesTest do
     events(25)
 
     b2 = submit(c, chat_lines(2, "oai/gpt-5-mini"))
-    later = System.os_time(:second) + 2 * 86_400
+    later = System.os_time(:second) + 86_400 + 60
     run(b2["id"], now: later)
     assert %{"status" => "expired"} = request(c, "GET", "/ai/v1/batches/#{b2["id"]}").json
   end
@@ -497,6 +503,125 @@ defmodule KetWeb.AIBatchesTest do
     assert id == ok["id"]
     assert request(c, "GET", "/ai/v1/batches/#{id}", nil, key: c.vk).status == 404
     assert request(c, "GET", "/ai/v1/batches", nil, key: c.vk).json["data"] == []
+  end
+
+  # --- review fixes -------------------------------------------------------------------------------------------------
+
+  test "batch output over the upload cap is still written; the batch completes with it", c do
+    b = submit(c, chat_lines(2, "oor/openai/gpt-4o-mini"))
+
+    Application.put_env(:ket, Ket.AI,
+      allow_hosts: ["127.0.0.1"],
+      keepalive_ms: 50,
+      max_file_bytes: 10
+    )
+
+    assert :done = Batches.step(b["id"])
+    b = request(c, "GET", "/ai/v1/batches/#{b["id"]}").json
+    assert %{"status" => "completed", "request_counts" => %{"completed" => 2}} = b
+    assert length(output(c, b["output_file_id"])) == 2
+    events(2)
+  end
+
+  test "a running batch's input is kept: no delete, no prune; unreadable input fails the batch",
+       c do
+    f =
+      upload(c, jsonl(chat_lines(30, "oor/openai/gpt-4o-mini")), "batch", nil, [
+        {"expires_after[anchor]", "created_at"},
+        {"expires_after[seconds]", "3600"}
+      ]).json["id"]
+
+    b =
+      request(c, "POST", "/ai/v1/batches", %{
+        "input_file_id" => f,
+        "endpoint" => "/v1/chat/completions",
+        "completion_window" => "24h"
+      }).json
+
+    assert request(c, "DELETE", "/ai/v1/files/#{f}").status == 409
+    assert {:ok, 0} = Files.prune(now: DateTime.add(DateTime.utc_now(), 7200, :second))
+
+    {:again, _} = Batches.step(b["id"])
+    Ket.Storage.delete(Repo.get(Ket.AI.StoredFile, f).storage_key)
+    assert :done = Batches.step(b["id"])
+
+    assert %{"status" => "failed", "errors" => %{"data" => [%{"code" => "input_file_gone"}]}} =
+             request(c, "GET", "/ai/v1/batches/#{b["id"]}").json
+
+    assert request(c, "DELETE", "/ai/v1/files/#{f}").status == 200
+  end
+
+  test "a batch that has not ended 6 hours past its window fails", c do
+    b = submit(c, chat_lines(1, "oai/gpt-5-mini"))
+    later = System.os_time(:second) + 86_400 + 6 * 3_600 + 60
+    assert :done = Batches.step(b["id"], now: later)
+
+    assert %{"status" => "failed", "errors" => %{"data" => [%{"code" => "not_ended"}]}} =
+             request(c, "GET", "/ai/v1/batches/#{b["id"]}").json
+  end
+
+  test "an explicit batch model must agree with the lines' models", c do
+    f = upload(c, jsonl(chat_lines(1, "oai/gpt-5-mini"))).json["id"]
+
+    r =
+      request(c, "POST", "/ai/v1/batches", %{
+        "input_file_id" => f,
+        "endpoint" => "/v1/chat/completions",
+        "completion_window" => "24h",
+        "model" => "oor/openai/gpt-4o-mini"
+      })
+
+    assert r.status == 400
+    assert r.json["error"]["message"] =~ "another model"
+  end
+
+  test "vk keys: capped open batches and file bytes, uploads expire by default", c do
+    Application.put_env(:ket, Ket.AI,
+      allow_hosts: ["127.0.0.1"],
+      keepalive_ms: 50,
+      vk_max_open_batches: 1,
+      vk_max_file_bytes: 10
+    )
+
+    r = upload(c, "hello", "user_data", c.vk)
+    assert r.status == 200
+    assert is_integer(r.json["expires_at"])
+    file_id = r.json["id"]
+    r = upload(c, "hello!", "user_data", c.vk)
+    assert {r.status, r.json["error"]["code"]} == {429, "rate_limited"}
+
+    Repo.insert!(%Ket.AI.Batch{
+      id: Ket.ID.generate("batch"),
+      org_id: c.org_id,
+      project_id: c.prj_id,
+      env_id: c.env,
+      key_id: c.vk_id,
+      owner: "vk",
+      provider_id: c.providers["oai"],
+      model: "oai/gpt-5-mini",
+      upstream_model: "gpt-5-mini",
+      endpoint: "/v1/chat/completions",
+      mode: :native,
+      status: :in_progress,
+      input_file_id: file_id,
+      completion_window: "24h",
+      expires_at: DateTime.add(DateTime.utc_now(), 86_400, :second)
+    })
+
+    r =
+      request(c, "POST", "/ai/v1/batches", %{"input_file_id" => "file_x"}, key: c.vk)
+
+    assert {r.status, r.json["error"]["code"]} == {429, "rate_limited"}
+  end
+
+  test "malformed query params and a non-multipart upload are 400 invalid_input", c do
+    for path <- ["/ai/v1/files?limit[]=1", "/ai/v1/files?purpose[]=x", "/ai/v1/batches?after[]=x"] do
+      r = request(c, "GET", path)
+      assert {r.status, r.json["error"]["code"]} == {400, "invalid_input"}, path
+    end
+
+    r = request(c, "POST", "/ai/v1/files", %{"purpose" => "batch"})
+    assert {r.status, r.json["error"]["code"]} == {400, "invalid_input"}
   end
 
   # --- Ops ----------------------------------------------------------------------------------------------------------

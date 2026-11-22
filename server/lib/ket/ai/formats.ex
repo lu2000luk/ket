@@ -237,7 +237,11 @@ defmodule Ket.AI.Formats do
          body: body,
          items: 1,
          est_input_tokens: 0,
-         est_units: %{audio_seconds_in: Audio.duration(file["data"]) || 0}
+         # the header is the caller's: never below what the bytes must hold
+         est_units: %{
+           audio_seconds_in:
+             max(Audio.duration(file["data"]) || 0, Audio.min_seconds(file["data"]))
+         }
        }}
     end
   end

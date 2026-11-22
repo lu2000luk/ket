@@ -154,6 +154,9 @@ defmodule KetWeb.AI.Proxy do
 
       _ in [Plug.Parsers.ParseError, Plug.Parsers.BadEncodingError, Plug.BadRequestError] ->
         {:error, Error.new(:invalid_input, "the multipart body could not be parsed"), conn}
+
+      Plug.Parsers.UnsupportedMediaTypeError ->
+        {:error, Error.new(:invalid_input, "the body is multipart/form-data"), conn}
     end
   end
 
@@ -217,6 +220,7 @@ defmodule KetWeb.AI.Proxy do
          :ok <- documents_ok(req, t, entry),
          :ok <- images_ok(req, egress, snap),
          {:ok, adapter} <- adapter(t.provider),
+         :ok <- custom_ok(adapter, format, req),
          {:ok, req, warnings} <- fit(egress, req, lenient?(conn)) do
       body = with_params(req.body, t)
 
@@ -251,6 +255,20 @@ defmodule KetWeb.AI.Proxy do
        }}
     end
   end
+
+  # a custom provider's script takes the chat client formats with JSON bodies only (03 §7 `AiClientFormat`)
+  defp custom_ok(Custom, format, req) do
+    if Custom.client_format?(format) and is_binary(req.raw),
+      do: :ok,
+      else:
+        {:error,
+         Error.new(
+           :unsupported_feature,
+           "a custom provider serves only #{Enum.join(Custom.client_formats(), ", ")} requests"
+         )}
+  end
+
+  defp custom_ok(_adapter, _format, _req), do: :ok
 
   # the resolved alias or catalog row must have the endpoint's kind; a model missing from the catalog is unchecked
   defp kind_ok(t, kind) do

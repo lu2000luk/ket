@@ -88,4 +88,14 @@ defmodule Ket.AI.AudioTest do
     assert Audio.estimate_seconds("pcm", 48_000) == 1.0
     assert Audio.estimate_seconds(nil, 16_000) == 1.0
   end
+
+  test "min_seconds: a WAV whose byte_rate claims ~0 s still holds its bytes at the highest plausible rate" do
+    data = :binary.copy(<<0>>, 288_000)
+    lying = wav(0xFFFFFFFF, data)
+    assert Audio.duration(lying) < 0.001
+    assert Audio.min_seconds(lying) >= 1.0
+
+    assert Audio.min_seconds(wav(8_000, :binary.copy(<<0>>, 8_000))) <
+             Audio.duration(wav(8_000, :binary.copy(<<0>>, 8_000)))
+  end
 end
