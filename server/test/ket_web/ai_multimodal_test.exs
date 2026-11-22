@@ -174,4 +174,18 @@ defmodule KetWeb.AIMultimodalTest do
     assert u.body =~ "Hello Ket PDF"
     refute u.body =~ "file_data"
   end
+
+  test "lenient without a document: no file-parser fallback, an undecodable passthrough part goes as is",
+       c do
+    oa = %{
+      "model" => "oai/gpt-mock",
+      "messages" => [
+        %{"role" => "user", "content" => [%{"type" => "provider_special", "x" => 1}]}
+      ]
+    }
+
+    r = request(c, "/ai/v1/chat/completions", oa, [{"ket-translation", "lenient"}])
+    assert r.status == 200, r.body
+    assert upstream().body =~ "provider_special"
+  end
 end

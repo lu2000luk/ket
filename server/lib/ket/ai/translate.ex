@@ -26,6 +26,9 @@ defmodule Ket.AI.Translate do
 
   @formats [:oa_chat, :oa_resp, :an_msg, :gm_gen]
   @fetch_max 20 * 1024 * 1024
+  # per request: media URLs Ket fetches and their total bytes, so a small body cannot amplify memory and worker time
+  @fetch_count 8
+  @fetch_total 40 * 1024 * 1024
 
   @type mode :: :strict | :lenient | :strict_params
   @type notes :: %{dropped: [String.t()], clamped: [String.t()], warnings: [String.t()]}
@@ -372,6 +375,15 @@ defmodule Ket.AI.Translate do
 
   defp document?(b), do: match?({:document, _, _}, b)
 
+  @doc "Whether `req` decodes and carries a base64 document (what the file-parser fallback parses, 04 §25.5)."
+  @spec documents?(map()) :: boolean()
+  def documents?(req) do
+    case decode(req) do
+      {:ok, ir, _} -> any_block?(ir, &match?({:document, %{data: _}, _}, &1))
+      _ -> false
+    end
+  end
+
   defp documents(st) do
     if any_block?(st.ir, &document?/1) and not accepts?(:file, st.to, st.target),
       do:
@@ -465,21 +477,55 @@ defmodule Ket.AI.Translate do
 
     fetch? = &url_block?(&1, kinds)
 
-    if any_block?(st.ir, fetch?),
-      do: inline_all(st, fetch?),
-      else: {:ok, st}
+    cond do
+      # OpenAI-compatible servers (vLLM) fetch video_url themselves: only web schemes and data URLs pass through Ket
+      to == :oa_chat and any_block?(st.ir, &local_video?/1) ->
+        {:error, Error.new(:invalid_input, "video URLs must be http(s) or base64 data URLs")}
+
+      any_block?(st.ir, fetch?) ->
+        inline_all(st, fetch?)
+
+      true ->
+        {:ok, st}
+    end
   end
 
   defp inline_urls(st), do: {:ok, st}
+
+  defp local_video?({:video, %{url: url}}) when is_binary(url),
+    do: not String.starts_with?(String.downcase(url), ["https://", "http://"])
+
+  defp local_video?(_b), do: false
 
   defp url_block?({k, %{url: url}, _}, kinds) when is_binary(url), do: k in kinds
   defp url_block?({:audio, %{url: url}}, kinds) when is_binary(url), do: :audio in kinds
   defp url_block?(_b, _kinds), do: false
 
   defp inline_all(st, fetch?) do
+    if count_blocks(st.ir, &(fetch?.(&1) and remote?(&1))) > @fetch_count,
+      do:
+        IR.fail!(
+          :payload_too_large,
+          "a request may carry at most #{@fetch_count} media URLs for Ket to fetch"
+        )
+
+    Process.put(:ket_fetch_budget, @fetch_total)
     {:ok, %{st | ir: map_blocks(st.ir, &if(fetch?.(&1), do: [inline(&1)], else: [&1]))}}
   catch
     {:ket_translate, e} -> {:error, e}
+  after
+    Process.delete(:ket_fetch_budget)
+  end
+
+  defp remote?(b), do: IR.data_url(elem(b, 1).url) == nil
+
+  defp count_blocks(ir, pred) do
+    all = ir.system ++ Enum.flat_map(ir.messages, & &1.content)
+
+    Enum.reduce(all, 0, fn
+      {:tool_result, _, _, inner, _}, n -> n + Enum.count(inner, pred)
+      b, n -> if(pred.(b), do: n + 1, else: n)
+    end)
   end
 
   defp inline({kind, %{url: url} = src, cache}) do
@@ -494,19 +540,25 @@ defmodule Ket.AI.Translate do
   end
 
   defp fetch(url, kind) do
+    budget = Process.get(:ket_fetch_budget, @fetch_total)
+
     opts = [
       timeout: 15_000,
-      max_body: @fetch_max,
+      max_body: min(@fetch_max, budget),
       overflow: :error,
       allow_hosts: Keyword.get(Application.get_env(:ket, Ket.AI, []), :allow_hosts, [])
     ]
 
     case Ket.Egress.request("GET", url, [], "", opts) do
       {:ok, %{status: 200, headers: headers, body: body}} ->
+        Process.put(:ket_fetch_budget, budget - byte_size(body))
         %{data: Base.encode64(body), mime: mime(List.keyfind(headers, "content-type", 0), kind)}
 
       {:error, :too_large} ->
-        IR.fail!(:payload_too_large, "the media at #{url} is over 20 MB")
+        IR.fail!(
+          :payload_too_large,
+          "the media at #{url} is over 20 MB or the request's 40 MB fetch total"
+        )
 
       _ ->
         IR.fail!(:invalid_input, "could not fetch #{url} to inline it for the provider")
