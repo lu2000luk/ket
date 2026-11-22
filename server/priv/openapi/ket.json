@@ -4910,6 +4910,29 @@
         "x-struct": "Elixir.Ket.Ops.ConsentConfigs.Config",
         "x-validate": null
       },
+      "AiSearchProvidersListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "search_providers": {
+            "items": {
+              "$ref": "#/components/schemas/AiSearchProvider"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiSearchProvidersListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.SearchProviders.List.Output",
+        "x-validate": null
+      },
       "InsightFunnelExclusion": {
         "additionalProperties": false,
         "description": "an attempt that does `event` after reaching step `from_step` and before `to_step` (0-based) is broken",
@@ -5635,6 +5658,71 @@
         "title": "GitRemotesListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.GitRemotes.List.Output",
+        "x-validate": null
+      },
+      "AiSearchProvider": {
+        "description": "a search provider of the web plugin (04 §25.2); the apiKey is never shown",
+        "properties": {
+          "base_url": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "disabled": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "has_key": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "enum": [
+              "exa",
+              "tavily",
+              "brave",
+              "serper",
+              "searxng"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "max_results": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "price_micros": {
+            "description": "the cost of one search in USD micros",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "slug": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiSearchProvider",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.SearchProvider",
         "x-validate": null
       },
       "WebhookDelivery": {
@@ -10957,6 +11045,36 @@
         "x-struct": "Elixir.Ket.Ops.Exports.Adhoc",
         "x-validate": null
       },
+      "AiSearchProvidersTestOutput": {
+        "properties": {
+          "error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "latency_ms": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ok": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "results": {
+            "description": "results returned for the query `ket` (at most 3)",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiSearchProvidersTestOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.SearchProviders.Test.Output",
+        "x-validate": null
+      },
       "InsightDateRange": {
         "additionalProperties": false,
         "description": "`from`/`to`: relative `-30d` (units m h d w M y; `to` = end of that unit), a date `2026-03-01` (local midnight; as `to` it includes the whole day), a local datetime `2026-03-01T10:00:00` or an ISO 8601 instant with offset. `to: null` = now. `timezone` is an IANA name, default the project's.",
@@ -15656,6 +15774,207 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/ai/search-providers": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Lists the project's search providers, which the web plugin of the AI proxy uses when the target model has no\nnative web search (04 §25.2): kind (exa, tavily, brave, serper, searxng), base URL, price per search, default\nresult count, whether a key is set (never the key). Paged by slug, `limit` (default 50) and `after`.\n",
+        "operationId": "ai_search_providers.list",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSearchProvidersListOutput"
+                }
+              }
+            },
+            "description": "List AI search providers"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List AI search providers",
+        "tags": [
+          "ai"
+        ]
+      },
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Adds a search provider to the project for the AI proxy's web plugin (04 §25.2), used when the target model has\nno native web search (or when a request's plugin names it as engine). kind picks the API shape: exa, tavily,\nbrave, serper or a self-hosted searxng (base_url required, key optional). api_key is stored as the project\nsecret ai_search_<slug>_key in every environment; api_key_secret uses an existing secret instead. price_micros\nis what one search costs, recorded per request. Searches follow the project's script egress policy.\n",
+        "operationId": "ai_search_providers.create",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "api_key": {
+                    "description": "write-only; stored as the project secret ai_search_<slug>_key in every environment",
+                    "maxLength": 4096,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "api_key_secret": {
+                    "description": "use an existing project secret (name or sec_ id) instead, with per-environment values",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "base_url": {
+                    "description": "default per kind (exa, tavily, brave, serper); required for a self-hosted searxng",
+                    "maxLength": 2048,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "disabled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "description": "the wire shape",
+                    "enum": [
+                      "exa",
+                      "tavily",
+                      "brave",
+                      "serper",
+                      "searxng"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "max_results": {
+                    "description": "default 5",
+                    "maximum": 20,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "price_micros": {
+                    "description": "what one search costs, USD micros (billed per request in the request's search cost)",
+                    "maximum": 100000000,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "slug": {
+                    "description": "`[a-z0-9][a-z0-9_-]{0,31}`, unique in the project; the web plugin's `engine` names it",
+                    "maxLength": 32,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "slug",
+                  "kind"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.SearchProviders.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSearchProvider"
+                }
+              }
+            },
+            "description": "Create an AI search provider"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create an AI search provider",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/cohorts/{id}/members": {
       "get": {
         "callbacks": {},
@@ -18485,6 +18804,261 @@
         "summary": "Upload where flag keys appear in a repository",
         "tags": [
           "flags"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/ai/search-providers/{slug}": {
+      "delete": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Deletes a search provider of the web plugin (04 §25.2) and its own key secret (ai_search_<slug>_key; a shared\nsecret stays). Requests whose web plugin names it get invalid_input; others fall back to another provider.\n",
+        "operationId": "ai_search_providers.delete",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the search provider's slug",
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "description": "the search provider's slug",
+              "maxLength": 32,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSearchProvider"
+                }
+              }
+            },
+            "description": "Delete an AI search provider"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete an AI search provider",
+        "tags": [
+          "ai"
+        ]
+      },
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Reads one search provider of the project's web plugin (04 §25.2), never its key.",
+        "operationId": "ai_search_providers.get",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the search provider's slug",
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "description": "the search provider's slug",
+              "maxLength": 32,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSearchProvider"
+                }
+              }
+            },
+            "description": "Get an AI search provider"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an AI search provider",
+        "tags": [
+          "ai"
+        ]
+      },
+      "patch": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Changes a search provider of the web plugin (04 §25.2): kind, base_url, price_micros, max_results, disabled, or\nits key (api_key rotates the value in every environment, api_key_secret points at another secret, remove_key\ndrops it). The slug cannot change; create a new provider instead.\n",
+        "operationId": "ai_search_providers.update",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the search provider's slug",
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "description": "the search provider's slug",
+              "maxLength": 32,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "api_key": {
+                    "description": "write-only; stored as the project secret ai_search_<slug>_key in every environment",
+                    "maxLength": 4096,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "api_key_secret": {
+                    "description": "use an existing project secret (name or sec_ id) instead, with per-environment values",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "base_url": {
+                    "description": "default per kind (exa, tavily, brave, serper); required for a self-hosted searxng",
+                    "maxLength": 2048,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "disabled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "description": "the wire shape",
+                    "enum": [
+                      "exa",
+                      "tavily",
+                      "brave",
+                      "serper",
+                      "searxng"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "max_results": {
+                    "description": "default 5",
+                    "maximum": 20,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "price_micros": {
+                    "description": "what one search costs, USD micros (billed per request in the request's search cost)",
+                    "maximum": 100000000,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "remove_key": {
+                    "description": "true drops the key (a keyless searxng)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.SearchProviders.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSearchProvider"
+                }
+              }
+            },
+            "description": "Update an AI search provider"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Update an AI search provider",
+        "tags": [
+          "ai"
         ]
       }
     },
@@ -30009,6 +30583,67 @@
         "summary": "Stream an environment's live events",
         "tags": [
           "events"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/ai/search-providers/{slug}/test": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Runs one search for `ket` (at most 3 results) on the provider with the key of this environment and returns ok,\nthe result count and latency, never the results or the key. A failed search is still a successful call with ok\nfalse and the error (e.g. the provider's status, a timeout, or an egress-policy block).\n",
+        "operationId": "ai_search_providers.test",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`): whose key value to use",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`): whose key value to use",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the search provider's slug",
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "description": "the search provider's slug",
+              "maxLength": 32,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSearchProvidersTestOutput"
+                }
+              }
+            },
+            "description": "Test an AI search provider"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Test an AI search provider",
+        "tags": [
+          "ai"
         ]
       }
     },

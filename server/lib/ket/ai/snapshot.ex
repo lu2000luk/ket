@@ -3,7 +3,8 @@ defmodule Ket.AI.Snapshot do
   The env AI snapshot of 04 §4.3 for the hot path: ETS `:ket_ai_snapshot`, one entry per environment holding its
   effective providers compiled with that environment's key (`Ket.AI.Providers.effective/1`), its direct-access
   models (OD-57), the project's aliases with this environment's mappings (`Ket.AI.Aliases.compiled/2`, 04 §6.2), its
-  catalog overrides and the default `ket.decider` target (§7.5) when that alias has no mapping. A request reads it with one ETS lookup; no app-DB call while the entry is fresh.
+  catalog overrides, the default `ket.decider` target (§7.5) when that alias has no mapping, and the project's
+  compiled search providers of the `web` plugin (`Ket.AI.Search.compiled/2`, §25.2, #163). A request reads it with one ETS lookup; no app-DB call while the entry is fresh.
 
   The request process that misses loads the entry (one effective-set read plus the 60 s secrets cache). An entry
   lives `@ttl_ms` (the secrets cache TTL, so a rotated key reaches the proxy within about two minutes) and is dropped
@@ -17,7 +18,7 @@ defmodule Ket.AI.Snapshot do
 
   import Ecto.Query
 
-  alias Ket.AI.{Aliases, Catalog, DirectModel, Provider, Providers}
+  alias Ket.AI.{Aliases, Catalog, DirectModel, Provider, Providers, Search}
   alias Ket.{Error, Repo, Tenancy}
 
   @table :ket_ai_snapshot
@@ -29,6 +30,8 @@ defmodule Ket.AI.Snapshot do
           aliases: %{String.t() => map()},
           overrides: map(),
           decider: {Provider.t(), String.t()} | nil,
+          project_id: String.t() | nil,
+          search: [Search.compiled()],
           at: integer()
         }
 
@@ -135,6 +138,8 @@ defmodule Ket.AI.Snapshot do
       aliases: aliases,
       overrides: overrides,
       decider: decider,
+      project_id: project_id,
+      search: if(project_id, do: Search.compiled(project_id, env_id), else: []),
       at: now
     }
   end
