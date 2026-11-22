@@ -3,7 +3,7 @@ defmodule Ket.Revenue.NormalizeTest do
   # cache are node-global: not async.
   use ExUnit.Case, async: false
 
-  alias Ket.Revenue.{AppStore, Play, Source, Stripe, Subscription}
+  alias Ket.Revenue.{AppStore, JWS, Play, Source, Stripe, Subscription}
   alias Ket.RevenueFakes, as: Fake
 
   setup do
@@ -54,6 +54,29 @@ defmodule Ket.Revenue.NormalizeTest do
     # the API down: an error (the job retries), never the amount_refunded row the backfill would double
     Application.put_env(:ket, :revenue_test_stripe, %{})
     assert {:error, {:status, 404}} = Stripe.normalize(keyed, evt)
+  end
+
+  test "a sub-cent unit_amount_decimal is multiplied by the quantity before rounding", %{src: src} do
+    evt =
+      Fake.fixture("stripe/a01_sub_created.json")
+      |> update_in(["data", "object", "items", "data"], fn [item] ->
+        [
+          item
+          |> Map.put("quantity", 10_000)
+          |> update_in(
+            ["price"],
+            &Map.merge(&1, %{"unit_amount" => nil, "unit_amount_decimal" => "0.4"})
+          )
+        ]
+      end)
+
+    # 0.4 cents x 10_000 seats = $40 a month, not round(0.4) x 10_000 = 0
+    assert [%{mrr_micros: 40_000_000}] = Stripe.normalize(src, evt).events
+  end
+
+  test "an App Store x5c of non-strings is malformed, not a crash" do
+    h = Base.url_encode64(Jason.encode!(%{"alg" => "ES256", "x5c" => [1, 2]}), padding: false)
+    assert {:error, :malformed} = JWS.verify_x5c(h <> ".x.y", [])
   end
 
   test "a paid Checkout payment with invoice_creation counts once, from its invoice", %{src: src} do
