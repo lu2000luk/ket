@@ -26,6 +26,7 @@ import { Route as OrgProjectEnvRouteImport } from './routes/$org.$project.$env'
 import { Route as OrgSettingsSplatRouteImport } from './routes/$org.settings.$'
 import { Route as OrgProjectEnvIndexRouteImport } from './routes/$org.$project.$env.index'
 import { Route as OrgProjectEnvSplatRouteImport } from './routes/$org.$project.$env.$'
+import { Route as OrgProjectEnvSqlRouteImport } from './routes/$org.$project.$env.sql'
 import { Route as OrgProjectEnvScriptsScriptIdRouteImport } from './routes/$org.$project.$env.scripts.$scriptId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -113,6 +114,11 @@ const OrgProjectEnvSplatRoute = OrgProjectEnvSplatRouteImport.update({
   path: '/$',
   getParentRoute: () => OrgProjectEnvRoute,
 } as any)
+const OrgProjectEnvSqlRoute = OrgProjectEnvSqlRouteImport.update({
+  id: '/sql',
+  path: '/sql',
+  getParentRoute: () => OrgProjectEnvRoute,
+} as any)
 const OrgProjectEnvScriptsScriptIdRoute =
   OrgProjectEnvScriptsScriptIdRouteImport.update({
     id: '/scripts/$scriptId',
@@ -137,6 +143,7 @@ export interface FileRoutesByFullPath {
   '/$org/settings/$': typeof OrgSettingsSplatRoute
   '/$org/$project/': typeof OrgProjectIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
+  '/$org/$project/$env/sql': typeof OrgProjectEnvSqlRoute
   '/$org/$project/$env/': typeof OrgProjectEnvIndexRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRoute
 }
@@ -153,6 +160,7 @@ export interface FileRoutesByTo {
   '/$org/settings/$': typeof OrgSettingsSplatRoute
   '/$org/$project': typeof OrgProjectIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
+  '/$org/$project/$env/sql': typeof OrgProjectEnvSqlRoute
   '/$org/$project/$env': typeof OrgProjectEnvIndexRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRoute
 }
@@ -174,6 +182,7 @@ export interface FileRoutesById {
   '/$org/settings/$': typeof OrgSettingsSplatRoute
   '/$org/$project/': typeof OrgProjectIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
+  '/$org/$project/$env/sql': typeof OrgProjectEnvSqlRoute
   '/$org/$project/$env/': typeof OrgProjectEnvIndexRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRoute
 }
@@ -196,6 +205,7 @@ export interface FileRouteTypes {
     | '/$org/settings/$'
     | '/$org/$project/'
     | '/$org/$project/$env/$'
+    | '/$org/$project/$env/sql'
     | '/$org/$project/$env/'
     | '/$org/$project/$env/scripts/$scriptId'
   fileRoutesByTo: FileRoutesByTo
@@ -212,6 +222,7 @@ export interface FileRouteTypes {
     | '/$org/settings/$'
     | '/$org/$project'
     | '/$org/$project/$env/$'
+    | '/$org/$project/$env/sql'
     | '/$org/$project/$env'
     | '/$org/$project/$env/scripts/$scriptId'
   id:
@@ -232,6 +243,7 @@ export interface FileRouteTypes {
     | '/$org/settings/$'
     | '/$org/$project/'
     | '/$org/$project/$env/$'
+    | '/$org/$project/$env/sql'
     | '/$org/$project/$env/'
     | '/$org/$project/$env/scripts/$scriptId'
   fileRoutesById: FileRoutesById
@@ -366,6 +378,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvSplatRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/sql': {
+      id: '/$org/$project/$env/sql'
+      path: '/sql'
+      fullPath: '/$org/$project/$env/sql'
+      preLoaderRoute: typeof OrgProjectEnvSqlRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/scripts/$scriptId': {
       id: '/$org/$project/$env/scripts/$scriptId'
       path: '/scripts/$scriptId'
@@ -378,12 +397,14 @@ declare module '@tanstack/react-router' {
 
 interface OrgProjectEnvRouteChildren {
   OrgProjectEnvSplatRoute: typeof OrgProjectEnvSplatRoute
+  OrgProjectEnvSqlRoute: typeof OrgProjectEnvSqlRoute
   OrgProjectEnvIndexRoute: typeof OrgProjectEnvIndexRoute
   OrgProjectEnvScriptsScriptIdRoute: typeof OrgProjectEnvScriptsScriptIdRoute
 }
 
 const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvSplatRoute: OrgProjectEnvSplatRoute,
+  OrgProjectEnvSqlRoute: OrgProjectEnvSqlRoute,
   OrgProjectEnvIndexRoute: OrgProjectEnvIndexRoute,
   OrgProjectEnvScriptsScriptIdRoute: OrgProjectEnvScriptsScriptIdRoute,
 }

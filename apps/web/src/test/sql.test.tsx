@@ -1,0 +1,390 @@
+// /sql page (08 §2.5, 02 §10.7, §10.9) against the mocked API client. Monaco and uPlot need a real browser, so the
+// editor is a textarea speaking the same props and the chart a labelled div.
+import { fireEvent, waitFor, within } from "@testing-library/react";
+import { useEffect, useRef } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { SqlEditorProps } from "@/components/sql/sql-editor";
+import { ApiError } from "@/lib/api";
+import { sqlTiming } from "@/routes/$org.$project.$env.sql";
+import { env, me, mockApi, org, project, signedIn } from "@/test/api";
+import { renderRoute } from "@/test/render";
+
+vi.mock("@/components/sql/sql-editor", () => ({
+  default: function FakeEditor(p: SqlEditorProps) {
+    const live = useRef(p);
+    live.current = p;
+    // biome-ignore lint/correctness/useExhaustiveDependencies: once, like the real editor
+    useEffect(() => {
+      p.onReady?.({
+        insert: (s) => live.current.onChange(live.current.value + s),
+        focus: () => {},
+      });
+    }, []);
+    return (
+      <textarea
+        aria-label={p.label}
+        value={p.value}
+        data-error={p.error ? `${p.error.line}:${p.error.column}` : ""}
+        onChange={(e) => p.onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && e.ctrlKey) p.onRun();
+        }}
+      />
+    );
+  },
+}));
+vi.mock("@/components/sql/result-chart", () => ({
+  default: ({ label }: { label: string }) => <div role="img" aria-label={label} />,
+}));
+
+const PATH = "/acme/app/production/sql";
+// the default fixture plus insights:write (save, delete)
+const writer = () =>
+  me({
+    orgs: [
+      org("acme", [
+        project(
+          "app",
+          [env("production", "production")],
+          ["sql:read", "insights:read", "insights:write"],
+        ),
+      ]),
+    ],
+  });
+
+const schema = () => ({
+  views: [
+    {
+      name: "events",
+      columns: [
+        { name: "event", type: "String" },
+        { name: "timestamp", type: "DateTime64(3)" },
+      ],
+    },
+    { name: "users", columns: [{ name: "user_id", type: "String" }] },
+  ],
+  properties: [{ scope: "event", key: "$os", type: "String" }],
+  group_types: [],
+  cohorts: [{ id: "coh_1", name: "Power users" }],
+});
+
+const result = (
+  rows: unknown[][] = [
+    ["signup", 12],
+    ["login", 7],
+  ],
+) => ({
+  columns: [
+    { name: "event", type: "String" },
+    { name: "n", type: "UInt64" },
+  ],
+  rows,
+  sql: "SELECT `event`, count() FROM `ket_sql`.`events`",
+  meta: {
+    query_id: "q1",
+    query_ms: 31,
+    rows_read: 812,
+    bytes_read: 4096,
+    row_limit: 10000,
+    truncated: false,
+  },
+});
+
+const history = () => ({
+  runs: [
+    {
+      id: "sqh_1",
+      query: "SELECT 42 AS answer",
+      dialect: "clickhouse",
+      status: "ok",
+      error_code: null,
+      duration_ms: 5,
+      rows: 1,
+      ran_at: "2026-11-20T10:00:00Z",
+    },
+  ],
+  next: null,
+});
+
+const insight = (over: Record<string, unknown> = {}) => ({
+  id: "ins_1",
+  project_id: "prj_app",
+  name: "Signups by plan",
+  description: "for the weekly review",
+  query: {
+    kind: "sql",
+    dialect: "ketql",
+    query: "SELECT {plan:String} AS p",
+    params: { plan: { type: "String", default: "pro" } },
+    viz: { type: "table" },
+  },
+  view_name: "signups",
+  created_by: "mem_1",
+  created_at: "2026-11-01T00:00:00Z",
+  updated_at: "2026-11-01T00:00:00Z",
+  ...over,
+});
+
+function setup(ops: Record<string, (i: Record<string, unknown>) => unknown> = {}, m = me()) {
+  return mockApi({
+    requests: signedIn(m),
+    ops: {
+      "sql.schema": schema,
+      "sql.history": history,
+      "insights.list": () => ({ insights: [insight()] }),
+      "sql.query": () => result(),
+      ...ops,
+    },
+  });
+}
+
+async function editor(r: ReturnType<typeof renderRoute>) {
+  return (await r.findByRole("textbox", { name: "SQL query" })) as HTMLTextAreaElement;
+}
+
+function type(el: HTMLTextAreaElement, value: string) {
+  fireEvent.change(el, { target: { value } });
+}
+
+beforeEach(() => {
+  sqlTiming.pollMs = 0;
+  sqlTiming.waitMs = 2000;
+});
+afterEach(() => vi.restoreAllMocks());
+
+describe("SQL editor", () => {
+  it("needs sql:read", async () => {
+    const m = me({
+      orgs: [org("acme", [project("app", [env("production", "production")], ["events:read"])])],
+    });
+    const r = renderRoute(PATH, { api: setup({}, m) });
+    expect(await r.findByText("No access")).toBeTruthy();
+  });
+
+  it("runs a query async-first and shows rows and stats; Ctrl+Enter runs too", async () => {
+    const api = setup();
+    const r = renderRoute(PATH, { api });
+    const ed = await editor(r);
+    type(ed, "SELECT event, count() AS n FROM events GROUP BY event");
+    await r.user.click(r.getByRole("button", { name: /^Run Ctrl/ }));
+    const table = await r.findByRole("table");
+    expect(within(table).getByText("signup")).toBeTruthy();
+    expect(r.getByText("2 rows")).toBeTruthy();
+    expect(r.getByText("812 rows read")).toBeTruthy();
+    const call = api.calls.find((c) => c.name === "sql.query");
+    expect(call?.input).toMatchObject({
+      env_id: "env_production",
+      query: "SELECT event, count() AS n FROM events GROUP BY event",
+      dialect: "ketql",
+      async: true,
+      wait_ms: 2000,
+    });
+
+    fireEvent.keyDown(ed, { key: "Enter", ctrlKey: true });
+    await waitFor(() => expect(api.calls.filter((c) => c.name === "sql.query")).toHaveLength(2));
+  });
+
+  it("polls a running query to its result with progress", async () => {
+    let polls = 0;
+    const api = setup({
+      "sql.query": () => ({ status: "running", query_id: "qry_1" }),
+      "sql.query_result": () =>
+        ++polls < 2
+          ? {
+              query_id: "qry_1",
+              status: "running",
+              progress: { read_rows: 10, total_rows_approx: 100, fraction: 0.1 },
+            }
+          : { query_id: "qry_1", status: "done", result: result([["purchase", 3]]) },
+    });
+    const r = renderRoute(PATH, { api });
+    await editor(r);
+    await r.user.click(r.getByRole("button", { name: /^Run Ctrl/ }));
+    expect(await r.findByText("purchase")).toBeTruthy();
+    expect(api.calls.filter((c) => c.name === "sql.query_result")[0].input).toEqual({
+      env_id: "env_production",
+      query_id: "qry_1",
+    });
+  });
+
+  it("cancels a running query in ClickHouse", async () => {
+    sqlTiming.pollMs = 60_000;
+    const api = setup({
+      "sql.query": () => ({ status: "running", query_id: "qry_9" }),
+      "sql.query_cancel": () => ({ query_id: "qry_9", status: "cancelled" }),
+    });
+    const r = renderRoute(PATH, { api });
+    await editor(r);
+    await r.user.click(r.getByRole("button", { name: /^Run Ctrl/ }));
+    await r.user.click(await r.findByRole("button", { name: "Cancel" }));
+    expect(await r.findByText("Query cancelled.")).toBeTruthy();
+    expect(api.calls.find((c) => c.name === "sql.query_cancel")?.input).toEqual({
+      env_id: "env_production",
+      query_id: "qry_9",
+    });
+  });
+
+  it("marks the error position and suggests raw mode for parse errors", async () => {
+    const api = setup({
+      "sql.query": () => {
+        throw new ApiError(422, "invalid_input", "unexpected token at 2:5", { line: 2, column: 5 });
+      },
+    });
+    const r = renderRoute(PATH, { api });
+    const ed = await editor(r);
+    await r.user.click(r.getByRole("button", { name: /^Run Ctrl/ }));
+    expect(await r.findByText("Query failed")).toBeTruthy();
+    expect(r.getByText(/switch the dialect to ClickHouse/)).toBeTruthy();
+    expect(ed.dataset.error).toBe("2:5");
+  });
+
+  it("estimates and shows the translated SQL", async () => {
+    const api = setup({
+      "sql.estimate": () => ({ rows: 1200000, marks: 150, parts: 4 }),
+      "sql.translate": () => ({
+        sql: "SELECT `event` FROM `ket_sql`.`events`",
+        params: {},
+        referenced_views: ["events"],
+      }),
+    });
+    const r = renderRoute(PATH, { api });
+    await editor(r);
+    await r.user.click(r.getByRole("button", { name: "Estimate" }));
+    expect(await r.findByText("Reads about 1,200,000 rows (150 granules, 4 parts)")).toBeTruthy();
+    await r.user.click(r.getByRole("button", { name: "Show ClickHouse SQL" }));
+    expect(await r.findByText("SELECT `event` FROM `ket_sql`.`events`")).toBeTruthy();
+    expect(r.getByText("Views read: events")).toBeTruthy();
+  });
+
+  it("downloads the result as CSV", async () => {
+    const created = vi.fn(() => "blob:1");
+    vi.stubGlobal(
+      "URL",
+      Object.assign(URL, { createObjectURL: created, revokeObjectURL: vi.fn() }),
+    );
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const api = setup({
+      "sql.download": () => ({
+        format: "csv",
+        content_type: "text/csv",
+        content: "event,n\nsignup,12\n",
+        rows: 1,
+        truncated: false,
+      }),
+    });
+    const r = renderRoute(PATH, { api });
+    await editor(r);
+    await r.user.click(r.getByRole("button", { name: "Download" }));
+    await r.user.click(await r.findByRole("menuitem", { name: "CSV" }));
+    await waitFor(() => expect(click).toHaveBeenCalled());
+    expect(api.calls.find((c) => c.name === "sql.download")?.input).toMatchObject({
+      format: "csv",
+    });
+    expect(created).toHaveBeenCalled();
+  });
+
+  it("binds typed params and KetQL variables", async () => {
+    const api = setup();
+    const r = renderRoute(PATH, { api });
+    const ed = await editor(r);
+    type(
+      ed,
+      "SELECT count() FROM events WHERE properties.plan = {plan:String} AND timestamp >= {date_from}",
+    );
+    fireEvent.change(await r.findByRole("textbox", { name: /plan/ }), { target: { value: "pro" } });
+    fireEvent.change(r.getByLabelText("From"), { target: { value: "2026-11-01" } });
+    await r.user.click(r.getByRole("button", { name: /^Run Ctrl/ }));
+    await r.findByRole("table");
+    expect(api.calls.find((c) => c.name === "sql.query")?.input).toMatchObject({
+      params: { plan: "pro" },
+      variables: { date_from: "2026-11-01" },
+    });
+  });
+
+  it("schema browser inserts columns and sample values", async () => {
+    const api = setup({
+      "sql.column_values": () => ({ values: [{ value: "$pageview", count: 5400 }] }),
+    });
+    const r = renderRoute(PATH, { api });
+    const ed = await editor(r);
+    type(ed, "SELECT ");
+    await r.user.click(await r.findByRole("button", { name: "events" }));
+    await r.user.click(await r.findByRole("button", { name: "Insert event" }));
+    expect(ed.value).toBe("SELECT event");
+    await r.user.click(r.getByRole("button", { name: "Values of event" }));
+    await r.user.click(await r.findByRole("button", { name: /\$pageview/ }));
+    expect(ed.value).toBe("SELECT event'$pageview'");
+    expect(api.calls.find((c) => c.name === "sql.column_values")?.input).toEqual({
+      env_id: "env_production",
+      view: "events",
+      column: "event",
+    });
+  });
+
+  it("history reopens an earlier query", async () => {
+    const r = renderRoute(PATH, { api: setup() });
+    const ed = await editor(r);
+    await r.user.click(r.getByRole("tab", { name: "History" }));
+    await r.user.click(await r.findByRole("button", { name: /Open query run/ }));
+    expect(ed.value).toBe("SELECT 42 AS answer");
+  });
+
+  it("saves a query as a SQL insight and view, then opens it by URL", async () => {
+    const api = setup(
+      {
+        "insights.create": (i) =>
+          insight({ id: "ins_new", name: i.name, view_name: i.view_name, query: i.query }),
+        "insights.get": () => insight({ id: "ins_new", name: "Weekly", view_name: "weekly" }),
+      },
+      writer(),
+    );
+    const r = renderRoute(PATH, { api });
+    const ed = await editor(r);
+    type(ed, "SELECT 1");
+    await r.user.click(r.getByRole("button", { name: "Save…" }));
+    const dialog = await r.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Weekly" } });
+    fireEvent.change(within(dialog).getByLabelText("View name (optional)"), {
+      target: { value: "weekly" },
+    });
+    await r.user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(r.router.state.location.search).toEqual({ insight: "ins_new" }));
+    expect(api.calls.find((c) => c.name === "insights.create")?.input).toEqual({
+      project_id: "prj_app",
+      name: "Weekly",
+      description: "",
+      view_name: "weekly",
+      query: { kind: "sql", dialect: "ketql", query: "SELECT 1", viz: { type: "table" } },
+    });
+    expect(await r.findByRole("heading", { level: 1, name: /Weekly/ })).toBeTruthy();
+  });
+
+  it("a deep link opens a saved query with its param defaults and can delete it", async () => {
+    const api = setup(
+      { "insights.get": () => insight(), "insights.delete": () => undefined },
+      writer(),
+    );
+    const r = renderRoute(`${PATH}?insight=ins_1`, { api });
+    expect(await r.findByRole("heading", { name: /Signups by plan/ })).toBeTruthy();
+    await waitFor(async () => expect((await editor(r)).value).toBe("SELECT {plan:String} AS p"));
+    expect((r.getByRole("textbox", { name: /plan/ }) as HTMLInputElement).value).toBe("pro");
+    await r.user.click(r.getByRole("button", { name: "Delete" }));
+    const dlg = await r.findByRole("alertdialog");
+    expect(within(dlg).getByText(/read the view signups stop working/)).toBeTruthy();
+    await r.user.click(within(dlg).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(r.router.state.location.search).toEqual({}));
+    expect(api.calls.find((c) => c.name === "insights.delete")?.input).toEqual({
+      project_id: "prj_app",
+      id: "ins_1",
+    });
+  });
+
+  it("charts a result with the default viz", async () => {
+    const r = renderRoute(PATH, { api: setup() });
+    await editor(r);
+    await r.user.click(r.getByRole("button", { name: /^Run Ctrl/ }));
+    await r.findByRole("table");
+    await r.user.click(r.getByRole("tab", { name: "Chart" }));
+    expect(await r.findByRole("img", { name: "Chart of n by event" })).toBeTruthy();
+  });
+});
