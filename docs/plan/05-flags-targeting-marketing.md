@@ -1349,6 +1349,36 @@ the current model is ready), `policies.pause` (`learning`/`active` → `paused`:
 `policies.resume` (paused or halted → learning/active, `halt_reason` cleared) and `policies.halt` (manual,
 `halt_reason = {reason: "manual", note, at}`). The auto-created experiment, the guardrails and `policy.halted` are #153.
 
+As built (Milestone C, #153):
+- **The experiment** (`Ket.Experiments.run_policy_experiment/2`; migration `20261203153000_policy_experiments`:
+  `experiments.policy_id`, and "one running experiment per flag" now counts only experiments without one) is created
+  by the first `policies.start` (key `policy-<key>`, on the first candidate flag) and restarted (a fresh analysis
+  window) by every later start or resume and by a share change in `policies.update`; `policies.delete` stops it
+  (`stop_reason` `policy_deleted`). It binds no flag rule (the payload ignores it, so a regular experiment may run on
+  the same flag). Arms by the policy's bucket from the primary flag's exposures through the policy's rules:
+  `explore` (rule `<rule>#explore`), `holdout` (`POLICY_HOLDOUT`), `policy` (`POLICY` and `POLICY_LEARNING`: the
+  exploit bucket, intention to treat); `POLICY_OFF` (excluded, paused, halted) is in no arm. Zero-share arms are left
+  out; the control is `holdout`, or `explore` with `holdout_bp = 0`. Each result also carries `vs_explore` (policy vs
+  explore) when both comparison arms exist. The experiment lifecycle Ops refuse it; `experiments.update` takes its
+  name, metrics and analysis settings.
+- **Metrics**: `$policy_distance` is the project's built-in metric `ket-policy-distance` (`{"builtin":
+  "policy_distance"}`, direction decrease, created on first use, not editable): per unit the current model's target
+  distance `Σ_k (a_k v_k² − 2 b_k v_k) + c` of the user's current vector in the model's space model
+  (`Ket.Policies.Score.distance/1`); units without such a vector are left out. shortcut: the current vector, not a
+  post-exposure window, and the squared distance for cosine policies too. `policies.start` / `policies.resume` take
+  `primary_metric` (default `ket-policy-distance`, which otherwise stays a secondary), `secondary_metrics`,
+  `guardrail_metrics`; the primary is also a guardrail, so "worse on the primary metric" is the same one-sided,
+  sequential harm test.
+- **Guardrails** (`Ket.Policies.check/3`; `Ket.Policies.Jobs.Guard` hourly at :17, queue `rollups`; Op
+  `policies.check` **[added]**, at most 1/min): SRM failure → `halt_reason.reason = "srm"`; a breached guardrail of
+  the `policy` arm → `guardrail`, or `primary_metric` when it is the primary. Explore-arm breaches never halt (random
+  variants are expected to cost something). The halt is `halt/3` with the breached metrics and the experiment id;
+  every halt (manual too, as the member) fires the webhook `policy.halted` and the guardrail ones log a warning
+  (the alert). Caps, `exclude`, the kill switch, max model age and the learning state were #152.
+- **Reads**: Op `policies.results` (the latest analysis, readout, arms and shares, control, the serving model's
+  `biased` / badge); `policies.explain` also returns `badge`.
+- Not built here: the `/policies` dashboard pages (presets, bias badge), left for the dashboard track.
+
 #### 8.6.6 Scripts
 
 Hooks `policies.target:<policy>` and `policies.decide:<policy>` (03 §6.2) and the script API `behavior.vector`, `policies.policy(k)` (03 §7, capability `policies`):
@@ -1368,6 +1398,21 @@ schedules.cron("holiday-mode", "0 0 20 12 *").run = async () => {
   await policies.policy("checkout").update({ exploreBp: 500, holdoutBp: 1000, deltaSource: "randomized" });   // Conservative
 };
 ```
+
+As built (Milestone C, #153): the hooks run through `Ket.Scripts.Dispatch.run_job/4` (always durable: inside the
+fit or assignment job; `config :ket, Ket.Policies, hooks:` swaps the runner). `policies.target:<key>`: once per
+`script` target per fit; ctx `policy: {key, target, dims}` (the model's dim names); `{dims}` resolves like a manual
+target, `{cohort: "coh_…"}` like a cohort one; undefined or another shape skips it (`hook_undefined`,
+`hook_invalid`); a failure fails the fit before its last attempt, then keeps the target the current model used
+(`"stale": true`, else skipped `hook_failed`). `policies.decide:<key>`: per batch of up to 1000 *changed* users of an
+assignment run (those about to get a `$policy.` write), ctx `batch: [{userId, dims (full vector by dim name), current
+(previous assignment or null), scores (the model's best 8 {assignment, margin})}]`; overrides: an assignment (missing
+flags keep the model's choice) or null (the rule's fallback: the entry's `a` is `{}`); unknown users, flags or
+variants and overrides past a cap (`cap × users of the run`) are ignored and counted (`policies.assign` run
+`decide: {batches, overridden, invalid, failed}`); overrides are stored as a correction row 1 ms after the run, so
+hysteresis and explain see them. A failure fails the run before its last attempt, then the model's choice stands.
+Script API: `policies.policy(k).target` / `.decide` (keyed hook slots), `.results()` (`policies.results`) and
+`.check()` (`policies.check`).
 
 #### 8.6.7 Failure modes
 

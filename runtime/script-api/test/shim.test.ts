@@ -863,6 +863,50 @@ describe("policy serving", () => {
   });
 });
 
+describe("policy hooks and evaluation", () => {
+  test("target/decide register the keyed hooks; results and check reach their Ops", async () => {
+    const { env, seen } = fake((op) =>
+      op === "policies.check"
+        ? { ok: true, data: { halted: true, status: "halted" } }
+        : { ok: true, data: { halted: false, status: "active" } },
+    );
+    g.policies.policy("checkout").target = () => ({ dims: { "evt:buy": 2 } });
+    g.policies.policy("checkout").decide = (ctx: G) =>
+      Object.fromEntries(ctx.batch.map((u: G) => [u.userId, null]));
+    g.crash.report = async () => {
+      const p = g.policies.policy("checkout");
+      return { r: await p.results(), c: await p.check() };
+    };
+    const m = (await entry(env).e.manifest()) as G;
+    expect(m.hooks.map((h: G) => h.id)).toEqual(
+      expect.arrayContaining(["policies.target:checkout", "policies.decide:checkout"]),
+    );
+    const t = (await entry(env).e.invoke(call("policies.target:checkout"))) as G;
+    expect(t.result).toEqual({ dims: { "evt:buy": 2 } });
+    const d = (await entry(env).e.invoke({
+      ...call("policies.decide:checkout"),
+      ctx: {
+        user: null,
+        project: { timezone: "UTC" },
+        batch: [{ userId: "usr_1" }, { userId: "usr_2" }],
+      },
+    })) as G;
+    expect(d.result).toEqual({ usr_1: null, usr_2: null });
+    const out = (await entry(env).e.invoke(call("crash.report"))) as G;
+    expect(out.result).toEqual({
+      r: { halted: false, status: "active" },
+      c: { halted: true, status: "halted" },
+    });
+    const ops = seen.flatMap((s) =>
+      s.kind === "call" ? [{ op: s.op, args: s.args }] : (s.ops ?? []),
+    );
+    expect(ops).toEqual([
+      { op: "policies.results", args: { id: "checkout" } },
+      { op: "policies.check", args: { id: "checkout" } },
+    ]);
+  });
+});
+
 describe("behavior", () => {
   test("behavior.vector shapes the top dims; behavior.clusters reaches the clusters Op", async () => {
     const { env, seen } = fake((op) => {

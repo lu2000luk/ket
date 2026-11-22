@@ -340,7 +340,8 @@ defmodule Ket.Flags.Store do
 
     q =
       from(e in "experiments",
-        where: e.env_id == ^Repo.blob(env) and e.status in ^statuses,
+        # a policy's experiment (05 §8.6.5) binds no rule: it neither tags exposures nor freezes the rule
+        where: e.env_id == ^Repo.blob(env) and e.status in ^statuses and is_nil(e.policy_id),
         order_by: [desc: e.status, asc: e.stopped_at],
         select: %{
           id: e.id,

@@ -92,6 +92,8 @@ defmodule Ket.Scripts.Bridge.Catalog do
     "policies.assignment" => {"policies:read", {:op, "policies.assignment", "experiments:read"}},
     "policies.explain" => {"policies:read", {:op, "policies.explain", "experiments:read"}},
     "policies.preview" => {"policies:read", {:op, "policies.preview", "experiments:read"}},
+    "policies.results" => {"policies:read", {:op, "policies.results", "experiments:read"}},
+    "policies.check" => {"policies:write", {:op, "policies.check", "experiments:write"}},
     "policies.assign" => {"policies:write", {:op, "policies.assign", "experiments:write"}},
     "policies.start" => {"policies:write", {:op, "policies.start", "experiments:write"}},
     "policies.pause" => {"policies:write", {:op, "policies.pause", "experiments:write"}},

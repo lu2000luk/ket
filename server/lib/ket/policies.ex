@@ -20,6 +20,18 @@ defmodule Ket.Policies do
   scored users) write `policy_assignments` and, for changed users only, `$policy.<key>` in the User Store.
   `assignment/3`, `explain/3` and `preview/3` read them back.
 
+  Evaluation and guardrails (05 §8.6.5): `start/3` and `resume/3` (re)start the policy's experiment
+  (`Ket.Experiments.run_policy_experiment/2`: arms holdout / explore / policy on the primary flag, `$policy_distance`
+  plus the owner's metrics); a share change restarts it. `check/3` (hourly from `Ket.Policies.Jobs.Guard`, and
+  `policies.check`) analyzes it and halts the policy on harm: SRM, a breached guardrail of the policy arm, or the
+  policy arm worse than the comparison arm (holdout, else explore) on the primary metric (one-sided, sequential).
+  Every halt fires the webhook `policy.halted`. `results/2` reads the latest analysis.
+
+  Hooks (03 §6.2): a fit resolves `script` targets through `policies.target:<key>`; an assignment run hands each
+  batch of up to 1000 changed users to `policies.decide:<key>` before their User Store write (overrides are
+  validated against the candidates and caps). The runner is `config :ket, Ket.Policies, hooks: mod` (default
+  `Ket.Scripts.Dispatch`: `handlers/2`, `run_job/4`).
+
   Fits: on demand (`policies.fit`, queued or waited) and daily (`Ket.Policies.Jobs.Fit`, 03:53 UTC) for
   `learning` and `active` policies with `refit: "daily"`. Deltas above 1 MB are stored in `Ket.Storage` (the row
   holds the reference); a model above 20 MB fails the fit (B7).
@@ -30,38 +42,50 @@ defmodule Ket.Policies do
   use Boundary,
     deps: [
       Ket.Behavior,
+      Ket.Actor,
       Ket.Error,
       Ket.Experiments,
       Ket.Flags,
       Ket.ID,
       Ket.Query,
       Ket.Repo,
+      Ket.Scripts,
       Ket.Storage,
       Ket.Tenancy,
       Ket.Types.JSON,
-      Ket.UserKV
+      Ket.UserKV,
+      Ket.Webhooks
     ],
     exports: [Assign, Definition, Deltas, Fit, Model, Policy, Score, Scorers, SQL, Targets]
 
   import Ecto.Query, only: [from: 2, lock: 2]
 
-  alias Ket.{Behavior, Error, Repo, Tenancy, UserKV}
+  require Logger
+
+  alias Ket.{Actor, Behavior, Error, Experiments, Repo, Tenancy, UserKV}
   alias Ket.Flags.{Hash, Snapshot}
   alias Ket.Flags.Store, as: Flags
   alias Ket.Policies.{Assign, Definition, Fit, Model, Policy, Score, Targets}
   alias Ket.Policies.Jobs.Assign, as: AssignJob
   alias Ket.Policies.Jobs.Fit, as: Job
+  alias Ket.Policies.Jobs.Guard, as: GuardJob
   alias Ket.Query.Ctx
 
   @inline_max 1_000_000
   @model_max 20_000_000
   @patch_fields [:explore_bp, :holdout_bp, :delta_source, :min_margin_z, :caps]
+  @system %Actor{kind: :system, id: "system"}
+  @badge "possibly biased (observational)"
 
   @doc """
-  This context's `Ket.Jobs` contribution: the daily fit cron and the hourly assignment cron (queue `rollups`,
-  from `Ket.Behavior`).
+  This context's `Ket.Jobs` contribution: the daily fit cron, the hourly assignment cron and the hourly guardrail
+  checks (queue `rollups`, from `Ket.Behavior`).
   """
-  def jobs, do: [crontab: Job.cron() ++ AssignJob.cron()]
+  def jobs, do: [crontab: Job.cron() ++ AssignJob.cron() ++ GuardJob.cron()]
+
+  @doc "The badge of a model fitted with observational data (05 §8.6.3)."
+  @spec badge(boolean()) :: String.t() | nil
+  def badge(biased), do: if(biased, do: @badge)
 
   # ---- policies ----
 
@@ -99,9 +123,26 @@ defmodule Ket.Policies do
            {:ok, d} <- resolve(env, d) do
         changes = %{definition: d}
         changes = if attrs[:name], do: Map.put(changes, :name, attrs[:name]), else: changes
-        save(p, Policy.changeset(p, changes), d != p.definition)
+
+        with {:ok, p2} <- save(p, Policy.changeset(p, changes), d != p.definition),
+             :ok <- rearm(p, p2),
+             do: {:ok, p2}
       end
     end)
+  end
+
+  # new shares move users between arms: the running experiment restarts with the new arms (05 §8.6.5)
+  defp rearm(old, new) do
+    shares =
+      &{&1.definition["holdout_bp"], &1.definition["explore_bp"],
+       hd(&1.definition["candidates"])["flag"]}
+
+    if new.status in [:learning, :active] and new.experiment_id != nil and
+         shares.(old) != shares.(new) do
+      with {:ok, _} <- run_experiment(new, %{}), do: :ok
+    else
+      :ok
+    end
   end
 
   defp patch(d, attrs) do
@@ -206,20 +247,27 @@ defmodule Ket.Policies do
   @doc "Soft-deletes a policy (its models stay readable by id until the policy row is purged)."
   @spec delete(String.t(), String.t()) :: {:ok, Policy.t()} | {:error, Error.t()}
   def delete(env_id, ref) do
-    with {:ok, p} <- get(env_id, ref) do
-      write(p, Ecto.Changeset.change(p, deleted_at: DateTime.utc_now()), true)
+    with {:ok, p} <- get(env_id, ref),
+         {:ok, p2} <- write(p, Ecto.Changeset.change(p, deleted_at: DateTime.utc_now()), true) do
+      if p.experiment_id,
+        do: Experiments.stop_policy_experiment(p.env_id, p.experiment_id, "policy_deleted")
+
+      {:ok, p2}
     end
   end
 
   # ---- lifecycle (05 §8.6.5) ----
 
-  @doc "Starts a draft (or stopped) policy: `learning`, or `active` when its current model is ready."
+  @doc """
+  Starts a draft (or stopped) policy: `learning`, or `active` when its current model is ready, and (re)starts its
+  experiment (05 §8.6.5). `attrs`: `primary_metric`, `secondary_metrics`, `guardrail_metrics` (metric ids or keys)
+  for the experiment; unset keeps the experiment's (first start: `$policy_distance` is the primary).
+  """
   @spec start(String.t(), String.t(), map()) :: {:ok, Policy.t()} | {:error, Error.t()}
-  def start(env_id, ref, _attrs \\ %{}) do
+  def start(env_id, ref, attrs \\ %{}) do
     with {:ok, p} <- get(env_id, ref),
-         :ok <- from(p, [:draft, :paused, :halted], "start") do
-      p |> move(%{status: serving_status(p), halt_reason: nil}) |> assign_if_active()
-    end
+         :ok <- from(p, [:draft, :paused, :halted], "start"),
+         do: go(p, attrs)
   end
 
   @doc "Pauses a learning or active policy: every user gets the rule's fallback until `resume/3`."
@@ -230,12 +278,43 @@ defmodule Ket.Policies do
          do: move(p, %{status: :paused})
   end
 
-  @doc "Resumes a paused or halted policy (`learning` or `active` by its current model)."
+  @doc """
+  Resumes a paused or halted policy (`learning` or `active` by its current model); its experiment restarts (the
+  data before, harm included, is not carried over). `attrs` as `start/3`.
+  """
   @spec resume(String.t(), String.t(), map()) :: {:ok, Policy.t()} | {:error, Error.t()}
-  def resume(env_id, ref, _attrs \\ %{}) do
+  def resume(env_id, ref, attrs \\ %{}) do
     with {:ok, p} <- get(env_id, ref),
          :ok <- from(p, [:paused, :halted], "resume"),
-         do: p |> move(%{status: serving_status(p), halt_reason: nil}) |> assign_if_active()
+         do: go(p, attrs)
+  end
+
+  # start and resume: the experiment's window starts with serving, in the same transaction as the status
+  defp go(p, attrs) do
+    Repo.transact_write(fn ->
+      with {:ok, e} <- run_experiment(p, attrs) do
+        changes = %{status: serving_status(p), halt_reason: nil, experiment_id: e.id}
+        save(p, Ecto.Changeset.change(p, changes), true)
+      end
+    end)
+    |> assign_if_active()
+  end
+
+  defp run_experiment(p, attrs) do
+    d = p.definition
+
+    Experiments.run_policy_experiment(p.env_id, %{
+      policy_id: p.id,
+      key: p.key,
+      name: p.name,
+      flag: hd(d["candidates"])["flag"],
+      holdout_bp: d["holdout_bp"],
+      explore_bp: d["explore_bp"],
+      experiment_id: p.experiment_id,
+      primary_metric: attrs[:primary_metric],
+      secondary_metrics: attrs[:secondary_metrics],
+      guardrail_metrics: attrs[:guardrail_metrics]
+    })
   end
 
   # a policy that lands on active serves only after an assignment run: queue one now, not at the next :47
@@ -247,8 +326,9 @@ defmodule Ket.Policies do
   defp assign_if_active(res), do: res
 
   @doc """
-  Halts a policy: every user gets the fallback; `attrs` `reason` (default `manual`) and `note` go to
-  `halt_reason` with the time. The guardrail halts of #153 use the same transition.
+  Halts a policy: every user gets the fallback; `attrs` `reason` (default `manual`; the guardrails: `srm`,
+  `guardrail`, `primary_metric`), `note`, `breached`, `srm` go to `halt_reason` with the time and the experiment.
+  Fires the webhook `policy.halted` as `attrs[:actor]` (default the system) in the same transaction.
   """
   @spec halt(String.t(), String.t(), map()) :: {:ok, Policy.t()} | {:error, Error.t()}
   def halt(env_id, ref, attrs \\ %{}) do
@@ -258,11 +338,190 @@ defmodule Ket.Policies do
         %{
           "reason" => attrs[:reason] || "manual",
           "note" => attrs[:note],
+          "breached" => attrs[:breached],
+          "srm" => attrs[:srm],
+          "experiment_id" => p.experiment_id,
           "at" => DateTime.to_iso8601(DateTime.utc_now())
         }
         |> Map.reject(fn {_, v} -> is_nil(v) end)
 
-      move(p, %{status: :halted, halt_reason: why})
+      Repo.transact_write(fn ->
+        with {:ok, p2} <-
+               save(p, Ecto.Changeset.change(p, status: :halted, halt_reason: why), true) do
+          Ket.Webhooks.enqueue("policy.halted", p.env_id, attrs[:actor] || @system, %{
+            policy_id: p.id,
+            key: p.key,
+            previous_status: to_string(p.status),
+            reason: why["reason"],
+            halt_reason: why,
+            experiment_id: p.experiment_id
+          })
+
+          {:ok, p2}
+        end
+      end)
+    end
+  end
+
+  # ---- evaluation and guardrails (05 §8.6.5) ----
+
+  @doc """
+  Analyzes the policy's experiment now and applies the guardrails: halts the policy (`halt/3`, `policy.halted`) on
+  an SRM failure (`srm`), a breached guardrail of the `policy` arm (`guardrail`; `primary_metric` when it is the
+  primary metric, tested one-sided like a guardrail). `opts`: `force` (default true: skip the experiment's
+  1/min limit), the ClickHouse options. `{:ok, %{policy, experiment_id, result, halted}}`; `conflict` unless the
+  policy is learning or active with an experiment.
+  """
+  @spec check(String.t(), String.t(), keyword()) :: {:ok, map()} | {:error, Error.t()}
+  def check(env_id, ref, opts \\ []) do
+    with {:ok, p} <- get(env_id, ref),
+         :ok <- checkable(p),
+         {:ok, ctx} <- ctx(p.env_id, opts),
+         window = guard_window(p),
+         {:ok, r} <-
+           Experiments.analyze(p.env_id, p.experiment_id,
+             policy: window,
+             force: opts[:force] != false,
+             conn: ctx.conn,
+             database: ctx.database,
+             canon_fn: ctx.canon_fn
+           ) do
+      case harm(r.result) do
+        nil ->
+          {:ok, %{policy: p, experiment_id: p.experiment_id, result: r, halted: false}}
+
+        why ->
+          Logger.warning("policy #{p.id}: halted by its guardrails (#{why.reason})")
+
+          with {:ok, p2} <- halt(p.env_id, p.id, why),
+               do: {:ok, %{policy: p2, experiment_id: p.experiment_id, result: r, halted: true}}
+      end
+    end
+  end
+
+  defp checkable(%Policy{status: s, experiment_id: e})
+       when s in [:learning, :active] and e != nil,
+       do: :ok
+
+  defp checkable(p),
+    do:
+      {:error,
+       Error.new(:conflict, "only a learning or active policy's experiment is checked", %{
+         status: to_string(p.status)
+       })}
+
+  # the primary flag's rules serving this policy, and the current model's target distance
+  defp guard_window(p) do
+    flag = hd(p.definition["candidates"])["flag"]
+
+    rules =
+      case Flags.get(p.env_id, flag) do
+        {:ok, f} ->
+          for %{"id" => id, "policy" => %{"id" => pid}} <- f.rules || [], pid == p.id, do: id
+
+        _ ->
+          []
+      end
+
+    %{rules: rules, distance: distance(p)}
+  end
+
+  defp distance(%Policy{current_model: nil}), do: nil
+
+  defp distance(p) do
+    case Repo.get_by(Model, policy_id: p.id, version: p.current_model) do
+      %Model{diagnostics: %{"scoring" => meta}} = m ->
+        Map.merge(Score.distance(meta), %{
+          space: uuid(p.definition["space"], "bsp"),
+          model_version: m.space_model_version
+        })
+
+      _ ->
+        nil
+    end
+  end
+
+  # SRM first (nothing else is trustworthy then), then the policy arm's harm on a guardrail or the primary metric
+  defp harm(res) do
+    srm = field(res, :srm) || %{}
+
+    breached =
+      for b <- field(field(res, :guardrails), :breached) || [],
+          field(b, :variant) == "policy",
+          do: b
+
+    primary = Enum.find(field(res, :metrics) || [], &(field(&1, :role) == "primary"))
+    primary_id = primary && field(primary, :metric)
+
+    cond do
+      field(srm, :ok) == false ->
+        %{reason: "srm", srm: %{"p" => field(srm, :p)}}
+
+      breached != [] ->
+        keys = Enum.map(breached, &%{"metric" => field(&1, :metric), "key" => field(&1, :key)})
+
+        reason =
+          if Enum.any?(breached, &(field(&1, :metric) == primary_id)),
+            do: "primary_metric",
+            else: "guardrail"
+
+        %{reason: reason, breached: keys}
+
+      true ->
+        nil
+    end
+  end
+
+  defp field(m, k) when is_map(m), do: Map.get(m, k, Map.get(m, to_string(k)))
+  defp field(_m, _k), do: nil
+
+  @doc """
+  The policy's evaluation (`policies.results`): `%{policy, experiment, readout, result}` from the latest analysis
+  of its experiment's current window (nil before the first start or the first analysis).
+  """
+  @spec results(String.t(), String.t()) :: {:ok, map()} | {:error, Error.t()}
+  def results(env_id, ref) do
+    with {:ok, p} <- get(env_id, ref) do
+      model = p.current_model && Repo.get_by(Model, policy_id: p.id, version: p.current_model)
+      biased = (model && model.biased) || false
+
+      case p.experiment_id && Experiments.get(p.env_id, p.experiment_id) do
+        {:ok, e} ->
+          {:ok, readout} = Experiments.readout(p.env_id, e.id)
+          latest = if readout.computed_at, do: Experiments.latest_result(e.id)
+          {:ok, %{policy: p, experiment: e, readout: readout, result: latest, biased: biased}}
+
+        _ ->
+          {:ok, %{policy: p, experiment: nil, readout: nil, result: nil, biased: biased}}
+      end
+    end
+  end
+
+  @doc "Queues a guardrail check of every learning or active policy with an experiment (the hourly cron)."
+  @spec enqueue_check_due() :: :ok
+  def enqueue_check_due do
+    for p <-
+          Repo.all(
+            from p in Policy,
+              where:
+                is_nil(p.deleted_at) and p.status in [:learning, :active] and
+                  not is_nil(p.experiment_id)
+          ),
+        do: {:ok, _} = Oban.insert(GuardJob.new(%{policy_id: p.id}))
+
+    :ok
+  end
+
+  @doc false
+  # the job: a policy by id, any env; a policy no longer checkable is done
+  def check_job(policy_id) do
+    case Repo.get(Policy, policy_id) do
+      %Policy{deleted_at: nil, status: s, experiment_id: e} = p
+      when s in [:learning, :active] and e != nil ->
+        check(p.env_id, p.id)
+
+      _ ->
+        {:ok, :gone}
     end
   end
 
@@ -375,12 +634,65 @@ defmodule Ket.Policies do
     do: {:ok, attrs}
 
   defp scoring(p, model, ctx, attrs, opts) do
+    opts = Keyword.put(opts, :script, script_target(p, opts))
+
     with {:ok, targets, seeds} <- Targets.compute(p.definition, model, ctx, opts) do
       dims = model.stats["dim_names"] || []
       {scorers, meta} = Score.build(p.definition, controls(p), attrs.deltas, dims, targets, seeds)
       {:ok, %{attrs | scorers: scorers, diagnostics: Map.put(attrs.diagnostics, "scoring", meta)}}
     end
   end
+
+  # `script` targets: the policies.target:<key> hook (always durable: retried with the fit; on the fit's last attempt,
+  # or outside a job, a failure keeps the target the current model used)
+  defp script_target(p, opts) do
+    if Enum.any?(p.definition["targets"], &(&1["kind"] == "script")) do
+      hooks = hooks(opts)
+      prev = previous_targets(p)
+      today = Date.to_iso8601(opts[:today] || Date.utc_today())
+
+      fn t, dims ->
+        ctx = fn ->
+          %{
+            user: nil,
+            policy: %{key: p.key, target: t["key"], dims: dims},
+            invocation: %{attempt: opts[:attempt] || 1}
+          }
+        end
+
+        trigger = "policy-target:#{p.id}:#{t["key"]}:#{today}"
+
+        case hooks.run_job(p.env_id, "policies.target:" <> p.key, ctx, trigger_id: trigger) do
+          :none ->
+            :none
+
+          {:ok, %{results: [r | _]}} ->
+            {:ok, r}
+
+          {:ok, _} ->
+            {:ok, nil}
+
+          {:error, e} ->
+            if opts[:last_attempt] == false, do: {:error, e}, else: {:stale, prev[t["key"]]}
+        end
+      end
+    end
+  end
+
+  defp previous_targets(%Policy{current_model: nil}), do: %{}
+
+  defp previous_targets(p) do
+    case Repo.get_by(Model, policy_id: p.id, version: p.current_model) do
+      %Model{diagnostics: %{"scoring" => %{"targets" => ts}}} when is_list(ts) ->
+        Map.new(ts, &{&1["key"], &1})
+
+      _ ->
+        %{}
+    end
+  end
+
+  defp hooks(opts),
+    do: opts[:hooks] || Application.get_env(:ket, __MODULE__, [])[:hooks] || Ket.Scripts.Dispatch
 
   defp space_model(p) do
     space = p.definition["space"]
@@ -521,10 +833,10 @@ defmodule Ket.Policies do
   end
 
   @doc false
-  # the job: a policy by id, any env
-  def fit_job(policy_id) do
+  # the job: a policy by id, any env; `opts` `attempt`, `last_attempt` (the hooks' retry rule)
+  def fit_job(policy_id, opts \\ []) do
     case Repo.get(Policy, policy_id) do
-      %Policy{deleted_at: nil} = p -> fit(p.env_id, p.id)
+      %Policy{deleted_at: nil} = p -> fit(p.env_id, p.id, opts)
       _ -> {:ok, :gone}
     end
   end
@@ -630,6 +942,9 @@ defmodule Ket.Policies do
   defp run_assign(p, m, mode, ctx, opts) do
     mode = if mode == :incremental and p.assigned_model != m.version, do: :full, else: mode
 
+    now_ms = opts[:now_ms] || System.os_time(:millisecond)
+    decide = decide_hook(p, m, now_ms, opts)
+
     spec = %{
       env_id: p.env_id,
       policy: p,
@@ -637,18 +952,56 @@ defmodule Ket.Policies do
       mode: mode,
       done_ms: (p.assigned_at && DateTime.to_unix(p.assigned_at, :millisecond)) || 0,
       watermark: p.assign_watermark || 0,
-      now_ms: opts[:now_ms] || System.os_time(:millisecond)
+      now_ms: now_ms,
+      decide: decide,
+      dims: if(decide, do: dim_names(p, m), else: []),
+      last_attempt: opts[:last_attempt] != false
     }
 
     with {:ok, sum} <- Assign.run(spec, ctx) do
       changes = %{
         assigned_model: m.version,
-        assigned_at: DateTime.from_unix!(sum.run_ms * 1000, :microsecond),
+        assigned_at: DateTime.from_unix!((sum[:done_ms] || sum.run_ms) * 1000, :microsecond),
         assign_watermark: sum.watermark
       }
 
       with {:ok, _} <- write(p, Ecto.Changeset.change(p, changes), p.assigned_model != m.version),
            do: {:ok, Map.merge(sum, %{model: m.version, mode: mode})}
+    end
+  end
+
+  defp dim_names(p, m) do
+    case Behavior.model(p.definition["space"], p.env_id, m.space_model_version) do
+      %Behavior.Model{stats: %{"dim_names" => names}} when is_list(names) -> names
+      _ -> []
+    end
+  end
+
+  # policies.decide:<key> (03 §6.2, always durable): one call per batch of changed users; nil without a handler
+  defp decide_hook(p, m, now_ms, opts) do
+    hooks = hooks(opts)
+    id = "policies.decide:" <> p.key
+
+    if hooks.handlers(p.env_id, id) != [] or
+         hooks.handlers(p.env_id, "policies.decide.background:" <> p.key) != [] do
+      fn batch ->
+        ctx = fn ->
+          %{
+            user: nil,
+            policy: %{key: p.key, modelVersion: m.version},
+            batch: batch,
+            invocation: %{attempt: opts[:attempt] || 1}
+          }
+        end
+
+        trigger = "policy-decide:#{p.id}:#{now_ms}:#{hd(batch).userId}"
+
+        case hooks.run_job(p.env_id, id, ctx, trigger_id: trigger) do
+          {:ok, %{results: [r | _]}} when is_map(r) -> {:ok, r}
+          {:error, e} -> {:error, e}
+          _none_or_undefined -> {:ok, %{}}
+        end
+      end
     end
   end
 
@@ -678,10 +1031,13 @@ defmodule Ket.Policies do
 
   @doc false
   # the job: a policy by id, any env; only active policies are assigned by jobs
-  def assign_job(policy_id, mode) do
+  def assign_job(policy_id, mode, opts \\ []) do
     case Repo.get(Policy, policy_id) do
-      %Policy{deleted_at: nil, status: :active} = p -> assign(p.env_id, p.id, mode: mode)
-      _ -> {:ok, :gone}
+      %Policy{deleted_at: nil, status: :active} = p ->
+        assign(p.env_id, p.id, Keyword.put(opts, :mode, mode))
+
+      _ ->
+        {:ok, :gone}
     end
   end
 
@@ -758,6 +1114,7 @@ defmodule Ket.Policies do
          current_model: p.current_model,
          assigned_model: p.assigned_model,
          biased: (model && model.biased) || false,
+         badge: badge((model && model.biased) || false),
          reason: reason(p, served),
          arm: arm(p, user[:app_user_id]),
          served: served,
@@ -1010,6 +1367,11 @@ defmodule Ket.Policies do
          env_id: q.env_id
        }}
     end
+  end
+
+  defp uuid(id, prefix) do
+    {:ok, bin} = Ket.ID.decode(id, prefix)
+    Ecto.UUID.load!(bin)
   end
 
   # the database `Ket.CH.Migrator` created for the `KET_CH_URL` path; `ket` when the URL names none

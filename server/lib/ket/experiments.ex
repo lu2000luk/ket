@@ -22,6 +22,12 @@ defmodule Ket.Experiments do
   fire `experiment.started`, `experiment.stopped` and `experiment.concluded`. `Ket.Experiments.Readout` turns the
   latest result into a verdict and a narrative.
 
+  Behavior policies (05 §8.6.5): `run_policy_experiment/2` creates (or restarts) the experiment of a policy: arms
+  `holdout`, `explore` and `policy` by the policy's bucket on its primary flag, no bound rule (the flag payload
+  ignores it), the built-in metric `$policy_distance` (`policy_distance_metric/1`) plus the owner's metrics, the
+  primary metric also tested as a guardrail. `Ket.Policies` analyzes it (`analyze/3` with `policy:`) and halts the
+  policy on harm; the experiment lifecycle Ops refuse it (the policy's lifecycle drives it).
+
   Guarded rollouts (05 §5.2, OD-54): `Ket.Experiments.Guards` checks rollout plans' guards with the same SQL and
   stats engine and halts a plan on a regression.
 
@@ -95,6 +101,7 @@ defmodule Ket.Experiments do
   @spec update_metric(String.t(), String.t(), map) :: {:ok, Metric.t()} | {:error, Error.t()}
   def update_metric(project_id, ref, attrs) do
     with {:ok, m} <- get_metric(project_id, ref),
+         :ok <- check(not builtin?(m), "#{m.key} is a built-in metric and cannot be edited"),
          kind = attrs[:kind] || m.kind,
          {:ok, d} <- Definition.check(kind, attrs[:definition] || m.definition) do
       m
@@ -236,13 +243,116 @@ defmodule Ket.Experiments do
   @spec update(String.t(), String.t(), map) :: {:ok, Experiment.t()} | {:error, Error.t()}
   def update(env_id, ref, attrs) do
     with {:ok, env} <- env(env_id),
-         {:ok, e} <- get(env.id, ref),
-         :ok <- editable(e, attrs),
+         {:ok, e} <- get(env.id, ref) do
+      if e.policy_id,
+        do: update_policy_experiment(env, e, attrs),
+        else: update_bound(env, e, attrs)
+    end
+  end
+
+  defp update_bound(env, e, attrs) do
+    with :ok <- editable(e, attrs),
          {:ok, flag} <- flag_by_id(env.id, e.flag_id),
          {:ok, fields} <- fields(env, flag, attrs, e) do
       e |> Experiment.changeset(fields) |> Repo.update() |> result()
     end
   end
+
+  @policy_fields [
+    :name,
+    :hypothesis,
+    :primary_metric,
+    :secondary_metrics,
+    :guardrail_metrics,
+    :analysis
+  ]
+
+  # a policy's experiment: its arms follow the policy; the owner edits the name, metrics and analysis settings
+  defp update_policy_experiment(env, e, attrs) do
+    with :ok <- check(e.status != :archived, "an archived experiment is read-only"),
+         :ok <- only_fields(attrs, @policy_fields, "a policy's experiment"),
+         {:ok, metrics} <- policy_metrics(env.project_id, attrs, e),
+         {:ok, analysis} <- analysis(merge_analysis(e.analysis, attrs[:analysis])) do
+      e
+      |> Experiment.changeset(
+        attrs
+        |> Map.take([:name, :hypothesis])
+        |> Map.merge(metrics)
+        |> Map.put(:analysis, analysis)
+      )
+      |> Repo.update()
+      |> result()
+    end
+  end
+
+  defp only_fields(attrs, allowed, what) do
+    case Map.keys(attrs) -- allowed do
+      [] -> :ok
+      keys -> conflict("#{what} cannot change #{Enum.join(keys, ", ")}")
+    end
+  end
+
+  # the owner's metrics over `$policy_distance`: the primary defaults to it, it stays a secondary otherwise, and
+  # the primary is also a guardrail (the one-sided harm test the policy halts on, 05 §8.6.5)
+  defp policy_metrics(project_id, attrs, e) do
+    current =
+      e ||
+        %{primary_metric_id: nil, secondary_metric_ids: [], guardrail_metric_ids: []}
+
+    with {:ok, dist} <- policy_distance_metric(project_id),
+         current = %{current | primary_metric_id: current.primary_metric_id || dist.id},
+         {:ok, m} <- metric_fields(project_id, attrs, current) do
+      primary = m.primary_metric_id
+      secondary = Enum.uniq(m.secondary_metric_ids ++ [dist.id]) -- [primary]
+      guardrail = Enum.uniq(m.guardrail_metric_ids ++ [primary])
+
+      {:ok,
+       %{
+         primary_metric_id: primary,
+         secondary_metric_ids: secondary,
+         guardrail_metric_ids: guardrail
+       }}
+    end
+  end
+
+  @policy_distance "ket-policy-distance"
+
+  @doc """
+  The project's built-in `$policy_distance` metric (05 §8.6.5, key `ket-policy-distance`), created on first use: per
+  unit, the weighted squared distance of the user's current behavior vector to the policy's targets (lower is
+  better), computed only in a policy's experiment (the targets come from the policy's model).
+  """
+  @spec policy_distance_metric(String.t()) :: {:ok, Metric.t()} | {:error, Error.t()}
+  def policy_distance_metric(project_id) do
+    case get_metric(project_id, @policy_distance) do
+      {:ok, m} ->
+        if builtin?(m),
+          do: {:ok, m},
+          else:
+            conflict("metric key #{@policy_distance} is taken by a metric that is not built in")
+
+      {:error, _} ->
+        %Metric{project_id: project_id}
+        |> Metric.changeset(%{
+          key: @policy_distance,
+          name: "Policy target distance",
+          description:
+            "Built in (05 §8.6.5): the weighted squared distance of a user's behavior vector to the policy's " <>
+              "targets, lower is better. Only a behavior policy's experiment computes it.",
+          kind: :mean,
+          direction: :decrease,
+          definition: %{"kind" => "mean", "builtin" => "policy_distance"}
+        })
+        |> Repo.insert()
+        |> case do
+          {:ok, m} -> {:ok, m}
+          # a concurrent first use inserted it
+          {:error, _} -> get_metric(project_id, @policy_distance)
+        end
+    end
+  end
+
+  defp builtin?(%Metric{definition: d}), do: is_map(d) and Map.has_key?(d, "builtin")
 
   @running_fields [
     :name,
@@ -444,6 +554,7 @@ defmodule Ket.Experiments do
   @spec start(String.t(), String.t(), Actor.t()) :: {:ok, Experiment.t()} | {:error, Error.t()}
   def start(env_id, ref, actor \\ @system) do
     with {:ok, e} <- get(env_id, ref),
+         :ok <- unmanaged(e),
          :ok <- check_status(e, [:draft], "start"),
          {:ok, e} <- run(e, %{stopped_at: nil, stop_reason: nil}) do
       notify("experiment.started", e, actor, %{started_at: e.started_at, restart: false})
@@ -458,6 +569,7 @@ defmodule Ket.Experiments do
   @spec restart(String.t(), String.t(), Actor.t()) :: {:ok, Experiment.t()} | {:error, Error.t()}
   def restart(env_id, ref, actor \\ @system) do
     with {:ok, e} <- get(env_id, ref),
+         :ok <- unmanaged(e),
          :ok <- check_status(e, [:running, :stopped], "restart"),
          {:ok, e} <- run(e, %{stopped_at: nil, analyzed_at: nil, stop_reason: nil}) do
       notify("experiment.started", e, actor, %{started_at: e.started_at, restart: true})
@@ -511,7 +623,7 @@ defmodule Ket.Experiments do
       from x in Experiment,
         where:
           x.env_id == ^e.env_id and x.flag_id == ^e.flag_id and x.status == :running and
-            x.id != ^e.id,
+            x.id != ^e.id and is_nil(x.policy_id),
         select: x.key
 
     case Repo.all(q) do
@@ -581,6 +693,7 @@ defmodule Ket.Experiments do
   @spec stop(String.t(), String.t(), Actor.t()) :: {:ok, Experiment.t()} | {:error, Error.t()}
   def stop(env_id, ref, actor \\ @system) do
     with {:ok, e} <- get(env_id, ref),
+         :ok <- unmanaged(e),
          :ok <- check_status(e, [:running], "stop") do
       case halt(e, "manual", actor, %{}) do
         nil -> conflict("the experiment is no longer running")
@@ -623,6 +736,7 @@ defmodule Ket.Experiments do
           {:ok, Experiment.t(), map | nil} | {:error, Error.t()}
   def conclude(env_id, ref, variant, actor, opts \\ []) do
     with {:ok, e} <- get(env_id, ref),
+         :ok <- unmanaged(e),
          :ok <- check_status(e, [:running, :stopped], "conclude"),
          {:ok, flag} <- flag_by_id(env_id, e.flag_id),
          variants = Enum.map((e.frozen && e.frozen["split"]) || [], &hd/1),
@@ -669,9 +783,115 @@ defmodule Ket.Experiments do
   @spec archive(String.t(), String.t()) :: {:ok, Experiment.t()} | {:error, Error.t()}
   def archive(env_id, ref) do
     with {:ok, e} <- get(env_id, ref),
+         :ok <- unmanaged(e),
          :ok <- check_status(e, [:draft, :stopped, :concluded], "archive") do
       e |> Ecto.Changeset.change(status: :archived) |> Repo.update() |> result()
     end
+  end
+
+  defp unmanaged(%Experiment{policy_id: nil}), do: :ok
+
+  defp unmanaged(e),
+    do:
+      {:error,
+       Error.new(
+         :conflict,
+         "this experiment belongs to a behavior policy: policies.start, pause, resume and halt drive it",
+         %{policy_id: e.policy_id}
+       )}
+
+  @doc """
+  Runs the experiment of a behavior policy (05 §8.6.5): creates it on the first start, else re-arms and restarts it
+  (the analysis window starts now). `spec`: `policy_id`, `key`, `name`, `flag` (the primary candidate's key),
+  `holdout_bp`, `explore_bp`, `experiment_id` (the policy's current one or nil) and optional `primary_metric`,
+  `secondary_metrics`, `guardrail_metrics` (ids or keys). Arms with a zero share are left out; the control is
+  `holdout`, or `explore` without a holdout. Fires `experiment.started` as the system.
+  """
+  @spec run_policy_experiment(String.t(), map()) :: {:ok, Experiment.t()} | {:error, Error.t()}
+  def run_policy_experiment(env_id, spec) do
+    h = spec.holdout_bp * 10
+    x = spec.explore_bp * 10
+
+    arms =
+      for {a, w} <- [{"holdout", h}, {"explore", x}, {"policy", @full - h - x}], w > 0, do: [a, w]
+
+    attrs =
+      spec
+      |> Map.take([:primary_metric, :secondary_metrics, :guardrail_metrics])
+      |> Map.reject(fn {_, v} -> is_nil(v) end)
+
+    with {:ok, env} <- env(env_id),
+         {:ok, flag} <- flag_by_key(env.id, spec.flag),
+         {:ok, current} <- policy_experiment(env.id, spec[:experiment_id]),
+         {:ok, metrics} <- policy_metrics(env.project_id, attrs, current),
+         {:ok, e} <- save_policy_experiment(env, spec, current, flag, arms, metrics) do
+      notify("experiment.started", e, @system, %{
+        started_at: e.started_at,
+        restart: current != nil
+      })
+
+      {:ok, e}
+    end
+  end
+
+  defp save_policy_experiment(env, spec, current, flag, arms, metrics) do
+    fields =
+      Map.merge(metrics, %{
+        flag_id: flag.id,
+        control_variant: if(hd(hd(arms)) == "holdout", do: "holdout", else: "explore"),
+        frozen: %{"split" => arms, "policy" => true},
+        status: :running,
+        started_at: DateTime.utc_now(),
+        stopped_at: nil,
+        stop_reason: nil,
+        analyzed_at: nil
+      })
+
+    case current do
+      nil ->
+        {:ok, analysis} = analysis(nil)
+
+        %Experiment{
+          project_id: env.project_id,
+          env_id: env.id,
+          key: "policy-" <> spec.key,
+          name: "Policy: " <> spec.name,
+          hypothesis:
+            "Personalization by policy #{spec.key} does better than the holdout and the explore arm.",
+          rule_id: "$policy",
+          holdout_opt_out: true,
+          policy_id: spec.policy_id,
+          analysis: analysis
+        }
+        |> Ecto.Changeset.change(fields)
+        |> Ecto.Changeset.unique_constraint(:key,
+          name: :experiments_project_id_env_id_key_index,
+          message: "an experiment with key policy-#{spec.key} already exists"
+        )
+        |> Repo.insert()
+        |> result()
+
+      e ->
+        e |> Ecto.Changeset.change(fields) |> Repo.update() |> result()
+    end
+  end
+
+  defp policy_experiment(_env_id, nil), do: {:ok, nil}
+
+  defp policy_experiment(env_id, id) do
+    case get(env_id, id) do
+      {:ok, e} -> {:ok, e}
+      {:error, _} -> {:ok, nil}
+    end
+  end
+
+  @doc "Stops a policy's running experiment (`stop_reason` = `reason`, e.g. the policy was deleted)."
+  @spec stop_policy_experiment(String.t(), String.t(), String.t()) :: :ok
+  def stop_policy_experiment(env_id, id, reason) do
+    with {:ok, %Experiment{status: :running} = e} <- get(env_id, id),
+         do: halt(e, reason, @system, %{})
+
+    :ok
   end
 
   defp check_status(e, allowed, verb) do
@@ -749,12 +969,13 @@ defmodule Ket.Experiments do
            ),
          :ok <- final_only(e),
          :ok <- rate_limit(e, now, opts[:force] == true),
+         :ok <- policy_window(e, opts[:policy]),
          {:ok, ctx} <- ctx(e.env_id, opts),
-         {:ok, input} <- gather(ctx, e, now) do
+         {:ok, input} <- gather(ctx, e, now, opts[:policy]) do
       {:ok,
        %{
          experiment: e,
-         result: Stats.analyze(input, e.analysis),
+         result: stats(e, input),
          window_end: window_end(e, now),
          now: now
        }}
@@ -845,13 +1066,49 @@ defmodule Ket.Experiments do
       else: {:error, Error.new(:rate_limited, "an experiment is analyzed at most once a minute")}
   end
 
+  # a policy's experiment needs the policy's window (its rules and targets): only Ket.Policies analyzes it
+  defp policy_window(%Experiment{policy_id: nil}, _policy), do: :ok
+  defp policy_window(_e, %{rules: rules}) when is_list(rules), do: :ok
+
+  defp policy_window(_e, _policy),
+    do: conflict("a behavior policy's experiment is analyzed by its policy: run policies.check")
+
+  # a policy's experiment also compares the policy arm with the explore arm (05 §8.6.5: policy vs explore vs
+  # holdout); the main result's control is the holdout, or explore without one
+  defp stats(%Experiment{policy_id: nil} = e, input), do: Stats.analyze(input, e.analysis)
+
+  defp stats(e, input) do
+    res = Stats.analyze(input, e.analysis)
+    arms = Enum.map(input.variants, & &1.variant)
+
+    if input.control == "holdout" and "explore" in arms and "policy" in arms do
+      two = Enum.filter(input.variants, &(&1.variant in ["explore", "policy"]))
+      total = input.weights["explore"] + input.weights["policy"]
+
+      vs =
+        %{
+          input
+          | control: "explore",
+            variants: two,
+            weights: Map.new(["explore", "policy"], &{&1, input.weights[&1] / total})
+        }
+        |> Stats.analyze(e.analysis)
+        |> Map.take([:control, :srm, :guardrails, :metrics])
+
+      Map.put(res, :vs_explore, vs)
+    else
+      Map.put(res, :vs_explore, nil)
+    end
+  end
+
   defp window_end(%{status: :running}, now), do: now
   defp window_end(e, now), do: e.stopped_at || now
 
-  defp gather(ctx, e, now) do
+  defp gather(ctx, e, now, policy) do
     w = %{
       flag_key: flag_key(e),
       experiment: uuid(e.id, "exp"),
+      policy: if(e.policy_id, do: policy),
       start: e.started_at,
       end: window_end(e, now),
       cuped_days: e.analysis["cuped_days"] || 14,
@@ -1028,7 +1285,9 @@ defmodule Ket.Experiments do
   @doc "Queues an analysis of every running experiment that is due (hourly; daily after 14 days)."
   @spec enqueue_due(DateTime.t()) :: :ok
   def enqueue_due(now \\ DateTime.utc_now()) do
-    for e <- Repo.all(from e in Experiment, where: e.status == :running), due?(e, now) do
+    # a policy's experiment is analyzed by its policy's guard checks (Ket.Policies)
+    for e <- Repo.all(from e in Experiment, where: e.status == :running and is_nil(e.policy_id)),
+        due?(e, now) do
       {:ok, _} = Oban.insert(Job.new(%{experiment_id: e.id}))
     end
 

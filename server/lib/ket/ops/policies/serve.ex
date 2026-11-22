@@ -107,7 +107,14 @@ defmodule Ket.Ops.Policies.Assign do
               description:
                 "users whose entry can never be written (User Store quota or invalid value)"
             },
-            watermark: %Schema{type: :integer}
+            watermark: %Schema{type: :integer},
+            decide: %Schema{
+              type: :object,
+              nullable: true,
+              description:
+                "with a policies.decide hook: batches, overridden, invalid (ignored overrides), failed (batches " <>
+                  "where the hook failed on the last attempt: the model's choice stood)"
+            }
           }
         }
       }
@@ -208,7 +215,8 @@ defmodule Ket.Ops.Policies.Assign do
         changed: r.changed,
         written: r.written,
         skipped: r.skipped,
-        watermark: r.watermark
+        watermark: r.watermark,
+        decide: r[:decide]
       }
     }
 end
@@ -338,6 +346,11 @@ defmodule Ket.Ops.Policies.Explain do
         current_model: %Schema{type: :integer, nullable: true},
         assigned_model: %Schema{type: :integer, nullable: true},
         biased: %Schema{type: :boolean, description: "possibly biased (observational) model"},
+        badge: %Schema{
+          type: :string,
+          nullable: true,
+          description: "\"possibly biased (observational)\" when biased, else null"
+        },
         reason: %Schema{
           type: :string,
           enum: ~w(policy explore holdout learning excluded halted paused draft not_served)
@@ -421,6 +434,7 @@ defmodule Ket.Ops.Policies.Explain do
           current_model: 3,
           assigned_model: 3,
           biased: false,
+          badge: nil,
           reason: "policy",
           arm: "exploit",
           served: %{

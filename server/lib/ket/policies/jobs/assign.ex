@@ -22,10 +22,13 @@ defmodule Ket.Policies.Jobs.Assign do
   def cron, do: [{"47 * * * *", __MODULE__}]
 
   @impl Oban.Worker
-  def perform(%Oban.Job{args: %{"policy_id" => id} = args}) do
+  def perform(%Oban.Job{args: %{"policy_id" => id} = args} = job) do
     mode = if args["mode"] == "incremental", do: :incremental, else: :full
 
-    case Ket.Policies.assign_job(id, mode) do
+    # the policies.decide hook's rule: a failure fails the run until its last attempt, where the model's choice stands
+    last = job.attempt >= job.max_attempts
+
+    case Ket.Policies.assign_job(id, mode, attempt: job.attempt, last_attempt: last) do
       {:ok, :busy} when mode == :full ->
         {:snooze, 60}
 

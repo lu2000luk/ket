@@ -41,15 +41,23 @@ defmodule Ket.Ops.Experiments.Experiment do
       stop_reason: %Schema{
         type: :string,
         nullable: true,
-        enum: ["manual", "guardrail"],
+        enum: ["manual", "guardrail", "policy_deleted"],
         description:
-          "why it stopped: experiments.stop, or a breached guardrail with stop_on_guardrail"
+          "why it stopped: experiments.stop, a breached guardrail with stop_on_guardrail, or its policy was " <>
+            "deleted"
       },
       analyzed_at: %Schema{type: :string, format: :"date-time", nullable: true},
       decision: %Schema{
         type: :object,
         nullable: true,
         description: "ship (variant), by, at, comment"
+      },
+      policy_id: %Schema{
+        type: :string,
+        nullable: true,
+        description:
+          "the behavior policy this experiment evaluates (05 §8.6.5; arms holdout / explore / policy, driven by " <>
+            "the policy's lifecycle)"
       },
       created_at: %Schema{type: :string, format: :"date-time"},
       updated_at: %Schema{type: :string, format: :"date-time"}
@@ -82,7 +90,8 @@ defmodule Ket.Ops.Experiments.Experiment do
     :stopped_at,
     :stop_reason,
     :analyzed_at,
-    :decision
+    :decision,
+    :policy_id
   ]
 
   @doc false

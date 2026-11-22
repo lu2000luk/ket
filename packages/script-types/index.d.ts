@@ -812,6 +812,8 @@ declare global {
       readonly model_version: number | null; readonly current_model: number | null; readonly assigned_model: number | null;
       /** true when the model was fitted with deltaSource "observational" (possibly biased). */
       readonly biased: boolean;
+      /** "possibly biased (observational)" when biased, else null. */
+      readonly badge: string | null;
       readonly row: PolicyAssignmentRow | null;
     }
     /** Op policies.assign: queued, or with wait the run's summary. */
@@ -851,6 +853,23 @@ declare global {
       readonly deltas?: Readonly<JsonObject>;
       readonly diagnostics?: Readonly<JsonObject>;
     }
+    /** Op policies.results / policies.check: the policy's experiment, arms holdout / explore / policy (05 §8.6.5). */
+    interface PolicyResults {
+      readonly policy_id: string; readonly key: string; readonly status: "draft" | "learning" | "active" | "paused" | "halted";
+      readonly halt_reason: Readonly<JsonObject> | null;
+      /** policies.check: this check halted the policy. */
+      readonly halted: boolean;
+      readonly experiment_id: string | null; readonly experiment_status: string | null; readonly started_at: string | null;
+      /** The comparison arm: "holdout", or "explore" without a holdout. */
+      readonly control: "holdout" | "explore" | null;
+      readonly arms: ReadonlyArray<{ readonly arm: "holdout" | "explore" | "policy"; readonly share: number }>;
+      readonly biased: boolean;
+      /** "possibly biased (observational)" when biased. */
+      readonly badge: string | null;
+      readonly readout: Readonly<JsonObject> | null;
+      /** {computed_at, window_end, result}; result.vs_explore compares the policy arm with the explore arm. */
+      readonly result: Readonly<JsonObject> | null;
+    }
     interface PolicyHandle {
       /** The policy (Op policies.get); needs policies: "read". */
       get(): Promise<Readonly<JsonObject>>;
@@ -862,6 +881,10 @@ declare global {
       /** The user's stored assignment (Op policies.assignment); null: none, the flags serve the rule's fallback. */
       assignment(user: UserRef): Promise<PolicyAssignment | null>;
       explain(user: UserRef): Promise<PolicyExplain>;
+      /** The latest evaluation (Op policies.results); needs policies: "read". */
+      results(): Promise<PolicyResults>;
+      /** Analyzes now and halts on harm (Op policies.check, at most once a minute); needs policies: "write". */
+      check(): Promise<PolicyResults>;
       /** Dry run on a sample of users (Op policies.preview): arm and variant shares, margins, caps. */
       preview(opts?: { sample?: number; minMarginZ?: number }): Promise<Readonly<JsonObject>>;
       /** Needs policies: "write"; same validation and audit as Op policies.update; status "active" starts or resumes, "paused" pauses. */

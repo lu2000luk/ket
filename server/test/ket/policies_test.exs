@@ -13,6 +13,19 @@ defmodule Ket.PoliciesTest do
   alias Ket.QueryFixture, as: F
   alias Ket.Tenancy.{Member, Membership}
 
+  # a stand-in hook runner (`config :ket, Ket.Policies, hooks:`): the test process registers a function per hook id
+  defmodule Hooks do
+    @moduledoc false
+    def handlers(_env, id), do: if(Process.get({:hook, id}), do: [%{script: "t"}], else: [])
+
+    def run_job(_env, id, ctx, opts) do
+      case Process.get({:hook, id}) do
+        nil -> :none
+        fun -> fun.(ctx.(), opts)
+      end
+    end
+  end
+
   @tol 1.0e-6
   @exp "00000000-0000-0000-0000-0000000000e9"
   @zero "00000000-0000-0000-0000-000000000000"
@@ -371,7 +384,7 @@ defmodule Ket.PoliciesTest do
                %{"key" => "m", "t" => [2.0, +0.0], "m" => [1.0, +0.0], "unknown_dims" => ["nope"]}
              ] = sc["targets"]
 
-      assert sc["skipped"] == [%{"key" => "s", "kind" => "script", "skipped" => "hook_pending"}]
+      assert sc["skipped"] == [%{"key" => "s", "kind" => "script", "skipped" => "no_hook"}]
       assert sc["assignments"] == 1 and sc["flags"] == ["f"] and sc["controls"] == %{"f" => "off"}
 
       assert [%{"key" => "on", "assignment" => %{"f" => "on"}, "cluster" => 0, "beta" => [_, _]}] =
@@ -380,6 +393,55 @@ defmodule Ket.PoliciesTest do
       # an active policy's new model queues a full assignment run
       assert [%{args: %{"mode" => "full"}}] =
                Repo.all(from j in Oban.Job, where: j.worker == "Ket.Policies.Jobs.Assign")
+    end
+
+    test "script targets come from the policies.target hook (03 §6.2, 05 §8.6.6)", c do
+      p = create!(c, "pf", "f", %{targets: [%{key: "s", weight: 1, kind: "script"}]})
+      learning!(p)
+      test = self()
+
+      Process.put({:hook, "policies.target:pf"}, fn ctx, opts ->
+        send(test, {:target, ctx, opts})
+        {:ok, %{results: [%{"dims" => %{"evt:visit" => 1.5}}], effects: [], failures: []}}
+      end)
+
+      opts = [today: c.today, min_units: 50, hooks: Hooks]
+      assert {:ok, m} = Policies.fit(c.env, "pf", opts)
+
+      assert_received {:target,
+                       %{policy: %{key: "pf", target: "s", dims: ["evt:buy", "evt:visit"]}},
+                       hook_opts}
+
+      assert hook_opts[:trigger_id] =~ "policy-target:"
+
+      assert [%{"key" => "s", "kind" => "script", "t" => [+0.0, 1.5], "m" => [+0.0, 1.0]}] =
+               m.diagnostics["scoring"]["targets"]
+
+      assert m.scorers != []
+
+      # a failing hook fails the fit before its last attempt (Oban retries it) ...
+      Process.put({:hook, "policies.target:pf"}, fn _, _ ->
+        {:error, Ket.Error.new(:hook_failed, "boom")}
+      end)
+
+      assert {:error, %{code: :hook_failed}} =
+               Policies.fit(c.env, "pf", opts ++ [last_attempt: false])
+
+      # ... and on the last one keeps the target the current model used
+      assert {:ok, m2} = Policies.fit(c.env, "pf", opts)
+
+      assert [%{"key" => "s", "t" => [+0.0, 1.5], "stale" => true}] =
+               m2.diagnostics["scoring"]["targets"]
+
+      # undefined, or something that is not {dims} / {cohort}: the target sits out
+      for {ret, why} <- [{nil, "hook_undefined"}, {%{"vector" => [1]}, "hook_invalid"}] do
+        Process.put({:hook, "policies.target:pf"}, fn _, _ ->
+          {:ok, %{results: List.wrap(ret), effects: [], failures: []}}
+        end)
+
+        assert {:ok, m3} = Policies.fit(c.env, "pf", opts)
+        assert [%{"key" => "s", "skipped" => ^why}] = m3.diagnostics["scoring"]["skipped"]
+      end
     end
 
     test "below the minimum samples the policy is learning", c do

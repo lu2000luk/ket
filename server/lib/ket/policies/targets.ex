@@ -8,11 +8,13 @@ defmodule Ket.Policies.Targets do
     * `cohort`: the centroid of the cohort's members' current vectors (`coh_` id), every dim defined;
     * `manual`: the named dims (model dim names) at the given values, only those dims defined; unknown names are
       listed in `unknown_dims`;
-    * `script`: skipped until the `policies.target` hook exists (roadmap #153).
+    * `script`: what the `policies.target:<policy>` hook returns (`opts[:script]`, a function of the target and the
+      model's dim names): `{dims}` is resolved like a `manual` target, `{cohort}` (a `coh_` id) like a `cohort` one.
+      When the hook failed on the fit's last attempt the target the current model used is kept (`"stale": true`).
 
   A target is `%{"key", "kind", "weight", "t" => [D] | nil, "m" => [D], "n" => users, "skipped" => reason | nil}`;
-  skipped targets (`no_users`, `no_known_dims`, `cohort_id`, `hook_pending`) have `t: nil` and take no part in
-  scoring. Seeds are `[{cluster, mean vector}]`: cluster 0 the population mean, then each cluster's.
+  skipped targets (`no_users`, `no_known_dims`, `cohort_id`, `no_hook`, `hook_undefined`, `hook_invalid`,
+  `hook_failed`) have `t: nil` and take no part in scoring. Seeds are `[{cluster, mean vector}]`: cluster 0 the population mean, then each cluster's.
   """
   alias Ket.Behavior.Compute
 
@@ -26,13 +28,14 @@ defmodule Ket.Policies.Targets do
     today = opts[:today] || Date.utc_today()
 
     with {:ok, seeds} <- seeds(ctx, space, model.model_version, length(dims)),
-         {:ok, targets} <- targets(definition["targets"], dims, model, ctx, space, today),
+         {:ok, targets} <-
+           targets(definition["targets"], dims, model, ctx, {space, today, opts[:script]}),
          do: {:ok, targets, seeds}
   end
 
-  defp targets(list, dims, model, ctx, space, today) do
+  defp targets(list, dims, model, ctx, env) do
     Enum.reduce_while(list, {:ok, []}, fn t, {:ok, acc} ->
-      case target(t, dims, model, ctx, space, today) do
+      case target(t, dims, model, ctx, env) do
         {:ok, out} -> {:cont, {:ok, acc ++ [Map.merge(base(t), out)]}}
         error -> {:halt, error}
       end
@@ -51,7 +54,7 @@ defmodule Ket.Policies.Targets do
 
   defp full(dims, _vec, _n), do: skipped(dims, "no_users")
 
-  defp target(%{"kind" => "manual", "dims" => named}, dims, _model, _ctx, _space, _today) do
+  defp target(%{"kind" => "manual", "dims" => named}, dims, _model, _ctx, _env) do
     known = Enum.filter(dims, &Map.has_key?(named, &1))
 
     if known == [] do
@@ -67,7 +70,13 @@ defmodule Ket.Policies.Targets do
     end
   end
 
-  defp target(%{"kind" => "cohort", "cohort" => "coh_" <> _ = ref}, dims, model, ctx, space, _) do
+  defp target(
+         %{"kind" => "cohort", "cohort" => "coh_" <> _ = ref},
+         dims,
+         model,
+         ctx,
+         {space, _, _}
+       ) do
     case Ket.ID.decode(ref, "coh") do
       {:ok, bin} ->
         {:ok, coh} = Ecto.UUID.load(bin)
@@ -96,10 +105,10 @@ defmodule Ket.Policies.Targets do
     end
   end
 
-  defp target(%{"kind" => "cohort"}, dims, _model, _ctx, _space, _today),
+  defp target(%{"kind" => "cohort"}, dims, _model, _ctx, _env),
     do: skipped(dims, "cohort_id")
 
-  defp target(%{"kind" => "conditioned"} = t, dims, model, ctx, _space, today) do
+  defp target(%{"kind" => "conditioned"} = t, dims, model, ctx, {_, today, _}) do
     stats = model.stats
     days = get_in(stats, ["definition", "window_days"]) || 28
     lb = t["lookback_days"] || 7
@@ -128,9 +137,39 @@ defmodule Ket.Policies.Targets do
     with {:ok, %{rows: [[vec, n]]}} <- Compute.query(ctx, sql, params), do: full(dims, vec, n)
   end
 
-  # shortcut: script targets wait for the policies.target hook (#153); until then they take no part in scoring
-  defp target(%{"kind" => "script"}, dims, _model, _ctx, _space, _today),
-    do: skipped(dims, "hook_pending")
+  # the policies.target hook (03 §6.2): its result is a manual or a cohort target
+  defp target(%{"kind" => "script"}, dims, _model, _ctx, {_, _, nil}),
+    do: skipped(dims, "no_hook")
+
+  defp target(%{"kind" => "script"} = t, dims, model, ctx, {_, _, script} = env) do
+    case script.(t, dims) do
+      {:ok, %{"dims" => named}} when is_map(named) and map_size(named) > 0 ->
+        if Enum.all?(named, fn {k, v} -> is_binary(k) and is_number(v) end),
+          do: target(%{"kind" => "manual", "dims" => named}, dims, model, ctx, env),
+          else: skipped(dims, "hook_invalid")
+
+      {:ok, %{"cohort" => c}} when is_binary(c) ->
+        target(%{"kind" => "cohort", "cohort" => c}, dims, model, ctx, env)
+
+      {:ok, nil} ->
+        skipped(dims, "hook_undefined")
+
+      {:ok, _} ->
+        skipped(dims, "hook_invalid")
+
+      :none ->
+        skipped(dims, "no_hook")
+
+      {:stale, %{"t" => tv, "m" => m} = prev} when is_list(tv) and length(tv) == length(dims) ->
+        {:ok, %{"t" => tv, "m" => m, "n" => prev["n"] || 0, "stale" => true}}
+
+      {:stale, _} ->
+        skipped(dims, "hook_failed")
+
+      {:error, _} = e ->
+        e
+    end
+  end
 
   defp seeds(ctx, space, mv, d) do
     sql = """

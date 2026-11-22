@@ -20,8 +20,12 @@ defmodule Ket.Policies.Jobs.Fit do
   def cron, do: [{"53 3 * * *", __MODULE__}]
 
   @impl Oban.Worker
-  def perform(%Oban.Job{args: %{"policy_id" => id}}) do
-    case Ket.Policies.fit_job(id) do
+  def perform(%Oban.Job{args: %{"policy_id" => id}} = job) do
+    # the policies.target hook's rule: a failure fails the fit until its last attempt, which keeps the last target
+    case Ket.Policies.fit_job(id,
+           attempt: job.attempt,
+           last_attempt: job.attempt >= job.max_attempts
+         ) do
       {:ok, _} ->
         :ok
 

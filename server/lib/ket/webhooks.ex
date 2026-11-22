@@ -66,7 +66,7 @@ defmodule Ket.Webhooks do
                   script.canary_promoted script.quarantined experiment.guardrail_breached
                   experiment.srm_mismatch experiment.started experiment.stopped experiment.concluded
                   flag.rollout_halted flag.scheduled_change_failed approval.requested approval.decided flag.stale
-                  flag.code_refs_removed flag.archive_ended flag.stale_digest flags.rules_changed)
+                  flag.code_refs_removed flag.archive_ended flag.stale_digest flags.rules_changed policy.halted)
 
   @catalog %{
     "computed.updated" => %{
@@ -276,6 +276,25 @@ defmodule Ket.Webhooks do
         key: "checkout-v2",
         flag_key: "new-checkout",
         srm: %{p: 0.0002, ok: false}
+      }
+    },
+    "policy.halted" => %{
+      description:
+        "A behavior policy halted (05 §8.6.5): its guardrails found harm in the policy arm of its experiment " <>
+          "(`reason` srm, guardrail or primary_metric, with the breached metrics) or a member halted it " <>
+          "(`manual`). Every user of its flags' policy rules gets the fallback until policies.resume.",
+      example: %{
+        policy_id: "pol_01h455vb4pex5vsknk084sn02q",
+        key: "checkout",
+        previous_status: "active",
+        reason: "primary_metric",
+        halt_reason: %{
+          reason: "primary_metric",
+          breached: [%{metric: "met_01h455vb4pex5vsknk084sn02q", key: "purchase"}],
+          experiment_id: "exp_01h455vb4pex5vsknk084sn02q",
+          at: "2026-03-09T10:17:00Z"
+        },
+        experiment_id: "exp_01h455vb4pex5vsknk084sn02q"
       }
     },
     "flag.rollout_halted" => %{
