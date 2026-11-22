@@ -245,8 +245,7 @@ defmodule Ket.Connectors.MongoDB do
 
     cmd =
       [find: coll, filter: doc(filter), limit: n, batchSize: n, singleBatch: true]
-      |> Keyword.merge(find_opts(o))
-      |> Keyword.put(:maxTimeMS, opts.statement_timeout_ms)
+      |> Keyword.merge(find_opts(o) ++ [maxTimeMS: opts.statement_timeout_ms])
 
     with {:ok, reply} <- command(top, cmd, :read, opts), do: {:ok, batch(reply, n)}
   end
@@ -256,8 +255,10 @@ defmodule Ket.Connectors.MongoDB do
 
     cmd =
       [find: coll, filter: doc(filter), limit: 1, batchSize: 1, singleBatch: true]
-      |> Keyword.merge(find_opts(Map.take(o, ["projection", "sort", "skip"])))
-      |> Keyword.put(:maxTimeMS, opts.statement_timeout_ms)
+      |> Keyword.merge(
+        find_opts(Map.take(o, ["projection", "sort", "skip"])) ++
+          [maxTimeMS: opts.statement_timeout_ms]
+      )
 
     with {:ok, reply} <- command(top, cmd, :read, opts),
          do: {:ok, reply |> batch(1) |> List.first()}

@@ -66,10 +66,12 @@ defmodule Ket.Connectors.Driver do
   @doc """
   TLS options for `cfg` or `false`: mode `disable`, `require` (encrypted, unverified) or `verify_full` (chain and
   host name; the optional `ca_pem` replaces the system CA store). The default is `verify_full` for public addresses
-  and `disable` for the others.
+  or when `ca_pem` is set, and `disable` for the others.
   """
   def tls(%{tls: tls, host: host, ip: ip}) do
-    case Map.get(tls || %{}, "mode") || default_mode(ip) do
+    tls = tls || %{}
+
+    case tls["mode"] || (tls["ca_pem"] && "verify_full") || default_mode(ip) do
       "disable" ->
         false
 
@@ -178,17 +180,33 @@ defmodule Ket.Connectors.Driver do
     {:error, Error.new(:invalid_input, "params must be #{what} of at most #{@max_params}")}
   end
 
+  @quoted ~r/'(?:[^']|'')*'|"(?:[^"]|"")*"|`[^`]*`/
   @read_prefixes ~w(select with explain show describe desc values table pragma)
 
   @doc """
   Best-effort read check for kinds without a read-only session (Turso over HTTP): the statement, after comments
-  and `(`, starts with one of `prefixes` (default SELECT WITH EXPLAIN SHOW DESCRIBE VALUES TABLE) and holds no
-  second statement.
+  and `(`, starts with one of `prefixes` (default SELECT WITH EXPLAIN SHOW DESCRIBE VALUES TABLE), holds no
+  second statement, and a WITH has no INSERT, REPLACE, UPDATE or DELETE after its CTE list.
   """
   def read_statement?(sql, prefixes \\ @read_prefixes -- ["pragma"]) do
     s = sql |> strip_comments() |> String.trim_leading("(") |> String.trim_leading()
     word = s |> String.split(~r/[^A-Za-z]/, parts: 2) |> hd() |> String.downcase()
-    word in prefixes and not multi_statement?(s)
+    word in prefixes and not multi_statement?(s) and not (word == "with" and writable_cte?(s))
+  end
+
+  # `WITH x AS (...) DELETE ...`: DML keywords outside quotes and parentheses
+  defp writable_cte?(sql) do
+    sql
+    |> String.replace(@quoted, "")
+    |> strip_parens()
+    |> String.match?(~r/\b(insert|replace)\s+(or\s+\w+\s+)?into\b|\bupdate\b|\bdelete\s+from\b/i)
+  end
+
+  defp strip_parens(s) do
+    case String.replace(s, ~r/\([^()]*\)/, " ") do
+      ^s -> s
+      next -> strip_parens(next)
+    end
   end
 
   defp strip_comments(sql) do
@@ -209,7 +227,7 @@ defmodule Ket.Connectors.Driver do
   # a `;` outside quotes followed by more than whitespace
   defp multi_statement?(sql) do
     sql
-    |> String.replace(~r/'(?:[^']|'')*'|"(?:[^"]|"")*"|`[^`]*`/, "")
+    |> String.replace(@quoted, "")
     |> String.split(";", parts: 2)
     |> case do
       [_one] -> false

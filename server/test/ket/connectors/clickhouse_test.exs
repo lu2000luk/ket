@@ -108,6 +108,13 @@ defmodule Ket.Connectors.ClickHouseTest do
     assert {:ok, %{rowCount: 30, truncated: false}} = sql(c, "SELECT id FROM events")
     # the pool recovers from the connection closed to stop the stream
     assert {:ok, %{rowCount: 1}} = sql(c, "SELECT 1 AS one")
+
+    # one row past 4 MiB stops the stream before the whole line is buffered
+    assert {:ok, %{rows: [], truncated: true}} =
+             sql(c, "SELECT groupArray(number) AS a FROM numbers(3000000)")
+
+    # reads the prefix check does not know are streamed too
+    assert {:ok, %{rows: [%{"one" => 1}]}} = sql(c, "SELECT 1 AS one; -- trailing")
   end
 
   test "reads run with readonly=1; writes need read_write and write access", c do

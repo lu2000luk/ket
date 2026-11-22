@@ -8,7 +8,8 @@ defmodule Ket.Test.FakeMongo do
   (`$match`, `$sort`, `$skip`, `$limit`, `$project`, `$group` with `$sum`, `$count`, `$out`), `count`, `distinct`,
   `insert`, `update` (`$set`, `$inc`, `$unset`, replacement, upsert, multi), `delete`, `killCursors`, `ping`,
   `endSessions`. Filters: equality, dotted paths, `$eq $ne $gt $gte $lt $lte $in $nin $exists $and $or`. A read on
-  the collection `slow` waits its `maxTimeMS` and fails with code 50 (MaxTimeMSExpired). `commands/1` lists every
+  the collection `slow` waits its `maxTimeMS` and fails with code 50 (MaxTimeMSExpired). OP_MSG commands dispatch
+  on the first field of the body, as mongod does (an unknown one fails with code 59). `commands/1` lists every
   command received (name and document), oldest first.
   """
   use Boundary, check: [in: false, out: false]
@@ -88,7 +89,9 @@ defmodule Ket.Test.FakeMongo do
         {:section, 1, {:payload, nil, {:sequence, _, id, docs}}}, acc -> Map.put(acc, id, docs)
       end)
 
-    reply = cmd |> command(store) |> BSON.Encoder.document() |> IO.iodata_to_binary()
+    reply =
+      cmd |> command(store, first_key(body)) |> BSON.Encoder.document() |> IO.iodata_to_binary()
+
     frame(@op_msg, req, [<<0::32>>, <<0>>, reply])
   end
 
@@ -99,8 +102,17 @@ defmodule Ket.Test.FakeMongo do
 
   # --- commands -----------------------------------------------------------------------------------------------------
 
-  defp command(cmd, store) do
-    name = Enum.find(@commands, &Map.has_key?(cmd, &1)) || cmd |> Map.keys() |> List.first()
+  # mongod takes the first field of the body document as the command name (decoding to a map loses the order)
+  defp first_key(<<_flags::32, sections::binary>>), do: section_key(sections)
+
+  defp section_key(<<0, _len::32, _type, rest::binary>>), do: rest |> :binary.split(<<0>>) |> hd()
+
+  defp section_key(<<1, size::32-little-signed, rest::binary>>),
+    do: rest |> binary_part(size - 4, byte_size(rest) - size + 4) |> section_key()
+
+  defp command(cmd, store, name \\ nil) do
+    name =
+      name || Enum.find(@commands, &Map.has_key?(cmd, &1)) || cmd |> Map.keys() |> List.first()
 
     unless name in ~w(hello isMaster ismaster),
       do: Agent.update(store, &%{&1 | log: [{name, cmd} | &1.log]})

@@ -12,9 +12,11 @@ defmodule Ket.Connectors.SQLite do
   for `:name` placeholders over HTTP) -> `{columns, rows, rowCount, truncated, command, lastInsertId}`.
 
   Read-only enforcement: a local file runs every read with `PRAGMA query_only = ON` (the session refuses writes);
-  over HTTP, reads must start with SELECT, WITH, EXPLAIN, VALUES or TABLE and hold one statement (best effort:
-  use a read-only token). Timeouts: the HTTP request (remote) or the call (local; SQLite has no statement
-  timeout). Values: integers as numbers, blobs as `{"$base64": ...}`; params `{"$base64": ...}` are blobs.
+  over HTTP, reads must start with SELECT, WITH, EXPLAIN, VALUES or TABLE, hold one statement and (a WITH) no
+  INSERT, REPLACE, UPDATE or DELETE after the CTE list (best effort: use a read-only token). Timeouts: the HTTP
+  request (remote); a local query has no time limit (SQLite has no statement timeout and the call timeout cannot
+  stop the running NIF), so a local SELECT / WITH / VALUES read is wrapped in `LIMIT max_rows + 1` to bound its
+  rows. Values: integers as numbers, blobs as `{"$base64": ...}`; params `{"$base64": ...}` are blobs.
   """
   @behaviour Ket.Connectors.Driver
 
@@ -164,10 +166,24 @@ defmodule Ket.Connectors.SQLite do
 
   defp local(conn, sql, params, opts) do
     with :ok <- pragma(conn, if(opts.access == :read, do: 1, else: 0)) do
-      case DBConnection.execute(conn, %EctoLibSql.Query{statement: sql}, params) do
+      case DBConnection.execute(
+             conn,
+             %EctoLibSql.Query{statement: limited(sql, opts.max_rows)},
+             params
+           ) do
         {:ok, _q, r} -> {:ok, local_reply(r, sql, opts.max_rows)}
         {:error, e} -> {:error, local_error(e)}
       end
+    end
+  end
+
+  # the NIF collects every row before take_rows cuts: let SQLite stop at max_rows + 1 (also ends a recursive CTE)
+  defp limited(sql, max_rows) do
+    if Driver.read_statement?(sql, ~w(select with values)) do
+      body = sql |> String.trim_trailing() |> String.trim_trailing(";")
+      "SELECT * FROM (\n#{body}\n) LIMIT #{max_rows + 1}"
+    else
+      sql
     end
   end
 

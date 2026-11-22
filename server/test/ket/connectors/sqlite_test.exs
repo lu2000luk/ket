@@ -141,6 +141,15 @@ defmodule Ket.Connectors.SQLiteTest do
       assert {:ok, %{rowCount: 5, truncated: true}} =
                sql(c, "SELECT id FROM accounts", [], max_rows: 5)
 
+      # SQLite stops at max_rows + 1, so an endless recursive CTE returns (the NIF would collect it forever)
+      assert {:ok, %{rows: [%{"x" => 1} | _], rowCount: 5, truncated: true}} =
+               sql(
+                 c,
+                 "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n) SELECT x FROM n;",
+                 [],
+                 max_rows: 5
+               )
+
       # read access refuses writes in the session itself (not only by prefix)
       assert {:error, %{code: :forbidden}} = sql(c, "UPDATE accounts SET plan = 'x'")
       assert {:error, %{code: :forbidden}} = sql(c, "WITH x AS (SELECT 1) DELETE FROM accounts")
@@ -219,6 +228,7 @@ defmodule Ket.Connectors.SQLiteTest do
       assert {:error, %{code: :forbidden}} = sql(c, "DELETE FROM accounts")
       assert {:error, %{code: :forbidden}} = sql(c, "SELECT 1; DELETE FROM accounts")
       assert {:ok, _} = sql(c, "SELECT 'a;b' AS s; ")
+      assert {:error, %{code: :forbidden}} = sql(c, "WITH x AS (SELECT 1) DELETE FROM accounts")
 
       {:ok, _} = configure(c, %{mode: "read_write"})
 

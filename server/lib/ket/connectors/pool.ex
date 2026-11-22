@@ -14,7 +14,8 @@ defmodule Ket.Connectors.Pool do
   last time is `reached_within?/2`).
 
   Credentials: the plaintext values the pool started with (`cfg.secrets`, label -> value) stay in this process's
-  state, never in the registry entry; `secrets/1` asks for them. A pool whose credentials hold secret refs
+  state, never in the registry entry; `secrets/1` asks for them. Exception: the `http` and remote `sqlite` kinds
+  have no connection process, so their handle (in the registry entry) is the whole `cfg`, credentials included. A pool whose credentials hold secret refs
   (`cfg.watch_secrets` = the project id) unregisters itself on `{:secrets_changed, project_id}` and drains, so the
   next call starts a pool with the current values while calls in flight finish.
   """
