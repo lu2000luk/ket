@@ -7,7 +7,7 @@ defmodule Ket.Flags.RolloutsTest do
 
   alias Ket.{Actor, Error, Ops, Tenancy}
   alias Ket.Audit.Entry
-  alias Ket.Flags.{Eval, Payload, RolloutPlan, Rollouts, Store}
+  alias Ket.Flags.{Eval, Payload, Revision, RolloutPlan, Rollouts, Store}
   alias Ket.Flags.Jobs.RolloutTick
   alias Ket.Tenancy.{Member, ProjectGrant}
 
@@ -334,6 +334,45 @@ defmodule Ket.Flags.RolloutsTest do
       assert %{status: :paused, halt_reason: %{"reason" => "rule_missing"}} = plan!(c)
     end
 
+    test "a tick does not apply a plan paused or replaced after it was selected", c do
+      stale = plan!(c)
+      {:ok, f} = Store.get(c.prod, "f")
+      rules = Enum.map(f.rules, &if(&1["id"] == "r2", do: Map.put(&1, "rollout", 3000), else: &1))
+      {:ok, _} = Store.update(c.prod, "f", %{rules: rules}, @mem)
+
+      refute Rollouts.tick_one(stale, at(@day))
+      assert rule(c, "r2")["rollout"] == 3000
+      assert %{status: :paused, halt_reason: %{"reason" => "manual_override"}} = plan!(c)
+
+      # replaced by a plan whose first step is not due yet
+      later = %{
+        "mode" => "steps",
+        "steps" => [%{"at" => "2027-01-01T00:00:00Z", "rollout" => 9000}]
+      }
+
+      _ = set!(c, "r2", later, at(@day))
+      refute Rollouts.tick_one(%{stale | status: :active, current_step: 0}, at(@day))
+      assert rule(c, "r2")["rollout"] == 3000
+    end
+
+    test "a revision version conflict leaves the plan due for the next tick", c do
+      {:ok, f} = Store.get(c.prod, "f")
+
+      Repo.insert!(%Revision{
+        id: Revision.new_id(),
+        flag_id: plan!(c).flag_id,
+        env_id: c.prod,
+        version: f.version + 1,
+        state: %{},
+        actor_kind: "member",
+        actor_id: @mem.id
+      })
+
+      assert Rollouts.tick(at(@day)) == 0
+      assert %{status: :active, current_step: 1} = plan!(c)
+      assert rule(c, "r2")["rollout"] == 1000
+    end
+
     test "a step that cannot apply pauses the plan with the error", c do
       {:ok, _} = Store.archive(c.p.id, "f", @sys)
       assert Rollouts.tick(at(@day)) == 0
@@ -527,6 +566,39 @@ defmodule Ket.Flags.RolloutsTest do
                        flags.advance_rollout flags.cancel_rollout) == []
 
       assert length(ops) == 6
+    end
+
+    test "a script needs allow_script_control to set, advance or resume a plan", c do
+      ref = %{"env_id" => c.prod, "key" => "f", "rule_id" => "r2"}
+
+      plan = %{
+        "mode" => "steps",
+        "steps" => [%{"rollout" => 1}, %{"after_ms" => @day, "rollout" => 2}]
+      }
+
+      script = %Actor{
+        kind: :script,
+        id: "scv_x",
+        org_id: c.org.id,
+        scopes: ["flags:write"],
+        env_ids: [c.prod]
+      }
+
+      {:ok, _} = Ops.run("flags.set_rollout_plan", c.admin, Map.put(ref, "plan", plan))
+      {:ok, _} = Ops.run("flags.pause_rollout", c.admin, ref)
+
+      for {op, params} <- [
+            {"flags.set_rollout_plan", Map.put(ref, "plan", plan)},
+            {"flags.advance_rollout", ref},
+            {"flags.resume_rollout", ref}
+          ] do
+        assert {:error, %Error{code: :forbidden, details: %{reason: "script_control_disabled"}}} =
+                 Ops.run(op, script, params)
+      end
+
+      assert rule(c, "r2")["rollout"] == 1
+      {:ok, _} = Store.update(c.prod, "f", %{allow_script_control: true}, @sys)
+      assert {:ok, %{status: :active}} = Ops.run("flags.resume_rollout", script, ref)
     end
 
     test "flags:write is needed to set a plan; agents confirm in production", c do

@@ -2,7 +2,7 @@ defmodule Ket.Ops.Flags.SetRolloutPlan do
   @moduledoc "Op `flags.set_rollout_plan` (05 §5.1, §16): an incremental rollout of one rule."
 
   alias Ket.Flags.{Rollouts, Store}
-  alias Ket.Ops.Flags.{EnvFlag, RolloutPlan}
+  alias Ket.Ops.Flags.{EnvFlag, RolloutPlan, SetState}
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -82,7 +82,9 @@ defmodule Ket.Ops.Flags.SetRolloutPlan do
     attrs = %{rule_id: input.rule_id, plan: input.plan, guards: input.guards}
     set = fn -> Rollouts.set(env_id, input.key, attrs, actor) end
 
-    if input.dry_run, do: dry_run(set), else: render(set.())
+    with :ok <- SetState.script_gate(actor, input.key, opts[:target]) do
+      if input.dry_run, do: dry_run(set), else: render(set.())
+    end
   end
 
   defp render({:ok, plan}), do: {:ok, RolloutPlan.render(plan)}
