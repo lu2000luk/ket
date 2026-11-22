@@ -4,14 +4,15 @@ defmodule KetWeb.PathDispatch do
 
   `/i/ /f/ /c/ /ofrep/` go to `KetWeb.Edge.Router`; `/ai/` and everything else answer a 404 `Ket.Error` until
   `KetWeb.AI.Router` and `KetWeb.Endpoint` exist, except the live tail stream `GET
-  /api/v1/environments/:env_id/events/tail` (`KetWeb.EventsTail`), presigned object downloads `GET /api/v1/objects/<token>` (`KetWeb.Objects`) and git smart HTTP `/<org>/<project>.git/...` (`KetWeb.Git`, 03 §21.5). A prefix whose role does not run on this node (`edge` for the
+  /api/v1/environments/:env_id/events/tail` (`KetWeb.EventsTail`), presigned object downloads `GET /api/v1/objects/<token>` (`KetWeb.Objects`), dashboard sign-in and bootstrap
+  `/api/v1/instance`, `/api/v1/session*`, `/api/v1/me*` (`KetWeb.Session`) and git smart HTTP `/<org>/<project>.git/...` (`KetWeb.Git`, 03 §21.5). A prefix whose role does not run on this node (`edge` for the
   edge prefixes, `ai` for `/ai/`, `api` for the rest) answers `misdirected_request` (421, a load balancer
   misconfiguration). Plug opts: `roles:` (default: all three).
   """
   @behaviour Plug
 
   alias Ket.Error
-  alias KetWeb.{Edge.Router, EventsTail, Git, Objects, Problem}
+  alias KetWeb.{Edge.Router, EventsTail, Git, Objects, Problem, Session}
 
   @edge ~w(i f c ofrep)
   @roles ~w(edge api ai)a
@@ -59,6 +60,11 @@ defmodule KetWeb.PathDispatch do
 
   def call(%{path_info: ["api", "v1", "objects", token]} = conn, roles),
     do: serve(conn, roles, :api, fn -> Objects.call(conn, token) end)
+
+  # dashboard sign-in and bootstrap (01 §4.4, 08 §2.8)
+  def call(%{path_info: ["api", "v1", top | _] = path} = conn, roles)
+      when top in ["instance", "session", "me"],
+      do: serve(conn, roles, :api, fn -> Session.call(conn, tl(tl(path))) end)
 
   # git smart HTTP (03 §21.5): `/<org>/<project>.git/...`; project slugs never contain a dot
   def call(%{path_info: [org, repo | rest]} = conn, roles)

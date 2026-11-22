@@ -1,0 +1,295 @@
+defmodule Ket.Accounts do
+  @moduledoc """
+  Dashboard sign-in and sessions (01 §4.4, 08 §2.8). Members, memberships and grants live in `Ket.Tenancy`.
+
+  - `login/3`: email + password (Argon2id) → a session. The cookie value is 32 random bytes (base64url); the row
+    keeps only its SHA-256 (`token_hash`). Sessions last `@ttl_s` (14 days) from sign-in; `last_seen_at` is written
+    at most every 5 minutes.
+  - `authenticate/1`: cookie value → `{session, member}` while the session is live and the member enabled. Every
+    call reads the DB (one indexed lookup), so logout, revoke and disabling a member take effect at once.
+    shortcut: no ETS session cache (01 §4.4 "60 s TTL"); add it with PubSub eviction when `/api/v1` load needs it.
+  - CSRF (double submit, 01 §4.4): `csrf_token/1` is derived from the cookie value, so it needs no storage and only
+    a page that can read `/api/v1/me` (same origin) learns it.
+  - Sudo mode (08 §2.8): `reauth/3` stamps `sudo_at`; `sudo?/1` is true for 10 minutes after it (and after login).
+  - `actor/2`: the `%Ket.Actor{kind: :member}` a session acts as in one org, for the REST layer.
+
+  2FA, magic links, OAuth, passkeys and SSO are later steps (roadmap #126); `login/3` refuses a member with a TOTP
+  secret (`totp_required`) rather than skipping its second factor.
+  """
+  use Boundary,
+    deps: [Ket.Actor, Ket.Authz, Ket.Error, Ket.ID, Ket.Repo, Ket.Tenancy],
+    exports: []
+
+  import Ecto.Query
+
+  alias Ket.{Actor, Error, Repo, Tenancy}
+  alias Ket.Accounts.{Limiter, Session}
+
+  @ttl_s 14 * 86_400
+  @sudo_s 600
+  @seen_s 300
+  @min_password 12
+  @max_password 1024
+
+  @doc false
+  def child_spec(opts), do: Limiter.child_spec(opts)
+
+  @doc """
+  Signs in with email and password. `meta`: `ip` (rate limits, shown in the session list), `user_agent`.
+  `{:ok, token, session, member}`; errors: `invalid_credentials` (unknown email, wrong password, disabled member,
+  no password set — one answer for all), `totp_required`, `rate_limited`.
+  """
+  @spec login(String.t(), String.t(), map()) ::
+          {:ok, String.t(), Session.t(), struct()} | {:error, Error.t()}
+  def login(email, password, meta) when is_binary(email) and is_binary(password) do
+    ip = meta[:ip] || "unknown"
+
+    with {:ok, member} <- Limiter.check(ip, email, fn -> verify(email, password) end) |> wrap(),
+         :ok <- second_factor(member) do
+      token = Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)
+      now = now()
+      # expired rows of this member go when it signs in again
+      Repo.delete_all(
+        from(s in Session, where: s.member_id == ^member.id and s.expires_at <= ^now)
+      )
+
+      session =
+        Repo.insert!(%Session{
+          member_id: member.id,
+          token_hash: hash(token),
+          ip: meta[:ip],
+          user_agent: meta[:user_agent] |> to_string() |> String.slice(0, 512),
+          sudo_at: now,
+          last_seen_at: now,
+          expires_at: DateTime.add(now, @ttl_s)
+        })
+
+      {:ok, token, session, member}
+    end
+  end
+
+  def login(_email, _password, _meta), do: {:error, invalid_credentials()}
+
+  @doc "The live session and enabled member of a cookie value, or `:error`."
+  @spec authenticate(String.t() | nil) :: {:ok, Session.t(), struct()} | :error
+  def authenticate(token) when is_binary(token) and byte_size(token) in 40..64 do
+    now = now()
+
+    with %Session{} = s <- Repo.one(from(s in Session, where: s.token_hash == ^hash(token))),
+         true <- DateTime.after?(s.expires_at, now),
+         %{} = member <- Tenancy.enabled_member(s.member_id) do
+      {:ok, touch(s, now), member}
+    else
+      _ -> :error
+    end
+  end
+
+  def authenticate(_token), do: :error
+
+  @doc "Ends the session of a cookie value (no error when it is already gone)."
+  @spec logout(String.t() | nil) :: :ok
+  def logout(token) when is_binary(token) do
+    Repo.delete_all(from(s in Session, where: s.token_hash == ^hash(token)))
+    :ok
+  end
+
+  def logout(_token), do: :ok
+
+  @doc "The CSRF token for a cookie value (header `x-ket-csrf` on cookie-authenticated mutations)."
+  @spec csrf_token(String.t()) :: String.t()
+  def csrf_token(token),
+    do: Base.url_encode64(:crypto.hash(:sha256, ["ket-csrf", 0, token]), padding: false)
+
+  @doc "Constant-time check of an `x-ket-csrf` header value against the cookie value."
+  @spec valid_csrf?(String.t(), String.t() | nil) :: boolean()
+  def valid_csrf?(token, header) when is_binary(header),
+    do: Plug.Crypto.secure_compare(csrf_token(token), header)
+
+  def valid_csrf?(_token, _header), do: false
+
+  @doc "Whether the session re-authenticated in the last 10 minutes (08 §2.8)."
+  @spec sudo?(Session.t()) :: boolean()
+  def sudo?(%Session{sudo_at: nil}), do: false
+  def sudo?(%Session{sudo_at: at}), do: DateTime.diff(now(), at) < @sudo_s
+
+  @doc "When sudo mode ends, or nil."
+  def sudo_until(%Session{sudo_at: nil}), do: nil
+  def sudo_until(%Session{sudo_at: at}), do: DateTime.add(at, @sudo_s)
+
+  @doc "Re-authenticates `session` with the member's password: starts sudo mode."
+  @spec reauth(Session.t(), String.t(), map()) :: {:ok, Session.t()} | {:error, Error.t()}
+  def reauth(%Session{} = s, password, meta) when is_binary(password) do
+    member = Tenancy.enabled_member(s.member_id)
+    email = (member && member.email) || ""
+
+    with {:ok, _} <-
+           Limiter.check(meta[:ip] || "unknown", email, fn -> verify(email, password) end)
+           |> wrap() do
+      {:ok, s |> Ecto.Changeset.change(sudo_at: now()) |> Repo.update!()}
+    end
+  end
+
+  def reauth(_s, _password, _meta), do: {:error, invalid_credentials()}
+
+  @doc "The member's live sessions, newest first."
+  @spec list_sessions(String.t()) :: [Session.t()]
+  def list_sessions(member_id) do
+    Repo.all(
+      from(s in Session,
+        where: s.member_id == ^member_id and s.expires_at > ^now(),
+        order_by: [desc: s.inserted_at, desc: s.id]
+      )
+    )
+  end
+
+  @doc "Deletes one of the member's sessions; `not_found` for another member's or an unknown id."
+  @spec revoke_session(String.t(), String.t()) :: :ok | {:error, Error.t()}
+  def revoke_session(member_id, session_id) do
+    with {:ok, id} <- Ecto.Type.cast(Session.__schema__(:type, :id), session_id),
+         {1, _} <-
+           Repo.delete_all(from(s in Session, where: s.id == ^id and s.member_id == ^member_id)) do
+      :ok
+    else
+      _ -> {:error, Error.new(:not_found, "no such session")}
+    end
+  end
+
+  @doc """
+  Changes the member's password after checking the current one, and ends every other session of the member.
+  New passwords are #{@min_password}..#{@max_password} characters.
+  """
+  @spec change_password(Session.t(), String.t(), String.t(), map()) :: :ok | {:error, Error.t()}
+  def change_password(%Session{} = s, current, new, meta)
+      when is_binary(current) and is_binary(new) do
+    member = Tenancy.enabled_member(s.member_id)
+    email = (member && member.email) || ""
+
+    with :ok <- validate_password(new),
+         {:ok, member} <-
+           Limiter.check(meta[:ip] || "unknown", email, fn -> verify(email, current) end)
+           |> wrap(),
+         {:ok, _} <- Tenancy.update_member(member, %{password_hash: Argon2.hash_pwd_salt(new)}) do
+      Repo.delete_all(from(x in Session, where: x.member_id == ^member.id and x.id != ^s.id))
+
+      :ok
+    end
+  end
+
+  def change_password(_s, _current, _new, _meta),
+    do: {:error, Error.new(:invalid_input, "current_password and new_password are required")}
+
+  @doc "Updates the member's own profile (`name`, 1..200 characters)."
+  @spec update_profile(struct(), map()) :: {:ok, struct()} | {:error, Error.t()}
+  def update_profile(member, %{"name" => name}) when is_binary(name) do
+    name = String.trim(name)
+
+    if String.length(name) in 1..200,
+      do: Tenancy.update_member(member, %{name: name}),
+      else: {:error, Error.new(:invalid_input, "name must be 1..200 characters")}
+  end
+
+  def update_profile(_member, _attrs), do: {:error, Error.new(:invalid_input, "name is required")}
+
+  @doc """
+  The `/me` document (08 §2.6) without the transport fields: the member, and the orgs → projects → environments
+  it can open with its roles and effective permissions (`perms`: the permissions to evaluate, e.g. every Op's).
+  Org `permissions` hold what the org role alone grants (org-level Ops); project ones add the project grant.
+  """
+  @spec me(struct(), [String.t()]) :: map()
+  def me(member, perms) do
+    perms = Enum.uniq(perms)
+
+    orgs =
+      for %{org: o, role: role, projects: projects} <- Tenancy.member_tree(member.id) do
+        %{
+          id: o.id,
+          slug: o.slug,
+          name: o.name,
+          role: role,
+          permissions: granted(perms, [role]),
+          projects:
+            for %{project: p, role: prole, environments: envs} <- projects do
+              %{
+                id: p.id,
+                slug: p.slug,
+                name: p.name,
+                timezone: p.timezone,
+                role: prole,
+                permissions: granted(perms, Enum.reject([role, prole], &is_nil/1)),
+                environments:
+                  for(e <- envs, do: %{id: e.id, slug: e.slug, name: e.name, kind: e.kind})
+              }
+            end
+        }
+      end
+
+    %{member: %{id: member.id, email: member.email, name: member.name}, orgs: orgs}
+  end
+
+  @doc "The member actor of `session` acting in `org_id` (permissions come from `Ket.Authz` per call)."
+  @spec actor(Session.t(), String.t() | nil, String.t() | nil) :: Actor.t()
+  def actor(%Session{member_id: id}, org_id, request_id \\ nil),
+    do: %Actor{kind: :member, id: id, org_id: org_id, request_id: request_id}
+
+  defp granted(perms, roles),
+    do:
+      perms
+      |> Enum.filter(fn p -> Enum.any?(roles, &Ket.Authz.role_grants?(&1, p)) end)
+      |> Enum.sort()
+
+  defp verify(email, password) do
+    case Tenancy.member_by_email(email) do
+      %{password_hash: hash} = m when is_binary(hash) ->
+        if Argon2.verify_pass(password, hash), do: {:ok, m}, else: {:error, :invalid}
+
+      _ ->
+        # same cost as a real check, so an unknown email does not answer faster
+        Argon2.no_user_verify()
+        {:error, :invalid}
+    end
+  end
+
+  defp wrap({:ok, _} = ok), do: ok
+
+  defp wrap({:error, :rate_limited}),
+    do:
+      {:error,
+       Error.new(:rate_limited, "too many attempts, try again later", %{retry_after: 300})}
+
+  defp wrap({:error, _}), do: {:error, invalid_credentials()}
+
+  defp invalid_credentials,
+    do: Error.new(:invalid_credentials, "email or password is incorrect")
+
+  # shortcut: TOTP verification arrives with 2FA (#126); until then a member with a secret cannot sign in here
+  defp second_factor(%{totp_secret: nil}), do: :ok
+
+  defp second_factor(_member),
+    do:
+      {:error,
+       Error.new(
+         :totp_required,
+         "this account uses two-factor sign-in, which is not available yet"
+       )}
+
+  defp validate_password(pw) do
+    if String.length(pw) in @min_password..@max_password,
+      do: :ok,
+      else:
+        {:error,
+         Error.new(
+           :invalid_input,
+           "the new password must be #{@min_password}..#{@max_password} characters"
+         )}
+  end
+
+  defp touch(%Session{last_seen_at: seen} = s, now) do
+    if DateTime.diff(now, seen) >= @seen_s,
+      do: s |> Ecto.Changeset.change(last_seen_at: now) |> Repo.update!(),
+      else: s
+  end
+
+  defp hash(token), do: :crypto.hash(:sha256, token) |> Base.encode16(case: :lower)
+
+  defp now, do: DateTime.utc_now()
+end

@@ -9,7 +9,7 @@ defmodule Ket.Tenancy do
   """
   use Boundary, deps: [Ket.ID, Ket.Keys, Ket.Repo, Ket.Types.JSON], exports: []
 
-  import Ecto.Changeset, only: [validate_format: 3, validate_length: 3]
+  import Ecto.Changeset, only: [validate_exclusion: 4, validate_format: 3, validate_length: 3]
   import Ecto.Query
 
   alias Ket.Repo
@@ -27,11 +27,27 @@ defmodule Ket.Tenancy do
 
   @type result(s) :: {:ok, s} | {:error, Ecto.Changeset.t()}
 
+  # 08 §2.5: the dashboard's and the API's first URL segments are no org slug; `/:org/settings` is the org area
+  # and `/:org/:project/agent` the project area, so no project is `settings` and no environment `agent`
+  @reserved %{
+    Org =>
+      ~w(login signup logout forgot reset invite verify sso oauth device setup account admin api i f c ai mcp
+        socket assets s docs ofrep),
+    Project => ~w(settings),
+    Environment => ~w(agent)
+  }
+
+  @doc "Reserved slugs per schema (08 §2.5)."
+  def reserved_slugs(schema), do: Map.get(@reserved, schema, [])
+
   @doc false
   def validate_slug(changeset) do
     changeset
     |> validate_format(:slug, ~r/\A[a-z0-9][a-z0-9-]*\z/)
     |> validate_length(:slug, max: 63)
+    |> validate_exclusion(:slug, reserved_slugs(changeset.data.__struct__),
+      message: "is reserved"
+    )
   end
 
   @doc false
@@ -81,6 +97,96 @@ defmodule Ket.Tenancy do
         select: {m, ms.role}
       )
     )
+  end
+
+  @doc "The enabled member with this login email (case-insensitive), any org: dashboard logins (`Ket.Accounts`)."
+  def member_by_email(email) when is_binary(email) do
+    Repo.one(
+      from(m in Member,
+        where: fragment("lower(?)", m.email) == ^String.downcase(email) and is_nil(m.disabled_at),
+        limit: 1
+      )
+    )
+  end
+
+  @doc "An enabled member by id, or nil."
+  def enabled_member(id) do
+    case get_member(id) do
+      %Member{disabled_at: nil} = m -> m
+      _ -> nil
+    end
+  end
+
+  @doc "Sets a member's `name` and/or `password_hash` (Argon2id, hashed by the caller)."
+  def update_member(%Member{} = m, attrs),
+    do: m |> Ecto.Changeset.change(Map.take(attrs, [:name, :password_hash])) |> Repo.update()
+
+  @doc "Whether any member exists (first-run setup, 08 §5.3)."
+  def any_member?, do: Repo.exists?(Member)
+
+  @doc """
+  What an enabled member can open (08 §2.6 `/me`): its live orgs with its org role, and in each the live projects
+  it sees with its project role (nil: org role only) and their live environments. Org `owner`, `admin` and
+  `viewer` see every project of the org, `member` only the projects it has a grant on (`Ket.Authz` matrix).
+  Ordered by slug.
+  """
+  @spec member_tree(String.t()) :: [map()]
+  def member_tree(member_id) do
+    orgs =
+      Repo.all(
+        from(ms in Membership,
+          join: o in Org,
+          on: o.id == ms.org_id,
+          where: ms.member_id == ^member_id and is_nil(o.deleted_at),
+          order_by: [o.slug, o.id],
+          select: {o, ms.role}
+        )
+      )
+
+    grants =
+      Repo.all(
+        from(g in ProjectGrant, where: g.member_id == ^member_id, select: {g.project_id, g.role})
+      )
+      |> Map.new()
+
+    projects =
+      case orgs do
+        [] ->
+          []
+
+        _ ->
+          Repo.all(
+            from(p in live(Project),
+              where: p.org_id in ^Enum.map(orgs, fn {o, _} -> o.id end),
+              order_by: [p.slug, p.id]
+            )
+          )
+      end
+
+    envs =
+      case projects do
+        [] ->
+          []
+
+        _ ->
+          Repo.all(
+            from(e in live(Environment),
+              where: e.project_id in ^Enum.map(projects, & &1.id),
+              order_by: [e.slug, e.id]
+            )
+          )
+      end
+      |> Enum.group_by(& &1.project_id)
+
+    for {org, role} <- orgs do
+      visible =
+        for p <- projects,
+            p.org_id == org.id,
+            role != "member" or Map.has_key?(grants, p.id),
+            do: %{project: p, role: grants[p.id], environments: Map.get(envs, p.id, [])}
+
+      %{org: org, role: role, projects: visible}
+    end
   end
 
   def list_orgs, do: list(Org, [])

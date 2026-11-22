@@ -1,0 +1,18 @@
+defmodule Ket.Accounts.Session do
+  @moduledoc "A dashboard session (01 §4.4): one row per signed-in browser, deleted on logout or revoke."
+  use Ket.ID.Schema, prefix: "mss"
+
+  @type t :: %__MODULE__{}
+
+  @derive {Inspect, except: [:token_hash]}
+  schema "member_sessions" do
+    field :member_id, Ket.ID.Type, prefix: "mem"
+    field :token_hash, :string
+    field :ip, :string
+    field :user_agent, :string
+    field :sudo_at, :utc_datetime_usec
+    field :last_seen_at, :utc_datetime_usec
+    field :expires_at, :utc_datetime_usec
+    timestamps(updated_at: false)
+  end
+end
