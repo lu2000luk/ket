@@ -393,6 +393,7 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
         setOnce: Map<String, Any?>? = null,
         unset: List<String>? = null,
         appUserId: String? = null,
+        anonymousId: String? = null,
     ) {
         val state: ConsentMode
         val ev: KpkEvent
@@ -407,7 +408,7 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
                 ts = now,
                 // Mobile persists events one by one and may re-batch them: every event gets a uuid (SDK_SPEC.md §4).
                 uuid = uuidv7(now),
-                anonymousId = aid,
+                anonymousId = anonymousId ?: aid,
                 appUserId = appUserId ?: uid,
                 sessionId = touch(now),
                 context = context,
@@ -956,7 +957,12 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
         val before: ConsentMode
         val after: ConsentMode
         val states: Map<Purpose, PurposeState>
+        // the proof names who decided: a revoke below wipes the identity
+        val whoAid: String
+        val whoUid: String?
         synchronized(lock) {
+            whoAid = aid
+            whoUid = uid
             before = consentState()
             pur = Purpose.entries.associateWith { update[it] ?: (purposeState(it) == PurposeState.GRANTED) }
             decAt = clock.now()
@@ -988,6 +994,8 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
                 policyVersion?.let { put("policy_version", it) }
                 put("source", source)
             },
+            appUserId = whoUid,
+            anonymousId = whoAid,
         )
         for (l in consentListeners) {
             try {

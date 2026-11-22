@@ -135,6 +135,8 @@ class ConsentTest {
         val proof = e.http.requests.single { it.url.endsWith("/i/v1/e") }
         assertTrue("\"source\":\"banner\"" in String(proof.body!!), String(proof.body!!))
         assertEquals((0x4000).toDouble(), proof.json()["consent"])
+        // the withdrawal is recorded for the user who withdrew, not the fresh identity
+        assertEquals(listOf(aid, "u1"), listOf(proof.json()["anonymous_id"], proof.json()["app_user_id"]))
         assertFalse(e.http.batches.flatMap { it.events() }.any { it["app_user_id"] == "u1" })
     }
 

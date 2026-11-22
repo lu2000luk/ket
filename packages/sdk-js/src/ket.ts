@@ -371,7 +371,7 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
   const capture = (
     name: string,
     props?: Props,
-    c: CaptureOptions & { app_user_id?: string; unset?: string[] } = {},
+    c: CaptureOptions & { app_user_id?: string; anonymous_id?: string; unset?: string[] } = {},
   ) => {
     if (stopped) return;
     const proof = name === "$consent";
@@ -385,7 +385,7 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
       event: name,
       ts: c.ts ?? Date.now(),
       ...(c.uuid ? { uuid: c.uuid } : {}),
-      anonymous_id: aid,
+      anonymous_id: c.anonymous_id ?? aid,
       app_user_id: c.app_user_id ?? uid,
       session_id: sessionId,
       context,
@@ -874,18 +874,24 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
     const p = {} as Record<Purpose, boolean>;
     for (const k of PURPOSES) p[k] = update[k] ?? prev[k] === "granted";
     const d = cs.decide(p, tc);
+    // the proof names who decided: a revoke wipes the identity in transition()
+    const who = { anonymous_id: aid, ...(uid ? { app_user_id: uid } : {}) };
     transition(prev);
     save(true);
     const bv = meta.bannerVersion ?? cs.boot()?.banner?.version;
     const tcf = tc ?? tcString;
-    capture("$consent", {
-      purposes: cs.get(),
-      ...(d.pv ? { policy_version: d.pv } : {}),
-      ...(bv ? { banner_version: bv } : {}),
-      source: meta.source ?? "api",
-      gpc: cs.gpc(),
-      ...(tcf ? { tcf } : {}),
-    });
+    capture(
+      "$consent",
+      {
+        purposes: cs.get(),
+        ...(d.pv ? { policy_version: d.pv } : {}),
+        ...(bv ? { banner_version: bv } : {}),
+        source: meta.source ?? "api",
+        gpc: cs.gpc(),
+        ...(tcf ? { tcf } : {}),
+      },
+      who,
+    );
   };
 
   let readyDone: () => void = () => {};
