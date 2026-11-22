@@ -166,12 +166,12 @@ defmodule Ket.ShardPeer do
   end
 
   # one hooked event, dispatched twice (the second is a duplicate: a client retry); retried until acknowledged.
-  # The acc is the list of acknowledged `{uuid, key}`.
+  # The acc is the list of acknowledged `{uuid, key, acked_at_ms}` (peers share the host clock).
   defp event(acc, {env, user} = key, tag) do
     u = :crypto.hash(:md5, tag)
     entries = [hook_entry(u)]
     for _ <- 1..2, do: until_ok(fn -> Shard.dispatch_events(env, user, entries) end)
-    [{u, key} | acc]
+    [{u, key, System.os_time(:millisecond)} | acc]
   end
 
   defp incr(acc, key, tag, opts) do

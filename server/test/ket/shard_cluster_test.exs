@@ -187,8 +187,18 @@ defmodule Ket.ShardClusterTest do
     assert_exact(a, keys, acked)
   end
 
-  # the acknowledged `{uuid, key}` of every loader
-  defp stop_events(loaders), do: Enum.flat_map(loaders, &p(&1, Ket.ShardPeer, :stop_load))
+  # the acknowledged `{uuid, key}` of every loader, newest first
+  defp stop_events(loaders) do
+    loaders
+    |> Enum.flat_map(&p(&1, Ket.ShardPeer, :stop_load))
+    |> Enum.sort_by(&elem(&1, 2), :desc)
+    |> Enum.map(fn {u, key, _} -> {u, key} end)
+  end
+
+  # the newest `n` acknowledged events of each user: across handoffs dedupe holds only within the persisted
+  # window (`Ket.Shard.Events`, the last 256 per user), so a replay past it legitimately runs old events again
+  defp newest(acked, n),
+    do: acked |> Enum.group_by(&elem(&1, 1)) |> Enum.flat_map(fn {_, l} -> Enum.take(l, n) end)
 
   # replays every acknowledged hooked event at `peer` (one call per user): returns the uuids accepted again
   defp replay(peer, acked),
@@ -215,8 +225,8 @@ defmodule Ket.ShardClusterTest do
     acked = stop_events(loaders)
     assert acked != []
 
-    # a full replay at another node (the WAL consumer after a restart, a retried batch) is all duplicates
-    assert replay(d, acked) == []
+    # a replay at another node (the WAL consumer after a restart, a retried batch) within the window is all duplicates
+    assert replay(d, newest(acked, 200)) == []
 
     # spawn jobs start after the commit (a draining owner starts those it accepted), so every event ran once
     eventually(fn -> map_size(p(a, Ket.ShardPeer, :hook_runs)) == length(acked) end)
