@@ -40,8 +40,35 @@ defmodule Ket.AI.Adapter.OpenAI do
     end
   end
 
+  # OpenAI's Videos API names the length `seconds` (a string) and the frame `size` (`1280x720`); the OpenRouter-shaped
+  # client fields fill them when the client did not send them (04 §24.4)
   @impl true
+  def build(p, %{format: :oa_video, body: %{} = b} = a, raw),
+    do: build(p, %{a | body: video_body(b)}, raw, @paths)
+
   def build(p, a, raw), do: build(p, a, raw, @paths)
+
+  defp video_body(b) do
+    b =
+      case b["duration"] do
+        d when is_integer(d) ->
+          Map.put_new(b, "seconds", Integer.to_string(d))
+
+        d when is_float(d) and d == trunc(d) ->
+          Map.put_new(b, "seconds", Integer.to_string(trunc(d)))
+
+        _ ->
+          b
+      end
+
+    case b["resolution"] do
+      r when is_binary(r) ->
+        if r =~ ~r/\A\d{2,5}x\d{2,5}\z/, do: Map.put_new(b, "size", r), else: b
+
+      _ ->
+        b
+    end
+  end
 
   @doc false
   # shared with OpenRouter: `paths` maps each served format to its path under `base_url`

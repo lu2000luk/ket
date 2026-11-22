@@ -3,7 +3,7 @@ defmodule Ket.AI.Snapshot do
   The env AI snapshot of 04 §4.3 for the hot path: ETS `:ket_ai_snapshot`, one entry per environment holding its
   effective providers compiled with that environment's key (`Ket.AI.Providers.effective/1`), its direct-access
   models (OD-57), the project's aliases with this environment's mappings (`Ket.AI.Aliases.compiled/2`, 04 §6.2), its
-  catalog overrides, its project id and media settings (`Ket.AI.Media.settings/1`, #141) and the default `ket.decider` target (§7.5) when that alias has no mapping. A request reads it with one ETS lookup; no app-DB call while the entry is fresh.
+  catalog overrides, its project id, media settings (`Ket.AI.Media.settings/1`, #141) and video job TTL (`Ket.AI.Videos.ttl_min/1`, #142) and the default `ket.decider` target (§7.5) when that alias has no mapping. A request reads it with one ETS lookup; no app-DB call while the entry is fresh.
 
   The request process that misses loads the entry (one effective-set read plus the 60 s secrets cache). An entry
   lives `@ttl_ms` (the secrets cache TTL, so a rotated key reaches the proxy within about two minutes) and is dropped
@@ -31,6 +31,7 @@ defmodule Ket.AI.Snapshot do
           decider: {Provider.t(), String.t()} | nil,
           project_id: String.t() | nil,
           media: map(),
+          video_ttl_min: pos_integer(),
           at: integer()
         }
 
@@ -140,6 +141,7 @@ defmodule Ket.AI.Snapshot do
       decider: decider,
       project_id: project_id,
       media: Ket.AI.Media.settings(env && env.settings),
+      video_ttl_min: Ket.AI.Videos.ttl_min(env && env.settings),
       at: now
     }
   end

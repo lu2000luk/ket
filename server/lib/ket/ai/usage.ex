@@ -190,6 +190,16 @@ defmodule Ket.AI.Usage do
     )
   end
 
+  # a video job's usage (04 §24.4): `video_seconds` (or OpenAI's `seconds`, a number or a numeric string)
+  def normalize(:oa_video, u) do
+    usage(
+      max(int(u, "input_tokens"), int(u, "prompt_tokens")),
+      max(int(u, "output_tokens"), int(u, "completion_tokens")),
+      video_seconds: seconds(u["video_seconds"]) || seconds(u["seconds"]) || 0,
+      upstream_cost_micros: cost(u["cost"])
+    )
+  end
+
   def normalize(_oa_chat, u) do
     d = u["prompt_tokens_details"]
     cached = int(d, "cached_tokens")
@@ -238,6 +248,19 @@ defmodule Ket.AI.Usage do
   end
 
   defp int(_, _), do: 0
+
+  @doc "A non-negative number of seconds from a number or a numeric string; nil otherwise."
+  @spec seconds(term()) :: number() | nil
+  def seconds(s) when is_number(s) and s >= 0, do: s
+
+  def seconds(s) when is_binary(s) do
+    case Float.parse(s) do
+      {n, ""} when n >= 0 -> if n == trunc(n), do: trunc(n), else: n
+      _ -> nil
+    end
+  end
+
+  def seconds(_), do: nil
 
   defp cost(c) when is_number(c) and c >= 0, do: round(c * 1_000_000)
   defp cost(_), do: nil

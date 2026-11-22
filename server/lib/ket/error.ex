@@ -56,7 +56,9 @@ defmodule Ket.Error do
     provider_auth_failed: 502,
     provider_script_failed: 502,
     # the provider could not be reached, or broke a stream mid-way (04 §3.5, as built)
-    upstream_error: 502
+    upstream_error: 502,
+    # a video job's output is neither stored nor still at the provider (04 §24.4)
+    output_expired: 410
   }
 
   @spec new(atom(), String.t(), map()) :: t()
