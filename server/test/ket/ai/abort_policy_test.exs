@@ -3,6 +3,8 @@ defmodule Ket.AI.AbortPolicyTest do
   use ExUnit.Case, async: true
 
   alias Ket.AI.AbortPolicy
+  alias Ket.Flags.Expr
+  alias KetWeb.AI.Proxy
 
   @vars %{
     "request" => %{"model" => "oai/gpt", "properties" => %{"resumable" => "1"}, "stream" => true},
@@ -90,11 +92,11 @@ defmodule Ket.AI.AbortPolicyTest do
     vars = %{"a.b" => :number, "p.*" => :dyn}
 
     assert {:ok, %{locality: :local}} =
-             Ket.Flags.Expr.compile("a.b > 1 && p.x.y == 2", vars: vars)
+             Expr.compile("a.b > 1 && p.x.y == 2", vars: vars)
 
-    assert {:error, %{hint: hint}} = Ket.Flags.Expr.compile("user.props.x == 1", vars: vars)
+    assert {:error, %{hint: hint}} = Expr.compile("user.props.x == 1", vars: vars)
     assert hint =~ "a.b, p.*"
-    assert {:error, _} = Ket.Flags.Expr.compile("p == 1", vars: vars)
+    assert {:error, _} = Expr.compile("p == 1", vars: vars)
   end
 
   test "the proxy hides request.properties from vk (end-user) callers" do
@@ -118,7 +120,7 @@ defmodule Ket.AI.AbortPolicyTest do
     p = AbortPolicy.compile(%{when: ~s(request.properties.resumable == "1")})
 
     for {kind, want} <- [sk: :drain, vk: :cancel] do
-      vars = KetWeb.AI.Proxy.abort_vars(acc, ctx.(kind))
+      vars = Proxy.abort_vars(acc, ctx.(kind))
       assert AbortPolicy.decide(nil, p, fn -> vars end) == want
     end
   end

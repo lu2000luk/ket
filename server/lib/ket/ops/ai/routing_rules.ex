@@ -1,5 +1,6 @@
 defmodule Ket.Ops.AI.RuleSchemas do
   @moduledoc false
+  alias Ket.AI.RoutingRules
   alias OpenApiSpex.Schema
 
   @ts "2026-03-01T10:00:00.000Z"
@@ -28,7 +29,7 @@ defmodule Ket.Ops.AI.RuleSchemas do
       properties: %{
         route: %Schema{type: :string, maxLength: 512},
         params: %Schema{type: :object, additionalProperties: true},
-        deny: %Schema{type: :string, enum: Ket.AI.RoutingRules.deny_codes()},
+        deny: %Schema{type: :string, enum: RoutingRules.deny_codes()},
         message: %Schema{type: :string, maxLength: 500}
       }
     }
@@ -91,6 +92,7 @@ end
 
 defmodule Ket.Ops.AI.RoutingRules.List do
   @moduledoc "Op `ai_routing_rules.list` (04 §7.2, §18.1)."
+  alias Ket.AI.RoutingRules
   alias Ket.Ops.AI.RoutingRule
   alias Ket.Ops.AI.RuleSchemas, as: S
   alias Ket.Ops.Page
@@ -146,13 +148,14 @@ defmodule Ket.Ops.AI.RoutingRules.List do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, {rows, next}} <- Ket.AI.RoutingRules.list(opts[:target].env_id, Page.opts(input)),
+    with {:ok, {rows, next}} <- RoutingRules.list(opts[:target].env_id, Page.opts(input)),
          do: {:ok, %{rules: Enum.map(rows, &S.view/1), next: next}}
   end
 end
 
 defmodule Ket.Ops.AI.RoutingRules.Get do
   @moduledoc "Op `ai_routing_rules.get` (04 §7.2)."
+  alias Ket.AI.RoutingRules
   alias Ket.Ops.AI.RoutingRule
   alias Ket.Ops.AI.RuleSchemas, as: S
 
@@ -186,13 +189,14 @@ defmodule Ket.Ops.AI.RoutingRules.Get do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, r} <- Ket.AI.RoutingRules.get(opts[:target].env_id, input.rule),
+    with {:ok, r} <- RoutingRules.get(opts[:target].env_id, input.rule),
          do: {:ok, S.view(r)}
   end
 end
 
 defmodule Ket.Ops.AI.RoutingRules.Create do
   @moduledoc "Op `ai_routing_rules.create` (04 §7.2)."
+  alias Ket.AI.RoutingRules
   alias Ket.Ops.AI.RoutingRule
   alias Ket.Ops.AI.RuleSchemas, as: S
   alias OpenApiSpex.Schema
@@ -258,7 +262,7 @@ defmodule Ket.Ops.AI.RoutingRules.Create do
   def run(_actor, input, opts) do
     attrs = Ket.Op.params(input) |> Map.drop([:env_id])
 
-    with {:ok, r} <- Ket.AI.RoutingRules.create(opts[:target].env_id, attrs) do
+    with {:ok, r} <- RoutingRules.create(opts[:target].env_id, attrs) do
       view = S.view(r)
       {:ok, view, %{name: [nil, r.name], when: [nil, r.when_expr], then: [nil, r.action]}}
     end
@@ -267,6 +271,7 @@ end
 
 defmodule Ket.Ops.AI.RoutingRules.Update do
   @moduledoc "Op `ai_routing_rules.update` (04 §7.2)."
+  alias Ket.AI.RoutingRules
   alias Ket.Ops.AI.RoutingRule
   alias Ket.Ops.AI.RuleSchemas, as: S
   alias OpenApiSpex.Schema
@@ -320,13 +325,14 @@ defmodule Ket.Ops.AI.RoutingRules.Update do
     attrs = Ket.Op.params(input) |> Map.drop([:env_id, :rule])
 
     with {:ok, r, changes} <-
-           Ket.AI.RoutingRules.update(opts[:target].env_id, input.rule, attrs),
+           RoutingRules.update(opts[:target].env_id, input.rule, attrs),
          do: {:ok, S.view(r), changes}
   end
 end
 
 defmodule Ket.Ops.AI.RoutingRules.Delete do
   @moduledoc "Op `ai_routing_rules.delete` (04 §7.2)."
+  alias Ket.AI.RoutingRules
   alias Ket.Ops.AI.RoutingRule
   alias Ket.Ops.AI.RuleSchemas, as: S
 
@@ -362,13 +368,14 @@ defmodule Ket.Ops.AI.RoutingRules.Delete do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, r} <- Ket.AI.RoutingRules.delete(opts[:target].env_id, input.rule),
+    with {:ok, r} <- RoutingRules.delete(opts[:target].env_id, input.rule),
          do: {:ok, S.view(r), %{name: [r.name, nil]}}
   end
 end
 
 defmodule Ket.Ops.AI.RoutingRules.Reorder do
   @moduledoc "Op `ai_routing_rules.reorder` (04 §7.2)."
+  alias Ket.AI.RoutingRules
   alias Ket.Ops.AI.RoutingRule
   alias Ket.Ops.AI.RuleSchemas, as: S
   alias OpenApiSpex.Schema
@@ -431,7 +438,7 @@ defmodule Ket.Ops.AI.RoutingRules.Reorder do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, rules} <- Ket.AI.RoutingRules.reorder(opts[:target].env_id, input.ids),
+    with {:ok, rules} <- RoutingRules.reorder(opts[:target].env_id, input.ids),
          do: {:ok, %{rules: Enum.map(rules, &S.view/1)}, %{order: [nil, input.ids]}}
   end
 end

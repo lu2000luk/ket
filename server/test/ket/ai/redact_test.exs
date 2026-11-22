@@ -3,7 +3,7 @@ defmodule Ket.AI.RedactTest do
   # the log level resolution, settings validation, cost and the capture buffer.
   use ExUnit.Case, async: true
 
-  alias Ket.AI.{Capture, Cost, LogLevel, Redact, Settings}
+  alias Ket.AI.{Capture, Cost, LogLevel, Redact, Settings, Usage}
 
   defp r(s, st \\ Redact.new()), do: Redact.string(s, st)
   defp red(s), do: s |> r() |> elem(0)
@@ -112,7 +112,7 @@ defmodule Ket.AI.RedactTest do
 
   test "SSE: every data payload is redacted and re-encoded, other lines kept" do
     sse =
-      "event: content_block_delta\r\ndata: {\"delta\":{\"text\":\"write to a@b.io\"}}\r\n\r\n" <>
+      ~s(event: content_block_delta\r\ndata: {"delta":{"text":"write to a@b.io"}}\r\n\r\n) <>
         ": ping\n\ndata: [DONE]\n\n"
 
     {out, st} = Redact.sse(sse, Redact.new(), &Redact.json/2)
@@ -210,8 +210,8 @@ defmodule Ket.AI.RedactTest do
     assert {:ok, _} = Settings.validate_patterns([~S"\d+"])
 
     assert %{upstream_cost_micros: 4_000_000_000_000_000_000} =
-             Ket.AI.Usage.normalize(:oa_chat, %{"cost" => 1.0e300})
+             Usage.normalize(:oa_chat, %{"cost" => 1.0e300})
 
-    assert %{upstream_cost_micros: 1_500_000} = Ket.AI.Usage.normalize(:oa_chat, %{"cost" => 1.5})
+    assert %{upstream_cost_micros: 1_500_000} = Usage.normalize(:oa_chat, %{"cost" => 1.5})
   end
 end

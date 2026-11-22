@@ -263,40 +263,24 @@ defmodule Ket.AI.Internal do
   end
 
   defp emit(who, model, t, format, resp, value, t0) do
-    {usage, finish} =
-      if resp && format != :oa_moderation do
-        {u, f} = Usage.extract(format, resp.body)
-        {Usage.normalize(format, u), f}
-      else
-        {nil, nil}
-      end
-
-    err =
-      case value do
-        {:error, %Error{code: c}} -> c
-        _ -> nil
-      end
+    {usage, finish} = usage(resp, format)
+    err = error_code(value)
 
     :telemetry.execute(
       [:ket, :ai, :request],
       %{duration_us: now_us() - t0, overhead_us: 0, ttft_us: nil},
-      %{
+      Map.merge(target_meta(t), %{
         request_id: Ket.ID.generate("air"),
         org_id: who[:org_id],
         env_id: who[:env_id],
         key_id: nil,
         key_kind: nil,
         model: model,
-        alias_id: t && t[:alias_id],
-        provider_id: t && t.provider.id,
-        api_type: t && t.provider.api_type,
-        upstream_model: t && t.upstream_model,
         model_kind: if(format in [:oa_embed, :gm_embed], do: :embedding, else: :chat),
         ingress_format: format,
         egress_format: format,
         translated: false,
         stream: false,
-        attempts: if(t, do: 1, else: 0),
         abort_action: nil,
         usage: usage,
         usage_estimated: false,
@@ -310,8 +294,32 @@ defmodule Ket.AI.Internal do
         prompt_version_id: nil,
         origin: :ket_feature,
         purpose: who[:purpose]
-      }
+      })
     )
+  end
+
+  defp usage(nil, _format), do: {nil, nil}
+  defp usage(_resp, :oa_moderation), do: {nil, nil}
+
+  defp usage(resp, format) do
+    {u, f} = Usage.extract(format, resp.body)
+    {Usage.normalize(format, u), f}
+  end
+
+  defp error_code({:error, %Error{code: c}}), do: c
+  defp error_code(_value), do: nil
+
+  defp target_meta(nil),
+    do: %{alias_id: nil, provider_id: nil, api_type: nil, upstream_model: nil, attempts: 0}
+
+  defp target_meta(t) do
+    %{
+      alias_id: t[:alias_id],
+      provider_id: t.provider.id,
+      api_type: t.provider.api_type,
+      upstream_model: t.upstream_model,
+      attempts: 1
+    }
   end
 
   defp now_us, do: System.monotonic_time(:microsecond)

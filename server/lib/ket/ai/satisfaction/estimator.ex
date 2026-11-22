@@ -135,21 +135,26 @@ defmodule Ket.AI.Satisfaction.Estimator do
   @doc false
   # the next row of `prev` with `item` and the message's `signals`, or nil when nothing new arrived
   def next(prev, item, signals, options, now, opts \\ []) do
-    fresh = Enum.any?(signals, &((&1["received"] || 0) > prev.ts))
-    # a follow-up or judge answer already merged (a retried job) is not new
-    input? =
-      (item["followup"] != nil and Map.get(prev.features, "followed", 0) == 0) or
-        (is_integer(item["judge"]) and item["judge"] != prev.judge)
-
-    stage =
-      cond do
-        prev.stage == "provisional" -> "final"
-        prev.updates >= @max_updates -> nil
-        fresh or input? -> "updated"
-        true -> nil
-      end
-
+    new? = fresh?(prev, signals) or input?(prev, item)
+    stage = stage(prev, new?)
     if stage, do: build(prev, item, signals, options, now, stage, opts)
+  end
+
+  defp fresh?(prev, signals), do: Enum.any?(signals, &((&1["received"] || 0) > prev.ts))
+
+  # a follow-up or judge answer already merged (a retried job) is not new
+  defp input?(prev, item) do
+    (item["followup"] != nil and Map.get(prev.features, "followed", 0) == 0) or
+      (is_integer(item["judge"]) and item["judge"] != prev.judge)
+  end
+
+  defp stage(prev, new?) do
+    cond do
+      prev.stage == "provisional" -> "final"
+      prev.updates >= @max_updates -> nil
+      new? -> "updated"
+      true -> nil
+    end
   end
 
   defp build(prev, item, signals, options, now, stage, opts) do

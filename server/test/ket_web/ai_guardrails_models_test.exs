@@ -7,8 +7,8 @@ defmodule KetWeb.AIGuardrailsModelsTest do
   # attack fixtures with and without its classifier, and on_error. The AI snapshot is node-global: not async.
   use Ket.RepoCase, async: false
 
-  alias Ket.{Keys, Tenancy}
   alias Ket.AI.{Aliases, Guardrails, Providers}
+  alias Ket.{Keys, Tenancy}
 
   @fixtures Path.expand("../../../bench/fixtures/ai", __DIR__)
   @attacks @fixtures |> Path.join("guardrails/attacks.json") |> File.read!() |> JSON.decode!()
