@@ -139,6 +139,21 @@ defmodule Ket.Flags.LifecycleTest do
                conn: c.fx.r
              )
 
+    assert {:ok,
+            %{
+              refs: [
+                %{
+                  repo: "github.com/acme/app",
+                  branch: "main",
+                  path: "src/a.ts",
+                  line: 3,
+                  commit_sha: "abc"
+                }
+              ],
+              next: nil
+            }} =
+             Ops.run("flags.list_code_refs", c.actor, %{"project_id" => c.p.id, "key" => "inactive"})
+
     # a re-upload replaces the branch's refs
     assert {:ok, %{stored: 0}} =
              Ops.run("flags.upload_code_refs", c.actor, %{
@@ -158,6 +173,68 @@ defmodule Ket.Flags.LifecycleTest do
 
     assert {:ok, %{flags: [%{key: "cfg", no_data: true, inactive: false, status: "active"}]}} =
              Ops.run("flags.stale_report", c.actor, %{"project_id" => c.p.id}, conn: c.fx.r)
+  end
+
+  test "code refs page by repo, branch, path and line", c do
+    refs = for l <- [9, 2, 5], do: %{"flag_key" => "f", "path" => "a.ts", "line" => l}
+
+    for branch <- ["main", "dev"] do
+      {:ok, _} =
+        Ops.run("flags.upload_code_refs", c.actor, %{
+          "project_id" => c.p.id,
+          "repo" => "r",
+          "branch" => branch,
+          "commit_sha" => "s",
+          "refs" => refs
+        })
+    end
+
+    input = %{"project_id" => c.p.id, "key" => "f", "limit" => 4}
+    assert {:ok, %{refs: page1, next: next}} = Ops.run("flags.list_code_refs", c.actor, input)
+    assert {:ok, %{refs: page2, next: nil}} =
+             Ops.run("flags.list_code_refs", c.actor, Map.put(input, "after", next))
+
+    assert Enum.map(page1 ++ page2, &{&1.branch, &1.line}) ==
+             [{"dev", 2}, {"dev", 5}, {"dev", 9}, {"main", 2}, {"main", 5}, {"main", 9}]
+
+    assert {:ok, %{refs: []}} =
+             Ops.run("flags.list_code_refs", c.actor, %{"project_id" => c.p.id, "key" => "g"})
+  end
+
+  test "daily exposures per variant of one flag in one env", c do
+    create!(c, "f")
+
+    exposures(c.fx, [
+      {c.prod, "f", "on", 0, 5},
+      {c.prod, "f", "on", 0, 3},
+      {c.prod, "f", "off", 1, 2},
+      {c.prod, "f", "on", 40, 9},
+      {c.dev, "f", "on", 0, 7},
+      {c.prod, "g", "on", 0, 1}
+    ])
+
+    today = Date.utc_today()
+
+    assert {:ok, %{days: 30, series: series}} =
+             Ops.run("flags.exposures", c.actor, %{"env_id" => c.prod.id, "key" => "f"},
+               conn: c.fx.r
+             )
+
+    assert series == [
+             %{day: Date.to_iso8601(Date.add(today, -1)), variant: "off", units: 1, exposures: 2},
+             %{day: Date.to_iso8601(today), variant: "on", units: 2, exposures: 8}
+           ]
+
+    assert {:ok, %{days: 1, series: [%{variant: "on"}]}} =
+             Ops.run(
+               "flags.exposures",
+               c.actor,
+               %{"env_id" => c.prod.id, "key" => "f", "days" => 1},
+               conn: c.fx.r
+             )
+
+    assert {:error, %Error{code: :invalid_input}} =
+             Ops.run("flags.exposures", c.actor, %{"env_id" => c.prod.id, "key" => "f", "days" => 91})
   end
 
   test "bad code refs are refused", c do

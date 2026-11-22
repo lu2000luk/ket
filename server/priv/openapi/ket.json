@@ -4119,6 +4119,54 @@
         "x-struct": "Elixir.Ket.Ops.ConsentConfigs.Config",
         "x-validate": null
       },
+      "FlagsExposuresOutput": {
+        "properties": {
+          "days": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "series": {
+            "description": "one row per day and variant that had exposures, by day then variant",
+            "items": {
+              "properties": {
+                "day": {
+                  "format": "date",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "exposures": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "units": {
+                  "description": "distinct users exposed",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "variant": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "FlagsExposuresOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Flags.Exposures.Output",
+        "x-validate": null
+      },
       "InsightFunnelExclusion": {
         "additionalProperties": false,
         "description": "an attempt that does `event` after reaching step `from_step` and before `to_step` (0-based) is broken",
@@ -6630,6 +6678,64 @@
         "title": "SqlQueryOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.SQL.Query.Output",
+        "x-validate": null
+      },
+      "FlagsListCodeRefsOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "refs": {
+            "items": {
+              "properties": {
+                "branch": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "commit_sha": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "line": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "path": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "repo": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "uploaded_at": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "FlagsListCodeRefsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Flags.ListCodeRefs.Output",
         "x-validate": null
       },
       "ScriptDeployment": {
@@ -26622,6 +26728,99 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/projects/{project_id}/flags/{key}/code_refs": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the code references of one flag key in the project (repo, branch, path, line and the commit_sha of the\nupload), as flags.upload_code_refs stored them from `ket flags scan` in CI, sorted by repo, branch, path and\nline, `limit` per page (default 50; pass `next` as `after`). The key does not need to be a live flag, so\nreferences to an archived or deleted flag still show up.\n",
+        "operationId": "flags.list_code_refs",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Flag key",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "Flag key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlagsListCodeRefsOutput"
+                }
+              }
+            },
+            "description": "List where a flag key appears in code"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List where a flag key appears in code",
+        "tags": [
+          "flags"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "refs"
+        },
+        "x-ket-permission": "flags:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      }
+    },
     "/api/v1/projects/{project_id}/git": {
       "get": {
         "callbacks": {},
@@ -33619,6 +33818,83 @@
         "x-ket-permission": "flags:write",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/flags/{key}/exposures": {
+      "get": {
+        "callbacks": {},
+        "description": "Counts the $flag_exposure events of one flag in this environment per day and variant over the last days\ndays (1..90, default 30, today included): units = distinct users exposed, exposures = exposure count (SDKs\ndedupe per user, flag and variant for an hour). Days without exposures are absent. A flag with exposure\ntracking off (remote config by default) has none.\n",
+        "operationId": "flags.exposures",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Flag key",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "Flag key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "how many days back, today included (default 30)",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "description": "how many days back, today included (default 30)",
+              "maximum": 90,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlagsExposuresOutput"
+                }
+              }
+            },
+            "description": "A flag's daily exposures per variant"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "A flag's daily exposures per variant",
+        "tags": [
+          "flags"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "flags:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/projects/{project_id}/elixir_hooks/{id}": {
