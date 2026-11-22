@@ -13,11 +13,12 @@ defmodule Ket.Behavior do
       runs the statistics pass, then fits PCA (`Ket.Behavior.Kernels.pca/4`) and k-means (`kmeans/4`) on a sample of
       up to `sample` users (and at most 10M values), then writes every user's vector;
     * **incremental** (hourly): users with an event received since the previous run (5 min overlap, at most 24 h
-      back) get a new vector with the current model; nothing without a model.
+      back) get a new vector with the state's model; nothing without one.
 
   The window ends at the start of tomorrow (UTC): `[today + 1 − window_days, today + 1)`, `window_end` is its
-  exclusive end. Vectors of users who left the window keep their row (older `window_end`/`model_version`) until
-  the 90-day TTL; readers compare `model_version` with the state's (`current`).
+  exclusive end. A full run deletes the rows it did not rewrite (users who left the window, merged ids); readers
+  compare `model_version` with the state's (`current`), which a full run sets only after its write succeeds, and
+  incremental runs score with that model.
 
   Model artifacts are inlined into the model's `stats` (the caps keep them under about 1 MB), not `Ket.Storage`.
   ClickHouse: `opts` `:conn`, `:database`, `:canon_fn`, else `config :ket, Ket.Behavior, ch:, read:, database:,
@@ -271,23 +272,23 @@ defmodule Ket.Behavior do
       DateTime.diff(now, m.computed_at) >= @model_days * 86_400
   end
 
+  # rescores with the state's model: a model whose full write failed is not current yet
   defp incremental(ctx, s, started, opts) do
-    case current_model(s.id, ctx.env) do
-      nil ->
-        {:ok, :skipped}
+    prev = Repo.get_by(State, env_id: ctx.env, space_id: s.id)
 
-      m ->
-        prev = Repo.get_by(State, env_id: ctx.env, space_id: s.id)
-        w = window(m.stats["definition"], opts, since(prev, started, opts))
-
-        with {:ok, n} <- write(ctx, s, m, w) do
-          record(ctx.env, s.id,
-            incremental_users: n,
-            last_incremental_at: started,
-            last_mode: "incremental",
-            last_error: nil
-          )
-        end
+    with %State{model_version: mv} when mv > 0 <- prev,
+         %Model{} = m <- model(s.id, ctx.env, mv),
+         w = window(m.stats["definition"], opts, since(prev, started, opts)),
+         {:ok, n} <- write(ctx, s, m, w) do
+      record(ctx.env, s.id,
+        incremental_users: n,
+        last_incremental_at: started,
+        last_mode: "incremental",
+        last_error: nil
+      )
+    else
+      {:error, _} = error -> error
+      _ -> {:ok, :skipped}
     end
   end
 

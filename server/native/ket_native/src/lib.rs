@@ -338,6 +338,39 @@ fn deflated(cov: &[f32], prev: &[f32], vals: &[f32], v: &[f64], d: usize) -> Vec
     y
 }
 
+/// Removes from `y` its projection on each found component (Gram-Schmidt, two passes since the
+/// f32 components are neither exactly unit nor exactly orthogonal): past the covariance's rank the
+/// deflated operator is only rounding residue, which would otherwise pull `y` back into the span
+/// of `prev`.
+fn orthogonalize(y: &mut [f64], prev: &[f32], d: usize) {
+    for _ in 0..2 {
+        for u in prev.chunks_exact(d) {
+            let (mut p, mut uu) = (0.0f64, 0.0f64);
+            for (&a, &b) in u.iter().zip(y.iter()) {
+                p += f64::from(a) * b;
+                uu += f64::from(a) * f64::from(a);
+            }
+            if uu > 0.0 {
+                let f = p / uu;
+                for (t, &a) in y.iter_mut().zip(u) {
+                    *t -= f * f64::from(a);
+                }
+            }
+        }
+    }
+}
+
+fn unit(v: &mut [f64]) -> bool {
+    let norm = dot(v, v).sqrt();
+    if norm == 0.0 {
+        return false;
+    }
+    for t in v.iter_mut() {
+        *t /= norm;
+    }
+    true
+}
+
 fn dot(a: &[f64], b: &[f64]) -> f64 {
     let mut s = 0.0f64;
     for (&x, &y) in a.iter().zip(b) {
@@ -348,9 +381,9 @@ fn dot(a: &[f64], b: &[f64]) -> f64 {
 
 /// Up to `iters` power-iteration steps for the next principal component of the `d × d`
 /// covariance `cov`, deflated by the components found so far (`prev`, `k × d`, eigenvalues
-/// `vals`), from `v0`. Returns `(v, Rayleigh quotient, converged, steps)`; `v` is unit length with
-/// its largest-magnitude entry positive. Converged when `1 − |v_t · v_{t−1}| ≤ tol`, or when the
-/// deflated covariance maps `v` to zero (λ = 0).
+/// `vals`), from `v0`. Returns `(v, Rayleigh quotient, converged, steps)`; `v` is unit length,
+/// orthogonal to `prev` (each step re-orthogonalizes) and has its largest-magnitude entry positive. Converged when `1 − |v_t · v_{t−1}| ≤ tol`, or when the
+/// deflated covariance maps `v` to (near) zero, at most `1e-5 · λ_1` (λ = 0).
 pub fn power_iterate(
     cov: &[f32],
     d: usize,
@@ -368,29 +401,32 @@ pub fn power_iterate(
     if iters == 0 || !tol.is_finite() || tol < 0.0 {
         return Err(Error::BadArgument);
     }
-    work(&[iters.saturating_add(1), d, d + 2 * k])?;
+    work(&[iters.saturating_add(1), d, d + 6 * k])?;
     let mut v: Vec<f64> = v0.iter().map(|&x| f64::from(x)).collect();
-    let norm = dot(&v, &v).sqrt();
-    if norm == 0.0 {
+    if !unit(&mut v) {
         return Err(Error::BadArgument);
     }
-    for t in v.iter_mut() {
-        *t /= norm;
+    orthogonalize(&mut v, prev, d);
+    if !unit(&mut v) {
+        return Err(Error::BadArgument);
     }
+    // past the rank, what survives deflation and Gram-Schmidt is f32 rounding residue of λ_1
+    let tiny = vals.first().map_or(0.0, |&l| 1e-5 * f64::from(l).abs());
     let mut converged = false;
     let mut steps = 0;
     let mut zero = false;
     while steps < iters {
         steps += 1;
         let mut y = deflated(cov, prev, vals, &v, d);
-        let norm = dot(&y, &y).sqrt();
-        if norm == 0.0 {
+        orthogonalize(&mut y, prev, d);
+        let n = dot(&y, &y).sqrt();
+        if n <= tiny {
             converged = true;
             zero = true;
             break;
         }
         for t in y.iter_mut() {
-            *t /= norm;
+            *t /= n;
         }
         let c = dot(&y, &v).abs();
         v = y;

@@ -225,6 +225,18 @@ defmodule Ket.Behavior.KernelsTest do
       assert_close(K.unpack(z), [2.0, -1.0], 1.0e-4)
     end
 
+    test "components past the covariance's rank stay orthogonal to the earlier ones" do
+      a = [1.0, 2.0, 3.0, 0.5, -1.5]
+      cov = K.pack(for x <- a, y <- a, do: x * y)
+      {:ok, p} = K.pca_covariance(cov, 5, 5)
+      rows = O.rows(p.components, 5)
+
+      for {u, i} <- Enum.with_index(rows), {w, j} <- Enum.with_index(rows), i < j do
+        assert abs(Enum.zip_reduce(u, w, 0.0, fn x, y, s -> s + x * y end)) < 1.0e-3,
+               "components #{i} and #{j}: #{inspect(rows)}"
+      end
+    end
+
     test "iterations are chunked across calls" do
       cov = K.pack([2.0, 1.9, 1.9, 2.0])
 
