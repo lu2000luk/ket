@@ -273,6 +273,34 @@ defmodule Ket.Crashes.ArtifactsTest do
       assert {:none, %{}} = Symbolicator.symbolicate(%{"exception" => []}, project_id: c.p.id)
     end
 
+    test "a manifest with non-map headers is read from disk and does not raise", c do
+      {:ok, {_, zip}} =
+        :zip.create(
+          ~c"b.zip",
+          [
+            {~c"manifest.json",
+             Jason.encode!(%{
+               files: %{"a/x.js.map" => %{type: "source_map", headers: "x", debug_id: 5}}
+             })},
+            {~c"a/x.js.map", ~s({"version":3,"sources":[],"mappings":""})}
+          ],
+          [:memory]
+        )
+
+      r = create(c, "bundle", %{"size_bytes" => byte_size(zip)})
+      put(r.upload_url, zip)
+
+      {:ok, _} =
+        Ops.run("artifacts.finalize", c.owner, %{
+          "project_id" => c.p.id,
+          "upload_id" => r.upload.id
+        })
+
+      # got as far as the sidecar call: the manifest parsed and the map was unzipped
+      job = %Oban.Job{args: %{"upload_id" => r.upload.id}, attempt: 1, max_attempts: 5}
+      assert {:error, "a/x.js.map: no symbolizer runs on this node"} = ProcessArtifact.perform(job)
+    end
+
     test "prune removes unused artifacts, orphaned and abandoned uploads", c do
       u = Repo.get!(DebugArtifactUpload, create(c, "elf").upload.id)
       old = DateTime.add(DateTime.utc_now(), -200 * 86_400)
@@ -298,7 +326,17 @@ defmodule Ket.Crashes.ArtifactsTest do
       |> Ecto.Changeset.change(inserted_at: DateTime.add(DateTime.utc_now(), -2 * 86_400))
       |> Repo.update!()
 
-      assert {:ok, %{artifacts: 1, uploads: 1}} = Artifacts.prune()
+      stuck = Repo.get!(DebugArtifactUpload, create(c, "elf").upload.id)
+
+      stuck
+      |> Ecto.Changeset.change(
+        status: "processing",
+        updated_at: DateTime.add(DateTime.utc_now(), -4 * 86_400)
+      )
+      |> Repo.update!()
+
+      assert {:ok, %{artifacts: 1, uploads: 2}} = Artifacts.prune()
+      assert Repo.get(DebugArtifactUpload, stuck.id) == nil
       assert Repo.get(DebugArtifact, stale.id) == nil
       assert Repo.get(DebugArtifact, fresh.id)
       assert Repo.get(DebugArtifactUpload, abandoned.id) == nil
