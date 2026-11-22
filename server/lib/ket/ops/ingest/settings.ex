@@ -163,8 +163,8 @@ defmodule Ket.Ops.Ingest.UpdateSettings do
     or drop, in properties, set, set_once and promoted columns ($current_url also clears host, path, UTM and click
     ids). strict_schema: names neither verified (events.update_definition) nor
     built-in are stored marked $unverified. key_settings: per key id, allowed_origins (publishable keys: other
-    browser origins get 403) and rate/burst (events/s). Applies within seconds on every node; stored events are
-    not rewritten.
+    browser origins get 403) and rate/burst (events/s), for keys of this environment; changing it needs keys:write.
+    Applies within seconds on every node; stored events are not rewritten.
     """,
     permission: "events:write",
     scope: :environment,
@@ -193,14 +193,15 @@ defmodule Ket.Ops.Ingest.UpdateSettings do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
+  def run(actor, input, opts) do
     # re-read under lock: `settings` is rewritten whole
     env = Ket.Tenancy.lock_environment(opts[:target].env)
     given = input |> Ket.Op.params() |> Map.take(@fields)
 
     old = Settings.view(env)
 
-    with {:ok, given} <- keys(given),
+    with {:ok, given} <- keys(given, env.id),
+         :ok <- keys_permission(actor, given, env, opts[:target]),
          settings =
            Enum.reduce(given, env.settings || %{}, fn {k, v}, s ->
              put(s, Atom.to_string(k), v)
@@ -216,21 +217,39 @@ defmodule Ket.Ops.Ingest.UpdateSettings do
   defp put(s, k, []) when k in ["event_allowlist", "property_allowlist"], do: Map.delete(s, k)
   defp put(s, k, v), do: Map.put(s, k, v)
 
-  # key ids are `key_...`; their settings as string-keyed maps, rate without burst gets 5x
-  defp keys(%{key_settings: ks} = given) when is_map(ks) do
-    bad = for {k, _} <- ks, not match?({:ok, _}, Ket.ID.decode(to_string(k), "key")), do: k
+  # per-key origins and rates are key management (keys:*, project admins); an unchanged echo is not a change
+  defp keys_permission(actor, %{key_settings: ks}, env, target) do
+    if ks == ((env.settings || %{})["key_settings"] || %{}) or
+         Ket.Authz.can?(actor, "keys:write", target),
+       do: :ok,
+       else:
+         {:error,
+          Error.new(:forbidden, "missing permission keys:write", %{permission: "keys:write"})}
+  end
+
+  defp keys_permission(_actor, _given, _env, _target), do: :ok
+
+  # key ids are `key_...` keys of this environment; their settings as string-keyed maps, rate without burst gets 5x
+  defp keys(%{key_settings: ks} = given, env_id) when is_map(ks) do
+    ids = for {k, _} <- ks, do: to_string(k)
+    {ok, bad} = Enum.split_with(ids, &match?({:ok, _}, Ket.ID.decode(&1, "key")))
+    bad = bad ++ Ket.Keys.foreign_ids(env_id, ok)
 
     if bad == [] do
       {:ok, %{given | key_settings: Map.new(ks, fn {k, v} -> {to_string(k), key(v)} end)}}
     else
       {:error,
        Error.new(:invalid_input, "invalid key ids", %{
-         errors: for(k <- bad, do: %{path: "/key_settings/#{k}", message: "not a key id"})
+         errors:
+           for(
+             k <- bad,
+             do: %{path: "/key_settings/#{k}", message: "not a key of this environment"}
+           )
        })}
     end
   end
 
-  defp keys(given), do: {:ok, given}
+  defp keys(given, _env_id), do: {:ok, given}
 
   defp key(v) do
     v = Map.new(v, fn {k, x} -> {to_string(k), x} end)

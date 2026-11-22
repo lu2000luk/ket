@@ -49,7 +49,7 @@ defmodule Ket.Ops.Users.LinkedGet do
     production), reads the same person there: give the anonymous id or app user id as `distinct_id` and its `kind`.
     Returns the linked environment's canonical user id, user properties and User Store entries (reserved `$` keys
     excluded). Nothing is written. Fails with not_found when the environment has no link. Needs `users:read` on
-    both environments.
+    both environments; without pii:read, values of PII-tagged properties are "[pii]".
     """,
     permission: "users:read",
     scope: :environment,
@@ -81,7 +81,20 @@ defmodule Ket.Ops.Users.LinkedGet do
     if link && !Ket.Authz.can?(actor, "users:read", %{target | env_id: link}) do
       {:error, Error.new(:forbidden, "missing permission users:read on the linked environment")}
     else
-      Links.profile(target.env_id, String.to_existing_atom(input.kind), input.distinct_id, opts)
+      with {:ok, p} <-
+             Links.profile(
+               target.env_id,
+               String.to_existing_atom(input.kind),
+               input.distinct_id,
+               opts
+             ),
+           do: {:ok, %{p | properties: mask(p.properties, opts[:mask_pii])}}
     end
   end
+
+  # OD-26: PII-tagged values masked, the property's type kept
+  defp mask(props, nil), do: props
+
+  defp mask(props, keys),
+    do: Map.new(props, fn {k, v} -> {k, if(k in keys, do: %{v | value: "[pii]"}, else: v)} end)
 end

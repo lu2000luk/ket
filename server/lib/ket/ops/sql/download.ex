@@ -35,7 +35,8 @@ defmodule Ket.Ops.SQL.Download do
     result as `format` csv (RFC 4180, header row) or json ({columns, rows}): up to 99999 rows (`truncated` past
     that) within 16 MiB of result data (larger results fail with query_limit; use exports.create for bulk
     data). CSV text cells starting with = + - @ tab or CR get a leading ' (spreadsheet formula defusing). Needs
-    pii:read too. Not cached; recorded in sql.history and the audit log (query hash).
+    pii:read too. Not cached; recorded in sql.history and the audit log (read:sql.download, query hash; written by
+    Common.audit, so no audit_read flag).
     """,
     permission: "sql:read",
     scope: :environment,

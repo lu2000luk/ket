@@ -571,6 +571,37 @@ defmodule Ket.CohortsExtraTest do
       Ops.run("cohorts.export", c.viewer, %{env_id: c.env, id: coh.id})
   end
 
+  test "export: PII-tagged values are masked without pii:read (OD-26); every export is audited",
+       c do
+    F.events(c.fx, [{"e1", 1, "m", day(1), env: c.envu}])
+    props(c, [{1, "email", ~s("a@x.io"), 1}, {1, "plan", ~s("pro"), 1}])
+    coh = create!(c, did("m"))
+    materialize!(c, coh.id)
+    {:ok, _, _} = Ket.Events.update_property(c.prj.id, "email", %{pii: "hash"})
+    params = %{env_id: c.env, id: coh.id, properties: ["email", "plan"], format: "csv"}
+
+    {:ok, page} = Ops.run("cohorts.export", c.viewer, params)
+
+    assert page.members == [
+             %{user_id: usr(1), properties: %{"email" => "[pii]", "plan" => "pro"}}
+           ]
+
+    assert page.csv == "user_id,email,plan\r\n#{usr(1)},[pii],pro\r\n"
+
+    # org admin holds pii:read
+    {:ok, page} = Ops.run("cohorts.export", c.admin, params)
+
+    assert page.members == [
+             %{user_id: usr(1), properties: %{"email" => "a@x.io", "plan" => "pro"}}
+           ]
+
+    assert Repo.aggregate(
+             from(a in "audit_entries", where: a.op == "read:cohorts.export"),
+             :count
+           ) ==
+             2
+  end
+
   test "edits and one-cohort runs bump the env's config_version", c do
     v0 = Tenancy.get_environment(c.env).config_version
     coh = create!(c, did("m"))

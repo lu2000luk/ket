@@ -251,7 +251,8 @@ defmodule Ket.Ops.Revenue.CustomersList do
     summary: "List customer links",
     description:
       "The source's provider customers Ket knows a user or country for (automatic links from the payments and " <>
-        "explicit mappings), most recently changed first (default 100, at most 1000).",
+        "explicit mappings), most recently changed first (default 100, at most 1000). Without pii:read, " <>
+        "app_user_id is \"[pii]\".",
     permission: "users:read",
     scope: :environment,
     input: Input,
@@ -286,6 +287,12 @@ defmodule Ket.Ops.Revenue.CustomersList do
   def run(_actor, input, opts) do
     with {:ok, cs} <-
            Ket.Revenue.list_customers(opts[:target], input.source_id, input.limit || 100),
-         do: {:ok, %{customers: Enum.map(cs, &CustomerOut.render/1)}}
+         do: {:ok, %{customers: Enum.map(cs, &(&1 |> CustomerOut.render() |> mask(opts)))}}
   end
+
+  # OD-26: the app's user id is end-user PII
+  defp mask(%{app_user_id: id} = c, opts) when is_binary(id),
+    do: if(opts[:mask_pii], do: %{c | app_user_id: "[pii]"}, else: c)
+
+  defp mask(c, _opts), do: c
 end

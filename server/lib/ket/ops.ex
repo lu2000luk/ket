@@ -12,12 +12,16 @@ defmodule Ket.Ops do
      gate follows the 07 §4.7 matrix (`confirmation_required`; approvals arrive with MCP/agent)
   5. the Op's `run/3` (it gets the resolved target as `opts[:target]`), then one `audit_entries` row with `sensitive_inputs` redacted
 
+  A `pii_output` Op called by an actor without `pii:read` on the target also gets `opts[:mask_pii]`: the
+  project's PII-tagged property keys (a `MapSet`, maybe empty) whose values it must mask (OD-26); `nil` otherwise.
+
   A write Op with the optional `prepare/3` callback runs it first, outside the transaction, after steps 2-4 (which
   then run again inside it).
 
   Write Ops run 2-5 in one `Ket.Repo.transact_write/2` transaction (IMMEDIATE on SQLite): the change and its audit
   row commit or roll back together. Called inside an outer transaction, the Op runs in a SAVEPOINT instead, so its
-  failure rolls back only its own work. Read Ops (`risk: :read`) run without a transaction and are not audited.
+  failure rolls back only its own work. Read Ops (`risk: :read`) run without a transaction and are not audited,
+  unless they set `audit_read: true` (06 §5.9 sensitive reads: one row with op `read:<name>`).
   Every error is a `%Ket.Error{}` (01 §9.2).
   """
   use Boundary,
@@ -40,6 +44,7 @@ defmodule Ket.Ops do
       Ket.ID,
       Ket.Ingest,
       Ket.Insights,
+      Ket.Keys,
       Ket.Op,
       Ket.Pipelines,
       Ket.Query,
@@ -443,11 +448,20 @@ defmodule Ket.Ops do
     with {:ok, target} <- resolve(op.scope, input),
          :ok <- authorize(actor, op, target),
          :ok <- confirm(actor, op, target),
-         {:ok, result, changes} <- run_op(op, actor, input, Keyword.put(opts, :target, target)),
+         opts = Keyword.merge(opts, target: target, mask_pii: pii_mask(op, actor, target)),
+         {:ok, result, changes} <- run_op(op, actor, input, opts),
          :ok <- audit(op, actor, target, result, changes, opts) do
       {:ok, result}
     end
   end
+
+  # OD-26: without pii:read, a pii_output Op masks the values of PII-tagged keys (read fresh: a new tag applies now)
+  defp pii_mask(%{pii_output: true}, actor, target) do
+    if target.project_id && not Ket.Authz.can?(actor, "pii:read", target),
+      do: target.project_id |> Ket.Events.pii_properties() |> Map.keys() |> MapSet.new()
+  end
+
+  defp pii_mask(_op, _actor, _target), do: nil
 
   # an org-scoped Op whose input also carries `env_id` targets that environment (`webhooks.*`, OD-84)
   defp resolve(:org, %{org_id: org_id, env_id: env_id}) when is_binary(env_id) do
@@ -518,7 +532,8 @@ defmodule Ket.Ops do
     {:error, Error.new(:internal, "internal error")}
   end
 
-  defp audit(%{risk: :read}, _actor, _target, _result, _changes, _opts), do: :ok
+  defp audit(%{risk: :read, audit_read: false}, _actor, _target, _result, _changes, _opts),
+    do: :ok
 
   defp audit(op, actor, target, result, changes, opts) do
     # a failing audit insert is a bug (e.g. an actor without id): the error rolls the Op back
@@ -529,7 +544,7 @@ defmodule Ket.Ops do
       actor_kind: Atom.to_string(actor.kind),
       actor_id: actor.id,
       on_behalf_of: actor.on_behalf_of,
-      op: op.name,
+      op: if(op.risk == :read, do: "read:" <> op.name, else: op.name),
       resource_type: op.name |> String.split(".") |> hd(),
       resource_id: resource_id(result),
       changes: redact(changes, op.sensitive_inputs),
