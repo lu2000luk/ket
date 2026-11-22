@@ -8,7 +8,9 @@ defmodule KetWeb.OpsRouter do
 
   1. `x-request-id` in/out (`KetWeb.RequestId`), put on the actor: audit, logs and the problem body carry it.
   2. `authorization: Bearer <ket_ key>` (`Ket.Keys.authenticate/2` on the `rest` surface): `sk` for its env and
-     project, `pat` (and the other member tokens) as the member. Missing or unusable: `401 unauthenticated`.
+     project, `pat` (and the other member tokens) as the member. Without the header, the dashboard's `ket_session`
+     cookie (`Ket.Accounts`, 08 §2.8): the member, acting in the org of each Op's target, with `x-ket-csrf` required
+     on every non-GET request (`403 forbidden` without it). Missing or unusable: `401 unauthenticated`.
   3. Per-actor rate limit (08 §3.4, `Ket.Ingest.RateLimit.check_api/3`, default 600/min burst 100,
      `config :ket, #{inspect(__MODULE__)}, rate: {per_second, burst}`): `ratelimit-limit`, `ratelimit-remaining`,
      `ratelimit-reset` on every answer, `429 rate_limited` with `retry-after` over it.
@@ -25,8 +27,7 @@ defmodule KetWeb.OpsRouter do
   (≤ 50 `{name, input}` calls, each authorized and audited on its own, non-atomic, results in order, one
   rate-limit token per call). `events.tail` streams through `KetWeb.EventsTail`.
 
-  shortcut: no `ket_session` cookie / `x-ket-csrf` yet; member browser sessions arrive with `Ket.Accounts` (#98)
-  and plug into `authenticate/2`.
+  shortcut: no sudo (`403 reauth_required`) gate for sensitive Ops yet; it joins with the Op `sensitive` tag (08 §2.8).
   """
   @behaviour Plug
 
@@ -34,10 +35,11 @@ defmodule KetWeb.OpsRouter do
 
   require Logger
 
-  alias Ket.{Error, Idempotency, Ingest, Keys, Ops}
+  alias Ket.{Accounts, Actor, Error, Idempotency, Ingest, Keys, Ops, Tenancy}
   alias KetWeb.{EventsTail, Problem, RequestId}
 
   @max_body 8 * 1024 * 1024
+  @cookie "ket_session"
   @max_batch 50
   @default_rate {10, 100}
 
@@ -159,19 +161,58 @@ defmodule KetWeb.OpsRouter do
     end
   end
 
-  # shortcut: bearer keys only; the `ket_session` cookie (with `x-ket-csrf` on writes) joins here with #98
   defp authenticate(conn, rid) do
     with ["Bearer " <> token | _] <- get_req_header(conn, "authorization"),
          {:ok, actor} <- Keys.authenticate(String.trim(token), "rest") do
       {:ok, %{actor | request_id: rid}}
     else
-      [] ->
-        {:error, Error.new(:unauthenticated, "missing credentials: authorization: Bearer <key>")}
-
-      _ ->
-        {:error, Error.new(:unauthenticated, "invalid, expired or revoked credentials")}
+      [] -> session(conn, rid)
+      _ -> {:error, Error.new(:unauthenticated, "invalid, expired or revoked credentials")}
     end
   end
+
+  # 08 §2.8: the dashboard's cookie session; the org comes per call from the Op's target (`in_org/2`)
+  defp session(conn, rid) do
+    token = fetch_cookies(conn).req_cookies[@cookie]
+
+    case Accounts.authenticate(token) do
+      {:ok, session, _member} ->
+        if conn.method in ["GET", "HEAD"] or
+             Accounts.valid_csrf?(token, conn |> get_req_header("x-ket-csrf") |> List.first()),
+           do: {:ok, Accounts.actor(session, nil, rid)},
+           else: {:error, Error.new(:forbidden, "missing or wrong x-ket-csrf header")}
+
+      :error when is_binary(token) ->
+        {:error, Error.new(:unauthenticated, "invalid or expired session")}
+
+      :error ->
+        {:error, Error.new(:unauthenticated, "missing credentials: authorization: Bearer <key>")}
+    end
+  end
+
+  # a session member acts in the org of the call's target; `Ket.Authz` still checks its roles there
+  defp in_org(%Actor{kind: :member, org_id: nil} = actor, params),
+    do: %{actor | org_id: target_org(params)}
+
+  defp in_org(actor, _params), do: actor
+
+  defp target_org(%{"org_id" => id}) when is_binary(id), do: id
+
+  defp target_org(%{"project_id" => id}) when is_binary(id) do
+    case Tenancy.get_project(id) do
+      %{org_id: org_id} -> org_id
+      nil -> nil
+    end
+  end
+
+  defp target_org(%{"env_id" => id}) when is_binary(id) do
+    case Tenancy.get_environment(id) do
+      %{project_id: p} -> target_org(%{"project_id" => p})
+      nil -> nil
+    end
+  end
+
+  defp target_org(_params), do: nil
 
   defp read_json(%{method: m} = conn) when m in ["GET", "HEAD", "DELETE"],
     do: {:ok, %{}, "", conn}
@@ -304,7 +345,8 @@ defmodule KetWeb.OpsRouter do
             body
         end
 
-      Ops.run(op.name, actor, Map.merge(base, path), audit_opts(conn))
+      params = Map.merge(base, path)
+      Ops.run(op.name, in_org(actor, params), params, audit_opts(conn))
     end
   end
 
@@ -401,7 +443,7 @@ defmodule KetWeb.OpsRouter do
   defp batch_item(%{"name" => name} = call, actor, rid, opts) when is_binary(name) do
     case {Map.get(call, "input", %{}), Map.keys(call) -- ["name", "input"]} do
       {%{} = input, []} ->
-        case Ops.run(name, actor, input, opts) do
+        case Ops.run(name, in_org(actor, input), input, opts) do
           {:ok, output} -> %{ok: true, output: output}
           {:error, %Error{} = e} -> failed(e, rid)
         end

@@ -244,4 +244,29 @@ defmodule KetWeb.SessionTest do
 
     assert "admin" in Tenancy.reserved_slugs(Org)
   end
+
+  test "the session cookie calls Ops on /api/v1 as the member, in the target's org; writes need csrf", c do
+    s = login()
+
+    conn = req(:get, "/api/v1/environments/#{c.prod.id}", nil, [s.cookie])
+    assert conn.status == 200, conn.resp_body
+    assert body(conn)["slug"] == "production"
+
+    # no grant on `web`: the same 403 as for any credential
+    assert req(:get, "/api/v1/projects/#{c.web.id}", nil, [s.cookie]).status == 403
+    assert req(:get, "/api/v1/projects/#{c.app.id}", nil, [{"cookie", "ket_session=garbage"}]).status == 401
+
+    flag = %{key: "checkout", name: "F", value_type: "boolean"}
+    conn = req(:post, "/api/v1/projects/#{c.app.id}/flags", flag, [s.cookie])
+    assert conn.status == 403
+    assert body(conn)["title"] =~ "x-ket-csrf"
+
+    conn = req(:post, "/api/v1/projects/#{c.app.id}/flags", flag, [s.cookie, {"x-ket-csrf", s.csrf}])
+    assert conn.status == 200, conn.resp_body
+
+    assert [%{actor_id: actor_id, org_id: org_id}] =
+             Repo.all(from(a in Ket.Audit.Entry, where: a.op == "flags.create"))
+
+    assert actor_id == c.member.id and org_id == c.org.id
+  end
 end

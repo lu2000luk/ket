@@ -1,0 +1,217 @@
+defmodule Ket.Ops.Environments.List do
+  @moduledoc "Op `environments.list` (08 §2.5 `/settings/environments`)."
+  alias Ket.Ops.Environments.Create.Output, as: Env
+  alias Ket.Ops.Page
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "EnvironmentsListInput",
+      type: :object,
+      properties:
+        Map.merge(Page.input(), %{
+          project_id: %Schema{type: :string, description: "Project id (`prj_...`)"}
+        }),
+      required: [:project_id],
+      additionalProperties: false
+    })
+  end
+
+  defmodule Output do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "EnvironmentsListOutput",
+      type: :object,
+      properties: %{environments: %Schema{type: :array, items: Env}, next: Page.next()}
+    })
+  end
+
+  @doc false
+  def example(extra \ %{}),
+    do:
+      Map.merge(
+        %{
+          id: "env_01h455vb4pex5vsknk084sn02q",
+          project_id: "prj_01h455vb4pex5vsknk084sn02q",
+          slug: "production",
+          name: "Production",
+          kind: "production",
+          config_version: 3,
+          retention_days: 365,
+          identity_link_env_id: nil,
+          inserted_at: "2026-03-01T10:00:00.000Z",
+          updated_at: "2026-03-01T10:00:00.000Z"
+        },
+        extra
+      )
+
+  use Ket.Op,
+    name: "environments.list",
+    summary: "List the environments of a project",
+    description: """
+    The live environments of a project by slug: kind, retention, config version and the read-only identity link
+    (`identity_link_env_id`). Paged with `limit`/`after`.
+    """,
+    permission: "projects:read",
+    scope: :project,
+    input: Input,
+    output: Output,
+    http: {:get, "/api/v1/projects/:project_id/environments"},
+    risk: :read,
+    toolset: :projects,
+    examples: [
+      %{
+        input: %{project_id: "prj_01h455vb4pex5vsknk084sn02q"},
+        output: %{environments: [example()], next: nil},
+        note: "one environment"
+      }
+    ]
+
+  @impl true
+  def run(_actor, input, opts) do
+    rows = Ket.Tenancy.list_environments(opts[:target].project_id)
+
+    with {:ok, {page, next}} <-
+           Ket.Repo.Page.list(rows, & &1.slug, input.limit, input.after),
+         do: {:ok, %{environments: Enum.map(page, &Env.render/1), next: next}}
+  end
+end
+
+defmodule Ket.Ops.Environments.Get do
+  @moduledoc "Op `environments.get` (08 §2.5 `/settings/environments`)."
+  alias Ket.Ops.Environments.Create.Output, as: Env
+  alias Ket.Ops.Environments.List, as: EnvList
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "EnvironmentGetInput",
+      type: :object,
+      properties: %{env_id: %Schema{type: :string, description: "Environment id (`env_...`)"}},
+      required: [:env_id],
+      additionalProperties: false
+    })
+  end
+
+  defmodule Output do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "EnvironmentDetail",
+      type: :object,
+      properties:
+        Map.merge(Env.schema().properties, %{
+          require_approval: %Schema{
+            type: :array,
+            items: %Schema{type: :string},
+            description: "permissions whose changes wait for a second member (environments.protection_update)"
+          }
+        })
+    })
+
+    @doc false
+    def render(env),
+      do:
+        env
+        |> Env.render()
+        |> Map.put(:require_approval, List.wrap((env.settings || %{})["require_approval"]))
+  end
+
+  use Ket.Op,
+    name: "environments.get",
+    summary: "Get an environment",
+    description: """
+    One environment: kind, retention, config version, the read-only identity link and the protection gate
+    (`require_approval`). Never the identity secrets (environments.identity_get lists their kids).
+    """,
+    permission: "projects:read",
+    scope: :environment,
+    input: Input,
+    output: Output,
+    http: {:get, "/api/v1/environments/:env_id"},
+    risk: :read,
+    toolset: :projects,
+    examples: [
+      %{
+        input: %{env_id: "env_01h455vb4pex5vsknk084sn02q"},
+        output: EnvList.example(%{require_approval: ["scripts:deploy"]}),
+        note: "a protected production environment"
+      }
+    ]
+
+  @impl true
+  def run(_actor, _input, opts), do: {:ok, Output.render(opts[:target].env)}
+end
+
+defmodule Ket.Ops.Environments.Update do
+  @moduledoc "Op `environments.update` (08 §2.5 `/settings/environments`)."
+  alias Ket.Ops.Environments.Create.Output, as: Env
+  alias Ket.Ops.Environments.List, as: EnvList
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "EnvironmentUpdateInput",
+      type: :object,
+      properties: %{
+        env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
+        name: %Schema{type: :string, minLength: 1, maxLength: 200},
+        kind: %Schema{type: :string, enum: ["production", "staging", "development", "custom"]},
+        retention_days: %Schema{
+          type: :integer,
+          minimum: 1,
+          description: "days raw events are kept"
+        }
+      },
+      required: [:env_id],
+      additionalProperties: false
+    })
+  end
+
+  use Ket.Op,
+    name: "environments.update",
+    summary: "Rename an environment, change its kind or retention",
+    description: """
+    Changes an environment's display name, kind (production, staging, development, custom: production gets the
+    stricter confirmation rules) and/or raw event retention in days. A shorter retention drops older data at the
+    next cleanup. The slug stays. Needs project admin.
+    """,
+    permission: "projects:admin",
+    scope: :environment,
+    input: Input,
+    output: Env,
+    http: {:patch, "/api/v1/environments/:env_id"},
+    risk: :write,
+    confirm: :always,
+    toolset: :projects,
+    examples: [
+      %{
+        input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", retention_days: 730},
+        output: EnvList.example(%{retention_days: 730}),
+        note: "keep two years"
+      }
+    ]
+
+  @impl true
+  def run(_actor, input, opts) do
+    env = opts[:target].env
+    attrs = input |> Ket.Op.params() |> Map.take([:name, :kind, :retention_days])
+
+    with {:ok, updated} <- Ket.Tenancy.update_environment(env, attrs),
+         do:
+           {:ok, Env.render(updated),
+            Ket.Ops.Orgs.Update.changes(env, updated, Map.keys(attrs))}
+  end
+end

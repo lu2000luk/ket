@@ -189,6 +189,38 @@ defmodule Ket.Tenancy do
     end
   end
 
+  @doc """
+  The members of `org_id` (08 §2.5 `/:org/settings/members`): `%{member, role, grants}` per membership, `grants`
+  the member's project roles in the org's live projects as `[{project_id, role}]`. Ordered by email.
+  """
+  @spec list_org_members(String.t()) :: [map()]
+  def list_org_members(org_id) do
+    rows =
+      Repo.all(
+        from(ms in Membership,
+          join: m in Member,
+          on: m.id == ms.member_id,
+          where: ms.org_id == ^org_id,
+          order_by: [m.email, m.id],
+          select: {m, ms.role}
+        )
+      )
+
+    grants =
+      Repo.all(
+        from(g in ProjectGrant,
+          join: p in Project,
+          on: p.id == g.project_id,
+          where: p.org_id == ^org_id and is_nil(p.deleted_at),
+          order_by: [p.slug, p.id],
+          select: {g.member_id, {g.project_id, g.role}}
+        )
+      )
+      |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+
+    for {m, role} <- rows, do: %{member: m, role: role, grants: Map.get(grants, m.id, [])}
+  end
+
   def list_orgs, do: list(Org, [])
   def update_org(%Org{} = org, attrs), do: Repo.update(Org.changeset(org, attrs))
   def delete_org(%Org{} = org), do: soft_delete(org)
