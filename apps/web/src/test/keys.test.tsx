@@ -292,6 +292,86 @@ describe("/:org/settings/api-keys", () => {
     );
   });
 
+  it("refuses a half-filled grant row instead of creating an unrestricted key", async () => {
+    const sent: unknown[] = [];
+    const api = mockApi({
+      requests: signedIn(owner),
+      ops: {
+        "keys.list": () => ({ keys: [], next: null }),
+        "keys.create": (input) => {
+          sent.push(input);
+          return key({ kind: "sk", token: TOKEN });
+        },
+      },
+    });
+    const { findByRole, user } = renderRoute("/acme/settings/api-keys", { api });
+    await user.click(await findByRole("button", { name: "New API key" }));
+    const dialog = await findByRole("dialog");
+    await user.click(within(dialog).getByRole("radio", { name: "Secret key" }));
+    await user.type(within(dialog).getByLabelText("Name"), "backend");
+    await user.click(within(dialog).getByRole("combobox", { name: "Environment" }));
+    await user.click(await findByRole("option", { name: "APP · Staging" }));
+    await user.click(within(dialog).getByRole("combobox", { name: "Permission or role of row 1" }));
+    await user.click(await findByRole("option", { name: "flags:read" }));
+    await user.click(within(dialog).getByRole("button", { name: "Create" }));
+    expect(
+      await within(dialog).findByText(
+        "Row 1: tick where it applies (everywhere, a project or an environment).",
+      ),
+    ).toBeTruthy();
+    expect(sent).toEqual([]);
+  });
+
+  it("keeps the token dialog open on Escape: only Done closes it", async () => {
+    const api = mockApi({
+      requests: signedIn(owner),
+      ops: {
+        "keys.list": () => ({ keys: [key()], next: null }),
+        "keys.rotate": () => key({ id: "key_9", rotated_from: "key_1", token: TOKEN }),
+      },
+    });
+    const { findByRole, findByText, queryByText, user } = renderRoute("/acme/settings/api-keys", {
+      api,
+    });
+    await user.click(await findByRole("button", { name: "Actions for ci deploys" }));
+    await user.click(await findByRole("menuitem", { name: "Rotate" }));
+    const dialog = await findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Rotate" }));
+    expect(await findByText("Key rotated")).toBeTruthy();
+    await user.keyboard("{Escape}");
+    expect(await findByText("Key rotated")).toBeTruthy();
+    await user.click(await findByRole("button", { name: "Done" }));
+    await waitFor(() => expect(queryByText("Key rotated")).toBeNull());
+  });
+
+  it("leaves API-made grants the matrix cannot show alone when only the name changes", async () => {
+    const sent: unknown[] = [];
+    const multi = key({
+      grants: [{ perm: "flags:write", projects: "*", match: { flag: "a-*", script: "b-*" } }],
+    });
+    const api = mockApi({
+      requests: signedIn(owner),
+      ops: {
+        "keys.list": () => ({ keys: [multi], next: null }),
+        "keys.update": (input) => {
+          sent.push(input);
+          return multi;
+        },
+      },
+    });
+    const { findByRole, user } = renderRoute("/acme/settings/api-keys", { api });
+    await user.click(await findByRole("button", { name: "ci deploys" }));
+    const dialog = await findByRole("dialog");
+    expect(within(dialog).getByText(/do not fit the matrix/)).toBeTruthy();
+    const name = within(dialog).getByLabelText("Name");
+    await user.clear(name);
+    await user.type(name, "ci 2");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(sent).toEqual([{ org_id: "org_acme", key_id: "key_1", name: "ci 2" }]),
+    );
+  });
+
   it("is a no-access page without keys:read, and hidden from the nav", async () => {
     const api = mockApi({ requests: signedIn(me()) });
     const { findByText, queryByRole } = renderRoute("/acme/settings/api-keys", { api });

@@ -67,14 +67,17 @@ import {
   type ExpiryChoice,
   emptyRow,
   expiresAt,
+  fitsMatrix,
   type GrantRow,
   grantLabel,
   grantsToRows,
   type KeyKind,
   keyState,
+  matrixProblem,
   parseList,
   rowsToGrants,
   SURFACES,
+  sameGrants,
   type Usage,
 } from "@/lib/keys";
 import type { MeOrg } from "@/lib/session";
@@ -128,7 +131,15 @@ function Choice<T extends string>({
   );
 }
 
-function SurfacePicker({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+function SurfacePicker({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: string[];
+  onChange: (v: string[]) => void;
+  disabled?: boolean;
+}) {
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="mb-2 font-medium text-sm">{t("keys.surfaces")}</legend>
@@ -137,6 +148,7 @@ function SurfacePicker({ value, onChange }: { value: string[]; onChange: (v: str
           <Label key={s} className="flex items-center gap-2">
             <Checkbox
               checked={value.includes(s)}
+              disabled={disabled}
               onCheckedChange={(c) =>
                 onChange(c === true ? [...new Set([...value, s])] : value.filter((x) => x !== s))
               }
@@ -255,7 +267,7 @@ export function KeysManager({ scope }: { scope: KeysScope }) {
       </div>
 
       {q.isPending ? (
-        <Skeleton className="h-32 w-full" />
+        <Skeleton className="h-32 w-full" role="status" aria-label={t("state.loading")} />
       ) : q.isError ? (
         <QueryError error={q.error} retry={() => q.refetch()} />
       ) : keys.length === 0 ? (
@@ -372,7 +384,8 @@ function KeyRow({
       <TableCell className="max-w-80">
         <button
           type="button"
-          className="text-start font-medium hover:underline focus-visible:underline"
+          className="block max-w-full truncate text-start font-medium hover:underline focus-visible:underline"
+          title={k.name}
           onClick={() => open({ kind: "detail", key: k })}
         >
           {k.name}
@@ -547,6 +560,8 @@ function CreateDialog({
     const f = new FormData(e.currentTarget);
     const grants = rowsToGrants(rows, scope.org);
     setLocalError(null);
+    const problem = restricted ? matrixProblem(rows) : null;
+    if (problem) return setLocalError(problem);
     if (kind === "sat" && grants.length === 0) return setLocalError(t("keys.sat_needs_grants"));
     if (envKey && !envId) return setLocalError(t("keys.needs_env"));
     if (expiry === "custom" && !custom) return setLocalError(t("keys.needs_date"));
@@ -567,7 +582,7 @@ function CreateDialog({
   }
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
+    <Dialog open onOpenChange={(o) => !o && onClose()} disablePointerDismissal>
       <DialogPopup className="max-w-5xl">
         <form onSubmit={submit} className="contents">
           <DialogHeader>
@@ -581,14 +596,18 @@ function CreateDialog({
               <Choice
                 label={t("keys.kind_col")}
                 value={kind}
-                onChange={(k) => setKind(k)}
+                onChange={(k) => {
+                  setKind(k);
+                  // a pk ships inside client apps: an expiry would break every installed copy
+                  setExpiry(k === "pk" ? "never" : "90");
+                }}
                 options={ORG_KINDS.map((k): [KeyKind, string] => [k, kindLabel(k)])}
               />
             )}
             <p className="text-muted-foreground text-sm">
               {t(`keys.kind_help.${kind}` as MessageKey)}
             </p>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field>
                 <FieldLabel>{t("keys.name")}</FieldLabel>
                 <Input name="name" required maxLength={200} autoFocus />
@@ -615,7 +634,7 @@ function CreateDialog({
               </div>
             )}
             {restricted && (
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Field>
                   <FieldLabel>{t("keys.ip_allow")}</FieldLabel>
                   <Textarea name="ip_allow" rows={3} placeholder="203.0.113.0/24" />
@@ -697,8 +716,9 @@ function TokenDialog({
     }
   }
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogPopup className="max-w-2xl">
+    // the only copy of the token: neither a backdrop click nor Esc closes it, only Done
+    <Dialog open disablePointerDismissal>
+      <DialogPopup className="max-w-2xl" showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>{rotated ? t("keys.rotated_title") : t("keys.created_title")}</DialogTitle>
           <DialogDescription>{t("keys.token_once")}</DialogDescription>
@@ -721,7 +741,7 @@ function TokenDialog({
           </Field>
           <div className="flex flex-col gap-1 text-sm">
             <h3 className="font-medium">{t("keys.how_to_use")}</h3>
-            {k.surfaces.includes("rest") && (
+            {k.surfaces.includes("rest") && ["sat", "pat"].includes(k.kind) && (
               <code className="block break-all rounded bg-muted p-2 text-xs">
                 curl -H "Authorization: Bearer {token}" {origin}/api/v1/orgs/{org.id}/keys
               </code>
@@ -768,7 +788,9 @@ function RotateDialog({
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogPopup>
         <DialogHeader>
-          <DialogTitle>{t("keys.rotate_title", { name: k.name })}</DialogTitle>
+          <DialogTitle className="[overflow-wrap:anywhere]">
+            {t("keys.rotate_title", { name: k.name })}
+          </DialogTitle>
           <DialogDescription>{t("keys.rotate_body")}</DialogDescription>
         </DialogHeader>
         <DialogPanel className="flex flex-col gap-4">
@@ -810,7 +832,9 @@ function RevokeDialog({ k, onClose }: { k: ApiKey; onClose: () => void }) {
     <AlertDialog open onOpenChange={(o) => !o && onClose()}>
       <AlertDialogPopup>
         <AlertDialogHeader>
-          <AlertDialogTitle>{t("keys.revoke_title", { name: k.name })}</AlertDialogTitle>
+          <AlertDialogTitle className="[overflow-wrap:anywhere]">
+            {t("keys.revoke_title", { name: k.name })}
+          </AlertDialogTitle>
           <AlertDialogDescription>{t("keys.revoke_body")}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -847,7 +871,7 @@ function DetailDialog({
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogPopup className="max-w-5xl">
         <DialogHeader>
-          <DialogTitle>{k.name}</DialogTitle>
+          <DialogTitle className="break-words [overflow-wrap:anywhere]">{k.name}</DialogTitle>
           <DialogDescription>
             <span className="font-mono">{k.display_prefix}…</span> · {kindLabel(k.kind)} ·{" "}
             {t("keys.created_at", { at: formatDateTime(k.created_at) })}
@@ -900,6 +924,15 @@ function SettingsPanel({ k, scope }: { k: ApiKey; scope: KeysScope }) {
   const [ips, setIps] = useState(k.ip_allow.join("\n"));
   const [surfaces, setSurfaces] = useState<string[]>(k.surfaces);
   const [rows, setRows] = useState<GrantRow[]>(() => grantsToRows(k.grants));
+  const [grantsDirty, setGrantsDirty] = useState(false);
+  // a legacy sat cannot gain grants; API-made grants the matrix cannot show are left alone
+  const grantsLock =
+    k.kind === "sat" && k.grants === null
+      ? "keys.grants_legacy"
+      : k.grants !== null && !fitsMatrix(k.grants, scope.org)
+        ? "keys.grants_unfit"
+        : null;
+  const [localError, setLocalError] = useState<string | null>(null);
   const update = useOpMutation<ApiKey>("keys.update", {
     onSuccess: () => toast.success(t("keys.saved")),
   });
@@ -908,12 +941,19 @@ function SettingsPanel({ k, scope }: { k: ApiKey; scope: KeysScope }) {
     e.preventDefault();
     const grants = rowsToGrants(rows, scope.org);
     const ipList = parseList(ips);
+    const sendGrants = restricted && grantsDirty && !sameGrants(grants, k.grants);
+    setLocalError(null);
+    if (sendGrants) {
+      const problem = matrixProblem(rows);
+      if (problem) return setLocalError(problem);
+      if (grants.length === 0) return setLocalError(t("keys.grants_cant_clear"));
+    }
     const patch: OpInput = {
       ...(name.trim() !== k.name ? { name: name.trim() } : {}),
       ...(description.trim() !== (k.description ?? "") ? { description: description.trim() } : {}),
       ...(restricted && !same(ipList, k.ip_allow) ? { ip_allow: ipList } : {}),
       ...(restricted && !same([...surfaces].sort(), [...k.surfaces].sort()) ? { surfaces } : {}),
-      ...(restricted && grants.length && !same(grants, k.grants) ? { grants } : {}),
+      ...(sendGrants ? { grants } : {}),
     };
     if (Object.keys(patch).length === 0) return toast.success(t("keys.no_changes"));
     update.mutate({ org_id: k.org_id, key_id: k.id, ...patch });
@@ -922,7 +962,7 @@ function SettingsPanel({ k, scope }: { k: ApiKey; scope: KeysScope }) {
   return (
     <form onSubmit={save} className="flex flex-col gap-5 pt-2">
       <fieldset disabled={!editable} className="contents">
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field>
             <FieldLabel>{t("keys.name")}</FieldLabel>
             <Input
@@ -941,19 +981,31 @@ function SettingsPanel({ k, scope }: { k: ApiKey; scope: KeysScope }) {
           <div className="flex flex-col gap-2">
             <h3 className="font-medium text-sm">{t("keys.grants")}</h3>
             <p className="text-muted-foreground text-xs">
-              {k.grants ? t("keys.grants_shrink") : t("keys.grants_none")}
+              {grantsLock
+                ? t(grantsLock)
+                : k.grants
+                  ? t("keys.grants_shrink")
+                  : t("keys.grants_none")}
             </p>
-            <GrantEditor org={scope.org} rows={rows} onChange={setRows} disabled={!editable} />
+            <GrantEditor
+              org={scope.org}
+              rows={rows}
+              onChange={(r) => {
+                setRows(r);
+                setGrantsDirty(true);
+              }}
+              disabled={!editable || grantsLock !== null}
+            />
           </div>
         )}
         {restricted && (
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field>
               <FieldLabel>{t("keys.ip_allow")}</FieldLabel>
               <Textarea value={ips} onChange={(e) => setIps(e.target.value)} rows={3} />
               <FieldDescription>{t("keys.ip_allow_help")}</FieldDescription>
             </Field>
-            <SurfacePicker value={surfaces} onChange={setSurfaces} />
+            <SurfacePicker value={surfaces} onChange={setSurfaces} disabled={!editable} />
           </div>
         )}
       </fieldset>
@@ -979,6 +1031,11 @@ function SettingsPanel({ k, scope }: { k: ApiKey; scope: KeysScope }) {
           </>
         )}
       </dl>
+      {localError && (
+        <p role="alert" className="text-destructive-foreground text-sm">
+          {localError}
+        </p>
+      )}
       <FormError error={update.error} />
       {editable && (
         <div>
@@ -1035,7 +1092,7 @@ function UsagePanel({ k }: { k: ApiKey }) {
         </Label>
       </div>
       {q.isPending ? (
-        <Skeleton className="h-40 w-full" />
+        <Skeleton className="h-40 w-full" role="status" aria-label={t("state.loading")} />
       ) : q.isError ? (
         <QueryError error={q.error} retry={() => q.refetch()} />
       ) : first && first.summary.total.calls === 0 ? (
@@ -1055,7 +1112,7 @@ function UsagePanel({ k }: { k: ApiKey }) {
               </Alert>
             )}
             <UsageChart series={first.summary.series} />
-            <div className="grid grid-cols-[1fr_2fr] gap-4">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_2fr]">
               <Table aria-label={t("keys.by_op")}>
                 <TableHeader>
                   <TableRow>
@@ -1144,7 +1201,8 @@ function AuditPanel({ k }: { k: ApiKey }) {
     getNextPageParam: (p) => p.next,
   });
   const entries = q.data?.pages.flatMap((p) => p.entries) ?? [];
-  if (q.isPending) return <Skeleton className="mt-2 h-32 w-full" />;
+  if (q.isPending)
+    return <Skeleton className="mt-2 h-32 w-full" role="status" aria-label={t("state.loading")} />;
   if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} />;
   if (entries.length === 0)
     return <p className="pt-2 text-muted-foreground text-sm">{t("keys.no_audit")}</p>;
@@ -1239,7 +1297,7 @@ function CheckPanel({ k, org }: { k: ApiKey; org: MeOrg }) {
   return (
     <form onSubmit={submit} className="flex flex-col gap-4 pt-2">
       <p className="text-muted-foreground text-sm">{t("keys.check_body")}</p>
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field>
           <FieldLabel>{t("keys.op")}</FieldLabel>
           <Input name="op" required placeholder="flags.update" className="font-mono" />

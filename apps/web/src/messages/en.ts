@@ -96,7 +96,13 @@ export const en = {
   "keys.grants_help_sat":
     "Required: tick where each permission or role applies. Name patterns narrow a row to matching flags, scripts, branches, insights or dashboards.",
   "keys.grants_help_sk": "Optional: without grants the key works for its whole environment.",
+  "keys.grants_cant_clear":
+    "A key with grants cannot drop them all: that would widen it. Revoke the key instead.",
+  "keys.grants_legacy":
+    "No grants: this legacy token keeps its scopes. Grants cannot be added to it; issue a new key instead.",
   "keys.grants_none": "No grants: the key keeps its legacy scopes. Adding grants narrows it.",
+  "keys.grants_unfit":
+    "These grants were set over the API and do not fit the matrix; change them with keys.update.",
   "keys.grants_shrink": "Grants can only shrink: to widen a key, create a new one.",
   "keys.how_to_use": "How to use it",
   "keys.id": "Key id",
@@ -180,6 +186,10 @@ export const en = {
   "keys.rotated_title": "Key rotated",
   "keys.rotating": "Rotated: in grace",
   "keys.row_n": "Row {n}",
+  "keys.row_needs_matcher": "choose what the name pattern matches, or clear the pattern.",
+  "keys.row_needs_pattern": "enter a name pattern, or set the name kind back to any.",
+  "keys.row_needs_scope": "tick where it applies (everywhere, a project or an environment).",
+  "keys.row_needs_subject": "choose a permission or a role, or remove the row.",
   "keys.sat_needs_grants": "A service account token needs at least one grant.",
   "keys.save": "Save",
   "keys.saved": "Key saved",

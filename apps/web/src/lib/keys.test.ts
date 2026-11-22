@@ -1,13 +1,18 @@
 import { describe, expect, it } from "vitest";
+import { fillHours } from "@/components/keys/usage-chart";
 import { env, org, project } from "@/test/api";
 import {
   emptyRow,
   expiresAt,
+  fitsMatrix,
   grantLabel,
   grantsToRows,
   keyState,
+  matrixProblem,
   parseList,
+  rowProblem,
   rowsToGrants,
+  sameGrants,
 } from "./keys";
 
 const acme = org("acme", [
@@ -96,5 +101,49 @@ describe("helpers", () => {
     expect(keyState(k, now.getTime())).toBe("expired");
     expect(keyState({ revoked_at: "x", expires_at: null } as never)).toBe("revoked");
     expect(keyState({ revoked_at: null, expires_at: null } as never)).toBe("active");
+  });
+});
+
+describe("incomplete rows and grant comparison", () => {
+  it("names what a half-filled row is missing; an untouched row is fine", () => {
+    expect(rowProblem(emptyRow())).toBeNull();
+    expect(rowProblem({ ...emptyRow(), subject: "perm:flags:read" })).toBe("keys.row_needs_scope");
+    expect(rowProblem({ ...emptyRow(), all: true })).toBe("keys.row_needs_subject");
+    const scoped = { ...emptyRow(), subject: "perm:scripts:deploy", all: true };
+    expect(rowProblem({ ...scoped, matcher: "script" })).toBe("keys.row_needs_pattern");
+    expect(rowProblem({ ...scoped, matcher: "script", patterns: " , " })).toBe(
+      "keys.row_needs_pattern",
+    );
+    expect(rowProblem({ ...scoped, patterns: "a-*" })).toBe("keys.row_needs_matcher");
+    expect(rowProblem({ ...scoped, matcher: "script", patterns: "a-*" })).toBeNull();
+    expect(matrixProblem([scoped, { ...emptyRow(), subject: "perm:flags:read" }])).toMatch(
+      /^Row 2: /,
+    );
+  });
+
+  it("compares grants by meaning and spots grants the matrix cannot show", () => {
+    expect(
+      sameGrants(
+        [{ perm: "a:b", match: { flag: "x" }, envs: ["e2", "e1"] }],
+        [{ envs: ["e1", "e2"], match: { flag: ["x"] }, perm: "a:b" }],
+      ),
+    ).toBe(true);
+    expect(sameGrants([{ perm: "a:b", projects: "*" }], [{ perm: "a:c", projects: "*" }])).toBe(
+      false,
+    );
+    expect(fitsMatrix([{ perm: "flags:write", envs: ["env_staging"] }], acme)).toBe(true);
+    expect(
+      fitsMatrix([{ perm: "flags:write", projects: "*", match: { flag: "a", script: "b" } }], acme),
+    ).toBe(false);
+  });
+
+  it("fills silent hours with zero", () => {
+    expect(
+      fillHours([
+        { hour: "2026-11-21T09:00:00Z", calls: 2, errors: 0 },
+        { hour: "2026-11-21T12:00:00Z", calls: 1, errors: 1 },
+      ]).map((p) => p.calls),
+    ).toEqual([2, 0, 0, 1]);
+    expect(fillHours([])).toEqual([]);
   });
 });

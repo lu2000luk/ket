@@ -1,4 +1,5 @@
 // API keys (R-19, 01 §4.3-§4.5, #146): the shapes of the keys.* Ops and the grant matrix <-> grant list mapping.
+import { type MessageKey, t } from "./i18n";
 import type { MeOrg } from "./session";
 
 export type KeyKind = "pk" | "sk" | "vk" | "pat" | "sat" | "mcp" | "agt";
@@ -223,3 +224,56 @@ export function keyState(k: ApiKey, now = Date.now()): KeyState {
   if (k.expires_at && Date.parse(k.expires_at) <= now) return "expired";
   return "active";
 }
+
+const patternsOf = (row: GrantRow) =>
+  row.patterns
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+/**
+ * Why a matrix row cannot be saved, or null. An untouched empty row is fine (left out); a half-filled one is an
+ * error, never silently dropped or widened (a permission with no scope, a name kind with no pattern).
+ */
+export function rowProblem(row: GrantRow): MessageKey | null {
+  const scoped = row.all || row.projects.length > 0 || row.envs.length > 0;
+  const pats = patternsOf(row).length > 0;
+  if (!row.subject) return scoped || row.matcher || pats ? "keys.row_needs_subject" : null;
+  if (!scoped) return "keys.row_needs_scope";
+  if (row.matcher && !pats) return "keys.row_needs_pattern";
+  if (!row.matcher && pats) return "keys.row_needs_matcher";
+  return null;
+}
+
+/** The first row problem as text (`Row 2: …`), or null when every row can be saved. */
+export function matrixProblem(rows: GrantRow[]): string | null {
+  for (const [i, row] of rows.entries()) {
+    const p = rowProblem(row);
+    if (p) return `${t("keys.row_n", { n: i + 1 })}: ${t(p)}`;
+  }
+  return null;
+}
+
+// key order, list order and "a" vs ["a"] do not change what a grant means
+const canon = (v: unknown): unknown =>
+  Array.isArray(v)
+    ? [...v].map(canon).sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1))
+    : v && typeof v === "object"
+      ? Object.fromEntries(
+          Object.entries(v)
+            .filter(([, x]) => x !== undefined)
+            .sort(([a], [b]) => (a < b ? -1 : 1))
+            .map(([k, x]) => [
+              k,
+              typeof x === "string" && k !== "perm" && k !== "role" ? [x] : canon(x),
+            ]),
+        )
+      : v;
+
+/** Whether two grant lists mean the same thing (ignores key order, grant order, single pattern vs list). */
+export const sameGrants = (a: Grant[] | null, b: Grant[] | null) =>
+  JSON.stringify(canon(a ?? [])) === JSON.stringify(canon(b ?? []));
+
+/** Whether the matrix shows a stored grant list exactly (several matchers in one grant, for example, do not fit). */
+export const fitsMatrix = (grants: Grant[] | null, org: MeOrg) =>
+  sameGrants(rowsToGrants(grantsToRows(grants), org), grants);

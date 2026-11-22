@@ -78,8 +78,8 @@ export function GrantEditor({
               </th>
             </tr>
             <tr>
-              <th />
-              <th />
+              <td />
+              <td />
               {org.projects.map((p) => [
                 <th key={p.id} scope="col" className="border-s px-2 pb-1 font-normal">
                   {t("keys.all_envs")}
@@ -90,8 +90,8 @@ export function GrantEditor({
                   </th>
                 )),
               ])}
-              <th className="border-s" />
-              <th />
+              <td className="border-s" />
+              <td />
             </tr>
           </thead>
           <tbody>
