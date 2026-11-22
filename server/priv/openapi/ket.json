@@ -14125,7 +14125,7 @@
       "patch": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Sets the dashboard labels of a group type (for example `company` shown as \"Organization\" /\n\"Organizations\"). The type's name, which events use in `groups` and `group()`, never changes. Fields not\npassed are kept. An unknown type is created (it takes the lowest free index; invalid_input with reason\ngroup_type_limit past 5 types): public-key (browser, mobile) events only use existing types, so an app\nwithout a secret-key or verified event defines its types here first.\n",
+        "description": "Sets the dashboard labels of a group type (for example `company` shown as \"Organization\" /\n\"Organizations\"). The type's name, which events use in `groups` and `group()`, never changes. Fields not\npassed are kept; an empty string clears one. An unknown type is created (it takes the lowest free index;\ninvalid_input with reason group_type_limit past 5 types): public-key (browser, mobile) events only use existing\ntypes, so an app without a secret-key or verified event defines its types here first.\n",
         "operationId": "groups.update_type",
         "parameters": [
           {
@@ -14160,15 +14160,15 @@
                 "additionalProperties": false,
                 "properties": {
                   "display_name": {
+                    "description": "empty string clears",
                     "maxLength": 64,
-                    "minLength": 1,
                     "type": "string",
                     "x-struct": null,
                     "x-validate": null
                   },
                   "display_name_plural": {
+                    "description": "empty string clears",
                     "maxLength": 64,
-                    "minLength": 1,
                     "type": "string",
                     "x-struct": null,
                     "x-validate": null
@@ -26836,6 +26836,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "description": {
+                    "description": "an empty string clears it (null is ignored, as an omitted field)",
                     "maxLength": 2000,
                     "nullable": true,
                     "type": "string",
@@ -30374,6 +30375,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "description": {
+                    "description": "an empty string clears it (null is ignored, as an omitted field)",
                     "maxLength": 2000,
                     "nullable": true,
                     "type": "string",
