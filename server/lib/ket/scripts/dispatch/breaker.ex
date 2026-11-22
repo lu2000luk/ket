@@ -2,9 +2,11 @@ defmodule Ket.Scripts.Dispatch.Breaker do
   @moduledoc false
   # Circuit breaker per `{deployment_id, hook_id}` (03 §6.2 rule 5), per node. It opens for 30 s on 5 consecutive
   # failures, or on more than 50 % failures over at least 20 calls of the current 10 s window; then one probe goes
-  # through (half-open): its success closes it, its failure reopens it for 30 s.
-  # Rows `{key, consecutive_failures, open_until_ms | nil, window_start_ms, calls, failures}`. A key without row is
-  # closed and has no calls in its window.
+  # through (half-open): its success closes it, its failure reopens it for 30 s. While it is open, only a success
+  # after the probe was handed out closes it (not a call that started before it opened), and a probe that ends
+  # uncounted (shed, rejected) hands the next caller a new probe at once.
+  # Rows `{key, consecutive_failures, open_until_ms | nil, window_start_ms, calls, failures, probing}`. A key
+  # without row is closed and has no calls in its window.
 
   @table :ket_dispatch_breaker
   @failures 5
@@ -31,27 +33,32 @@ defmodule Ket.Scripts.Dispatch.Breaker do
       [] ->
         true
 
-      [{_, _, nil, _, _, _}] ->
+      [{_, _, nil, _, _, _, _}] ->
         true
 
-      [{_, n, until, ws, c, f}] ->
+      [{_, n, until, ws, c, f, p}] ->
         now = now_ms()
         # the one caller that moves open_until forward is the half-open probe
         now >= until and
           :ets.select_replace(@table, [
-            {{key, n, until, ws, c, f}, [], [{{{:const, key}, n, now + @open_ms, ws, c, f}}]}
+            {{key, n, until, ws, c, f, p}, [],
+             [{{{:const, key}, n, now + @open_ms, ws, c, f, true}}]}
           ]) == 1
     end
   end
 
   def record(key, :ok) do
-    if :ets.member(@table, key) do
-      roll(key)
-      :ets.update_counter(@table, key, {5, 1})
-      # a success closes it (the probe) and ends the streak
-      :ets.update_element(@table, key, [{2, 0}, {3, nil}])
-    else
-      :ets.insert_new(@table, {key, 0, nil, now_ms(), 1, 0})
+    case lookup(key) do
+      [{_, _, until, _, _, _, probing}] ->
+        roll(key)
+        :ets.update_counter(@table, key, {5, 1})
+
+        # a success while closed ends the streak; while open, only one after the probe started closes it
+        if until == nil or probing,
+          do: :ets.update_element(@table, key, [{2, 0}, {3, nil}, {7, false}])
+
+      [] ->
+        :ets.insert_new(@table, {key, 0, nil, now_ms(), 1, 0, false})
     end
 
     :ok
@@ -61,19 +68,32 @@ defmodule Ket.Scripts.Dispatch.Breaker do
   end
 
   def record(key, status) when status in @counted do
-    :ets.insert_new(@table, {key, 0, nil, now_ms(), 0, 0})
+    :ets.insert_new(@table, {key, 0, nil, now_ms(), 0, 0, false})
     roll(key)
     [n, calls, fails] = :ets.update_counter(@table, key, [{2, 1}, {5, 1}, {6, 1}])
 
     if n >= @failures or (calls >= @min_calls and fails * 2 > calls),
-      do: :ets.update_element(@table, key, {3, now_ms() + @open_ms})
+      do: :ets.update_element(@table, key, [{3, now_ms() + @open_ms}, {7, false}])
 
     :ok
   rescue
     ArgumentError -> :ok
   end
 
-  def record(_key, _status), do: :ok
+  # a probe that never ran the script (shed, rejected) proves nothing: half-open again right away
+  def record(key, _status) do
+    case lookup(key) do
+      [{_, _, until, _, _, _, true}] when until != nil ->
+        :ets.update_element(@table, key, [{3, now_ms()}, {7, false}])
+
+      _ ->
+        :ok
+    end
+
+    :ok
+  rescue
+    ArgumentError -> :ok
+  end
 
   @doc false
   # `%{state: :closed | :open | :half_open, consecutive_failures, open_until_ms, window_calls, window_failures}`
@@ -88,7 +108,7 @@ defmodule Ket.Scripts.Dispatch.Breaker do
           window_failures: 0
         }
 
-      [{_, n, until, _ws, c, f}] ->
+      [{_, n, until, _ws, c, f, _p}] ->
         state =
           cond do
             until == nil -> :closed
@@ -115,9 +135,9 @@ defmodule Ket.Scripts.Dispatch.Breaker do
     now = now_ms()
 
     case lookup(key) do
-      [{_, n, until, ws, c, f}] when now - ws >= @window_ms ->
+      [{_, n, until, ws, c, f, p}] when now - ws >= @window_ms ->
         :ets.select_replace(@table, [
-          {{key, n, until, ws, c, f}, [], [{{{:const, key}, n, until, now, 0, 0}}]}
+          {{key, n, until, ws, c, f, p}, [], [{{{:const, key}, n, until, now, 0, 0, p}}]}
         ])
 
       _ ->

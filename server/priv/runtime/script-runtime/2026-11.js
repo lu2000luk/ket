@@ -96,6 +96,7 @@ var Inv = class {
   hook = "";
   timezone = "UTC";
   seq = 0;
+  fetchSeq = 0;
   calls = 0;
   us = 0;
   effects = [];
@@ -180,6 +181,10 @@ var Inv = class {
   /** `<key>:<hook>:<seq>`: a hook and its `.background` twin share the invocation key but never a write key. */
   nextIdem() {
     return `${this.idempotencyKey}:${this.hook}:${++this.seq}`;
+  }
+  /** The n of a fetch's `Idempotency-Key: <key>:<n>`, taken in program order so concurrent fetches keep it on retry. */
+  nextFetchSeq() {
+    return ++this.fetchSeq;
   }
   /** Chunks go out one after another so ops queued in one turn apply in order. */
   flush() {
@@ -589,8 +594,10 @@ async function netFetch(url, init = {}) {
     body = JSON.stringify(init.json);
     headers["content-type"] ??= "application/json";
   }
-  const r = await cur().call("net.fetch", {
+  const inv = cur();
+  const r = await inv.call("net.fetch", {
     url_ref: url,
+    seq: inv.nextFetchSeq(),
     method: init.method ?? (body === void 0 ? "GET" : "POST"),
     headers,
     body_b64: body === void 0 ? void 0 : b64(bytes(body)),
@@ -1029,8 +1036,10 @@ var rawFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
   const req = new Request(input, init);
   const headers = new Headers(req.headers);
-  headers.set("ket-invocation", cur().id);
+  const inv = cur();
+  headers.set("ket-invocation", inv.id);
   headers.set("ket-redirect", req.redirect);
+  headers.set("ket-seq", String(inv.nextFetchSeq()));
   return rawFetch(new Request(req, { headers, redirect: "manual" }));
 };
 

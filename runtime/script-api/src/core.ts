@@ -76,6 +76,7 @@ export class Inv {
   hook = "";
   timezone = "UTC";
   seq = 0;
+  fetchSeq = 0;
   calls = 0;
   us = 0;
   effects: Effect[] = [];
@@ -170,6 +171,11 @@ export class Inv {
   /** `<key>:<hook>:<seq>`: a hook and its `.background` twin share the invocation key but never a write key. */
   nextIdem(): string {
     return `${this.idempotencyKey}:${this.hook}:${++this.seq}`;
+  }
+
+  /** The n of a fetch's `Idempotency-Key: <key>:<n>`, taken in program order so concurrent fetches keep it on retry. */
+  nextFetchSeq(): number {
+    return ++this.fetchSeq;
   }
 
   /** Chunks go out one after another so ops queued in one turn apply in order. */

@@ -91,7 +91,9 @@ defmodule Ket.Scripts.Bridge.Router do
         "headers" => headers,
         "body_b64" => if(body == "", do: nil, else: Base.encode64(body)),
         # the shim sends fetch() with redirect: "manual" and its own mode here, so Elixir follows (and re-checks)
-        "redirect" => conn |> get_req_header("ket-redirect") |> List.first()
+        "redirect" => conn |> get_req_header("ket-redirect") |> List.first(),
+        # the shim's program-order fetch number, for a durable Idempotency-Key that survives retries
+        "seq" => conn |> get_req_header("ket-seq") |> List.first()
       }
 
       raw_reply(conn, call, Dispatch.run(call, "net.fetch", args))

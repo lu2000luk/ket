@@ -201,11 +201,19 @@ defmodule Ket.Scripts.Dispatch.Registry do
   def init(_) do
     create()
     Phoenix.PubSub.subscribe(Ket.PubSub, @topic)
+
+    # a peer that connects after this boot never saw the broadcast below: ask it directly on nodeup
+    _ = :net_kernel.monitor_nodes(true)
     broadcast({:scripts_registry_sync, self()})
     {:ok, nil}
   end
 
   @impl true
+  def handle_info({:nodeup, node}, st) do
+    send({__MODULE__, node}, {:scripts_registry_sync, self()})
+    {:noreply, st}
+  end
+
   def handle_info({:scripts_registry, env_id, v, compiled}, st) do
     put(env_id, v, compiled)
     {:noreply, st}

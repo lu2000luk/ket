@@ -35,7 +35,9 @@ const rawFetch = globalThis.fetch;
 globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   const req = new Request(input, init);
   const headers = new Headers(req.headers);
-  headers.set("ket-invocation", cur().id);
+  const inv = cur();
+  headers.set("ket-invocation", inv.id);
   headers.set("ket-redirect", req.redirect);
+  headers.set("ket-seq", String(inv.nextFetchSeq()));
   return rawFetch(new Request(req, { headers, redirect: "manual" }));
 };
