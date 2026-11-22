@@ -191,15 +191,16 @@ defmodule Ket.AI.Plugins do
   defp run_web(run, :native, _pl, _info),
     do: {:ok, %{run | native_web: true, meta: %{run.meta | web_engine: "native"}}}
 
-  defp run_web(run, {:external, sp}, pl, _info) do
+  defp run_web(run, {:external, sp}, pl, info) do
     meta = %{run.meta | web_engine: "#{sp.kind}:#{sp.slug}"}
 
-    case Web.query_text(run.ir) do
+    # the request as the client sent it: parsed file text never becomes the query
+    case Web.query_text(run.base_ir) do
       "" ->
         {:ok, %{run | sources: [], meta: meta}}
 
       q ->
-        with {:ok, results} <- Ket.AI.Search.query(sp, q, pl.web.max_results) do
+        with {:ok, results} <- search(sp, q, pl.web.max_results, info.key_kind) do
           ir = Web.inject(run.ir, results, pl.web.search_prompt)
 
           {:ok,
@@ -210,6 +211,17 @@ defmodule Ket.AI.Plugins do
                meta: %{meta | search_requests: 1, search_cost_micros: sp.price_micros}
            }}
         end
+    end
+  end
+
+  # a public key's caller is an untrusted end user: no provider status or egress detail in its error
+  defp search(sp, q, max, key_kind) do
+    case Ket.AI.Search.query(sp, q, max) do
+      {:error, %Error{} = e} when key_kind == :pk ->
+        {:error, %{e | message: "the web search failed", details: %{}}}
+
+      other ->
+        other
     end
   end
 
@@ -322,7 +334,8 @@ defmodule Ket.AI.Plugins do
       event: nil,
       data: [],
       text: [],
-      size: 0
+      size: 0,
+      overflow: false
     }
 
   @doc "Feeds upstream bytes to the tap."
@@ -361,7 +374,7 @@ defmodule Ket.AI.Plugins do
     size = t.size + Enum.reduce(texts, 0, &(byte_size(&1) + &2))
 
     if size > @tap_max,
-      do: %{t | dec: dec, data: [], event: nil},
+      do: %{t | dec: dec, data: [], event: nil, overflow: true},
       else: %{t | dec: dec, data: [], event: nil, text: [t.text | texts], size: size}
   end
 
@@ -371,7 +384,10 @@ defmodule Ket.AI.Plugins do
   """
   @spec stream_events(map(), map()) :: {iodata(), boolean()}
   def stream_events(run, t) do
+    # a last event without its trailing blank line still counts
+    t = t |> then(&line(&1.tail, %{&1 | tail: ""})) |> dispatch()
     text = IO.iodata_to_binary(t.text)
+    overflow = t.overflow
 
     cites =
       case run.sources do
@@ -386,6 +402,18 @@ defmodule Ket.AI.Plugins do
       case run.healing do
         nil ->
           {[], false}
+
+        # no answer text (tool calls only), as on a whole body: nothing to heal
+        _h when text == "" and not overflow ->
+          {[], false}
+
+        # the tap kept only a prefix: repairing it would invent an object
+        _h when overflow ->
+          {ev("ket.healing", %{
+             "healed" => false,
+             "valid" => false,
+             "error" => "the answer is too long to heal"
+           }), false}
 
         h ->
           case Healing.heal(text, h.format) do

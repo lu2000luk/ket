@@ -52,9 +52,20 @@ defmodule Ket.AI.SearchProvider do
       :disabled_at
     ])
     |> then(fn cs ->
-      if get_field(cs, :base_url) == nil,
-        do: put_change(cs, :base_url, default_url(get_field(cs, :kind))),
-        else: cs
+      kind = get_field(cs, :kind)
+
+      cond do
+        get_field(cs, :base_url) == nil ->
+          put_change(cs, :base_url, default_url(kind))
+
+        # a kind change moves a row still on the old kind's default URL to the new kind's
+        get_change(cs, :kind) != nil and not Map.has_key?(cs.changes, :base_url) and
+            cs.data.base_url == default_url(cs.data.kind) ->
+          put_change(cs, :base_url, default_url(kind))
+
+        true ->
+          cs
+      end
     end)
     |> validate_required([:slug, :kind, :base_url])
     |> validate_format(:slug, @slug, message: "must match [a-z0-9][a-z0-9_-]{0,31}")

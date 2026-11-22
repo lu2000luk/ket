@@ -1,0 +1,21 @@
+{
+  "description": "A json_schema request (04 §25.2) whose first answer is beyond repair, so response-healing re-asks; the re-ask fails with a 400. The first round's usage still counts.",
+  "source": "handwritten, 2026-11-22",
+  "upstream_responses": [
+    {
+      "status": 200,
+      "body": {
+        "id": "chatcmpl-bad",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "gpt-mock",
+        "choices": [{"index": 0, "message": {"role": "assistant", "content": "Sorry, I am not sure."}, "finish_reason": "stop"}],
+        "usage": {"prompt_tokens": 12, "completion_tokens": 6, "total_tokens": 18}
+      }
+    },
+    {
+      "status": 400,
+      "body": {"error": {"message": "bad request", "type": "invalid_request_error"}}
+    }
+  ]
+}

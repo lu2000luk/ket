@@ -444,6 +444,25 @@ defmodule KetWeb.AIPluginsTest do
     refute body =~ "Second page"
   end
 
+  test "web + file-parser: the search query is the user's own text, never the parsed PDF", c do
+    model = provider(c, "oai", :openai, "/v1", "gpt-mock")
+    exa(c)
+    content = [pdf_part(), %{"type" => "text", "text" => "summarize this"}]
+
+    r =
+      chat(c, model, %{
+        "messages" => [%{"role" => "user", "content" => content}],
+        "plugins" => [%{"id" => "web"}, %{"id" => "file-parser"}]
+      })
+
+    assert r.status == 200, r.body
+    s = upstream()
+    assert s.path == "/search"
+    assert %{"query" => "summarize this"} = JSON.decode!(s.body)
+    assert upstream().body =~ "Hello Ket PDF"
+    event()
+  end
+
   test "file-parser: Anthropic reads files natively; ocr goes through a vision model", c do
     ant = provider(c, "ant", :anthropic, "", "claude-mock")
 
@@ -490,7 +509,8 @@ defmodule KetWeb.AIPluginsTest do
     meta = event()
     assert meta.files_parsed == 1
     assert meta.plugin_usage.output > 0
-    assert [%FileParse{engine: "ocr:gem/gemini-ocr"}] = Repo.all(FileParse)
+    assert [%FileParse{engine: engine}] = Repo.all(FileParse)
+    assert engine == "ocr:#{c.env}:gem/gemini-ocr"
   end
 
   # --- response-healing ---------------------------------------------------------------------------------------------
@@ -535,6 +555,27 @@ defmodule KetWeb.AIPluginsTest do
     meta = event()
     assert {meta.usage.input, meta.usage.output} == {52, 14}
     refute meta.healed
+  end
+
+  test "response-healing: a failed re-ask still records the first round's usage and attempts",
+       c do
+    model =
+      provider(c, "fx", :openai, "/v1", "gpt-mock",
+        headers: %{"x-mock-fixture" => "plugin_heal_reask_fail"}
+      )
+
+    r =
+      chat(c, model, %{"response_format" => @schema, "plugins" => [%{"id" => "response-healing"}]})
+
+    assert r.status == 400, r.body
+    assert header(r, "ket-attempts") == "2"
+    upstream()
+    upstream()
+
+    meta = event()
+    assert meta.status == :upstream_error
+    assert {meta.usage.input, meta.usage.output} == {12, 6}
+    assert meta.attempts == 2
   end
 
   test "response-healing: a stream ends with the ket.healing event", c do
@@ -614,6 +655,12 @@ defmodule KetWeb.AIPluginsTest do
                "disabled" => true
              })
 
+    # a disabled provider is tested with its key
+    assert {:ok, %{ok: true}} =
+             run.("ai_search_providers.test", %{"env_id" => c.env, "slug" => "exa"})
+
+    assert {"x-api-key", "exa-key"} in upstream().headers
+
     assert {:ok, %{disabled: false}} =
              run.("ai_search_providers.update", %{
                "project_id" => c.prj.id,
@@ -639,6 +686,17 @@ defmodule KetWeb.AIPluginsTest do
 
     assert {:error, %{code: :not_found}} =
              run.("ai_search_providers.get", %{"project_id" => c.prj.id, "slug" => "exa"})
+  end
+
+  test "a kind change moves a row on the old default URL to the new kind's default", c do
+    {:ok, _} = Search.create(c.prj.id, %{slug: "k", kind: :exa, api_key: "x"}, "t")
+    {:ok, row, _} = Search.update(c.prj.id, "k", %{kind: :brave}, "t")
+    assert row.base_url == Ket.AI.SearchProvider.default_url(:brave)
+
+    # a custom URL is kept
+    {:ok, row, _} = Search.update(c.prj.id, "k", %{base_url: c.up}, "t")
+    {:ok, row2, _} = Search.update(c.prj.id, "k", %{kind: :tavily}, "t")
+    assert row2.base_url == row.base_url
   end
 
   test "every search kind's wire shape against the mock", c do

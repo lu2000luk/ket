@@ -674,7 +674,8 @@ defmodule KetWeb.AI.Proxy do
       capabilities: (entry && entry.data["capabilities"]) || [],
       search: Map.get(ctx.snap, :search, []),
       snap: ctx.snap,
-      key_kind: ctx.auth.kind
+      key_kind: ctx.auth.kind,
+      env_id: ctx.auth.env_id
     }
   end
 
