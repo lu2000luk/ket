@@ -3,7 +3,8 @@ defmodule Ket.Ingest.Rows do
   Normalized events (`t:Ket.Ingest.event/0`) to ClickHouse RowBinary rows (02 §6.4, §7.2).
 
   Routing by event name: `$heatmap` explodes into `heatmap_points` (02 §3.1), `$flag_exposure` goes to
-  `flag_exposures` (05 §F5), everything else to `events`. A `$groupidentify` that `Ket.Groups.enrich/2` resolved
+  `flag_exposures` (05 §F5), `$flag_eval_summary` explodes its `$evals` into `flag_eval_counts` (05 §2.4, one row per
+  flag, variant and source, at the event's minute), everything else to `events`. A `$groupidentify` that `Ket.Groups.enrich/2` resolved
   (columns `group_type_index`, `group_key`) also writes its `set`, `set_once` and `unset` keys to `group_properties` (02 §7.3).
   Column lists are in migration order with the type each value is encoded as; `properties` is sent as JSON text (`input_format_binary_read_json_as_string`,
   spike S-I3). Absent values are the zero UUID / empty string / 0 sentinels (OD-65), never NULL.
@@ -24,6 +25,7 @@ defmodule Ket.Ingest.Rows do
           :events
           | :heatmap_points
           | :flag_exposures
+          | :flag_eval_counts
           | :group_properties
           | :crash_occurrences
           | :revenue_events
@@ -32,6 +34,7 @@ defmodule Ket.Ingest.Rows do
     :events,
     :heatmap_points,
     :flag_exposures,
+    :flag_eval_counts,
     :group_properties,
     :crash_occurrences,
     :revenue_events
@@ -41,6 +44,7 @@ defmodule Ket.Ingest.Rows do
   @max_ms 10_413_791_999_999
   # `Date` is UInt16 days since 1970
   @max_day ~D[2149-06-06]
+  @max_evals 10_000
   @viewports [320, 375, 414, 768, 1024, 1280, 1440, 1920]
 
   @lc "LowCardinality(String)"
@@ -95,6 +99,15 @@ defmodule Ket.Ingest.Rows do
       flag_version: "SimpleAggregateFunction(max, UInt32)",
       client_id: "SimpleAggregateFunction(any, UUID)",
       retention_days: "SimpleAggregateFunction(max, UInt16)"
+    ],
+    # 0160
+    flag_eval_counts: [
+      env_id: "UUID",
+      ts: @dt,
+      flag_key: @lc,
+      variant: @lc,
+      source: @lc,
+      evals: "UInt64"
     ],
     group_properties: [
       env_id: "UUID",
@@ -169,6 +182,7 @@ defmodule Ket.Ingest.Rows do
   def table({ev, %{}}), do: table(ev)
   def table(ev) when elem(ev, 0) == "$heatmap", do: :heatmap_points
   def table(ev) when elem(ev, 0) == "$flag_exposure", do: :flag_exposures
+  def table(ev) when elem(ev, 0) == "$flag_eval_summary", do: :flag_eval_counts
   def table(_), do: :events
 
   @doc "The RowBinary block of the rows `events` (of one env) produce for `table`, and the row count."
@@ -299,6 +313,29 @@ defmodule Ket.Ingest.Rows do
     end
   end
 
+  # one row per `$evals` entry {flag_key, variant, source, evals > 0}; at most @max_evals per event, the rest dropped
+  defp rows(:flag_eval_counts, _env_id, env, ev, _extra) do
+    {_, ts, _, _, _, _, _, _, props, _, _, _, _, _} = ev
+    at = dt(ts - rem(max(ts, 0), 60_000))
+
+    for %{"flag_key" => k, "evals" => n} = e <-
+          Enum.take(List.wrap(json(props)["$evals"]), @max_evals),
+        is_binary(k) and byte_size(k) in 1..200 and is_integer(n) and n > 0 do
+      values(
+        :flag_eval_counts,
+        %{
+          env_id: env,
+          ts: at,
+          flag_key: k,
+          variant: short(e["variant"]),
+          source: short(e["source"]),
+          evals: min(n, 0xFFFFFFFFFFFFFFFF)
+        },
+        %{}
+      )
+    end
+  end
+
   # one row per `set`, `set_once` and `unset` key; keys over 200 bytes are skipped like user property keys.
   # `set` and `unset` rows have version = event time, so the latest wins; `set_once` rows a version below every
   # `set` row's and falling with time (`once_version/1`), so a set beats them and the earliest set_once wins.
@@ -417,6 +454,9 @@ defmodule Ket.Ingest.Rows do
 
   defp uint32(n) when is_integer(n) and n in 0..0xFFFFFFFF, do: n
   defp uint32(_), do: 0
+
+  defp short(v) when is_binary(v) and byte_size(v) <= 200, do: v
+  defp short(_), do: ""
 
   defp str(v) when is_binary(v) and v != "", do: v
   defp str(_), do: nil

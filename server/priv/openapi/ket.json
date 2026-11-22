@@ -1317,6 +1317,13 @@
             "x-struct": null,
             "x-validate": null
           },
+          "lifecycle_status": {
+            "description": "flags.list / flags.get: the status of the last daily lifecycle check (new, active, launched, inactive, expired, stale), null before the first (05 §7.2)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "locality": {
             "enum": [
               "local",
@@ -7290,6 +7297,64 @@
         "x-struct": "Elixir.Ket.Ops.Flags.CheckRolloutGuards.Output",
         "x-validate": null
       },
+      "FlagsCheckLifecycleOutput": {
+        "properties": {
+          "archive_ended": {
+            "description": "archived flags whose 30 days ended now: they left the payloads",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "checked": {
+            "description": "live flags checked",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "digest": {
+            "description": "a digest was queued",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "newly_stale": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "refs_removed": {
+            "description": "flags whose last code reference was removed since the previous check",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "stale": {
+            "description": "of which stale",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "FlagsCheckLifecycleOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Flags.CheckLifecycle.Output",
+        "x-validate": null
+      },
       "ScriptDeployment": {
         "properties": {
           "approved_by": {
@@ -7481,6 +7546,64 @@
         "title": "BehaviorSpacesStatusOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.Status.Output",
+        "x-validate": null
+      },
+      "FlagsCodeRefsOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "refs": {
+            "items": {
+              "properties": {
+                "branch": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "commit_sha": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "line": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "path": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "repo": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "uploaded_at": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "FlagsCodeRefsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Flags.CodeRefs.Output",
         "x-validate": null
       },
       "SecretsListOutput": {
@@ -8884,12 +9007,19 @@
         "properties": {
           "flags": {
             "items": {
-              "description": "{key, status, lifecycle, expires_on, owner_member_id, launched, inactive, expired, no_data, exposures_30d, dominant_variant, last_change_at, code_refs, safe_to_archive}",
+              "description": "{flag_id, key, status, lifecycle, expires_on, owner_member_id, launched, inactive, expired, refs_removed, refs_removed_at, no_data, exposures_30d, evaluations_30d, dominant_variant, last_change_at, code_refs, safe_to_archive, stale_since, checked_at, archived_at, payload_until, served}",
               "type": "object",
               "x-struct": null,
               "x-validate": null
             },
             "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
             "x-struct": null,
             "x-validate": null
           }
@@ -15336,7 +15466,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Computes the lifecycle status of every live flag of the project: new (< 7 days), launched (production served\none variant to >= 99.9 % of exposures for 14 days and nothing changed for 14 days), inactive (no exposure in\nany environment for 30 days), expired (temporary and past expires_on), stale (temporary and launched,\ninactive or expired), else active. Each flag also lists its code reference count (flags.upload_code_refs);\nsafe_to_archive = stale with no code references. Flags that track no exposures report no_data.\n",
+        "description": "Computes the lifecycle status of the project's flags, sorted by key, `limit` per page: new (< 7 days),\nlaunched (production served one variant to >= 99.9 % of evaluations, else exposures, for 14 days and nothing\nchanged for 14 days), inactive (no evaluation or exposure in any environment for 30 days), expired (temporary\nand past expires_on), stale (temporary and launched, inactive, expired or refs_removed: its last code reference\nwas removed), else active; archived: true adds archived flags (status archived; served until payload_until,\n30 days after archiving). code_refs counts flags.upload_code_refs references; safe_to_archive = stale with no\nreference. Flags without usage data (no exposures tracked, no SDK evaluation summaries) report no_data.\nstale_since and checked_at come from the daily check (flags.check_lifecycle).\n",
         "operationId": "flags.stale_report",
         "parameters": [
           {
@@ -15347,6 +15477,56 @@
             "schema": {
               "description": "Project id (`prj_...`)",
               "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "include archived flags (status archived, with payload_until and served)",
+            "in": "query",
+            "name": "archived",
+            "required": false,
+            "schema": {
+              "description": "include archived flags (status archived, with payload_until and served)",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only flags that are (true) or are not (false) safe to archive",
+            "in": "query",
+            "name": "safe_to_archive",
+            "required": false,
+            "schema": {
+              "description": "only flags that are (true) or are not (false) safe to archive",
+              "type": "boolean",
               "x-struct": null,
               "x-validate": null
             }
@@ -15364,7 +15544,8 @@
                 "launched",
                 "inactive",
                 "expired",
-                "stale"
+                "stale",
+                "archived"
               ],
               "type": "string",
               "x-struct": null,
@@ -16686,7 +16867,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Lists the project's flags with their state in this environment (same shape as flags.get), sorted by key,\n`limit` per page (default 50; pass `next` as `after`). Archived flags only with archived: true.\n",
+        "description": "Lists the project's flags with their state in this environment (same shape as flags.get), sorted by key,\n`limit` per page (default 50; pass `next` as `after`). Archived flags only with archived: true. lifecycle_status is\nthe badge of the last daily lifecycle check (stale = cleanup candidate, flags.stale_report has the details).\n",
         "operationId": "flags.list",
         "parameters": [
           {
@@ -21883,6 +22064,75 @@
         "summary": "Get an experiment's analyses",
         "tags": [
           "experiments"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/flag_lifecycle/check": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Runs the daily flag lifecycle check of the project now: stores each live flag's status (the flags.list badge,\nlifecycle_status) and stale_since, queues the webhook events flag.stale (newly stale) and flag.code_refs_removed\n(last code reference removed), and ends the 30 days of archived flags past them (flag.archive_ended; they leave\nevery SDK payload). digest: true also queues the weekly flag.stale_digest. Statuses as in flags.stale_report.\n",
+        "operationId": "flags.check_lifecycle",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "digest": {
+                    "description": "also queue the weekly flag.stale_digest webhook event now",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Flags.CheckLifecycle.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlagsCheckLifecycleOutput"
+                }
+              }
+            },
+            "description": "Run the flag lifecycle check now"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Run the flag lifecycle check now",
+        "tags": [
+          "flags"
         ]
       }
     },
@@ -29452,6 +29702,92 @@
         "summary": "Run a script schedule now",
         "tags": [
           "scripts"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/flags/{key}/code_refs": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Lists the code references of a flag key (archived or not) that `ket flags scan` uploaded with\nflags.upload_code_refs: repo, branch, path, line and the commit they were scanned at, sorted by repo, branch,\npath and line, `limit` per page (pass `next` as `after`). An empty list on a stale flag means it is safe to\narchive.\n",
+        "operationId": "flags.code_refs",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Flag key",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "Flag key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlagsCodeRefsOutput"
+                }
+              }
+            },
+            "description": "List where a flag appears in code"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List where a flag appears in code",
+        "tags": [
+          "flags"
         ]
       }
     },

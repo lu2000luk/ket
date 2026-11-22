@@ -277,6 +277,55 @@ defmodule Ket.Ingest.BatcherTest do
 
       assert r["user_id"] == user(ctx.env, :anonymous, "anon-1")
     end
+
+    test "$flag_eval_summary explodes $evals into flag_eval_counts at the minute (05 §2.4)",
+         ctx do
+      summary =
+        ev("$flag_eval_summary",
+          ts: @ts + 42_123,
+          props:
+            Jason.encode!(%{
+              "$evals" => [
+                %{"flag_key" => "checkout", "variant" => "on", "source" => "local", "evals" => 7},
+                %{"flag_key" => "checkout", "variant" => "on", "source" => "local", "evals" => 3},
+                %{"flag_key" => "size", "variant" => nil, "source" => "remote", "evals" => 2},
+                %{"flag_key" => "", "variant" => "x", "evals" => 1},
+                %{"flag_key" => "neg", "evals" => 0},
+                "junk"
+              ]
+            })
+        )
+
+      assert Rows.table(summary) == :flag_eval_counts
+      assert {3, _} = Rows.encode(:flag_eval_counts, ctx.env, [summary, ev("$pageview")])
+      assert {0, _} = Rows.encode(:events, ctx.env, [summary])
+      insert!(:flag_eval_counts, ctx.env, [summary])
+
+      minute = (@ts + 42_123) |> div(60_000) |> Kernel.*(60_000)
+
+      ts =
+        minute |> DateTime.from_unix!(:millisecond) |> Calendar.strftime("%Y-%m-%d %H:%M:%S.000")
+
+      assert [
+               %{"flag_key" => "checkout", "variant" => "on", "source" => "local", "evals" => n},
+               %{
+                 "flag_key" => "size",
+                 "variant" => "",
+                 "source" => "remote",
+                 "evals" => "2",
+                 "ts" => ^ts
+               }
+             ] =
+               Ch.query!(
+                 @pool,
+                 "SELECT toString(flag_key), toString(variant), toString(source), toString(sum(evals)), " <>
+                   "toString(ts) FROM flag_eval_counts WHERE env_id = '#{ctx.env_uuid}' " <>
+                   "GROUP BY flag_key, variant, source, ts ORDER BY flag_key"
+               ).rows
+               |> Enum.map(&Map.new(Enum.zip(~w(flag_key variant source evals ts), &1)))
+
+      assert n == "10"
+    end
   end
 
   describe "batcher" do

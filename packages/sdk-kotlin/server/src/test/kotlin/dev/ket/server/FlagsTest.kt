@@ -137,6 +137,26 @@ class FlagsTest {
     }
 
     @Test
+    fun `an archived flag keeps its rules with reason STATIC until Ket drops it after 30 days (OD-49)`() {
+        val (e, f) = ready()
+        val on = f.evaluate(pro, "archived", false)
+        assertEquals(true, on.value)
+        assertEquals("on", on.variant)
+        assertEquals("STATIC", on.reason)
+        assertEquals("r1", on.ruleId)
+        assertEquals("STATIC", f.evaluate(free, "archived", true).reason)
+        assertFalse(f.getBool(free, "archived", true), "per-user variants do not flip")
+
+        // the payload without it: the caller's default
+        e.http.streams.add { sse("id: 8\nevent: patch\ndata: {\"version\":8,\"base\":7,\"upsert\":[],\"delete\":[\"archived\"]}\n\nevent: ping\ndata: {}\n\n") }
+        f.step()
+        val gone = f.evaluate(pro, "archived", false)
+        assertEquals(false, gone.value)
+        assertEquals("FLAG_NOT_FOUND", gone.errorCode)
+        assertTrue(f.getBool(pro, "archived", true))
+    }
+
+    @Test
     fun `a patch on another base drops the stream and refetches the rules`() {
         val (e, f) = ready()
         e.http.streams.add {

@@ -10,6 +10,9 @@ defmodule Ket.Flags do
   `Ket.Experiments.Guards`), `Ket.Flags.Schedules` applies scheduled changes (§5.3); both from
   `Ket.Flags.Jobs.RolloutTick` every minute.
   Conformance vectors shared with every SDK: `packages/flag-vectors`.
+
+  Jobs (`jobs/0`, queue `default`): `Ket.Flags.Jobs.Lifecycle` runs the daily lifecycle check, the hourly end of
+  archived flags' 30 days and the weekly stale digest (05 §7.2, OD-49).
   """
   use Boundary,
     deps: [
@@ -36,7 +39,9 @@ defmodule Ket.Flags do
       Hash,
       KIR,
       KIR.Eval,
+      Jobs.Lifecycle,
       Lifecycle,
+      LifecycleState,
       Overrides,
       Payload,
       RolloutPlan,
@@ -48,8 +53,8 @@ defmodule Ket.Flags do
       StreamHub
     ]
 
-  alias Ket.Flags.Jobs.RolloutTick
+  alias Ket.Flags.Jobs.{Lifecycle, RolloutTick}
 
-  @doc "Oban contributions (`Ket.Application.jobs/0`): the per-minute rollout plan and scheduled change tick."
-  def jobs, do: [crontab: [RolloutTick.cron()]]
+  @doc "Oban contributions (`Ket.Application.jobs/0`): the per-minute rollout tick and the lifecycle crons."
+  def jobs, do: [crontab: [RolloutTick.cron() | Lifecycle.crons()]]
 end

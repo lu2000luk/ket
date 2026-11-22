@@ -3,7 +3,7 @@ defmodule Ket.Ops.Flags.List do
 
   alias Ket.Ops.Page
 
-  alias Ket.Flags.Store
+  alias Ket.Flags.{Lifecycle, Store}
   alias Ket.Ops.Flags.EnvFlag
   alias OpenApiSpex.Schema
 
@@ -40,7 +40,8 @@ defmodule Ket.Ops.Flags.List do
     summary: "List the flags of an environment",
     description: """
     Lists the project's flags with their state in this environment (same shape as flags.get), sorted by key,
-    `limit` per page (default 50; pass `next` as `after`). Archived flags only with archived: true.
+    `limit` per page (default 50; pass `next` as `after`). Archived flags only with archived: true. lifecycle_status is
+    the badge of the last daily lifecycle check (stale = cleanup candidate, flags.stale_report has the details).
     """,
     permission: "flags:read",
     scope: :environment,
@@ -98,7 +99,9 @@ defmodule Ket.Ops.Flags.List do
   def run(_actor, input, opts) do
     flags = Store.list(opts[:target].env_id, archived: input.archived == true)
 
-    with {:ok, {flags, next}} <- Ket.Repo.Page.list(flags, & &1.key, input.limit, input.after),
-         do: {:ok, %{flags: Enum.map(flags, &EnvFlag.render/1), next: next}}
+    with {:ok, {flags, next}} <- Ket.Repo.Page.list(flags, & &1.key, input.limit, input.after) do
+      statuses = Lifecycle.statuses(opts[:target].project_id)
+      {:ok, %{flags: Enum.map(flags, &EnvFlag.render(&1, statuses)), next: next}}
+    end
   end
 end

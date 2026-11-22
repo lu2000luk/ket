@@ -1,7 +1,7 @@
 defmodule Ket.Ops.Flags.Get do
   @moduledoc "Op `flags.get` (05 §16)."
 
-  alias Ket.Flags.Store
+  alias Ket.Flags.{Lifecycle, Store}
   alias Ket.Ops.Flags.{Definition, EnvFlag}
   alias OpenApiSpex.Schema
 
@@ -79,6 +79,6 @@ defmodule Ket.Ops.Flags.Get do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, f} <- Store.get(opts[:target].env_id, input.key),
-         do: {:ok, EnvFlag.render(f)}
+         do: {:ok, EnvFlag.render(f, Lifecycle.statuses(opts[:target].project_id))}
   end
 end

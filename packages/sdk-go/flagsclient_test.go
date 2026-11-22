@@ -342,3 +342,39 @@ func TestFlagsRemoteFetchBeforeClearIsNotCached(t *testing.T) {
 		t.Fatalf("%d evaluate calls: the pre-clear result was cached", n)
 	}
 }
+
+// OD-49: an archived flag keeps evaluating its frozen rules with reason STATIC while it is in the payload; once Ket
+// drops it (30 days after archiving) every read gets the caller's default, and flags.restore brings it back.
+func TestFlagsArchivedFlag(t *testing.T) {
+	old := func(archived bool) string {
+		return fmt.Sprintf(`{"key":"old","id":"flg_old","fv":3,"type":"string","salt":"s","enabled":true,
+"variants":[["a","A"],["b","B"]],"off":"a","rules":[{"id":"r1","if":["==",["v","user.props.plan"],"pro"],"serve":"b"}],
+"default":{"serve":"a"},"bucketBy":"user","track":true,"locality":"local","archived":%t}`, archived)
+	}
+	streams := make(chan *pipeStream, 10)
+	h := flagServer(t, streams, `{"v":1,"version":1,"flags":[`+old(true)+`],"sets":{},"regex":{},"segments":{}}`)
+	c := newFlagsClient(t, h, newClock())
+	ctx := context.Background()
+	if err := c.Flags.Ready(ctx); err != nil {
+		t.Fatal(err)
+	}
+	s := <-streams
+	r := c.Flags.Evaluate(ctx, pro, "old", "z", flags.TypeString)
+	if r.Value != "B" || r.Variant != "b" || r.Reason != flags.ReasonStatic || r.RuleID != "r1" {
+		t.Fatalf("archived, pro: %+v", r)
+	}
+	if r := c.Flags.Evaluate(ctx, EvalContext{User: &User{AppID: "x"}}, "old", "z", ""); r.Value != "A" || r.Reason != flags.ReasonStatic {
+		t.Fatalf("archived, default: %+v", r)
+	}
+
+	s.send(t, "patch", `{"version":2,"base":1,"upsert":[],"delete":["old"]}`)
+	eventually(t, "the archive end", func() bool { return c.Flags.String(ctx, pro, "old", "mine") == "mine" })
+	if r := c.Flags.Evaluate(ctx, pro, "old", "z", ""); r.ErrorCode != flags.ErrFlagNotFound || r.Value != "z" {
+		t.Fatalf("after the 30 days: %+v", r)
+	}
+
+	s.send(t, "patch", `{"version":3,"base":2,"upsert":[`+old(false)+`],"delete":[]}`)
+	eventually(t, "the restore", func() bool {
+		return c.Flags.Evaluate(ctx, pro, "old", "z", "").Reason == flags.ReasonTargetingMatch
+	})
+}

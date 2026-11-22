@@ -109,6 +109,28 @@ defmodule KetSdk.FlagsClientTest do
     assert Flags.enabled?(name, @pro, "bool-basic") == true
   end
 
+  test "an archived flag keeps its rules with reason STATIC until Ket drops it (OD-49)", ctx do
+    name = start(ctx)
+    {h, owner} = load(ctx)
+    free = %{user: %{appId: "user-42", props: %{plan: "free"}}}
+
+    assert %{value: true, variant: "on", reason: "STATIC", rule_id: "r1"} =
+             Flags.evaluate(name, @pro, "archived", false)
+
+    assert %{value: false, reason: "STATIC"} = Flags.evaluate(name, free, "archived", true)
+
+    # 30 days after archiving the payload no longer has it: the caller's default
+    event(owner, h, "patch", %{version: 8, base: 7, upsert: [], delete: ["archived"], sets: %{}})
+
+    assert %{value: :mine, error_code: "FLAG_NOT_FOUND"} =
+             Flags.evaluate(name, @pro, "archived", :mine)
+
+    # flags.restore brings it back, no longer archived
+    back = Map.delete(flag(ctx, "archived"), "archived")
+    event(owner, h, "patch", %{version: 9, base: 8, upsert: [back], delete: [], sets: %{}})
+    assert %{value: true, reason: "TARGETING_MATCH"} = Flags.evaluate(name, @pro, "archived", false)
+  end
+
   test "a server that does not stream: polling", ctx do
     start(ctx)
     {h, owner} = load(ctx)
