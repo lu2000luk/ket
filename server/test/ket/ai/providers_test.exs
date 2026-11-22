@@ -1,0 +1,527 @@
+defmodule Ket.AI.ProvidersTest do
+  # The AI provider registry (04 §4.1, §11, R-8): ai_providers.* / ai_direct_models.* Ops, keys as secrets,
+  # org/project precedence, disables, `<slug>/<model>` resolution and the test call against a local fake upstream.
+  use Ket.RepoCase, async: false
+
+  alias Ket.{Actor, Ops, Secrets, Tenancy}
+  alias Ket.AI.{Provider, Providers, Redacted}
+  alias Ket.Audit.Entry
+  alias Ket.Secrets.Value
+  alias Ket.Tenancy.{Member, Membership, ProjectGrant}
+
+  defmodule Upstream do
+    @moduledoc false
+    import Plug.Conn
+
+    def init(o), do: o
+
+    def call(conn, _) do
+      send(
+        :persistent_term.get({__MODULE__, :pid}),
+        {:upstream, conn.method, conn.request_path, conn.req_headers}
+      )
+
+      status =
+        if Enum.any?(conn.req_headers, fn {_, v} -> v =~ "wrong" end), do: 401, else: 200
+
+      send_resp(conn, status, ~s({"data":[]}))
+    end
+  end
+
+  setup do
+    {:ok, org} = Tenancy.create_org(%{slug: "acme", name: "Acme"})
+    {:ok, p} = Tenancy.create_project(%{org_id: org.id, slug: "app", name: "App"})
+    {:ok, other} = Tenancy.create_project(%{org_id: org.id, slug: "other", name: "Other"})
+
+    env = fn project, slug, kind ->
+      {:ok, e} =
+        Tenancy.create_environment(%{project_id: project.id, slug: slug, name: slug, kind: kind})
+
+      e
+    end
+
+    previous = Application.get_env(:ket, Ket.AI)
+    Application.put_env(:ket, Ket.AI, allow_hosts: ["127.0.0.1"])
+
+    on_exit(fn ->
+      if previous,
+        do: Application.put_env(:ket, Ket.AI, previous),
+        else: Application.delete_env(:ket, Ket.AI)
+    end)
+
+    :persistent_term.put({Upstream, :pid}, self())
+    srv = start_supervised!({Bandit, plug: Upstream, port: 0, ip: :loopback, startup_log: false})
+    {:ok, {_, port}} = ThousandIsland.listener_info(srv)
+
+    c = %{
+      org: org,
+      p: p,
+      prod: env.(p, "prod", :production),
+      stg: env.(p, "stg", :staging),
+      other_prod: env.(other, "prod", :production),
+      upstream: "http://127.0.0.1:#{port}"
+    }
+
+    Map.merge(c, %{
+      owner: org_member(c, "admin"),
+      padmin: member(c, "project_admin"),
+      dev: member(c, "developer")
+    })
+  end
+
+  defp org_member(c, role) do
+    mem = Repo.insert!(%Member{email: "o#{System.unique_integer([:positive])}@b.c"})
+    Repo.insert!(%Membership{org_id: c.org.id, member_id: mem.id, role: role})
+    %Actor{kind: :member, id: mem.id, org_id: c.org.id, request_id: "req-1"}
+  end
+
+  defp member(c, role) do
+    mem = Repo.insert!(%Member{email: "#{role}#{System.unique_integer([:positive])}@b.c"})
+    Repo.insert!(%Membership{org_id: c.org.id, member_id: mem.id, role: "member"})
+    Repo.insert!(%ProjectGrant{project_id: c.p.id, member_id: mem.id, role: role})
+    %Actor{kind: :member, id: mem.id, org_id: c.org.id, request_id: "req-1"}
+  end
+
+  defp run(op, actor, params), do: Ops.run(op, actor, params)
+
+  defp org_provider(c, extra \\ %{}) do
+    run(
+      "ai_providers.create",
+      c.owner,
+      Map.merge(
+        %{
+          "org_id" => c.org.id,
+          "slug" => "router",
+          "base_url" => c.upstream <> "/v1",
+          "api_type" => "openai",
+          "api_key" => "sk-org-s3cret"
+        },
+        extra
+      )
+    )
+  end
+
+  defp project_provider(c, actor, extra) do
+    run(
+      "ai_providers.create",
+      actor,
+      Map.merge(
+        %{
+          "org_id" => c.org.id,
+          "project_id" => c.p.id,
+          "slug" => "router",
+          "base_url" => c.upstream <> "/p",
+          "api_type" => "openai"
+        },
+        extra
+      )
+    )
+  end
+
+  defp allow(c, env, provider_id, model) do
+    run("ai_direct_models.set", c.owner, %{
+      "env_id" => env.id,
+      "provider_id" => provider_id,
+      "upstream_model" => model,
+      "enabled" => true
+    })
+  end
+
+  test "an org provider: org-scope admin only, key as an org secret, never returned or logged",
+       c do
+    assert {:error, %{code: :forbidden}} = org_provider(%{c | owner: c.padmin})
+
+    assert {:ok, prv} = org_provider(c)
+    assert prv.owner == :org and prv.project_id == nil and prv.has_key
+    assert [%{env_id: nil, version: 1, fingerprint: fp}] = prv.key.values
+    assert prv.key.secret_name == "ai_provider_router_key"
+    refute inspect(prv) =~ "s3cret"
+
+    # ciphertext at rest, nothing in the audit row
+    refute Enum.any?(Repo.all(Value), &(&1.ciphertext =~ "s3cret"))
+    assert [a] = Repo.all(Entry)
+    assert a.op == "ai_providers.create" and a.org_id == c.org.id and a.project_id == nil
+    refute inspect(a) =~ "s3cret"
+
+    # an org secret is not a project secret
+    assert {:error, %{code: :not_found}} = Secrets.get(c.p.id, "ai_provider_router_key")
+    assert {:ok, "sk-org-s3cret"} = Secrets.org_value(c.org.id, "ai_provider_router_key")
+
+    # a project member reads it under the project scope; the compiled form holds the key redacted
+    assert {:ok, %{providers: [listed]}} =
+             run("ai_providers.list", c.dev, %{"org_id" => c.org.id, "project_id" => c.p.id})
+
+    assert listed.id == prv.id and listed.owner == :org
+
+    assert {:error, %{code: :forbidden}} =
+             run("ai_providers.list", c.dev, %{"org_id" => c.org.id})
+
+    assert [%Provider{api_key: %Redacted{}, key_fingerprint: ^fp} = p] =
+             Providers.effective(c.prod.id)
+
+    refute inspect(p) =~ "s3cret"
+    assert {"authorization", "Bearer sk-org-s3cret"} in Provider.headers(p)
+
+    # org rules: not custom, no per-env keys; project scope cannot edit or delete the org row
+    assert {:error, %{code: :invalid_input}} =
+             org_provider(c, %{"slug" => "x", "api_keys" => %{c.prod.id => "k"}})
+
+    assert {:error, %{code: :invalid_input}} =
+             run("ai_providers.update", c.padmin, %{
+               "org_id" => c.org.id,
+               "project_id" => c.p.id,
+               "id" => prv.id,
+               "name" => "mine"
+             })
+
+    assert {:error, %{code: :invalid_input}} =
+             run("ai_providers.delete", c.padmin, %{
+               "org_id" => c.org.id,
+               "project_id" => c.p.id,
+               "id" => prv.id
+             })
+
+    # org-scope rotation: version 2, the old value stays readable through its grace only
+    assert {:ok, rotated} =
+             run("ai_providers.update", c.owner, %{
+               "org_id" => c.org.id,
+               "id" => prv.id,
+               "api_key" => "sk-org-2"
+             })
+
+    assert [%{version: 2}] = rotated.key.values
+    assert {:ok, "sk-org-2"} = Secrets.org_value(c.org.id, "ai_provider_router_key")
+  end
+
+  test "<slug>/<model> resolves project first, then org, behind the direct access toggle", c do
+    {:ok, org_p} = org_provider(c)
+
+    assert {:error, %{code: :unknown_model}} = Providers.resolve_model(c.prod.id, "nope/m")
+    assert {:error, %{code: :unknown_model}} = Providers.resolve_model(c.prod.id, "no-slash")
+
+    assert {:error, %{code: :model_not_allowed}} =
+             Providers.resolve_model(c.prod.id, "router/gpt-x")
+
+    assert {:ok, %{enabled: true}} = allow(c, c.prod, org_p.id, "gpt-x")
+
+    assert {:ok, %{provider: %{id: id}, upstream_model: "gpt-x", on_client_abort: :cancel}} =
+             Providers.resolve_model(c.prod.id, "router/gpt-x")
+
+    assert id == org_p.id
+    # nested model ids keep everything after the first slash
+    {:ok, _} = allow(c, c.prod, org_p.id, "deepseek/deepseek-v3.2")
+
+    assert {:ok, %{upstream_model: "deepseek/deepseek-v3.2"}} =
+             Providers.resolve_model(c.prod.id, "router/deepseek/deepseek-v3.2")
+
+    assert {:ok, %{slug: "router", owner: :org}} =
+             run("ai_providers.resolve", c.dev, %{
+               "env_id" => c.prod.id,
+               "model" => "router/gpt-x"
+             })
+
+    # another project of the org sees the org provider too, without the toggle
+    assert {:error, %{code: :model_not_allowed}} =
+             Providers.resolve_model(c.other_prod.id, "router/gpt-x")
+
+    # a project provider with the same slug overrides it (the org toggle row no longer applies)
+    assert {:ok, own} =
+             project_provider(c, c.padmin, %{
+               "api_keys" => %{c.prod.id => "sk-prod", c.stg.id => "sk-stg"}
+             })
+
+    assert own.owner == :project
+
+    assert {:ok, %{providers: ps}} =
+             run("ai_providers.list", c.dev, %{"org_id" => c.org.id, "project_id" => c.p.id})
+
+    assert [%{id: own_id, owner: :project}, %{owner: :org, overridden_by: own_id}] = ps
+
+    assert {:error, %{code: :model_not_allowed}} =
+             Providers.resolve_model(c.prod.id, "router/gpt-x")
+
+    {:ok, _} = allow(c, c.prod, own.id, "gpt-x")
+
+    assert {:ok, %{provider: %{id: ^own_id} = p}} =
+             Providers.resolve_model(c.prod.id, "router/gpt-x")
+
+    assert Redacted.value(p.api_key) == "sk-prod"
+
+    # per-environment values behind one row; the staging toggle is separate
+    assert [%{api_key: k}] = Providers.effective(c.stg.id)
+    assert Redacted.value(k) == "sk-stg"
+
+    assert {:error, %{code: :model_not_allowed}} =
+             Providers.resolve_model(c.stg.id, "router/gpt-x")
+
+    # the developer cannot create providers or flip toggles
+    assert {:error, %{code: :forbidden}} = project_provider(c, c.dev, %{"slug" => "dev"})
+    assert {:error, %{code: :forbidden}} = allow(%{c | owner: c.dev}, c.prod, own.id, "y")
+
+    # turning direct access off
+    assert {:ok, %{enabled: false}} =
+             run("ai_direct_models.set", c.owner, %{
+               "env_id" => c.prod.id,
+               "provider_id" => own.id,
+               "upstream_model" => "gpt-x",
+               "enabled" => false
+             })
+
+    assert {:error, %{code: :model_not_allowed}} =
+             Providers.resolve_model(c.prod.id, "router/gpt-x")
+
+    assert {:ok, %{models: models}} =
+             run("ai_direct_models.list", c.dev, %{"env_id" => c.prod.id})
+
+    assert Enum.map(models, & &1.provider_id) |> Enum.uniq() == [org_p.id]
+  end
+
+  test "a project disables an org provider for itself or one environment, without editing it",
+       c do
+    {:ok, org_p} = org_provider(c)
+    {:ok, _} = allow(c, c.prod, org_p.id, "m")
+    {:ok, _} = allow(c, c.stg, org_p.id, "m")
+
+    disable = fn params ->
+      run(
+        "ai_providers.update",
+        c.padmin,
+        Map.merge(%{"org_id" => c.org.id, "id" => org_p.id}, params)
+      )
+    end
+
+    assert {:ok, %{disabled_in: [env]}} = disable.(%{"env_id" => c.stg.id, "disabled" => true})
+    assert env == c.stg.id
+    assert {:error, %{code: :unknown_model}} = Providers.resolve_model(c.stg.id, "router/m")
+    assert {:ok, _} = Providers.resolve_model(c.prod.id, "router/m")
+
+    assert {:ok, %{disabled_in: in_}} = disable.(%{"project_id" => c.p.id, "disabled" => true})
+    assert nil in in_ and c.stg.id in in_
+    assert {:error, %{code: :unknown_model}} = Providers.resolve_model(c.prod.id, "router/m")
+    # the other project and the org row are untouched
+    assert {:ok, org_view} =
+             run("ai_providers.get", c.owner, %{"org_id" => c.org.id, "id" => org_p.id})
+
+    refute org_view.disabled
+    assert [%{slug: "router"}] = Providers.effective(c.other_prod.id)
+
+    assert {:ok, _} = disable.(%{"project_id" => c.p.id, "disabled" => false})
+    assert {:ok, _} = disable.(%{"env_id" => c.stg.id, "disabled" => false})
+    assert {:ok, _} = Providers.resolve_model(c.stg.id, "router/m")
+
+    # a project id that is not the environment's project is refused
+    assert {:error, %{code: :not_found}} =
+             disable.(%{"project_id" => c.p.id, "env_id" => c.other_prod.id, "disabled" => true})
+  end
+
+  test "validation, presets, custom scripts, env restriction and keys missing in an environment",
+       c do
+    base = %{"org_id" => c.org.id, "project_id" => c.p.id}
+    create = fn params -> run("ai_providers.create", c.padmin, Map.merge(base, params)) end
+
+    for bad <- [
+          %{"slug" => "a/b", "base_url" => "https://x.example/v1", "api_type" => "openai"},
+          %{"slug" => "Ab", "base_url" => "https://x.example/v1", "api_type" => "openai"},
+          %{"slug" => "ok", "base_url" => "ftp://x.example", "api_type" => "openai"},
+          %{"slug" => "ok", "base_url" => "https://u:p@x.example", "api_type" => "openai"},
+          %{"slug" => "ok", "base_url" => "https://x.example", "api_type" => "custom"},
+          %{
+            "slug" => "ok",
+            "base_url" => "https://x.example",
+            "api_type" => "openai",
+            "headers" => %{"Host" => "y"}
+          },
+          %{
+            "slug" => "ok",
+            "base_url" => "https://x.example",
+            "api_type" => "openai",
+            "headers" => %{"a" => "b\r\nc"}
+          },
+          %{"slug" => "ok", "preset" => "azure-openai"},
+          %{"slug" => "ok", "preset" => "nope"},
+          %{"slug" => "ok", "api_type" => "vertex", "base_url" => "https://x.example"}
+        ] do
+      assert {:error, %{code: :invalid_input}} = create.(bad), inspect(bad)
+    end
+
+    # a preset prefills; explicit fields win
+    assert {:ok, %{presets: presets}} = run("ai_providers.presets", c.dev, base)
+    assert Enum.any?(presets, &(&1["id"] == "azure-openai"))
+
+    assert {:ok, az} =
+             create.(%{
+               "slug" => "azure",
+               "preset" => "azure-openai",
+               "base_url" => "https://acme.openai.azure.com/openai/v1",
+               "api_key" => "az-key"
+             })
+
+    assert az.api_type == :openai and az.auth == :none and
+             az.headers == %{"api-key" => "{{apiKey}}"}
+
+    assert az.name == "Azure OpenAI (v1 API)"
+    # the key is set in every environment of the project
+    assert Enum.sort(Enum.map(az.key.values, & &1.env_id)) == Enum.sort([c.prod.id, c.stg.id])
+    [compiled] = Enum.filter(Providers.effective(c.prod.id), &(&1.slug == "azure"))
+    assert Provider.headers(compiled) == [{"api-key", "az-key"}]
+
+    # custom needs a js script of the project; never at org level
+    {:ok, script} =
+      Ket.Scripts.Store.create_script(%{
+        project_id: c.p.id,
+        slug: "conv",
+        name: "Conv",
+        runtime: :js,
+        origin: :dashboard,
+        created_by: "t"
+      })
+
+    assert {:ok, %{api_type: :custom, script_id: sid}} =
+             create.(%{
+               "slug" => "mine",
+               "base_url" => "https://llm.lan",
+               "api_type" => "custom",
+               "script_id" => "conv"
+             })
+
+    assert sid == script.id
+
+    assert {:error, %{code: :invalid_input}} =
+             org_provider(c, %{"slug" => "c", "api_type" => "custom", "script_id" => script.id})
+
+    # an env-restricted provider: only that env sees it; a key set for staging only leaves prod without one
+    assert {:ok, only} =
+             create.(%{
+               "slug" => "stg-only",
+               "env_id" => c.stg.id,
+               "base_url" => c.upstream,
+               "api_type" => "openai",
+               "api_key" => "k"
+             })
+
+    assert only.env_id == c.stg.id
+    refute Enum.any?(Providers.effective(c.prod.id), &(&1.slug == "stg-only"))
+    assert Enum.any?(Providers.effective(c.stg.id), &(&1.slug == "stg-only"))
+
+    assert {:ok, half} =
+             create.(%{
+               "slug" => "half",
+               "base_url" => c.upstream,
+               "api_type" => "openai",
+               "api_keys" => %{c.stg.id => "k"}
+             })
+
+    assert %{usable: false, unusable_reason: "no apiKey value in this environment"} =
+             Enum.find(Providers.effective(c.prod.id), &(&1.slug == "half"))
+
+    {:ok, _} = allow(c, c.prod, half.id, "m")
+    assert {:error, %{code: :no_healthy_target}} = Providers.resolve_model(c.prod.id, "half/m")
+
+    # slugs are unique per owner
+    assert {:error, %{code: :conflict}} =
+             create.(%{"slug" => "half", "base_url" => c.upstream, "api_type" => "openai"})
+
+    # the agent never passes a key
+    %Actor{} = padmin = c.padmin
+    agent = %Actor{padmin | kind: :agent, on_behalf_of: padmin.id}
+
+    assert {:error, %{code: :input_required}} =
+             run(
+               "ai_providers.create",
+               agent,
+               Map.merge(base, %{
+                 "slug" => "z",
+                 "base_url" => c.upstream,
+                 "api_type" => "openai",
+                 "api_key" => "k"
+               })
+             )
+  end
+
+  test "the test call uses the environment's key and reports status and latency only", c do
+    {:ok, own} =
+      project_provider(c, c.padmin, %{
+        "api_keys" => %{c.prod.id => "sk-good", c.stg.id => "sk-wrong"}
+      })
+
+    test = fn params ->
+      run(
+        "ai_providers.test",
+        c.padmin,
+        Map.merge(%{"org_id" => c.org.id, "id" => own.id}, params)
+      )
+    end
+
+    assert {:error, %{code: :invalid_input}} = test.(%{"project_id" => c.p.id})
+
+    assert {:ok, %{ok: true, status: 200, error: nil, latency_ms: ms}} =
+             test.(%{"env_id" => c.prod.id})
+
+    assert is_integer(ms)
+    assert_receive {:upstream, "GET", "/p/models", headers}
+    assert {"authorization", "Bearer sk-good"} in headers
+
+    assert {:ok, %{ok: false, status: 401, error: "provider_auth_failed"}} =
+             test.(%{"env_id" => c.stg.id})
+
+    # anthropic and google probe their own model lists with their own auth headers
+    {:ok, an} =
+      org_provider(c, %{"slug" => "an", "api_type" => "anthropic", "base_url" => c.upstream})
+
+    assert {:ok, %{ok: true}} =
+             run("ai_providers.test", c.owner, %{"org_id" => c.org.id, "id" => an.id})
+
+    assert_receive {:upstream, "GET", "/v1/models", h}
+    assert {"x-api-key", "sk-org-s3cret"} in h and {"anthropic-version", "2023-06-01"} in h
+
+    {:ok, gm} =
+      org_provider(c, %{"slug" => "gm", "api_type" => "google", "base_url" => c.upstream})
+
+    assert {:ok, %{ok: true}} =
+             run("ai_providers.test", c.owner, %{"org_id" => c.org.id, "id" => gm.id})
+
+    assert_receive {:upstream, "GET", "/v1beta/models", h}
+    assert {"x-goog-api-key", "sk-org-s3cret"} in h
+
+    # loopback is blocked unless allowed
+    Application.put_env(:ket, Ket.AI, allow_hosts: [])
+    assert {:ok, %{ok: false, error: "blocked:" <> _}} = test.(%{"env_id" => c.prod.id})
+  end
+
+  test "delete drops toggles and disables and erases the key secret Ket created", c do
+    {:ok, own} = project_provider(c, c.padmin, %{"api_key" => "sk-x"})
+    {:ok, _} = allow(c, c.prod, own.id, "m")
+    assert {:ok, _} = Secrets.get(c.p.id, "ai_provider_router_key")
+
+    assert {:ok, _} =
+             run("ai_providers.delete", c.padmin, %{
+               "org_id" => c.org.id,
+               "project_id" => c.p.id,
+               "id" => own.id
+             })
+
+    assert {:error, %{code: :not_found}} = Secrets.get(c.p.id, "ai_provider_router_key")
+    assert {:error, %{code: :unknown_model}} = Providers.resolve_model(c.prod.id, "router/m")
+    assert {:ok, %{models: []}} = run("ai_direct_models.list", c.dev, %{"env_id" => c.prod.id})
+
+    # the slug is free again; a reused existing secret survives its provider
+    {:ok, _} =
+      Secrets.create(
+        %{org_id: c.org.id, project_id: c.p.id},
+        %{name: "SHARED", values: %{c.prod.id => "sk-shared"}},
+        "t"
+      )
+
+    {:ok, again} = project_provider(c, c.padmin, %{"api_key_secret" => "SHARED"})
+    assert again.key.secret_name == "SHARED"
+
+    assert {:ok, _} =
+             run("ai_providers.delete", c.padmin, %{
+               "org_id" => c.org.id,
+               "project_id" => c.p.id,
+               "id" => again.id
+             })
+
+    assert {:ok, _} = Secrets.get(c.p.id, "SHARED")
+  end
+end

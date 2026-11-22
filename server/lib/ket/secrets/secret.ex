@@ -26,5 +26,6 @@ defmodule Ket.Secrets.Secret do
     |> validate_format(:name, @name, message: "must match [A-Za-z_][A-Za-z0-9_-]{0,63}")
     |> validate_length(:description, max: 1000)
     |> unique_constraint(:name, name: :secrets_project_id_name_index)
+    |> unique_constraint(:name, name: :secrets_org_id_name_index)
   end
 end
