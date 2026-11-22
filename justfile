@@ -33,3 +33,8 @@ lint:
 release:
     pnpm --filter web build
     cd server && MIX_ENV=prod mix release --overwrite
+
+# Hand-run live smoke of the AI proxy against real providers (04 §21; never in CI, OD-72). Needs a running Ket and
+# KET_URL, KET_KEY, SMOKE_MODELS (see bench/ai-smoke/smoke.mjs)
+ai-smoke:
+    node bench/ai-smoke/smoke.mjs
