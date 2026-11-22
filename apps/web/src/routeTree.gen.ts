@@ -20,10 +20,12 @@ import { Route as AccountIndexRouteImport } from './routes/account.index'
 import { Route as AccountAppearanceRouteImport } from './routes/account.appearance'
 import { Route as AccountProfileRouteImport } from './routes/account.profile'
 import { Route as AccountSecurityRouteImport } from './routes/account.security'
+import { Route as AccountTokensRouteImport } from './routes/account.tokens'
 import { Route as SpikeGalleryRouteImport } from './routes/spike.gallery'
 import { Route as OrgProjectIndexRouteImport } from './routes/$org.$project.index'
 import { Route as OrgProjectEnvRouteImport } from './routes/$org.$project.$env'
 import { Route as OrgSettingsSplatRouteImport } from './routes/$org.settings.$'
+import { Route as OrgSettingsApiKeysRouteImport } from './routes/$org.settings.api-keys'
 import { Route as OrgProjectEnvIndexRouteImport } from './routes/$org.$project.$env.index'
 import { Route as OrgProjectEnvSplatRouteImport } from './routes/$org.$project.$env.$'
 import { Route as OrgProjectEnvScriptsScriptIdRouteImport } from './routes/$org.$project.$env.scripts.$scriptId'
@@ -83,6 +85,11 @@ const AccountSecurityRoute = AccountSecurityRouteImport.update({
   path: '/security',
   getParentRoute: () => AccountRoute,
 } as any)
+const AccountTokensRoute = AccountTokensRouteImport.update({
+  id: '/tokens',
+  path: '/tokens',
+  getParentRoute: () => AccountRoute,
+} as any)
 const SpikeGalleryRoute = SpikeGalleryRouteImport.update({
   id: '/spike/gallery',
   path: '/spike/gallery',
@@ -101,6 +108,11 @@ const OrgProjectEnvRoute = OrgProjectEnvRouteImport.update({
 const OrgSettingsSplatRoute = OrgSettingsSplatRouteImport.update({
   id: '/settings/$',
   path: '/settings/$',
+  getParentRoute: () => OrgRoute,
+} as any)
+const OrgSettingsApiKeysRoute = OrgSettingsApiKeysRouteImport.update({
+  id: '/settings/api-keys',
+  path: '/settings/api-keys',
   getParentRoute: () => OrgRoute,
 } as any)
 const OrgProjectEnvIndexRoute = OrgProjectEnvIndexRouteImport.update({
@@ -130,11 +142,13 @@ export interface FileRoutesByFullPath {
   '/account/appearance': typeof AccountAppearanceRoute
   '/account/profile': typeof AccountProfileRoute
   '/account/security': typeof AccountSecurityRoute
+  '/account/tokens': typeof AccountTokensRoute
   '/spike/gallery': typeof SpikeGalleryRoute
   '/$org/': typeof OrgIndexRoute
   '/account/': typeof AccountIndexRoute
   '/$org/$project/$env': typeof OrgProjectEnvRouteWithChildren
   '/$org/settings/$': typeof OrgSettingsSplatRoute
+  '/$org/settings/api-keys': typeof OrgSettingsApiKeysRoute
   '/$org/$project/': typeof OrgProjectIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
   '/$org/$project/$env/': typeof OrgProjectEnvIndexRoute
@@ -147,10 +161,12 @@ export interface FileRoutesByTo {
   '/account/appearance': typeof AccountAppearanceRoute
   '/account/profile': typeof AccountProfileRoute
   '/account/security': typeof AccountSecurityRoute
+  '/account/tokens': typeof AccountTokensRoute
   '/spike/gallery': typeof SpikeGalleryRoute
   '/$org': typeof OrgIndexRoute
   '/account': typeof AccountIndexRoute
   '/$org/settings/$': typeof OrgSettingsSplatRoute
+  '/$org/settings/api-keys': typeof OrgSettingsApiKeysRoute
   '/$org/$project': typeof OrgProjectIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
   '/$org/$project/$env': typeof OrgProjectEnvIndexRoute
@@ -167,11 +183,13 @@ export interface FileRoutesById {
   '/account/appearance': typeof AccountAppearanceRoute
   '/account/profile': typeof AccountProfileRoute
   '/account/security': typeof AccountSecurityRoute
+  '/account/tokens': typeof AccountTokensRoute
   '/spike/gallery': typeof SpikeGalleryRoute
   '/$org/': typeof OrgIndexRoute
   '/account/': typeof AccountIndexRoute
   '/$org/$project/$env': typeof OrgProjectEnvRouteWithChildren
   '/$org/settings/$': typeof OrgSettingsSplatRoute
+  '/$org/settings/api-keys': typeof OrgSettingsApiKeysRoute
   '/$org/$project/': typeof OrgProjectIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
   '/$org/$project/$env/': typeof OrgProjectEnvIndexRoute
@@ -189,11 +207,13 @@ export interface FileRouteTypes {
     | '/account/appearance'
     | '/account/profile'
     | '/account/security'
+    | '/account/tokens'
     | '/spike/gallery'
     | '/$org/'
     | '/account/'
     | '/$org/$project/$env'
     | '/$org/settings/$'
+    | '/$org/settings/api-keys'
     | '/$org/$project/'
     | '/$org/$project/$env/$'
     | '/$org/$project/$env/'
@@ -206,10 +226,12 @@ export interface FileRouteTypes {
     | '/account/appearance'
     | '/account/profile'
     | '/account/security'
+    | '/account/tokens'
     | '/spike/gallery'
     | '/$org'
     | '/account'
     | '/$org/settings/$'
+    | '/$org/settings/api-keys'
     | '/$org/$project'
     | '/$org/$project/$env/$'
     | '/$org/$project/$env'
@@ -225,11 +247,13 @@ export interface FileRouteTypes {
     | '/account/appearance'
     | '/account/profile'
     | '/account/security'
+    | '/account/tokens'
     | '/spike/gallery'
     | '/$org/'
     | '/account/'
     | '/$org/$project/$env'
     | '/$org/settings/$'
+    | '/$org/settings/api-keys'
     | '/$org/$project/'
     | '/$org/$project/$env/$'
     | '/$org/$project/$env/'
@@ -324,6 +348,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AccountSecurityRouteImport
       parentRoute: typeof AccountRoute
     }
+    '/account/tokens': {
+      id: '/account/tokens'
+      path: '/tokens'
+      fullPath: '/account/tokens'
+      preLoaderRoute: typeof AccountTokensRouteImport
+      parentRoute: typeof AccountRoute
+    }
     '/spike/gallery': {
       id: '/spike/gallery'
       path: '/spike/gallery'
@@ -350,6 +381,13 @@ declare module '@tanstack/react-router' {
       path: '/settings/$'
       fullPath: '/$org/settings/$'
       preLoaderRoute: typeof OrgSettingsSplatRouteImport
+      parentRoute: typeof OrgRoute
+    }
+    '/$org/settings/api-keys': {
+      id: '/$org/settings/api-keys'
+      path: '/settings/api-keys'
+      fullPath: '/$org/settings/api-keys'
+      preLoaderRoute: typeof OrgSettingsApiKeysRouteImport
       parentRoute: typeof OrgRoute
     }
     '/$org/$project/$env/': {
@@ -410,12 +448,14 @@ interface OrgRouteChildren {
   OrgProjectRoute: typeof OrgProjectRouteWithChildren
   OrgIndexRoute: typeof OrgIndexRoute
   OrgSettingsSplatRoute: typeof OrgSettingsSplatRoute
+  OrgSettingsApiKeysRoute: typeof OrgSettingsApiKeysRoute
 }
 
 const OrgRouteChildren: OrgRouteChildren = {
   OrgProjectRoute: OrgProjectRouteWithChildren,
   OrgIndexRoute: OrgIndexRoute,
   OrgSettingsSplatRoute: OrgSettingsSplatRoute,
+  OrgSettingsApiKeysRoute: OrgSettingsApiKeysRoute,
 }
 
 const OrgRouteWithChildren = OrgRoute._addFileChildren(OrgRouteChildren)
@@ -424,6 +464,7 @@ interface AccountRouteChildren {
   AccountAppearanceRoute: typeof AccountAppearanceRoute
   AccountProfileRoute: typeof AccountProfileRoute
   AccountSecurityRoute: typeof AccountSecurityRoute
+  AccountTokensRoute: typeof AccountTokensRoute
   AccountIndexRoute: typeof AccountIndexRoute
 }
 
@@ -431,6 +472,7 @@ const AccountRouteChildren: AccountRouteChildren = {
   AccountAppearanceRoute: AccountAppearanceRoute,
   AccountProfileRoute: AccountProfileRoute,
   AccountSecurityRoute: AccountSecurityRoute,
+  AccountTokensRoute: AccountTokensRoute,
   AccountIndexRoute: AccountIndexRoute,
 }
 

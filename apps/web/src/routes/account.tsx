@@ -1,10 +1,10 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
-import { Palette, ShieldCheck, UserRound } from "lucide-react";
+import { KeyRound, Palette, ShieldCheck, UserRound } from "lucide-react";
 import { AppShell, NavLink } from "@/components/shell/app-shell";
 import { requireMe } from "@/lib/guards";
 import { t } from "@/lib/i18n";
 
-// `/account/*` (08 §2.5 Global rows). Tokens (PATs, #146) and notifications arrive with their backends.
+// `/account/*` (08 §2.5 Global rows). Notifications arrive with their backend.
 export const Route = createFileRoute("/account")({
   beforeLoad: async ({ context, location }) => ({ me: await requireMe(context, location.href) }),
   head: () => ({ meta: [{ title: `${t("account.title")} · Ket` }] }),
@@ -26,6 +26,9 @@ function AccountLayout() {
           </NavLink>
           <NavLink href="/account/security" icon={<ShieldCheck aria-hidden />}>
             {t("account.security")}
+          </NavLink>
+          <NavLink href="/account/tokens" icon={<KeyRound aria-hidden />}>
+            {t("account.tokens")}
           </NavLink>
           <NavLink href="/account/appearance" icon={<Palette aria-hidden />}>
             {t("account.appearance")}

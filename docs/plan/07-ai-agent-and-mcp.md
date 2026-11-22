@@ -380,6 +380,7 @@ Legend: **Risk** R = read, W = write, D = destructive, E = egress, I = irreversi
 | `keys.create` | `keys:write` | W | ✗ (revoke) | v1 | The secret is shown once on a Ket page via URL, never in the model context. Grants are capped by the caller's permissions (01 §4.5); production grants confirm always. |
 | `keys.update` (name, description, IP allowlist, surfaces; grants can only shrink) / `keys.rotate` | `keys:write` | W | ✗ | v1 | Rotation keeps the old token valid for the grace period only (01 §4.3). |
 | `keys.usage` / `keys.check` (would this key be allowed Op X on env Y) | `keys:read` | R | — | v1 | |
+| `keys.audit` (audit entries made with or about a key's rotation family) | `keys:read` | R | — | v1 | Added (Milestone B, #146). |
 | `keys.revoke` | `keys:write` | I | ✗ | v1 | |
 | `members.list` / `members.invite` | `members:read` / `members:manage` | R / E | —/✗ | v1 | An invite sends email, so it is E. |
 
