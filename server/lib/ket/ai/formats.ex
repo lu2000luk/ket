@@ -31,6 +31,11 @@ defmodule Ket.AI.Formats do
   Decisions (04 §24.7, #144): `:or_decision` (OpenRouter Decisions: `state`, `questions`, `assets?`, checked by
   `Ket.AI.Decisions.validate/1`), kind `decision`, never streamed, errors in the OpenAI envelope; `items` is the
   question count and the input estimate the body bytes / 4.
+
+  Videos (04 §24.4, #142): `:oa_video` (OpenRouter's videos shape: `prompt` a non-empty string, `duration` a
+  number of seconds above 0 and at most 600, `resolution`, `aspect_ratio`, `size`, `seconds` and `user` strings,
+  `generate_audio` a boolean, `image` a string (URL or data URL) or an object, `callback_url` an http(s) URL of at
+  most 2048 bytes). The estimate is the prompt's bytes / 4 and `duration` (default 8) seconds of video.
   """
   alias Ket.AI.{Audio, Decisions, Usage}
   alias Ket.Error
@@ -46,6 +51,7 @@ defmodule Ket.AI.Formats do
           | :oa_speech
           | :oa_transcribe
           | :or_decision
+          | :oa_video
   @type request :: %{
           format: format(),
           kind: atom(),
@@ -138,6 +144,7 @@ defmodule Ket.AI.Formats do
   def kind(:oa_speech), do: :tts
   def kind(:oa_transcribe), do: :stt
   def kind(:or_decision), do: :decision
+  def kind(:oa_video), do: :video
   def kind(_), do: :chat
 
   @max_inputs 2048
@@ -236,9 +243,51 @@ defmodule Ket.AI.Formats do
          do: {:ok, %{items: n, est_input_tokens: div(byte_size(raw) + 3, 4)}}
   end
 
+  defp kind_body(:oa_video, b, _raw) do
+    with {:ok, prompt} <- prompt(b["prompt"]),
+         {:ok, secs} <- duration(b["duration"]),
+         :ok <- strings(b, ~w(resolution aspect_ratio size seconds user)),
+         :ok <- bool(b, "generate_audio"),
+         :ok <- reference_image(b["image"]),
+         :ok <- callback_url(b["callback_url"]) do
+      {:ok,
+       %{
+         items: 1,
+         est_input_tokens: div(byte_size(prompt) + 3, 4),
+         est_units: %{video_seconds: secs}
+       }}
+    end
+  end
+
   defp kind_body(_chat, _b, raw), do: {:ok, %{est_input_tokens: div(byte_size(raw), 4)}}
 
   @max_images 10
+  @default_video_seconds 8
+  @max_video_seconds 600
+
+  @doc "The seconds of video a request without `duration` is estimated at (04 §24.4)."
+  def default_video_seconds, do: @default_video_seconds
+
+  defp duration(d) when d in [nil, :null], do: {:ok, @default_video_seconds}
+
+  defp duration(d) when is_number(d) and d > 0 and d <= @max_video_seconds, do: {:ok, d}
+
+  defp duration(_),
+    do: bad_input("duration is a number of seconds above 0 and at most #{@max_video_seconds}")
+
+  defp reference_image(i) when i in [nil, :null] or is_binary(i) or is_map(i), do: :ok
+  defp reference_image(_), do: bad_input("image is a URL, a data URL or an object")
+
+  defp callback_url(u) when u in [nil, :null], do: :ok
+
+  defp callback_url(u) when is_binary(u) and byte_size(u) <= 2048 do
+    case Ket.Egress.parse(u) do
+      {:ok, _} -> :ok
+      _ -> bad_input("callback_url is an http(s) URL")
+    end
+  end
+
+  defp callback_url(_), do: bad_input("callback_url is an http(s) URL of at most 2048 bytes")
 
   defp prompt(p) when is_binary(p) and p != "", do: {:ok, p}
   defp prompt(_), do: bad_input("prompt is a non-empty string")
@@ -457,7 +506,8 @@ defmodule Ket.AI.Formats do
              :oa_image,
              :oa_speech,
              :oa_transcribe,
-             :or_decision
+             :or_decision,
+             :oa_video
            ] do
     :json.encode(%{
       "error" => %{

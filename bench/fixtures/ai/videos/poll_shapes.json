@@ -1,0 +1,35 @@
+{
+  "note": "Handwritten provider job answers (04 §24.4) and what Ket.AI.Videos.parse/1 reads from them: status, progress, outputs (index, mime, bytes, url), video_seconds, upstream cost in micro-USD, error. Asserted in server/test/ket_web/ai_videos_test.exs. [verify] against the live OpenRouter and OpenAI-compatible APIs in the smoke.",
+  "cases": [
+    {
+      "name": "openrouter completed",
+      "body": {"id": "job_1", "generation_id": "gen_1", "status": "completed", "unsigned_urls": ["https://cdn.example.com/v/1.mp4?sig=x", "https://cdn.example.com/v/2.mp4?sig=y"], "usage": {"cost": 1.2}},
+      "expect": {"status": "completed", "progress": null, "outputs": [{"index": 0, "mime": null, "bytes": null, "url": "https://cdn.example.com/v/1.mp4?sig=x"}, {"index": 1, "mime": null, "bytes": null, "url": "https://cdn.example.com/v/2.mp4?sig=y"}], "video_seconds": 0, "cost_micros": 1200000, "error": null}
+    },
+    {
+      "name": "openrouter pending",
+      "body": {"id": "job_1", "status": "pending", "polling_url": "/api/v1/videos/job_1"},
+      "expect": {"status": "queued", "progress": null, "outputs": [], "video_seconds": 0, "cost_micros": null, "error": null}
+    },
+    {
+      "name": "openai in progress",
+      "body": {"id": "video_1", "object": "video", "status": "in_progress", "progress": 33.3, "seconds": "8", "size": "1280x720"},
+      "expect": {"status": "in_progress", "progress": 33, "outputs": [], "video_seconds": 8, "cost_micros": null, "error": null}
+    },
+    {
+      "name": "openai failed",
+      "body": {"id": "video_1", "object": "video", "status": "failed", "error": {"code": "moderation_blocked", "message": "blocked"}},
+      "expect": {"status": "failed", "progress": null, "outputs": [], "video_seconds": 0, "cost_micros": null, "error": {"code": "moderation_blocked", "message": "blocked"}}
+    },
+    {
+      "name": "compatible server with outputs and usage",
+      "body": {"id": "v9", "status": "succeeded", "outputs": [{"mime": "video/webm", "bytes": 2048, "url": "/files/v9.webm"}], "usage": {"video_seconds": 5.5}, "error": "ignored text"},
+      "expect": {"status": "completed", "progress": null, "outputs": [{"index": 0, "mime": "video/webm", "bytes": 2048, "url": "/files/v9.webm"}], "video_seconds": 5.5, "cost_micros": null, "error": {"code": "upstream_error", "message": "ignored text"}}
+    },
+    {
+      "name": "unknown status",
+      "body": {"id": "v9", "status": "warming_up"},
+      "expect": {"status": null, "progress": null, "outputs": [], "video_seconds": 0, "cost_micros": null, "error": null}
+    }
+  ]
+}

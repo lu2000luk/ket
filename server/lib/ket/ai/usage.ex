@@ -219,7 +219,17 @@ defmodule Ket.AI.Usage do
     usage(
       max(int(u, "input_tokens"), int(u, "total_input_tokens")),
       max(int(u, "output_tokens"), int(u, "total_output_tokens")),
-      audio_seconds_in: seconds(u["seconds"]),
+      audio_seconds_in: seconds(u["seconds"]) || 0,
+      upstream_cost_micros: cost(u["cost"])
+    )
+  end
+
+  # a video job's usage (04 §24.4): `video_seconds` (or OpenAI's `seconds`, a number or a numeric string)
+  def normalize(:oa_video, u) do
+    usage(
+      max(int(u, "input_tokens"), int(u, "prompt_tokens")),
+      max(int(u, "output_tokens"), int(u, "completion_tokens")),
+      video_seconds: seconds(u["video_seconds"]) || seconds(u["seconds"]) || 0,
       upstream_cost_micros: cost(u["cost"])
     )
   end
@@ -282,8 +292,18 @@ defmodule Ket.AI.Usage do
 
   defp int(_, _), do: 0
 
-  defp seconds(s) when is_number(s) and s >= 0, do: s
-  defp seconds(_), do: 0
+  @doc "A non-negative number of seconds from a number or a numeric string; nil otherwise."
+  @spec seconds(term()) :: number() | nil
+  def seconds(s) when is_number(s) and s >= 0, do: s
+
+  def seconds(s) when is_binary(s) do
+    case Float.parse(s) do
+      {n, ""} when n >= 0 -> if n == trunc(n), do: trunc(n), else: n
+      _ -> nil
+    end
+  end
+
+  def seconds(_), do: nil
 
   # OpenRouter BYOK: `cost` is only OpenRouter's fee (a few % of the inference), the provider's spend is
   # `cost_details.upstream_inference_cost`; Ket's own rewritten usage sets both to the same total, so equal is not summed

@@ -66,7 +66,9 @@ defmodule Ket.Error do
     # the provider could not be reached, or broke a stream mid-way (04 §3.5, as built)
     upstream_error: 502,
     # a model name with an unknown variant suffix (04 §25.1)
-    invalid_model_variant: 400
+    invalid_model_variant: 400,
+    # a video job's output is neither stored nor still at the provider (04 §24.4)
+    output_expired: 410
   }
 
   @spec new(atom(), String.t(), map()) :: t()

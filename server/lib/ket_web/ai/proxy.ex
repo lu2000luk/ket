@@ -97,6 +97,12 @@ defmodule KetWeb.AI.Proxy do
   `plugins`, `web_engine`, `search_requests`, `search_cost_micros`, `files_parsed`, `plugin_usage` and `healed`.
   shortcut: the plugin run is prepared once, on the first usable target, and reused on fallback targets.
 
+  Videos (04 §24.4, #142): `POST /ai/v1/videos` (`:oa_video`) is submitted like any request to `openrouter` or
+  an `openai` provider with `settings.supports_video` (`callback_url` removed from the upstream body; a `vk` key
+  may name one only on its `callback_hosts`). The provider's acceptance becomes a job (`Ket.AI.Videos.accept/2`)
+  and the client gets `202 {id: air_…, object: "video.job", status, polling_url}`; no request event is emitted
+  then, the job emits the single one at its terminal state. The job routes are `KetWeb.AI.Videos`.
+
   Every request ends with the telemetry event `[:ket, :ai, :request]` (measurements `duration_us`, `overhead_us`
   (Ket's own time, §3.2), `ttft_us`; metadata ids, formats, `status`, `abort_action`, `usage`, `usage_estimated`,
   `finish_reason`, `cost_micros`, `uncached_cost_micros`, `cache_savings_micros`, `sticky`, `cache_reset_reason`,
@@ -168,7 +174,8 @@ defmodule KetWeb.AI.Proxy do
     Text,
     Transforms,
     Translate,
-    Usage
+    Usage,
+    Videos
   }
 
   alias Ket.AI.Adapter.Custom
@@ -440,6 +447,7 @@ defmodule KetWeb.AI.Proxy do
          :ok <- kind_ok(t, req.kind),
          {:ok, [t | _] = targets} <- kind_targets(targets, req, snap),
          :ok <- documents_ok(req, t, snap),
+         :ok <- video_ok(req, auth, snap),
          {:ok, obs} <- identity(conn, auth, observe_fields(conn, auth, req)),
          ctx = %{
            base: req,
@@ -472,6 +480,7 @@ defmodule KetWeb.AI.Proxy do
            media: Map.get(snap, :media, Media.defaults()),
            project_id: Map.get(snap, :project_id),
            base_url: base_url(conn),
+           video_ttl_min: Map.get(snap, :video_ttl_min, Videos.ttl_min(nil)),
            # conversations are chat-only (04 §24.1)
            conversation_id: if(req.kind == :chat, do: AI.header(conn, "ket-conversation-id")),
            client_headers: conn.req_headers,
@@ -545,7 +554,7 @@ defmodule KetWeb.AI.Proxy do
              attempt: %Attempt{
                format: kind_egress || base.format,
                upstream_model: t.upstream_model,
-               body: attempt_body(req),
+               body: req |> attempt_body() |> upstream_body(req.kind),
                op: req.op,
                forward_provider_prefs: Map.get(t, :forward_provider_prefs, false),
                # Google speech streams only for headerless PCM; WAV comes unary (04 §24.5)
@@ -1106,6 +1115,14 @@ defmodule KetWeb.AI.Proxy do
 
   defp images_ok(_req, _egress, _snap), do: :ok
 
+  # 04 §24.4: a vk key names a callback_url only on its allowed hosts
+  defp video_ok(%{kind: :video, body: body}, auth, snap), do: Videos.callback_ok(body, auth, snap)
+  defp video_ok(_req, _auth, _snap), do: :ok
+
+  # Ket delivers the video callback itself (signed, SSRF-guarded); the provider never sees the URL
+  defp upstream_body(body, :video) when is_map(body), do: Map.delete(body, "callback_url")
+  defp upstream_body(body, _kind), do: body
+
   # output links start with the public URL (KET_PUBLIC_URL), else the address the client used
   defp base_url(conn) do
     case Application.get_env(:ket, :boot, [])[:public_url] do
@@ -1574,6 +1591,7 @@ defmodule KetWeb.AI.Proxy do
             ctx = log_attempt(ctx, %{status: s})
 
             cond do
+              ctx.req.kind == :video -> video(conn, ctx, r, n, t_sent)
               ctx.req.kind == :tts -> speech(conn, ctx, r, n, t_sent)
               ctx.req.stream -> stream(conn, ctx, r, n, t_sent)
               true -> whole(conn, ctx, r, n, t_sent)
@@ -1745,6 +1763,51 @@ defmodule KetWeb.AI.Proxy do
 
     emit(ctx, n, fields, now_us(), 0)
     conn
+  end
+
+  # --- video jobs (04 §24.4) -----------------------------------------------------------------------------------------
+
+  # the provider accepted the job: the job row, then `202`; the request row is emitted at the terminal state
+  defp video(conn, ctx, r, n, t_sent) do
+    case Relay.read_body(r, @error_body_max, ctx.cfg.ttfb_timeout_ms) do
+      {:ok, body} ->
+        info = %{
+          rid: ctx.rid,
+          auth: ctx.auth,
+          project_id: ctx.project_id,
+          target: ctx.target,
+          model: ctx.target[:alias] || ctx.req.model,
+          body: ctx.attempt.body,
+          callback_url: ctx.req.body["callback_url"],
+          est_seconds: ctx.req.est_units.video_seconds,
+          entry_data: video_entry_data(ctx),
+          attempts: n,
+          ttl_min: ctx.video_ttl_min
+        }
+
+        case Videos.accept(info, body) do
+          {:ok, job} ->
+            conn
+            |> ket_headers(ctx, r, n)
+            |> server_timing(t_sent - ctx.t0)
+            |> put_resp_content_type("application/json")
+            |> send_resp(202, Jason.encode!(Videos.submitted(job)))
+
+          {:error, e} ->
+            fail(conn, ctx, e, n)
+        end
+
+      {:error, :timeout} ->
+        fail(conn, ctx, Error.new(:upstream_timeout, "the provider did not finish in time"), n)
+
+      {:error, _} ->
+        fail(conn, ctx, Error.new(:upstream_error, "the provider closed the connection"), n)
+    end
+  end
+
+  defp video_entry_data(%{target: t, snap: snap}) do
+    e = Catalog.entry(t.provider, t.upstream_model, snap.overrides)
+    e && e.data
   end
 
   # --- non-streamed -----------------------------------------------------------------------------------------------

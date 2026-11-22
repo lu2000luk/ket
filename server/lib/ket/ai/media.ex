@@ -144,11 +144,76 @@ defmodule Ket.AI.Media do
 
   defp store_one(item, out, _at, _opts), do: {item, out}
 
-  defp sniff(<<0x89, "PNG", _::binary>>), do: {"image/png", "png"}
-  defp sniff(<<0xFF, 0xD8, _::binary>>), do: {"image/jpeg", "jpg"}
-  defp sniff(<<"RIFF", _::binary-size(4), "WEBP", _::binary>>), do: {"image/webp", "webp"}
-  defp sniff(<<"GIF8", _::binary>>), do: {"image/gif", "gif"}
-  defp sniff(_), do: {"application/octet-stream", "bin"}
+  @doc "The mime type and file extension of a media payload, from its first bytes."
+  @spec sniff(binary()) :: {String.t(), String.t()}
+  def sniff(<<0x89, "PNG", _::binary>>), do: {"image/png", "png"}
+  def sniff(<<0xFF, 0xD8, _::binary>>), do: {"image/jpeg", "jpg"}
+  def sniff(<<"RIFF", _::binary-size(4), "WEBP", _::binary>>), do: {"image/webp", "webp"}
+  def sniff(<<"GIF8", _::binary>>), do: {"image/gif", "gif"}
+  def sniff(<<_::binary-size(4), "ftypqt", _::binary>>), do: {"video/quicktime", "mov"}
+  def sniff(<<_::binary-size(4), "ftyp", _::binary>>), do: {"video/mp4", "mp4"}
+  def sniff(<<0x1A, 0x45, 0xDF, 0xA3, _::binary>>), do: {"video/webm", "webm"}
+  def sniff(_), do: {"application/octet-stream", "bin"}
+
+  @doc """
+  Stores the file at `path` as output `index` of request `rid` (04 §24.8, a video job's copy): `{:ok, %{mime, bytes,
+  ref}}`. The mime type is sniffed from the first bytes, else `mime`.
+  """
+  @spec store_file(map(), String.t(), non_neg_integer(), String.t(), String.t() | nil) ::
+          {:ok, map()} | {:error, term()}
+  # `path` is a temp file Ket.AI.Videos wrote, never request input
+  # sobelow_skip ["Traversal.FileModule"]
+  def store_file(scope, rid, index, path, mime) do
+    head =
+      case File.open(path, [:read, :binary], &IO.binread(&1, 16)) do
+        {:ok, b} when is_binary(b) -> b
+        _ -> ""
+      end
+
+    {sniffed, ext} = sniff(head)
+    mime = if sniffed == "application/octet-stream" and is_binary(mime), do: mime, else: sniffed
+    k = key(scope, rid, Integer.to_string(index), ext, time(rid))
+
+    with {:ok, _} <- Storage.put(k, File.stream!(path, 65_536)),
+         do: {:ok, %{mime: mime, bytes: File.stat!(path).size, ref: k}}
+  end
+
+  @doc """
+  Writes the manifest of request `rid` (who may read its outputs at `/ai/v1/outputs`): `outputs` are maps with
+  `index`, `mime`, `bytes` and `ref` (atom or string keys).
+  """
+  @spec put_manifest(map(), String.t(), String.t(), atom() | String.t(), [map()]) ::
+          {:ok, non_neg_integer()} | {:error, term()}
+  def put_manifest(scope, rid, key_id, key_kind, outputs) do
+    manifest = %{
+      "key_id" => key_id,
+      "key_kind" => to_string(key_kind),
+      "outputs" =>
+        for(
+          o <- outputs,
+          do: %{
+            "index" => o[:index] || o["index"],
+            "mime" => o[:mime] || o["mime"],
+            "bytes" => o[:bytes] || o["bytes"],
+            "ref" => o[:ref] || o["ref"]
+          }
+        )
+    }
+
+    Storage.put(key(scope, rid, "manifest", "json", time(rid)), Jason.encode!(manifest))
+  end
+
+  @doc "Deletes every stored output of request `rid` and its manifest. Returns how many objects it removed."
+  @spec delete_outputs(map(), String.t()) :: non_neg_integer()
+  def delete_outputs(scope, rid) do
+    # the request's folder: `<…>/ai-media/<yyyy>/<mm>/<air_id>/`
+    prefix = scope |> key(rid, "x", "bin", time(rid)) |> String.replace_suffix("/x.bin", "")
+
+    case Storage.list(prefix, limit: 10_000) do
+      {:ok, keys} -> Enum.count(keys, &(Storage.delete(&1) == :ok))
+      {:error, _} -> 0
+    end
+  end
 
   defp key(scope, rid, name, ext, at), do: Storage.key(scope, @kind, rid <> "/" <> name, ext, at)
 

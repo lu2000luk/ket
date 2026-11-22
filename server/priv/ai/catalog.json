@@ -33,7 +33,8 @@
       "cohere/rerank-v3.5": {"kind": "rerank", "name": "Cohere: Rerank 3.5 [verify]", "context_window": 4096, "max_documents": 1000, "price_search_unit": 2000, "cache_mode": "none"},
       "google/gemini-2.5-flash-image": {"kind": "image", "name": "Google: Gemini 2.5 Flash Image [verify]", "context_window": 32768, "price_input": 300000, "price_output": 30000000, "cache_mode": "none"},
       "typesafe/jev-1.14": {"kind": "decision", "name": "TypeSafe: Jev 1.14 [verify]", "price_input": 42000, "price_output": 0, "cache_mode": "none", "capabilities": ["vision"]},
-      "~typesafe/jev-latest": {"kind": "decision", "name": "TypeSafe: Jev (latest) [verify]", "price_input": 42000, "price_output": 0, "cache_mode": "none", "capabilities": ["vision"]}
+      "~typesafe/jev-latest": {"kind": "decision", "name": "TypeSafe: Jev (latest) [verify]", "price_input": 42000, "price_output": 0, "cache_mode": "none", "capabilities": ["vision"]},
+      "google/veo-3.1": {"kind": "video", "name": "Google: Veo 3.1 [verify]", "price_video_second": 400000, "unit_prices": {"video_second": {"720p": 200000, "1080p": 400000}}, "cache_mode": "none"}
     }
   }
 }

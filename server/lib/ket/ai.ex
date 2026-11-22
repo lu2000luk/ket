@@ -54,6 +54,9 @@ defmodule Ket.AI do
   `Ket.AI.Evals.Scorer` (evaluator kinds), `Ket.AI.Evals.Runner` (`Ket.AI.Jobs.EvalRun`, `Ket.AI.Jobs.OnlineEval`,
   queue `ai_async`) and `Ket.AI.Evals.Results` (ClickHouse `ai_eval_results`); Ops `ai_eval_datasets.*`,
   `ai_evaluators.*`, `ai_eval_runs.*`, `ai_online_evals.*`, `ai_eval_results.list` and `ai_evals.score`.
+  Video jobs (#142): `Ket.AI.Videos` (submit acceptance, polling, terminal accounting, callbacks, content) over
+  `Ket.AI.Job` rows, polled by `Ket.AI.Jobs.Video` on queue `ai_async`, resumed by `Ket.AI.Jobs.VideoSweep`, delivered
+  by `Ket.AI.Jobs.VideoCallback`; Ops `ai_jobs.*`.
   """
   use Boundary,
     deps: [
@@ -123,6 +126,7 @@ defmodule Ket.AI do
       IR,
       IR.Request,
       Internal,
+      Job,
       Jobs.CatalogSync,
       Jobs.ConversationsEnded,
       Jobs.EvalRun,
@@ -130,6 +134,9 @@ defmodule Ket.AI do
       Jobs.FileParsePrune,
       Jobs.OnlineEval,
       Jobs.PruneMedia,
+      Jobs.Video,
+      Jobs.VideoCallback,
+      Jobs.VideoSweep,
       Media,
       ModelAlias,
       OnlineEval,
@@ -197,14 +204,16 @@ defmodule Ket.AI do
       Usage,
       VirtualKey,
       Variants,
+      Videos,
       Window
     ]
 
   @doc false
   # Oban: the daily catalog sync (04 §6.1; the job itself checks KET_AI_CATALOG_SYNC), the daily prune of stored
   # AI body objects (§12.2), the idle-conversation sweep that fires ai.conversation.ended (04 §9), media retention
-  # (§24.8), the file-parser cache prune (§25.2), the stale eval run sweep (§15.3); queue `ai_async` (01 §7.5) runs
-  # the satisfaction jobs (§13.3) and eval runs; `ai_online` runs online eval scoring (never behind runs)
+  # (§24.8), the file-parser cache prune (§25.2), the stale eval run sweep (§15.3), the video job resume sweep every
+  # minute (§24.4); queue `ai_async` (01 §7.5) runs the satisfaction jobs (§13.3), eval runs and video polls and
+  # callbacks; `ai_online` runs online eval scoring (never behind runs)
   def jobs,
     do: [
       queues: [ai_async: 10, ai_online: 4],
@@ -217,7 +226,8 @@ defmodule Ket.AI do
         Ket.AI.Satisfaction.Jobs.Sweep.cron(),
         Ket.AI.Satisfaction.Jobs.Train.cron(),
         Ket.AI.Satisfaction.Jobs.Evaluate.cron(),
-        Ket.AI.Jobs.EvalSweep.cron()
+        Ket.AI.Jobs.EvalSweep.cron(),
+        Ket.AI.Jobs.VideoSweep.cron()
       ]
     ]
 end
