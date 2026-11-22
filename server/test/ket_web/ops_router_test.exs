@@ -186,6 +186,16 @@ defmodule KetWeb.OpsRouterTest do
 
     assert %{status: 401} = call(:get, "/api/v1/environments/#{c.env}/flags", "ket_sk_nope")
     assert %{status: 401} = call(:get, "/api/v1/environments/#{c.env}/flags", c.rest_less)
+    # the live tail checks the surface too
+    assert %{status: 401} = call(:get, "/api/v1/environments/#{c.env}/events/tail", c.rest_less)
+
+    # the scheme is case-insensitive
+    lower =
+      Plug.Test.conn(:get, "/api/v1/environments/#{c.env}/flags")
+      |> Plug.Conn.put_req_header("authorization", "bearer " <> c.sk)
+      |> dispatch()
+
+    assert lower.status == 200
 
     conn = call(:get, "/api/v1/environments/#{c.env}/flags", c.pk)
     assert conn.status == 403
@@ -224,18 +234,44 @@ defmodule KetWeb.OpsRouterTest do
       assert conn.status == 409
       assert %{"code" => "conflict"} = json(conn)
 
-      bad = call(:post, "/api/v1/projects/#{c.prj}/flags", c.sk, %{}, [{"idempotency-key", "k3"}])
+      bad =
+        call(:post, "/api/v1/projects/#{c.prj}/flags", c.sk, %{}, [
+          {"idempotency-key", "k3"},
+          {"x-request-id", "first"}
+        ])
 
       again =
-        call(:post, "/api/v1/projects/#{c.prj}/flags", c.sk, %{}, [{"idempotency-key", "k3"}])
+        call(:post, "/api/v1/projects/#{c.prj}/flags", c.sk, %{}, [
+          {"idempotency-key", "k3"},
+          {"x-request-id", "retry"}
+        ])
 
       assert bad.status == 400 and again.status == 400
       assert header(again, "idempotent-replayed") == "true"
+      # the replayed problem names the retry, not the first request
+      assert %{"request_id" => "first"} = json(bad)
+      assert %{"request_id" => "retry", "code" => "invalid_input"} = json(again)
     end
 
-    test "a key over 255 bytes is refused", c do
+    test "a key over 255 bytes or not printable ASCII is refused", c do
       conn = create_flag(c, "long", [{"idempotency-key", String.duplicate("k", 256)}])
       assert conn.status == 400
+      conn = create_flag(c, "bin", [{"idempotency-key", <<0xFF, 0xFE>>}])
+      assert conn.status == 400
+      assert %{"code" => "invalid_input"} = json(conn)
+    end
+
+    test "a batch calling a secret_output Op keeps no body: its retry is a conflict", c do
+      reveal = %{
+        ops: [%{name: "secrets.reveal", input: %{project_id: c.prj, env_id: c.env, name: "NOPE"}}]
+      }
+
+      first = call(:post, "/api/v1/batch", c.sk, reveal, [{"idempotency-key", "s1"}])
+      assert first.status == 200, first.resp_body
+      retry = call(:post, "/api/v1/batch", c.sk, reveal, [{"idempotency-key", "s1"}])
+      assert retry.status == 409
+      assert %{"code" => "conflict"} = json(retry)
+      assert header(retry, "idempotent-replayed") == nil
     end
   end
 

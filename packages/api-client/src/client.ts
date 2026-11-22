@@ -149,10 +149,11 @@ export function buildRequest(
   let path = route.path;
   for (const p of route.pathParams) {
     const v = rest[p];
-    if (v === undefined || v === null || v === "")
+    // `.`/`..` would be normalized by fetch into another route
+    if (v === undefined || v === null || v === "" || v === "." || v === "..")
       throw new KetApiError({
         code: "invalid_input",
-        message: `${name}: ${p} is required`,
+        message: `${name}: ${p} is required (and not . or ..)`,
         status: 0,
         details: { errors: [{ path: `#/${p}`, message: "required" }] },
         op: name,
@@ -240,7 +241,8 @@ export class Client {
       );
       yield page;
       const next = (page as { next?: string | null }).next;
-      if (!next) return;
+      // a server repeating a cursor would loop forever
+      if (!next || next === after) return;
       after = next;
     }
   }
@@ -403,7 +405,18 @@ export class Client {
 
 async function readJson(res: Response): Promise<unknown> {
   const text = await res.text();
-  return text === "" ? undefined : JSON.parse(text);
+  if (text === "") return undefined;
+  try {
+    return JSON.parse(text);
+  } catch {
+    // e.g. an HTML page from a proxy answering 200
+    throw new KetApiError({
+      code: "internal",
+      message: "the response is not JSON",
+      status: res.status,
+      requestId: res.headers.get("x-request-id"),
+    });
+  }
 }
 
 function parseData(text: string): unknown {

@@ -46,6 +46,7 @@ defmodule Ket.Ops.Environments.IdentityRotate do
     output: Output,
     http: {:post, "/api/v1/environments/:env_id/identity/rotate"},
     risk: :write,
+    secret_output: true,
     toolset: :projects,
     # the result is a secret: never handed to a model (07 §2.2)
     exposure: [:rest],

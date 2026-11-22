@@ -427,6 +427,7 @@ defmodule Ket.Ops.Secrets.Reveal do
     toolset: :scripts,
     confirm: :always,
     exposure: [:rest],
+    secret_output: true,
     examples: [
       %{
         input: Map.merge(Schemas.ids(), %{name: "DISCORD_WEBHOOK"}),

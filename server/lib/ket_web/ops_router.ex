@@ -15,8 +15,10 @@ defmodule KetWeb.OpsRouter do
   4. Input: path params (URL-decoded), plus the query string for GET/DELETE or the JSON object body for
      POST/PUT/PATCH (≤ 8 MiB). Query values for array or object fields may be JSON text (`["a","b"]`) or, for
      arrays, comma-separated; numbers and booleans are cast by the Op's input schema.
-  5. `Idempotency-Key` on a non-GET request (`Ket.Idempotency`): a retry gets the stored response
-     (`idempotent-replayed: true`).
+  5. `Idempotency-Key` (1 to 255 printable ASCII) on a non-GET request (`Ket.Idempotency`): a retry gets the
+     stored response (`idempotent-replayed: true`, a problem with the retry's `request_id`). Transient answers
+     (5xx, 408, 423, 429, any `retry_after`; a batch with such an item) and crashes release the key instead; an Op
+     with `secret_output` (or a batch calling one) keeps no body, its retry is a `conflict`.
   6. `Ket.Ops.run/4` (cast, authz, confirm gate, audit with ip and user agent), then `200` with the output as
      JSON, or RFC 9457 problem+json (`KetWeb.Problem`) for a `%Ket.Error{}`. A deprecated Op (`deprecated:` in
      `use Ket.Op`) adds `Deprecation`, `Sunset` and `Link` headers and counts `ket_api_deprecated_calls_total`.
@@ -119,18 +121,19 @@ defmodule KetWeb.OpsRouter do
        do: openapi(conn)
 
   defp route(%{method: "POST", path_info: ["api", "v1", "batch"]} = conn, rid),
-    do: serve(conn, rid, &batch_cost/1, &batch/3)
+    do: serve(conn, rid, &batch_cost/1, &batch_mode/3)
 
   defp route(conn, rid) do
     case match(conn.method, conn.path_info) do
       # the stream authenticates and re-checks on its own heartbeat
       {:ok, "events.tail", %{"env_id" => env_id}} ->
-        EventsTail.call(conn, env_id)
+        EventsTail.call(conn, env_id, rid)
 
       {:ok, name, path_params} ->
         {:ok, op} = Ops.fetch(name)
         conn = deprecation(conn, op)
-        serve(conn, rid, fn _ -> 1 end, &run_op(&1, &2, &3, op, path_params))
+        mode = if op.secret_output, do: :secret, else: :store
+        serve(conn, rid, fn _ -> 1 end, &{run_op(&1, &2, &3, op, path_params), mode})
 
       {:error, :method_not_allowed} ->
         Problem.send(conn, Error.new(:method_not_allowed, "method not allowed on this route"))
@@ -140,8 +143,8 @@ defmodule KetWeb.OpsRouter do
     end
   end
 
-  # authenticate → body → rate limit → idempotency → `fun.(conn, actor, body)`, which answers `{:ok, output}` or
-  # `{:error, %Ket.Error{}}`
+  # authenticate → body → rate limit → idempotency → `fun.(conn, actor, body)`, which answers `{result, mode}`:
+  # `{:ok, output}` or `{:error, %Ket.Error{}}`, and `:store | :secret | :release` for an `Idempotency-Key`
   defp serve(conn, rid, cost, fun) do
     with {:ok, actor} <- authenticate(conn, rid),
          {:ok, body, raw, conn} <- read_json(conn),
@@ -161,11 +164,11 @@ defmodule KetWeb.OpsRouter do
 
   # shortcut: bearer keys only; the `ket_session` cookie (with `x-ket-csrf` on writes) joins here with #98
   defp authenticate(conn, rid) do
-    with ["Bearer " <> token | _] <- get_req_header(conn, "authorization"),
-         {:ok, actor} <- Keys.authenticate(String.trim(token), "rest") do
+    with token when is_binary(token) <- EventsTail.bearer(conn),
+         {:ok, actor} <- Keys.authenticate(token, "rest") do
       {:ok, %{actor | request_id: rid}}
     else
-      [] ->
+      nil ->
         {:error, Error.new(:unauthenticated, "missing credentials: authorization: Bearer <key>")}
 
       _ ->
@@ -217,44 +220,93 @@ defmodule KetWeb.OpsRouter do
     end
   end
 
-  defp idempotent(%{method: "GET"} = conn, _actor, _raw, fun), do: answer(conn, fun.())
+  defp idempotent(%{method: "GET"} = conn, _actor, _raw, fun), do: answer(conn, elem(fun.(), 0))
 
   defp idempotent(conn, actor, raw, fun) do
     case get_req_header(conn, "idempotency-key") do
       [] ->
-        answer(conn, fun.())
+        answer(conn, elem(fun.(), 0))
 
-      [key | _] when byte_size(key) in 1..255 ->
-        scope = "#{actor.kind}:#{actor.key_id || actor.id}"
-
-        hash =
-          :crypto.hash(:sha256, [
-            conn.method,
-            " ",
-            conn.request_path,
-            "?",
-            conn.query_string,
-            "\n",
-            raw
-          ])
-
-        case Idempotency.begin(scope, key, hash) do
-          :new ->
-            {status, body} = encode(conn, fun.())
-            Idempotency.finish(scope, key, status, body)
-            send_encoded(conn, status, body)
-
-          {:replay, status, body} ->
-            conn |> put_resp_header("idempotent-replayed", "true") |> send_encoded(status, body)
-
-          {:error, %Error{} = e} ->
-            Problem.send(conn, e)
-        end
-
-      _ ->
-        Problem.send(conn, Error.new(:invalid_input, "Idempotency-Key must be 1 to 255 bytes"))
+      [key | _] ->
+        if Regex.match?(~r/\A[\x20-\x7e]{1,255}\z/, key),
+          do: keyed(conn, actor, raw, key, fun),
+          else:
+            Problem.send(
+              conn,
+              Error.new(
+                :invalid_input,
+                "Idempotency-Key must be 1 to 255 printable ASCII characters"
+              )
+            )
     end
   end
+
+  defp keyed(conn, actor, raw, key, fun) do
+    scope = "#{actor.kind}:#{actor.key_id || actor.id}"
+
+    hash =
+      :crypto.hash(:sha256, [
+        conn.method,
+        " ",
+        conn.request_path,
+        "?",
+        conn.query_string,
+        "\n",
+        raw
+      ])
+
+    now = DateTime.utc_now()
+
+    case Idempotency.begin(scope, key, hash, now) do
+      :new ->
+        case claimed(conn, scope, key, now, fun) do
+          {:answer, result} -> answer(conn, result)
+          {:encoded, status, body} -> send_encoded(conn, status, body)
+        end
+
+      {:replay, status, body} ->
+        conn
+        |> put_resp_header("idempotent-replayed", "true")
+        |> send_encoded(status, replay_body(conn, status, body))
+
+      {:error, %Error{} = e} ->
+        Problem.send(conn, e)
+    end
+  end
+
+  # runs the claimed request and stores (or releases) its answer; a crash releases the key so a retry runs again
+  defp claimed(conn, scope, key, now, fun) do
+    {result, mode} = fun.()
+
+    if mode == :release or transient?(result) do
+      Idempotency.release(scope, key, now)
+      {:answer, result}
+    else
+      {status, body} = encode(conn, result)
+      kept = if mode == :secret and status < 300, do: nil, else: body
+      Idempotency.finish(scope, key, now, status, kept)
+      {:encoded, status, body}
+    end
+  catch
+    kind, reason ->
+      Idempotency.release(scope, key, now)
+      :erlang.raise(kind, reason, __STACKTRACE__)
+  end
+
+  defp transient?({:error, %Error{status: s, details: d}}),
+    do: s >= 500 or s in [408, 423, 429] or Map.has_key?(d, :retry_after)
+
+  defp transient?(_result), do: false
+
+  # a stored problem carries the first request's id: the retry's instead
+  defp replay_body(conn, status, body) when status >= 400 do
+    case Jason.decode(body) do
+      {:ok, %{} = p} -> Jason.encode!(Map.put(p, "request_id", request_id(conn)))
+      _ -> body
+    end
+  end
+
+  defp replay_body(_conn, _status, body), do: body
 
   defp answer(conn, result) do
     case result do
@@ -356,7 +408,7 @@ defmodule KetWeb.OpsRouter do
   def deprecation(conn, %{deprecated: nil}), do: conn
 
   def deprecation(conn, %{deprecated: d} = op) do
-    :telemetry.execute([:ket, :api, :deprecated_call], %{count: 1}, %{op: op.name})
+    count_deprecated(op)
     since = d.since |> DateTime.new!(~T[00:00:00]) |> DateTime.to_unix()
 
     conn =
@@ -370,6 +422,11 @@ defmodule KetWeb.OpsRouter do
     end
   end
 
+  defp count_deprecated(%{deprecated: nil}), do: :ok
+
+  defp count_deprecated(op),
+    do: :telemetry.execute([:ket, :api, :deprecated_call], %{count: 1}, %{op: op.name})
+
   @doc false
   def http_date(%Date{} = d),
     do: d |> DateTime.new!(~T[00:00:00]) |> Calendar.strftime("%a, %d %b %Y %H:%M:%S GMT")
@@ -380,6 +437,34 @@ defmodule KetWeb.OpsRouter do
     do: min(length(ops), @max_batch)
 
   defp batch_cost(_body), do: 1
+
+  # one answer for many Ops: released when any item failed transiently, no body kept when any reveals a secret
+  defp batch_mode(conn, actor, body) do
+    result = batch(conn, actor, body)
+
+    mode =
+      case result do
+        {:ok, %{results: rs}} ->
+          cond do
+            Enum.any?(rs, &transient_item?/1) -> :release
+            Enum.any?(body["ops"], &secret_call?/1) -> :secret
+            true -> :store
+          end
+
+        _ ->
+          :store
+      end
+
+    {result, mode}
+  end
+
+  defp transient_item?(%{ok: false, error: %{status: s}}), do: s >= 500 or s in [408, 423, 429]
+  defp transient_item?(_item), do: false
+
+  defp secret_call?(%{"name" => name}) when is_binary(name),
+    do: match?({:ok, %{secret_output: true}}, Ops.fetch(name))
+
+  defp secret_call?(_call), do: false
 
   defp batch(conn, actor, %{"ops" => ops}) when is_list(ops) and length(ops) in 1..@max_batch do
     rid = request_id(conn)
@@ -401,6 +486,8 @@ defmodule KetWeb.OpsRouter do
   defp batch_item(%{"name" => name} = call, actor, rid, opts) when is_binary(name) do
     case {Map.get(call, "input", %{}), Map.keys(call) -- ["name", "input"]} do
       {%{} = input, []} ->
+        with {:ok, op} <- Ops.fetch(name), do: count_deprecated(op)
+
         case Ops.run(name, actor, input, opts) do
           {:ok, output} -> %{ok: true, output: output}
           {:error, %Error{} = e} -> failed(e, rid)

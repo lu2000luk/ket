@@ -237,6 +237,17 @@ describe("errors", () => {
     assert.equal(h.seen.length, 1);
   });
 
+  test("a . or .. path param is refused, a non-JSON 2xx is a KetApiError", async () => {
+    assert.throws(
+      () => buildRequest("flags.list", { env_id: ".." }),
+      (e) => isKetApiError(e, "invalid_input"),
+    );
+    const f = fakeFetch(new Response("<html>proxy</html>", { status: 200 }));
+    await assert.rejects(createClient({ fetch: f.fetch }).op("flags.list", { env_id: "e" }), (e) =>
+      isKetApiError(e, "internal"),
+    );
+  });
+
   test("an unknown op name", () => {
     assert.throws(
       () => buildRequest("nope.nope"),
@@ -273,6 +284,15 @@ describe("paging", () => {
     );
     assert.equal(capped.length, 1);
     assert.equal(h.seen.length, 1);
+  });
+
+  test("pages() stops when the server repeats a cursor", async () => {
+    const f = fakeFetch(json({ flags: [], next: "c1" }), json({ flags: [], next: "c1" }));
+    const seen = [];
+    for await (const p of createClient({ fetch: f.fetch }).pages("flags.list", { env_id: "e" }))
+      seen.push(p.next);
+    assert.deepEqual(seen, ["c1", "c1"]);
+    assert.equal(f.seen.length, 2);
   });
 
   test("the route table names each list Op's items field", () => {

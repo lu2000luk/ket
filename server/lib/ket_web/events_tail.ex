@@ -33,15 +33,15 @@ defmodule KetWeb.EventsTail do
     do: Keyword.get(Application.get_env(:ket, __MODULE__, []), name, @defaults[name])
 
   @doc "Serves the stream for `env_id` (see the moduledoc)."
-  @spec call(Plug.Conn.t(), String.t()) :: Plug.Conn.t()
-  def call(conn, env_id) do
+  @spec call(Plug.Conn.t(), String.t(), String.t() | nil) :: Plug.Conn.t()
+  def call(conn, env_id, request_id) do
     conn = fetch_query_params(conn)
     token = bearer(conn)
 
     params =
       conn.query_params |> wrap("event") |> json_param("props") |> Map.put("env_id", env_id)
 
-    with {:ok, actor} <- authorize(token),
+    with {:ok, actor} <- authorize(token, request_id),
          {:ok, filter} <- run(actor, params),
          :ok <- Tail.admit(filter.env_id, {actor.kind, actor.id}, filter.stream) do
       stream(conn, %{
@@ -88,16 +88,22 @@ defmodule KetWeb.EventsTail do
     end
   end
 
-  defp bearer(conn) do
-    case get_req_header(conn, "authorization") do
-      ["Bearer " <> t | _] -> t
+  @doc false
+  # `authorization: Bearer <token>`, the scheme case-insensitive (RFC 9110 §11.1); nil when absent
+  def bearer(conn) do
+    with [h | _] <- get_req_header(conn, "authorization"),
+         [scheme, t] <- String.split(h, " ", parts: 2),
+         "bearer" <- String.downcase(scheme) do
+      String.trim(t)
+    else
       _ -> nil
     end
   end
 
-  defp authorize(token) do
-    case Keys.authenticate(token) do
-      {:ok, actor} -> {:ok, actor}
+  # the `rest` surface, like every other /api/v1 route (R-19)
+  defp authorize(token, request_id) do
+    case Keys.authenticate(token, "rest") do
+      {:ok, actor} -> {:ok, %{actor | request_id: request_id}}
       :error -> {:error, Error.new(:unauthenticated, "missing or invalid token")}
     end
   end
@@ -106,7 +112,7 @@ defmodule KetWeb.EventsTail do
 
   # the heartbeat re-check: the token still authenticates and still grants the tail
   defp recheck(token, params) do
-    with {:ok, actor} <- authorize(token), do: run(actor, params)
+    with {:ok, actor} <- authorize(token, nil), do: run(actor, params)
   end
 
   defp stream(conn, st) do

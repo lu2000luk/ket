@@ -75,6 +75,12 @@ defmodule Ket.Op do
               doc:
                 "a `:read` Op still writes an audit row, op `read:<name>` (06 §5.9 sensitive reads)"
             ],
+            secret_output: [
+              type: :boolean,
+              default: false,
+              doc:
+                "the output holds a secret (shown once): an `Idempotency-Key` retry is a `conflict`, the body is never stored"
+            ],
             long_running: [type: :boolean, default: false],
             deprecated: [
               type: :any,

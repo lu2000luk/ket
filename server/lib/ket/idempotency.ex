@@ -6,9 +6,13 @@ defmodule Ket.Idempotency do
   the first request still runs (`retry_after` 1 s). Keys are per caller (`scope`), so two credentials never see
   each other's responses.
 
-  - `begin/3` claims a key: `:new` (run it, then `finish/4`), `{:replay, status, body}` or `{:error, %Ket.Error{}}`.
-  - A 5xx response is not kept (`finish/4` releases the key) so the client can retry; nor is a request that died
-    mid-flight: its claim is taken over after 10 min.
+  - `begin/4` claims a key at `now`: `:new` (run it, then `finish/5` or `release/3` with the same `now`),
+    `{:replay, status, body}` or `{:error, %Ket.Error{}}`.
+  - A 5xx response is not kept (`finish/5` releases the key) so the client can retry; nor is a request that died
+    mid-flight: its claim is taken over after 10 min. Finishing matches the claim's `inserted_at`, so a stale
+    finisher never overwrites a newer claim.
+  - A response stored with a `nil` body (an Op whose output holds a secret) is never replayed: a retry is a
+    `conflict`.
   - `Ket.Idempotency.Jobs.Prune` (hourly) deletes keys older than 24 h.
   """
   use Boundary, deps: [Ket.Error, Ket.Repo], exports: []
@@ -78,22 +82,41 @@ defmodule Ket.Idempotency do
          retry_after: 1
        })}
 
+  defp verdict(%Key{body: nil}, _hash, _age),
+    do:
+      {:error,
+       Error.new(
+         :conflict,
+         "this Idempotency-Key was used for a request whose response held a secret; it is not kept or replayed"
+       )}
+
   defp verdict(%Key{status: status, body: body}, _hash, _age), do: {:replay, status, body}
 
-  @doc "Stores the response of a claimed key; a 5xx releases the key instead, so a retry runs again."
-  @spec finish(String.t(), String.t(), pos_integer(), binary()) :: :ok
-  def finish(scope, key, status, _body) when status >= 500 do
-    Repo.delete_all(from(r in Key, where: r.scope == ^scope and r.key == ^key))
+  @doc """
+  Stores the response of the key claimed at `claimed_at`; a 5xx releases the key instead, so a retry runs again.
+  A `nil` body keeps only the fact that it ran (a retry is a `conflict`).
+  """
+  @spec finish(String.t(), String.t(), DateTime.t(), pos_integer(), binary() | nil) :: :ok
+  def finish(scope, key, claimed_at, status, _body) when status >= 500,
+    do: release(scope, key, claimed_at)
+
+  def finish(scope, key, claimed_at, status, body) do
+    Repo.update_all(claim(scope, key, claimed_at), set: [status: status, body: body])
     :ok
   end
 
-  def finish(scope, key, status, body) do
-    Repo.update_all(from(r in Key, where: r.scope == ^scope and r.key == ^key),
-      set: [status: status, body: body]
-    )
-
+  @doc "Releases the key claimed at `claimed_at` (a transient failure, a crash): a retry runs again."
+  @spec release(String.t(), String.t(), DateTime.t()) :: :ok
+  def release(scope, key, claimed_at) do
+    Repo.delete_all(claim(scope, key, claimed_at))
     :ok
   end
+
+  defp claim(scope, key, claimed_at),
+    do:
+      from(r in Key,
+        where: r.scope == ^scope and r.key == ^key and r.inserted_at == ^claimed_at
+      )
 
   @doc false
   # keys older than the 24 h window at `now`; the number deleted
