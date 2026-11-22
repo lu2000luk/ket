@@ -1,0 +1,61 @@
+{
+  "description": "OpenAI audio translation passthrough (04 §25.6): multipart rebuilt with the upstream model to /audio/translations",
+  "source": "handwritten from the OpenAI API reference (POST /v1/audio/translations), 2026-11-22",
+  "provider": {
+    "api_type": "openai",
+    "base_path": "/v1",
+    "settings": {}
+  },
+  "model": "whisper-1",
+  "endpoint": "/ai/v1/audio/translations",
+  "client_form": {
+    "fields": {
+      "response_format": "json"
+    },
+    "files": [
+      {
+        "name": "file",
+        "filename": "hallo.wav",
+        "content_type": "audio/wav",
+        "data_base64": "UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA=="
+      }
+    ]
+  },
+  "upstream_request": {
+    "path": "/v1/audio/translations",
+    "multipart_fields": {
+      "model": "whisper-1",
+      "response_format": "json"
+    },
+    "multipart_files": [
+      {
+        "name": "file",
+        "filename": "hallo.wav",
+        "content_type": "audio/wav"
+      }
+    ]
+  },
+  "upstream_response": {
+    "status": 200,
+    "body": {
+      "text": "Hello from Ket.",
+      "usage": {
+        "type": "duration",
+        "seconds": 2
+      }
+    }
+  },
+  "client_response": {
+    "text": "Hello from Ket.",
+    "usage": {
+      "type": "duration",
+      "seconds": 2
+    }
+  },
+  "usage": {
+    "audio_seconds_in": 2,
+    "input": 0
+  },
+  "usage_estimated": false,
+  "translated": false
+}

@@ -1,0 +1,71 @@
+{
+  "description": "OpenAI image variation passthrough (04 §25.6): one image part, n as a form field; no usage reported, so the row is estimated",
+  "source": "handwritten from the OpenAI API reference (POST /v1/images/variations), 2026-11-22",
+  "provider": {
+    "api_type": "openai",
+    "base_path": "/v1",
+    "settings": {}
+  },
+  "model": "dall-e-2",
+  "endpoint": "/ai/v1/images/variations",
+  "client_form": {
+    "fields": {
+      "n": "2",
+      "size": "512x512"
+    },
+    "files": [
+      {
+        "name": "image",
+        "filename": "fox.png",
+        "content_type": "image/png",
+        "data_base64": "iVBORw0KGgo="
+      }
+    ]
+  },
+  "upstream_request": {
+    "path": "/v1/images/variations",
+    "multipart_fields": {
+      "model": "dall-e-2",
+      "n": "2",
+      "size": "512x512"
+    },
+    "multipart_files": [
+      {
+        "name": "image",
+        "filename": "fox.png",
+        "content_type": "image/png"
+      }
+    ]
+  },
+  "upstream_response": {
+    "status": 200,
+    "body": {
+      "created": 1772359200,
+      "data": [
+        {
+          "b64_json": "iVBORw0KGgo="
+        },
+        {
+          "b64_json": "iVBORw0KGgo="
+        }
+      ]
+    }
+  },
+  "client_response": {
+    "created": 1772359200,
+    "data": [
+      {
+        "b64_json": "iVBORw0KGgo="
+      },
+      {
+        "b64_json": "iVBORw0KGgo="
+      }
+    ]
+  },
+  "usage": {
+    "images_out": 2,
+    "output": 0
+  },
+  "usage_estimated": true,
+  "translated": false
+}

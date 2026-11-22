@@ -17,6 +17,9 @@ defmodule KetWeb.AI do
     * `POST /ai/v1/videos` (kind `video`, 04 §24.4): an async job; `GET /ai/v1/videos` (the key's jobs, newest
       first), `GET /ai/v1/videos/{id}`, `GET /ai/v1/videos/{id}/content?index=0` and `DELETE /ai/v1/videos/{id}`
       are `KetWeb.AI.Videos`
+    * **[added]** (04 §25.6, #166) `POST /ai/v1/images/edits` and `/ai/v1/images/variations` (multipart, kind
+      `image`), `POST /ai/v1/audio/translations` (kind `stt`), `POST /ai/v1beta/interactions` (Gemini Interactions,
+      chat), the Files API `/ai/v1/files` and the Batch API `/ai/v1/batches` (`KetWeb.AI.Batches`)
     * `GET /ai/v1/models`: the aliases mapped in the environment, then the `<slug>/<model>` names with direct
       access on that the key may use
     * `GET /ai/v1/prompts/<slug>?label=<label>` (default `production`): the labelled managed prompt version
@@ -68,6 +71,7 @@ defmodule KetWeb.AI do
 
       {:output, id, index} ->
         with_auth(conn, :oa_image, rid, &output(&1, &2, id, index, rid))
+
       {:endpoints, model} ->
         with_auth(conn, :oa_chat, rid, &endpoints(&1, &2, model, rid))
 
@@ -76,6 +80,9 @@ defmodule KetWeb.AI do
 
       {:video, action, id} ->
         with_auth(conn, :oa_video, rid, &Videos.call(&1, &2, action, id, rid))
+
+      {:files, action} ->
+        with_auth(conn, :oa_chat, rid, &KetWeb.AI.Batches.call(&1, &2, action, rid))
 
       {:proxy, format, opts} ->
         with_auth(conn, format, rid, &Proxy.call(&1, &2, format, opts, rid))
@@ -98,6 +105,29 @@ defmodule KetWeb.AI do
   defp route("POST", ["ai", "v1", "images", "generations"], _q), do: {:proxy, :oa_image, []}
   defp route("GET", ["ai", "v1", "outputs", id, index], _q), do: {:output, id, index}
   defp route("POST", ["ai", "v1", "audio", "speech"], _q), do: {:proxy, :oa_speech, []}
+
+  defp route("POST", ["ai", "v1", "images", "edits"], _q), do: {:proxy, :oa_image, [op: :edit]}
+
+  defp route("POST", ["ai", "v1", "images", "variations"], _q),
+    do: {:proxy, :oa_image, [op: :variation]}
+
+  defp route("POST", ["ai", "v1", "audio", "translations"], _q),
+    do: {:proxy, :oa_transcribe, [op: :translate]}
+
+  defp route("POST", ["ai", v, "interactions"], _q) when v in ["v1beta", "v1"],
+    do: {:proxy, :gm_int, []}
+
+  defp route("POST", ["ai", "v1", "files"], _q), do: {:files, :file_create}
+  defp route("GET", ["ai", "v1", "files"], _q), do: {:files, :file_list}
+  defp route("GET", ["ai", "v1", "files", id], _q), do: {:files, {:file_get, id}}
+  defp route("GET", ["ai", "v1", "files", id, "content"], _q), do: {:files, {:file_content, id}}
+  defp route("DELETE", ["ai", "v1", "files", id], _q), do: {:files, {:file_delete, id}}
+  defp route("POST", ["ai", "v1", "batches"], _q), do: {:files, :batch_create}
+  defp route("GET", ["ai", "v1", "batches"], _q), do: {:files, :batch_list}
+  defp route("GET", ["ai", "v1", "batches", id], _q), do: {:files, {:batch_get, id}}
+
+  defp route("POST", ["ai", "v1", "batches", id, "cancel"], _q),
+    do: {:files, {:batch_cancel, id}}
 
   defp route("POST", ["ai", "v1", "audio", "transcriptions"], _q),
     do: {:proxy, :oa_transcribe, []}

@@ -57,6 +57,9 @@ defmodule Ket.AI do
   Video jobs (#142): `Ket.AI.Videos` (submit acceptance, polling, terminal accounting, callbacks, content) over
   `Ket.AI.Job` rows, polled by `Ket.AI.Jobs.Video` on queue `ai_async`, resumed by `Ket.AI.Jobs.VideoSweep`, delivered
   by `Ket.AI.Jobs.VideoCallback`; Ops `ai_jobs.*`.
+  Files and batches (#166): `Ket.AI.Files` (`ai_files`, `Ket.AI.Jobs.PruneFiles`) and `Ket.AI.Batches`
+  (`ai_batches`, native through `Ket.AI.Batches.Upstream` or emulated, `Ket.AI.Jobs.Batch`); Ops `ai_files.*` and
+  `ai_batches.*`.
   """
   use Boundary,
     deps: [
@@ -90,6 +93,8 @@ defmodule Ket.AI do
       Aliases,
       Attempt,
       Audio,
+      Batch,
+      Batches,
       Budget,
       Budgets,
       Budgets.Concurrency,
@@ -119,6 +124,7 @@ defmodule Ket.AI do
       Evals.Scorer,
       Evaluator,
       FileParse,
+      Files,
       Formats,
       Guardrail,
       Guardrails,
@@ -127,12 +133,14 @@ defmodule Ket.AI do
       IR.Request,
       Internal,
       Job,
+      Jobs.Batch,
       Jobs.CatalogSync,
       Jobs.ConversationsEnded,
       Jobs.EvalRun,
       Jobs.EvalSweep,
       Jobs.FileParsePrune,
       Jobs.OnlineEval,
+      Jobs.PruneFiles,
       Jobs.PruneMedia,
       Jobs.Video,
       Jobs.VideoCallback,
@@ -196,6 +204,7 @@ defmodule Ket.AI do
       Snapshot,
       Spend,
       SSE.Scan,
+      StoredFile,
       Templates,
       Text,
       Transforms,
@@ -209,11 +218,11 @@ defmodule Ket.AI do
     ]
 
   @doc false
-  # Oban: the daily catalog sync (04 §6.1; the job itself checks KET_AI_CATALOG_SYNC), the daily prune of stored
-  # AI body objects (§12.2), the idle-conversation sweep that fires ai.conversation.ended (04 §9), media retention
-  # (§24.8), the file-parser cache prune (§25.2), the stale eval run sweep (§15.3), the video job resume sweep every
-  # minute (§24.4); queue `ai_async` (01 §7.5) runs the satisfaction jobs (§13.3), eval runs and video polls and
-  # callbacks; `ai_online` runs online eval scoring (never behind runs)
+  # Oban: the daily catalog sync (04 §6.1; the job itself checks KET_AI_CATALOG_SYNC), the daily prune of stored AI
+  # body objects (§12.2), the idle-conversation sweep that fires ai.conversation.ended (04 §9), media retention
+  # (§24.8), the file-parser cache prune (§25.2), file retention (§25.6), the stale eval run sweep (§15.3), the video
+  # job resume sweep every minute (§24.4); queue `ai_async` (01 §7.5) runs the satisfaction jobs (§13.3), eval runs,
+  # video polls and callbacks and the batch workers (§25.6); `ai_online` runs online eval scoring (never behind runs)
   def jobs,
     do: [
       queues: [ai_async: 10, ai_online: 4],
@@ -223,6 +232,7 @@ defmodule Ket.AI do
         Ket.AI.Jobs.ConversationsEnded.cron(),
         Ket.AI.Jobs.PruneMedia.cron(),
         Ket.AI.Jobs.FileParsePrune.cron(),
+        Ket.AI.Jobs.PruneFiles.cron(),
         Ket.AI.Satisfaction.Jobs.Sweep.cron(),
         Ket.AI.Satisfaction.Jobs.Train.cron(),
         Ket.AI.Satisfaction.Jobs.Evaluate.cron(),

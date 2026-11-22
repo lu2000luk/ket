@@ -66,7 +66,7 @@ defmodule Ket.AI.Adapter.OpenRouter do
   end
 
   def build(p, %{format: :or_image} = a, raw),
-    do: OpenAI.build(p, %{a | body: image_request(a.body)}, raw, @paths)
+    do: OpenAI.build(p, %{a | body: image_request(a.body, a.op)}, raw, @paths)
 
   # transcriptions go as JSON with the file base64-encoded (04 §24.6)
   def build(p, %{format: :or_stt} = a, raw),
@@ -78,9 +78,15 @@ defmodule Ket.AI.Adapter.OpenRouter do
   end
 
   # one image per call (the proxy repeats it for `n > 1`); `size` becomes `image_config.aspect_ratio`
-  defp image_request(b) do
+  # edits and variations send the input images as `image_url` data URLs (04 §25.6)
+  defp image_request(b, op) do
+    content =
+      if op in [:edit, :variation],
+        do: [%{"type" => "text", "text" => Adapter.image_prompt(b, op)} | image_parts(b["image"])],
+        else: b["prompt"]
+
     req = %{
-      "messages" => [%{"role" => "user", "content" => b["prompt"]}],
+      "messages" => [%{"role" => "user", "content" => content}],
       "modalities" => ["image", "text"]
     }
 
@@ -89,6 +95,13 @@ defmodule Ket.AI.Adapter.OpenRouter do
     case Adapter.aspect_ratio(b["size"]) do
       nil -> req
       r -> Map.put(req, "image_config", %{"aspect_ratio" => r})
+    end
+  end
+
+  defp image_parts(images) do
+    for i <- List.wrap(images) do
+      url = "data:#{i["content_type"]};base64," <> Base.encode64(i["data"])
+      %{"type" => "image_url", "image_url" => %{"url" => url}}
     end
   end
 

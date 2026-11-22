@@ -29,7 +29,7 @@ defmodule Ket.AI.Attempt do
           conversation_id: String.t() | nil,
           prompt_cache_key: String.t() | nil,
           api_version: String.t() | nil,
-          op: :chat | :count_tokens,
+          op: :chat | :count_tokens | :edit | :variation | :translate,
           stream: boolean(),
           client_headers: [{String.t(), String.t()}],
           forward_provider_prefs: boolean(),

@@ -519,6 +519,7 @@ Registered prefixes (all plan files MUST use these; add new ones here):
 | `res` | agent result ref (07) | `sso` | SSO connection (08) |
 | `dom` | verified domain (08) | `tea` | team (08) |
 | `wdl` | webhook delivery = `webhook-id` (08) | `rev` | revenue event source (v1, `Ket.Revenue`) |
+| `file` | AI file (04 §25.6, Files API) | `batch` | AI batch (04 §25.6, Batch API) |
 | `bsp` | behavior space (02 §9.6) | `pol` | behavior policy (05 §8.6) |
 | `plm` | policy model (05 §8.6) | `rpt` | scheduled report (02 §10.9) |
 | `repo` | git repository, one per project (03 §21) | `rmt` | linked git remote (03 §21.6) |

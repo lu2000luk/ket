@@ -70,6 +70,7 @@ defmodule Ket.Users.Jobs.SquashJobTest do
              {"*/5 * * * *", Ket.AI.Jobs.ConversationsEnded},
              {"51 3 * * *", Ket.AI.Jobs.PruneMedia},
              {"53 3 * * *", Ket.AI.Jobs.FileParsePrune},
+             {"53 3 * * *", Ket.AI.Jobs.PruneFiles},
              {"* * * * *", Ket.AI.Satisfaction.Jobs.Sweep},
              {"17 3 * * *", Ket.AI.Satisfaction.Jobs.Train},
              {"47 3 * * *", Ket.AI.Satisfaction.Jobs.Evaluate},

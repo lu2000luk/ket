@@ -80,7 +80,7 @@ defmodule Ket.AI.Usage do
 
   defp keys(:gm_gen), do: {"\"usageMetadata\":{", "\"finishReason\":\""}
   defp keys(:an_msg), do: {"\"usage\":{", "\"stop_reason\":\""}
-  defp keys(:oa_resp), do: {"\"usage\":{", "\"status\":\""}
+  defp keys(f) when f in [:oa_resp, :gm_int], do: {"\"usage\":{", "\"status\":\""}
   defp keys(_), do: {"\"usage\":{", "\"finish_reason\":\""}
 
   # the object starting at `pos + offset`; a body we cannot slice is decoded whole
@@ -215,7 +215,7 @@ defmodule Ket.AI.Usage do
 
   # audio (04 §24.5, §24.6): OpenAI transcription usage is `{type: "tokens", input_tokens, output_tokens}` or
   # `{type: "duration", seconds}`; speech SSE and the Gemini Interactions API report tokens
-  def normalize(f, u) when f in [:oa_speech, :oa_transcribe, :gm_tts] do
+  def normalize(f, u) when f in [:oa_speech, :oa_transcribe, :gm_tts, :gm_int] do
     usage(
       max(int(u, "input_tokens"), int(u, "total_input_tokens")),
       max(int(u, "output_tokens"), int(u, "total_output_tokens")),
