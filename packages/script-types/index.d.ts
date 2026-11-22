@@ -506,6 +506,56 @@ declare global {
       /** The incremental rollout plan of one rule (rule id, default "$default" = default_serve; 05 §5.1). Writes need
        *  flags:"write", are audited as the script actor and are not allowed from request-path hooks. */
       rollout(ruleId?: string): RolloutHandle;
+      /** Schedules a change of this flag's env state at `at` (ISO time; 05 §5.3; bridge op flags.schedule_change);
+       *  checked now and again when it applies. Needs flags:"write"; not from request-path hooks. */
+      schedule(patch: FlagStatePatch, opts: { at: string; comment?: string; dryRun?: boolean }): Promise<ScheduledChange>;
+      /** This flag's scheduled changes (bridge op flags.list_scheduled_changes). */
+      scheduledChanges(opts?: { status?: ScheduledChange["status"]; limit?: number; after?: string }): Promise<{ scheduled_changes: ScheduledChange[]; next: string | null }>;
+    }
+    /** What flags.update sets, plus enabled (snake_case as the Op takes it). */
+    interface FlagStatePatch {
+      enabled?: boolean;
+      off_variant?: string;
+      default_serve?: JsonObject;
+      rules?: JsonObject[];
+      targets?: JsonObject;
+      prerequisites?: Array<{ flag: string; variants: string[] }>;
+      bucket_by?: string;
+      track_exposures?: boolean;
+      hook_enabled?: boolean;
+      allow_user_overrides?: boolean;
+      allow_script_control?: boolean;
+    }
+    /** Output of the scheduled change ops. */
+    interface ScheduledChange {
+      readonly id: string;
+      readonly key: string;
+      readonly env_id: string;
+      readonly run_at: string;
+      readonly patch: Readonly<FlagStatePatch>;
+      readonly status: "pending" | "applied" | "failed" | "cancelled";
+      readonly comment: string | null;
+      readonly created_by: string;
+      readonly applied_at: string | null;
+      readonly applied_version: number | null;
+      readonly error: string | null;
+      readonly cancelled_by: string | null;
+    }
+    interface ScheduledChangeHandle {
+      get(): Promise<ScheduledChange>;
+      update(o: { at?: string; patch?: FlagStatePatch; comment?: string }): Promise<ScheduledChange>;
+      cancel(comment?: string): Promise<ScheduledChange>;
+    }
+    /** One guard's evidence from the last check (05 §5.2). */
+    interface GuardResult {
+      readonly metric: string;
+      readonly action: "pause" | "rollback";
+      readonly breached: boolean;
+      readonly reason?: "relative_increase" | "relative_decrease" | "absolute" | null;
+      readonly treatment?: { readonly n: number; readonly mean: number | null };
+      readonly control?: { readonly n: number; readonly mean: number | null };
+      readonly checks: ReadonlyArray<{ readonly test: string; readonly threshold: number; readonly breached: boolean; readonly lift?: number; readonly bound?: number; readonly value?: number | null; readonly error?: string | null }>;
+      readonly error?: string;
     }
     /** 0..100000 (1 = 0.001 %). */
     type RolloutBp = number;
@@ -529,6 +579,9 @@ declare global {
       readonly stepped_at: string | null;
       readonly applied_rollout: RolloutBp | null;
       readonly halt_reason: Readonly<JsonObject> | null;
+      readonly started_at: string | null;
+      readonly guards_checked_at: string | null;
+      readonly guard_results: readonly GuardResult[] | null;
       readonly schedule: ReadonlyArray<{ step: number; rollout: RolloutBp; applied: boolean; due_at: string | null }>;
     }
     interface RolloutHandle {
@@ -540,6 +593,8 @@ declare global {
       cancel(comment?: string): Promise<RolloutPlan>;
       /** Apply the next step now. */
       advance(comment?: string): Promise<RolloutPlan>;
+      /** Run the guards now (bridge op flags.check_rollout_guards); a breach halts the plan unless dryRun. */
+      checkGuards(opts?: { dryRun?: boolean }): Promise<{ plan: RolloutPlan; results: GuardResult[]; halted: "pause" | "rollback" | null }>;
     }
     interface FlagsApi {
       flag<K extends FlagKey>(key: K): FlagHandle<K>;
@@ -549,6 +604,10 @@ declare global {
       override<K extends FlagKey>(user: UserRef, key: K, variant: string | null, opts?: { ttlMs?: number }): Promise<void>;
       /** The environment's rollout plans (bridge op flags.list_rollout_plans), paged with limit/after. */
       rolloutPlans(opts?: { key?: FlagKey; status?: RolloutPlan["status"]; limit?: number; after?: string }): Promise<{ plans: RolloutPlan[]; next: string | null }>;
+      /** The environment's scheduled flag changes by run_at (bridge op flags.list_scheduled_changes). */
+      scheduledChanges(opts?: { key?: FlagKey; status?: ScheduledChange["status"]; limit?: number; after?: string }): Promise<{ scheduled_changes: ScheduledChange[]; next: string | null }>;
+      /** One scheduled change by `fsc_` id. */
+      scheduledChange(id: string): ScheduledChangeHandle;
     }
 
     // ───────── Journeys & messaging (05 §11) ─────────

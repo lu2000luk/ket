@@ -44,7 +44,8 @@ defmodule Ket.Scripts.HookCatalog do
   # §9.4: request-path sync hooks never toggle flags or move rollouts (the call site waits on them; these writes are
   # audited and confirm-gated); every other variant gets the whole table, `insights.transform` none (§6.2)
   @request_path_denied ~w(flags.set_state flags.set_rollout_plan flags.pause_rollout flags.resume_rollout
-                          flags.cancel_rollout flags.advance_rollout)
+                          flags.cancel_rollout flags.advance_rollout flags.check_rollout_guards
+                          flags.schedule_change flags.update_scheduled_change flags.cancel_scheduled_change)
 
   # §6.2 .background timeouts {default, max}, plain and with hook({durable: true})
   @bg_timeouts {5_000, 30_000}

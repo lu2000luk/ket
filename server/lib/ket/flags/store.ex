@@ -30,12 +30,15 @@ defmodule Ket.Flags.Store do
   Every state write of an existing flag tells `Ket.Flags.Rollouts` (`state_written/6`), which pauses an active
   rollout plan whose rule a write by someone else moved, removed or killed (05 §5.1).
 
-  Not here yet: scheduled changes, branch flags (R-15).
   Experiments (05 §8.1, `Ket.Experiments`): the payload rows of a flag with a running experiment carry
   `experiment` and the bound rule's condition gets the experiment's `gate` prepended; a write that changes that
   rule's `expr`, `rollout`, `split` or `salt` (or drops it) is a `conflict`. `refresh/1` rebuilds an env's payload.
 
-  Not here yet: scheduled changes, rollout plans, branch flags (R-15).
+  A rule under a guarded rollout plan (05 §5.2, `Ket.Flags.Rollouts.guarded_rules/1`) is listed in the payload
+  row's `guard`. `patch/4` writes `enabled` and the state fields in one version (scheduled changes,
+  `Ket.Flags.Schedules`).
+
+  Not here yet: branch flags (R-15).
   """
 
   import Ecto.Query, only: [from: 2, where: 3]
@@ -123,6 +126,7 @@ defmodule Ket.Flags.Store do
   @spec list_for_payload(String.t()) :: [map()]
   def list_for_payload(env_id) do
     exps = running_experiments(env_id)
+    guards = Rollouts.guarded_rules(env_id)
 
     for e <- list(env_id, archived: true),
         do:
@@ -132,7 +136,8 @@ defmodule Ket.Flags.Store do
               | value_type: to_string(e.value_type),
                 locality: to_string(e.locality),
                 targets: expand(e.targets || %{})
-            },
+            }
+            |> Map.put(:guard, Map.get(guards, e.id, [])),
             exps[e.id]
           )
   end
@@ -270,6 +275,15 @@ defmodule Ket.Flags.Store do
         actor,
         opts[:plan]
       )
+
+  @doc """
+  Like `update/5` but `attrs` may also set `enabled`: every field of the patch lands in one new version (scheduled
+  changes, 05 §5.3). A patch of `enabled` alone is the kill-switch fast path.
+  """
+  @spec patch(String.t(), String.t(), map(), Actor.t()) ::
+          {:ok, EnvFlag.t()} | {:error, Error.t()}
+  def patch(env_id, key, attrs, actor),
+    do: write_state(env_id, key, Map.take(attrs, Check.state_fields()), actor)
 
   @doc "Kill switch (05 §4.4): sets only `enabled`; stored rules are not recompiled."
   @spec toggle(String.t(), String.t(), boolean(), Actor.t()) ::

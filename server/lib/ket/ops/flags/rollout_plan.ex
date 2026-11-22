@@ -38,7 +38,21 @@ defmodule Ket.Ops.Flags.RolloutPlan do
         type: :object,
         nullable: true,
         description:
-          "why it stopped: `reason` manual | manual_override | rule_missing | kill_switch | error | cancelled, `by`, `at`, `comment`/`message`"
+          "why it stopped: `reason` manual | manual_override | rule_missing | kill_switch | error | cancelled | guard, `by`, `at`, `comment`/`message`; a guard halt adds `action` and `guards` (the breached guards' evidence)"
+      },
+      started_at: %Schema{
+        type: :string,
+        format: :"date-time",
+        nullable: true,
+        description: "when the plan was set: the guards compare exposures since then"
+      },
+      guards_checked_at: %Schema{type: :string, format: :"date-time", nullable: true},
+      guard_results: %Schema{
+        type: :array,
+        nullable: true,
+        items: %Schema{type: :object},
+        description:
+          "the last guard check, per guard: `metric`, `breached`, `reason`, `treatment`/`control` `{n, mean}`, `checks` [{test, threshold, lift, bound | value, breached}], `error`"
       },
       created_by: %Schema{type: :string},
       created_at: %Schema{type: :string, format: :"date-time"},
@@ -72,7 +86,10 @@ defmodule Ket.Ops.Flags.RolloutPlan do
     :stepped_at,
     :applied_rollout,
     :halt_reason,
-    :created_by
+    :created_by,
+    :started_at,
+    :guards_checked_at,
+    :guard_results
   ]
 
   @doc false
@@ -124,6 +141,9 @@ defmodule Ket.Ops.Flags.RolloutPlan do
       applied_rollout: 1000,
       halt_reason: nil,
       created_by: "mem_01h455vb4pex5vsknk084sn02q",
+      started_at: "2026-03-01T10:00:00.000000Z",
+      guards_checked_at: nil,
+      guard_results: nil,
       created_at: "2026-03-01T10:00:00.000000Z",
       updated_at: "2026-03-01T10:00:00.000000Z",
       schedule: [

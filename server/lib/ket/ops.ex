@@ -12,6 +12,14 @@ defmodule Ket.Ops do
      gate follows the 07 §4.7 matrix (`confirmation_required`; approvals arrive with MCP/agent)
   5. the Op's `run/3` (it gets the resolved target as `opts[:target]`), then one `audit_entries` row with `sensitive_inputs` redacted
 
+  Approval gate (01 §4.5, 05 §18, `Ket.Ops.Approvals`): an `approval: true` Op whose target environment lists its
+  permission in `settings.require_approval` does not run for a caller other than `system`: after steps 1-3 the
+  call is stored as a pending approval request and returns `approval_required` (409) with the request in
+  `details.approval_request`; models get the request instead of `confirmation_required`, since a human decides
+  it. A second member's `approval_requests.approve` runs the stored call (`opts[:approval_request]`, audited with
+  `approval_request` in its changes). Dry runs and `approval_exempt?/1` inputs (the kill switch turning a flag off)
+  pass.
+
   A `pii_output` Op called by an actor without `pii:read` on the target also gets `opts[:mask_pii]`: the
   project's PII-tagged property keys (a `MapSet`, maybe empty) whose values it must mask (OD-26); `nil` otherwise.
 
@@ -64,8 +72,13 @@ defmodule Ket.Ops do
   require Logger
 
   alias Ket.{Actor, Error, Op, Repo, Tenancy}
+  alias Ket.Ops.Approvals
 
   @ops [
+    Ket.Ops.ApprovalRequests.Approve,
+    Ket.Ops.ApprovalRequests.Get,
+    Ket.Ops.ApprovalRequests.List,
+    Ket.Ops.ApprovalRequests.Reject,
     Ket.Ops.Behavior.VectorGet,
     Ket.Ops.BehaviorSpaces.Create,
     Ket.Ops.BehaviorSpaces.Delete,
@@ -148,6 +161,8 @@ defmodule Ket.Ops do
     Ket.Ops.Flags.AdvanceRollout,
     Ket.Ops.Flags.Archive,
     Ket.Ops.Flags.CancelRollout,
+    Ket.Ops.Flags.CancelScheduledChange,
+    Ket.Ops.Flags.CheckRolloutGuards,
     Ket.Ops.Flags.ClearFlagOverrides,
     Ket.Ops.Flags.ClearUserOverride,
     Ket.Ops.Flags.CopyState,
@@ -158,16 +173,19 @@ defmodule Ket.Ops do
     Ket.Ops.Flags.Explain,
     Ket.Ops.Flags.Get,
     Ket.Ops.Flags.GetRolloutPlan,
+    Ket.Ops.Flags.GetScheduledChange,
     Ket.Ops.Flags.List,
     Ket.Ops.Flags.ListFlagOverrides,
     Ket.Ops.Flags.ListOverrideHistory,
     Ket.Ops.Flags.ListRevisions,
     Ket.Ops.Flags.ListRolloutPlans,
+    Ket.Ops.Flags.ListScheduledChanges,
     Ket.Ops.Flags.ListUserOverrides,
     Ket.Ops.Flags.PauseRollout,
     Ket.Ops.Flags.Restore,
     Ket.Ops.Flags.RestoreRevision,
     Ket.Ops.Flags.ResumeRollout,
+    Ket.Ops.Flags.ScheduleChange,
     Ket.Ops.Flags.SetRolloutPlan,
     Ket.Ops.Flags.SetState,
     Ket.Ops.Flags.SetUserOverride,
@@ -175,6 +193,7 @@ defmodule Ket.Ops do
     Ket.Ops.Flags.Toggle,
     Ket.Ops.Flags.Update,
     Ket.Ops.Flags.UpdateDefinition,
+    Ket.Ops.Flags.UpdateScheduledChange,
     Ket.Ops.Flags.UploadCodeRefs,
     Ket.Ops.Flags.UploadTargets,
     Ket.Ops.Git.BlobsGet,
@@ -402,6 +421,7 @@ defmodule Ket.Ops do
         with :ok <- check_exposure(actor, op),
              {:ok, input} <- cast(op, params),
              :ok <- check_sensitive(actor, op, input),
+             :ok <- Approvals.gate(op, actor, params, input, opts),
              do: dispatch(op, actor, input, opts)
 
       {result, %{op: op.name, actor_kind: actor.kind, ok: match?({:ok, _}, result)}}
@@ -463,6 +483,10 @@ defmodule Ket.Ops do
 
   defp check_sensitive(_actor, _op, _input), do: :ok
 
+  @doc false
+  # step 1 for `Ket.Ops.Approvals` (re-reading a stored call)
+  def cast_input(op, params), do: cast(op, params)
+
   defp cast(op, params) do
     case OpenApiSpex.cast_value(params, op.input.schema()) do
       {:ok, input} ->
@@ -499,25 +523,29 @@ defmodule Ket.Ops do
 
   defp pii_mask(_op, _actor, _target), do: nil
 
+  @doc false
+  # the target of an Op's input (step 2); `Ket.Ops.Approvals` uses it
+  def resolve(scope, input)
+
   # an org-scoped Op whose input also carries `env_id` targets that environment (`webhooks.*`, OD-84)
-  defp resolve(:org, %{org_id: org_id, env_id: env_id}) when is_binary(env_id) do
+  def resolve(:org, %{org_id: org_id, env_id: env_id}) when is_binary(env_id) do
     case resolve(:environment, %{env_id: env_id}) do
       {:ok, %{org_id: ^org_id}} = ok -> ok
       _ -> {:error, Error.new(:not_found, "not found")}
     end
   end
 
-  defp resolve(:org, %{org_id: id}),
+  def resolve(:org, %{org_id: id}),
     do: found(Tenancy.get_org(id), &%{org_id: &1.id, project_id: nil, env_id: nil, env: nil})
 
-  defp resolve(:project, %{project_id: id}),
+  def resolve(:project, %{project_id: id}),
     do:
       found(
         Tenancy.get_project(id),
         &%{org_id: &1.org_id, project_id: &1.id, env_id: nil, env: nil}
       )
 
-  defp resolve(:environment, %{env_id: id}) do
+  def resolve(:environment, %{env_id: id}) do
     with {:ok, env} <- found(Tenancy.get_environment(id), & &1),
          {:ok, target} <- resolve(:project, %{project_id: env.project_id}) do
       {:ok, %{target | env_id: env.id, env: env}}
@@ -527,7 +555,8 @@ defmodule Ket.Ops do
   defp found(nil, _fun), do: {:error, Error.new(:not_found, "not found")}
   defp found(record, fun), do: {:ok, fun.(record)}
 
-  defp authorize(actor, op, target) do
+  @doc false
+  def authorize(actor, op, target) do
     if Ket.Authz.can?(actor, op.permission, target),
       do: :ok,
       else:
@@ -573,6 +602,11 @@ defmodule Ket.Ops do
 
   defp audit(op, actor, target, result, changes, opts) do
     # a failing audit insert is a bug (e.g. an actor without id): the error rolls the Op back
+    changes =
+      if opts[:approval_request],
+        do: Map.put(changes, :approval_request, [nil, opts[:approval_request]]),
+        else: changes
+
     attrs = %{
       org_id: target.org_id,
       project_id: target.project_id,

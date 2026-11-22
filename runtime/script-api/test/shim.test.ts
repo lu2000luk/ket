@@ -743,3 +743,34 @@ describe("experiments", () => {
     expect(ops[3]?.args).toEqual({ metric: "m", n_per_arm: 1000 });
   });
 });
+
+describe("flag schedules and guards", () => {
+  test("schedule, scheduledChange and checkGuards reach their bridge ops with the Op inputs", async () => {
+    const { env, seen } = fake(() => ({ ok: true, data: { id: "fsc_1" } }));
+    g.crash.report = async () => {
+      await g.flags.flag("f").schedule({ enabled: true }, { at: "2026-12-01T09:00:00Z" });
+      await g.flags.flag("f").scheduledChanges({ status: "pending" });
+      await g.flags.scheduledChange("fsc_1").update({ at: "2026-12-02T09:00:00Z" });
+      await g.flags.scheduledChange("fsc_1").cancel("no");
+      await g.flags.flag("f").rollout("r2").checkGuards({ dryRun: true });
+      return "ok";
+    };
+    await entry(env).e.invoke(call("crash.report"));
+    const ops = seen.flatMap((s) =>
+      s.kind === "call" ? [{ op: s.op, args: s.args }] : (s.ops ?? []),
+    );
+    expect(ops).toEqual([
+      {
+        op: "flags.schedule_change",
+        args: { key: "f", patch: { enabled: true }, run_at: "2026-12-01T09:00:00Z" },
+      },
+      { op: "flags.list_scheduled_changes", args: { status: "pending", key: "f" } },
+      {
+        op: "flags.update_scheduled_change",
+        args: { id: "fsc_1", run_at: "2026-12-02T09:00:00Z" },
+      },
+      { op: "flags.cancel_scheduled_change", args: { id: "fsc_1", comment: "no" } },
+      { op: "flags.check_rollout_guards", args: { key: "f", rule_id: "r2", dry_run: true } },
+    ]);
+  });
+});

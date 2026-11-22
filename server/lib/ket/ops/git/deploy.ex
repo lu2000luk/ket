@@ -563,7 +563,9 @@ defmodule Ket.Ops.Environments.ProtectionUpdate do
     description: """
     Environment protection: with `scripts:deploy` in `require_approval`, every deploy to this environment (dashboard
     and API deploys, pushes to `env/<env>`, promotions) becomes a pending deploy request that a second member approves
-    (deploy_requests.approve) before anything goes live. `flags:write` is stored for the flag approval gate.
+    (deploy_requests.approve) before anything goes live. With `flags:write`, flag state changes (flags.update,
+    flags.toggle on, copy_state, restore_revision, upload_targets, rollout plans, scheduled changes) become
+    approval requests (approval_requests.approve); the kill switch turning a flag off never waits.
     """,
     permission: "projects:admin",
     scope: :environment,

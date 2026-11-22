@@ -483,6 +483,29 @@
         "x-struct": "Elixir.Ket.Ops.Experiments.Experiment",
         "x-validate": null
       },
+      "ApprovalRequestsListOutput": {
+        "properties": {
+          "approval_requests": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalRequest"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ApprovalRequestsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ApprovalRequests.List.Output",
+        "x-validate": null
+      },
       "GitRef": {
         "properties": {
           "name": {
@@ -7234,6 +7257,39 @@
         "x-struct": "Elixir.Ket.Ops.SQL.Query.Output",
         "x-validate": null
       },
+      "FlagsCheckRolloutGuardsOutput": {
+        "properties": {
+          "halted": {
+            "description": "the halt action taken, null when no guard was breached",
+            "enum": [
+              "pause",
+              "rollback"
+            ],
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "plan": {
+            "$ref": "#/components/schemas/FlagRolloutPlan"
+          },
+          "results": {
+            "description": "per guard, as the plan's guard_results",
+            "items": {
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "FlagsCheckRolloutGuardsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Flags.CheckRolloutGuards.Output",
+        "x-validate": null
+      },
       "ScriptDeployment": {
         "properties": {
           "approved_by": {
@@ -8332,6 +8388,109 @@
         "x-struct": "Elixir.Ket.Ops.Cohorts.Members.Output",
         "x-validate": null
       },
+      "FlagScheduledChange": {
+        "properties": {
+          "applied_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "applied_version": {
+            "description": "the flag state version it wrote",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "cancelled_by": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "comment": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error": {
+            "description": "why it failed",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "flag_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`fsc_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key": {
+            "description": "flag key",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "patch": {
+            "description": "the state fields (and `enabled`) it sets",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "run_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "applied",
+              "failed",
+              "cancelled"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "FlagScheduledChange",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Flags.ScheduledChange",
+        "x-validate": null
+      },
       "FlagsListRolloutPlansOutput": {
         "properties": {
           "next": {
@@ -9161,6 +9320,136 @@
         "title": "InsightFunnel",
         "type": "object",
         "x-struct": "Elixir.Ket.Query.Ast.Funnel",
+        "x-validate": null
+      },
+      "ApprovalRequest": {
+        "properties": {
+          "comment": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "decided_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "decided_by": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error": {
+            "description": "`{code, message}` when failed",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`apr_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "op": {
+            "description": "the Op that waits, e.g. flags.update",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "params": {
+            "description": "the call as the requester made it",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "permission": {
+            "description": "the protected permission, e.g. flags:write",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "reason": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "requested_by": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "requested_kind": {
+            "description": "member, api_key, agent, mcp, script",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "result": {
+            "description": "the Op's output once applied",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "applied",
+              "rejected",
+              "failed",
+              "expired"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "subject": {
+            "description": "what it changes (a flag key)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "description": "dashboard link",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ApprovalRequest",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ApprovalRequests.Output",
         "x-validate": null
       },
       "ScriptsTestOutput": {
@@ -10289,6 +10578,29 @@
         "x-struct": "Elixir.Ket.Ops.ScriptSchedules.Run.Output",
         "x-validate": null
       },
+      "FlagsListScheduledChangesOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "scheduled_changes": {
+            "items": {
+              "$ref": "#/components/schemas/FlagScheduledChange"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "FlagsListScheduledChangesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Flags.ListScheduledChanges.Output",
+        "x-validate": null
+      },
       "FlagsListUserOverridesOutput": {
         "properties": {
           "available_flags": {
@@ -10900,6 +11212,18 @@
             "x-struct": null,
             "x-validate": null
           },
+          "guard_results": {
+            "description": "the last guard check, per guard: `metric`, `breached`, `reason`, `treatment`/`control` `{n, mean}`, `checks` [{test, threshold, lift, bound | value, breached}], `error`",
+            "items": {
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "nullable": true,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
           "guards": {
             "items": {
               "type": "object",
@@ -10910,8 +11234,15 @@
             "x-struct": null,
             "x-validate": null
           },
+          "guards_checked_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "halt_reason": {
-            "description": "why it stopped: `reason` manual | manual_override | rule_missing | kill_switch | error | cancelled, `by`, `at`, `comment`/`message`",
+            "description": "why it stopped: `reason` manual | manual_override | rule_missing | kill_switch | error | cancelled | guard, `by`, `at`, `comment`/`message`; a guard halt adds `action` and `guards` (the breached guards' evidence)",
             "nullable": true,
             "type": "object",
             "x-struct": null,
@@ -10979,6 +11310,14 @@
               "x-validate": null
             },
             "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "started_at": {
+            "description": "when the plan was set: the guards compare exposures since then",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
             "x-struct": null,
             "x-validate": null
           },
@@ -13925,6 +14264,236 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/scheduled-changes/{id}": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "One scheduled flag change: when it runs, its patch, status (pending, applied with the version it wrote,\nfailed with the error, cancelled) and who scheduled it.\n",
+        "operationId": "flags.get_scheduled_change",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`fsc_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`fsc_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlagScheduledChange"
+                }
+              }
+            },
+            "description": "Get a scheduled flag change"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a scheduled flag change",
+        "tags": [
+          "flags"
+        ]
+      },
+      "patch": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Changes run_at, patch (replaced as a whole) and/or comment of a pending scheduled flag change; the patch is\nchecked again against the flag's current state. Applied, failed and cancelled changes cannot change.\n",
+        "operationId": "flags.update_scheduled_change",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`fsc_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`fsc_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "comment": {
+                    "maxLength": 500,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "patch": {
+                    "additionalProperties": false,
+                    "description": "the flags.update state fields and/or `enabled`, applied in one new state version at run_at",
+                    "minProperties": 1,
+                    "properties": {
+                      "allow_script_control": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "allow_user_overrides": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "bucket_by": {
+                        "description": "`user` (default), `anonymous`, `usr` or `attr:<context path>`",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "default_serve": {
+                        "description": "`{\"variant\": k}` or `{\"rollout\": 0..100000, \"split\": [[k, weight], ...]}` (weights sum to 100000)",
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "enabled": {
+                        "description": "false = kill switch",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "hook_enabled": {
+                        "description": "run the flags.evaluate:<key> hook",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "off_variant": {
+                        "description": "variant served when disabled",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "prerequisites": {
+                        "description": "`[{flag: key, variants: [k, ...]}]`; no cycles, depth ≤ 5",
+                        "items": {
+                          "type": "object",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "maxItems": 10,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "rules": {
+                        "description": "In order: `{id?, expr: KEX, serve: k}` or `{id?, expr, rollout?, split, salt?}`; name/description optional",
+                        "items": {
+                          "type": "object",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "maxItems": 100,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "targets": {
+                        "description": "`{variant: [unit ids]}`, at most 1000 ids in total",
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "track_exposures": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "run_at": {
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Flags.UpdateScheduledChange.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlagScheduledChange"
+                }
+              }
+            },
+            "description": "Reschedule or edit a scheduled flag change"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Reschedule or edit a scheduled flag change",
+        "tags": [
+          "flags"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/experiments/{id}/start": {
       "post": {
         "callbacks": {},
@@ -13989,7 +14558,7 @@
       "put": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Environment protection: with `scripts:deploy` in `require_approval`, every deploy to this environment (dashboard\nand API deploys, pushes to `env/<env>`, promotions) becomes a pending deploy request that a second member approves\n(deploy_requests.approve) before anything goes live. `flags:write` is stored for the flag approval gate.\n",
+        "description": "Environment protection: with `scripts:deploy` in `require_approval`, every deploy to this environment (dashboard\nand API deploys, pushes to `env/<env>`, promotions) becomes a pending deploy request that a second member approves\n(deploy_requests.approve) before anything goes live. With `flags:write`, flag state changes (flags.update,\nflags.toggle on, copy_state, restore_revision, upload_targets, rollout plans, scheduled changes) become\napproval requests (approval_requests.approve); the kill switch turning a flag off never waits.\n",
         "operationId": "environments.protection_update",
         "parameters": [
           {
@@ -15887,6 +16456,99 @@
         "summary": "Flag change stream for clients (SSE)",
         "tags": [
           "edge"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/flags/{key}/rollout-plans/{rule_id}/check": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Runs the guards of an active rollout plan now instead of waiting for the 5-minute check: per guard the\ntreatment (units in the rule's rollout) is compared with the control (units that matched the rule but fell\nout of its rollout) by the sequential test of the experiments engine, plus the absolute cap. A breached guard\nhalts the plan (pause, or rollback to 0 %) unless dry_run. Returns the plan, each guard's evidence (units,\nrates, lift, confidence bound) and the action taken.\n",
+        "operationId": "flags.check_rollout_guards",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Flag key",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "Flag key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the rule id (`r1`, ...) whose rollout the plan moves, or `$default`",
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "description": "the rule id (`r1`, ...) whose rollout the plan moves, or `$default`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "description": "report only: nothing is stored and a breach does not halt the plan",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Flags.CheckRolloutGuards.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlagsCheckRolloutGuardsOutput"
+                }
+              }
+            },
+            "description": "Check a guarded rollout now"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Check a guarded rollout now",
+        "tags": [
+          "flags"
         ]
       }
     },
@@ -20217,6 +20879,121 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/approval-requests": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Lists an environment's approval requests, newest first, `limit` per page (default 50; `next` → `after`).\nWhere environments.protection_update lists a permission (e.g. flags:write), changes needing it (flags.update,\nflags.toggle on, flags.set_rollout_plan, flags.schedule_change, ...) wait here as pending requests until a\nsecond member approves or rejects them. Filter by status, op and subject (flag key).\n",
+        "operationId": "approval_requests.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only requests of this Op",
+            "in": "query",
+            "name": "op",
+            "required": false,
+            "schema": {
+              "description": "only requests of this Op",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "pending",
+                "applied",
+                "rejected",
+                "failed",
+                "expired"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only requests about this flag key",
+            "in": "query",
+            "name": "subject",
+            "required": false,
+            "schema": {
+              "description": "only requests about this flag key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequestsListOutput"
+                }
+              }
+            },
+            "description": "List approval requests"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List approval requests",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
     "/api/v1/orgs/{org_id}/webhooks/{id}/test": {
       "post": {
         "callbacks": {},
@@ -20603,6 +21380,66 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/approval-requests/{id}": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "One approval request: the waiting Op and its params, who asked, status, and once decided who decided, why,\nand the Op's result or error.\n",
+        "operationId": "approval_requests.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`apr_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`apr_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequest"
+                }
+              }
+            },
+            "description": "Get an approval request"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an approval request",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/flags/{key}/overrides": {
       "get": {
         "callbacks": {},
@@ -20788,6 +21625,87 @@
         "summary": "Serve one user a chosen variant of a flag",
         "tags": [
           "flags"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/approval-requests/{id}/reject": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Rejects a pending approval request: nothing changes. The requester may reject their own request to withdraw\nit; anyone else needs the request's permission. Only members in a dashboard session decide requests.\n",
+        "operationId": "approval_requests.reject",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`apr_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`apr_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "reason": {
+                    "maxLength": 500,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.ApprovalRequests.Reject.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequest"
+                }
+              }
+            },
+            "description": "Reject a pending change"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Reject a pending change",
+        "tags": [
+          "projects"
         ]
       }
     },
@@ -25314,6 +26232,108 @@
         "summary": "Query an app-DB connector",
         "tags": [
           "connectors"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/scheduled-changes": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Lists the environment's scheduled flag changes by run_at, `limit` per page (default 50); pass `next` as `after`\nfor the following page. Filter by flag `key` and `status` (pending: what is still to come; failed: what needs\na human).\n",
+        "operationId": "flags.list_scheduled_changes",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only this flag's changes",
+            "in": "query",
+            "name": "key",
+            "required": false,
+            "schema": {
+              "description": "only this flag's changes",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "pending",
+                "applied",
+                "failed",
+                "cancelled"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlagsListScheduledChangesOutput"
+                }
+              }
+            },
+            "description": "List scheduled flag changes"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List scheduled flag changes",
+        "tags": [
+          "flags"
         ]
       }
     },
@@ -29846,6 +30866,93 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/approval-requests/{id}/approve": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Approves a pending approval request: its Op runs now with the stored params, as you on behalf of the\nrequester, and the request becomes applied (with the Op's output) or failed (with the error, e.g. the change\nno longer validates, or the flag changed since the request; force runs it anyway). Only a member in a\ndashboard session other than the requester, holding the request's permission, may approve.\n",
+        "operationId": "approval_requests.approve",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`apr_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`apr_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "force": {
+                    "description": "run it even though its target (the flag state) changed since the request",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "reason": {
+                    "maxLength": 500,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.ApprovalRequests.Approve.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequest"
+                }
+              }
+            },
+            "description": "Approve a pending change"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Approve a pending change",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/scripts/dev-bridge": {
       "post": {
         "callbacks": {},
@@ -30059,6 +31166,87 @@
         "summary": "Stream an environment's live events",
         "tags": [
           "events"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/scheduled-changes/{id}/cancel": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Cancels a pending scheduled flag change; nothing is applied. Cancelling never needs an approval.\n",
+        "operationId": "flags.cancel_scheduled_change",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`fsc_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`fsc_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "comment": {
+                    "maxLength": 500,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Flags.CancelScheduledChange.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlagScheduledChange"
+                }
+              }
+            },
+            "description": "Cancel a scheduled flag change"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Cancel a scheduled flag change",
+        "tags": [
+          "flags"
         ]
       }
     },
@@ -38156,6 +39344,189 @@
         "summary": "Get a script version",
         "tags": [
           "scripts"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/flags/{key}/scheduled-changes": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Schedules a change of a flag's state in one environment at run_at (future, at most a year ahead): patch holds\nthe flags.update fields (rules, default_serve, targets, ...) and/or enabled, applied together in one new\nstate version by a job that runs every minute (late after downtime, never twice). The patch is checked now\nagainst the current state and again when it applies; if it no longer applies the change is failed and the\nflag.scheduled_change_failed webhook fires. Changes due the same minute apply in creation order. Cancel with\nflags.cancel_scheduled_change.\n",
+        "operationId": "flags.schedule_change",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Flag key",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "Flag key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "comment": {
+                    "maxLength": 500,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "dry_run": {
+                    "description": "validate against the current state; nothing is stored",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "patch": {
+                    "additionalProperties": false,
+                    "description": "the flags.update state fields and/or `enabled`, applied in one new state version at run_at",
+                    "minProperties": 1,
+                    "properties": {
+                      "allow_script_control": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "allow_user_overrides": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "bucket_by": {
+                        "description": "`user` (default), `anonymous`, `usr` or `attr:<context path>`",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "default_serve": {
+                        "description": "`{\"variant\": k}` or `{\"rollout\": 0..100000, \"split\": [[k, weight], ...]}` (weights sum to 100000)",
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "enabled": {
+                        "description": "false = kill switch",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "hook_enabled": {
+                        "description": "run the flags.evaluate:<key> hook",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "off_variant": {
+                        "description": "variant served when disabled",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "prerequisites": {
+                        "description": "`[{flag: key, variants: [k, ...]}]`; no cycles, depth ≤ 5",
+                        "items": {
+                          "type": "object",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "maxItems": 10,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "rules": {
+                        "description": "In order: `{id?, expr: KEX, serve: k}` or `{id?, expr, rollout?, split, salt?}`; name/description optional",
+                        "items": {
+                          "type": "object",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "maxItems": 100,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "targets": {
+                        "description": "`{variant: [unit ids]}`, at most 1000 ids in total",
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "track_exposures": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "run_at": {
+                    "description": "when it applies",
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "run_at",
+                  "patch"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Flags.ScheduleChange.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlagScheduledChange"
+                }
+              }
+            },
+            "description": "Schedule a flag change"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Schedule a flag change",
+        "tags": [
+          "flags"
         ]
       }
     },

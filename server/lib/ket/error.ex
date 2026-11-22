@@ -21,6 +21,8 @@ defmodule Ket.Error do
     not_found: 404,
     conflict: 409,
     confirmation_required: 409,
+    # 01 §4.5: the change waits as an approval request for a second member (`details.approval_request`)
+    approval_required: 409,
     unavailable: 503,
     # script-backed edge routes (03 Â§6.2)
     compute_failed: 503,

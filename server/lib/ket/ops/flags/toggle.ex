@@ -37,6 +37,7 @@ defmodule Ket.Ops.Flags.Toggle do
     risk: :write,
     toolset: :flags,
     confirm: :production,
+    approval: true,
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", key: "new-checkout", enabled: false},
@@ -76,6 +77,13 @@ defmodule Ket.Ops.Flags.Toggle do
         note: "kill switch"
       }
     ]
+
+  # the kill switch never waits (incident speed, 05 §16); turning a flag on does
+  @impl Ket.Op
+  def approval_exempt?(input), do: input.enabled == false
+
+  @impl Ket.Op
+  def approval_base(input, t), do: EnvFlag.approval_base(t.env_id, input.key)
 
   @impl true
   def run(actor, input, opts) do

@@ -7,7 +7,9 @@ defmodule Ket.Flags.Payload do
   merged: `id, key, value_type, variants, enum_values, salt, archived_at, client_visible` and `version, enabled,
   off_variant, default_serve, rules, targets, prerequisites, bucket_by, track_exposures, hook_enabled,
   allow_user_overrides, locality`, plus an optional `experiment` (`%{id:, rule_id:}`, the running experiment on
-  this flag). JSON columns hold decoded JSON (string or atom keys). A stored rule is
+  this flag) and an optional `guard` (rule ids, `$default` for the default, under a guarded rollout plan, 05 §5.2:
+  the flag becomes `server` locality and, in the server form, those rules carry `"guard": true` so
+  `Ket.Flags.Eval` marks their control group). JSON columns hold decoded JSON (string or atom keys). A stored rule is
   `%{"id", "kir", "regex" => %{"x0" => src}, "serve"}` or `%{"id", "kir", "regex", "rollout", "split", "salt"?}`:
   `kir` and `regex` are what `Ket.Flags.Expr.compile/2` returned (`kex`, the source, is ignored here).
 
@@ -92,6 +94,7 @@ defmodule Ket.Flags.Payload do
     own =
       for f <- flags,
           to_string(f[:locality]) == "server" or f[:hook_enabled] == true or
+            f[:guard] not in [nil, []] or
             f[:allow_user_overrides] == true or f[:value_type] == "branch" or
             Enum.any?(Map.values(f[:targets] || %{}), &(length(&1) > @max_local_set)),
           into: MapSet.new(),
@@ -135,6 +138,8 @@ defmodule Ket.Flags.Payload do
       end)
 
     {rules, acc} = Enum.map_reduce(f[:rules] || [], acc, &rule/2)
+    guard = guarded(f, server?)
+    rules = Enum.map(rules, &put_if(&1, "guard", &1["id"] in guard, true))
 
     out =
       Map.merge(base, %{
@@ -146,7 +151,7 @@ defmodule Ket.Flags.Payload do
         "prereq" => for(p <- f[:prerequisites] || [], do: [p["flag"], p["variants"]]),
         "targets" => targets,
         "rules" => rules,
-        "default" => serve(f.default_serve),
+        "default" => put_if(serve(f.default_serve), "guard", "$default" in guard, true),
         "bucketBy" => f[:bucket_by] || "user",
         "track" => f[:track_exposures] != false,
         "exp" => exp(f[:experiment])
@@ -164,6 +169,10 @@ defmodule Ket.Flags.Payload do
 
     {out, acc}
   end
+
+  # rules under a guarded rollout (05 §5.2), marked in Ket's own form only
+  defp guarded(f, true), do: f[:guard] || []
+  defp guarded(_f, _server?), do: []
 
   defp rule(r, acc) do
     {kir, acc} = rewrite(r["kir"], r["regex"] || %{}, acc)

@@ -119,6 +119,7 @@ end
 defmodule Ket.Ops.Flags.EnvFlag do
   @moduledoc false
   require OpenApiSpex
+  alias Ket.Flags.Store
   alias Ket.Ops.Flags.Definition
   alias OpenApiSpex.Schema
 
@@ -157,6 +158,15 @@ defmodule Ket.Ops.Flags.EnvFlag do
 
   @doc false
   def render(e), do: e |> Map.from_struct() |> Map.drop([:branch_scope, :branch_priority, :salt])
+
+  @doc false
+  # `Ket.Op.approval_base/2` of the flag state Ops: the state version the change was requested against
+  def approval_base(env_id, key) do
+    case Store.get(env_id, key) do
+      {:ok, f} -> %{flag: key, version: f.version}
+      _ -> nil
+    end
+  end
 
   @doc false
   def state_properties do
