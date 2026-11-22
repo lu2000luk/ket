@@ -376,7 +376,7 @@ defmodule Ket.AI.Catalog do
       overridden: e.overridden,
       effective_from: e.effective_from,
       direct_access: abort != nil,
-      on_client_abort: abort,
+      on_client_abort: Ket.AI.AbortPolicy.label(abort),
       data: e.data
     }
   end

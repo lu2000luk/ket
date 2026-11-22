@@ -12,6 +12,9 @@ defmodule Ket.Flags.Expr do
     :list`); undeclared properties are `dyn`
   - `:cohorts` — `%{key => :property}` cohorts inlined as `seg` (local); any other key is a server lookup
   - `:layers` — `%{key => salt}` for `inLayer`
+  - `:vars` — a custom variable schema replacing 05 §3.5 (other KEX users, e.g. the AI proxy's
+    `on_client_abort.when`, 04 §3.6): `%{"request.model" => :string, "request.properties.*" => :dyn}`; a `.*` key
+    covers every deeper path. All custom variables are local.
   """
 
   alias Ket.Flags.Expr.{Parser, Regex}
@@ -67,6 +70,7 @@ defmodule Ket.Flags.Expr do
       types: Map.new(opts[:types] || %{}),
       cohort_kinds: Map.new(opts[:cohorts] || %{}),
       layers: Map.new(opts[:layers] || %{}),
+      vars: opts[:vars] && Map.new(opts[:vars]),
       regex: [],
       cohorts: [],
       server: false,
@@ -449,15 +453,31 @@ defmodule Ket.Flags.Expr do
     do: {["v", enc(segs)], :dyn, st}
 
   defp resolve(segs, pos, st) do
-    case lookup(segs) do
-      {:local, t} -> {["v", enc(segs)], declared(t, segs, st), st}
-      {:srv, k, t} -> {["srv" | k], declared(t, segs, st), %{st | server: true}}
-      :unknown -> Parser.fail(pos, "unknown variable #{Enum.join(segs, ".")}", var_hint(segs))
+    case lookup(segs, st.vars) do
+      {:local, t} ->
+        {["v", enc(segs)], declared(t, segs, st), st}
+
+      {:srv, k, t} ->
+        {["srv" | k], declared(t, segs, st), %{st | server: true}}
+
+      :unknown ->
+        Parser.fail(pos, "unknown variable #{Enum.join(segs, ".")}", var_hint(segs, st.vars))
     end
   end
 
   defp declared(:dyn, segs, st), do: Map.get(st.types, Enum.join(segs, "."), :dyn)
   defp declared(t, _, _), do: t
+
+  defp lookup(segs, nil), do: lookup(segs)
+
+  defp lookup(segs, vars) do
+    prefixes = for n <- (length(segs) - 1)..1//-1, do: Enum.join(Enum.take(segs, n) ++ ["*"], ".")
+
+    case Enum.find_value([Enum.join(segs, ".") | prefixes], &Map.get(vars, &1)) do
+      nil -> :unknown
+      t -> {:local, t}
+    end
+  end
 
   defp lookup(["user", f]) when f in ~w(appId anonymousId), do: {:local, :string}
   defp lookup(["user", "props", _ | _]), do: {:local, :dyn}
@@ -483,6 +503,11 @@ defmodule Ket.Flags.Expr do
       do: segs,
       else: Enum.join(segs, ".")
   end
+
+  defp var_hint(_, vars) when vars != nil,
+    do: "variables: #{vars |> Map.keys() |> Enum.sort() |> Enum.join(", ")}"
+
+  defp var_hint(segs, nil), do: var_hint(segs)
 
   defp var_hint([root | _]) when is_map_key(@fields, root), do: "#{root} fields: #{@fields[root]}"
   defp var_hint(_), do: "variables start with #{Enum.join(@roots, ", ")}"

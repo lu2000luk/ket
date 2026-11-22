@@ -17,7 +17,12 @@ defmodule Ket.Ops.AI.CatalogModel do
       overridden: %Schema{type: :boolean},
       effective_from: %Schema{type: :string, format: :"date-time", nullable: true},
       direct_access: %Schema{type: :boolean},
-      on_client_abort: %Schema{type: :string, enum: ["cancel", "drain"], nullable: true},
+      on_client_abort: %Schema{
+        type: :string,
+        enum: ["cancel", "drain", "when"],
+        nullable: true,
+        description: "when: a KEX policy, its source in ai_direct_models.list"
+      },
       data: %Schema{
         type: :object,
         additionalProperties: true,

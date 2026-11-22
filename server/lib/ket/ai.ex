@@ -23,6 +23,7 @@ defmodule Ket.AI do
       Ket.CH,
       Ket.Egress,
       Ket.Error,
+      Ket.Flags,
       Ket.ID,
       Ket.Ingest,
       Ket.Repo,
@@ -34,6 +35,7 @@ defmodule Ket.AI do
       Ket.Vault
     ],
     exports: [
+      AbortPolicy,
       Adapter,
       Adapter.Google.CacheManager,
       AliasMapping,

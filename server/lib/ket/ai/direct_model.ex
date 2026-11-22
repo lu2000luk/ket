@@ -1,7 +1,8 @@
 defmodule Ket.AI.DirectModel do
   @moduledoc """
   The per-model direct access toggle (`ai_direct_models`, OD-57, 04 §2.2): a row present = `<slug>/<upstream_model>`
-  may be requested in that environment. `on_client_abort` is `cancel` or `drain` (04 §3.6).
+  may be requested in that environment. `on_client_abort` is `cancel`, `drain` or `%{when: KEX}`
+  (`Ket.AI.AbortPolicy`, 04 §3.6).
   """
   use Ecto.Schema
 
@@ -12,7 +13,7 @@ defmodule Ket.AI.DirectModel do
     field :env_id, Ket.ID.Type, prefix: "env", primary_key: true
     field :provider_id, Ket.ID.Type, prefix: "prv", primary_key: true
     field :upstream_model, :string, primary_key: true
-    field :on_client_abort, Ecto.Enum, values: [:cancel, :drain], default: :cancel
+    field :on_client_abort, Ket.AI.AbortPolicy, default: :cancel
     field :updated_at, :utc_datetime_usec
   end
 end

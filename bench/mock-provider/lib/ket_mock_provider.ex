@@ -465,11 +465,19 @@ defmodule KetMock.Provider do
   # the handler process owns the socket: killing it drops the connection without the closing chunk
   defp die, do: Process.exit(self(), :kill)
 
+  # the client (Ket) went away, e.g. a cancelled abort: stop quietly instead of crashing the handler
+  defp chunk!(conn, data) do
+    case chunk(conn, data) do
+      {:ok, conn} -> {:ok, conn}
+      {:error, _} -> die()
+    end
+  end
+
   # `:done` is OpenAI's `data: [DONE]` tail
   defp send_events(conn, events) do
     Enum.reduce(events, {:ok, conn}, fn
       :done, {:ok, conn} ->
-        chunk(conn, "data: [DONE]\n\n")
+        chunk!(conn, "data: [DONE]\n\n")
 
       {event, data}, {:ok, conn} ->
         data = data |> Map.put(:mock_ts, System.os_time(:microsecond)) |> JSON.encode!()
@@ -479,11 +487,7 @@ defmodule KetMock.Provider do
             do: ["event: ", event, "\ndata: ", data, "\n\n"],
             else: ["data: ", data, "\n\n"]
 
-        chunk(conn, frame)
-
-      # the client went away (an abort test): stop quietly
-      _event, {:error, _} ->
-        die()
+        chunk!(conn, frame)
     end)
   end
 

@@ -695,7 +695,7 @@ defmodule Ket.Ops.AI.Aliases.Resolve do
               alias: %Schema{type: :string, nullable: true},
               weight: %Schema{type: :integer, nullable: true},
               priority: %Schema{type: :integer, nullable: true},
-              on_client_abort: %Schema{type: :string, enum: ["cancel", "drain"]}
+              on_client_abort: %Schema{type: :string, enum: ["cancel", "drain", "when"]}
             }
           }
         }
@@ -761,7 +761,7 @@ defmodule Ket.Ops.AI.Aliases.Resolve do
                alias: t[:alias],
                weight: t[:weight],
                priority: t[:priority],
-               on_client_abort: t.on_client_abort
+               on_client_abort: Ket.AI.AbortPolicy.label(t.on_client_abort)
              }
            end)
        }}

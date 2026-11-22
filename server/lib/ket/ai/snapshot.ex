@@ -19,7 +19,7 @@ defmodule Ket.AI.Snapshot do
 
   import Ecto.Query
 
-  alias Ket.AI.{Aliases, Catalog, DirectModel, Provider, Providers, Settings, Window}
+  alias Ket.AI.{AbortPolicy, Aliases, Catalog, DirectModel, Provider, Providers, Settings, Window}
   alias Ket.{Error, Repo, Tenancy}
 
   @table :ket_ai_snapshot
@@ -27,7 +27,8 @@ defmodule Ket.AI.Snapshot do
 
   @type t :: %{
           providers: %{String.t() => Provider.t()},
-          direct: %{{String.t(), String.t()} => :cancel | :drain},
+          direct: %{{String.t(), String.t()} => AbortPolicy.compiled()},
+          drain_max_ms: pos_integer() | nil,
           aliases: %{String.t() => map()},
           overrides: map(),
           decider: {Provider.t(), String.t()} | nil,
@@ -53,7 +54,7 @@ defmodule Ket.AI.Snapshot do
   @type target :: %{
           required(:provider) => Provider.t(),
           required(:upstream_model) => String.t(),
-          required(:on_client_abort) => :cancel | :drain,
+          required(:on_client_abort) => AbortPolicy.compiled(),
           optional(:kind) => atom(),
           optional(:alias) => String.t() | nil,
           optional(:alias_id) => String.t() | nil,
@@ -129,7 +130,7 @@ defmodule Ket.AI.Snapshot do
         select: {{d.provider_id, d.upstream_model}, d.on_client_abort}
       )
       |> Repo.all()
-      |> Map.new()
+      |> Map.new(fn {k, policy} -> {k, AbortPolicy.compile(policy)} end)
 
     providers = Map.new(Providers.effective(env_id), &{&1.slug, &1})
     env = Tenancy.get_environment(env_id)
@@ -162,8 +163,21 @@ defmodule Ket.AI.Snapshot do
         body_retention_days: ai["body_retention_days"],
         redact: Settings.compile(ai["redact_patterns"])
       },
+      drain_max_ms: drain_max_ms(env),
       at: now
     }
+  end
+
+  # env setting `settings.ai.drain_max_ms` (04 §3.6 `ai_drain_max_ms`); nil = the node default. A settings change
+  # reaches the proxy within the entry TTL.
+  defp drain_max_ms(env) do
+    case env do
+      %{settings: %{"ai" => %{"drain_max_ms" => ms}}} when is_integer(ms) and ms > 0 ->
+        min(ms, 3_600_000)
+
+      _ ->
+        nil
+    end
   end
 
   @doc """
@@ -270,7 +284,7 @@ defmodule Ket.AI.Snapshot do
     %{
       provider: p,
       upstream_model: t["upstream_model"],
-      on_client_abort: (m && m.on_client_abort) || :cancel,
+      on_client_abort: alias_abort(m),
       kind: a.kind,
       alias: a.slug,
       alias_id: a.id,
@@ -284,6 +298,12 @@ defmodule Ket.AI.Snapshot do
       mapping: m && mapping(m)
     }
   end
+
+  # shortcut: a `when` policy is compiled per resolve; move it into `Aliases.compiled/2` if it shows in profiles
+  defp alias_abort(%{on_client_abort_when: w}) when is_binary(w) and w != "",
+    do: AbortPolicy.compile(%{when: w})
+
+  defp alias_abort(m), do: (m && m.on_client_abort) || :cancel
 
   defp mapping(m),
     do: %{

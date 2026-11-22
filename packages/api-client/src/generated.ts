@@ -128,7 +128,7 @@ export interface Schemas {
     targets?: Array<{
       alias?: string | null;
       kind?: string;
-      on_client_abort?: "cancel" | "drain";
+      on_client_abort?: "cancel" | "drain" | "when";
       priority?: number | null;
       provider_id?: string;
       provider_slug?: string;
@@ -188,7 +188,8 @@ export interface Schemas {
     effective_from?: string | null;
     /** the direct name `<slug>/<upstream_model>` */
     model?: string;
-    on_client_abort?: "cancel" | "drain" | null;
+    /** when: a KEX policy, its source in ai_direct_models.list */
+    on_client_abort?: "cancel" | "drain" | "when" | null;
     origin?: "shipped" | "sync" | "override";
     overridden?: boolean;
     provider_id?: string;
@@ -215,7 +216,10 @@ export interface Schemas {
   AiDirectModel: {
     enabled?: boolean;
     env_id?: string;
-    on_client_abort?: "cancel" | "drain" | null;
+    /** cancel (default) | drain | {when: KEX}: a KEX boolean evaluated at abort time, true → drain (04 §3.6) */
+    on_client_abort?: "cancel" | "drain" | {
+      when: string;
+    } | null;
     provider_id?: string;
     updated_at?: string | null;
     upstream_model?: string;
@@ -320,7 +324,10 @@ export interface Schemas {
     api_type?: "openrouter" | "anthropic" | "google" | "openai" | "custom";
     base_url?: string;
     key_fingerprint?: string | null;
-    on_client_abort?: "cancel" | "drain";
+    /** cancel (default) | drain | {when: KEX}: a KEX boolean evaluated at abort time, true → drain (04 §3.6) */
+    on_client_abort?: "cancel" | "drain" | {
+      when: string;
+    };
     owner?: "org" | "project";
     provider_id?: string;
     slug?: string;
@@ -3620,8 +3627,10 @@ export interface Ops {
       enabled: boolean;
       /** Environment id (`env_...`) */
       env_id: string;
-      /** default cancel (04 §3.6) */
-      on_client_abort?: "cancel" | "drain";
+      /** cancel (default) | drain | {when: KEX}: a KEX boolean evaluated at abort time, true → drain (04 §3.6) */
+      on_client_abort?: "cancel" | "drain" | {
+        when: string;
+      };
       /** a provider of the environment's effective set (`prv_...`) */
       provider_id: string;
       /** the provider's model id */
