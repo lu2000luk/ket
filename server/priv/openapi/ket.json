@@ -25,6 +25,29 @@
         "x-struct": "Elixir.Ket.Ops.Crashes.List.Output",
         "x-validate": null
       },
+      "BehaviorSpacesListOutput": {
+        "properties": {
+          "behavior_spaces": {
+            "items": {
+              "$ref": "#/components/schemas/BehaviorSpace"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "BehaviorSpacesListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.List.Output",
+        "x-validate": null
+      },
       "ScriptVersionsListOutput": {
         "properties": {
           "next": {
@@ -329,6 +352,63 @@
         "title": "ScriptsListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Scripts.List.Output",
+        "x-validate": null
+      },
+      "BehaviorSpacesVectorsOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after`; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "vectors": {
+            "items": {
+              "properties": {
+                "cluster": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "model_version": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "user_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "vec": {
+                  "items": {
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "window_end": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "BehaviorSpacesVectorsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.Vectors.Output",
         "x-validate": null
       },
       "InsightsListOutput": {
@@ -1484,6 +1564,101 @@
         "x-struct": "Elixir.Ket.Ops.Insights.Query.Output",
         "x-validate": null
       },
+      "BehaviorSpaceModel": {
+        "properties": {
+          "clusters": {
+            "description": "k, sizes (sample users per cluster), inertia, converged; centroids with artifacts",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "computed_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "dim_names": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "feature_names": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "model_version": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "mu": {
+            "items": {
+              "type": "number",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "pca": {
+            "description": "dims, explained (variance share per component), converged; components with artifacts",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sample_users": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sigma": {
+            "items": {
+              "type": "number",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "transform": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "users": {
+            "description": "users in the statistics pass",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "window_end": {
+            "description": "exclusive end of the window it was fit on",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "BehaviorSpaceModel",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.Model",
+        "x-validate": null
+      },
       "RevenueSource": {
         "properties": {
           "backfill_error": {
@@ -2281,6 +2456,29 @@
         "x-struct": "Elixir.Ket.Ops.Users.Merge.Output",
         "x-validate": null
       },
+      "BehaviorSpacesModelsOutput": {
+        "properties": {
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/BehaviorSpaceModel"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "BehaviorSpacesModelsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.Models.Output",
+        "x-validate": null
+      },
       "Cohort": {
         "properties": {
           "created_at": {
@@ -2696,6 +2894,28 @@
         "x-struct": "Elixir.Ket.Ops.ScriptHandlers.List.Output",
         "x-validate": null
       },
+      "BehaviorVectorGetOutput": {
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "vectors": {
+            "description": "one per space that has a vector for the user",
+            "items": {
+              "$ref": "#/components/schemas/BehaviorVector"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "BehaviorVectorGetOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Behavior.VectorGet.Output",
+        "x-validate": null
+      },
       "ScriptDeadLettersDiscardOutput": {
         "description": "{id, state}",
         "properties": {},
@@ -2843,6 +3063,89 @@
         "title": "ExportsListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Exports.List.Output",
+        "x-validate": null
+      },
+      "BehaviorVector": {
+        "properties": {
+          "cluster": {
+            "description": "1-based; 0 when the space has no clusters",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "current": {
+            "description": "computed with the space's current model",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "dims": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "model_version": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "space_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "space_key": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "top": {
+            "description": "the 8 dims with the largest |value| (z-units for log1p_zscore)",
+            "items": {
+              "properties": {
+                "dim": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "value": {
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "vec": {
+            "items": {
+              "type": "number",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "window_end": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "BehaviorVector",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.Vector",
         "x-validate": null
       },
       "WebhooksDeliveriesOutput": {
@@ -3316,6 +3619,39 @@
         "title": "GroupsListTypesOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Groups.ListTypes.Output",
+        "x-validate": null
+      },
+      "BehaviorSpacesRecomputeOutput": {
+        "properties": {
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "mode": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "new_model": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "queued": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "BehaviorSpacesRecomputeOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.Recompute.Output",
         "x-validate": null
       },
       "GroupsUsersOutput": {
@@ -5222,6 +5558,54 @@
         "title": "UsersUnmergeResult",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Users.Unmerge.Output",
+        "x-validate": null
+      },
+      "BehaviorSpacesStatusOutput": {
+        "properties": {
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "model": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BehaviorSpaceModel"
+              }
+            ],
+            "description": "the current model",
+            "nullable": true,
+            "x-struct": null,
+            "x-validate": null
+          },
+          "state": {
+            "description": "model_version, users (last full run), incremental_users, last_full_at, last_incremental_at, attempted_at, last_mode, last_error; null before the first run",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "vectors": {
+            "description": "stored vectors (null when ClickHouse cannot be read)",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "BehaviorSpacesStatusOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.Status.Output",
         "x-validate": null
       },
       "SecretsListOutput": {
@@ -7155,6 +7539,76 @@
         "title": "ExportRun",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.ExportDestinations.Run",
+        "x-validate": null
+      },
+      "BehaviorSpace": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "definition": {
+            "description": "the normalized definition, defaults filled",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "description": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "dims": {
+            "description": "input dim names in order (evt:, hash:, sum:, ses:, kv:)",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`bsp_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "out_dims": {
+            "description": "vector length: the dims, or the PCA dims",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "BehaviorSpace",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.Space",
         "x-validate": null
       },
       "FlagDefinition": {
@@ -12346,6 +12800,105 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/behavior_spaces/{id}/models": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Lists the space's model versions in this environment, newest first, `limit` per page (default 50; `next` as\n`after` for the following page). A model freezes the normalization (mu/sigma), the PCA and the clusters its\nvectors were computed with; vectors and policy deltas are comparable only within one model version.\n",
+        "operationId": "behavior_spaces.models",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`bsp_` id or the space key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`bsp_` id or the space key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "include PCA components and cluster centroids",
+            "in": "query",
+            "name": "artifacts",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "include PCA components and cluster centroids",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BehaviorSpacesModelsOutput"
+                }
+              }
+            },
+            "description": "List a behavior space's model versions"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List a behavior space's model versions",
+        "tags": [
+          "experiments"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/insights": {
       "get": {
         "callbacks": {},
@@ -15143,6 +15696,216 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/behavior_spaces/{id}": {
+      "delete": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Deletes a behavior space; its vectors are removed from every environment in the background and its runs stop.\nThe key can be reused afterwards.\n",
+        "operationId": "behavior_spaces.delete",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`bsp_` id or the space key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`bsp_` id or the space key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BehaviorSpace"
+                }
+              }
+            },
+            "description": "Delete a behavior space"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete a behavior space",
+        "tags": [
+          "experiments"
+        ]
+      },
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Returns a behavior space (by `bsp_` id or key) with its normalized definition and the names of its input dims\n(evt:<event>, hash:<bucket>, sum:<event>.<property>, ses:<metric>, kv:<key>=<value> or kv:<key>), which manual\npolicy targets name. behavior_spaces.status shows its models and runs per environment.\n",
+        "operationId": "behavior_spaces.get",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`bsp_` id or the space key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`bsp_` id or the space key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BehaviorSpace"
+                }
+              }
+            },
+            "description": "Get a behavior space"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a behavior space",
+        "tags": [
+          "experiments"
+        ]
+      },
+      "patch": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Changes a behavior space's name, description or definition (the key is fixed); fields not passed are kept. A\nchanged definition starts a new model version in every environment (a full run is queued now): vectors of the\nnew model are not comparable with the old one's, so policies refit on it.\n",
+        "operationId": "behavior_spaces.update",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`bsp_` id or the space key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`bsp_` id or the space key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "definition": {
+                    "description": "{\"window_days\": 1..365 (28), \"features\": [...] (≤ 256 dims): {\"kind\": \"event_rate\", \"event\"} (count per\nday), {\"kind\": \"event_hash\", \"buckets\": 1..256, \"exclude\": [events]} (other events by murmur3 bucket),\n{\"kind\": \"property_sum\", \"event\", \"property\"} (per day), {\"kind\": \"session\", \"metric\":\n\"sessions_per_day\"|\"avg_duration_s\"|\"active_days\"|\"bounce_rate\"}, {\"kind\": \"kv\", \"key\", \"encode\":\n\"onehot\", \"values\": [...]} or {\"kind\": \"kv\", \"key\", \"encode\": \"number\"} (User Store); \"transform\":\n\"log1p_zscore\" (default)|\"log1p\"|\"tfidf_l2\"; \"reduce\": {\"kind\": \"none\"}|{\"kind\": \"pca\", \"dims\": 1..64};\n\"clusters\": 0..64; \"sample\": 1000..100000; \"min_events\" (1); \"seed\" (0)}\n",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "description": {
+                    "maxLength": 1000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BehaviorSpace"
+                }
+              }
+            },
+            "description": "Update a behavior space"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Update a behavior space",
+        "tags": [
+          "experiments"
+        ]
+      }
+    },
     "/api/v1/orgs/{org_id}/webhooks/{id}/test": {
       "post": {
         "callbacks": {},
@@ -16905,6 +17668,78 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/users/{user_id}/behavior": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Returns the user's behavior vector in every behavior space of the project (or one `space`): the dim names and\nvalues, the 8 dims with the largest |value| (for log1p_zscore spaces these are z-scores against the\nenvironment's users: +2 means far above typical), the cluster, the model version and whether it is the space's\ncurrent model, and the window end. A user without events in a space's window has no vector there.\n",
+        "operationId": "behavior.vector_get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "User id (`usr_...`); merged ids resolve",
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "description": "User id (`usr_...`); merged ids resolve",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "one space (`bsp_` id or key); default every space",
+            "in": "query",
+            "name": "space",
+            "required": false,
+            "schema": {
+              "description": "one space (`bsp_` id or key); default every space",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BehaviorVectorGetOutput"
+                }
+              }
+            },
+            "description": "A user's behavior vectors"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "A user's behavior vectors",
+        "tags": [
+          "users"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/flags/{key}/toggle": {
       "post": {
         "callbacks": {},
@@ -18538,7 +19373,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Runs one SELECT on the environment's `ket_sql` views (`events`, `events_all` with bots, `sessions`, `users`,\n`user_properties_latest`, `user_kv_latest`, `user_event_counts`, `user_devices`, `groups`, `cohort_members`,\n`crashes`, `feedback`, `ai_requests`, `flag_exposures`); `sql.schema` lists their columns. `dialect: \"ketql\"`\n(default) is ClickHouse SQL plus sugar: `properties.$os`, `properties.plan`, `user.properties.plan`,\n`user.kv.key`, `session.duration`, `groups.<type>.properties.key`, `inCohort('coh_...')`, `'usr_...'` ids, and\n`{date_from}`/`{date_to}`/`{interval}`/`{filters}` (any filter scope) from `variables`, the project's saved\nSQL views by name. `dialect: \"clickhouse\"` runs the SQL unchanged. Bind values as `{name:Type}` parameters with\n`params`. No SETTINGS, FORMAT, INTO OUTFILE or EXPLAIN; at most 10000 rows come back (`meta.truncated`;\nsql.download for more). Cached 60 s (`refresh`); `async` returns a query_id for sql.query_result when slow.\nErrors: `invalid_input` with `details.line`/`column`, or `query_failed` with ClickHouse's message.\n",
+        "description": "Runs one SELECT on the environment's `ket_sql` views (`events`, `events_all` with bots, `sessions`, `users`,\n`user_properties_latest`, `user_kv_latest`, `user_event_counts`, `user_devices`, `groups`, `cohort_members`,\n`crashes`, `feedback`, `ai_requests`, `flag_exposures`, `behavior_vectors`); `sql.schema` lists their columns.\n`dialect: \"ketql\"` (default) is ClickHouse SQL plus sugar: `properties.$os`, `properties.plan`, `user.properties.plan`,\n`user.kv.key`, `session.duration`, `groups.<type>.properties.key`, `inCohort('coh_...')`, `'usr_...'` ids, and\n`{date_from}`/`{date_to}`/`{interval}`/`{filters}` (any filter scope) from `variables`, the project's saved\nSQL views by name. `dialect: \"clickhouse\"` runs the SQL unchanged. Bind values as `{name:Type}` parameters with\n`params`. No SETTINGS, FORMAT, INTO OUTFILE or EXPLAIN; at most 10000 rows come back (`meta.truncated`;\nsql.download for more). Cached 60 s (`refresh`); `async` returns a query_id for sql.query_result when slow.\nErrors: `invalid_input` with `details.line`/`column`, or `query_failed` with ClickHouse's message.\n",
         "operationId": "sql.query",
         "parameters": [
           {
@@ -20106,6 +20941,98 @@
         "summary": "Retry a script dead letter",
         "tags": [
           "scripts"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/behavior_spaces/{id}/recompute": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Queues a run of the space in this environment now instead of at the nightly (full) or hourly (incremental)\nrun. A full run keeps the current model's frozen normalization unless the definition changed, the model is a\nweek old or `new_model` is true; an incremental run rescores users active since the last run. It runs in the\nbackground; behavior_spaces.status shows when it finished or why it failed.\n",
+        "operationId": "behavior_spaces.recompute",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`bsp_` id or the space key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`bsp_` id or the space key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "mode": {
+                    "default": "full",
+                    "enum": [
+                      "full",
+                      "incremental"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "new_model": {
+                    "default": false,
+                    "description": "full only: fit a new model version (fresh normalization, PCA, clusters)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.Recompute.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BehaviorSpacesRecomputeOutput"
+                }
+              }
+            },
+            "description": "Recompute a behavior space now"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Recompute a behavior space now",
+        "tags": [
+          "experiments"
         ]
       }
     },
@@ -23296,6 +24223,79 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/behavior_spaces/{id}/status": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "The space's runs in this environment: the current model version (fit window, users, dim names, normalization\nmu/sigma, PCA explained variance, cluster sizes; `artifacts: true` adds components and centroids), the users\nscored by the last full and incremental runs, when they started, the last error, and how many vectors are\nstored.\n",
+        "operationId": "behavior_spaces.status",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`bsp_` id or the space key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`bsp_` id or the space key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "include PCA components and cluster centroids",
+            "in": "query",
+            "name": "artifacts",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "include PCA components and cluster centroids",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BehaviorSpacesStatusOutput"
+                }
+              }
+            },
+            "description": "Behavior space status in an environment"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Behavior space status in an environment",
+        "tags": [
+          "experiments"
+        ]
+      }
+    },
     "/ofrep/v1/evaluate/flags/{key}": {
       "post": {
         "callbacks": {},
@@ -23521,6 +24521,106 @@
         "summary": "Create a cohort",
         "tags": [
           "cohorts"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/behavior_spaces/{id}/vectors": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Pages through the stored behavior vectors of a space in this environment by canonical user id (`limit`\ndefault 100, up to 1000; `next` as `after`), optionally one cluster only. Each row has the model version it\nwas computed with and its window end; dim names are in behavior_spaces.status. For one user's vectors in\nevery space use behavior.vector_get; for ad-hoc analysis the SQL editor's behavior_vectors view.\n",
+        "operationId": "behavior_spaces.vectors",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`bsp_` id or the space key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`bsp_` id or the space key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page (a `usr_` id)",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page (a `usr_` id)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only this cluster",
+            "in": "query",
+            "name": "cluster",
+            "required": false,
+            "schema": {
+              "description": "only this cluster",
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "default 100",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "default 100",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BehaviorSpacesVectorsOutput"
+                }
+              }
+            },
+            "description": "List the users' behavior vectors of a space"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the users' behavior vectors of a space",
+        "tags": [
+          "experiments"
         ]
       }
     },
@@ -28651,6 +29751,173 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/behavior_spaces": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Lists the project's behavior spaces, oldest first, `limit` per page (default 50); pass `next` as `after` for\nthe following page.\n",
+        "operationId": "behavior_spaces.list",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BehaviorSpacesListOutput"
+                }
+              }
+            },
+            "description": "List behavior spaces"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List behavior spaces",
+        "tags": [
+          "experiments"
+        ]
+      },
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Creates a behavior space: the features (event rates, hashed long-tail events, property sums, session metrics,\nUser Store values) every user of the project gets a vector of, the window, the normalization (log1p_zscore:\nz-scores of log rates, frozen per model version) and optional PCA and k-means clusters. Each environment then\ncomputes it in the background (nightly full, hourly for active users); behavior_spaces.status shows progress,\nbehavior.vector_get a user's vector. Policies target vectors of a space.\n",
+        "operationId": "behavior_spaces.create",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "definition": {
+                    "description": "{\"window_days\": 1..365 (28), \"features\": [...] (≤ 256 dims): {\"kind\": \"event_rate\", \"event\"} (count per\nday), {\"kind\": \"event_hash\", \"buckets\": 1..256, \"exclude\": [events]} (other events by murmur3 bucket),\n{\"kind\": \"property_sum\", \"event\", \"property\"} (per day), {\"kind\": \"session\", \"metric\":\n\"sessions_per_day\"|\"avg_duration_s\"|\"active_days\"|\"bounce_rate\"}, {\"kind\": \"kv\", \"key\", \"encode\":\n\"onehot\", \"values\": [...]} or {\"kind\": \"kv\", \"key\", \"encode\": \"number\"} (User Store); \"transform\":\n\"log1p_zscore\" (default)|\"log1p\"|\"tfidf_l2\"; \"reduce\": {\"kind\": \"none\"}|{\"kind\": \"pca\", \"dims\": 1..64};\n\"clusters\": 0..64; \"sample\": 1000..100000; \"min_events\" (1); \"seed\" (0)}\n",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "description": {
+                    "maxLength": 1000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "key": {
+                    "description": "a-z, 0-9, _ and -",
+                    "maxLength": 64,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "key",
+                  "name",
+                  "definition"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BehaviorSpace"
+                }
+              }
+            },
+            "description": "Create a behavior space"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create a behavior space",
+        "tags": [
+          "experiments"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/connectors": {
       "get": {
         "callbacks": {},
@@ -29711,6 +30978,9 @@
     },
     {
       "name": "events"
+    },
+    {
+      "name": "experiments"
     },
     {
       "name": "exports"

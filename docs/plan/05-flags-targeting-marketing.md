@@ -1647,8 +1647,8 @@ Reference node per 01 §11 and OD-39: **4 vCPU / 8 GB RAM / NVMe**, single-node 
 | F17 | In-app eligibility added to `/f/v1/evaluate` | — | +0.1 ms | +0.3 ms | — | eligibility precompiled per env | `k6/flags_eval_messages` |
 | F18 | Redirects `/r/<code>`, `/l/<slug>` | 10k req/s (est.) | 0.3 ms | 3 ms | — | Cachex, click event to WAL | `k6/redirects` |
 | F19 | Audience sync diff, 10M members (later, OD-52) | — | — | ≤ 20 min (est.) | — | CH-side anti-join, streamed upload | `bench/audience_diff` (later) |
-| B1 | Behavior vectors: full recompute, 10M users, D = 256, 28 d (02 §9.6) | — | — | ≤ 15 min (est.) | ≤ 2 GB per CH query | one INSERT SELECT over `user_event_counts` | `bench/query_fixtures` scenario `behavior_full` |
-| B2 | Behavior vectors: hourly incremental (users active last hour) | — | — | ≤ 2 min (est.) | — | same statement, user filter | `bench/query_fixtures` scenario `behavior_incr` |
+| B1 | Behavior vectors: full recompute, 10M users, D = 256, 28 d (02 §9.6) | — | — | ≤ 15 min (est.) | ≤ 2 GB per CH query | one INSERT SELECT over `user_event_counts` | `bench/query_fixtures` scenario `behavior_full` (as built: `server/bench/behavior/run.exs`, #150) |
+| B2 | Behavior vectors: hourly incremental (users active last hour) | — | — | ≤ 2 min (est.) | — | same statement, user filter | `bench/query_fixtures` scenario `behavior_incr` (as built: `server/bench/behavior/run.exs`, #150) |
 | B3 | Policy delta fit (8 flags, 1M exposed units) | — | — | ≤ 3 min CH (est.); Elixir stats ≤ 50 ms | — | sufficient stats via `sumForEach` | `bench/query_fixtures` scenario `policy_fit` |
 | B4 | Policy assignment scoring, 10M users | KV diff writes ≥ 20k/s on PG (est.) | — | ≤ 5 min CH (est.); ≤ 1M changed users per run | — | linear scorers, `dotProduct` in CH, changed users only | `bench/query_fixtures` scenario `policy_assign` |
 | B5 | Serving overhead of a `policy` rule | — | +0.5 µs | +2 µs over F2; F3b unchanged | — | assignment read from the eval profile | `bench/flag_eval.exs` variant `policy` |
@@ -1697,6 +1697,7 @@ Every action is an Op (01 §9.3). The secret-key app REST API (`/api/v1`, OpenAP
 | `layers.create`, `.update`, `.list` (layers and holdouts) | `experiments:write`, `experiments:read` | env | production (update) | yes |
 | `behavior_spaces.create/update/delete/list/get` (02 §9.6) | `experiments:write` / `experiments:read` | project | delete: destructive | yes |
 | `behavior_spaces.recompute`, `behavior_spaces.status` | `experiments:write` / `experiments:read` | env | never | — |
+| `behavior_spaces.models` **[added]**, `behavior_spaces.vectors` **[added]** (02 §9.6) | `experiments:read` / `users:read` | env | never | — |
 | `behavior.vector_get` (one user) | `users:read` | env | never | — |
 | `policies.create/update/delete/list/get` (§8.6; `update` covers shares, presets, `delta_source`, targets) | `experiments:write` / `experiments:read`; attaching the `policy` rule is `flags.update` (`flags:write`) | env | update: production | yes |
 | `policies.start/pause/resume/halt` | `experiments:write` | env | production | — |
