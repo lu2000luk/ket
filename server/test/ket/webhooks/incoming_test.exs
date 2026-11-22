@@ -243,7 +243,8 @@ defmodule Ket.Webhooks.IncomingTest do
     test "hmac: hex or sha256=hex in the configured header" do
       secret = "hmac-secret-0123456789"
       e = endpoint(:hmac, secret)
-      assert {:ok, "sig:" <> _} = check(e, raw(secret, @body), @body)
+      # no nonce in the scheme, so no replay key: an equal body sent twice is two requests
+      assert {:ok, nil} = check(e, raw(secret, @body), @body)
       assert {:ok, _} = check(e, [{"x-signature", "sha256=" <> hex(mac(secret, @body))}], @body)
       assert {:error, :bad_signature} = check(e, raw("wrong-secret-0123456789", @body), @body)
       assert {:error, :bad_signature} = check(e, raw(secret, @body), "{}")
@@ -691,6 +692,7 @@ defmodule Ket.Webhooks.IncomingTest do
       e = endpoint(:gitlab, @secret)
       h = [{"x-gitlab-token", @secret}, {"x-gitlab-event-uuid", "u-1"}]
       assert {:ok, "id:u-1"} = check(e, h, @body)
+      assert {:ok, "id:k-1"} = check(e, [{"idempotency-key", "k-1"} | h], @body)
       assert {:ok, nil} = check(e, [{"x-gitlab-token", @secret}], @body)
       assert {:error, :bad_signature} = check(e, [{"x-gitlab-token", "nope"}], @body)
       assert {:error, :missing_signature} = check(e, [], @body)
@@ -751,6 +753,7 @@ defmodule Ket.Webhooks.IncomingTest do
       assert {:ok, "sig:" <> _} = Verify.check(e, h, body, now(), url: url)
       assert {:error, :bad_signature} = Verify.check(e, h, body, now(), url: url <> "&x=1")
       assert {:error, :missing_signature} = Verify.check(e, h, body, now(), [])
+      assert {:error, :bad_signature} = Verify.check(e, h, "a=%zz", now(), url: url)
 
       # a JSON body signs the URL alone
       json_sig = Base.encode64(:crypto.mac(:hmac, :sha, "12345", url))
@@ -773,7 +776,11 @@ defmodule Ket.Webhooks.IncomingTest do
       ok =
         jwt.(%{"alg" => "HS256", "typ" => "JWT"}, %{"jti" => "j1", "exp" => now() + 60}, @secret)
 
-      assert {:ok, "id:j1"} = check(e, bearer.(ok), @body)
+      assert {:ok, "id:j1:" <> k1} = check(e, bearer.(ok), @body)
+      # one reused token over different bodies: distinct replay keys; the same body: the same key
+      assert {:ok, "id:j1:" <> k2} = check(e, bearer.(ok), "{}")
+      assert k1 != k2
+      assert {:ok, "id:j1:" <> ^k1} = check(e, bearer.(ok), @body)
 
       assert {:ok, "sig:" <> _} =
                check(e, bearer.(jwt.(%{"alg" => "HS512"}, %{}, @secret)), @body)
