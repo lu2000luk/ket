@@ -2,7 +2,8 @@ defmodule KetWeb.EventsTail do
   @moduledoc """
   Live tail over SSE (02 §15 `events.tail`, 08 §2.7): `GET /api/v1/environments/:env_id/events/tail
   [?event=<name>|event[]=a&event[]=b][&user=<distinct id | usr_ id>][&props=<JSON [[key, op, value], ...]>]
-  [&stream=events|warnings|crashes]` with `authorization: Bearer <member token | ket_sk_…>`.
+  [&stream=events|warnings|crashes]` with `authorization: Bearer <member token | ket_sk_…>`, or the dashboard's
+  `ket_session` cookie (an `EventSource` cannot set headers; a GET, so no CSRF header).
 
       retry: 2000
 
@@ -22,7 +23,7 @@ defmodule KetWeb.EventsTail do
   """
   import Plug.Conn
 
-  alias Ket.{Error, Keys, Ops}
+  alias Ket.{Accounts, Error, Keys, Ops}
   alias Ket.Ingest.{Enrich, Tail}
   alias KetWeb.Problem
 
@@ -36,12 +37,12 @@ defmodule KetWeb.EventsTail do
   @spec call(Plug.Conn.t(), String.t()) :: Plug.Conn.t()
   def call(conn, env_id) do
     conn = fetch_query_params(conn)
-    token = bearer(conn)
+    token = bearer(conn) || session(conn)
 
     params =
       conn.query_params |> wrap("event") |> json_param("props") |> Map.put("env_id", env_id)
 
-    with {:ok, actor} <- authorize(token),
+    with {:ok, actor} <- authorize(token, env_id),
          {:ok, filter} <- run(actor, params),
          :ok <- Tail.admit(filter.env_id, {actor.kind, actor.id}, filter.stream) do
       stream(conn, %{
@@ -95,7 +96,24 @@ defmodule KetWeb.EventsTail do
     end
   end
 
-  defp authorize(token) do
+  defp session(conn) do
+    case KetWeb.Session.rest_actor(conn) do
+      {:ok, _actor, token} -> {:session, token}
+      _ -> nil
+    end
+  end
+
+  defp authorize({:session, token}, env_id) do
+    case Accounts.authenticate(token) do
+      {:ok, session, _member} ->
+        {:ok, KetWeb.Session.in_org(Accounts.actor(session, nil), %{"env_id" => env_id})}
+
+      :error ->
+        {:error, Error.new(:unauthenticated, "the session ended")}
+    end
+  end
+
+  defp authorize(token, _env_id) do
     case Keys.authenticate(token) do
       {:ok, actor} -> {:ok, actor}
       :error -> {:error, Error.new(:unauthenticated, "missing or invalid token")}
@@ -106,7 +124,7 @@ defmodule KetWeb.EventsTail do
 
   # the heartbeat re-check: the token still authenticates and still grants the tail
   defp recheck(token, params) do
-    with {:ok, actor} <- authorize(token), do: run(actor, params)
+    with {:ok, actor} <- authorize(token, params["env_id"]), do: run(actor, params)
   end
 
   defp stream(conn, st) do

@@ -19,6 +19,9 @@ defmodule KetWeb.Session do
   `csrf_token` of `/me`; request bodies must be `application/json` (≤ 16 kB), so a cross-site form cannot post
   them. Errors are RFC 9457 problems; a missing or ended session is `401 unauthenticated`.
   shortcut: these routes accept only the session cookie; a PAT on `/api/v1/me` arrives with the REST layer (#106).
+
+  The REST layer (`KetWeb.OpsRouter`, `KetWeb.EventsTail`) also takes the cookie: `rest_actor/1` (CSRF on writes)
+  then `in_org/2` per call, since a session is not bound to one org.
   """
   import Plug.Conn
 
@@ -160,6 +163,48 @@ defmodule KetWeb.Session do
       features: %{}
     })
   end
+
+  @doc """
+  The member actor of the request's `ket_session` cookie for the REST layer, `org_id` nil until `in_org/2`; methods
+  other than GET/HEAD need `x-ket-csrf`. `:none` without the cookie.
+  """
+  @spec rest_actor(Plug.Conn.t()) ::
+          {:ok, Ket.Actor.t(), String.t()} | :none | {:error, Error.t()}
+  def rest_actor(conn) do
+    conn = fetch_cookies(conn)
+
+    if conn.req_cookies[@cookie] do
+      mode = if conn.method in ["GET", "HEAD"], do: :read, else: :write
+
+      with {:ok, token, session, _member} <- authed(conn, mode),
+           do: {:ok, Accounts.actor(session, nil), token}
+    else
+      :none
+    end
+  end
+
+  @doc """
+  A session actor (`org_id` nil) placed in the org of the resource `input` names (`env_id`, `project_id` or
+  `org_id`); any other actor, or an input naming none that exists, is returned unchanged (authz then refuses it).
+  """
+  @spec in_org(Ket.Actor.t(), map()) :: Ket.Actor.t()
+  def in_org(%Ket.Actor{kind: :member, org_id: nil} = actor, input) when is_map(input) do
+    %{actor | org_id: org_of(input)}
+  end
+
+  def in_org(actor, _input), do: actor
+
+  defp org_of(%{"env_id" => id}) when is_binary(id) do
+    with %{project_id: pid} <- Ket.Tenancy.get_environment(id),
+         do: org_of(%{"project_id" => pid})
+  end
+
+  defp org_of(%{"project_id" => id}) when is_binary(id) do
+    with %{org_id: org_id} <- Ket.Tenancy.get_project(id), do: org_id
+  end
+
+  defp org_of(%{"org_id" => id}) when is_binary(id), do: id
+  defp org_of(_input), do: nil
 
   defp authed(conn, mode) do
     conn = fetch_cookies(conn)

@@ -13,7 +13,10 @@ defmodule Ket.Users.Read do
     * `events/2`: `events` rows, newest first, optionally of one user (`users.timeline`), by event names, any
       insight filters and a time range (`events.list`).
 
-  `opts[:mask]` (a `MapSet` of PII-tagged keys, OD-26) replaces those property values with `"[pii]"`.
+  `opts[:mask]` (a `MapSet` of PII-tagged keys, OD-26; nil with pii:read) replaces those property values with
+  `"[pii]"`, refuses `user` / `event` filters on those keys and leaves them out of `search` (a match would reveal the
+  value). Identifiers (`app_user_id`, `distinct_id`) are not tagged properties and stay readable: tag-based masking
+  cannot reach them, and the dashboard needs them to tell users apart.
   """
   alias Ket.Error
   alias Ket.Query.{Ctx, Filter, Limits, Params, Validate}
@@ -34,6 +37,7 @@ defmodule Ket.Users.Read do
 
     with {:ok, ctx} <- ctx(env_id, opts),
          {:ok, filters} <- user_filters(opts[:filters] || [], ctx),
+         :ok <- pii_filters(filters, opts[:mask]),
          {:ok, cursor} <- cursor(opts[:after]),
          {:ok, search} <- search(env_id, opts[:search], opts[:mask]),
          {sql, params} = list_sql(ctx, filters, search, cursor, limit),
@@ -52,6 +56,19 @@ defmodule Ket.Users.Read do
       if Enum.all?(fs, &(&1.scope in ["user", "cohort"])),
         do: {:ok, fs},
         else: {:error, Error.new(:invalid_input, "user filters take scope user or cohort")}
+    end
+  end
+
+  defp pii_filters(_filters, nil), do: :ok
+
+  defp pii_filters(filters, mask) do
+    case Enum.find(filters, &(&1.scope in ["user", "event"] and MapSet.member?(mask, &1.prop))) do
+      nil ->
+        :ok
+
+      f ->
+        {:error,
+         Error.new(:forbidden, "filtering on the PII-tagged property #{f.prop} needs pii:read")}
     end
   end
 
@@ -157,7 +174,8 @@ defmodule Ket.Users.Read do
          [canon | _] = row,
          {:ok, props} <- props_of(ctx, opts, [canon]),
          {:ok, merged} <- query(ctx, opts, merged_sql(ctx), params),
-         {:ok, distinct} <- query(ctx, opts, distinct_sql(ctx), params) do
+         {:ok, ids} <- user_ids(ctx, opts, u),
+         {:ok, distinct} <- query(ctx, opts, distinct_sql(ctx), Map.put(params, "ids", ids)) do
       props = Map.get(props, canon, %{})
 
       if List.last(row) == 0 and props == %{} and merged == [] do
@@ -190,12 +208,29 @@ defmodule Ket.Users.Read do
     """
   end
 
-  # shortcut: `ket_canon(user_id) = ...` reads the env's events; pass the merged ids to use idx_user if slow
+  # the raw ids of `u`'s canonical user (itself and every id merged into it): `user_id IN` uses idx_user, where
+  # `ket_canon(user_id) = ...` would read every granule of the env's events
+  # shortcut: at most 10,000 merged ids per user; raise it if one canonical user ever absorbs more
+  defp user_ids(ctx, opts, u) do
+    sql = """
+    SELECT groupUniqArray(10000)(toString(id)) FROM (
+      SELECT #{ctx.canon_fn}({u:UUID}) AS id
+      UNION ALL
+      SELECT from_user_id AS id FROM #{ctx.database}.user_id_overrides
+      WHERE env_id = {env:UUID}
+      GROUP BY from_user_id
+      HAVING argMax(is_deleted, version) = 0 AND #{ctx.canon_fn}(from_user_id) = #{ctx.canon_fn}({u:UUID})
+    )
+    """
+
+    with {:ok, [[ids]]} <- query(ctx, opts, sql, %{"env" => ctx.env_id, "u" => u}), do: {:ok, ids}
+  end
+
   defp distinct_sql(ctx) do
     """
     SELECT distinct_id, min(ts), max(ts), count()
     FROM #{ctx.database}.events
-    WHERE env_id = {env:UUID} AND #{ctx.canon_fn}(user_id) = #{ctx.canon_fn}({u:UUID}) AND distinct_id != ''
+    WHERE env_id = {env:UUID} AND user_id IN {ids:Array(UUID)} AND distinct_id != ''
     GROUP BY distinct_id ORDER BY max(ts) DESC LIMIT #{@max_ids}
     """
   end
@@ -311,7 +346,9 @@ defmodule Ket.Users.Read do
 
     with {:ok, ctx} <- ctx(env_id, opts),
          {:ok, filters} <- Validate.filters(opts[:filters] || [], ctx.limits),
+         :ok <- pii_filters(filters, opts[:mask]),
          {:ok, user} <- optional_user(opts[:user_id]),
+         {:ok, user} <- user_ids_of(ctx, opts, user),
          {:ok, cursor} <- cursor(opts[:after]),
          {sql, params} = events_sql(ctx, opts, filters, user, cursor, limit),
          {:ok, rows} <- query(ctx, opts, sql, params) do
@@ -367,9 +404,9 @@ defmodule Ket.Users.Read do
     {["has(#{p}, event)"], params}
   end
 
-  defp event_pred({:user, u}, canon, params) do
-    {p, params} = Params.bind(params, u, "UUID")
-    {["#{canon}(user_id) = #{canon}(#{p})"], params}
+  defp event_pred({:user, ids}, _canon, params) do
+    {p, params} = Params.bind(params, ids, "Array(UUID)")
+    {["user_id IN #{p}"], params}
   end
 
   defp event_pred({:cursor, {ms, id}}, _canon, params) do
@@ -429,6 +466,9 @@ defmodule Ket.Users.Read do
       is_bot: bot == 1
     }
   end
+
+  defp user_ids_of(_ctx, _opts, nil), do: {:ok, nil}
+  defp user_ids_of(ctx, opts, u), do: user_ids(ctx, opts, u)
 
   defp optional_user(nil), do: {:ok, nil}
   defp optional_user(id), do: user_uuid(id)

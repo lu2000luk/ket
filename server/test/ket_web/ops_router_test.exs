@@ -119,6 +119,71 @@ defmodule KetWeb.OpsRouterTest do
     )
   end
 
+  describe "dashboard session cookie" do
+    setup c do
+      Ket.Accounts.Limiter.reset()
+      org_id = Tenancy.get_project(c.prj).org_id
+
+      m =
+        Repo.insert!(%Ket.Tenancy.Member{
+          email: "dash@example.com",
+          password_hash: Argon2.hash_pwd_salt("correct horse battery")
+        })
+
+      Repo.insert!(%Ket.Tenancy.Membership{org_id: org_id, member_id: m.id, role: "member"})
+
+      Repo.insert!(%Ket.Tenancy.ProjectGrant{
+        project_id: c.prj,
+        member_id: m.id,
+        role: "developer"
+      })
+
+      {:ok, token, _session, _member} =
+        Ket.Accounts.login("dash@example.com", "correct horse battery", %{
+          ip: nil,
+          user_agent: nil
+        })
+
+      %{cookie: {"cookie", "ket_session=" <> token}, csrf: Ket.Accounts.csrf_token(token)}
+    end
+
+    test "reads with the cookie alone; writes also need x-ket-csrf", c do
+      conn = call(:get, "/api/v1/environments/#{c.env}/flags?limit=10", nil, nil, [c.cookie])
+      assert conn.status == 200, conn.resp_body
+
+      body = %{key: "dash", name: "F", value_type: "boolean"}
+      conn = call(:post, "/api/v1/projects/#{c.prj}/flags", nil, body, [c.cookie])
+      assert conn.status == 403
+      assert %{"code" => "forbidden"} = json(conn)
+
+      conn =
+        call(:post, "/api/v1/projects/#{c.prj}/flags", nil, body, [
+          c.cookie,
+          {"x-ket-csrf", c.csrf}
+        ])
+
+      assert conn.status == 200, conn.resp_body
+    end
+
+    test "an ended or forged session is 401; another org's resource is refused", c do
+      conn =
+        call(:get, "/api/v1/environments/#{c.env}/flags", nil, nil, [
+          {"cookie", "ket_session=" <> String.duplicate("x", 43)}
+        ])
+
+      assert conn.status == 401
+
+      {:ok, other} = Tenancy.create_org(%{slug: "other", name: "Other"})
+      {:ok, op} = Tenancy.create_project(%{org_id: other.id, slug: "o", name: "O"})
+
+      {:ok, oe} =
+        Tenancy.create_environment(%{project_id: op.id, slug: "d", name: "D", kind: :development})
+
+      conn = call(:get, "/api/v1/environments/#{oe.id}/flags", nil, nil, [c.cookie])
+      assert conn.status == 403
+    end
+  end
+
   test "a read Op with a secret key: output, request id, rate-limit headers", c do
     conn =
       call(:get, "/api/v1/environments/#{c.env}/flags?limit=10", c.sk, nil, [

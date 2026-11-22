@@ -239,6 +239,22 @@ defmodule Ket.UsersReadTest do
       # a PII-tagged key is not searchable without pii:read
       assert {:ok, %{users: []}} = run(c, "users.list", %{"search" => "bob@"})
       assert {:ok, %{users: [_]}} = run(c, "users.list", c.admin, %{"search" => "bob@"})
+
+      # nor filterable (eq / contains / regex would read the value out), on users and on events
+      by_email = [%{"scope" => "user", "prop" => "email", "op" => "contains", "value" => "bob@"}]
+
+      assert {:error, %Error{code: :forbidden}} =
+               run(c, "users.list", %{"filters" => by_email})
+
+      assert {:ok, %{users: [_]}} = run(c, "users.list", c.admin, %{"filters" => by_email})
+
+      ev_email = [%{"scope" => "event", "prop" => "email", "op" => "is_set"}]
+
+      assert {:error, %Error{code: :forbidden}} =
+               run(c, "events.list", %{"filters" => ev_email})
+
+      assert {:error, %Error{code: :forbidden}} =
+               run(c, "users.timeline", %{"user_id" => usr(1), "filters" => ev_email})
     end
 
     test "users.devices and users.event_counts", c do

@@ -84,7 +84,13 @@ defmodule KetWeb.EventsTailTest do
 
   defp sse(c, query, token) do
     {:ok, conn} = Mint.HTTP.connect(:http, "127.0.0.1", c.port, mode: :passive)
-    headers = if token, do: [{"authorization", "Bearer " <> token}], else: []
+
+    headers =
+      case token do
+        nil -> []
+        {:cookie, t} -> [{"cookie", "ket_session=" <> t}]
+        t -> [{"authorization", "Bearer " <> t}]
+      end
 
     {:ok, conn, _ref} =
       Mint.HTTP.request(
@@ -286,6 +292,26 @@ defmodule KetWeb.EventsTailTest do
     assert {400, "invalid_input"} == status(c, "bogus=1", c.viewer)
 
     s = open!(c, "", c.sk)
+    ingest(c, [ev("checkout", "a")])
+    {%{"rows" => [_]}, _} = frame!(s)
+  end
+
+  test "the dashboard's session cookie opens the stream (EventSource cannot send a bearer header)",
+       c do
+    Ket.Accounts.Limiter.reset()
+
+    m =
+      Repo.get_by!(Member, id: Repo.one!(from(g in ProjectGrant, select: g.member_id, limit: 1)))
+
+    m
+    |> Ecto.Changeset.change(password_hash: Argon2.hash_pwd_salt("correct horse battery"))
+    |> Repo.update!()
+
+    {:ok, token, _, _} =
+      Ket.Accounts.login(m.email, "correct horse battery", %{ip: nil, user_agent: nil})
+
+    assert {401, "unauthenticated"} == status(c, "", {:cookie, String.duplicate("x", 43)})
+    s = open!(c, "", {:cookie, token})
     ingest(c, [ev("checkout", "a")])
     {%{"rows" => [_]}, _} = frame!(s)
   end
