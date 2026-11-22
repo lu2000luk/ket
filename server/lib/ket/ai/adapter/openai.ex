@@ -47,13 +47,21 @@ defmodule Ket.AI.Adapter.OpenAI do
   # shared with OpenRouter: `paths` maps each served format to its path under `base_url`
   def build(p, a, raw, paths) do
     case Map.fetch(paths, a.format) do
+      # the transcription form goes out as multipart with the upstream model (04 §24.6)
+      {:ok, path} when a.format == :oa_transcribe ->
+        {ctype, body} = a.body |> Adapter.with_model(a) |> Adapter.multipart()
+        {:ok, req} = Adapter.post(p, Adapter.join(p.base_url, path), [], body, false)
+        {:ok, Adapter.put_header(req, "content-type", ctype)}
+
       {:ok, path} ->
         body =
           if is_map(a.body),
             do: a.body |> Adapter.with_model(a) |> Adapter.include_usage(a),
             else: raw
 
-        Adapter.post(p, Adapter.join(p.base_url, path), [], body, a.stream)
+        {:ok, req} = Adapter.post(p, Adapter.join(p.base_url, path), [], body, a.stream)
+        # speech answers raw audio (or SSE with stream_format: sse), not JSON
+        {:ok, if(a.format == :oa_speech, do: Adapter.put_header(req, "accept", "*/*"), else: req)}
 
       :error ->
         {:error, Ket.Error.new(:unsupported_feature, "#{p.slug} does not serve #{a.format}")}

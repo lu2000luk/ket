@@ -31,6 +31,7 @@ defmodule Ket.AI do
       AliasMapping,
       Aliases,
       Attempt,
+      Audio,
       Catalog,
       CatalogEntry,
       CatalogOverride,

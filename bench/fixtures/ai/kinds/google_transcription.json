@@ -1,0 +1,80 @@
+{
+  "description": "Google transcription (04 §24.6): JSON input_audio translated to generateContent with an audio part, answered as {text, usage}",
+  "source": "handwritten from the Gemini audio-understanding docs (generateContent inlineData) [verify], 2026-11-22",
+  "provider": {
+    "api_type": "google",
+    "base_path": "",
+    "settings": {}
+  },
+  "model": "gemini-2.5-flash",
+  "catalog": {
+    "kind": "stt"
+  },
+  "endpoint": "/ai/v1/audio/transcriptions",
+  "client_request": {
+    "input_audio": {
+      "data": "UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==",
+      "format": "wav"
+    },
+    "language": "en"
+  },
+  "upstream_request": {
+    "path": "/v1beta/models/gemini-2.5-flash:generateContent",
+    "body": {
+      "contents": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "text": "Transcribe this audio verbatim. Answer with the transcript text only. The audio is in language en."
+            },
+            {
+              "inlineData": {
+                "mimeType": "audio/wav",
+                "data": "UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA=="
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "upstream_response": {
+    "status": 200,
+    "body": {
+      "candidates": [
+        {
+          "content": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Hello from Ket.\n"
+              }
+            ]
+          },
+          "finishReason": "STOP"
+        }
+      ],
+      "usageMetadata": {
+        "promptTokenCount": 25,
+        "candidatesTokenCount": 5,
+        "totalTokenCount": 30
+      }
+    }
+  },
+  "client_response": {
+    "text": "Hello from Ket.",
+    "usage": {
+      "type": "tokens",
+      "input_tokens": 25,
+      "output_tokens": 5,
+      "total_tokens": 30
+    }
+  },
+  "usage": {
+    "input": 25,
+    "output": 5,
+    "audio_seconds_in": 0.01
+  },
+  "usage_estimated": false
+}

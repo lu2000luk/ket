@@ -19,3 +19,8 @@ a provider changes its format.
 - `kinds/*_images*.json` (04 §24.3, #141): the image cases; a translated answer has no `created` in
   `client_response` (Ket stamps its own), `calls` is how many upstream requests the case makes (Google `n`),
   `cost_variant` the event's unit-price key. Asserted in `server/test/ket_web/ai_images_test.exs`.
+- Audio (04 §24.5, §24.6, #143): `*_speech*.json` and `*_transcription.json` in `kinds/`. Raw upstream audio is
+  `upstream_response.body_base64` (+ `content_type`), a streamed one `upstream_response.sse` (JSON events the mock
+  sends as `data:` frames); the expected audio is `client_response_base64` with `client_content_type`. A multipart
+  case gives `client_form` (`fields`, `file` with `data_base64`) and asserts `upstream_request.multipart_fields` /
+  `multipart_file`. Asserted in `server/test/ket_web/ai_audio_test.exs`.

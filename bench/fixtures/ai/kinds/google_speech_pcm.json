@@ -1,0 +1,82 @@
+{
+  "description": "Google speech streamed (04 §24.5): Interactions SSE content.delta events decoded to headerless 24 kHz PCM",
+  "source": "handwritten from the Gemini speech-generation docs (Interactions API) [verify], 2026-11-22",
+  "provider": {
+    "api_type": "google",
+    "base_path": "",
+    "settings": {}
+  },
+  "model": "gemini-2.5-flash-preview-tts",
+  "catalog": {
+    "kind": "tts",
+    "billing": "tokens"
+  },
+  "endpoint": "/ai/v1/audio/speech",
+  "client_request": {
+    "input": "Hi",
+    "voice": "Kore",
+    "response_format": "pcm"
+  },
+  "upstream_request": {
+    "path": "/v1beta/interactions",
+    "body": {
+      "model": "gemini-2.5-flash-preview-tts",
+      "input": "Hi",
+      "response_format": {
+        "type": "audio"
+      },
+      "generation_config": {
+        "speech_config": {
+          "voice": "Kore"
+        }
+      },
+      "stream": true
+    }
+  },
+  "upstream_response": {
+    "status": 200,
+    "sse": [
+      {
+        "event_type": "interaction.start",
+        "interaction": {
+          "id": "int_2",
+          "status": "in_progress"
+        }
+      },
+      {
+        "event_type": "content.delta",
+        "delta": {
+          "type": "audio",
+          "data": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        }
+      },
+      {
+        "event_type": "content.delta",
+        "delta": {
+          "type": "audio",
+          "data": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        }
+      },
+      {
+        "event_type": "interaction.complete",
+        "interaction": {
+          "id": "int_2",
+          "status": "completed",
+          "usage": {
+            "total_input_tokens": 2,
+            "total_output_tokens": 40
+          }
+        }
+      }
+    ]
+  },
+  "client_content_type": "audio/l16; rate=24000; channels=1",
+  "client_response_base64": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+  "usage": {
+    "input_chars": 2,
+    "input": 2,
+    "output": 40,
+    "audio_seconds_out": 0.001
+  },
+  "usage_estimated": true
+}
