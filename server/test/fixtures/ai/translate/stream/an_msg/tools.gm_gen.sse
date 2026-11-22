@@ -1,0 +1,8 @@
+data: {"candidates":[{"content":{"parts":[{"text":"Need a tool.","thought":true}],"role":"model"},"index":0}],"modelVersion":"claude-sonnet-5-5","responseId":"msg_9"}
+
+data: {"candidates":[{"content":{"parts":[{"text":"Checking."}],"role":"model"},"index":0}],"modelVersion":"claude-sonnet-5-5","responseId":"msg_9"}
+
+data: {"candidates":[{"content":{"parts":[{"functionCall":{"args":{"city":"Paris"},"id":"toolu_9","name":"get_weather"}}],"role":"model"},"index":0}],"modelVersion":"claude-sonnet-5-5","responseId":"msg_9"}
+
+data: {"candidates":[{"content":{"parts":[{"text":""}],"role":"model"},"finishReason":"STOP","index":0}],"modelVersion":"claude-sonnet-5-5","responseId":"msg_9","usageMetadata":{"cachedContentTokenCount":100,"candidatesTokenCount":25,"promptTokenCount":140,"totalTokenCount":165}}
+

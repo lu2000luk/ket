@@ -1,0 +1,116 @@
+{
+  "expect": {
+    "an_msg": {
+      "content": [
+        {
+          "text": "Hello!",
+          "type": "text"
+        }
+      ],
+      "id": "chatcmpl-1",
+      "model": "gpt-4.1",
+      "role": "assistant",
+      "stop_reason": "end_turn",
+      "stop_sequence": null,
+      "type": "message",
+      "usage": {
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 0,
+          "ephemeral_5m_input_tokens": 0
+        },
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 100,
+        "input_tokens": 20,
+        "output_tokens": 7
+      }
+    },
+    "gm_gen": {
+      "candidates": [
+        {
+          "content": {
+            "parts": [
+              {
+                "text": "Hello!"
+              }
+            ],
+            "role": "model"
+          },
+          "finishReason": "STOP",
+          "index": 0
+        }
+      ],
+      "modelVersion": "gpt-4.1",
+      "responseId": "chatcmpl-1",
+      "usageMetadata": {
+        "cachedContentTokenCount": 100,
+        "candidatesTokenCount": 7,
+        "promptTokenCount": 120,
+        "thoughtsTokenCount": 2,
+        "totalTokenCount": 129
+      }
+    },
+    "oa_resp": {
+      "created_at": 0,
+      "error": null,
+      "id": "chatcmpl-1",
+      "model": "gpt-4.1",
+      "object": "response",
+      "output": [
+        {
+          "content": [
+            {
+              "annotations": [],
+              "text": "Hello!",
+              "type": "output_text"
+            }
+          ],
+          "id": "msg_*",
+          "role": "assistant",
+          "status": "completed",
+          "type": "message"
+        }
+      ],
+      "status": "completed",
+      "usage": {
+        "cost": 3.15e-4,
+        "input_tokens": 120,
+        "input_tokens_details": {
+          "cached_tokens": 100
+        },
+        "output_tokens": 7,
+        "output_tokens_details": {
+          "reasoning_tokens": 2
+        },
+        "total_tokens": 127
+      }
+    }
+  },
+  "input": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "message": {
+          "content": "Hello!",
+          "role": "assistant"
+        }
+      }
+    ],
+    "created": 1,
+    "id": "chatcmpl-1",
+    "model": "gpt-4.1",
+    "object": "chat.completion",
+    "usage": {
+      "completion_tokens": 7,
+      "completion_tokens_details": {
+        "reasoning_tokens": 2
+      },
+      "cost": 3.15e-4,
+      "prompt_tokens": 120,
+      "prompt_tokens_details": {
+        "cached_tokens": 100
+      },
+      "total_tokens": 127
+    }
+  }
+}

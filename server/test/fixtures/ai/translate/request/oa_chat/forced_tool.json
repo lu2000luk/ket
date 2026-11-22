@@ -1,0 +1,139 @@
+{
+  "expect": {
+    "an_msg": {
+      "error": "unsupported_feature",
+      "message": "claude-opus-5-5 rejects a forced tool_choice; send ket-translation: lenient to use auto"
+    },
+    "gm_gen": {
+      "body": {
+        "contents": [
+          {
+            "parts": [
+              {
+                "text": "Paris weather"
+              }
+            ],
+            "role": "user"
+          }
+        ],
+        "toolConfig": {
+          "functionCallingConfig": {
+            "allowedFunctionNames": [
+              "get_weather"
+            ],
+            "mode": "ANY"
+          }
+        },
+        "tools": [
+          {
+            "functionDeclarations": [
+              {
+                "name": "get_weather",
+                "parametersJsonSchema": {
+                  "properties": {
+                    "city": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "city"
+                  ],
+                  "type": "object"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "notes": {
+        "clamped": [],
+        "dropped": [],
+        "warnings": []
+      }
+    },
+    "oa_resp": {
+      "body": {
+        "input": [
+          {
+            "content": [
+              {
+                "text": "Paris weather",
+                "type": "input_text"
+              }
+            ],
+            "role": "user"
+          }
+        ],
+        "model": "gpt-5.5",
+        "store": false,
+        "tool_choice": {
+          "name": "get_weather",
+          "type": "function"
+        },
+        "tools": [
+          {
+            "name": "get_weather",
+            "parameters": {
+              "properties": {
+                "city": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "city"
+              ],
+              "type": "object"
+            },
+            "strict": false,
+            "type": "function"
+          }
+        ]
+      },
+      "notes": {
+        "clamped": [],
+        "dropped": [],
+        "warnings": []
+      }
+    }
+  },
+  "input": {
+    "messages": [
+      {
+        "content": "Paris weather",
+        "role": "user"
+      }
+    ],
+    "model": "oai/gpt",
+    "tool_choice": {
+      "function": {
+        "name": "get_weather"
+      },
+      "type": "function"
+    },
+    "tools": [
+      {
+        "function": {
+          "name": "get_weather",
+          "parameters": {
+            "properties": {
+              "city": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "city"
+            ],
+            "type": "object"
+          }
+        },
+        "type": "function"
+      }
+    ]
+  },
+  "note": "a forced tool_choice: Opus 5.5 rejects it (strict 400); Gemini gets ANY + allowedFunctionNames",
+  "targets": {
+    "an_msg": {
+      "model": "claude-opus-5-5"
+    }
+  }
+}

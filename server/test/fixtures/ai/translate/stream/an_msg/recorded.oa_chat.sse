@@ -1,0 +1,12 @@
+data: {"choices":[{"delta":{"content":"","role":"assistant"},"finish_reason":null,"index":0}],"created":0,"id":"msg_1","model":"claude-sonnet-5-5","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{"content":"Hello"},"finish_reason":null,"index":0}],"created":0,"id":"msg_1","model":"claude-sonnet-5-5","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{"content":"!"},"finish_reason":null,"index":0}],"created":0,"id":"msg_1","model":"claude-sonnet-5-5","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{},"finish_reason":"stop","index":0}],"created":0,"id":"msg_1","model":"claude-sonnet-5-5","object":"chat.completion.chunk"}
+
+data: {"choices":[],"created":0,"id":"msg_1","model":"claude-sonnet-5-5","object":"chat.completion.chunk","usage":{"completion_tokens":12,"completion_tokens_details":{"reasoning_tokens":0},"prompt_tokens":1230,"prompt_tokens_details":{"cache_write_tokens":200,"cached_tokens":1000},"total_tokens":1242}}
+
+data: [DONE]
+
