@@ -19,7 +19,9 @@ defmodule Ket.Scripts.GitRemotes do
      deploys as a `canary_percent` canary with the auto-steps, `off` always writes a deploy request; a protected env,
      a creator without `scripts:deploy` there, or a capability escalation without `scripts:grant` also writes one.
      Audit: `git_remotes.sync` as `system` on behalf of the creator.
-  5. A free branch mapped by a template whose remote branch is gone is deleted; literal and env branches stay.
+  5. A free branch mapped by a template whose remote branch is gone is deleted while its head is the imported
+     commit; literal and env branches, and branches that only stopped mapping, are forgotten. A template result on a
+     branch the link does not own (another link's, or an existing branch it never imported) is `skipped`.
   6. `state` records per remote branch the imported sha and commit or the error; `failures` counts consecutive
      failed syncs. The third emits `git_remote.failing` (webhook event of the link's env, telemetry
      `[:ket, :git, :remote, :failing]`), the next clean sync `git_remote.recovered`. Deploys are never touched by a
@@ -44,12 +46,20 @@ defmodule Ket.Scripts.GitRemotes do
   @doc "Syncs link `id` (or a loaded link); `trigger` is `webhook`, `poll` or `manual`, kept in `state.last_trigger`."
   @spec sync(String.t() | Remote.t(), String.t()) :: {:ok, summary()} | {:error, Error.t()}
   def sync(remote, trigger \\ "manual")
-  def sync(%Remote{} = r, trigger), do: run(r, trigger)
+  def sync(%Remote{id: id}, trigger), do: sync(id, trigger)
 
+  # one sync per link across the cluster; a second answers busy (the job snoozes) instead of racing on refs/state
   def sync(id, trigger) do
-    case Remotes.fetch(id) do
-      nil -> {:error, Error.new(:not_found, "git remote not found")}
-      r -> run(r, trigger)
+    fun = fn ->
+      case Remotes.fetch(id) do
+        nil -> {:error, Error.new(:not_found, "git remote not found")}
+        r -> run(r, trigger)
+      end
+    end
+
+    case :global.trans({{__MODULE__, id}, self()}, fun, [node() | Node.list()], 0) do
+      :aborted -> {:ok, %{remote_id: id, status: "busy", error: nil, branches: []}}
+      res -> res
     end
   end
 
@@ -100,13 +110,14 @@ defmodule Ket.Scripts.GitRemotes do
     try do
       with {:ok, auth} <- auth(r),
            {:ok, heads} <- Client.ls_refs(r.url, auth),
-           {changed, gone} = plan(r, repo, heads),
+           {changed, skipped, gone} = plan(r, repo, heads),
            {:ok, objects} <- fetch(r, auth, changed, tmp) do
         imported = Enum.map(changed, &import_one(&1, r, project, repo, objects))
         _built = GitDeploy.prebuild(actor, project, for(%{commit: c} <- imported, c, do: c))
 
         results =
           Enum.map(imported, &update_one(&1, r, project, actor)) ++
+            Enum.map(skipped, &skipped/1) ++
             Enum.map(gone, &delete_one(&1, r, project, repo, actor))
 
         finish(r, trigger, results, nil)
@@ -127,13 +138,19 @@ defmodule Ket.Scripts.GitRemotes do
     end
   end
 
-  # {changed, gone}: mapped branches to import, and branches imported before that the remote no longer has
+  # {changed, skipped, gone}: mapped branches to import; template results on a branch this link does not own (another
+  # link's, or an existing branch it never imported); and branches imported before that no longer map. Remote names
+  # that are not UTF-8 are ignored (state is JSON).
   defp plan(r, repo, heads) do
     known = Map.get(r.state || %{}, "branches", %{})
+    ours = MapSet.new(for {_, %{"local" => l}} <- known, do: l)
+    others = Remotes.mirrored(repo, r.id)
+    on_remote = MapSet.new(for {_, "refs/heads/" <> name} <- heads, do: name)
 
     mapped =
       for(
         {sha, "refs/heads/" <> name} <- heads,
+        String.valid?(name),
         local = Remotes.map_branch(r.branch_map, name),
         do: %{remote: name, sha: sha, local: local}
       )
@@ -141,15 +158,35 @@ defmodule Ket.Scripts.GitRemotes do
       |> Enum.sort_by(& &1.remote)
       |> Enum.uniq_by(& &1.local)
 
+    {mapped, skipped} = Enum.split_with(mapped, &owns?(r, &1.local, ours, others, repo))
     changed = Enum.reject(mapped, &current?(Map.get(known, &1.remote), &1, repo))
     names = MapSet.new(mapped, & &1.remote)
 
     gone =
-      for {name, %{"local" => local}} <- known,
+      for {name, %{"local" => local} = b} <- known,
           not MapSet.member?(names, name),
-          do: %{remote: name, local: local}
+          do: %{
+            remote: name,
+            local: local,
+            commit: b["commit"],
+            # still on the remote but no longer mapped here: forget it, never delete
+            mapped?: MapSet.member?(on_remote, name)
+          }
 
-    {changed, gone}
+    {changed, skipped, gone}
+  end
+
+  defp owns?(r, local, ours, others, repo) do
+    literal?(r, local) or MapSet.member?(ours, local) or
+      (not Map.has_key?(others, "refs/heads/" <> local) and
+         GitStore.ref(repo, "refs/heads/" <> local) == nil)
+  end
+
+  defp literal?(r, local), do: Enum.any?(r.branch_map, &(&1["local"] == local))
+
+  defp skipped(m) do
+    reason = "#{m.local} is not mirrored by this link"
+    result(Map.merge(m, %{commit: nil, status: "skipped", reason: reason}), %{})
   end
 
   defp current?(%{"sha" => hex, "local" => local, "error" => nil}, m, repo),
@@ -212,16 +249,17 @@ defmodule Ket.Scripts.GitRemotes do
     }
   end
 
-  # a template-mapped free branch follows the remote; literal and env branches stay
+  # a template-mapped free branch follows the remote while its head is still the commit the link imported; literal
+  # and env branches, branches with other commits on top, and branches that only stopped mapping stay
   defp delete_one(g, r, project, repo, actor) do
     ref = "refs/heads/" <> g.local
-    literal? = Enum.any?(r.branch_map, &(&1["local"] == g.local))
     head = GitStore.ref(repo, ref)
     base = %{remote: g.remote, local: g.local, sha: nil, commit: nil, reason: nil}
 
-    if literal? or String.starts_with?(g.local, "env/") or head == nil,
-      do: result(Map.put(base, :status, "forgotten"), %{}),
-      else: deleted(delete_ref(project, actor, ref, head), base)
+    if g.mapped? or literal?(r, g.local) or String.starts_with?(g.local, "env/") or head == nil or
+         Object.hex(head.sha) != g.commit,
+       do: result(Map.put(base, :status, "forgotten"), %{}),
+       else: deleted(delete_ref(project, actor, ref, head), base)
   end
 
   defp delete_ref(project, actor, ref, head) do
@@ -248,7 +286,7 @@ defmodule Ket.Scripts.GitRemotes do
       remote_sha: m.sha && Object.hex(m.sha),
       commit: m.commit && Object.hex(m.commit),
       status: m.status,
-      reason: m.reason,
+      reason: m.reason && String.replace_invalid(m.reason),
       messages: Map.get(res, :messages, []),
       deploy_request_id: Map.get(res, :deploy_request_id)
     }
@@ -276,7 +314,7 @@ defmodule Ket.Scripts.GitRemotes do
   # -- state and alerts ---------------------------------------------------------------------------------------------
 
   defp finish(r, trigger, results, error) do
-    error = error || first_error(results)
+    error = (error || first_error(results)) |> then(&(&1 && String.replace_invalid(&1)))
     before = (r.state || %{})["failures"] || 0
     failures = if error, do: before + 1, else: 0
     now = DateTime.to_iso8601(DateTime.utc_now())
@@ -319,6 +357,9 @@ defmodule Ket.Scripts.GitRemotes do
               res.remote,
               Map.merge(old, %{"local" => res.local, "error" => res.reason})
             )
+
+          "skipped" ->
+            acc
 
           _gone ->
             Map.delete(acc, res.remote)

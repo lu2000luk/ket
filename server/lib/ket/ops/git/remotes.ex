@@ -276,22 +276,51 @@ defmodule Ket.Ops.GitRemotes.Common do
   end
 
   @doc false
-  # 03 §18: setting the token (or naming the secret) needs secrets:write on the link's env
-  def secrets_allowed(actor, t, env, input) do
+  # 03 §18: setting the token needs secrets:write on the link's env. Without a token the sync sends the secret's
+  # stored value, so naming an existing secret, or pointing a link that has one at another url, env, user or kind,
+  # is a reveal: secrets:reveal, human-only (`old` is the link before an update).
+  def secrets_allowed(actor, t, env, input, old \\ nil) do
+    scope = %{t | env_id: env.id, env: env}
+    name = input.auth_secret || (old && old.auth_secret)
+
     cond do
-      is_nil(input.auth_secret) and is_nil(input.token) ->
+      input.token != nil ->
+        if Authz.can?(actor, "secrets:write", scope),
+          do: :ok,
+          else: forbidden("setting the token needs secrets:write", "secrets:write")
+
+      not sends_secret?(t, input, old, env, name) ->
         :ok
 
-      Authz.can?(actor, "secrets:write", %{t | env_id: env.id, env: env}) ->
+      actor.kind not in [:agent, :mcp] and Authz.can?(actor, "secrets:reveal", scope) ->
         :ok
 
       true ->
-        {:error,
-         Error.new(:forbidden, "setting the token needs secrets:write", %{
-           permission: "secrets:write"
-         })}
+        forbidden("sending secret #{name} to the remote needs secrets:reveal", "secrets:reveal")
     end
   end
+
+  defp sends_secret?(_t, _input, _old, _env, nil), do: false
+
+  defp sends_secret?(t, input, old, env, name),
+    do:
+      (renamed?(input, old) or redirected?(input, old, env)) and
+        match?({:ok, _}, Secrets.get(t.project_id, name))
+
+  defp renamed?(input, old),
+    do: input.auth_secret != nil and input.auth_secret != (old && old.auth_secret)
+
+  defp redirected?(_input, nil, _env), do: false
+
+  defp redirected?(input, old, env) do
+    old.env_id != env.id or
+      Enum.any?([:url, :username, :kind], fn f ->
+        v = Map.get(input, f)
+        v != nil and to_string(v) != to_string(Map.get(old, f))
+      end)
+  end
+
+  defp forbidden(msg, perm), do: {:error, Error.new(:forbidden, msg, %{permission: perm})}
 
   @doc false
   def put_token(_t, _env, _r, %{token: nil}, _actor), do: :ok
@@ -415,7 +444,8 @@ defmodule Ket.Ops.GitRemotes.Create do
     fetches the changed branches at depth 1 and commits the subtree at `path_prefix` on the local branch, which then
     refuses direct pushes. Syncs run on the created webhook (configure its url and secret on the host; returned
     only here), every `poll_seconds`, or git_remotes.sync. The link acts as its creator, re-checked on every sync.
-    `token` stores the host token in secret `auth_secret` (needs secrets:write).
+    `token` stores the host token in secret `auth_secret` (needs secrets:write); naming an existing secret without
+    `token` sends its value to the host, so it needs secrets:reveal.
     """,
     permission: "scripts:deploy",
     scope: :project,
@@ -520,7 +550,8 @@ defmodule Ket.Ops.GitRemotes.Update do
     description: """
     Changes a linked remote: url, branch_map, path_prefix, auto_deploy (stable, canary, off), canary_percent,
     poll_seconds, token secret (`auth_secret`, or a new `token` value: needs secrets:write), `webhook` (true creates
-    the endpoint, false deletes it) or `enabled`. A link pauses itself when its creator loses scripts:write;
+    the endpoint, false deletes it) or `enabled`. Without a new `token`, naming an existing secret or changing url,
+    env_id, username or kind of a link with a secret needs secrets:reveal; a new kind recreates the webhook. A link pauses itself when its creator loses scripts:write;
     `enabled: true` re-arms it and the link then acts as the caller. Omitted fields keep their value.
     """,
     permission: "scripts:deploy",
@@ -550,7 +581,7 @@ defmodule Ket.Ops.GitRemotes.Update do
 
     with {:ok, r} <- Remotes.get(t.project_id, input.id),
          {:ok, env} <- Common.env(t, input.env_id || r.env_id),
-         :ok <- Common.secrets_allowed(actor, t, env, input),
+         :ok <- Common.secrets_allowed(actor, t, env, input, r),
          {:ok, updated} <- update(actor, r, input, env),
          :ok <- Common.put_token(t, env, updated, input, actor),
          {:ok, updated, secret} <- webhook(updated, r, t, env, input.webhook) do
@@ -573,9 +604,9 @@ defmodule Ket.Ops.GitRemotes.Update do
     end
   end
 
-  # a link moved to another env takes a new endpoint there
+  # a link moved to another env, or to another kind (the verification scheme), takes a new endpoint
   defp webhook(updated, old, t, env, want) do
-    if old.env_id != updated.env_id and updated.webhook_id do
+    if (old.env_id != updated.env_id or old.kind != updated.kind) and updated.webhook_id do
       with {:ok, r, _} <- Common.drop_webhook(%{updated | env_id: old.env_id}, t),
            do: Common.webhook(%{r | env_id: updated.env_id}, t, env, want)
     else
@@ -789,7 +820,11 @@ defmodule Ket.Ops.GitRemotes.Sync do
       type: :object,
       properties: %{
         remote_id: %Schema{type: :string},
-        status: %Schema{type: :string, enum: ["ok", "error", "paused", "queued"]},
+        status: %Schema{
+          type: :string,
+          enum: ["ok", "error", "paused", "queued", "busy"],
+          description: "busy: another sync of the link is running"
+        },
         error: %Schema{type: :string, nullable: true},
         branches: %Schema{
           type: :array,
@@ -806,9 +841,9 @@ defmodule Ket.Ops.GitRemotes.Sync do
               },
               status: %Schema{
                 type: :string,
-                enum: ["ok", "unchanged", "ng", "deleted", "forgotten"],
+                enum: ["ok", "unchanged", "ng", "skipped", "deleted", "forgotten"],
                 description:
-                  "ok: moved; unchanged: nothing changed under path_prefix; deleted/forgotten: gone on the remote"
+                  "ok: moved; unchanged: nothing changed under path_prefix; skipped: a template hit a branch the link does not own; deleted/forgotten: gone or unmapped"
               },
               reason: %Schema{type: :string, nullable: true},
               messages: %Schema{type: :array, items: %Schema{type: :string}},
