@@ -609,6 +609,41 @@ function httpResult(r: unknown): unknown {
   return { ...o, text, json: () => JSON.parse(text()) };
 }
 
+// ───────── utils.scratchpad (03 §22): page context of a scratch run ─────────
+function scratchOf(inv: Inv): NonNullable<Inv["scratch"]> {
+  if (!inv.scratch)
+    throw new KetError(
+      "forbidden_capability",
+      "utils.scratchpad is only available in a scratch run",
+      {
+        reason: "not_scratch",
+      },
+    );
+  return inv.scratch;
+}
+/** The entity through its read Op, with the caller's permissions (bridge op `scratchpad.load`). */
+const loader = (kind: string) => (id: string) => {
+  const inv = cur();
+  scratchOf(inv);
+  return inv.call("scratchpad.load", { kind, id });
+};
+export const scratchpad = {
+  async current(): Promise<{ kind: string; id: string; data: unknown } | null> {
+    const inv = cur();
+    const c = scratchOf(inv).context;
+    if (!c) return null;
+    return { kind: c.kind, id: c.id, data: await inv.call("scratchpad.load", c) };
+  },
+  args: (): unknown => scratchOf(cur()).args,
+  user: loader("user"),
+  event: loader("event"),
+  flag: loader("flag"),
+  cohort: loader("cohort"),
+  insight: loader("insight"),
+  crash: loader("crash"),
+  session: loader("session"),
+};
+
 const duration = (ms: number) => (n: number) => n * ms;
 export const utils = {
   now: () => Date.now(),
@@ -660,6 +695,7 @@ export const utils = {
     data: bytes(content),
   }),
   verifyHmac,
+  scratchpad,
   ext: new Proxy(
     {},
     {

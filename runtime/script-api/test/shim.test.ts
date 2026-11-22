@@ -964,3 +964,75 @@ describe("behavior", () => {
     ]);
   });
 });
+
+describe("scratch runs (03 §22)", () => {
+  const SCRATCH = Symbol.for("ket.scratch");
+  const gs = globalThis as unknown as Record<symbol, unknown>;
+  const scratchCall = (scratch: object) =>
+    call("scratch", { ctx: { scratch, project: { timezone: "UTC" } } });
+
+  test("the scratch export runs once: result, console lines streamed by log.flush, then settled", async () => {
+    const { env, seen } = fake((op, args) =>
+      op === "scratchpad.load"
+        ? { ok: true, data: { id: args.id, kind: args.kind, props: { plan: "pro" } } }
+        : { ok: true, data: {} },
+    );
+    gs[SCRATCH] = async () => {
+      console.log("hello", { n: 1 });
+      const u = await g.utils.scratchpad.user("usr_1");
+      const here = await g.utils.scratchpad.current();
+      console.warn("plan", u.props.plan);
+      return { plan: u.props.plan, here: here.kind, args: g.utils.scratchpad.args() };
+    };
+    try {
+      const out = (await entry(env).e.invoke(
+        scratchCall({ context: { kind: "flag", id: "new-checkout" }, args: [1, 2] }),
+      )) as G;
+      expect(out.error).toBeUndefined();
+      expect(out.result).toEqual({ plan: "pro", here: "flag", args: [1, 2] });
+      const flushed = seen
+        .flatMap((s) => (s.kind === "call" ? [s] : []))
+        .filter((s) => s.op === "log.flush")
+        .flatMap((s) => (s.args as G).lines.map((l: G) => [l.lvl, l.msg]));
+      expect(flushed).toEqual([
+        ["info", 'hello {"n":1}'],
+        ["warn", "plan pro"],
+      ]);
+      expect(out.logs.map((l: G) => l.msg)).toEqual(['hello {"n":1}', "plan pro"]);
+      expect(out.pending).toBe(0);
+      const loads = seen
+        .flatMap((s) => (s.kind === "call" ? [{ op: s.op, args: s.args }] : (s.ops ?? [])))
+        .filter((o) => o.op === "scratchpad.load");
+      expect(loads.map((o) => o.args)).toEqual([
+        { kind: "user", id: "usr_1" },
+        { kind: "flag", id: "new-checkout" },
+      ]);
+    } finally {
+      delete gs[SCRATCH];
+    }
+  });
+
+  test("a throw is the run's error; current() without a context is null", async () => {
+    gs[SCRATCH] = async () => {
+      if ((await g.utils.scratchpad.current()) === null) throw new RangeError("no context");
+    };
+    try {
+      const out = (await entry(fake().env).e.invoke(scratchCall({}))) as G;
+      expect(out.error).toMatchObject({ name: "RangeError", message: "no context" });
+    } finally {
+      delete gs[SCRATCH];
+    }
+  });
+
+  test("utils.scratchpad and console capture stay out of hooks", async () => {
+    const { env, seen } = fake();
+    g.crash.report = async () => {
+      console.log("not captured");
+      return g.utils.scratchpad.user("usr_1");
+    };
+    const out = (await entry(env).e.invoke(call("crash.report"))) as G;
+    expect(out.error).toMatchObject({ code: "forbidden_capability" });
+    expect(out.logs).toEqual([]);
+    expect(seen).toEqual([]);
+  });
+});

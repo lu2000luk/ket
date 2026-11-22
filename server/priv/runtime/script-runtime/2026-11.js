@@ -26,6 +26,7 @@ __export(api_exports, {
   policies: () => policies,
   resolveConfig: () => resolveConfig,
   schedules: () => schedules2,
+  scratchpad: () => scratchpad,
   secretsApi: () => secretsApi,
   sessions: () => sessions,
   toResult: () => toResult,
@@ -111,6 +112,9 @@ var Inv = class {
   queue = [];
   logBytes = 0;
   logsFull = false;
+  /** A scratch run (03 §22): its context and args; its log lines are also streamed live (`log.flush`). */
+  scratch;
+  live = null;
   constructor(env, id, deadline, rid2) {
     this.env = env;
     this.id = id;
@@ -180,6 +184,23 @@ var Inv = class {
     } else {
       this.logs.push(line);
     }
+    this.stream(this.logs[this.logs.length - 1]);
+  }
+  /** From now on every log line also goes out as it happens: one `log.flush` per microtask turn (03 §22). */
+  streamLogs() {
+    this.live = [];
+  }
+  stream(line) {
+    if (!this.live) return;
+    this.live.push(line);
+    if (this.live.length > 1) return;
+    queueMicrotask(() => {
+      const lines = this.live ?? [];
+      this.live = [];
+      this.track(
+        this.env.call(this.id, { deadline: this.deadline, rid: this.rid }, "log.flush", { lines })
+      );
+    });
   }
   /** `<key>:<hook>:<seq>`: a hook and its `.background` twin share the invocation key but never a write key. */
   nextIdem() {
@@ -241,6 +262,7 @@ function errMsg(e) {
 }
 var als = new AsyncLocalStorage();
 var runIn = (inv, f) => als.run(inv, f);
+var curOrNull = () => als.getStore();
 function cur() {
   const inv = als.getStore();
   if (!inv)
@@ -752,9 +774,41 @@ function httpResult(r) {
   const o = r;
   if (typeof o.status !== "number" || typeof o.headers !== "object" || !("body" in o)) return r;
   const body = o.body;
-  const text = () => typeof body === "string" ? body : Buffer.from(String(body?.$base64 ?? ""), "base64").toString("utf8");
-  return { ...o, text, json: () => JSON.parse(text()) };
+  const text2 = () => typeof body === "string" ? body : Buffer.from(String(body?.$base64 ?? ""), "base64").toString("utf8");
+  return { ...o, text: text2, json: () => JSON.parse(text2()) };
 }
+function scratchOf(inv) {
+  if (!inv.scratch)
+    throw new KetError(
+      "forbidden_capability",
+      "utils.scratchpad is only available in a scratch run",
+      {
+        reason: "not_scratch"
+      }
+    );
+  return inv.scratch;
+}
+var loader = (kind) => (id) => {
+  const inv = cur();
+  scratchOf(inv);
+  return inv.call("scratchpad.load", { kind, id });
+};
+var scratchpad = {
+  async current() {
+    const inv = cur();
+    const c = scratchOf(inv).context;
+    if (!c) return null;
+    return { kind: c.kind, id: c.id, data: await inv.call("scratchpad.load", c) };
+  },
+  args: () => scratchOf(cur()).args,
+  user: loader("user"),
+  event: loader("event"),
+  flag: loader("flag"),
+  cohort: loader("cohort"),
+  insight: loader("insight"),
+  crash: loader("crash"),
+  session: loader("session")
+};
 var duration = (ms) => (n) => n * ms;
 var utils = {
   now: () => Date.now(),
@@ -796,6 +850,7 @@ var utils = {
     data: bytes(content)
   }),
   verifyHmac,
+  scratchpad,
   ext: new Proxy(
     {},
     {
@@ -1212,11 +1267,35 @@ globalThis.fetch = async (input, init) => {
   headers.set("ket-seq", String(inv.nextFetchSeq()));
   return rawFetch(new Request(req, { headers, redirect: "manual" }));
 };
+var text = (v) => {
+  if (typeof v === "string") return v;
+  if (v instanceof Error) return v.stack ?? `${v.name}: ${v.message}`;
+  try {
+    return JSON.stringify(v) ?? String(v);
+  } catch {
+    return String(v);
+  }
+};
+for (const [method, lvl] of [
+  ["log", "info"],
+  ["info", "info"],
+  ["debug", "debug"],
+  ["warn", "warn"],
+  ["error", "error"]
+]) {
+  const raw = console[method].bind(console);
+  console[method] = (...args) => {
+    const inv = curOrNull();
+    if (inv?.scratch) inv.log(lvl, args.map(text).join(" "));
+    raw(...args);
+  };
+}
 
 // src/entry.ts
 import { WorkerEntrypoint } from "cloudflare:workers";
 var API_VERSION = "2026-11";
 var BACKGROUND_MS = 5e3;
+var SCRATCH = /* @__PURE__ */ Symbol.for("ket.scratch");
 var KetEntrypoint = class extends WorkerEntrypoint {
   ping() {
     return "pong";
@@ -1235,11 +1314,29 @@ var KetEntrypoint = class extends WorkerEntrypoint {
       let result = null;
       let error;
       try {
-        const slot2 = registry.get(call.hook);
-        if (!slot2) throw new KetError("not_found", `no handler registered for ${call.hook}`);
-        const ctx = await buildCtx(inv, call);
-        result = await toResult(await slot2.handler(ctx), call.hook);
-        if (isBackground(call.hook)) await inv.settle(call.deadline);
+        if (call.hook === "scratch") {
+          const fn = globalThis[SCRATCH];
+          if (!fn) throw new KetError("not_found", "this bundle is not a scratch run");
+          const s = call.ctx?.scratch ?? {};
+          inv.hook = "scratch";
+          inv.timezone = call.ctx?.project?.timezone ?? "UTC";
+          inv.scratch = {
+            context: s.context ?? null,
+            args: s.args ?? null
+          };
+          inv.streamLogs();
+          try {
+            result = await toResult(await fn(), call.hook);
+          } finally {
+            await inv.settle(call.deadline);
+          }
+        } else {
+          const slot2 = registry.get(call.hook);
+          if (!slot2) throw new KetError("not_found", `no handler registered for ${call.hook}`);
+          const ctx = await buildCtx(inv, call);
+          result = await toResult(await slot2.handler(ctx), call.hook);
+          if (isBackground(call.hook)) await inv.settle(call.deadline);
+        }
       } catch (e) {
         error = {
           name: errName(e),

@@ -16,6 +16,9 @@ import {
 
 const API_VERSION = "2026-11";
 const BACKGROUND_MS = 5_000; // how long floating promises of a sync hook may keep running
+/** A scratch bundle (03 §22) puts its default export here; the server invokes it as entrypoint `scratch`. */
+export const SCRATCH = Symbol.for("ket.scratch");
+type Scratch = () => unknown;
 
 export default class KetEntrypoint extends WorkerEntrypoint<{ KET: BridgeEnv }> {
   ping(): string {
@@ -37,12 +40,32 @@ export default class KetEntrypoint extends WorkerEntrypoint<{ KET: BridgeEnv }> 
       let result: unknown = null;
       let error: Record<string, unknown> | undefined;
       try {
-        const slot = registry.get(call.hook);
-        if (!slot) throw new KetError("not_found", `no handler registered for ${call.hook}`);
-        const ctx = await buildCtx(inv, call);
-        result = await toResult(await slot.handler(ctx), call.hook);
-        // .background and durable hooks answer only when their bridge work is done
-        if (isBackground(call.hook)) await inv.settle(call.deadline);
+        if (call.hook === "scratch") {
+          // run once, then wait for every floating call and live log flush, so `done` follows the last event
+          const fn = (globalThis as Record<symbol, Scratch | undefined>)[SCRATCH];
+          if (!fn) throw new KetError("not_found", "this bundle is not a scratch run");
+          const s = (call.ctx?.scratch ?? {}) as { context?: unknown; args?: unknown };
+          inv.hook = "scratch";
+          inv.timezone =
+            ((call.ctx?.project as { timezone?: string } | undefined)?.timezone as string) ?? "UTC";
+          inv.scratch = {
+            context: (s.context ?? null) as { kind: string; id: string } | null,
+            args: s.args ?? null,
+          };
+          inv.streamLogs();
+          try {
+            result = await toResult(await fn(), call.hook);
+          } finally {
+            await inv.settle(call.deadline);
+          }
+        } else {
+          const slot = registry.get(call.hook);
+          if (!slot) throw new KetError("not_found", `no handler registered for ${call.hook}`);
+          const ctx = await buildCtx(inv, call);
+          result = await toResult(await slot.handler(ctx), call.hook);
+          // .background and durable hooks answer only when their bridge work is done
+          if (isBackground(call.hook)) await inv.settle(call.deadline);
+        }
       } catch (e) {
         error = {
           name: errName(e),
