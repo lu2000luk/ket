@@ -552,7 +552,8 @@ defmodule KetWeb.AIProxyTest do
           slug: slug,
           api_type: type,
           base_url: base,
-          settings: %{"prices" => %{"*" => prices}},
+          # the mock is not api.openai.com, so the auto prompt_cache_key is opted in
+          settings: %{"prices" => %{"*" => prices}, "prompt_cache_key" => true},
           api_key: "up-" <> slug
         },
         "t"

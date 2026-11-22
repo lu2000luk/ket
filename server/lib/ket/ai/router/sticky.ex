@@ -16,7 +16,8 @@ defmodule Ket.AI.Router.Sticky do
     * `order/3` puts the sticky target first when it is healthy, else keeps the normal order and reports
       `cache_reset_reason: "sticky_unhealthy"`.
     * `prompt_cache_key/4`: the auto OpenAI `prompt_cache_key` of §8.3, `base32(sha256(env_id ‖ key))[0..31]`, with
-      `-<n>` (`n = phash2(conversation_id, ceil(rpm / 15))`) above 15 requests per minute on one key.
+      `-<n>` (`n = phash2(conversation_id, ceil(rpm / 15))`, `rpm` of the previous minute; random without a
+      conversation id) above 15 requests per minute on one derived key, for providers with `auto_key?/1`.
 
   As built (Milestone D, #77): aliases (#75) and the router (#76) are not there yet, so the proxy calls `order/3` on
   the resolved targets (one for a direct model) and the alias `sticky` / `auto_cache_key` flags default to on.
@@ -200,39 +201,60 @@ defmodule Ket.AI.Router.Sticky do
 
   # --- auto prompt_cache_key --------------------------------------------------------------------------------------
 
-  @doc "The auto `prompt_cache_key` for `key` in `env_id` (§8.3), counting this request toward the key's rate."
+  @doc """
+  Whether the auto `prompt_cache_key` goes to provider `p`: its `settings.prompt_cache_key`, else true only for
+  OpenRouter and `api.openai.com` (OpenAI-compatible upstreams often reject unknown body fields).
+  """
+  @spec auto_key?(map()) :: boolean()
+  def auto_key?(p) do
+    case p.settings["prompt_cache_key"] do
+      b when is_boolean(b) -> b
+      _ -> p.api_type == :openrouter or URI.parse(p.base_url).host == "api.openai.com"
+    end
+  end
+
+  @doc """
+  The auto `prompt_cache_key` for `key` in `env_id` (§8.3), counting this request toward the key's rate. The shard
+  count comes from the previous full minute, so it is stable within a minute; explicit keys (one session) are never
+  sharded or counted.
+  """
   @spec prompt_cache_key(String.t(), key() | nil, String.t() | nil) :: String.t() | nil
   def prompt_cache_key(_env_id, nil, _conversation_id), do: nil
 
-  def prompt_cache_key(env_id, {_, k}, conversation_id) do
+  def prompt_cache_key(env_id, {kind, k}, conversation_id) do
     base =
       :crypto.hash(:sha256, [env_id, 0, k])
       |> Base.encode32(case: :lower, padding: false)
       |> binary_part(0, 32)
 
-    case rpm(env_id, k) do
-      n when n > @per_key_rpm ->
-        base <>
-          "-" <> Integer.to_string(:erlang.phash2(conversation_id || "", ceil(n / @per_key_rpm)))
+    case kind != :explicit and shards(env_id, k) do
+      n when is_integer(n) and n > 1 ->
+        base <> "-" <> Integer.to_string(shard(conversation_id, n))
 
       _ ->
         base
     end
   end
 
-  defp rpm(env_id, k) do
-    key = {:rpm, env_id, k, div(System.system_time(:second), 60)}
+  # one conversation stays on one shard; without a conversation id requests spread over the shards
+  defp shard(conversation_id, n) when is_binary(conversation_id),
+    do: :erlang.phash2(conversation_id, n)
 
-    case Cachex.incr(PromptCache.cache(), key, 1, default: 0) do
-      {:ok, 1} ->
-        Cachex.expire(PromptCache.cache(), key, 120_000)
-        1
+  defp shard(_, n), do: :rand.uniform(n) - 1
 
-      {:ok, n} ->
-        n
+  defp shards(env_id, k) do
+    minute = div(System.system_time(:second), 60)
+    cache = PromptCache.rpm_cache()
+    key = {:rpm, env_id, k, minute}
 
-      _ ->
-        0
+    case Cachex.incr(cache, key, 1, default: 0) do
+      {:ok, 1} -> Cachex.expire(cache, key, 120_000)
+      _ -> :ok
+    end
+
+    case Cachex.get(cache, {:rpm, env_id, k, minute - 1}) do
+      {:ok, n} when is_integer(n) -> ceil(n / @per_key_rpm)
+      _ -> 1
     end
   end
 end

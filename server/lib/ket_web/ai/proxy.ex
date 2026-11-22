@@ -143,7 +143,7 @@ defmodule KetWeb.AI.Proxy do
   # shortcut: the per-alias opt-out arrives with the alias settings (#75)
   defp auto_cache_key(auth, req, t, key, conversation_id) do
     if req.op == :chat and req.format in [:oa_chat, :oa_resp] and
-         t.provider.api_type in [:openai, :openrouter] and
+         t.provider.api_type in [:openai, :openrouter] and Sticky.auto_key?(t.provider) and
          is_map(req.body) and not is_binary(req.body["prompt_cache_key"]),
        do: Sticky.prompt_cache_key(auth.env_id, key, conversation_id)
   end

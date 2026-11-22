@@ -23,7 +23,9 @@ defmodule Ket.AI.ProviderRow do
     "prices" => :prices,
     "prompt_cache_breakpoint_models" => :prefixes,
     "explicit_cache_models" => :prefixes,
-    "cache_min_tokens" => :integer
+    "cache_min_tokens" => :integer,
+    # auto prompt_cache_key on openai/openrouter targets (default: openrouter and api.openai.com only)
+    "prompt_cache_key" => :boolean
   }
   # set by Ket from the request or the transport; a static provider header must not override them
   @reserved_headers ~w(host content-length transfer-encoding connection keep-alive upgrade te trailer

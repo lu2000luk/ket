@@ -6,7 +6,8 @@ defmodule Ket.AI.Cost do
 
   `compute/3` gives `cost_micros` (OpenRouter's own `usage.cost` when the upstream reported one, it is authoritative),
   `uncached_cost_micros` (every prompt token at `price_input`) and `cache_savings_micros = uncached − cost`
-  (negative when cache writes cost more than reads saved). Unknown prices give nil fields.
+  (negative when cache writes cost more than reads saved). Unknown prices (or an entry without
+  `price_input` and `price_output`) give nil fields; a nonzero cost is at least 1 micro.
 
   A missing cache price falls back: read and the 5 min / 30 min / 12 h writes to `price_input`, the 1 h write to the
   5 min one.
@@ -48,8 +49,12 @@ defmodule Ket.AI.Cost do
 
     {cost, uncached} =
       case prices do
-        %{} = p -> {round_m(actual(u, p, format)), round_m(uncached(u, p, format))}
-        _ -> {nil, nil}
+        # a partial entry without input or output prices gives no made-up cost
+        %{"price_input" => i, "price_output" => o} = p when is_integer(i) and is_integer(o) ->
+          {round_m(actual(u, p, format)), round_m(uncached(u, p, format))}
+
+        _ ->
+          {nil, nil}
       end
 
     cost = upstream || cost
@@ -96,7 +101,9 @@ defmodule Ket.AI.Cost do
     end
   end
 
-  defp round_m(n), do: div(n + 500_000, 1_000_000)
+  # a nonzero cost never rounds to 0, so sums over many tiny requests do not lose spend
+  defp round_m(0), do: 0
+  defp round_m(n), do: max(div(n + 500_000, 1_000_000), 1)
 
   @doc "Changeset errors of a `settings.prices` value (a provider row setting)."
   @spec price_errors(atom(), term()) :: [{atom(), String.t()}]
