@@ -5,7 +5,7 @@ defmodule Ket.Crashes.Ingest do
       key auth (header / query before the body; else the envelope header `dsn`)
         → crash bucket per env (`Ket.Ingest.RateLimit.check_crash/2`)
         → `Ket.Crashes.Envelope` over the body chunks (attachments streamed to `Ket.Crashes.Spool`)
-        → `Ket.Crashes.Normalize` (in a heap-capped process) → consent (identifiers) → `event_id` dedupe
+        → `Ket.Crashes.Normalize` (in a heap-capped process) → consent (identifiers) → PII scrub → `event_id` dedupe
         → `Ket.Ingest.WAL.append/2` of `{:crash_raw, record}` (group commit) → 200
 
   `read/3` is the part that reads the body (the router runs it under the body deadline); `accept/1` normalizes and
@@ -16,21 +16,34 @@ defmodule Ket.Crashes.Ingest do
   zstd JSON (`payload`). The `Ket.Ingest.Batcher` of `crash_occurrences` is the registered WAL consumer: it
   checkpoints only after the ClickHouse insert. Ungrouped rows carry the zero `issue_id` and `fingerprint`.
 
-  Seams for later issues: PII scrubbing (`Ket.Compliance.PII.scrub/3`, 06 §5.4.2) and the DSR suppression check
-  (`Ket.Compliance.Suppression.drop?`, 06 §5.6.5) do not exist yet; `protect/2` is where they go. Client binding
-  of keys (06 §2.2.2 `client`) does not exist: `client_id` is the zero UUID.
+  PII (06 §5.4.2): the env's policy (`Ket.Ingest.EnvConfig` `pii_policy`, the strict default when the config is
+  unavailable) scrubs the breadcrumbs (context `breadcrumbs`) and the rest of the event (`crash`) with
+  `Ket.Compliance.PII`, before the dedupe, the WAL and the live tail; structural fields (ids, stack symbols, debug
+  images, versions, the consent-handled `user`) are not scanned. `flag_only` findings set `pii_detected` (detector
+  names), a `drop_event` rule drops the crash (warning `pii_dropped`, its attachments discarded). Findings are
+  counted and sampled (`Ket.Compliance.PII.Findings`, ref = the event id).
+
+  Seams for later issues: the DSR suppression check (`Ket.Compliance.Suppression.drop?`, 06 §5.6.5) does not exist
+  yet; `protect/4` is where it goes. Client binding of keys (06 §2.2.2 `client`) does not exist: `client_id` is the
+  zero UUID.
   """
 
-  alias Ket.Compliance.Consent
+  alias Ket.Compliance.{Consent, PII}
+  alias Ket.Compliance.PII.{Findings, Policy}
   alias Ket.Crashes.{Envelope, Normalize, Settings, Spool}
   alias Ket.Error
-  alias Ket.Ingest.{Dedup, RateLimit, Tail, WAL}
+  alias Ket.Ingest.{Dedup, EnvConfig, RateLimit, Tail, WAL}
 
   @retry_after_wal 5
   @retry_after_pressure 30
   @retention_days 365
   # decode + normalize of a ≤ 1 MiB item; deep or wide JSON is killed, not grown without bound
   @max_heap_words 8_000_000
+  # structure, not content: never scanned for PII (stack symbols, ids, versions; `user` is consent-handled)
+  @scan_skip ~w(event_id timestamp platform level handled release dist fingerprint debug_meta user session_id sdk ai
+                abs_path filename function module package raw_function symbol debug_id instruction_addr symbol_addr
+                image_addr addr_mode lineno colno in_app mechanism thread_id id crashed current type category name
+                version kernel_version build app_version app_build ts)
   @store_prefix ~s({}\n{"type":"event"}\n)
 
   @typedoc """
@@ -191,8 +204,14 @@ defmodule Ket.Crashes.Ingest do
         {:ok, response(Normalize.event_id(result.header["event_id"]), 0, false, warnings)}
 
       event ->
-        event = protect(event, req, auth, result.header)
-        commit(event, attachments, req, auth, result.header, received_at, warnings)
+        case protect(event, req, auth, result.header) do
+          {:drop, event} ->
+            Envelope.discard(%{items: attachments})
+            {:ok, response(event["event_id"], 0, false, add(warnings, :pii_dropped, 1))}
+
+          event ->
+            commit(event, attachments, req, auth, result.header, received_at, warnings)
+        end
     end
   end
 
@@ -313,14 +332,49 @@ defmodule Ket.Crashes.Ingest do
       user_agent: req[:user_agent]
     }
 
-    # seam: Ket.Compliance.PII.scrub/3 and Ket.Compliance.Suppression.drop? (not built) run here
-    if Consent.keep_identifiers?(sent, Consent.config(auth.env_id), meta),
-      do: event,
-      else: %{
-        event
-        | "user" => %{"app_user_id" => nil, "anonymous_id" => nil},
-          "session_id" => nil
-      }
+    # seam: Ket.Compliance.Suppression.drop? (not built) runs here
+    event =
+      if Consent.keep_identifiers?(sent, Consent.config(auth.env_id), meta),
+        do: event,
+        else: %{
+          event
+          | "user" => %{"app_user_id" => nil, "anonymous_id" => nil},
+            "session_id" => nil
+        }
+
+    scrub(event, auth.env_id)
+  end
+
+  @doc """
+  The PII scrub of a normalized crash under `policy`: `{event, findings}` (breadcrumb paths start with
+  `breadcrumbs`). `flag_only` findings set `pii_detected`.
+  """
+  @spec scrub_event(map(), Policy.t()) :: {map(), [PII.finding()]}
+  def scrub_event(event, policy) do
+    {crumbs, fb} = PII.scrub(event["breadcrumbs"] || [], :breadcrumbs, policy, skip: @scan_skip)
+    {rest, fc} = PII.scrub(Map.delete(event, "breadcrumbs"), :crash, policy, skip: @scan_skip)
+    findings = fc ++ for f <- fb, do: %{f | path: ["breadcrumbs" | f.path]}
+    event = Map.put(rest, "breadcrumbs", crumbs)
+
+    case PII.flagged(findings) do
+      [] -> {event, findings}
+      flagged -> {Map.put(event, "pii_detected", flagged), findings}
+    end
+  end
+
+  defp scrub(event, env_id) do
+    policy =
+      case EnvConfig.fetch(env_id) do
+        {:ok, cfg} -> cfg.pii_policy
+        # the config is unavailable: the strict defaults, never an unscrubbed crash
+        {:error, _} -> Policy.default()
+      end
+
+    {event, findings} = scrub_event(event, policy)
+    {crumbs, rest} = Enum.split_with(findings, &match?(["breadcrumbs" | _], &1.path))
+    Findings.record(env_id, :crash, event["event_id"], rest)
+    Findings.record(env_id, :breadcrumbs, event["event_id"], crumbs)
+    if PII.drop_event?(findings), do: {:drop, event}, else: event
   end
 
   # 01 §4.7: sk traffic, or a valid Ket user token naming the crash's app user

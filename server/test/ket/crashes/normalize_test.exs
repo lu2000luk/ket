@@ -185,7 +185,7 @@ defmodule Ket.Crashes.NormalizeTest do
       assert Normalize.bound(10 ** 30, 2) == nil
     end
 
-    test "request: no cookies, auth headers, data or query strings; user: only the id" do
+    test "request: no cookies, auth headers or data; query strings kept for the PII scrub; user: only the id" do
       e =
         event(%{
           "request" => %{
@@ -214,9 +214,23 @@ defmodule Ket.Crashes.NormalizeTest do
 
       assert e["request"] == %{
                "method" => "POST",
-               "url" => "https://shop.example/checkout",
-               "headers" => %{"Accept" => "text/html", "Referer" => "https://shop.example/reset"}
+               "url" => "https://shop.example/checkout?token=secret#frag",
+               "query_string" => "token=secret",
+               "headers" => %{
+                 "Accept" => "text/html",
+                 "Referer" => "https://shop.example/reset?token=secret"
+               }
              }
+
+      # Sentry SDKs that send the query as pairs or a map
+      assert event(%{"request" => %{"query_string" => [["a", "1"], ["b", 2]]}})["request"][
+               "query_string"
+             ] == "a=1&b=2"
+
+      assert event(%{"request" => %{"query_string" => %{"a" => "x y"}}})["request"][
+               "query_string"
+             ] ==
+               "a=x+y"
 
       assert e["user"] == %{"app_user_id" => "42", "anonymous_id" => nil}
 
@@ -228,7 +242,7 @@ defmodule Ket.Crashes.NormalizeTest do
       assert k["user"] == %{"app_user_id" => "u", "anonymous_id" => "a"}
     end
 
-    test "breadcrumb URLs lose their query like request.url" do
+    test "breadcrumb URLs keep their query (scrubbed later by Ket.Compliance.PII)" do
       crumbs = [
         %{"category" => "navigation", "data" => %{"from" => "/reset?token=t", "to" => "/home#x"}},
         %{
@@ -240,8 +254,8 @@ defmodule Ket.Crashes.NormalizeTest do
       assert [%{"data" => nav}, %{"data" => fetch}] =
                event(%{"breadcrumbs" => crumbs})["breadcrumbs"]
 
-      assert nav == %{"from" => "/reset", "to" => "/home"}
-      assert fetch == %{"url" => "https://api.example/v1", "status_code" => 200}
+      assert nav == %{"from" => "/reset?token=t", "to" => "/home#x"}
+      assert fetch == %{"url" => "https://api.example/v1?key=k", "status_code" => 200}
     end
 
     test "time: Sentry seconds, RFC 3339 and ket.crash ms; skew correction; future and old clamps" do
