@@ -283,6 +283,7 @@ defmodule Ket.Ops do
     Ket.Ops.Crashes.List,
     Ket.Ops.Crashes.SpoolStatus,
     Ket.Ops.ConsentConfigs.Update,
+    Ket.Ops.ConsentRecords.List,
     Ket.Ops.ElixirHooks.Create,
     Ket.Ops.ElixirHooks.Delete,
     Ket.Ops.ElixirHooks.Get,

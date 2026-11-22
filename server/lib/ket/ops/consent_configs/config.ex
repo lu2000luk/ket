@@ -1,5 +1,5 @@
 defmodule Ket.Ops.ConsentConfigs.Config do
-  @moduledoc "Output of the `consent_configs.*` Ops: an env's consent config (06 §5.3.1, §5.3.3)."
+  @moduledoc "Output of the `consent_configs.*` Ops: an env's consent config (06 §5.3.1, §5.3.3, §5.3.5)."
   require OpenApiSpex
   alias Ket.Compliance.Consent
   alias OpenApiSpex.Schema
@@ -23,7 +23,8 @@ defmodule Ket.Ops.ConsentConfigs.Config do
         additionalProperties: %Schema{type: :string, enum: @modes},
         description:
           "the effective map of `auto`: the defaults with the overrides applied; `*` is every other region"
-      }
+      },
+      banner: Ket.Ops.ConsentConfigs.Banner.schema()
     }
   })
 
@@ -36,7 +37,8 @@ defmodule Ket.Ops.ConsentConfigs.Config do
       mode: Atom.to_string(c.mode),
       enforcement: Atom.to_string(c.enforcement),
       region_overrides: Consent.stored(env.settings)["region_map"] || %{},
-      region_map: Map.new(c.region_map, fn {k, v} -> {k, Atom.to_string(v)} end)
+      region_map: Map.new(c.region_map, fn {k, v} -> {k, Atom.to_string(v)} end),
+      banner: c.banner
     }
   end
 end

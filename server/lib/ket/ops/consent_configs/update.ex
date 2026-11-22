@@ -1,7 +1,7 @@
 defmodule Ket.Ops.ConsentConfigs.Update do
   @moduledoc "Op `consent_configs.update` (06 §7): always needs a human approval for agents."
 
-  alias Ket.Compliance.Consent
+  alias Ket.Compliance.{Banner, Consent}
   alias Ket.Error
   alias Ket.Ops.ConsentConfigs.Config
   alias OpenApiSpex.Schema
@@ -24,7 +24,8 @@ defmodule Ket.Ops.ConsentConfigs.Update do
           additionalProperties: %Schema{type: :string, enum: ["opt_in", "opt_out", "cookieless"]},
           description:
             "replaces the env's overrides; keys are ISO 3166-1 alpha-2 (`GB`), ISO 3166-2 (`US-CA`) or `*`"
-        }
+        },
+        banner: Ket.Ops.ConsentConfigs.Banner.schema(true)
       },
       required: [:env_id],
       additionalProperties: false
@@ -37,7 +38,9 @@ defmodule Ket.Ops.ConsentConfigs.Update do
     description: """
     Changes how the edge enforces consent: `mode` (auto by region is the default; opt_in, opt_out, cookieless),
     `region_overrides` (region → mode entries that replace the defaults for auto, e.g. GB → opt_out) and
-    `enforcement` (strict re-checks every event; trust_sdk stores what the SDK sent). Omitted fields are kept.
+    `enforcement` (strict re-checks every event; trust_sdk stores what the SDK sent) and `banner` (the cookie
+    banner: layout, purposes, texts per locale, links, show_only_opt_in, policy_version, reprompt_days; replaced
+    whole). Omitted fields are kept.
     Cookieless reduces but does not remove the need for consent; it never rewrites server-key (`ket_sk_`) events'
     identities. Under auto, server-key events without a per-event `consent` get analytics only (no region is known
     for a backend): send `consent` per event to grant marketing or personalization.
@@ -74,7 +77,7 @@ defmodule Ket.Ops.ConsentConfigs.Update do
 
     new =
       Enum.reduce(
-        [mode: "mode", enforcement: "enforcement", region_overrides: "region_map"],
+        [mode: "mode", enforcement: "enforcement", region_overrides: "region_map", banner: "banner"],
         old,
         fn
           {k, key}, acc -> if Map.has_key?(o, k), do: Map.put(acc, key, o[k]), else: acc
@@ -82,6 +85,8 @@ defmodule Ket.Ops.ConsentConfigs.Update do
       )
 
     with :ok <- regions(new["region_map"] || %{}),
+         {:ok, banner} <- Banner.validate(new["banner"] || %{}),
+         new = if(Map.has_key?(new, "banner"), do: Map.put(new, "banner", banner), else: new),
          {:ok, env} <-
            Ket.Tenancy.update_environment(env, %{
              settings: Map.put(env.settings || %{}, "consent", new)

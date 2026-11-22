@@ -12,6 +12,7 @@ defmodule KetWeb.Edge.Flags do
   | `GET /f/v1/rules` | sk | the §4.3 payload, gzip (`content-encoding: gzip` unless the client does not accept it); `ETag`, `If-None-Match` → 304 |
   | `POST /f/v1/exposures` | pk (+ token) or sk | `{"context", "exposures": [{"key", "variant", "reason"?, "ruleId"?, "fv"?, "unit"?, "ts"?}]}` → `{"accepted"}` |
   | `POST /f/v1/overrides` | sk | `{"user": {"appId"}, "key", "variant" \\| null,"ttlMs"?}` → `{"key", "variant", "expiresAt"}` |
+  | `GET /f/v1/bootstrap` | pk or sk (`?region=` for an SSR bootstrap) | → `{"consent_region", "consent_mode", "gpc", "banner"}` (06 §5.3.1, `Ket.Compliance.Banner.bootstrap/2`) |
 
   `/f/v1/overrides` is the server SDK's `setUserOverride` (05 §19): the Op `flags.set_user_override` (or, with
   `"variant": null`, `flags.clear_user_override`) run as the key, audited like any API call.
@@ -36,6 +37,7 @@ defmodule KetWeb.Edge.Flags do
   import Plug.Conn
 
   alias Ket.{Error, Ingest, Keys}
+  alias Ket.Compliance.{Banner, Consent}
   alias Ket.Flags.Eval.Result
   alias Ket.Flags.Snapshot
   alias Ket.Ingest.{Dedup, Inflight, RateLimit}
@@ -82,6 +84,7 @@ defmodule KetWeb.Edge.Flags do
   end
 
   defp route("POST", ["evaluate"], conn, a), do: admit(conn, a, :flags, &evaluate/2)
+  defp route("GET", ["bootstrap"], conn, a), do: admit(conn, a, :flags, &bootstrap/2)
 
   defp route(_, path, conn, %{kind: :pk}) when path in [["rules"], ["overrides"]],
     do: Problem.send(conn, Error.new(:forbidden, "this endpoint needs a secret key"))
@@ -128,6 +131,26 @@ defmodule KetWeb.Edge.Flags do
       {:error, secs} ->
         {:error, Error.new(:rate_limited, "rate limit exceeded", %{retry_after: secs})}
     end
+  end
+
+  # --- consent bootstrap (06 §5.3.1): the region and mode a client's SDK and banner start from ---
+
+  # a server key's own IP is the backend's: it names the end user's region itself (SSR), else none is known
+  defp bootstrap(conn, a) do
+    conn = fetch_query_params(conn)
+
+    region =
+      if a.kind == :sk,
+        do: Ingest.Region.valid(conn.query_params["region"]),
+        else: region(conn)
+
+    body =
+      Banner.bootstrap(Consent.config(a.env_id), %{
+        region: region,
+        gpc: header(conn, "sec-gpc") == "1"
+      })
+
+    {conn |> put_resp_header("cache-control", "private, no-store") |> json(200, body), &noop/0}
   end
 
   # --- evaluate ---

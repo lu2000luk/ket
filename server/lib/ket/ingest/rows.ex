@@ -4,7 +4,8 @@ defmodule Ket.Ingest.Rows do
 
   Routing by event name: `$heatmap` explodes into `heatmap_points` (02 §3.1), `$flag_exposure` goes to
   `flag_exposures` (05 §F5), `$flag_eval_summary` explodes its `$evals` into `flag_eval_counts` (05 §2.4, one row per
-  flag, variant and source, at the event's minute), everything else to `events`. A `$groupidentify` that `Ket.Groups.enrich/2` resolved
+  flag, variant and source, at the event's minute), everything else to `events`. A `$consent` (the proof record the
+  edge kept, 06 §5.3.2) is stored in `events` and also in `consent_records` (5-year retention, 06 §5.5.1). A `$groupidentify` that `Ket.Groups.enrich/2` resolved
   (columns `group_type_index`, `group_key`) also writes its `set`, `set_once` and `unset` keys to `group_properties` (02 §7.3).
   Column lists are in migration order with the type each value is encoded as; `properties` is sent as JSON text (`input_format_binary_read_json_as_string`,
   spike S-I3). Absent values are the zero UUID / empty string / 0 sentinels (OD-65), never NULL.
@@ -27,6 +28,7 @@ defmodule Ket.Ingest.Rows do
           | :flag_exposures
           | :flag_eval_counts
           | :group_properties
+          | :consent_records
           | :crash_occurrences
           | :revenue_events
 
@@ -36,10 +38,13 @@ defmodule Ket.Ingest.Rows do
     :flag_exposures,
     :flag_eval_counts,
     :group_properties,
+    :consent_records,
     :crash_occurrences,
     :revenue_events
   ]
   @retention_days 365
+  # 06 §5.5.1 `consent_records`: the 5-year proof period
+  @consent_retention_days 1825
   # DateTime64(3) range ClickHouse reads back (1900..2299); out-of-range client clocks are clamped, not fatal
   @max_ms 10_413_791_999_999
   # `Date` is UInt16 days since 1970
@@ -124,6 +129,13 @@ defmodule Ket.Ingest.Rows do
       is_deleted: "UInt8",
       ts: @dt
     ],
+    # 0092
+    consent_records:
+      [env_id: "UUID", ts: @dt, uuid: "UUID", user_id: "UUID", distinct_id: "String"] ++
+        [anonymous_id: "String", app_user_id: "String", session_id: "UUID", consent: "UInt16"] ++
+        [purposes: "String", policy_version: "String", banner_version: "String", source: @lc] ++
+        [gpc: "UInt8", tcf: "String", region: @lc, mode: @lc, received_at: @dt] ++
+        [retention_days: "UInt16"],
     # 0005 plus 0066 (payload, identity_verified)
     crash_occurrences:
       [env_id: "UUID", ts: @dt, uuid: "UUID", issue_id: "UUID", fingerprint: "FixedString(16)"] ++
@@ -216,6 +228,8 @@ defmodule Ket.Ingest.Rows do
 
   defp routed?({_, %{group_key: _}}, :group_properties), do: true
   defp routed?(_, :group_properties), do: false
+  defp routed?({ev, %{}}, :consent_records), do: routed?(ev, :consent_records)
+  defp routed?(ev, :consent_records), do: is_tuple(ev) and elem(ev, 0) == "$consent"
   defp routed?(ev, table), do: table(ev) == table
 
   @doc "Rows (value lists in `columns/1` order) for one event routed to `table`."
@@ -260,6 +274,37 @@ defmodule Ket.Ingest.Rows do
     }
 
     [values(:events, base, extra)]
+  end
+
+  # the record fields `Ket.Compliance.Consent` kept; the env's event retention does not apply (5-year proof period)
+  defp rows(:consent_records, env_id, env, ev, extra) do
+    {_, ts, anon, app, session, _, consent, uuid, props, _, _, _, _, _} = ev
+    p = json(props)
+    at = dt(ts)
+
+    base = %{
+      env_id: env,
+      ts: at,
+      uuid: uuid,
+      user_id: user_id(env_id, anon, app),
+      distinct_id: app || anon,
+      anonymous_id: anon,
+      app_user_id: app,
+      session_id: session,
+      consent: consent,
+      purposes: if(is_map(p["purposes"]), do: text_json(p["purposes"]), else: "{}"),
+      policy_version: short(p["policy_version"]),
+      banner_version: short(p["banner_version"]),
+      source: short(p["source"]),
+      gpc: if(p["gpc"] == true, do: 1, else: 0),
+      tcf: if(is_binary(p["tcf"]), do: binary_part(p["tcf"], 0, min(byte_size(p["tcf"]), 8192)), else: ""),
+      region: short(p["region"]),
+      mode: short(p["mode"]),
+      received_at: at,
+      retention_days: @consent_retention_days
+    }
+
+    [values(:consent_records, base, Map.take(extra, [:received_at]))]
   end
 
   defp rows(:heatmap_points, env_id, env, ev, extra) do

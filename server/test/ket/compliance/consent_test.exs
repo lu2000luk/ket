@@ -145,7 +145,7 @@ defmodule Ket.Compliance.ConsentTest do
                enforce([consent, ev("$flag_exposure", @present)], env)
 
       assert {elem(kept, 2), elem(kept, 3), elem(kept, 6)} == {"anon-1", "user-1", @present}
-      assert props(kept) == %{"purposes" => %{"analytics" => false}}
+      assert props(kept) == %{"purposes" => %{"analytics" => false}, "mode" => "opt_in"}
       assert :json.decode(elem(kept, 9)) == %{"$marketing_opt_out" => true}
     end
 
@@ -163,7 +163,13 @@ defmodule Ket.Compliance.ConsentTest do
           region: "DE"
         })
 
-      assert props(e) == %{"source" => "banner", "policy_version" => "3"}
+      # the edge stamps the region and mode it applied; a client cannot set them
+      assert props(e) == %{
+               "source" => "banner",
+               "policy_version" => "3",
+               "region" => "DE",
+               "mode" => "opt_in"
+             }
       assert :json.decode(elem(e, 9)) == %{"$marketing_opt_out" => true}
       assert {elem(e, 10), elem(e, 11), elem(e, 12)} == {nil, [], []}
     end
