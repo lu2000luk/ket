@@ -58,11 +58,7 @@ defmodule Ket.AI.Satisfaction do
   }
 
   # 06 §3.6 built-in default set
-  @default_options [
-    %{"value" => "negative", "label" => "Negative", "icon" => "thumbs-down", "score" => 0.0},
-    %{"value" => "neutral", "label" => "Neutral", "score" => 0.5},
-    %{"value" => "positive", "label" => "Positive", "icon" => "thumbs-up", "score" => 1.0}
-  ]
+  @default_options Ket.Feedback.Sentiment.builtin()
 
   @max_text 1_024
   # follow-up lexicons (literal alternations: linear on the ≤ 1 KB prefix)
