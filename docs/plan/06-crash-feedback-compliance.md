@@ -887,11 +887,43 @@ are enforced at the edge. `Ket.Feedback.erase_subject/2` deletes a person's rows
 - Suggested links: a cluster whose message centroid is close to an issue's title embedding gets "Possibly related to WEB-123". A human confirms; nothing auto-links.
 - Privacy: triage sends feedback text to the customer's chosen provider. That needs the env setting `feedback.ai_triage = true` and is listed in the env's generated subprocessor/notice text (§5.13). PII redaction runs before sending (`Ket.Compliance.PII.scrub(text, :ai_outbound)`).
 
+As built (Milestone E, #91): `Ket.AI` already depends on `Ket.Feedback`, so the model calls live in
+`Ket.AI.FeedbackTriage` with the jobs `Ket.AI.Jobs.FeedbackTriage` (queue `ai_async`; a per-minute sweep of envs with
+rows submitted in the last 24 h, or one env from the added Op `feedback.triage`, older rows included) and
+`Ket.AI.Jobs.FeedbackRecluster` (04:13 UTC); the data side is `Ket.Feedback.Triage` and `Ket.Feedback.Clusters`.
+Calls go through `Ket.AI.Internal` (`purpose = "feedback_triage"`) on the env's `feedback_triage` chat alias and
+`embeddings` embedding alias. The model answers plain JSON (no provider-specific structured output) with `id` the
+item's number in the prompt; invalid fields become null, rows the answer leaves out are still marked
+(`ai_triaged_at`), an upstream failure marks nothing. `is_spam` moves a `new` row to `spam`. Settings added to
+`feedback_settings`: `ai_triage_daily_cap` (default 2,000) and `cluster_threshold` (0.82). Centroids are stored in
+the app DB (`feedback_clusters.centroid`, running means, loaded per batch) instead of recomputed from ClickHouse on
+every job; the nightly pass recomputes them from `feedback_texts` embeddings. A re-mirror of a triaged row keeps its
+newest stored embedding. A member-edited title (`title_edited`) is never regenerated. PII redaction uses the proxy's
+detectors (`Ket.AI.Redact.PII`) until `Ket.Compliance.PII.scrub/2` exists (#93). Suggested issue links are not built:
+no crash issue table with title embeddings exists yet; `feedback_clusters.link_issue` links by hand.
+
 ### 3.5 Surveys [added, v1]
 
 - `surveys` (`srv_`, project definition + env state): types `nps`, `csat`, `ces`, `rating`, `single_choice`, `multi_choice`, `open_text` (a `rating`/`csat` question may carry its own `sentiment_options` override, §3.6), multi-question with branching (v1.1).
 - Targeting reuses `Ket.Flags` rule compilation (cohorts, properties, percentage). A survey is evaluated like a flag at `/f/v1/evaluate` (`surveys: [...]` in the response) and rate-limited per user (no more than one survey per 14 days by default, via user KV `$survey_last_shown`).
 - Responses are `ket.feedback` items with `source = 'survey'`, `metadata.survey_id`, and a `$survey_response` event for analytics (NPS trend insight template).
+
+As built (Milestone E, #91): `Ket.Feedback.Surveys`; tables `surveys` (project definition, `key` unique per project,
+`questions` JSON) and `survey_states` (per env: `status` draft, active, paused, completed; `targeting`
+`{when: KEX, percentage}`; `starts_at` / `ends_at`). The survey type is per question (the survey's `type` is its
+first question's): `nps` 0..10, `csat` 1..5, `ces` 1..7, `rating` 1..`scale`, `single_choice`, `multi_choice`,
+`open_text`. Targeting is a KEX boolean compiled by `Ket.Flags.Expr` over the flag context
+(`Ket.Flags.Snapshot.context/3` fills a verified caller's props, cohorts and User Store) plus a hashed percentage.
+`/f/v1/evaluate` serves surveys only when the body asks `include: ["surveys"]`; at most one per user per
+`survey_cooldown_days` (added setting, default 14); serving one writes `$survey_last_shown`, a response writes
+`$survey.<srv_id>` and that survey is never served to the user again. A response carries `metadata.survey_id` and
+`metadata.answers` (`{question_id: answer}`, validated per type, required questions enforced; without answers,
+`rating` and `message` fill the first scored and open-text questions); the first answered scored question sets
+`rating`/`rating_scale` and `sentiment` resolves against the first question carrying `sentiment_options`; responses are accepted while the survey is active or paused. `feedback.survey_id` is a
+column (and CH `feedback.survey_id`). `$survey_response` carries `$survey_id`, `rating`, `rating_scale`,
+`nps_category`, sentiment and `answers`. Ops: `surveys.list/get/create/update/delete/set_state/results/evaluate`
+(`surveys:read|write`); `surveys.results` computes NPS (promoters 9-10, detractors 0-6), CSAT (% of 4-5), averages
+and choice counts in Elixir over at most 100,000 responses.
 
 ### 3.6 Configurable sentiment options [added, v1; owner ruling R-10]
 
@@ -1491,6 +1523,9 @@ Agent/MCP rules (enforced by Op `confirm`):
 
 Key Ops beyond §2.13:
 - `feedback.list/get/update/bulk_update`, `feedback_settings.get/update` (widget config, `sentiment_options` with project default and env override, `ai_triage`), `feedback_clusters.list/get/update/link_issue`, `surveys.*`
+  - As built (Milestone E, #91): `feedback.triage` (run triage now) was added; inbox search is `feedback.list` with
+    `q` (case-insensitive substring of message or AI summary), `tag`, `category`, `ai_category`,
+    `ai_sentiment_value`, `priority`, `cluster_id`, `survey_id`, `triaged`, `since` / `until`.
 - `consent_configs.get/update`, `consent_records.list` (masked without `pii:read`), `privacy_settings.get/update`, `pii_rules.list/update/test` (the `test` Op runs the scrubber on sample text and returns findings), `pii_findings.list`
 - `retention_policies.list/update`
 - `dsr.create/get/list/cancel/download`, `compliance.reapply_erasures`, `compliance.evidence_export`, `compliance.subprocessors`, `compliance.privacy_notice`
