@@ -19,11 +19,12 @@ defmodule Ket.Ops.CrashSettings.Get do
 
   use Ket.Op,
     name: "crash_settings.get",
-    summary: "Read an environment's crash attachment limits",
+    summary: "Read an environment's crash attachment limits and report filter",
     description: """
     Reads the per-environment crash ingest limits: the largest attachment item the edge keeps
     (attachment_max_bytes, default 20 MiB) and the largest minidump (minidump_max_bytes, default 100 MiB). Larger
-    items are skipped as item_too_large while the crash itself is still accepted.
+    items are skipped as item_too_large while the crash itself is still accepted. report_filter is the crash.report
+    hook's invocation filter (min_level, new_or_regressed_only, clients, max_per_issue_per_minute, default 60).
     """,
     permission: "crashes:read",
     scope: :environment,
@@ -38,7 +39,8 @@ defmodule Ket.Ops.CrashSettings.Get do
         output: %{
           env_id: "env_01h455vb4pex5vsknk084sn02q",
           attachment_max_bytes: 20_971_520,
-          minidump_max_bytes: 104_857_600
+          minidump_max_bytes: 104_857_600,
+          report_filter: Settings.filter_example()
         },
         note: "the defaults"
       }

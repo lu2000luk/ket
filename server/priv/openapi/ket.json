@@ -48,6 +48,49 @@
         "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.List.Output",
         "x-validate": null
       },
+      "CrashAlertRulesTestOutput": {
+        "properties": {
+          "results": {
+            "items": {
+              "properties": {
+                "action": {
+                  "description": "index into the rule's actions",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "error": {
+                  "description": "why the channel refused it",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ok": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "CrashAlertRulesTestOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.CrashAlertRules.Test.Output",
+        "x-validate": null
+      },
       "AiCacheNodeStats": {
         "properties": {
           "bypasses": {
@@ -4249,6 +4292,41 @@
           "minidump_max_bytes": {
             "description": "largest event.minidump attachment kept (default 100 MiB, at most 100 MiB)",
             "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "report_filter": {
+            "description": "the crash.report invocation filter (06 §2.9.1)",
+            "properties": {
+              "clients": {
+                "items": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "nullable": true,
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "max_per_issue_per_minute": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "min_level": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "new_or_regressed_only": {
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
             "x-struct": null,
             "x-validate": null
           }
@@ -13310,6 +13388,128 @@
         "x-struct": "Elixir.Ket.Ops.AI.Files.List.Output",
         "x-validate": null
       },
+      "CrashAlertRule": {
+        "properties": {
+          "action_interval_s": {
+            "description": "default 1800",
+            "maximum": 604800,
+            "minimum": 60,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "actions": {
+            "description": "1..10 of discord {url|url_secret, mention?, attach?}, slack {url|url_secret} or {token_secret, channel}, email {to}, webhook {url|url_secret, secret?}, pagerduty {routing_key_secret, severity?}, msteams {url|url_secret}",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "conditions": {
+            "description": "1..10 of {type: new_issue | regression | issue_escalating}, {type: frequency | users, count, window_s 60..86400}, {type: priority_at_least, priority 1..5}",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "digest": {
+            "description": "email actions send a digest of new issues per window instead",
+            "enum": [
+              "hour",
+              "day",
+              "week"
+            ],
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "digest_sent_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "enabled": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "filters": {
+            "description": "≤ 20, all must hold: {type: level|client|release, in: [...]}, {type: tag, key, value}, {type: handled, value}",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`alr_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "match": {
+            "description": "any (default) or all conditions",
+            "enum": [
+              "any",
+              "all"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "CrashAlertRule",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.CrashAlertRules.RuleView",
+        "x-validate": null
+      },
       "ExportDestinationsTestOutput": {
         "properties": {
           "error": {
@@ -21147,6 +21347,29 @@
         "title": "AiJob",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.Job",
+        "x-validate": null
+      },
+      "CrashAlertRulesListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/CrashAlertRule"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "CrashAlertRulesListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.CrashAlertRules.List.Output",
         "x-validate": null
       },
       "AdhocExport": {
@@ -49270,6 +49493,69 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/environments/{env_id}/crash-alert-rules/{id}/test": {
+      "post": {
+        "callbacks": {},
+        "description": "Sends a sample alert (Test alert from Ket) through every action of the rule now, ignoring its conditions,\ninterval and digest mode, and reports per action whether the channel accepted it (HTTP 2xx, SMTP 250) or why\nnot. Use it after adding a Discord, Slack, email, webhook, PagerDuty or Teams action.\n",
+        "operationId": "crash_alert_rules.test",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`alr_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`alr_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrashAlertRulesTestOutput"
+                }
+              }
+            },
+            "description": "Send a test notification through a crash alert rule"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Send a test notification through a crash alert rule",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "alerts:write",
+        "x-ket-risk": "egress",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/events/search": {
       "post": {
         "callbacks": {},
@@ -61546,6 +61832,234 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/crash-alert-rules": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the environment's crash alert rules oldest first, paged with limit/after: conditions (new issue,\nregression, frequency, unique users, priority at least, escalating), occurrence filters, the channel actions\n(Discord, Slack, email, webhook, PagerDuty, Teams), the per-issue action interval and digest mode.\n",
+        "operationId": "crash_alert_rules.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrashAlertRulesListOutput"
+                }
+              }
+            },
+            "description": "List crash alert rules"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List crash alert rules",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "rules"
+        },
+        "x-ket-permission": "alerts:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Adds a crash alert rule to the environment (at most 200). It fires when its occurrence filters all hold and any\n(or all, match: all) of its conditions hold: new_issue, regression, frequency {count, window_s}, users {count,\nwindow_s}, priority_at_least {priority} (after crash.report hooks set it), issue_escalating. Each action\n(Discord, Slack, email, signed webhook, PagerDuty, Teams; URLs and keys can name project secrets) sends at most\nonce per issue per action_interval_s (default 30 min). digest: hour, day or week turns the email actions into a\ndigest of new issues. A crash.report script can call ctx.skipAlerts() to replace these alerts.\n",
+        "operationId": "crash_alert_rules.create",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "action_interval_s": {
+                    "description": "default 1800",
+                    "maximum": 604800,
+                    "minimum": 60,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "actions": {
+                    "description": "1..10 of discord {url|url_secret, mention?, attach?}, slack {url|url_secret} or {token_secret, channel}, email {to}, webhook {url|url_secret, secret?}, pagerduty {routing_key_secret, severity?}, msteams {url|url_secret}",
+                    "items": {
+                      "additionalProperties": true,
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "conditions": {
+                    "description": "1..10 of {type: new_issue | regression | issue_escalating}, {type: frequency | users, count, window_s 60..86400}, {type: priority_at_least, priority 1..5}",
+                    "items": {
+                      "additionalProperties": true,
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "digest": {
+                    "description": "email actions send a digest of new issues per window instead",
+                    "enum": [
+                      "hour",
+                      "day",
+                      "week"
+                    ],
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "filters": {
+                    "description": "≤ 20, all must hold: {type: level|client|release, in: [...]}, {type: tag, key, value}, {type: handled, value}",
+                    "items": {
+                      "additionalProperties": true,
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "match": {
+                    "description": "any (default) or all conditions",
+                    "enum": [
+                      "any",
+                      "all"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "name",
+                  "conditions",
+                  "actions"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.CrashAlertRules.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrashAlertRule"
+                }
+              }
+            },
+            "description": "Create a crash alert rule"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create a crash alert rule",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "alerts:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/revenue-customers": {
       "get": {
         "callbacks": {},
@@ -64677,6 +65191,285 @@
         ],
         "x-ket-confirm": "never",
         "x-ket-permission": "ai:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/crash-alert-rules/{id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Deletes a crash alert rule; its queued notifications are cancelled when they run. Returns the deleted rule.\nThere is no undo, so agents need a human confirmation.\n",
+        "operationId": "crash_alert_rules.delete",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`alr_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`alr_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrashAlertRule"
+                }
+              }
+            },
+            "description": "Delete a crash alert rule"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete a crash alert rule",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "destructive",
+        "x-ket-permission": "alerts:write",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "environment"
+      },
+      "get": {
+        "callbacks": {},
+        "description": "Reads one crash alert rule of the environment: conditions, filters, actions, interval and digest mode.",
+        "operationId": "crash_alert_rules.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`alr_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`alr_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrashAlertRule"
+                }
+              }
+            },
+            "description": "Read a crash alert rule"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read a crash alert rule",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "alerts:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes the given fields of a crash alert rule (lists are replaced whole; digest: null turns digest mode off);\nthe result is validated like a new rule. enabled: false pauses it. Edge nodes apply the change within seconds.\n",
+        "operationId": "crash_alert_rules.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`alr_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`alr_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "action_interval_s": {
+                    "description": "default 1800",
+                    "maximum": 604800,
+                    "minimum": 60,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "actions": {
+                    "description": "1..10 of discord {url|url_secret, mention?, attach?}, slack {url|url_secret} or {token_secret, channel}, email {to}, webhook {url|url_secret, secret?}, pagerduty {routing_key_secret, severity?}, msteams {url|url_secret}",
+                    "items": {
+                      "additionalProperties": true,
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "conditions": {
+                    "description": "1..10 of {type: new_issue | regression | issue_escalating}, {type: frequency | users, count, window_s 60..86400}, {type: priority_at_least, priority 1..5}",
+                    "items": {
+                      "additionalProperties": true,
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "digest": {
+                    "description": "email actions send a digest of new issues per window instead",
+                    "enum": [
+                      "hour",
+                      "day",
+                      "week"
+                    ],
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "filters": {
+                    "description": "≤ 20, all must hold: {type: level|client|release, in: [...]}, {type: tag, key, value}, {type: handled, value}",
+                    "items": {
+                      "additionalProperties": true,
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "match": {
+                    "description": "any (default) or all conditions",
+                    "enum": [
+                      "any",
+                      "all"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.CrashAlertRules.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrashAlertRule"
+                }
+              }
+            },
+            "description": "Change a crash alert rule"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change a crash alert rule",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-idempotent": true,
+        "x-ket-permission": "alerts:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
@@ -73668,7 +74461,7 @@
     "/api/v1/environments/{env_id}/crash-settings": {
       "get": {
         "callbacks": {},
-        "description": "Reads the per-environment crash ingest limits: the largest attachment item the edge keeps\n(attachment_max_bytes, default 20 MiB) and the largest minidump (minidump_max_bytes, default 100 MiB). Larger\nitems are skipped as item_too_large while the crash itself is still accepted.\n",
+        "description": "Reads the per-environment crash ingest limits: the largest attachment item the edge keeps\n(attachment_max_bytes, default 20 MiB) and the largest minidump (minidump_max_bytes, default 100 MiB). Larger\nitems are skipped as item_too_large while the crash itself is still accepted. report_filter is the crash.report\nhook's invocation filter (min_level, new_or_regressed_only, clients, max_per_issue_per_minute, default 60).\n",
         "operationId": "crash_settings.get",
         "parameters": [
           {
@@ -73693,7 +74486,7 @@
                 }
               }
             },
-            "description": "Read an environment's crash attachment limits"
+            "description": "Read an environment's crash attachment limits and report filter"
           },
           "default": {
             "content": {
@@ -73706,7 +74499,7 @@
             "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
           }
         },
-        "summary": "Read an environment's crash attachment limits",
+        "summary": "Read an environment's crash attachment limits and report filter",
         "tags": [
           "crashes"
         ],
@@ -73717,7 +74510,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Sets the per-environment crash ingest limits, each 0..104857600 bytes (100 MiB): attachment_max_bytes (default\n20 MiB) and minidump_max_bytes (default 100 MiB). Omitted fields are kept. Edge nodes apply the change within\nseconds; items over a limit are skipped as item_too_large, the crash itself is still accepted.\n",
+        "description": "Sets the per-environment crash ingest limits, each 0..104857600 bytes (100 MiB): attachment_max_bytes (default\n20 MiB) and minidump_max_bytes (default 100 MiB). Omitted fields are kept. Edge nodes apply the change within\nseconds; items over a limit are skipped as item_too_large, the crash itself is still accepted. report_filter\nreplaces the crash.report hook's invocation filter (checked before a script runs; default max 60 invocations\nper issue per minute).\n",
         "operationId": "crash_settings.update",
         "parameters": [
           {
@@ -73752,6 +74545,51 @@
                     "maximum": 104857600,
                     "minimum": 0,
                     "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "report_filter": {
+                    "additionalProperties": false,
+                    "description": "crash.report invocation filter: min_level, new_or_regressed_only, clients (slugs), max_per_issue_per_minute (0..10000); omitted keys default",
+                    "properties": {
+                      "clients": {
+                        "items": {
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "nullable": true,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "max_per_issue_per_minute": {
+                        "maximum": 10000,
+                        "minimum": 0,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "min_level": {
+                        "enum": [
+                          "debug",
+                          "info",
+                          "warning",
+                          "error",
+                          "fatal"
+                        ],
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "new_or_regressed_only": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
                     "x-struct": null,
                     "x-validate": null
                   }
