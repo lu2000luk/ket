@@ -114,7 +114,8 @@ defmodule Ket.Behavior.Kernels do
   @doc """
   The top `dims` principal components of a `d × d` covariance by power iteration with deflation (02 §9.6). Options
   `:max_iter` (per component, default 300), `:tol` (`1 − |vₜ · vₜ₋₁|`, default 1.0e-9), `:seed`. `converged` lists
-  per component whether it met `:tol` within `:max_iter`.
+  per component whether it met `:tol` within `:max_iter`. Needs `2·d·(d + 2·(dims − 1)) ≤ Ket.Native.max_work/0`
+  (one power step per native call), else `invalid_input`.
   """
   @spec pca_covariance(matrix(), pos_integer(), pos_integer(), opts()) ::
           {:ok,
@@ -128,7 +129,8 @@ defmodule Ket.Behavior.Kernels do
            }}
           | error()
   def pca_covariance(cov, d, dims, opts \\ []) do
-    with {:ok, rows} <- shape(cov, d, "covariance"),
+    with :ok <- step_fits(d, dims),
+         {:ok, rows} <- shape(cov, d, "covariance"),
          :ok <- in_range(rows, d, d, "covariance rows"),
          :ok <- in_range(dims, 1, d, "dims") do
       run = %{
@@ -194,6 +196,18 @@ defmodule Ket.Behavior.Kernels do
         else: power(run, comps, vals, v, left - steps, done + steps)
     end
   end
+
+  # one power step of the last component plus its Rayleigh multiply must fit one native call
+  defp step_fits(d, dims) when is_integer(d) and is_integer(dims) and d > 0 and dims > 0 do
+    work = 2 * d * (d + 2 * (dims - 1))
+
+    if work <= Native.max_work(),
+      do: :ok,
+      else:
+        invalid("d and dims need 2·d·(d + 2·(dims − 1)) ≤ #{Native.max_work()}", %{work: work})
+  end
+
+  defp step_fits(_d, _dims), do: :ok
 
   defp start_vector(d, rng) do
     {vals, rng} =

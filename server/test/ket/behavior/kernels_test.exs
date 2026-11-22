@@ -292,6 +292,10 @@ defmodule Ket.Behavior.KernelsTest do
       assert {:error, %Ket.Error{code: :invalid_input}} =
                K.pca_covariance(K.pack([1.0, 0.0]), 1, 1)
 
+      # d = 4096 passes the other kernels, but one power step is above the native cap: refused up front
+      assert {:error, %Ket.Error{code: :invalid_input, details: %{work: 33_554_432}}} =
+               K.pca_covariance(K.pack([1.0]), 4096, 1)
+
       assert {:error, %Ket.Error{code: :invalid_input}} =
                K.logistic(K.pack([1.0]), 1, K.pack([2.0]))
 

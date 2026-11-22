@@ -17,6 +17,9 @@ defmodule Ket.QueryFixture do
   def conn, do: @conn
   def other_env, do: @other_env
 
+  defp sid(s) when is_binary(s), do: s
+  defp sid(n), do: uuid(n || 0)
+
   def uuid(n),
     do: "00000000-0000-0000-0000-" <> String.pad_leading(Integer.to_string(n, 16), 12, "0")
 
@@ -50,7 +53,7 @@ defmodule Ket.QueryFixture do
 
   @doc """
   Inserts events. A row is `{id, user_n, event, "2026-03-01 10:00:00", opts}`; `opts`: `props` (map),
-  `env`, `session` (uuid n), `bot`, `os`, `country`, `group0`, `group1`, `path` (pathname), `screen` (screen_name).
+  `env`, `session` (uuid n, or a uuid string), `bot`, `os`, `country`, `group0`, `group1`, `path` (pathname), `screen` (screen_name).
   """
   def events(%{db: db, w: w}, rows) do
     selects =
@@ -60,7 +63,7 @@ defmodule Ket.QueryFixture do
         """
         SELECT toUUID('#{opts[:env] || @env}'), toDateTime64('#{ts}', 3, 'UTC'), #{lit(event)},
           reinterpretAsUUID(sipHash128('#{id}')), '#{id}', toUUID('#{uuid(user)}'),
-          toUUID('#{uuid(opts[:session] || 0)}'), #{opts[:bot] || 0}, 365, toDateTime64('#{ts}', 3, 'UTC'),
+          toUUID('#{sid(opts[:session])}'), #{opts[:bot] || 0}, 365, toDateTime64('#{ts}', 3, 'UTC'),
           #{lit(opts[:os] || "")}, #{lit(opts[:country] || "")}, #{lit(opts[:group0] || "")},
           #{lit(opts[:group1] || "")}, #{lit(Keyword.get(opts, :path, ""))}, #{lit(Keyword.get(opts, :screen, ""))},
           CAST(#{props} AS JSON)

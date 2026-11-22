@@ -66,6 +66,18 @@ defmodule Ket.BehaviorTest do
 
   defp ts(c, days_ago, time \\ "10:00:00"), do: "#{Date.add(c.today, -days_ago)} #{time}"
 
+  # a UUIDv7 whose time is the session start `ts` (UTC), as the SDK's is; the runs pre-filter sessions by it
+  defp v7(ts, n) do
+    ms =
+      ts
+      |> NaiveDateTime.from_iso8601!()
+      |> DateTime.from_naive!("Etc/UTC")
+      |> DateTime.to_unix(:millisecond)
+
+    <<a::binary-8, b::binary-4>> = ms |> Integer.to_string(16) |> String.pad_leading(12, "0")
+    "#{a}-#{b}-7000-8000-" <> String.pad_leading(Integer.to_string(n, 16), 12, "0")
+  end
+
   # ---- fixture ----
 
   # U1: 2 purchases (revenue 150), 3 views (two in one 30 s session), 1 click; U7 (one view) is merged into U1.
@@ -75,12 +87,12 @@ defmodule Ket.BehaviorTest do
     F.events(c.fx, [
       {"e1", 1, "purchase", ts(c, 1), env: c.envu, props: %{"revenue" => 100}},
       {"e2", 1, "purchase", ts(c, 2), env: c.envu, props: %{"revenue" => 50}},
-      {"e3", 1, "view", ts(c, 1), env: c.envu, session: 11},
-      {"e4", 1, "view", ts(c, 1, "10:00:30"), env: c.envu, session: 11},
+      {"e3", 1, "view", ts(c, 1), env: c.envu, session: v7(ts(c, 1), 11)},
+      {"e4", 1, "view", ts(c, 1, "10:00:30"), env: c.envu, session: v7(ts(c, 1), 11)},
       {"e5", 1, "view", ts(c, 1, "11:00:00"), env: c.envu},
       {"e6", 1, "click", ts(c, 3), env: c.envu},
       {"e7", 7, "view", ts(c, 1), env: c.envu},
-      {"e8", 2, "view", ts(c, 2), env: c.envu, session: 12},
+      {"e8", 2, "view", ts(c, 2), env: c.envu, session: v7(ts(c, 2), 12)},
       {"e9", 3, "purchase", ts(c, 5), env: c.envu, props: %{"revenue" => 20}},
       {"e10", 3, "$pageview", ts(c, 1), env: c.envu},
       {"e11", 3, "$pageview", ts(c, 1, "10:01:00"), env: c.envu},
@@ -565,6 +577,65 @@ defmodule Ket.BehaviorTest do
       assert {:ok, %{model_version: 0, users: 0}} = Behavior.compute(c.env, s, today: c.today)
       assert Behavior.current_model(s.id, c.env) == nil
       assert {:ok, :skipped} = Behavior.compute(c.env, s, mode: :incremental, today: c.today)
+    end
+
+    test "a full run drops older rows; an empty window keeps the model version and purges", c do
+      s =
+        create!(c, %{
+          key: "drop",
+          definition: %{window_days: 7, features: Enum.take(@features, 2)}
+        })
+
+      {:ok, %{model_version: 1}} = Behavior.compute(c.env, s, today: c.today)
+
+      # a row the next full run does not rewrite (a merged id or a user who left the window)
+      Ch.query!(c.fx.w, """
+      INSERT INTO #{c.fx.db}.user_behavior_vectors
+        (env_id, space_id, model_version, window_end, user_id, vec, cluster, version)
+      VALUES (toUUID('#{c.envu}'), toUUID('#{uuid(s.id, "bsp")}'), 1, '#{c.today}',
+        toUUID('#{F.uuid(9)}'), [0.5, 0.5], 0, 1)
+      """)
+
+      assert Map.has_key?(vectors!(c, s), usr(9))
+      {:ok, %{model_version: 1, users: 4}} = Behavior.compute(c.env, s, today: c.today)
+      vs = vectors!(c, s)
+      refute Map.has_key?(vs, usr(9))
+      assert map_size(vs) == 4
+
+      # a refit over an empty window: no new model, the state keeps v1, the stale vectors go
+      later = Date.add(c.today, 60)
+
+      assert {:ok, %{model_version: 1, users: 0}} =
+               Behavior.compute(c.env, s, today: later, new_model: true)
+
+      assert Behavior.current_model(s.id, c.env).model_version == 1
+      assert vectors!(c, s) == %{}
+    end
+
+    test "a busy space returns without waiting; the job drops an incremental and snoozes a full",
+         c do
+      s =
+        create!(c, %{
+          key: "busy",
+          definition: %{window_days: 7, features: Enum.take(@features, 2)}
+        })
+
+      me = self()
+
+      holder =
+        spawn_link(fn ->
+          true = :global.set_lock({{Behavior, c.env, s.id}, self()})
+          send(me, :locked)
+          receive do: (:release -> :ok)
+        end)
+
+      assert_receive :locked
+      assert {:ok, :busy} = Behavior.compute(c.env, s, today: c.today)
+      args = %{"env_id" => c.env, "space_id" => s.id, "new_model" => false}
+      assert :ok = Job.perform(%Oban.Job{args: Map.put(args, "mode", "incremental")})
+      assert {:snooze, 60} = Job.perform(%Oban.Job{args: Map.put(args, "mode", "full")})
+      assert Behavior.state(c.env, s.id) == nil
+      send(holder, :release)
     end
 
     test "a run job records its state", c do
