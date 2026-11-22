@@ -1,0 +1,198 @@
+{
+  "cause_chain": {
+    "components": [
+      "type:Error",
+      "/srv/app/net.js|onClose",
+      "type:FetchError",
+      "/srv/app/api.js|load"
+    ],
+    "fingerprint": "617558b2fde715932ed03a42a304531c",
+    "title": "FetchError: request failed"
+  },
+  "java_lambda": {
+    "components": [
+      "type:java.lang.IllegalStateException",
+      "com.acme.Cart|lambda$apply",
+      "com.acme.Cart|accept"
+    ],
+    "fingerprint": "e0cede905c42d017d46001a0ac44fe53",
+    "title": "java.lang.IllegalStateException: cart is empty"
+  },
+  "js_minified": {
+    "components": [
+      "type:TypeError",
+      "/assets/index<h>.js|applyCoupon"
+    ],
+    "fingerprint": "f2242af714befe009e11db3e0057f9ce",
+    "title": "TypeError: x is undefined"
+  },
+  "message_only": {
+    "components": [
+      "warning",
+      "",
+      "user <n> failed at <ts> from <ip> req <uuid> token <hex> mail <email> said <str>"
+    ],
+    "fingerprint": "a2b6ff3985914177c93f9de1577a0b2e",
+    "title": "user 12345 failed at 2026-11-20T10:00:00Z from 10.0.0.1 req 0193f1c2-5a2b-7c3d-8e4f-123456789abc token deadbeefcafe1234 mail a@b.io said \"this is a long quoted string\""
+  },
+  "native_templates": {
+    "components": [
+      "type:EXC_BAD_ACCESS",
+      "pkg:libc.so.6",
+      "acme::Cart::apply"
+    ],
+    "fingerprint": "37997d95e391a4cf32b3b86c810f9d2d",
+    "title": "EXC_BAD_ACCESS: SIGSEGV"
+  },
+  "no_frames": {
+    "components": [
+      "error",
+      "*errors.errorString",
+      "record <n> not found"
+    ],
+    "fingerprint": "b953b5b2ece88885848bc9491d57da41",
+    "title": "*errors.errorString: record 42 not found"
+  },
+  "node_modules": {
+    "components": [
+      "type:Error",
+      "/srv/app/node_modules/.pnpm/pg/node_modules/pg/lib/client.js|Client.connect",
+      "/srv/app/node_modules/@acme/db/index.js|query"
+    ],
+    "fingerprint": "34afeb7843be4b6159f7f653849e1c93",
+    "title": "Error: connect ECONNREFUSED 10.0.0.7:5432"
+  },
+  "python": {
+    "components": [
+      "type:KeyError",
+      "shop.views|checkout"
+    ],
+    "fingerprint": "9176b7811599ebffba8df273e4c8852a",
+    "title": "KeyError: 'user_id'"
+  },
+  "sdk_fingerprint": {
+    "components": [
+      "type:Error",
+      "/srv/app/pay.js|pay",
+      "checkout"
+    ],
+    "fingerprint": "f032ed75e24060ec7a600eec1e08b4a5",
+    "title": "Error: boom"
+  },
+  "sentry/android-exception": {
+    "components": [
+      "type:IllegalStateException",
+      "com.example.cart.CartRepo|load",
+      "type:RuntimeException",
+      "a.b.c|a"
+    ],
+    "fingerprint": "4bfeeab76811296a7c6a6eca8633a5ab",
+    "title": "RuntimeException: checkout failed"
+  },
+  "sentry/browser-exception": {
+    "components": [
+      "type:TypeError",
+      "/C:/Users/xxxxxxxxx/.t3/projects/ket-wt/a-85-envelope/scripts/sentry-compat/record.mjs|?",
+      "node:internal/process/task_queues|process.processTicksAndRejections",
+      "/C:/Users/xxxxxxxxx/.t3/projects/ket-wt/a-85-envelope/scripts/sentry-compat/record.mjs|recordJs",
+      "/C:/Users/xxxxxxxxx/.t3/projects/ket-wt/a-85-envelope/scripts/sentry-compat/record.mjs|chained",
+      "type:Error",
+      "/C:/Users/xxxxxxxxx/.t3/projects/ket-wt/a-85-envelope/scripts/sentry-compat/record.mjs|?",
+      "node:internal/process/task_queues|process.processTicksAndRejections",
+      "/C:/Users/xxxxxxxxx/.t3/projects/ket-wt/a-85-envelope/scripts/sentry-compat/record.mjs|recordJs",
+      "/C:/Users/xxxxxxxxx/.t3/projects/ket-wt/a-85-envelope/scripts/sentry-compat/record.mjs|chained"
+    ],
+    "fingerprint": "c9a8d02a3f12023c8610fd133ae14a58",
+    "title": "Error: failed to load dashboard"
+  },
+  "sentry/cocoa-exception": {
+    "components": [
+      "type:EXC_BAD_ACCESS",
+      "main",
+      "pkg:App"
+    ],
+    "fingerprint": "db8de19e856aa2dbbf4f3a4afc20be82",
+    "title": "EXC_BAD_ACCESS: Attempted to dereference null pointer."
+  },
+  "sentry/dotnet-exception": {
+    "components": [
+      "type:System.IO.IOException",
+      "Program.cs|async Task Program.<Main>$(?)",
+      "type:System.InvalidOperationException",
+      "Program.cs|async Task Program.<Main>$(?)"
+    ],
+    "fingerprint": "fcd891678bf2cfcf8eca93443ca5e0db",
+    "title": "System.InvalidOperationException: failed to load dashboard"
+  },
+  "sentry/go-exception": {
+    "components": [
+      "type:*fmt.wrapError",
+      "main|main"
+    ],
+    "fingerprint": "32dae89c8e5f71ffd3771de5ed24efd1",
+    "title": "*fmt.wrapError: failed to load dashboard: database connection refused"
+  },
+  "sentry/go-message": {
+    "components": [
+      "info",
+      "",
+      "hello"
+    ],
+    "fingerprint": "7f0cd35f3fd240979c90f6caa4f5f400",
+    "title": "hello"
+  },
+  "sentry/node-exception": {
+    "components": [
+      "type:TypeError",
+      "C:/Users/xxxxxxxxx/.t3/projects/ket-wt/a-85-envelope/scripts/sentry-compat/record.mjs|?",
+      "C:/Users/xxxxxxxxx/.t3/projects/ket-wt/a-85-envelope/scripts/sentry-compat/record.mjs|recordJs",
+      "C:/Users/xxxxxxxxx/.t3/projects/ket-wt/a-85-envelope/scripts/sentry-compat/record.mjs|?",
+      "C:/Users/xxxxxxxxx/.t3/projects/ket-wt/a-85-envelope/scripts/sentry-compat/record.mjs|chained",
+      "type:Error",
+      "C:/Users/xxxxxxxxx/.t3/projects/ket-wt/a-85-envelope/scripts/sentry-compat/record.mjs|?",
+      "C:/Users/xxxxxxxxx/.t3/projects/ket-wt/a-85-envelope/scripts/sentry-compat/record.mjs|recordJs",
+      "C:/Users/xxxxxxxxx/.t3/projects/ket-wt/a-85-envelope/scripts/sentry-compat/record.mjs|?",
+      "C:/Users/xxxxxxxxx/.t3/projects/ket-wt/a-85-envelope/scripts/sentry-compat/record.mjs|chained"
+    ],
+    "fingerprint": "bb99796502e7e81699c60f616e8bf2da",
+    "title": "Error: failed to load dashboard"
+  },
+  "sentry/node-large": {
+    "components": [
+      "type:Error",
+      "C:/Users/xxxxxxxxx/.t3/projects/ket-wt/a-85-envelope/scripts/sentry-compat/record.mjs|?",
+      "C:/Users/xxxxxxxxx/.t3/projects/ket-wt/a-85-envelope/scripts/sentry-compat/record.mjs|recordJs",
+      "C:/Users/xxxxxxxxx/.t3/projects/ket-wt/a-85-envelope/scripts/sentry-compat/record.mjs|?"
+    ],
+    "fingerprint": "b02266c981ac348831ab747c29b6e3c3",
+    "title": "Error: large payload"
+  },
+  "sentry/node-message": {
+    "components": [
+      "type:",
+      "C:/Users/xxxxxxxxx/.t3/projects/ket-wt/a-85-envelope/scripts/sentry-compat/record.mjs|?",
+      "C:/Users/xxxxxxxxx/.t3/projects/ket-wt/a-85-envelope/scripts/sentry-compat/record.mjs|recordJs"
+    ],
+    "fingerprint": "f475010ebc9b1c40a4ebafc707b43e98",
+    "title": "hello"
+  },
+  "sentry/python-exception": {
+    "components": [
+      "type:ConnectionError",
+      "__main__|<module>",
+      "type:RuntimeError",
+      "__main__|<module>"
+    ],
+    "fingerprint": "1069fcdd0699a51372f891ba1a5e2d41",
+    "title": "RuntimeError: failed to load dashboard"
+  },
+  "sentry/python-message": {
+    "components": [
+      "warning",
+      "",
+      "hello"
+    ],
+    "fingerprint": "10dfe64714493eddcd37e263c0363d37",
+    "title": "hello"
+  }
+}
