@@ -236,6 +236,13 @@ defmodule Ket.Crashes.NormalizeTest do
       assert k["user"] == %{"app_user_id" => "u", "anonymous_id" => "a"}
     end
 
+    test "out-of-range breadcrumb timestamps are dropped" do
+      crumbs = [%{"ts" => 100_000_000_000_000_000_000}, %{"ts" => -1}, %{"ts" => 1_000}]
+
+      assert [%{"ts" => nil}, %{"ts" => nil}, %{"ts" => 1_000}] =
+               event(%{"breadcrumbs" => crumbs}, type: "ket.crash")["breadcrumbs"]
+    end
+
     test "breadcrumb URLs lose their query like request.url" do
       crumbs = [
         %{"category" => "navigation", "data" => %{"from" => "/reset?token=t", "to" => "/home#x"}},

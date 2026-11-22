@@ -150,6 +150,10 @@ defmodule Ket.Crashes.Normalize do
 
   defp epoch_ms(_, _), do: nil
 
+  # breadcrumb times are untrusted: outside years 1970..9999 they are dropped (renders call DateTime.from_unix)
+  defp crumb_ts(t) when is_integer(t) and t >= 0 and t < 253_402_300_800_000, do: t
+  defp crumb_ts(_t), do: nil
+
   defp skew(ts, nil, _received_at), do: ts
 
   defp skew(ts, sent_at, received_at) do
@@ -286,7 +290,7 @@ defmodule Ket.Crashes.Normalize do
   defp breadcrumbs(vs, type) when is_list(vs) do
     for %{} = b <- Enum.take(vs, -@max_breadcrumbs) do
       %{
-        "ts" => epoch_ms(b["ts"] || b["timestamp"], type),
+        "ts" => crumb_ts(epoch_ms(b["ts"] || b["timestamp"], type)),
         "type" => short(b["type"]),
         "category" => short(b["category"]),
         "level" => short(b["level"]),

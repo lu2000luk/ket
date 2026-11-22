@@ -181,15 +181,11 @@ defmodule Ket.Crashes.Report do
 
   defp render_breadcrumb(b) do
     at =
-      case b["ts"] do
-        ms when is_integer(ms) ->
-          ms
-          |> DateTime.from_unix!(:millisecond)
-          |> Calendar.strftime("%H:%M:%S.%f")
-          |> String.slice(0, 12)
-
-        _ ->
-          "--:--:--.---"
+      with ms when is_integer(ms) <- b["ts"],
+           {:ok, dt} <- DateTime.from_unix(ms, :millisecond) do
+        dt |> Calendar.strftime("%H:%M:%S.%f") |> String.slice(0, 12)
+      else
+        _ -> "--:--:--.---"
       end
 
     "  [#{at}] #{b["category"] || b["type"] || "default"} #{b["message"] || ""}\n"

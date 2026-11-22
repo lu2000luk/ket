@@ -209,7 +209,7 @@ defmodule Ket.Crashes.Alerts do
       |> Enum.with_index()
       |> Enum.reduce({issue, MapSet.new()}, fn {r, i}, {issue, fired} ->
         {issue, prio, skip?} = hooks(cfg, scope, issue, st, r, {i == 0, hooked?})
-        fired = if skip?, do: fired, else: evaluate(cfg, issue, st, r, prio, fired)
+        fired = if skip?, do: fired, else: safe_evaluate(cfg, issue, st, r, prio, fired)
         {issue, fired}
       end)
 
@@ -283,6 +283,15 @@ defmodule Ket.Crashes.Alerts do
 
   # -- rules
 
+  # one bad report must not drop the issue's remaining reports
+  defp safe_evaluate(cfg, issue, st, r, prio, fired) do
+    evaluate(cfg, issue, st, r, prio, fired)
+  rescue
+    e ->
+      Logger.error("crash alerts: report #{r.crash_id} failed: #{Exception.message(e)}")
+      fired
+  end
+
   defp evaluate(cfg, issue, st, r, prio, fired) do
     Enum.reduce(cfg.rules, fired, fn rule, fired ->
       with false <- MapSet.member?(fired, rule.id),
@@ -340,14 +349,39 @@ defmodule Ket.Crashes.Alerts do
 
       base = args(cfg, rule, issue, st, r, prio, reasons)
 
-      for {a, i} <- Enum.with_index(rule.actions),
-          not (rule.digest != nil and a["type"] == "email") do
-        base
-        |> Map.put("action", i)
-        |> Notify.new(unique: [period: rule.interval, keys: [:rule_id, :issue_id, :action]])
-        |> insert()
-      end
+      results =
+        for {a, i} <- Enum.with_index(rule.actions),
+            not (rule.digest != nil and a["type"] == "email") do
+          base
+          |> Map.put("action", i)
+          |> with_content(a, r)
+          |> Notify.new(unique: [period: rule.interval, keys: [:rule_id, :issue_id, :action]])
+          |> insert()
+        end
+
+      # a failed insert must not throttle the retry for a whole interval
+      if Enum.any?(results, &(&1 != :ok)), do: unfire({rule.id, issue.id})
     end
+  end
+
+  # only an attaching Discord action carries the crash text: Oban args outlive erasure and retention
+  defp with_content(args, %{"type" => "discord"} = a, r) do
+    if a["attach"] == false,
+      do: args,
+      else:
+        Map.put(
+          args,
+          "content",
+          Normalize.cut(Report.full_content(r.event, r.client), @max_content)
+        )
+  end
+
+  defp with_content(args, _a, _r), do: args
+
+  defp unfire(key) do
+    :ets.delete(@fired, key)
+  rescue
+    ArgumentError -> true
   end
 
   defp args(cfg, rule, issue, st, r, prio, reasons),
@@ -367,15 +401,22 @@ defmodule Ket.Crashes.Alerts do
       "reasons" => reasons,
       "occurrences_24h" => st.stats[:day] || 0,
       "users_24h" => st.stats[:users_day] || 0,
-      "link" => cfg.link && cfg.link <> issue.id,
-      "content" => Normalize.cut(Report.full_content(r.event, r.client), @max_content)
+      "link" => cfg.link && cfg.link <> issue.id
     }
 
   defp insert(job) do
     case Oban.insert(job) do
-      {:ok, _} -> :ok
-      {:error, e} -> Logger.warning("crash alerts: notify job not inserted: #{inspect(e)}")
+      {:ok, _} ->
+        :ok
+
+      {:error, e} ->
+        Logger.warning("crash alerts: notify job not inserted: #{inspect(e)}")
+        :error
     end
+  rescue
+    e ->
+      Logger.warning("crash alerts: notify job not inserted: #{Exception.message(e)}")
+      :error
   end
 
   # the per-node throttle in front of Oban's uniqueness: a hot issue does not insert-attempt on every flush
