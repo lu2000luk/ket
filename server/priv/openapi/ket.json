@@ -79,6 +79,106 @@
         "x-struct": "Elixir.Ket.Ops.ScriptDeadLetters.Retry.Output",
         "x-validate": null
       },
+      "GitRemotesSyncOutput": {
+        "properties": {
+          "branches": {
+            "items": {
+              "properties": {
+                "commit": {
+                  "description": "the imported Ket commit",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "deploy_request_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "local": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "messages": {
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "reason": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "remote": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "remote_sha": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "status": {
+                  "description": "ok: moved; unchanged: nothing changed under path_prefix; deleted/forgotten: gone on the remote",
+                  "enum": [
+                    "ok",
+                    "unchanged",
+                    "ng",
+                    "deleted",
+                    "forgotten"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "remote_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "error",
+              "paused",
+              "queued"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "GitRemotesSyncOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.GitRemotes.Sync.Output",
+        "x-validate": null
+      },
       "EnvironmentIdentity": {
         "properties": {
           "id": {
@@ -4636,6 +4736,29 @@
         "x-struct": "Elixir.Ket.Ops.ScriptInvocations.Get.Output",
         "x-validate": null
       },
+      "GitRemotesListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "remotes": {
+            "items": {
+              "$ref": "#/components/schemas/GitRemote"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "GitRemotesListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.GitRemotes.List.Output",
+        "x-validate": null
+      },
       "WebhookDelivery": {
         "properties": {
           "attempts": {
@@ -7479,6 +7602,247 @@
         "title": "GitRefsListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Git.RefsList.Output",
+        "x-validate": null
+      },
+      "GitRemote": {
+        "properties": {
+          "auth_secret": {
+            "description": "project secret name",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "auto_deploy": {
+            "enum": [
+              "off",
+              "canary",
+              "stable"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "branch_map": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "local": {
+                  "description": "local branch, `$1`.. insert captures; `env/<env>` deploys to that env",
+                  "maxLength": 100,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "remote": {
+                  "description": "remote branch or glob (`*` captures), e.g. `main`, `feature/*`",
+                  "maxLength": 100,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "required": [
+                "remote",
+                "local"
+              ],
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "branches": {
+            "items": {
+              "properties": {
+                "commit": {
+                  "description": "Ket commit it became",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "error": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "local": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "remote": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "sha": {
+                  "description": "remote commit last imported",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "synced_at": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "canary_percent": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "enabled": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "description": "environment whose value of auth_secret is the token and that holds the webhook",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error": {
+            "description": "last sync error",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "failures": {
+            "description": "consecutive failed syncs",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`rmt_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "enum": [
+              "github",
+              "gitlab",
+              "gitea"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_sync_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_trigger": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "path_prefix": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "paused_reason": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "poll_seconds": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "username": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "webhook": {
+            "nullable": true,
+            "properties": {
+              "id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "scheme": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "secret": {
+                "description": "the webhook secret to configure on the host (create only, never to agents)",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "url": {
+                "description": "the payload URL to configure on the host",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "GitRemote",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.GitRemotes.Remote",
         "x-validate": null
       },
       "SecretsRevealOutput": {
@@ -30597,6 +30961,269 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/git/remotes": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "The project's linked remotes, oldest first: url, branch map, auto_deploy, polling, webhook, and the sync state\n(last error, consecutive failures, pause reason, per remote branch the last imported commit). `limit` per page\n(default 50), pass `next` as `after`.\n",
+        "operationId": "git_remotes.list",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitRemotesListOutput"
+                }
+              }
+            },
+            "description": "List linked git remotes"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List linked git remotes",
+        "tags": [
+          "scripts"
+        ]
+      },
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Pull-mirrors a GitHub, GitLab or Gitea repository into the project's repo. `branch_map` maps remote branches to\nlocal ones (first match; `feature/*` → `$1`); mapping to `env/<env>` deploys there per `auto_deploy` (stable,\ncanary at `canary_percent`, or off = always a deploy request; a protected env always gets a request). Each sync\nfetches the changed branches at depth 1 and commits the subtree at `path_prefix` on the local branch, which then\nrefuses direct pushes. Syncs run on the created webhook (configure its url and secret on the host; returned\nonly here), every `poll_seconds`, or git_remotes.sync. The link acts as its creator, re-checked on every sync.\n`token` stores the host token in secret `auth_secret` (needs secrets:write).\n",
+        "operationId": "git_remotes.create",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "auth_secret": {
+                    "description": "name of the project secret holding the token (none: a public repo)",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "auto_deploy": {
+                    "description": "on env branches: deploy, deploy as a canary, or always a deploy request",
+                    "enum": [
+                      "off",
+                      "canary",
+                      "stable"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "branch_map": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "local": {
+                          "description": "local branch, `$1`.. insert captures; `env/<env>` deploys to that env",
+                          "maxLength": 100,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "remote": {
+                          "description": "remote branch or glob (`*` captures), e.g. `main`, `feature/*`",
+                          "maxLength": 100,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "remote",
+                        "local"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 50,
+                    "minItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "canary_percent": {
+                    "maximum": 100,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "env_id": {
+                    "description": "environment whose value of auth_secret is the token and that holds the webhook (default production)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "description": "host preset: webhook verification and token user (default from the host)",
+                    "enum": [
+                      "github",
+                      "gitlab",
+                      "gitea"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "path_prefix": {
+                    "description": "remote subdirectory that becomes the repo root (holds scripts/)",
+                    "maxLength": 500,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "poll_seconds": {
+                    "description": "0 = webhook only; else 60..86400 (default 300)",
+                    "maximum": 86400,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sync": {
+                    "description": "queue a first sync now (default true)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "token": {
+                    "description": "stored as auth_secret's value in env_id (needs secrets:write)",
+                    "maxLength": 4096,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "url": {
+                    "description": "https clone URL, e.g. https://github.com/acme/app.git",
+                    "maxLength": 2048,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "username": {
+                    "description": "Basic user for the token (default x-access-token on GitHub, oauth2 on GitLab; Gitea: the token owner)",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "webhook": {
+                    "description": "create the incoming webhook endpoint that triggers syncs (default true)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "url",
+                  "branch_map"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.GitRemotes.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitRemote"
+                }
+              }
+            },
+            "description": "Link a git remote"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Link a git remote",
+        "tags": [
+          "scripts"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/scripts/handlers/stats": {
       "get": {
         "callbacks": {},
@@ -30999,6 +31626,320 @@
         "summary": "Current visitors",
         "tags": [
           "insights"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/git/remotes/{id}": {
+      "delete": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Removes a linked remote and its webhook endpoint. Its mirrored branches stay and become ordinary branches that\naccept pushes again; nothing deployed changes.\n",
+        "operationId": "git_remotes.delete",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`rmt_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`rmt_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitRemote"
+                }
+              }
+            },
+            "description": "Unlink a git remote"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Unlink a git remote",
+        "tags": [
+          "scripts"
+        ]
+      },
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "One linked remote with its sync state: last error and consecutive failures, why it is paused, what triggered the\nlast sync, and per remote branch the local branch, the remote commit last imported and the Ket commit it became.\n",
+        "operationId": "git_remotes.get",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`rmt_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`rmt_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitRemote"
+                }
+              }
+            },
+            "description": "Get a linked git remote"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a linked git remote",
+        "tags": [
+          "scripts"
+        ]
+      },
+      "patch": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Changes a linked remote: url, branch_map, path_prefix, auto_deploy (stable, canary, off), canary_percent,\npoll_seconds, token secret (`auth_secret`, or a new `token` value: needs secrets:write), `webhook` (true creates\nthe endpoint, false deletes it) or `enabled`. A link pauses itself when its creator loses scripts:write;\n`enabled: true` re-arms it and the link then acts as the caller. Omitted fields keep their value.\n",
+        "operationId": "git_remotes.update",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`rmt_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`rmt_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "auth_secret": {
+                    "description": "name of the project secret holding the token (none: a public repo)",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "auto_deploy": {
+                    "description": "on env branches: deploy, deploy as a canary, or always a deploy request",
+                    "enum": [
+                      "off",
+                      "canary",
+                      "stable"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "branch_map": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "local": {
+                          "description": "local branch, `$1`.. insert captures; `env/<env>` deploys to that env",
+                          "maxLength": 100,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "remote": {
+                          "description": "remote branch or glob (`*` captures), e.g. `main`, `feature/*`",
+                          "maxLength": 100,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "remote",
+                        "local"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 50,
+                    "minItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "canary_percent": {
+                    "maximum": 100,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "description": "false pauses the link; true re-arms it, acting as the caller from then on",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "env_id": {
+                    "description": "environment whose value of auth_secret is the token and that holds the webhook (default production)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "description": "host preset: webhook verification and token user (default from the host)",
+                    "enum": [
+                      "github",
+                      "gitlab",
+                      "gitea"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "path_prefix": {
+                    "description": "remote subdirectory that becomes the repo root (holds scripts/)",
+                    "maxLength": 500,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "poll_seconds": {
+                    "description": "0 = webhook only; else 60..86400 (default 300)",
+                    "maximum": 86400,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "token": {
+                    "description": "stored as auth_secret's value in env_id (needs secrets:write)",
+                    "maxLength": 4096,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "url": {
+                    "maxLength": 2048,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "username": {
+                    "description": "Basic user for the token (default x-access-token on GitHub, oauth2 on GitLab; Gitea: the token owner)",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "webhook": {
+                    "description": "create the incoming webhook endpoint that triggers syncs (default true)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.GitRemotes.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitRemote"
+                }
+              }
+            },
+            "description": "Update a linked git remote"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Update a linked git remote",
+        "tags": [
+          "scripts"
         ]
       }
     },
@@ -33949,6 +34890,87 @@
         "summary": "Sample values of a SQL view column",
         "tags": [
           "insights"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/git/remotes/{id}/sync": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Fetches the linked remote's changed branches now (depth 1) and imports them like a webhook-triggered sync:\nper branch ok (moved, deployed or a deploy request written, see messages), unchanged, or ng with the reason\n(build failure, missing path_prefix). A paused link answers `paused`. `wait: false` queues the sync instead.\n",
+        "operationId": "git_remotes.sync",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`rmt_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`rmt_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "wait": {
+                    "description": "run the sync and answer its result (default true); false queues it",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.GitRemotes.Sync.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitRemotesSyncOutput"
+                }
+              }
+            },
+            "description": "Sync a linked git remote now"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Sync a linked git remote now",
+        "tags": [
+          "scripts"
         ]
       }
     },
