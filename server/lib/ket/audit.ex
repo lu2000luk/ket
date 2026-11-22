@@ -1,14 +1,67 @@
 defmodule Ket.Audit do
   @moduledoc """
   Audit entries (01 §4.6). `Ket.Ops` writes one per write Op, in the Op's transaction; callers redact secrets
-  before they reach `changes`.
+  before they reach `changes`. Sensitive reads are `read:<name>` rows (`Ket.Audit.SensitiveRead`, 06 §5.9).
+
+  06 §5.9 additions: `list/3` (the `audit.list`/`audit.export` filters), daily hash-chain checkpoints
+  (`Ket.Audit.Checkpoint`, job `Ket.Audit.Jobs.Checkpoint`, Op `audit.verify`) and streaming to sinks
+  (`Ket.Audit.Sinks`, job `Ket.Audit.Jobs.Deliver`).
   """
-  use Boundary, deps: [Ket.ID, Ket.Repo, Ket.Types.JSON], exports: []
+  use Boundary,
+    deps: [Ket.Egress, Ket.Error, Ket.ID, Ket.Repo, Ket.Types.JSON, Ket.Vault],
+    exports: [Checkpoint, Entry, SensitiveRead, Sink, Sinks]
 
   import Ecto.Query, only: [from: 2, where: 3]
 
   alias Ket.Audit.Entry
+  alias Ket.Audit.Jobs
   alias Ket.Repo.Page
+
+  @doc "Oban contribution (`Ket.Jobs`): the daily checkpoint and the sink delivery (queue `webhooks`)."
+  def jobs, do: [crontab: [Jobs.Checkpoint.cron(), Jobs.Deliver.cron()]]
+
+  @doc """
+  A page of `org_id`'s audit log, newest first (`limit`/`after`, `Ket.Repo.Page`). Filters (nil = any): `actor_id`,
+  `actor_kind`, `op` (exact, or a prefix ending in `*`, e.g. `read:*`), `resource_type`, `resource_id`,
+  `project_id`, `env_id`, `key_id`, `request_id`, `from`/`to` (`DateTime`, `to` exclusive).
+  """
+  @spec list(String.t(), keyword(), pos_integer() | nil, String.t() | nil) ::
+          {:ok, {[struct()], String.t() | nil}} | {:error, term()}
+  def list(org_id, filters, limit, cursor) do
+    q = from(e in Entry, where: e.org_id == ^org_id)
+
+    filters
+    |> Enum.reject(&is_nil(elem(&1, 1)))
+    |> Enum.reduce(q, &filter/2)
+    |> Page.query([desc: :inserted_at, desc: :id], limit, cursor)
+  end
+
+  # an `op` ending in `*` is a prefix: compared on the first characters, no LIKE wildcards to escape
+  defp filter({:op, op}, q) do
+    if String.ends_with?(op, "*") do
+      prefix = String.trim_trailing(op, "*")
+      n = String.length(prefix)
+      where(q, [e], fragment("substr(?, 1, ?)", e.op, ^n) == ^prefix)
+    else
+      where(q, [e], e.op == ^op)
+    end
+  end
+
+  defp filter({:from, t}, q), do: where(q, [e], e.inserted_at >= ^t)
+  defp filter({:to, t}, q), do: where(q, [e], e.inserted_at < ^t)
+
+  defp filter({field, v}, q)
+       when field in [
+              :actor_id,
+              :actor_kind,
+              :resource_type,
+              :resource_id,
+              :project_id,
+              :env_id,
+              :key_id,
+              :request_id
+            ],
+       do: where(q, [e], field(e, ^field) == ^v)
 
   @spec record(map()) :: {:ok, struct()} | {:error, Ecto.Changeset.t()}
   def record(attrs), do: Ket.Repo.insert(Entry.changeset(%Entry{}, attrs))

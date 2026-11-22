@@ -71,6 +71,7 @@ defmodule Ket.Ops do
       Ket.Scripts,
       Ket.Secrets,
       Ket.Revenue,
+      Ket.Storage,
       Ket.Tenancy,
       Ket.UserKV,
       Ket.Users,
@@ -187,6 +188,16 @@ defmodule Ket.Ops do
     Ket.Ops.ApprovalRequests.Get,
     Ket.Ops.ApprovalRequests.List,
     Ket.Ops.ApprovalRequests.Reject,
+    Ket.Ops.Audit.Checkpoints,
+    Ket.Ops.Audit.Export,
+    Ket.Ops.Audit.List,
+    Ket.Ops.Audit.Verify,
+    Ket.Ops.AuditSinks.Create,
+    Ket.Ops.AuditSinks.Delete,
+    Ket.Ops.AuditSinks.Get,
+    Ket.Ops.AuditSinks.List,
+    Ket.Ops.AuditSinks.Test,
+    Ket.Ops.AuditSinks.Update,
     Ket.Ops.AI.Requests.Get,
     Ket.Ops.AI.Requests.GetBody,
     Ket.Ops.AI.Requests.List,
@@ -294,6 +305,8 @@ defmodule Ket.Ops do
     Ket.Ops.DeployRequests.Get,
     Ket.Ops.DeployRequests.List,
     Ket.Ops.DeployRequests.Reject,
+    Ket.Ops.EnvDataKeys.List,
+    Ket.Ops.EnvDataKeys.Rotate,
     Ket.Ops.Environments.Create,
     Ket.Ops.Environments.Get,
     Ket.Ops.Environments.IdentityGet,
@@ -842,6 +855,18 @@ defmodule Ket.Ops do
     Logger.error("op #{op.name} failed: #{detail}")
     {:error, Error.new(:internal, "internal error")}
   end
+
+  # 06 §5.9: an agent's or MCP client's read of PII-classified data is audited like a sensitive read
+  defp audit(
+         %{risk: :read, audit_read: false, pii_output: true} = op,
+         %{kind: kind} = actor,
+         target,
+         result,
+         changes,
+         opts
+       )
+       when kind in [:agent, :mcp],
+       do: audit(%{op | audit_read: true}, actor, target, result, changes, opts)
 
   defp audit(%{risk: :read, audit_read: false}, _actor, _target, _result, _changes, _opts),
     do: :ok
