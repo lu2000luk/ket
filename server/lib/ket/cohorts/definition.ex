@@ -21,7 +21,8 @@ defmodule Ket.Cohorts.Definition do
   Static from an insight ("save as cohort", `Ket.Cohorts.Actors`): `%{"insight" => %{"env_id", "query", "select",
   "now"}}`: the actors of one trends bucket, funnel step or retention cell of `query` in env `env_id`, with the
   clock frozen at `now` (epoch ms) so a relative range keeps meaning the range the user saw. It has members in that
-  env only.
+  env only. The query runs once per env (again after an edit); later runs keep those members, canonicalized, so the
+  list does not drift with late events or empty when the events expire.
 
   The SELECT runs over the env's known users (`users`) and yields canonical user ids (`ket_canon`). All values are
   bound params (`Ket.Query.Params`).

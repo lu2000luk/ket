@@ -343,10 +343,35 @@ defmodule Ket.CohortsExtraTest do
             {q, %{series: 3}},
             {q, %{series: 0, breakdown: "x"}},
             {bq, %{series: 0, breakdown: "$other"}},
+            {bq, %{series: 0, breakdown: %{a: 1}}},
             {Map.put(q, :aggregation_group_type, "company"), %{series: 0}},
             {Map.put(q, :kind, "paths"), %{}}
           ],
           do: assert({:error, %Ket.Error{code: :invalid_input}} = from_insight(c, query, sel))
+    end
+
+    test "a saved insight keeps its members across runs until it is edited", c do
+      q = %{
+        kind: "trends",
+        date_range: %{from: "-7d"},
+        interval: "day",
+        series: [%{event: "view"}]
+      }
+
+      {:ok, all} = from_insight(c, q, %{series: 0})
+      materialize!(c, all.id)
+      assert members(c, all.id) == [usr(1), usr(2), usr(3)]
+
+      # a late event (or events expiring) no longer changes the snapshot
+      F.events(c.fx, [{"late", 4, "view", day(1), env: c.envu}])
+      assert %{size: 3} = materialize!(c, all.id)
+      assert members(c, all.id) == [usr(1), usr(2), usr(3)]
+
+      {:ok, coh} = Cohorts.get(c.prj.id, all.id)
+      d = put_in(coh.definition, ["insight", "now"], System.os_time(:millisecond))
+      {:ok, _} = Cohorts.update(c.prj.id, all.id, %{definition: d})
+      materialize!(c, all.id)
+      assert members(c, all.id) == [usr(1), usr(2), usr(3), usr(4)]
     end
 
     test "funnel steps and drop-offs", c do

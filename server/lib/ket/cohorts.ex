@@ -492,28 +492,22 @@ defmodule Ket.Cohorts do
     run(ch, sql, Map.merge(params, %{"coh" => ch.cohort, "ver" => version}))
   end
 
-  # the ids travel in the body (`input()`), so no size limit of URL params applies; the interpolated values are
-  # a validated env UUID, our cohort UUID and an integer
   # save as cohort: the insight's actors, in the env it was run in only
   defp insert_members(%Cohort{kind: :static, definition: %{"insight" => i}} = c, ch, version) do
-    if i["env_id"] != ch.ctx.env_id do
-      :ok
-    else
-      ctx_opts =
-        [env_id: ch.ctx.env_id, database: ch.ctx.database, canon_fn: ch.ctx.canon_fn] ++
-          Keyword.delete(insight_opts(c.project_id, i), :env_id)
+    cond do
+      i["env_id"] != ch.ctx.env_id ->
+        :ok
 
-      with {:ok, {select, params}} <- Actors.select_sql(i["query"], i["select"], ctx_opts) do
-        sql = """
-        INSERT INTO #{ch.ctx.database}.cohort_members (env_id, cohort_id, user_id, version, is_deleted)
-        SELECT {env:UUID}, {coh:UUID}, user_id, {ver:UInt64}, 0 FROM (#{select})
-        """
+      frozen?(Ket.ID.encode("env", Ecto.UUID.dump!(ch.ctx.env_id)), c) ->
+        carry_forward(ch, version)
 
-        run(ch, sql, Map.merge(params, %{"coh" => ch.cohort, "ver" => version}))
-      end
+      true ->
+        insight_members(c, i, ch, version)
     end
   end
 
+  # the ids travel in the body (`input()`), so no size limit of URL params applies; the interpolated values are
+  # a validated env UUID, our cohort UUID and an integer
   defp insert_members(%Cohort{kind: :static, definition: d}, ch, version) do
     env = Ket.ID.encode("env", Ecto.UUID.dump!(ch.ctx.env_id))
 
@@ -538,6 +532,49 @@ defmodule Ket.Cohorts do
     # no trailing newline: ClickHouse would read it as the first byte of the data
     data = Ch.RowBinary.encode_rows(rows, ["UUID"])
     with {:ok, _} <- query(ch, String.trim_trailing(sql), data, encode: false), do: :ok
+  end
+
+  defp insight_members(c, i, ch, version) do
+    ctx_opts =
+      [env_id: ch.ctx.env_id, database: ch.ctx.database, canon_fn: ch.ctx.canon_fn] ++
+        Keyword.delete(insight_opts(c.project_id, i), :env_id)
+
+    with {:ok, {select, params}} <- Actors.select_sql(i["query"], i["select"], ctx_opts) do
+      sql = """
+      INSERT INTO #{ch.ctx.database}.cohort_members (env_id, cohort_id, user_id, version, is_deleted)
+      SELECT {env:UUID}, {coh:UUID}, user_id, {ver:UInt64}, 0 FROM (#{select})
+      """
+
+      run(ch, sql, Map.merge(params, %{"coh" => ch.cohort, "ver" => version}))
+    end
+  end
+
+  # a saved insight is a snapshot: once materialized (and not edited since that run started), later runs keep its
+  # members, canonicalized, instead of re-running the query over events that TTL or late data change
+  # shortcut: "edited since" compares the app node's updated_at with the jobs node's version clock; skew between
+  # them can skip one re-query after an edit, store a definition hash on the state if that matters
+  defp frozen?(env_id, c) do
+    case Repo.get_by(State, env_id: env_id, cohort_id: c.id) do
+      %State{version: v} when is_integer(v) and v > 0 ->
+        DateTime.to_unix(c.updated_at, :microsecond) < v
+
+      _ ->
+        false
+    end
+  end
+
+  defp carry_forward(ch, version) do
+    db = ch.ctx.database
+
+    sql = """
+    INSERT INTO #{db}.cohort_members (env_id, cohort_id, user_id, version, is_deleted)
+    SELECT {env:UUID}, {coh:UUID}, #{ch.ctx.canon_fn}(user_id), {ver:UInt64}, 0 FROM (
+      SELECT user_id FROM #{db}.cohort_members FINAL
+      WHERE env_id = {env:UUID} AND cohort_id = {coh:UUID} AND is_deleted = 0 AND version < {ver:UInt64}
+    )
+    """
+
+    run(ch, sql, %{"env" => ch.ctx.env_id, "coh" => ch.cohort, "ver" => version})
   end
 
   defp tombstone(ch, version) do
