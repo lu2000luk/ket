@@ -14,7 +14,11 @@ defmodule Ket.Connectors.Redis do
   replies with Redis errors as `{"error": message}`). Helpers shape their reply: `hgetall` an object,
   `sismember`/`expire` booleans, `zscore` a number or null, `scan` `{cursor, keys}`, `set` `"OK"` or null (options
   `{pxMs, exSeconds, nx, xx}`), `hset` takes `{field: value}`, `zadd` `[key, score, member]` or `[key, {member:
-  score}]`. Replies larger than 4 MiB fail with `connector_error`.
+  score}]`. Replies larger than 4 MiB fail with `connector_error`. Collection reads are bounded by `max_rows` before
+  they are sent: an `LRANGE`/`ZRANGE` index range that may cover more elements, and `SMEMBERS`, `HGETALL`,
+  `ZRANGEBYSCORE` and option-carrying `ZRANGE` without a `LIMIT` of at most `max_rows`, first ask the element
+  count (`LLEN`, `ZCARD`, `SCARD`, `HLEN`, `ZCOUNT`) and fail with `connector_error` above it. Single values (one
+  huge string) are not checked before their reply arrives.
   """
   @behaviour Ket.Connectors.Driver
 
@@ -133,20 +137,26 @@ defmodule Ket.Connectors.Redis do
     with true <- is_list(args) or invalid("args must be a list"),
          {:ok, commands, shape} <- build(op, args),
          :ok <- Enum.reduce_while(commands, :ok, &allowed(&1, opts.access, &2)) do
-      send_commands(handle, commands, shape, opts.timeout)
+      send_commands(handle, commands, shape, opts)
     end
   end
 
-  defp send_commands(handle, commands, shape, timeout) do
+  defp send_commands(handle, commands, shape, opts) do
     conn = pick(handle)
+    timeout = opts.timeout
 
     result =
-      case commands do
-        [one] when shape != :pipeline -> Redix.command(conn, one, timeout: timeout)
-        many -> Redix.pipeline(conn, many, timeout: timeout)
+      with :ok <- bounded(conn, commands, opts.max_rows, timeout) do
+        case commands do
+          [one] when shape != :pipeline -> Redix.command(conn, one, timeout: timeout)
+          many -> Redix.pipeline(conn, many, timeout: timeout)
+        end
       end
 
     case result do
+      {:error, %Error{} = e} ->
+        {:error, e}
+
       {:ok, reply} ->
         data = reply |> shape(shape) |> Driver.json()
 
@@ -165,6 +175,89 @@ defmodule Ket.Connectors.Redis do
     end
   catch
     :exit, reason -> {:error, {:connect, Driver.reason(reason)}}
+  end
+
+  # Redix buffers a whole reply: ask the element count first where a read could return more than `max` elements
+  defp bounded(conn, commands, max, timeout) do
+    case commands |> Enum.map(&count_cmd(&1, max)) |> Enum.reject(&is_nil/1) do
+      [] ->
+        :ok
+
+      checks ->
+        with {:ok, counts} <-
+               Redix.pipeline(conn, Enum.map(checks, &elem(&1, 0)), timeout: timeout),
+             do: checks |> Enum.zip(counts) |> Enum.find_value(:ok, &over(&1, max))
+    end
+  end
+
+  # a Redis error here (WRONGTYPE) is left to the command itself
+  defp over({{_check, count, what}, n}, max) do
+    if is_integer(n) and count.(n) > max, do: too_many(what, count.(n), max)
+  end
+
+  defp too_many(what, n, max),
+    do:
+      {:error,
+       Error.new(
+         :connector_error,
+         "#{what} has #{n} elements, more than max_rows (#{max}); ask for a smaller range"
+       )}
+
+  # `{count command, fun(count) -> elements returned, label}`, or nil when the reply is bounded already
+  defp count_cmd([name | args], max) do
+    case {String.upcase(name), args} do
+      {op, [k, a, b]} when op in ["LRANGE", "ZRANGE"] ->
+        index_range(op, k, int(a), int(b), max)
+
+      {"ZRANGE", [k, _, _ | rest]} ->
+        unless limited?(rest, max), do: {["ZCARD", k], & &1, "ZRANGE"}
+
+      {"ZRANGEBYSCORE", [k, lo, hi | rest]} ->
+        zcount(k, lo, hi, rest, max)
+
+      {"SMEMBERS", [k]} ->
+        {["SCARD", k], & &1, "SMEMBERS"}
+
+      {"HGETALL", [k]} ->
+        {["HLEN", k], & &1, "HGETALL"}
+
+      _ ->
+        nil
+    end
+  end
+
+  defp index_range(_op, _k, {:ok, a}, {:ok, b}, max) when a >= 0 and b >= 0 and b - a + 1 <= max,
+    do: nil
+
+  defp index_range(op, k, {:ok, a}, {:ok, b}, _max),
+    do: {[if(op == "LRANGE", do: "LLEN", else: "ZCARD"), k], &range(&1, a, b), op}
+
+  # not integers: Redis rejects the command itself
+  defp index_range(_op, _k, _a, _b, _max), do: nil
+
+  defp zcount(k, lo, hi, rest, max),
+    do: unless(limited?(rest, max), do: {["ZCOUNT", k, lo, hi], & &1, "ZRANGEBYSCORE"})
+
+  defp int(v) do
+    case Integer.parse(v) do
+      {n, ""} -> {:ok, n}
+      _ -> :error
+    end
+  end
+
+  # the number of elements `start..stop` covers in a list of `len` (Redis index rules, negative from the end)
+  defp range(len, a, b) do
+    a = if a < 0, do: max(a + len, 0), else: a
+    b = if b < 0, do: b + len, else: min(b, len - 1)
+    max(b - a + 1, 0)
+  end
+
+  defp limited?(opts, max) do
+    opts
+    |> Enum.chunk_every(3, 1, :discard)
+    |> Enum.any?(fn [k, _offset, n] ->
+      String.upcase(k) == "LIMIT" and match?({:ok, c} when c in 0..max//1, int(n))
+    end)
   end
 
   defp pick(%{conns: conns, next: next}) do
@@ -186,16 +279,13 @@ defmodule Ket.Connectors.Redis do
   end
 
   defp scan_count("SCAN", cmd) do
-    count =
-      cmd
-      |> Enum.chunk_every(2, 1, :discard)
-      |> Enum.find_value(fn [k, v] -> if String.upcase(k) == "COUNT", do: v end)
+    # Redis uses the last COUNT: every one must be in range
+    counts =
+      for [k, v] <- Enum.chunk_every(cmd, 2, 1, :discard), String.upcase(k) == "COUNT", do: v
 
-    case count && Integer.parse(count) do
-      nil -> {:cont, :ok}
-      {n, ""} when n in 1..@max_scan -> {:cont, :ok}
-      _ -> {:halt, invalid("SCAN COUNT must be 1..#{@max_scan}")}
-    end
+    if Enum.all?(counts, &match?({n, ""} when n in 1..@max_scan, Integer.parse(&1))),
+      do: {:cont, :ok},
+      else: {:halt, invalid("SCAN COUNT must be 1..#{@max_scan}")}
   end
 
   defp scan_count(_name, _cmd), do: {:cont, :ok}

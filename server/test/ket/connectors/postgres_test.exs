@@ -201,6 +201,38 @@ defmodule Ket.Connectors.PostgresTest do
     assert error =~ "nope_db"
   end
 
+  test "a pool queue drop is busy, not a connect failure", c do
+    {:ok, conn} =
+      Postgrex.start_link(
+        hostname: ConnectorsFixture.pg_host(),
+        port: 15_432,
+        username: "ket",
+        password: "ket",
+        database: c.pg.database,
+        pool_size: 1,
+        queue_target: 1,
+        queue_interval: 10
+      )
+
+    me = self()
+
+    holder =
+      Task.async(fn ->
+        Postgrex.transaction(conn, fn t ->
+          send(me, :holding)
+          Postgrex.query!(t, "SELECT pg_sleep(2)", [])
+        end)
+      end)
+
+    assert_receive :holding, 5_000
+    opts = %{access: :read, timeout: 10_000, max_rows: 10, statement_timeout_ms: 10_000}
+
+    assert {:error, {:busy, %{code: :rate_limited, details: %{reason: "connector_busy"}}}} =
+             Connectors.Postgres.query(conn, "sql.query", %{"sql" => "SELECT 1"}, opts)
+
+    Task.await(holder, 10_000)
+  end
+
   test "connectors.query through the Op returns the SqlResult", c do
     {:ok, _} = configure(c)
 

@@ -18,7 +18,8 @@ defmodule Ket.Connectors do
     3. limits: `max_rows` default 1000, at most 10 000; replies at most 4 MiB (`truncated`); timeout = min(caller's
        `timeout_ms`, remaining deadline), statement timeout = min(that, the config's `statement_timeout_ms`)
     4. `cache_ttl_ms` (read access only, at most 5 min): per-node Cachex `:ket_connectors` keyed by
-       sha256(connector, env, version, kind_op, payload, max_rows)
+       sha256(connector, env, version, kind_op, payload, max_rows); at most 2000 entries, and results above
+       256 KiB are not cached (per-user keys from untrusted end users must not grow the node's memory unbounded)
     5. circuit breaker per connector and env on this node: 5 consecutive connection-level failures open it for
        30 s (`unavailable`, reason `circuit_open`), mark the config `failing` and send the webhook event
        `connector.failing`; the next success closes it (`ok`, `connector.recovered`)
@@ -79,16 +80,19 @@ defmodule Ket.Connectors do
   require Logger
 
   alias Ket.{Actor, Error, Repo, Vault}
-  alias Ket.Connectors.{Connector, EnvConfig, Pool}
+  alias Ket.Connectors.{Connector, Driver, EnvConfig, Pool}
   alias Ket.Connectors.Jobs.Rewrap
 
   @breaker :ket_connectors_breaker
   @cache :ket_connectors
   @failures 5
   @open_ms 30_000
+  @busy_ms 10_000
   @max_rows 10_000
   @default_rows 1000
   @max_cache_ms 300_000
+  @cache_entries 2_000
+  @max_cache_bytes 262_144
   @secret_ref ~r"https://ket-secret\.invalid/([A-Za-z_][A-Za-z0-9_-]{0,63})"
   @min_mask 6
   @drivers %{
@@ -128,7 +132,7 @@ defmodule Ket.Connectors do
           {Cachex,
            [
              @cache,
-             [hooks: [hook(module: Cachex.Limit.Scheduled, args: {10_000, [], []})]]
+             [hooks: [hook(module: Cachex.Limit.Scheduled, args: {@cache_entries, [], []})]]
            ]},
           id: @cache
         )
@@ -233,8 +237,11 @@ defmodule Ket.Connectors do
          {:ok, url_settings, url_creds} <- parse_url(c.kind, attrs[:url]) do
       old = config(c, target.env_id)
 
+      # a new url replaces the stored settings (only given settings merge over it)
       settings =
-        Map.merge(url_settings, stringify(attrs[:settings] || (old && old.settings) || %{}))
+        if attrs[:url] || attrs[:settings],
+          do: Map.merge(url_settings, stringify(attrs[:settings] || %{})),
+          else: (old && old.settings) || %{}
 
       with {:ok, creds} <- new_credentials(attrs[:credentials], url_creds, old),
            :ok <- validate(driver, settings, creds),
@@ -847,7 +854,7 @@ defmodule Ket.Connectors do
     case Cachex.get(@cache, key) do
       {:ok, nil} ->
         with {:ok, data} <- fun.() do
-          {:ok, true} = Cachex.put(@cache, key, data, expire: min(ttl, @max_cache_ms))
+          cache_put(key, data, ttl)
           {:ok, data}
         end
 
@@ -858,6 +865,11 @@ defmodule Ket.Connectors do
 
   defp cached(_c, _e, _op, _payload, _qopts, _ttl, _fun),
     do: {:error, Error.new(:invalid_input, "cache_ttl_ms must be a positive integer")}
+
+  defp cache_put(key, data, ttl) do
+    if Driver.size(data) <= @max_cache_bytes,
+      do: {:ok, true} = Cachex.put(@cache, key, data, expire: min(ttl, @max_cache_ms))
+  end
 
   defp measure(c, e, fun) do
     t0 = System.monotonic_time(:microsecond)
@@ -877,16 +889,26 @@ defmodule Ket.Connectors do
     result
   end
 
-  defp execute(c, e, driver, op, payload, qopts, on_secrets) do
+  defp execute(c, e, driver, op, payload, qopts, on_secrets, retry? \\ true) do
     key = {c.id, e.env_id, e.version}
 
     with :ok <- breaker_closed(c, e),
          {:ok, entry} <- pool(key, driver, c, e) do
       if on_secrets, do: on_secrets.(Pool.secrets(entry))
 
-      outcome(c, e, Pool.run(entry, e.max_concurrency, &driver.query(&1, op, payload, qopts)))
+      case Pool.run(entry, e.max_concurrency, &driver.query(&1, op, payload, qopts)) do
+        # the pool stopped between lookup and call (idle or drained): once more with a fresh pool
+        {:error, :gone} when retry? ->
+          execute(c, e, driver, op, payload, qopts, on_secrets, false)
+
+        {:error, :gone} ->
+          {:error, Error.new(:unavailable, "connector #{c.name} is restarting its pool")}
+
+        result ->
+          outcome(c, e, entry, result)
+      end
     else
-      {:error, {:connect, _}} = failed -> outcome(c, e, failed)
+      {:error, {:connect, _}} = failed -> outcome(c, e, nil, failed)
       {:error, %Error{}} = err -> err
     end
   end
@@ -905,16 +927,24 @@ defmodule Ket.Connectors do
     end
   end
 
-  defp outcome(c, e, {:error, {:connect, msg}}) do
+  # a queue drop or client timeout is load while the connector answered lately, else it is unreachable
+  defp outcome(c, e, entry, {:error, {:busy, err}}) do
+    if Pool.reached_within?(entry, @busy_ms),
+      do: {:error, err},
+      else: outcome(c, e, entry, {:error, {:connect, err.message}})
+  end
+
+  defp outcome(c, e, _entry, {:error, {:connect, msg}}) do
     breaker_failure(c, e, msg)
 
     {:error,
      Error.new(:connector_error, "cannot reach connector #{c.name}: #{msg}", %{reason: "connect"})}
   end
 
-  defp outcome(_c, _e, {:error, %Error{code: :rate_limited}} = busy), do: busy
+  defp outcome(_c, _e, _entry, {:error, %Error{code: :rate_limited}} = busy), do: busy
 
-  defp outcome(c, e, result) do
+  defp outcome(c, e, entry, result) do
+    Pool.reached(entry)
     breaker_success(c, e)
     result
   end

@@ -138,6 +138,32 @@ defmodule Ket.Connectors.Postgres do
     do: {:error, Error.new(:invalid_input, "sql.query needs sql (a string of at most 1 MiB)")}
 
   defp run(conn, sql, params, opts) do
+    t0 = System.monotonic_time(:millisecond)
+
+    case transact(conn, sql, params, opts) do
+      {:error, %DBConnection.ConnectionError{} = e} ->
+        {:error, connection_error(e, System.monotonic_time(:millisecond) - t0, opts.timeout)}
+
+      other ->
+        other
+    end
+  end
+
+  # a queue drop or our own client timeout is load, not a lost connection: `{:busy, error}` lets the caller tell
+  # (a dead database also only shows as queue drops, so `Ket.Connectors` decides by the pool's last success)
+  defp connection_error(%{reason: :queue_timeout}, _elapsed, _timeout),
+    do:
+      {:busy,
+       Error.new(:rate_limited, "connector busy: no pooled connection was free in time", %{
+         reason: "connector_busy"
+       })}
+
+  defp connection_error(_e, elapsed, timeout) when elapsed >= timeout,
+    do: {:busy, Error.new(:deadline_exceeded, "the query did not finish in time")}
+
+  defp connection_error(e, _elapsed, _timeout), do: {:connect, e.message}
+
+  defp transact(conn, sql, params, opts) do
     fun = &statement(&1, sql, params, opts)
 
     case Postgrex.transaction(conn, fun, timeout: opts.timeout) do
@@ -148,7 +174,7 @@ defmodule Ket.Connectors.Postgres do
     end
   rescue
     e in DBConnection.ConnectionError ->
-      {:error, {:connect, e.message}}
+      {:error, e}
 
     e in DBConnection.EncodeError ->
       {:error, Error.new(:invalid_input, "params: " <> e.message)}
@@ -191,7 +217,7 @@ defmodule Ket.Connectors.Postgres do
     do: Error.new(:connector_error, m, %{pg_code: to_string(code)})
 
   defp error(%Error{} = e), do: e
-  defp error(%DBConnection.ConnectionError{} = e), do: {:connect, e.message}
+  defp error(%DBConnection.ConnectionError{} = e), do: e
   defp error(e) when is_exception(e), do: Error.new(:connector_error, Exception.message(e))
   defp error(e), do: Error.new(:connector_error, Driver.reason(e))
 

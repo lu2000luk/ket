@@ -8,7 +8,9 @@ defmodule Ket.Connectors.Driver do
     * `start/1` starts the pool's connections, linked to the caller (`Ket.Connectors.Pool`); it must not block on
       the network
     * `query/4` runs one `kind_op` with `opts` `access` (`:read | :write`), `timeout` (ms), `max_rows`,
-      `statement_timeout_ms`; `{:error, {:connect, message}}` is a connect failure (counted by the circuit breaker)
+      `statement_timeout_ms`; `{:error, {:connect, message}}` is a connect failure (counted by the circuit breaker),
+      `{:error, {:busy, error}}` a pool queue drop or client timeout (`error` when the pool succeeded recently, else
+      a connect failure)
     * `ping/2` connects once without a pool (`connectors.test`) and returns `:ok` or `{:error, message}`
     * `host/1` the host name the egress guard resolves (`nil`: no network, a local SQLite file)
 
@@ -21,7 +23,7 @@ defmodule Ket.Connectors.Driver do
   @callback start(map()) :: {:ok, term()} | {:error, term()}
   @callback stop(term()) :: :ok
   @callback query(term(), String.t(), map(), map()) ::
-              {:ok, term()} | {:error, Error.t() | {:connect, String.t()}}
+              {:ok, term()} | {:error, Error.t() | {:connect, String.t()} | {:busy, Error.t()}}
   @callback ping(map(), timeout()) :: :ok | {:error, String.t()}
 
   @max_bytes 4 * 1024 * 1024
