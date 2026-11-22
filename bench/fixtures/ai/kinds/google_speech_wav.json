@@ -1,0 +1,63 @@
+{
+  "description": "Google speech through the Interactions API, unary WAV (04 §24.5): base64 output decoded, seconds measured from the WAV header",
+  "source": "handwritten from the Gemini speech-generation docs (Interactions API) [verify], 2026-11-22",
+  "provider": {
+    "api_type": "google",
+    "base_path": "",
+    "settings": {}
+  },
+  "model": "gemini-2.5-flash-preview-tts",
+  "catalog": {
+    "kind": "tts",
+    "billing": "tokens"
+  },
+  "endpoint": "/ai/v1/audio/speech",
+  "client_request": {
+    "input": "Hi",
+    "voice": "Kore",
+    "response_format": "wav"
+  },
+  "upstream_request": {
+    "path": "/v1beta/interactions",
+    "body": {
+      "model": "gemini-2.5-flash-preview-tts",
+      "input": "Hi",
+      "response_format": {
+        "type": "audio"
+      },
+      "generation_config": {
+        "speech_config": {
+          "voice": "Kore"
+        }
+      },
+      "stream": false
+    }
+  },
+  "upstream_response": {
+    "status": 200,
+    "body": {
+      "id": "int_1",
+      "status": "completed",
+      "outputs": [
+        {
+          "type": "audio",
+          "mime_type": "audio/wav",
+          "data": "UklGRoQAAABXQVZFZm10IBAAAAABAAEAwF0AAIC7AAACABAAZGF0YWAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        }
+      ],
+      "usage": {
+        "total_input_tokens": 2,
+        "total_output_tokens": 50
+      }
+    }
+  },
+  "client_content_type": "audio/wav",
+  "client_response_base64": "UklGRoQAAABXQVZFZm10IBAAAAABAAEAwF0AAIC7AAACABAAZGF0YWAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+  "usage": {
+    "input_chars": 2,
+    "input": 2,
+    "output": 50,
+    "audio_seconds_out": 0.002
+  },
+  "usage_estimated": false
+}

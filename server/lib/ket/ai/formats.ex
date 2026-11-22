@@ -13,11 +13,28 @@ defmodule Ket.AI.Formats do
   most 10 000; `top_n` a positive integer; `return_documents` a boolean). Both are never streamed and answer errors
   in the OpenAI envelope. `kind` is the request's model kind, `items` the input or document count and `est_units`
   the units Ket estimates when the provider reports none (rerank: `ceil(documents / 100)` search units).
+
+  Audio (04 §24.5, §24.6, #143): `:oa_speech` (`input` a non-empty string, `voice` a non-empty string or `{id}`,
+  `response_format` `mp3|opus|aac|flac|wav|pcm`, `speed` 0.25 to 4, `instructions` a string, `stream_format`
+  `audio|sse`; always relayed as a stream; `est_units.input_chars` the input's characters) and `:oa_transcribe`
+  (multipart through `parse/3` with `{:form, params}`, or JSON with `input_audio: {data (base64), format}`; both
+  become one body with `file: %{"data", "filename", "content_type", "format"}`; `response_format`
+  `json|text|verbose_json|srt|vtt`, `temperature` 0 to 1, `timestamp_granularities` of `word|segment`, `language`
+  and `prompt` strings; `stream: true` is `unsupported_feature`; `est_units.audio_seconds_in` from the container
+  header).
   """
-  alias Ket.AI.Usage
+  alias Ket.AI.{Audio, Usage}
   alias Ket.Error
 
-  @type format :: :oa_chat | :oa_resp | :an_msg | :gm_gen | :oa_embed | :rerank
+  @type format ::
+          :oa_chat
+          | :oa_resp
+          | :an_msg
+          | :gm_gen
+          | :oa_embed
+          | :rerank
+          | :oa_speech
+          | :oa_transcribe
   @type request :: %{
           format: format(),
           kind: atom(),
@@ -52,10 +69,16 @@ defmodule Ket.AI.Formats do
      }}
   end
 
-  def parse(format, raw, opts) do
+  # a multipart transcription form (the proxy parsed it and read the file part)
+  def parse(:oa_transcribe, {:form, params}, opts) when is_map(params),
+    do: parse_body(:oa_transcribe, Map.put(params, :form, true), "", opts)
+
+  def parse(format, raw, opts), do: parse_body(format, Usage.decode(raw), raw, opts)
+
+  defp parse_body(format, decoded, raw, opts) do
     op = Keyword.get(opts, :op, :chat)
 
-    with %{} = body <- Usage.decode(raw) || :not_json,
+    with %{} = body <- decoded || :not_json,
          :ok <- model_field(body["model"]),
          :ok <- stateless(format, body),
          {:ok, est} <- kind_body(format, body, raw) do
@@ -75,8 +98,8 @@ defmodule Ket.AI.Formats do
          est
        )}
     else
-      :not_json -> {:error, Error.new(:invalid_input, "the body is not a JSON object")}
       {:error, _} = e -> e
+      _not_object -> {:error, Error.new(:invalid_input, "the body is not a JSON object")}
     end
   end
 
@@ -100,10 +123,14 @@ defmodule Ket.AI.Formats do
   @spec kind(format()) :: atom()
   def kind(:oa_embed), do: :embedding
   def kind(:rerank), do: :rerank
+  def kind(:oa_speech), do: :tts
+  def kind(:oa_transcribe), do: :stt
   def kind(_), do: :chat
 
   @max_inputs 2048
   @max_documents 10_000
+  @speech_formats ~w(mp3 opus aac flac wav pcm)
+  @transcript_formats ~w(json text verbose_json srt vtt)
 
   # validates a non-chat body; the estimates of 04 §24.1 (input bytes / 4, rounded up)
   defp kind_body(:oa_embed, b, _raw) do
@@ -132,7 +159,151 @@ defmodule Ket.AI.Formats do
     end
   end
 
+  defp kind_body(:oa_speech, b, _raw) do
+    with {:ok, input} <- text_input(b["input"]),
+         :ok <- voice(b["voice"]),
+         :ok <- one_of(b, "response_format", @speech_formats),
+         :ok <- range(b, "speed", 0.25, 4.0),
+         :ok <- string(b, "instructions"),
+         :ok <- one_of(b, "stream_format", ["audio", "sse"]) do
+      {:ok,
+       %{
+         items: 1,
+         stream: true,
+         est_input_tokens: div(byte_size(input) + 3, 4),
+         est_units: %{input_chars: String.length(input)}
+       }}
+    end
+  end
+
+  defp kind_body(:oa_transcribe, b, _raw) do
+    form? = Map.get(b, :form, false)
+    b = Map.delete(b, :form)
+
+    with {:ok, b} <- form_values(b, form?),
+         {:ok, file} <- audio_file(b, form?),
+         :ok <- one_of(b, "response_format", @transcript_formats),
+         :ok <- range(b, "temperature", 0, 1),
+         :ok <- string(b, "language"),
+         :ok <- string(b, "prompt"),
+         :ok <- granularities(b["timestamp_granularities"]),
+         :ok <- no_stream(b["stream"]) do
+      body = b |> Map.drop(["input_audio", "stream"]) |> Map.put("file", file)
+
+      {:ok,
+       %{
+         body: body,
+         items: 1,
+         est_input_tokens: 0,
+         est_units: %{audio_seconds_in: Audio.duration(file["data"]) || 0}
+       }}
+    end
+  end
+
   defp kind_body(_chat, _b, raw), do: {:ok, %{est_input_tokens: div(byte_size(raw), 4)}}
+
+  defp text_input(s) when is_binary(s) and s != "", do: {:ok, s}
+  defp text_input(_), do: bad_input("input is a non-empty string")
+
+  defp voice(v) when is_binary(v) and v != "", do: :ok
+  defp voice(%{"id" => id}) when is_binary(id) and id != "", do: :ok
+  defp voice(_), do: bad_input("voice is a non-empty string or an object with an id")
+
+  defp range(b, f, lo, hi) do
+    case b[f] do
+      v when v in [nil, :null] -> :ok
+      v when is_number(v) and v >= lo and v <= hi -> :ok
+      _ -> bad_input("#{f} is a number from #{lo} to #{hi}")
+    end
+  end
+
+  # multipart fields are strings: temperature becomes a number, a `stream` flag a boolean
+  defp form_values(b, false), do: {:ok, b}
+
+  defp form_values(b, true) do
+    with {:ok, b} <- form_number(b, "temperature") do
+      {:ok, if(is_binary(b["stream"]), do: Map.put(b, "stream", b["stream"] == "true"), else: b)}
+    end
+  end
+
+  defp form_number(b, f) do
+    case b[f] do
+      v when is_binary(v) ->
+        case Float.parse(v) do
+          {n, ""} -> {:ok, Map.put(b, f, n)}
+          _ -> bad_input("#{f} is a number")
+        end
+
+      _ ->
+        {:ok, b}
+    end
+  end
+
+  # the uploaded file part (the proxy read it), or JSON `input_audio` decoded
+  defp audio_file(%{"file" => %{"data" => data} = f}, true) when is_binary(data) and data != "",
+    do: {:ok, file(data, f["filename"], f["content_type"], nil)}
+
+  defp audio_file(_b, true), do: bad_input("file is a non-empty audio file part")
+
+  defp audio_file(%{"input_audio" => %{"data" => b64} = a}, false) when is_binary(b64) do
+    with true <- a["format"] in [nil, :null] or is_binary(a["format"]),
+         {:ok, data} when data != "" <- Base.decode64(b64, ignore: :whitespace) do
+      {:ok, file(data, nil, nil, a["format"])}
+    else
+      _ -> bad_input("input_audio.data is non-empty base64 audio and input_audio.format a string")
+    end
+  end
+
+  defp audio_file(_b, false),
+    do:
+      bad_input(
+        "input_audio is an object with base64 data and a format (or send multipart with a file)"
+      )
+
+  # format: the container's magic bytes first, then the declared format or the file extension
+  defp file(data, filename, ctype, format) do
+    c = Audio.detect(data)
+
+    ext =
+      if is_binary(filename),
+        do: filename |> Path.extname() |> String.trim_leading(".") |> String.downcase()
+
+    fmt =
+      cond do
+        c != nil -> Audio.ext(c)
+        is_binary(format) and format != "" -> format
+        ext not in [nil, ""] -> ext
+        true -> "wav"
+      end
+
+    %{
+      "data" => data,
+      "format" => fmt,
+      "filename" =>
+        if(is_binary(filename) and filename != "", do: filename, else: "audio." <> fmt),
+      "content_type" => if(is_binary(ctype) and ctype != "", do: ctype, else: Audio.mime(c))
+    }
+  end
+
+  defp granularities(v) when v in [nil, :null], do: :ok
+
+  defp granularities(l) when is_list(l) do
+    if Enum.all?(l, &(&1 in ["word", "segment"])),
+      do: :ok,
+      else: bad_input("timestamp_granularities are word and/or segment")
+  end
+
+  defp granularities(_), do: bad_input("timestamp_granularities is a list")
+
+  defp no_stream(true),
+    do:
+      {:error,
+       Error.new(
+         :unsupported_feature,
+         "streamed transcriptions are not supported; send stream: false"
+       )}
+
+  defp no_stream(_), do: :ok
 
   defp embed_input(s) when is_binary(s), do: {:ok, 1, div(byte_size(s) + 3, 4)}
 
@@ -215,7 +386,7 @@ defmodule Ket.AI.Formats do
   @doc "The error body of `format` for `e` (`request_id` the `air_` id)."
   @spec error(format(), Error.t(), String.t()) :: iodata()
   def error(format, %Error{} = e, request_id)
-      when format in [:oa_chat, :oa_resp, :oa_embed, :rerank] do
+      when format in [:oa_chat, :oa_resp, :oa_embed, :rerank, :oa_speech, :oa_transcribe] do
     :json.encode(%{
       "error" => %{
         "message" => e.message,

@@ -1,0 +1,43 @@
+{
+  "description": "OpenAI speech passthrough (04 §24.5): JSON forwarded with model patched, audio bytes relayed unchanged, no scanner",
+  "source": "handwritten from the OpenAI API reference (POST /v1/audio/speech), 2026-11-22",
+  "provider": {
+    "api_type": "openai",
+    "base_path": "/v1",
+    "settings": {}
+  },
+  "model": "tts-1",
+  "catalog": {
+    "kind": "tts",
+    "billing": "chars",
+    "price_char_in": 15
+  },
+  "endpoint": "/ai/v1/audio/speech",
+  "client_request": {
+    "input": "Hello from Ket",
+    "voice": "alloy",
+    "response_format": "mp3"
+  },
+  "upstream_request": {
+    "path": "/v1/audio/speech",
+    "body": {
+      "model": "tts-1",
+      "input": "Hello from Ket",
+      "voice": "alloy",
+      "response_format": "mp3"
+    }
+  },
+  "upstream_response": {
+    "status": 200,
+    "content_type": "audio/mpeg",
+    "body_base64": "//uQZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+  },
+  "client_content_type": "audio/mpeg",
+  "client_response_base64": "//uQZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+  "usage": {
+    "input_chars": 14,
+    "audio_seconds_out": 0.002,
+    "input": 0
+  },
+  "usage_estimated": true
+}

@@ -8,6 +8,8 @@ defmodule KetWeb.AI do
       (Gemini; `/ai/v1/models/...` is the same route, §2 Risks)
     * `POST /ai/v1/embeddings` (OpenAI embeddings) and `POST /ai/v1/rerank` (Cohere/OpenRouter rerank), kinds
       `embedding` and `rerank` (04 §24.2)
+    * `POST /ai/v1/audio/speech` (OpenAI speech, kind `tts`) and `POST /ai/v1/audio/transcriptions` (OpenAI
+      multipart or OpenRouter JSON, kind `stt`) (04 §24.5, §24.6)
     * `GET /ai/v1/models`: the aliases mapped in the environment, then the `<slug>/<model>` names with direct
       access on that the key may use
 
@@ -26,7 +28,7 @@ defmodule KetWeb.AI do
                    "ket-message-id, ket-client, ket-properties, ket-trace-id, ket-parent-id, ket-log, ket-cache, " <>
                    "ket-translation, ket-timeout-ms"
   @expose_headers "ket-request-id, ket-model, ket-provider, ket-upstream-model, ket-attempts, ket-route-reason, " <>
-                    "ket-estimated, retry-after, server-timing"
+                    "ket-estimated, ket-warning, retry-after, server-timing"
 
   @doc "Serves one `/ai/…` request."
   @spec call(Plug.Conn.t()) :: Plug.Conn.t()
@@ -55,6 +57,10 @@ defmodule KetWeb.AI do
   defp route("POST", ["ai", "v1", "messages"], _q), do: {:proxy, :an_msg, []}
   defp route("POST", ["ai", "v1", "embeddings"], _q), do: {:proxy, :oa_embed, []}
   defp route("POST", ["ai", "v1", "rerank"], _q), do: {:proxy, :rerank, []}
+  defp route("POST", ["ai", "v1", "audio", "speech"], _q), do: {:proxy, :oa_speech, []}
+
+  defp route("POST", ["ai", "v1", "audio", "transcriptions"], _q),
+    do: {:proxy, :oa_transcribe, []}
 
   defp route("POST", ["ai", "v1", "messages", "count_tokens"], _q),
     do: {:proxy, :an_msg, [op: :count_tokens]}

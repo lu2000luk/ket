@@ -34,7 +34,12 @@ defmodule Ket.AI.Adapter.Google do
 
       action ->
         base = if Adapter.versioned?(p.base_url, ["/v1beta", "/v1"]), do: "", else: "/v1beta"
-        path = base <> "/models/" <> URI.encode(a.upstream_model) <> action
+
+        # the Interactions API takes the model in the body (04 §24.5) **[verify]**
+        path =
+          if a.format == :gm_tts,
+            do: base <> "/interactions",
+            else: base <> "/models/" <> URI.encode(a.upstream_model) <> action
 
         with {:ok, body} <- body(a, raw),
              do: Adapter.post(p, Adapter.join(p.base_url, path), [], body, a.stream)
@@ -50,6 +55,11 @@ defmodule Ket.AI.Adapter.Google do
 
   # Gemini chat bodies are forwarded as they came; embeddings are translated from the OpenAI shape (04 §24.2)
   defp body(%{format: :gm_embed, body: b, upstream_model: m}, _raw), do: embed_request(b, m)
+
+  defp body(%{format: :gm_tts} = a, _raw),
+    do: {:ok, speech_request(a.body, a.upstream_model, a.stream)}
+
+  defp body(%{format: :gm_stt, body: b}, _raw), do: {:ok, transcription_request(b)}
   defp body(%{body: body}, _raw) when is_map(body), do: {:ok, body}
   defp body(_a, raw), do: {:ok, raw}
 
@@ -123,6 +133,166 @@ defmodule Ket.AI.Adapter.Google do
 
   defp values(%{"values" => v}) when is_list(v), do: v
   defp values(_), do: []
+
+  # --- speech (04 §24.5) **[verify]** the Interactions request and event shapes against the live API -------------
+
+  # `voice` may be OpenAI's `{id}` object; `instructions` become the system instruction
+  defp speech_request(b, model, stream) do
+    voice = if is_map(b["voice"]), do: b["voice"]["id"], else: b["voice"]
+
+    %{
+      "model" => model,
+      "input" => b["input"],
+      "response_format" => %{"type" => "audio"},
+      "stream" => stream,
+      "generation_config" => %{"speech_config" => %{"voice" => voice}}
+    }
+    |> put_opt("system_instruction", if(is_binary(b["instructions"]), do: b["instructions"]))
+  end
+
+  @doc """
+  A unary Interactions answer: `{:ok, audio_bytes, mime, usage_or_nil}` from the first `outputs[]` entry with
+  base64 `data` (WAV, 24 kHz mono), else `:error`.
+  """
+  @spec speech_response(binary()) :: {:ok, binary(), String.t(), map() | nil} | :error
+  def speech_response(body) do
+    with %{"outputs" => outs} = doc when is_list(outs) <- Usage.decode(body),
+         %{"data" => b64} = out <- Enum.find(outs, &(is_map(&1) and is_binary(&1["data"]))),
+         {:ok, bytes} <- Base.decode64(b64, ignore: :whitespace) do
+      mime = if is_binary(out["mime_type"]), do: out["mime_type"], else: "audio/wav"
+      {:ok, bytes, mime, usage_of(doc)}
+    else
+      _ -> :error
+    end
+  end
+
+  @doc """
+  Feeds streamed Interactions bytes (SSE): `{state, pcm_chunks, usage_or_nil}`. Audio comes from each event's
+  `delta.data` (base64 headerless 24 kHz 16-bit mono PCM), usage from an event's `usage` or `interaction.usage`.
+  Start with `""`.
+  """
+  @spec speech_stream_feed(binary(), binary()) :: {binary(), [binary()], map() | nil}
+  def speech_stream_feed(buf, bin) do
+    frames = String.split(String.replace(buf <> bin, "\r\n", "\n"), "\n\n")
+    {done, [rest]} = Enum.split(frames, -1)
+
+    Enum.reduce(done, {rest, [], nil}, fn frame, {r, chunks, usage} ->
+      case frame |> data_lines() |> Usage.decode() do
+        %{} = ev ->
+          chunks =
+            case ev["delta"] do
+              %{"data" => b64} when is_binary(b64) ->
+                case Base.decode64(b64, ignore: :whitespace) do
+                  {:ok, pcm} -> chunks ++ [pcm]
+                  :error -> chunks
+                end
+
+              _ ->
+                chunks
+            end
+
+          {r, chunks, usage_of(ev) || usage}
+
+        _ ->
+          {r, chunks, usage}
+      end
+    end)
+  end
+
+  defp data_lines(frame) do
+    frame
+    |> String.split("\n")
+    |> Enum.flat_map(fn
+      "data:" <> d -> [String.trim_leading(d)]
+      _ -> []
+    end)
+    |> Enum.join("\n")
+  end
+
+  defp usage_of(%{"usage" => %{} = u}), do: u
+  defp usage_of(%{"interaction" => %{"usage" => %{} = u}}), do: u
+  defp usage_of(_), do: nil
+
+  # --- transcription (04 §24.6) ------------------------------------------------------------------------------------
+
+  defp transcription_request(b) do
+    file = b["file"]
+
+    instruction =
+      Enum.join(
+        [
+          "Transcribe this audio verbatim. Answer with the transcript text only.",
+          if(is_binary(b["language"]), do: "The audio is in language #{b["language"]}."),
+          if(is_binary(b["prompt"]), do: "Context and spelling hints: #{b["prompt"]}")
+        ]
+        |> Enum.reject(&is_nil/1),
+        " "
+      )
+
+    %{
+      "contents" => [
+        %{
+          "role" => "user",
+          "parts" => [
+            %{"text" => instruction},
+            %{
+              "inlineData" => %{
+                "mimeType" => file["content_type"],
+                "data" => Base.encode64(file["data"])
+              }
+            }
+          ]
+        }
+      ]
+    }
+    |> put_opt(
+      "generationConfig",
+      if(is_number(b["temperature"]), do: %{"temperature" => b["temperature"]})
+    )
+  end
+
+  @doc """
+  A `generateContent` transcription as the OpenAI shape (04 §24.6): `{text, usage: {type: "tokens", …}}`, or the
+  plain text for `response_format: text`. Usage from `usageMetadata` (exact); a body of another shape is returned
+  unchanged.
+  """
+  @spec transcription_response(binary(), map()) :: {binary(), boolean(), map()}
+  def transcription_response(body, ctx) do
+    case Usage.decode(body) do
+      %{"candidates" => [%{"content" => %{"parts" => parts}} | _]} = doc when is_list(parts) ->
+        text =
+          parts
+          |> Enum.map(&(is_map(&1) && is_binary(&1["text"]) && &1["text"]))
+          |> Enum.filter(& &1)
+
+        text = text |> Enum.join() |> String.trim()
+        m = doc["usageMetadata"]
+
+        usage =
+          if is_map(m),
+            do: %{
+              "type" => "tokens",
+              "input_tokens" => int(m["promptTokenCount"]),
+              "output_tokens" => int(m["candidatesTokenCount"]),
+              "total_tokens" => int(m["totalTokenCount"])
+            }
+
+        if get_in(ctx, [:body, "response_format"]) == "text" do
+          {text, usage != nil, %{content_type: "text/plain; charset=utf-8", usage: usage}}
+        else
+          out = if usage, do: %{"text" => text, "usage" => usage}, else: %{"text" => text}
+
+          {IO.iodata_to_binary(:json.encode(out)), usage != nil,
+           %{content_type: "application/json"}}
+        end
+
+      _ ->
+        {body, false, %{}}
+    end
+  end
+
+  defp int(n) when is_integer(n) and n >= 0, do: n
+  defp int(_), do: 0
 
   @impl true
   def classify_error(status, headers, body), do: Adapter.classify(status, headers, body)

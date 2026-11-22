@@ -52,6 +52,10 @@ defmodule Ket.AI.Adapter.OpenRouter do
     Adapter.post(p, origin <> "/api/alpha/decisions", [], body, false)
   end
 
+  # transcriptions go as JSON with the file base64-encoded (04 §24.6)
+  def build(p, %{format: :or_stt} = a, raw),
+    do: OpenAI.build(p, %{a | body: Adapter.transcription_json(a.body)}, raw, @paths)
+
   def build(p, a, raw) do
     a = if is_map(a.body), do: %{a | body: patch(a.body, a)}, else: a
     OpenAI.build(p, a, raw, @paths)

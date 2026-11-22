@@ -16,3 +16,8 @@ a provider changes its format.
   `x-mock-fixture: <name>`, the `client_response`, and the normalized `usage` plus `usage_estimated` the request event
   must carry. `provider` (`api_type`, `base_path`, `settings`) and `catalog` (an override for the model) set the case
   up. Asserted in `server/test/ket_web/ai_kinds_test.exs`.
+- Audio (04 §24.5, §24.6, #143): `*_speech*.json` and `*_transcription.json` in `kinds/`. Raw upstream audio is
+  `upstream_response.body_base64` (+ `content_type`), a streamed one `upstream_response.sse` (JSON events the mock
+  sends as `data:` frames); the expected audio is `client_response_base64` with `client_content_type`. A multipart
+  case gives `client_form` (`fields`, `file` with `data_base64`) and asserts `upstream_request.multipart_fields` /
+  `multipart_file`. Asserted in `server/test/ket_web/ai_audio_test.exs`.

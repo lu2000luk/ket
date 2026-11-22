@@ -11,12 +11,17 @@
       "gpt-4o": {"kind": "chat", "name": "GPT-4o", "context_window": 128000, "max_output": 16384, "price_input": 2500000, "price_output": 10000000, "price_cache_read": 1250000, "cache_mode": "implicit", "cache_min_tokens": 1024, "capabilities": ["tools", "vision", "json_schema", "forced_tool_choice", "sampling_params"]},
       "gpt-4o-mini": {"kind": "chat", "name": "GPT-4o mini", "context_window": 128000, "max_output": 16384, "price_input": 150000, "price_output": 600000, "price_cache_read": 75000, "cache_mode": "implicit", "cache_min_tokens": 1024, "capabilities": ["tools", "vision", "json_schema", "forced_tool_choice", "sampling_params"]},
       "text-embedding-3-small": {"kind": "embedding", "name": "text-embedding-3-small", "context_window": 8191, "price_input": 20000, "cache_mode": "none"},
-      "text-embedding-3-large": {"kind": "embedding", "name": "text-embedding-3-large", "context_window": 8191, "price_input": 130000, "cache_mode": "none"}
+      "text-embedding-3-large": {"kind": "embedding", "name": "text-embedding-3-large", "context_window": 8191, "price_input": 130000, "cache_mode": "none"},
+      "tts-1": {"kind": "tts", "name": "TTS-1", "billing": "chars", "price_char_in": 15, "cache_mode": "none"},
+      "gpt-4o-mini-tts": {"kind": "tts", "name": "GPT-4o mini TTS [verify]", "billing": "tokens", "price_input": 600000, "price_output": 12000000, "cache_mode": "none"},
+      "whisper-1": {"kind": "stt", "name": "Whisper", "billing": "seconds", "price_audio_second_in": 100, "cache_mode": "none"},
+      "gpt-4o-mini-transcribe": {"kind": "stt", "name": "GPT-4o mini Transcribe [verify]", "billing": "tokens", "price_input": 1250000, "price_output": 5000000, "cache_mode": "none"}
     },
     "google": {
       "gemini-2.5-pro": {"kind": "chat", "name": "Gemini 2.5 Pro [verify cache price]", "context_window": 1048576, "max_output": 65536, "price_input": 1250000, "price_output": 10000000, "price_cache_read": 310000, "cache_mode": "implicit", "cache_min_tokens": 2048, "capabilities": ["tools", "vision", "pdf", "audio", "json_schema", "reasoning", "forced_tool_choice", "sampling_params"]},
       "gemini-2.5-flash": {"kind": "chat", "name": "Gemini 2.5 Flash [verify cache price]", "context_window": 1048576, "max_output": 65536, "price_input": 300000, "price_output": 2500000, "price_cache_read": 75000, "cache_mode": "implicit", "cache_min_tokens": 1024, "capabilities": ["tools", "vision", "pdf", "audio", "json_schema", "reasoning", "forced_tool_choice", "sampling_params"]},
-      "gemini-embedding-001": {"kind": "embedding", "name": "Gemini Embedding 001 [verify]", "context_window": 2048, "price_input": 150000, "cache_mode": "none"}
+      "gemini-embedding-001": {"kind": "embedding", "name": "Gemini Embedding 001 [verify]", "context_window": 2048, "price_input": 150000, "cache_mode": "none"},
+      "gemini-2.5-flash-preview-tts": {"kind": "tts", "name": "Gemini 2.5 Flash TTS [verify]", "billing": "tokens", "price_input": 500000, "price_output": 10000000, "cache_mode": "none"}
     },
     "openrouter": {
       "anthropic/claude-sonnet-4.5": {"kind": "chat", "name": "Anthropic: Claude Sonnet 4.5", "context_window": 1000000, "max_output": 64000, "price_input": 3000000, "price_output": 15000000, "price_cache_read": 300000, "price_cache_write_5m": 3750000, "cache_mode": "explicit_markers", "capabilities": ["tools", "vision", "pdf", "reasoning", "json_schema", "forced_tool_choice", "sampling_params"]},

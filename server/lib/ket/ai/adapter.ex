@@ -16,6 +16,10 @@ defmodule Ket.AI.Adapter do
   As built (#140): `formats/4` is what the proxy and the alias checks ask (the adapter's `formats/3` plus `:rerank`
   on an `openai` server whose catalog row has the `supports_rerank` capability); `translate_response/3` converts a
   translated non-chat answer back to the client shape (Google `batchEmbedContents` → OpenAI embeddings).
+
+  As built (#143): transcriptions go to `openai` as multipart (`multipart/1`), to `openrouter` as JSON
+  (`transcription_json/1`) and to `google` as `generateContent` (`translate_response(:gm_stt, …)` back to `{text}`);
+  speech to `openai`/`openrouter` is passthrough, to `google` the Interactions API (`Ket.AI.Adapter.Google`).
   """
   alias Ket.AI.{Attempt, Probe, Provider}
   alias Ket.Error
@@ -77,12 +81,102 @@ defmodule Ket.AI.Adapter do
   end
 
   @doc """
-  The client-shaped body of a translated non-chat answer (`egress` the upstream format): `{body, exact_usage?}`.
-  `ctx`: `model` (the upstream model), `est_input_tokens`.
+  The client-shaped body of a translated non-chat answer (`egress` the upstream format):
+  `{body, exact_usage?, extra}`, `extra` optionally carrying the client `content_type` and the raw `usage` object
+  (when the client body has none, e.g. a `text` transcript). `ctx`: `model` (the upstream model),
+  `est_input_tokens`, `body` (the attempt's body).
   """
-  @spec translate_response(atom(), binary(), map()) :: {binary(), boolean()}
-  def translate_response(:gm_embed, body, ctx),
-    do: Ket.AI.Adapter.Google.embeddings_response(body, ctx)
+  @spec translate_response(atom(), binary(), map()) :: {binary(), boolean(), map()}
+  def translate_response(:gm_embed, body, ctx) do
+    {b, exact} = Ket.AI.Adapter.Google.embeddings_response(body, ctx)
+    {b, exact, %{}}
+  end
+
+  def translate_response(:gm_stt, body, ctx),
+    do: Ket.AI.Adapter.Google.transcription_response(body, ctx)
+
+  # OpenRouter answers a JSON transcription in the OpenAI shape
+  def translate_response(:or_stt, body, _ctx), do: {body, true, %{}}
+
+  @doc "A unary translated speech answer: `{:ok, audio, mime, raw_usage | nil}` or `:error` (Google WAV)."
+  @spec speech_response(atom(), binary()) :: {:ok, binary(), String.t(), map() | nil} | :error
+  def speech_response(:gm_tts, body), do: Ket.AI.Adapter.Google.speech_response(body)
+
+  @doc """
+  Feeds a translated speech stream: `{buffer, audio_chunks, raw_usage | nil}` (Google SSE events to PCM; start
+  with `""`).
+  """
+  @spec speech_stream_feed(atom(), binary(), binary()) :: {binary(), [binary()], map() | nil}
+  def speech_stream_feed(:gm_tts, buf, bin),
+    do: Ket.AI.Adapter.Google.speech_stream_feed(buf, bin)
+
+  @doc """
+  A transcription body (`Ket.AI.Formats` `:oa_transcribe`, with `file`) as `multipart/form-data` for an OpenAI
+  `/audio/transcriptions` server: `{content_type, iodata}`. Lists go as repeated `name[]` fields, numbers and
+  booleans as text; other values are skipped.
+  """
+  @spec multipart(map()) :: {String.t(), iodata()}
+  def multipart(body) do
+    boundary = "ket-" <> Base.encode16(:crypto.strong_rand_bytes(12), case: :lower)
+    {file, fields} = Map.pop(body, "file")
+
+    parts =
+      for {k, v} <- Enum.sort(fields), {name, value} <- form_field(k, v) do
+        [
+          "--",
+          boundary,
+          "\r\ncontent-disposition: form-data; name=\"",
+          safe_name(name),
+          "\"\r\n\r\n",
+          value,
+          "\r\n"
+        ]
+      end
+
+    file_part = [
+      "--",
+      boundary,
+      "\r\ncontent-disposition: form-data; name=\"file\"; filename=\"",
+      safe_name(file["filename"]),
+      "\"\r\ncontent-type: ",
+      file["content_type"],
+      "\r\n\r\n",
+      file["data"],
+      "\r\n"
+    ]
+
+    {"multipart/form-data; boundary=" <> boundary, [parts, file_part, "--", boundary, "--\r\n"]}
+  end
+
+  defp form_field(k, l) when is_list(l), do: Enum.flat_map(l, &form_field(k <> "[]", &1))
+  defp form_field(k, v) when is_binary(v), do: [{k, v}]
+  defp form_field(k, v) when is_integer(v), do: [{k, Integer.to_string(v)}]
+  defp form_field(k, v) when is_float(v), do: [{k, Float.to_string(v)}]
+  defp form_field(k, v) when is_boolean(v), do: [{k, Atom.to_string(v)}]
+  defp form_field(_k, _v), do: []
+
+  # a filename inside a quoted header parameter
+  defp safe_name(n) when is_binary(n), do: String.replace(n, ["\"", "\r", "\n", "\\"], "_")
+  defp safe_name(_), do: "audio"
+
+  @doc """
+  A transcription body as OpenRouter's JSON form (04 §24.6): the file base64-encoded into
+  `input_audio: {data, format}`, the other fields unchanged.
+  """
+  @spec transcription_json(map()) :: map()
+  def transcription_json(body) do
+    {file, rest} = Map.pop(body, "file")
+
+    Map.put(rest, "input_audio", %{
+      "data" => Base.encode64(file["data"]),
+      "format" => file["format"]
+    })
+  end
+
+  @doc "`req` with header `name` (lowercase) set to `value`, replacing any earlier value."
+  @spec put_header(request(), String.t(), String.t()) :: request()
+  def put_header(req, name, value),
+    do: %{req | headers: [{name, value} | List.keydelete(req.headers, name, 0)]}
 
   # --- shared by the adapters -------------------------------------------------------------------------------------
 
