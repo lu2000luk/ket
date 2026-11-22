@@ -141,12 +141,25 @@ defmodule Ket.AI.Plugins.Web do
 
   # --- external search --------------------------------------------------------------------------------------------
 
-  @doc "The search query: the last user message's text (at most 400 characters)."
+  @doc """
+  The search query: the last user message's own text blocks, space-joined, its last 400 characters (the question
+  usually ends the message). Pass the IR from before the file parser, so no document text reaches the provider.
+  """
   @spec query_text(IR.Request.t()) :: String.t()
   def query_text(%IR.Request{messages: msgs}) do
     case msgs |> Enum.filter(&(&1.role == :user)) |> List.last() do
-      nil -> ""
-      m -> m.content |> IR.text() |> String.trim() |> String.slice(0, 400)
+      nil ->
+        ""
+
+      m ->
+        m.content
+        |> Enum.flat_map(fn
+          {:text, t, _} -> [String.trim(t)]
+          _ -> []
+        end)
+        |> Enum.reject(&(&1 == ""))
+        |> Enum.join(" ")
+        |> then(&String.slice(&1, max(String.length(&1) - 400, 0), 400))
     end
   end
 

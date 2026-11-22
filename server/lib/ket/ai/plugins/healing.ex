@@ -38,8 +38,20 @@ defmodule Ket.AI.Plugins.Healing do
     if Schema.check(s) == :ok, do: s
   end
 
+  # `pattern` is dropped only as a keyword: a property (or definition) named "pattern" stays, and data values
+  # (`enum`, `const`, `default`, `examples`) are not schemas
+  @named ~w(properties patternProperties definitions $defs dependentSchemas)
+  @data ~w(enum const default examples)
+
   defp strip(%{} = m),
-    do: m |> Map.delete("pattern") |> Map.new(fn {k, v} -> {k, strip(v)} end)
+    do:
+      m
+      |> Map.delete("pattern")
+      |> Map.new(fn
+        {k, %{} = v} when k in @named -> {k, Map.new(v, fn {n, sub} -> {n, strip(sub)} end)}
+        {k, v} when k in @data -> {k, unnull(v)}
+        {k, v} -> {k, strip(v)}
+      end)
 
   defp strip(l) when is_list(l), do: Enum.map(l, &strip/1)
   defp strip(:null), do: nil

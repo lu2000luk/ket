@@ -122,6 +122,22 @@ defmodule Ket.AI.PluginsTest do
       refute Map.has_key?(s, "pattern")
     end
 
+    test "setup keeps a property named pattern (only the keyword is dropped)" do
+      schema = %{
+        "type" => "object",
+        "properties" => %{"pattern" => %{"type" => "string", "pattern" => "(a+)+$"}},
+        "required" => ["pattern"],
+        "additionalProperties" => false
+      }
+
+      %{format: {:json_schema, s} = f} =
+        Healing.setup(%{retry: 1}, {:json_schema, "x", schema, true})
+
+      assert %{"properties" => %{"pattern" => p}} = s
+      refute Map.has_key?(p, "pattern")
+      assert {:ok, _} = Healing.heal(~s({"pattern": "abc"}), f)
+    end
+
     test "reask appends the failed answer and the correction" do
       ir = %Ket.AI.IR.Request{messages: [%{role: :user, content: [{:text, "hi", nil}]}]}
       %{messages: [_, a, u]} = Healing.reask(ir, "bad", "the answer is not JSON")
@@ -172,6 +188,19 @@ defmodule Ket.AI.PluginsTest do
 
       assert Web.query_text(ir) == "latest news"
       assert Web.query_text(%Ket.AI.IR.Request{}) == ""
+    end
+
+    test "query_text joins the user's text blocks with a space and keeps the tail" do
+      msg = fn content -> %Ket.AI.IR.Request{messages: [%{role: :user, content: content}]} end
+      doc = {:document, %{data: "x", mime: "application/pdf"}, nil}
+
+      assert Web.query_text(msg.([{:text, "foo", nil}, doc, {:text, "The question", nil}])) ==
+               "foo The question"
+
+      long = String.duplicate("a", 500) <> " why?"
+      q = Web.query_text(msg.([{:text, long, nil}]))
+      assert String.length(q) == 400
+      assert String.ends_with?(q, " why?")
     end
 
     test "native search per target" do
@@ -278,6 +307,31 @@ defmodule Ket.AI.PluginsTest do
 
       assert %{"healed" => true, "valid" => true, "object" => %{"a" => 1}} =
                out |> String.split("data: ") |> List.last() |> JSON.decode!()
+    end
+
+    @heal_run %{sources: nil, healing: %{retry: 0, format: :json_object}}
+
+    test "a last event without its blank line is flushed at the end" do
+      t =
+        :oa_chat
+        |> Plugins.tap_new()
+        |> Plugins.tap_feed(
+          ~s(data: {"choices":[{"index":0,"delta":{"content":"{\\"a\\": 1}"}}]})
+        )
+
+      {out, false} = Plugins.stream_events(@heal_run, t)
+      assert IO.iodata_to_binary(out) =~ ~s("valid":true)
+    end
+
+    test "no answer text sends no ket.healing; an over-cap answer is not healed" do
+      t = :oa_chat |> Plugins.tap_new() |> Plugins.tap_feed("data: [DONE]\n\n")
+      assert {[[], []], false} = Plugins.stream_events(@heal_run, t)
+
+      big = "{" <> String.duplicate("a", 1_100_000)
+      ev = JSON.encode!(%{"choices" => [%{"index" => 0, "delta" => %{"content" => big}}]})
+      t = :oa_chat |> Plugins.tap_new() |> Plugins.tap_feed("data: " <> ev <> "\n\n")
+      {out, false} = Plugins.stream_events(@heal_run, t)
+      assert IO.iodata_to_binary(out) =~ "too long to heal"
     end
   end
 end

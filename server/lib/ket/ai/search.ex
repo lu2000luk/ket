@@ -28,6 +28,8 @@ defmodule Ket.AI.Search do
   @timeout_ms 10_000
   @max_body 2 * 1024 * 1024
   @snippet_max 1000
+  @title_max 300
+  @url_max 2048
 
   @type compiled :: %{
           slug: String.t(),
@@ -95,15 +97,19 @@ defmodule Ket.AI.Search do
   @spec update(String.t(), String.t(), map(), String.t()) ::
           {:ok, SearchProvider.t(), map()} | {:error, term()}
   def update(project_id, slug, attrs, by) do
-    tx(fn ->
-      with {:ok, prj} <- project(project_id),
-           {:ok, old} <- get(project_id, slug),
-           {:ok, row} <- old |> SearchProvider.changeset(fields(attrs)) |> Repo.update(),
-           {:ok, row} <- update_key(prj, row, attrs, by) do
-        changed(prj)
-        {:ok, row, diff(old, row)}
-      end
-    end)
+    # a transaction returns {:ok, _} or {:error, _}: the pair travels as one value
+    result =
+      tx(fn ->
+        with {:ok, prj} <- project(project_id),
+             {:ok, old} <- get(project_id, slug),
+             {:ok, row} <- old |> SearchProvider.changeset(fields(attrs)) |> Repo.update(),
+             {:ok, row} <- update_key(prj, row, attrs, by) do
+          changed(prj)
+          {:ok, {row, diff(old, row)}}
+        end
+      end)
+
+    with {:ok, {row, d}} <- result, do: {:ok, row, d}
   end
 
   @doc "Deletes a search provider and its own key secret (`ai_search_<slug>_key`)."
@@ -423,11 +429,13 @@ defmodule Ket.AI.Search do
 
   defp result(%{} = r, url_key, snippet_key) do
     case r[url_key] do
-      url when is_binary(url) and url != "" ->
+      # every result lands in the system prompt: a provider cannot inject megabytes through a title or URL
+      url when is_binary(url) and url != "" and byte_size(url) <= @url_max ->
         [
           %{
             url: url,
-            title: if(is_binary(r["title"]), do: r["title"], else: url),
+            title:
+              String.slice(if(is_binary(r["title"]), do: r["title"], else: url), 0, @title_max),
             snippet:
               if(is_binary(r[snippet_key]),
                 do: String.slice(r[snippet_key], 0, @snippet_max),
@@ -450,7 +458,9 @@ defmodule Ket.AI.Search do
   @spec test(String.t(), String.t(), String.t()) :: {:ok, map()} | {:error, Error.t()}
   def test(project_id, env_id, slug) do
     with {:ok, row} <- get(project_id, slug) do
-      sp = compile(row, env_id, key_names([row]))
+      # a disabled provider is still tested, with its key (compile skips the key of a disabled row)
+      sp = compile(%{row | disabled_at: nil}, env_id, key_names([row]))
+      sp = if row.disabled_at && sp.usable, do: %{sp | unusable_reason: "disabled"}, else: sp
       t0 = System.monotonic_time(:millisecond)
 
       result =

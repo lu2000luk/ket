@@ -393,7 +393,8 @@ defmodule KetWeb.AI.Proxy do
       capabilities: (entry && entry.data["capabilities"]) || [],
       search: Map.get(ctx.snap, :search, []),
       snap: ctx.snap,
-      key_kind: ctx.auth.kind
+      key_kind: ctx.auth.kind,
+      env_id: ctx.auth.env_id
     }
   end
 
@@ -559,7 +560,7 @@ defmodule KetWeb.AI.Proxy do
             %{
               status: :ok,
               http_status: r.status,
-              usage: add_usage(ctx.prior, usage),
+              usage: usage,
               usage_estimated: est or not exact,
               finish_reason: finish,
               healed: healed
@@ -572,10 +573,12 @@ defmodule KetWeb.AI.Proxy do
         else
           {:reask, ir, usage} ->
             # response-healing (04 §25.2): the same target again, with the failed answer and the validator's error
-            {usage, _} = settle(ctx, usage)
+            {usage, est} = settle(ctx, usage)
             h = ctx.run.healing
             run = %{ctx.run | ir: ir, healing: %{h | retry: h.retry - 1}}
-            dispatch(conn, %{ctx | run: run, prior: add_usage(ctx.prior, usage)})
+            p = ctx.prior || %{usage: nil, n: 0, est: false}
+            prior = %{usage: add_usage(p.usage, usage), n: p.n + n, est: p.est or est}
+            dispatch(conn, %{ctx | run: run, prior: prior})
 
           {:error, e} ->
             fail(conn, ctx, e, n)
@@ -835,7 +838,7 @@ defmodule KetWeb.AI.Proxy do
       |> put_resp_header("ket-model", ctx.target[:alias] || ctx.req.model || "")
       |> put_resp_header("ket-provider", ctx.target.provider.id)
       |> put_resp_header("ket-upstream-model", ctx.target.upstream_model)
-      |> put_resp_header("ket-attempts", Integer.to_string(n))
+      |> put_resp_header("ket-attempts", Integer.to_string(n + prior_n(ctx)))
       |> put_resp_header("ket-route-reason", to_string(ctx.target[:route_reason] || :direct))
       |> notes(ctx.notes)
 
@@ -884,8 +887,23 @@ defmodule KetWeb.AI.Proxy do
     end
   end
 
+  # earlier response-healing rounds (already billed upstream) count in every outcome, success or failure
+  defp prior_n(%{prior: %{n: n}}), do: n
+  defp prior_n(_ctx), do: 0
+
+  defp with_prior(%{prior: %{} = p}, fields),
+    do:
+      Map.merge(fields, %{
+        usage: add_usage(p.usage, fields[:usage]),
+        usage_estimated: p.est or Map.get(fields, :usage_estimated, false)
+      })
+
+  defp with_prior(_ctx, fields), do: fields
+
   defp emit(ctx, n, fields, t_end, overhead_us) do
     p = ctx.target.provider
+    fields = with_prior(ctx, fields)
+    n = n + prior_n(ctx)
 
     ttft =
       case fields[:first_token_at] do

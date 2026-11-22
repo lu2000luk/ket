@@ -150,7 +150,7 @@ defmodule Ket.AI.Plugins.FileParser do
   @spec pdf_text(binary(), pos_integer()) :: String.t()
   def pdf_text(bytes, max_pages) do
     cached(bytes, "pdf-text:#{max_pages}", fn ->
-      case Ket.Native.pdf_text(bytes, max_pages, @max_text) do
+      case native_pdf_text(bytes, max_pages) do
         {:ok, text, _pages, _read, _truncated} ->
           text
 
@@ -165,8 +165,17 @@ defmodule Ket.AI.Plugins.FileParser do
     end)
   end
 
+  # a NIF panic (lopdf on a hostile file) is raised as an ErlangError: that file is unparseable, not a 500.
+  # shortcut: no inflate-size or time bound inside lopdf; move the parse to a bounded Port if bombs become an issue
+  defp native_pdf_text(bytes, max_pages) do
+    Ket.Native.pdf_text(bytes, max_pages, @max_text)
+  rescue
+    _ -> {:error, :panic}
+  end
+
   defp ocr(bytes, mime, o, info) do
-    key = "ocr:" <> o.model
+    # per environment: the same alias names different models in other projects and environments
+    key = "ocr:#{info.env_id}:" <> o.model
 
     case lookup(sha(bytes), key) do
       {:ok, text} ->
