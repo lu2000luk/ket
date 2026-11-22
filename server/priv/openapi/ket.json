@@ -21528,7 +21528,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Sets a per-user override: the user (app_user_id, or user_id usr_...) gets `variant` of the flag in this\nenvironment, optionally for ttl_ms. Overrides are honoured only while the flag has allow_user_overrides in\nthe environment (which makes Ket evaluate it, not SDKs locally); they can be set either way. Returns the\nstored override; the audit row (flags.list_override_history) records the old and new variant and expiry.\nCalling it again changes the variant or TTL. Scripts' ctx.user.flags.set runs this Op.\n",
+        "description": "Sets a per-user override: the user (app_user_id, or user_id usr_...) gets `variant` of the flag in this\nenvironment, optionally for ttl_ms. Overrides are honoured only while the flag has allow_user_overrides in\nthe environment (which makes Ket evaluate it, not SDKs locally); they can be set either way. Returns the\nstored override; the audit row (flags.list_override_history) records the old and new variant and expiry.\nCalling it again changes the variant or TTL; re-setting the same variant without a TTL writes no audit row.\nScripts' ctx.user.flags.set runs this Op.\n",
         "operationId": "flags.set_user_override",
         "parameters": [
           {
@@ -26784,7 +26784,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Removes the per-user override of the flag for the user (app_user_id, or user_id usr_...) in this\nenvironment; the user is evaluated by the flag's rules again. Clearing a missing override succeeds. Audited\n(old variant -> nil); scripts' ctx.user.flags.clear runs this Op.\n",
+        "description": "Removes the per-user override of the flag for the user (app_user_id, or user_id usr_...) in this\nenvironment; the user is evaluated by the flag's rules again. Clearing a missing override succeeds without an\naudit row (not_found when the flag does not exist either). Audited (old variant -> nil); scripts'\nctx.user.flags.clear runs this Op.\n",
         "operationId": "flags.clear_user_override",
         "parameters": [
           {
@@ -27088,7 +27088,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Removes the per-user overrides of the flag in this environment for up to `limit` users (default 200) and\nreturns their usr_ ids; while `more` is true, call again. Those users are evaluated by the flag's rules\nagain. One audit row lists the cleared users (flags.list_override_history).\n",
+        "description": "Removes the per-user overrides of the flag in this environment for up to `limit` users (default 200) and\nreturns their usr_ ids; while `more` is true, call again. Those users are evaluated by the flag's rules\nagain. One audit row lists the cleared users (flags.list_override_history). Reads the flushed User Store, so\nan override set within the last flush interval (about a second) can survive: list again after a moment.\n",
         "operationId": "flags.clear_flag_overrides",
         "parameters": [
           {
