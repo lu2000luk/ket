@@ -495,21 +495,30 @@ defmodule Ket.Ops.Insights.Run do
   end
 
   defp run_sql(actor, q, input, opts) do
-    if Authz.can?(actor, "sql:read", opts[:target]) do
+    with :ok <- sql_allowed(actor, opts[:target]) do
       defaults = for {k, %{} = spec} <- q["params"] || %{}, into: %{}, do: {k, spec["default"]}
 
-      SQL.run(
-        %{
-          query: q["query"],
-          dialect: q["dialect"],
-          params: Map.merge(defaults, input.params || %{}),
-          variables: input.variables || %{}
-        },
-        Common.run_opts(actor, opts) ++ [cache: if(input.refresh, do: :refresh, else: true)]
-      )
-    else
-      {:error, Error.new(:forbidden, "a SQL insight needs sql:read")}
+      sql = %{
+        query: q["query"],
+        dialect: q["dialect"],
+        params: Map.merge(defaults, input.params || %{}),
+        variables: input.variables || %{}
+      }
+
+      res =
+        SQL.run(
+          sql,
+          Common.run_opts(actor, opts) ++ [cache: if(input.refresh, do: :refresh, else: true)]
+        )
+
+      Common.audit(actor, opts, "insights.run", sql, res)
     end
+  end
+
+  defp sql_allowed(actor, target) do
+    if Authz.can?(actor, "sql:read", target),
+      do: Common.rows_allowed(actor, target),
+      else: {:error, Error.new(:forbidden, "a SQL insight needs sql:read")}
   end
 
   defp run_ast(actor, q, input, opts) do

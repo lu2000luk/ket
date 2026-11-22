@@ -33,8 +33,9 @@ defmodule Ket.Ops.SQL.Download do
     description: """
     Runs a sql.query input (same checks, same environment ClickHouse user and isolation) and returns the whole
     result as `format` csv (RFC 4180, header row) or json ({columns, rows}): up to 99999 rows (`truncated` past
-    that) within the 64 MiB result cap of the environment's ClickHouse profile (larger results fail with
-    query_limit; use exports for bulk data). Not cached; recorded in sql.history.
+    that) within 16 MiB of result data (larger results fail with query_limit; use exports.create for bulk
+    data). CSV text cells starting with = + - @ tab or CR get a leading ' (spreadsheet formula defusing). Needs
+    pii:read too. Not cached; recorded in sql.history and the audit log (query hash).
     """,
     permission: "sql:read",
     scope: :environment,
@@ -61,7 +62,10 @@ u_2,7
 
   @impl true
   def run(actor, input, opts) do
-    o = Keyword.put(Common.run_opts(actor, opts), :op, "sql.download")
-    SQL.download(Common.input(input), o, input.format || "csv")
+    with :ok <- Common.rows_allowed(actor, opts[:target]) do
+      o = Keyword.put(Common.run_opts(actor, opts), :op, "sql.download")
+      q = Common.input(input)
+      Common.audit(actor, opts, "sql.download", q, SQL.download(q, o, input.format || "csv"))
+    end
   end
 end

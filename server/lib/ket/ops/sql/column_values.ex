@@ -72,6 +72,8 @@ defmodule Ket.Ops.SQL.ColumnValues do
     ]
 
   @impl true
-  def run(actor, input, opts),
-    do: SQL.column_values(Ket.Op.params(input), Common.opts(actor, opts))
+  def run(actor, input, opts) do
+    with :ok <- Common.rows_allowed(actor, opts[:target]),
+         do: SQL.column_values(Ket.Op.params(input), Common.opts(actor, opts))
+  end
 end

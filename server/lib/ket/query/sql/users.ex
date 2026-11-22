@@ -95,6 +95,18 @@ defmodule Ket.Query.SQL.Users do
     end
   end
 
+  @doc """
+  Forgets this node's "ready" mark of one environment, so the next `ensure/2` sets it up again: for a user
+  ClickHouse no longer knows (a ClickHouse reset, or `drop/2` on another node). Takes `:database`.
+  """
+  @spec forget(String.t(), keyword) :: :ok
+  def forget(env, opts) do
+    with {:ok, env, _hex, db} <- names(env, opts),
+         do: :persistent_term.erase({__MODULE__, db, env})
+
+    :ok
+  end
+
   @doc false
   def version, do: @version
 
