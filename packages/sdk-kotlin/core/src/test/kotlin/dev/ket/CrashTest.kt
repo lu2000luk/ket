@@ -104,6 +104,24 @@ class CrashTest {
     }
 
     @Test
+    fun `optOut deletes stored crashes, which hold the user's identity`() {
+        val e = Env()
+        e.http.envelope = { status(503) }
+        val k = e.ket(Env.cfg())
+        k.identify("u_1")
+        k.captureException(RuntimeException("x"))
+        e.s.run()
+        assertEquals(1, e.http.envelopes.size)
+        k.optOut()
+        e.s.run()
+        e.http.envelope = { ok("{}") }
+        k.appForegrounded()
+        e.s.run()
+        assertEquals(1, e.http.envelopes.size, "the stored crash is gone")
+        k.shutdown()
+    }
+
+    @Test
     fun `without granted consent a crash carries no identity`() {
         val e = Env()
         val k = e.ket(Env.cfg(consent = ConsentMode.PENDING))
