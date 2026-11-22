@@ -61,7 +61,8 @@ defmodule Ket.Webhooks do
   }
 
   # the subscribable event catalog; later steps add their types here
-  @event_types ~w(computed.updated export.succeeded export.failed connector.failing connector.recovered)
+  @event_types ~w(computed.updated export.succeeded export.failed connector.failing connector.recovered
+                  git_remote.failing git_remote.recovered)
 
   @catalog %{
     "computed.updated" => %{
@@ -120,6 +121,28 @@ defmodule Ket.Webhooks do
         kind: "postgres",
         status: "failing",
         error: "connection refused"
+      }
+    },
+    "git_remote.failing" => %{
+      description:
+        "A linked git remote failed 3 syncs in a row (03 §21.8); `error` is the last failure (unreachable remote, " <>
+          "refused credentials, a failed build). Deploys are unaffected; polling and webhooks keep retrying.",
+      example: %{
+        remote_id: "rmt_01h455vb4pex5vsknk084sn02q",
+        url: "https://github.com/acme/app.git",
+        status: "failing",
+        failures: 3,
+        error: "the remote refused the credentials (HTTP 401)"
+      }
+    },
+    "git_remote.recovered" => %{
+      description: "A failing linked git remote synced again (03 §21.8).",
+      example: %{
+        remote_id: "rmt_01h455vb4pex5vsknk084sn02q",
+        url: "https://github.com/acme/app.git",
+        status: "ok",
+        failures: 0,
+        error: nil
       }
     },
     "connector.recovered" => %{
@@ -652,16 +675,35 @@ defmodule Ket.Webhooks do
   @spec receive_incoming(Incoming.t(), [{String.t(), String.t()}], binary(), keyword()) ::
           {:ok, map(), pos_integer() | nil} | {:error, Error.t()}
   def receive_incoming(%Incoming{} = e, req_headers, body, opts \\ []) do
-    headers =
-      Enum.reduce(req_headers, %{}, fn {k, v}, acc ->
-        Map.update(acc, k, v, &(&1 <> ", " <> v))
-      end)
+    headers = merge_headers(req_headers)
 
     case Verify.check(e, headers, body, System.os_time(:second), url: opts[:url]) do
       {:ok, replay} -> accept(e, headers, body, replay, opts)
       {:error, reason} -> rejected(e, reason, Keyword.put(opts, :bytes, byte_size(body)))
     end
   end
+
+  @doc """
+  Verifies one request to `e` like `receive_incoming/4` but keeps nothing and limits nothing beyond the edge's
+  1 MiB: `:ok`, or the logged rejection. For endpoints whose payload only triggers work (a linked git remote's
+  sync, 03 §21.6), so a large push payload is never refused.
+  """
+  @spec verify_incoming(Incoming.t(), [{String.t(), String.t()}], binary(), keyword()) ::
+          :ok | {:error, Error.t()}
+  def verify_incoming(%Incoming{} = e, req_headers, body, opts \\ []) do
+    now = System.os_time(:second)
+
+    case Verify.check(e, merge_headers(req_headers), body, now, url: opts[:url]) do
+      {:ok, _replay} -> :ok
+      {:error, reason} -> rejected(e, reason, Keyword.put(opts, :bytes, byte_size(body)))
+    end
+  end
+
+  defp merge_headers(req_headers),
+    do:
+      Enum.reduce(req_headers, %{}, fn {k, v}, acc ->
+        Map.update(acc, k, v, &(&1 <> ", " <> v))
+      end)
 
   defp accept(e, headers, body, replay, opts) do
     log = Keyword.put(opts, :bytes, byte_size(body))
