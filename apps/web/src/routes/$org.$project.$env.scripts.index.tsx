@@ -221,7 +221,7 @@ function Settings() {
         <CardTitle>{t("scripts.settings")}</CardTitle>
         <CardDescription>{t("scripts.settings_body")}</CardDescription>
       </CardHeader>
-      <CardPanel className="grid grid-cols-2 gap-6">
+      <CardPanel className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <form
           className="flex flex-col gap-3"
           onSubmit={(e: FormEvent) => {

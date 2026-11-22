@@ -1,7 +1,7 @@
 // /scripts/$scriptId/invocations (08 §2.5, 03 §14): the invocation log (status, durations, CPU, errors) with
 // filters and a live tail, one invocation's logs, bridge-span trace and captured ctx with replay, and log search.
 import { createFileRoute } from "@tanstack/react-router";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { ChoiceField, Json, StatusBadge } from "@/components/scripts/parts";
 import { Spans, TestResult } from "@/components/scripts/test-panel";
 import { useScript } from "@/components/scripts/use-script";
@@ -73,12 +73,21 @@ function InvocationList() {
   const { env } = Route.useRouteContext();
   const script = useScript();
   const [status, setStatus] = useState("all");
+  const [hookText, setHookText] = useState("");
   const [hook, setHook] = useState("");
   const [captured, setCaptured] = useState(false);
   const [live, setLive] = useState(false);
   const [cursors, setCursors] = useState<string[]>([]);
   const [open, setOpen] = useState<string | null>(null);
   const after = cursors.at(-1);
+  // the hook filter queries 300 ms after typing stops, not per keystroke (600 req/min budget, 08 §3)
+  useEffect(() => {
+    const id = setTimeout(() => {
+      setHook(hookText.trim());
+      setCursors([]);
+    }, 300);
+    return () => clearTimeout(id);
+  }, [hookText]);
   const q = useOpQuery<Out<"script_invocations.list">>(
     "script_invocations.list",
     {
@@ -115,29 +124,30 @@ function InvocationList() {
             ...STATUSES.map((s) => ({ value: s, label: s.replace(/_/g, " ") })),
           ]}
         />
-        <Field className="w-64">
+        <Field className="w-full sm:w-64">
           <FieldLabel>{t("invocations.hook")}</FieldLabel>
           <Input
-            value={hook}
-            onChange={(e) => {
-              setHook(e.target.value);
-              setCursors([]);
-            }}
+            value={hookText}
+            onChange={(e) => setHookText(e.target.value)}
             placeholder="crash.report"
           />
         </Field>
-        <div className="flex items-center gap-2 pb-1 text-sm">
+        {/* biome-ignore lint/a11y/noLabelWithoutControl: the Switch renders the control inside the label */}
+        <label className="flex cursor-pointer items-center gap-2 pb-1 text-sm">
           <Switch
             checked={captured}
-            onCheckedChange={setCaptured}
-            aria-label={t("invocations.captured")}
+            onCheckedChange={(v) => {
+              setCaptured(v);
+              setCursors([]);
+            }}
           />
           {t("invocations.captured")}
-        </div>
-        <div className="flex items-center gap-2 pb-1 text-sm">
-          <Switch checked={live} onCheckedChange={setLive} aria-label={t("invocations.live")} />
+        </label>
+        {/* biome-ignore lint/a11y/noLabelWithoutControl: the Switch renders the control inside the label */}
+        <label className="flex cursor-pointer items-center gap-2 pb-1 text-sm">
+          <Switch checked={live} onCheckedChange={setLive} />
           {t("invocations.live")}
-        </div>
+        </label>
       </div>
       {q.isError ? (
         <QueryError error={q.error} retry={() => q.refetch()} />
@@ -146,50 +156,65 @@ function InvocationList() {
       ) : q.data.invocations.length === 0 ? (
         <p className="text-muted-foreground text-sm">{t("invocations.empty")}</p>
       ) : (
-        <Table aria-label={t("invocations.title")}>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{t("invocations.time")}</TableHead>
-              <TableHead>{t("invocations.hook")}</TableHead>
-              <TableHead>{t("invocations.status")}</TableHead>
-              <TableHead className="text-end">{t("invocations.wall")}</TableHead>
-              <TableHead className="text-end">{t("invocations.cpu")}</TableHead>
-              <TableHead>{t("invocations.error")}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {(q.data.invocations as Row[]).map((r) => (
-              <TableRow key={r.inv_id}>
-                <TableCell>
-                  <button
-                    type="button"
-                    className="text-start underline-offset-4 hover:underline"
-                    onClick={() => setOpen(r.inv_id ?? null)}
-                    aria-label={t("invocations.open", { id: r.inv_id ?? "" })}
-                  >
-                    {r.ts ? formatDateTime(r.ts) : r.inv_id}
-                  </button>
-                </TableCell>
-                <TableCell className="font-mono text-xs">{r.hook}</TableCell>
-                <TableCell>
-                  <StatusBadge status={r.status} />
-                  {r.ctx_ref && (
-                    <span className="ms-1 text-muted-foreground text-xs">
-                      {t("invocations.replayable")}
-                    </span>
-                  )}
-                </TableCell>
-                <TableCell className="text-end tabular-nums">{formatUs(r.wall_us)}</TableCell>
-                <TableCell className="text-end tabular-nums">
-                  {typeof r.cpu_us === "number" ? formatUs(r.cpu_us) : "—"}
-                </TableCell>
-                <TableCell className="max-w-80 truncate text-xs">
-                  {r.error ? String((r.error as { message?: string }).message ?? "") : ""}
-                </TableCell>
+        <div className="overflow-x-auto">
+          <Table aria-label={t("invocations.title")}>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t("invocations.time")}</TableHead>
+                <TableHead>{t("invocations.hook")}</TableHead>
+                <TableHead>{t("invocations.status")}</TableHead>
+                <TableHead className="text-end">{t("invocations.wall")}</TableHead>
+                <TableHead className="text-end">{t("invocations.cpu")}</TableHead>
+                <TableHead>{t("invocations.error")}</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {(q.data.invocations as Row[]).map((r) => (
+                <TableRow key={r.inv_id}>
+                  <TableCell>
+                    <button
+                      type="button"
+                      className="whitespace-nowrap rounded-sm text-start underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                      onClick={() => setOpen(r.inv_id ?? null)}
+                    >
+                      {r.ts ? formatDateTime(r.ts) : r.inv_id}
+                      <span className="sr-only">
+                        {" "}
+                        {t("invocations.open", { id: r.inv_id ?? "" })}
+                      </span>
+                    </button>
+                  </TableCell>
+                  <TableCell
+                    className="max-w-56 truncate font-mono text-xs"
+                    title={r.hook ?? undefined}
+                  >
+                    {r.hook}
+                  </TableCell>
+                  <TableCell>
+                    <StatusBadge status={r.status} />
+                    {r.ctx_ref && (
+                      <span className="ms-1 text-muted-foreground text-xs">
+                        {t("invocations.replayable")}
+                      </span>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-end tabular-nums">{formatUs(r.wall_us)}</TableCell>
+                  <TableCell className="text-end tabular-nums">
+                    {typeof r.cpu_us === "number" ? formatUs(r.cpu_us) : "—"}
+                  </TableCell>
+                  <TableCell
+                    className="max-w-80 truncate text-xs"
+                    title={
+                      r.error ? String((r.error as { message?: string }).message ?? "") : undefined
+                    }
+                  >
+                    {r.error ? String((r.error as { message?: string }).message ?? "") : ""}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       )}
       <div className="flex gap-2">
         <Button
@@ -227,7 +252,7 @@ function InvocationDialog({ invId, onClose }: { invId: string; onClose: () => vo
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogPopup className="max-w-4xl">
         <DialogHeader>
-          <DialogTitle>{t("invocations.detail", { id: invId })}</DialogTitle>
+          <DialogTitle className="break-all">{t("invocations.detail", { id: invId })}</DialogTitle>
         </DialogHeader>
         <DialogPanel className="flex flex-col gap-4">
           {q.isError ? (
@@ -236,7 +261,7 @@ function InvocationDialog({ invId, onClose }: { invId: string; onClose: () => vo
             <Skeleton className="h-40 w-full" />
           ) : (
             <>
-              <dl className="grid grid-cols-4 gap-2 text-xs">
+              <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
                 {(
                   [
                     ["hook", inv.hook],
@@ -252,9 +277,11 @@ function InvocationDialog({ invId, onClose }: { invId: string; onClose: () => vo
                     ["node", `${inv.node ?? ""} ${inv.cold ? "(cold)" : ""}`],
                   ] as const
                 ).map(([k, v]) => (
-                  <div key={k} className="rounded border p-2">
+                  <div key={k} className="min-w-0 rounded border p-2">
                     <dt className="text-muted-foreground">{k}</dt>
-                    <dd className="truncate font-mono">{String(v ?? "—")}</dd>
+                    <dd className="truncate font-mono" title={String(v ?? "")}>
+                      {String(v ?? "—")}
+                    </dd>
                   </div>
                 ))}
               </dl>
@@ -266,7 +293,7 @@ function InvocationDialog({ invId, onClose }: { invId: string; onClose: () => vo
                 ) : (
                   <ol className="max-h-64 overflow-auto rounded-md border bg-muted p-2 font-mono text-xs">
                     {q.data.logs.map((l) => (
-                      <li key={l.seq}>
+                      <li key={l.seq} className="whitespace-pre-wrap break-all">
                         <span className="text-muted-foreground">{l.level}</span> {l.message}
                       </li>
                     ))}
@@ -311,6 +338,8 @@ function LogSearch() {
   const [level, setLevel] = useState("info");
   const [text, setText] = useState("");
   const [q, setQ] = useState("");
+  const [cursors, setCursors] = useState<string[]>([]);
+  const after = cursors.at(-1);
   const logs = useOpQuery<Out<"script_logs.query">>(
     "script_logs.query",
     {
@@ -320,26 +349,31 @@ function LogSearch() {
       spans: false,
       limit: 200,
       ...(q ? { q } : {}),
+      ...(after ? { after } : {}),
     },
     { enabled: !!script.data?.id, staleTime: 0 },
   );
   return (
     <div className="flex flex-col gap-4">
       <form
-        className="flex items-end gap-3"
+        className="flex flex-wrap items-end gap-3"
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
           setQ(text.trim());
+          setCursors([]);
         }}
       >
         <ChoiceField
           className="w-40"
           label={t("invocations.level")}
           value={level}
-          onChange={setLevel}
+          onChange={(v) => {
+            setLevel(v);
+            setCursors([]);
+          }}
           choices={["debug", "info", "warn", "error"].map((l) => ({ value: l, label: l }))}
         />
-        <Field className="w-80">
+        <Field className="w-full sm:w-80">
           <FieldLabel>{t("invocations.search")}</FieldLabel>
           <Input value={text} onChange={(e) => setText(e.target.value)} maxLength={200} />
         </Field>
@@ -356,10 +390,10 @@ function LogSearch() {
       ) : (
         <ol
           aria-label={t("invocations.logs")}
-          className="flex flex-col gap-0.5 rounded-md border bg-muted p-2 font-mono text-xs"
+          className="flex max-h-[60vh] flex-col gap-0.5 overflow-auto rounded-md border bg-muted p-2 font-mono text-xs"
         >
           {logs.data.logs.map((l) => (
-            <li key={`${l.inv_id}-${l.seq}-${l.ts}`}>
+            <li key={`${l.inv_id}-${l.seq}-${l.ts}`} className="whitespace-pre-wrap break-all">
               <span className="text-muted-foreground">
                 {l.ts ? formatDateTime(l.ts) : ""} {l.level}
               </span>{" "}
@@ -367,6 +401,29 @@ function LogSearch() {
             </li>
           ))}
         </ol>
+      )}
+      {(cursors.length > 0 || logs.data?.next) && (
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={cursors.length === 0}
+            onClick={() => setCursors((c) => c.slice(0, -1))}
+          >
+            {t("common.previous")}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!logs.data?.next}
+            onClick={() => {
+              const next = logs.data?.next;
+              if (next) setCursors((c) => [...c, next]);
+            }}
+          >
+            {t("invocations.older_logs")}
+          </Button>
+        </div>
       )}
     </div>
   );

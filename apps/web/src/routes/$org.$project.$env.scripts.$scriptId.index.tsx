@@ -1,10 +1,10 @@
 // Script editor (08 §2.4, §2.5; 03 §21.4): Monaco with @ket/script-types and the project overlay, a file tree of
 // `scripts/<slug>/` on the picked branch (`?branch=`, default `env/<env>`), Save = a commit to that branch,
 // Deploy = a build plus `scripts.deploy` (a commit on `env/<env>`), and the test panel (fixture or replay).
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { createFileRoute, useBlocker, useNavigate } from "@tanstack/react-router";
 import { FilePlus, GitBranch, Rocket, Save, Trash2 } from "lucide-react";
-import { type FormEvent, useEffect, useMemo, useState } from "react";
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { DeployDialog } from "@/components/scripts/deploy-dialog";
 import { CodeEditor } from "@/components/scripts/editor-loader";
 import { ChoiceField, useBase } from "@/components/scripts/parts";
@@ -12,6 +12,15 @@ import { TestPanel } from "@/components/scripts/test-panel";
 import { useScript } from "@/components/scripts/use-script";
 import { QueryError } from "@/components/states";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogClose,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogPopup,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -51,11 +60,20 @@ interface Loaded {
   /** path (relative to the script dir) → content; base64 files are kept out of the editor */
   files: Record<string, string>;
   binary: string[];
+  /** text files over MAX_FILE, listed but not opened in the editor */
+  large: string[];
+  /** the tree listing hit the server's 10,000 entry cap */
+  truncated: boolean;
   /** false: the directory does not exist on this branch */
   exists: boolean;
 }
 
-/** The script directory's files at `ref`: one tree listing, then each blob by id. */
+/** Files above this size are listed, not loaded into Monaco. */
+const MAX_FILE = 1_000_000;
+/** Parallel blob fetches: the API allows a burst of 100 per actor (08 §3). */
+const CONCURRENCY = 8;
+
+/** The script directory's files at `ref`: one tree listing, then each blob by id, 8 at a time. */
 async function loadFiles(api: Api, projectId: string, ref: string, dir: string): Promise<Loaded> {
   let tree: Out<"git_trees.get">;
   try {
@@ -67,24 +85,51 @@ async function loadFiles(api: Api, projectId: string, ref: string, dir: string):
     });
   } catch (e) {
     if (e instanceof ApiError && e.code === "not_found")
-      return { files: {}, binary: [], exists: false };
+      return { files: {}, binary: [], large: [], truncated: false, exists: false };
     throw e;
   }
   const blobs = (tree.entries ?? []).filter((e) => e.type === "blob" && e.sha && e.path);
-  const out: Loaded = { files: {}, binary: [], exists: true };
-  await Promise.all(
-    blobs.map(async (b) => {
+  const out: Loaded = {
+    files: {},
+    binary: [],
+    large: [],
+    truncated: !!tree.truncated,
+    exists: true,
+  };
+  let next = 0;
+  async function worker() {
+    while (next < blobs.length) {
+      const b = blobs[next++];
       const blob = await api.op<Out<"git_blobs.get">>("git_blobs.get", {
         project_id: projectId,
         sha: b.sha,
       });
       const rel = (b.path ?? "").slice(dir.length + 1);
       if (blob.encoding === "base64") out.binary.push(rel);
+      else if ((blob.content ?? "").length > MAX_FILE) out.large.push(rel);
       else out.files[rel] = blob.content ?? "";
-    }),
-  );
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, blobs.length) }, worker));
+  out.binary.sort();
+  out.large.sort();
   return out;
 }
+
+/** Why a new file path is not allowed (relative to the script dir), or null. */
+function pathError(raw: string, existing: string[]): string | null {
+  const p = raw.trim().replace(/^\/+/, "");
+  if (!p) return null;
+  if (/\s/.test(p) || p.split("/").some((s) => s === "" || s === "." || s === ".."))
+    return t("editor.path_invalid");
+  if (existing.some((f) => f === p || f.startsWith(`${p}/`) || p.startsWith(`${f}/`)))
+    return t("editor.path_taken");
+  return null;
+}
+
+/** Why a new branch name is not allowed, or null (`env/*` belongs to environments, git write.ex). */
+const branchError = (name: string): string | null =>
+  isEnvBranch(name) ? t("editor.branch_env") : null;
 
 function EditorPage() {
   const { project, env } = Route.useRouteContext();
@@ -114,6 +159,8 @@ function EditorPage() {
     queryFn: () => loadFiles(api, project.id, branch, dir),
     enabled: !!slug && refs.isSuccess,
     staleTime: Number.POSITIVE_INFINITY,
+    // a moved head refetches the files without blanking the tree and editor
+    placeholderData: keepPreviousData,
   });
   const types = useOpQuery<Out<"script_types.generate">>("script_types.generate", {
     project_id: project.id,
@@ -131,17 +178,11 @@ function EditorPage() {
   const [newFile, setNewFile] = useState<string | null>(null);
   const [newBranch, setNewBranch] = useState<string | null>(null);
   const [message, setMessage] = useState("");
-
-  // a new branch or a reloaded tree starts a clean working copy; an empty dir starts from the template
-  // (only on new files: a refetched script after a deploy must not drop unsaved edits)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on the loaded files only
-  useEffect(() => {
-    if (!loaded.data || !script.data) return;
-    const empty = !loaded.data.exists || Object.keys(loaded.data.files).length === 0;
-    setEdits(empty ? starterFiles(script.data.name ?? slug, script.data.runtime) : {});
-    setDeleted([]);
-    setDiagnostics([]);
-  }, [loaded.data, !!script.data]);
+  const [creatingBranch, setCreatingBranch] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  /** the head the working copy is based on: Save sends it as `parent`, so a moved branch answers 409 */
+  const [baseHead, setBaseHead] = useState<string | undefined>();
+  const resetFor = useRef<string | null>(null);
 
   const files = useMemo(() => {
     const all: Record<string, string> = { ...(loaded.data?.files ?? {}), ...edits };
@@ -152,6 +193,29 @@ function EditorPage() {
   const changed = paths.filter((p) => loaded.data?.files[p] !== files[p]);
   const removed = deleted.filter((p) => p in (loaded.data?.files ?? {}));
   const dirty = changed.length + removed.length > 0;
+
+  // only a new branch or script starts a clean working copy (an empty dir starts from the template); a head that
+  // moves under unsaved edits (a push, a teammate's save) keeps them and shows a notice instead
+  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on the loaded files only
+  useEffect(() => {
+    if (!loaded.data || loaded.isPlaceholderData || !script.data) return;
+    const key = `${branch}\n${dir}`;
+    if (resetFor.current !== key) {
+      resetFor.current = key;
+      const empty = !loaded.data.exists || Object.keys(loaded.data.files).length === 0;
+      setEdits(empty ? starterFiles(script.data.name ?? slug, script.data.runtime) : {});
+      setDeleted([]);
+      setDiagnostics([]);
+      setBaseHead(head);
+    } else if (!dirty) setBaseHead(head);
+  }, [loaded.data, loaded.isPlaceholderData, !!script.data]);
+  const moved = dirty && !!baseHead && !!head && head !== baseHead;
+
+  // unsaved edits live in this component: confirm before a branch switch, a tab switch or leaving the page
+  useBlocker({
+    shouldBlockFn: () => dirty && !window.confirm(t("editor.leave_unsaved")),
+    enableBeforeUnload: () => dirty,
+  });
   const current =
     active && active in files ? active : (paths.find((p) => /^index\.[jt]s$/.test(p)) ?? paths[0]);
 
@@ -178,13 +242,18 @@ function EditorPage() {
         project_id: project.id,
         branch,
         message: message || t("editor.default_message", { slug }),
-        ...(head ? { parent: head } : {}),
+        ...(baseHead ? { parent: baseHead } : {}),
         files: [
           ...changed.map((p) => ({ path: `${dir}/${p}`, content: files[p] })),
           ...removed.map((p) => ({ path: `${dir}/${p}`, delete: true })),
         ],
       });
       setMessage("");
+      // drop what was just committed; edits typed while saving stay
+      const saved = { ...files };
+      setEdits((x) => Object.fromEntries(Object.entries(x).filter(([p, v]) => saved[p] !== v)));
+      setDeleted((d) => d.filter((p) => !removed.includes(p)));
+      setBaseHead(res.commit?.sha ?? undefined);
       toast.success(
         t("editor.saved", { branch, sha: shortSha(res.commit?.sha) }),
         (res.messages ?? []).join("\n") || undefined,
@@ -203,7 +272,8 @@ function EditorPage() {
   async function createBranch(e: FormEvent) {
     e.preventDefault();
     const name = (newBranch ?? "").trim();
-    if (!name) return;
+    if (!name || branchError(name) || creatingBranch) return;
+    setCreatingBranch(true);
     try {
       await api.op("git_branches.create", { project_id: project.id, name, from: branch });
       setNewBranch(null);
@@ -211,13 +281,15 @@ function EditorPage() {
       void navigate({ to: ".", search: { branch: name } });
     } catch (err) {
       toast.error(err);
+    } finally {
+      setCreatingBranch(false);
     }
   }
 
   function addFile(e: FormEvent) {
     e.preventDefault();
     const p = (newFile ?? "").trim().replace(/^\/+/, "");
-    if (!p || p.includes("..")) return;
+    if (!p || pathError(p, paths)) return;
     setEdits((x) => ({ ...x, [p]: files[p] ?? "" }));
     setDeleted((d) => d.filter((x) => x !== p));
     setActive(p);
@@ -228,6 +300,10 @@ function EditorPage() {
   if (refs.isError) return <QueryError error={refs.error} retry={() => refs.refetch()} />;
   if (loaded.isError) return <QueryError error={loaded.error} retry={() => loaded.refetch()} />;
 
+  const unknownBranch =
+    refs.isSuccess && branch !== envBranch(env.slug) && !branches.includes(branch);
+  const fileError = pathError(newFile ?? "", paths);
+  const newBranchError = branchError((newBranch ?? "").trim());
   const choices = Array.from(new Set([branch, envBranch(env.slug), ...branches])).map((b) => ({
     value: b,
     label: b,
@@ -237,7 +313,7 @@ function EditorPage() {
     <div className="flex h-full flex-col gap-3 p-6 pt-3">
       <form className="flex flex-wrap items-end gap-3" onSubmit={save}>
         <ChoiceField
-          className="w-56"
+          className="w-full sm:w-56"
           label={t("editor.branch")}
           value={branch}
           onChange={(b) => void navigate({ to: ".", search: { branch: b } })}
@@ -249,7 +325,7 @@ function EditorPage() {
             {t("editor.new_branch")}
           </Button>
         )}
-        <Field className="min-w-64 flex-1">
+        <Field className="min-w-0 basis-64 flex-1">
           <FieldLabel>{t("editor.message")}</FieldLabel>
           <Input
             value={message}
@@ -275,15 +351,38 @@ function EditorPage() {
           <AlertDescription>{t("editor.env_branch_note", { branch })}</AlertDescription>
         </Alert>
       )}
+      {unknownBranch && (
+        <Alert variant="warning">
+          <AlertDescription>{t("editor.unknown_branch", { branch })}</AlertDescription>
+        </Alert>
+      )}
+      {moved && (
+        <Alert variant="warning" role="status">
+          <AlertDescription className="flex flex-wrap items-center gap-3">
+            {t("editor.branch_moved", { branch })}
+            <Button size="xs" variant="outline" onClick={() => setBaseHead(head)}>
+              {t("editor.rebase")}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+      {loaded.data?.truncated && (
+        <Alert variant="warning">
+          <AlertDescription>{t("editor.tree_truncated")}</AlertDescription>
+        </Alert>
+      )}
+      {(refs.data?.next ?? null) !== null && (
+        <p className="text-muted-foreground text-xs">{t("editor.branches_truncated")}</p>
+      )}
       {loaded.data && !loaded.data.exists && (
         <Alert>
           <AlertDescription>{t("editor.new_on_branch", { branch })}</AlertDescription>
         </Alert>
       )}
-      <div className="grid min-h-[480px] flex-1 grid-cols-[14rem_minmax(0,1fr)_26rem] gap-3">
+      <div className="grid min-h-[480px] flex-1 grid-cols-1 gap-3 lg:grid-cols-[14rem_minmax(0,1fr)] 2xl:grid-cols-[14rem_minmax(0,1fr)_26rem]">
         <section
           aria-label={t("editor.files")}
-          className="flex flex-col gap-2 rounded-lg border p-2"
+          className="flex max-h-64 min-w-0 flex-col gap-2 overflow-auto rounded-lg border p-2 lg:max-h-none"
         >
           <div className="flex items-center justify-between">
             <h2 className="font-medium text-sm">{t("editor.files")}</h2>
@@ -308,7 +407,8 @@ function EditorPage() {
                     type="button"
                     aria-current={p === current ? "true" : undefined}
                     onClick={() => setActive(p)}
-                    className="flex-1 truncate rounded px-2 py-1 text-start font-mono text-xs outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-[current=true]:bg-accent"
+                    title={p}
+                    className="min-w-0 flex-1 truncate rounded px-2 py-1 text-start font-mono text-xs outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-[current=true]:bg-accent"
                     style={{ paddingInlineStart: `${0.5 + (p.split("/").length - 1) * 0.75}rem` }}
                   >
                     {p}
@@ -327,10 +427,8 @@ function EditorPage() {
                       size="icon-xs"
                       variant="ghost"
                       aria-label={t("editor.delete_file", { path: p })}
-                      onClick={() => {
-                        setDeleted((d) => [...d, p]);
-                        setEdits(({ [p]: _, ...rest }) => rest);
-                      }}
+                      className="opacity-60 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+                      onClick={() => setConfirmDelete(p)}
                     >
                       <Trash2 aria-hidden />
                     </Button>
@@ -338,14 +436,33 @@ function EditorPage() {
                 </li>
               ))}
               {loaded.data.binary.map((p) => (
-                <li key={p} className="px-2 py-1 font-mono text-muted-foreground text-xs">
+                <li
+                  key={p}
+                  className="truncate px-2 py-1 font-mono text-muted-foreground text-xs"
+                  title={p}
+                >
                   {p} ({t("editor.binary")})
                 </li>
               ))}
+              {loaded.data.large.map((p) => (
+                <li
+                  key={p}
+                  className="truncate px-2 py-1 font-mono text-muted-foreground text-xs"
+                  title={p}
+                >
+                  {p} ({t("editor.too_large")})
+                </li>
+              ))}
+              {paths.length + loaded.data.binary.length + loaded.data.large.length === 0 && (
+                <li className="px-2 py-1 text-muted-foreground text-xs">{t("editor.no_files")}</li>
+              )}
             </ul>
           )}
         </section>
-        <section aria-label={t("editor.code")} className="flex min-h-0 flex-col gap-2">
+        <section
+          aria-label={t("editor.code")}
+          className="flex min-h-[480px] min-w-0 flex-col gap-2"
+        >
           {current !== undefined ? (
             <div className="min-h-0 flex-1 overflow-hidden rounded-lg border">
               <CodeEditor
@@ -360,11 +477,18 @@ function EditorPage() {
                 label={t("editor.code_label", { path: current })}
               />
             </div>
+          ) : loaded.data ? (
+            <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed p-6 text-center text-muted-foreground text-sm">
+              {t("editor.no_file_open")}
+            </div>
           ) : (
             <Skeleton className="h-full w-full" />
           )}
           {diagnostics.length > 0 && (
-            <ul aria-label={t("editor.diagnostics")} className="flex flex-col gap-1 text-xs">
+            <ul
+              aria-label={t("editor.diagnostics")}
+              className="flex max-h-40 flex-col gap-1 overflow-auto text-xs"
+            >
               {diagnostics.map((d, i) => (
                 <li
                   // biome-ignore lint/suspicious/noArrayIndexKey: diagnostics have no id
@@ -377,7 +501,7 @@ function EditorPage() {
                 >
                   <button
                     type="button"
-                    className="text-start underline-offset-2 hover:underline"
+                    className="break-all text-start underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none"
                     onClick={() => d.file && setActive(d.file)}
                   >
                     {d.file ?? ""}
@@ -397,7 +521,11 @@ function EditorPage() {
             </p>
           )}
         </section>
-        {script.data && <TestPanel script={script.data} build={build} lastBuild={lastBuild} />}
+        {script.data && (
+          <div className="min-w-0 lg:col-span-2 2xl:col-span-1">
+            <TestPanel script={script.data} build={build} lastBuild={lastBuild} />
+          </div>
+        )}
       </div>
 
       {script.data && (
@@ -423,13 +551,22 @@ function EditorPage() {
                   onChange={(e) => setNewFile(e.target.value)}
                   placeholder="lib/util.ts"
                   required
+                  aria-invalid={fileError ? true : undefined}
                 />
-                <FieldDescription>{t("editor.file_path_body", { dir })}</FieldDescription>
+                {fileError ? (
+                  <p role="alert" className="text-destructive-foreground text-xs">
+                    {fileError}
+                  </p>
+                ) : (
+                  <FieldDescription>{t("editor.file_path_body", { dir })}</FieldDescription>
+                )}
               </Field>
             </DialogPanel>
             <DialogFooter>
               <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>
-              <Button type="submit">{t("editor.add_file")}</Button>
+              <Button type="submit" disabled={!!fileError}>
+                {t("editor.add_file")}
+              </Button>
             </DialogFooter>
           </form>
         </DialogPopup>
@@ -449,17 +586,56 @@ function EditorPage() {
                   onChange={(e) => setNewBranch(e.target.value)}
                   placeholder="feature/better-scoring"
                   required
+                  aria-invalid={newBranchError ? true : undefined}
                 />
-                <FieldDescription>{t("editor.branch_from", { branch })}</FieldDescription>
+                {newBranchError ? (
+                  <p role="alert" className="text-destructive-foreground text-xs">
+                    {newBranchError}
+                  </p>
+                ) : (
+                  <FieldDescription>{t("editor.branch_from", { branch })}</FieldDescription>
+                )}
               </Field>
             </DialogPanel>
             <DialogFooter>
               <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>
-              <Button type="submit">{t("editor.create_branch")}</Button>
+              <Button type="submit" disabled={!!newBranchError} loading={creatingBranch}>
+                {t("editor.create_branch")}
+              </Button>
             </DialogFooter>
           </form>
         </DialogPopup>
       </Dialog>
+
+      <AlertDialog open={confirmDelete !== null} onOpenChange={(o) => !o && setConfirmDelete(null)}>
+        <AlertDialogPopup>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="break-all">
+              {t("editor.delete_file", { path: confirmDelete ?? "" })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("editor.delete_file_body", { branch })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogClose render={<Button variant="outline" />}>
+              {t("common.cancel")}
+            </AlertDialogClose>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                const p = confirmDelete;
+                if (p === null) return;
+                setDeleted((d) => [...d, p]);
+                setEdits(({ [p]: _, ...rest }) => rest);
+                setConfirmDelete(null);
+              }}
+            >
+              {t("editor.delete")}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogPopup>
+      </AlertDialog>
     </div>
   );
 }

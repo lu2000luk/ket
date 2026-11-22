@@ -63,18 +63,18 @@ function ScriptLayout() {
   return (
     <div className="flex h-full flex-col">
       <Page className="gap-3 pb-0">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h1 className="font-semibold text-2xl">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="break-words font-semibold text-2xl">
               {s ? s.name : <Skeleton className="h-8 w-48" />}
             </h1>
-            <p className="flex items-center gap-2 text-muted-foreground text-sm">
-              <code>{s?.slug}</code>
+            <p className="flex flex-wrap items-center gap-2 text-muted-foreground text-sm">
+              <code className="break-all">{s?.slug}</code>
               <span>{s?.runtime}</span>
               {live ? (
                 <>
                   <StatusBadge status={live.status} />
-                  <code className="text-xs">{live.version_id}</code>
+                  <code className="break-all text-xs">{live.version_id}</code>
                 </>
               ) : (
                 <span>{t("scripts.not_deployed_in", { env: env.name })}</span>
@@ -108,13 +108,13 @@ function ScriptLayout() {
             </div>
           )}
         </div>
-        <nav aria-label={t("scripts.sections")} className="flex gap-1 border-b">
+        <nav aria-label={t("scripts.sections")} className="flex gap-1 overflow-x-auto border-b">
           {TABS.map((tab) => (
             <Link
               key={tab.to}
               to={`${href}${tab.to}` as "/"}
-              activeOptions={{ exact: true, includeSearch: false }}
-              className="-mb-px border-transparent border-b-2 px-3 py-2 text-muted-foreground text-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[status=active]:border-primary data-[status=active]:text-foreground"
+              activeOptions={{ exact: tab.to === "", includeSearch: false }}
+              className="-mb-px shrink-0 whitespace-nowrap border-transparent border-b-2 px-3 py-2 text-muted-foreground text-sm outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[status=active]:border-primary data-[status=active]:text-foreground"
             >
               {t(tab.label)}
             </Link>

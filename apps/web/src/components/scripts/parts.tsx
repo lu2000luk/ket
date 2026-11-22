@@ -1,7 +1,18 @@
 // Small building blocks shared by the automation pages (scripts, hooks, jobs, configs, secrets, connectors, git).
 import { Link, useRouteContext } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useState } from "react";
+import {
+  AlertDialog,
+  AlertDialogClose,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogPopup,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import {
   Select,
@@ -11,7 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { formatDateTime } from "@/lib/i18n";
+import { formatDateTime, t } from "@/lib/i18n";
 import { pretty } from "@/lib/scripts";
 import { cn } from "@/lib/utils";
 
@@ -206,4 +217,63 @@ export function parseJson(
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
+}
+
+/**
+ * Confirmation for an action that changes what runs in an environment (promote, roll back): names the env, and
+ * in production needs the "I understand" checkbox, as the deploy dialog does. Cannot be dismissed while pending.
+ */
+export function ConfirmDialog({
+  open,
+  onOpenChange,
+  title,
+  body,
+  confirm,
+  production,
+  pending,
+  onConfirm,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  body: string;
+  confirm: string;
+  production: boolean;
+  pending: boolean;
+  onConfirm: () => void;
+}) {
+  const [ok, setOk] = useState(false);
+  useEffect(() => {
+    if (open) setOk(false);
+  }, [open]);
+  return (
+    <AlertDialog open={open} onOpenChange={(o) => (o || !pending) && onOpenChange(o)}>
+      <AlertDialogPopup>
+        <AlertDialogHeader>
+          <AlertDialogTitle className="break-words">{title}</AlertDialogTitle>
+          <AlertDialogDescription className="break-words">{body}</AlertDialogDescription>
+        </AlertDialogHeader>
+        {production && (
+          // biome-ignore lint/a11y/noLabelWithoutControl: the Checkbox renders the control inside the label
+          <label className="mx-6 mb-4 flex cursor-pointer items-center gap-2 text-sm">
+            <Checkbox checked={ok} onCheckedChange={(v) => setOk(v === true)} />
+            {t("deploy.confirm_production")}
+          </label>
+        )}
+        <AlertDialogFooter>
+          <AlertDialogClose render={<Button variant="outline" disabled={pending} />}>
+            {t("common.cancel")}
+          </AlertDialogClose>
+          <Button
+            variant={production ? "destructive" : "default"}
+            disabled={production && !ok}
+            loading={pending}
+            onClick={onConfirm}
+          >
+            {confirm}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogPopup>
+    </AlertDialog>
+  );
 }

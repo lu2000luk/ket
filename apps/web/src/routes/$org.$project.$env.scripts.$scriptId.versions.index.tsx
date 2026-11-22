@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { DeployDialog } from "@/components/scripts/deploy-dialog";
-import { EnvLink, StatusBadge, useBase, When } from "@/components/scripts/parts";
+import { ConfirmDialog, EnvLink, StatusBadge, useBase, When } from "@/components/scripts/parts";
 import { useScript } from "@/components/scripts/use-script";
 import { QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
@@ -42,6 +42,7 @@ function Versions() {
   });
   const [picked, setPicked] = useState<string[]>([]);
   const [deploying, setDeploying] = useState<ScriptVersion | null>(null);
+  const [rollingTo, setRollingTo] = useState<ScriptVersion | null>(null);
   const rollback = useOpMutation<Out<"scripts.rollback">>("scripts.rollback", {
     onSuccess: async (r) => {
       await invalidateOp(qc, "script_deployments.list");
@@ -50,6 +51,7 @@ function Versions() {
       else toast.success(t("versions.rolled_back", { env: env.name }));
     },
     onError: (e) => toast.error(e),
+    onSettled: () => setRollingTo(null),
   });
 
   if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} />;
@@ -69,7 +71,7 @@ function Versions() {
 
   return (
     <div className="flex flex-col gap-4 p-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-muted-foreground text-sm">{t("versions.body")}</p>
         <Button
           variant="outline"
@@ -88,80 +90,93 @@ function Versions() {
       ) : versions.length === 0 ? (
         <p className="text-muted-foreground text-sm">{t("versions.empty")}</p>
       ) : (
-        <Table aria-label={t("scripts.tab_versions")}>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="w-8">
-                <span className="sr-only">{t("versions.pick")}</span>
-              </TableHead>
-              <TableHead>#</TableHead>
-              <TableHead>{t("versions.status")}</TableHead>
-              <TableHead>{t("versions.message")}</TableHead>
-              <TableHead>{t("versions.commit")}</TableHead>
-              <TableHead>{t("versions.created")}</TableHead>
-              <TableHead>
-                <span className="sr-only">{t("versions.actions")}</span>
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {versions.map((v) => (
-              <TableRow key={v.id}>
-                <TableCell>
-                  <Checkbox
-                    checked={picked.includes(v.id ?? "")}
-                    onCheckedChange={() => toggle(v.id ?? "")}
-                    aria-label={t("versions.pick_n", { n: v.number ?? 0 })}
-                  />
-                </TableCell>
-                <TableCell>
-                  <EnvLink to={`/scripts/${scriptId}/versions/${v.id}`}>v{v.number}</EnvLink>
-                  {live?.version_id === v.id && (
-                    <span className="ms-2 text-success-foreground text-xs">
-                      {t("versions.live")}
-                    </span>
-                  )}
-                </TableCell>
-                <TableCell>
-                  <StatusBadge status={v.status} />
-                </TableCell>
-                <TableCell className="max-w-80 truncate">{v.message}</TableCell>
-                <TableCell>
-                  <code className="text-xs">{shortSha(v.git_sha)}</code>
-                </TableCell>
-                <TableCell>
-                  <When at={v.created_at} />
-                </TableCell>
-                <TableCell className="flex justify-end gap-2">
-                  {deploy && v.status === "ready" && live?.version_id !== v.id && (
-                    <>
-                      <Button size="xs" variant="outline" onClick={() => setDeploying(v)}>
-                        {t("versions.deploy")}
-                      </Button>
-                      {live && (
-                        <Button
-                          size="xs"
-                          variant="outline"
-                          loading={rollback.isPending && rollback.variables?.to_version_id === v.id}
-                          onClick={() =>
-                            rollback.mutate({
-                              env_id: env.id,
-                              script_id: scriptId,
-                              to_version_id: v.id,
-                            })
-                          }
-                        >
-                          {t("versions.rollback_to")}
-                        </Button>
-                      )}
-                    </>
-                  )}
-                </TableCell>
+        <div className="overflow-x-auto">
+          <Table aria-label={t("scripts.tab_versions")}>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-8">
+                  <span className="sr-only">{t("versions.pick")}</span>
+                </TableHead>
+                <TableHead>#</TableHead>
+                <TableHead>{t("versions.status")}</TableHead>
+                <TableHead>{t("versions.message")}</TableHead>
+                <TableHead>{t("versions.commit")}</TableHead>
+                <TableHead>{t("versions.created")}</TableHead>
+                <TableHead>
+                  <span className="sr-only">{t("versions.actions")}</span>
+                </TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {versions.map((v) => (
+                <TableRow key={v.id}>
+                  <TableCell>
+                    <Checkbox
+                      checked={picked.includes(v.id ?? "")}
+                      onCheckedChange={() => toggle(v.id ?? "")}
+                      aria-label={t("versions.pick_n", { n: v.number ?? 0 })}
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <EnvLink to={`/scripts/${scriptId}/versions/${v.id}`}>v{v.number}</EnvLink>
+                    {live?.version_id === v.id && (
+                      <span className="ms-2 text-success-foreground text-xs">
+                        {t("versions.live")}
+                      </span>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    <StatusBadge status={v.status} />
+                  </TableCell>
+                  <TableCell className="max-w-80 truncate" title={v.message ?? undefined}>
+                    {v.message}
+                  </TableCell>
+                  <TableCell>
+                    <code className="text-xs">{shortSha(v.git_sha)}</code>
+                  </TableCell>
+                  <TableCell>
+                    <When at={v.created_at} />
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex justify-end gap-2">
+                      {deploy && v.status === "ready" && live?.version_id !== v.id && (
+                        <>
+                          <Button size="xs" variant="outline" onClick={() => setDeploying(v)}>
+                            {t("versions.deploy")}
+                          </Button>
+                          {live && (
+                            <Button
+                              size="xs"
+                              variant="outline"
+                              disabled={rollback.isPending}
+                              onClick={() => setRollingTo(v)}
+                            >
+                              {t("versions.rollback_to")}
+                            </Button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       )}
+      <ConfirmDialog
+        open={rollingTo !== null}
+        onOpenChange={(o) => !o && setRollingTo(null)}
+        title={t("versions.confirm_rollback", { n: rollingTo?.number ?? 0, env: env.name })}
+        body={t("versions.confirm_rollback_body", { n: rollingTo?.number ?? 0, env: env.name })}
+        confirm={t("versions.rollback_to")}
+        production={env.kind === "production"}
+        pending={rollback.isPending}
+        onConfirm={() =>
+          rollingTo &&
+          rollback.mutate({ env_id: env.id, script_id: scriptId, to_version_id: rollingTo.id })
+        }
+      />
       {script.data && deploying && (
         <DeployDialog
           open

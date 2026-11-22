@@ -1,5 +1,13 @@
-import { describe, expect, it } from "vitest";
-import { manifestHooks, parseValue, versionInput, versionKey } from "./scripts";
+import { describe, expect, it, vi } from "vitest";
+import type { Api } from "./api";
+import {
+  buildVersion,
+  jsonProblems,
+  manifestHooks,
+  parseValue,
+  versionInput,
+  versionKey,
+} from "./scripts";
 
 describe("lib/scripts", () => {
   it("splits editor files into a version build input", () => {
@@ -41,5 +49,25 @@ describe("lib/scripts", () => {
       "crash.report",
     ]);
     expect(manifestHooks(undefined)).toEqual([]);
+  });
+
+  it("reports malformed package.json / script.json instead of building without them", async () => {
+    expect(jsonProblems({ "index.ts": "x", "package.json": '{"a":1}' })).toEqual([]);
+    expect(jsonProblems({ "package.json": "{", "script.json": "[]" }).map((d) => d.file)).toEqual([
+      "package.json",
+      "script.json",
+    ]);
+    const op = vi.fn();
+    const v = await buildVersion({ op } as unknown as Api, "prj", "scr", { "package.json": "{" });
+    expect(v.status).toBe("failed");
+    expect(v.diagnostics?.[0]).toMatchObject({ file: "package.json", line: 1 });
+    expect(op).not.toHaveBeenCalled();
+  });
+
+  it("a build still running after the wait loop resolves as building, not failed", async () => {
+    const op = vi.fn(async () => ({ id: "scv_1", status: "building" }));
+    const v = await buildVersion({ op } as unknown as Api, "prj", "scr", { "index.ts": "x" });
+    expect(v.status).toBe("building");
+    expect(op).toHaveBeenCalledTimes(7);
   });
 });

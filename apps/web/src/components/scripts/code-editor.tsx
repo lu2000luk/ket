@@ -34,6 +34,14 @@ for (const d of [ts.typescriptDefaults, ts.javascriptDefaults]) {
 }
 ts.typescriptDefaults.addExtraLib(ketTypes, "file:///node_modules/@ket/script-types/index.d.ts");
 ts.javascriptDefaults.addExtraLib(ketTypes, "file:///node_modules/@ket/script-types/index.d.ts");
+// shortcut: URL and npm: imports type as `any` (no TS2307 squiggles on code that builds); serve the `.d.ts` of the
+// script's pinned imports (08 §2.4) when the script-types endpoint lands
+const REMOTE_MODULES =
+  'declare module "https://*";\ndeclare module "http://*";\ndeclare module "npm:*";\n';
+ts.typescriptDefaults.addExtraLib(REMOTE_MODULES, "file:///node_modules/@ket/remote-modules.d.ts");
+ts.javascriptDefaults.addExtraLib(REMOTE_MODULES, "file:///node_modules/@ket/remote-modules.d.ts");
+
+const isDark = () => document.documentElement.classList.contains("dark");
 
 let overlay: monaco.IDisposable[] = [];
 /** The project overlay (`.ket/env.d.ts` from script_types.generate): typed config keys, models, connectors. */
@@ -91,12 +99,21 @@ export default function CodeEditor({
       tabSize: 2,
       scrollBeyondLastLine: false,
       ariaLabel: label,
-      theme: document.documentElement.classList.contains("dark") ? "vs-dark" : "vs",
+      theme: isDark() ? "vs-dark" : "vs",
     });
     editor.current = ed;
+    // follow the app theme (account appearance, OS change) without a remount
+    const themeObserver = new MutationObserver(() =>
+      monaco.editor.setTheme(isDark() ? "vs-dark" : "vs"),
+    );
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
     const sub = ed.onDidChangeModelContent(() => change.current?.(ed.getValue()));
     ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => save.current?.());
     return () => {
+      themeObserver.disconnect();
       sub.dispose();
       ed.dispose();
       editor.current = null;
@@ -104,6 +121,15 @@ export default function CodeEditor({
   }, [label]);
 
   useEffect(() => setOverlay(typesOverlay), [typesOverlay]);
+
+  // models of a root (script dir @ branch) go when the editor leaves it, so a long session does not pile them up
+  useEffect(
+    () => () => {
+      for (const m of monaco.editor.getModels())
+        if (m.uri.path.startsWith(`/${root}/`)) m.dispose();
+    },
+    [root],
+  );
 
   useEffect(() => {
     const ed = editor.current;
@@ -125,10 +151,11 @@ export default function CodeEditor({
         .map((d: Diagnostic) => ({
           severity: SEVERITY[d.severity ?? "error"] ?? monaco.MarkerSeverity.Error,
           message: `${d.source ?? "build"}: ${d.message ?? ""}`,
-          startLineNumber: d.line ?? 1,
-          startColumn: d.column ?? 1,
-          endLineNumber: d.line ?? 1,
-          endColumn: (d.column ?? 1) + 1,
+          // Monaco positions start at 1; a server 0 would drop the marker
+          startLineNumber: Math.max(1, d.line ?? 1),
+          startColumn: Math.max(1, d.column ?? 1),
+          endLineNumber: Math.max(1, d.line ?? 1),
+          endColumn: Math.max(1, d.column ?? 1) + 1,
         }));
       monaco.editor.setModelMarkers(m, "ket-build", markers);
     }

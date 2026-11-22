@@ -14,6 +14,13 @@ export const scripts = {
   "canary.stable": "Stable",
   "canary.stats": "{n} invocations · {errors} errors ({rate} %) · p99 {p99}",
   "canary.title": "Canary at {percent} %",
+  "canary.confirm_promote": "Promote the canary to 100 % in {env}?",
+  "canary.confirm_promote_body":
+    "Every invocation then runs {version}; the current stable version stops serving.",
+  "canary.confirm_rollback": "Roll back the canary in {env}?",
+  "canary.confirm_rollback_body":
+    "{version} stops serving; all traffic goes back to the stable version.",
+  "canary.confirm_share": "Set the canary share in {env} to {percent} %?",
   "common.next": "Next",
   "common.previous": "Previous",
   "configs.bad_default": "The default is not a valid {type}.",
@@ -81,6 +88,7 @@ export const scripts = {
   "deploy.body":
     "Builds the code, then deploys it. A deploy commits onto the environment's branch; a protected environment waits for a second member's approval.",
   "deploy.build_failed": "The build failed; see the diagnostics in the editor.",
+  "deploy.build_slow": "The build is still running after a minute; try again shortly.",
   "deploy.building": "Building…",
   "deploy.canary": "Canary",
   "deploy.canary_body":
@@ -107,6 +115,8 @@ export const scripts = {
   "deployments.rollback": "Roll back stable",
   "deployments.rollback_reason": "Rollback reason",
   "deployments.rolled_back": "Rolled back",
+  "deployments.confirm_rollback": "Roll back the stable version in {env}?",
+  "deployments.confirm_rollback_body": "The previous stable version serves again right away.",
   "deployments.rollout": "Rollout",
   "deployments.status": "Status",
   "deployments.track": "Track",
@@ -136,6 +146,23 @@ export const scripts = {
   "editor.new_on_branch": "This script has no files on {branch} yet; Save creates them.",
   "editor.save": "Save ({count})",
   "editor.save_failed": "Save failed",
+  "editor.branch_env": "Branches under env/ belong to environments; pick another name.",
+  "editor.branch_moved":
+    "{branch} moved since you started editing (a push or another save). Your edits are kept; Save is refused until you apply them on the new head.",
+  "editor.rebase": "Apply my edits on the new head",
+  "editor.branches_truncated": "Showing the first 200 branches.",
+  "editor.delete": "Delete",
+  "editor.delete_file_body":
+    "The file leaves the working copy; Save commits the deletion to {branch}.",
+  "editor.leave_unsaved": "You have unsaved changes. Leave and discard them?",
+  "editor.no_file_open": "No file open. Add one from the file list.",
+  "editor.no_files": "No files yet.",
+  "editor.path_invalid": "Use a relative path without spaces, empty parts, . or ..",
+  "editor.path_taken": "A file or folder with this path already exists.",
+  "editor.too_large": "too large to edit",
+  "editor.tree_truncated":
+    "This directory has more than 10,000 entries; only the first ones are shown.",
+  "editor.unknown_branch": "{branch} does not exist yet; Save creates it.",
   "editor.saved": "Committed {sha} to {branch}",
   "elixir.body":
     "Elixir hook modules run in the server itself (trusted code): build a version, load it on every node, dry-run it.",
@@ -262,6 +289,7 @@ export const scripts = {
   "invocations.live": "Live",
   "invocations.logs": "Logs",
   "invocations.no_logs": "No log lines.",
+  "invocations.older_logs": "Older",
   "invocations.open": "Open invocation {id}",
   "invocations.replay": "Replay",
   "invocations.replayable": "replayable",
@@ -402,6 +430,7 @@ export const scripts = {
   "test.bridge_live": "Live reads (writes never happen)",
   "test.bridge_mock": "Mocks",
   "test.build_failed": "The build failed; fix the diagnostics first.",
+  "test.build_slow": "The build is still running after a minute; run the test again shortly.",
   "test.code": "Code",
   "test.code_deployed": "Deployed in {env}",
   "test.code_editor": "Editor (unsaved)",
@@ -448,5 +477,7 @@ export const scripts = {
   "versions.pick_n": "Pick version {n}",
   "versions.rollback_to": "Roll back to this",
   "versions.rolled_back": "Rolled back in {env}",
+  "versions.confirm_rollback": "Roll back {env} to v{n}?",
+  "versions.confirm_rollback_body": "v{n} replaces the live stable version in {env} right away.",
   "versions.status": "Status",
 } as const;

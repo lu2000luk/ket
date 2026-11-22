@@ -48,7 +48,7 @@ function VersionPage() {
         v{ver.number} <StatusBadge status={ver.status} />
         <code className="text-muted-foreground text-xs">{ver.id}</code>
       </h2>
-      <dl className="grid grid-cols-4 gap-3 text-sm">
+      <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
         <Fact label={t("versions.created")}>
           <When at={ver.created_at} />
         </Fact>
@@ -72,7 +72,7 @@ function VersionPage() {
           </CardPanel>
         </Card>
       )}
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Card>
           <CardHeader>
             <CardTitle>{t("versions.hooks")}</CardTitle>

@@ -56,7 +56,8 @@ export function TestPanel({
   async function run() {
     setError(null);
     setResult(null);
-    const fx = parseJson(fixture, {});
+    // the fixture is only sent (and only checked) in fixture mode
+    const fx = mode === "fixture" ? parseJson(fixture, {}) : ({ ok: true, value: {} } as const);
     const mk = parseJson(mocks, undefined);
     if (!fx.ok) return setError(t("test.bad_fixture", { error: fx.error }));
     if (!mk.ok) return setError(t("test.bad_mocks", { error: mk.error }));
@@ -67,7 +68,7 @@ export function TestPanel({
         const v = await build();
         const key = v.status === "ready" ? versionKey(v, env.id) : null;
         if (!key) {
-          setError(t("test.build_failed"));
+          setError(t(v.status === "building" ? "test.build_slow" : "test.build_failed"));
           return;
         }
         input.version_key = key;
@@ -205,10 +206,10 @@ export function TestResult({ result }: { result: Result }) {
       {result.logs.length > 0 && (
         <>
           <h3 className="font-medium">{t("test.logs")}</h3>
-          <ol className="flex flex-col gap-0.5 rounded-md border bg-muted p-2 font-mono text-xs">
+          <ol className="flex max-h-64 flex-col gap-0.5 overflow-auto rounded-md border bg-muted p-2 font-mono text-xs">
             {result.logs.map((l, i) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: log lines have no id
-              <li key={i}>
+              <li key={i} className="whitespace-pre-wrap break-all">
                 <span className="text-muted-foreground">{String(l.level ?? "info")}</span>{" "}
                 {String(l.message ?? "")}
               </li>
@@ -254,8 +255,10 @@ export function Spans({ spans }: { spans: Record<string, unknown>[] }) {
       <ol className="flex flex-col gap-1">
         {rows.map((r, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: spans have no id
-          <li key={i} className="grid grid-cols-[9rem_1fr_4rem] items-center gap-2 text-xs">
-            <span className="truncate font-mono">{r.op}</span>
+          <li key={i} className="grid grid-cols-[9rem_1fr_auto] items-center gap-2 text-xs">
+            <span className="truncate font-mono" title={r.op}>
+              {r.op}
+            </span>
             <span className="relative h-2 rounded bg-muted" aria-hidden>
               <span
                 className={`absolute h-2 rounded ${r.status === "ok" ? "bg-primary" : "bg-destructive"}`}

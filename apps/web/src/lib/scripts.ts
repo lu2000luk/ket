@@ -72,6 +72,23 @@ export function versionInput(files: Record<string, string>) {
   return out;
 }
 
+/**
+ * `package.json` / `script.json` that are not JSON objects: the build would silently drop them (no deps, default
+ * entry), so the editor reports them as diagnostics before building.
+ */
+export function jsonProblems(files: Record<string, string>): Diagnostic[] {
+  return ["package.json", "script.json"]
+    .filter((p) => p in files && parseObject(files[p]) === null)
+    .map((p) => ({
+      source: "json",
+      severity: "error",
+      file: p,
+      line: 1,
+      column: 1,
+      message: `${p} is not a valid JSON object`,
+    }));
+}
+
 /** The runtime version key of a ready version in an env (`scv_<id>:<sha12>:<env_id>`, 03 §3.3). */
 export function versionKey(v: ScriptVersion, envId: string): string | null {
   if (!v.id || !v.bundle_sha256) return null;
@@ -80,7 +97,8 @@ export function versionKey(v: ScriptVersion, envId: string): string | null {
 
 /**
  * Builds the editor files as a version (deduped by tree on the server) and waits for its build. Resolves to the
- * version, `ready` or `failed` with its diagnostics.
+ * version: `ready`, `failed` with its diagnostics (also, without a server call, for malformed package.json or
+ * script.json), or still `building` when it did not finish within a minute.
  */
 export async function buildVersion(
   api: Api,
@@ -89,6 +107,8 @@ export async function buildVersion(
   files: Record<string, string>,
   message?: string,
 ): Promise<ScriptVersion> {
+  const problems = jsonProblems(files);
+  if (problems.length > 0) return { status: "failed", diagnostics: problems } as ScriptVersion;
   let v = await api.op<ScriptVersion>("script_versions.create", {
     project_id: projectId,
     script_id: scriptId,

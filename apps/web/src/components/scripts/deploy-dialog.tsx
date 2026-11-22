@@ -70,7 +70,7 @@ export function DeployDialog({
       setBusy(t("deploy.building"));
       const v = await version();
       if (v.status !== "ready") {
-        setError(t("deploy.build_failed"));
+        setError(t(v.status === "building" ? "deploy.build_slow" : "deploy.build_failed"));
         return;
       }
       setBusy(t("deploy.deploying"));
@@ -113,11 +113,14 @@ export function DeployDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    // no dismiss mid-submit: the deploy would still land and navigate away under a closed dialog
+    <Dialog open={open} onOpenChange={(o) => (o || !busy) && onOpenChange(o)}>
       <DialogPopup className="max-w-lg">
         <form onSubmit={submit}>
           <DialogHeader>
-            <DialogTitle>{t("deploy.title", { name: script.name ?? "" })}</DialogTitle>
+            <DialogTitle className="break-words">
+              {t("deploy.title", { name: script.name ?? "" })}
+            </DialogTitle>
             <DialogDescription>{t("deploy.body")}</DialogDescription>
           </DialogHeader>
           <DialogPanel className="flex flex-col gap-4">
@@ -140,7 +143,7 @@ export function DeployDialog({
               ]}
             />
             {track === "canary" && (
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <Field>
                   <FieldLabel>{t("deploy.percent")}</FieldLabel>
                   <Input
@@ -166,7 +169,7 @@ export function DeployDialog({
                     onChange={(e) => setEvery(e.target.value)}
                   />
                 </Field>
-                <FieldDescription className="col-span-3">
+                <FieldDescription className="sm:col-span-3">
                   {t("deploy.canary_body")}
                 </FieldDescription>
               </div>
@@ -176,14 +179,11 @@ export function DeployDialog({
               <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
             </Field>
             {production && (
-              <div className="flex items-center gap-2 text-sm">
-                <Checkbox
-                  checked={confirmed}
-                  onCheckedChange={(v) => setConfirmed(v === true)}
-                  aria-label={t("deploy.confirm_production")}
-                />
+              // biome-ignore lint/a11y/noLabelWithoutControl: the Checkbox renders the control inside the label
+              <label className="flex cursor-pointer items-center gap-2 text-sm">
+                <Checkbox checked={confirmed} onCheckedChange={(v) => setConfirmed(v === true)} />
                 {t("deploy.confirm_production")}
-              </div>
+              </label>
             )}
             {busy && (
               <p role="status" className="text-muted-foreground text-sm">
@@ -197,7 +197,9 @@ export function DeployDialog({
             )}
           </DialogPanel>
           <DialogFooter>
-            <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>
+            <DialogClose render={<Button variant="outline" disabled={!!busy} />}>
+              {t("common.cancel")}
+            </DialogClose>
             <Button
               type="submit"
               variant={production ? "destructive" : "default"}

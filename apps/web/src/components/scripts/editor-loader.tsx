@@ -24,7 +24,11 @@ export function CodeEditor(props: CodeEditorProps) {
   return (
     <Suspense
       fallback={
-        <Skeleton className="h-full min-h-80 w-full" aria-label={t("scripts.editor_loading")} />
+        <Skeleton
+          className="h-full min-h-80 w-full"
+          role="status"
+          aria-label={t("scripts.editor_loading")}
+        />
       }
     >
       <Lazy {...props} />

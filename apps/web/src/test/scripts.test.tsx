@@ -303,7 +303,7 @@ describe("invocations", () => {
       { api: a },
     );
     expect(await findByText("x is undefined")).toBeTruthy();
-    await user.click(await findByRole("button", { name: "Open invocation inv_1" }));
+    await user.click(await findByRole("button", { name: /Open invocation inv_1/ }));
     expect(await findByText("boom line")).toBeTruthy();
     expect(await findByText("kv.get")).toBeTruthy();
     await user.click(await findByRole("button", { name: "Replay" }));
@@ -450,5 +450,141 @@ describe("configs, secrets, jobs", () => {
         { env_id: "env_production", id: 42 },
       ]),
     );
+  });
+});
+
+describe("review fixes (#101)", () => {
+  it("keeps unsaved edits when the branch head moves, and saves against the head they started from", async () => {
+    let head = HEAD;
+    let commit: OpInput | null = null;
+    const a = api({
+      "git_refs.list": () => ({
+        refs: [{ name: "refs/heads/env/production", sha: head }],
+        next: null,
+      }),
+      "git_commits.create": (i) => {
+        commit = i;
+        throw new ApiError(409, "conflict", "the branch moved");
+      },
+    });
+    const { findByLabelText, findByText, getByRole, user, queryClient } = renderRoute(
+      "/acme/app/production/scripts/hello",
+      { api: a },
+    );
+    // the lazy editor chunk can take a moment when this test runs alone
+    const code = await findByLabelText("Editor: index.ts", {}, { timeout: 5000 });
+    await user.clear(code);
+    await user.type(code, "mine");
+    head = "d".repeat(40);
+    await queryClient.invalidateQueries({ queryKey: ["git_refs.list"] });
+    expect(await findByText(/moved since you started editing/)).toBeTruthy();
+    expect(((await findByLabelText("Editor: index.ts")) as HTMLTextAreaElement).value).toBe("mine");
+    await user.click(getByRole("button", { name: "Save (1)" }));
+    await waitFor(() => expect(commit).toMatchObject({ parent: HEAD }));
+    await user.click(getByRole("button", { name: "Apply my edits on the new head" }));
+    await user.click(getByRole("button", { name: "Save (1)" }));
+    await waitFor(() => expect(commit).toMatchObject({ parent: "d".repeat(40) }));
+  });
+
+  it("asks before deleting a file and rejects a path that already exists", async () => {
+    const { findByRole, getByRole, getByLabelText, findByText, queryByRole, user } = renderRoute(
+      "/acme/app/production/scripts/hello",
+      { api: api() },
+    );
+    await user.click(await findByRole("button", { name: "Delete script.json" }));
+    expect(await findByText(/Save commits the deletion/)).toBeTruthy();
+    await user.click(getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(queryByRole("button", { name: "script.json" })).toBeNull());
+    await user.click(getByRole("button", { name: "New file" }));
+    await user.type(getByLabelText("File path"), "index.ts");
+    expect(await findByText("A file or folder with this path already exists.")).toBeTruthy();
+    expect(getByRole("button", { name: "Add file" })).toHaveProperty("disabled", true);
+  });
+
+  it("replays with a malformed fixture (the fixture is not used in replay mode)", async () => {
+    let test: OpInput | null = null;
+    const a = api({
+      "scripts.test": (i) => {
+        test = i;
+        return { inv_id: "inv_t", status: "ok", effects: [], would_do: [], logs: [] };
+      },
+    });
+    const { findByLabelText, findByRole, getByLabelText, user } = renderRoute(
+      "/acme/app/production/scripts/hello",
+      { api: a },
+    );
+    const fixture = await findByLabelText("ctx fixture (JSON)");
+    await user.clear(fixture);
+    await user.type(fixture, "{{");
+    await user.click(await findByRole("tab", { name: "Replay" }));
+    await user.type(getByLabelText("Captured invocation id"), "inv_9");
+    await user.click(await findByRole("button", { name: "Run test" }));
+    await waitFor(() => expect(test).toMatchObject({ from: { inv_id: "inv_9" } }));
+  });
+
+  it("promoting a production canary needs a confirmation that names the env", async () => {
+    let promoted: OpInput | null = null;
+    const a = api({
+      "script_deployments.list": (i) => ({
+        deployments: [
+          {
+            id: `dep_${i.track}`,
+            track: i.track,
+            status: "active",
+            version_id: i.track === "canary" ? "scv_2" : "scv_1",
+            rollout_bp: i.track === "canary" ? 1000 : 10_000,
+            created_at: "2026-11-22T10:00:00Z",
+          },
+        ],
+        next: null,
+      }),
+      "scripts.canary_status": () => ({
+        deployment: { rollout_bp: 1000 },
+        action: "hold",
+        reason: "",
+        stable: { version_id: "scv_1", n: 10, errors: 0, err: 0, p99_us: 100 },
+        canary: { version_id: "scv_2", n: 2, errors: 0, err: 0, p99_us: 100 },
+      }),
+      "scripts.promote": (i) => {
+        promoted = i;
+        return { deployment: { id: "dep_x" } };
+      },
+    });
+    const { findByRole, getByRole, user } = renderRoute(
+      "/acme/app/production/scripts/hello/deployments",
+      { api: a },
+    );
+    await user.click(await findByRole("button", { name: "Promote to 100 %" }));
+    const dialog = await findByRole("alertdialog");
+    expect(within(dialog).getByText("Promote the canary to 100 % in Production?")).toBeTruthy();
+    const ok = within(dialog).getByRole("button", { name: "Promote to 100 %" });
+    expect(ok).toHaveProperty("disabled", true);
+    expect(promoted).toBeNull();
+    await user.click(within(dialog).getByText("I understand this deploys to production"));
+    await user.click(ok);
+    await waitFor(() => expect(promoted).toEqual({ env_id: "env_production", script_id: "hello" }));
+    expect(getByRole("button", { name: "Roll back canary" })).toBeTruthy();
+  });
+
+  it("flipping 'Replayable only' starts again from the first page", async () => {
+    const calls: OpInput[] = [];
+    const a = api({
+      "script_invocations.list": (i) => {
+        calls.push(i);
+        return {
+          invocations: [{ inv_id: `inv_${calls.length}`, hook: "h", status: "ok", wall_us: 1 }],
+          next: "cur_2",
+        };
+      },
+    });
+    const { findByRole, getByRole, user } = renderRoute(
+      "/acme/app/production/scripts/hello/invocations",
+      { api: a },
+    );
+    await user.click(await findByRole("button", { name: "Next" }));
+    await waitFor(() => expect(calls.some((c) => c.after === "cur_2")).toBe(true));
+    await user.click(getByRole("switch", { name: "Replayable only" }));
+    await waitFor(() => expect(calls.at(-1)).toMatchObject({ captured: true }));
+    expect(calls.at(-1)?.after).toBeUndefined();
   });
 });
