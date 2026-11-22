@@ -54,11 +54,11 @@ defmodule KetWeb.ApiSpecTest do
     assert update["x-ket-permission"] == "flags:write"
     refute Map.has_key?(update, "x-ket-page")
 
-    # every Op with `limit`/`after` and one array in its output is pageable
+    # every Op with `limit`/`after` and one array in its output (or its `page_items`) is pageable
     pageable =
       for op <- Ket.Ops.all(),
           Map.has_key?(op.input.schema().properties, :after),
-          do: {op.name, KetWeb.ApiSpec.page(op.input.schema(), op.output.schema())}
+          do: {op.name, KetWeb.ApiSpec.page(op.input.schema(), op.output.schema(), op.page_items)}
 
     assert pageable != []
 

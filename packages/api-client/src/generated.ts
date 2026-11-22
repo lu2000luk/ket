@@ -4943,7 +4943,7 @@ export interface Ops {
       /** or the user's `usr_` id */
       user_id?: string;
     };
-    output: Schemas["FlagsListUserOverridesOutput"];
+    output: Schemas["FlagsListUserOverridesOutput"]; page: "overrides";
   };
   /** Pause a rollout plan */
   "flags.pause_rollout": {
@@ -8270,7 +8270,7 @@ export const routes: { readonly [N in keyof Ops]: Route } = {
   "flags.list_revisions": {"method":"GET","path":"/api/v1/environments/{env_id}/flags/{key}/revisions","pathParams":["env_id","key"],"query":{"before":"number","definition":"boolean","include_state":"boolean","limit":"number"},"body":false,"stream":false,"page":null,"permission":"flags:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
   "flags.list_rollout_plans": {"method":"GET","path":"/api/v1/environments/{env_id}/rollout-plans","pathParams":["env_id"],"query":{"after":"string","key":"string","limit":"number","status":"string"},"body":false,"stream":false,"page":"plans","permission":"flags:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
   "flags.list_scheduled_changes": {"method":"GET","path":"/api/v1/environments/{env_id}/scheduled-changes","pathParams":["env_id"],"query":{"after":"string","key":"string","limit":"number","status":"string"},"body":false,"stream":false,"page":"scheduled_changes","permission":"flags:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
-  "flags.list_user_overrides": {"method":"GET","path":"/api/v1/environments/{env_id}/flag_overrides","pathParams":["env_id"],"query":{"after":"string","app_user_id":"string","limit":"number","user_id":"string"},"body":false,"stream":false,"page":null,"permission":"flags:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
+  "flags.list_user_overrides": {"method":"GET","path":"/api/v1/environments/{env_id}/flag_overrides","pathParams":["env_id"],"query":{"after":"string","app_user_id":"string","limit":"number","user_id":"string"},"body":false,"stream":false,"page":"overrides","permission":"flags:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"deprecated":false},
   "flags.pause_rollout": {"method":"POST","path":"/api/v1/environments/{env_id}/flags/{key}/rollout-plans/{rule_id}/pause","pathParams":["env_id","key","rule_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"flags:write","scope":"environment","risk":"write","confirm":"production","dryRun":false,"deprecated":false},
   "flags.restore": {"method":"POST","path":"/api/v1/projects/{project_id}/flags/{key}/restore","pathParams":["project_id","key"],"query":{},"body":false,"stream":false,"page":null,"permission":"flags:write","scope":"project","risk":"write","confirm":"destructive","dryRun":false,"deprecated":false},
   "flags.restore_revision": {"method":"POST","path":"/api/v1/environments/{env_id}/flags/{key}/revisions/{version}/restore","pathParams":["env_id","key","version"],"query":{},"body":false,"stream":false,"page":null,"permission":"flags:write","scope":"environment","risk":"write","confirm":"production","dryRun":false,"deprecated":false},

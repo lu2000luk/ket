@@ -82,6 +82,11 @@ defmodule Ket.Op do
                 "the output holds a secret (shown once): an `Idempotency-Key` retry is a `conflict`, the body is never stored"
             ],
             long_running: [type: :boolean, default: false],
+            page_items: [
+              type: :atom,
+              default: nil,
+              doc: "a list Op whose output has several arrays: the one it pages (`x-ket-page`)"
+            ],
             deprecated: [
               type: :any,
               default: nil,

@@ -69,6 +69,7 @@ defmodule Ket.Ops.Flags.ListUserOverrides do
     http: {:get, "/api/v1/environments/:env_id/flag_overrides"},
     risk: :read,
     toolset: :flags,
+    page_items: :overrides,
     examples: [
       %{
         input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", app_user_id: "u_42"},

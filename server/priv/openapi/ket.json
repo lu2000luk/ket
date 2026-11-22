@@ -37068,6 +37068,10 @@
           "flags"
         ],
         "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "overrides"
+        },
         "x-ket-permission": "flags:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
