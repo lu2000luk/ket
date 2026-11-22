@@ -326,26 +326,25 @@ defmodule KetWeb.AI.Proxy do
               |> put_resp_header("content-type", ctype)
               |> send_resp(r.status, out)
 
-            usage = Usage.normalize(ctx.egress, u)
-
             emit(
               ctx,
               n,
-              %{
-                status: :ok,
-                http_status: r.status,
-                usage: usage || estimated(nil, ctx, 0),
-                usage_estimated: usage == nil,
-                finish_reason: finish
-              },
+              Map.merge(
+                %{status: :ok, http_status: r.status, finish_reason: finish},
+                billed(ctx, u)
+              ),
               now_us(),
               t_sent - ctx.t0 + (now_us() - t_done)
             )
 
             conn
 
+          # the provider answered (and billed) but Ket cannot render it: a 502 that keeps the usage
           {:error, e} ->
-            fail(conn, ctx, e, n)
+            conn = AI.error(conn, ctx.req.format, e, ctx.rid)
+            fields = %{status: :upstream_error, error: e.code, http_status: e.status}
+            emit(ctx, n, Map.merge(fields, billed(ctx, u)), now_us(), 0)
+            conn
         end
 
       {:error, :too_large} ->
@@ -362,6 +361,14 @@ defmodule KetWeb.AI.Proxy do
       {:error, _} ->
         fail(conn, ctx, Error.new(:upstream_error, "the provider closed the connection"), n)
     end
+  end
+
+  # count_tokens calls are free: no usage, so they are never costed or budgeted
+  defp billed(%{req: %{op: :count_tokens}}, _u), do: %{}
+
+  defp billed(ctx, u) do
+    usage = Usage.normalize(ctx.egress, u)
+    %{usage: usage || estimated(nil, ctx, 0), usage_estimated: usage == nil}
   end
 
   defp client_body(%{translated: false}, r, body),
@@ -405,7 +412,8 @@ defmodule KetWeb.AI.Proxy do
     scan = Scan.finish(acc.scan)
     exact = status == :ok or acc.action == :drain
     usage = Scan.usage(scan)
-    status = if status == :ok and scan.error, do: :upstream_error, else: status
+    failed = scan.error || (acc.tr != nil and acc.tr.failed)
+    status = if status == :ok and failed, do: :upstream_error, else: status
 
     emit(
       ctx,

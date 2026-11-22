@@ -617,4 +617,169 @@ defmodule Ket.AI.TranslateTest do
     {path, text} = AiParams.output()
     assert File.read!(path) == text, "#{path} is stale: run `mix ket.gen.ai_params`"
   end
+
+  # --- review D #74 regressions -----------------------------------------------------------------------------------
+
+  defp chat_req(body),
+    do: %{format: :oa_chat, model: "m", stream: false, body: Map.put(body, "model", "m")}
+
+  test "media inlining is capped per request before any fetch" do
+    images =
+      for i <- 1..17,
+          do: %{"type" => "image_url", "image_url" => %{"url" => "https://x.test/#{i}.png"}}
+
+    body = %{"messages" => [%{"role" => "user", "content" => images}]}
+
+    assert {:error, %{code: :invalid_input, message: msg}} =
+             Translate.request(
+               chat_req(body),
+               :gm_gen,
+               target(:google, "gemini-3-flash"),
+               :strict
+             )
+
+    assert msg =~ "at most 16"
+  end
+
+  test "an untranslatable provider response is an upstream error" do
+    raw =
+      ~s({"candidates":[{"content":{"role":"model","parts":[{"executableCode":{"code":"1"}}]},"finishReason":"STOP"}]})
+
+    assert {:error, %{code: :upstream_error}} = Translate.response(:gm_gen, :oa_chat, raw)
+  end
+
+  test "a stream cut before its stop reason ends with the error event and failed" do
+    bin =
+      ~s(event: message_start
+data: {"type":"message_start","message":{"id":"m","model":"c"}}
+
+) <>
+        ~s(event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"hi"}}
+
+)
+
+    {_, s} = TStream.feed(TStream.new(:an_msg, :oa_chat, "air_test"), bin)
+    {out, s} = TStream.finish(s)
+    assert s.failed
+    assert IO.iodata_to_binary(out) =~ "ended the stream early"
+  end
+
+  test "a codec failure mid-stream ends the client stream with the error event" do
+    bin = ~s(data: {"choices":[{"delta":{"content":"hi"}}],"usage":{"cost":1}}
+
+)
+    s = TStream.new(:oa_chat, :an_msg, "air_test")
+    # a decoder that raises stands in for any odd upstream shape
+    s = %{s | dec_mod: Ket.AI.TranslateTest.Boom}
+    {out, s} = TStream.feed(s, bin)
+    assert s.failed and s.ended
+    assert IO.iodata_to_binary(out) =~ "cannot be translated"
+  end
+
+  test "a Gemini stream blocked by promptFeedback stops with content_filter" do
+    bin = ~s(data: {"promptFeedback":{"blockReason":"SAFETY"}}
+
+)
+    {out, s} = TStream.feed(TStream.new(:gm_gen, :an_msg, "air_test"), bin)
+    {tail, s} = TStream.finish(s)
+    refute s.failed
+    assert IO.iodata_to_binary([out, tail]) =~ ~s("stop_reason":"refusal")
+  end
+
+  test "decoders keep order with reversed accumulators (system prefix, tool calls, consecutive items)" do
+    body = %{
+      "messages" => [
+        %{"role" => "system", "content" => "a"},
+        %{"role" => "developer", "content" => "b"},
+        %{"role" => "user", "content" => "q"},
+        %{
+          "role" => "assistant",
+          "tool_calls" =>
+            for(
+              n <- ["f1", "f2", "f3"],
+              do: %{
+                "id" => n,
+                "type" => "function",
+                "function" => %{"name" => n, "arguments" => "{}"}
+              }
+            )
+        }
+      ]
+    }
+
+    {:ok, %{body: up}} =
+      Translate.request(
+        chat_req(body),
+        :an_msg,
+        target(:anthropic, "claude-sonnet-5-5"),
+        :lenient
+      )
+
+    assert [%{"text" => "a"}, %{"text" => "b"}] = up["system"]
+    [_, %{"content" => calls}] = up["messages"]
+    assert for(%{"id" => id} <- calls, do: id) == ["f1", "f2", "f3"]
+
+    resp = %{
+      format: :oa_resp,
+      model: "m",
+      stream: false,
+      body: %{
+        "model" => "m",
+        "instructions" => "i",
+        "input" => [
+          %{"role" => "system", "content" => "s"},
+          %{"role" => "user", "content" => "q"},
+          %{
+            "type" => "message",
+            "role" => "assistant",
+            "content" => [%{"type" => "output_text", "text" => "t"}]
+          },
+          %{"type" => "function_call", "call_id" => "c1", "name" => "f", "arguments" => "{}"},
+          %{"type" => "function_call", "call_id" => "c2", "name" => "f", "arguments" => "{}"},
+          %{"type" => "function_call_output", "call_id" => "c1", "output" => "r1"},
+          %{"type" => "function_call_output", "call_id" => "c2", "output" => "r2"}
+        ]
+      }
+    }
+
+    {:ok, %{ir: ir}} =
+      Translate.request(resp, :an_msg, target(:anthropic, "claude-sonnet-5-5"), :lenient)
+
+    assert [{:text, "i", _}, {:text, "s", _}] = ir.system
+    [_, %{role: :assistant, content: a}, %{role: :tool, content: t}] = ir.messages
+    assert [{:text, "t", _}, {:tool_use, "c1", _, _}, {:tool_use, "c2", _, _}] = a
+    assert [{:tool_result, "c1", _, _, _}, {:tool_result, "c2", _, _, _}] = t
+  end
+
+  test "Gemini history without ids matches responses to the oldest unanswered call of the name" do
+    fc = %{"functionCall" => %{"name" => "f", "args" => %{}}}
+    fr = fn id -> %{"functionResponse" => Map.merge(%{"name" => "f", "response" => %{}}, id)} end
+
+    req = %{
+      format: :gm_gen,
+      model: "gem/gemini",
+      stream: false,
+      body: nil,
+      raw:
+        IR.json(%{
+          "contents" => [
+            %{"role" => "user", "parts" => [%{"text" => "q"}]},
+            %{"role" => "model", "parts" => [fc, fc, fc]},
+            %{"role" => "user", "parts" => [fr.(%{"id" => "call_1_0"}), fr.(%{}), fr.(%{})]}
+          ]
+        })
+    }
+
+    {:ok, %{ir: ir}} =
+      Translate.request(req, :an_msg, target(:anthropic, "claude-sonnet-5-5"), :lenient)
+
+    results = for %{content: c} <- ir.messages, {:tool_result, id, _, _, _} <- c, do: id
+    assert results == ["call_1_0", "call_1_1", "call_1_2"]
+  end
+end
+
+defmodule Ket.AI.TranslateTest.Boom do
+  @moduledoc false
+  def decode_event(_name, _data, _st), do: raise(ArgumentError, "odd shape")
 end

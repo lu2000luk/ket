@@ -522,6 +522,8 @@ defmodule KetWeb.AIProxyTest do
     assert n > 0
     assert upstream().path == "/v1/messages/count_tokens"
     refute h(r, "ket-estimated")
+    # count calls are free: no usage to cost or budget
+    assert {_, %{status: :ok, usage: nil}} = event()
 
     r =
       post(c, "/ai/v1/messages/count_tokens", %{model: "oai/gpt", messages: []}, [
@@ -890,6 +892,11 @@ defmodule KetWeb.AIProxyTest do
        c do
     url = "http://127.0.0.1:#{c.mock_port}/media/dot.png"
 
+    Application.put_env(:ket, Ket.AI,
+      allow_hosts: ["127.0.0.1"],
+      media_allow_hosts: ["127.0.0.1"]
+    )
+
     r =
       ingress(c, :oa_chat, "gem/gemini", %{
         messages: [
@@ -914,8 +921,8 @@ defmodule KetWeb.AIProxyTest do
              "data" => Base.encode64(<<137, 80, 78, 71, 13, 10, 26, 10, "mock">>)
            }
 
-    # without the host on the allowlist the loopback fetch is refused
-    Application.put_env(:ket, Ket.AI, allow_hosts: [])
+    # the provider allowlist does not open loopback to caller-chosen media URLs (review D #74)
+    Application.put_env(:ket, Ket.AI, allow_hosts: ["127.0.0.1"])
 
     r =
       ingress(c, :oa_chat, "gem/gemini", %{
@@ -952,5 +959,27 @@ defmodule KetWeb.AIProxyTest do
 
     assert %{"totalTokens" => _} = json(r)
     assert upstream().path == "/v1/messages/count_tokens"
+  end
+
+  test "translation: a provider response Ket cannot translate is a 502 that keeps the usage", c do
+    allow(c, "gem", "gemini;code=1")
+    r = ingress(c, :oa_chat, "gem/gemini;code=1", %{})
+    assert r.status == 502
+    assert %{"error" => %{"code" => "upstream_error"}} = json(r)
+    _ = upstream()
+    {_, meta} = event()
+    assert %{status: :upstream_error, usage_estimated: false, usage: %{output: 5}} = meta
+  end
+
+  test "translation: count_tokens translated to the target's endpoint records no usage", c do
+    post(
+      c,
+      "/ai/v1/messages/count_tokens",
+      %{model: "gem/gemini", messages: [%{role: "user", content: "hi"}]},
+      [{"x-api-key", c.sk}]
+    )
+
+    _ = upstream()
+    assert {_, %{status: :ok, usage: nil, usage_estimated: false}} = event()
   end
 end

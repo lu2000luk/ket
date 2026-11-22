@@ -4,7 +4,9 @@ defmodule Ket.AI.Translate.Stream do
   split across any chunk boundary (only the incomplete last line is kept), each complete event is decoded by the
   egress codec into IR events, and the ingress codec renders them with its own framing (indices, item ids,
   `[DONE]`, …). An upstream error event ends the stream with the ingress format's error event (§3.5); `finish/1`
-  at upstream EOF flushes a pending event and closes the client stream if the upstream never sent its end event.
+  at upstream EOF flushes a pending event and closes the client stream: cleanly when the upstream sent a stop
+  reason (Gemini has no end event of its own), else with the ingress error event (a truncated stream). A codec
+  failure on an odd event also ends the stream with the error event. Both set `failed: true` for the caller.
 
   State is the codecs' (≤ 1 KB plus open tool-argument buffers; the Responses encoder also keeps the response text,
   which its final `response.completed` event repeats) and one event's bytes, capped at `@max_event`.
@@ -25,7 +27,9 @@ defmodule Ket.AI.Translate.Stream do
     event: nil,
     data: [],
     size: 0,
-    ended: false
+    ended: false,
+    stopped: false,
+    failed: false
   ]
 
   @type t :: %__MODULE__{}
@@ -80,7 +84,26 @@ defmodule Ket.AI.Translate.Stream do
   def finish(s) do
     {out, s} = if s.tail == "", do: {[], s}, else: line([], %{s | tail: ""}, s.tail)
     {out, s} = if s.data == [], do: {out, s}, else: dispatch(out, s)
-    emit(out, s, [:end])
+
+    cond do
+      s.ended -> {out, s}
+      s.stopped -> guarded(out, s, fn -> emit(out, s, [:end]) end)
+      true -> fail(out, s, "the provider ended the stream early")
+    end
+  end
+
+  defp fail(acc, s, msg) do
+    e = Error.new(:upstream_error, msg)
+    {[acc, Formats.stream_error(s.ingress, e, s.rid)], %{s | ended: true, failed: true}}
+  end
+
+  # a codec crash on an odd upstream event ends the client stream with the error event, not the request process
+  defp guarded(acc, s, fun) do
+    fun.()
+  rescue
+    _e -> fail(acc, s, "the provider's stream cannot be translated")
+  catch
+    {:ket_translate, _e} -> fail(acc, s, "the provider's stream cannot be translated")
   end
 
   defp overflow(s) do
@@ -116,8 +139,12 @@ defmodule Ket.AI.Translate.Stream do
   defp dispatch(acc, s) do
     data = s.data |> Enum.reverse() |> Enum.join("\n")
     parsed = if data == "[DONE]", do: :done, else: Usage.decode(data)
-    {evs, dec} = s.dec_mod.decode_event(s.event, parsed, s.dec)
-    emit(acc, %{s | dec: dec, data: [], size: 0, event: nil}, evs)
+    s = %{s | data: [], size: 0}
+
+    guarded(acc, s, fn ->
+      {evs, dec} = s.dec_mod.decode_event(s.event, parsed, s.dec)
+      emit(acc, %{s | dec: dec, event: nil}, evs)
+    end)
   end
 
   defp emit(acc, s, []), do: {acc, s}
@@ -130,7 +157,14 @@ defmodule Ket.AI.Translate.Stream do
 
   defp emit(acc, s, [ev | rest]) do
     {out, enc} = s.enc_mod.encode_event(ev, s.enc)
-    s = %{s | enc: enc, ended: ev == :end}
+
+    s = %{
+      s
+      | enc: enc,
+        ended: ev == :end,
+        stopped: s.stopped or ev == :end or match?({:stop, _}, ev)
+    }
+
     emit([acc, out], s, rest)
   end
 
