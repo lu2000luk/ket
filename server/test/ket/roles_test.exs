@@ -68,11 +68,17 @@ defmodule Ket.RolesTest do
 
   test "the keeper restarts a role that gave up, and fails it after max attempts" do
     sup = role_sup(:jobs)
+    test = self()
 
     keeper =
       start_supervised!(
         {Ket.Roles.Keeper,
-         sup: sup, name: :keeper_test, check_ms: :infinity, backoff_ms: [0], max_attempts: 1}
+         sup: sup,
+         name: :keeper_test,
+         check_ms: :infinity,
+         backoff_ms: [0],
+         max_attempts: 1,
+         on_failed: fn -> send(test, :gave_up) end}
       )
 
     tick = fn ->
@@ -90,12 +96,26 @@ defmodule Ket.RolesTest do
     assert role_pid(sup, :jobs) == :undefined
     assert Keeper.failed(keeper) == [:jobs]
 
+    # giving up stops the node (KET_STOP_ON_ROLE_FAILURE) so its restart policy starts a fresh BEAM
+    assert_received :gave_up
+
     # an explicit restart brings it back and clears the failed mark
     assert :ok = Ket.Roles.restart(:jobs, sup)
     Keeper.reset(:jobs, keeper)
     assert is_pid(role_pid(sup, :jobs))
     assert Keeper.failed(keeper) == []
     assert {:error, :not_found} = Ket.Roles.restart(:edge, sup)
+  end
+
+  test "an explicit restart that races the keeper's restart still succeeds" do
+    sup = role_sup(:api)
+
+    # what the keeper's tick does between restart/2's terminate and restart: the role is already running again
+    :ok = Supervisor.terminate_child(sup, {:role, :api})
+    {:ok, _} = Supervisor.restart_child(sup, {:role, :api})
+    assert {:error, :running} = Supervisor.restart_child(sup, {:role, :api})
+    assert :ok = Ket.Roles.restart(:api, sup)
+    assert is_pid(role_pid(sup, :api))
   end
 
   test "the keeper waits out the backoff before restarting" do
