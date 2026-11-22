@@ -11,6 +11,9 @@ defmodule KetWeb.AI do
     * `POST /ai/v1/images/generations` (OpenAI images, kind `image`, 04 §24.3) and
       `GET /ai/v1/outputs/{air_id}/{index}`: a stored output (`Ket.AI.Media`, §24.8) for an `sk` key of the
       environment or the `vk` key that made the request
+    * `POST /ai/v1/videos` (kind `video`, 04 §24.4): an async job; `GET /ai/v1/videos` (the key's jobs, newest
+      first), `GET /ai/v1/videos/{id}`, `GET /ai/v1/videos/{id}/content?index=0` and `DELETE /ai/v1/videos/{id}`
+      are `KetWeb.AI.Videos`
     * `GET /ai/v1/models`: the aliases mapped in the environment, then the `<slug>/<model>` names with direct
       access on that the key may use
 
@@ -22,14 +25,14 @@ defmodule KetWeb.AI do
 
   alias Ket.{Error, Keys}
   alias Ket.AI.{Formats, Snapshot}
-  alias KetWeb.AI.Proxy
+  alias KetWeb.AI.{Proxy, Videos}
 
   @allow_headers "authorization, content-type, x-api-key, x-goog-api-key, anthropic-version, anthropic-beta, " <>
                    "ket-user-id, ket-anonymous-id, ket-session-id, ket-user-token, ket-conversation-id, " <>
                    "ket-message-id, ket-client, ket-properties, ket-trace-id, ket-parent-id, ket-log, ket-cache, " <>
-                   "ket-translation, ket-timeout-ms"
+                   "ket-translation, ket-timeout-ms, range"
   @expose_headers "ket-request-id, ket-model, ket-provider, ket-upstream-model, ket-attempts, ket-route-reason, " <>
-                    "ket-estimated, ket-warning, retry-after, server-timing"
+                    "ket-estimated, ket-warning, retry-after, server-timing, content-range, accept-ranges"
 
   @doc "Serves one `/ai/…` request."
   @spec call(Plug.Conn.t()) :: Plug.Conn.t()
@@ -47,6 +50,9 @@ defmodule KetWeb.AI do
       {:output, id, index} ->
         with_auth(conn, :oa_image, rid, &output(&1, &2, id, index, rid))
 
+      {:video, action, id} ->
+        with_auth(conn, :oa_video, rid, &Videos.call(&1, &2, action, id, rid))
+
       {:proxy, format, opts} ->
         with_auth(conn, format, rid, &Proxy.call(&1, &2, format, opts, rid))
 
@@ -63,6 +69,11 @@ defmodule KetWeb.AI do
   defp route("POST", ["ai", "v1", "rerank"], _q), do: {:proxy, :rerank, []}
   defp route("POST", ["ai", "v1", "images", "generations"], _q), do: {:proxy, :oa_image, []}
   defp route("GET", ["ai", "v1", "outputs", id, index], _q), do: {:output, id, index}
+  defp route("POST", ["ai", "v1", "videos"], _q), do: {:proxy, :oa_video, []}
+  defp route("GET", ["ai", "v1", "videos"], _q), do: {:video, :list, nil}
+  defp route("GET", ["ai", "v1", "videos", id], _q), do: {:video, :get, id}
+  defp route("DELETE", ["ai", "v1", "videos", id], _q), do: {:video, :delete, id}
+  defp route("GET", ["ai", "v1", "videos", id, "content"], _q), do: {:video, :content, id}
 
   defp route("POST", ["ai", "v1", "messages", "count_tokens"], _q),
     do: {:proxy, :an_msg, [op: :count_tokens]}
@@ -229,7 +240,7 @@ defmodule KetWeb.AI do
   defp cors(conn) do
     conn
     |> put_resp_header("access-control-allow-origin", "*")
-    |> put_resp_header("access-control-allow-methods", "GET, POST, OPTIONS")
+    |> put_resp_header("access-control-allow-methods", "GET, POST, DELETE, OPTIONS")
     |> put_resp_header("access-control-allow-headers", @allow_headers)
     |> put_resp_header("access-control-expose-headers", @expose_headers)
     |> put_resp_header("access-control-max-age", "86400")

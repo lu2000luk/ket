@@ -4014,6 +4014,29 @@
         "x-struct": "Elixir.Ket.Ops.AI.Aliases.Resolve.Output",
         "x-validate": null
       },
+      "AiJobsListOutput": {
+        "properties": {
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/AiJob"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiJobsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Jobs.List.Output",
+        "x-validate": null
+      },
       "InsightBreakdown": {
         "additionalProperties": false,
         "nullable": true,
@@ -10869,6 +10892,209 @@
         "title": "ExportsListAdhocOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Exports.ListAdhoc.Output",
+        "x-validate": null
+      },
+      "AiJob": {
+        "description": "a video generation job (04 §24.4); id is the request's air_ id",
+        "properties": {
+          "alias_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "attempts": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "callback_url": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "completed_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "cost_micros": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error": {
+            "additionalProperties": true,
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "est_cost_micros": {
+            "description": "reserved against budgets while open",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key_kind": {
+            "enum": [
+              "sk",
+              "vk"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "enum": [
+              "video"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "model": {
+            "description": "the name the client asked for",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "outputs": {
+            "items": {
+              "properties": {
+                "bytes": {
+                  "nullable": true,
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "index": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "mime": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "not_stored": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "stored": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "params": {
+            "additionalProperties": true,
+            "description": "the request params (no media, no callback_url)",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "polls": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "progress": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "provider_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "in_progress",
+              "completed",
+              "failed",
+              "cancelled",
+              "expired"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "upstream_job_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "upstream_model": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "usage": {
+            "additionalProperties": true,
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiJob",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Job",
         "x-validate": null
       },
       "AdhocExport": {
@@ -22476,6 +22702,87 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/ai/jobs/{id}/cancel": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Cancels a video generation job (04 §24.4) that is still queued or in progress: the provider is asked to cancel\nit, the job ends cancelled, its budget reservation is released and its callback (if any) is sent. A finished\njob is returned unchanged. `delete_outputs: true` also deletes its stored outputs (as DELETE /ai/v1/videos/{id}\ndoes).\n",
+        "operationId": "ai_jobs.cancel",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "job id (`air_...`)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "job id (`air_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "delete_outputs": {
+                    "description": "also delete the stored outputs (default false)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.Jobs.Cancel.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiJob"
+                }
+              }
+            },
+            "description": "Cancel an AI video job"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Cancel an AI video job",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/users/merge": {
       "post": {
         "callbacks": {},
@@ -24371,6 +24678,110 @@
         "summary": "Translate KetQL to ClickHouse SQL",
         "tags": [
           "insights"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/ai/jobs": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Lists the environment's video generation jobs (04 §24.4), newest first: status (queued, in_progress,\ncompleted, failed, cancelled, expired), the model and provider, usage, cost and the reserved estimate, outputs\n(stored or at the provider) and the error. `status` and `key_id` narrow the list. Paged, `limit` (default 50)\nand `after`.\n",
+        "operationId": "ai_jobs.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only the jobs of this key (`key_...`)",
+            "in": "query",
+            "name": "key_id",
+            "required": false,
+            "schema": {
+              "description": "only the jobs of this key (`key_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "queued",
+                "in_progress",
+                "completed",
+                "failed",
+                "cancelled",
+                "expired"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiJobsListOutput"
+                }
+              }
+            },
+            "description": "List AI video jobs"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List AI video jobs",
+        "tags": [
+          "ai"
         ]
       }
     },
@@ -29813,6 +30224,66 @@
         "summary": "Export a query or insight to a file",
         "tags": [
           "exports"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/ai/jobs/{id}": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "One video generation job (04 §24.4) by its id (the request's air_ id): status and progress, the model, provider\nand provider job id, the request params, usage, cost, the reserved estimate, outputs and the error.\n",
+        "operationId": "ai_jobs.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "job id = request id (`air_...`)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "job id = request id (`air_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiJob"
+                }
+              }
+            },
+            "description": "Get an AI video job"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an AI video job",
+        "tags": [
+          "ai"
         ]
       }
     },
