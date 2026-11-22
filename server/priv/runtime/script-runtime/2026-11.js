@@ -9,6 +9,7 @@ var __export = (target, all) => {
 var api_exports = {};
 __export(api_exports, {
   ai: () => ai,
+  behavior: () => behavior,
   buildCtx: () => buildCtx,
   cohorts: () => cohorts,
   computed: () => computed,
@@ -1111,6 +1112,34 @@ var policies = {
   policy: policyHandle,
   list: (o = {}) => cur().call("policies.list", { status: o.status, limit: o.limit, after: o.after })
 };
+var behavior = {
+  async vector(user, space) {
+    const out = await cur().call("behavior.vector", { user_id: uref(user), space });
+    const v = out.vectors[0];
+    if (!v) return null;
+    const top = v.dims.map((d, i) => [d, v.vec[i] ?? 0]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 32);
+    return {
+      space: v.space_key,
+      modelVersion: v.model_version,
+      cluster: v.cluster,
+      dims: Object.fromEntries(top)
+    };
+  },
+  async clusters(space, o = {}) {
+    const out = await cur().call("behavior.clusters", { id: space, version: o.version });
+    return {
+      modelVersion: out.model_version,
+      k: out.k,
+      clusters: out.clusters.map((c) => ({
+        cluster: c.cluster,
+        share: c.share,
+        vectors: c.vectors,
+        centroid: c.centroid,
+        top: Object.fromEntries(c.top.map((t) => [t.dim, t.value]))
+      }))
+    };
+  }
+};
 var computed = {
   // shortcut: value()'s ttlMs option is not forwarded; the dispatcher (#49) owns the cache TTL
   value: (key) => defs({}, { compute: `computed.compute:${key}` }),
@@ -1153,6 +1182,7 @@ Object.assign(globalThis, {
       "jobs",
       "computed",
       "experiments",
+      "behavior",
       "policies",
       "http",
       "webhooks"

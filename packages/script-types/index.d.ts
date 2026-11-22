@@ -769,7 +769,18 @@ declare global {
       /** Top 32 dimensions by |z|, e.g. {"evt:purchase": 1.8}. */
       readonly dims: Readonly<Record<string, number>>;
     }
-    interface BehaviorApi { vector(user: UserRef, space: string): Promise<BehaviorVector | null> }
+    interface BehaviorCluster {
+      /** 1-based, as in BehaviorVector.cluster. */
+      readonly cluster: number; readonly share: number; readonly vectors: number | null;
+      readonly centroid: ReadonlyArray<number>;
+      /** Input features with the largest |centroid value|, e.g. {"evt:purchase": 1.9}. */
+      readonly top: Readonly<Record<string, number>>;
+    }
+    interface BehaviorApi {
+      vector(user: UserRef, space: string): Promise<BehaviorVector | null>;
+      /** The space's k-means clusters (Op behavior_spaces.clusters); needs policies: "read". k is 0 without clusters. */
+      clusters(space: string, opts?: { version?: number }): Promise<{ readonly modelVersion: number | null; readonly k: number; readonly clusters: ReadonlyArray<BehaviorCluster> }>;
+    }
     /** flag key → variant key */
     type PolicyAssignment = Readonly<Record<string, string>>;
     /** A user's row of the last assignment run (margin = gain over control, since = when the assignment began). */

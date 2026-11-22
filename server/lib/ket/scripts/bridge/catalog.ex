@@ -97,6 +97,9 @@ defmodule Ket.Scripts.Bridge.Catalog do
     "policies.pause" => {"policies:write", {:op, "policies.pause", "experiments:write"}},
     "policies.resume" => {"policies:write", {:op, "policies.resume", "experiments:write"}},
     "policies.halt" => {"policies:write", {:op, "policies.halt", "experiments:write"}},
+    "behavior.vector" => {"users:read", {:op, "behavior.vector_get"}},
+    "behavior.clusters" =>
+      {"policies:read", {:op, "behavior_spaces.clusters", "experiments:read"}},
     "offers.active" => {"offers:read", {:unavailable, "offers, #119"}},
     "offers.grant" => {"offers:write", {:unavailable, "offers, #119"}},
     "offers.revoke" => {"offers:write", {:unavailable, "offers, #119"}},

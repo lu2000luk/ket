@@ -286,7 +286,8 @@ defmodule Ket.Policies.Fit do
       "space" => %{
         "model_version" => model.model_version,
         "dims" => model.stats["dim_names"] || [],
-        "clusters" => k
+        "clusters" => k,
+        "cluster_sizes" => cluster_sizes(model.stats)
       },
       "thresholds" => %{
         "min_units" => o[:min_units],
@@ -310,6 +311,7 @@ defmodule Ket.Policies.Fit do
       "propensity" => st.propensity,
       "learning" => learning(ests, o),
       "shrinkage" => %{"tau2" => tau2},
+      "heterogeneity" => heterogeneity(ests),
       "errors" => st.errors
     }
 
@@ -321,6 +323,18 @@ defmodule Ket.Policies.Fit do
       scorers: [],
       diagnostics: diagnostics
     }
+  end
+
+  defp cluster_sizes(%{"clusters" => %{"sizes" => sizes}}), do: sizes
+  defp cluster_sizes(_stats), do: nil
+
+  # Cochran's Q across a variant's per-cluster raw estimates (#154)
+  defp heterogeneity(ests) do
+    for e <- ests,
+        h = Deltas.heterogeneity(for({_, c} <- Enum.sort(e.clusters), c.raw, do: c.raw)),
+        reduce: %{} do
+      acc -> Map.update(acc, e.flag, %{e.variant => h}, &Map.put(&1, e.variant, h))
+    end
   end
 
   defp explore_units(rows, v),

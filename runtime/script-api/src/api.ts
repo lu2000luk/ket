@@ -1041,6 +1041,58 @@ export const policies = {
     cur().call("policies.list", { status: o.status, limit: o.limit, after: o.after }),
 };
 
+// 02 §9.6: behavior vectors (Op behavior.vector_get, users: "read") and clusters (#154, policies: "read")
+type Dim = { dim: string; value: number };
+export const behavior = {
+  async vector(user: unknown, space: string) {
+    const out = (await cur().call("behavior.vector", { user_id: uref(user), space })) as {
+      vectors: ReadonlyArray<{
+        space_key: string;
+        model_version: number;
+        cluster: number;
+        dims: string[];
+        vec: number[];
+      }>;
+    };
+    const v = out.vectors[0];
+    if (!v) return null;
+    const top = v.dims
+      .map((d, i) => [d, v.vec[i] ?? 0] as const)
+      .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
+      .slice(0, 32);
+    return {
+      space: v.space_key,
+      modelVersion: v.model_version,
+      cluster: v.cluster,
+      dims: Object.fromEntries(top),
+    };
+  },
+  async clusters(space: string, o: { version?: number } = {}) {
+    const out = (await cur().call("behavior.clusters", { id: space, version: o.version })) as {
+      model_version: number | null;
+      k: number;
+      clusters: ReadonlyArray<{
+        cluster: number;
+        share: number;
+        vectors: number | null;
+        centroid: number[];
+        top: Dim[];
+      }>;
+    };
+    return {
+      modelVersion: out.model_version,
+      k: out.k,
+      clusters: out.clusters.map((c) => ({
+        cluster: c.cluster,
+        share: c.share,
+        vectors: c.vectors,
+        centroid: c.centroid,
+        top: Object.fromEntries(c.top.map((t) => [t.dim, t.value])),
+      })),
+    };
+  },
+};
+
 export const computed = {
   // shortcut: value()'s ttlMs option is not forwarded; the dispatcher (#49) owns the cache TTL
   value: (key: string) => defs({}, { compute: `computed.compute:${key}` }),

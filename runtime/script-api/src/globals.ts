@@ -20,6 +20,7 @@ Object.assign(globalThis, {
       "jobs",
       "computed",
       "experiments",
+      "behavior",
       "policies",
       "http",
       "webhooks",

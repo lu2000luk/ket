@@ -12106,6 +12106,113 @@
         "x-struct": "Elixir.Ket.Ops.Webhooks.EventTypes.Output",
         "x-validate": null
       },
+      "BehaviorSpacesClustersOutput": {
+        "properties": {
+          "clusters": {
+            "items": {
+              "properties": {
+                "centroid": {
+                  "items": {
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "cluster": {
+                  "description": "1-based, as in the vectors",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "sample_users": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "share": {
+                  "description": "share of the fit sample",
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "top": {
+                  "description": "input features with the largest |centroid value| (back-projected with PCA)",
+                  "items": {
+                    "properties": {
+                      "dim": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "value": {
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "vectors": {
+                  "description": "stored vectors of this model in the cluster (null when unreadable)",
+                  "nullable": true,
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "converged": {
+            "nullable": true,
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inertia": {
+            "nullable": true,
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "k": {
+            "description": "0 when the space has no clusters",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "model_version": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sample_users": {
+            "description": "users in the k-means fit sample",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "BehaviorSpacesClustersOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.Clusters.Output",
+        "x-validate": null
+      },
       "ScriptBreakersResetOutput": {
         "description": "{deployment_id, hook, nodes}",
         "properties": {},
@@ -28180,6 +28287,79 @@
         "summary": "Query an app-DB connector",
         "tags": [
           "connectors"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/behavior_spaces/{id}/clusters": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Describes the k-means clusters of the space's model in this environment (the current model, or `version`): per\ncluster its share of the fit sample, the stored vectors in it, its centroid and the input features that define\nit (largest |value|, in z-units for log1p_zscore spaces, projected back through the PCA when the space reduces).\nPolicies with `use_clusters` estimate a delta per cluster (shrunk toward the global one) and score each user with\nthe deltas of their cluster. `k` is 0 when the space has no clusters.\n",
+        "operationId": "behavior_spaces.clusters",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`bsp_` id or the space key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`bsp_` id or the space key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "a model version; default the current model",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "description": "a model version; default the current model",
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BehaviorSpacesClustersOutput"
+                }
+              }
+            },
+            "description": "Describe a behavior space's clusters"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Describe a behavior space's clusters",
+        "tags": [
+          "experiments"
         ]
       }
     },

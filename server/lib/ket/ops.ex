@@ -81,6 +81,7 @@ defmodule Ket.Ops do
     Ket.Ops.ApprovalRequests.List,
     Ket.Ops.ApprovalRequests.Reject,
     Ket.Ops.Behavior.VectorGet,
+    Ket.Ops.BehaviorSpaces.Clusters,
     Ket.Ops.BehaviorSpaces.Create,
     Ket.Ops.BehaviorSpaces.Delete,
     Ket.Ops.BehaviorSpaces.Get,

@@ -41,7 +41,7 @@ defmodule Ket.Policies do
       Ket.Types.JSON,
       Ket.UserKV
     ],
-    exports: [Assign, Definition, Deltas, Fit, Model, Policy, Score, SQL, Targets]
+    exports: [Assign, Definition, Deltas, Fit, Model, Policy, Score, Scorers, SQL, Targets]
 
   import Ecto.Query, only: [from: 2]
 
