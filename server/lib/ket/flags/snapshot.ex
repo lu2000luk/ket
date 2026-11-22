@@ -84,7 +84,8 @@ defmodule Ket.Flags.Snapshot do
   invisible keys are left out of the result), `now` (epoch ms), `request` (a map merged into `ctx` after the
   drop: the edge's `geo` and `request` facts), `loaded` (`{version, %Eval.Loaded{}}` to evaluate instead of the
   snapshot, e.g. a previewed change), `explain` (a key: return `{:ok, version, {result, steps}}` of
-  `Ket.Flags.Eval.explain/4` for that one flag instead).
+  `Ket.Flags.Eval.explain/4` for that one flag instead), `hook` (05 §4.4 step 9: `Ket.Flags.Eval`'s `:hook` function,
+  `Ket.Scripts.FlagHook.fun/2`; without it no `flags.evaluate:<key>` hook runs).
 
   Identity (01 §4.7): an untrusted (pk) caller is verified when its user token's `sub` is `ctx.user.appId`, or when the env
   opted out of `require_verified_identity`; an unverified one gets `UNVERIFIED` for `server`-locality flags. When a
@@ -105,7 +106,7 @@ defmodule Ket.Flags.Snapshot do
       keys = visible(index, keys, client_only?)
       l = %Eval.Loaded{flags: flags(source, keys), version: version}
       ctx = context(env_id, index, keys, ctx, opts, pk?)
-      eval_opts = [keys: keys, now: opts[:now], unverified: not ctx.verified]
+      eval_opts = [keys: keys, now: opts[:now], unverified: not ctx.verified, hook: opts[:hook]]
 
       case opts[:explain] do
         nil -> {:ok, version, Eval.evaluate_all(l, ctx.ctx, eval_opts)}

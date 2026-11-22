@@ -3,6 +3,7 @@ defmodule Ket.Ops.Flags.Evaluate do
 
   alias Ket.Flags.Eval.Result
   alias Ket.Flags.Snapshot
+  alias Ket.Scripts.FlagHook
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -24,6 +25,10 @@ defmodule Ket.Ops.Flags.Evaluate do
           items: %Schema{type: :string},
           maxItems: 1000,
           description: "Flag keys to evaluate (default all)"
+        },
+        hooks: %Schema{
+          type: :boolean,
+          description: "Run flags.evaluate:<key> hooks of hook_enabled flags (default true)"
         }
       },
       required: [:env_id],
@@ -61,8 +66,9 @@ defmodule Ket.Ops.Flags.Evaluate do
     secret key gets them from POST /f/v1/evaluate: every flag including server-locality and non-client-visible
     ones, the user's per-user overrides and User Store data filled from user.appId. Returns the snapshot version
     and per flag value, variant, reason (TARGETING_MATCH, SPLIT, DEFAULT, DISABLED, STATIC, ERROR), reasonDetail
-    (TARGET, OVERRIDE, PREREQUISITE_FAILED, MISSING_UNIT), ruleId and fv (state version). Records no exposure.
-    Unknown keys are left out.
+    (TARGET, OVERRIDE, PREREQUISITE_FAILED, MISSING_UNIT, HOOK), ruleId and fv (state version). Flags with
+    hook_enabled run their flags.evaluate:<key> script hook (fail-open, 20 ms each, 50 ms per call) unless hooks
+    is false. Records no exposure. Unknown keys are left out.
     """,
     permission: "flags:read",
     scope: :environment,
@@ -97,9 +103,18 @@ defmodule Ket.Ops.Flags.Evaluate do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, version, results} <-
-           Snapshot.evaluate_all(opts[:target].env_id, json(input.context), keys: input.keys) do
+           Snapshot.evaluate_all(opts[:target].env_id, json(input.context),
+             keys: input.keys,
+             hook: hook(opts[:target].env_id, input)
+           ) do
       {:ok, %{version: version, flags: Map.new(results, fn {k, r} -> {k, Result.json(r)} end)}}
     end
+  end
+
+  @doc false
+  # 05 §4.4 step 9 unless the caller turned hooks off
+  def hook(env_id, input, opts \\ []) do
+    if Map.get(input, :hooks) != false, do: FlagHook.fun(env_id, opts)
   end
 
   @doc false

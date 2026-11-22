@@ -30,6 +30,7 @@ defmodule KetWeb.Edge.FlagStream do
   alias Ket.{Error, ID, Keys, UserKV}
   alias Ket.Flags.Eval.Result
   alias Ket.Flags.{Snapshot, StreamHub}
+  alias Ket.Scripts.FlagHook
   alias KetWeb.Edge.{ComputedSubscriptions, Flags}
   alias KetWeb.Problem
 
@@ -198,7 +199,8 @@ defmodule KetWeb.Edge.FlagStream do
       client_only: c.client_only,
       trusted: s.auth.kind == :sk,
       user_token: s.auth.user_token,
-      request: c.request
+      request: c.request,
+      hook: FlagHook.fun(s.auth.env_id)
     ]
 
     with {:ok, version, results} <- Snapshot.evaluate_all(s.auth.env_id, c.ctx, opts) do

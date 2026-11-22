@@ -46,6 +46,7 @@ defmodule Ket.Flags do
       Payload,
       RolloutPlan,
       Rollouts,
+      RulesWebhook,
       ScheduledChange,
       Schedules,
       Snapshot,

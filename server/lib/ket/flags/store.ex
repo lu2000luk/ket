@@ -44,7 +44,17 @@ defmodule Ket.Flags.Store do
   import Ecto.Query, only: [from: 2, where: 3]
 
   alias Ket.{Actor, Error, Repo, Tenancy}
-  alias Ket.Flags.{Check, EnvFlag, EnvState, Flag, Revision, Rollouts, TargetSet, TargetUpload}
+  alias Ket.Flags.{
+    Check,
+    EnvFlag,
+    EnvState,
+    Flag,
+    Revision,
+    Rollouts,
+    RulesWebhook,
+    TargetSet,
+    TargetUpload
+  }
 
   # 05 §9: json flag values per project (every env sees all of them)
   @max_json_bytes 524_288
@@ -818,6 +828,8 @@ defmodule Ket.Flags.Store do
 
   defp changed(env_id, toggle) do
     version = Tenancy.bump_config_version(env_id)
+    # 05 §6.5: push the new rules to subscribed edge endpoints
+    :ok = RulesWebhook.enqueue(env_id)
 
     Repo.after_commit(fn ->
       with {key, enabled, fv} <- toggle,

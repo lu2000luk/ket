@@ -16,3 +16,9 @@ only) and run only when a developer is deciding a move: `just bench native`, or 
 `clone.exs` (50 scripts / 5 MB), in process through `KetWeb.PathDispatch`; `remote_sync.exs` (R20: a linked-remote sync from a local bare repo served by `git upload-pack`, needs `git`). Not in the `bench-micro` gate; run on request:
 `cd server && KET_APP_DB_URL=file:/tmp/ket-bench-git/app.db MIX_ENV=test mix run bench/git/<name>.exs [quick]` (Windows:
 `KET_APP_DB_URL=file:/tmp/ket-bench-git/app.db MIX_ENV=test scripts/dmix run bench/git/<name>.exs`).
+
+`flags/hook_latency.exs`: `flags.evaluate:<key>` hook latency (#72, 05 §4.4 step 9; budget 20 ms per hook, 50 ms per
+request, 03 §6.2): a 20-key evaluation with no hook, one hooked flag (cache miss and hit), five hooked flags and a
+`.background` observer, through Dispatch and the Runtime against a stand-in workerd (Ket's overhead only). Not in the
+`bench-micro` gate; run on request: `cd server && MIX_ENV=test mix run bench/flags/hook_latency.exs` (Windows:
+`MIX_ENV=test scripts/dmix run bench/flags/hook_latency.exs`).

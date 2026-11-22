@@ -66,7 +66,7 @@ defmodule Ket.Webhooks do
                   script.canary_promoted script.quarantined experiment.guardrail_breached
                   experiment.srm_mismatch experiment.started experiment.stopped experiment.concluded
                   flag.rollout_halted flag.scheduled_change_failed approval.requested approval.decided flag.stale
-                  flag.code_refs_removed flag.archive_ended flag.stale_digest)
+                  flag.code_refs_removed flag.archive_ended flag.stale_digest flags.rules_changed)
 
   @catalog %{
     "computed.updated" => %{
@@ -403,6 +403,29 @@ defmodule Ket.Webhooks do
             ]
           }
         ]
+      }
+    },
+    "flags.rules_changed" => %{
+      description:
+        "The flag rules of an environment changed (05 §6.5, at most one per environment and second, carrying the " <>
+          "newest rules): `payload` is the SDK rule payload `GET /f/v1/rules` serves, `etag` its ETag, so an edge " <>
+          "deployment can store it in its KV (`@ket/js/edge` handleRulesWebhook). Above 256 KiB `payload` is null " <>
+          "and `payload_omitted` true: fetch /f/v1/rules.",
+      example: %{
+        env_id: "env_01h455vb4pex5vsknk084sn02q",
+        version: 42,
+        etag: ~s("3q2-7w"),
+        payload: %{
+          "v" => 1,
+          "env" => "env_01h455vb4pex5vsknk084sn02q",
+          "version" => 42,
+          "generatedAt" => 1_795_132_800_000,
+          "flags" => [],
+          "sets" => %{},
+          "regex" => %{},
+          "segments" => %{}
+        },
+        payload_omitted: false
       }
     },
     "webhook.test" => %{

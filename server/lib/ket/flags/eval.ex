@@ -12,8 +12,8 @@ defmodule Ket.Flags.Eval do
   plan runs on it) marks the units it matched but left out of its rollout: their DEFAULT result carries rule id
   `$fallthrough:<rule id>` (`$fallthrough:$default` for the default), the guard's control group.
 
-  Steps 1–8 run here. Step 9 (`flags.evaluate` hook) and step 10 (exposure) belong to the caller: the result
-  carries what an exposure needs (`flag_id`, `variant`, `reason`, `rule_id`, `flag_version`, `experiment_id`,
+  Steps 1–8 run here. Step 9 (`flags.evaluate:<key>` hook) runs through the caller's `:hook` function, step 10
+  (exposure) belongs to the caller: the result carries what an exposure needs (`flag_id`, `variant`, `reason`, `rule_id`, `flag_version`, `experiment_id`,
   `unit`, `track`). A `server`-locality stub (SDK payload) gives the caller default with `ERROR`/`NEEDS_REMOTE`.
 
   Opts: `:default` (caller default, served on any error), `:type` (typed accessor: `"boolean" | "string" |
@@ -23,6 +23,10 @@ defmodule Ket.Flags.Eval do
   every flag honouring per-user overrides, serves its env default (the off variant when disabled, else the fixed
   default serve, else the off variant) with reason `UNVERIFIED` and `track: false`). `evaluate_all/3` also takes
   `:keys` (evaluate only these, prerequisites included, and return only these).
+
+  Step 9: opt `:hook` is `(compiled_flag, result, ctx -> result)` (`Ket.Scripts.FlagHook.fun/2`), called for a
+  flag with `hook` set (`flag_env_states.hook_enabled`, server form only) whose result `hookable?/1` admits, inside
+  the per-evaluation memo, so a prerequisite sees its hooked result too. `hooked/3` applies a returned variant.
   """
 
   alias Ket.Flags.{Hash, KIR}
@@ -125,23 +129,36 @@ defmodule Ket.Flags.Eval do
 
   @doc """
   `evaluate/4` plus the step-by-step trace of 05 §4.4 (`flags.explain`): `{result, steps}`, each step a map with
-  `step` (`flag`, `identity`, `enabled`, `prerequisite`, `override`, `target`, `rule`, `default`, `archived`) and
+  `step` (`flag`, `identity`, `enabled`, `prerequisite`, `override`, `target`, `rule`, `default`, `archived`, `hook`) and
   `outcome`, plus what the step looked at: `prerequisite` has `flag`, `variant`, `allowed`; `override` the stored
   `variant` and `expires_at`; `target` the `variant`; `rule` its `id`, the bucketing `unit`, `bucket` and `rollout`
   (rollouts), `variant` and `error` (a runtime error). The trace ends at the deciding step; the result is
   exactly what `evaluate/4` returns. Outcomes: `pass`, `fail`, `match`, `no_match`, `skip` (the step does not
   apply), `missing_unit`, `not_in_rollout`, `invalid`, `error`, `expired`, `disabled`, `not_found`,
-  `needs_remote`, `unverified`, `static`.
+  `needs_remote`, `unverified`, `static`, `keep` (step 9: the hook kept the rules' result).
   """
   @spec explain(Loaded.t() | map(), String.t(), map(), keyword()) :: {Result.t(), [map()]}
   def explain(loaded, key, ctx, opts \\ [])
 
   def explain(%Loaded{} = l, key, ctx, opts) do
     env = env(l, ctx, opts)
-    {evaluate(l, key, ctx, opts), trace(env, l.flags[key])}
+    r = evaluate(l, key, ctx, opts)
+    {r, trace(env, l.flags[key]) ++ hook_trace(env, l.flags[key], r)}
   end
 
   def explain(payload, key, ctx, opts), do: explain(load(payload), key, ctx, opts)
+
+  # step 9 in the trace: `match` (the hook chose `variant`), `keep` (it ran and kept the result: undefined, the
+  # same variant, an invalid one, a timeout or an error), `skip` (not run for this result or caller)
+  defp hook_trace(env, %{hook: true}, r) do
+    cond do
+      r.reason_detail == "HOOK" -> [%{step: "hook", outcome: "match", variant: r.variant}]
+      env.hook != nil and hookable?(r) -> [%{step: "hook", outcome: "keep"}]
+      true -> [%{step: "hook", outcome: "skip"}]
+    end
+  end
+
+  defp hook_trace(_env, _f, _r), do: []
 
   defp trace(_env, nil), do: [%{step: "flag", outcome: "not_found"}]
   defp trace(_env, %{stub: true}), do: [%{step: "flag", outcome: "needs_remote"}]
@@ -273,6 +290,7 @@ defmodule Ket.Flags.Eval do
       exp: f["exp"],
       archived: f["archived"] == true,
       overrides: f["overrides"] == true,
+      hook: f["hook"] == true,
       server: f["locality"] == "server",
       client_visible: f["clientVisible"] != false
     }
@@ -313,7 +331,8 @@ defmodule Ket.Flags.Eval do
       ctx: ctx,
       now: opts[:now] || System.os_time(:millisecond),
       default: opts[:default],
-      unverified: opts[:unverified] == true
+      unverified: opts[:unverified] == true,
+      hook: opts[:hook]
     }
 
   defp run(env, key), do: memo(env, key, %{}, 0) |> elem(0)
@@ -326,9 +345,40 @@ defmodule Ket.Flags.Eval do
 
       _ ->
         {r, memo} = step(env, env.flags[key], key, memo, depth)
+        r = hook(env, env.flags[key], r)
         {r, Map.put(memo, key, r)}
     end
   end
+
+  # 9 the flags.evaluate:<key> hook (caller-supplied; fail-open is the caller's: it returns `r` on any failure)
+  defp hook(%{hook: fun} = env, %{hook: true} = f, r) when is_function(fun, 3) do
+    if hookable?(r), do: fun.(f, r, env.ctx), else: r
+  end
+
+  defp hook(_env, _f, r), do: r
+
+  @doc """
+  Whether step 9 runs on `result`: the rules served it (`TARGETING_MATCH`, `SPLIT`, `DEFAULT`), not the kill switch, a
+  failed prerequisite, a per-user override (explicit operator intent wins over the script), an archived flag's
+  static value, an `UNVERIFIED` caller or an error.
+  """
+  @spec hookable?(Result.t()) :: boolean()
+  def hookable?(%Result{reason: reason, reason_detail: detail}),
+    do:
+      reason in ~w(TARGETING_MATCH SPLIT DEFAULT) and
+        detail not in ~w(OVERRIDE PREREQUISITE_FAILED)
+
+  @doc """
+  `result` with the hook's `variant` applied (05 §4.4 step 9): a variant of the compiled flag `f` other than the
+  served one is served with reason `TARGETING_MATCH`, detail `HOOK`, no rule and no experiment (a script's choice is
+  not a randomized assignment); anything else (nil, the same variant, an unknown key) keeps `result`.
+  """
+  @spec hooked(map(), Result.t(), term()) :: Result.t()
+  def hooked(%{variants: variants} = f, %Result{} = r, v)
+      when is_binary(v) and v != r.variant and is_map_key(variants, v),
+      do: hit(f, v, "TARGETING_MATCH", "HOOK", nil, r.unit)
+
+  def hooked(_f, r, _v), do: r
 
   # 1 missing, 2 server-locality stub
   defp step(env, nil, key, memo, _), do: {error(key, nil, env.default, "FLAG_NOT_FOUND"), memo}

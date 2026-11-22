@@ -24,6 +24,11 @@ defmodule Ket.Ops.Flags.Explain do
           type: :string,
           description:
             "A real user: sets context.user.appId, so overrides and User Store data are used"
+        },
+        hooks: %Schema{
+          type: :boolean,
+          description:
+            "Run the flag's flags.evaluate hook (default true; never cached, no .background)"
         }
       },
       required: [:env_id, :key],
@@ -74,7 +79,9 @@ defmodule Ket.Ops.Flags.Explain do
     app_user_id to explain it for a real user, or a full context. steps lists every evaluation step tried in
     order (enabled, each prerequisite with its variant, the per-user override, each target list, each rule
     with match / no_match / not_in_rollout (bucket vs rollout) / missing_unit / error, the default) up to the
-    deciding one. An unknown key gives reason ERROR, error_code FLAG_NOT_FOUND.
+    deciding one, then for a flag with hook_enabled the flags.evaluate hook: match (it chose variant, reason_detail
+    HOOK), keep or skip (hooks: false, or a result the hook does not see). An unknown key gives reason ERROR,
+    error_code FLAG_NOT_FOUND.
     """,
     permission: "flags:read",
     scope: :environment,
@@ -121,7 +128,10 @@ defmodule Ket.Ops.Flags.Explain do
         else: ctx
 
     with {:ok, version, {r, steps}} <-
-           Snapshot.evaluate_all(opts[:target].env_id, ctx, explain: input.key) do
+           Snapshot.evaluate_all(opts[:target].env_id, ctx,
+             explain: input.key,
+             hook: Evaluate.hook(opts[:target].env_id, input, peek: true)
+           ) do
       {:ok, r |> Map.from_struct() |> Map.merge(%{version: version, steps: steps})}
     end
   end
