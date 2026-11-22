@@ -273,7 +273,8 @@ defmodule Ket.AI.Catalog do
   `unit_prices.image["<size>:<quality>"]` with `variant`), `video_seconds` × `price_video_second` (or
   `unit_prices.video_second["<resolution>"]`), `audio_seconds_in/out` × `price_audio_second_in/out`, `input_chars`
   × `price_char_in`, `search_units` × `price_search_unit`. A used unit or token field without a price sets
-  `missing_price?`.
+  `missing_price?`. A row's `billing` (`tokens`, `chars`, `seconds`) prices only those fields: the others are
+  informational (a TTS row billed in chars still records its output seconds).
   """
   @spec cost(map() | nil, map(), String.t() | nil) :: {non_neg_integer(), boolean()}
   def cost(data, usage, variant \\ nil)
@@ -289,6 +290,7 @@ defmodule Ket.AI.Catalog do
             cache_write_5m: "price_cache_write_5m",
             cache_write_1h: "price_cache_write_1h"
           ],
+          billed?(data["billing"], f),
           do: {Map.get(usage, f, 0) || 0, data[price]}
 
     units =
@@ -300,6 +302,7 @@ defmodule Ket.AI.Catalog do
             {:input_chars, "price_char_in", nil},
             {:search_units, "price_search_unit", nil}
           ],
+          billed?(data["billing"], f),
           do: {Map.get(usage, f, 0) || 0, unit_price(data, price, table, variant)}
 
     missing = Enum.any?(parts ++ units, fn {n, p} -> n > 0 and not is_integer(p) end)
@@ -313,6 +316,13 @@ defmodule Ket.AI.Catalog do
     request = if is_integer(data["price_request"]), do: data["price_request"], else: 0
     {div(sum + 500_000, 1_000_000) + unit_sum + request, missing}
   end
+
+  @token_fields [:input, :output, :cache_read, :cache_write_5m, :cache_write_1h]
+
+  defp billed?("tokens", f), do: f in @token_fields
+  defp billed?("chars", f), do: f == :input_chars
+  defp billed?("seconds", f), do: f in [:audio_seconds_in, :audio_seconds_out]
+  defp billed?(_none, _f), do: true
 
   # a variant price (`unit_prices.<table>.<variant>`) beats the flat one
   defp unit_price(data, flat, table, variant) do

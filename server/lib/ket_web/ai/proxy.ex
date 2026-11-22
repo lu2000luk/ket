@@ -58,6 +58,8 @@ defmodule KetWeb.AI.Proxy do
     max_attempts: 3
   }
   @error_body_max 1_048_576
+  # shortcut: one rate for audio tokens (Gemini documents 25/s; OpenAI is close), a per-row rate when catalogs carry one
+  @audio_tokens_per_second 25
 
   @doc "Proxies one chat request of ingress `format` for the authenticated key `auth`."
   @spec call(Plug.Conn.t(), map(), atom(), keyword(), String.t()) :: Plug.Conn.t()
@@ -119,8 +121,12 @@ defmodule KetWeb.AI.Proxy do
 
     try do
       conn = Plug.Parsers.call(conn, opts)
+      read = form_file(conn.body_params)
 
-      case form_file(conn.body_params) do
+      # every other file part too: Plug.Upload only removes them when the (keep-alive) connection process exits
+      rm_uploads(conn.body_params)
+
+      case read do
         {:ok, params} -> {:ok, {:form, params}, conn}
         {:error, e} -> {:error, e, conn}
       end
@@ -132,6 +138,11 @@ defmodule KetWeb.AI.Proxy do
         {:error, Error.new(:invalid_input, "the multipart body could not be parsed"), conn}
     end
   end
+
+  defp rm_uploads(%Plug.Upload{path: path}), do: File.rm(path)
+  defp rm_uploads(%{} = m), do: Enum.each(m, fn {_, v} -> rm_uploads(v) end)
+  defp rm_uploads(l) when is_list(l), do: Enum.each(l, &rm_uploads/1)
+  defp rm_uploads(_), do: :ok
 
   defp form_file(params) do
     case params["file"] do
@@ -531,7 +542,7 @@ defmodule KetWeb.AI.Proxy do
         {u, finish} =
           case extra do
             %{usage: u} -> {u, nil}
-            _ -> Usage.extract(ctx.req.format, body)
+            _ -> whole_usage(ctx, body)
           end
 
         conn =
@@ -589,6 +600,14 @@ defmodule KetWeb.AI.Proxy do
 
   defp translate(_ctx, body), do: {body, true, %{}}
 
+  # a text/srt/vtt transcript is the speaker's words: a spoken `"usage":{` must not set the billed seconds
+  @doc false
+  def whole_usage(%{req: %{kind: :stt, body: %{"response_format" => f}}}, _body)
+      when f in ["text", "srt", "vtt"],
+      do: {nil, nil}
+
+  def whole_usage(ctx, body), do: Usage.extract(ctx.req.format, body)
+
   # no usage, or a rerank answer without search units or tokens: Ket's estimate (04 §24.1), flagged
   # (rerank is billed in search units, so no token estimate there)
   defp settle(%{req: %{kind: :rerank}} = ctx, nil),
@@ -598,7 +617,8 @@ defmodule KetWeb.AI.Proxy do
     do: {Map.merge(u, ctx.req.est_units), true}
 
   # transcription: audio seconds from the provider, else the container header; flagged only when the provider
-  # reported nothing billable (no seconds, tokens or cost)
+  # reported nothing billable (no seconds, tokens or cost); a row billed in tokens then gets input tokens from the
+  # seconds
   defp settle(%{req: %{kind: :stt}} = ctx, u) do
     u = u || Usage.normalize(ctx.req.format, %{})
     header = Map.get(ctx.req.est_units, :audio_seconds_in, 0)
@@ -609,6 +629,9 @@ defmodule KetWeb.AI.Proxy do
 
       u.input + u.output > 0 or u.upstream_cost_micros != nil ->
         {%{u | audio_seconds_in: header}, false}
+
+      ctx.entry && ctx.entry.data["billing"] == "tokens" ->
+        {%{u | audio_seconds_in: header, input: round(header * @audio_tokens_per_second)}, true}
 
       true ->
         {%{u | audio_seconds_in: header}, true}
@@ -816,7 +839,7 @@ defmodule KetWeb.AI.Proxy do
     # request row says upstream_error; a trailer-based signal would need HTTP/2 trailers end to end
     {status, acc} =
       case result do
-        {:ok, acc} -> {:ok, acc}
+        {:ok, acc} -> {:ok, flush_gm(acc)}
         {:halted, acc} -> {:client_aborted, acc}
         {:error, _reason, acc} -> {:upstream_error, acc}
       end
@@ -851,6 +874,14 @@ defmodule KetWeb.AI.Proxy do
     acc.conn
   end
 
+  # a last Google SSE frame the upstream closed without a blank line after it
+  defp flush_gm(%{gm: buf} = acc) when is_binary(buf) and buf != "",
+    do: {:data, "\n\n"} |> speech_relay(acc, false) |> elem(1)
+
+  defp flush_gm(acc), do: acc
+
+  # shortcut: nothing is written on ping (it would corrupt the audio), so a client abort during a silent upstream
+  # stretch is noticed at the next chunk or the idle timeout; probing the socket needs Bandit transport access
   defp speech_relay(:ping, acc, _sse), do: {:cont, acc}
 
   defp speech_relay({:data, bin}, %{gm: nil} = acc, sse) do
@@ -887,17 +918,21 @@ defmodule KetWeb.AI.Proxy do
   # the catalog row bills tokens) the input estimate; `{usage, tokens_estimated?}`
   defp speech_usage(ctx, raw_usage, secs) do
     u = Usage.normalize(:oa_speech, raw_usage || %{})
-    billing = ctx.entry && ctx.entry.data["billing"]
-    est = billing == "tokens" and u.input == 0
+    tokens? = ctx.entry != nil and ctx.entry.data["billing"] == "tokens"
+    est_in = tokens? and u.input == 0
+
+    # token-billed speech is mostly audio output tokens: estimated from the seconds when not reported
+    est_out = tokens? and u.output == 0
 
     u = %{
       u
       | input_chars: Map.get(ctx.req.est_units, :input_chars, 0),
         audio_seconds_out: secs,
-        input: if(est, do: ctx.req.est_input_tokens, else: u.input)
+        input: if(est_in, do: ctx.req.est_input_tokens, else: u.input),
+        output: if(est_out, do: round(secs * @audio_tokens_per_second), else: u.output)
     }
 
-    {u, est}
+    {u, est_in or est_out}
   end
 
   defp speech_mime("opus"), do: "audio/ogg"
