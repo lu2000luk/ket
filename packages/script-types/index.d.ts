@@ -93,6 +93,7 @@ declare global {
       offers?: boolean;                                       // ctx.user.offers.grant / revoke
       journeys?: boolean;                                     // journeys.enroll
       pii?: boolean;                                          // receive raw PII-tagged props (else masked)
+      experiments?: "read" | "write";                     // read: get/list/results/compute/power; write: analyze/start/stop/conclude
       policies?: "read" | "write";                        // policies.policy(k): read = assignment/explain, write = update (05 §8.6)
       // No net or secrets entries: any host and any project secret are allowed (R-1, §5.5, §11).
     }
@@ -605,6 +606,77 @@ declare global {
     }
     interface WebhooksApi { incoming(name: string): { get receive(): HookPoint<IncomingWebhookContext>; set receive(h: HookSlot<IncomingWebhookContext>) } }
 
+    // ───────── Experiments (05 §8) ─────────
+    /** Objects are the experiments.* Op outputs (snake_case). Reads need experiments: "read"; analyze/start/stop/conclude "write". */
+    type ExperimentStatus = "draft" | "running" | "stopped" | "concluded" | "archived";
+    interface Experiment {
+      readonly id: string; readonly key: string; readonly name: string; readonly status: ExperimentStatus;
+      readonly flag_key: string; readonly rule_id: string; readonly control_variant: string;
+      readonly primary_metric_id: string; readonly started_at: string | null; readonly stopped_at: string | null;
+      readonly analysis: Readonly<JsonObject>; readonly decision: Readonly<JsonObject> | null;
+      readonly [field: string]: unknown;
+    }
+    interface ExperimentVariantResult {
+      readonly variant: string; readonly n: number; readonly mean: number; readonly stddev: number; readonly mean_cuped?: number;
+      readonly effect?: number; readonly lift?: number; readonly uplift?: { readonly mean: number; readonly stddev: number };
+      readonly ci?: readonly [number, number]; readonly p?: number; readonly cs?: readonly [number, number]; readonly p_sequential?: number;
+      readonly p_adjusted?: number; readonly significant?: boolean; readonly outcome?: "win" | "loss" | "inconclusive";
+      readonly chance_to_win?: number; readonly risk?: number; readonly risk_control?: number;
+      readonly harm?: { readonly breached: boolean; readonly p: number | null; readonly bound: number; readonly effect: number };
+      readonly error?: string | null;
+    }
+    interface ExperimentResult {
+      readonly engine: "frequentist" | "bayesian"; readonly sequential: boolean; readonly alpha: number; readonly control: string;
+      readonly srm: { readonly p: number; readonly ok: boolean; readonly units: Readonly<Record<string, number>> };
+      readonly multi_exposed: number; readonly trustworthy: boolean;
+      readonly guardrails: { readonly breached: ReadonlyArray<{ readonly metric: string; readonly variant: string }> };
+      readonly metrics: ReadonlyArray<{
+        readonly metric: string; readonly key?: string; readonly role: "primary" | "secondary" | "guardrail";
+        readonly type: string; readonly direction: "increase" | "decrease"; readonly exploratory: boolean; readonly cuped: boolean;
+        readonly variants: ReadonlyArray<ExperimentVariantResult>;
+      }>;
+    }
+    /** Per-variant sufficient statistics (x = CUPED covariate or ratio denominator). */
+    interface SufficientStats {
+      variant: string; n: number; sum_y?: number; sum_y2?: number; sum_x?: number; sum_x2?: number; sum_xy?: number; x_pos?: number;
+      q_n?: number; q_nstar?: number; q?: number; q_lower?: number; q_upper?: number;
+    }
+    interface ExperimentComputeInput {
+      control: string; variants: ReadonlyArray<{ variant: string; n: number }>; weights?: Record<string, number>; multi_exposed?: number;
+      metrics: ReadonlyArray<{
+        metric: string; role?: "primary" | "secondary" | "guardrail";
+        type: "binomial" | "mean" | "ratio" | "quantile_unit" | "quantile_event"; direction?: "increase" | "decrease";
+        cuped?: boolean; numerator?: "count" | "binomial"; denominator?: "count" | "binomial"; quantile?: number;
+        variants: ReadonlyArray<SufficientStats>;
+      }>;
+      /** Same settings as an experiment's analysis (engine, alpha, sequential, n_star, cuped, prior_sd, correction, ...). */
+      analysis?: JsonObject;
+    }
+    interface ExperimentPowerInput {
+      metric?: string; days?: number; mean?: number; sd?: number; mde?: number; nPerArm?: number; alpha?: number; power?: number; arms?: number;
+    }
+    interface ExperimentPower {
+      readonly alpha: number; readonly power: number; readonly arms: number; readonly mean: number; readonly sd: number;
+      readonly baseline_units?: number; readonly mde?: number; readonly n_per_arm?: number; readonly n_total?: number;
+      readonly n_given?: number; readonly mde_given?: number; readonly power_given?: number;
+    }
+    interface StoredExperimentResult { readonly experiment_id: string; readonly computed_at: string; readonly window_end: string; readonly result: ExperimentResult }
+    interface ExperimentsApi {
+      get(key: string): Promise<Experiment>;
+      list(opts?: { status?: ExperimentStatus; limit?: number; after?: string }): Promise<{ readonly experiments: ReadonlyArray<Experiment>; readonly next: string | null }>;
+      /** The latest stored analysis, null before the first. */
+      results(key: string): Promise<StoredExperimentResult | null>;
+      /** Analyze now (at most once a minute per experiment). */
+      analyze(key: string): Promise<StoredExperimentResult>;
+      start(key: string): Promise<Experiment>;
+      stop(key: string): Promise<Experiment>;
+      conclude(key: string, variant: string, opts?: { applyFlag?: boolean; comment?: string }): Promise<Experiment>;
+      /** The stats engine on statistics the script brings (no experiment, no ClickHouse). */
+      compute(input: ExperimentComputeInput): Promise<ExperimentResult>;
+      power(input: ExperimentPowerInput): Promise<ExperimentPower>;
+      metrics(opts?: { limit?: number; after?: string }): Promise<{ readonly metrics: ReadonlyArray<Readonly<JsonObject>>; readonly next: string | null }>;
+    }
+
     // ───────── Behavior, policies, insight transforms (02 §9.6, §10.9; 05 §8.6) ─────────
     /** behavior.vector needs users: "read". */
     interface BehaviorVector {
@@ -833,6 +905,7 @@ declare global {
   const schedules: Ket.SchedulesApi;
   const jobs: Ket.JobsApi;
   const computed: Ket.ComputedApi;
+  const experiments: Ket.ExperimentsApi;
   const http: Ket.HttpApi;
   const webhooks: Ket.WebhooksApi;
   const secrets: Ket.SecretsApi;

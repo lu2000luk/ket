@@ -905,6 +905,50 @@ export const jobs = {
   },
 };
 
+// 05 §8: experiments and their stats engine (bridge ops = the experiments.* / metrics.* Ops)
+export const experiments = {
+  get: (key: string) => cur().call("experiments.get", { id: key }),
+  list: (o: { status?: string; limit?: number; after?: string } = {}) =>
+    cur().call("experiments.list", { status: o.status, limit: o.limit, after: o.after }),
+  async results(key: string) {
+    const r = await cur().call<{ results: unknown[] }>("experiments.results", {
+      id: key,
+      limit: 1,
+    });
+    return r.results[0] ?? null;
+  },
+  analyze: (key: string) => cur().call("experiments.analyze", { id: key }),
+  start: (key: string) => cur().call("experiments.start", { id: key }),
+  stop: (key: string) => cur().call("experiments.stop", { id: key }),
+  async conclude(key: string, variant: string, o: { applyFlag?: boolean; comment?: string } = {}) {
+    return (
+      await cur().call<{ experiment: unknown }>("experiments.conclude", {
+        id: key,
+        variant,
+        apply_flag: o.applyFlag,
+        comment: o.comment,
+      })
+    ).experiment;
+  },
+  async compute(input: Obj) {
+    return (await cur().call<{ result: unknown }>("experiments.compute", input)).result;
+  },
+  power: (o: Obj) =>
+    cur().call("experiments.power", {
+      metric: o.metric,
+      days: o.days,
+      mean: o.mean,
+      sd: o.sd,
+      mde: o.mde,
+      n_per_arm: o.nPerArm,
+      alpha: o.alpha,
+      power: o.power,
+      arms: o.arms,
+    }),
+  metrics: (o: { limit?: number; after?: string } = {}) =>
+    cur().call("metrics.list", { limit: o.limit, after: o.after }),
+};
+
 export const computed = {
   // shortcut: value()'s ttlMs option is not forwarded; the dispatcher (#49) owns the cache TTL
   value: (key: string) => defs({}, { compute: `computed.compute:${key}` }),

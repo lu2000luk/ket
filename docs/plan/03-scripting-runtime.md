@@ -1491,6 +1491,8 @@ Risks
 
 ---
 
+**Added (Milestone C, #68).** Global `experiments` (`Ket.ExperimentsApi` in `index.d.ts`): `get`, `list`, `results` (latest stored analysis), `analyze`, `start`, `stop`, `conclude(key, variant, {applyFlag, comment})`, `compute` (the 05 §8.4 engine on statistics the script brings), `power`, `metrics`; each is the bridge op of the same-named Op (`experiments.*`, `metrics.list`), capability `experiments: "read" | "write"` (write for analyze/start/stop/conclude). Objects are the Op outputs (snake_case).
+
 ## 8. The owner's examples in the final API
 
 These four blocks are also CI fixtures (`runtime/test/contract/owner_examples_test.exs`): each runs in real workerd against a mock AI provider, a mock Redis connector and a mock Discord server, and must produce the routing / KV state / HTTP request documented in its comments.

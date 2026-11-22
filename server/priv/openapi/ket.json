@@ -284,6 +284,194 @@
         "x-struct": "Elixir.Ket.Ops.Scripts.DeployResult",
         "x-validate": null
       },
+      "Experiment": {
+        "properties": {
+          "analysis": {
+            "description": "every setting, defaults filled",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "analyzed_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "control_variant": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "decision": {
+            "description": "ship (variant), by, at, comment",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "flag_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "flag_key": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "frozen": {
+            "description": "the rule's expr, rollout, split and salt at start",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "gate": {
+            "description": "KIR prepended to the bound rule while running (layer range, holdouts)",
+            "nullable": true,
+            "x-struct": null,
+            "x-validate": null
+          },
+          "guardrail_metric_ids": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "holdout_opt_out": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "hypothesis": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`exp_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "layer_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "layer_range": {
+            "items": {
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "nullable": true,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "primary_metric_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rule_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "secondary_metric_ids": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "started_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "running",
+              "stopped",
+              "concluded",
+              "archived"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "stop_on_guardrail": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "stopped_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "unit": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "Experiment",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Experiments.Experiment",
+        "x-validate": null
+      },
       "GitRef": {
         "properties": {
           "name": {
@@ -481,6 +669,29 @@
         "title": "FlagsListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Flags.List.Output",
+        "x-validate": null
+      },
+      "ExperimentsResultsOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/ExperimentResult"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ExperimentsResultsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Experiments.Results.Output",
         "x-validate": null
       },
       "ScriptsListOutput": {
@@ -1453,6 +1664,29 @@
         "x-struct": "Elixir.Ket.Ops.ScriptTypes.Generate.Output",
         "x-validate": null
       },
+      "ExperimentsListOutput": {
+        "properties": {
+          "experiments": {
+            "items": {
+              "$ref": "#/components/schemas/Experiment"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ExperimentsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Experiments.List.Output",
+        "x-validate": null
+      },
       "RegistriesListOutput": {
         "properties": {
           "entries": {
@@ -1474,6 +1708,86 @@
         "title": "RegistriesListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Registries.List.Output",
+        "x-validate": null
+      },
+      "ExperimentMetric": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "definition": {
+            "description": "normalized, defaults filled",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "description": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "direction": {
+            "enum": [
+              "increase",
+              "decrease"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`met_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "enum": [
+              "conversion",
+              "mean",
+              "ratio",
+              "funnel",
+              "quantile"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "winsorize_pct": {
+            "nullable": true,
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ExperimentMetric",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Experiments.Metric",
         "x-validate": null
       },
       "Insight": {
@@ -2875,6 +3189,37 @@
         "x-struct": "Elixir.Ket.Ops.Users.Merge.Output",
         "x-validate": null
       },
+      "ExperimentResult": {
+        "properties": {
+          "computed_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "experiment_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "result": {
+            "description": "05 §8.4: engine, sequential, alpha, control, srm {p, ok, units}, multi_exposed, trustworthy, guardrails\n{breached: [{metric, variant}]}, metrics: [{metric, key, role, type, direction, exploratory, cuped,\nvariants: [control {variant, n, mean, stddev, mean_cuped?}, treatments {variant, n, mean, stddev, effect,\nlift?, uplift {mean, stddev}, ci, p, cs?, p_sequential?, p_adjusted, significant, outcome\nwin|loss|inconclusive, chance_to_win?, risk?, risk_control?, harm? {breached, p, bound, effect}, error}]}]\n",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "window_end": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ExperimentResult",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Experiments.Result",
+        "x-validate": null
+      },
       "BehaviorSpacesModelsOutput": {
         "properties": {
           "models": {
@@ -3338,6 +3683,29 @@
         "title": "InsightBreakdown",
         "type": "object",
         "x-struct": "Elixir.Ket.Query.Ast.Breakdown",
+        "x-validate": null
+      },
+      "MetricsListOutput": {
+        "properties": {
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/ExperimentMetric"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "MetricsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Metrics.List.Output",
         "x-validate": null
       },
       "FlagsDryRunOutput": {
@@ -5738,6 +6106,82 @@
         "x-struct": "Elixir.Ket.Ops.Git.RefsUpdate.Output",
         "x-validate": null
       },
+      "ExperimentsPowerOutput": {
+        "properties": {
+          "alpha": {
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "arms": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "baseline_units": {
+            "description": "units in the baseline window",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "mde": {
+            "nullable": true,
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "mde_given": {
+            "nullable": true,
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "mean": {
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "n_given": {
+            "nullable": true,
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "n_per_arm": {
+            "nullable": true,
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "n_total": {
+            "nullable": true,
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "power": {
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "power_given": {
+            "nullable": true,
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sd": {
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ExperimentsPowerOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Experiments.Power.Output",
+        "x-validate": null
+      },
       "ScriptsCanaryStatusOutput": {
         "properties": {
           "action": {
@@ -7076,6 +7520,20 @@
         "x-struct": "Elixir.Ket.Ops.Flags.ClearFlagOverrides.Output",
         "x-validate": null
       },
+      "ExperimentsComputeOutput": {
+        "properties": {
+          "result": {
+            "description": "the experiments.results `result` shape",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ExperimentsComputeOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Experiments.Compute.Output",
+        "x-validate": null
+      },
       "FlagsEvaluateOutput": {
         "properties": {
           "flags": {
@@ -7822,6 +8280,74 @@
         "title": "GitRefsListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Git.RefsList.Output",
+        "x-validate": null
+      },
+      "ExperimentLayer": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "holdout_pct": {
+            "description": "0..100000 (holdouts)",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`lyr_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "enum": [
+              "layer",
+              "holdout"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "salt": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ExperimentLayer",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Experiments.Layer",
         "x-validate": null
       },
       "GitRemote": {
@@ -9363,6 +9889,29 @@
         "x-struct": "Elixir.Ket.Ops.ExportDestinations.Run",
         "x-validate": null
       },
+      "LayersListOutput": {
+        "properties": {
+          "layers": {
+            "items": {
+              "$ref": "#/components/schemas/ExperimentLayer"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "LayersListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Layers.List.Output",
+        "x-validate": null
+      },
       "BehaviorSpace": {
         "properties": {
           "created_at": {
@@ -9431,6 +9980,28 @@
         "title": "BehaviorSpace",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.Space",
+        "x-validate": null
+      },
+      "ExperimentsConcludeOutput": {
+        "properties": {
+          "experiment": {
+            "$ref": "#/components/schemas/Experiment"
+          },
+          "flag": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EnvFlag"
+              }
+            ],
+            "description": "the flag state after shipping",
+            "nullable": true,
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ExperimentsConcludeOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Experiments.Conclude.Output",
         "x-validate": null
       },
       "FlagDefinition": {
@@ -11972,6 +12543,131 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/experiments/power": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Sample size and minimum detectable effect before starting (05 §8.4): n_per_arm = 2(z(1−α′/2) + z(power))² sd² /\n(mde·mean)², α′ = α/(arms − 1). Give a metric (its baseline mean and per-unit sd over the last `days` are read\nfrom ClickHouse) or mean and sd. With mde: units needed per arm; with n_per_arm: the detectable effect, and\nwith both the power that sample has. Defaults alpha 0.05, power 0.8, arms 2. Sequential analyses need about\n20-30 % more units for the same power.\n",
+        "operationId": "experiments.power",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "alpha": {
+                    "exclusiveMinimum": true,
+                    "maximum": 0.5,
+                    "minimum": 0,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "arms": {
+                    "description": "variants incl. control (2)",
+                    "maximum": 20,
+                    "minimum": 2,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "days": {
+                    "description": "baseline window (30)",
+                    "maximum": 90,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "mde": {
+                    "description": "relative minimum detectable effect, e.g. 0.05",
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "mean": {
+                    "description": "baseline mean (instead of a metric)",
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "metric": {
+                    "description": "`met_` id or key: baseline mean and sd from its last `days` in ClickHouse",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "n_per_arm": {
+                    "description": "units per arm: gives the MDE (and power at mde)",
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "power": {
+                    "exclusiveMaximum": true,
+                    "maximum": 1,
+                    "minimum": 0.5,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sd": {
+                    "description": "baseline per-unit sd (rates: √(p(1 − p)))",
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Experiments.Power.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentsPowerOutput"
+                }
+              }
+            },
+            "description": "Size an experiment (power / MDE)"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Size an experiment (power / MDE)",
+        "tags": [
+          "experiments"
+        ]
+      }
+    },
     "/api/v1/orgs/{org_id}/crash-spool": {
       "get": {
         "callbacks": {},
@@ -13133,6 +13829,66 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/experiments/{id}/start": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Starts a draft experiment: freezes its flag rule's condition and split (flags.update cannot change them while\nit runs), tags that rule's exposures with the experiment and applies its layer range and the env's holdouts\nto the rule. Analyses then run hourly (daily after 14 days); experiments.analyze runs one now. One running\nexperiment per flag.\n",
+        "operationId": "experiments.start",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`exp_` id or the experiment key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`exp_` id or the experiment key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Experiment"
+                }
+              }
+            },
+            "description": "Start an experiment"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Start an experiment",
+        "tags": [
+          "experiments"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/protection": {
       "put": {
         "callbacks": {},
@@ -14222,6 +14978,190 @@
         "summary": "Update a webhook endpoint",
         "tags": [
           "webhooks"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/layers": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Lists the environment's layers and holdouts (or only one `kind`), oldest first, `limit` per page (default\n50); pass `next` as `after` for the following page.\n",
+        "operationId": "layers.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "enum": [
+                "layer",
+                "holdout"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LayersListOutput"
+                }
+              }
+            },
+            "description": "List experiment layers and holdouts"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List experiment layers and holdouts",
+        "tags": [
+          "experiments"
+        ]
+      },
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Creates a layer (mutually exclusive experiments: each experiment in it claims a disjoint [start, end) of the\nlayer's 0..100000 bucket, so a unit is in at most one of them) or a holdout (holdout_pct of the env's units are\nkept out of every experiment that does not opt out, a long-term control). A new holdout applies to running\nexperiments at once.\n",
+        "operationId": "layers.create",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "holdout_pct": {
+                    "description": "holdouts: the share of units kept out of every experiment, in 0.001 % units",
+                    "maximum": 100000,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "key": {
+                    "description": "a-z, 0-9, _ and -",
+                    "maxLength": 64,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "enum": [
+                      "layer",
+                      "holdout"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "key",
+                  "kind"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Layers.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentLayer"
+                }
+              }
+            },
+            "description": "Create an experiment layer or holdout"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create an experiment layer or holdout",
+        "tags": [
+          "experiments"
         ]
       }
     },
@@ -15530,6 +16470,66 @@
         "summary": "PostHog batch (compat)",
         "tags": [
           "edge"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/experiments/{id}/stop": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Stops a running experiment: the analysis window ends now and new exposures no longer count; the flag rule\nkeeps serving its split until the experiment is concluded (which ships a variant) or the flag is edited.\n",
+        "operationId": "experiments.stop",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`exp_` id or the experiment key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`exp_` id or the experiment key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Experiment"
+                }
+              }
+            },
+            "description": "Stop an experiment"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Stop an experiment",
+        "tags": [
+          "experiments"
         ]
       }
     },
@@ -19786,6 +20786,92 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/experiments/{id}/results": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Returns an experiment's analyses, newest first (default only the latest; `limit` up to 50 for the history).\nEach holds SRM (p < srm_alpha: results untrustworthy), multi-exposed units, and per metric and variant the\nmeans, the effect (relative lift by default), fixed-horizon CI and p, the always-valid confidence sequence and\np when sequential (significance uses it, Holm-adjusted across arms for the primary metric, BH for\nsecondaries), CUPED-adjusted means, Bayesian chance to win and risk, and guardrail harm tests.\n",
+        "operationId": "experiments.results",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`exp_` id or the experiment key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`exp_` id or the experiment key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "analyses per page (default 1: the latest)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "analyses per page (default 1: the latest)",
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentsResultsOutput"
+                }
+              }
+            },
+            "description": "Get an experiment's analyses"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an experiment's analyses",
+        "tags": [
+          "experiments"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/git/trees": {
       "get": {
         "callbacks": {},
@@ -22705,6 +23791,66 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/experiments/{id}/analyze": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Runs an analysis now instead of waiting for the hourly one (at most once a minute per experiment, else\nrate_limited): exposure counts and per-variant sufficient statistics of every metric from ClickHouse, then the\nstats engine; stores and returns the result (experiments.results shape). Guardrail breaches and SRM failures\nfire their webhooks.\n",
+        "operationId": "experiments.analyze",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`exp_` id or the experiment key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`exp_` id or the experiment key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentResult"
+                }
+              }
+            },
+            "description": "Analyze an experiment now"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Analyze an experiment now",
+        "tags": [
+          "experiments"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/group_types/{group_type}/properties": {
       "get": {
         "callbacks": {},
@@ -23271,6 +24417,273 @@
         "summary": "PostHog capture (compat)",
         "tags": [
           "edge"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/experiments": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Lists the environment's experiments (or only one `status`), newest first, `limit` per page (default 50); pass\n`next` as `after` for the following page.\n",
+        "operationId": "experiments.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "draft",
+                "running",
+                "stopped",
+                "concluded",
+                "archived"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentsListOutput"
+                }
+              }
+            },
+            "description": "List experiments"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List experiments",
+        "tags": [
+          "experiments"
+        ]
+      },
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Creates a draft experiment bound to one rule of a flag: that rule's split assigns the variants (05 §8.1), so\nserver SDKs assign locally. Give the primary metric (the decision), optional secondary (exploratory) and\nguardrail metrics (harm tests), an optional layer range (mutual exclusion) and the analysis settings (default\nfrequentist + sequential + CUPED, OD-48; Bayesian selectable). experiments.power sizes it before\nexperiments.start.\n",
+        "operationId": "experiments.create",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "analysis": {
+                    "description": "Analysis settings (05 §8.4, OD-48), all optional: engine \"frequentist\" (default) | \"bayesian\", alpha (0.05),\nsequential (true: confidence sequences, safe to peek), n_star (5000, sequential tuning), cuped (true),\ncuped_days (14), window_hours (null = each metric's own), prior_sd (0.3 on relative lift; null = flat),\nprior_mean (0), correction \"holm\" (default) | \"bh\" | \"none\" (primary metric across arms), difference_type\n\"relative\" | \"absolute\", guardrail_alpha (0.05), srm_alpha (0.001).\n",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "control_variant": {
+                    "description": "baseline variant (default: the off variant when in the split, else the first)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "flag": {
+                    "description": "key of the flag whose rule assigns",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "guardrail_metrics": {
+                    "description": "ids or keys (one-sided harm tests)",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 20,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "holdout_opt_out": {
+                    "description": "ignore the env's holdouts",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "hypothesis": {
+                    "maxLength": 4000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "key": {
+                    "description": "a-z, 0-9, _ and -",
+                    "maxLength": 64,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "layer": {
+                    "description": "`lyr_` id or key of a layer of this env",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "layer_range": {
+                    "description": "[start, end) of the layer bucket, disjoint from the layer's other experiments",
+                    "items": {
+                      "maximum": 100000,
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "primary_metric": {
+                    "description": "`met_` id or key",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "rule_id": {
+                    "description": "the flag rule (in this env) whose split assigns the variants",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "secondary_metrics": {
+                    "description": "ids or keys (exploratory, BH-corrected)",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 20,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "stop_on_guardrail": {
+                    "description": "stop when a guardrail is breached",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "key",
+                  "name",
+                  "flag",
+                  "rule_id",
+                  "primary_metric"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Experiments.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Experiment"
+                }
+              }
+            },
+            "description": "Create an experiment"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create an experiment",
+        "tags": [
+          "experiments"
         ]
       }
     },
@@ -24396,6 +25809,102 @@
         "summary": "Export a cohort's members with properties",
         "tags": [
           "cohorts"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/experiments/{id}/conclude": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Concludes a running or stopped experiment: records the decision (variant, who, when, comment) and, unless\napply_flag is false, updates the flag so the experiment's rule serves that variant to everyone it matches\n(a flags.update, audited). Results stay readable; the experiment is read-only afterwards.\n",
+        "operationId": "experiments.conclude",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`exp_` id or the experiment key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`exp_` id or the experiment key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "apply_flag": {
+                    "description": "make the rule serve it to 100 % (default true)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "comment": {
+                    "maxLength": 2000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "variant": {
+                    "description": "the variant to ship",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "variant"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Experiments.Conclude.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentsConcludeOutput"
+                }
+              }
+            },
+            "description": "Conclude an experiment and ship a variant"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Conclude an experiment and ship a variant",
+        "tags": [
+          "experiments"
         ]
       }
     },
@@ -28562,6 +30071,210 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/layers/{id}": {
+      "delete": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Deletes a layer (refused while a draft, running or stopped experiment claims a range of it) or a holdout\n(running experiments stop excluding its units at once).\n",
+        "operationId": "layers.delete",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`lyr_` id or the layer key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`lyr_` id or the layer key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentLayer"
+                }
+              }
+            },
+            "description": "Delete an experiment layer or holdout"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete an experiment layer or holdout",
+        "tags": [
+          "experiments"
+        ]
+      },
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Returns a layer or holdout of the environment by `lyr_` id or key.",
+        "operationId": "layers.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`lyr_` id or the layer key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`lyr_` id or the layer key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentLayer"
+                }
+              }
+            },
+            "description": "Get an experiment layer or holdout"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an experiment layer or holdout",
+        "tags": [
+          "experiments"
+        ]
+      },
+      "patch": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Renames a layer or changes a holdout's holdout_pct; a new percentage applies to running experiments at once\n(their assignment changes for the units that move in or out of the holdout).\n",
+        "operationId": "layers.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`lyr_` id or the layer key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`lyr_` id or the layer key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "holdout_pct": {
+                    "maximum": 100000,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Layers.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentLayer"
+                }
+              }
+            },
+            "description": "Update an experiment layer or holdout"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Update an experiment layer or holdout",
+        "tags": [
+          "experiments"
+        ]
+      }
+    },
     "/ofrep/v1/evaluate/flags/{key}": {
       "post": {
         "callbacks": {},
@@ -29694,6 +31407,293 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/experiments/{id}": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Returns an experiment (by `exp_` id or key): its flag rule, metrics, layer, analysis settings, status, the\nfrozen rule and gate while running, and the decision once concluded. experiments.results has its analyses.\n",
+        "operationId": "experiments.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`exp_` id or the experiment key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`exp_` id or the experiment key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Experiment"
+                }
+              }
+            },
+            "description": "Get an experiment"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an experiment",
+        "tags": [
+          "experiments"
+        ]
+      },
+      "patch": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Changes an experiment; fields not passed are kept. Draft and stopped experiments take every field but key and\nflag; running ones only name, hypothesis, metrics, analysis and stop_on_guardrail (the rule and layer are\nfrozen while running). Concluded and archived experiments are read-only.\n",
+        "operationId": "experiments.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`exp_` id or the experiment key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`exp_` id or the experiment key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "analysis": {
+                    "description": "Analysis settings (05 §8.4, OD-48), all optional: engine \"frequentist\" (default) | \"bayesian\", alpha (0.05),\nsequential (true: confidence sequences, safe to peek), n_star (5000, sequential tuning), cuped (true),\ncuped_days (14), window_hours (null = each metric's own), prior_sd (0.3 on relative lift; null = flat),\nprior_mean (0), correction \"holm\" (default) | \"bh\" | \"none\" (primary metric across arms), difference_type\n\"relative\" | \"absolute\", guardrail_alpha (0.05), srm_alpha (0.001).\n",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "control_variant": {
+                    "description": "baseline variant (default: the off variant when in the split, else the first)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "guardrail_metrics": {
+                    "description": "ids or keys (one-sided harm tests)",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 20,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "holdout_opt_out": {
+                    "description": "ignore the env's holdouts",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "hypothesis": {
+                    "maxLength": 4000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "layer": {
+                    "description": "`lyr_` id or key of a layer of this env",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "layer_range": {
+                    "description": "[start, end) of the layer bucket, disjoint from the layer's other experiments",
+                    "items": {
+                      "maximum": 100000,
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "primary_metric": {
+                    "description": "`met_` id or key",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "rule_id": {
+                    "description": "the flag rule (in this env) whose split assigns the variants",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "secondary_metrics": {
+                    "description": "ids or keys (exploratory, BH-corrected)",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 20,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "stop_on_guardrail": {
+                    "description": "stop when a guardrail is breached",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Experiments.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Experiment"
+                }
+              }
+            },
+            "description": "Update an experiment"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Update an experiment",
+        "tags": [
+          "experiments"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/experiments/{id}/archive": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Archives a draft, stopped or concluded experiment: it leaves the default lists, its layer range is freed and\nits results stay readable. A running experiment must be stopped or concluded first.\n",
+        "operationId": "experiments.archive",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`exp_` id or the experiment key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`exp_` id or the experiment key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Experiment"
+                }
+              }
+            },
+            "description": "Archive an experiment"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Archive an experiment",
+        "tags": [
+          "experiments"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/computed": {
       "get": {
         "callbacks": {},
@@ -29812,6 +31812,248 @@
         "summary": "Download a stored object (presigned link)",
         "tags": [
           "edge"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/metrics/{id}": {
+      "delete": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Deletes a metric. Refused (conflict, listing them) while a draft, running or stopped experiment uses it;\nconcluded and archived experiments keep their stored results. The key can be reused afterwards.\n",
+        "operationId": "metrics.delete",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`met_` id or the metric key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`met_` id or the metric key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentMetric"
+                }
+              }
+            },
+            "description": "Delete an experiment metric"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete an experiment metric",
+        "tags": [
+          "experiments"
+        ]
+      },
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Returns a metric (by `met_` id or key) with its normalized definition.",
+        "operationId": "metrics.get",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`met_` id or the metric key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`met_` id or the metric key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentMetric"
+                }
+              }
+            },
+            "description": "Get an experiment metric"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an experiment metric",
+        "tags": [
+          "experiments"
+        ]
+      },
+      "patch": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Changes a metric's name, description, kind and definition, direction or winsorization (the key is fixed);\nfields not passed are kept. A new kind needs a definition of that kind. Running experiments use the new\ndefinition from their next analysis.\n",
+        "operationId": "metrics.update",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`met_` id or the metric key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`met_` id or the metric key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "definition": {
+                    "description": "05 §8.2, by kind: conversion {event, filters?, window_hours (168)}; mean {event, agg \"count\"|\"sum\"|\"avg\",\nproperty (sum/avg), filters?, window_hours}; ratio {numerator: {event, agg \"count\"|\"sum\", property?,\nfilters?}, denominator: {...}, window_hours (null = until the window end)}; funnel {steps: [{event,\nfilters?}] (2..10), window_hours (24)}; quantile {event, property, quantile (0.5), window_hours}. `source`\nis an alias of `event` ($ai_request, $satisfaction, ...). filters are insight filters {scope, prop, op,\nvalue}.\n",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "description": {
+                    "maxLength": 2000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "direction": {
+                    "description": "which way is better (decrease: latency, cost, churn)",
+                    "enum": [
+                      "increase",
+                      "decrease"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "enum": [
+                      "conversion",
+                      "mean",
+                      "ratio",
+                      "funnel",
+                      "quantile"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "winsorize_pct": {
+                    "description": "cap per-unit values at this quantile (e.g. 0.99)",
+                    "exclusiveMaximum": true,
+                    "exclusiveMinimum": true,
+                    "maximum": 1,
+                    "minimum": 0.5,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Metrics.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentMetric"
+                }
+              }
+            },
+            "description": "Update an experiment metric"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Update an experiment metric",
+        "tags": [
+          "experiments"
         ]
       }
     },
@@ -31594,6 +33836,302 @@
         "summary": "Describe, tag or mark a property as PII",
         "tags": [
           "events"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/experiments/compute": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Runs the experiment stats engine (05 §8.4) on sufficient statistics you pass, without an experiment or\nClickHouse: per metric and variant n, Σy, Σy², and Σx, Σx², Σxy (the CUPED covariate or the ratio\ndenominator), quantile metrics q_n, q, q_lower, q_upper. Same analysis settings and output as\nexperiments.results (SRM, effects, CIs, sequential, CUPED, Bayesian, Holm/BH, guardrails). For analyses of\ndata kept elsewhere, or what-if checks.\n",
+        "operationId": "experiments.compute",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "analysis": {
+                    "description": "Analysis settings (05 §8.4, OD-48), all optional: engine \"frequentist\" (default) | \"bayesian\", alpha (0.05),\nsequential (true: confidence sequences, safe to peek), n_star (5000, sequential tuning), cuped (true),\ncuped_days (14), window_hours (null = each metric's own), prior_sd (0.3 on relative lift; null = flat),\nprior_mean (0), correction \"holm\" (default) | \"bh\" | \"none\" (primary metric across arms), difference_type\n\"relative\" | \"absolute\", guardrail_alpha (0.05), srm_alpha (0.001).\n",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "control": {
+                    "description": "the baseline variant",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "metrics": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "cuped": {
+                          "type": "boolean",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "denominator": {
+                          "enum": [
+                            "count",
+                            "binomial"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "direction": {
+                          "enum": [
+                            "increase",
+                            "decrease"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "metric": {
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "numerator": {
+                          "enum": [
+                            "count",
+                            "binomial"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "quantile": {
+                          "exclusiveMaximum": true,
+                          "exclusiveMinimum": true,
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "role": {
+                          "enum": [
+                            "primary",
+                            "secondary",
+                            "guardrail"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "type": {
+                          "enum": [
+                            "binomial",
+                            "mean",
+                            "ratio",
+                            "quantile_unit",
+                            "quantile_event"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "variants": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "n": {
+                                "minimum": 0,
+                                "type": "integer",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "q": {
+                                "type": "number",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "q_lower": {
+                                "type": "number",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "q_n": {
+                                "minimum": 0,
+                                "type": "integer",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "q_nstar": {
+                                "minimum": 0,
+                                "type": "integer",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "q_upper": {
+                                "type": "number",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "sum_x": {
+                                "type": "number",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "sum_x2": {
+                                "type": "number",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "sum_xy": {
+                                "type": "number",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "sum_y": {
+                                "type": "number",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "sum_y2": {
+                                "type": "number",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "variant": {
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "x_pos": {
+                                "minimum": 0,
+                                "type": "integer",
+                                "x-struct": null,
+                                "x-validate": null
+                              }
+                            },
+                            "required": [
+                              "variant",
+                              "n"
+                            ],
+                            "type": "object",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "maxItems": 20,
+                          "type": "array",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "metric",
+                        "type",
+                        "variants"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "multi_exposed": {
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "variants": {
+                    "description": "exposed units per variant (SRM)",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "n": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "variant": {
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "variant",
+                        "n"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 20,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "weights": {
+                    "description": "configured share per variant (default equal)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "control",
+                  "variants",
+                  "metrics"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Experiments.Compute.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentsComputeOutput"
+                }
+              }
+            },
+            "description": "Run the stats engine on given statistics"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Run the stats engine on given statistics",
+        "tags": [
+          "experiments"
         ]
       }
     },
@@ -35331,6 +37869,66 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/experiments/{id}/restart": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Restarts a running or stopped experiment with its flag rule as it is now (stop, edit the rule with\nflags.update, then restart): the rule is frozen again and the analysis window starts over now. Warning:\ncarry-over: units exposed before keep their bucket, so a changed split moves some of them between variants;\ntheir earlier exposures no longer count.\n",
+        "operationId": "experiments.restart",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`exp_` id or the experiment key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`exp_` id or the experiment key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Experiment"
+                }
+              }
+            },
+            "description": "Restart an experiment"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Restart an experiment",
+        "tags": [
+          "experiments"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/script_versions/{id}": {
       "get": {
         "callbacks": {},
@@ -36327,6 +38925,206 @@
         "summary": "List incoming webhook deliveries",
         "tags": [
           "webhooks"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/metrics": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Lists the project's experiment metrics, oldest first, `limit` per page (default 50); pass `next` as `after`\nfor the following page.\n",
+        "operationId": "metrics.list",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricsListOutput"
+                }
+              }
+            },
+            "description": "List experiment metrics"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List experiment metrics",
+        "tags": [
+          "experiments"
+        ]
+      },
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Creates a metric experiments measure (05 §8.2): conversion (did the unit do an event), mean (count, sum or\nper-unit average of a property), ratio (Σnumerator / Σdenominator, delta method), funnel (completed ordered\nsteps within a window) or quantile (e.g. p90 of per-unit revenue). Values count in a window after each unit's\nfirst exposure; `direction` says whether up or down is better, `winsorize_pct` caps outliers. Experiments\nreference metrics as primary, secondary or guardrail.\n",
+        "operationId": "metrics.create",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "definition": {
+                    "description": "05 §8.2, by kind: conversion {event, filters?, window_hours (168)}; mean {event, agg \"count\"|\"sum\"|\"avg\",\nproperty (sum/avg), filters?, window_hours}; ratio {numerator: {event, agg \"count\"|\"sum\", property?,\nfilters?}, denominator: {...}, window_hours (null = until the window end)}; funnel {steps: [{event,\nfilters?}] (2..10), window_hours (24)}; quantile {event, property, quantile (0.5), window_hours}. `source`\nis an alias of `event` ($ai_request, $satisfaction, ...). filters are insight filters {scope, prop, op,\nvalue}.\n",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "description": {
+                    "maxLength": 2000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "direction": {
+                    "description": "which way is better (decrease: latency, cost, churn)",
+                    "enum": [
+                      "increase",
+                      "decrease"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "key": {
+                    "description": "a-z, 0-9, _ and -",
+                    "maxLength": 64,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "enum": [
+                      "conversion",
+                      "mean",
+                      "ratio",
+                      "funnel",
+                      "quantile"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "winsorize_pct": {
+                    "description": "cap per-unit values at this quantile (e.g. 0.99)",
+                    "exclusiveMaximum": true,
+                    "exclusiveMinimum": true,
+                    "maximum": 1,
+                    "minimum": 0.5,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "key",
+                  "name",
+                  "kind",
+                  "definition"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Metrics.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentMetric"
+                }
+              }
+            },
+            "description": "Create an experiment metric"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create an experiment metric",
+        "tags": [
+          "experiments"
         ]
       }
     },

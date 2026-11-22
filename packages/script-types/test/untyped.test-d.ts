@@ -40,4 +40,26 @@ capabilities({ kv: "write", connectors: { main: "read" }, ai: ["decide"] });
 // @ts-expect-error kv takes "read" | "write"
 capabilities({ kv: "admin" });
 
+// experiments (05 §8): results and the stats engine are typed
+capabilities({ experiments: "write" });
+schedules.cron("exp", "0 * * * *").run = async () => {
+  const latest = await experiments.results("checkout-v2");
+  if (latest) expectType<Equal<typeof latest.result.engine, "frequentist" | "bayesian">>();
+  const res = await experiments.compute({
+    control: "off",
+    variants: [{ variant: "off", n: 10 }],
+    metrics: [{ metric: "m", type: "binomial", variants: [{ variant: "off", n: 10, sum_y: 1 }] }],
+  });
+  sink(
+    res.srm.ok,
+    res.metrics[0]?.variants[0]?.p,
+    (await experiments.power({ mean: 0.1, sd: 0.3, mde: 0.05 })).n_per_arm,
+  );
+  // @ts-expect-error metric types are a closed set
+  const bad: Ket.ExperimentComputeInput["metrics"][number]["type"] = "median";
+  sink(bad);
+};
+// @ts-expect-error experiments takes "read" | "write"
+capabilities({ experiments: "admin" });
+
 export {};

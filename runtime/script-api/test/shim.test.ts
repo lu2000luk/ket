@@ -698,3 +698,43 @@ describe("traces (03 §14.2)", () => {
     expect(out.spans[2].start_offset_us).toBeGreaterThanOrEqual(out.spans[0].start_offset_us);
   });
 });
+
+describe("experiments", () => {
+  test("experiments.* reach their bridge ops with the Op inputs", async () => {
+    const { env, seen } = fake((op) => {
+      if (op === "experiments.results")
+        return { ok: true, data: { results: [{ computed_at: "t" }], next: null } };
+      if (op === "experiments.compute")
+        return { ok: true, data: { result: { engine: "frequentist" } } };
+      if (op === "experiments.conclude")
+        return { ok: true, data: { experiment: { key: "e" }, flag: null } };
+      return { ok: true, data: { n_per_arm: 10 } };
+    });
+    g.crash.report = async () => {
+      const latest = await g.experiments.results("e");
+      const res = await g.experiments.compute({ control: "off", variants: [], metrics: [] });
+      const done = await g.experiments.conclude("e", "on", { applyFlag: false });
+      const power = await g.experiments.power({ metric: "m", nPerArm: 1000 });
+      return { latest, res, done, power };
+    };
+    const out = (await entry(env).e.invoke(call("crash.report"))) as G;
+    expect(out.result).toEqual({
+      latest: { computed_at: "t" },
+      res: { engine: "frequentist" },
+      done: { key: "e" },
+      power: { n_per_arm: 10 },
+    });
+    const ops = seen.flatMap((s) =>
+      s.kind === "call" ? [{ op: s.op, args: s.args }] : (s.ops ?? []),
+    );
+    expect(ops.map((o) => o.op)).toEqual([
+      "experiments.results",
+      "experiments.compute",
+      "experiments.conclude",
+      "experiments.power",
+    ]);
+    expect(ops[0]?.args).toEqual({ id: "e", limit: 1 });
+    expect(ops[2]?.args).toEqual({ id: "e", variant: "on", apply_flag: false });
+    expect(ops[3]?.args).toEqual({ metric: "m", n_per_arm: 1000 });
+  });
+});

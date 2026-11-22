@@ -31,6 +31,11 @@ defmodule Ket.Flags.Store do
   rollout plan whose rule a write by someone else moved, removed or killed (05 §5.1).
 
   Not here yet: scheduled changes, branch flags (R-15).
+  Experiments (05 §8.1, `Ket.Experiments`): the payload rows of a flag with a running experiment carry
+  `experiment` and the bound rule's condition gets the experiment's `gate` prepended; a write that changes that
+  rule's `expr`, `rollout`, `split` or `salt` (or drops it) is a `conflict`. `refresh/1` rebuilds an env's payload.
+
+  Not here yet: scheduled changes, rollout plans, branch flags (R-15).
   """
 
   import Ecto.Query, only: [from: 2, where: 3]
@@ -117,13 +122,74 @@ defmodule Ket.Flags.Store do
   """
   @spec list_for_payload(String.t()) :: [map()]
   def list_for_payload(env_id) do
+    exps = running_experiments(env_id)
+
     for e <- list(env_id, archived: true),
-        do: %{
-          Map.from_struct(e)
-          | value_type: to_string(e.value_type),
-            locality: to_string(e.locality),
-            targets: expand(e.targets || %{})
+        do:
+          bind(
+            %{
+              Map.from_struct(e)
+              | value_type: to_string(e.value_type),
+                locality: to_string(e.locality),
+                targets: expand(e.targets || %{})
+            },
+            exps[e.id]
+          )
+  end
+
+  # a running experiment (05 §8.1) tags its rule's exposures (`experiment`) and prepends its gate (layer range,
+  # holdouts) to that rule's condition
+  defp bind(f, nil), do: f
+
+  defp bind(f, x) do
+    rules =
+      Enum.map(f.rules || [], fn
+        %{"id" => id, "kir" => kir} = r when id == x.rule_id and x.gate != nil ->
+          %{r | "kir" => ["and", x.gate, kir]}
+
+        r ->
+          r
+      end)
+
+    Map.merge(f, %{rules: rules, experiment: %{"id" => x.id, "rule_id" => x.rule_id}})
+  end
+
+  # schemaless: Ket.Experiments depends on Ket.Flags, not the other way round
+  defp running_experiments(env_id, flag_id \\ nil) do
+    {:ok, env} = Ket.ID.decode(env_id, "env")
+
+    q =
+      from(e in "experiments",
+        where: e.env_id == ^Repo.blob(env) and e.status == "running",
+        select: %{
+          id: e.id,
+          flag_id: e.flag_id,
+          rule_id: e.rule_id,
+          gate: type(e.gate, Ket.Types.JSON),
+          frozen: type(e.frozen, Ket.Types.JSON)
         }
+      )
+
+    q =
+      if flag_id,
+        do: where(q, [e], e.flag_id == ^Repo.blob(elem(Ket.ID.decode(flag_id, "flg"), 1))),
+        else: q
+
+    q
+    |> Repo.all()
+    |> Map.new(fn x ->
+      {Ket.ID.encode("flg", x.flag_id), %{x | id: Ket.ID.encode("exp", x.id)}}
+    end)
+  end
+
+  @doc """
+  Bumps the environment's config version so its payload is rebuilt (an experiment started, stopped or was
+  re-gated); in the caller's transaction, broadcast after commit.
+  """
+  @spec refresh(String.t()) :: :ok
+  def refresh(env_id) do
+    changed(env_id, nil)
+    :ok
   end
 
   # target set references become their id lists
@@ -615,6 +681,33 @@ defmodule Ket.Flags.Store do
 
   defp sets_ok(_changes, _flag, _env_id), do: :ok
 
+  # a running experiment's rule keeps the condition and split it started with (05 §8.1): stop the experiment and
+  # use experiments.restart to change it
+  defp frozen_ok(%{rules: rules}, flag, env_id) when is_list(rules) do
+    case Map.values(running_experiments(env_id, flag.id)) do
+      [x | _] ->
+        rule = rules |> json() |> Enum.find(&(is_map(&1) and &1["id"] == x.rule_id))
+
+        if rule && frozen(rule) == frozen(x.frozen || %{}),
+          do: :ok,
+          else:
+            {:error,
+             Error.new(
+               :conflict,
+               "rule #{x.rule_id} is frozen by running experiment #{x.id}; stop it, edit, then experiments.restart",
+               %{experiment_id: x.id, rule_id: x.rule_id}
+             )}
+
+      [] ->
+        :ok
+    end
+  end
+
+  defp frozen_ok(_changes, _flag, _env_id), do: :ok
+
+  defp frozen(r),
+    do: {r["expr"] || "true", r["rollout"] || 100_000, r["split"], r["salt"]}
+
   defp committed_sets([], _flag, _env_id), do: []
 
   defp committed_sets(uuids, flag, env_id),
@@ -664,6 +757,7 @@ defmodule Ket.Flags.Store do
     graph = if prereqs?, do: graph(flag, env_id), else: %{}
 
     with :ok <- sets_ok(changes, flag, env_id),
+         :ok <- frozen_ok(changes, flag, env_id),
          {:ok, s} <- Check.state(changes, base, flag, graph),
          {:ok, row} <- write_row(existing, if(new?, do: 1, else: 2), flag, env_id, s, actor),
          {:ok, _} <- revision(flag.id, env_id, row.version, state_json(row), actor, opts[:comment]) do
