@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { env, org, project } from "@/test/api";
-import { emptyRow, expiresAt, grantLabel, grantsToRows, keyState, parseList, rowsToGrants } from "./keys";
+import {
+  emptyRow,
+  expiresAt,
+  grantLabel,
+  grantsToRows,
+  keyState,
+  parseList,
+  rowsToGrants,
+} from "./keys";
 
 const acme = org("acme", [
   project("app", [env("production", "production"), env("staging", "staging")]),
@@ -26,7 +34,11 @@ describe("grant matrix", () => {
     expect(rowsToGrants(rows, acme)).toEqual([
       { perm: "flags:write", envs: ["env_staging"] },
       { role: "developer", projects: "*" },
-      { perm: "scripts:deploy", projects: ["prj_app"], match: { script: ["checkout-*", "cart-*"] } },
+      {
+        perm: "scripts:deploy",
+        projects: ["prj_app"],
+        match: { script: ["checkout-*", "cart-*"] },
+      },
       { perm: "scripts:deploy", envs: ["env_dev"], match: { script: ["checkout-*", "cart-*"] } },
     ]);
   });
@@ -75,7 +87,11 @@ describe("helpers", () => {
   });
 
   it("lists, states", () => {
-    expect(parseList(" 10.0.0.0/8\n\n203.0.113.7, ::1 ")).toEqual(["10.0.0.0/8", "203.0.113.7", "::1"]);
+    expect(parseList(" 10.0.0.0/8\n\n203.0.113.7, ::1 ")).toEqual([
+      "10.0.0.0/8",
+      "203.0.113.7",
+      "::1",
+    ]);
     const k = { revoked_at: null, expires_at: "2026-11-21T00:00:00Z" } as never;
     expect(keyState(k, now.getTime())).toBe("expired");
     expect(keyState({ revoked_at: "x", expires_at: null } as never)).toBe("revoked");

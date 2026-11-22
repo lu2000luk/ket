@@ -264,15 +264,19 @@ defmodule Ket.Keys do
     q = from(k in Key, where: k.org_id == ^org_id and k.kind in ^kinds)
     q = if opts[:env_id], do: from(k in q, where: k.env_id == ^opts[:env_id]), else: q
 
-    q =
-      case opts[:member_id] && Ecto.Type.cast(Key.__schema__(:type, :member_id), opts[:member_id]) do
-        nil -> q
-        {:ok, id} -> from(k in q, where: k.member_id == ^id)
-        :error -> from(k in q, where: false)
-      end
+    q = for_member(q, opts[:member_id])
 
     q = if opts[:revoked], do: q, else: from(k in q, where: is_nil(k.revoked_at))
     Page.query(q, [desc: :inserted_at, desc: :id], opts[:limit], opts[:after])
+  end
+
+  defp for_member(q, nil), do: q
+
+  defp for_member(q, member_id) do
+    case Ecto.Type.cast(Key.__schema__(:type, :member_id), member_id) do
+      {:ok, id} -> from(k in q, where: k.member_id == ^id)
+      :error -> from(k in q, where: false)
+    end
   end
 
   @doc "One key row of `org_id` by id, or nil."

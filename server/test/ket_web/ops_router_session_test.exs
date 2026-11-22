@@ -3,8 +3,8 @@ defmodule KetWeb.OpsRouterSessionTest do
   # issuing credentials, the member's roles in each Op's org. Shares the key cache and limiter tables: not async.
   use Ket.RepoCase, async: false
 
-  alias Ket.Ingest.RateLimit
   alias Ket.{Accounts, Tenancy}
+  alias Ket.Ingest.RateLimit
   alias Ket.Tenancy.{Member, Membership}
 
   @pw "correct horse battery staple"

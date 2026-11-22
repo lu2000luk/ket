@@ -8,7 +8,11 @@ import { renderRoute } from "@/test/render";
 const owner = me({
   orgs: [
     {
-      ...org("acme", [project("app", [env("production", "production"), env("staging", "staging")])], "owner"),
+      ...org(
+        "acme",
+        [project("app", [env("production", "production"), env("staging", "staging")])],
+        "owner",
+      ),
       permissions: ["keys:read", "keys:write", "pipelines:read"],
     },
   ],
@@ -87,7 +91,9 @@ describe("/:org/settings/api-keys", () => {
 
     // without a grant a sat is refused before any call
     await user.click(within(dialog).getByRole("button", { name: "Create" }));
-    expect(await within(dialog).findByText("A service account token needs at least one grant.")).toBeTruthy();
+    expect(
+      await within(dialog).findByText("A service account token needs at least one grant."),
+    ).toBeTruthy();
     expect(sent).toEqual([]);
 
     await user.click(within(dialog).getByRole("combobox", { name: "Permission or role of row 1" }));
@@ -333,12 +339,16 @@ describe("/account/tokens", () => {
     await waitFor(() => expect(sent.length).toBe(1));
     expect(sent[0]).toMatchObject({ org_id: "org_acme", kind: "pat", name: "laptop 2" });
     expect(sent[0]).not.toHaveProperty("grants");
-    expect(Math.round((Date.parse(String(sent[0].expires_at)) - Date.now()) / 86_400_000)).toBe(365);
+    expect(Math.round((Date.parse(String(sent[0].expires_at)) - Date.now()) / 86_400_000)).toBe(
+      365,
+    );
   });
 
   it("says where the member cannot manage tokens", async () => {
     const api = mockApi({ requests: signedIn(me()) });
     const { findByText } = renderRoute("/account/tokens", { api });
-    expect(await findByText("Your role here cannot manage tokens; ask an owner or admin.")).toBeTruthy();
+    expect(
+      await findByText("Your role here cannot manage tokens; ask an owner or admin."),
+    ).toBeTruthy();
   });
 });

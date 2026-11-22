@@ -8,6 +8,7 @@ defmodule Ket.Audit do
   import Ecto.Query, only: [from: 2]
 
   alias Ket.Audit.Entry
+  alias Ket.Repo.Page
 
   @spec record(map()) :: {:ok, struct()} | {:error, Ecto.Changeset.t()}
   def record(attrs), do: Ket.Repo.insert(Entry.changeset(%Entry{}, attrs))
@@ -26,6 +27,6 @@ defmodule Ket.Audit do
             (e.key_id in ^key_ids or (e.resource_type == "keys" and e.resource_id in ^key_ids))
       )
 
-    Ket.Repo.Page.query(q, [desc: :inserted_at, desc: :id], limit, cursor)
+    Page.query(q, [desc: :inserted_at, desc: :id], limit, cursor)
   end
 end

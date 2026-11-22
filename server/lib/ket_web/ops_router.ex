@@ -129,19 +129,23 @@ defmodule KetWeb.OpsRouter do
         EventsTail.call(conn, env_id)
 
       {:ok, name, path_params} ->
-        {:ok, op} = Ops.fetch(name)
-        conn = deprecation(conn, op)
-
-        case sudo(conn, name) do
-          :ok -> serve(conn, rid, fn _ -> 1 end, &run_op(&1, &2, &3, op, path_params))
-          {:error, e} -> Problem.send(conn, e)
-        end
+        op_route(conn, rid, name, path_params)
 
       {:error, :method_not_allowed} ->
         Problem.send(conn, Error.new(:method_not_allowed, "method not allowed on this route"))
 
       :error ->
         Problem.send(conn, Error.new(:not_found, "no such route"))
+    end
+  end
+
+  defp op_route(conn, rid, name, path_params) do
+    {:ok, op} = Ops.fetch(name)
+    conn = deprecation(conn, op)
+
+    case sudo(conn, name) do
+      :ok -> serve(conn, rid, fn _ -> 1 end, &run_op(&1, &2, &3, op, path_params))
+      {:error, e} -> Problem.send(conn, e)
     end
   end
 
