@@ -31,13 +31,16 @@ defmodule Ket.Flags.Store do
   `experiment` and the bound rule's condition gets the experiment's `gate` prepended; a write that changes that
   rule's `expr`, `rollout`, `split` or `salt` (or drops it) is a `conflict`. `refresh/1` rebuilds an env's payload.
 
-  Not here yet: scheduled changes, rollout plans, branch flags (R-15).
+  Every state write of an existing flag tells `Ket.Flags.Rollouts` (`state_written/6`), which pauses an active
+  rollout plan whose rule a write by someone else moved, removed or killed (05 §5.1).
+
+  Not here yet: scheduled changes, branch flags (R-15).
   """
 
   import Ecto.Query, only: [from: 2, where: 3]
 
   alias Ket.{Actor, Error, Repo, Tenancy}
-  alias Ket.Flags.{Check, EnvFlag, EnvState, Flag, Revision, TargetSet, TargetUpload}
+  alias Ket.Flags.{Check, EnvFlag, EnvState, Flag, Revision, Rollouts, TargetSet, TargetUpload}
 
   # 05 §9: json flag values per project (every env sees all of them)
   @max_json_bytes 524_288
@@ -250,11 +253,22 @@ defmodule Ket.Flags.Store do
 
   # --- state writes -------------------------------------------------------------------------------------------
 
-  @doc "Changes the env state of a live flag (`attrs`: `Ket.Flags.Check.state_fields/0` but `enabled`)."
-  @spec update(String.t(), String.t(), map(), Actor.t()) ::
+  @doc """
+  Changes the env state of a live flag (`attrs`: `Ket.Flags.Check.state_fields/0` but `enabled`). Opts: `plan` =
+  the id of the rollout plan making the write (`Ket.Flags.Rollouts`), which that plan does not count as a manual
+  override.
+  """
+  @spec update(String.t(), String.t(), map(), Actor.t(), keyword()) ::
           {:ok, EnvFlag.t()} | {:error, Error.t()}
-  def update(env_id, key, attrs, actor),
-    do: write_state(env_id, key, Map.take(attrs, Check.state_fields() -- [:enabled]), actor)
+  def update(env_id, key, attrs, actor, opts \\ []),
+    do:
+      write_state(
+        env_id,
+        key,
+        Map.take(attrs, Check.state_fields() -- [:enabled]),
+        actor,
+        opts[:plan]
+      )
 
   @doc "Kill switch (05 §4.4): sets only `enabled`; stored rules are not recompiled."
   @spec toggle(String.t(), String.t(), boolean(), Actor.t()) ::
@@ -262,11 +276,11 @@ defmodule Ket.Flags.Store do
   def toggle(env_id, key, enabled, actor),
     do: write_state(env_id, key, %{enabled: enabled}, actor)
 
-  defp write_state(env_id, key, changes, actor) do
+  defp write_state(env_id, key, changes, actor, plan \\ nil) do
     tx(fn ->
       with {:ok, env} <- env(env_id),
            {:ok, flag} <- live_definition(env.project_id, key),
-           {:ok, _row} <- put_state(flag, env.id, changes, actor, false),
+           {:ok, _row} <- put_state(flag, env.id, changes, actor, false, plan),
            do: get(env.id, key)
     end)
   end
@@ -641,8 +655,9 @@ defmodule Ket.Flags.Store do
     end)
   end
 
-  # `new?`: the flag is being created, so a missing row is its first state (version 1), not the virtual default
-  defp put_state(flag, env_id, changes, actor, new?) do
+  # `new?`: the flag is being created, so a missing row is its first state (version 1), not the virtual default;
+  # `plan`: the rollout plan making the write (every other active plan of this rule may pause, 05 §5.1)
+  defp put_state(flag, env_id, changes, actor, new?, plan \\ nil) do
     existing = Repo.get_by(EnvState, flag_id: flag.id, env_id: env_id)
     base = Map.take(existing || default_state(flag, env_id), Check.state_fields())
     prereqs? = Map.get(changes, :prerequisites, base.prerequisites) not in [nil, []]
@@ -653,6 +668,8 @@ defmodule Ket.Flags.Store do
          {:ok, s} <- Check.state(changes, base, flag, graph),
          {:ok, row} <- write_row(existing, if(new?, do: 1, else: 2), flag, env_id, s, actor),
          {:ok, _} <- revision(flag.id, env_id, row.version, state_json(row), actor) do
+      if not new?, do: Rollouts.state_written(flag, env_id, base, row, actor, plan)
+
       hint = if Map.keys(changes) == [:enabled], do: {flag.key, row.enabled, row.version}
       changed(env_id, hint)
       {:ok, row}

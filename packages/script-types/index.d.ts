@@ -502,6 +502,43 @@ declare global {
       /** Env-level change (needs flags:"write" and allow_script_control on the flag); audited as the script actor;
        *  production may require approval. Bridge op flags.set_state. */
       setState(patch: { enabled?: boolean; rollout?: { ruleId?: string; percent: number }; comment: string }): Promise<void>;
+      /** The incremental rollout plan of one rule (rule id, default "$default" = default_serve; 05 §5.1). Writes need
+       *  flags:"write", are audited as the script actor and are not allowed from request-path hooks. */
+      rollout(ruleId?: string): RolloutHandle;
+    }
+    /** 0..100000 (1 = 0.001 %). */
+    type RolloutBp = number;
+    type RolloutStep = { rollout: RolloutBp; at?: string; after_ms?: number };
+    type BusinessHours = { tz: string; days: Array<1 | 2 | 3 | 4 | 5 | 6 | 7>; from: string; to: string };
+    /** Stored JSON shape (snake_case), as flags.set_rollout_plan takes it. */
+    type RolloutPlanSpec =
+      | { mode: "steps"; steps: RolloutStep[]; business_hours?: BusinessHours; split?: Array<[string, number]> }
+      | { mode: "linear"; from: RolloutBp; to: RolloutBp; step: number; every_ms: number; start_at?: string; business_hours?: BusinessHours; split?: Array<[string, number]> };
+    type RolloutGuard = { metric: string; action: "pause" | "rollback"; max_relative_increase?: number; max_relative_decrease?: number; max_absolute?: number; min_units?: number; event?: string };
+    /** Output of flags.get_rollout_plan. */
+    interface RolloutPlan {
+      readonly id: string;
+      readonly key: string;
+      readonly rule_id: string;
+      readonly plan: RolloutPlanSpec;
+      readonly guards: readonly RolloutGuard[];
+      readonly status: "active" | "paused" | "halted" | "completed" | "cancelled";
+      readonly current_step: number;
+      readonly next_at: string | null;
+      readonly stepped_at: string | null;
+      readonly applied_rollout: RolloutBp | null;
+      readonly halt_reason: Readonly<JsonObject> | null;
+      readonly schedule: ReadonlyArray<{ step: number; rollout: RolloutBp; applied: boolean; due_at: string | null }>;
+    }
+    interface RolloutHandle {
+      get(): Promise<RolloutPlan>;
+      /** Replaces the rule's plan; a first step due now is applied at once. dryRun: validate only. */
+      set(plan: RolloutPlanSpec, opts?: { guards?: RolloutGuard[]; dryRun?: boolean }): Promise<RolloutPlan>;
+      pause(comment?: string): Promise<RolloutPlan>;
+      resume(comment?: string): Promise<RolloutPlan>;
+      cancel(comment?: string): Promise<RolloutPlan>;
+      /** Apply the next step now. */
+      advance(comment?: string): Promise<RolloutPlan>;
     }
     interface FlagsApi {
       flag<K extends FlagKey>(key: K): FlagHandle<K>;
@@ -509,6 +546,8 @@ declare global {
       get<K extends FlagKey>(key: K, user?: UserRef): Promise<FlagVal<K>>;
       /** Per-user override by variant key (null clears). Read by every evaluation path, including SDK local eval bootstrap. */
       override<K extends FlagKey>(user: UserRef, key: K, variant: string | null, opts?: { ttlMs?: number }): Promise<void>;
+      /** The environment's rollout plans (bridge op flags.list_rollout_plans), paged with limit/after. */
+      rolloutPlans(opts?: { key?: FlagKey; status?: RolloutPlan["status"]; limit?: number; after?: string }): Promise<{ plans: RolloutPlan[]; next: string | null }>;
     }
 
     // ───────── Journeys & messaging (05 §11) ─────────

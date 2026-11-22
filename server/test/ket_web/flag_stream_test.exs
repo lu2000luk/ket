@@ -478,6 +478,80 @@ defmodule KetWeb.FlagStreamTest do
     Mint.HTTP.close(s.conn)
   end
 
+  # 05 §4.4 / #65: the kill switch serves the off variant on every delivery path in under a second
+  test "kill switch: client stream, server stream and evaluate serve off within 1 s of flags.toggle",
+       c do
+    sys = %Actor{kind: :system, id: "system", org_id: c.org}
+
+    {:ok, env} =
+      Tenancy.create_environment(%{
+        project_id: c.env_struct.project_id,
+        slug: "kill",
+        name: "K",
+        kind: :production
+      })
+
+    {:ok, pk, _} = Keys.issue(%{kind: :pk, org_id: c.org, env_id: env.id, name: "pk"})
+    {:ok, sk, _} = Keys.issue(%{kind: :sk, org_id: c.org, env_id: env.id, name: "sk"})
+
+    {:ok, _} =
+      Ops.run("flags.create", sys, %{
+        "project_id" => c.env_struct.project_id,
+        "key" => "k",
+        "name" => "K",
+        "value_type" => "boolean"
+      })
+
+    {:ok, _} =
+      Ops.run("flags.update", sys, %{
+        "env_id" => env.id,
+        "key" => "k",
+        "rules" => [%{"expr" => "true", "rollout" => 100_000, "split" => [["on", 100_000]]}]
+      })
+
+    {:ok, _} =
+      Ops.run("flags.toggle", sys, %{"env_id" => env.id, "key" => "k", "enabled" => true})
+
+    body = Jason.encode!(%{context: %{user: %{appId: "u1"}}})
+    client = until(open!(request(c, "POST", "/f/v1/stream", pk, [], body)), &client_k(&1, true))
+    server = until(open!(request(c, "GET", "/f/v1/stream", sk, [], nil)), &server_k(&1, true))
+
+    t0 = System.monotonic_time(:millisecond)
+
+    {:ok, _} =
+      Ops.run("flags.toggle", sys, %{"env_id" => env.id, "key" => "k", "enabled" => false})
+
+    client = until(client, &client_k(&1, false))
+    server = until(server, &server_k(&1, false))
+    {{:done, 200, eval}, _} = next(request(c, "POST", "/f/v1/evaluate", pk, [], body))
+    elapsed = System.monotonic_time(:millisecond) - t0
+
+    assert %{"flags" => %{"k" => %{"value" => false, "variant" => "off", "reason" => "DISABLED"}}} =
+             Jason.decode!(eval)
+
+    assert elapsed < 1000, "kill switch took #{elapsed} ms"
+    Mint.HTTP.close(client.conn)
+    Mint.HTTP.close(server.conn)
+  end
+
+  # reads SSE blocks until one satisfies `pred`
+  defp until(s, pred) do
+    {block, s} = next(s)
+    refute match?({:done, _, _}, block), "the stream ended"
+    if pred.(block), do: s, else: until(s, pred)
+  end
+
+  defp client_k(%{"event" => e, "data" => %{"flags" => %{"k" => k}}}, on)
+       when e in ~w(values changed),
+       do: k["value"] == on and k["reason"] == if(on, do: "SPLIT", else: "DISABLED")
+
+  defp client_k(_block, _on), do: false
+
+  defp server_k(%{"event" => e, "data" => d}, on) when e in ~w(put patch),
+    do: Enum.any?(d["flags"] || d["upsert"] || [], &(&1["key"] == "k" and &1["enabled"] == on))
+
+  defp server_k(_block, _on), do: false
+
   # --- caps and slow consumers ---------------------------------------------------------------------------------
 
   test "caps per IP and pk key, and per env", c do

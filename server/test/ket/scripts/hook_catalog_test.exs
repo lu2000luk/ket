@@ -194,9 +194,12 @@ defmodule Ket.Scripts.HookCatalogTest do
       sync = f.ops_allowed.sync
       assert "user.kv.get" in sync, f.id
 
-      if f.request_path?,
-        do: refute("flags.set_state" in sync, f.id),
-        else: assert("flags.set_state" in sync, f.id)
+      for op <-
+            ~w(flags.set_state flags.set_rollout_plan flags.pause_rollout flags.advance_rollout) do
+        if f.request_path?, do: refute(op in sync, f.id), else: assert(op in sync, f.id)
+      end
+
+      assert "flags.get_rollout_plan" in sync, f.id
 
       if bg = f.ops_allowed.background, do: assert("flags.set_state" in bg, f.id)
     end
