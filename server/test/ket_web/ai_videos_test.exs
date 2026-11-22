@@ -698,6 +698,120 @@ defmodule KetWeb.AIVideosTest do
              })
   end
 
+  # --- review fixes (#142) --------------------------------------------------------------------------------------------
+
+  defp provider(c, slug),
+    do:
+      c.env.id
+      |> Snapshot.get()
+      |> Map.get(:providers)
+      |> Map.values()
+      |> Enum.find(&(&1.id == c.providers[slug]))
+
+  test "content requests: the provider key only to the base URL's origin, other URLs barred from private networks",
+       c do
+    p = provider(c, "or")
+    j = %Job{upstream_job_id: "u1"}
+    port = URI.parse(p.base_url).port
+
+    own = Videos.content_request(p, j, %{"index" => 0, "url" => "/api/v1/videos/u1/content"})
+    assert {"authorization", "Bearer up-or"} in own.headers
+    assert own.allow_private
+
+    for url <- [
+          "https://127.0.0.1:#{port}/x",
+          "http://127.0.0.1:1/x",
+          "http://10.0.0.5:8080/internal"
+        ] do
+      r = Videos.content_request(p, j, %{"index" => 0, "url" => url})
+      assert r.headers == [] and r.allow_private == false, url
+    end
+
+    r = Videos.content_request(p, j, %{"index" => 0, "url" => "http://10.0.0.5:8080/internal"})
+    assert {:error, {:blocked, _}} = Ket.AI.Relay.open(r, ttfb_ms: 1_000)
+  end
+
+  test "outputs capped at 10; stored params redacted and bounded; OpenAI seconds/size from the priced fields" do
+    urls = for i <- 1..50, do: "https://cdn.example/#{i}"
+    assert length(Videos.parse(%{"status" => "completed", "unsigned_urls" => urls}).outputs) == 10
+
+    assert length(
+             Videos.parse(%{
+               "status" => "completed",
+               "outputs" => Enum.map(urls, &%{"url" => &1})
+             }).outputs
+           ) == 10
+
+    p =
+      Videos.params(%{
+        "model" => "m",
+        "prompt" => String.duplicate("€", 1000),
+        "duration" => 4,
+        "extra" => ["data:image/png;base64,AAAA"],
+        "image" => "data:x"
+      })
+
+    assert byte_size(p["prompt"]) == 1998 and String.valid?(p["prompt"])
+    assert p["extra"] == [%{"$media" => %{"bytes" => 26}}]
+    assert p["image"] == %{"$media" => %{"bytes" => 6}}
+    refute Map.has_key?(p, "model")
+
+    big =
+      for i <- 1..20,
+          into: %{"duration" => 4, "resolution" => "720p"},
+          do: {"k#{i}", String.duplicate("x", 1500)}
+
+    assert Videos.params(big) == %{"duration" => 4, "resolution" => "720p", "$truncated" => true}
+
+    alias Ket.AI.Adapter.OpenAI
+
+    assert %{"seconds" => "1", "size" => "1280x720"} =
+             OpenAI.video_body(%{
+               "duration" => 1,
+               "resolution" => "1280x720",
+               "seconds" => "60",
+               "size" => "1920x1080"
+             })
+
+    assert %{"seconds" => "8"} = OpenAI.video_body(%{"seconds" => "60"})
+    assert %{"seconds" => "5"} = OpenAI.video_body(%{"duration" => 4.5})
+
+    # OpenAI prices the size it renders; others the resolution
+    data = %{
+      "price_video_second" => 1,
+      "unit_prices" => %{"video_second" => %{"1920x1080" => 500}}
+    }
+
+    body = %{"size" => "1920x1080", "resolution" => "720p"}
+    assert Videos.estimate(data, body, 2, :openai) == 1000
+    assert Videos.estimate(data, body, 2, :openrouter) == 2
+  end
+
+  test "a poll that loses the race to DELETE leaves no stored copy behind", c do
+    {:ok, _} = Tenancy.update_environment(c.env, %{settings: %{"ai" => %{"store_media" => true}}})
+    Snapshot.flush(c.env.id, nil)
+    allow(c, "or", "veo")
+
+    rid = video(c, "or/veo").json["id"]
+    open = Repo.get!(Job, rid)
+    assert {:snooze, _} = perform(rid)
+    assert :ok = perform(rid)
+    assert [%{ref: ref}] = event().outputs
+
+    assert request(c, "DELETE", "/ai/v1/videos/#{rid}", nil, c.sk).status == 200
+    assert {:error, _} = Ket.Storage.get(ref)
+    upstreams()
+
+    # a second poller that read the job while it was open stores the outputs again, then finds it settled
+    assert {:ok, %Job{status: :completed}} =
+             Videos.finish(open, :completed, %{outputs: []}, provider(c, "or"))
+
+    assert [%{path: "/api/v1/videos/" <> _}] = upstreams()
+    assert {:error, _} = Ket.Storage.get(ref)
+    assert request(c, "GET", "/ai/v1/outputs/#{rid}/0", nil, c.sk).status == 404
+    refute_received {:ai, _, _}
+  end
+
   test "provider answers of every shape parse the same way (handwritten fixtures)" do
     for %{"name" => name, "body" => body, "expect" => e} <-
           @fixture |> File.read!() |> JSON.decode!() |> Map.fetch!("cases") do
