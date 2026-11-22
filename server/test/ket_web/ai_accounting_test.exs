@@ -98,7 +98,7 @@ defmodule KetWeb.AIAccountingTest do
         "t"
       )
 
-    for m <- ["gpt", "gpt;chunks=0", "gpt;status=500"] do
+    for m <- ["gpt", "gpt;chunks=0", "gpt;status=500", "gpt;status=400", "gpt;no_usage=1"] do
       {:ok, _} = Catalog.override(prj.id, p.id, m, @prices)
       {:ok, _} = Providers.set_direct(env.id, p.id, m, true, :cancel)
     end
@@ -121,6 +121,7 @@ defmodule KetWeb.AIAccountingTest do
     %{
       ch: ch,
       env: env.id,
+      prj: prj.id,
       provider: p.id,
       port: port,
       sk: key.(:sk),
@@ -159,6 +160,13 @@ defmodule KetWeb.AIAccountingTest do
     end
   end
 
+  defp recv_all(sock, acc) do
+    case :gen_tcp.recv(sock, 0, 10_000) do
+      {:ok, d} -> recv_all(sock, acc <> d)
+      {:error, :closed} -> acc
+    end
+  end
+
   defp h(resp, name), do: resp.headers |> List.keyfind(name, 0) |> then(&(&1 && elem(&1, 1)))
 
   # one chat request; waits until it is recorded and written. `{rid, response, cost_micros}`
@@ -188,6 +196,10 @@ defmodule KetWeb.AIAccountingTest do
   # every key of `fixture` is in `ours` with the same JSON kind (null on either side passes); lists by first item
   defp shape(ours, fixture, path \\ "#")
 
+  # null on either side first: a window without streamed requests has no latency quantiles (ttft 0 on a fast mock)
+  defp shape(_ours, nil, _path), do: []
+  defp shape(nil, _fixture, _path), do: []
+
   defp shape(ours, fixture, path) when is_map(fixture) do
     if is_map(ours),
       do:
@@ -201,9 +213,6 @@ defmodule KetWeb.AIAccountingTest do
 
   defp shape(ours, [f | _], path) when is_list(ours),
     do: Enum.flat_map(ours, &shape(&1, f, path <> "/[]"))
-
-  defp shape(_ours, nil, _path), do: []
-  defp shape(nil, _fixture, _path), do: []
 
   defp shape(ours, fixture, path),
     do:
@@ -416,6 +425,96 @@ defmodule KetWeb.AIAccountingTest do
     assert by["gpt;chunks=0"].requests_last_30d == 0
   end
 
+  test "review fixes: a body without usage is estimated, provider 4xx is not downtime, invalid UTF-8 app dropped",
+       c do
+    # Mint refuses a non-UTF-8 header value, so this request goes over a raw socket
+    body =
+      JSON.encode!(%{model: "oai/gpt;no_usage=1", messages: [%{role: "user", content: "hi"}]})
+
+    {:ok, sock} = :gen_tcp.connect(~c"127.0.0.1", c.port, [:binary, active: false])
+
+    :ok =
+      :gen_tcp.send(
+        sock,
+        Enum.join(
+          [
+            "POST /ai/v1/chat/completions HTTP/1.1",
+            "host: x",
+            "connection: close",
+            "authorization: Bearer #{c.sk}",
+            "content-type: application/json",
+            <<"x-title: ", 0xFF, 0xFE>>,
+            "content-length: #{byte_size(body)}",
+            "",
+            body
+          ],
+          "\r\n"
+        )
+      )
+
+    assert "HTTP/1.1 200" <> _ = recv_all(sock, "")
+    assert_receive {:recorded, %{cost_micros: cost}, %{request_id: rid}}, 10_000
+    :ok = Writer.flush()
+    assert cost > 0
+    assert {:ok, %{insured: false, app: nil, usage_estimated: true}} = row(c, rid)
+
+    {_, r4, _} = chat(c, "gpt;status=400")
+    assert r4.status == 400
+
+    assert {:ok, %{"data" => %{"endpoints" => [e]}}} =
+             Ops.run(
+               "ai_endpoints.list",
+               c.owner,
+               %{"env_id" => c.env, "model" => "oai/gpt;status=400"},
+               c.o
+             )
+
+    assert e["ket"]["last_30m"]["requests"] == 1 and e["ket"]["last_30m"]["errors"] == 0
+    assert e["uptime_last_30m"] == 100.0
+  end
+
+  test "review fixes: vk endpoints are cached and hide Ket internals; apps are capped per env",
+       c do
+    {:ok, _} = Ket.AI.Aliases.create(c.prj, %{slug: "smart"})
+
+    {:ok, _} =
+      Ket.AI.Aliases.set_targets(c.env, "smart", %{
+        targets: [%{provider_id: c.provider, upstream_model: "gpt"}]
+      })
+
+    {200, ep} = get_json(c, "/ai/v1/models/smart/endpoints", c.vk)
+    [e] = ep["data"]["endpoints"]
+    refute Map.has_key?(e, "ket")
+    assert e["uptime_last_30m"] == nil
+
+    {_, _, _} = chat(c, "gpt")
+    # the vk view is cached; sk reads fresh
+    {200, ep2} = get_json(c, "/ai/v1/models/smart/endpoints", c.vk)
+    assert ep2 == ep
+    {200, sk} = get_json(c, "/ai/v1/models/smart/endpoints")
+
+    assert [%{"uptime_last_30m" => 100.0, "ket" => %{"last_30m" => %{"requests" => 1}}}] =
+             sk["data"]["endpoints"]
+
+    for i <- 1..200, do: assert(Spend.app(c.env, "a#{i}") == "a#{i}")
+    assert Spend.app(c.env, "a201") == "other"
+    assert Spend.app(c.env, "a7") == "a7"
+    assert Spend.app(c.env, nil) == nil
+  end
+
+  test "review fixes: the probe that closes a breaker ends its incident with the real duration",
+       c do
+    key = {c.env, c.provider, "gpt"}
+    :ok = Health.record(key, :auth)
+    assert Health.state(key) == :open
+    :ets.update_element(:ket_ai_health, key, {3, System.monotonic_time(:millisecond) - 1})
+    assert Health.state(key) == :half_open
+    :ok = Health.record(key, :ok)
+    assert Health.state(key) == :closed
+    assert [%{kind: "auth", duration_ms: d}] = Health.incidents(key)
+    assert d < 300_000
+  end
+
   test "Cost.charge: insurance rules" do
     prices = %{"price_input" => 1_000_000, "price_output" => 2_000_000}
     u = %{input: 1_000, output: 0, cache_read: 0}
@@ -429,5 +528,27 @@ defmodule KetWeb.AIAccountingTest do
                %{input: 1_000, output: 1, cache_read: 1_000},
                Map.put(prices, "price_cache_read", 100_000)
              )
+
+    # Gemini thoughts are output: a thinking-only response is not an empty completion
+    gm =
+      Ket.AI.Usage.normalize(:gm_gen, %{
+        "promptTokenCount" => 10,
+        "candidatesTokenCount" => 0,
+        "thoughtsTokenCount" => 7
+      })
+
+    assert %{output: 7, reasoning: 7} = gm
+    assert %{insured: false, cost: 24} = Cost.charge(gm, prices, :ok)
+
+    # the parts sum to the cost: one rounding, provider-reported cost split too
+    odd = %{"price_input" => 1_500_000, "price_output" => 1_500_000}
+    u1 = %{input: 1, output: 1, cache_read: 0}
+    assert Cost.compute(u1, odd) == 3
+    assert %{prompt: pr, completion: co} = Cost.breakdown(u1, odd)
+    assert pr + co == 3
+
+    reported = %{input: 30, output: 10, cache_read: 0, upstream_cost_micros: 5_000}
+    assert %{prompt: 3_000, completion: 2_000} = Cost.breakdown(reported, prices)
+    assert %{prompt: 3_750, completion: 1_250} = Cost.breakdown(reported, nil)
   end
 end

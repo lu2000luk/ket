@@ -137,9 +137,12 @@ defmodule Ket.AI.Usage do
   def normalize(:gm_gen, u) do
     cached = int(u, "cachedContentTokenCount")
 
-    usage(max(int(u, "promptTokenCount") - cached, 0), int(u, "candidatesTokenCount"),
+    thoughts = int(u, "thoughtsTokenCount")
+
+    # Gemini bills thoughts as output but leaves them out of candidatesTokenCount (other formats include them)
+    usage(max(int(u, "promptTokenCount") - cached, 0), int(u, "candidatesTokenCount") + thoughts,
       cache_read: cached,
-      reasoning: int(u, "thoughtsTokenCount")
+      reasoning: thoughts
     )
   end
 

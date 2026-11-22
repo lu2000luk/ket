@@ -44,7 +44,12 @@ defmodule Ket.AI.Endpoints do
 
     with {:ok, targets} <- Snapshot.resolve(snap, model, key_kind) do
       now = opts[:now_ms] || System.os_time(:millisecond)
-      stats = stats(env_id, targets, now, opts)
+
+      stats =
+        if key_kind == :sk,
+          do: stats(env_id, targets, now, opts),
+          else: cached_stats(env_id, targets, now, opts)
+
       entries = Enum.map(targets, &{&1, data(snap, &1)})
       {_, first} = hd(entries)
       a = Map.get(Map.get(snap, :aliases, %{}), model)
@@ -59,11 +64,34 @@ defmodule Ket.AI.Endpoints do
            "architecture" => architecture(first, (a && a.kind) || Catalog.kind(first)),
            "endpoints" =>
              Enum.map(entries, fn {t, d} ->
-               endpoint(env_id, t, d, Map.get(stats, {t.provider.id, t.upstream_model}, %{}))
+               e = endpoint(env_id, t, d, Map.get(stats, {t.provider.id, t.upstream_model}, %{}))
+
+               # Ket's internals (provider ids, weights, breaker state, volumes) are for sk keys and the Op only
+               if key_kind == :sk, do: e, else: Map.delete(e, "ket")
              end)
          }
        }}
     end
+  end
+
+  # vk keys are held by end users: their stats come from a 30 s per-node cache (the Decide cache, LRU-bounded) so a
+  # loop cannot drive 30-day ClickHouse scans
+  @stats_ttl_ms 30_000
+
+  defp cached_stats(env_id, targets, now, opts) do
+    key = {:endpoint_stats, env_id, Enum.map(targets, &{&1.provider.id, &1.upstream_model})}
+
+    case Cachex.get(:ket_ai_decide, key) do
+      {:ok, %{} = hit} ->
+        hit
+
+      _ ->
+        s = stats(env_id, targets, now, opts)
+        Cachex.put(:ket_ai_decide, key, s, expire: @stats_ttl_ms)
+        s
+    end
+  rescue
+    _ -> stats(env_id, targets, now, opts)
   end
 
   defp stats(env_id, targets, now, opts) do

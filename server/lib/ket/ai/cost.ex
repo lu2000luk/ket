@@ -39,16 +39,23 @@ defmodule Ket.AI.Cost do
           cache_discount: non_neg_integer()
         }
   def breakdown(nil, _prices), do: %{prompt: 0, completion: 0, cache_discount: 0}
-  def breakdown(_usage, nil), do: %{prompt: 0, completion: 0, cache_discount: 0}
 
+  # the parts split `of/2` (one rounding, so they sum to it, provider-reported cost included) by the priced shares,
+  # by token counts without prices
   def breakdown(usage, prices) do
+    total = of(usage, prices)
+    {inp, out} = shares(usage, prices)
+    prompt = if inp + out == 0, do: total, else: div(2 * total * inp + inp + out, 2 * (inp + out))
     saved = n(usage[:cache_read]) * max(p(prices, :price_input) - p(prices, :price_cache_read), 0)
+    %{prompt: prompt, completion: total - prompt, cache_discount: div(saved + 500_000, 1_000_000)}
+  end
 
-    %{
-      prompt: div(input_part(usage, prices) + 500_000, 1_000_000) + p(prices, :price_request),
-      completion: div(output_part(usage, prices) + 500_000, 1_000_000),
-      cache_discount: div(saved + 500_000, 1_000_000)
-    }
+  defp shares(usage, prices) do
+    case {input_part(usage, prices) + p(prices, :price_request) * 1_000_000,
+          output_part(usage, prices)} do
+      {0, 0} -> {n(usage[:input]) + n(usage[:cache_read]), n(usage[:output])}
+      priced -> priced
+    end
   end
 
   defp input_part(usage, prices),
@@ -88,6 +95,8 @@ defmodule Ket.AI.Cost do
 
   defp n(v) when is_integer(v) and v > 0, do: v
   defp n(_), do: 0
+
+  defp p(nil, _k), do: 0
 
   defp p(prices, k) do
     case Map.get(prices, k) || Map.get(prices, Atom.to_string(k)) do

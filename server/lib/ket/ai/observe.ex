@@ -30,6 +30,7 @@ defmodule Ket.AI.Observe do
   """
   @spec record(map()) :: {LogLevel.level(), LogLevel.source()}
   def record(r) do
+    r = Map.put(r, :app, Spend.app(r.env_id, blank(r[:app])))
     snap = Snapshot.get(r.env_id)
     user_id = user_id(r)
 
@@ -38,7 +39,7 @@ defmodule Ket.AI.Observe do
         Cost.charge(r[:usage], Cost.prices(snap, r.provider_id, r.upstream_model), r.status)
 
     cost = charge.cost
-    ids = %{key: r.key_id, user: user_id, alias: r[:alias_id], app: blank(r[:app])}
+    ids = %{key: r.key_id, user: user_id, alias: r[:alias_id], app: r.app}
     Spend.add(r.env_id, ids, r.ts_ms, if(charge.insured, do: 0, else: tokens(r[:usage])), cost)
 
     {level, source} =

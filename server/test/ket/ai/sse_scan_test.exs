@@ -17,7 +17,8 @@ defmodule Ket.AI.SSE.ScanTest do
     an_msg:
       {%{input: 30, output: 12, cache_read: 1000, cache_write_5m: 150, cache_write_1h: 50},
        "end_turn", 6},
-    gm_gen: {%{input: 32, output: 3, cache_read: 8, reasoning: 8}, "STOP", 5}
+    # Gemini output includes the thoughts (3 candidate + 8 thought tokens)
+    gm_gen: {%{input: 32, output: 11, cache_read: 8, reasoning: 8}, "STOP", 5}
   }
 
   defp fixture(format), do: File.read!(Path.join(@dir, "#{format}.sse"))

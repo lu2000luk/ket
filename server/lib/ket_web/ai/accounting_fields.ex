@@ -95,7 +95,7 @@ defmodule KetWeb.AI.AccountingFields do
         Map.merge(
           %{
             "promptTokenCount" => prompt,
-            "candidatesTokenCount" => u.output,
+            "candidatesTokenCount" => u.output - u.reasoning,
             "totalTokenCount" => prompt + u.output,
             "cachedContentTokenCount" => u.cache_read,
             "thoughtsTokenCount" => u.reasoning

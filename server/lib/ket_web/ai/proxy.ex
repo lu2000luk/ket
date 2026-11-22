@@ -260,7 +260,10 @@ defmodule KetWeb.AI.Proxy do
   defp str(_), do: nil
 
   # over the limit is dropped, not cut: a cut id would join someone else's
-  defp limit(v, max) when is_binary(v) and byte_size(v) <= max and v != "", do: v
+  # header values are bytes: invalid UTF-8 would make every later JSON encode of the row raise
+  defp limit(v, max) when is_binary(v) and byte_size(v) <= max and v != "",
+    do: if(String.valid?(v), do: v)
+
   defp limit(_, _), do: nil
 
   defp message_id(h) do
@@ -614,7 +617,9 @@ defmodule KetWeb.AI.Proxy do
         t_done = now_us()
         {u, finish} = Usage.extract(ctx.req.format, body)
         usage = Usage.normalize(ctx.req.format, u)
-        recorded = usage || estimated(nil, ctx, 0)
+
+        # no usage in the body: estimate output from its size, else it would count as an insured empty completion
+        recorded = usage || estimated(nil, ctx, byte_size(body))
         charge = charge(ctx, recorded, :ok)
 
         out =

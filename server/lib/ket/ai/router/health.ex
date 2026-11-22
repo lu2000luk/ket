@@ -137,8 +137,10 @@ defmodule Ket.AI.Router.Health do
     ewma(key, @out, opts[:out_ratio], @fx)
 
     # a success while open (a request that started before) proves nothing; the half-open probe does
-    if state(key) == :half_open,
-      do: :ets.update_element(@table, key, [{@state, :closed}, {@open, @open_ms}])
+    if state(key) == :half_open do
+      :ets.update_element(@table, key, [{@state, :closed}, {@open, @open_ms}])
+      close_incident(key)
+    end
   end
 
   defp do_record(key, :rate_limited, opts, now) do
@@ -192,6 +194,18 @@ defmodule Ket.AI.Router.Health do
     :ets.insert(@incidents, {key, Enum.take([i | old], @max_incidents)})
   rescue
     ArgumentError -> :ok
+  end
+
+  # the probe that closes the breaker ends the open incident: its duration becomes the real one
+  defp close_incident(key) do
+    case :ets.lookup(@incidents, key) do
+      [{_, [%{kind: k, started_at_ms: t} = i | rest]}] when k in ["open", "auth"] ->
+        d = max(System.os_time(:millisecond) - t, 0)
+        :ets.insert(@incidents, {key, [%{i | duration_ms: d} | rest]})
+
+      _ ->
+        :ok
+    end
   end
 
   @doc """
