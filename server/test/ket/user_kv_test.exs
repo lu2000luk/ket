@@ -370,8 +370,8 @@ defmodule Ket.UserKVTest do
     test "set, get, list, delete with authz and audit", c do
       base = %{"env_id" => c.op_env, "user_id" => c.user}
 
-      # warm the owner: an Op holds the (sandbox) connection, so the owner must not need the DB meanwhile
-      for k <- ~w(k i zz $flags.x), do: UserKV.get(c.op_env, c.user, k)
+      # no owner warm-up: the shard write runs before the Op's transaction (`prepare/3`), so a cold owner loading the
+      # user from the DB does not wait on the (Postgres sandbox) connection the transaction would hold
       run = fn name, actor, extra -> Ops.run(name, actor, Map.merge(base, extra)) end
 
       assert {:ok, %{version: v}} =

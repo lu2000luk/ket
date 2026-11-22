@@ -2,11 +2,8 @@ defmodule Ket.Ops.Users.KvDelete do
   @moduledoc """
   Op `users.kv_delete` (02 §15).
 
-  The write goes through the user's shard owner, which cannot join the Op transaction, and a durable wait inside it
-  would deadlock (the flusher needs the DB the transaction holds). So the Op returns only after its commit and the
-  owner's flush (`Ket.UserKV.sync/2` in `Ket.Repo.after_commit/1`): an `ok` with an audit row is on disk unless that
-  flush fails. Gap: if the Op's transaction rolls back after the write (audit failure, an outer transaction failing
-  later), the write stays.
+  The write goes through the user's shard owner in `prepare/3`, before the audit transaction opens (see
+  `Ket.Ops.Users.KvSet`); the Op returns after the owner's flush (`Ket.UserKV.sync/2` after the commit).
   """
 
   alias OpenApiSpex.Schema
@@ -58,22 +55,29 @@ defmodule Ket.Ops.Users.KvDelete do
     ]
 
   @impl true
-  def run(actor, input, opts) do
-    o = Ket.Op.params(input)
+  def prepare(actor, input, opts),
+    do: with({:ok, _} <- delete(actor, input, opts), do: {:ok, Keyword.put(opts, :written, true)})
 
-    with {:ok, _} <-
-           Ket.UserKV.cas(
-             actor,
-             opts[:target].env_id,
-             input.user_id,
-             input.key,
-             o[:if_match] || :any,
-             :delete,
-             idem: o[:idem]
-           ) do
+  @impl true
+  def run(actor, input, opts) do
+    with {:ok, _} <- if(opts[:written], do: {:ok, nil}, else: delete(actor, input, opts)) do
       sync_after_commit(opts[:target].env_id, input.user_id)
       {:ok, %{key: input.key, value: nil, version: nil}, %{input.key => ["deleted", nil]}}
     end
+  end
+
+  defp delete(actor, input, opts) do
+    o = Ket.Op.params(input)
+
+    Ket.UserKV.cas(
+      actor,
+      opts[:target].env_id,
+      input.user_id,
+      input.key,
+      o[:if_match] || :any,
+      :delete,
+      idem: o[:idem]
+    )
   end
 
   defp sync_after_commit(env_id, user_id),

@@ -2,11 +2,13 @@ defmodule Ket.Ops.Users.KvSet do
   @moduledoc """
   Op `users.kv_set` (02 §15).
 
-  The write goes through the user's shard owner, which cannot join the Op transaction, and a durable wait inside it
-  would deadlock (the flusher needs the DB the transaction holds). So the Op returns only after its commit and the
-  owner's flush (`Ket.UserKV.sync/2` in `Ket.Repo.after_commit/1`): an `ok` with an audit row is on disk unless that
-  flush fails. Gap: if the Op's transaction rolls back after the write (audit failure, an outer transaction failing
-  later), the write stays.
+  The write goes through the user's shard owner, which cannot join the Op transaction: it runs in `prepare/3`, after
+  the target and authz checks and before the transaction opens, so no pooled connection is held while the owner
+  answers (up to its 5 s timeout; on the Postgres sandbox the owner would wait for that very connection). The
+  transaction then only writes the audit row, and the Op returns after the owner's flush (`Ket.UserKV.sync/2` in
+  `Ket.Repo.after_commit/1`): an `ok` with an audit row is on disk unless that flush fails. A failed write writes no
+  audit row; if the audit fails after the write, the write stays (as before). Inside a caller's transaction there is
+  no `prepare/3` and the write runs inline.
   """
 
   alias OpenApiSpex.Schema
@@ -66,7 +68,27 @@ defmodule Ket.Ops.Users.KvSet do
     ]
 
   @impl true
+  def prepare(actor, input, opts),
+    do: with({:ok, r} <- write(actor, input, opts), do: {:ok, Keyword.put(opts, :written, r)})
+
+  @impl true
   def run(actor, input, opts) do
+    with {:ok, r} <- written(actor, input, opts) do
+      sync_after_commit(opts[:target].env_id, input.user_id)
+
+      {:ok, %{key: input.key, value: r.value, version: r.version},
+       %{input.key => [nil, r.version]}}
+    end
+  end
+
+  defp written(actor, input, opts) do
+    case Keyword.fetch(opts, :written) do
+      {:ok, r} -> {:ok, r}
+      :error -> write(actor, input, opts)
+    end
+  end
+
+  defp write(actor, input, opts) do
     o = Ket.Op.params(input)
 
     expect =
@@ -76,22 +98,16 @@ defmodule Ket.Ops.Users.KvSet do
         version -> version
       end
 
-    with {:ok, r} <-
-           Ket.UserKV.cas(
-             actor,
-             opts[:target].env_id,
-             input.user_id,
-             input.key,
-             expect,
-             input.value,
-             ttl_ms: o[:ttl_ms],
-             idem: o[:idem]
-           ) do
-      sync_after_commit(opts[:target].env_id, input.user_id)
-
-      {:ok, %{key: input.key, value: r.value, version: r.version},
-       %{input.key => [nil, r.version]}}
-    end
+    Ket.UserKV.cas(
+      actor,
+      opts[:target].env_id,
+      input.user_id,
+      input.key,
+      expect,
+      input.value,
+      ttl_ms: o[:ttl_ms],
+      idem: o[:idem]
+    )
   end
 
   defp sync_after_commit(env_id, user_id),
