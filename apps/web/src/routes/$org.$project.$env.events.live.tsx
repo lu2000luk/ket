@@ -14,13 +14,15 @@ import { Button } from "@/components/ui/button";
 import { Card, CardPanel } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { type EventRow, type Rule, tailUrl } from "@/lib/data";
+import { type EventRow, type Rule, tailUrl, useDebounced } from "@/lib/data";
 import { formatNumber, type MessageKey, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 
 export const Route = createFileRoute("/$org/$project/$env/events/live")({ component: Live });
 
 const MAX_ROWS = 10_000;
+// the operators `events.tail` accepts (`Ket.Ingest.Tail`); the others answer 422
+const TAIL_OPS = ["eq", "neq", "contains", "gt", "gte", "lt", "lte", "is_set", "is_not_set"];
 
 interface Frame {
   rows: Partial<EventRow>[];
@@ -38,6 +40,7 @@ function Live() {
   const [rows, setRows] = useState<EventRow[]>([]);
   const [stats, setStats] = useState({ dropped: 0, sampled: 0 });
   const [status, setStatus] = useState<"connecting" | "live" | "error">("connecting");
+  const [problem, setProblem] = useState<string | null>(null);
   const buffer = useRef<EventRow[]>([]);
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
@@ -48,11 +51,18 @@ function Live() {
     .map((s) => s.trim())
     .filter(Boolean);
   const props = completeRules(rules);
-  const url = tailUrl(env.id, { events, user: user.trim(), props });
+  // typed filters reconnect once typing stops, not per keystroke (each connect takes one of the 5 tail slots)
+  const url = useDebounced(tailUrl(env.id, { events, user: user.trim(), props }));
 
   useEffect(() => {
     if (!allowed || typeof EventSource === "undefined") return;
+    // new filters: rows of the old ones do not belong in the view
+    buffer.current = [];
+    setRows([]);
+    setStats({ dropped: 0, sampled: 0 });
+    setProblem(null);
     let frame = 0;
+    const ctl = new AbortController();
     const flush = () => {
       frame = 0;
       if (!pausedRef.current) setRows([...buffer.current]);
@@ -60,7 +70,18 @@ function Live() {
     const src = new EventSource(url, { withCredentials: true });
     setStatus("connecting");
     src.onopen = () => setStatus("live");
-    src.onerror = () => setStatus("error");
+    src.onerror = () => {
+      setStatus("error");
+      // a refused connect (401/403/422/429) closes for good; read why from the same URL once
+      if (src.readyState !== 2) return;
+      void fetch(url, { credentials: "include", signal: ctl.signal })
+        .then(async (res) => {
+          if (res.ok) return ctl.abort();
+          const body = (await res.json().catch(() => null)) as { title?: string } | null;
+          setProblem(body?.title ?? `HTTP ${res.status}`);
+        })
+        .catch(() => undefined);
+    };
     src.addEventListener("rows", (msg) => {
       const f = JSON.parse((msg as MessageEvent).data) as Frame;
       const fresh = f.rows.map(
@@ -78,9 +99,17 @@ function Live() {
       if (!frame) frame = requestAnimationFrame(flush);
     });
     src.addEventListener("error", (msg) => {
-      if ((msg as MessageEvent).data) setStatus("error");
+      const data = (msg as MessageEvent).data;
+      if (!data) return;
+      setStatus("error");
+      try {
+        setProblem((JSON.parse(data) as { message?: string }).message ?? null);
+      } catch {
+        // not JSON: keep the generic text
+      }
     });
     return () => {
+      ctl.abort();
       src.close();
       if (frame) cancelAnimationFrame(frame);
     };
@@ -150,16 +179,18 @@ function Live() {
             rules={rules}
             onChange={setRules}
             scopes={["event"]}
+            ops={TAIL_OPS}
           />
         </CardPanel>
       </Card>
       {status === "error" && (
         <Alert variant="error">
           <AlertTitle>{t("live.error")}</AlertTitle>
-          <AlertDescription>{t("live.error_body")}</AlertDescription>
+          <AlertDescription>{problem ?? t("live.error_body")}</AlertDescription>
         </Alert>
       )}
-      <p className="text-muted-foreground text-sm" aria-live="polite">
+      {/* not a live region: the counts change ~10 times a second; the status badge announces state */}
+      <p className="text-muted-foreground text-sm tabular-nums">
         {t("live.counts", {
           shown: formatNumber(rows.length),
           dropped: formatNumber(stats.dropped),
@@ -170,7 +201,7 @@ function Live() {
       {rows.length === 0 ? (
         <p className="text-muted-foreground text-sm">{t("live.waiting")}</p>
       ) : (
-        <EventTable rows={rows} label={t("live.title")} base={base} />
+        <EventTable rows={rows} label={t("live.title")} base={base} virtual />
       )}
     </div>
   );

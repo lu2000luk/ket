@@ -103,19 +103,24 @@ export function KvPanel({
             {entries.map((e) => (
               <TableRow key={e.key}>
                 <TableCell className="font-mono">{e.key}</TableCell>
-                <TableCell className="max-w-96 truncate font-mono">{showValue(e.value)}</TableCell>
+                <TableCell className="max-w-96 truncate font-mono" title={showValue(e.value)}>
+                  {showValue(e.value)}
+                </TableCell>
                 <TableCell className="text-end tabular-nums">{e.version ?? "—"}</TableCell>
                 <TableCell>{e.expires_at ? formatDateTime(e.expires_at) : "—"}</TableCell>
                 {canWrite && (
                   <TableCell className="text-end">
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      aria-label={t("kv.edit_label", { key: e.key })}
-                      onClick={() => setEditing(e)}
-                    >
-                      <Pencil aria-hidden />
-                    </Button>
+                    {/* `$` keys are reserved: users.kv_set and kv_delete reject them */}
+                    {!e.key.startsWith("$") && (
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={t("kv.edit_label", { key: e.key })}
+                        onClick={() => setEditing(e)}
+                      >
+                        <Pencil aria-hidden />
+                      </Button>
+                    )}
                     {!e.key.startsWith("$") && (
                       <Button
                         size="icon-sm"

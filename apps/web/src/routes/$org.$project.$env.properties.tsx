@@ -4,7 +4,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Pencil } from "lucide-react";
 import { type FormEvent, useDeferredValue, useState } from "react";
-import { Choice, PageHeader } from "@/components/data/parts";
+import { Choice, Confirm, PageHeader } from "@/components/data/parts";
 import { NoAccess, QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -57,6 +58,8 @@ function Properties() {
   const [pii, setPii] = useState("all");
   const [hidden, setHidden] = useState(false);
   const [editing, setEditing] = useState<Property | null>(null);
+  // a PII policy change waits for confirmation: drop loses data at ingest, none unmasks the values
+  const [change, setChange] = useState<{ key: string; pii: string } | null>(null);
   const s = useDeferredValue(search.trim());
   const write = can(project, "events:write");
   const q = useOpQuery<{ properties: Property[] }>(
@@ -71,9 +74,15 @@ function Properties() {
     { enabled: can(project, "events:read") },
   );
   const tag = useOpMutation("events.update_property", {
-    onSuccess: () => toast.success(t("props.saved")),
+    onSuccess: () => {
+      toast.success(t("props.saved"));
+      setChange(null);
+    },
     onError: (e) => toast.error(e),
   });
+  // while the change saves, the select shows the new value instead of snapping back until the refetch lands
+  const shown = (p: Property) =>
+    tag.isPending && change?.key === p.key ? change.pii : (p.pii ?? "none");
   if (!can(project, "events:read")) return <NoAccess />;
 
   return (
@@ -94,14 +103,14 @@ function Properties() {
               label: t(`props.filter_${p}` as "props.filter_all"),
             }))}
           />
-          <div className="flex items-center gap-2 pb-2 text-sm">
+          <Label className="flex cursor-pointer items-center font-normal gap-2 pb-2 text-sm">
             <Switch
               checked={hidden}
               onCheckedChange={setHidden}
               aria-label={t("defs.hidden_only")}
             />
             {t("defs.hidden_only")}
-          </div>
+          </Label>
         </CardPanel>
       </Card>
       {q.isPending ? (
@@ -142,8 +151,8 @@ function Properties() {
                   {write ? (
                     <Choice
                       label={t("props.pii_of", { key: p.key })}
-                      value={p.pii ?? "none"}
-                      onChange={(v) => tag.mutate({ project_id: project.id, key: p.key, pii: v })}
+                      value={shown(p)}
+                      onChange={(v) => v !== (p.pii ?? "none") && setChange({ key: p.key, pii: v })}
                       options={["none", "hash", "drop"].map((v) => ({
                         value: v,
                         label: t(`props.pii_${v}` as "props.pii_none"),
@@ -155,7 +164,9 @@ function Properties() {
                     "—"
                   )}
                 </TableCell>
-                <TableCell className="max-w-80 truncate">{p.description ?? "—"}</TableCell>
+                <TableCell className="max-w-80 truncate" title={p.description ?? undefined}>
+                  {p.description ?? "—"}
+                </TableCell>
                 <TableCell>{p.last_seen ? formatDateTime(p.last_seen) : "—"}</TableCell>
                 {write && (
                   <TableCell className="text-end">
@@ -174,6 +185,15 @@ function Properties() {
           </TableBody>
         </Table>
       )}
+      <Confirm
+        open={!!change}
+        onOpenChange={(o) => !o && setChange(null)}
+        title={t("props.pii_confirm_title", { key: change?.key ?? "" })}
+        description={t(`props.pii_confirm_${change?.pii ?? "none"}` as "props.pii_confirm_none")}
+        action={t("props.pii_confirm_action")}
+        loading={tag.isPending}
+        onConfirm={() => change && tag.mutate({ project_id: project.id, ...change })}
+      />
       {editing && (
         <PropertyDialog projectId={project.id} prop={editing} onClose={() => setEditing(null)} />
       )}
@@ -231,10 +251,10 @@ function PropertyDialog({
               <FieldLabel>{t("defs.tags")}</FieldLabel>
               <Input name="tags" defaultValue={(prop.tags ?? []).join(", ")} />
             </Field>
-            <div className="flex items-center gap-2 text-sm">
+            <Label className="flex cursor-pointer items-center font-normal gap-2 text-sm">
               <Switch checked={hidden} onCheckedChange={setHidden} aria-label={t("defs.hidden")} />
               {t("def.hidden_help")}
-            </div>
+            </Label>
             {error && (
               <p role="alert" className="text-destructive-foreground text-sm">
                 {error}

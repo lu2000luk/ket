@@ -102,8 +102,9 @@ describe("/cohorts/$cohortId", () => {
         "cohorts.export": (i) => {
           pages.push(i);
           return i.after
-            ? { csv: "user_id,email\nusr_bob,b@x", next: null }
-            : { csv: "user_id,email\nusr_ada,a@x", next: "p2" };
+            ? // pages end every row with CRLF, as Ket.Cohorts.to_csv does
+              { csv: "user_id,email\r\nusr_bob,b@x\r\n", next: null }
+            : { csv: "user_id,email\r\nusr_ada,a@x\r\n", next: "p2" };
         },
       },
       WRITE,
@@ -140,7 +141,9 @@ describe("/cohorts/$cohortId", () => {
     );
 
     await user.click(await findByRole("button", { name: "Export CSV" }));
-    await waitFor(() => expect(created).toEqual(["user_id,email\nusr_ada,a@x\nusr_bob,b@x"]));
+    await waitFor(() =>
+      expect(created).toEqual(["user_id,email\r\nusr_ada,a@x\r\nusr_bob,b@x\r\n"]),
+    );
     expect(pages[0]).toMatchObject({ format: "csv", properties: ["email", "name"] });
     expect(pages[1]).toMatchObject({ after: "p2" });
   });

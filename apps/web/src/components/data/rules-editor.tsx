@@ -4,7 +4,7 @@ import { Plus, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { FILTER_OPS, type Rule, ruleText, ruleValue } from "@/lib/data";
+import { FILTER_OPS, OPS_NONE, type Rule, ruleText, ruleValue } from "@/lib/data";
 import { type MessageKey, t } from "@/lib/i18n";
 import { Choice, type Option } from "./parts";
 
@@ -24,7 +24,10 @@ export function RulesEditor({
   scopes,
   cohorts = [],
   label,
+  ops: allowed,
 }: {
+  /** the operators the target accepts (the live tail takes fewer), default all of `FILTER_OPS` */
+  ops?: readonly string[];
   rules: Rule[];
   onChange: (rules: Rule[]) => void;
   scopes: RuleScope[];
@@ -61,7 +64,7 @@ export function RulesEditor({
             ? ["in", "nin"]
             : scope === "behavior"
               ? BEHAVIOR_OPS
-              : [...FILTER_OPS];
+              : [...(allowed ?? FILTER_OPS)];
         return (
           // biome-ignore lint/suspicious/noArrayIndexKey: rules have no identity besides their position
           <div key={i} className="flex flex-wrap items-center gap-2" data-testid="rule">
@@ -182,9 +185,13 @@ export function RulesEditor({
   );
 }
 
-/** Rules a server accepts: incomplete rows (no property, event or cohort) left out. */
+/** Rules a server accepts: incomplete rows (no property, event, cohort, or a value the operator needs) left out. */
 export function completeRules(rules: Rule[]): Rule[] {
   return rules.filter((r) =>
-    r.scope === "cohort" ? !!r.value : r.scope === "behavior" ? !!r.event : !!r.prop,
+    r.scope === "cohort"
+      ? !!r.value
+      : r.scope === "behavior"
+        ? !!r.event
+        : !!r.prop && ((OPS_NONE as readonly string[]).includes(r.op) || r.value !== undefined),
   );
 }

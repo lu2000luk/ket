@@ -223,6 +223,44 @@ describe("/users/$userId", () => {
     );
   });
 
+  it("edits a computed value inline; Escape cancels and focus returns to the edit button", async () => {
+    const api = dataApi(
+      {
+        ...ops,
+        "computed.list": () => ({ definitions: [{ key: "ltv", scope: "user" }], next: null }),
+        "computed.get": () => ({ value: 12, updated_at: null, version: 1 }),
+      },
+      WRITE,
+    );
+    const { findByRole, user } = renderRoute(`${base}/users/usr_ada`, { api });
+    await user.click(await findByRole("tab", { name: "Computed values" }));
+    const edit = await findByRole("button", { name: "Edit ltv" });
+    await user.click(edit);
+    const field = await findByRole("textbox", { name: "Value of ltv" });
+    expect(document.activeElement).toBe(field);
+    await user.keyboard("{Escape}");
+    const back = await findByRole("button", { name: "Edit ltv" });
+    await waitFor(() => expect(document.activeElement).toBe(back));
+  });
+
+  it("offers no edit or delete on reserved $ keys", async () => {
+    const api = dataApi(
+      {
+        ...ops,
+        "users.kv_list": () => ({
+          entries: [{ key: "$consent", value: true, version: 1, expires_at: null }],
+          next: null,
+        }),
+      },
+      WRITE,
+    );
+    const { findByRole, user } = renderRoute(`${base}/users/usr_ada`, { api });
+    await user.click(await findByRole("tab", { name: "User Store" }));
+    const table = await findByRole("table", { name: "User Store" });
+    expect(within(table).getByText("$consent")).toBeTruthy();
+    expect(within(table).queryByRole("button", { name: /key \$consent/ })).toBeNull();
+  });
+
   it("shows and clears per-user flag overrides", async () => {
     let cleared: unknown;
     const api = dataApi(

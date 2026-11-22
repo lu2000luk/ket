@@ -5,7 +5,7 @@
 // tracks D/E (see the #100 report).
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Merge, Pencil, Split } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import { EventTable } from "@/components/data/event-table";
 import { KvPanel } from "@/components/data/kv-panel";
 import { Choice, Confirm, LoadMore, PageHeader, PropList } from "@/components/data/parts";
@@ -336,6 +336,7 @@ function Activity({ envId, userId }: { envId: string; userId: string }) {
               label={t("user.activity_chart")}
               xLabel={t("user.day")}
               yLabel={t("users.events")}
+              utc
               points={q.data.daily.map((d) => ({ x: Date.parse(d.day), y: d.count }))}
             />
             {q.data.events.length === 0 ? (
@@ -811,6 +812,13 @@ function UserComputed({ ctx, userId }: { ctx: Ctx; userId: string }) {
 function ComputedRow({ ctx, userId, def }: { ctx: Ctx; userId: string; def: ComputedDef }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState("");
+  const pencil = useRef<HTMLButtonElement>(null);
+  // back to the pencil, so keyboard focus does not drop to <body> when the editor unmounts
+  const close = () => {
+    setEditing(false);
+    requestAnimationFrame(() => pencil.current?.focus());
+  };
+  // shortcut: one computed.get per user-scoped definition (no batch read Op yet); add one if this tab gets slow
   const q = useOpQuery<{ value: unknown; updated_at: string | null; version: number | null }>(
     "computed.get",
     {
@@ -822,7 +830,7 @@ function ComputedRow({ ctx, userId, def }: { ctx: Ctx; userId: string; def: Comp
   const set = useOpMutation("computed.set", {
     onSuccess: () => {
       toast.success(t("user.computed_saved"));
-      setEditing(false);
+      close();
     },
     onError: (e) => toast.error(e),
   });
@@ -836,6 +844,12 @@ function ComputedRow({ ctx, userId, def }: { ctx: Ctx; userId: string; def: Comp
         {editing ? (
           <form
             className="flex gap-2"
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.stopPropagation();
+                close();
+              }
+            }}
             onSubmit={(e) => {
               e.preventDefault();
               set.mutate({
@@ -850,15 +864,21 @@ function ComputedRow({ ctx, userId, def }: { ctx: Ctx; userId: string; def: Comp
               aria-label={t("user.computed_value", { key: def.key })}
               value={text}
               onChange={(e) => setText(e.target.value)}
+              autoFocus
             />
             <Button type="submit" size="sm" loading={set.isPending}>
               {t("common.save")}
+            </Button>
+            <Button type="button" size="sm" variant="ghost" onClick={close}>
+              {t("common.cancel")}
             </Button>
           </form>
         ) : q.isPending ? (
           <Skeleton className="h-4 w-24" />
         ) : (
-          <span className="truncate">{showValue(q.data?.value)}</span>
+          <span className="block truncate" title={showValue(q.data?.value)}>
+            {showValue(q.data?.value)}
+          </span>
         )}
       </TableCell>
       <TableCell>{q.data?.updated_at ? formatDateTime(q.data.updated_at) : "—"}</TableCell>
@@ -866,6 +886,7 @@ function ComputedRow({ ctx, userId, def }: { ctx: Ctx; userId: string; def: Comp
         <TableCell className="text-end">
           {!editing && (
             <Button
+              ref={pencil}
               size="icon-sm"
               variant="ghost"
               aria-label={t("user.computed_edit", { key: def.key })}

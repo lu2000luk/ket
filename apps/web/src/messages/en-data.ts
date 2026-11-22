@@ -221,6 +221,14 @@ export const enData = {
   "props.pii_hash": "Hash at ingest",
   "props.pii_none": "Not PII",
   "props.pii_of": "PII policy of {key}",
+  "props.pii_confirm_title": "Change the PII policy of {key}?",
+  "props.pii_confirm_drop":
+    "Every environment of this project stops storing this property on new events. Events already stored are not rewritten, and dropped values cannot be recovered.",
+  "props.pii_confirm_hash":
+    "New events store a hash of this value instead of the value. Events already stored are not rewritten.",
+  "props.pii_confirm_none":
+    "New events store this value as sent, and members without PII access see it unmasked.",
+  "props.pii_confirm_action": "Change policy",
   "props.saved": "Property saved",
   "props.search": "Search properties",
   "props.title": "Properties",

@@ -9,6 +9,7 @@ import { Card, CardPanel } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -56,22 +57,22 @@ function Definitions() {
             <FieldLabel>{t("defs.search")}</FieldLabel>
             <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} />
           </Field>
-          <div className="flex items-center gap-2 pb-2 text-sm">
+          <Label className="flex cursor-pointer items-center font-normal gap-2 pb-2 text-sm">
             <Checkbox
               checked={verified}
               onCheckedChange={(v) => setVerified(!!v)}
               aria-label={t("defs.verified_only")}
             />
             {t("defs.verified_only")}
-          </div>
-          <div className="flex items-center gap-2 pb-2 text-sm">
+          </Label>
+          <Label className="flex cursor-pointer items-center font-normal gap-2 pb-2 text-sm">
             <Checkbox
               checked={hidden}
               onCheckedChange={(v) => setHidden(!!v)}
               aria-label={t("defs.hidden_only")}
             />
             {t("defs.hidden_only")}
-          </div>
+          </Label>
         </CardPanel>
       </Card>
       {q.isPending ? (
@@ -114,7 +115,9 @@ function Definitions() {
                     </Badge>
                   )}
                 </TableCell>
-                <TableCell className="max-w-96 truncate">{d.description ?? "—"}</TableCell>
+                <TableCell className="max-w-96 truncate" title={d.description ?? undefined}>
+                  {d.description ?? "—"}
+                </TableCell>
                 <TableCell>
                   <div className="flex flex-wrap gap-1">
                     {(d.tags ?? []).map((tag) => (

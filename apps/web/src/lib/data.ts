@@ -1,6 +1,7 @@
 // Shapes and helpers of the users / events / cohorts pages (#100). Types mirror the Op outputs in
 // server/priv/openapi/ket.json (`@ket/api` generated types) for the fields these pages read.
-import { type QueryKey, useInfiniteQuery } from "@tanstack/react-query";
+import { keepPreviousData, type QueryKey, useInfiniteQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { type OpInput, type OpName, useApi } from "@/lib/api";
 import { OPS } from "@/lib/api/ops.gen";
 
@@ -116,6 +117,8 @@ export function useOpPages<P extends Paged>(
       api.op<P>(name, pageParam ? { ...input, after: pageParam } : input, { signal }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.next ?? null,
+    // a typed filter changes the key: keep the old rows on screen (dimmed by `isPlaceholderData`), no skeleton flash
+    placeholderData: keepPreviousData,
     ...opts,
   });
 }
@@ -152,7 +155,26 @@ export function downloadText(filename: string, text: string, type = "text/csv") 
   a.href = url;
   a.download = filename;
   a.click();
-  URL.revokeObjectURL(url);
+  // revoking right after click() can cancel the download in Firefox and Safari
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/**
+ * One CSV of export pages that each start with the same header line and end every row (the last too) with a line
+ * break: the header once, no blank line between pages.
+ */
+export function joinCsvPages(pages: string[]): string {
+  return pages.map((p, i) => (i === 0 ? p : p.slice(p.indexOf("\n") + 1))).join("");
+}
+
+/** `value`, updated only once it has stopped changing for `ms` (typed filters that open connections). */
+export function useDebounced<T>(value: T, ms = 400): T {
+  const [v, setV] = useState(value);
+  useEffect(() => {
+    const id = setTimeout(() => setV(value), ms);
+    return () => clearTimeout(id);
+  }, [value, ms]);
+  return v;
 }
 
 /** Filter operators of insight filters (`Ket.Query.Vocab`), grouped by what their value is. */
@@ -170,7 +192,17 @@ export const FILTER_OPS = [
   "between",
 ] as const;
 
-/** The server value of a rule's text field for `op`: none, a list (comma separated), a pair, or one value. */
+/** A number typed as text, or undefined when empty or not a finite number (never a silent 0). */
+function num(text: string): number | undefined {
+  const s = text.trim();
+  const n = Number(s);
+  return s === "" || !Number.isFinite(n) ? undefined : n;
+}
+
+/**
+ * The server value of a rule's text field for `op`: none, a list (comma separated), a pair, or one value; undefined
+ * while a number or pair is incomplete.
+ */
 export function ruleValue(op: string, text: string): unknown {
   if ((OPS_NONE as readonly string[]).includes(op)) return undefined;
   if ((OPS_LIST as readonly string[]).includes(op))
@@ -179,8 +211,11 @@ export function ruleValue(op: string, text: string): unknown {
       .map((s) => s.trim())
       .filter(Boolean)
       .map(parseValue);
-  if (op === "between") return text.split(",").map((s) => Number(s.trim()));
-  if ((OPS_NUMBER as readonly string[]).includes(op)) return Number(text);
+  if (op === "between") {
+    const pair = text.split(",").map(num);
+    return pair.length === 2 && pair.every((n) => n !== undefined) ? pair : undefined;
+  }
+  if ((OPS_NUMBER as readonly string[]).includes(op)) return num(text);
   if ((OPS_DATE as readonly string[]).includes(op)) return text.trim();
   return parseValue(text);
 }

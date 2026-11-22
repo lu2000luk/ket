@@ -114,7 +114,7 @@ function Users() {
           <TableBody>
             {users.map((u) => (
               <TableRow key={u.user_id}>
-                <TableCell className="max-w-64 truncate">
+                <TableCell className="max-w-64 truncate" title={`${userLabel(u)} · ${u.user_id}`}>
                   <Link
                     to={`${base}/users/${encodeURIComponent(u.user_id)}` as "/"}
                     className="font-medium"

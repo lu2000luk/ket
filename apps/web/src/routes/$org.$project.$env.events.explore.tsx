@@ -11,6 +11,7 @@ import { Card, CardPanel } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useOpQuery } from "@/lib/api";
 import { type Cohort, type EventRow, type Rule, useOpPages } from "@/lib/data";
@@ -120,14 +121,14 @@ function Explorer() {
                 placeholder="$pageview, signup"
               />
             </Field>
-            <div className="flex items-center gap-2 pb-2 text-sm">
+            <Label className="flex cursor-pointer items-center font-normal gap-2 pb-2 text-sm">
               <Checkbox
                 checked={bots}
                 onCheckedChange={(v) => setBots(!!v)}
                 aria-label={t("events.include_bots")}
               />
               {t("events.include_bots")}
-            </div>
+            </Label>
           </div>
           <RulesEditor
             label={t("explore.filters")}
@@ -140,7 +141,10 @@ function Explorer() {
             <legend className="font-medium text-sm">{t("explore.columns")}</legend>
             <div className="flex flex-wrap gap-3">
               {CONTEXT_COLUMNS.map((c) => (
-                <div key={c} className="flex items-center gap-1.5 text-sm">
+                <Label
+                  key={c}
+                  className="flex cursor-pointer items-center font-normal gap-1.5 text-sm"
+                >
                   <Checkbox
                     checked={grid.columns.includes(c)}
                     onCheckedChange={(on) =>
@@ -152,7 +156,7 @@ function Explorer() {
                     aria-label={t(`events.col_${c}` as MessageKey)}
                   />
                   {t(`events.col_${c}` as MessageKey)}
-                </div>
+                </Label>
               ))}
             </div>
             <Field className="max-w-md">
@@ -179,6 +183,7 @@ function Explorer() {
           base={base}
           columns={grid.columns}
           props={propCols}
+          virtual
         />
       )}
       <LoadMore q={q} />

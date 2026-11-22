@@ -138,7 +138,9 @@ function Cohorts() {
                 <TableCell>
                   <Badge variant="outline">{t(`cohorts.kind_${c.kind}` as MessageKey)}</Badge>
                 </TableCell>
-                <TableCell className="max-w-80 truncate">{c.description ?? "—"}</TableCell>
+                <TableCell className="max-w-80 truncate" title={c.description ?? undefined}>
+                  {c.description ?? "—"}
+                </TableCell>
                 <TableCell>{c.updated_at ? formatDateTime(c.updated_at) : "—"}</TableCell>
                 {write && (
                   <TableCell className="text-end">

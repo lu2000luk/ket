@@ -170,7 +170,12 @@ function Groups() {
                       {formatNumber(g.event_count)}
                     </TableCell>
                     <TableCell className="text-end tabular-nums">{formatNumber(g.users)}</TableCell>
-                    <TableCell className="max-w-96 truncate font-mono text-xs">
+                    <TableCell
+                      className="max-w-96 truncate font-mono text-xs"
+                      title={Object.entries(g.properties)
+                        .map(([k, v]) => `${k}=${showValue(v)}`)
+                        .join(" · ")}
+                    >
                       {Object.entries(g.properties)
                         .map(([k, v]) => `${k}=${showValue(v)}`)
                         .join(" · ")}

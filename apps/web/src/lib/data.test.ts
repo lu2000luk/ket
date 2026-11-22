@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parseValue, ruleText, ruleValue, tailUrl, userLabel } from "./data";
+import { completeRules } from "@/components/data/rules-editor";
+import { joinCsvPages, parseValue, ruleText, ruleValue, tailUrl, userLabel } from "./data";
 
 describe("data helpers", () => {
   it("parses typed values: JSON when it parses, else text", () => {
@@ -20,6 +21,19 @@ describe("data helpers", () => {
     expect(ruleText(undefined)).toBe("");
   });
 
+  it("never turns an empty or half-typed number into 0, and leaves such rules out", () => {
+    expect(ruleValue("gt", "")).toBeUndefined();
+    expect(ruleValue("gt", "abc")).toBeUndefined();
+    expect(ruleValue("between", "1,")).toBeUndefined();
+    expect(ruleValue("between", "1")).toBeUndefined();
+    const rules = [
+      { scope: "event", prop: "n", op: "gt", value: ruleValue("gt", "") },
+      { scope: "event", prop: "n", op: "is_set" },
+      { scope: "event", prop: "n", op: "lt", value: 0 },
+    ];
+    expect(completeRules(rules).map((r) => r.op)).toEqual(["is_set", "lt"]);
+  });
+
   it("labels a user by app id, then email, never a masked value", () => {
     expect(userLabel({ user_id: "usr_1", app_user_id: "42", properties: {} })).toBe("42");
     expect(
@@ -30,6 +44,12 @@ describe("data helpers", () => {
       }),
     ).toBe("Ada");
     expect(userLabel({ user_id: "usr_1", app_user_id: null, properties: {} })).toBe("usr_1");
+  });
+
+  it("joins CSV export pages: one header, no blank line at page breaks", () => {
+    expect(joinCsvPages(["id,n\r\na,1\r\n", "id,n\r\nb,2\r\n", "id,n\r\n"])).toBe(
+      "id,n\r\na,1\r\nb,2\r\n",
+    );
   });
 
   it("builds the tail URL with server-side filters", () => {

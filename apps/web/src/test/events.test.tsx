@@ -45,12 +45,14 @@ describe("/events/explore (events.list)", () => {
 describe("/events/live (events.tail)", () => {
   class FakeSource {
     static last: FakeSource | undefined;
+    static opened = 0;
     listeners: Record<string, ((e: { data: string }) => void)[]> = {};
     onopen?: () => void;
     onerror?: () => void;
     closed = false;
     constructor(readonly url: string) {
       FakeSource.last = this;
+      FakeSource.opened++;
     }
     addEventListener(type: string, fn: (e: { data: string }) => void) {
       this.listeners[type] = [...(this.listeners[type] ?? []), fn];
@@ -67,7 +69,7 @@ describe("/events/live (events.tail)", () => {
 
   it("streams rows, counts drops, pauses and filters on the server", async () => {
     vi.stubGlobal("EventSource", FakeSource);
-    const { findByRole, findByText, user } = renderRoute(`${base}/events/live`, {
+    const { findByRole, findByText, queryByText, user } = renderRoute(`${base}/events/live`, {
       api: dataApi({}),
     });
     await findByRole("heading", { name: "Live events" });
@@ -94,9 +96,13 @@ describe("/events/live (events.tail)", () => {
     expect(await findByText("signup")).toBeTruthy();
 
     const old = FakeSource.last;
+    const opened = FakeSource.opened;
     await user.type(await findByRole("textbox", { name: "Event names" }), "signup");
     await waitFor(() => expect(FakeSource.last?.url).toContain("event%5B%5D=signup"));
     expect(old?.closed).toBe(true);
+    // one reconnect once typing stops, not one per keystroke; the old filter's rows are cleared
+    expect(FakeSource.opened - opened).toBe(1);
+    await waitFor(() => expect(queryByText("checkout")).toBeNull());
   });
 });
 
@@ -163,6 +169,28 @@ describe("definitions and properties", () => {
     const table = await findByRole("table", { name: "Properties" });
     expect(within(table).getByText("email")).toBeTruthy();
     expect(within(table).getByText("Hash at ingest")).toBeTruthy();
+  });
+
+  it("asks before changing a PII policy", async () => {
+    const api = dataApi(
+      {
+        "events.list_properties": () => ({
+          properties: [{ key: "email", type: "string", pii: null, description: null, tags: [] }],
+        }),
+        "events.update_property": (i) => ({ ...i }),
+      },
+      WRITE,
+    );
+    const { findByRole, user } = renderRoute(`${base}/properties`, { api });
+    await user.click(await findByRole("combobox", { name: "PII policy of email" }));
+    await user.click(await findByRole("option", { name: "Drop at ingest" }));
+    const dialog = await findByRole("alertdialog");
+    expect(dialog.textContent).toContain("cannot be recovered");
+    expect(inputs(api, "events.update_property")).toEqual([]);
+    await user.click(within(dialog).getByRole("button", { name: "Change policy" }));
+    await waitFor(() =>
+      expect(inputs(api, "events.update_property")[0]).toMatchObject({ key: "email", pii: "drop" }),
+    );
   });
 
   it("lists ingestion warnings with their sample", async () => {

@@ -18,7 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useApi, useOpMutation, useOpQuery } from "@/lib/api";
-import { type Cohort, downloadText, type Rule, useOpPages } from "@/lib/data";
+import { type Cohort, downloadText, joinCsvPages, type Rule, useOpPages } from "@/lib/data";
 import { formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 import { errorMessage, toast } from "@/lib/toast";
@@ -311,13 +311,12 @@ function Members({ ctx, cohort }: { ctx: Ctx; cohort: Cohort }) {
           ...(properties.length ? { properties } : {}),
           ...(after ? { after } : {}),
         });
-        // every page repeats the header line; keep the first
-        parts.push(parts.length ? page.csv.split("\n").slice(1).join("\n") : page.csv);
+        parts.push(page.csv);
         after = page.next;
       } while (after);
       downloadText(
         `${cohort.name.replace(/[^\w.-]+/g, "_") || cohort.id}.csv`,
-        parts.filter(Boolean).join("\n"),
+        joinCsvPages(parts),
       );
     } catch (e) {
       toast.error(e);
