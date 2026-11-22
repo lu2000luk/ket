@@ -6,7 +6,8 @@ defmodule KetWeb.GitTest do
 
   import Ket.GitFixture
 
-  alias Ket.Git.{Auth, Object, Pack, PktLine, Store}
+  alias Ket.Git.{Auth, Object, Pack, PktLine, RefLog, Store}
+  alias Ket.Git.Jobs.GC
   alias Ket.Keys
   alias Ket.Tenancy
   alias Ket.Tenancy.{Member, Membership, ProjectGrant}
@@ -467,9 +468,9 @@ defmodule KetWeb.GitTest do
       assert lines(conn.resp_body, band: true) == ["unpack ok", "ok refs/heads/main"]
 
       repo = Store.repo(pid)
-      Repo.delete_all(from(l in Ket.Git.RefLog, where: l.repo_id == ^repo.id))
+      Repo.delete_all(from(l in RefLog, where: l.repo_id == ^repo.id))
       later = DateTime.add(DateTime.utc_now(), 2 * 86_400, :second)
-      assert Ket.Git.Jobs.GC.collect(repo, now: later) >= 1
+      assert GC.collect(repo, now: later) >= 1
       assert {:error, _} = Ket.Storage.get(row.storage_key)
     end
 
