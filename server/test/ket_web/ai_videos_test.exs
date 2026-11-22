@@ -101,7 +101,15 @@ defmodule KetWeb.AIVideosTest do
       })
 
     {:ok, sk, _} = Keys.issue(%{kind: :sk, org_id: org.id, env_id: env.id, name: "sk"})
-    {:ok, vk, _} = Keys.issue(%{kind: :vk, org_id: org.id, env_id: env.id, name: "vk"})
+    # a vk key may use only the aliases its settings list (#82)
+    {:ok, vk, _, _} =
+      Ket.AI.Budgets.create_virtual_key(
+        env,
+        org.id,
+        %{name: "vk", allowed_aliases: ["video"]},
+        nil
+      )
+
     {:ok, vk2, _} = Keys.issue(%{kind: :vk, org_id: org.id, env_id: env.id, name: "vk2"})
     target = %{org_id: org.id, project_id: prj.id}
 
@@ -476,7 +484,7 @@ defmodule KetWeb.AIVideosTest do
     assert request(c, "GET", "/ai/v1/videos/#{rid}/content", nil, c.vk).status == 409
     assert :ok = perform(rid)
 
-    # a vk key names a callback only on its callback_hosts (none until #82's key settings)
+    # a vk key names a callback only on its callback_hosts (none in its settings here)
     r = video(c, "video", %{"callback_url" => "https://hooks.example.com/x"}, c.vk)
     assert r.status == 400
     assert r.json["error"]["message"] =~ "callback_hosts"

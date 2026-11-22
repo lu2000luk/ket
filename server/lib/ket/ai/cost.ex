@@ -19,13 +19,15 @@ defmodule Ket.AI.Cost do
   {price_*: int}}`) via `prices/2`. shortcut: the model catalog (#75) adds catalog prices under these overrides.
 
   `charge/4` (04 §25.4) is what a finished request costs the env: `provider` (what the provider charges), `cost`
-  (what budgets and spend count) and `insured`. **Zero-completion insurance**: a request that ended with no output
+  (what budgets and spend count) and `insured`. **Zero-completion insurance**: a completion that ended with no output
   tokens and a provider error or an empty response (`status` `:ok`, `:error` or `:upstream_error`) is insured:
   `cost` 0, `provider` still recorded. A client abort is never insured. `breakdown/3` splits the computed cost into
   prompt and completion parts and the cache discount (#165).
   """
 
   @insured_statuses [:ok, :error, :upstream_error]
+  # only completions can be empty: embeddings, rerank, speech and transcripts never have output tokens
+  @completion_formats [:oa_chat, :oa_resp, :an_msg, :gm_gen, :gm_int]
 
   @fields ~w(price_input price_output price_cache_read price_cache_write_5m price_cache_write_1h
     price_cache_write_30m price_cache_write_12h price_request price_audio_second_in price_audio_second_out)
@@ -95,7 +97,11 @@ defmodule Ket.AI.Cost do
         }
   def charge(usage, prices, format, status) do
     provider = of(usage, prices, format)
-    insured = status in @insured_statuses and out_tokens(usage, format) == 0
+
+    insured =
+      status in @insured_statuses and format in @completion_formats and
+        out_tokens(usage, format) == 0
+
     %{provider: provider, cost: if(insured, do: 0, else: provider), insured: insured}
   end
 

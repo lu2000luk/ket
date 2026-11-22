@@ -249,12 +249,13 @@ defmodule KetWeb.AIEditsTest do
         end
 
       assert r.status == 200, r.body
-      expected = f["client_response"]
+      expected = KetWeb.AIGolden.strip(f["client_response"])
+      json = KetWeb.AIGolden.strip(r.json)
 
       # a translated images answer is stamped with Ket's own `created`
       if f["endpoint"] =~ "images" and not Map.has_key?(expected, "created"),
-        do: assert(Map.delete(r.json, "created") == expected and is_integer(r.json["created"])),
-        else: assert(r.json == expected)
+        do: assert(Map.delete(json, "created") == expected and is_integer(json["created"])),
+        else: assert(json == expected)
 
       u = upstream()
       assert u.path == f["upstream_request"]["path"]
@@ -357,7 +358,7 @@ defmodule KetWeb.AIEditsTest do
       json_request(c, "/ai/v1beta/interactions", %{"model" => "oai/gpt-5-mini", "input" => "hi"})
 
     assert r.status == 400
-    assert r.json["error"]["details"] |> hd() |> Map.get("code") == "unsupported_feature"
+    assert r.json["error"]["details"] |> hd() |> Map.get("code") == "unsupported_feature", r.body
   end
 
   test "validation: edits need a form, an image and a prompt; variations take one image and no prompt",

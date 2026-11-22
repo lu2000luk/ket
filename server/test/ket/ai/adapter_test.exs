@@ -81,7 +81,7 @@ defmodule Ket.AI.AdapterTest do
       Google =>
         {provider(:google, "http://x"),
          %{
-           chat: [:gm_gen],
+           chat: [:gm_gen, :gm_int],
            embedding: [:gm_embed],
            rerank: [],
            image: [:gm_image],

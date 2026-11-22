@@ -274,7 +274,7 @@ defmodule KetWeb.AIAudioTest do
         assert r.body == Base.decode64!(b64)
         assert [f["client_content_type"]] == header(r, "content-type")
       else
-        assert r.json == f["client_response"]
+        assert KetWeb.AIGolden.strip(r.json) == KetWeb.AIGolden.strip(f["client_response"])
       end
 
       u = upstream()

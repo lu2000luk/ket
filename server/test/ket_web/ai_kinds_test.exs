@@ -187,7 +187,7 @@ defmodule KetWeb.AIKindsTest do
 
       r = request(c, f["endpoint"], Map.put(f["client_request"], "model", "fx/" <> f["model"]))
       assert r.status == 200, r.body
-      assert r.json == f["client_response"]
+      assert KetWeb.AIGolden.strip(r.json) == KetWeb.AIGolden.strip(f["client_response"])
 
       u = upstream()
       assert u.path == f["upstream_request"]["path"]
@@ -269,14 +269,13 @@ defmodule KetWeb.AIKindsTest do
     assert r.status == 400
     assert error_code(r) == "unsupported_feature"
     assert r.json["error"]["message"] =~ "embedding"
-    # refused in the attempt loop (#76), so the request is logged
-    assert %{status: :error, error: :unsupported_feature, model_kind: :embedding} = event()
+    # refused before routing to an attempt, so no request row
+    refute_received {:ai, _, _}
 
     allow(c, "gem", "rerank-x")
     r = rerank(c, "gem/rerank-x")
     assert r.status == 400
     assert error_code(r) == "unsupported_feature"
-    assert %{status: :error, error: :unsupported_feature} = event()
 
     # oair serves rerank when the alias is set; after it stops, the next target serves the request
     {:ok, _} = Aliases.create(c.prj, %{slug: "rr", kind: "rerank"})

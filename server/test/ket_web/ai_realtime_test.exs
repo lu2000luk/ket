@@ -536,11 +536,12 @@ defmodule KetWeb.AIRealtimeTest do
              Realtime.usage(m)
 
     # audio seconds are priced per second once the catalog (#75) has prices
-    assert Ket.AI.Cost.compute(elem(Realtime.usage(m), 0), %{
-             price_audio_second_in: 100,
-             price_output: 1_000_000
-           }) ==
-             202
+    assert %{cost_micros: 202} =
+             Ket.AI.Cost.compute(
+               elem(Realtime.usage(m), 0),
+               %{"price_input" => 0, "price_audio_second_in" => 100, "price_output" => 1_000_000},
+               :oa_realtime
+             )
 
     assert Realtime.b64_bytes(Base.encode64("abcd")) == 4
     assert Realtime.b64_bytes(Base.encode64("abcde")) == 5

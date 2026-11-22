@@ -208,7 +208,7 @@ defmodule KetWeb.AIDecisionsTest do
 
       r = request(c, f["endpoint"], Map.put(f["client_request"], "model", model))
       assert r.status == 200, r.body
-      assert r.json == f["client_response"]
+      assert KetWeb.AIGolden.strip(r.json) == KetWeb.AIGolden.strip(f["client_response"])
 
       u = upstream()
       assert u.path == f["upstream_request"]["path"]

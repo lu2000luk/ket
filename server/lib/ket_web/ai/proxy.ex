@@ -305,6 +305,7 @@ defmodule KetWeb.AI.Proxy do
          ctx = %{
            ctx
            | base: %{ctx.base | model: model},
+             plan: %{ctx.plan | model: model},
              queue: targets,
              first: t,
              cache: nil,
@@ -429,7 +430,6 @@ defmodule KetWeb.AI.Proxy do
   end
 
   defp upload(v), do: {:ok, v}
-
 
   defp read_all(conn, max, acc, size) do
     case read_body(conn, length: 1_048_576, read_length: 65_536, read_timeout: 15_000) do
@@ -703,11 +703,13 @@ defmodule KetWeb.AI.Proxy do
   defp plugins(ctx), do: plugin_ir(ctx)
 
   # lenient requests to a target without file input get their base64 documents parsed to text (04 §25.5)
-  defp file_fallback(%{mode: :lenient, req: %{kind: :chat}, egress: egress} = ctx) when egress != nil do
+  defp file_fallback(%{mode: :lenient, req: %{kind: :chat}, egress: egress} = ctx)
+       when egress != nil do
     # the plugin is added only when there is a base64 document to parse
-    if Translate.accepts?(:file, egress, translate_target(ctx)) or not Translate.documents?(ctx.req),
-      do: ctx.plugins,
-      else: Plugins.with_file_parser(ctx.plugins)
+    if Translate.accepts?(:file, egress, translate_target(ctx)) or
+         not Translate.documents?(ctx.req),
+       do: ctx.plugins,
+       else: Plugins.with_file_parser(ctx.plugins)
   end
 
   defp file_fallback(ctx), do: ctx.plugins
@@ -1485,7 +1487,8 @@ defmodule KetWeb.AI.Proxy do
                  semantic: c.semantic && Map.delete(c.semantic, :vector)
              }}
 
-          {:error, e} -> {:skip, {:error, e}}
+          {:error, e} ->
+            {:skip, {:error, e}}
         end
     end
   end
@@ -1859,7 +1862,7 @@ defmodule KetWeb.AI.Proxy do
         case Videos.accept(info, body) do
           {:ok, job} ->
             conn
-            |> ket_headers(ctx, r, n)
+            |> ket_headers(ctx, r.headers, n)
             |> server_timing(t_sent - ctx.t0)
             |> put_resp_content_type("application/json")
             |> send_resp(202, Jason.encode!(Videos.submitted(job)))
@@ -1959,8 +1962,10 @@ defmodule KetWeb.AI.Proxy do
           bytes = if is_binary(body), do: byte_size(body), else: 0
           billed = billed(Map.put(ctx, :out_bytes, bytes), u, exact, image)
           Health.usage(Health.key(ctx.auth.env_id, ctx.target), billed[:raw_usage])
-          out = CacheReport.body(ctx.req.format, out, ctx.prices)
+          # translations and plugins answer iodata; the usage rewrites below splice a binary
+          out = if is_list(out), do: IO.iodata_to_binary(out), else: out
 
+          # the accounting fields first: the cache report keeps a `cost` it finds (04 §8.5), the splice skips one
           out =
             if ctx[:usage_include] == true and is_binary(out) and billed[:usage] != nil,
               do:
@@ -1971,6 +1976,8 @@ defmodule KetWeb.AI.Proxy do
                   charge(ctx, billed.usage, :ok)
                 ),
               else: out
+
+          out = CacheReport.body(ctx.req.format, out, ctx.prices)
 
           store(ctx, fn ->
             %{status: r.status, content_type: ctype, body: out, usage: billed[:raw_usage]}
@@ -2209,7 +2216,7 @@ defmodule KetWeb.AI.Proxy do
   # is false when its usage is Ket's; a chat answer outside the decision schema moves on to the next target
   # (`extra.miss`, its tokens in `extra.normalized`)
   defp translate(%{translated: true, req: %{kind: :decision}} = ctx, body) do
-    case Decisions.from_chat(ctx.attempt.format, body, ctx.req.body) do
+    case Decisions.from_chat(ctx.attempt.format, body, ctx.base.body) do
       {:error, e, u} -> {body, false, %{miss: e, normalized: u}}
       {out, nil} -> {out, false, %{}}
       {out, u} -> {out, true, %{normalized: u}}
@@ -2431,7 +2438,8 @@ defmodule KetWeb.AI.Proxy do
             seen || usage_fields.usage,
             charge(ctx, usage_fields.usage, status)
           ).conn,
-        else: conn
+        # a cache hit has no usage event, but the held `data: [DONE]` still ends it
+        else: usage_tail(%{acc | conn: conn}, ctx, :hit, nil, nil).conn
 
     emit(
       ctx,
@@ -2534,7 +2542,13 @@ defmodule KetWeb.AI.Proxy do
 
     acc =
       collect(
-        %{acc | scan: scan, report: report, cap: Capture.add(acc.cap, bin), tap: feed_tap(acc.tap, bin)},
+        %{
+          acc
+          | scan: scan,
+            report: report,
+            cap: Capture.add(acc.cap, bin),
+            tap: feed_tap(acc.tap, bin)
+        },
         bin
       )
 
@@ -2652,6 +2666,11 @@ defmodule KetWeb.AI.Proxy do
 
   # the final usage event of a stream with usage included (a complete stream only: a failed one already ended with
   # the format's error event, a gone client gets nothing)
+  # an error answer (a guardrail block of a held stream) is no stream to end
+  defp usage_tail(%{conn: %Plug.Conn{state: s}} = acc, _ctx, _status, _usage, _charge)
+       when s != :chunked,
+       do: acc
+
   defp usage_tail(%{gone_at: nil} = acc, %{usage_include: true} = ctx, :ok, %{} = usage, charge) do
     tail = AccountingFields.stream_event(ctx.req.format, ctx.rid, ctx.req.model, usage, charge)
     tail = if acc.held_done, do: [tail, "data: [DONE]" <> <<10, 10>>], else: tail

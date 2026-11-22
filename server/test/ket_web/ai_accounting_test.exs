@@ -251,7 +251,7 @@ defmodule KetWeb.AIAccountingTest do
 
     u = JSON.decode!(r.body)["usage"]
     assert cost > 0 and u["cost"] == cost / 1_000_000
-    assert u["completion_tokens"] == 5 and u["ket_insured"] == false
+    assert u["completion_tokens"] == 5 and u["ket_insured"] == false, inspect(u)
     # input at 1 USD/M, output 5 tokens at 2 USD/M: 10 micro-USD
     assert u["cost_details"]["upstream_inference_completions_cost"] == 10 / 1_000_000
     assert {:ok, %{insured: false, cost_micros: ^cost, provider_cost_micros: ^cost}} = row(c, rid)
@@ -532,6 +532,8 @@ defmodule KetWeb.AIAccountingTest do
     assert %{cost: 0, insured: true} = Cost.charge(nil, prices, :oa_chat, :upstream_error)
     assert %{cost: 1_000, insured: false} = Cost.charge(u, prices, :oa_chat, :client_aborted)
     assert %{cost: 1_002, insured: false} = Cost.charge(%{u | output: 1}, prices, :oa_chat, :ok)
+    # embeddings and transcripts have no output by nature: never insured
+    assert %{cost: 1_000, insured: false} = Cost.charge(u, prices, :oa_embed, :ok)
 
     assert %{prompt: 1_100, completion: 2, cache_discount: 900} =
              Cost.breakdown(

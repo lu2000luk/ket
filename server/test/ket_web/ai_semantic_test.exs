@@ -314,7 +314,14 @@ defmodule KetWeb.AISemanticTest do
   # review D #167-2: an end-user key cannot claim another user's id
   test "scope user of an end-user key is the key, not the claimed id", c do
     seed(c, @golden["seed"], user: "alice")
-    {:ok, vk, _} = Keys.issue(%{kind: :vk, org_id: c.actor.org_id, env_id: c.env, name: "vk"})
+
+    {:ok, vk, _, _} =
+      Ket.AI.Budgets.create_virtual_key(
+        %{id: c.env},
+        c.actor.org_id,
+        %{name: "vk", allowed_aliases: ["chat"]},
+        nil
+      )
 
     r = ask(c, @golden["seed"], user: "alice", key: vk)
     assert r.status == 200

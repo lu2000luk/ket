@@ -161,12 +161,12 @@ defmodule KetWeb.AITransformsTest do
     assert_receive {:ai, %{transforms_applied: ["middle-out"], status: :ok}}, 5_000
   end
 
-  test "transforms: [] turns the auto default off (the mock refuses the long prompt)", c do
+  test "transforms: [] turns the auto default off (the router refuses the long prompt)", c do
     resp = chat(c, "oai/" <> @gpt, %{transforms: []})
     assert resp.status == 400
+    assert resp.body =~ "context_length_exceeded"
     assert h(resp, "ket-transforms") == nil
-    refute Map.has_key?(upstream(), "transforms")
-    assert_receive {:ai, %{transforms_applied: []}}, 5_000
+    refute_received {:mock_request, _}
   end
 
   test "translated (OpenAI Chat to Anthropic): middle-out before translation", c do
@@ -203,13 +203,13 @@ defmodule KetWeb.AITransformsTest do
     msgs = [
       %{
         role: "user",
-        content: [%{type: "video_url", video_url: %{url: "https://v.example/a.mp4"}}]
+        content: [%{type: "hologram", hologram: %{id: "h1"}}]
       }
     ]
 
     resp = post(c, %{model: "oai/" <> @gpt, messages: msgs})
     assert resp.status == 200, resp.body
-    assert hd(upstream()["messages"])["content"] |> hd() |> Map.get("type") == "video_url"
+    assert hd(upstream()["messages"])["content"] |> hd() |> Map.get("type") == "hologram"
 
     resp = post(c, %{model: "oai/" <> @gpt, messages: msgs, transforms: ["middle-out"]})
     assert resp.status == 400

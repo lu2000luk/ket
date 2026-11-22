@@ -52,7 +52,10 @@ defmodule KetWeb.AIImagesTest do
       })
 
     {:ok, sk, _} = Keys.issue(%{kind: :sk, org_id: org.id, env_id: env.id, name: "sk"})
-    {:ok, vk, _} = Keys.issue(%{kind: :vk, org_id: org.id, env_id: env.id, name: "vk"})
+    # a vk key may use only the aliases its settings list (#82)
+    {:ok, vk, _, _} =
+      Ket.AI.Budgets.create_virtual_key(env, org.id, %{name: "vk", allowed_aliases: ["img"]}, nil)
+
     {:ok, vk2, _} = Keys.issue(%{kind: :vk, org_id: org.id, env_id: env.id, name: "vk2"})
     target = %{org_id: org.id, project_id: prj.id}
 
@@ -227,11 +230,12 @@ defmodule KetWeb.AIImagesTest do
       assert r.status == 200, r.body
 
       # a translated answer is stamped with Ket's own `created`
-      expected = f["client_response"]
+      expected = KetWeb.AIGolden.strip(f["client_response"])
+      json = KetWeb.AIGolden.strip(r.json)
 
       if Map.has_key?(expected, "created"),
-        do: assert(r.json == expected),
-        else: assert(Map.delete(r.json, "created") == expected and is_integer(r.json["created"]))
+        do: assert(json == expected),
+        else: assert(Map.delete(json, "created") == expected and is_integer(json["created"]))
 
       for _ <- 1..(f["calls"] || 1) do
         u = upstream()

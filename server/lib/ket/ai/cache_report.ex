@@ -75,7 +75,7 @@ defmodule Ket.AI.CacheReport do
 
   @doc "A non-streamed OA body with its usage object rewritten (unchanged when it has none or is not OA)."
   @spec body(atom(), binary(), Cost.prices() | nil) :: binary()
-  def body(format, body, prices) do
+  def body(format, body, prices) when is_binary(body) do
     with true <- oa?(format),
          {start, len} <- Usage.locate(format, body),
          %{} = raw <- Usage.decode(binary_part(body, start, len)) do
@@ -90,6 +90,8 @@ defmodule Ket.AI.CacheReport do
       _ -> body
     end
   end
+
+  def body(_format, body, _prices), do: body
 
   @doc "`ket-cost-micros`, `ket-cache-read-tokens`, `ket-cache-write-tokens` for a normalized usage and its cost."
   @spec headers(map() | nil, Cost.t()) :: [{String.t(), String.t()}]
