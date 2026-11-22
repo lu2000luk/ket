@@ -155,6 +155,11 @@ defmodule Ket.VaultKMSAwsCredsTest do
     System.put_env("AWS_CONTAINER_AUTHORIZATION_TOKEN", "wrong")
     Cache.clear()
     assert {:error, :kms_error} = KMS.aws_credentials("eu-west-1")
+
+    # the failure is cached briefly: no second round trip to a broken endpoint
+    n = length(calls())
+    assert {:error, :kms_error} = KMS.aws_credentials("eu-west-1")
+    assert length(calls()) == n
   end
 
   test "EC2 instance role over IMDSv2, cached, signs the KMS calls", %{base: base} do

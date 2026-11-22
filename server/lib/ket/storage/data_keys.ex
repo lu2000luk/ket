@@ -140,10 +140,16 @@ defmodule Ket.Storage.DataKeys do
          do: {:ok, row.kid}
   end
 
+  # a concurrent rotate took the same n: :conflict (rolls the transaction back) instead of a constraint raise
   defp insert(row) do
-    case Repo.insert(row) do
-      {:ok, row} -> {:ok, row}
-      {:error, _} -> {:error, :conflict}
+    now = DateTime.utc_now()
+
+    fields =
+      row |> Map.take(__schema__(:fields)) |> Map.merge(%{inserted_at: now, updated_at: now})
+
+    case Repo.insert_all(__MODULE__, [fields], on_conflict: :nothing) do
+      {1, _} -> {:ok, row}
+      _ -> {:error, :conflict}
     end
   end
 

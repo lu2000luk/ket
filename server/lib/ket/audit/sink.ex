@@ -14,6 +14,8 @@ defmodule Ket.Audit.Sink do
     field :secret_kid, :string
     field :enabled, :boolean, default: true
     field :publish_checkpoints, :boolean, default: false
+    # the last checkpoint day published to this sink (publish_checkpoints)
+    field :checkpoint_day, :date
     field :cursor_at, :utc_datetime_usec
     field :cursor_id, Ket.ID.Type, prefix: "aud"
     field :delivered_count, :integer, default: 0

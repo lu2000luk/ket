@@ -12,7 +12,9 @@ defmodule Ket.Storage.Encrypted do
       6+n    7  nonce_prefix (random)
       13+n   4  chunk_size (u32 BE, 65536)
       17+n   …  chunks: AES-256-GCM ciphertext (chunk_size, the last one shorter or equal) || tag(16)
-                nonce(12) = nonce_prefix || counter(u32 BE) || last_flag (0x00 | 0x01); AAD = the header bytes
+                nonce(12) = nonce_prefix || counter(u32 BE) || last_flag (0x00 | 0x01); AAD = the header bytes;
+                AES key = HMAC-SHA256(data key, "KENC1 object key" || nonce_prefix), one per object, so two
+                objects whose random prefixes collide still never share a (key, nonce) pair
 
   The STREAM construction: dropping, reordering or truncating chunks fails the tag check, and sealing and opening
   run chunk by chunk, so a 100 MiB dump is never fully in memory (`seal/4` and `open_stream/2` work on streams).
@@ -96,7 +98,7 @@ defmodule Ket.Storage.Encrypted do
   def seal(plain, kid, key, size \\ @chunk) when byte_size(kid) < 256 and size > 0 do
     prefix = :crypto.strong_rand_bytes(7)
     header = <<@magic, @version, byte_size(kid), kid::binary, prefix::binary, size::32>>
-    ctx = %{key: key, prefix: prefix, header: header, size: size}
+    ctx = %{key: subkey(key, prefix), prefix: prefix, header: header, size: size}
 
     body =
       Stream.transform(
@@ -133,6 +135,8 @@ defmodule Ket.Storage.Encrypted do
   end
 
   defp nonce(ctx, i, last), do: <<ctx.prefix::binary, i::32, last>>
+
+  defp subkey(key, prefix), do: :crypto.mac(:hmac, :sha256, key, "KENC1 object key" <> prefix)
 
   @doc "The kid of a sealed object of `env_id` (its first bytes suffice), or nil when `bin` is not one."
   @spec sealed_kid(binary(), String.t() | nil) :: String.t() | nil
@@ -172,7 +176,13 @@ defmodule Ket.Storage.Encrypted do
       )
       when size > 0 do
     with {:ok, key} <- key_fun.(kid) do
-      ctx = %{key: key, prefix: prefix, header: binary_part(bin, 0, 17 + n), size: size}
+      ctx = %{
+        key: subkey(key, prefix),
+        prefix: prefix,
+        header: binary_part(bin, 0, 17 + n),
+        size: size
+      }
+
       open_all(ctx, rest, 0, [])
     end
   end
@@ -236,7 +246,13 @@ defmodule Ket.Storage.Encrypted do
       when size > 0 ->
         case key_fun.(kid) do
           {:ok, key} ->
-            ctx = %{key: key, prefix: prefix, header: binary_part(all, 0, 17 + n), size: size}
+            ctx = %{
+              key: subkey(key, prefix),
+              prefix: prefix,
+              header: binary_part(all, 0, 17 + n),
+              size: size
+            }
+
             stream_chunks(ctx, rest, 0, [])
 
           {:error, reason} ->

@@ -60,23 +60,39 @@ defmodule Ket.Audit.Checkpoint do
   @spec root([map()], String.t()) :: String.t()
   def root(entries, prev) do
     entries
-    |> Enum.reduce(Base.decode16!(prev, case: :lower), fn e, acc ->
-      :crypto.hash(:sha256, acc <> :crypto.hash(:sha256, canonical(e)))
-    end)
+    |> Enum.reduce(Base.decode16!(prev, case: :lower), &step/2)
     |> Base.encode16(case: :lower)
   end
 
-  @doc "The entries of `org_id` on `day` (UTC), in `id` order."
-  @spec entries(String.t(), Date.t()) :: [struct()]
-  def entries(org_id, day) do
+  @page 1000
+
+  @doc """
+  Folds `org_id`'s entries of `day` (UTC, `id` order) into the root from `prev`: `{entry_count, root}`. Reads
+  #{@page} rows at a time (keyset on `id`), so a busy day is never whole in memory.
+  """
+  @spec fold(String.t(), Date.t(), String.t()) :: {non_neg_integer(), String.t()}
+  def fold(org_id, day, prev) do
     {from, to} = bounds(day)
 
-    Repo.all(
+    q =
       from e in Entry,
-        where: e.org_id == ^org_id and e.inserted_at >= ^from and e.inserted_at < ^to,
-        order_by: [asc: e.id]
-    )
+        where: e.org_id == ^org_id and e.inserted_at >= ^from and e.inserted_at < ^to
+
+    fold_pages(q, nil, 0, Base.decode16!(prev, case: :lower))
   end
+
+  defp fold_pages(q, after_id, n, acc) do
+    page = if after_id, do: where(q, [e], e.id > ^after_id), else: q
+    es = Repo.all(from e in page, order_by: [asc: e.id], limit: @page)
+    acc = Enum.reduce(es, acc, &step/2)
+    n = n + length(es)
+
+    if length(es) == @page,
+      do: fold_pages(q, List.last(es).id, n, acc),
+      else: {n, Base.encode16(acc, case: :lower)}
+  end
+
+  defp step(e, acc), do: :crypto.hash(:sha256, acc <> :crypto.hash(:sha256, canonical(e)))
 
   defp bounds(day),
     do:
@@ -103,9 +119,9 @@ defmodule Ket.Audit.Checkpoint do
 
       {rows, _} =
         Enum.map_reduce(Date.range(start, through), prev, fn day, prev ->
-          es = entries(org_id, day)
-          row = %{org_id: org_id, day: day, entry_count: length(es), prev_root_hash: prev}
-          row = Map.merge(row, %{root_hash: root(es, prev), inserted_at: DateTime.utc_now()})
+          {n, root} = fold(org_id, day, prev)
+          row = %{org_id: org_id, day: day, entry_count: n, prev_root_hash: prev}
+          row = Map.merge(row, %{root_hash: root, inserted_at: DateTime.utc_now()})
           {row, row.root_hash}
         end)
 
@@ -156,40 +172,43 @@ defmodule Ket.Audit.Checkpoint do
     {days, _} =
       Enum.map_reduce(Date.range(from, to), before && before.root_hash, fn day, prev_root ->
         cp = cps[day]
-        es = entries(org_id, day)
-        {day_report(day, cp, es, prev_root, today), (cp && cp.root_hash) || prev_root}
+        {day_report(org_id, day, cp, prev_root, today), (cp && cp.root_hash) || prev_root}
       end)
 
     days = Enum.reject(days, &is_nil/1)
     %{ok: Enum.all?(days, &(&1.status in ["ok", "pending"])), days: days}
   end
 
-  defp day_report(_day, nil, [], _prev_root, _today), do: nil
+  defp day_report(org_id, day, nil, _prev_root, today) do
+    case fold(org_id, day, @genesis) do
+      {0, _} ->
+        nil
 
-  defp day_report(day, nil, es, _prev_root, today) do
-    status = if Date.compare(day, today) == :lt, do: "missing", else: "pending"
-    report(day, status, es, nil, nil)
+      {n, _} ->
+        status = if Date.compare(day, today) == :lt, do: "missing", else: "pending"
+        report(day, status, n, nil, nil)
+    end
   end
 
-  defp day_report(day, cp, es, prev_root, _today) do
-    expected = root(es, cp.prev_root_hash)
+  defp day_report(org_id, day, cp, prev_root, _today) do
+    {n, expected} = fold(org_id, day, cp.prev_root_hash)
 
     status =
       cond do
         prev_root && cp.prev_root_hash != prev_root -> "chain_broken"
         prev_root == nil and cp.prev_root_hash != @genesis -> "chain_broken"
-        expected != cp.root_hash or length(es) != cp.entry_count -> "mismatch"
+        expected != cp.root_hash or n != cp.entry_count -> "mismatch"
         true -> "ok"
       end
 
-    report(day, status, es, cp, expected)
+    report(day, status, n, cp, expected)
   end
 
-  defp report(day, status, es, cp, expected) do
+  defp report(day, status, n, cp, expected) do
     %{
       day: Date.to_iso8601(day),
       status: status,
-      entry_count: length(es),
+      entry_count: n,
       checkpoint_count: cp && cp.entry_count,
       root_hash: cp && cp.root_hash,
       expected_root: expected

@@ -33,6 +33,7 @@ defmodule Ket.Repo.Migrations.EncryptionAndAudit do
       add :secret_kid, :text
       add :enabled, :boolean, null: false, default: true
       add :publish_checkpoints, :boolean, null: false, default: false
+      add :checkpoint_day, :date
       add :cursor_at, :utc_datetime_usec
       id(:cursor_id)
       add :delivered_count, :bigint, null: false, default: 0

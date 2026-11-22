@@ -142,16 +142,26 @@ defmodule Ket.AuditSinksTest do
     assert [%{body: b}] = calls()
     assert [%{"inserted_at" => "2026-03-01T12:00:00.000000Z"}] = Jason.decode!(b)["entries"]
 
-    # checkpoints are published to sinks that asked for them
+    # checkpoints are published to sinks that asked for them; a failed publish is kept and retried
+    [_cp] = Checkpoint.run(c.org.id, ~D[2026-03-01])
+    Agent.update(:sink_status, fn _ -> 503 end)
+    assert %{^id => {:error, "checkpoint 2026-03-01: HTTP 503"}} = Sinks.deliver_all()
+    assert {:ok, %{last_error: "checkpoint 2026-03-01: HTTP 503"}} = Sinks.get(c.org.id, id)
+
+    Agent.update(:sink_status, fn _ -> 204 end)
     reset()
-    [cp] = Checkpoint.run(c.org.id, ~D[2026-03-01])
-    :ok = Sinks.publish_checkpoint(cp)
+    assert %{^id => {:ok, 0}} = Sinks.deliver_all()
     assert [%{body: b}] = calls()
 
     assert %{
              "type" => "audit.checkpoint",
              "checkpoint" => %{"day" => "2026-03-01", "entry_count" => 4}
            } = Jason.decode!(b)
+
+    # published once
+    reset()
+    assert %{^id => {:ok, 0}} = Sinks.deliver_all()
+    assert calls() == []
 
     reset()
 
@@ -309,6 +319,10 @@ defmodule Ket.AuditSinksTest do
                kind: "syslog",
                config: %{"host" => "h", "protocol" => "x"}
              })
+
+    # without an explicit protocol, syslog is encrypted
+    assert {:ok, %{config: %{"protocol" => "tls"}}} =
+             Sinks.create(c.org.id, %{name: "d", kind: "syslog", config: %{"host" => "h"}})
   end
 
   defp read_all(s, acc) do

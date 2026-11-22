@@ -45,7 +45,7 @@ defmodule Ket.Ops.AuditSinks.Sink do
     do: %Schema{
       type: :object,
       description:
-        "webhook: {url}; syslog: {host, port (514), protocol tcp|tls|udp (tcp), facility 0..23 (13)}; " <>
+        "webhook: {url}; syslog: {host, port (514), protocol tcp|tls|udp (tls), facility 0..23 (13)}; " <>
           "s3: {url (bucket URL, path style), prefix (ket-audit), region (us-east-1), access_key_id}"
     }
 

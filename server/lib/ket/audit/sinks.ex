@@ -8,8 +8,8 @@ defmodule Ket.Audit.Sinks do
       signed Standard Webhooks style: `webhook-id`, `webhook-timestamp`, `webhook-signature: v1,<base64
       HMAC-SHA256(secret, "<id>.<timestamp>.<body>")>`.
     * `syslog`: one RFC 5424 message per entry (`<PRI>1 <time> <host> ket - audit - <json>`, facility from the
-      config, severity notice) over `tcp` (RFC 6587 octet counting), `tls` (verified against the OS CA store) or
-      `udp`.
+      config, severity notice) over `tls` (the default, verified against the OS CA store), `tcp` (RFC 6587 octet
+      counting, clear text) or `udp` (clear text).
     * `s3`: S3-compatible (AWS, MinIO, R2…), SigV4 PUT of JSONL objects
       `<prefix>/<org_id>/<yyyy>/<mm>/<dd>/<HH>-<first entry id>.jsonl`, one completed UTC hour per object (up to
       10,000 entries each).
@@ -17,7 +17,8 @@ defmodule Ket.Audit.Sinks do
   Delivery is the `Ket.Audit.Jobs.Deliver` job (queue `webhooks`, every minute). Entries are sent once they are a
   minute old (a transaction committing late never lands behind the cursor); a failure stops that sink until the
   next run and is kept in `last_error`/`failures`. Sinks with `publish_checkpoints` also get each daily checkpoint
-  (`audit.checkpoint` webhook, a `checkpoint` syslog message, `<prefix>/<org_id>/checkpoints/<day>.json`). Sink
+  (`audit.checkpoint` webhook, a `checkpoint` syslog message, `<prefix>/<org_id>/checkpoints/<day>.json`), sent by
+  the same job from a per-sink `checkpoint_day` marker so a failed publish is retried (`publish_checkpoints/1`). Sink
   hosts are an admin setting: private and loopback addresses are allowed (like connectors).
   """
   import Ecto.Query
@@ -34,6 +35,7 @@ defmodule Ket.Audit.Sinks do
   @max_batches 20
   @lag_s 60
   @timeout 10_000
+  @max_days 400
 
   # --- CRUD ----------------------------------------------------------------------------------------------------
 
@@ -160,7 +162,7 @@ defmodule Ket.Audit.Sinks do
     v = %{
       "host" => opt(c, :host, nil),
       "port" => opt(c, :port, 514),
-      "protocol" => opt(c, :protocol, "tcp"),
+      "protocol" => opt(c, :protocol, "tls"),
       "facility" => opt(c, :facility, 13)
     }
 
@@ -235,7 +237,11 @@ defmodule Ket.Audit.Sinks do
   def deliver(%Sink{} = s, opts \\ []) do
     now = Keyword.get_lazy(opts, :now, &DateTime.utc_now/0)
     cutoff = cutoff(s, DateTime.add(now, -@lag_s, :second))
-    batches(s, cutoff, 0, @max_batches)
+
+    with {:ok, sent} <- batches(s, cutoff, 0, @max_batches),
+         :ok <-
+           if(s.publish_checkpoints, do: publish_checkpoints(Repo.get!(Sink, s.id)), else: :ok),
+         do: {:ok, sent}
   end
 
   # S3 objects hold whole hours: only hours that are over
@@ -347,9 +353,38 @@ defmodule Ket.Audit.Sinks do
 
   defp pad(n), do: n |> Integer.to_string() |> String.pad_leading(2, "0")
 
-  @doc "Publishes a checkpoint row to every enabled sink of its org with `publish_checkpoints`."
-  @spec publish_checkpoint(Checkpoint.t()) :: :ok
-  def publish_checkpoint(cp) do
+  @doc """
+  Publishes the org's checkpoints newer than the sink's `checkpoint_day` (every one when nil), oldest first, up to
+  #{@max_days} per run, advancing `checkpoint_day` after each; a failure is kept in `last_error`/`failures` and
+  retried on the next delivery run, so no daily root is left unanchored.
+  """
+  @spec publish_checkpoints(Sink.t()) :: :ok | {:error, String.t()}
+  def publish_checkpoints(%Sink{} = s) do
+    q =
+      from c in Checkpoint, where: c.org_id == ^s.org_id, order_by: [asc: c.day], limit: @max_days
+
+    q = if s.checkpoint_day, do: where(q, [c], c.day > ^s.checkpoint_day), else: q
+
+    q
+    |> Repo.all()
+    |> Enum.reduce_while({:ok, s}, fn cp, {:ok, s} ->
+      case publish_checkpoint(s, cp) do
+        :ok ->
+          {:cont, {:ok, s |> Ecto.Changeset.change(checkpoint_day: cp.day) |> Repo.update!()}}
+
+        {:error, reason} ->
+          reason = "checkpoint #{cp.day}: #{reason}"
+          failed(s, reason)
+          {:halt, {:error, reason}}
+      end
+    end)
+    |> case do
+      {:ok, _} -> :ok
+      error -> error
+    end
+  end
+
+  defp publish_checkpoint(s, cp) do
     doc = %{
       org_id: cp.org_id,
       day: Date.to_iso8601(cp.day),
@@ -358,34 +393,21 @@ defmodule Ket.Audit.Sinks do
       prev_root_hash: cp.prev_root_hash
     }
 
-    for s <-
-          Repo.all(from s in live(cp.org_id), where: s.enabled and s.publish_checkpoints) do
-      result =
-        case s.kind do
-          :webhook ->
-            webhook(s, "#{s.id}.checkpoint.#{doc.day}", %{
-              type: "audit.checkpoint",
-              checkpoint: doc
-            })
+    case s.kind do
+      :webhook ->
+        webhook(s, "#{s.id}.checkpoint.#{doc.day}", %{type: "audit.checkpoint", checkpoint: doc})
 
-          :syslog ->
-            syslog(s, [syslog_line(s, "checkpoint", DateTime.utc_now(), Jason.encode!(doc))])
+      :syslog ->
+        syslog(s, [syslog_line(s, "checkpoint", DateTime.utc_now(), Jason.encode!(doc))])
 
-          :s3 ->
-            s3_put(
-              s,
-              "#{cp.org_id}/checkpoints/#{doc.day}.json",
-              Jason.encode!(doc),
-              "application/json"
-            )
-        end
-
-      with {:error, reason} <- result,
-           do:
-             Logger.warning("audit sink #{s.id}: checkpoint #{doc.day} not published: #{reason}")
+      :s3 ->
+        s3_put(
+          s,
+          "#{cp.org_id}/checkpoints/#{doc.day}.json",
+          Jason.encode!(doc),
+          "application/json"
+        )
     end
-
-    :ok
   end
 
   @doc "Sends a probe (webhook `audit.test`, a syslog test message, an S3 `_ket_probe/<random>.json` object)."

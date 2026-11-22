@@ -234,17 +234,13 @@ defmodule Ket.Tenancy do
           select: e.id
       )
 
-    shred_after(soft_delete(org), env_ids)
+    delete_and_shred(org, env_ids)
   end
 
   # 06 §5.8 crypto-shredding: a deleted environment's object data keys are destroyed, so its sealed objects (and
-  # their copies in backups) can never be read again
-  defp shred_after({:ok, _} = ok, env_ids) do
-    Ket.Storage.shred(env_ids)
-    ok
-  end
-
-  defp shred_after(error, _env_ids), do: error
+  # their copies in backups) can never be read again; one transaction, so a deleted env never keeps live keys
+  defp delete_and_shred(record, env_ids),
+    do: soft_delete(record, fn -> Ket.Storage.shred(env_ids) end)
 
   @spec create_project(map()) :: result(struct())
   def create_project(attrs) do
@@ -264,7 +260,7 @@ defmodule Ket.Tenancy do
 
   def delete_project(%Project{} = project) do
     env_ids = Repo.all(from e in Environment, where: e.project_id == ^project.id, select: e.id)
-    shred_after(soft_delete(project), env_ids)
+    delete_and_shred(project, env_ids)
   end
 
   @doc "Re-reads `project` for a read-modify-write of its `settings`, like `lock_environment/1`."
@@ -343,7 +339,7 @@ defmodule Ket.Tenancy do
   def update_environment(%Environment{} = env, attrs),
     do: Repo.update(Environment.changeset(env, attrs))
 
-  def delete_environment(%Environment{} = env), do: shred_after(soft_delete(env), [env.id])
+  def delete_environment(%Environment{} = env), do: delete_and_shred(env, [env.id])
 
   @doc "Bumps `environments.config_version` (01 §5.5) in the caller's transaction; returns the new version."
   @spec bump_config_version(String.t()) :: integer()
@@ -536,15 +532,23 @@ defmodule Ket.Tenancy do
   end
 
   # keys of a deleted org, project or environment stop authenticating on every node
-  defp soft_delete(%schema{} = record) do
-    with {:ok, deleted} <-
-           record |> Ecto.Changeset.change(deleted_at: DateTime.utc_now()) |> Repo.update() do
+  # `also` runs in the same transaction; the cache is evicted after the commit
+  defp soft_delete(%schema{} = record, also) do
+    with {:ok, deleted} <- Repo.transact_write(fn -> mark_deleted(record, also) end) do
       Ket.Keys.evict(
         Map.fetch!(%{Org => :org, Project => :project, Environment => :env}, schema),
         deleted.id
       )
 
       {:ok, deleted}
+    end
+  end
+
+  defp mark_deleted(record, also) do
+    with {:ok, d} <-
+           record |> Ecto.Changeset.change(deleted_at: DateTime.utc_now()) |> Repo.update() do
+      also.()
+      {:ok, d}
     end
   end
 end

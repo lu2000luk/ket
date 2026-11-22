@@ -312,7 +312,7 @@ defmodule Ket.Ops.Audit.Export do
       rows = Enum.map(entries, &Schemas.render/1)
 
       {:ok, %{format: format, content: encode(format, rows), rows: length(rows), next: next},
-       %{format: [nil, format], rows: [nil, length(rows)]}}
+       %{format: [nil, format], rows: [nil, length(rows)], params: [nil, Ket.Op.params(input)]}}
     end
   end
 

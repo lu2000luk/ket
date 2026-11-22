@@ -5,7 +5,7 @@ defmodule Ket.StorageEncryptedTest do
   use Ket.RepoCase, async: false
 
   alias Ket.{Storage, Tenancy, Vault}
-  alias Ket.Storage.Encrypted
+  alias Ket.Storage.{DataKeys, Encrypted}
 
   setup do
     {:ok, org} = Tenancy.create_org(%{slug: "acme", name: "Acme"})
@@ -55,6 +55,20 @@ defmodule Ket.StorageEncryptedTest do
 
         assert streamed == plain
       end
+    end
+
+    test "each object's chunks are sealed under HMAC(data key, label || nonce prefix)" do
+      bin = sealed("hello", 16)
+      <<"KENC", 1, 7, "env_x:1", prefix::binary-7, 16::32, ct::binary-5, tag::binary-16>> = bin
+      header = binary_part(bin, 0, 24)
+      sub = :crypto.mac(:hmac, :sha256, @key, "KENC1 object key" <> prefix)
+      nonce = <<prefix::binary, 0::32, 1>>
+
+      assert :crypto.crypto_one_time_aead(:aes_256_gcm, sub, nonce, ct, header, tag, false) ==
+               "hello"
+
+      assert :crypto.crypto_one_time_aead(:aes_256_gcm, @key, nonce, ct, header, tag, false) ==
+               :error
     end
 
     test "a stream of pieces seals like one binary" do
@@ -145,6 +159,19 @@ defmodule Ket.StorageEncryptedTest do
              Ket.Ops.run("env_data_keys.list", owner, %{"env_id" => c.env.id})
 
     assert {:ok, "one"} = Storage.get(k1)
+
+    # a concurrent rotate that took the same kid first: :conflict, rolled back (no raise, kid3 stays active)
+    Repo.insert!(%DataKeys{
+      env_id: c.env.id,
+      kid: c.env.id <> ":4",
+      n: 0,
+      wrapped_key: <<0>>,
+      wrap_kid: "none",
+      state: :retired
+    })
+
+    assert {:error, :conflict} = DataKeys.rotate(c.env.id)
+    assert {:ok, ^kid3, _} = DataKeys.active(c.env.id)
   end
 
   test "keyring rotation: rewrap moves the data keys to the new KEK without touching objects",
