@@ -51,6 +51,26 @@ defmodule Ket.AI.Redact do
   def new, do: %{seen: %{}, back: %{}, n: %{}}
 
   @doc """
+  A fresh state whose numbering continues after the placeholders of `back`, so its placeholders never collide with
+  them (values are not reused: a post redaction must stay redacted after `back` is rehydrated).
+  """
+  @spec seed(map()) :: state()
+  def seed(back) do
+    n =
+      Enum.reduce(back, %{}, fn {p, _v}, n ->
+        case Regex.run(~r/^\[([A-Z]+)_(\d+)\]$/, p) do
+          [_, label, i] ->
+            Map.update(n, label, String.to_integer(i), &max(&1, String.to_integer(i)))
+
+          _ ->
+            n
+        end
+      end)
+
+    %{seen: %{}, back: %{}, n: n}
+  end
+
+  @doc """
   Compiles custom patterns (≤ 50, each ≤ 512 bytes) to `:re` patterns. `{:error, message}` names the first bad one.
   """
   @spec compile_custom([String.t()]) :: {:ok, [term()]} | {:error, String.t()}

@@ -4,12 +4,14 @@ defmodule Ket.AI.SemanticCache do
   `response_cache.semantic` (`validate/1`):
 
     * `enabled` (default false), `threshold` (cosine similarity, default 0.95), `ttl_s` (default 3600, ≤ 30 days)
-    * `scope`: `user` (default; one cache per end user: the `ket-user-id` header, the body's `user`,
-      `safety_identifier` or `metadata.user_id`; a request without one bypasses) or `shared` (env-wide)
+    * `scope`: `user` (default; one cache per end user: for a server key (`sk`) the `ket-user-id` header, the
+      body's `user`, `safety_identifier` or `metadata.user_id`, a request without one bypasses; for an end-user
+      key (`vk`) the key itself, since its holder is untrusted and may claim any id) or `shared` (env-wide)
     * `embedding_model` (default `ket-embedder`): an env `embedding` alias (or `<provider>/<model>`) that embeds the
       last user message, through `Ket.AI.Internal`
     * `multi_turn` (default false: a request with more than one user turn bypasses), `allow_tools` (default false:
-      a request with tools bypasses), `allow_high_temperature` (default false: `temperature` > 0.5 bypasses)
+      a request with tools bypasses), `allow_high_temperature` (default false: `temperature` > 0.5, or no
+      `temperature` (provider default 1.0), bypasses). A request with images, files, audio or documents bypasses
     * `lookup_timeout_ms` (default 25: the ClickHouse search deadline, after which it misses), `embed_timeout_ms`
       (default 2000)
 
@@ -113,6 +115,7 @@ defmodule Ket.AI.SemanticCache do
         last in [nil, ""] -> {:bypass, "no user message"}
         multi?(body) -> {:bypass, "n > 1"}
         tools?(body) and not cfg["allow_tools"] -> {:bypass, "the request has tools"}
+        media?(Map.take(body, @turn_roots)) -> {:bypass, "non-text content"}
         hot?(body) and not cfg["allow_high_temperature"] -> {:bypass, "temperature > 0.5"}
         users > 1 and not cfg["multi_turn"] -> {:bypass, "more than one user turn"}
         cfg["scope"] == "user" and user in [nil, ""] -> {:bypass, "no end-user id (scope user)"}
@@ -135,8 +138,10 @@ defmodule Ket.AI.SemanticCache do
     %{
       cfg: cfg,
       partition: partition,
-      text: last,
+      # shortcut: the embedded text is capped at 8192 characters, enough for any embedder's context window
+      text: String.slice(last, 0, 8192),
       user: scope_user,
+      read: true,
       ttl_ms: cfg["ttl_s"] * 1000
     }
   end
@@ -155,10 +160,22 @@ defmodule Ket.AI.SemanticCache do
 
   defp tools?(body), do: Enum.any?(["tools", "functions"], &(body[&1] not in [nil, []]))
 
+  # an absent temperature is the provider default (1.0 on OpenAI, Anthropic and Gemini), so it counts as hot
   defp hot?(body) do
     t = body["temperature"] || get_in(body, ["generationConfig", "temperature"])
-    is_number(t) and t > 0.5
+    not is_number(t) or t > 0.5
   end
+
+  # images, files, audio and documents are invisible to the text partition and vector, so such requests bypass
+  @media_keys ~w(image_url input_image file_id file_data file_url inline_data inlineData fileData
+    file_uri fileUri input_audio source url data image audio)
+  @media_types ~w(image image_url input_image input_file file document input_audio audio)
+
+  defp media?(%{} = m),
+    do: m["type"] in @media_types or Enum.any?(m, fn {k, v} -> k in @media_keys or media?(v) end)
+
+  defp media?(l) when is_list(l), do: Enum.any?(l, &media?/1)
+  defp media?(_), do: false
 
   defp canonical(%{} = m), do: m |> Enum.map(fn {k, v} -> {k, canonical(v)} end) |> Enum.sort()
   defp canonical(l) when is_list(l), do: Enum.map(l, &canonical/1)
@@ -184,6 +201,10 @@ defmodule Ket.AI.SemanticCache do
            [plan.text],
            c["embed_timeout_ms"]
          ) do
+      # `ket-cache: refresh` (plan `read: false`): embed for the write, never answer from the cache
+      {:ok, [vector]} when :erlang.map_get(:read, plan) == false ->
+        {:miss, vector}
+
       {:ok, [vector]} ->
         task = Task.async(fn -> search(who.env_id, plan.partition, vector) end)
 

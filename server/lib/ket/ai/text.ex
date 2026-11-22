@@ -12,6 +12,9 @@ defmodule Ket.AI.Text do
 
   @skip ~w(role type id tool_call_id tool_use_id call_id name media_type mime_type mimeType data url
     image_url file_id signature model cache_control finish_reason stop_reason finishReason object status)
+  # free-form tool payloads (Anthropic tool_use `input`, Gemini functionCall `args` / functionResponse `response`):
+  # every string inside is content, whatever its key
+  @free ~w(input args response)
 
   @request_roots %{
     oa_chat: ["messages"],
@@ -133,17 +136,38 @@ defmodule Ket.AI.Text do
   end
 
   defp walk(%{} = m, acc, fun) do
-    Enum.reduce(m, {m, acc}, fn
-      {k, _v}, {m, acc} when k in @skip ->
-        {m, acc}
+    # a plain-text source (Anthropic `{"type": "text", "data": ...}` documents) carries content in `data`
+    skip = if m["type"] == "text", do: List.delete(@skip, "data"), else: @skip
 
-      {k, v}, {m, acc} ->
-        {v, acc} = walk(v, acc, fun)
-        {Map.put(m, k, v), acc}
+    Enum.reduce(m, {m, acc}, fn {k, v}, {m, acc} ->
+      cond do
+        k in @free ->
+          {v, acc} = walk_all(v, acc, fun)
+          {Map.put(m, k, v), acc}
+
+        k in skip ->
+          {m, acc}
+
+        true ->
+          {v, acc} = walk(v, acc, fun)
+          {Map.put(m, k, v), acc}
+      end
     end)
   end
 
   defp walk(v, acc, _fun), do: {v, acc}
+
+  defp walk_all(s, acc, fun) when is_binary(s), do: fun.(s, acc)
+  defp walk_all(l, acc, fun) when is_list(l), do: Enum.map_reduce(l, acc, &walk_all(&1, &2, fun))
+
+  defp walk_all(%{} = m, acc, fun) do
+    Enum.reduce(m, {m, acc}, fn {k, v}, {m, acc} ->
+      {v, acc} = walk_all(v, acc, fun)
+      {Map.put(m, k, v), acc}
+    end)
+  end
+
+  defp walk_all(v, acc, _fun), do: {v, acc}
 
   @doc "The assistant text of a decoded non-streamed response (first choice / candidate); `\"\"` when none."
   @spec output(atom(), map()) :: String.t()

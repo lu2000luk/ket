@@ -731,6 +731,11 @@ The create call adds latency to that one request, which is the same trade OpenRo
   semantic_cache`). Also added: the alias mapping's exact `response_cache {enabled, ttl_s}` now opts requests without
   tools into the §8.7 cache. Tested against `bench/mock-provider` (`embed=bow` bag-of-words vectors) with the golden
   `bench/fixtures/ai/semantic/near_duplicates.json`.
+- As built (review D #167): `scope: user` for an end-user key (`vk`) is the key itself (its claimed ids are ignored);
+  only server keys name the user. An absent `temperature` counts as the provider default (1.0) and bypasses. A
+  request with images, files, audio or documents in any turn bypasses (`non-text content`). `ket-cache: refresh`
+  embeds and writes but never reads the semantic cache, and an explicit `ttl=` applies to the semantic write. The
+  embedded text is capped at 8192 characters.
 
 Decided
 - `ket.auto` pins the model per conversation with a configurable TTL, default 60 min (OD-63, §8.4).

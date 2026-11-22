@@ -166,7 +166,10 @@ defmodule KetWeb.AISemanticTest do
 
   defp ask(c, prompt, opts \\ []) do
     headers =
-      [{"content-type", "application/json"}, {"authorization", "Bearer " <> c.sk}] ++
+      [
+        {"content-type", "application/json"},
+        {"authorization", "Bearer " <> Keyword.get(opts, :key, c.sk)}
+      ] ++
         case Keyword.get(opts, :user, "u1") do
           nil -> []
           u -> [{"ket-user-id", u}]
@@ -174,7 +177,8 @@ defmodule KetWeb.AISemanticTest do
 
     body =
       Map.merge(
-        %{model: "chat", messages: [%{role: "user", content: prompt}]},
+        # an explicit cold temperature: an absent one is the provider default and bypasses
+        %{model: "chat", messages: [%{role: "user", content: prompt}], temperature: 0},
         Keyword.get(opts, :body, %{})
       )
 
@@ -307,6 +311,29 @@ defmodule KetWeb.AISemanticTest do
            ) == "hit"
   end
 
+  # review D #167-2: an end-user key cannot claim another user's id
+  test "scope user of an end-user key is the key, not the claimed id", c do
+    seed(c, @golden["seed"], user: "alice")
+    {:ok, vk, _} = Keys.issue(%{kind: :vk, org_id: c.actor.org_id, env_id: c.env, name: "vk"})
+
+    r = ask(c, @golden["seed"], user: "alice", key: vk)
+    assert r.status == 200
+    assert h(r, "ket-cache-semantic") == "miss"
+    stored()
+
+    # its own partition, whatever id it sends (or none)
+    assert h(ask(c, @golden["seed"], user: nil, key: vk), "ket-cache-semantic") == "hit"
+  end
+
+  # review D #167-5: refresh never answers from the semantic cache, but still writes
+  test "ket-cache: refresh skips the semantic lookup", c do
+    seed(c, @golden["seed"])
+    r = ask(c, @golden["seed"], headers: [{"ket-cache", "refresh"}])
+    assert h(r, "ket-cache-semantic") == "miss"
+    assert r.chat_calls == 1
+    stored()
+  end
+
   # --- opt-out and bypass rules -----------------------------------------------------------------------------------
 
   test "opt-out headers, tools, temperature, multi-turn and their alias opt-ins", c do
@@ -326,6 +353,20 @@ defmodule KetWeb.AISemanticTest do
     for {body, why} <- [
           {tools, "tools"},
           {%{temperature: 0.9}, "temperature"},
+          # review D #167-7: no temperature is the provider default 1.0
+          {%{temperature: nil}, "temperature"},
+          # review D #167-1: an image is invisible to the text vector
+          {%{
+             messages: [
+               %{
+                 role: "user",
+                 content: [
+                   %{type: "text", text: @golden["seed"]},
+                   %{type: "image_url", image_url: %{url: "https://img.example/b.png"}}
+                 ]
+               }
+             ]
+           }, "non-text"},
           {%{
              messages: [
                %{role: "user", content: "first"},
