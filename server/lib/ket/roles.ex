@@ -86,7 +86,8 @@ defmodule Ket.Roles do
   end
 
   # the env AI snapshot, the idle upstream connections and the prompt-cache table of the proxy (04 §3.1, §4.3, §8)
-  defp children(:ai), do: [Ket.AI.Snapshot, Ket.AI.Conns, Ket.AI.PromptCache]
+  defp children(:ai),
+    do: [Ket.AI.Snapshot, Ket.AI.Conns, Ket.AI.PromptCache, {Ket.AI.PromptCache, :rpm}]
 
   defp children(_role), do: []
 end

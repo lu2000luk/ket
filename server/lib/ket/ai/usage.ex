@@ -169,7 +169,7 @@ defmodule Ket.AI.Usage do
     usage(max(int(u, "input_tokens") - cached, 0), int(u, "output_tokens"),
       cache_read: cached,
       reasoning: int(u["output_tokens_details"], "reasoning_tokens"),
-      upstream_cost_micros: cost(u["cost"])
+      upstream_cost_micros: or_cost(u)
     )
   end
 
@@ -189,7 +189,7 @@ defmodule Ket.AI.Usage do
       cache_write_30m: w30,
       cache_write_12h: w12,
       reasoning: int(u["completion_tokens_details"], "reasoning_tokens"),
-      upstream_cost_micros: cost(u["cost"])
+      upstream_cost_micros: or_cost(u)
     )
   end
 
@@ -224,6 +224,17 @@ defmodule Ket.AI.Usage do
   end
 
   defp int(_, _), do: 0
+
+  # OpenRouter BYOK: `cost` is only OpenRouter's fee (a few % of the inference), the provider's spend is
+  # `cost_details.upstream_inference_cost`; Ket's own rewritten usage sets both to the same total, so equal is not summed
+  defp or_cost(%{"is_byok" => true, "cost_details" => %{"upstream_inference_cost" => up}} = u)
+       when is_number(up) do
+    fee = cost(u["cost"])
+    upstream = cost(up)
+    if is_integer(fee) and is_integer(upstream) and up > u["cost"], do: fee + upstream, else: fee
+  end
+
+  defp or_cost(u), do: cost(u["cost"])
 
   # bounded: a float past ~1e302 overflows the multiply (badarith)
   defp cost(c) when is_number(c) and c >= 0 and c < 1.0e9, do: round(c * 1_000_000)

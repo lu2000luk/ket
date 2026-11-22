@@ -216,16 +216,40 @@ defmodule Ket.AI.PromptCacheTest do
     refute Sticky.eligible?(%{provider: provider(:custom, "prv_x"), upstream_model: "m"})
   end
 
-  test "auto prompt_cache_key: stable 32 chars per env and key, a suffix above 15 rpm" do
+  test "auto prompt_cache_key: stable 32 chars per env and key, shards from the previous minute's rate" do
     e = env()
     k = Sticky.prompt_cache_key(e, {:hash, "x"}, "c1")
     assert byte_size(k) == 32 and k =~ ~r/\A[a-z2-7]+\z/
     refute Sticky.prompt_cache_key(env(), {:hash, "x"}, "c1") == k
     assert Sticky.prompt_cache_key(e, nil, "c1") == nil
 
-    keys = for _ <- 1..20, do: Sticky.prompt_cache_key(e, {:hash, "x"}, "c1")
-    assert Enum.take(keys, 14) |> Enum.all?(&(&1 == k))
-    assert List.last(keys) =~ ~r/\A#{k}-\d+\z/
+    # a busy current minute does not flap the key: the shard count is the previous minute's (a minute rollover
+    # mid-test may add one change)
+    keys = for _ <- 1..40, do: Sticky.prompt_cache_key(e, {:hash, "x"}, "c1")
+    assert hd(keys) == k and length(Enum.uniq(keys)) <= 2
+
+    # 40 requests in the previous minute: 3 shards; seeding two minutes survives one rollover
+    e2 = env()
+    m = div(System.system_time(:second), 60)
+    for min <- [m - 1, m], do: Cachex.put(PromptCache.rpm_cache(), {:rpm, e2, "y", min}, 40)
+
+    same = for _ <- 1..20, uniq: true, do: Sticky.prompt_cache_key(e2, {:hash, "y"}, "c1")
+    assert length(same) <= 2 and Enum.all?(same, &(&1 =~ ~r/\A[a-z2-7]{32}-\d+\z/))
+
+    spread = for _ <- 1..60, uniq: true, do: Sticky.prompt_cache_key(e2, {:hash, "y"}, nil)
+    assert length(spread) > 1 and Enum.all?(spread, &(&1 =~ ~r/\A[a-z2-7]{32}-\d+\z/))
+
+    # an explicit key is one session: never sharded
+    assert [x] = Enum.uniq(for _ <- 1..5, do: Sticky.prompt_cache_key(e2, {:explicit, "y"}, nil))
+    assert byte_size(x) == 32
+  end
+
+  test "auto prompt_cache_key goes to OpenRouter and api.openai.com unless the provider says otherwise" do
+    assert Sticky.auto_key?(provider(:openrouter, "p"))
+    assert Sticky.auto_key?(provider(:openai, "p", %{}, "https://api.openai.com/v1"))
+    refute Sticky.auto_key?(provider(:openai, "p", %{}, "https://api.mistral.ai/v1"))
+    assert Sticky.auto_key?(provider(:openai, "p", %{"prompt_cache_key" => true}, "https://x"))
+    refute Sticky.auto_key?(provider(:openrouter, "p", %{"prompt_cache_key" => false}))
   end
 
   # --- cost and reporting -----------------------------------------------------------------------------------------
@@ -257,6 +281,26 @@ defmodule Ket.AI.PromptCacheTest do
     assert %{cost_micros: 7, cache_savings_micros: 1333} = Cost.compute(up, @prices, :oa_chat)
     assert %{cost_micros: 7, uncached_cost_micros: nil} = Cost.compute(up, nil, :oa_chat)
     assert %{cost_micros: nil} = Cost.compute(u, nil, :oa_chat)
+
+    # OpenRouter BYOK: the fee plus the provider's inference cost; Ket's own report (equal fields) is not summed
+    byok = %{
+      "is_byok" => true,
+      "cost" => 0.01,
+      "cost_details" => %{"upstream_inference_cost" => 0.2}
+    }
+
+    assert %{upstream_cost_micros: 210_000} = Usage.normalize(:oa_chat, byok)
+    own = %{byok | "cost" => 0.2}
+    assert %{upstream_cost_micros: 200_000} = Usage.normalize(:oa_chat, own)
+
+    assert %{upstream_cost_micros: 10_000} =
+             Usage.normalize(:oa_resp, %{byok | "is_byok" => false})
+
+    # a partial price entry gives no cost; a tiny nonzero cost is at least 1 micro
+    assert %{cost_micros: nil} = Cost.compute(u, %{"price_output" => 4_000_000}, :oa_chat)
+    tiny = %{Usage.normalize(:oa_chat, %{}) | input: 1}
+    assert %{cost_micros: 1} = Cost.compute(tiny, %{@prices | "price_input" => 100}, :oa_chat)
+    assert %{cost_micros: 0} = Cost.compute(Usage.normalize(:oa_chat, %{}), @prices, :oa_chat)
 
     assert Cost.prices(provider(:openai, "p", %{"prices" => %{"*" => @prices}}), "any") == @prices
     assert Cost.price_errors(:settings, %{"m" => %{"price_input" => 1}}) == []

@@ -12,9 +12,8 @@ defmodule Ket.AI.PromptCache do
   ↔ AN `1h`. Anthropic takes at most 4 breakpoints: `to_anthropic/1` keeps the last 4 in prefix order (tools,
   system, messages) and returns a warning.
 
-  The table (`cache/0`, a Cachex) holds the sticky-routing warm set and per-key request rates
-  (`Ket.AI.Router.Sticky`) and the Gemini explicit cache names (`Ket.AI.Adapter.Google.CacheManager`). It runs in
-  the `ai` role; without it every lookup misses.
+  The table (`cache/0`, a Cachex) holds the sticky-routing warm set (`Ket.AI.Router.Sticky`) and the Gemini explicit cache names (`Ket.AI.Adapter.Google.CacheManager`). It runs in
+  the `ai` role, beside `rpm_cache/0` (per-key request rates); without it every lookup misses.
   """
   import Cachex.Spec, only: [hook: 1]
 
@@ -23,8 +22,19 @@ defmodule Ket.AI.PromptCache do
   @cache :ket_ai_prompt_cache
   @max_entries 200_000
   @max_breakpoints 4
+  @rpm :ket_ai_prompt_rpm
+  @max_rpm 50_000
 
   @doc false
+  # per-key request rates live apart so client-chosen keys cannot evict warm keys or Gemini cache names
+  def child_spec(:rpm),
+    do:
+      Supervisor.child_spec(
+        {Cachex,
+         [@rpm, [hooks: [hook(module: Cachex.Limit.Scheduled, args: {@max_rpm, [], []})]]]},
+        id: @rpm
+      )
+
   def child_spec(_),
     do:
       Supervisor.child_spec(
@@ -35,6 +45,9 @@ defmodule Ket.AI.PromptCache do
 
   @doc "The shared Cachex name."
   def cache, do: @cache
+
+  @doc "The Cachex of per-key request rates (`Ket.AI.Router.Sticky`)."
+  def rpm_cache, do: @rpm
 
   @doc "Whether the raw body may carry a marker (a byte test that skips the decode walk)."
   @spec markers?(binary()) :: boolean()
