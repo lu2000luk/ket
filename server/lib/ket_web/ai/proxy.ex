@@ -443,7 +443,7 @@ defmodule KetWeb.AI.Proxy do
            # conversations are chat-only (04 §24.1)
            conversation_id: if(req.kind == :chat, do: AI.header(conn, "ket-conversation-id")),
            client_headers: conn.req_headers,
-          usage_include: usage_include?(auth, req)
+           usage_include: usage_include?(auth, req)
          },
          {:ok, ctx} <- for_target(ctx, t) do
       {cache, req} =
@@ -1129,7 +1129,10 @@ defmodule KetWeb.AI.Proxy do
   defp str(_), do: nil
 
   # over the limit is dropped, not cut: a cut id would join someone else's
-  defp limit(v, max) when is_binary(v) and byte_size(v) <= max and v != "", do: v
+  # header values are bytes: invalid UTF-8 would make every later JSON encode of the row raise
+  defp limit(v, max) when is_binary(v) and byte_size(v) <= max and v != "",
+    do: if(String.valid?(v), do: v)
+
   defp limit(_, _), do: nil
 
   defp message_id(h) do
@@ -1592,7 +1595,10 @@ defmodule KetWeb.AI.Proxy do
       case if(e = extra[:error], do: {:error, e}, else: client_body(ctx, r, body)) do
         {:ok, ctype, out} ->
           ctype = extra[:content_type] || ctype
-          billed = billed(ctx, u, exact, image)
+
+          # no usage in the body: estimate output from its size, else it would count as an insured empty completion
+          bytes = if is_binary(body), do: byte_size(body), else: 0
+          billed = billed(Map.put(ctx, :out_bytes, bytes), u, exact, image)
           Health.usage(Health.key(ctx.auth.env_id, ctx.target), billed[:raw_usage])
           out = CacheReport.body(ctx.req.format, out, ctx.prices)
 
@@ -1943,7 +1949,7 @@ defmodule KetWeb.AI.Proxy do
     end
   end
 
-  defp settle(ctx, nil), do: {estimated(nil, ctx, 0), true}
+  defp settle(ctx, nil), do: {estimated(nil, ctx, ctx[:out_bytes] || 0), true}
 
   defp settle(_ctx, u), do: {u, false}
 

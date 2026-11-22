@@ -96,7 +96,7 @@ defmodule KetWeb.AI.AccountingFields do
           %{
             "promptTokenCount" => prompt,
             "candidatesTokenCount" => u.output,
-            "totalTokenCount" => prompt + u.output,
+            "totalTokenCount" => prompt + u.output + u.reasoning,
             "cachedContentTokenCount" => u.cache_read,
             "thoughtsTokenCount" => u.reasoning
           },

@@ -82,10 +82,23 @@ defmodule Ket.AI.Observe.Read do
     with {:ok, rid} <- id(request_id, "air", "request_id") do
       sql = """
       SELECT #{String.trim(@columns)} FROM ai_requests FINAL
-      WHERE env_id = {env:UUID} AND uuid = {id:UUID} LIMIT 1
+      WHERE env_id = {env:UUID} AND uuid = {id:UUID}
+        AND ts >= fromUnixTimestamp64Milli({lo:Int64}, 'UTC') AND ts < fromUnixTimestamp64Milli({hi:Int64}, 'UTC')
+      LIMIT 1
       """
 
-      case query(opts, sql, %{"env" => uuid!(env_id, "env"), "id" => rid}) do
+      # the id is a UUIDv7 made at receipt: its time bounds `ts`, so the lookup reads one day, not the env
+      <<ms::48, _::80>> = Ecto.UUID.dump!(rid)
+      ms = min(ms, System.os_time(:millisecond))
+
+      params = %{
+        "env" => uuid!(env_id, "env"),
+        "id" => rid,
+        "lo" => ms - 86_400_000,
+        "hi" => ms + 86_400_000
+      }
+
+      case query(opts, sql, params) do
         {:ok, [r]} -> {:ok, row(r, opts)}
         {:ok, []} -> {:error, Error.new(:not_found, "AI request not found")}
         e -> e
@@ -271,8 +284,9 @@ defmodule Ket.AI.Observe.Read do
 
   # --- endpoint stats (04 §25.4) ----------------------------------------------------------------------------------
 
-  # provider-attributable failures: what uptime counts against a target (a client abort is neither)
-  @bad "status IN ('error', 'upstream_error')"
+  # provider-attributable failures: what uptime counts against a target (a client abort is neither); a provider 4xx
+  # other than a timeout or rate limit is the caller's request, not an outage
+  @bad "status IN ('error', 'upstream_error') AND (http_status >= 500 OR http_status IN (0, 408, 429))"
   @q "0.5, 0.75, 0.9, 0.95, 0.99"
 
   @doc """

@@ -81,6 +81,27 @@ defmodule Ket.AI.Spend do
     ArgumentError -> :ok
   end
 
+  @max_apps 200
+
+  @doc """
+  The app name to count `app` under in `env_id`: itself while the env has seen fewer than #{@max_apps} distinct apps
+  on this node, else `"other"` (the app header is client-controlled; this bounds counters and rollup rows).
+  shortcut: node-local and reset on restart, so the cluster-wide distinct count can exceed the cap; register apps
+  when a fixed list is wanted.
+  """
+  @spec app(String.t(), String.t() | nil) :: String.t() | nil
+  def app(_env_id, nil), do: nil
+
+  def app(env_id, app) do
+    cond do
+      :ets.member(@meta, {:app, env_id, app}) -> app
+      :ets.update_counter(@meta, {:apps, env_id}, 1, {{:apps, env_id}, 0}) > @max_apps -> "other"
+      true -> :ets.insert(@meta, {{:app, env_id, app}}) && app
+    end
+  rescue
+    ArgumentError -> app
+  end
+
   defp scope_ids(ids),
     do: [{:env, ""} | for(s <- @scopes, id = ids[s], is_binary(id), do: {s, id})]
 

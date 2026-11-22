@@ -95,36 +95,56 @@ defmodule Ket.AI.Cost do
         }
   def charge(usage, prices, format, status) do
     provider = of(usage, prices, format)
-    insured = status in @insured_statuses and out_tokens(usage) == 0
+    insured = status in @insured_statuses and out_tokens(usage, format) == 0
     %{provider: provider, cost: if(insured, do: 0, else: provider), insured: insured}
   end
 
-  defp out_tokens(%{output: n}) when is_integer(n) and n > 0, do: n
-  defp out_tokens(_), do: 0
+  # Gemini thoughts are output: a thinking-only response is not an empty completion
+  defp out_tokens(%{} = u, :gm_gen), do: tok(u[:output]) + tok(u[:reasoning])
+  defp out_tokens(%{} = u, _format), do: tok(u[:output])
+  defp out_tokens(_, _format), do: 0
+
+  defp tok(n) when is_integer(n) and n > 0, do: n
+  defp tok(_), do: 0
 
   @doc """
-  The prompt and completion parts of the computed cost in micro-USD (the request price and audio in the prompt
-  part) and the cache discount: what the cache reads saved against the uncached input price. Zeros without usage
-  or a priced entry.
+  The prompt and completion parts of the recorded cost (`of/3`, provider-reported cost included) in micro-USD (the
+  request price and audio in the prompt part) and the cache discount: what the cache reads saved against the
+  uncached input price. The parts split the cost by the priced shares (by token counts without a priced entry), so
+  they sum to it. Zeros without usage.
   """
   @spec breakdown(map() | nil, prices() | nil, atom()) :: %{
           prompt: non_neg_integer(),
           completion: non_neg_integer(),
           cache_discount: non_neg_integer()
         }
-  def breakdown(%{} = u, %{"price_input" => i, "price_output" => o} = p, format)
-      when is_integer(i) and is_integer(o) do
-    out = output(u, p, format)
-    saved = u.cache_read * max(price(p, "price_input") - price(p, "price_cache_read", price(p, "price_input")), 0)
-
-    %{
-      prompt: div(actual(u, p, format) - out + 500_000, 1_000_000),
-      completion: div(out + 500_000, 1_000_000),
-      cache_discount: div(saved + 500_000, 1_000_000)
-    }
+  def breakdown(%{} = u, prices, format) do
+    total = of(u, prices, format)
+    {inp, out, saved} = shares(u, prices, format)
+    prompt = if inp + out == 0, do: total, else: div(2 * total * inp + inp + out, 2 * (inp + out))
+    %{prompt: prompt, completion: total - prompt, cache_discount: div(saved + 500_000, 1_000_000)}
   end
 
   def breakdown(_usage, _prices, _format), do: %{prompt: 0, completion: 0, cache_discount: 0}
+
+  defp shares(u, %{"price_input" => i, "price_output" => o} = p, format)
+       when is_integer(i) and is_integer(o) do
+    out = output(u, p, format)
+
+    saved =
+      u.cache_read *
+        max(price(p, "price_input") - price(p, "price_cache_read", price(p, "price_input")), 0)
+
+    case {actual(u, p, format) - out, out} do
+      {0, 0} -> token_shares(u, format, saved)
+      {inp, out} -> {inp, out, saved}
+    end
+  end
+
+  defp shares(u, _prices, format), do: token_shares(u, format, 0)
+
+  defp token_shares(u, format, saved),
+    do: {tok(u[:input]) + tok(u[:cache_read]), out_tokens(u, format), saved}
 
   defp diff(a, b) when is_integer(a) and is_integer(b), do: a - b
   defp diff(_, _), do: nil
