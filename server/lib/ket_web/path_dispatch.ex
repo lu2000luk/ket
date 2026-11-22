@@ -2,8 +2,8 @@ defmodule KetWeb.PathDispatch do
   @moduledoc """
   The public listener's first plug (01 §2.3, OD-86): routes by path prefix before any session, CSRF or parser plug.
 
-  `/i/ /f/ /c/ /ofrep/` go to `KetWeb.Edge.Router`; `/ai/` and everything else answer a 404 `Ket.Error` until
-  `KetWeb.AI.Router` and `KetWeb.Endpoint` exist, except the live tail stream `GET
+  `/i/ /f/ /c/ /ofrep/` go to `KetWeb.Edge.Router`; `/ai/` to `KetWeb.AI` (04 §2.1); everything else answers a 404 `Ket.Error` until
+  `KetWeb.Endpoint` exists, except the live tail stream `GET
   /api/v1/environments/:env_id/events/tail` (`KetWeb.EventsTail`), presigned object downloads `GET /api/v1/objects/<token>` (`KetWeb.Objects`) and git smart HTTP `/<org>/<project>.git/...` (`KetWeb.Git`, 03 §21.5). A prefix whose role does not run on this node (`edge` for the
   edge prefixes, `ai` for `/ai/`, `api` for the rest) answers `misdirected_request` (421, a load balancer
   misconfiguration). Plug opts: `roles:` (default: all three).
@@ -31,7 +31,10 @@ defmodule KetWeb.PathDispatch do
          num_connections: opts[:max_connections] || 16_384,
          # an idle socket (keep-alive or a stalled request line/header) is closed after 60 s of silence; this is per
          # receive, the edge router bounds a whole request body itself
-         read_timeout: 60_000
+         read_timeout: 60_000,
+         # slow-client guard (04 §3.3 `ai_client_stall_ms`): a send blocked 60 s closes the socket, so a stream
+         # write fails instead of holding its upstream forever
+         transport_options: [send_timeout: 60_000, send_timeout_close: true]
        ],
        http_1_options: [
          max_request_line_length: 4096,
@@ -66,8 +69,7 @@ defmodule KetWeb.PathDispatch do
       do: serve(conn, roles, :api, fn -> Git.call(conn, org, repo, rest) end)
 
   def call(%{path_info: ["ai" | _]} = conn, roles),
-    do:
-      serve(conn, roles, :ai, fn -> Problem.send(conn, Error.new(:not_found, "no such route")) end)
+    do: serve(conn, roles, :ai, fn -> KetWeb.AI.call(conn) end)
 
   def call(conn, roles),
     do:

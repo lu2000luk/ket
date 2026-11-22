@@ -15,6 +15,7 @@ defmodule KetWeb do
       Ket.Health,
       Ket.ID,
       Ket.Ingest,
+      Ket.AI,
       Ket.Keys,
       Ket.Ops,
       Ket.Revenue,
