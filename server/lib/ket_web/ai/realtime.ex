@@ -25,6 +25,9 @@ defmodule KetWeb.AI.Realtime do
     * **Limits.** `realtime_idle_ms` (300 s) without a data frame either way and `realtime_max_ms` (60 min) close the
       session (1000, OpenAI clients first get an `error` event with code `idle_timeout` / `max_duration`);
       `realtime_max_frame_bytes` (16 MB) caps one client frame.
+    * **Re-check.** Every `realtime_recheck_ms` (60 s) the key must still be live (not revoked or expired) and the
+      model must still resolve for it (provider enabled, direct-model toggle on); otherwise the session closes with
+      1008 (`unauthenticated`, or the resolve error).
 
   Request extensions (§2.2) come from the upgrade request's headers, as for HTTP. Telemetry `[:ket, :ai, :request]`
   has `model_kind: :realtime`.
@@ -50,6 +53,7 @@ defmodule KetWeb.AI.Realtime do
     realtime_idle_ms: 300_000,
     realtime_max_ms: 3_600_000,
     realtime_connect_ms: 10_000,
+    realtime_recheck_ms: 60_000,
     realtime_reserve_micros_per_minute: 300_000,
     realtime_max_frame_bytes: 16 * 1024 * 1024,
     max_body_bytes: 32 * 1024 * 1024
@@ -215,6 +219,7 @@ defmodule KetWeb.AI.Realtime do
       |> reserve()
 
     Process.send_after(self(), :ket_rt_minute, @minute_ms)
+    Process.send_after(self(), :ket_rt_check, st.cfg.realtime_recheck_ms)
 
     attempt = %Attempt{
       format: st.format,
@@ -351,6 +356,17 @@ defmodule KetWeb.AI.Realtime do
     {:ok, reserve(st)}
   end
 
+  def handle_info(:ket_rt_check, %{up: up} = st) when up != nil do
+    with true <- st.auth[:digest] == nil or Ket.Keys.live?(st.auth.digest),
+         {:ok, _} <- resolve(st, st.model) do
+      Process.send_after(self(), :ket_rt_check, st.cfg.realtime_recheck_ms)
+      {:ok, st}
+    else
+      false -> fail(st, Error.new(:unauthenticated, "the key was revoked or expired"))
+      {:error, e} -> fail(st, e)
+    end
+  end
+
   def handle_info(:ket_rt_idle, st) do
     idle = now_ms() - st.last
 
@@ -444,7 +460,7 @@ defmodule KetWeb.AI.Realtime do
 
   # OpenAI clients read errors from an `error` event; Gemini ones from the close reason (≤ 123 bytes)
   defp error_frames(st, e, code \\ nil) do
-    reason = binary_part(e.message, 0, min(byte_size(e.message), 123))
+    reason = cut(e.message, 123)
 
     frames =
       if st.format == :gm_live,
@@ -471,6 +487,16 @@ defmodule KetWeb.AI.Realtime do
   end
 
   defp touch(st), do: %{st | last: now_ms()}
+
+  # a close reason is at most 123 bytes of valid UTF-8: cut on a codepoint boundary
+  @doc false
+  def cut(s, n) when byte_size(s) <= n, do: s
+  def cut(s, n), do: s |> binary_part(0, n) |> trim_utf8()
+
+  defp trim_utf8(""), do: ""
+
+  defp trim_utf8(b),
+    do: if(String.valid?(b), do: b, else: trim_utf8(binary_part(b, 0, byte_size(b) - 1)))
 
   # --- capture (`full` only, media stripped first) --------------------------------------------------------------
 

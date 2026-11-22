@@ -3,7 +3,9 @@ defmodule Ket.AI.Cost do
   Request cost from prices × normalized usage (04 §6.1, §8.5). Prices are integer **micro-USD per million tokens**
   (`price_input`, `price_output`, `price_cache_read`, `price_cache_write_5m`, `price_cache_write_1h`,
   `price_cache_write_30m`, `price_cache_write_12h`) plus `price_request` (micro-USD per request) and, for realtime
-  audio (`audio_seconds_in/out` in the usage, #169), `price_audio_second_in/out` (micro-USD per second).
+  audio (`audio_seconds_in/out` in the usage, #169), `price_audio_second_in/out` (micro-USD per second). Both terms add
+  up, so a realtime model whose provider reports audio inside its token counts (OpenAI Realtime, Gemini Live) is
+  priced by tokens or by seconds, never both.
 
   `compute/3` gives `cost_micros` (OpenRouter's own `usage.cost` when the upstream reported one, it is authoritative),
   `uncached_cost_micros` (every prompt token at `price_input`) and `cache_savings_micros = uncached − cost`

@@ -485,12 +485,42 @@ defmodule KetWeb.AIRealtimeTest do
     assert {{:close, 1008, "the first frame must be a setup" <> _}, _} = next(cl)
   end
 
+  test "a session closes when its key is revoked mid-session", c do
+    config(realtime_recheck_ms: 50)
+    {:ok, %{key_id: key_id}} = Keys.authenticate(c.sk)
+
+    {:ok, cl} =
+      ws(c, "/ai/v1/realtime?model=oai/gpt-realtime", [{"authorization", "Bearer " <> c.sk}])
+
+    rid = header(cl, "ket-request-id")
+    {{:text, _created}, cl} = next(cl)
+    :ok = Keys.revoke(key_id)
+
+    {{:text, err}, cl} = next(cl)
+    assert %{"type" => "error", "error" => %{"code" => "unauthenticated"}} = JSON.decode!(err)
+    assert {{:close, 1008, "the key was revoked" <> _}, _} = next(cl)
+    assert %{error_code: "unauthenticated"} = recorded(c, rid)
+  end
+
+  test "a Gemini close reason stays valid UTF-8 when the message is cut", c do
+    {:ok, cl} =
+      ws(c, "/ai/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContent", [
+        {"x-goog-api-key", c.sk}
+      ])
+
+    model = "models/gem/x" <> String.duplicate("é", 60)
+    cl = put(cl, {:text, JSON.encode!(%{setup: %{model: model}})})
+    assert {{:close, 1008, reason}, _} = next(cl)
+    assert byte_size(reason) <= 123 and String.valid?(reason)
+    assert String.starts_with?(reason, "direct access to gem/x")
+  end
+
   test "the meter: audio formats, usage sums and the log copy" do
     b64 = Base.encode64(:binary.copy(<<1, 2>>, 4_000))
 
     m =
       Realtime.new(:oa_realtime)
-      |> client(%{type: "session.update", session: %{input_audio_format: "g711_ulaw"}})
+      |> server(%{type: "session.updated", session: %{input_audio_format: "g711_ulaw"}})
       |> client(%{type: "input_audio_buffer.append", audio: b64})
       |> client(%{
         type: "conversation.item.create",
@@ -521,23 +551,49 @@ defmodule KetWeb.AIRealtimeTest do
     assert %{"type" => "response.text.delta", "delta" => "hi"} =
              Realtime.strip(%{"type" => "response.text.delta", "delta" => "hi"}, :oa_realtime)
 
+    # a client session.update (the provider may reject it) and absurd rates never change the meter
+    bogus =
+      Realtime.new(:oa_realtime)
+      |> client(%{
+        type: "session.update",
+        session: %{audio: %{input: %{format: %{type: "audio/pcm", rate: 2_000_000_000}}}}
+      })
+      |> server(%{
+        type: "session.updated",
+        session: %{audio: %{input: %{format: %{type: "audio/pcm", rate: 10 ** 400}}}}
+      })
+      |> client(%{type: "input_audio_buffer.append", audio: b64})
+
+    assert {%{audio_seconds_in: 0.167}, false} = Realtime.usage(bogus)
+
     g =
       Realtime.new(:gm_live)
       |> client(%{realtimeInput: %{mediaChunks: [%{mimeType: "audio/pcm;rate=8000", data: b64}]}})
+      |> client(%{
+        realtimeInput: %{mediaChunks: [%{mimeType: "audio/pcm;rate=999999", data: b64}]}
+      })
       |> client(%{realtimeInput: %{video: %{mimeType: "image/jpeg", data: b64}}})
+      # running totals within a turn: the last one counts
+      |> server(%{usageMetadata: %{promptTokenCount: 5, responseTokenCount: 1}})
       |> server(%{
         usageMetadata: %{promptTokenCount: 9, cachedContentTokenCount: 4, responseTokenCount: 3}
       })
+      |> server(%{serverContent: %{turnComplete: true}})
+      # the next turn, still open at the end
       |> server(%{usageMetadata: %{promptTokenCount: 1, thoughtsTokenCount: 2}})
 
     assert {%{
-              audio_seconds_in: 0.5,
+              audio_seconds_in: 0.75,
               audio_seconds_out: +0.0,
               input: 6,
               cache_read: 4,
               output: 3,
               reasoning: 2
             }, true} = Realtime.usage(g)
+
+    # close reasons are cut on a codepoint boundary
+    assert KetWeb.AI.Realtime.cut("ab" <> String.duplicate("é", 3), 5) == "abé"
+    assert KetWeb.AI.Realtime.cut("abc", 5) == "abc"
 
     assert Realtime.setup_model(%{"setup" => %{"model" => "models/gem/x"}}) == "gem/x"
 
