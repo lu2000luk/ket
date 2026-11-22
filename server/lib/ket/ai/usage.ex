@@ -306,7 +306,8 @@ defmodule Ket.AI.Usage do
   def seconds(_), do: nil
 
   # OpenRouter BYOK: `cost` is only OpenRouter's fee (a few % of the inference), the provider's spend is
-  # `cost_details.upstream_inference_cost`; Ket's own rewritten usage sets both to the same total, so equal is not summed
+  # `cost_details.upstream_inference_cost`; Ket's own rewritten usage sets both to the same total, so equal is not
+  # summed
   defp or_cost(%{"is_byok" => true, "cost_details" => %{"upstream_inference_cost" => up}} = u)
        when is_number(up) do
     fee = cost(u["cost"])

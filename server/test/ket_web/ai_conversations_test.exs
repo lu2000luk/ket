@@ -8,11 +8,11 @@ defmodule KetWeb.AIConversationsTest do
   # hook registry: not async.
   use Ket.RepoCase, async: false
 
-  alias Ket.{Keys, Tenancy}
-  alias Ket.AI.{Aliases, Catalog, Conversations, Providers}
+  alias Ket.AI.{Aliases, Catalog, Conversations, Providers, Snapshot}
   alias Ket.AI.Conversations.Writer
-  alias Ket.Scripts.{Dispatch, ElixirHooks}
+  alias Ket.{Keys, Tenancy}
   alias Ket.Scripts.Bridge.Registry, as: BridgeRegistry
+  alias Ket.Scripts.{Dispatch, ElixirHooks}
 
   @moduletag :tmp_dir
 
@@ -315,7 +315,7 @@ defmodule KetWeb.AIConversationsTest do
     assert {:ok, %{turns: 4, messages: 12, effort_override: "low", model_override: m}} =
              Conversations.get(c.env, cnv)
 
-    assert m == Ket.AI.Snapshot.get(c.env).aliases["cheaper"].id
+    assert m == Snapshot.get(c.env).aliases["cheaper"].id
 
     # idle → ai.conversation.ended
     :ok = Writer.flush()

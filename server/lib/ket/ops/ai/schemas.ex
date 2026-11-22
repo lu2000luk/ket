@@ -1,5 +1,6 @@
 defmodule Ket.Ops.AI.Schemas do
   @moduledoc false
+  alias Ket.AI.Providers
   alias OpenApiSpex.Schema
 
   @ts "2026-03-01T10:00:00.000Z"
@@ -182,7 +183,7 @@ defmodule Ket.Ops.AI.Schemas do
     }
   end
 
-  def view(entry), do: view(entry, Ket.AI.Providers.keys([entry]))
+  def view(entry), do: view(entry, Providers.keys([entry]))
 
   @doc "The input map an Op passes on: the given fields minus the scope and id ones."
   def attrs(input, drop \\ []),

@@ -177,21 +177,11 @@ defmodule Ket.AI.Batches.Upstream do
     with true <- Regex.match?(@gm_name, name) || unexpected(),
          {:ok, doc} <- get(p, Adapter.join(p.base_url, gm_path(p, "/" <> name))) do
       meta = if is_map(doc["metadata"]), do: doc["metadata"], else: doc
-      st = meta["state"] || doc["state"] || ""
-
-      state =
-        cond do
-          String.ends_with?(st, "_FAILED") -> :failed
-          String.ends_with?(st, ["_SUCCEEDED", "_CANCELLED", "_EXPIRED"]) -> :ended
-          doc["done"] == true -> :ended
-          true -> :running
-        end
-
       stats = meta["batchStats"] || %{}
 
       {:ok,
        %{
-         state: state,
+         state: gm_state(meta["state"] || doc["state"] || "", doc["done"]),
          counts: %{
            "total" => int(stats["requestCount"]),
            "completed" => int(stats["successfulRequestCount"]),
@@ -202,21 +192,22 @@ defmodule Ket.AI.Batches.Upstream do
     end
   end
 
+  defp gm_state(st, done) do
+    cond do
+      String.ends_with?(st, "_FAILED") -> :failed
+      String.ends_with?(st, ["_SUCCEEDED", "_CANCELLED", "_EXPIRED"]) -> :ended
+      done == true -> :ended
+      true -> :running
+    end
+  end
+
   @doc "The item results of an ended upstream batch (`doc` is the last poll's answer)."
   @spec results(Provider.t(), String.t(), map()) :: {:ok, [result()]} | {:error, Error.t()}
   def results(%{api_type: :openai} = p, _id, doc) do
     Enum.reduce_while(["output_file_id", "error_file_id"], {:ok, []}, fn k, {:ok, acc} ->
-      case doc[k] do
-        fid when is_binary(fid) ->
-          with :ok <- id_ok(fid),
-               {:ok, body} <- raw(get_req(p, Adapter.join(p.base_url, "/files/#{fid}/content"))) do
-            {:cont, {:ok, acc ++ oa_lines(body)}}
-          else
-            e -> {:halt, e}
-          end
-
-        _ ->
-          {:cont, {:ok, acc}}
+      case oa_file_lines(p, doc[k]) do
+        {:ok, lines} -> {:cont, {:ok, acc ++ lines}}
+        e -> {:halt, e}
       end
     end)
   end
@@ -264,6 +255,14 @@ defmodule Ket.AI.Batches.Upstream do
   end
 
   # --- result lines ------------------------------------------------------------------------------------------------
+
+  defp oa_file_lines(p, fid) when is_binary(fid) do
+    with :ok <- id_ok(fid),
+         {:ok, body} <- raw(get_req(p, Adapter.join(p.base_url, "/files/#{fid}/content"))),
+         do: {:ok, oa_lines(body)}
+  end
+
+  defp oa_file_lines(_p, _fid), do: {:ok, []}
 
   defp oa_lines(body) do
     for %{"custom_id" => cid} = l <- jsonl(body), is_binary(cid) do

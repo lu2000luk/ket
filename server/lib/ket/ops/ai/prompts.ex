@@ -1,6 +1,7 @@
 defmodule Ket.Ops.AI.Prompt do
   @moduledoc false
   require OpenApiSpex
+  alias Ket.AI.Prompts
   alias Ket.Ops.AI.Guardrail
   alias OpenApiSpex.Schema
 
@@ -66,7 +67,7 @@ defmodule Ket.Ops.AI.Prompt do
 
   @doc false
   def view(p, details \\ nil) do
-    d = details || Ket.AI.Prompts.details(p)
+    d = details || Prompts.details(p)
 
     %{
       id: p.id,
@@ -224,6 +225,7 @@ end
 
 defmodule Ket.Ops.AI.Prompts.List do
   @moduledoc "Op `ai_prompts.list` (04 §15.1)."
+  alias Ket.AI.Prompts
   alias Ket.Ops.AI.Prompt
   alias Ket.Ops.Page
   alias OpenApiSpex.Schema
@@ -281,13 +283,14 @@ defmodule Ket.Ops.AI.Prompts.List do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, {rows, next}} <- Ket.AI.Prompts.list(opts[:target].project_id, Page.opts(input)),
+    with {:ok, {rows, next}} <- Prompts.list(opts[:target].project_id, Page.opts(input)),
          do: {:ok, %{prompts: Enum.map(rows, &Prompt.view/1), next: next}}
   end
 end
 
 defmodule Ket.Ops.AI.Prompts.Get do
   @moduledoc "Op `ai_prompts.get` (04 §15.1)."
+  alias Ket.AI.Prompts
   alias Ket.Ops.AI.Prompt
   alias OpenApiSpex.Schema
 
@@ -350,9 +353,9 @@ defmodule Ket.Ops.AI.Prompts.Get do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, p} <- Ket.AI.Prompts.fetch(opts[:target].project_id, input.prompt) do
+    with {:ok, p} <- Prompts.fetch(opts[:target].project_id, input.prompt) do
       version =
-        case Ket.AI.Prompts.version(p, input.version) do
+        case Prompts.version(p, input.version) do
           {:ok, v} -> Prompt.version_view(v)
           {:error, _} when is_nil(input.version) -> nil
           {:error, _} = e -> e
@@ -368,6 +371,7 @@ end
 
 defmodule Ket.Ops.AI.Prompts.Create do
   @moduledoc "Op `ai_prompts.create` (04 §15.1)."
+  alias Ket.AI.Prompts
   alias Ket.Ops.AI.Prompt
   alias OpenApiSpex.Schema
 
@@ -447,7 +451,7 @@ defmodule Ket.Ops.AI.Prompts.Create do
       Map.merge(%{slug: input.slug, description: input.description}, Prompt.version_attrs(input))
 
     with {:ok, {p, v, warnings}} <-
-           Ket.AI.Prompts.create(opts[:target].project_id, attrs, Prompt.created_by(actor)) do
+           Prompts.create(opts[:target].project_id, attrs, Prompt.created_by(actor)) do
       {:ok, %{prompt: Prompt.view(p), version: v && Prompt.version_view(v, warnings)}}
     end
   end
@@ -455,6 +459,7 @@ end
 
 defmodule Ket.Ops.AI.Prompts.Update do
   @moduledoc "Op `ai_prompts.update` (04 §15.1)."
+  alias Ket.AI.Prompts
   alias Ket.Ops.AI.Prompt
   alias OpenApiSpex.Schema
 
@@ -504,7 +509,7 @@ defmodule Ket.Ops.AI.Prompts.Update do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, {p, old}} <-
-           Ket.AI.Prompts.update(opts[:target].project_id, input.prompt, %{
+           Prompts.update(opts[:target].project_id, input.prompt, %{
              description: input.description
            }),
          do: {:ok, Prompt.view(p), %{description: [old.description, p.description]}}
@@ -513,6 +518,7 @@ end
 
 defmodule Ket.Ops.AI.Prompts.Delete do
   @moduledoc "Op `ai_prompts.delete` (04 §15.1)."
+  alias Ket.AI.Prompts
   alias Ket.Ops.AI.Prompt
   alias OpenApiSpex.Schema
 
@@ -558,13 +564,14 @@ defmodule Ket.Ops.AI.Prompts.Delete do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, p} <- Ket.AI.Prompts.delete(opts[:target].project_id, input.prompt),
+    with {:ok, p} <- Prompts.delete(opts[:target].project_id, input.prompt),
          do: {:ok, Prompt.view(p), %{id: [p.id, nil]}}
   end
 end
 
 defmodule Ket.Ops.AI.Prompts.CreateVersion do
   @moduledoc "Op `ai_prompts.create_version` (04 §15.1)."
+  alias Ket.AI.Prompts
   alias Ket.Ops.AI.Prompt
   alias OpenApiSpex.Schema
 
@@ -619,7 +626,7 @@ defmodule Ket.Ops.AI.Prompts.CreateVersion do
   @impl true
   def run(actor, input, opts) do
     with {:ok, {v, warnings}} <-
-           Ket.AI.Prompts.create_version(
+           Prompts.create_version(
              opts[:target].project_id,
              input.prompt,
              Prompt.version_attrs(input),
@@ -631,6 +638,7 @@ end
 
 defmodule Ket.Ops.AI.Prompts.ListVersions do
   @moduledoc "Op `ai_prompts.list_versions` (04 §15.1)."
+  alias Ket.AI.Prompts
   alias Ket.Ops.AI.Prompt
   alias Ket.Ops.Page
   alias OpenApiSpex.Schema
@@ -685,13 +693,14 @@ defmodule Ket.Ops.AI.Prompts.ListVersions do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, {rows, next}} <-
-           Ket.AI.Prompts.list_versions(opts[:target].project_id, input.prompt, Page.opts(input)),
+           Prompts.list_versions(opts[:target].project_id, input.prompt, Page.opts(input)),
          do: {:ok, %{versions: Enum.map(rows, &Prompt.version_view/1), next: next}}
   end
 end
 
 defmodule Ket.Ops.AI.Prompts.Render do
   @moduledoc "Op `ai_prompts.render` (04 §15.1)."
+  alias Ket.AI.Prompts
   alias Ket.Ops.AI.{Guardrail, Prompt}
   alias OpenApiSpex.Schema
 
@@ -806,9 +815,9 @@ defmodule Ket.Ops.AI.Prompts.Render do
     vars = Guardrail.strings(input.variables || %{})
 
     with {:ok, v} <- pick(t, input),
-         {:ok, msgs} <- Ket.AI.Prompts.messages(v, vars),
+         {:ok, msgs} <- Prompts.messages(v, vars),
          {:ok, body} <-
-           Ket.AI.Prompts.render(v, format, extra(format, input.messages, vars), nil) do
+           Prompts.render(v, format, extra(format, input.messages, vars), nil) do
       {:ok, %{version_id: v.id, version: v.number, model: v.model, messages: msgs, body: body}}
     end
   end
@@ -824,23 +833,23 @@ defmodule Ket.Ops.AI.Prompts.Render do
   end
 
   defp pick(t, %{version: n} = input) when is_integer(n) do
-    with {:ok, p} <- Ket.AI.Prompts.fetch(t.project_id, input.prompt),
-         do: Ket.AI.Prompts.version(p, n)
+    with {:ok, p} <- Prompts.fetch(t.project_id, input.prompt),
+         do: Prompts.version(p, n)
   end
 
   defp pick(t, input) do
-    label = input.label || Ket.AI.Prompts.default_label()
+    label = input.label || Prompts.default_label()
 
-    with {:ok, p} <- Ket.AI.Prompts.fetch(t.project_id, input.prompt) do
+    with {:ok, p} <- Prompts.fetch(t.project_id, input.prompt) do
       case Enum.find(
-             Ket.AI.Prompts.details(p).labels,
+             Prompts.details(p).labels,
              &(&1.env_id == t.env_id and &1.label == label)
            ) do
         nil ->
           {:error, Ket.Error.new(:not_found, "label #{label} is not set in this environment")}
 
         l ->
-          Ket.AI.Prompts.version(p, l.version_id)
+          Prompts.version(p, l.version_id)
       end
     end
   end
@@ -848,6 +857,7 @@ end
 
 defmodule Ket.Ops.AI.Prompts.SetLabel do
   @moduledoc "Op `ai_prompts.set_label` (04 §15.1)."
+  alias Ket.AI.Prompts
   alias Ket.Ops.AI.Prompt
   alias OpenApiSpex.Schema
 
@@ -906,15 +916,15 @@ defmodule Ket.Ops.AI.Prompts.SetLabel do
     t = opts[:target]
 
     with {:ok, {l, prev}} <-
-           Ket.AI.Prompts.set_label(
+           Prompts.set_label(
              t.env_id,
              t.project_id,
              input.prompt,
              input.label,
              input.version_id || input.version
            ),
-         {:ok, p} <- Ket.AI.Prompts.fetch(t.project_id, input.prompt),
-         {:ok, v} <- Ket.AI.Prompts.version(p, l.version_id) do
+         {:ok, p} <- Prompts.fetch(t.project_id, input.prompt),
+         {:ok, v} <- Prompts.version(p, l.version_id) do
       {:ok, Prompt.label_view(l, v.number),
        %{label: [nil, l.label], version_id: [prev, l.version_id]}}
     end
@@ -923,6 +933,7 @@ end
 
 defmodule Ket.Ops.AI.Prompts.RollbackLabel do
   @moduledoc "Op `ai_prompts.rollback_label` (04 §15.1)."
+  alias Ket.AI.Prompts
   alias Ket.Ops.AI.Prompt
   alias OpenApiSpex.Schema
 
@@ -975,9 +986,9 @@ defmodule Ket.Ops.AI.Prompts.RollbackLabel do
     t = opts[:target]
 
     with {:ok, {l, was}} <-
-           Ket.AI.Prompts.rollback_label(t.env_id, t.project_id, input.prompt, input.label),
-         {:ok, p} <- Ket.AI.Prompts.fetch(t.project_id, input.prompt),
-         {:ok, v} <- Ket.AI.Prompts.version(p, l.version_id) do
+           Prompts.rollback_label(t.env_id, t.project_id, input.prompt, input.label),
+         {:ok, p} <- Prompts.fetch(t.project_id, input.prompt),
+         {:ok, v} <- Prompts.version(p, l.version_id) do
       {:ok, Prompt.label_view(l, v.number), %{version_id: [was, l.version_id]}}
     end
   end
@@ -985,6 +996,7 @@ end
 
 defmodule Ket.Ops.AI.Prompts.DeleteLabel do
   @moduledoc "Op `ai_prompts.delete_label` (04 §15.1)."
+  alias Ket.AI.Prompts
   alias Ket.Ops.AI.Prompt
   alias OpenApiSpex.Schema
 
@@ -1038,7 +1050,7 @@ defmodule Ket.Ops.AI.Prompts.DeleteLabel do
     t = opts[:target]
 
     with {:ok, l} <-
-           Ket.AI.Prompts.delete_label(t.env_id, t.project_id, input.prompt, input.label),
+           Prompts.delete_label(t.env_id, t.project_id, input.prompt, input.label),
          do:
            {:ok, Prompt.label_view(l), %{label: [l.label, nil], version_id: [l.version_id, nil]}}
   end

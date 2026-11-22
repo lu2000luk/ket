@@ -4,13 +4,14 @@ defmodule Ket.AI.ModelAlias do
   `requires` capabilities, `default_params` and `tags`. Its per-environment targets are `Ket.AI.AliasMapping`.
   """
   use Ket.ID.Schema, prefix: "mdl"
+  alias Ket.AI.Adapter
 
   @type t :: %__MODULE__{}
 
   schema "ai_model_aliases" do
     field :project_id, Ket.ID.Type, prefix: "prj"
     field :slug, :string
-    field :kind, Ecto.Enum, values: Ket.AI.Adapter.kinds(), default: :chat
+    field :kind, Ecto.Enum, values: Adapter.kinds(), default: :chat
     field :description, :string
     field :usage_description, :string
     field :requires, Ket.Types.JSON, default: []

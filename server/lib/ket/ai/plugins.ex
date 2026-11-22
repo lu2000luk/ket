@@ -20,7 +20,7 @@ defmodule Ket.AI.Plugins do
   can ask the proxy to re-ask). Streams (`tap_feed/2`, `stream_events/2`) get the final `ket.citations` and
   `ket.healing` SSE events after the upstream end.
   """
-  alias Ket.AI.{IR, Translate}
+  alias Ket.AI.{IR, Search, Translate, Usage}
   alias Ket.AI.Plugins.{FileParser, Healing, Web}
   alias Ket.Error
 
@@ -48,45 +48,50 @@ defmodule Ket.AI.Plugins do
   def parse(%{"plugins" => list} = body) when is_list(list) do
     body = Map.delete(body, "plugins")
 
-    if length(list) > 10 do
-      invalid("plugins takes at most 10 entries")
-    else
-      list
-      |> Enum.reduce_while({:ok, %{web: nil, file_parser: nil, healing: nil, raw: %{}}}, fn p,
-                                                                                            {:ok,
-                                                                                             acc} ->
-        case plugin(p) do
-          {:ok, nil} ->
-            {:cont, {:ok, acc}}
-
-          {:ok, {key, opts}} ->
-            {:cont, {:ok, acc |> Map.put(key, opts) |> put_in([:raw, key], p)}}
-
-          {:error, _} = e ->
-            {:halt, e}
-        end
-      end)
-      |> case do
-        {:ok, %{raw: raw}} when map_size(raw) == 0 ->
-          {:ok, nil, body}
-
-        {:ok, acc} ->
-          {:ok,
-           Map.put(
-             acc,
-             :ids,
-             for({id, k} <- @ids, Map.has_key?(acc.raw, k), do: id) |> Enum.sort()
-           ), body}
-
-        e ->
-          e
-      end
-    end
+    if length(list) > 10,
+      do: invalid("plugins takes at most 10 entries"),
+      else: parse_list(list, body)
   end
 
   def parse(%{"plugins" => :null} = body), do: {:ok, nil, Map.delete(body, "plugins")}
   def parse(%{"plugins" => _}), do: invalid("plugins must be a list of {id, ...} objects")
   def parse(body), do: {:ok, nil, body}
+
+  defp parse_list(list, body) do
+    list
+    |> Enum.reduce_while(
+      {:ok, %{web: nil, file_parser: nil, healing: nil, raw: %{}}},
+      &add_plugin/2
+    )
+    |> case do
+      {:ok, %{raw: raw}} when map_size(raw) == 0 ->
+        {:ok, nil, body}
+
+      {:ok, acc} ->
+        {:ok,
+         Map.put(
+           acc,
+           :ids,
+           for({id, k} <- @ids, Map.has_key?(acc.raw, k), do: id) |> Enum.sort()
+         ), body}
+
+      e ->
+        e
+    end
+  end
+
+  defp add_plugin(p, {:ok, acc}) do
+    case plugin(p) do
+      {:ok, nil} ->
+        {:cont, {:ok, acc}}
+
+      {:ok, {key, opts}} ->
+        {:cont, {:ok, acc |> Map.put(key, opts) |> put_in([:raw, key], p)}}
+
+      {:error, _} = e ->
+        {:halt, e}
+    end
+  end
 
   defp plugin(%{"enabled" => false}), do: {:ok, nil}
 
@@ -233,7 +238,7 @@ defmodule Ket.AI.Plugins do
 
   # a public key's caller is an untrusted end user: no provider status or egress detail in its error
   defp search(sp, q, max, key_kind) do
-    case Ket.AI.Search.query(sp, q, max) do
+    case Search.query(sp, q, max) do
       {:error, %Error{} = e} when key_kind == :pk ->
         {:error, %{e | message: "the web search failed", details: %{}}}
 
@@ -282,7 +287,7 @@ defmodule Ket.AI.Plugins do
   @spec respond(map(), atom(), atom(), binary(), iodata()) ::
           {:ok, iodata(), map()} | {:reask, IR.Request.t()}
   def respond(run, ingress, egress, raw, out) do
-    case Ket.AI.Usage.decode(IO.iodata_to_binary(out)) do
+    case Usage.decode(IO.iodata_to_binary(out)) do
       %{} = body ->
         body = cite(run, ingress, egress, raw, body)
 
@@ -301,7 +306,7 @@ defmodule Ket.AI.Plugins do
 
   # a native search translated across formats: the provider's own citations, in the client's shape
   defp cite(%{native_web: true}, ingress, egress, raw, body) when ingress != egress do
-    case Ket.AI.Usage.decode(raw) do
+    case Usage.decode(raw) do
       %{} = up ->
         case Web.extract(egress, up) do
           [] -> body
@@ -378,7 +383,7 @@ defmodule Ket.AI.Plugins do
 
   defp dispatch(t) do
     data = t.data |> Enum.reverse() |> Enum.join("\n")
-    parsed = if data == "[DONE]", do: :done, else: Ket.AI.Usage.decode(data)
+    parsed = if data == "[DONE]", do: :done, else: Usage.decode(data)
 
     {evs, dec} =
       try do
@@ -404,7 +409,6 @@ defmodule Ket.AI.Plugins do
     # a last event without its trailing blank line still counts
     t = t |> then(&line(&1.tail, %{&1 | tail: ""})) |> dispatch()
     text = IO.iodata_to_binary(t.text)
-    overflow = t.overflow
 
     cites =
       case run.sources do
@@ -415,39 +419,37 @@ defmodule Ket.AI.Plugins do
           []
       end
 
-    {healing, healed} =
-      case run.healing do
-        nil ->
-          {[], false}
-
-        # no answer text (tool calls only), as on a whole body: nothing to heal
-        _h when text == "" and not overflow ->
-          {[], false}
-
-        # the tap kept only a prefix: repairing it would invent an object
-        _h when overflow ->
-          {ev("ket.healing", %{
-             "healed" => false,
-             "valid" => false,
-             "error" => "the answer is too long to heal"
-           }), false}
-
-        h ->
-          case Healing.heal(text, h.format) do
-            {:ok, fixed} ->
-              # the repaired object, as JSON text (`:json` null stays null)
-              {ev("ket.healing", %{
-                 "healed" => fixed != text,
-                 "valid" => true,
-                 "object" => Ket.AI.Usage.decode(fixed)
-               }), fixed != text}
-
-            {:error, why} ->
-              {ev("ket.healing", %{"healed" => false, "valid" => false, "error" => why}), false}
-          end
-      end
-
+    {healing, healed} = healing_event(run.healing, text, t.overflow)
     {[cites, healing], healed}
+  end
+
+  defp healing_event(nil, _text, _overflow), do: {[], false}
+
+  # no answer text (tool calls only), as on a whole body: nothing to heal
+  defp healing_event(_h, "", false), do: {[], false}
+
+  # the tap kept only a prefix: repairing it would invent an object
+  defp healing_event(_h, _text, true) do
+    {ev("ket.healing", %{
+       "healed" => false,
+       "valid" => false,
+       "error" => "the answer is too long to heal"
+     }), false}
+  end
+
+  defp healing_event(h, text, _overflow) do
+    case Healing.heal(text, h.format) do
+      {:ok, fixed} ->
+        # the repaired object, as JSON text (`:json` null stays null)
+        {ev("ket.healing", %{
+           "healed" => fixed != text,
+           "valid" => true,
+           "object" => Usage.decode(fixed)
+         }), fixed != text}
+
+      {:error, why} ->
+        {ev("ket.healing", %{"healed" => false, "valid" => false, "error" => why}), false}
+    end
   end
 
   defp ev(name, data), do: ["event: ", name, "\ndata: ", :json.encode(data), "\n\n"]

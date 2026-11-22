@@ -120,6 +120,7 @@ end
 
 defmodule Ket.Ops.AI.RateLimits.List do
   @moduledoc "Op `ai_rate_limits.list` (04 §10.3, §18.1)."
+  alias Ket.AI.Budgets
   alias Ket.Ops.AI.RateLimit
   alias Ket.Ops.Page
   alias OpenApiSpex.Schema
@@ -174,13 +175,14 @@ defmodule Ket.Ops.AI.RateLimits.List do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, {rows, next}} <-
-           Ket.AI.Budgets.list_rate_limits(opts[:target].env_id, Page.opts(input)),
+           Budgets.list_rate_limits(opts[:target].env_id, Page.opts(input)),
          do: {:ok, %{rate_limits: Enum.map(rows, &RateLimit.view/1), next: next}}
   end
 end
 
 defmodule Ket.Ops.AI.RateLimits.Get do
   @moduledoc "Op `ai_rate_limits.get` (04 §10.3)."
+  alias Ket.AI.Budgets
   alias Ket.Ops.AI.RateLimit
 
   defmodule Input do
@@ -211,13 +213,14 @@ defmodule Ket.Ops.AI.RateLimits.Get do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, r} <- Ket.AI.Budgets.get_rate_limit(opts[:target].env_id, input.id),
+    with {:ok, r} <- Budgets.get_rate_limit(opts[:target].env_id, input.id),
          do: {:ok, RateLimit.view(r)}
   end
 end
 
 defmodule Ket.Ops.AI.RateLimits.Create do
   @moduledoc "Op `ai_rate_limits.create` (04 §10.3)."
+  alias Ket.AI.Budgets
   alias Ket.Ops.AI.RateLimit
 
   defmodule Input do
@@ -271,13 +274,14 @@ defmodule Ket.Ops.AI.RateLimits.Create do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, r} <-
-           Ket.AI.Budgets.create_rate_limit(opts[:target].env_id, Ket.Op.params(input)),
+           Budgets.create_rate_limit(opts[:target].env_id, Ket.Op.params(input)),
          do: {:ok, RateLimit.view(r), RateLimit.changes(%{}, RateLimit.view(r))}
   end
 end
 
 defmodule Ket.Ops.AI.RateLimits.Update do
   @moduledoc "Op `ai_rate_limits.update` (04 §10.3)."
+  alias Ket.AI.Budgets
   alias Ket.Ops.AI.RateLimit
 
   defmodule Input do
@@ -321,7 +325,7 @@ defmodule Ket.Ops.AI.RateLimits.Update do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, {new, old}} <-
-           Ket.AI.Budgets.update_rate_limit(
+           Budgets.update_rate_limit(
              opts[:target].env_id,
              input.id,
              input
@@ -336,6 +340,7 @@ end
 
 defmodule Ket.Ops.AI.RateLimits.Delete do
   @moduledoc "Op `ai_rate_limits.delete` (04 §10.3)."
+  alias Ket.AI.Budgets
   alias Ket.Ops.AI.RateLimit
 
   defmodule Input do
@@ -369,7 +374,7 @@ defmodule Ket.Ops.AI.RateLimits.Delete do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, r} <- Ket.AI.Budgets.delete_rate_limit(opts[:target].env_id, input.id),
+    with {:ok, r} <- Budgets.delete_rate_limit(opts[:target].env_id, input.id),
          do: {:ok, RateLimit.view(r), %{name: [r.name, nil]}}
   end
 end

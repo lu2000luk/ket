@@ -35,7 +35,7 @@ defmodule Ket.AI.Satisfaction.Learn do
   @holdout_days 14
   @history 90
 
-  # --- fitting ---------------------------------------------------------------------------------------------------------
+  # --- fitting --------------------------------------------------------------------------------------------------------
 
   @doc """
   Fits `rows` (`%{inputs, label, weight}`; `inputs` a map of `Satisfaction.input_names/0`) into
@@ -121,12 +121,7 @@ defmodule Ket.AI.Satisfaction.Learn do
         pv = elem(prow, col)
         pv = if abs(pv) < 1.0e-12, do: 1.0e-12, else: pv
 
-        Enum.reduce((col + 1)..(n - 1)//1, m, fn r, m ->
-          row = elem(m, r)
-          f = elem(row, col) / pv
-          new = for j <- 0..n, into: [], do: elem(row, j) - f * elem(prow, j)
-          put_elem(m, r, List.to_tuple(new))
-        end)
+        eliminate(m, prow, pv, col, n)
       end)
 
     Enum.reduce((n - 1)..0//-1, %{}, fn r, xs ->
@@ -138,10 +133,20 @@ defmodule Ket.AI.Satisfaction.Learn do
     |> then(fn xs -> for i <- 0..(n - 1), do: xs[i] end)
   end
 
+  # subtracts the pivot row `prow` (pivot value `pv` in column `col`) from every row below it
+  defp eliminate(m, prow, pv, col, n) do
+    Enum.reduce((col + 1)..(n - 1)//1, m, fn r, m ->
+      row = elem(m, r)
+      f = elem(row, col) / pv
+      new = for j <- 0..n, into: [], do: elem(row, j) - f * elem(prow, j)
+      put_elem(m, r, List.to_tuple(new))
+    end)
+  end
+
   defp swap(m, i, i), do: m
   defp swap(m, i, j), do: m |> put_elem(i, elem(m, j)) |> put_elem(j, elem(m, i))
 
-  # --- metrics ---------------------------------------------------------------------------------------------------------
+  # --- metrics --------------------------------------------------------------------------------------------------------
 
   @doc """
   Holdout metrics of `preds` (`%{score, label, confidence}`; `label` 0..1). `threshold` is the env confidence
@@ -190,12 +195,14 @@ defmodule Ket.AI.Satisfaction.Learn do
     else
       ranks = ranks(ps)
 
-      rank_pos =
-        Enum.zip_reduce(ranks, ys, 0.0, fn r, y, acc -> if y == 1, do: acc + r, else: acc end)
+      rank_pos = Enum.zip_reduce(ranks, ys, 0.0, &add_positive_rank/3)
 
       (rank_pos - pos * (pos + 1) / 2) / (pos * neg)
     end
   end
+
+  defp add_positive_rank(r, y, acc) when y == 1, do: acc + r
+  defp add_positive_rank(_r, _y, acc), do: acc
 
   # 1-based ranks, ties get their average rank
   defp ranks(xs) do
@@ -276,9 +283,9 @@ defmodule Ket.AI.Satisfaction.Learn do
   defp features(%{weight: w, features: f}) when w < 1.0, do: Map.put(f, "judge", 0)
   defp features(%{features: f}), do: f
 
-  # --- per project -----------------------------------------------------------------------------------------------------
+  # --- per project ----------------------------------------------------------------------------------------------------
 
-  @doc "The promoted model of `project_id` (`%{\"version\", \"bias\", \"weights\"}`), else `heuristic-1`."
+  @doc ~s[The promoted model of `project_id` (`%{"version", "bias", "weights"}`), else `heuristic-1`.]
   @spec current(String.t() | nil) :: map()
   def current(nil), do: Satisfaction.heuristic()
 

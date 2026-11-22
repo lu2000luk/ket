@@ -9,10 +9,12 @@ defmodule Ket.AI.Jobs.Video do
     max_attempts: 20,
     unique: [period: :infinity, keys: [:id], states: [:available, :scheduled, :retryable]]
 
+  alias Ket.AI.Videos
+
   # copying a finished video to storage may take a while
   @impl Oban.Worker
   def timeout(_job), do: :timer.minutes(15)
 
   @impl Oban.Worker
-  def perform(%Oban.Job{args: %{"id" => id}}), do: Ket.AI.Videos.poll(id)
+  def perform(%Oban.Job{args: %{"id" => id}}), do: Videos.poll(id)
 end
