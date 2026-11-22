@@ -4,10 +4,15 @@ defmodule Ket.AI.Cost do
   prices in micro-USD per million tokens (`price_input`, `price_output`, `price_cache_read`,
   `price_cache_write_5m`, `price_cache_write_1h`, `price_request`); missing prices count as 0. `of/2` is what the
   proxy records: the provider-reported cost when there is one (OpenRouter `usage.cost`), else the computed one.
+  `prices/3` reads the catalog entry of a target in the env snapshot (`Ket.AI.Catalog`, project overrides merged).
 
-  shortcut: `prices/2` has no source until the catalog (#75) lands, so only provider-reported costs are non-zero;
-  #75 fills it from `Ket.AI.Catalog`.
+  `charge/4` (04 §25.4) is what a finished request costs the env: `provider` (what the provider charges), `cost`
+  (what budgets and spend count) and `insured`. **Zero-completion insurance**: a request that ended with no output
+  tokens and a provider error or an empty response (`status` `:ok`, `:error` or `:upstream_error`) is insured:
+  `cost` 0, `provider` still recorded. A client abort is never insured.
   """
+
+  @insured_statuses [:ok, :error, :upstream_error]
 
   @doc "The recorded cost of `usage` served by `provider` / `upstream_model` (0 without usage)."
   @spec of(map() | nil, map() | nil) :: non_neg_integer()
@@ -20,18 +25,65 @@ defmodule Ket.AI.Cost do
   def compute(_usage, nil), do: 0
 
   def compute(usage, prices) do
-    per_m =
-      n(usage[:input]) * p(prices, :price_input) + n(usage[:output]) * p(prices, :price_output) +
+    div(input_part(usage, prices) + output_part(usage, prices) + 500_000, 1_000_000) +
+      p(prices, :price_request)
+  end
+
+  @doc """
+  The prompt and completion parts of `compute/2` in micro-USD (`{prompt, completion}`, the request price in the
+  prompt part) and the cache discount: what the cache reads saved against the uncached input price.
+  """
+  @spec breakdown(map() | nil, map() | nil) :: %{
+          prompt: non_neg_integer(),
+          completion: non_neg_integer(),
+          cache_discount: non_neg_integer()
+        }
+  def breakdown(nil, _prices), do: %{prompt: 0, completion: 0, cache_discount: 0}
+  def breakdown(_usage, nil), do: %{prompt: 0, completion: 0, cache_discount: 0}
+
+  def breakdown(usage, prices) do
+    saved = n(usage[:cache_read]) * max(p(prices, :price_input) - p(prices, :price_cache_read), 0)
+
+    %{
+      prompt: div(input_part(usage, prices) + 500_000, 1_000_000) + p(prices, :price_request),
+      completion: div(output_part(usage, prices) + 500_000, 1_000_000),
+      cache_discount: div(saved + 500_000, 1_000_000)
+    }
+  end
+
+  defp input_part(usage, prices),
+    do:
+      n(usage[:input]) * p(prices, :price_input) +
         n(usage[:cache_read]) * p(prices, :price_cache_read) +
         n(usage[:cache_write_5m]) * p(prices, :price_cache_write_5m) +
         n(usage[:cache_write_1h]) * p(prices, :price_cache_write_1h)
 
-    div(per_m + 500_000, 1_000_000) + p(prices, :price_request)
+  defp output_part(usage, prices), do: n(usage[:output]) * p(prices, :price_output)
+
+  @doc "Catalog prices (the entry's `data`) of `upstream_model` on provider `provider_id` in env snapshot `snap`."
+  @spec prices(map(), String.t() | nil, String.t() | nil) :: map() | nil
+  def prices(snap, provider_id, upstream_model) when is_binary(upstream_model) do
+    with %{} = p <- Enum.find_value(snap.providers, fn {_, p} -> if p.id == provider_id, do: p end),
+         %{data: data} <- Ket.AI.Catalog.entry(p, upstream_model, Map.get(snap, :overrides, %{})),
+         do: data
   end
 
-  @doc "Catalog prices of `upstream_model` on `provider_id` (none before #75)."
-  @spec prices(String.t(), String.t()) :: map() | nil
-  def prices(_provider_id, _upstream_model), do: nil
+  def prices(_snap, _provider_id, _model), do: nil
+
+  @doc """
+  What a finished request costs: `%{provider: micros, cost: micros, insured: boolean}` for `usage` at `prices` and
+  the request's final `status` (zero-completion insurance, see the moduledoc).
+  """
+  @spec charge(map() | nil, map() | nil, atom()) :: %{
+          provider: non_neg_integer(),
+          cost: non_neg_integer(),
+          insured: boolean()
+        }
+  def charge(usage, prices, status) do
+    provider = of(usage, prices)
+    insured = status in @insured_statuses and n((usage || %{})[:output]) == 0
+    %{provider: provider, cost: if(insured, do: 0, else: provider), insured: insured}
+  end
 
   defp n(v) when is_integer(v) and v > 0, do: v
   defp n(_), do: 0

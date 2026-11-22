@@ -18,6 +18,9 @@ defmodule Ket.AI do
   (§12.1), `Ket.AI.Capture` (response capture buffer), `Ket.AI.Redact` (§12.3) and `Ket.AI.Observe` (request rows,
   bodies, DSR and lifecycle; `Ket.AI.Observe.Writer`, `Ket.AI.Observe.Read`). The `/ai/` routes are `KetWeb.AI`.
   Ops: `ai_providers.*`, `ai_direct_models.*`, `ai_settings.*`, `ai_spend.*` and `ai_requests.*` (`Ket.Ops.AI.*`).
+  Endpoint stats and accounting (#165): `Ket.AI.Endpoints` (`/ai/v1/models/{model}/endpoints`, `/ai/v1/generation`,
+  Ops `ai_endpoints.list` and `ai_status.get`), zero-completion insurance in `Ket.AI.Cost.charge/3`, the `app`
+  dimension on rows and spend counters.
   """
   use Boundary,
     deps: [
@@ -49,6 +52,7 @@ defmodule Ket.AI do
       Cost,
       Decide,
       DirectModel,
+      Endpoints,
       Formats,
       Hooks,
       Jobs.CatalogSync,

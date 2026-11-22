@@ -42,6 +42,13 @@ defmodule KetWeb.AI.Proxy do
   `ket-message-id` (else a new `msg_`, answered as `ket-message-id`), `ket-client`, `ket-trace-id`,
   `ket-properties` (JSON object ≤ 4 KB, else OA `metadata`), `ket-log` and `ket-consent` / `x-ket-consent`.
 
+  Accounting (04 §25.4): every finished request is priced at its target's catalog prices with zero-completion
+  insurance (`Ket.AI.Cost.charge/3`). With OpenRouter's `usage: {include: true}` (always for `sk` callers) the
+  response carries `cost`, `cost_details` and `cache_discount` (`KetWeb.AI.AccountingFields`): spliced into the
+  usage object of a non-streamed body, or as a final usage event of a stream (OpenAI chat: before `data: [DONE]`).
+  The `usage` field is not forwarded to non-OpenRouter providers. `ket-app`, `X-Title` or the `HTTP-Referer`
+  (`Referer`) host name the request's `app`.
+
   Settings (`config :ket, Ket.AI`): `keepalive_ms`, `ttfb_timeout_ms` and `idle_timeout_ms` (300 s each),
   `drain_max_ms`, `max_body_bytes`, `max_attempts`. `ket-timeout-ms` lowers the two timeouts for one request.
   shortcut: these are node settings with the alias mapping's retry values on top; per-env values (04 §3.6) plug in
@@ -51,11 +58,12 @@ defmodule KetWeb.AI.Proxy do
 
   require Logger
 
-  alias Ket.AI.{Adapter, Attempt, Capture, Catalog, Formats, LogLevel, Observe, Relay, Router, Snapshot, Usage}
+  alias Ket.AI.{Adapter, Attempt, Capture, Catalog, Cost, Formats, LogLevel, Observe, Relay, Router, Snapshot, Usage}
   alias Ket.AI.Router.Health
   alias Ket.AI.SSE.Scan
   alias Ket.Error
   alias KetWeb.AI
+  alias KetWeb.AI.AccountingFields
 
   @defaults %{
     keepalive_ms: 15_000,
@@ -159,6 +167,7 @@ defmodule KetWeb.AI.Proxy do
          attempt_log: [],
          abort: abort_action(conn, auth, t, plan.abort),
          obs: observe_fields(conn, req),
+         usage_include: usage_include?(auth, req),
          conversation_id: AI.header(conn, "ket-conversation-id"),
          client_headers: conn.req_headers
        }}
@@ -180,6 +189,28 @@ defmodule KetWeb.AI.Proxy do
     }
   end
 
+  # 04 §25.4: OpenRouter's `usage: {include: true}`; always on for sk callers
+  defp usage_include?(%{kind: :sk}, _req), do: true
+  defp usage_include?(_auth, %{body: %{"usage" => %{"include" => true}}}), do: true
+  defp usage_include?(_auth, _req), do: false
+
+  # 04 §25.4 app attribution: ket-app, else OpenRouter's X-Title, else the HTTP-Referer (or browser Referer) host
+  defp app(conn) do
+    limit(AI.header(conn, "ket-app"), 128) || limit(AI.header(conn, "x-title"), 128) ||
+      referer_host(AI.header(conn, "http-referer") || AI.header(conn, "referer"))
+  end
+
+  defp referer_host(nil), do: nil
+
+  defp referer_host(url) when byte_size(url) <= 2048 do
+    case URI.parse(url) do
+      %URI{host: h} when is_binary(h) and h != "" -> limit(String.downcase(h), 128)
+      _ -> nil
+    end
+  end
+
+  defp referer_host(_), do: nil
+
   # 04 §2.2 request extensions for the row; headers win over body fields
   defp observe_fields(conn, req) do
     body = if is_map(req.body), do: req.body, else: %{}
@@ -200,6 +231,7 @@ defmodule KetWeb.AI.Proxy do
         ),
       message_id: message_id(AI.header(conn, "ket-message-id")),
       client: limit(AI.header(conn, "ket-client"), 64),
+      app: app(conn),
       trace_id: limit(AI.header(conn, "ket-trace-id"), 128),
       properties: properties(AI.header(conn, "ket-properties"), meta),
       log_header: AI.header(conn, "ket-log"),
@@ -274,10 +306,17 @@ defmodule KetWeb.AI.Proxy do
 
     # Ket routes `models[]` itself; `provider{}` is OpenRouter's (its adapter decides whether to forward it)
     body = Map.delete(body, "models")
-    if t.provider.api_type == :openrouter, do: body, else: Map.delete(body, "provider")
+
+    if t.provider.api_type == :openrouter,
+      do: body,
+      else: body |> Map.delete("provider") |> drop_usage_include()
   end
 
   defp body_for(body, _t, _params), do: body
+
+  # `usage: {include: …}` is OpenRouter's (Ket answers it itself, 04 §25.4); other providers reject unknown fields
+  defp drop_usage_include(%{"usage" => %{"include" => _}} = body), do: Map.delete(body, "usage")
+  defp drop_usage_include(body), do: body
 
   defp alias_config(cfg, %{mapping: %{retry: r}}) do
     cfg
@@ -561,15 +600,18 @@ defmodule KetWeb.AI.Proxy do
       {:ok, body} ->
         t_done = now_us()
         {u, finish} = Usage.extract(ctx.req.format, body)
+        usage = Usage.normalize(ctx.req.format, u)
+        recorded = usage || estimated(nil, ctx, 0)
+        charge = charge(ctx, recorded, :ok)
+        out = if ctx.usage_include, do: AccountingFields.splice(ctx.req.format, body, usage, charge), else: body
 
         conn =
           conn
           |> ket_headers(ctx, r, n)
           |> server_timing(t_sent - ctx.t0 + (now_us() - t_done))
           |> put_resp_header("content-type", content_type(r.headers, "application/json"))
-          |> send_resp(r.status, body)
+          |> send_resp(r.status, out)
 
-        usage = Usage.normalize(ctx.req.format, u)
         Health.usage(Health.key(ctx.auth.env_id, ctx.target), usage)
 
         emit(
@@ -578,7 +620,8 @@ defmodule KetWeb.AI.Proxy do
           %{
             status: :ok,
             http_status: r.status,
-            usage: usage || estimated(nil, ctx, 0),
+            usage: recorded,
+            charge: charge,
             usage_estimated: usage == nil,
             finish_reason: finish,
             response: body,
@@ -628,7 +671,8 @@ defmodule KetWeb.AI.Proxy do
       scan: Scan.new(ctx.req.format),
       cap: Capture.new(ctx.cfg.max_body_bytes),
       gone_at: nil,
-      action: nil
+      action: nil,
+      held_done: false
     }
 
     result =
@@ -649,6 +693,9 @@ defmodule KetWeb.AI.Proxy do
     usage = Scan.usage(scan)
     if exact, do: Health.usage(Health.key(ctx.auth.env_id, ctx.target), usage)
     status = if status == :ok and scan.error, do: :upstream_error, else: status
+    recorded = if(exact and usage, do: usage, else: estimated(usage, ctx, scan.out_bytes))
+    charge = charge(ctx, recorded, status)
+    acc = usage_tail(acc, ctx, status, usage || recorded, charge)
 
     emit(
       ctx,
@@ -657,7 +704,8 @@ defmodule KetWeb.AI.Proxy do
         status: status,
         http_status: r.status,
         abort_action: acc.action,
-        usage: if(exact and usage, do: usage, else: estimated(usage, ctx, scan.out_bytes)),
+        usage: recorded,
+        charge: charge,
         usage_estimated: not (exact and usage != nil),
         finish_reason: scan.finish,
         first_token_at: scan.first_token_at,
@@ -672,13 +720,54 @@ defmodule KetWeb.AI.Proxy do
     acc.conn
   end
 
-  defp relay({:data, bin}, acc, ctx),
-    do:
-      write(
-        %{acc | scan: Scan.feed(acc.scan, bin, now_us()), cap: Capture.add(acc.cap, bin)},
-        bin,
-        ctx
-      )
+  defp relay({:data, bin}, acc, ctx) do
+    acc = %{acc | scan: Scan.feed(acc.scan, bin, now_us()), cap: Capture.add(acc.cap, bin)}
+
+    case hold_done(bin, ctx) do
+      {:held, rest} -> write(%{acc | held_done: true}, rest, ctx)
+      :pass -> write(acc, bin, ctx)
+    end
+  end
+
+  # 04 §25.4: with usage included, OpenAI chat's `data: [DONE]` waits until the usage chunk is out.
+  # shortcut: a [DONE] split across two upstream chunks passes through (the usage chunk then follows it)
+  defp hold_done(bin, %{usage_include: true, req: %{format: :oa_chat}}) do
+    case :binary.split(bin, "data: [DONE]") do
+      [before, tail] -> if String.trim(tail) == "", do: {:held, before}, else: :pass
+      _ -> :pass
+    end
+  end
+
+  defp hold_done(_bin, _ctx), do: :pass
+
+  # the final usage event of a stream with usage included (an ended stream only; a gone client gets nothing)
+  defp usage_tail(%{gone_at: nil} = acc, %{usage_include: true} = ctx, status, usage, charge)
+       when status in [:ok, :upstream_error] do
+    tail = AccountingFields.stream_event(ctx.req.format, ctx.rid, ctx.req.model, usage, charge)
+    tail = if acc.held_done, do: [tail, "data: [DONE]" <> <<10, 10>>], else: tail
+
+    case chunk(acc.conn, tail) do
+      {:ok, conn} -> %{acc | conn: conn}
+      {:error, _} -> acc
+    end
+  end
+
+  defp usage_tail(%{held_done: true, gone_at: nil} = acc, _ctx, _status, _usage, _charge) do
+    case chunk(acc.conn, "data: [DONE]" <> <<10, 10>>) do
+      {:ok, conn} -> %{acc | conn: conn}
+      {:error, _} -> acc
+    end
+  end
+
+  defp usage_tail(acc, _ctx, _status, _usage, _charge), do: acc
+
+  # what the request costs at the target's catalog prices, with zero-completion insurance (04 §25.4)
+  defp charge(ctx, usage, status) do
+    snap = Snapshot.get(ctx.auth.env_id)
+    p = ctx.target.provider
+    prices = Cost.prices(snap, p.id, ctx.target.upstream_model)
+    Map.put(Cost.charge(usage, prices, status), :breakdown, Cost.breakdown(usage, prices))
+  end
 
   defp relay(:ping, acc, ctx), do: write(acc, ": ping\n\n", ctx)
 
@@ -814,7 +903,7 @@ defmodule KetWeb.AI.Proxy do
           # the owner's rule (04 A8): a provider or model change resets the prompt cache
           cache_reset_reason: if(fallback?(ctx), do: "fallback")
         },
-        Map.drop(fields, [:first_token_at, :response, :response_kind, :upstream_us])
+        Map.drop(fields, [:first_token_at, :response, :response_kind, :upstream_us, :charge])
       )
     )
 
@@ -860,7 +949,8 @@ defmodule KetWeb.AI.Proxy do
         upstream_us: fields[:upstream_us],
         request_body: ctx.req.raw,
         response: fields[:response],
-        response_kind: fields[:response_kind]
+        response_kind: fields[:response_kind],
+        charge: fields[:charge]
       })
     )
   rescue

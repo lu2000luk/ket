@@ -37,7 +37,12 @@ defmodule Ket.Ops.AI.Spend.Current do
         env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
         user_id: %Schema{type: :string, description: "one end user (`usr_...`)"},
         key_id: %Schema{type: :string, description: "one API key (`key_...`)"},
-        alias_id: %Schema{type: :string, description: "one model alias (`mdl_...`)"}
+        alias_id: %Schema{type: :string, description: "one model alias (`mdl_...`)"},
+        app: %Schema{
+          type: :string,
+          maxLength: 128,
+          description: "one app (ket-app, X-Title or HTTP-Referer host)"
+        }
       },
       required: [:env_id],
       additionalProperties: false
@@ -52,7 +57,7 @@ defmodule Ket.Ops.AI.Spend.Current do
       title: "AiSpendCurrentOutput",
       type: :object,
       properties: %{
-        scope: %Schema{type: :string, enum: ["env", "user", "key", "alias"]},
+        scope: %Schema{type: :string, enum: ["env", "user", "key", "alias", "app"]},
         id: %Schema{type: :string, nullable: true},
         timezone: %Schema{type: :string},
         windows: %Schema{
@@ -74,7 +79,7 @@ defmodule Ket.Ops.AI.Spend.Current do
     name: "ai_spend.current",
     summary: "Read live AI spend counters",
     description: """
-    Live AI proxy spend of the environment (or of one user_id, key_id or alias_id; at most one) in the current
+    Live AI proxy spend of the environment (or of one user_id, key_id, alias_id or app; at most one) in the current
     minute, hour, day, week, month and year windows: requests, tokens (input + output + cache reads and writes)
     and cost_micros (micro-USD). Windows are calendar-aligned in the project timezone (minute and hour on the
     clock, day/week/month/year from local midnight, weeks start Monday). These are the numbers scripts read as
@@ -115,7 +120,8 @@ defmodule Ket.Ops.AI.Spend.Current do
       for {s, k, p} <- [
             {:user, :user_id, "usr"},
             {:key, :key_id, "key"},
-            {:alias, :alias_id, "mdl"}
+            {:alias, :alias_id, "mdl"},
+            {:app, :app, nil}
           ],
           v = Map.get(input, k),
           do: {s, v, p}
@@ -124,6 +130,9 @@ defmodule Ket.Ops.AI.Spend.Current do
       [] ->
         {:ok, view(env_id, :env, nil)}
 
+      [{:app, app, nil}] ->
+        {:ok, view(env_id, :app, app)}
+
       [{scope, id, prefix}] ->
         case Ket.ID.decode(id, prefix) do
           {:ok, _} -> {:ok, view(env_id, scope, id)}
@@ -131,7 +140,7 @@ defmodule Ket.Ops.AI.Spend.Current do
         end
 
       _ ->
-        {:error, Error.new(:invalid_input, "give at most one of user_id, key_id, alias_id")}
+        {:error, Error.new(:invalid_input, "give at most one of user_id, key_id, alias_id, app")}
     end
   end
 
@@ -164,7 +173,8 @@ defmodule Ket.Ops.AI.Spend.Query do
     "user" => :user,
     "alias" => :alias,
     "model" => :model,
-    "provider" => :provider
+    "provider" => :provider,
+    "app" => :app
   }
   @max_minutes 1_440
 
@@ -188,7 +198,7 @@ defmodule Ket.Ops.AI.Spend.Query do
           description: "default 30 periods before to"
         },
         to: %Schema{type: :string, format: :"date-time", description: "exclusive, default now"},
-        group_by: %Schema{type: :string, enum: ["key", "user", "alias", "model", "provider"]}
+        group_by: %Schema{type: :string, enum: ["key", "user", "alias", "model", "provider", "app"]}
       },
       required: [:env_id],
       additionalProperties: false
@@ -228,7 +238,7 @@ defmodule Ket.Ops.AI.Spend.Query do
     description: """
     AI proxy spend of the environment per period window (minute, hour, day (default), week, month or year,
     calendar-aligned in the project timezone) in [from, to): requests, tokens and cost_micros (micro-USD). group_by
-    splits each window by key, user, alias, model (upstream model) or provider; group is null for requests without
+    splits each window by key, user, alias, model (upstream model), provider or app; group is null for requests without
     one. from defaults to 30 periods before to (now). Minute periods cover at most one day. At most 10,000 rows,
     oldest window first. Use it to find what drives cost.
     """,

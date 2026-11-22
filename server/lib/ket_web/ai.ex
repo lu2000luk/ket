@@ -8,6 +8,9 @@ defmodule KetWeb.AI do
       (Gemini; `/ai/v1/models/...` is the same route, §2 Risks)
     * `GET /ai/v1/models`: the aliases mapped in the environment, then the `<slug>/<model>` names with direct
       access on that the key may use
+    * `GET /ai/v1/models/{model}/endpoints` (the model may contain slashes) and `GET /ai/v1/generation?id=air_…`:
+      endpoint stats and one request's generation stats in OpenRouter's shapes (`Ket.AI.Endpoints`, 04 §25.4). A
+      `vk` key reads only its own requests' generations; an unknown or not yet written id is `404`.
 
   Auth (§2.1): the key arrives as `Authorization: Bearer`, `x-api-key` (Anthropic SDK), `x-goog-api-key` or `?key=`
   (Google SDK). `ket_sk_` and `ket_vk_` are accepted, `ket_pk_` gets `403 forbidden`. Every response carries
@@ -22,7 +25,8 @@ defmodule KetWeb.AI do
   @allow_headers "authorization, content-type, x-api-key, x-goog-api-key, anthropic-version, anthropic-beta, " <>
                    "ket-user-id, ket-anonymous-id, ket-session-id, ket-user-token, ket-conversation-id, " <>
                    "ket-message-id, ket-client, ket-properties, ket-trace-id, ket-parent-id, ket-log, ket-cache, " <>
-                   "ket-translation, ket-timeout-ms, ket-consent, x-ket-consent, x-session-id"
+                   "ket-translation, ket-timeout-ms, ket-consent, x-ket-consent, x-session-id, ket-app, " <>
+                   "http-referer, x-title"
   @expose_headers "ket-request-id, ket-message-id, ket-model, ket-provider, ket-upstream-model, ket-attempts, " <>
                     "ket-route-reason, ket-estimated, retry-after, server-timing"
 
@@ -38,6 +42,12 @@ defmodule KetWeb.AI do
 
       :models ->
         with_auth(conn, :oa_chat, rid, &models/2)
+
+      {:endpoints, model} ->
+        with_auth(conn, :oa_chat, rid, &endpoints(&1, &2, model, rid))
+
+      {:generation, id} ->
+        with_auth(conn, :oa_chat, rid, &generation(&1, &2, id, rid))
 
       {:proxy, format, opts} ->
         with_auth(conn, format, rid, &Proxy.call(&1, &2, format, opts, rid))
@@ -56,6 +66,14 @@ defmodule KetWeb.AI do
     do: {:proxy, :an_msg, [op: :count_tokens]}
 
   defp route("GET", ["ai", "v1", "models"], _q), do: :models
+  defp route("GET", ["ai", "v1", "generation"], q), do: {:generation, q["id"]}
+
+  defp route("GET", ["ai", "v1", "models" | rest], _q) when length(rest) >= 2 do
+    case Enum.split(rest, -1) do
+      {model, ["endpoints"]} -> {:endpoints, model |> Enum.map(&URI.decode/1) |> Enum.join("/")}
+      _ -> {:error, :oa_chat, Error.new(:not_found, "no such route")}
+    end
+  end
 
   defp route("POST", ["ai", v, "models" | rest], q) when v in ["v1beta", "v1"] and rest != [],
     do: gemini(rest |> Enum.map(&URI.decode/1) |> Enum.join("/"), q)
@@ -178,6 +196,34 @@ defmodule KetWeb.AI do
     conn
     |> put_resp_content_type("application/json")
     |> send_resp(200, :json.encode(%{"object" => "list", "data" => aliases ++ direct}))
+  end
+
+  defp endpoints(conn, auth, model, rid) do
+    case Ket.AI.Endpoints.endpoints(auth.env_id, model, auth.kind) do
+      {:ok, out} -> json(conn, out)
+      {:error, e} -> error(conn, :oa_chat, e, rid)
+    end
+  end
+
+  defp generation(conn, auth, id, rid) do
+    opts = Ket.AI.Endpoints.ch_opts([]) ++ [mask_pii: true]
+
+    with true <- is_binary(id) || {:error, Error.new(:invalid_input, "id (an air_ request id) is required")},
+         {:ok, row} <- Ket.AI.Observe.Read.get(auth.env_id, id, opts),
+         true <- auth.kind == :sk or row.key_id == auth.key_id or {:error, not_found()} do
+      json(conn, Ket.AI.Endpoints.generation(auth.env_id, row))
+    else
+      {:error, %Error{code: :not_found}} -> error(conn, :oa_chat, not_found(), rid)
+      {:error, e} -> error(conn, :oa_chat, e, rid)
+    end
+  end
+
+  defp not_found, do: Error.new(:not_found, "generation not found")
+
+  defp json(conn, body) do
+    conn
+    |> put_resp_content_type("application/json")
+    |> send_resp(200, :json.encode(body))
   end
 
   @doc "Sends `e` in `format`'s error envelope (04 §2.4)."
