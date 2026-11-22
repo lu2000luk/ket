@@ -131,6 +131,8 @@ function frameOf(line: string): CrashFrame | null {
     if (i < 0) return null;
     fn = l.slice(0, i) || undefined;
     loc = l.slice(i + 1);
+    // `fn@file:1:2` needs line and column (as the browser's GECKO), so message text with an `@` is no frame
+    if (!/:\d+:\d+$/.test(loc)) return null;
   }
   fn = fn?.replace(/^async /, "");
   const m = LOC.exec(loc);

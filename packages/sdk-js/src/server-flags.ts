@@ -125,6 +125,11 @@ export interface FlagsDeps {
   onRead?(key: string, variant: string | undefined): void;
   /** The current request's `waitUntil`, so background refetches outlive the response (edge). */
   waitUntil?(): ((p: Promise<unknown>) => void) | undefined;
+  /**
+   * Start fetching on first use (`ready()`, a read, `bootstrap`), not at construction: Workers forbid
+   * fetch, timers and random values in global scope, where `init()` usually runs (edge).
+   */
+  lazy?: boolean;
 }
 
 const MINUTE = 60_000;
@@ -132,6 +137,7 @@ const HOUR = 3_600_000;
 const EXPOSED_MAX = 50_000;
 const CONTEXTS_MAX = 10_000;
 const REMOTE_BUDGET = 50;
+const REMOTE_BACKOFF_CAP = 60_000;
 const POLL = 30_000;
 const SEP = "\u0001";
 // 05 §6.2 result fields → EvaluationDetails
@@ -145,6 +151,7 @@ const WIRE = [
   ["flagVersion", "fv"],
   ["enum", "enum"],
   ["enum", "members"],
+  ["track", "track"],
 ] as const;
 const BOOT = [
   "variant",
@@ -176,7 +183,7 @@ const pub = <T>(r: Result): EvaluationDetails<T> => {
 export function createServerFlags(o: ServerFlagsOptions | false | undefined, d: FlagsDeps) {
   const auth = { authorization: `Bearer ${d.key}` };
   const ttl = (o || undefined)?.serverFlagTtlMs ?? 30_000;
-  const proc = newAnonymousId(); // the summary event's id: it is about this process, not a user
+  let proc: string | undefined; // the summary event's id: it is about this process, not a user
 
   let loaded: LoadedFlags | null = null;
   let defs = new Map<string, FlagDef>();
@@ -194,6 +201,9 @@ export function createServerFlags(o: ServerFlagsOptions | false | undefined, d: 
   const batches = new Map<string, { keys: Set<string>; p: Promise<boolean> }>();
   const inflight = new Map<string, Promise<boolean>>();
   let gen = 0;
+  // after a failed evaluate, no new one until this time (all contexts): a down Ket is not hammered
+  let failures = 0;
+  let downUntil = 0;
 
   const invalidate = (keys?: Iterable<string>) => {
     gen++; // results in flight were computed from the old rules
@@ -228,6 +238,7 @@ export function createServerFlags(o: ServerFlagsOptions | false | undefined, d: 
     const g = gen;
     try {
       const { flags } = await evaluateRemote(ctx, keys);
+      failures = 0;
       if (g !== gen) return true;
       let m = cache.get(ck);
       if (!m) {
@@ -240,6 +251,10 @@ export function createServerFlags(o: ServerFlagsOptions | false | undefined, d: 
       return true;
     } catch (e) {
       d.log("server flag evaluation failed", e);
+      // 1 s, 2 s, 4 s … capped at 60 s, with jitter
+      downUntil =
+        Date.now() +
+        Math.min(REMOTE_BACKOFF_CAP, 1000 * 2 ** failures++) * (0.5 + Math.random() / 2);
       return false;
     }
   };
@@ -249,6 +264,7 @@ export function createServerFlags(o: ServerFlagsOptions | false | undefined, d: 
     const id = ck + SEP + key;
     let p = inflight.get(id);
     if (p) return p;
+    if (Date.now() < downUntil) return Promise.resolve(false);
     let b = batches.get(ck);
     if (!b) {
       const nb = { keys: new Set<string>(), p: Promise.resolve(true) };
@@ -475,23 +491,26 @@ export function createServerFlags(o: ServerFlagsOptions | false | undefined, d: 
     });
   };
 
+  let started = false;
+  const start = () => {
+    if (started || closed || o === false || o?.rules) return;
+    started = true;
+    tm(settle, o?.initTimeoutMs ?? 2000);
+    if (swr)
+      void (async () => {
+        const c = await readCache();
+        if (c && put(c.payload)) {
+          etag = c.etag;
+          fetchedAt = c.at;
+        }
+        if (Date.now() - fetchedAt >= swrMs) await revalidate();
+      })();
+    else void fetchRules().then(stream);
+  };
   if (o === false) settle();
   else if (o?.rules) {
     if (!install(o.rules)) settle();
-  } else if (swr) {
-    tm(settle, o?.initTimeoutMs ?? 2000);
-    void (async () => {
-      const c = await readCache();
-      if (c && put(c.payload)) {
-        etag = c.etag;
-        fetchedAt = c.at;
-      }
-      if (Date.now() - fetchedAt >= swrMs) await revalidate();
-    })();
-  } else {
-    tm(settle, o?.initTimeoutMs ?? 2000);
-    void fetchRules().then(stream);
-  }
+  } else if (!d.lazy) start();
 
   // --- exposures (§7.1) and eval counts (§6.3) ---
   const exposed = new Map<string, number>();
@@ -508,6 +527,7 @@ export function createServerFlags(o: ServerFlagsOptions | false | undefined, d: 
       return { flag_key, variant, source, evals: n };
     });
     counts = new Map();
+    proc ??= newAnonymousId();
     // shortcut: one event, so past 256 KB (thousands of flag × variant pairs) the limits drop it; split it then
     d.capture(
       "$flag_eval_summary",
@@ -559,6 +579,7 @@ export function createServerFlags(o: ServerFlagsOptions | false | undefined, d: 
   // --- evaluation ---
   /** No side effects but fetching a missing server-locality flag. */
   const resolve = (ctx: EvalContext, key: string, def: unknown, type?: Typed) => {
+    start();
     stale();
     if (!loaded)
       return { r: { key, value: def, reason: "ERROR", errorCode: "NOT_READY" } as Result, src: "" };
@@ -591,6 +612,7 @@ export function createServerFlags(o: ServerFlagsOptions | false | undefined, d: 
     const out: Record<string, unknown> = { key: r.key, value: r.value ?? null, reason: r.reason };
     for (const k of BOOT) if (r[k] != null) out[k] = r[k];
     if (en) out.enum = en;
+    if (r.track === false) out.track = false; // the browser logs no exposure for it
     return out as unknown as KetBootstrap["flags"][string];
   };
 
@@ -598,6 +620,7 @@ export function createServerFlags(o: ServerFlagsOptions | false | undefined, d: 
     ctx: EvalContext,
     opts?: { keys?: string[]; clientOnly?: boolean },
   ): Promise<KetBootstrap> => {
+    start();
     const clientOnly = opts?.clientOnly !== false;
     const l = loaded;
     const flags: KetBootstrap["flags"] = {};
@@ -677,7 +700,10 @@ export function createServerFlags(o: ServerFlagsOptions | false | undefined, d: 
   };
 
   const api: KetServerFlags = {
-    ready: () => readyP,
+    ready: () => {
+      start();
+      return readyP;
+    },
     evaluate: (ctx, key, def, kind) => read(ctx, key, def, kind),
     async evaluateAsync<T extends FlagValue>(
       ctx: EvalContext,
@@ -685,7 +711,7 @@ export function createServerFlags(o: ServerFlagsOptions | false | undefined, d: 
       def: T,
       kind?: FlagKind,
     ) {
-      if (!loaded) await readyP;
+      if (!loaded) await api.ready();
       let x = resolve(ctx, key, def, kind);
       if (x.r.errorCode === "NEEDS_REMOTE" && loaded) {
         const ck = JSON.stringify(ctx);

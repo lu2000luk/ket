@@ -88,6 +88,17 @@ describe("links", () => {
     ]);
     off();
   });
+
+  test("a malformed escape in a download name keeps the raw name instead of throwing", () => {
+    document.body.innerHTML = `<a id="bad" href="/f/r%E0.pdf">b</a>`;
+    const { calls, off } = install({ downloads: true });
+    click(document.getElementById("bad") as Element);
+    expect(calls()[0]).toMatchObject({
+      event: "$file_download",
+      props: { $file_name: "r%E0.pdf" },
+    });
+    off();
+  });
 });
 
 describe("data-ket-* controls and forms", () => {

@@ -349,6 +349,53 @@ describe("server-locality flags (05 §6.3)", () => {
     expect(k.flags.evaluate(CTX, "vip2", "d").errorCode).toBe("NEEDS_REMOTE");
   });
 
+  test("a failed evaluate backs off for every context: no POST per read while Ket is down", async () => {
+    fake();
+    vi.spyOn(Math, "random").mockReturnValue(0); // the first backoff is 0.5 × 1 s
+    const h = server(payload(1, [stub("vip")]), (r) =>
+      r.path === EVAL ? { status: 503 } : undefined,
+    );
+    const k = mk();
+    await k.flags.ready();
+    k.flags.evaluate(CTX, "vip", "d");
+    await tick();
+    expect(h.evals()).toHaveLength(1);
+    k.flags.evaluate(CTX, "vip", "d");
+    k.flags.evaluate({ user: { appId: "u_2" } }, "vip", "d");
+    expect((await k.flags.evaluateAsync(CTX, "vip", "d")).errorCode).toBe("REMOTE_ERROR");
+    await tick();
+    expect(h.evals()).toHaveLength(1);
+    await adv(600);
+    k.flags.evaluate(CTX, "vip", "d");
+    await tick();
+    expect(h.evals()).toHaveLength(2);
+  });
+
+  test("track: false on a remote result: no exposure, and the bootstrap entry says so", async () => {
+    fake();
+    const h = server(payload(1, [stub("vip")]), (r) =>
+      r.path === EVAL
+        ? {
+            body: {
+              version: 1,
+              flags: { vip: { value: "V", reason: "DEFAULT", fv: 1, track: false } },
+            },
+          }
+        : undefined,
+    );
+    const k = mk();
+    await k.flags.ready();
+    expect(await k.flags.evaluateAsync(CTX, "vip", "d")).toEqual({
+      key: "vip",
+      value: "V",
+      reason: "DEFAULT",
+      flagVersion: 1,
+    });
+    expect(await h.events(k, "$flag_exposure")).toEqual([]);
+    const boot = await k.flags.bootstrap(CTX, { clientOnly: false });
+    expect(boot.flags.vip).toMatchObject({ value: "V", track: false });
+  });
+
   test("evaluateAsync gives up after 50 ms (REMOTE_TIMEOUT); the late answer still fills the cache", async () => {
     fake();
     server(payload(1, [stub("vip")]));

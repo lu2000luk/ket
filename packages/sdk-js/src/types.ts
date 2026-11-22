@@ -42,7 +42,8 @@ export interface KetBootstrap {
   contextHash: string;
   anonymousId?: string;
   appUserId?: string;
-  flags: Record<string, EvaluationDetails<FlagValue> & { enum?: string[] }>;
+  /** `track: false`: exposure tracking is off for that flag. */
+  flags: Record<string, EvaluationDetails<FlagValue> & { enum?: string[]; track?: boolean }>;
 }
 
 /** 05 §19, plus `refresh` for explicit re-evaluation. */

@@ -56,6 +56,15 @@ describe("server helpers", () => {
     expect(r2.context.user).toEqual({ appId: "u_2", anonymousId: r1.anonymousId });
   });
 
+  test("evaluateFlags: a malformed anonymous id cookie is replaced, not thrown on", async () => {
+    fetchMock();
+    const k = server();
+    const req = new Request("https://app.test/", { headers: { cookie: `${ANON_COOKIE}=%E0` } });
+    const r = await evaluateFlags(k, req, { keys: ["theme"] });
+    expect(r.anonymousId).toMatch(/^anon_[0-9a-f]{32}$/);
+    expect(r.setCookie).toContain(r.anonymousId);
+  });
+
   test("withKet: scope from the request, flush before returning, errors captured and rethrown", async () => {
     fetchMock();
     const k = server();

@@ -88,6 +88,26 @@ describe("computed.subscribe (02 §11.3)", () => {
     expect(body).toEqual({ items: [{ key: "a" }] });
   });
 
+  test("stream failures during a slow poll start no second poll loop", async () => {
+    fake();
+    mockEdge();
+    const mocked = globalThis.fetch;
+    let polls = 0;
+    vi.stubGlobal("fetch", (u: string, i?: RequestInit) => {
+      const p = new URL(String(u)).pathname;
+      if (p === "/c/v1/stream") return Promise.reject(new Error("down"));
+      if (p === "/c/v1/values:batch_get") {
+        polls++;
+        return new Promise(() => {}); // a poll that never answers
+      }
+      return mocked(u, i);
+    });
+    const ket = mk({ consent: "granted" });
+    ket.computed.subscribe(["a"], () => {});
+    for (let i = 0; i < 10; i++) await adv(30_000);
+    expect(polls).toBe(1);
+  });
+
   test("an `error` event ends the stream for good", async () => {
     const s = sse();
     const edge = mockEdge((r) => (r.path === "/c/v1/stream" ? s.res : undefined));

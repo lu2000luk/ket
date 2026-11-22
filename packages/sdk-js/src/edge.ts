@@ -26,7 +26,7 @@ export const init = (key: `ket_sk_${string}`, o: ServerOptions): KetServer => {
   return createServerClient(
     key,
     { ...o, flags: o.flags === false ? false : { stream: false, ...o.flags } },
-    { lib: "ket-edge", ...(A ? { scope: new A() } : {}) },
+    { lib: "ket-edge", lazy: true, ...(A ? { scope: new A() } : {}) },
   );
 };
 

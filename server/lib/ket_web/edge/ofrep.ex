@@ -113,7 +113,7 @@ defmodule KetWeb.Edge.OFREP do
     do: {400, reject_nil(%{key: r.key, errorCode: "GENERAL", errorDetails: r.error_code})}
 
   defp item(%Result{} = r) do
-    metadata = r |> Result.json() |> Map.drop(~w(value variant errorCode enum))
+    metadata = r |> Result.json() |> Map.drop(~w(value variant errorCode enum track))
 
     {200,
      reject_nil(%{
