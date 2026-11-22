@@ -784,25 +784,22 @@ defmodule Ket.Scripts.Deployments do
     system_audit(d.env_id, d.id, op, Map.put(changes, "reason", [nil, reason]))
     tag = if is_tuple(outcome), do: elem(outcome, 0), else: outcome
 
+    bp =
+      case outcome do
+        {:stepped, bp} -> bp
+        :promoted -> 10_000
+        _ -> d.rollout_bp
+      end
+
+    # in the verdict's transaction: the alert commits with the verdict or not at all
+    webhook("script.canary_#{tag}", d, %{rollout_bp: bp, outcome: to_string(tag), reason: reason})
+
     Repo.after_commit(fn ->
       meta = %{env_id: d.env_id, deployment_id: d.id, script_id: d.script_id, reason: reason}
       :telemetry.execute([:ket, :scripts, :canary], %{}, Map.put(meta, :outcome, tag))
 
       if tag == :rolled_back,
         do: Logger.warning("scripts canary #{d.id} in #{d.env_id} rolled back: #{reason}")
-
-      bp =
-        case outcome do
-          {:stepped, bp} -> bp
-          :promoted -> 10_000
-          _ -> d.rollout_bp
-        end
-
-      webhook("script.canary_#{tag}", d, %{
-        rollout_bp: bp,
-        outcome: to_string(tag),
-        reason: reason
-      })
 
       if Process.whereis(Ket.PubSub),
         do:
@@ -816,8 +813,8 @@ defmodule Ket.Scripts.Deployments do
     {:ok, outcome}
   end
 
-  # the alert as a webhook event of the env (03 §9.5); shortcut: without a running Oban (an Op or a check in a test)
-  # the event is skipped
+  # the alert as a webhook event of the env (03 §9.5), enqueued inside the caller's transaction; shortcut: without
+  # a running Oban (an Op or a check in a test) the event is skipped
   defp webhook(type, d, object) do
     object =
       Map.merge(
@@ -825,11 +822,7 @@ defmodule Ket.Scripts.Deployments do
         object
       )
 
-    try do
-      Ket.Webhooks.enqueue(type, d.env_id, @system, object)
-    rescue
-      _ -> :ok
-    end
+    if Oban.whereis(Oban), do: Ket.Webhooks.enqueue(type, d.env_id, @system, object), else: :ok
   end
 
   defp system_audit(env_id, resource_id, op, changes) do
@@ -889,18 +882,29 @@ defmodule Ket.Scripts.Deployments do
             )
           )
 
-        for d <- ds do
-          {:ok, _} =
-            Repo.update(
-              Ecto.Changeset.change(d,
-                status: :quarantined,
-                reason: "quarantined after repeated watchdog kills"
+        # conditional on `active`: a concurrent quarantine from another node changes the row once, so one
+        # audit row and one alert
+        ds =
+          Enum.filter(ds, fn d ->
+            {n, _} =
+              Repo.update_all(
+                from(x in Deployment, where: x.id == ^d.id and x.status == :active),
+                set: [status: :quarantined, reason: "quarantined after repeated watchdog kills"]
               )
-            )
 
+            n == 1
+          end)
+
+        for d <- ds do
           system_audit(env_id, d.id, "scripts.quarantine", %{
             "status" => ["active", "quarantined"],
             "script_version_id" => [nil, scv]
+          })
+
+          webhook("script.quarantined", d, %{
+            track: to_string(d.track),
+            outcome: "quarantined",
+            reason: "quarantined after repeated watchdog kills"
           })
         end
 
@@ -912,12 +916,6 @@ defmodule Ket.Scripts.Deployments do
       :telemetry.execute([:ket, :scripts, :deployment, :quarantined], %{}, %{
         env_id: env_id,
         deployment_id: d.id
-      })
-
-      webhook("script.quarantined", d, %{
-        track: to_string(d.track),
-        outcome: "quarantined",
-        reason: "quarantined after repeated watchdog kills"
       })
     end
 
