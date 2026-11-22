@@ -17,7 +17,7 @@ defmodule Ket.AI.Adapter.Google do
   @impl true
   def formats(_p, kind, _model) do
     case kind do
-      :chat -> [:gm_gen]
+      :chat -> [:gm_gen, :gm_int]
       :embedding -> [:gm_embed]
       :image -> [:gm_image]
       :tts -> [:gm_tts]
@@ -37,7 +37,7 @@ defmodule Ket.AI.Adapter.Google do
 
         # the Interactions API takes the model in the body (04 §24.5) **[verify]**
         path =
-          if a.format == :gm_tts,
+          if a.format in [:gm_tts, :gm_int],
             do: base <> "/interactions",
             else: base <> "/models/" <> URI.encode(a.upstream_model) <> action
 
@@ -50,17 +50,23 @@ defmodule Ket.AI.Adapter.Google do
   defp action(%{format: :gm_gen, stream: true}), do: ":streamGenerateContent?alt=sse"
   defp action(%{format: f}) when f in [:gm_gen, :gm_image, :gm_stt], do: ":generateContent"
   defp action(%{format: :gm_embed}), do: ":batchEmbedContents"
-  defp action(%{format: :gm_tts}), do: ":interactions"
+  defp action(%{format: f}) when f in [:gm_tts, :gm_int], do: ":interactions"
   defp action(_), do: nil
 
   # Gemini chat bodies are forwarded as they came; embeddings are translated from the OpenAI shape (04 §24.2)
   defp body(%{format: :gm_embed, body: b, upstream_model: m}, _raw), do: embed_request(b, m)
-  defp body(%{format: :gm_image, body: b}, _raw), do: {:ok, image_request(b)}
+  defp body(%{format: :gm_image, body: b, op: op}, _raw), do: {:ok, image_request(b, op)}
+  # Interactions ingress (04 §25.6): the client's body with the upstream model
+  defp body(%{format: :gm_int, body: b} = a, _raw) when is_map(b),
+    do: {:ok, Adapter.with_model(b, a)}
+
+  defp body(%{format: :gm_stt, body: b, op: :translate}, _raw),
+    do: {:ok, transcription_request(b, :translate)}
 
   defp body(%{format: :gm_tts} = a, _raw),
     do: {:ok, speech_request(a.body, a.upstream_model, a.stream)}
 
-  defp body(%{format: :gm_stt, body: b}, _raw), do: {:ok, transcription_request(b)}
+  defp body(%{format: :gm_stt, body: b}, _raw), do: {:ok, transcription_request(b, :transcribe)}
   defp body(%{body: body}, _raw) when is_map(body), do: {:ok, body}
   defp body(_a, raw), do: {:ok, raw}
 
@@ -137,7 +143,24 @@ defmodule Ket.AI.Adapter.Google do
 
   # 04 §24.3: one `generateContent` call asking for an image part; the proxy repeats it for `n > 1`
   # **[verify]** `imageConfig` and the modalities against the live smoke
-  defp image_request(b) do
+  # edits and variations (04 §25.6) put the input images as `inlineData` parts after the instruction
+  defp image_request(b, op) do
+    text = if op in [:edit, :variation], do: Adapter.image_prompt(b, op), else: b["prompt"]
+
+    images =
+      if op in [:edit, :variation],
+        do:
+          for(
+            i <- List.wrap(b["image"]),
+            do: %{
+              "inlineData" => %{
+                "mimeType" => i["content_type"],
+                "data" => Base.encode64(i["data"])
+              }
+            }
+          ),
+        else: []
+
     config =
       case Adapter.aspect_ratio(b["size"]) do
         nil -> %{"responseModalities" => ["TEXT", "IMAGE"]}
@@ -145,7 +168,7 @@ defmodule Ket.AI.Adapter.Google do
       end
 
     %{
-      "contents" => [%{"role" => "user", "parts" => [%{"text" => b["prompt"]}]}],
+      "contents" => [%{"role" => "user", "parts" => [%{"text" => text} | images]}],
       "generationConfig" => config
     }
   end
@@ -271,13 +294,19 @@ defmodule Ket.AI.Adapter.Google do
 
   # --- transcription (04 §24.6) ------------------------------------------------------------------------------------
 
-  defp transcription_request(b) do
+  # `:translate` (audio/translations, 04 §25.6) asks for an English translation instead of a transcript
+  defp transcription_request(b, mode) do
     file = b["file"]
+
+    task =
+      if mode == :translate,
+        do: "Translate this audio into English. Answer with the English translation text only.",
+        else: "Transcribe this audio verbatim. Answer with the transcript text only."
 
     instruction =
       Enum.join(
         [
-          "Transcribe this audio verbatim. Answer with the transcript text only.",
+          task,
           if(is_binary(b["language"]), do: "The audio is in language #{b["language"]}."),
           if(is_binary(b["prompt"]), do: "Context and spelling hints: #{b["prompt"]}")
         ]

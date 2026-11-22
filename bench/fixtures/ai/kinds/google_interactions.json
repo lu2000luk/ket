@@ -1,0 +1,68 @@
+{
+  "description": "Gemini Interactions API ingress (04 §25.6): POST /ai/v1beta/interactions passed through to the provider's /v1beta/interactions with the upstream model; usage from the interaction",
+  "source": "handwritten from the Gemini Interactions API docs (POST /v1beta/interactions) [verify], 2026-11-22",
+  "provider": {
+    "api_type": "google",
+    "base_path": "",
+    "settings": {}
+  },
+  "model": "gemini-2.5-flash",
+  "endpoint": "/ai/v1beta/interactions",
+  "client_request": {
+    "input": "Say hello.",
+    "generation_config": {
+      "temperature": 0.2
+    }
+  },
+  "upstream_request": {
+    "path": "/v1beta/interactions",
+    "body": {
+      "model": "gemini-2.5-flash",
+      "input": "Say hello.",
+      "generation_config": {
+        "temperature": 0.2
+      }
+    }
+  },
+  "upstream_response": {
+    "status": 200,
+    "body": {
+      "id": "int_01",
+      "model": "gemini-2.5-flash",
+      "status": "completed",
+      "outputs": [
+        {
+          "type": "text",
+          "text": "Hello!"
+        }
+      ],
+      "usage": {
+        "total_input_tokens": 4,
+        "total_output_tokens": 2,
+        "total_tokens": 6
+      }
+    }
+  },
+  "client_response": {
+    "id": "int_01",
+    "model": "gemini-2.5-flash",
+    "status": "completed",
+    "outputs": [
+      {
+        "type": "text",
+        "text": "Hello!"
+      }
+    ],
+    "usage": {
+      "total_input_tokens": 4,
+      "total_output_tokens": 2,
+      "total_tokens": 6
+    }
+  },
+  "usage": {
+    "input": 4,
+    "output": 2
+  },
+  "usage_estimated": false,
+  "translated": false
+}

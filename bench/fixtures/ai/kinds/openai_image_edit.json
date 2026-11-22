@@ -1,0 +1,87 @@
+{
+  "description": "OpenAI image edit passthrough (04 §25.6): the multipart form rebuilt with the upstream model, two input images as image[] parts",
+  "source": "handwritten from the OpenAI API reference (POST /v1/images/edits), 2026-11-22",
+  "provider": {
+    "api_type": "openai",
+    "base_path": "/v1",
+    "settings": {}
+  },
+  "model": "gpt-image-1",
+  "endpoint": "/ai/v1/images/edits",
+  "client_form": {
+    "fields": {
+      "prompt": "add a party hat",
+      "size": "1024x1024"
+    },
+    "files": [
+      {
+        "name": "image[]",
+        "filename": "fox.png",
+        "content_type": "image/png",
+        "data_base64": "iVBORw0KGgo="
+      },
+      {
+        "name": "image[]",
+        "filename": "hat.png",
+        "content_type": "image/png",
+        "data_base64": "iVBORw0KGgo="
+      }
+    ]
+  },
+  "upstream_request": {
+    "path": "/v1/images/edits",
+    "multipart_fields": {
+      "model": "gpt-image-1",
+      "prompt": "add a party hat",
+      "size": "1024x1024"
+    },
+    "multipart_files": [
+      {
+        "name": "image[]",
+        "filename": "fox.png",
+        "content_type": "image/png"
+      },
+      {
+        "name": "image[]",
+        "filename": "hat.png",
+        "content_type": "image/png"
+      }
+    ]
+  },
+  "upstream_response": {
+    "status": 200,
+    "body": {
+      "created": 1772359200,
+      "data": [
+        {
+          "b64_json": "iVBORw0KGgo="
+        }
+      ],
+      "usage": {
+        "input_tokens": 60,
+        "output_tokens": 4160,
+        "total_tokens": 4220
+      }
+    }
+  },
+  "client_response": {
+    "created": 1772359200,
+    "data": [
+      {
+        "b64_json": "iVBORw0KGgo="
+      }
+    ],
+    "usage": {
+      "input_tokens": 60,
+      "output_tokens": 4160,
+      "total_tokens": 4220
+    }
+  },
+  "usage": {
+    "input": 60,
+    "output": 4160,
+    "images_out": 1
+  },
+  "usage_estimated": false,
+  "translated": false
+}

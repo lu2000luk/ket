@@ -46,9 +46,10 @@ defmodule Ket.AI.Adapter.OpenAI do
   @doc false
   # shared with OpenRouter: `paths` maps each served format to its path under `base_url`
   def build(p, a, raw, paths) do
-    case Map.fetch(paths, a.format) do
-      # the transcription form goes out as multipart with the upstream model (04 §24.6)
-      {:ok, path} when a.format == :oa_transcribe ->
+    case path(paths, a) do
+      # the transcription and image edit forms go out as multipart with the upstream model (04 §24.6, §25.6)
+      {:ok, path}
+      when a.format == :oa_transcribe or (a.format == :oa_image and a.op in [:edit, :variation]) ->
         {ctype, body} = a.body |> Adapter.with_model(a) |> Adapter.multipart()
         {:ok, req} = Adapter.post(p, Adapter.join(p.base_url, path), [], body, false)
         {:ok, Adapter.put_header(req, "content-type", ctype)}
@@ -67,6 +68,18 @@ defmodule Ket.AI.Adapter.OpenAI do
         {:error, Ket.Error.new(:unsupported_feature, "#{p.slug} does not serve #{a.format}")}
     end
   end
+
+  # the sibling endpoints of one format (04 §25.6): image edits and variations, audio translations
+  defp path(paths, %{format: :oa_image, op: :edit}),
+    do: with({:ok, _} <- Map.fetch(paths, :oa_image), do: {:ok, "/images/edits"})
+
+  defp path(paths, %{format: :oa_image, op: :variation}),
+    do: with({:ok, _} <- Map.fetch(paths, :oa_image), do: {:ok, "/images/variations"})
+
+  defp path(paths, %{format: f, op: :translate}) when f in [:oa_transcribe, :or_stt],
+    do: with({:ok, _} <- Map.fetch(paths, f), do: {:ok, "/audio/translations"})
+
+  defp path(paths, a), do: Map.fetch(paths, a.format)
 
   @impl true
   def classify_error(status, headers, body), do: Adapter.classify(status, headers, body)

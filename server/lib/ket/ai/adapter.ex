@@ -126,17 +126,18 @@ defmodule Ket.AI.Adapter do
     do: Ket.AI.Adapter.Google.speech_stream_feed(buf, bin)
 
   @doc """
-  A transcription body (`Ket.AI.Formats` `:oa_transcribe`, with `file`) as `multipart/form-data` for an OpenAI
-  `/audio/transcriptions` server: `{content_type, iodata}`. Lists go as repeated `name[]` fields, numbers and
-  booleans as text; other values are skipped.
+  A form body (`Ket.AI.Formats` `:oa_transcribe` with `file`, or an image edit with `image` and `mask`) as
+  `multipart/form-data` for an OpenAI server: `{content_type, iodata}`. File values (`%{"data", "filename",
+  "content_type"}`) become file parts after the plain fields (a list of several as `name[]`); lists go as repeated
+  `name[]` fields, numbers and booleans as text; other values are skipped.
   """
   @spec multipart(map()) :: {String.t(), iodata()}
   def multipart(body) do
     boundary = "ket-" <> Base.encode16(:crypto.strong_rand_bytes(12), case: :lower)
-    {file, fields} = Map.pop(body, "file")
+    {files, fields} = body |> Enum.sort() |> Enum.split_with(fn {_k, v} -> file_value?(v) end)
 
     parts =
-      for {k, v} <- Enum.sort(fields), {name, value} <- form_field(k, v) do
+      for {k, v} <- fields, {name, value} <- form_field(k, v) do
         [
           "--",
           boundary,
@@ -148,20 +149,34 @@ defmodule Ket.AI.Adapter do
         ]
       end
 
-    file_part = [
-      "--",
-      boundary,
-      "\r\ncontent-disposition: form-data; name=\"file\"; filename=\"",
-      safe_name(file["filename"]),
-      "\"\r\ncontent-type: ",
-      file["content_type"],
-      "\r\n\r\n",
-      file["data"],
-      "\r\n"
-    ]
+    file_parts =
+      for {k, v} <- files,
+          {name, file} <- file_fields(k, v) do
+        [
+          "--",
+          boundary,
+          "\r\ncontent-disposition: form-data; name=\"",
+          safe_name(name),
+          "\"; filename=\"",
+          safe_name(file["filename"]),
+          "\"\r\ncontent-type: ",
+          file["content_type"] || "application/octet-stream",
+          "\r\n\r\n",
+          file["data"],
+          "\r\n"
+        ]
+      end
 
-    {"multipart/form-data; boundary=" <> boundary, [parts, file_part, "--", boundary, "--\r\n"]}
+    {"multipart/form-data; boundary=" <> boundary, [parts, file_parts, "--", boundary, "--\r\n"]}
   end
+
+  defp file_value?(%{"data" => d}) when is_binary(d), do: true
+  defp file_value?([%{"data" => d} | _]) when is_binary(d), do: true
+  defp file_value?(_), do: false
+
+  defp file_fields(k, [f]), do: [{k, f}]
+  defp file_fields(k, l) when is_list(l), do: Enum.map(l, &{k <> "[]", &1})
+  defp file_fields(k, f), do: [{k, f}]
 
   defp form_field(k, l) when is_list(l), do: Enum.flat_map(l, &form_field(k <> "[]", &1))
   defp form_field(k, v) when is_binary(v), do: [{k, v}]
@@ -172,7 +187,7 @@ defmodule Ket.AI.Adapter do
 
   # a filename inside a quoted header parameter
   defp safe_name(n) when is_binary(n), do: String.replace(n, ["\"", "\r", "\n", "\\"], "_")
-  defp safe_name(_), do: "audio"
+  defp safe_name(_), do: "upload"
 
   @doc """
   A transcription body as OpenRouter's JSON form (04 §24.6): the file base64-encoded into
@@ -226,6 +241,16 @@ defmodule Ket.AI.Adapter do
   end
 
   def aspect_ratio(_), do: nil
+
+  @doc """
+  The text instruction a translated image edit or variation sends next to its input images (04 §25.6): the edit's
+  prompt, or a fixed "variation" instruction.
+  """
+  @spec image_prompt(map(), atom()) :: String.t()
+  def image_prompt(_b, :variation),
+    do: "Create a new variation of this image, keeping its subject, style and composition."
+
+  def image_prompt(b, _edit), do: b["prompt"]
 
   @doc """
   The OpenAI images answer of translated calls: `results` are `%{images: [{mime, base64}], text, usage}` per call,

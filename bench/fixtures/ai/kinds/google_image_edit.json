@@ -1,0 +1,100 @@
+{
+  "description": "Google image edit translated (04 §25.6): generateContent with the prompt and the input image as an inlineData part, size mapped to an aspect ratio; the image part back as b64_json",
+  "source": "handwritten from the Gemini API image editing guide (generateContent with text and image parts) [verify], 2026-11-22",
+  "provider": {
+    "api_type": "google",
+    "base_path": "",
+    "settings": {}
+  },
+  "model": "gemini-2.5-flash-image",
+  "endpoint": "/ai/v1/images/edits",
+  "client_form": {
+    "fields": {
+      "prompt": "add a party hat",
+      "size": "1024x1024"
+    },
+    "files": [
+      {
+        "name": "image",
+        "filename": "fox.png",
+        "content_type": "image/png",
+        "data_base64": "iVBORw0KGgo="
+      }
+    ]
+  },
+  "upstream_request": {
+    "path": "/v1beta/models/gemini-2.5-flash-image:generateContent",
+    "body": {
+      "contents": [
+        {
+          "role": "user",
+          "parts": [
+            {
+              "text": "add a party hat"
+            },
+            {
+              "inlineData": {
+                "mimeType": "image/png",
+                "data": "iVBORw0KGgo="
+              }
+            }
+          ]
+        }
+      ],
+      "generationConfig": {
+        "responseModalities": [
+          "TEXT",
+          "IMAGE"
+        ],
+        "imageConfig": {
+          "aspectRatio": "1:1"
+        }
+      }
+    }
+  },
+  "upstream_response": {
+    "status": 200,
+    "body": {
+      "candidates": [
+        {
+          "content": {
+            "role": "model",
+            "parts": [
+              {
+                "inlineData": {
+                  "mimeType": "image/png",
+                  "data": "iVBORw0KGgo="
+                }
+              }
+            ]
+          },
+          "finishReason": "STOP"
+        }
+      ],
+      "usageMetadata": {
+        "promptTokenCount": 264,
+        "candidatesTokenCount": 1290,
+        "totalTokenCount": 1554
+      }
+    }
+  },
+  "client_response": {
+    "data": [
+      {
+        "b64_json": "iVBORw0KGgo="
+      }
+    ],
+    "usage": {
+      "input_tokens": 264,
+      "output_tokens": 1290,
+      "total_tokens": 1554
+    }
+  },
+  "usage": {
+    "input": 264,
+    "output": 1290,
+    "images_out": 1
+  },
+  "usage_estimated": false,
+  "translated": true
+}

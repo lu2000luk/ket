@@ -27,6 +27,12 @@ defmodule Ket.AI.Formats do
   `json|text|verbose_json|srt|vtt`, `temperature` 0 to 1, `timestamp_granularities` of `word|segment`, `language`
   and `prompt` strings; `stream: true` is `unsupported_feature`; `est_units.audio_seconds_in` from the container
   header).
+
+  Added (#166, 04 §25.6): `:oa_image` with `op: :edit` (OpenAI `images/edits`: multipart `image` or `image[]`, 1 to
+  16 files, an optional `mask` file, a non-empty `prompt`, the generation fields; `n` and `output_compression`
+  parsed from their strings) or `op: :variation` (`images/variations`: exactly one `image`, no prompt);
+  `:oa_transcribe` with `op: :translate` (`audio/translations`, the transcription fields); `:gm_int` (Gemini
+  Interactions API ingress: a JSON object with `model`, `stream` honoured, errors in the Google envelope).
   """
   alias Ket.AI.{Audio, Usage}
   alias Ket.Error
@@ -41,12 +47,13 @@ defmodule Ket.AI.Formats do
           | :oa_speech
           | :oa_transcribe
           | :oa_image
+          | :gm_int
   @type request :: %{
           format: format(),
           kind: atom(),
           items: non_neg_integer(),
           est_units: map(),
-          op: :chat | :count_tokens,
+          op: :chat | :count_tokens | :edit | :variation | :translate,
           model: String.t() | nil,
           stream: boolean(),
           body: map() | nil,
@@ -75,9 +82,10 @@ defmodule Ket.AI.Formats do
      }}
   end
 
-  # a multipart transcription form (the proxy parsed it and read the file part)
-  def parse(:oa_transcribe, {:form, params}, opts) when is_map(params),
-    do: parse_body(:oa_transcribe, Map.put(params, :form, true), "", opts)
+  # a multipart transcription or image edit form (the proxy parsed it and read the file parts)
+  def parse(format, {:form, params}, opts)
+      when format in [:oa_transcribe, :oa_image] and is_map(params),
+      do: parse_body(format, Map.put(params, :form, true), "", opts)
 
   def parse(format, raw, opts), do: parse_body(format, Usage.decode(raw), raw, opts)
 
@@ -87,7 +95,7 @@ defmodule Ket.AI.Formats do
     with %{} = body <- decoded || :not_json,
          :ok <- model_field(body["model"]),
          :ok <- stateless(format, body),
-         {:ok, est} <- kind_body(format, body, raw) do
+         {:ok, est} <- kind_body(format, op, body, raw) do
       {:ok,
        Map.merge(
          %{
@@ -132,12 +140,21 @@ defmodule Ket.AI.Formats do
   def kind(:oa_image), do: :image
   def kind(:oa_speech), do: :tts
   def kind(:oa_transcribe), do: :stt
+  def kind(:gm_int), do: :chat
   def kind(_), do: :chat
 
   @max_inputs 2048
   @max_documents 10_000
   @speech_formats ~w(mp3 opus aac flac wav pcm)
   @transcript_formats ~w(json text verbose_json srt vtt)
+
+  # image edits and variations are multipart forms with image files (04 §25.6)
+  defp kind_body(:oa_image, op, b, _raw) when op in [:edit, :variation], do: image_edit(op, b)
+
+  defp kind_body(:oa_image, _op, %{form: true}, _raw),
+    do: bad_input("images/generations takes a JSON body")
+
+  defp kind_body(format, _op, b, raw), do: kind_body(format, b, raw)
 
   # validates a non-chat body; the estimates of 04 §24.1 (input bytes / 4, rounded up)
   defp kind_body(:oa_embed, b, _raw) do
@@ -251,6 +268,75 @@ defmodule Ket.AI.Formats do
 
   defp no_image_stream(_),
     do: {:error, Error.new(:unsupported_feature, "image generation is not streamed")}
+
+  @max_edit_images 16
+
+  defp image_edit(op, b) do
+    form? = Map.get(b, :form, false)
+    b = Map.delete(b, :form)
+
+    with true <- form? || bad_input("image #{op}s take a multipart/form-data body"),
+         {:ok, b} <- form_values(b, true),
+         {:ok, b} <- form_int(b, "n"),
+         {:ok, b} <- form_int(b, "output_compression"),
+         {:ok, images} <- edit_images(b["image"], op),
+         :ok <- mask(b["mask"]),
+         {:ok, prompt} <- if(op == :edit, do: prompt(b["prompt"]), else: no_prompt(b["prompt"])),
+         :ok <- n_images(b["n"]),
+         :ok <- one_of(b, "response_format", ["b64_json", "url"]),
+         :ok <- strings(b, ~w(size quality background output_format user input_fidelity)),
+         :ok <- compression(b["output_compression"]),
+         :ok <- no_image_stream(b["stream"]) do
+      n = if is_integer(b["n"]), do: b["n"], else: 1
+
+      {:ok,
+       %{
+         body: b |> Map.delete("stream") |> Map.put("image", images),
+         items: n,
+         est_input_tokens: div(byte_size(prompt) + 3, 4),
+         est_units: %{images_out: n}
+       }}
+    end
+  end
+
+  defp edit_images(%{"data" => _} = f, op), do: edit_images([f], op)
+
+  defp edit_images([_ | _] = l, op) do
+    max = if op == :edit, do: @max_edit_images, else: 1
+
+    cond do
+      length(l) > max -> bad_input("at most #{max} image file(s)")
+      Enum.all?(l, &image_file?/1) -> {:ok, Enum.map(l, &image_type/1)}
+      true -> bad_input("image is a non-empty image file part")
+    end
+  end
+
+  defp edit_images(_, _op), do: bad_input("image is a required image file part")
+
+  defp mask(nil), do: :ok
+  defp mask(m), do: if(image_file?(m), do: :ok, else: bad_input("mask is an image file part"))
+
+  defp image_file?(%{"data" => d}) when is_binary(d) and d != "", do: true
+  defp image_file?(_), do: false
+
+  defp image_type(%{"content_type" => c} = f) when is_binary(c) and c != "", do: f
+  defp image_type(f), do: Map.put(f, "content_type", "image/png")
+
+  defp no_prompt(p) when p in [nil, :null, ""], do: {:ok, ""}
+  defp no_prompt(_), do: bad_input("variations take no prompt")
+
+  defp form_int(b, f) do
+    case b[f] do
+      v when is_binary(v) ->
+        case Integer.parse(v) do
+          {n, ""} -> {:ok, Map.put(b, f, n)}
+          _ -> bad_input("#{f} is an integer")
+        end
+
+      _ ->
+        {:ok, b}
+    end
+  end
 
   defp text_input(s) when is_binary(s) and s != "", do: {:ok, s}
   defp text_input(_), do: bad_input("input is a non-empty string")
@@ -436,7 +522,15 @@ defmodule Ket.AI.Formats do
   @doc "The error body of `format` for `e` (`request_id` the `air_` id)."
   @spec error(format(), Error.t(), String.t()) :: iodata()
   def error(format, %Error{} = e, request_id)
-      when format in [:oa_chat, :oa_resp, :oa_embed, :rerank, :oa_image, :oa_speech, :oa_transcribe] do
+      when format in [
+             :oa_chat,
+             :oa_resp,
+             :oa_embed,
+             :rerank,
+             :oa_image,
+             :oa_speech,
+             :oa_transcribe
+           ] do
     :json.encode(%{
       "error" => %{
         "message" => e.message,
@@ -456,7 +550,7 @@ defmodule Ket.AI.Formats do
     })
   end
 
-  def error(:gm_gen, %Error{} = e, request_id) do
+  def error(format, %Error{} = e, request_id) when format in [:gm_gen, :gm_int] do
     :json.encode(%{
       "error" => %{
         "code" => e.status,
@@ -492,7 +586,9 @@ defmodule Ket.AI.Formats do
   end
 
   def stream_error(:an_msg, e, rid), do: ["event: error\ndata: ", error(:an_msg, e, rid), "\n\n"]
-  def stream_error(:gm_gen, e, rid), do: ["data: ", error(:gm_gen, e, rid), "\n\n"]
+
+  def stream_error(f, e, rid) when f in [:gm_gen, :gm_int],
+    do: ["data: ", error(:gm_gen, e, rid), "\n\n"]
 
   defp oa_type(401), do: "authentication_error"
   defp oa_type(403), do: "permission_error"

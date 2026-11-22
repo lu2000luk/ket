@@ -9,6 +9,7 @@ defmodule Ket.AI.SSE.Scan do
     * `:oa_resp`: `response.completed` / `response.incomplete` / `response.failed` is decoded
     * `:an_msg`: `message_start` (input and cache usage) and `message_delta` (output usage, stop reason) are decoded
     * `:gm_gen`: only the last `data:` event is kept and decoded by `finish/1`
+    * `:gm_int` (Interactions, #166): `content.delta` counts text, `interaction.complete` is decoded
 
   Event boundaries may fall anywhere inside chunks: the same events come out for any split of the same bytes.
   """
@@ -179,6 +180,26 @@ defmodule Ket.AI.SSE.Scan do
     s = if :binary.match(data, "\"error\":{") != :nomatch, do: %{s | error: true}, else: s
     # a copy: the sub-binary would keep the whole upstream chunk alive until the next event
     %{s | last: :binary.copy(data), out_bytes: s.out_bytes + text_bytes(data, ["\"text\":\""])}
+  end
+
+  # Gemini Interactions (04 §25.6) **[verify]**: `content.delta` events carry the text, `interaction.complete` the
+  # interaction's usage and status
+  defp data(%{format: :gm_int} = s, data, now) do
+    case s.event || Usage.string_after(data, "\"event_type\":\"") do
+      "content.delta" ->
+        s = first_token(s, now)
+        %{s | out_bytes: s.out_bytes + text_bytes(data, ["\"text\":\""])}
+
+      "interaction.complete" ->
+        i = field(Usage.decode(data), "interaction") || %{}
+        %{s | usage: field(i, "usage") || s.usage, finish: str(i["status"]) || s.finish}
+
+      "error" ->
+        %{s | error: true}
+
+      _ ->
+        s
+    end
   end
 
   defp data(s, _data, _now), do: s

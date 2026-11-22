@@ -107,8 +107,9 @@ defmodule KetWeb.AI.Proxy do
     end
   end
 
-  # a multipart transcription form (04 §24.6): Plug spools the file part to a temp file, read back and removed here
-  defp read_request(conn, :oa_transcribe, max) do
+  # a multipart transcription or image edit form (04 §24.6, §25.6): Plug spools each file part to a temp file, read
+  # back and removed here
+  defp read_request(conn, format, max) when format in [:oa_transcribe, :oa_image] do
     case get_req_header(conn, "content-type") do
       ["multipart/form-data" <> _ | _] -> read_form(conn, max)
       _ -> read_all(conn, max, [], 0)
@@ -118,6 +119,23 @@ defmodule KetWeb.AI.Proxy do
   defp read_request(conn, _format, max), do: read_all(conn, max, [], 0)
 
   defp read_form(conn, max) do
+    case parse_form(conn, max) do
+      {:ok, params, conn} ->
+        case uploads(params) do
+          {:ok, params} -> {:ok, {:form, params}, conn}
+          {:error, e} -> {:error, e, conn}
+        end
+
+      error ->
+        error
+    end
+  end
+
+  @doc false
+  # a multipart body as Plug params (file parts are `%Plug.Upload{}` temp files); shared with the Files API
+  @spec parse_form(Plug.Conn.t(), pos_integer()) ::
+          {:ok, map(), Plug.Conn.t()} | {:error, Error.t(), Plug.Conn.t()}
+  def parse_form(conn, max) do
     opts =
       Plug.Parsers.init(
         parsers: [:multipart],
@@ -129,11 +147,7 @@ defmodule KetWeb.AI.Proxy do
 
     try do
       conn = Plug.Parsers.call(conn, opts)
-
-      case form_file(conn.body_params) do
-        {:ok, params} -> {:ok, {:form, params}, conn}
-        {:error, e} -> {:error, e, conn}
-      end
+      {:ok, conn.body_params, conn}
     rescue
       Plug.Parsers.RequestTooLargeError ->
         {:error, Error.new(:payload_too_large, "the request body is over #{max} bytes"), conn}
@@ -143,29 +157,40 @@ defmodule KetWeb.AI.Proxy do
     end
   end
 
-  defp form_file(params) do
-    case params["file"] do
-      %Plug.Upload{path: path} = u ->
-        read = File.read(path)
-        File.rm(path)
+  # every file part (a field, or a list of them for `image[]`) read into `{data, filename, content_type}`
+  defp uploads(params) do
+    Enum.reduce_while(params, {:ok, params}, fn {k, v}, {:ok, acc} ->
+      case upload(v) do
+        {:ok, ^v} -> {:cont, {:ok, acc}}
+        {:ok, f} -> {:cont, {:ok, Map.put(acc, k, f)}}
+        error -> {:halt, error}
+      end
+    end)
+  end
 
-        case read do
-          {:ok, data} ->
-            {:ok,
-             Map.put(params, "file", %{
-               "data" => data,
-               "filename" => u.filename,
-               "content_type" => u.content_type
-             })}
+  defp upload(%Plug.Upload{path: path} = u) do
+    read = File.read(path)
+    File.rm(path)
 
-          {:error, _} ->
-            {:error, Error.new(:internal, "the uploaded file could not be read back")}
-        end
+    case read do
+      {:ok, data} ->
+        {:ok, %{"data" => data, "filename" => u.filename, "content_type" => u.content_type}}
 
-      _ ->
-        {:ok, params}
+      {:error, _} ->
+        {:error, Error.new(:internal, "the uploaded file could not be read back")}
     end
   end
+
+  defp upload([_ | _] = l) do
+    Enum.reduce_while(Enum.reverse(l), {:ok, []}, fn v, {:ok, acc} ->
+      case upload(v) do
+        {:ok, f} -> {:cont, {:ok, [f | acc]}}
+        error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp upload(v), do: {:ok, v}
 
   defp read_all(conn, max, acc, size) do
     case read_body(conn, length: 1_048_576, read_length: 65_536, read_timeout: 15_000) do
@@ -1330,7 +1355,6 @@ defmodule KetWeb.AI.Proxy do
   end
 
   defp script_fail(acc, _ctx, e), do: %{acc | error: e}
-
 
   # --- headers and telemetry --------------------------------------------------------------------------------------
 

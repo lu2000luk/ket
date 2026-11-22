@@ -23,7 +23,7 @@ defmodule Ket.AI.Attempt do
           upstream_model: String.t(),
           body: map() | nil,
           conversation_id: String.t() | nil,
-          op: :chat | :count_tokens,
+          op: :chat | :count_tokens | :edit | :variation | :translate,
           stream: boolean(),
           client_headers: [{String.t(), String.t()}],
           forward_provider_prefs: boolean(),
