@@ -431,6 +431,60 @@ defmodule KetWeb.CV1ScriptsTest do
       refute_received {:invoked, _, _, _}
     end
 
+    test "branch routing: auth is the routed branch handler's declaration, not the env set's",
+         c do
+      sys = %Actor{kind: :system, id: "system"}
+
+      {:ok, _} =
+        Ket.Flags.Store.create(
+          c.prj,
+          %{
+            key: "pay-route",
+            name: "pay-route",
+            value_type: "branch",
+            branch_scope: ["pay"],
+            branch_priority: 1,
+            variants: [%{key: "off", value: nil}, %{key: "on", value: "v2"}]
+          },
+          sys
+        )
+
+      {:ok, _} =
+        Ket.Flags.Store.patch(
+          c.env,
+          "pay-route",
+          %{enabled: true, default_serve: %{"variant" => "on"}},
+          sys
+        )
+
+      Ket.Flags.Snapshot.recheck()
+      hook = "http.route:GET /pay"
+
+      :ok =
+        Dispatch.install(c.env, %{
+          version: System.unique_integer([:positive, :monotonic]) + 1_000_000_000,
+          project_id: c.prj,
+          org_id: "org_t",
+          hooks: %{hook => [h("pay", "scv_echo:env", %{auth: :pk})]},
+          routing: %{
+            hook => %{
+              "pay" => %{
+                flags: ["pay-route"],
+                branches: %{"v2" => h("pay", "scv_echo:v2", %{auth: :sk})}
+              }
+            }
+          }
+        })
+
+      # the pk caller is routed to v2, whose route is sk-only: invisible to a pk
+      assert {404, "not_found"} == status(call(:get, "/c/v1/fn/pay/pay", c.pk))
+      refute_received {:invoked, _, _, _}
+
+      conn = call(:get, "/c/v1/fn/pay/pay", c.sk)
+      assert conn.status == 200, conn.resp_body
+      assert_received {:invoked, "scv_echo:v2", _, _}
+    end
+
     test "the request ctx: method, path, query, header allowlist, body, auth and user", c do
       install!(c, %{"http.route:POST /items" => [h("shop", "scv_echo:post", %{auth: :pk})]})
 

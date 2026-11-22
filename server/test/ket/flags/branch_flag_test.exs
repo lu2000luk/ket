@@ -30,6 +30,11 @@ defmodule Ket.Flags.BranchFlagTest do
 
     assert d.value_type == :branch and d.client_visible == false and d.branch_priority == 1
 
+    # a literal route hook holds a space: specificity 3 must be reachable for routes (03 §21.7)
+    sel = "pay#http.route:GET /pay/:id"
+    assert {:ok, _} = define(%{branch_scope: [sel]})
+    assert Ket.Scripts.BranchRouting.specificity([sel], "pay", "http.route:GET /pay/:id") == 3
+
     assert Enum.map(d.variants, & &1["value"]) |> Enum.at(2) == %{
              "base" => nil,
              "scripts" => %{"pricing-a" => "exp"}
@@ -46,7 +51,7 @@ defmodule Ket.Flags.BranchFlagTest do
     assert path(define(%{branch_scope: []})) == "branch_scope"
     assert path(define(%{branch_scope: nil})) == "branch_scope"
     assert path(define(%{branch_scope: ["Bad Name"]})) == "branch_scope[0]"
-    assert path(define(%{branch_scope: ["a", "b#x y"]})) == "branch_scope[1]"
+    assert path(define(%{branch_scope: ["a", "b#x	y"]})) == "branch_scope[1]"
     assert path(define(%{branch_scope: ["a", "a"]})) == "branch_scope"
     assert path(define(%{branch_scope: Enum.map(1..51, &"s#{&1}")})) == "branch_scope"
 
@@ -112,6 +117,10 @@ defmodule Ket.Flags.BranchFlagTest do
              Check.state(%{enabled: true, default_serve: %{"variant" => "on"}}, base, flag, %{})
 
     assert path(Check.state(%{hook_enabled: true}, base, flag, %{})) == "hook_enabled"
+
+    # dispatch only knows the app user id: another unit would route nobody
+    for b <- ["anonymous", "usr", "attr:user.plan"],
+        do: assert(path(Check.state(%{bucket_by: b}, base, flag, %{})) == "bucket_by", b)
 
     assert path(
              Check.state(

@@ -24,7 +24,7 @@ defmodule Ket.Scripts.BranchRouting do
   """
   import Ecto.Query
 
-  alias Ket.{Authz, Error, Ingest, Repo, Tenancy}
+  alias Ket.{Actor, Authz, Error, Ingest, Repo, Tenancy}
   alias Ket.Flags.{Snapshot, Store}
   alias Ket.Git.Store, as: GitStore
   alias Ket.Ingest.Dedup
@@ -151,7 +151,10 @@ defmodule Ket.Scripts.BranchRouting do
   @spec select(String.t(), [map()], map(), String.t() | nil) :: [map()]
   def select(env_id, handlers, per_slug, user) do
     keys = per_slug |> Enum.flat_map(fn {_, e} -> e.flags end) |> Enum.uniq()
-    values = evaluate(env_id, keys, user)
+    results = evaluate(env_id, keys, user)
+    values = Map.new(results, fn {k, r} -> {k, r.value} end)
+    consulted = Enum.flat_map(per_slug, fn {slug, e} -> consulted(e, slug, values) end)
+    expose(env_id, user, Map.take(results, consulted))
     {routed, rest} = Enum.split_with(handlers, &Map.has_key?(per_slug, &1.script))
     env_set = Enum.group_by(routed, & &1.script)
 
@@ -178,6 +181,19 @@ defmodule Ket.Scripts.BranchRouting do
     end)
   end
 
+  @doc """
+  The flag keys of routing entry `e` that decided `slug`'s handler for `values`: 03 §21.7 stops at the first flag
+  whose variant names a deployed branch, so it and the ones before it log an exposure; a shadowed flag's experiment
+  never ran its variant for this user.
+  """
+  @spec consulted(map(), String.t(), map()) :: [String.t()]
+  def consulted(%{flags: keys, branches: bs}, slug, values) do
+    {passed, rest} =
+      Enum.split_while(keys, &(not Map.has_key?(bs, branch(Map.get(values, &1), slug))))
+
+    passed ++ Enum.take(rest, 1)
+  end
+
   @doc "The branch a variant value routes `slug` to: `scripts[slug] ?? base` (a string is `{base}`), or nil."
   @spec branch(term(), String.t() | nil) :: String.t() | nil
   def branch(b, _slug) when is_binary(b), do: b
@@ -191,14 +207,13 @@ defmodule Ket.Scripts.BranchRouting do
 
   def branch(_v, _slug), do: nil
 
-  # key => variant value; no snapshot (the app DB is down) routes nobody, so the env set serves
+  # key => evaluation result; no snapshot (the app DB is down) routes nobody, so the env set serves
   defp evaluate(env_id, keys, user) do
     ctx = if is_binary(user), do: %{"user" => %{"appId" => user}}, else: %{}
 
     case Snapshot.evaluate_all(env_id, ctx, keys: keys, trusted: true, fill: false) do
       {:ok, _version, results} ->
-        expose(env_id, user, results)
-        for {k, r} <- results, r.reason not in ~w(DISABLED ERROR), into: %{}, do: {k, r.value}
+        for {k, r} <- results, r.reason not in ~w(DISABLED ERROR), into: %{}, do: {k, r}
 
       {:error, _} ->
         %{}
@@ -267,7 +282,7 @@ defmodule Ket.Scripts.BranchRouting do
   def flag_written(actor, env_id, key, opts) do
     with %{} = env <- Tenancy.get_environment(env_id),
          %{} = project <- Tenancy.get_project(env.project_id),
-         :ok <- authorize(actor, project, env, key, opts[:authorize] == true),
+         :ok <- authorize(acting(actor), project, env, key, opts[:authorize] == true),
          {:ok, _lines} <- sync(actor, project, env, source: :flag, message: "branch flag #{key}") do
       :ok
     else
@@ -275,6 +290,12 @@ defmodule Ket.Scripts.BranchRouting do
       {:error, _} = e -> e
     end
   end
+
+  # a scheduled change or rollout step runs as the system for its creator: routing needs the creator's permissions
+  defp acting(%Actor{kind: :system, on_behalf_of: m} = a) when is_binary(m),
+    do: %Actor{kind: :member, id: m, org_id: a.org_id}
+
+  defp acting(actor), do: actor
 
   defp authorize(_actor, _project, _env, _key, false), do: :ok
 
@@ -328,6 +349,13 @@ defmodule Ket.Scripts.BranchRouting do
   """
   @spec sync(Ket.Actor.t(), map(), map(), keyword()) :: {:ok, [String.t()]} | {:error, Error.t()}
   def sync(actor, project, env, opts \\ []) do
+    # desired/current span every branch flag of the env: writers of different flags must not interleave here
+    if Repo.dialect() == :postgres,
+      do:
+        Repo.query!("SELECT pg_advisory_xact_lock(hashtext($1))", [
+          "ket.branch_routing:" <> env.id
+        ])
+
     pid = project.id
     repo = GitStore.get_repo(pid)
     flags = for f <- branch_flags(env.id), f.enabled, do: f
@@ -369,23 +397,26 @@ defmodule Ket.Scripts.BranchRouting do
   end
 
   defp put(actor, project, env, repo, changes, cap_diff, opts) do
-    case GitDeploy.approval(actor, project, env, cap_diff, %{}) do
+    case GitDeploy.approval(acting(actor), project, env, cap_diff, %{}) do
       # no repository: only ends, nothing to review
       {:request, why} when repo != nil ->
-        {:ok, dpr} =
-          DeployRequests.create(actor, env, repo, %{
-            branch: @request_branch,
-            # a routing change is not a commit of one branch
-            commit_sha: <<0::160>>,
-            changes: changes,
-            cap_diff: cap_diff,
-            source: opts[:source] || :flag,
-            message: opts[:message],
-            reason: why
-          })
-
-        {:ok,
-         [why, "branch routing in #{env.slug} waits for approval: #{DeployRequests.url(dpr)}"]}
+        with {:ok, dpr} <-
+               DeployRequests.create(actor, env, repo, %{
+                 branch: @request_branch,
+                 # a routing change is not a commit of one branch
+                 commit_sha: <<0::160>>,
+                 changes: changes,
+                 cap_diff: cap_diff,
+                 source: opts[:source] || :flag,
+                 message: opts[:message],
+                 reason: why
+               }),
+             do:
+               {:ok,
+                [
+                  why,
+                  "branch routing in #{env.slug} waits for approval: #{DeployRequests.url(dpr)}"
+                ]}
 
       _ ->
         t = %{org_id: project.org_id, project_id: project.id, env_id: env.id, env: env}
