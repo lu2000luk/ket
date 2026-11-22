@@ -18,6 +18,8 @@ COPY runtime/capnp /src/runtime/capnp
 COPY runtime/host /src/runtime/host
 # the script-types .d.ts the build pipeline type-checks against (03 §9.2 step 4) is compiled into Ket.Scripts.Build
 COPY packages/script-types /src/packages/script-types
+# the custom AI provider script templates (04 §4.4, #84) are compiled into Ket.AI.Templates
+COPY templates/ai-providers /src/templates/ai-providers
 RUN mix release --path /out
 # workerd for the scripts runtime (03 §3), pinned with the tarball's sha256 (03 §16 supply chain)
 ARG TARGETARCH

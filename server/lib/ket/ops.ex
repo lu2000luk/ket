@@ -76,6 +76,7 @@ defmodule Ket.Ops do
     Ket.Ops.AI.Providers.Presets,
     Ket.Ops.AI.Providers.Resolve,
     Ket.Ops.AI.Providers.SimulateConvert,
+    Ket.Ops.AI.Providers.Templates,
     Ket.Ops.AI.Providers.Test,
     Ket.Ops.AI.Providers.Update,
     Ket.Ops.Behavior.VectorGet,
