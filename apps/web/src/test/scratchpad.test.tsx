@@ -1,0 +1,298 @@
+// #172 scratchpad against the mocked API client: run with the live console (log/call/result/error/done over the
+// run's SSE stream), cancel, allow-writes with the production confirmation, read-only refusals, page context,
+// recent scratches, "Save as script", the palette overlay and "Open in scratchpad" on entity pages.
+// Monaco is replaced by a textarea (as in scripts.test.tsx).
+import { fireEvent, waitFor, within } from "@testing-library/react";
+import type { ChangeEvent } from "react";
+import { describe, expect, it, vi } from "vitest";
+import type { CodeEditorProps } from "@/components/scripts/editor-loader";
+import { ApiError, type OpInput, type StreamEvent } from "@/lib/api";
+import { env, ev, me, mockApi, org, project, signedIn } from "@/test/api";
+import { renderRoute } from "@/test/render";
+
+vi.mock("@/components/scripts/code-editor", () => ({
+  default: (p: CodeEditorProps) => (
+    <textarea
+      aria-label={p.label}
+      value={p.value}
+      onChange={(e: ChangeEvent<HTMLTextAreaElement>) => p.onChange?.(e.target.value)}
+    />
+  ),
+}));
+
+const PERMS = ["scripts:read", "scripts:write", "scripts:test", "users:read", "flags:read"];
+const ME = me({
+  orgs: [
+    org("acme", [
+      project("app", [env("production", "production"), env("staging", "staging")], PERMS),
+    ]),
+  ],
+});
+// the lazy editor chunk loads on first use: the first test of a run waits longer for it
+const SLOW = { timeout: 5000 };
+const STG = "/acme/app/staging";
+const PROD = "/acme/app/production";
+const path = (envId: string, run = "scr_run_1") =>
+  `/environments/${envId}/scratch_runs/${run}/stream`;
+
+/** A stream the test feeds event by event. */
+function channel() {
+  const q: StreamEvent[] = [];
+  let wake: (() => void) | null = null;
+  let closed = false;
+  return {
+    push(...e: StreamEvent[]) {
+      q.push(...e);
+      wake?.();
+    },
+    close() {
+      closed = true;
+      wake?.();
+    },
+    async *iter() {
+      for (;;) {
+        while (q.length) yield q.shift() as StreamEvent;
+        if (closed) return;
+        await new Promise<void>((r) => {
+          wake = r;
+        });
+        wake = null;
+      }
+    },
+  };
+}
+
+type Ops = NonNullable<NonNullable<Parameters<typeof mockApi>[0]>["ops"]>;
+type Streams = NonNullable<NonNullable<Parameters<typeof mockApi>[0]>["streams"]>;
+const api = (ops: Ops = {}, streams: Streams = {}, m = ME) =>
+  mockApi({
+    requests: signedIn(m),
+    ops: { "scripts.scratch_run": () => ({ run_id: "scr_run_1" }), ...ops } as Ops,
+    streams,
+  });
+const runs = (a: ReturnType<typeof api>) =>
+  a.calls.filter((c) => c.name === "scripts.scratch_run").map((c) => c.input as OpInput);
+
+const FULL = [
+  ev("log", { level: "info", message: "hello from scratch", t_us: 1200 }),
+  ev("call", { op: "users.get", dur_us: 800, outcome: "ok", t_us: 3000 }),
+  ev("log", { level: "warn", message: "careful", t_us: 3500 }),
+  ev("result", { value: { ok: true, n: 3 }, t_us: 4000 }),
+  ev("done", { outcome: "ok", cpu_us: 2500, wall_us: 4100 }),
+];
+
+describe("/scratchpad", () => {
+  it("runs read-only by default and streams logs, calls, result and timings", async () => {
+    const a = api({}, { [path("env_staging")]: () => FULL });
+    const { findByRole, getByRole, findByText, user } = renderRoute(`${STG}/scratchpad`, {
+      api: a,
+    });
+    const src = await findByRole("textbox", { name: "Scratch source" }, SLOW);
+    fireEvent.change(src, { target: { value: 'console.log("x")' } });
+    await user.click(getByRole("button", { name: "Run" }));
+    const log = await findByRole("log", { name: "Console" });
+    expect(await within(log).findByText("hello from scratch")).toBeTruthy();
+    expect(within(log).getByText(/users\.get → ok/)).toBeTruthy();
+    expect(await findByText("Done", { selector: "[data-slot=badge]" })).toBeTruthy();
+    expect(await findByText("CPU 2.5 ms · wall 4.1 ms")).toBeTruthy();
+    expect(runs(a)[0]).toEqual({
+      env_id: "env_staging",
+      source: 'console.log("x")',
+      lang: "ts",
+      timeout_ms: 10000,
+    });
+    // filters hide a kind
+    await user.click(getByRole("button", { name: /^Logs/ }));
+    expect(within(log).queryByText("hello from scratch")).toBeNull();
+    expect(within(log).getByText(/users\.get/)).toBeTruthy();
+    // result viewer and timeline
+    await user.click(getByRole("tab", { name: "Result" }));
+    const res = await findByRole("region", { name: "Result" });
+    expect(within(res).getByText("true")).toBeTruthy();
+    expect(within(res).getByText("3")).toBeTruthy();
+    await user.click(getByRole("tab", { name: "Timeline" }));
+    expect(await findByText("users.get", { selector: "span" })).toBeTruthy();
+    // recent scratches are kept in this browser, per env
+    const stored = JSON.parse(localStorage.getItem("ket.scratchpad.recent.env_staging") ?? "[]");
+    expect(stored[0]).toMatchObject({ source: 'console.log("x")', lang: "ts" });
+  });
+
+  it("runs with Mod+Enter from the editor", async () => {
+    const a = api({}, { [path("env_staging")]: () => FULL });
+    const { findByRole } = renderRoute(`${STG}/scratchpad`, { api: a });
+    const src = await findByRole("textbox", { name: "Scratch source" }, SLOW);
+    fireEvent.keyDown(src, { key: "Enter", ctrlKey: true });
+    await waitFor(() => expect(runs(a)).toHaveLength(1));
+  });
+
+  it("asks before a production run with writes and sends allow_writes + confirm", async () => {
+    const a = api({}, { [path("env_production")]: () => FULL });
+    const { findByRole, getByRole, findByText, user } = renderRoute(`${PROD}/scratchpad`, {
+      api: a,
+    });
+    await findByRole("textbox", { name: "Scratch source" }, SLOW);
+    await user.click(getByRole("switch", { name: "Allow writes" }));
+    expect(await findByText(/you confirm before it starts/)).toBeTruthy();
+    await user.click(getByRole("button", { name: "Run" }));
+    const dialog = await findByRole("alertdialog");
+    expect(runs(a)).toHaveLength(0);
+    const go = within(dialog).getByRole("button", { name: "Run with writes" });
+    expect((go as HTMLButtonElement).disabled).toBe(true);
+    await user.click(within(dialog).getByRole("checkbox"));
+    await user.click(go);
+    await waitFor(() => expect(runs(a)).toHaveLength(1));
+    expect(runs(a)[0]).toMatchObject({ allow_writes: true, confirm: true });
+  });
+
+  it("cancels a running scratch", async () => {
+    const ch = channel();
+    let cancelled: OpInput | null = null;
+    const a = api(
+      {
+        "scripts.scratch_cancel": (i: OpInput) => {
+          cancelled = i;
+          ch.push(ev("done", { outcome: "cancelled", cpu_us: 10, wall_us: 20 }));
+          return { ok: true };
+        },
+      } as Ops,
+      { [path("env_staging")]: () => ch.iter() },
+    );
+    const { findByRole, getByRole, findByText, user } = renderRoute(`${STG}/scratchpad`, {
+      api: a,
+    });
+    await findByRole("textbox", { name: "Scratch source" }, SLOW);
+    await user.click(getByRole("button", { name: "Run" }));
+    ch.push(ev("log", { message: "working", t_us: 5 }));
+    expect(await findByText("working")).toBeTruthy();
+    await user.click(await findByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(cancelled).toEqual({ env_id: "env_staging", run_id: "scr_run_1" }));
+    expect(await findByText("Cancelled", { selector: "[data-slot=badge]" })).toBeTruthy();
+    expect(getByRole("button", { name: "Run" })).toBeTruthy();
+  });
+
+  it("shows a script error from the stream", async () => {
+    const a = api(
+      {},
+      {
+        [path("env_staging")]: () => [
+          ev("log", { message: "before", t_us: 1 }),
+          ev("error", { code: "script_error", message: "boom", details: { stack: "at main:1" } }),
+        ],
+      },
+    );
+    const { findByRole, getByRole, findByText, user } = renderRoute(`${STG}/scratchpad`, {
+      api: a,
+    });
+    await findByRole("textbox", { name: "Scratch source" }, SLOW);
+    await user.click(getByRole("button", { name: "Run" }));
+    expect(await findByText("script_error: boom")).toBeTruthy();
+    expect(await findByText("at main:1")).toBeTruthy();
+    expect(await findByText("Failed", { selector: "[data-slot=badge]" })).toBeTruthy();
+  });
+
+  it("explains a read-only refusal", async () => {
+    const a = api({
+      "scripts.scratch_run": () => {
+        throw new ApiError(403, "forbidden", "nope", { reason: "scratch_read_only" });
+      },
+    } as Ops);
+    const { findByRole, getByRole, user } = renderRoute(`${STG}/scratchpad`, { api: a });
+    await findByRole("textbox", { name: "Scratch source" }, SLOW);
+    await user.click(getByRole("button", { name: "Run" }));
+    expect((await findByRole("alert")).textContent).toContain("Allow writes");
+  });
+
+  it("starts with the page context from the URL and sends it", async () => {
+    const a = api({}, { [path("env_staging")]: () => FULL });
+    const { findByRole, getByRole, getByText, user } = renderRoute(
+      `${STG}/scratchpad?kind=user&id=usr_ada`,
+      { api: a },
+    );
+    const src = (await findByRole(
+      "textbox",
+      { name: "Scratch source" },
+      SLOW,
+    )) as HTMLTextAreaElement;
+    expect(src.value.split("\n")[0]).toBe('const u = await utils.scratchpad.user("usr_ada");');
+    expect(getByText("user: usr_ada")).toBeTruthy();
+    await user.click(getByRole("button", { name: "Run" }));
+    await waitFor(() =>
+      expect(runs(a)[0]).toMatchObject({ context: { kind: "user", id: "usr_ada" } }),
+    );
+  });
+
+  it("restores a recent scratch", async () => {
+    localStorage.setItem(
+      "ket.scratchpad.recent.env_staging",
+      JSON.stringify([{ source: "return 42;\n", lang: "js", at: Date.UTC(2026, 10, 1) }]),
+    );
+    const { findByRole, getByRole, user } = renderRoute(`${STG}/scratchpad`, { api: api() });
+    const src = (await findByRole(
+      "textbox",
+      { name: "Scratch source" },
+      SLOW,
+    )) as HTMLTextAreaElement;
+    await user.click(getByRole("tab", { name: "Recent" }));
+    await user.click(await findByRole("button", { name: /return 42;/ }));
+    expect(src.value).toBe("return 42;\n");
+  });
+
+  it("saves the scratch as a script draft and opens it", async () => {
+    let promoted: OpInput | null = null;
+    const a = api({
+      "scripts.scratch_promote": (i: OpInput) => {
+        promoted = i;
+        return { script: { id: "scr_9" } };
+      },
+      "scripts.get": () => ({ id: "scr_9", slug: "tmp", name: "Tmp", runtime: "js", live: [] }),
+    } as Ops);
+    const { findByRole, getByRole, user, router } = renderRoute(`${STG}/scratchpad`, { api: a });
+    await findByRole("textbox", { name: "Scratch source" }, SLOW);
+    await user.click(getByRole("button", { name: "Save as script" }));
+    const dialog = await findByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Script name"), "Tmp");
+    await user.click(within(dialog).getByRole("button", { name: "Create draft" }));
+    await waitFor(() => expect(promoted).toMatchObject({ env_id: "env_staging", name: "Tmp" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`${STG}/scripts/scr_9`));
+  });
+
+  it("is a no-access state without scripts:test", async () => {
+    const m = me({
+      orgs: [org("acme", [project("app", [env("staging", "staging")], ["scripts:read"])])],
+    });
+    const { findByText } = renderRoute(`${STG}/scratchpad`, { api: api({}, {}, m) });
+    expect(await findByText("No access")).toBeTruthy();
+  });
+});
+
+describe("Open in scratchpad", () => {
+  it("links the user page to the scratchpad with its context", async () => {
+    const a = api({
+      "users.get": () => ({
+        user_id: "usr_ada",
+        distinct_ids: [],
+        properties: {},
+        first_seen: null,
+        last_seen: null,
+      }),
+    } as Ops);
+    const { findByRole } = renderRoute(`${STG}/users/usr_ada`, { api: a });
+    const link = await findByRole("link", { name: "Open in scratchpad" });
+    expect(link.getAttribute("href")).toBe(`${STG}/scratchpad?kind=user&id=usr_ada`);
+  });
+
+  it("opens the overlay from the command palette with the page's entity", async () => {
+    const a = api({
+      "flags.get": () => ({ key: "new-ui", name: "New UI", enabled: true, version: 1 }),
+      "flags.list": () => ({ flags: [], next: null }),
+    } as Ops);
+    const { findByRole, user } = renderRoute(`${STG}/flags/new-ui/settings`, { api: a });
+    await user.click(await findByRole("button", { name: /Search/ }));
+    await user.click(await findByRole("option", { name: /Open scratchpad/ }));
+    const dialog = await findByRole("dialog", { name: "Scratchpad" });
+    const src = within(dialog).getByRole("textbox", {
+      name: "Scratch source",
+    }) as HTMLTextAreaElement;
+    expect(src.value.split("\n")[0]).toBe('const f = await utils.scratchpad.flag("new-ui");');
+  });
+});

@@ -1,10 +1,12 @@
 // The insight builder (08 §2.5 `/insights/new`, `/insights/$insightId`): kind tabs, series and options on the left,
 // the result on the right. Edits re-run the query after a short pause; a long query shows its progress and can be
 // cancelled; the toolbar has refresh (skip the cache), cache info, chart type, save / save as, save as cohort.
+
 import { useNavigate } from "@tanstack/react-router";
 import { CircleAlert, Play, RefreshCw, Save, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fmtCompact, fmtDuration, fmtRatio } from "@/components/charts/format";
+import { OpenInScratchpad } from "@/components/scratchpad/open-in-scratchpad";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -158,6 +160,7 @@ export function InsightEditor({
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {saved && <OpenInScratchpad kind="insight" id={saved.id} />}
           <CacheMenu envId={env.id} canClear={canWrite} />
           <Button
             variant="outline"

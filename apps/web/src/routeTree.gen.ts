@@ -41,6 +41,7 @@ import { Route as OrgProjectEnvHooksRouteImport } from './routes/$org.$project.$
 import { Route as OrgProjectEnvJobsRouteImport } from './routes/$org.$project.$env.jobs'
 import { Route as OrgProjectEnvPropertiesRouteImport } from './routes/$org.$project.$env.properties'
 import { Route as OrgProjectEnvRevenueRouteImport } from './routes/$org.$project.$env.revenue'
+import { Route as OrgProjectEnvScratchpadRouteImport } from './routes/$org.$project.$env.scratchpad'
 import { Route as OrgProjectEnvSecretsRouteImport } from './routes/$org.$project.$env.secrets'
 import { Route as OrgProjectEnvSqlRouteImport } from './routes/$org.$project.$env.sql'
 import { Route as OrgProjectEnvUserStoreRouteImport } from './routes/$org.$project.$env.user-store'
@@ -256,6 +257,11 @@ const OrgProjectEnvPropertiesRoute = OrgProjectEnvPropertiesRouteImport.update({
 const OrgProjectEnvRevenueRoute = OrgProjectEnvRevenueRouteImport.update({
   id: '/revenue',
   path: '/revenue',
+  getParentRoute: () => OrgProjectEnvRoute,
+} as any)
+const OrgProjectEnvScratchpadRoute = OrgProjectEnvScratchpadRouteImport.update({
+  id: '/scratchpad',
+  path: '/scratchpad',
   getParentRoute: () => OrgProjectEnvRoute,
 } as any)
 const OrgProjectEnvSecretsRoute = OrgProjectEnvSecretsRouteImport.update({
@@ -620,6 +626,7 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/jobs': typeof OrgProjectEnvJobsRoute
   '/$org/$project/$env/properties': typeof OrgProjectEnvPropertiesRoute
   '/$org/$project/$env/revenue': typeof OrgProjectEnvRevenueRoute
+  '/$org/$project/$env/scratchpad': typeof OrgProjectEnvScratchpadRoute
   '/$org/$project/$env/secrets': typeof OrgProjectEnvSecretsRoute
   '/$org/$project/$env/sql': typeof OrgProjectEnvSqlRoute
   '/$org/$project/$env/user-store': typeof OrgProjectEnvUserStoreRoute
@@ -705,6 +712,7 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/jobs': typeof OrgProjectEnvJobsRoute
   '/$org/$project/$env/properties': typeof OrgProjectEnvPropertiesRoute
   '/$org/$project/$env/revenue': typeof OrgProjectEnvRevenueRoute
+  '/$org/$project/$env/scratchpad': typeof OrgProjectEnvScratchpadRoute
   '/$org/$project/$env/secrets': typeof OrgProjectEnvSecretsRoute
   '/$org/$project/$env/sql': typeof OrgProjectEnvSqlRoute
   '/$org/$project/$env/user-store': typeof OrgProjectEnvUserStoreRoute
@@ -794,6 +802,7 @@ export interface FileRoutesById {
   '/$org/$project/$env/jobs': typeof OrgProjectEnvJobsRoute
   '/$org/$project/$env/properties': typeof OrgProjectEnvPropertiesRoute
   '/$org/$project/$env/revenue': typeof OrgProjectEnvRevenueRoute
+  '/$org/$project/$env/scratchpad': typeof OrgProjectEnvScratchpadRoute
   '/$org/$project/$env/secrets': typeof OrgProjectEnvSecretsRoute
   '/$org/$project/$env/sql': typeof OrgProjectEnvSqlRoute
   '/$org/$project/$env/user-store': typeof OrgProjectEnvUserStoreRoute
@@ -886,6 +895,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/jobs'
     | '/$org/$project/$env/properties'
     | '/$org/$project/$env/revenue'
+    | '/$org/$project/$env/scratchpad'
     | '/$org/$project/$env/secrets'
     | '/$org/$project/$env/sql'
     | '/$org/$project/$env/user-store'
@@ -971,6 +981,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/jobs'
     | '/$org/$project/$env/properties'
     | '/$org/$project/$env/revenue'
+    | '/$org/$project/$env/scratchpad'
     | '/$org/$project/$env/secrets'
     | '/$org/$project/$env/sql'
     | '/$org/$project/$env/user-store'
@@ -1059,6 +1070,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/jobs'
     | '/$org/$project/$env/properties'
     | '/$org/$project/$env/revenue'
+    | '/$org/$project/$env/scratchpad'
     | '/$org/$project/$env/secrets'
     | '/$org/$project/$env/sql'
     | '/$org/$project/$env/user-store'
@@ -1352,6 +1364,13 @@ declare module '@tanstack/react-router' {
       path: '/revenue'
       fullPath: '/$org/$project/$env/revenue'
       preLoaderRoute: typeof OrgProjectEnvRevenueRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/scratchpad': {
+      id: '/$org/$project/$env/scratchpad'
+      path: '/scratchpad'
+      fullPath: '/$org/$project/$env/scratchpad'
+      preLoaderRoute: typeof OrgProjectEnvScratchpadRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
     '/$org/$project/$env/secrets': {
@@ -1814,6 +1833,7 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvJobsRoute: typeof OrgProjectEnvJobsRoute
   OrgProjectEnvPropertiesRoute: typeof OrgProjectEnvPropertiesRoute
   OrgProjectEnvRevenueRoute: typeof OrgProjectEnvRevenueRoute
+  OrgProjectEnvScratchpadRoute: typeof OrgProjectEnvScratchpadRoute
   OrgProjectEnvSecretsRoute: typeof OrgProjectEnvSecretsRoute
   OrgProjectEnvSqlRoute: typeof OrgProjectEnvSqlRoute
   OrgProjectEnvUserStoreRoute: typeof OrgProjectEnvUserStoreRoute
@@ -1866,6 +1886,7 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvJobsRoute: OrgProjectEnvJobsRoute,
   OrgProjectEnvPropertiesRoute: OrgProjectEnvPropertiesRoute,
   OrgProjectEnvRevenueRoute: OrgProjectEnvRevenueRoute,
+  OrgProjectEnvScratchpadRoute: OrgProjectEnvScratchpadRoute,
   OrgProjectEnvSecretsRoute: OrgProjectEnvSecretsRoute,
   OrgProjectEnvSqlRoute: OrgProjectEnvSqlRoute,
   OrgProjectEnvUserStoreRoute: OrgProjectEnvUserStoreRoute,

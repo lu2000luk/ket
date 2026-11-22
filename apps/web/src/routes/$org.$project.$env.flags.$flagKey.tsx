@@ -4,6 +4,7 @@ import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import { LocalityBadge } from "@/components/flags/kex-input";
 import { useFlag, useToggle } from "@/components/flags/use-flag";
+import { OpenInScratchpad } from "@/components/scratchpad/open-in-scratchpad";
 import { QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
@@ -79,18 +80,23 @@ function FlagLayout() {
             </p>
           )}
         </div>
-        {f && (
-          <Label className="ms-auto flex shrink-0 items-center gap-2 rounded-lg border px-3 py-2">
-            <Switch
-              checked={f.enabled}
-              disabled={!can(project, "flags:write") || !!f.archived_at || toggle.isPending}
-              onCheckedChange={(enabled) =>
-                toggle.mutate({ env_id: env.id, key: flagKey, enabled })
-              }
-            />
-            {f.enabled ? t("flags.on_in", { env: env.name }) : t("flags.off_in", { env: env.name })}
-          </Label>
-        )}
+        <div className="ms-auto flex flex-wrap items-center gap-2">
+          <OpenInScratchpad kind="flag" id={flagKey} />
+          {f && (
+            <Label className="flex shrink-0 items-center gap-2 rounded-lg border px-3 py-2">
+              <Switch
+                checked={f.enabled}
+                disabled={!can(project, "flags:write") || !!f.archived_at || toggle.isPending}
+                onCheckedChange={(enabled) =>
+                  toggle.mutate({ env_id: env.id, key: flagKey, enabled })
+                }
+              />
+              {f.enabled
+                ? t("flags.on_in", { env: env.name })
+                : t("flags.off_in", { env: env.name })}
+            </Label>
+          )}
+        </div>
       </header>
       <nav aria-label={t("flags.sections")} className="flex gap-1 overflow-x-auto border-b">
         {SECTIONS.map(([sub, label]) => (

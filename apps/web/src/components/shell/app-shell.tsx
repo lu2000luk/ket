@@ -1,16 +1,19 @@
 // The dashboard chrome (08 §2.5, §2.11): sidebar, top bar with the org/project/env switcher (env-colored, production
 // red), command palette, shortcut sheet and user menu. Desktop only (OD-16): below 1280 px the page scrolls.
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { LayoutDashboard, Search } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
+import { Scratchpad } from "@/components/scratchpad/scratchpad";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogHeader, DialogPopup, DialogTitle } from "@/components/ui/dialog";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useApi } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { NAV, NAV_ITEMS } from "@/lib/nav";
+import { contextFromPath } from "@/lib/scratchpad";
 import { can, instanceQuery, type Me, type MeEnv, type MeOrg, type MeProject } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { CommandPalette } from "./command-palette";
@@ -43,7 +46,12 @@ export function AppShell({
   const [palette, setPalette] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [runner, setRunner] = useState<{ open: boolean; name?: string }>({ open: false });
+  const [scratch, setScratch] = useState(false);
   const base = envBase(scope);
+  const pathname = useLocation({ select: (l) => l.pathname });
+  // "Save as script" (or any link) navigates away: the overlay closes with the page it belonged to
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs per navigation
+  useEffect(() => setScratch(false), [pathname]);
 
   useHotkeys({
     palette: () => setPalette((o) => !o),
@@ -120,7 +128,31 @@ export function AppShell({
         scope={scope}
         onRunOp={(name) => setRunner({ open: true, name })}
         onShortcuts={() => setSheet(true)}
+        onScratchpad={() => setScratch(true)}
       />
+      {scope.org && scope.project && scope.env && (
+        <Dialog open={scratch} onOpenChange={setScratch}>
+          {/* opened from the palette (keyboard): no enter/exit motion, like the palette itself */}
+          <DialogPopup
+            className="max-h-[92vh] max-w-[min(96vw,110rem)] transition-none"
+            bottomStickOnMobile={false}
+          >
+            <DialogHeader>
+              <DialogTitle>{t("scratch.title")}</DialogTitle>
+            </DialogHeader>
+            <div className="min-h-0 overflow-auto px-6 pb-6">
+              {scratch && (
+                <Scratchpad
+                  org={scope.org}
+                  project={scope.project}
+                  env={scope.env}
+                  initialContext={contextFromPath(pathname, base)}
+                />
+              )}
+            </div>
+          </DialogPopup>
+        </Dialog>
+      )}
       <ShortcutSheet open={sheet} onOpenChange={setSheet} />
       <OpRunner
         open={runner.open}

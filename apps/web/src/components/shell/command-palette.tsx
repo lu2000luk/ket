@@ -31,6 +31,7 @@ import { type OpName, opQuery, useApi, useOpMutation } from "@/lib/api";
 import { OPS } from "@/lib/api/ops.gen";
 import { t } from "@/lib/i18n";
 import { NAV_ITEMS } from "@/lib/nav";
+import { SCRATCH_PERMISSION } from "@/lib/scratchpad";
 import { can, type MeEnv } from "@/lib/session";
 import { setTheme } from "@/lib/theme";
 import { toast } from "@/lib/toast";
@@ -67,12 +68,15 @@ export function CommandPalette({
   scope,
   onRunOp,
   onShortcuts,
+  onScratchpad,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   scope: Scope;
   onRunOp: (name?: string) => void;
   onShortcuts: () => void;
+  /** opens the scratchpad overlay (08 §13) with the current page's entity as context */
+  onScratchpad?: () => void;
 }) {
   const api = useApi();
   const navigate = useNavigate();
@@ -220,6 +224,13 @@ export function CommandPalette({
         }
       });
 
+    if (onScratchpad && env && can(project, SCRATCH_PERMISSION))
+      actions.push({
+        id: "act:scratchpad",
+        label: t("palette.scratchpad"),
+        keywords: "scratch run script console js ts",
+        run: onScratchpad,
+      });
     actions.push(
       { id: "act:op", label: t("palette.run_op"), keywords: "op api call", run: () => onRunOp() },
       { id: "act:shortcuts", label: t("shortcuts.title"), hint: "?", run: onShortcuts },
