@@ -141,7 +141,7 @@ defmodule Ket.Ops.ScriptTypes.Generate do
 
   defp config(p, env_id) do
     vars = config_vars(p, nil)
-    in_env = if env_id, do: env_values(vars, env_id), else: MapSet.new()
+    in_env = if env_id, do: ConfigVars.set_in(Enum.map(vars, & &1.id), env_id), else: MapSet.new()
 
     for v <- vars do
       set? = v.default_value != nil or MapSet.member?(in_env, v.id)
@@ -155,13 +155,6 @@ defmodule Ket.Ops.ScriptTypes.Generate do
       {:ok, {rows, next}} -> rows ++ config_vars(p, next)
       _ -> []
     end
-  end
-
-  defp env_values(vars, env_id) do
-    for {id, vals} <- ConfigVars.values(Enum.map(vars, & &1.id)),
-        Enum.any?(vals, &(&1.env_id == env_id)),
-        into: MapSet.new(),
-        do: id
   end
 
   defp config_type(:string), do: "string"

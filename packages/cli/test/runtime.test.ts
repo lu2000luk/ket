@@ -1,7 +1,7 @@
 // The local runtime in real workerd (03 §15.2): manifest, bridge emulator, capability and effect checks, deadlines,
 // --remote through a fake dev bridge, dry run, the egress guard, and a `ket dev` session with hot reload.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,7 +13,7 @@ import { startDev } from "../src/dev.ts";
 import { guard, remoteBridge } from "../src/local/emulator.ts";
 import * as fixtures from "../src/local/fixtures.ts";
 import { LocalRuntime } from "../src/local/runtime.ts";
-import { fakeKet } from "./fake-server.ts";
+import { fakeKet, problem } from "./fake-server.ts";
 
 const tmp = mkdtempSync(join(tmpdir(), "ket-rt-"));
 after(() => rmSync(tmp, { recursive: true, force: true }));
@@ -247,4 +247,59 @@ test("ket dev via main starts and stops cleanly", async () => {
   });
   assert.equal(code, 0, out);
   assert.match(out, /ket dev: http:\/\/127\.0\.0\.1:\d+/);
+});
+
+test("ket dev re-runs ket types on --types-interval: prints changes only, reports a failure once", async () => {
+  const dir = join(tmp, "devtypes");
+  mkdirSync(join(dir, "scripts"), { recursive: true });
+  writeFileSync(join(dir, "scripts", "a.ts"), "crash.report = async () => {};\n");
+  // per request: startup v1, a tick unchanged, two failing ticks, then v2
+  const answers = ["v1", "v1", "fail", "fail", "v2"];
+  let n = 0;
+  const srv = await fakeKet({
+    "GET /api/v1/projects/:project_id/script-types": () => {
+      const v = answers[Math.min(n++, answers.length - 1)];
+      return v === "fail"
+        ? problem(503, "unavailable", "down")
+        : { body: { env_d_ts: `// ${v}\n`, counts: {} } };
+    },
+    "GET /api/v1/projects/:project_id/scripts/runtime": () => ({
+      body: { workerd_version: "x", api_versions: ["2026-11"] },
+    }),
+  });
+  writeFileSync(join(dir, "ket.config.json"), JSON.stringify({ url: srv.url, project: "prj_1" }));
+  process.env.KET_TOKEN = "ket_sat_test";
+  let out = "";
+  let err = "";
+  let done: () => void = () => {};
+  const until = new Promise<void>((ok) => (done = ok));
+  try {
+    const code = await main(["dev", "--port", "0", "--types-interval", "0.01"], {
+      out: (s) => {
+        out += s;
+        if (s.startsWith("types: wrote")) done();
+      },
+      err: (s) => (err += s),
+      cwd: dir,
+      until,
+    });
+    assert.equal(code, 0, err);
+    assert.equal(out.match(/types: /g)?.length, 1, out);
+    assert.match(out, /types: wrote .*env\.d\.ts/);
+    assert.equal(err.match(/types: refresh failed/g)?.length, 1, err);
+    assert.match(err, /types: refreshing again/);
+    assert.equal(readFileSync(join(dir, ".ket", "env.d.ts"), "utf8"), "// v2\n");
+
+    const bad = await main(["dev", "--types-interval", "10s"], {
+      out: () => {},
+      err: (s) => (err += s),
+      cwd: dir,
+      until: Promise.resolve(),
+    });
+    assert.equal(bad, 1);
+    assert.match(err, /--types-interval takes seconds/);
+  } finally {
+    delete process.env.KET_TOKEN;
+    await srv.close();
+  }
 });
