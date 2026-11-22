@@ -18,6 +18,8 @@ target/
 .env.*
 !.env.example
 .tanstack/
+# dev-win demo keys (scripts/dev-win)
+/.dev/
 /server/tmp/
 test-results/
 playwright-report/

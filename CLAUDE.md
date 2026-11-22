@@ -19,7 +19,7 @@ Layout (docs/plan/01-architecture.md §3.1): `server/` is the single Mix project
 
 ## Windows
 
-`argon2_elixir` needs a C toolchain (on Windows: MSVC `nmake`/`cl`) and `muontrap` is POSIX only, so `mix compile` of the server does not complete on plain Windows. On Windows run every mix command through `scripts/dmix` (Git Bash), e.g. `scripts/dmix deps.get`, `MIX_ENV=test scripts/dmix test`. It runs the pinned Linux image (Elixir, OTP, C, Rust 1.100) with `deps/` and `_build/` in per-checkout Docker volumes, so builds are incremental. Inside the container the dev deps are at host `$KET_DEPS_HOST` (`host.docker.internal`); test config must read the host from `KET_DEPS_HOST`, defaulting to `127.0.0.1`.
+`argon2_elixir` needs a C toolchain (on Windows: MSVC `nmake`/`cl`) and `muontrap` is POSIX only, so `mix compile` of the server does not complete on plain Windows. On Windows run every mix command through `scripts/dmix` (Git Bash), e.g. `scripts/dmix deps.get`, `MIX_ENV=test scripts/dmix test`. It runs the pinned Linux image (Elixir, OTP, C, Rust 1.100) with `deps/` and `_build/` in per-checkout Docker volumes, so builds are incremental. `just dev-win` runs the whole system in dev mode (server in that image on :18090, dashboard on Vite at http://localhost:5180, data in `ket_dev`); `just dev-seed` fills it with demo data (login and keys in `.dev/`). Inside the container the dev deps are at host `$KET_DEPS_HOST` (`host.docker.internal`); test config must read the host from `KET_DEPS_HOST`, defaulting to `127.0.0.1`.
 
 ## Owner rulings (docs/plan/10-decisions.md Part 2, binding)
 

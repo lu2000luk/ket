@@ -2,7 +2,7 @@
 # Run mix for server/ in a pinned Linux container (argon2_elixir/muontrap don't build on plain Windows).
 # deps/, _build/, the NIF .so files and each crate's cargo target/ (ket_wire, ket_native) live in per-checkout Docker volumes (native VM disk, incremental), seeded from the
 # main checkout's volumes on first use so a fresh worktree starts compiled.
-# Usage: scripts/dmix <mix args...>   e.g. MIX_ENV=test scripts/dmix test
+# Usage: scripts/dmix <mix args...>   e.g. MIX_ENV=test scripts/dmix test (DMIX_BIN runs another command, e.g. elixir)
 set -e
 root=$(cd "$(dirname "$0")/.." && (pwd -W 2>/dev/null || pwd))
 key=$(basename "$root" | tr -c 'a-zA-Z0-9_.\n-' '-')
@@ -23,4 +23,4 @@ MSYS_NO_PATHCONV=1 exec docker run --rm -i $test_env \
   -v "ket-nif-$key:/repo/server/priv/native" -v "ket-target-$key:/repo/server/native/ket_wire/target" \
   -v "ket-ntarget-$key:/repo/server/native/ket_native/target" \
   -v ket-hex:/root/.hex -v ket-cargo:/usr/local/cargo/registry \
-  $DMIX_DOCKER_ARGS -w /repo/server -e MIX_ENV -e KET_DEPS_HOST=host.docker.internal $img mix "$@"
+  $DMIX_DOCKER_ARGS -w /repo/server -e MIX_ENV -e KET_DEPS_HOST=host.docker.internal $img ${DMIX_BIN:-mix} "$@"

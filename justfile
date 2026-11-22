@@ -7,6 +7,28 @@ dev:
     {{dev_deps}} up -d --wait
     cd server && iex -S mix
 
+# Windows (Git Bash): server in the dmix container on :18090, dashboard on Vite at http://localhost:5180
+dev-win:
+    scripts/dev-win up
+
+# Fill the dev database with demo data: org/project/envs, owner login, keys, users, 30 days of events, flags,
+# cohorts, insights (SEED_USERS=200 SEED_DAYS=30); re-run to add more users and events
+dev-seed:
+    scripts/dev-win seed
+
+# dev-win helpers: remote IEx shell, server log, stop, wipe ket_dev
+dev-iex:
+    scripts/dev-win iex
+
+dev-logs:
+    scripts/dev-win logs
+
+dev-stop:
+    scripts/dev-win stop
+
+dev-reset:
+    scripts/dev-win reset
+
 # Elixir and JS test suites
 test:
     cd server && mix test
