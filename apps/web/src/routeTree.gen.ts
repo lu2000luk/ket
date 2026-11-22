@@ -26,7 +26,16 @@ import { Route as OrgProjectEnvRouteImport } from './routes/$org.$project.$env'
 import { Route as OrgSettingsSplatRouteImport } from './routes/$org.settings.$'
 import { Route as OrgProjectEnvIndexRouteImport } from './routes/$org.$project.$env.index'
 import { Route as OrgProjectEnvSplatRouteImport } from './routes/$org.$project.$env.$'
+import { Route as OrgProjectEnvFlagsIndexRouteImport } from './routes/$org.$project.$env.flags.index'
+import { Route as OrgProjectEnvFlagsFlagKeyRouteImport } from './routes/$org.$project.$env.flags.$flagKey'
 import { Route as OrgProjectEnvScriptsScriptIdRouteImport } from './routes/$org.$project.$env.scripts.$scriptId'
+import { Route as OrgProjectEnvFlagsFlagKeyIndexRouteImport } from './routes/$org.$project.$env.flags.$flagKey.index'
+import { Route as OrgProjectEnvFlagsFlagKeyEnvironmentsRouteImport } from './routes/$org.$project.$env.flags.$flagKey.environments'
+import { Route as OrgProjectEnvFlagsFlagKeyExplainRouteImport } from './routes/$org.$project.$env.flags.$flagKey.explain'
+import { Route as OrgProjectEnvFlagsFlagKeyHistoryRouteImport } from './routes/$org.$project.$env.flags.$flagKey.history'
+import { Route as OrgProjectEnvFlagsFlagKeySettingsRouteImport } from './routes/$org.$project.$env.flags.$flagKey.settings'
+import { Route as OrgProjectEnvFlagsFlagKeyUsageRouteImport } from './routes/$org.$project.$env.flags.$flagKey.usage'
+import { Route as OrgProjectEnvFlagsFlagKeyVariantsRouteImport } from './routes/$org.$project.$env.flags.$flagKey.variants'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -113,11 +122,64 @@ const OrgProjectEnvSplatRoute = OrgProjectEnvSplatRouteImport.update({
   path: '/$',
   getParentRoute: () => OrgProjectEnvRoute,
 } as any)
+const OrgProjectEnvFlagsIndexRoute = OrgProjectEnvFlagsIndexRouteImport.update({
+  id: '/flags/',
+  path: '/flags/',
+  getParentRoute: () => OrgProjectEnvRoute,
+} as any)
+const OrgProjectEnvFlagsFlagKeyRoute =
+  OrgProjectEnvFlagsFlagKeyRouteImport.update({
+    id: '/flags/$flagKey',
+    path: '/flags/$flagKey',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvScriptsScriptIdRoute =
   OrgProjectEnvScriptsScriptIdRouteImport.update({
     id: '/scripts/$scriptId',
     path: '/scripts/$scriptId',
     getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvFlagsFlagKeyIndexRoute =
+  OrgProjectEnvFlagsFlagKeyIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => OrgProjectEnvFlagsFlagKeyRoute,
+  } as any)
+const OrgProjectEnvFlagsFlagKeyEnvironmentsRoute =
+  OrgProjectEnvFlagsFlagKeyEnvironmentsRouteImport.update({
+    id: '/environments',
+    path: '/environments',
+    getParentRoute: () => OrgProjectEnvFlagsFlagKeyRoute,
+  } as any)
+const OrgProjectEnvFlagsFlagKeyExplainRoute =
+  OrgProjectEnvFlagsFlagKeyExplainRouteImport.update({
+    id: '/explain',
+    path: '/explain',
+    getParentRoute: () => OrgProjectEnvFlagsFlagKeyRoute,
+  } as any)
+const OrgProjectEnvFlagsFlagKeyHistoryRoute =
+  OrgProjectEnvFlagsFlagKeyHistoryRouteImport.update({
+    id: '/history',
+    path: '/history',
+    getParentRoute: () => OrgProjectEnvFlagsFlagKeyRoute,
+  } as any)
+const OrgProjectEnvFlagsFlagKeySettingsRoute =
+  OrgProjectEnvFlagsFlagKeySettingsRouteImport.update({
+    id: '/settings',
+    path: '/settings',
+    getParentRoute: () => OrgProjectEnvFlagsFlagKeyRoute,
+  } as any)
+const OrgProjectEnvFlagsFlagKeyUsageRoute =
+  OrgProjectEnvFlagsFlagKeyUsageRouteImport.update({
+    id: '/usage',
+    path: '/usage',
+    getParentRoute: () => OrgProjectEnvFlagsFlagKeyRoute,
+  } as any)
+const OrgProjectEnvFlagsFlagKeyVariantsRoute =
+  OrgProjectEnvFlagsFlagKeyVariantsRouteImport.update({
+    id: '/variants',
+    path: '/variants',
+    getParentRoute: () => OrgProjectEnvFlagsFlagKeyRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
@@ -138,7 +200,16 @@ export interface FileRoutesByFullPath {
   '/$org/$project/': typeof OrgProjectIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
   '/$org/$project/$env/': typeof OrgProjectEnvIndexRoute
+  '/$org/$project/$env/flags/$flagKey': typeof OrgProjectEnvFlagsFlagKeyRouteWithChildren
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRoute
+  '/$org/$project/$env/flags/': typeof OrgProjectEnvFlagsIndexRoute
+  '/$org/$project/$env/flags/$flagKey/environments': typeof OrgProjectEnvFlagsFlagKeyEnvironmentsRoute
+  '/$org/$project/$env/flags/$flagKey/explain': typeof OrgProjectEnvFlagsFlagKeyExplainRoute
+  '/$org/$project/$env/flags/$flagKey/history': typeof OrgProjectEnvFlagsFlagKeyHistoryRoute
+  '/$org/$project/$env/flags/$flagKey/settings': typeof OrgProjectEnvFlagsFlagKeySettingsRoute
+  '/$org/$project/$env/flags/$flagKey/usage': typeof OrgProjectEnvFlagsFlagKeyUsageRoute
+  '/$org/$project/$env/flags/$flagKey/variants': typeof OrgProjectEnvFlagsFlagKeyVariantsRoute
+  '/$org/$project/$env/flags/$flagKey/': typeof OrgProjectEnvFlagsFlagKeyIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -155,6 +226,14 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
   '/$org/$project/$env': typeof OrgProjectEnvIndexRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRoute
+  '/$org/$project/$env/flags': typeof OrgProjectEnvFlagsIndexRoute
+  '/$org/$project/$env/flags/$flagKey/environments': typeof OrgProjectEnvFlagsFlagKeyEnvironmentsRoute
+  '/$org/$project/$env/flags/$flagKey/explain': typeof OrgProjectEnvFlagsFlagKeyExplainRoute
+  '/$org/$project/$env/flags/$flagKey/history': typeof OrgProjectEnvFlagsFlagKeyHistoryRoute
+  '/$org/$project/$env/flags/$flagKey/settings': typeof OrgProjectEnvFlagsFlagKeySettingsRoute
+  '/$org/$project/$env/flags/$flagKey/usage': typeof OrgProjectEnvFlagsFlagKeyUsageRoute
+  '/$org/$project/$env/flags/$flagKey/variants': typeof OrgProjectEnvFlagsFlagKeyVariantsRoute
+  '/$org/$project/$env/flags/$flagKey': typeof OrgProjectEnvFlagsFlagKeyIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -175,7 +254,16 @@ export interface FileRoutesById {
   '/$org/$project/': typeof OrgProjectIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
   '/$org/$project/$env/': typeof OrgProjectEnvIndexRoute
+  '/$org/$project/$env/flags/$flagKey': typeof OrgProjectEnvFlagsFlagKeyRouteWithChildren
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRoute
+  '/$org/$project/$env/flags/': typeof OrgProjectEnvFlagsIndexRoute
+  '/$org/$project/$env/flags/$flagKey/environments': typeof OrgProjectEnvFlagsFlagKeyEnvironmentsRoute
+  '/$org/$project/$env/flags/$flagKey/explain': typeof OrgProjectEnvFlagsFlagKeyExplainRoute
+  '/$org/$project/$env/flags/$flagKey/history': typeof OrgProjectEnvFlagsFlagKeyHistoryRoute
+  '/$org/$project/$env/flags/$flagKey/settings': typeof OrgProjectEnvFlagsFlagKeySettingsRoute
+  '/$org/$project/$env/flags/$flagKey/usage': typeof OrgProjectEnvFlagsFlagKeyUsageRoute
+  '/$org/$project/$env/flags/$flagKey/variants': typeof OrgProjectEnvFlagsFlagKeyVariantsRoute
+  '/$org/$project/$env/flags/$flagKey/': typeof OrgProjectEnvFlagsFlagKeyIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -197,7 +285,16 @@ export interface FileRouteTypes {
     | '/$org/$project/'
     | '/$org/$project/$env/$'
     | '/$org/$project/$env/'
+    | '/$org/$project/$env/flags/$flagKey'
     | '/$org/$project/$env/scripts/$scriptId'
+    | '/$org/$project/$env/flags/'
+    | '/$org/$project/$env/flags/$flagKey/environments'
+    | '/$org/$project/$env/flags/$flagKey/explain'
+    | '/$org/$project/$env/flags/$flagKey/history'
+    | '/$org/$project/$env/flags/$flagKey/settings'
+    | '/$org/$project/$env/flags/$flagKey/usage'
+    | '/$org/$project/$env/flags/$flagKey/variants'
+    | '/$org/$project/$env/flags/$flagKey/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -214,6 +311,14 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/$'
     | '/$org/$project/$env'
     | '/$org/$project/$env/scripts/$scriptId'
+    | '/$org/$project/$env/flags'
+    | '/$org/$project/$env/flags/$flagKey/environments'
+    | '/$org/$project/$env/flags/$flagKey/explain'
+    | '/$org/$project/$env/flags/$flagKey/history'
+    | '/$org/$project/$env/flags/$flagKey/settings'
+    | '/$org/$project/$env/flags/$flagKey/usage'
+    | '/$org/$project/$env/flags/$flagKey/variants'
+    | '/$org/$project/$env/flags/$flagKey'
   id:
     | '__root__'
     | '/'
@@ -233,7 +338,16 @@ export interface FileRouteTypes {
     | '/$org/$project/'
     | '/$org/$project/$env/$'
     | '/$org/$project/$env/'
+    | '/$org/$project/$env/flags/$flagKey'
     | '/$org/$project/$env/scripts/$scriptId'
+    | '/$org/$project/$env/flags/'
+    | '/$org/$project/$env/flags/$flagKey/environments'
+    | '/$org/$project/$env/flags/$flagKey/explain'
+    | '/$org/$project/$env/flags/$flagKey/history'
+    | '/$org/$project/$env/flags/$flagKey/settings'
+    | '/$org/$project/$env/flags/$flagKey/usage'
+    | '/$org/$project/$env/flags/$flagKey/variants'
+    | '/$org/$project/$env/flags/$flagKey/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -366,6 +480,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvSplatRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/flags/': {
+      id: '/$org/$project/$env/flags/'
+      path: '/flags'
+      fullPath: '/$org/$project/$env/flags/'
+      preLoaderRoute: typeof OrgProjectEnvFlagsIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/flags/$flagKey': {
+      id: '/$org/$project/$env/flags/$flagKey'
+      path: '/flags/$flagKey'
+      fullPath: '/$org/$project/$env/flags/$flagKey'
+      preLoaderRoute: typeof OrgProjectEnvFlagsFlagKeyRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/scripts/$scriptId': {
       id: '/$org/$project/$env/scripts/$scriptId'
       path: '/scripts/$scriptId'
@@ -373,19 +501,103 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvScriptsScriptIdRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/flags/$flagKey/': {
+      id: '/$org/$project/$env/flags/$flagKey/'
+      path: '/'
+      fullPath: '/$org/$project/$env/flags/$flagKey/'
+      preLoaderRoute: typeof OrgProjectEnvFlagsFlagKeyIndexRouteImport
+      parentRoute: typeof OrgProjectEnvFlagsFlagKeyRoute
+    }
+    '/$org/$project/$env/flags/$flagKey/environments': {
+      id: '/$org/$project/$env/flags/$flagKey/environments'
+      path: '/environments'
+      fullPath: '/$org/$project/$env/flags/$flagKey/environments'
+      preLoaderRoute: typeof OrgProjectEnvFlagsFlagKeyEnvironmentsRouteImport
+      parentRoute: typeof OrgProjectEnvFlagsFlagKeyRoute
+    }
+    '/$org/$project/$env/flags/$flagKey/explain': {
+      id: '/$org/$project/$env/flags/$flagKey/explain'
+      path: '/explain'
+      fullPath: '/$org/$project/$env/flags/$flagKey/explain'
+      preLoaderRoute: typeof OrgProjectEnvFlagsFlagKeyExplainRouteImport
+      parentRoute: typeof OrgProjectEnvFlagsFlagKeyRoute
+    }
+    '/$org/$project/$env/flags/$flagKey/history': {
+      id: '/$org/$project/$env/flags/$flagKey/history'
+      path: '/history'
+      fullPath: '/$org/$project/$env/flags/$flagKey/history'
+      preLoaderRoute: typeof OrgProjectEnvFlagsFlagKeyHistoryRouteImport
+      parentRoute: typeof OrgProjectEnvFlagsFlagKeyRoute
+    }
+    '/$org/$project/$env/flags/$flagKey/settings': {
+      id: '/$org/$project/$env/flags/$flagKey/settings'
+      path: '/settings'
+      fullPath: '/$org/$project/$env/flags/$flagKey/settings'
+      preLoaderRoute: typeof OrgProjectEnvFlagsFlagKeySettingsRouteImport
+      parentRoute: typeof OrgProjectEnvFlagsFlagKeyRoute
+    }
+    '/$org/$project/$env/flags/$flagKey/usage': {
+      id: '/$org/$project/$env/flags/$flagKey/usage'
+      path: '/usage'
+      fullPath: '/$org/$project/$env/flags/$flagKey/usage'
+      preLoaderRoute: typeof OrgProjectEnvFlagsFlagKeyUsageRouteImport
+      parentRoute: typeof OrgProjectEnvFlagsFlagKeyRoute
+    }
+    '/$org/$project/$env/flags/$flagKey/variants': {
+      id: '/$org/$project/$env/flags/$flagKey/variants'
+      path: '/variants'
+      fullPath: '/$org/$project/$env/flags/$flagKey/variants'
+      preLoaderRoute: typeof OrgProjectEnvFlagsFlagKeyVariantsRouteImport
+      parentRoute: typeof OrgProjectEnvFlagsFlagKeyRoute
+    }
   }
 }
+
+interface OrgProjectEnvFlagsFlagKeyRouteChildren {
+  OrgProjectEnvFlagsFlagKeyEnvironmentsRoute: typeof OrgProjectEnvFlagsFlagKeyEnvironmentsRoute
+  OrgProjectEnvFlagsFlagKeyExplainRoute: typeof OrgProjectEnvFlagsFlagKeyExplainRoute
+  OrgProjectEnvFlagsFlagKeyHistoryRoute: typeof OrgProjectEnvFlagsFlagKeyHistoryRoute
+  OrgProjectEnvFlagsFlagKeySettingsRoute: typeof OrgProjectEnvFlagsFlagKeySettingsRoute
+  OrgProjectEnvFlagsFlagKeyUsageRoute: typeof OrgProjectEnvFlagsFlagKeyUsageRoute
+  OrgProjectEnvFlagsFlagKeyVariantsRoute: typeof OrgProjectEnvFlagsFlagKeyVariantsRoute
+  OrgProjectEnvFlagsFlagKeyIndexRoute: typeof OrgProjectEnvFlagsFlagKeyIndexRoute
+}
+
+const OrgProjectEnvFlagsFlagKeyRouteChildren: OrgProjectEnvFlagsFlagKeyRouteChildren =
+  {
+    OrgProjectEnvFlagsFlagKeyEnvironmentsRoute:
+      OrgProjectEnvFlagsFlagKeyEnvironmentsRoute,
+    OrgProjectEnvFlagsFlagKeyExplainRoute:
+      OrgProjectEnvFlagsFlagKeyExplainRoute,
+    OrgProjectEnvFlagsFlagKeyHistoryRoute:
+      OrgProjectEnvFlagsFlagKeyHistoryRoute,
+    OrgProjectEnvFlagsFlagKeySettingsRoute:
+      OrgProjectEnvFlagsFlagKeySettingsRoute,
+    OrgProjectEnvFlagsFlagKeyUsageRoute: OrgProjectEnvFlagsFlagKeyUsageRoute,
+    OrgProjectEnvFlagsFlagKeyVariantsRoute:
+      OrgProjectEnvFlagsFlagKeyVariantsRoute,
+    OrgProjectEnvFlagsFlagKeyIndexRoute: OrgProjectEnvFlagsFlagKeyIndexRoute,
+  }
+
+const OrgProjectEnvFlagsFlagKeyRouteWithChildren =
+  OrgProjectEnvFlagsFlagKeyRoute._addFileChildren(
+    OrgProjectEnvFlagsFlagKeyRouteChildren,
+  )
 
 interface OrgProjectEnvRouteChildren {
   OrgProjectEnvSplatRoute: typeof OrgProjectEnvSplatRoute
   OrgProjectEnvIndexRoute: typeof OrgProjectEnvIndexRoute
+  OrgProjectEnvFlagsFlagKeyRoute: typeof OrgProjectEnvFlagsFlagKeyRouteWithChildren
   OrgProjectEnvScriptsScriptIdRoute: typeof OrgProjectEnvScriptsScriptIdRoute
+  OrgProjectEnvFlagsIndexRoute: typeof OrgProjectEnvFlagsIndexRoute
 }
 
 const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvSplatRoute: OrgProjectEnvSplatRoute,
   OrgProjectEnvIndexRoute: OrgProjectEnvIndexRoute,
+  OrgProjectEnvFlagsFlagKeyRoute: OrgProjectEnvFlagsFlagKeyRouteWithChildren,
   OrgProjectEnvScriptsScriptIdRoute: OrgProjectEnvScriptsScriptIdRoute,
+  OrgProjectEnvFlagsIndexRoute: OrgProjectEnvFlagsIndexRoute,
 }
 
 const OrgProjectEnvRouteWithChildren = OrgProjectEnvRoute._addFileChildren(
