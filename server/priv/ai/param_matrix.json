@@ -1,10 +1,37 @@
 {
   "note": "Parameter support matrix (04 §5.3, ADR-34): per apiType, ordered rows of model patterns (exact id, or a prefix ending in *); every matching row's flags are merged over the defaults, later rows win. Read by Ket.AI.ParamMatrix when Ket builds an upstream body (translation, script param changes). docs/reference/ai-parameters.md is generated from this file by `mix ket.gen.ai_params`. Facts marked verify are re-checked by `just ai-smoke` before each release.",
   "efforts": ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
-  "effort_budget_tokens": {"minimal": 1024, "low": 2048, "medium": 8192, "high": 16384, "xhigh": 32768, "max": 63999},
-  "sampling_params": ["temperature", "top_p", "top_k", "stop", "seed", "presence_penalty", "frequency_penalty", "logprobs", "top_logprobs"],
+  "effort_budget_tokens": {
+    "minimal": 1024,
+    "low": 2048,
+    "medium": 8192,
+    "high": 16384,
+    "xhigh": 32768,
+    "max": 63999
+  },
+  "sampling_params": [
+    "temperature",
+    "top_p",
+    "top_k",
+    "stop",
+    "seed",
+    "presence_penalty",
+    "frequency_penalty",
+    "logprobs",
+    "top_logprobs"
+  ],
   "defaults": {
-    "sampling": ["temperature", "top_p", "top_k", "stop", "seed", "presence_penalty", "frequency_penalty", "logprobs", "top_logprobs"],
+    "sampling": [
+      "temperature",
+      "top_p",
+      "top_k",
+      "stop",
+      "seed",
+      "presence_penalty",
+      "frequency_penalty",
+      "logprobs",
+      "top_logprobs"
+    ],
     "effort_levels": ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
     "thinking_required": false,
     "budget_tokens": false,
@@ -14,36 +41,161 @@
     "video_input": false,
     "file_input": true,
     "thought_signatures": false,
-    "default_max_tokens": {"non_stream": 16000, "stream": 64000},
+    "default_max_tokens": { "non_stream": 16000, "stream": 64000 },
     "max_output": null
   },
   "api_types": {
     "openrouter": [
-      {"match": "*", "note": "OpenRouter normalizes parameters per upstream itself and drops what a model does not take; provider.require_parameters is forwarded instead of a Ket 400", "flags": {"budget_tokens": true, "video_input": true}}
+      {
+        "match": "*",
+        "note": "OpenRouter normalizes parameters per upstream itself and drops what a model does not take; provider.require_parameters is forwarded instead of a Ket 400",
+        "flags": { "budget_tokens": true, "video_input": true }
+      }
     ],
     "openai": [
-      {"match": "*", "note": "any OpenAI-compatible server: everything is forwarded (video_url parts too, as vLLM takes them)", "flags": {"video_input": true}},
-      {"match": "gpt-*", "note": "OpenAI GPT models: no top_k, no reasoning effort before GPT-5", "flags": {"sampling": ["temperature", "top_p", "stop", "seed", "presence_penalty", "frequency_penalty", "logprobs", "top_logprobs"], "effort_levels": [], "video_input": false}},
-      {"match": "gpt-5*", "note": "reasoning models: non-default sampling is rejected [verify]", "flags": {"sampling": ["stop", "seed", "logprobs", "top_logprobs"], "effort_levels": ["none", "minimal", "low", "medium", "high", "xhigh"]}},
-      {"match": "o1*", "flags": {"sampling": ["stop", "seed"], "effort_levels": ["low", "medium", "high"], "video_input": false}},
-      {"match": "o3*", "flags": {"sampling": ["stop", "seed"], "effort_levels": ["low", "medium", "high"], "video_input": false}},
-      {"match": "o4*", "flags": {"sampling": ["stop", "seed"], "effort_levels": ["low", "medium", "high"], "video_input": false}}
+      {
+        "match": "*",
+        "note": "any OpenAI-compatible server: everything is forwarded (video_url parts too, as vLLM takes them)",
+        "flags": { "video_input": true }
+      },
+      {
+        "match": "gpt-*",
+        "note": "OpenAI GPT models: no top_k, no reasoning effort before GPT-5",
+        "flags": {
+          "sampling": [
+            "temperature",
+            "top_p",
+            "stop",
+            "seed",
+            "presence_penalty",
+            "frequency_penalty",
+            "logprobs",
+            "top_logprobs"
+          ],
+          "effort_levels": [],
+          "video_input": false
+        }
+      },
+      {
+        "match": "gpt-5*",
+        "note": "reasoning models: non-default sampling is rejected [verify]",
+        "flags": {
+          "sampling": ["stop", "seed", "logprobs", "top_logprobs"],
+          "effort_levels": ["none", "minimal", "low", "medium", "high", "xhigh"]
+        }
+      },
+      {
+        "match": "o1*",
+        "flags": {
+          "sampling": ["stop", "seed"],
+          "effort_levels": ["low", "medium", "high"],
+          "video_input": false
+        }
+      },
+      {
+        "match": "o3*",
+        "flags": {
+          "sampling": ["stop", "seed"],
+          "effort_levels": ["low", "medium", "high"],
+          "video_input": false
+        }
+      },
+      {
+        "match": "o4*",
+        "flags": {
+          "sampling": ["stop", "seed"],
+          "effort_levels": ["low", "medium", "high"],
+          "video_input": false
+        }
+      }
     ],
     "anthropic": [
-      {"match": "*", "note": "older Claude models: sampling and budget_tokens thinking, no effort levels", "flags": {"sampling": ["temperature", "top_p", "top_k", "stop"], "effort_levels": [], "budget_tokens": true, "mid_conversation_system": false, "audio_input": false, "max_output": 64000}},
-      {"match": "claude-opus-4*", "flags": {"max_output": 32000}},
-      {"match": "claude-sonnet-4-5*", "flags": {"effort_levels": ["low", "medium", "high"]}},
-      {"match": "claude-opus-4-5*", "flags": {"effort_levels": ["low", "medium", "high"], "max_output": 64000}},
-      {"match": "claude-sonnet-5*", "note": "current models: sampling rejected, adaptive thinking with effort [verify]", "flags": {"sampling": ["stop"], "effort_levels": ["low", "medium", "high", "xhigh", "max"], "budget_tokens": false, "mid_conversation_system": true, "max_output": 128000}},
-      {"match": "claude-opus-5*", "note": "Opus 5.5 migration guide: non-default temperature/top_p/top_k rejected, effort low..max, thinking cannot be disabled, forced tool_choice rejected with thinking on [verify]", "flags": {"sampling": ["stop"], "effort_levels": ["low", "medium", "high", "xhigh", "max"], "budget_tokens": false, "thinking_required": true, "forced_tool_choice": false, "mid_conversation_system": true, "max_output": 128000}},
-      {"match": "claude-haiku-5*", "flags": {"sampling": ["stop"], "effort_levels": ["low", "medium", "high"], "budget_tokens": false, "mid_conversation_system": true, "max_output": 64000}}
+      {
+        "match": "*",
+        "note": "older Claude models: sampling and budget_tokens thinking, no effort levels",
+        "flags": {
+          "sampling": ["temperature", "top_p", "top_k", "stop"],
+          "effort_levels": [],
+          "budget_tokens": true,
+          "mid_conversation_system": false,
+          "audio_input": false,
+          "max_output": 64000
+        }
+      },
+      { "match": "claude-opus-4*", "flags": { "max_output": 32000 } },
+      { "match": "claude-sonnet-4-5*", "flags": { "effort_levels": ["low", "medium", "high"] } },
+      {
+        "match": "claude-opus-4-5*",
+        "flags": { "effort_levels": ["low", "medium", "high"], "max_output": 64000 }
+      },
+      {
+        "match": "claude-sonnet-5*",
+        "note": "current models: sampling rejected, adaptive thinking with effort [verify]",
+        "flags": {
+          "sampling": ["stop"],
+          "effort_levels": ["low", "medium", "high", "xhigh", "max"],
+          "budget_tokens": false,
+          "mid_conversation_system": true,
+          "max_output": 128000
+        }
+      },
+      {
+        "match": "claude-opus-5*",
+        "note": "Opus 5.5 migration guide: non-default temperature/top_p/top_k rejected, effort low..max, thinking cannot be disabled, forced tool_choice rejected with thinking on [verify]",
+        "flags": {
+          "sampling": ["stop"],
+          "effort_levels": ["low", "medium", "high", "xhigh", "max"],
+          "budget_tokens": false,
+          "thinking_required": true,
+          "forced_tool_choice": false,
+          "mid_conversation_system": true,
+          "max_output": 128000
+        }
+      },
+      {
+        "match": "claude-haiku-5*",
+        "flags": {
+          "sampling": ["stop"],
+          "effort_levels": ["low", "medium", "high"],
+          "budget_tokens": false,
+          "mid_conversation_system": true,
+          "max_output": 64000
+        }
+      }
     ],
     "google": [
-      {"match": "*", "flags": {"effort_levels": ["low", "high"], "mid_conversation_system": false, "video_input": true, "max_output": 65536}},
-      {"match": "gemini-2*", "note": "2.x: thinkingBudget tokens, no levels", "flags": {"effort_levels": [], "budget_tokens": true}},
-      {"match": "gemini-2.5-pro*", "note": "thinking cannot be turned off [verify]", "flags": {"thinking_required": true}},
-      {"match": "gemini-3*", "note": "thinkingLevel; function-call turns need thought signatures [verify]", "flags": {"effort_levels": ["low", "high"], "thinking_required": true, "thought_signatures": true}},
-      {"match": "gemini-3-flash*", "flags": {"effort_levels": ["minimal", "low", "medium", "high"]}}
+      {
+        "match": "*",
+        "flags": {
+          "effort_levels": ["low", "high"],
+          "mid_conversation_system": false,
+          "video_input": true,
+          "max_output": 65536
+        }
+      },
+      {
+        "match": "gemini-2*",
+        "note": "2.x: thinkingBudget tokens, no levels",
+        "flags": { "effort_levels": [], "budget_tokens": true }
+      },
+      {
+        "match": "gemini-2.5-pro*",
+        "note": "thinking cannot be turned off [verify]",
+        "flags": { "thinking_required": true }
+      },
+      {
+        "match": "gemini-3*",
+        "note": "thinkingLevel; function-call turns need thought signatures [verify]",
+        "flags": {
+          "effort_levels": ["low", "high"],
+          "thinking_required": true,
+          "thought_signatures": true
+        }
+      },
+      {
+        "match": "gemini-3-flash*",
+        "flags": { "effort_levels": ["minimal", "low", "medium", "high"] }
+      }
     ]
   }
 }
