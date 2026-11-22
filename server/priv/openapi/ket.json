@@ -21825,7 +21825,7 @@
     "/api/v1/projects/{project_id}/git/blame": {
       "get": {
         "callbacks": {},
-        "description": "`git blame` of the text file `path` at `ref` (default `HEAD`) along first parents: `ranges` of consecutive lines\r\nwith the commit that last changed them, and those commits in `commits`. Files over 10,000 lines or binary are\r\nrefused; at most 1,000 commits are scanned (`truncated`).\r\n",
+        "description": "`git blame` of the text file `path` at `ref` (default `HEAD`) along first parents: `ranges` of consecutive lines\nwith the commit that last changed them, and those commits in `commits`. Files over 10,000 lines or binary are\nrefused; at most 1,000 commits are scanned (`truncated`).\n",
         "operationId": "git.blame",
         "parameters": [
           {
@@ -35993,7 +35993,7 @@
     "/api/v1/projects/{project_id}/git/trees/last-commits": {
       "get": {
         "callbacks": {},
-        "description": "For each entry of directory `path` (default the root) at `ref` (default `HEAD`), the newest commit along first\r\nparents that changed it, like the commit column of a GitHub file list; `latest` is the newest commit that changed\r\nthe directory at all. At most 2,000 commits are scanned (`truncated`; unattributed entries get `commit: null`).\r\nThe commits named are in `commits`.\r\n",
+        "description": "For each entry of directory `path` (default the root) at `ref` (default `HEAD`), the newest commit along first\nparents that changed it, like the commit column of a GitHub file list; `latest` is the newest commit that changed\nthe directory at all. At most 2,000 commits are scanned (`truncated`; unattributed entries get `commit: null`).\nThe commits named are in `commits`.\n",
         "operationId": "git_trees.last_commits",
         "parameters": [
           {
@@ -41739,7 +41739,7 @@
     "/api/v1/projects/{project_id}/git/commits/{sha}": {
       "get": {
         "callbacks": {},
-        "description": "Commit `sha` (any revision) and what it changed compared with its first parent, or with `base` (a compare view):\r\nper file the status, modes, blob ids and unified hunks (3 lines of context, like `git show`), and the added and\r\ndeleted line counts. Binary files and files over 1 MiB or 10,000 lines have no hunks. `path` keeps only that file\r\nor directory. At most 300 files are listed (`truncated`).\r\n",
+        "description": "Commit `sha` (any revision) and what it changed compared with its first parent, or with `base` (a compare view):\nper file the status, modes, blob ids and unified hunks (3 lines of context, like `git show`), and the added and\ndeleted line counts. Binary files and files over 1 MiB or 10,000 lines have no hunks. `path` keeps only that file\nor directory. At most 300 files are listed (`truncated`).\n",
         "operationId": "git_commits.get",
         "parameters": [
           {
