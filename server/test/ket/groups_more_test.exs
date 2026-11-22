@@ -323,14 +323,17 @@ defmodule Ket.GroupsMoreTest do
             }} =
              Ops.run("groups.list_types", c.viewer, %{"env_id" => c.env.id})
 
-    assert [a, b] = Repo.all(from e in Entry, where: e.op == "groups.update_type", order_by: e.id)
+    # ids are UUIDv7 (random within a millisecond): compare the two rows unordered
+    changes = Repo.all(from e in Entry, where: e.op == "groups.update_type", select: e.changes)
 
-    assert a.changes == %{
-             "display_name" => [nil, "Organization"],
-             "display_name_plural" => [nil, "Organizations"]
-           }
-
-    assert b.changes == %{"display_name_plural" => ["Organizations", "Orgs"]}
+    assert Enum.sort(changes) ==
+             Enum.sort([
+               %{
+                 "display_name" => [nil, "Organization"],
+                 "display_name_plural" => [nil, "Organizations"]
+               },
+               %{"display_name_plural" => ["Organizations", "Orgs"]}
+             ])
 
     # an empty string clears a label
     assert {:ok, %{display_name: nil, display_name_plural: "Orgs"}} =

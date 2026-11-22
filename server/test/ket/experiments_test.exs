@@ -432,7 +432,8 @@ defmodule Ket.ExperimentsTest do
 
       now = DateTime.utc_now()
 
-      assert {:ok, _} =
+      # the stale result is discarded (a conflict), the breach does not stop the concluded experiment
+      assert {:error, %{code: :conflict}} =
                Repo.transact_write(fn ->
                  Experiments.save(%{experiment: stale, result: res, window_end: now, now: now})
                end)
