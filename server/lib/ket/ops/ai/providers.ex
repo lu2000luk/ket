@@ -549,7 +549,7 @@ defmodule Ket.Ops.AI.Providers.Resolve do
         },
         base_url: %Schema{type: :string},
         upstream_model: %Schema{type: :string},
-        on_client_abort: %Schema{type: :string, enum: ["cancel", "drain"]},
+        on_client_abort: Ket.Ops.AI.AbortBehavior.schema(),
         key_fingerprint: %Schema{type: :string, nullable: true}
       }
     })
@@ -603,7 +603,7 @@ defmodule Ket.Ops.AI.Providers.Resolve do
          api_type: p.api_type,
          base_url: p.base_url,
          upstream_model: r.upstream_model,
-         on_client_abort: r.on_client_abort,
+         on_client_abort: Ket.AI.AbortPolicy.view(r.on_client_abort),
          key_fingerprint: p.key_fingerprint
        }}
     end

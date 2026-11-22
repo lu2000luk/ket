@@ -1,0 +1,90 @@
+defmodule Ket.AI.AbortPolicyTest do
+  # 04 §3.6 / OD-61: the stored policy forms, the KEX `when` form on the custom variable schema, resolution order
+  use ExUnit.Case, async: true
+
+  alias Ket.AI.AbortPolicy
+
+  @vars %{
+    "request" => %{"model" => "oai/gpt", "properties" => %{"resumable" => "1"}, "stream" => true},
+    "stream" => %{"elapsed_ms" => 1200, "output_tokens_est" => 2500}
+  }
+
+  test "parse accepts cancel, drain and a compiling local when expression" do
+    assert {:ok, :cancel} = AbortPolicy.parse("cancel")
+    assert {:ok, :drain} = AbortPolicy.parse(:drain)
+
+    assert {:ok, %{when: "stream.elapsed_ms > 5"}} =
+             AbortPolicy.parse(%{"when" => "stream.elapsed_ms > 5"})
+
+    assert {:error, %{code: :invalid_input}} = AbortPolicy.parse("stop")
+    assert {:error, %{code: :invalid_input}} = AbortPolicy.parse(%{when: "true", other: 1})
+
+    # unknown variables name the schema, a non-bool is rejected, server lookups are refused
+    assert {:error, %{details: %{errors: [%{message: msg}]}}} =
+             AbortPolicy.parse(%{when: "user.id == \"u\""})
+
+    assert msg =~ "unknown variable user.id"
+    assert {:error, _} = AbortPolicy.parse(%{when: "stream.elapsed_ms + 1"})
+    assert {:error, %{message: m}} = AbortPolicy.parse(%{when: "inCohort(\"c\")"})
+    assert m =~ "local"
+  end
+
+  test "a when policy decides drain or cancel at abort time from the variables" do
+    p =
+      AbortPolicy.compile(%{
+        when: ~s(stream.output_tokens_est > 2000 || request.properties.resumable == "1")
+      })
+
+    assert {:when, _} = p
+    assert AbortPolicy.decide(nil, p, fn -> @vars end) == :drain
+
+    short = %{
+      @vars
+      | "stream" => %{"elapsed_ms" => 10, "output_tokens_est" => 3},
+        "request" => %{}
+    }
+
+    assert AbortPolicy.decide(nil, p, fn -> short end) == :cancel
+
+    # an evaluation error cancels (a string compared as a number)
+    bad = AbortPolicy.compile(%{when: "request.properties.n > 2"})
+    vars = %{"request" => %{"properties" => %{"n" => "x"}}}
+    assert AbortPolicy.decide(nil, bad, fn -> vars end) == :cancel
+  end
+
+  test "the request value wins over the model's policy, else cancel; vars are built only for when" do
+    no_vars = fn -> flunk("vars built") end
+    assert AbortPolicy.decide(:cancel, :drain, no_vars) == :cancel
+    assert AbortPolicy.decide(:drain, {:when, true}, no_vars) == :drain
+    assert AbortPolicy.decide(nil, :drain, no_vars) == :drain
+    assert AbortPolicy.decide(nil, nil, no_vars) == :cancel
+
+    assert AbortPolicy.effect(%{"t" => "ai.set_abort_behavior", "v" => "drain"}) == :drain
+    assert AbortPolicy.effect("cancel") == :cancel
+    assert AbortPolicy.effect("later") == nil
+    assert AbortPolicy.effect(nil) == nil
+  end
+
+  test "the text column round-trips every form; a broken stored source compiles to cancel" do
+    for p <- [:cancel, :drain, %{when: "stream.elapsed_ms > 100"}] do
+      {:ok, db} = AbortPolicy.dump(p)
+      assert {:ok, ^p} = AbortPolicy.load(db)
+    end
+
+    assert AbortPolicy.load("{\"x\":1}") == :error
+    assert AbortPolicy.compile(%{when: "nope.x"}) == :cancel
+    assert AbortPolicy.view(:drain) == "drain"
+    assert AbortPolicy.view(%{when: "true"}) == %{when: "true"}
+  end
+
+  test "Ket.Flags.Expr :vars: exact keys and .* prefixes, nothing else" do
+    vars = %{"a.b" => :number, "p.*" => :dyn}
+
+    assert {:ok, %{locality: :local}} =
+             Ket.Flags.Expr.compile("a.b > 1 && p.x.y == 2", vars: vars)
+
+    assert {:error, %{hint: hint}} = Ket.Flags.Expr.compile("user.props.x == 1", vars: vars)
+    assert hint =~ "a.b, p.*"
+    assert {:error, _} = Ket.Flags.Expr.compile("p == 1", vars: vars)
+  end
+end

@@ -838,11 +838,36 @@
             "x-validate": null
           },
           "on_client_abort": {
-            "enum": [
-              "cancel",
-              "drain"
+            "description": "cancel (default) | drain | {when: KEX}: a KEX boolean evaluated at abort time, true → drain (04 §3.6)",
+            "oneOf": [
+              {
+                "enum": [
+                  "cancel",
+                  "drain"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "when": {
+                    "maxLength": 4096,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "when"
+                ],
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              }
             ],
-            "type": "string",
             "x-struct": null,
             "x-validate": null
           },
@@ -1267,12 +1292,37 @@
             "x-validate": null
           },
           "on_client_abort": {
-            "enum": [
-              "cancel",
-              "drain"
-            ],
+            "description": "cancel (default) | drain | {when: KEX}: a KEX boolean evaluated at abort time, true → drain (04 §3.6)",
             "nullable": true,
-            "type": "string",
+            "oneOf": [
+              {
+                "enum": [
+                  "cancel",
+                  "drain"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "when": {
+                    "maxLength": 4096,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "when"
+                ],
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              }
+            ],
             "x-struct": null,
             "x-validate": null
           },
@@ -14409,7 +14459,7 @@
       "put": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Turns direct access to `<provider slug>/<upstream_model>` on or off in this environment (default off, OD-57).\nWhile on, a request naming that model goes straight to the provider instead of through an alias. The provider\nmust be usable in the environment (a project provider serving it, or an org provider the project has not\ndisabled or overridden). on_client_abort sets cancel or drain for these requests (04 §3.6).\n",
+        "description": "Turns direct access to `<provider slug>/<upstream_model>` on or off in this environment (default off, OD-57).\nWhile on, a request naming that model goes straight to the provider instead of through an alias. The provider\nmust be usable in the environment (a project provider serving it, or an org provider the project has not\ndisabled or overridden). on_client_abort sets what happens when the app's client disconnects mid-stream: cancel\n(default, upstream closed, usage estimated), drain (read to the end, exact usage), or {when: \"<KEX>\"} evaluated\nat abort time, true → drain. Variables: request.model/format/stream/est_input_tokens/messages_length/has_tools,\nrequest.properties.<k>, client, key.id/kind, provider.slug/api_type, upstream_model, stream.elapsed_ms,\nstream.output_tokens_est (04 §3.6). Left out, the stored value is kept.\n",
         "operationId": "ai_direct_models.set",
         "parameters": [
           {
@@ -14438,12 +14488,36 @@
                     "x-validate": null
                   },
                   "on_client_abort": {
-                    "description": "default cancel (04 §3.6)",
-                    "enum": [
-                      "cancel",
-                      "drain"
+                    "description": "cancel (default) | drain | {when: KEX}: a KEX boolean evaluated at abort time, true → drain (04 §3.6)",
+                    "oneOf": [
+                      {
+                        "enum": [
+                          "cancel",
+                          "drain"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "when": {
+                            "maxLength": 4096,
+                            "minLength": 1,
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          }
+                        },
+                        "required": [
+                          "when"
+                        ],
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
                     ],
-                    "type": "string",
                     "x-struct": null,
                     "x-validate": null
                   },

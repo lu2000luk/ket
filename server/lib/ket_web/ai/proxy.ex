@@ -9,9 +9,10 @@ defmodule KetWeb.AI.Proxy do
     * Streamed: client headers go out on the upstream's first 2xx, then every upstream chunk is written as is and fed
       to `Ket.AI.SSE.Scan`. A silent upstream gets `: ping` comments every `keepalive_ms` (15 s). A mid-stream
       failure ends the stream with the format's error event (§3.5).
-    * Client abort (§3.6): `cancel` closes the upstream connection (usage estimated); `drain` keeps reading to EOF
-      or `drain_max_ms` (300 s; `drain_cut`) with exact usage. The action comes from `ket-on-client-abort` (`sk`
-      only), else the direct-model row, else `cancel`.
+    * Client abort (§3.6, `Ket.AI.AbortPolicy`): `cancel` closes the upstream connection (usage estimated);
+      `drain` keeps reading to EOF or `drain_max_ms` (300 s, env setting `settings.ai.drain_max_ms`; `drain_cut`)
+      with exact usage. The action comes from `ket-on-client-abort` (`sk` only), else the model's policy
+      (`cancel`, `drain` or a KEX `when` evaluated at abort time), else `cancel`.
     * Errors before the first byte (§7.7): `401/403` from the provider → `502 provider_auth_failed`; `429` with
       `retry-after` ≤ 2 s is retried on the same target up to `max_attempts` (3); any other upstream error is passed
       through with its status and body; transport failures → `upstream_error` (502) / `upstream_timeout` (504).
@@ -22,11 +23,12 @@ defmodule KetWeb.AI.Proxy do
 
   Settings (`config :ket, Ket.AI`): `keepalive_ms`, `ttfb_timeout_ms` and `idle_timeout_ms` (300 s each),
   `drain_max_ms`, `max_body_bytes`, `max_attempts`. `ket-timeout-ms` lowers the two timeouts for one request.
-  shortcut: these are node settings; per-alias and per-env values (04 §3.6, §7.7) plug in with #75/#80.
+  `drain_max_ms` is also an env setting (`settings.ai.drain_max_ms`, 04 §3.6).
+  shortcut: the timeouts are node settings; per-alias values (§7.7) plug in with #75.
   """
   import Plug.Conn
 
-  alias Ket.AI.{Adapter, Attempt, Formats, Relay, Snapshot, Usage}
+  alias Ket.AI.{AbortPolicy, Adapter, Attempt, Formats, Relay, Snapshot, Usage}
   alias Ket.AI.SSE.Scan
   alias Ket.Error
   alias KetWeb.AI
@@ -49,8 +51,8 @@ defmodule KetWeb.AI.Proxy do
 
     case read_all(conn, cfg.max_body_bytes, [], 0) do
       {:ok, raw, conn} ->
-        case prepare(conn, auth, format, raw, opts) do
-          {:ok, ctx} -> dispatch(conn, Map.merge(ctx, %{cfg: cfg, rid: rid, t0: t0, auth: auth}))
+        case prepare(conn, auth, format, raw, opts, cfg) do
+          {:ok, ctx} -> dispatch(conn, Map.merge(ctx, %{rid: rid, t0: t0, auth: auth}))
           {:error, e} -> AI.error(conn, format, e, rid)
         end
 
@@ -91,7 +93,7 @@ defmodule KetWeb.AI.Proxy do
     end
   end
 
-  defp prepare(conn, auth, format, raw, opts) do
+  defp prepare(conn, auth, format, raw, opts, cfg) do
     with {:ok, req} <- Formats.parse(format, raw, opts),
          snap = Snapshot.get(auth.env_id),
          {:ok, [t | _]} <- Snapshot.resolve(snap, req.model, auth.kind),
@@ -104,7 +106,8 @@ defmodule KetWeb.AI.Proxy do
          target: t,
          adapter: adapter,
          native: native,
-         abort: abort_action(conn, auth, t),
+         cfg: %{cfg | drain_max_ms: snap.drain_max_ms || cfg.drain_max_ms},
+         abort: request_abort(conn, auth),
          attempt: %Attempt{
            format: format,
            upstream_model: t.upstream_model,
@@ -132,13 +135,13 @@ defmodule KetWeb.AI.Proxy do
     end
   end
 
-  defp abort_action(conn, auth, t) do
-    case {auth.kind, AI.header(conn, "ket-on-client-abort")} do
-      {:sk, "drain"} -> :drain
-      {:sk, "cancel"} -> :cancel
-      _ -> t.on_client_abort || :cancel
-    end
-  end
+  # the per-request abort behaviour (04 §3.6); the model's policy is decided at abort time (`gone/2`).
+  # shortcut: the script effect `ai.set_abort_behavior` lands here via `AbortPolicy.effect/1` once the AI hooks
+  # (initialPickModel/newMessage/beforeSend, #76/#78) run in the proxy.
+  defp request_abort(conn, %{kind: :sk}),
+    do: AbortPolicy.effect(AI.header(conn, "ket-on-client-abort"))
+
+  defp request_abort(_conn, _auth), do: nil
 
   # count_tokens to a target without the endpoint: an estimate (04 §2.1)
   defp dispatch(conn, %{req: %{op: :count_tokens}} = ctx) do
@@ -373,8 +376,64 @@ defmodule KetWeb.AI.Proxy do
       else: {:cont, acc}
   end
 
-  defp gone(acc, %{abort: :drain}), do: {:cont, %{acc | gone_at: now_ms(), action: :drain}}
-  defp gone(acc, _ctx), do: {:halt, %{acc | gone_at: now_ms(), action: :cancel}}
+  defp gone(acc, ctx) do
+    case AbortPolicy.decide(ctx.abort, ctx.target.on_client_abort, fn -> abort_vars(acc, ctx) end) do
+      :drain -> {:cont, %{acc | gone_at: now_ms(), action: :drain}}
+      :cancel -> {:halt, %{acc | gone_at: now_ms(), action: :cancel}}
+    end
+  end
+
+  # the variables of `on_client_abort.when` (`AbortPolicy.vars/0`), built only when a `when` policy is decided
+  defp abort_vars(acc, ctx) do
+    req = ctx.req
+    body = if is_map(req.body), do: req.body, else: %{}
+    headers = ctx.attempt.client_headers
+    p = ctx.target.provider
+
+    %{
+      "request" => %{
+        "model" => req.model,
+        "format" => Atom.to_string(req.format),
+        "stream" => req.stream,
+        "est_input_tokens" => req.est_input_tokens,
+        "messages_length" => messages_length(body),
+        "has_tools" => match?([_ | _], body["tools"]),
+        "properties" => properties(headers, body)
+      },
+      "client" => client_header(headers, "ket-client"),
+      "key" => %{"id" => ctx.auth.key_id, "kind" => Atom.to_string(ctx.auth.kind)},
+      "provider" => %{"slug" => p.slug, "api_type" => Atom.to_string(p.api_type)},
+      "upstream_model" => ctx.target.upstream_model,
+      "stream" => %{
+        "elapsed_ms" => div(now_us() - ctx.t0, 1000),
+        "output_tokens_est" => div(acc.scan.out_bytes, 4)
+      }
+    }
+  end
+
+  defp messages_length(body) do
+    case body["messages"] || body["contents"] || body["input"] do
+      l when is_list(l) -> length(l)
+      _ -> 0
+    end
+  end
+
+  # `ket-properties` (JSON object ≤ 4 KB, 04 §2.2), else the OpenAI body `metadata`
+  defp properties(headers, body) do
+    with h when is_binary(h) and byte_size(h) <= 4096 <- client_header(headers, "ket-properties"),
+         {:ok, %{} = m} <- JSON.decode(h) do
+      m
+    else
+      _ -> if is_map(body["metadata"]), do: body["metadata"], else: %{}
+    end
+  end
+
+  defp client_header(headers, name) do
+    case List.keyfind(headers, name, 0) do
+      {_, v} -> v
+      nil -> nil
+    end
+  end
 
   defp mid_stream_error(%{gone_at: nil} = acc, ctx, reason) do
     e =

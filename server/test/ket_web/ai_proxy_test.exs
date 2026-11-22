@@ -379,6 +379,53 @@ defmodule KetWeb.AIProxyTest do
     abort_midway(c, "oai/gpt;chunks=40;chunk_ms=20", [])
     {_, meta} = event()
     assert meta.abort_action == :drain
+    assert meta.usage.output == 40
+
+    # the request header wins over the model's drain
+    abort_midway(c, "oai/gpt;chunks=40;chunk_ms=20", [{"ket-on-client-abort", "cancel"}])
+    {_, meta} = event()
+    assert %{abort_action: :cancel, usage_estimated: true} = meta
+  end
+
+  test "client abort: a KEX when policy is decided at abort time with its variables", c do
+    model = "gpt;chunks=40;chunk_ms=20"
+
+    allow(c, "oai", model, %{
+      when: ~s(request.properties.resumable == "1" || stream.output_tokens_est > 100000)
+    })
+
+    # false → cancel, usage estimated from the content seen
+    abort_midway(c, "oai/" <> model, [])
+    {_, meta} = event()
+    assert %{status: :client_aborted, abort_action: :cancel, usage_estimated: true} = meta
+    assert meta.usage.output < 40
+
+    # true via ket-properties → drain to the end, exact usage
+    abort_midway(c, "oai/" <> model, [{"ket-properties", ~s({"resumable":"1"})}])
+    {_, meta} = event()
+    assert %{status: :client_aborted, abort_action: :drain, usage_estimated: false} = meta
+    assert meta.usage.output == 40
+
+    # stream progress and target variables
+    allow(c, "oai", model, %{
+      when:
+        ~s(stream.elapsed_ms >= 0 && provider.slug == "oai" && key.kind == "sk" && request.stream)
+    })
+
+    abort_midway(c, "oai/" <> model, [])
+    {_, meta} = event()
+    assert meta.abort_action == :drain
+  end
+
+  test "client abort: the env's drain_max_ms cuts a drain (drain_cut, usage estimated)", c do
+    env = Ket.Tenancy.get_environment(c.env)
+    {:ok, _} = Ket.Tenancy.update_environment(env, %{settings: %{"ai" => %{"drain_max_ms" => 1}}})
+    Ket.AI.Snapshot.flush(c.env, nil)
+
+    allow(c, "oai", "gpt;chunks=40;chunk_ms=20", :drain)
+    abort_midway(c, "oai/gpt;chunks=40;chunk_ms=20", [])
+    {_, meta} = event()
+    assert %{status: :client_aborted, abort_action: :drain_cut, usage_estimated: true} = meta
   end
 
   defp abort_midway(c, model, headers) do

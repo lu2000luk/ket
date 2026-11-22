@@ -193,6 +193,52 @@ defmodule Ket.AI.ProvidersTest do
     assert {:ok, "sk-org-2"} = Secrets.org_value(c.org.id, "ai_provider_router_key")
   end
 
+  test "ai_direct_models.set stores and shows a when abort policy; a bad expression is invalid_input",
+       c do
+    {:ok, prv} = org_provider(c)
+
+    base = %{
+      "env_id" => c.prod.id,
+      "provider_id" => prv.id,
+      "upstream_model" => "gpt",
+      "enabled" => true
+    }
+
+    src = "stream.elapsed_ms > 10"
+
+    assert {:ok, %{on_client_abort: %{when: ^src}}} =
+             run(
+               "ai_direct_models.set",
+               c.owner,
+               Map.put(base, "on_client_abort", %{"when" => src})
+             )
+
+    assert {:ok, %{models: [%{on_client_abort: %{when: ^src}}]}} =
+             run("ai_direct_models.list", c.owner, %{"env_id" => c.prod.id})
+
+    assert {:ok, %{on_client_abort: %{when: ^src}}} =
+             run("ai_providers.resolve", c.owner, %{
+               "env_id" => c.prod.id,
+               "model" => "router/gpt"
+             })
+
+    # left out → kept; a plain value replaces it
+    assert {:ok, %{on_client_abort: %{when: ^src}}} = run("ai_direct_models.set", c.owner, base)
+
+    assert {:ok, %{on_client_abort: "drain"}} =
+             run("ai_direct_models.set", c.owner, Map.put(base, "on_client_abort", "drain"))
+
+    assert {:error, %{code: :invalid_input}} =
+             run(
+               "ai_direct_models.set",
+               c.owner,
+               Map.put(base, "on_client_abort", %{"when" => "user.id == \"x\""})
+             )
+
+    assert {:error, %{code: :invalid_input}} =
+             run("ai_direct_models.set", c.owner, Map.put(base, "on_client_abort", "stop"))
+  end
+
   test "<slug>/<model> resolves project first, then org, behind the direct access toggle", c do
     {:ok, org_p} = org_provider(c)
 

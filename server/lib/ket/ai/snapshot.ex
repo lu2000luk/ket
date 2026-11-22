@@ -15,7 +15,7 @@ defmodule Ket.AI.Snapshot do
 
   import Ecto.Query
 
-  alias Ket.AI.{DirectModel, Provider, Providers}
+  alias Ket.AI.{AbortPolicy, DirectModel, Provider, Providers}
   alias Ket.{Error, Repo}
 
   @table :ket_ai_snapshot
@@ -23,14 +23,15 @@ defmodule Ket.AI.Snapshot do
 
   @type t :: %{
           providers: %{String.t() => Provider.t()},
-          direct: %{{String.t(), String.t()} => :cancel | :drain},
+          direct: %{{String.t(), String.t()} => AbortPolicy.compiled()},
+          drain_max_ms: pos_integer() | nil,
           at: integer()
         }
 
   @type target :: %{
           provider: Provider.t(),
           upstream_model: String.t(),
-          on_client_abort: :cancel | :drain
+          on_client_abort: AbortPolicy.compiled()
         }
 
   def start_link(_), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
@@ -89,13 +90,26 @@ defmodule Ket.AI.Snapshot do
         select: {{d.provider_id, d.upstream_model}, d.on_client_abort}
       )
       |> Repo.all()
-      |> Map.new()
+      |> Map.new(fn {k, policy} -> {k, AbortPolicy.compile(policy)} end)
 
     %{
       providers: Map.new(Providers.effective(env_id), &{&1.slug, &1}),
       direct: direct,
+      drain_max_ms: drain_max_ms(env_id),
       at: now
     }
+  end
+
+  # env setting `settings.ai.drain_max_ms` (04 §3.6 `ai_drain_max_ms`); nil = the node default. A settings change
+  # reaches the proxy within the entry TTL.
+  defp drain_max_ms(env_id) do
+    case Ket.Tenancy.get_environment(env_id) do
+      %{settings: %{"ai" => %{"drain_max_ms" => ms}}} when is_integer(ms) and ms > 0 ->
+        min(ms, 3_600_000)
+
+      _ ->
+        nil
+    end
   end
 
   @doc """

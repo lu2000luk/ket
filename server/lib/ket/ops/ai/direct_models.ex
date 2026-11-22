@@ -1,3 +1,28 @@
+defmodule Ket.Ops.AI.AbortBehavior do
+  @moduledoc false
+  alias OpenApiSpex.Schema
+
+  @doc "`\"cancel\"`, `\"drain\"` or `{\"when\": \"<KEX>\"}` (04 §3.6)."
+  def schema(extra \\ []) do
+    struct!(
+      %Schema{
+        oneOf: [
+          %Schema{type: :string, enum: ["cancel", "drain"]},
+          %Schema{
+            type: :object,
+            properties: %{when: %Schema{type: :string, minLength: 1, maxLength: 4096}},
+            required: [:when],
+            additionalProperties: false
+          }
+        ],
+        description:
+          "cancel (default) | drain | {when: KEX}: a KEX boolean evaluated at abort time, true → drain (04 §3.6)"
+      },
+      extra
+    )
+  end
+end
+
 defmodule Ket.Ops.AI.DirectModel do
   @moduledoc false
   require OpenApiSpex
@@ -12,7 +37,7 @@ defmodule Ket.Ops.AI.DirectModel do
       provider_id: %Schema{type: :string},
       upstream_model: %Schema{type: :string},
       enabled: %Schema{type: :boolean},
-      on_client_abort: %Schema{type: :string, enum: ["cancel", "drain"], nullable: true},
+      on_client_abort: Ket.Ops.AI.AbortBehavior.schema(nullable: true),
       updated_at: %Schema{type: :string, format: :"date-time", nullable: true}
     }
   })
@@ -24,7 +49,7 @@ defmodule Ket.Ops.AI.DirectModel do
       provider_id: d.provider_id,
       upstream_model: d.upstream_model,
       enabled: true,
-      on_client_abort: d.on_client_abort,
+      on_client_abort: Ket.AI.AbortPolicy.view(d.on_client_abort),
       updated_at: d.updated_at
     }
 
@@ -140,11 +165,7 @@ defmodule Ket.Ops.AI.DirectModels.Set do
           description: "the provider's model id"
         },
         enabled: %Schema{type: :boolean, description: "true turns direct access on, false off"},
-        on_client_abort: %Schema{
-          type: :string,
-          enum: ["cancel", "drain"],
-          description: "default cancel (04 §3.6)"
-        }
+        on_client_abort: Ket.Ops.AI.AbortBehavior.schema()
       },
       required: [:env_id, :provider_id, :upstream_model, :enabled],
       additionalProperties: false
@@ -158,7 +179,11 @@ defmodule Ket.Ops.AI.DirectModels.Set do
     Turns direct access to `<provider slug>/<upstream_model>` on or off in this environment (default off, OD-57).
     While on, a request naming that model goes straight to the provider instead of through an alias. The provider
     must be usable in the environment (a project provider serving it, or an org provider the project has not
-    disabled or overridden). on_client_abort sets cancel or drain for these requests (04 §3.6).
+    disabled or overridden). on_client_abort sets what happens when the app's client disconnects mid-stream: cancel
+    (default, upstream closed, usage estimated), drain (read to the end, exact usage), or {when: "<KEX>"} evaluated
+    at abort time, true → drain. Variables: request.model/format/stream/est_input_tokens/messages_length/has_tools,
+    request.properties.<k>, client, key.id/kind, provider.slug/api_type, upstream_model, stream.elapsed_ms,
+    stream.output_tokens_est (04 §3.6). Left out, the stored value is kept.
     """,
     permission: "ai:admin",
     scope: :environment,
@@ -179,14 +204,31 @@ defmodule Ket.Ops.AI.DirectModels.Set do
         },
         output: DirectModel.example(),
         note: "allow one model directly"
+      },
+      %{
+        input: %{
+          env_id: "env_01h455vb4pex5vsknk084sn02q",
+          provider_id: "prv_01h455vb4pex5vsknk084sn02q",
+          upstream_model: "anthropic/claude-sonnet-5-5",
+          enabled: true,
+          on_client_abort: %{
+            when: "stream.output_tokens_est > 2000 || request.properties.resumable == \"1\""
+          }
+        },
+        output:
+          DirectModel.example(%{
+            on_client_abort: %{
+              when: "stream.output_tokens_est > 2000 || request.properties.resumable == \"1\""
+            }
+          }),
+        note: "drain long or resumable generations, cancel the rest"
       }
     ]
 
   @impl true
   def run(_actor, input, opts) do
-    abort = %{"cancel" => :cancel, "drain" => :drain}[input.on_client_abort]
-
-    with {:ok, {row, prev}} <-
+    with {:ok, abort} <- abort(input.on_client_abort),
+         {:ok, {row, prev}} <-
            Ket.AI.Providers.set_direct(
              opts[:target].env_id,
              input.provider_id,
@@ -208,8 +250,14 @@ defmodule Ket.Ops.AI.DirectModels.Set do
        %{
          model: [nil, "#{input.provider_id}/#{input.upstream_model}"],
          enabled: [prev != nil, input.enabled],
-         on_client_abort: [prev && prev.on_client_abort, view.on_client_abort]
+         on_client_abort: [
+           prev && Ket.AI.AbortPolicy.view(prev.on_client_abort),
+           view.on_client_abort
+         ]
        }}
     end
   end
+
+  defp abort(nil), do: {:ok, nil}
+  defp abort(v), do: Ket.AI.AbortPolicy.parse(v)
 end

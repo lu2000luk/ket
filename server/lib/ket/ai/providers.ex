@@ -717,7 +717,7 @@ defmodule Ket.AI.Providers do
   Turns direct access to `<provider slug>/<upstream_model>` on (upsert, with `on_client_abort`) or off in
   `env_id`. The provider must be in the environment's effective set. Returns `{row_or_nil, previous_or_nil}`.
   """
-  @spec set_direct(String.t(), String.t(), String.t(), boolean(), atom() | nil) ::
+  @spec set_direct(String.t(), String.t(), String.t(), boolean(), Ket.AI.AbortPolicy.t() | nil) ::
           {:ok, {DirectModel.t() | nil, DirectModel.t() | nil}} | {:error, Error.t()}
   def set_direct(env_id, provider_id, model, enabled, on_client_abort) do
     with :ok <- valid_model(model),

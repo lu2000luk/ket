@@ -13,6 +13,7 @@ defmodule Ket.AI do
     deps: [
       Ket.Egress,
       Ket.Error,
+      Ket.Flags,
       Ket.ID,
       Ket.Repo,
       Ket.Scripts,
@@ -22,6 +23,7 @@ defmodule Ket.AI do
       Ket.Vault
     ],
     exports: [
+      AbortPolicy,
       Adapter,
       Attempt,
       Conns,
