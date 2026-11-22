@@ -112,8 +112,8 @@ defmodule Ket.Crashes.Ingest do
   # the env's attachment limits ride in the parser ctx (`Ket.Crashes.Envelope`)
   defp on_header(%{auth: %{} = auth}, _header), do: {:ok, with_limits(auth)}
 
-  defp on_header(%{auth: nil}, header) do
-    with {:ok, auth} <- header |> dsn_key() |> authenticate(),
+  defp on_header(%{auth: nil} = req, header) do
+    with {:ok, auth} <- header |> dsn_key() |> authenticate(req.ip),
          :ok <- rate(auth.env_id),
          do: {:ok, with_limits(auth)}
   end
@@ -129,10 +129,10 @@ defmodule Ket.Crashes.Ingest do
 
   defp dsn_key(_), do: nil
 
-  defp authenticate(nil), do: {:error, Error.new(:unauthenticated, "missing or invalid key")}
+  defp authenticate(nil, _ip), do: {:error, Error.new(:unauthenticated, "missing or invalid key")}
 
-  defp authenticate(token) do
-    case Ket.Keys.authenticate_public(token) do
+  defp authenticate(token, ip) do
+    case Ket.Keys.authenticate_public(token, ip) do
       {:ok, auth} -> {:ok, auth}
       :error -> {:error, Error.new(:unauthenticated, "missing or invalid key")}
     end

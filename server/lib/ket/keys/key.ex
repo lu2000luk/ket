@@ -22,16 +22,29 @@ defmodule Ket.Keys.Key do
 
     # list of scopes, ["all"] = unrestricted (01 4.6 has the JSON string "all", which Ket.Types.JSON cannot carry)
     field :scopes, Ket.Types.JSON, default: ["all"]
-    # R-19 surfaces the key may be used on (01 §4.3); `pk`/`vk` ignore it
-    field :surfaces, Ket.Types.JSON, default: ["rest", "mcp", "git"]
+    # R-19 grant list (01 §4.5, `Ket.Keys.Grants`); nil = legacy `scopes`
+    field :grants, Ket.Types.JSON
+    # R-19 CIDR allowlist, empty = any
+    field :ip_allow, Ket.Types.JSON, default: []
+    # R-19 surfaces the key may be used on (01 §4.3; `sdk` = the edge endpoints, Milestone B); `pk`/`vk` ignore it
+    field :surfaces, Ket.Types.JSON, default: ["rest", "mcp", "git", "sdk"]
+    field :family_id, Ket.ID.Type, prefix: "key"
+    field :rotated_from, Ket.ID.Type, prefix: "key"
+    field :description, :string
     field :expires_at, :utc_datetime_usec
     field :last_used_at, :utc_datetime_usec
+    field :last_used_ip, :string
     field :revoked_at, :utc_datetime_usec
     field :created_by, Ket.ID.Type, prefix: "mem"
+    field :updated_at, :utc_datetime_usec
     timestamps(updated_at: false)
   end
 
   def kinds, do: @kinds
+
+  # kinds that carry R-19 restrictions (grants, ip_allow, surfaces); the others ignore them
+  @restricted_kinds [:pat, :sat, :sk]
+  def restricted_kinds, do: @restricted_kinds
 
   def changeset(key, attrs) do
     key
@@ -43,12 +56,21 @@ defmodule Ket.Keys.Key do
       :kind,
       :name,
       :scopes,
+      :grants,
+      :ip_allow,
       :surfaces,
+      :description,
       :expires_at,
-      :created_by
+      :created_by,
+      :family_id,
+      :rotated_from
     ])
     |> validate_required([:org_id, :kind, :name])
+    |> validate_length(:name, max: 200)
+    |> validate_length(:description, max: 2000)
     |> validate_env()
+    |> validate_grants()
+    |> validate_ip_allow()
     |> validate_surfaces()
     |> validate_member()
     |> validate_expiry()
@@ -62,14 +84,56 @@ defmodule Ket.Keys.Key do
       else: cs
   end
 
-  @surfaces ["rest", "mcp", "git"]
+  @doc "Changes the R-19 restrictions and labels of a stored key (`keys.update`, `keys.rotate`)."
+  def update_changeset(key, attrs) do
+    key
+    |> cast(attrs, [:name, :description, :grants, :ip_allow, :surfaces, :expires_at])
+    |> validate_required([:name])
+    |> validate_length(:name, max: 200)
+    |> validate_length(:description, max: 2000)
+    |> validate_grants()
+    |> validate_ip_allow()
+    |> validate_surfaces()
+    |> put_change(:updated_at, DateTime.utc_now())
+  end
+
+  # grants only on the restricted kinds; a `sat` has no authority without them (01 §4.5)
+  defp validate_grants(cs) do
+    kind = get_field(cs, :kind)
+
+    case get_field(cs, :grants) do
+      nil when kind == :sat ->
+        add_error(cs, :grants, "is required for a service account token")
+
+      nil ->
+        cs
+
+      grants when kind in @restricted_kinds ->
+        case Ket.Keys.Grants.validate(grants) do
+          {:ok, normalized} -> put_change(cs, :grants, normalized)
+          {:error, msg} -> add_error(cs, :grants, msg)
+        end
+
+      _ ->
+        add_error(cs, :grants, "are not supported for this kind")
+    end
+  end
+
+  defp validate_ip_allow(cs) do
+    case Ket.Keys.Grants.validate_cidrs(get_field(cs, :ip_allow)) do
+      {:ok, list} -> put_change(cs, :ip_allow, list)
+      {:error, msg} -> add_error(cs, :ip_allow, msg)
+    end
+  end
+
+  @surfaces ["rest", "mcp", "git", "sdk"]
 
   defp validate_surfaces(cs) do
     case get_field(cs, :surfaces) do
       list when is_list(list) and list != [] ->
         if Enum.all?(list, &(&1 in @surfaces)),
           do: cs,
-          else: add_error(cs, :surfaces, "must be a subset of rest, mcp, git")
+          else: add_error(cs, :surfaces, "must be a subset of rest, mcp, git, sdk")
 
       _ ->
         add_error(cs, :surfaces, "must be a non-empty list")

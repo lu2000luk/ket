@@ -32,6 +32,17 @@ defmodule Ket.Ops.Scripts.Schemas do
   end
 
   def script_ref, do: %Schema{type: :string, description: "`scr_` id or slug of the script"}
+
+  @doc false
+  # R-19 `resource_key`: the slug of the script an input names (`id` or `script_id`, a `scr_` id or a slug)
+  def slug(input, target) do
+    ref = Map.get(input, :script_id) || Map.get(input, :id)
+
+    case is_binary(ref) && Ket.Scripts.Store.get_script(target.project_id, ref) do
+      {:ok, s} -> s.slug
+      _ -> ref
+    end
+  end
   def track, do: %Schema{type: :string, enum: ["stable", "canary"], description: "default stable"}
 
   def reason,

@@ -105,6 +105,7 @@ defmodule Ket.Git.Apply do
   defp check(u, ctx) do
     with :ok <- name_ok(u.name),
          :ok <- namespace(u.name, ctx),
+         :ok <- granted(u.name, ctx),
          :ok <- mirrored(u.name, ctx),
          {:ok, before} <- expected(u, ctx),
          :ok <- target(u, before, ctx) do
@@ -122,6 +123,13 @@ defmodule Ket.Git.Apply do
   defp namespace("refs/heads/" <> _, _ctx), do: :ok
   defp namespace("refs/tags/" <> _, _ctx), do: :ok
   defp namespace(_, _ctx), do: {:ng, "only refs/heads/* and refs/tags/* can be updated"}
+
+  # R-19: a key whose grants match branch names (`match.branch`, 01 §4.5) moves only those refs
+  defp granted(name, ctx) do
+    if Git.branch_allowed?(ctx.actor, ctx.project, "scripts:write", name),
+      do: :ok,
+      else: {:ng, "the key's grants do not cover this ref"}
+  end
 
   defp mirrored(name, ctx) do
     case Map.get(ctx.mirrored, name) do

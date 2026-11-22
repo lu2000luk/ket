@@ -75,7 +75,16 @@ defmodule Ket.Op do
               doc:
                 "a `:read` Op still writes an audit row, op `read:<name>` (06 §5.9 sensitive reads)"
             ],
-            long_running: [type: :boolean, default: false]
+            long_running: [type: :boolean, default: false],
+            resource_key: [
+              type: :any,
+              default: nil,
+              doc:
+                "R-19 name matcher (01 §4.5): `{matcher, field}` (an input field holds the name), " <>
+                  "`{matcher, {mod, fun}}` (`fun.(input, target)` returns it) or `{matcher, :list}` (a list Op " <>
+                  "that narrows its result with `Ket.Authz.filter_keys/6`); matchers flag, script, branch, " <>
+                  "insight, dashboard"
+            ]
           )
 
   defstruct [:module | Keyword.keys(@schema.schema)]
@@ -121,10 +130,22 @@ defmodule Ket.Op do
       String.length(op.description) > 1200 ->
         raise ArgumentError, "#{inspect(module)}: description over 1200 chars"
 
+      not valid_resource_key?(op.resource_key) ->
+        raise ArgumentError, "#{inspect(module)}: bad resource_key #{inspect(op.resource_key)}"
+
       true ->
         op
     end
   end
+
+  @matchers ~w(flag script branch insight dashboard)a
+
+  defp valid_resource_key?(nil), do: true
+
+  defp valid_resource_key?({m, f}) when m in @matchers,
+    do: f == :list or is_atom(f) or match?({mod, fun} when is_atom(mod) and is_atom(fun), f)
+
+  defp valid_resource_key?(_), do: false
 
   @doc "The input struct as a map without the fields the caller left out (nil)."
   @spec params(struct()) :: map()

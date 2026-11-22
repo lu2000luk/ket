@@ -125,6 +125,11 @@ defmodule Ket.Telemetry do
         tags: [:reason]
       ),
       sum("ket.identity.shed.total", event_name: [:ket, :identity, :shed], measurement: :count),
+      # R-19: a key whose stored grant list is malformed loads as no permission (01 §4.5)
+      sum("ket.keys.invalid_grants.total",
+        event_name: [:ket, :keys, :invalid_grants],
+        measurement: :count
+      ),
       # crashes (06 §2.3)
       sum("ket.crashes.items_dropped.total",
         event_name: [:ket, :crashes, :items_dropped],

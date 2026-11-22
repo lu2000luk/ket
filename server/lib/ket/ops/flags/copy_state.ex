@@ -32,6 +32,7 @@ defmodule Ket.Ops.Flags.CopyState do
     flags.dry_run (from_env_id) or compare first with flags.diff (other_env_id).
     """,
     permission: "flags:write",
+    resource_key: {:flag, :key},
     scope: :environment,
     input: Input,
     output: EnvFlag,

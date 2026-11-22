@@ -1,35 +1,47 @@
 defmodule Ket.Authz do
   @moduledoc """
   The single permission check (01 §4.5): `can?(actor, permission, resource)`, `resource` a map with `org_id` and
-  optional `project_id`/`env_id`. `Ket.Ops` calls it for every Op; contexts never re-check.
+  optional `project_id`/`env_id`, and optional `key: {matcher, name | :any}` (the R-19 name an Op's `resource_key`
+  names, e.g. `{"flag", "checkout-v2"}`). `Ket.Ops` calls it for every Op; contexts never re-check.
 
   An actor passes when all hold: the permission is registered, the resource is in the actor's org, the actor's
-  `scopes` cover the permission (07 §4.11 hierarchy), its `env_ids` restriction contains the resource, and its kind
-  grants the permission:
+  `scopes` cover the permission (07 §4.11 hierarchy), its `env_ids` restriction contains the resource, its key
+  `grants` (R-19) cover it, and its kind grants the permission:
 
   | Actor | Grants |
   |---|---|
   | `:system` | everything |
-  | `:member` | union of its org role and its project grant (`role_grants?/2`) |
+  | `:member` | union of its org role and its project grant (`role_grants?/2`); a `pat` also ∩ its grants |
   | `:mcp`, `:agent` | the same, for the member in `on_behalf_of` (∩ the token's scopes) |
-  | `:api_key` (`sk` only) | every non org-level permission of its environment and project (01 §4.3) |
+  | `:api_key` (`sk` only) | every non org-level permission of its environment and project (01 §4.3), ∩ its grants if set |
+  | `:service_account` (`sat`) | its grants only (a legacy row without grants: nothing) |
   | `:script` | what its explicit `scopes` list (the deployment's granted capabilities) covers; never `:all`, never project-admin-only or org-level permissions (03 §9.4) |
-  | others (`pk`, `vk`, `:service_account`) | nothing yet |
+  | others (`pk`, `vk`) | nothing |
+
+  Grants (`Ket.Keys.Grants`): a grant covers a check when its `perm` covers the permission (or its `role`'s matrix
+  grants it), its scope holds the resource (`envs`: that env, or a project-level resource of one of their projects;
+  `projects`: the resource's project; `"*"`: the org), and its `match` (if any) matches the resource's `key`. A grant
+  with `match` never covers a check without a `key` (fail closed); `{matcher, :any}` (list Ops, git transports) is
+  covered by any grant with that matcher, and the caller narrows the items with `filter_keys/6`.
   """
-  use Boundary, deps: [Ket.Actor, Ket.Tenancy], exports: []
+  use Boundary, deps: [Ket.Actor, Ket.Keys, Ket.Tenancy], exports: []
 
   alias Ket.Actor
+  alias Ket.Keys.Grants
 
   # 01 §4.5 resources plus `projects` and `keys` (07 §3.10); later plans register theirs with their Ops
   @resources ~w(analytics insights cohorts sql events users computed crashes feedback flags experiments scripts
     config secrets connectors jobs ai pipelines messaging offers audiences alerts compliance audit members instance
     agent mcp projects keys)
   @actions ~w(read write delete deploy admin)
+  # `mcp:connect`: a `pat`/`sat` may open an MCP session (07 §4.10, R-19)
   @specials ~w(pii:read data:export members:manage secrets:reveal scripts:grant ai:debug messaging:send
-    audiences:sync instance:admin)
+    audiences:sync instance:admin mcp:connect)
   # granted only by org owner/admin (06 §10: audit:read and compliance:admin are org-level)
   @org_only_resources ~w(members instance audit)
   @org_only ~w(compliance:admin)
+  @roles ~w(owner admin member viewer project_admin developer analyst)
+  @permissions (for r <- @resources, a <- @actions, do: "#{r}:#{a}") ++ @specials
 
   @doc "True when `permission` is a registered `<resource>:<action>` or special permission."
   @spec valid?(String.t()) :: boolean()
@@ -42,30 +54,145 @@ defmodule Ket.Authz do
     end
   end
 
+  @doc "Every registered permission."
+  @spec permissions() :: [String.t()]
+  def permissions, do: @permissions
+
+  @doc "The built-in role names (org and project roles; custom roles do not exist yet)."
+  @spec roles() :: [String.t()]
+  def roles, do: @roles
+
+  @doc "Whether the permission's resource is org-level (`members`, `instance`, `audit`, `compliance:admin`)."
+  @spec org_level?(String.t()) :: boolean()
+  def org_level?(perm), do: org_only?(perm)
+
   @spec can?(Actor.t(), String.t(), map()) :: boolean()
   def can?(%Actor{kind: :system}, permission, _resource), do: valid?(permission)
+  def can?(%Actor{} = actor, permission, resource), do: missing(actor, [permission], resource) == []
+  def can?(_actor, _permission, _resource), do: false
 
-  def can?(%Actor{} = actor, permission, %{org_id: org_id} = resource) when is_binary(org_id) do
+  @doc """
+  The permissions among `perms` that `actor` lacks on `resource` (`can?/3` for many at once: one scope resolution
+  and one role read for all; the creator ceiling of `keys.create` uses it).
+  """
+  @spec missing(Actor.t(), [String.t()], map()) :: [String.t()]
+  def missing(%Actor{kind: :system}, perms, _resource), do: Enum.reject(perms, &valid?/1)
+
+  def missing(%Actor{} = actor, perms, %{org_id: org_id} = resource) when is_binary(org_id) do
+    perms = Enum.uniq(perms)
+
     # org/project/env come from the stored records, never from the caller's word; deleted or mismatched: no
-    with true <- valid?(permission) and actor.org_id == org_id,
-         {:ok, res} <- Ket.Tenancy.resolve_scope(resource) do
-      scoped?(actor.scopes, permission) and env_allowed?(actor.env_ids, res) and
-        kind_grants?(actor, permission, res)
+    with true <- actor.org_id == org_id,
+         [_ | _] = valid <- Enum.filter(perms, &valid?/1),
+         {:ok, res} <- Ket.Tenancy.resolve_scope(resource),
+         res = Map.put(res, :key, Map.get(resource, :key)),
+         # the checks without a DB read first
+         [_ | _] = pure <-
+           Enum.filter(valid, &(scoped?(actor.scopes, &1) and grants_allow?(actor.grants, &1, res))),
+         true <- env_allowed?(actor.env_ids, res) do
+      perms -- kind_granted(actor, pure, res)
     else
-      _ -> false
+      _ -> perms
     end
   end
 
-  def can?(_actor, _permission, _resource), do: false
+  def missing(_actor, perms, _resource), do: perms
 
-  defp kind_grants?(%Actor{kind: :member, id: id}, perm, res), do: member_grants?(id, perm, res)
+  @doc """
+  The R-19 grant check alone, without a DB read: whether `actor`'s key grants cover `perm` on the already resolved
+  `res` (`org_id`, `project_id`, `env_id`) for `key` (`{matcher, name}`). True for actors without key grants. For
+  per-item checks after `can?/3` passed with `{matcher, :any}` (git refs, list results).
+  """
+  @spec key_allowed?(Actor.t(), String.t(), map(), {String.t(), String.t() | nil}) :: boolean()
+  def key_allowed?(%Actor{grants: :all}, _perm, _res, _key), do: true
 
-  defp kind_grants?(%Actor{kind: kind, on_behalf_of: id}, perm, res) when kind in [:mcp, :agent],
-    do: member_grants?(id, perm, res)
+  def key_allowed?(%Actor{grants: grants}, perm, res, key),
+    do: grants_allow?(grants, perm, Map.put(res, :key, key))
+
+  @doc """
+  `items` whose name (`name_of`) the actor's key grants cover for `perm` on the resolved `res` under `matcher`
+  (01 §4.5 `filter_keys`: list Ops declare `resource_key: {matcher, :list}` and narrow their result with it).
+  """
+  @spec filter_keys(Actor.t(), String.t(), map(), String.t(), [t], (t -> String.t())) :: [t]
+        when t: term()
+  def filter_keys(actor, perm, res, matcher, items, name_of \\ & &1)
+  def filter_keys(%Actor{grants: :all}, _perm, _res, _matcher, items, _name_of), do: items
+
+  def filter_keys(actor, perm, res, matcher, items, name_of),
+    do: Enum.filter(items, &key_allowed?(actor, perm, res, {matcher, name_of.(&1)}))
+
+  @doc """
+  Whether some key grant of `actor` covers `perm` in any scope (`mcp:connect` for a `pat`/`sat` session on `/mcp`,
+  07 §4.10). Actors without key grants: true, except a `sat` (no grants, no authority).
+  """
+  @spec any_grant?(Actor.t(), String.t()) :: boolean()
+  def any_grant?(%Actor{kind: :service_account, grants: :all}, _perm), do: false
+  def any_grant?(%Actor{grants: :all}, _perm), do: true
+
+  def any_grant?(%Actor{grants: grants}, perm) when is_map(grants) do
+    grants
+    |> candidates(perm)
+    |> Enum.any?(fn {who, _scope, _match} -> who_covers?(who, perm) end)
+  end
+
+  def any_grant?(_actor, _perm), do: false
+
+  # -- grants (R-19) ------------------------------------------------------------------------------------------------
+
+  defp grants_allow?(:all, _perm, _res), do: true
+
+  defp grants_allow?(grants, perm, res) when is_map(grants),
+    do: grants |> candidates(perm) |> Enum.any?(&grant_covers?(&1, perm, res))
+
+  defp grants_allow?(_grants, _perm, _res), do: false
+
+  # the compiled index: grants of the permission's resource plus the role grants
+  defp candidates(grants, perm) do
+    [r | _] = String.split(perm, ":")
+    Map.get(grants, r, []) ++ Map.get(grants, :roles, [])
+  end
+
+  defp grant_covers?({who, scope, match}, perm, res),
+    do: who_covers?(who, perm) and scope_covers?(scope, res) and match_covers?(match, res[:key])
+
+  defp who_covers?({:perm, granted}, perm), do: covers?(granted, perm)
+  defp who_covers?({:role, role}, perm), do: role_grants?(role, perm)
+
+  defp scope_covers?(:all, _res), do: true
+  defp scope_covers?({:projects, set}, res), do: MapSet.member?(set, res.project_id)
+
+  defp scope_covers?({:envs, envs, projects}, res) do
+    if res.env_id,
+      do: MapSet.member?(envs, res.env_id),
+      else: MapSet.member?(projects, res.project_id)
+  end
+
+  defp match_covers?(nil, _key), do: true
+  defp match_covers?(_match, nil), do: false
+  defp match_covers?(match, {matcher, :any}), do: Map.has_key?(match, matcher)
+
+  defp match_covers?(match, {matcher, name}) when is_binary(name),
+    do: match |> Map.get(matcher, []) |> Enum.any?(&Grants.glob?(&1, name))
+
+  defp match_covers?(_match, _key), do: false
+
+  # -- kinds --------------------------------------------------------------------------------------------------------
+
+  # members (and the members behind mcp/agent tokens): their roles are read once for every permission
+  defp kind_granted(%Actor{kind: :member, id: id}, perms, res), do: member_granted(id, perms, res)
+
+  defp kind_granted(%Actor{kind: kind, on_behalf_of: id}, perms, res) when kind in [:mcp, :agent],
+    do: member_granted(id, perms, res)
+
+  defp kind_granted(actor, perms, res), do: Enum.filter(perms, &kind_grants?(actor, &1, res))
 
   # org-level Ops need a member token (01 §4.3)
   defp kind_grants?(%Actor{kind: :api_key, key_kind: :sk}, perm, res),
     do: res.project_id != nil and not org_only?(perm)
+
+  # a sat is its grants only (01 §4.5), and grants_allow?/3 already checked them
+  defp kind_grants?(%Actor{kind: :service_account, grants: grants}, _perm, _res),
+    do: is_map(grants)
 
   # the scope check (explicit capability list) and env_ids (the invocation's environment) already ran; specials
   # (scripts:grant, data:export, ...) never go to a script, or `scripts:admin` would let one widen its own grants
@@ -74,16 +201,14 @@ defmodule Ket.Authz do
       is_list(scopes) and res.project_id != nil and not restricted?(perm) and
         perm not in @specials
 
-  # shortcut: service accounts have no stored role yet; add them with that step
   defp kind_grants?(_actor, _perm, _res), do: false
 
   # shortcut: two DB reads per check; an ETS role cache (07 §4.10) when Ops get hot
-  defp member_grants?(nil, _perm, _res), do: false
+  defp member_granted(nil, _perms, _res), do: []
 
-  defp member_grants?(member_id, perm, res) do
-    member_id
-    |> Ket.Tenancy.member_roles(res.org_id, res.project_id)
-    |> Enum.any?(&role_grants?(&1, perm))
+  defp member_granted(member_id, perms, res) do
+    roles = Ket.Tenancy.member_roles(member_id, res.org_id, res.project_id)
+    Enum.filter(perms, fn p -> Enum.any?(roles, &role_grants?(&1, p)) end)
   end
 
   # Only `project_admin` (and org owner/admin) get these: the plans give developer just flags/experiments/offers/

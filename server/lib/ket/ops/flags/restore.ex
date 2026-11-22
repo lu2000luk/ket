@@ -28,6 +28,7 @@ defmodule Ket.Ops.Flags.Restore do
     Restores an archived flag with its definition and environment states as they were when it was archived.
     """,
     permission: "flags:write",
+    resource_key: {:flag, :key},
     scope: :project,
     input: Input,
     output: Definition,

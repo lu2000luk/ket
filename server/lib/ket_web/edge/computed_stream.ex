@@ -290,7 +290,7 @@ defmodule KetWeb.Edge.ComputedStream do
   `{:value, payload}` for each value that has expired since it was sent.
   """
   def recheck(%__MODULE__{auth: a} = s) do
-    case Keys.authenticate_public(a.token) do
+    case Keys.authenticate_public(a.token, a[:ip]) do
       {:ok, %{env_id: env}} when env == a.env_id ->
         now = DateTime.utc_now()
         {s, out} = Enum.reduce(s.subs, {s, []}, &recheck_pair(a, &1, &2, now))

@@ -37,6 +37,7 @@ defmodule Ket.Ops.Flags.SetUserOverride do
     stored override; the audit row records the old and new variant.
     """,
     permission: "flags:write",
+    resource_key: {:flag, :key},
     scope: :environment,
     input: Input,
     output: OverrideView,

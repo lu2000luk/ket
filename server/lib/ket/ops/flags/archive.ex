@@ -29,6 +29,7 @@ defmodule Ket.Ops.Flags.Archive do
     flags.restore. Refused while another live flag lists it as a prerequisite.
     """,
     permission: "flags:write",
+    resource_key: {:flag, :key},
     scope: :project,
     input: Input,
     output: Definition,

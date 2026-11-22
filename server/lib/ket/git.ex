@@ -78,15 +78,35 @@ defmodule Ket.Git do
   def resource(project, env_id \\ nil),
     do: %{org_id: project.org_id, project_id: project.id, env_id: env_id}
 
-  @doc "Whether `actor` may read the repository (`scripts:read` on the project)."
-  def can_read?(actor, project), do: Ket.Authz.can?(actor, "scripts:read", resource(project))
+  @doc """
+  Whether `actor` may read the repository (`scripts:read` on the project). A key whose grants match branch names
+  (R-19 `match.branch`) passes here and sees only those branches (`visible_refs/3`).
+  """
+  def can_read?(actor, project),
+    do: Ket.Authz.can?(actor, "scripts:read", Map.put(resource(project), :key, {"branch", :any}))
 
-  @doc "Whether `actor` may push free refs (`scripts:write` on the project)."
-  def can_write?(actor, project), do: Ket.Authz.can?(actor, "scripts:write", resource(project))
+  @doc """
+  Whether `actor` may push (`scripts:write` on the project). A key whose grants match branch names passes here;
+  `Ket.Git.Apply` then checks each ref against them.
+  """
+  def can_write?(actor, project),
+    do: Ket.Authz.can?(actor, "scripts:write", Map.put(resource(project), :key, {"branch", :any}))
+
+  @doc """
+  Whether `actor`'s key grants (R-19 `match.branch`) cover ref `name` for `perm` (no DB read; true for actors
+  without key grants). Tags and other refs are covered only by grants without a branch matcher.
+  """
+  def branch_allowed?(actor, project, perm, "refs/heads/" <> branch),
+    do: Ket.Authz.key_allowed?(actor, perm, resource(project), {"branch", branch})
+
+  # a tag or any other ref: only grants without a branch matcher cover it
+  def branch_allowed?(actor, project, perm, name),
+    do: Ket.Authz.key_allowed?(actor, perm, resource(project), {"ref", name})
 
   @doc """
   The refs `actor` may see (03 §21.5): `refs/heads/env/<env>` and `refs/ket/deployed/<env>` only with `scripts:read`
-  on that environment (a ref naming no live environment stays visible).
+  on that environment (a ref naming no live environment stays visible); a key whose grants match branch names
+  (R-19) sees only the branches they match (`refs/ket/deployed/<env>` follows `env/<env>`).
   """
   @spec visible_refs(Ket.Actor.t(), map(), Ket.Git.Repository.t()) :: [Ref.t()]
   def visible_refs(actor, project, repo) do
@@ -98,17 +118,33 @@ defmodule Ket.Git do
           env_id = Map.get(envs, env_slug(ref.name)),
           uniq: true,
           into: %{},
-          do: {env_id, Ket.Authz.can?(actor, "scripts:read", resource(project, env_id))}
+          do: {env_id, Ket.Authz.can?(actor, "scripts:read", env_resource(project, env_id))}
 
-    Enum.filter(refs, fn ref -> Map.get(readable, Map.get(envs, env_slug(ref.name)), true) end)
+    Enum.filter(refs, fn ref ->
+      Map.get(readable, Map.get(envs, env_slug(ref.name)), true) and
+        branch_allowed?(actor, project, "scripts:read", grant_ref(ref.name))
+    end)
   end
+
+  # branch_allowed?/4 checks the env branch itself
+  defp env_resource(project, env_id),
+    do: Map.put(resource(project, env_id), :key, {"branch", :any})
+
+  # the branch a ref's visibility follows: a deployed marker follows its env branch
+  defp grant_ref("refs/ket/deployed/" <> slug), do: "refs/heads/env/" <> slug
+  defp grant_ref(name), do: name
 
   @doc "Whether `actor` may see the ref `name`: the one-ref form of `visible_refs/3`."
   @spec ref_visible?(Ket.Actor.t(), map(), String.t()) :: boolean()
   def ref_visible?(actor, project, name) do
+    branch_allowed?(actor, project, "scripts:read", grant_ref(name)) and
+      env_ref_visible?(actor, project, name)
+  end
+
+  defp env_ref_visible?(actor, project, name) do
     with slug when is_binary(slug) <- env_slug(name),
          %{id: env_id} <- Enum.find(Tenancy.list_environments(project.id), &(&1.slug == slug)) do
-      Ket.Authz.can?(actor, "scripts:read", resource(project, env_id))
+      Ket.Authz.can?(actor, "scripts:read", env_resource(project, env_id))
     else
       _ -> true
     end

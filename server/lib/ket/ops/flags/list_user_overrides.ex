@@ -44,6 +44,7 @@ defmodule Ket.Ops.Flags.ListUserOverrides do
     flag no longer exists, lacks the variant or does not allow user overrides here).
     """,
     permission: "flags:read",
+    resource_key: {:flag, :list},
     scope: :environment,
     input: Input,
     output: Output,
@@ -72,12 +73,15 @@ defmodule Ket.Ops.Flags.ListUserOverrides do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
+  def run(actor, input, opts) do
     env_id = opts[:target].env_id
     user = OverrideView.user(input)
 
     with {:ok, usr} <- Overrides.user_id(env_id, user),
-         {:ok, list} <- Overrides.list(env_id, user),
-         do: {:ok, %{user_id: usr, overrides: Enum.map(list, &Map.put(&1, :user_id, usr))}}
+         {:ok, list} <- Overrides.list(env_id, user) do
+      # R-19: a key whose grants match flag keys sees only those overrides
+      list = Ket.Authz.filter_keys(actor, "flags:read", opts[:target], "flag", list, & &1.flag_key)
+      {:ok, %{user_id: usr, overrides: Enum.map(list, &Map.put(&1, :user_id, usr))}}
+    end
   end
 end

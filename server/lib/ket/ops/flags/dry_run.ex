@@ -90,6 +90,7 @@ defmodule Ket.Ops.Flags.DryRun do
     errors are the ones the real change would return.
     """,
     permission: "flags:read",
+    resource_key: {:flag, :key},
     scope: :environment,
     input: Input,
     output: Output,

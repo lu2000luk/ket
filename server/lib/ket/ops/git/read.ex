@@ -18,6 +18,7 @@ defmodule Ket.Ops.Git.ReposGet do
     email and password or an API key with the git surface). The repository is created empty on first use.
     """,
     permission: "scripts:read",
+    resource_key: {:branch, :list},
     scope: :project,
     input: Input,
     output: Schemas.RepoInfo,
@@ -79,6 +80,7 @@ defmodule Ket.Ops.Git.RefsList do
     left out. Filter with `prefix`.
     """,
     permission: "scripts:read",
+    resource_key: {:branch, :list},
     scope: :project,
     input: Input,
     output: Output,
@@ -160,6 +162,7 @@ defmodule Ket.Ops.Git.Log do
     parent. At most 10,000 commits are scanned per call.
     """,
     permission: "scripts:read",
+    resource_key: {:branch, :list},
     scope: :project,
     input: Input,
     output: Output,
@@ -310,6 +313,7 @@ defmodule Ket.Ops.Git.TreesGet do
     a file with git_blobs.get.
     """,
     permission: "scripts:read",
+    resource_key: {:branch, :list},
     scope: :project,
     input: Input,
     output: Output,
@@ -446,6 +450,7 @@ defmodule Ket.Ops.Git.BlobsGet do
     content as `base64`. Files over 5 MiB are refused.
     """,
     permission: "scripts:read",
+    resource_key: {:branch, :list},
     scope: :project,
     input: Input,
     output: Output,

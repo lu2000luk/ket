@@ -43,6 +43,7 @@ defmodule Ket.Ops.Flags.List do
     `limit` per page (default 50; pass `next` as `after`). Archived flags only with archived: true.
     """,
     permission: "flags:read",
+    resource_key: {:flag, :list},
     scope: :environment,
     input: Input,
     output: Output,
@@ -95,8 +96,12 @@ defmodule Ket.Ops.Flags.List do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
-    flags = Store.list(opts[:target].env_id, archived: input.archived == true)
+  def run(actor, input, opts) do
+    flags =
+      opts[:target].env_id
+      |> Store.list(archived: input.archived == true)
+      # R-19: a key whose grants match flag keys sees only those
+      |> then(&Ket.Authz.filter_keys(actor, "flags:read", opts[:target], "flag", &1, fn f -> f.key end))
 
     with {:ok, {flags, next}} <- Ket.Repo.Page.list(flags, & &1.key, input.limit, input.after),
          do: {:ok, %{flags: Enum.map(flags, &EnvFlag.render/1), next: next}}
