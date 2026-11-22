@@ -37,16 +37,21 @@ defmodule Ket.AI.Relay do
       path = (uri.path || "/") <> if(uri.query, do: "?" <> uri.query, else: "")
 
       # a pooled connection skipped the address check, so a request barred from private networks dials fresh
-      case if(Map.get(req, :allow_private, true), do: Conns.checkout(key), else: :none) do
-        {:ok, conn} ->
-          case start(conn, key, req, path, deadline) do
-            {:error, {:closed, _}} -> fresh(uri, key, req, path, deadline)
-            other -> other
-          end
-
-        :none ->
-          fresh(uri, key, req, path, deadline)
+      case pooled(req, key) do
+        {:ok, conn} -> reuse(conn, uri, key, req, path, deadline)
+        :none -> fresh(uri, key, req, path, deadline)
       end
+    end
+  end
+
+  defp pooled(req, key),
+    do: if(Map.get(req, :allow_private, true), do: Conns.checkout(key), else: :none)
+
+  # a reused connection the provider closed meanwhile is retried once on a fresh one
+  defp reuse(conn, uri, key, req, path, deadline) do
+    case start(conn, key, req, path, deadline) do
+      {:error, {:closed, _}} -> fresh(uri, key, req, path, deadline)
+      other -> other
     end
   end
 
@@ -86,18 +91,11 @@ defmodule Ket.AI.Relay do
       [] ->
         with {:ok, r} <- recv(r, deadline - now()), do: head(r, deadline)
 
-      [{:status, ref, s} | rest] when ref == r.ref and s in 100..199 ->
-        head(%{r | pending: rest}, deadline)
-
       [{:status, ref, s} | rest] when ref == r.ref ->
-        head(%{r | status: s, pending: rest}, deadline)
-
-      [{:headers, ref, _h} | rest] when ref == r.ref and r.status == nil ->
-        # informational (1xx) headers
-        head(%{r | pending: rest}, deadline)
+        head(status(%{r | pending: rest}, s), deadline)
 
       [{:headers, ref, h} | rest] when ref == r.ref ->
-        {:ok, %{r | headers: r.headers ++ h, pending: rest}}
+        headers(%{r | pending: rest}, h, deadline)
 
       [{:error, ref, e} | _] when ref == r.ref ->
         Mint.HTTP.close(r.conn)
@@ -107,6 +105,14 @@ defmodule Ket.AI.Relay do
         head(%{r | pending: rest}, deadline)
     end
   end
+
+  # an informational (1xx) status is skipped
+  defp status(r, s) when s in 100..199, do: r
+  defp status(r, s), do: %{r | status: s}
+
+  # informational (1xx) headers come before any final status
+  defp headers(%{status: nil} = r, _h, deadline), do: head(r, deadline)
+  defp headers(r, h, _deadline), do: {:ok, %{r | headers: r.headers ++ h}}
 
   defp recv(_r, ms) when ms <= 0, do: {:error, :timeout}
 
@@ -185,17 +191,7 @@ defmodule Ket.AI.Relay do
         loop(%{r | conn: conn, pending: responses}, acc, fun, keepalive, idle, now())
 
       {:error, conn, %Mint.TransportError{reason: :timeout}, _} ->
-        r = %{r | conn: conn}
-
-        if now() - last >= idle do
-          Mint.HTTP.close(conn)
-          {:error, :timeout, acc}
-        else
-          case fun.(:ping, acc) do
-            {:cont, acc} -> loop(r, acc, fun, keepalive, idle, last)
-            {:halt, acc} -> halt(r, acc)
-          end
-        end
+        silent(%{r | conn: conn}, acc, fun, keepalive, idle, last)
 
       {:error, conn, e, _} ->
         Mint.HTTP.close(conn)
@@ -224,6 +220,19 @@ defmodule Ket.AI.Relay do
 
       _ ->
         loop(r, acc, fun, keepalive, idle, last)
+    end
+  end
+
+  # a recv timeout: give up after `idle` of silence, else let the caller ping
+  defp silent(r, acc, fun, keepalive, idle, last) do
+    if now() - last >= idle do
+      Mint.HTTP.close(r.conn)
+      {:error, :timeout, acc}
+    else
+      case fun.(:ping, acc) do
+        {:cont, acc} -> loop(r, acc, fun, keepalive, idle, last)
+        {:halt, acc} -> halt(r, acc)
+      end
     end
   end
 

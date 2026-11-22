@@ -292,17 +292,18 @@ defmodule Ket.AI.Observe.Writer do
         |> Enum.flat_map(fn {env, users} -> opted_out(read_conn, env, users) end)
         |> MapSet.new()
 
-      Enum.map(items, fn
-        {%{user_id: u, env_id: e} = row, b} when b != nil and u != nil ->
-          if MapSet.member?(out, {e, u}),
-            do: {%{row | log_level: "metadata", log_level_source: "opt_out"}, nil},
-            else: {row, b}
-
-        item ->
-          item
-      end)
+      Enum.map(items, &drop_opted_out(&1, out))
     end
   end
+
+  defp drop_opted_out({%{user_id: u, env_id: e} = row, b} = item, out)
+       when b != nil and u != nil do
+    if MapSet.member?(out, {e, u}),
+      do: {%{row | log_level: "metadata", log_level_source: "opt_out"}, nil},
+      else: item
+  end
+
+  defp drop_opted_out(item, _out), do: item
 
   # `[{env, user}]` who opted out; every asked user when the lookup fails (fail closed)
   defp opted_out(conn, env_id, users) do

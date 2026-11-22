@@ -5,12 +5,14 @@ defmodule Ket.AI.Jobs.PruneMedia do
   """
   use Oban.Worker, queue: :default, max_attempts: 3, unique: [period: 3600]
 
+  alias Ket.AI.Media
+
   @doc "The `Oban.Cron` crontab entry."
   def cron, do: {"51 3 * * *", __MODULE__}
 
   @impl Oban.Worker
   def perform(_job) do
-    {:ok, _n} = Ket.AI.Media.prune()
+    {:ok, _n} = Media.prune()
     :ok
   end
 end

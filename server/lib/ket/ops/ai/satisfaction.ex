@@ -1,5 +1,6 @@
 defmodule Ket.Ops.AI.SatisfactionSchemas do
   @moduledoc false
+  alias Ket.AI.Satisfaction
   alias OpenApiSpex.Schema
 
   @env "env_01h455vb4pex5vsknk084sn02q"
@@ -81,7 +82,7 @@ defmodule Ket.Ops.AI.SatisfactionSchemas do
       predicted_rating: r.predicted_rating,
       confidence: r.confidence,
       top_factors: r.top_factors,
-      signals: r.features |> Ket.AI.Satisfaction.inputs() |> Map.reject(fn {_, v} -> v == 0 end),
+      signals: r.features |> Satisfaction.inputs() |> Map.reject(fn {_, v} -> v == 0 end),
       explicit_rating: r.explicit_rating,
       label: r.label,
       judge: r.judge,
@@ -185,6 +186,7 @@ end
 
 defmodule Ket.Ops.AI.Satisfaction.GetEstimates do
   @moduledoc "Op `ai_satisfaction.get_estimates` (04 §13.2, §18.1; secret key or member only, OD-60)."
+  alias Ket.AI.Satisfaction.Store
   alias Ket.Ops.AI.SatisfactionEstimate
   alias Ket.Ops.AI.SatisfactionSchemas, as: S
   alias Ket.Ops.Page
@@ -284,7 +286,7 @@ defmodule Ket.Ops.AI.Satisfaction.GetEstimates do
     }
 
     with {:ok, {rows, next}} <-
-           Ket.AI.Satisfaction.Store.list(
+           Store.list(
              opts[:target].env_id,
              f,
              Keyword.take(opts, [:conn, :database])
@@ -295,6 +297,8 @@ end
 
 defmodule Ket.Ops.AI.Satisfaction.Summary do
   @moduledoc "Op `ai_satisfaction.summary` (04 §13.5; 07's `ai.satisfaction_summary`)."
+  alias Ket.AI.Satisfaction.Settings
+  alias Ket.AI.Satisfaction.Store
   alias Ket.Ops.AI.SatisfactionSchemas, as: S
   alias OpenApiSpex.Schema
 
@@ -436,11 +440,11 @@ defmodule Ket.Ops.AI.Satisfaction.Summary do
     if DateTime.compare(from, to) != :lt or DateTime.diff(to, from, :day) > 400 do
       {:error, Ket.Error.new(:invalid_input, "the range must be positive and at most 400 days")}
     else
-      thr = Ket.AI.Satisfaction.Settings.get(env_id)["confidence_threshold"]
+      thr = Settings.get(env_id)["confidence_threshold"]
       ch = Keyword.take(opts, [:conn, :database]) ++ [threshold: thr]
 
       with {:ok, s} <-
-             Ket.AI.Satisfaction.Store.summary(env_id, from, to, input.group_by || "none", ch),
+             Store.summary(env_id, from, to, input.group_by || "none", ch),
            do:
              {:ok, Map.merge(s, %{from: DateTime.to_iso8601(from), to: DateTime.to_iso8601(to)})}
     end
@@ -472,6 +476,7 @@ end
 
 defmodule Ket.Ops.AI.Satisfaction.GetSettings do
   @moduledoc "Op `ai_satisfaction.get_settings` (04 §13.3)."
+  alias Ket.AI.Satisfaction.Settings
   alias Ket.Ops.AI.SatisfactionSchemas, as: S
   alias Ket.Ops.AI.SatisfactionSettings
 
@@ -505,7 +510,7 @@ defmodule Ket.Ops.AI.Satisfaction.GetSettings do
     examples: [
       %{
         input: %{env_id: S.ids().env_id},
-        output: S.settings_view(S.ids().env_id, Ket.AI.Satisfaction.Settings.defaults()),
+        output: S.settings_view(S.ids().env_id, Settings.defaults()),
         note: "defaults"
       }
     ]
@@ -513,12 +518,13 @@ defmodule Ket.Ops.AI.Satisfaction.GetSettings do
   @impl true
   def run(_actor, _input, opts) do
     env = opts[:target].env
-    {:ok, S.settings_view(env.id, Ket.AI.Satisfaction.Settings.effective(env.settings))}
+    {:ok, S.settings_view(env.id, Settings.effective(env.settings))}
   end
 end
 
 defmodule Ket.Ops.AI.Satisfaction.UpdateSettings do
   @moduledoc "Op `ai_satisfaction.update_settings` (04 §13.3; turning the judge on is an admin's call, OD-60)."
+  alias Ket.AI.Satisfaction.Settings
   alias Ket.Ops.AI.SatisfactionSchemas, as: S
   alias Ket.Ops.AI.SatisfactionSettings
   alias OpenApiSpex.Schema
@@ -565,7 +571,7 @@ defmodule Ket.Ops.AI.Satisfaction.UpdateSettings do
         output:
           S.settings_view(
             S.ids().env_id,
-            Map.put(Ket.AI.Satisfaction.Settings.defaults(), "judge_sample", 0.05)
+            Map.put(Settings.defaults(), "judge_sample", 0.05)
           ),
         note: "judge 5 % of follow-ups"
       }
@@ -579,7 +585,7 @@ defmodule Ket.Ops.AI.Satisfaction.UpdateSettings do
       |> Map.take([:enabled, :judge_sample, :confidence_threshold])
       |> Map.new(fn {k, v} -> {Atom.to_string(k), if(is_number(v), do: v / 1, else: v)} end)
 
-    with {:ok, env, old, new} <- Ket.AI.Satisfaction.Settings.update(opts[:target].env, changes),
+    with {:ok, env, old, new} <- Settings.update(opts[:target].env, changes),
          do: {:ok, S.settings_view(env.id, new), %{ai_satisfaction: [old, new]}}
   end
 end
@@ -704,6 +710,7 @@ end
 
 defmodule Ket.Ops.AI.Satisfaction.Retrain do
   @moduledoc "Op `ai_satisfaction.retrain` (04 §13.3: the nightly training, now)."
+  alias Ket.AI.Satisfaction.Learn
   alias Ket.Ops.AI.SatisfactionModelStatus
   alias Ket.Ops.AI.SatisfactionSchemas, as: S
   alias OpenApiSpex.Schema
@@ -792,7 +799,7 @@ defmodule Ket.Ops.AI.Satisfaction.Retrain do
   @impl true
   def run(_actor, _input, opts) do
     with {:ok, r} <-
-           Ket.AI.Satisfaction.Learn.train(
+           Learn.train(
              opts[:target].project_id,
              Keyword.take(opts, [:conn, :database])
            ) do
@@ -810,6 +817,7 @@ end
 
 defmodule Ket.Ops.AI.Satisfaction.Evaluate do
   @moduledoc "Op `ai_satisfaction.evaluate` (04 §13.4: the nightly evaluation, now)."
+  alias Ket.AI.Satisfaction.Learn
   alias Ket.Ops.AI.SatisfactionSchemas, as: S
   alias OpenApiSpex.Schema
 
@@ -866,7 +874,7 @@ defmodule Ket.Ops.AI.Satisfaction.Evaluate do
   @impl true
   def run(_actor, _input, opts),
     do:
-      Ket.AI.Satisfaction.Learn.evaluate(
+      Learn.evaluate(
         opts[:target].project_id,
         Keyword.take(opts, [:conn, :database])
       )

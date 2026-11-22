@@ -6,7 +6,9 @@ defmodule Ket.AI.EvalsTest do
 
   alias Ket.{Actor, Ops, Tenancy}
   alias Ket.AI.{Aliases, Evals, Providers, Snapshot}
+  alias Ket.AI.Evals.Runner
   alias Ket.AI.Evals.Scorer
+  alias Ket.AI.Jobs.OnlineEval
   alias Ket.Tenancy.{Member, Membership}
 
   setup do
@@ -404,7 +406,7 @@ defmodule Ket.AI.EvalsTest do
                run(c, "ai_eval_runs.cancel", %{"env_id" => c.env.id, "id" => id})
 
       # a canceled run does nothing when its job runs
-      assert :ok = Ket.AI.Evals.Runner.run(id)
+      assert :ok = Runner.run(id)
 
       assert {:ok, %{status: "canceled", items_done: 0}} =
                run(c, "ai_eval_runs.get", %{"env_id" => c.env.id, "id" => id})
@@ -435,7 +437,7 @@ defmodule Ket.AI.EvalsTest do
 
       Repo.update_all(from(x in Ket.AI.EvalRun, where: x.id == ^live.id), set: [status: :running])
 
-      assert Ket.AI.Evals.Runner.fail_stale() == 1
+      assert Runner.fail_stale() == 1
 
       assert {:ok, %{status: "failed", error: "the run's worker was lost"}} =
                run(c, "ai_eval_runs.get", %{"env_id" => c.env.id, "id" => lost.id})
@@ -444,7 +446,7 @@ defmodule Ket.AI.EvalsTest do
                run(c, "ai_eval_runs.get", %{"env_id" => c.env.id, "id" => live.id})
 
       # a running run's job (a rescued duplicate) does not start it again
-      assert :ok = Ket.AI.Evals.Runner.run(live.id)
+      assert :ok = Runner.run(live.id)
 
       assert {:ok, %{status: "running", items_done: 0}} =
                run(c, "ai_eval_runs.get", %{"env_id" => c.env.id, "id" => live.id})
@@ -474,7 +476,7 @@ defmodule Ket.AI.EvalsTest do
       data = %{env_id: c.env.id, request_id: "r", model: "m", input: "i", output: "o"}
 
       for chunk <- Enum.chunk_every(1..5_000, 500) do
-        Oban.insert_all(Enum.map(chunk, &Ket.AI.Jobs.OnlineEval.new(%{"n" => &1})))
+        Oban.insert_all(Enum.map(chunk, &OnlineEval.new(%{"n" => &1})))
       end
 
       assert :ok = Evals.enqueue_online(["evo_x"], data)

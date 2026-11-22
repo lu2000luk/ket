@@ -24,6 +24,7 @@ defmodule Ket.AI.Observe do
 
   alias Ket.AI.{Budgets, Capture, Cost, LogLevel, Snapshot, Spend}
   alias Ket.AI.Observe.{Read, Writer}
+  alias Ket.Ingest.Tail
 
   # shortcut: a per-side cap, not a byte budget over the writer's queue; add one if `full` envs see huge bodies
   @side_max 8 * 1_048_576
@@ -80,7 +81,7 @@ defmodule Ket.AI.Observe do
           }
 
       if Writer.running?(), do: Writer.push(row, bodies)
-      Ket.Ingest.Tail.publish_rows(r.env_id, "ai_requests", [tail_row(row)])
+      Tail.publish_rows(r.env_id, "ai_requests", [tail_row(row)])
     end
 
     :telemetry.execute([:ket, :ai, :observe, :recorded], %{cost_micros: cost}, %{
@@ -153,61 +154,68 @@ defmodule Ket.AI.Observe do
       )
 
   defp row(r, snap, user_id, cost, level, source) do
-    u = r[:usage] || %{}
+    u = default(r[:usage], %{})
 
     %{
       env_id: r.env_id,
       ts: DateTime.from_unix!(r.ts_ms, :millisecond),
       request_id: r.request_id,
-      conversation_id: r[:conversation_id] || "",
-      message_id: r[:message_id] || "",
+      conversation_id: default(r[:conversation_id], ""),
+      message_id: default(r[:message_id], ""),
       user_id: user_id,
-      app_user_id: r[:app_user_id] || "",
+      app_user_id: default(r[:app_user_id], ""),
       key_id: r.key_id,
       key_kind: to_string(r.key_kind),
-      provider_slug: r[:provider_slug] || "",
+      provider_slug: default(r[:provider_slug], ""),
       provider_id: r.provider_id,
-      model: r[:model] || "",
-      alias: r[:alias] || "",
+      model: default(r[:model], ""),
+      alias: default(r[:alias], ""),
       alias_id: r[:alias_id],
-      upstream_model: r.upstream_model || "",
-      route_reason: r[:route_reason] || "direct",
+      upstream_model: default(r.upstream_model, ""),
+      route_reason: default(r[:route_reason], "direct"),
       status: to_string(r.status),
-      http_status: r[:http_status] || 0,
-      error: if(r[:error], do: to_string(r[:error]), else: ""),
+      http_status: default(r[:http_status], 0),
+      error: opt_string(r[:error]),
       stream: r[:stream] == true,
-      input: u[:input] || 0,
-      output: u[:output] || 0,
-      cache_read: u[:cache_read] || 0,
-      cache_write_5m: u[:cache_write_5m] || 0,
-      cache_write_1h: u[:cache_write_1h] || 0,
-      reasoning: u[:reasoning] || 0,
+      input: default(u[:input], 0),
+      output: default(u[:output], 0),
+      cache_read: default(u[:cache_read], 0),
+      cache_write_5m: default(u[:cache_write_5m], 0),
+      cache_write_1h: default(u[:cache_write_1h], 0),
+      reasoning: default(u[:reasoning], 0),
       cost_micros: cost,
       upstream_cost_micros: u[:upstream_cost_micros],
       usage_estimated: r[:usage_estimated] == true,
-      latency_ms: div(max(r[:duration_us] || 0, 0), 1000),
-      ttft_ms: if(r[:ttft_us], do: div(max(r.ttft_us, 0), 1000), else: 0),
-      upstream_ms: div(max(r[:upstream_us] || 0, 0), 1000),
-      overhead_us: max(r[:overhead_us] || 0, 0),
+      latency_ms: ms(r[:duration_us]),
+      ttft_ms: ms(r[:ttft_us]),
+      upstream_ms: ms(r[:upstream_us]),
+      overhead_us: max(default(r[:overhead_us], 0), 0),
       retention_days: snap.env.retention_days,
-      api_type: to_string(r[:api_type] || ""),
-      ingress_format: to_string(r[:ingress_format] || ""),
-      egress_format: to_string(r[:egress_format] || ""),
+      api_type: opt_string(r[:api_type]),
+      ingress_format: opt_string(r[:ingress_format]),
+      egress_format: opt_string(r[:egress_format]),
       translated: r[:translated] == true,
-      attempts: r[:attempts] || 1,
-      abort_action: if(r[:abort_action], do: to_string(r.abort_action), else: ""),
-      finish_reason: r[:finish_reason] || "",
-      client: r[:client] || "",
-      trace_id: r[:trace_id] || "",
-      properties: r[:properties] || %{},
+      attempts: default(r[:attempts], 1),
+      abort_action: opt_string(r[:abort_action]),
+      finish_reason: default(r[:finish_reason], ""),
+      client: default(r[:client], ""),
+      trace_id: default(r[:trace_id], ""),
+      properties: default(r[:properties], %{}),
       log_level: Atom.to_string(level),
       log_level_source: Atom.to_string(source),
       body_key: "",
-      model_kind: to_string(r[:model_kind] || :chat),
-      audio_s_in: (u[:audio_seconds_in] || 0) * 1.0,
-      audio_s_out: (u[:audio_seconds_out] || 0) * 1.0
+      model_kind: to_string(default(r[:model_kind], :chat)),
+      audio_s_in: default(u[:audio_seconds_in], 0) * 1.0,
+      audio_s_out: default(u[:audio_seconds_out], 0) * 1.0
     }
   end
+
+  defp default(v, d), do: v || d
+
+  defp opt_string(v), do: if(v, do: to_string(v), else: "")
+
+  # microseconds (nil = 0, negatives clamp to 0) to whole milliseconds
+  defp ms(us), do: div(max(default(us, 0), 0), 1000)
 
   defp tail_row(row) do
     row

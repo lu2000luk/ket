@@ -1,7 +1,7 @@
 defmodule Ket.Ops.Git.Browse do
   @moduledoc false
   # shared helpers of the repo-browser read Ops (08 §13, #173): directory entries, file lines and line diffs
-  alias Ket.Git.Store
+  alias Ket.Git.{Object, Store}
   alias Ket.Ops.Git.Schemas
 
   @context 3
@@ -12,7 +12,7 @@ defmodule Ket.Ops.Git.Browse do
 
   def entries(pid, tree) do
     with {:ok, :tree, body} <- Store.body(pid, tree),
-         {:ok, items} <- Ket.Git.Object.parse_tree(body) do
+         {:ok, items} <- Object.parse_tree(body) do
       Map.new(items, fn {mode, name, sha} -> {name, {mode, sha}} end)
     else
       _ -> %{}
@@ -54,19 +54,17 @@ defmodule Ket.Ops.Git.Browse do
     if List.last(ls) == "", do: Enum.drop(ls, -1), else: ls
   end
 
+  defp tag(:eq, l, {acc, o, n}), do: {[{:eq, l, o, n} | acc], o + 1, n + 1}
+  defp tag(:del, l, {acc, o, n}), do: {[{:del, l, o, n} | acc], o + 1, n}
+  defp tag(:ins, l, {acc, o, n}), do: {[{:ins, l, o, n} | acc], o, n + 1}
+
   @doc false
   # unified hunks of a line diff with 3 lines of context: [%{old_start, old_lines, new_start, new_lines, lines}],
   # each line prefixed with " ", "-" or "+"; plus the added and deleted counts
   def hunks(xs, ys) do
     {tagged, _, _} =
-      Enum.reduce(List.myers_difference(xs, ys), {[], 1, 1}, fn {k, ls}, {acc, o, n} ->
-        Enum.reduce(ls, {acc, o, n}, fn l, {acc, o, n} ->
-          case k do
-            :eq -> {[{:eq, l, o, n} | acc], o + 1, n + 1}
-            :del -> {[{:del, l, o, n} | acc], o + 1, n}
-            :ins -> {[{:ins, l, o, n} | acc], o, n + 1}
-          end
-        end)
+      Enum.reduce(List.myers_difference(xs, ys), {[], 1, 1}, fn {k, ls}, state ->
+        Enum.reduce(ls, state, &tag(k, &1, &2))
       end)
 
     tagged = tagged |> Enum.reverse() |> Enum.with_index()
@@ -686,9 +684,7 @@ defmodule Ket.Ops.Git.CommitsGet do
 
   defp base(_actor, _t, _repo, c, nil), do: {:ok, List.first(c.parents)}
 
-  defp base(actor, t, repo, _c, rev) do
-    with {:ok, sha} <- Schemas.resolve(actor, t, repo, rev), do: {:ok, sha}
-  end
+  defp base(actor, t, repo, _c, rev), do: Schemas.resolve(actor, t, repo, rev)
 
   defp base_commit(_pid, nil), do: {:ok, nil}
   defp base_commit(pid, sha), do: Schemas.commit(pid, sha)
@@ -705,50 +701,46 @@ defmodule Ket.Ops.Git.CommitsGet do
     |> Enum.uniq()
     |> Enum.sort()
     |> Enum.reduce(acc, fn name, acc ->
-      x = ea[name]
-      y = eb[name]
       path = if prefix == "", do: name, else: prefix <> "/" <> name
-
-      if x == y or not (under?(path, want) or under?(want, path)) do
-        acc
-      else
-        sub = fn
-          {"40000", s} -> s
-          _ -> nil
-        end
-
-        file = fn
-          {"40000", _} -> nil
-          other -> other
-        end
-
-        acc =
-          if sub.(x) || sub.(y), do: diff(pid, sub.(x), sub.(y), path, want, acc), else: acc
-
-        if (file.(x) || file.(y)) && under?(path, want),
-          do: [{path, file.(x), file.(y)} | acc],
-          else: acc
-      end
+      diff_entry(pid, ea[name], eb[name], path, want, acc)
     end)
   end
+
+  defp diff_entry(_pid, x, x, _path, _want, acc), do: acc
+
+  defp diff_entry(pid, x, y, path, want, acc) do
+    if under?(path, want) or under?(want, path) do
+      acc =
+        if subtree(x) || subtree(y),
+          do: diff(pid, subtree(x), subtree(y), path, want, acc),
+          else: acc
+
+      if (blob_entry(x) || blob_entry(y)) && under?(path, want),
+        do: [{path, blob_entry(x), blob_entry(y)} | acc],
+        else: acc
+    else
+      acc
+    end
+  end
+
+  defp subtree({"40000", s}), do: s
+  defp subtree(_), do: nil
+
+  defp blob_entry({"40000", _}), do: nil
+  defp blob_entry(other), do: other
 
   defp file(pid, {path, x, y}) do
     {xb, yb} = {body(pid, x), body(pid, y)}
     binary = not (String.valid?(xb) and String.valid?(yb))
-    big = not binary and byte_size(xb) + byte_size(yb) > @max_patch_bytes
-    {xs, ys} = if binary or big, do: {[], []}, else: {Browse.lines(xb), Browse.lines(yb)}
-    too_large = big or length(xs) + length(ys) > @max_patch_lines
-
-    {hunks, adds, dels} =
-      if binary or too_large, do: {[], 0, 0}, else: Browse.hunks(xs, ys)
+    {too_large, hunks, adds, dels} = patch(binary, xb, yb)
 
     %{
       path: path,
-      status: if(is_nil(x), do: "added", else: if(is_nil(y), do: "removed", else: "modified")),
-      old_mode: x && elem(x, 0),
-      new_mode: y && elem(y, 0),
-      old_sha: x && Object.hex(elem(x, 1)),
-      new_sha: y && Object.hex(elem(y, 1)),
+      status: status(x, y),
+      old_mode: mode(x),
+      new_mode: mode(y),
+      old_sha: sha(x),
+      new_sha: sha(y),
       binary: binary,
       additions: adds,
       deletions: dels,
@@ -756,6 +748,33 @@ defmodule Ket.Ops.Git.CommitsGet do
       hunks: hunks
     }
   end
+
+  defp patch(true, _xb, _yb), do: {false, [], 0, 0}
+
+  defp patch(false, xb, yb) do
+    if byte_size(xb) + byte_size(yb) > @max_patch_bytes do
+      {true, [], 0, 0}
+    else
+      {xs, ys} = {Browse.lines(xb), Browse.lines(yb)}
+
+      if length(xs) + length(ys) > @max_patch_lines do
+        {true, [], 0, 0}
+      else
+        {hunks, adds, dels} = Browse.hunks(xs, ys)
+        {false, hunks, adds, dels}
+      end
+    end
+  end
+
+  defp status(nil, _y), do: "added"
+  defp status(_x, nil), do: "removed"
+  defp status(_x, _y), do: "modified"
+
+  defp mode(nil), do: nil
+  defp mode({mode, _sha}), do: mode
+
+  defp sha(nil), do: nil
+  defp sha({_mode, sha}), do: Object.hex(sha)
 
   # submodules (`160000`) have no blob here
   defp body(_pid, nil), do: ""

@@ -1,5 +1,6 @@
 defmodule Ket.Ops.AI.Status.Get do
   @moduledoc "Op `ai_status.get` (04 §25.4): provider and target health, uptime and incidents."
+  alias Ket.AI.Endpoints
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -124,7 +125,7 @@ defmodule Ket.Ops.AI.Status.Get do
 
   @impl true
   def run(_actor, _input, opts),
-    do: {:ok, Ket.AI.Endpoints.status(opts[:target].env_id, Keyword.take(opts, [:conn]))}
+    do: {:ok, Endpoints.status(opts[:target].env_id, Keyword.take(opts, [:conn]))}
 end
 
 defmodule Ket.Ops.AI.Endpoints.List do

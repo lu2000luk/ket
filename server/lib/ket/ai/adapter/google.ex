@@ -203,38 +203,36 @@ defmodule Ket.AI.Adapter.Google do
   """
   @spec images_response([binary()], map()) :: {binary(), boolean()}
   def images_response(bodies, ctx) do
-    results =
-      for body <- bodies do
-        doc =
-          case Usage.decode(body) do
-            %{} = d -> d
-            _ -> %{}
-          end
+    bodies
+    |> Enum.map(&image_result/1)
+    |> Adapter.images_body(ctx)
+  end
 
-        parts =
-          case doc do
-            %{"candidates" => [%{"content" => %{"parts" => ps}} | _]} when is_list(ps) -> ps
-            _ -> []
-          end
-
-        images =
-          for %{"inlineData" => %{"data" => d} = i} <- parts,
-              is_binary(d),
-              do: {i["mimeType"] || "image/png", d}
-
-        text = for(%{"text" => t} <- parts, is_binary(t), do: t) |> Enum.join("")
-
-        usage =
-          case doc["usageMetadata"] do
-            %{} = u -> {u["promptTokenCount"], u["candidatesTokenCount"], nil}
-            _ -> nil
-          end
-
-        %{images: images, text: text, usage: usage}
+  defp image_result(body) do
+    doc =
+      case Usage.decode(body) do
+        %{} = d -> d
+        _ -> %{}
       end
 
-    Adapter.images_body(results, ctx)
+    parts = first_parts(doc)
+
+    images =
+      for %{"inlineData" => %{"data" => d} = i} <- parts,
+          is_binary(d),
+          do: {i["mimeType"] || "image/png", d}
+
+    text = for(%{"text" => t} <- parts, is_binary(t), do: t) |> Enum.join("")
+    %{images: images, text: text, usage: image_usage(doc["usageMetadata"])}
   end
+
+  defp first_parts(%{"candidates" => [%{"content" => %{"parts" => ps}} | _]}) when is_list(ps),
+    do: ps
+
+  defp first_parts(_doc), do: []
+
+  defp image_usage(%{} = u), do: {u["promptTokenCount"], u["candidatesTokenCount"], nil}
+  defp image_usage(_), do: nil
 
   # --- speech (04 §24.5) **[verify]** the Interactions request and event shapes against the live API -------------
 
@@ -280,26 +278,20 @@ defmodule Ket.AI.Adapter.Google do
 
     Enum.reduce(done, {rest, [], nil}, fn frame, {r, chunks, usage} ->
       case frame |> data_lines() |> Usage.decode() do
-        %{} = ev ->
-          chunks =
-            case ev["delta"] do
-              %{"data" => b64} when is_binary(b64) ->
-                case Base.decode64(b64, ignore: :whitespace) do
-                  {:ok, pcm} -> chunks ++ [pcm]
-                  :error -> chunks
-                end
-
-              _ ->
-                chunks
-            end
-
-          {r, chunks, usage_of(ev) || usage}
-
-        _ ->
-          {r, chunks, usage}
+        %{} = ev -> {r, chunks ++ pcm(ev["delta"]), usage_of(ev) || usage}
+        _ -> {r, chunks, usage}
       end
     end)
   end
+
+  defp pcm(%{"data" => b64}) when is_binary(b64) do
+    case Base.decode64(b64, ignore: :whitespace) do
+      {:ok, pcm} -> [pcm]
+      :error -> []
+    end
+  end
+
+  defp pcm(_delta), do: []
 
   defp data_lines(frame) do
     frame
@@ -374,29 +366,30 @@ defmodule Ket.AI.Adapter.Google do
           |> Enum.filter(& &1)
 
         text = text |> Enum.join() |> String.trim()
-        m = doc["usageMetadata"]
-
-        usage =
-          if is_map(m),
-            do: %{
-              "type" => "tokens",
-              "input_tokens" => int(m["promptTokenCount"]),
-              "output_tokens" => int(m["candidatesTokenCount"]),
-              "total_tokens" => int(m["totalTokenCount"])
-            }
-
-        if get_in(ctx, [:body, "response_format"]) == "text" do
-          {text, usage != nil, %{content_type: "text/plain; charset=utf-8", usage: usage}}
-        else
-          out = if usage, do: %{"text" => text, "usage" => usage}, else: %{"text" => text}
-
-          {IO.iodata_to_binary(:json.encode(out)), usage != nil,
-           %{content_type: "application/json"}}
-        end
+        usage = token_usage(doc["usageMetadata"])
+        transcription_out(get_in(ctx, [:body, "response_format"]), text, usage)
 
       _ ->
         {body, false, %{}}
     end
+  end
+
+  defp token_usage(m) when is_map(m),
+    do: %{
+      "type" => "tokens",
+      "input_tokens" => int(m["promptTokenCount"]),
+      "output_tokens" => int(m["candidatesTokenCount"]),
+      "total_tokens" => int(m["totalTokenCount"])
+    }
+
+  defp token_usage(_m), do: nil
+
+  defp transcription_out("text", text, usage),
+    do: {text, usage != nil, %{content_type: "text/plain; charset=utf-8", usage: usage}}
+
+  defp transcription_out(_format, text, usage) do
+    out = if usage, do: %{"text" => text, "usage" => usage}, else: %{"text" => text}
+    {IO.iodata_to_binary(:json.encode(out)), usage != nil, %{content_type: "application/json"}}
   end
 
   defp int(n) when is_integer(n) and n >= 0, do: n

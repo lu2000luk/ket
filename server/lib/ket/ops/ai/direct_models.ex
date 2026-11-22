@@ -2,7 +2,7 @@ defmodule Ket.Ops.AI.AbortBehavior do
   @moduledoc false
   alias OpenApiSpex.Schema
 
-  @doc "`\"cancel\"`, `\"drain\"` or `{\"when\": \"<KEX>\"}` (04 §3.6)."
+  @doc ~S|`"cancel"`, `"drain"` or `{"when": "<KEX>"}` (04 §3.6).|
   def schema(extra \\ []) do
     struct!(
       %Schema{
@@ -26,6 +26,8 @@ end
 defmodule Ket.Ops.AI.DirectModel do
   @moduledoc false
   require OpenApiSpex
+  alias Ket.AI.AbortPolicy
+  alias Ket.Ops.AI.AbortBehavior
   alias OpenApiSpex.Schema
 
   OpenApiSpex.schema(%{
@@ -37,7 +39,7 @@ defmodule Ket.Ops.AI.DirectModel do
       provider_id: %Schema{type: :string},
       upstream_model: %Schema{type: :string},
       enabled: %Schema{type: :boolean},
-      on_client_abort: Ket.Ops.AI.AbortBehavior.schema(nullable: true),
+      on_client_abort: AbortBehavior.schema(nullable: true),
       updated_at: %Schema{type: :string, format: :"date-time", nullable: true}
     }
   })
@@ -49,7 +51,7 @@ defmodule Ket.Ops.AI.DirectModel do
       provider_id: d.provider_id,
       upstream_model: d.upstream_model,
       enabled: true,
-      on_client_abort: Ket.AI.AbortPolicy.view(d.on_client_abort),
+      on_client_abort: AbortPolicy.view(d.on_client_abort),
       updated_at: d.updated_at
     }
 
@@ -71,6 +73,7 @@ end
 
 defmodule Ket.Ops.AI.DirectModels.List do
   @moduledoc "Op `ai_direct_models.list` (OD-57, 04 §2.2)."
+  alias Ket.AI.Providers
   alias Ket.Ops.AI.DirectModel
   alias Ket.Ops.Page
   alias OpenApiSpex.Schema
@@ -135,13 +138,16 @@ defmodule Ket.Ops.AI.DirectModels.List do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, {rows, next}} <-
-           Ket.AI.Providers.list_direct(opts[:target].env_id, input.provider_id, Page.opts(input)),
+           Providers.list_direct(opts[:target].env_id, input.provider_id, Page.opts(input)),
          do: {:ok, %{models: Enum.map(rows, &DirectModel.view/1), next: next}}
   end
 end
 
 defmodule Ket.Ops.AI.DirectModels.Set do
   @moduledoc "Op `ai_direct_models.set` (OD-57, 04 §2.2, §3.6)."
+  alias Ket.AI.AbortPolicy
+  alias Ket.AI.Providers
+  alias Ket.Ops.AI.AbortBehavior
   alias Ket.Ops.AI.DirectModel
   alias OpenApiSpex.Schema
 
@@ -165,7 +171,7 @@ defmodule Ket.Ops.AI.DirectModels.Set do
           description: "the provider's model id"
         },
         enabled: %Schema{type: :boolean, description: "true turns direct access on, false off"},
-        on_client_abort: Ket.Ops.AI.AbortBehavior.schema()
+        on_client_abort: AbortBehavior.schema()
       },
       required: [:env_id, :provider_id, :upstream_model, :enabled],
       additionalProperties: false
@@ -229,7 +235,7 @@ defmodule Ket.Ops.AI.DirectModels.Set do
   def run(_actor, input, opts) do
     with {:ok, abort} <- abort(input.on_client_abort),
          {:ok, {row, prev}} <-
-           Ket.AI.Providers.set_direct(
+           Providers.set_direct(
              opts[:target].env_id,
              input.provider_id,
              input.upstream_model,
@@ -251,7 +257,7 @@ defmodule Ket.Ops.AI.DirectModels.Set do
          model: [nil, "#{input.provider_id}/#{input.upstream_model}"],
          enabled: [prev != nil, input.enabled],
          on_client_abort: [
-           prev && Ket.AI.AbortPolicy.view(prev.on_client_abort),
+           prev && AbortPolicy.view(prev.on_client_abort),
            view.on_client_abort
          ]
        }}
@@ -259,5 +265,5 @@ defmodule Ket.Ops.AI.DirectModels.Set do
   end
 
   defp abort(nil), do: {:ok, nil}
-  defp abort(v), do: Ket.AI.AbortPolicy.parse(v)
+  defp abort(v), do: AbortPolicy.parse(v)
 end
