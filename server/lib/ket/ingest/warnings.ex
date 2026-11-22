@@ -130,9 +130,10 @@ defmodule Ket.Ingest.Warnings do
     w = div(now, @window_ms)
     key = env_key({w, env, to_string(code), event, lib})
 
+    # `take/1` can delete a closed window's key between the check and the update: the defaults recreate it
     cond do
       :ets.member(@table, key) ->
-        :ets.update_counter(@table, key, {2, n})
+        :ets.update_counter(@table, key, {2, n}, {key, 0, ""})
 
       :ets.info(@table, :size) >= config(:max_keys, 10_000) ->
         :telemetry.execute([:ket, :ingest, :warnings, :overflow], %{count: n}, %{env_id: env})
@@ -141,7 +142,7 @@ defmodule Ket.Ingest.Warnings do
         :ets.update_counter(@table, {w, env}, {2, 1}, {{w, env}, 0})
 
       true ->
-        :ets.update_counter(@table, key, {2, n})
+        :ets.update_counter(@table, key, {2, n}, {key, 0, ""})
     end
 
     tail(env, elem(key, 2), elem(key, 3), elem(key, 4), n, now)
