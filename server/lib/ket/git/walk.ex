@@ -309,6 +309,23 @@ defmodule Ket.Git.Walk do
     end
   end
 
+  @doc "The commits reachable from `start` (start included), parents only, stopping after about `limit` of them."
+  @spec commits(load(), Object.sha(), pos_integer()) :: MapSet.t()
+  def commits(load, start, limit), do: commits(load, [start], MapSet.new(), limit)
+
+  defp commits(_load, [], seen, _left), do: seen
+  defp commits(_load, _level, seen, left) when left <= 0, do: seen
+
+  defp commits(load, level, seen, left) do
+    level = level |> Enum.uniq() |> Enum.reject(&MapSet.member?(seen, &1))
+
+    found =
+      for {s, {:commit, b}} <- load.(level), {:ok, c} <- [Object.parse_commit(b)], do: {s, c}
+
+    seen = Enum.into(found, seen, &elem(&1, 0))
+    commits(load, Enum.flat_map(found, fn {_, c} -> c.parents end), seen, left - length(found))
+  end
+
   @doc "First-parent history from `start`: up to `limit` `{sha, commit}` pairs, newest first."
   @spec history(load(), Object.sha(), pos_integer()) :: [{Object.sha(), map()}]
   def history(load, start, limit), do: history(load, start, limit, [])

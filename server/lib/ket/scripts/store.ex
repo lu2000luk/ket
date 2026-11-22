@@ -48,13 +48,24 @@ defmodule Ket.Scripts.Store do
 
   def create_script(attrs), do: Repo.insert(Script.changeset(%Script{}, attrs))
 
-  @doc "Updates name, slug or description; a new slug is re-installed in the registry of every env that runs it."
-  def update_script(%Script{} = s, attrs) do
+  @doc """
+  Updates name, slug or description (by member/actor id `actor_id`); a new slug is re-installed in the registry of
+  every env that runs it and renamed on its env branches (`scripts/<old>/` → `scripts/<new>/`, 03 §21.1), so the
+  next push does not re-create the old slug as a new script.
+  """
+  def update_script(%Script{} = s, attrs, actor_id \\ "system") do
     with {:ok, u} <-
            Repo.update(Script.changeset(s, Map.take(attrs, [:name, :description, :slug]))) do
-      if u.slug != s.slug, do: reload_after_commit(live_envs(s.id, [:active]))
+      if u.slug != s.slug, do: renamed(s, u, actor_id)
       {:ok, u}
     end
+  end
+
+  defp renamed(s, u, actor_id) do
+    for env <- live_envs(s.id, Deployment.live()),
+        do: GitDeploy.record(actor_id, env, "rename scripts/#{s.slug} to scripts/#{u.slug}")
+
+    reload_after_commit(live_envs(s.id, [:active]))
   end
 
   @doc "Soft-deletes the script and ends its live deployments (status `superseded`), reloading those envs."
@@ -153,7 +164,14 @@ defmodule Ket.Scripts.Store do
   defp tree(_s, %{tree_sha: <<_::binary-20>> = sha}), do: {:ok, sha}
 
   defp tree(s, input) do
-    case GitDeploy.write_dir(s.project_id, input.files, input[:package_json]) do
+    # a git build reads a non-default entry from script.json (03 §21.3)
+    files =
+      case input[:entry] do
+        e when e in [nil, "index.ts"] -> input.files
+        e -> Map.put(input.files, "script.json", Jason.encode!(%{entry: e}, pretty: true) <> "\n")
+      end
+
+    case GitDeploy.write_dir(s.project_id, files, input[:package_json]) do
       {:ok, sha} ->
         {:ok, sha}
 
@@ -305,7 +323,9 @@ defmodule Ket.Scripts.Store do
     end
   end
 
-  defp expire(%Version{status: :building, inserted_at: at} = v) do
+  @doc false
+  # a `building` version whose build is not running on this node and is past the stale limit → `failed`
+  def expire(%Version{status: :building, inserted_at: at} = v) do
     if DateTime.diff(DateTime.utc_now(), at) > @stale_s and
          Registry.lookup(Ket.Scripts.Build.Registry, v.id) == [] do
       diag = %{
@@ -325,7 +345,7 @@ defmodule Ket.Scripts.Store do
     end
   end
 
-  defp expire(v), do: v
+  def expire(v), do: v
 
   @doc "The hooks a version registers (`script_hooks` rows)."
   def hooks(version_id),

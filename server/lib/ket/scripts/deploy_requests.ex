@@ -202,8 +202,9 @@ defmodule Ket.Scripts.DeployRequests do
       approved_by: actor.id
     ]
 
-    with {:ok, _} <- GitDeploy.apply_changes(actor, t, d.changes, opts),
-         {:ok, d} <- decide(d, :applied, actor, reason) do
+    # claimed first: a concurrent decision of the same request waits on the row, then finds it decided
+    with {:ok, d} <- decide(d, :applied, actor, reason),
+         {:ok, _} <- GitDeploy.apply_changes(actor, t, d.changes, opts) do
       :ok =
         GitDeploy.record(actor.id, t.env_id, "approve #{d.id}: " <> GitDeploy.describe(d.changes),
           deploy_request_id: d.id
@@ -213,9 +214,25 @@ defmodule Ket.Scripts.DeployRequests do
     end
   end
 
-  defp decide(d, status, actor, reason) do
-    Repo.update(
-      Ecto.Changeset.change(d, status: status, decided_by: actor.id, reason: reason || d.reason)
+  @doc false
+  # only a still-pending request is decided: approve, reject and a push's supersede race on the row
+  def decide(d, status, actor, reason) do
+    from(x in DeployRequest, where: x.id == ^d.id and x.status == :pending)
+    |> Repo.update_all(
+      set: [
+        status: status,
+        decided_by: actor.id,
+        reason: reason || d.reason,
+        updated_at: DateTime.utc_now()
+      ]
     )
+    |> case do
+      {1, _} ->
+        {:ok, Repo.get!(DeployRequest, d.id)}
+
+      {0, _} ->
+        %{status: now} = Repo.get!(DeployRequest, d.id)
+        {:error, Error.new(:conflict, "the deploy request is #{now}")}
+    end
   end
 end
