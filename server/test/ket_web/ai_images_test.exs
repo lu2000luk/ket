@@ -258,10 +258,17 @@ defmodule KetWeb.AIImagesTest do
 
   test "Google n is capped at 4 calls and a blocked answer is an upstream error", c do
     allow(c, "gem", "gemini-2.5-flash-image")
+    # over the per-request call cap: refused up front, not a silent partial answer
     r = image(c, "gem/gemini-2.5-flash-image", %{"n" => 6})
+    assert r.status == 400
+    assert r.json["error"]["code"] == "invalid_input"
+    assert r.json["error"]["message"] =~ "at most 4"
+    refute_received {:mock_request, _}
+
+    r = image(c, "gem/gemini-2.5-flash-image", %{"n" => 4})
     assert r.status == 200
     assert length(r.json["data"]) == 4
-    assert header(r, "ket-warning") == "images: 4 of 6 generated"
+    assert header(r, "ket-warning") == nil
     for _ <- 1..4, do: upstream()
     refute_received {:mock_request, _}
     assert %{usage: %{images_out: 4, input: 16, output: 5160}} = event()
@@ -271,7 +278,9 @@ defmodule KetWeb.AIImagesTest do
     r = image(c, "fx/gemini-2.5-flash-image")
     assert r.status == 502
     assert r.json["error"]["code"] == "upstream_error"
-    assert %{status: :error, model_kind: :image} = event()
+    # the blocked call is billed upstream: its usage is recorded
+    assert %{status: :error, model_kind: :image, usage: %{images_out: 0, input: i}} = event()
+    assert i > 0
   end
 
   test "the mock's default answers flow through every serving apiType", c do
@@ -431,8 +440,9 @@ defmodule KetWeb.AIImagesTest do
     store_media(c, %{"store_media" => true, "media_max_bytes" => 4})
     allow(c, "gem", "gemini-2.5-flash-image")
     r = image(c, "gem/gemini-2.5-flash-image", %{"response_format" => "url"})
-    # not stored: the base64 stays
+    # not stored: the base64 stays, and the client is told
     assert [%{"b64_json" => _}] = r.json["data"]
+    assert header(r, "ket-warning") == "images: 1 not stored, answered as b64_json"
     assert %{outputs: [%{not_stored: "too_large", bytes: 8}]} = event()
   end
 
@@ -458,6 +468,10 @@ defmodule KetWeb.AIImagesTest do
     dalle = shipped["sources"]["openai"]["dall-e-3"]
     assert Catalog.cost(dalle, %{images_out: 2}, "1792x1024:hd") == {240_000, false}
     assert Catalog.cost(dalle, %{images_out: 1}, "512x512") == {40_000, false}
+    # an omitted part takes the cheapest variant holding the given ones, not the flat tier
+    assert Catalog.cost(dalle, %{images_out: 1}, "1792x1024") == {80_000, false}
+    assert Catalog.cost(dalle, %{images_out: 1}, "hd") == {80_000, false}
+    assert Catalog.cost(dalle, %{images_out: 1}, "1024x1024") == {40_000, false}
 
     gpt = %{"price_input" => 5_000_000, "price_output" => 40_000_000}
     assert Catalog.cost(gpt, %{input: 10, output: 4160, images_out: 1}) == {166_450, false}

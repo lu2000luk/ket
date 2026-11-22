@@ -327,11 +327,24 @@ defmodule Ket.AI.Catalog do
          v when is_binary(v) <- variant,
          %{} = prices <- data["unit_prices"],
          %{} = by_variant <- prices[t],
-         p when is_integer(p) and p >= 0 <- by_variant[v] do
+         p when is_integer(p) and p >= 0 <- by_variant[v] || partial_price(by_variant, v) do
       p
     else
       _ -> data[flat]
     end
+  end
+
+  # a variant missing a part (`"1792x1024"`, `"hd"`: the provider fills its default) takes the cheapest key holding
+  # every given part, so an omitted `quality` is not billed at the flat (cheapest) tier
+  defp partial_price(by_variant, v) do
+    parts = String.split(v, ":")
+
+    by_variant
+    |> Enum.filter(fn {k, p} ->
+      is_integer(p) and p >= 0 and Enum.all?(parts, &(&1 in String.split(k, ":")))
+    end)
+    |> Enum.map(&elem(&1, 1))
+    |> Enum.min(fn -> nil end)
   end
 
   @doc """

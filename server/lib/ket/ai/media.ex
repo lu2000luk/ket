@@ -105,7 +105,13 @@ defmodule Ket.AI.Media do
         )
     }
 
-    _ = Storage.put(key(opts.scope, opts.rid, "manifest", "json", at), Jason.encode!(manifest))
+    # output links need the manifest: without it nothing counts as stored and the answer keeps base64
+    {items, outputs} =
+      case Storage.put(key(opts.scope, opts.rid, "manifest", "json", at), Jason.encode!(manifest)) do
+        {:ok, _} -> {items, outputs}
+        _ -> {data, for(o <- outputs, do: o |> Map.delete(:ref) |> Map.put(:not_stored, "error"))}
+      end
+
     info = %{info | outputs: outputs}
 
     if items == data,
