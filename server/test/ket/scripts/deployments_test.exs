@@ -5,7 +5,8 @@ defmodule Ket.Scripts.DeploymentsTest do
 
   alias Ket.{Actor, Ops, Tenancy}
   alias Ket.Audit.Entry
-  alias Ket.Scripts.{Bundles, Deployment, Deployments, Dispatch, Hook, Schedule, Store, Version}
+  alias Ket.Scripts.{Bundles, Deployment, Deployments, Dispatch, Hook, Store, Version}
+  alias Ket.Scripts.Schedules.Schedule
   alias Ket.Tenancy.{Member, Membership, ProjectGrant}
 
   setup do
@@ -419,6 +420,10 @@ defmodule Ket.Scripts.DeploymentsTest do
            ] = rows
 
     assert DateTime.compare(daily.next_run_at, DateTime.utc_now()) == :gt
+
+    # the installed registry carries the schedule the cron scheduler (Ket.Scripts.Schedules) syncs from
+    assert [%{schedule: %{cron: "0 9 * * *", timezone: "UTC", catch_up: true}}] =
+             handlers(c.env, "schedules.cron:daily")
     assert daily.next_run_at.hour == 9 and daily.next_run_at.minute == 0
 
     Repo.update_all(from(s in Schedule, where: s.name == "daily"), set: [enabled: false])

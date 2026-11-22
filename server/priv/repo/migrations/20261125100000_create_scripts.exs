@@ -3,7 +3,8 @@ defmodule Ket.Repo.Migrations.CreateScripts do
   import Ket.Migration
 
   # 03 §9.1: scripts, their immutable built versions, the denormalized hook manifest, deployments per env and track,
-  # and the schedules materialized from the deployed manifest.
+  # and the schedules materialized from the deployed manifest
+  # (`script_schedules`, already created by 20261124800000_create_script_schedules for the cron scheduler).
   def change do
     create table(:scripts) do
       add :project_id, references(:projects), null: false
@@ -95,22 +96,5 @@ defmodule Ket.Repo.Migrations.CreateScripts do
            )
 
     create index(:script_deployments, [:env_id, :inserted_at])
-
-    create table(:script_schedules, primary_key: false) do
-      id(:env_id, null: false, primary_key: true)
-      id(:script_id, null: false, primary_key: true)
-      add :name, :text, null: false, primary_key: true
-      add :cron, :text, null: false
-      add :timezone, :text, null: false
-      add :enabled, :boolean, null: false, default: true
-      add :catch_up, :boolean, null: false, default: false
-      add :next_run_at, :utc_datetime_usec, null: false
-      add :last_run_at, :utc_datetime_usec
-    end
-
-    create index(:script_schedules, [:next_run_at],
-             where: "enabled",
-             name: :script_schedules_due
-           )
   end
 end

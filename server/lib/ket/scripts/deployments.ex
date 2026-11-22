@@ -39,12 +39,14 @@ defmodule Ket.Scripts.Deployments do
     Deployment,
     Dispatch,
     Hook,
+    HookCatalog,
     Runtime,
-    Schedule,
     Script,
     Store,
     Version
   }
+
+  alias Ket.Scripts.Schedules.Schedule
 
   # --- deploy ------------------------------------------------------------------------------------------------
 
@@ -167,7 +169,7 @@ defmodule Ket.Scripts.Deployments do
     }
 
     with {:ok, d} <- Repo.insert(Ecto.Changeset.change(%Deployment{}, attrs)) do
-      if o.track == :stable, do: sync_schedules(t.env_id, s.id, v)
+      if o.track == :stable, do: sync_schedules(t.env_id, s, v)
       committed(t.env_id, [Version.version_key(v, t.env_id)], d.id)
       {:ok, d}
     end
@@ -286,7 +288,7 @@ defmodule Ket.Scripts.Deployments do
         )
 
       v = Repo.get!(Version, d.script_version_id)
-      sync_schedules(t.env_id, s.id, v)
+      sync_schedules(t.env_id, s, v)
       committed(t.env_id, [Version.version_key(v, t.env_id)], d.id)
       {:ok, d}
     end
@@ -339,7 +341,8 @@ defmodule Ket.Scripts.Deployments do
 
   # --- schedules ---------------------------------------------------------------------------------------------
 
-  defp sync_schedules(env_id, script_id, %Version{} = v) do
+  # rows of `Ket.Scripts.Schedules`, keyed as its per-tick registry sync keys them (script id, slug), so the two agree
+  defp sync_schedules(env_id, %Script{id: script_id, slug: slug}, %Version{} = v) do
     scheds = v.manifest["schedules"] || []
     names = Enum.map(scheds, & &1["name"])
 
@@ -361,12 +364,14 @@ defmodule Ket.Scripts.Deployments do
           env_id: env_id,
           script_id: script_id,
           name: n,
+          script: slug,
           cron: c,
           timezone: tz,
           catch_up: n in catch_up,
           next_run_at: next_run(c, tz)
         },
-        on_conflict: {:replace, [:cron, :timezone, :catch_up, :next_run_at]},
+        on_conflict:
+          {:replace, [:script, :cron, :timezone, :catch_up, :next_run_at, :updated_at]},
         conflict_target: [:env_id, :script_id, :name]
       )
     end
@@ -454,7 +459,9 @@ defmodule Ket.Scripts.Deployments do
         do: MapSet.new(Map.get(hooks, elem(can, 1).id, []), & &1.hook_id),
         else: MapSet.new()
 
-    for h <- Map.get(hooks, v.id, []) do
+    for h <- Map.get(hooks, v.id, []),
+        # a cron handler without a schedule never runs (the manifest warns) and would fail Dispatch.install
+        (schedule = schedule(v, h)) != :missing do
       canary_target = if can && MapSet.member?(can_hooks, h.hook_id), do: target(env_id, can)
       o = h.options
 
@@ -475,8 +482,23 @@ defmodule Ket.Scripts.Deployments do
          ttl_ms: o["ttlMs"],
          auth: auth(o["auth"]),
          cors: cors(o["cors"]),
-         rate_limit: rate(o["rateLimit"])
+         rate_limit: rate(o["rateLimit"]),
+         schedule: schedule
        }}
+    end
+  end
+
+  # the `schedule` `Ket.Scripts.Schedules` reads off a `schedules.cron:<name>` handler, from the version's manifest
+  defp schedule(v, %{hook_id: id, options: o}) do
+    case HookCatalog.parse_id(id) do
+      {:ok, %{family: "schedules.cron", key: name}} ->
+        case Enum.find(v.manifest["schedules"] || [], &(&1["name"] == name)) do
+          %{"cron" => c} = s -> %{cron: c, timezone: s["tz"], catch_up: o["catchUp"] == true}
+          nil -> :missing
+        end
+
+      _ ->
+        nil
     end
   end
 

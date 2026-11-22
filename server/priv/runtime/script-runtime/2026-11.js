@@ -71,6 +71,7 @@ function bucket(salt, purpose, unit) {
 // src/core.ts
 import { AsyncLocalStorage } from "node:async_hooks";
 var MAX_BATCH = 32;
+var MAX_SPANS = 256;
 var MAX_EFFECTS = 100;
 var MAX_LOG_LINES = 256;
 var MAX_LOG_BYTES = 64 * 1024;
@@ -100,6 +101,8 @@ var Inv = class {
   effects = [];
   logs = [];
   errors = [];
+  spans = [];
+  t0 = performance.now();
   pending = /* @__PURE__ */ new Set();
   queue = [];
   logBytes = 0;
@@ -205,9 +208,17 @@ var Inv = class {
     } catch (e) {
       rs = items.map(() => ({ ok: false, error: { code: "unavailable", message: errMsg(e) } }));
     }
-    this.us += Math.round((performance.now() - t0) * 1e3);
+    const t1 = performance.now();
+    this.us += Math.round((t1 - t0) * 1e3);
     items.forEach((it, i) => {
       const r = rs[i];
+      if (this.spans.length < MAX_SPANS)
+        this.spans.push({
+          op: it.op,
+          start_offset_us: Math.round((t0 - this.t0) * 1e3),
+          dur_us: Math.round((t1 - t0) * 1e3),
+          status: r?.ok ? "ok" : r?.error?.code ?? "unavailable"
+        });
       if (r?.ok) it.res(r.data);
       else
         it.rej(new KetError(r?.error?.code ?? "unavailable", r?.error?.message, r?.error?.details));
@@ -543,8 +554,10 @@ async function buildCtx(inv, call) {
   return ctx;
 }
 var TEXT = /^(text\/|application\/(json|xml|javascript|x-www-form-urlencoded)|[^;]*\+(json|xml))/;
-async function toResult(r) {
+async function toResult(r, hook2 = "") {
   if (r === void 0) return null;
+  if (hook2.startsWith("http.route:") && r !== null && !(r instanceof Response))
+    return { status: 200, body: r };
   if (r instanceof Response) {
     const status = r.status;
     const headers = Object.fromEntries(r.headers);
@@ -571,7 +584,9 @@ async function netFetch(url, init = {}) {
     headers,
     body_b64: body === void 0 ? void 0 : b64(bytes(body)),
     timeout_ms: init.timeoutMs,
-    sign: init.sign ? { secret: init.sign.secret } : void 0
+    max_bytes: init.maxBytes,
+    redirect: init.redirect,
+    sign: init.sign ? { secret: init.sign.secret, id: init.sign.id } : void 0
   });
   const data = r.body_b64 ? unb64(r.body_b64) : null;
   return new Response(r.status === 204 || r.status === 304 ? null : data, {
@@ -996,7 +1011,8 @@ globalThis.fetch = async (input, init) => {
   const req = new Request(input, init);
   const headers = new Headers(req.headers);
   headers.set("ket-invocation", cur().id);
-  return rawFetch(new Request(req, { headers }));
+  headers.set("ket-redirect", req.redirect);
+  return rawFetch(new Request(req, { headers, redirect: "manual" }));
 };
 
 // src/entry.ts
@@ -1024,7 +1040,7 @@ var KetEntrypoint = class extends WorkerEntrypoint {
         const slot2 = registry.get(call.hook);
         if (!slot2) throw new KetError("not_found", `no handler registered for ${call.hook}`);
         const ctx = await buildCtx(inv, call);
-        result = await toResult(await slot2.handler(ctx));
+        result = await toResult(await slot2.handler(ctx), call.hook);
         if (isBackground(call.hook)) await inv.settle(call.deadline);
       } catch (e) {
         error = {
@@ -1040,15 +1056,18 @@ var KetEntrypoint = class extends WorkerEntrypoint {
         logs: inv.logs,
         cpu_ms: null,
         bridge: { calls: inv.calls, us: inv.us },
+        spans: [...inv.spans],
         pending: inv.pending.size
       };
       if (inv.pending.size > 0) {
         const sent = inv.logs.length;
+        const sentSpans = inv.spans.length;
         this.ctx.waitUntil(
           inv.settle(Date.now() + BACKGROUND_MS).then(
             () => this.env.KET.call(inv.id, { rid: inv.rid }, "invocation.complete", {
               logs: inv.logs.slice(sent),
               errors: inv.errors,
+              spans: inv.spans.slice(sentSpans),
               bridge: { calls: inv.calls, us: inv.us }
             }).then(
               () => {
