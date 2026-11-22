@@ -838,8 +838,15 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
             (crash) => {
               lastCrash = crash.event_id;
               // 06 §3.1: the crash report dialog after an unhandled crash, when the app opted in.
-              if (fbo.crashDialog && !crash.handled && typeof window !== "undefined")
+              if (
+                fbo.crashDialog &&
+                !crash.handled &&
+                !crashDialogShown &&
+                typeof window !== "undefined"
+              ) {
+                crashDialogShown = true;
                 void ket.showReportDialog({ crashId: crash.event_id });
+              }
             },
           );
           return c.off;
@@ -858,6 +865,8 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
   // ---- feedback (06 §3.1): sending and the widget (with @ket/ui) are lazy chunks ------------
   const fbo = o.feedback ?? {};
   let lastCrash: string | undefined;
+  /** The crash dialog opens at most once per page load (a crash loop must not reopen it). */
+  let crashDialogShown = false;
   let fbP: Promise<typeof import("./feedback.ts")> | undefined;
   const loadFb = () => (fbP ??= import("./feedback.ts"));
   type Widget = import("@ket/ui/feedback").FeedbackWidget;

@@ -163,13 +163,25 @@ export function annotate(parent: HTMLElement, blob: Blob, s: Strings): Annotator
     finish(b);
   };
   btn(s.cancel, () => end(null));
+  const failed = document.createElement("p");
+  failed.setAttribute("role", "alert");
+  const fail = () => {
+    failed.textContent = s.shotFailed;
+  };
+  // Never fall back to the un-annotated blob: it would send what the user blurred out.
   btn(
     s.done,
-    () => void (shapes.length ? encode(canvas) : Promise.resolve(blob)).then((b) => end(b ?? blob)),
+    () =>
+      void (shapes.length ? encode(canvas) : Promise.resolve(blob)).then(
+        (b) => (b ? end(b) : fail()),
+        fail,
+      ),
     "primary",
   );
-  root.append(bar, canvas);
+  root.append(bar, failed, canvas);
   parent.append(root);
+  // Marks need a pointer; the tools, Undo, Cancel and Done work from the keyboard.
+  tools[0][1].focus();
 
   const at = (e: PointerEvent): Pt => {
     const r = canvas.getBoundingClientRect();

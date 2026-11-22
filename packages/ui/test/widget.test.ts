@@ -84,6 +84,31 @@ describe("the widget", () => {
     expect(t.$$("select option")).toHaveLength(5);
   });
 
+  test("a failed config fetch reuses the last good config, so a required consent box stays", async () => {
+    const t = setup();
+    await t.w.open();
+    t.w.close();
+    t.client.config.mockImplementationOnce(() => Promise.reject(new FeedbackError("busy", 429)));
+    await t.w.open();
+    expect(t.$("input[name=consent]")).toBeTruthy();
+  });
+
+  test("closing during a capture does not show a late screenshot", async () => {
+    let done: (b: Blob) => void = () => {};
+    const capture = vi.fn(() => new Promise<Blob>((r) => (done = r)));
+    const url = vi.spyOn(URL, "createObjectURL");
+    const t = setup(CFG, { capture });
+    await t.w.open();
+    const box = t.$("input[name=screenshot]") as HTMLInputElement;
+    box.checked = true;
+    box.dispatchEvent(new Event("change"));
+    t.w.close();
+    done(new Blob(["img"]));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(url).not.toHaveBeenCalled();
+    url.mockRestore();
+  });
+
   test("kinds and options subset and reorder the configured ones; unknown values are ignored", async () => {
     const t = setup(CFG, { kinds: ["idea", "nope"], options: ["great", "sad", "gone"] });
     await t.w.open();
