@@ -214,7 +214,7 @@ defmodule Ket.Scripts.Bridge.Handlers do
           do: "flags.clear_user_override",
           else: "flags.set_user_override"
 
-      Dispatch.run_op(op, call, params)
+      Dispatch.run_op(op, call, params, timeout: remaining(call))
     end
   end
 

@@ -183,7 +183,7 @@ defmodule Ket.Scripts.Bridge.Dispatch do
 
   @doc false
   # the Op's scope id is the invocation's, whatever the script sent (staging must never reach production)
-  def run_op(name, call, args) do
+  def run_op(name, call, args, opts \\ []) do
     case ops().fetch(name) do
       {:ok, op} ->
         field = Map.fetch!(%{org: :org_id, project: :project_id, environment: :env_id}, op.scope)
@@ -191,7 +191,8 @@ defmodule Ket.Scripts.Bridge.Dispatch do
         ops().run(
           name,
           actor(call),
-          Map.put(args, Atom.to_string(field), Map.fetch!(call, field))
+          Map.put(args, Atom.to_string(field), Map.fetch!(call, field)),
+          opts
         )
 
       :error ->

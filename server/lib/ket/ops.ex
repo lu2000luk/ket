@@ -10,7 +10,7 @@ defmodule Ket.Ops do
   4. for `:agent`/`:mcp` actors: Ops whose `exposure` lacks that kind are refused first (`forbidden`, 07 §2.2),
      `sensitive_inputs` are refused (`input_required`, 07 §2.1) and the confirmation
      gate follows the 07 §4.7 matrix (`confirmation_required`; approvals arrive with MCP/agent)
-  5. the Op's `run/3` (it gets the resolved target as `opts[:target]`), then one `audit_entries` row with `sensitive_inputs` redacted
+  5. the Op's `run/3` (it gets the resolved target as `opts[:target]`), then one `audit_entries` row with `sensitive_inputs` redacted (none when `run/3` returns `{:ok, result, :unchanged}`)
 
   Approval gate (01 §4.5, 05 §18, `Ket.Ops.Approvals`): an `approval: true` Op whose target environment lists its
   permission in `settings.require_approval` does not run for a caller other than `system`: after steps 1-3 the
@@ -599,6 +599,9 @@ defmodule Ket.Ops do
 
   defp audit(%{risk: :read, audit_read: false}, _actor, _target, _result, _changes, _opts),
     do: :ok
+
+  # a write Op that changed nothing returns `{:ok, result, :unchanged}`: no audit row
+  defp audit(_op, _actor, _target, _result, :unchanged, _opts), do: :ok
 
   defp audit(op, actor, target, result, changes, opts) do
     # a failing audit insert is a bug (e.g. an actor without id): the error rolls the Op back

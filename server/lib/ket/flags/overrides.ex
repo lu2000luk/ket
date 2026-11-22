@@ -40,7 +40,7 @@ defmodule Ket.Flags.Overrides do
   end
 
   @doc """
-  Sets `user`'s override of flag `key` to `variant` (opts: `ttl_ms`). Returns `{:ok, old, new}` (the override
+  Sets `user`'s override of flag `key` to `variant` (opts: `ttl_ms`, `timeout` of the shard write). Returns `{:ok, old, new}` (the override
   values, `old` nil when there was none).
   """
   @spec set(String.t(), String.t(), user(), String.t(), keyword(), Actor.t()) ::
@@ -70,20 +70,50 @@ defmodule Ket.Flags.Overrides do
         "setAt" => now
       }
 
-      with {:ok, _} <- UserKV.put_reserved(env_id, usr, @prefix <> key, value, ttl_ms: ttl),
+      with {:ok, _} <-
+             UserKV.put_reserved(
+               env_id,
+               usr,
+               @prefix <> key,
+               value,
+               write_opts(ttl_ms: ttl, timeout: opts[:timeout])
+             ),
            do: {:ok, old, value}
     end
   end
 
-  @doc "Removes `user`'s override of `key`. Returns `{:ok, old}` (nil when there was none)."
-  @spec clear(String.t(), String.t(), user()) :: {:ok, map() | nil} | {:error, Error.t()}
-  def clear(env_id, key, user) do
+  @doc """
+  Removes `user`'s override of `key` (opts: `timeout` of the shard write). Returns `{:ok, old}` (nil when there
+  was none, and nothing is written); `not_found` when there was none and no flag `key` exists (a typo), so the
+  override of a deleted flag can still be cleared.
+  """
+  @spec clear(String.t(), String.t(), user(), keyword()) ::
+          {:ok, map() | nil} | {:error, Error.t()}
+  def clear(env_id, key, user, opts \\ []) do
     with {:ok, usr} <- user_id(env_id, user),
-         {:ok, old} <- current(env_id, usr, key),
-         {:ok, _} <-
-           UserKV.delete(@system, env_id, usr, @prefix <> key),
-         do: {:ok, old}
+         {:ok, old} <- current(env_id, usr, key) do
+      cond do
+        old != nil ->
+          with {:ok, _} <-
+                 UserKV.delete(
+                   @system,
+                   env_id,
+                   usr,
+                   @prefix <> key,
+                   write_opts(timeout: opts[:timeout])
+                 ),
+               do: {:ok, old}
+
+        match?({:error, %Error{code: :not_found}}, Store.get(env_id, key)) ->
+          {:error, Error.new(:not_found, "flag #{inspect(key)} not found")}
+
+        true ->
+          {:ok, nil}
+      end
+    end
   end
+
+  defp write_opts(opts), do: Keyword.reject(opts, &is_nil(elem(&1, 1)))
 
   @doc """
   Every live override of `user` in `env_id`, sorted by flag key: `%{id (the flag's), flag_key, flag_name, variant, variants (the

@@ -2,7 +2,7 @@ defmodule Ket.Ops.Flags.OverrideView do
   @moduledoc false
   # shared input properties and output schema of the per-user override Ops (05 §10.4)
   require OpenApiSpex
-  alias Ket.Flags.Store
+  alias Ket.Flags.{Overrides, Store}
   alias OpenApiSpex.Schema
 
   OpenApiSpex.schema(%{
@@ -64,6 +64,14 @@ defmodule Ket.Ops.Flags.OverrideView do
   @doc false
   def user(input),
     do: input |> Map.take([:app_user_id, :user_id]) |> Map.reject(&is_nil(elem(&1, 1)))
+
+  @doc false
+  # a script's write is not fsynced: a sync hook (20-50 ms deadline) cannot wait for the durable flush, and the
+  # owner flushes on its interval like any script kv write
+  def sync_after_commit(%Ket.Actor{kind: :script}, _env_id, _user), do: :ok
+
+  def sync_after_commit(_actor, env_id, user),
+    do: Ket.Repo.after_commit(fn -> Overrides.sync(env_id, user) end)
 
   @doc false
   def render(env_id, key, user_id, v) do

@@ -222,7 +222,9 @@ defmodule Ket.Flags.Store do
 
   @doc """
   Changes definition fields (not `value_type`). Refused while another flag's prerequisite needs the old key or a
-  removed variant; every env state must stay valid (a removed variant may not be served anywhere).
+  removed variant; every env state must stay valid (a removed variant may not be served anywhere), and a removed
+  variant may not be held by a live per-user override (R-14: `conflict` listing up to 20 `usr_` ids in
+  `details.users`; clear them with `flags.clear_flag_overrides`).
   """
   @spec update_definition(String.t(), String.t(), map(), Actor.t()) ::
           {:ok, Flag.t()} | {:error, Error.t()}
@@ -231,6 +233,7 @@ defmodule Ket.Flags.Store do
       with {:ok, flag} <- live_definition(project_id, key),
            {:ok, d} <- Check.definition(attrs, flag),
            :ok <- dependents_ok(flag, d),
+           :ok <- overrides_ok(flag, d),
            :ok <- json_budget(d, project_id, flag.id),
            do: save_definition(flag, d, actor)
     end)
@@ -917,6 +920,41 @@ defmodule Ket.Flags.Store do
 
   defp breaks?({_, vs}, key, d),
     do: d.key != key or vs -- Enum.map(d.variants, & &1["key"]) != []
+
+  # shortcut: reads flushed overrides only (UserKV.holders), so one set within the owner's flush interval slips
+  # through and shows as variant_missing; upgrade if that window matters
+  defp overrides_ok(flag, d) do
+    removed = Enum.map(flag.variants, & &1["key"]) -- Enum.map(d.variants, & &1["key"])
+    envs = Repo.all(from s in EnvState, where: s.flag_id == ^flag.id, select: s.env_id)
+
+    case removed != [] && override_users(envs, "$flags." <> flag.key, removed, nil, []) do
+      users when is_list(users) and users != [] ->
+        {:error,
+         Error.new(
+           :conflict,
+           "per-user overrides of #{flag.key} use a removed variant: clear them first",
+           %{users: users}
+         )}
+
+      _ ->
+        :ok
+    end
+  end
+
+  @max_listed 20
+
+  defp override_users([], _key, _removed, _after, acc), do: acc
+  defp override_users(_envs, _key, _removed, _after, acc) when length(acc) >= @max_listed, do: acc
+
+  defp override_users([env | rest] = envs, key, removed, after_, acc) do
+    {:ok, {rows, next}} = Ket.UserKV.holders(env, key, limit: 200, after: after_)
+    acc = acc ++ for(%{value: %{"variant" => v}} = r <- rows, v in removed, do: r.user_id)
+    acc = Enum.take(acc, @max_listed)
+
+    if next,
+      do: override_users(envs, key, removed, next, acc),
+      else: override_users(rest, key, removed, nil, acc)
+  end
 
   defp json_budget(%{value_type: :json, variants: variants}, project_id, flag_id) do
     others =
