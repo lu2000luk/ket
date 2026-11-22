@@ -1045,7 +1045,9 @@ declare global {
     interface AiResponseContext extends AiRequestContext {
       readonly model: ModelRef;
       readonly response: { readonly status: number; readonly finishReason: string | null; readonly usage: Usage; readonly latencyMs: number; readonly ttftMs: number | null;
-                           readonly cacheHit: boolean; text(): Promise<string | null> /* null when body logging off */ };
+                           readonly cacheHit: boolean; text(): Promise<string | null> /* null when body logging off */;
+                           /** message transforms that changed the prompt (04 §25.3), e.g. ["middle-out"] */
+                           readonly transformsApplied: ReadonlyArray<string> };
     }
     interface ConversationContext extends AiRequestContext { readonly conversation: Conversation }
     interface SatisfactionContext extends BaseContext { readonly conversationId: string; readonly score: number; readonly signals: Readonly<JsonObject> }

@@ -11,7 +11,8 @@ defmodule Ket.AI do
   `KetWeb.AI`. Ops: `ai_providers.*` and `ai_direct_models.*` (`Ket.Ops.AI.*`). Model registry (#75): `Ket.AI.Catalog`
   (shipped `priv/ai/catalog.json`, the daily OpenRouter sync `Ket.AI.Jobs.CatalogSync`, per-project overrides) and
   `Ket.AI.Aliases` (alias definitions and per-env mappings, resolved by `Ket.AI.Snapshot`); Ops `ai_aliases.*` and
-  `ai_catalog.*`.
+  `ai_catalog.*`. Message transforms (#164): `Ket.AI.Transforms` (middle-out, truncate-tool-results,
+  strip-images-if-unsupported, 04 §25.3).
   """
   use Boundary,
     deps: [
@@ -50,6 +51,7 @@ defmodule Ket.AI do
       Relay,
       Snapshot,
       SSE.Scan,
+      Transforms,
       Translate,
       Translate.Stream,
       Usage

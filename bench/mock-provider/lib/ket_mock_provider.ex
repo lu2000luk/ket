@@ -27,6 +27,8 @@ defmodule KetMock.Provider do
     * `ttft` ms before the first byte, `chunks` content chunks (default 5), `chunk_ms` ms between chunks,
       `chunk_bytes` bytes of text per chunk (default 4, `tok `), `ping=1` an SSE comment before the first chunk
     * `status` an error status in the format's native envelope, `retry_after` seconds for it
+    * `max_context` N: a 400 when the request's estimate (JSON bytes / 4, as in `usage`) is over N tokens, so
+      message transforms (04 §25.3) can be shown to fit a prompt
     * `fail_after` N: close the connection after N content chunks (mid-stream failure)
     * `cost` OpenRouter `usage.cost` in USD, `no_usage=1` leaves usage out, `video_fail=1`
     * `think=1` reasoning before the text, in the format's shape (signature `sig-mock`, Responses
@@ -230,6 +232,7 @@ defmodule KetMock.Provider do
 
     cond do
       (status = int(k, "status", 0)) >= 400 -> error(conn, fmt, status, k)
+      (max = int(k, "max_context", 0)) > 0 and est(req) > max -> error(conn, fmt, 400, k)
       stream -> stream_reply(conn, fmt, model, k, req)
       true -> json(conn, 200, whole(fmt, model, k, req))
     end

@@ -30,6 +30,9 @@ defmodule KetWeb.AI.Proxy do
       `retry-after` ≤ 2 s is retried on the same target up to `max_attempts` (3); any other upstream error is passed
       through with its status and body; transport failures → `upstream_error` (502) / `upstream_timeout` (504).
 
+  Message transforms (#164, 04 §25.3, `Ket.AI.Transforms`) run on the IR before dispatch; the applied ones are in
+  `ket-transforms` and the event's `transforms_applied`.
+
   Every request ends with the telemetry event `[:ket, :ai, :request]` (measurements `duration_us`, `overhead_us`
   (Ket's own time, §3.2), `ttft_us`; metadata ids, formats, `status`, `abort_action`, `usage`, `usage_estimated`,
   `finish_reason`), which the `ai_requests` writer (#79) consumes.
@@ -41,7 +44,7 @@ defmodule KetWeb.AI.Proxy do
   """
   import Plug.Conn
 
-  alias Ket.AI.{Adapter, Attempt, Formats, Relay, Snapshot, Translate, Usage}
+  alias Ket.AI.{Adapter, Attempt, Catalog, Formats, Relay, Snapshot, Transforms, Translate, Usage}
   alias Ket.AI.SSE.Scan
   alias Ket.AI.Translate.Stream, as: TStream
   alias Ket.Error
@@ -68,7 +71,12 @@ defmodule KetWeb.AI.Proxy do
         case prepare(conn, auth, format, raw, opts) do
           {:ok, ctx} ->
             cfg = alias_config(cfg, ctx.target)
-            dispatch(conn, Map.merge(ctx, %{cfg: cfg, rid: rid, t0: t0, auth: auth}))
+            ctx = Map.merge(ctx, %{cfg: cfg, rid: rid, t0: t0, auth: auth})
+
+            case transform(ctx) do
+              {:ok, ctx} -> dispatch(conn, ctx)
+              {:error, e} -> fail(conn, ctx, e, 1)
+            end
 
           {:error, e} ->
             AI.error(conn, format, e, rid)
@@ -120,6 +128,10 @@ defmodule KetWeb.AI.Proxy do
       formats = adapter.formats(t.provider, :chat, t.upstream_model)
       native = format in formats
       body = with_params(req.body, t)
+      entry = Catalog.entry(t.provider, t.upstream_model, Map.get(snap, :overrides, %{}))
+      limits = Transforms.limits(entry && entry.data, t.provider.api_type)
+      requested = requested_transforms(format, body, raw, t)
+      body = if is_map(body), do: Map.delete(body, "transforms"), else: body
 
       {:ok,
        %{
@@ -130,6 +142,10 @@ defmodule KetWeb.AI.Proxy do
          egress: Translate.pick_format(format, formats),
          translated: false,
          notes: nil,
+         limits: limits,
+         requested_transforms: requested,
+         transforms_applied: [],
+         pre_ir: nil,
          mode: Translate.mode(AI.header(conn, "ket-translation"), req.model),
          abort: abort_action(conn, auth, t),
          attempt: %Attempt{
@@ -143,6 +159,55 @@ defmodule KetWeb.AI.Proxy do
            conversation_id: AI.header(conn, "ket-conversation-id")
          }
        }}
+    end
+  end
+
+  # the `transforms` field (04 §25.3): the body's (alias defaults already merged in), for Gemini (bodies not
+  # decoded) the raw field, the target's override or the alias default
+  defp requested_transforms(:gm_gen, _body, raw, t) do
+    from_raw =
+      case :binary.match(raw, "\"transforms\"") != :nomatch and Usage.decode(raw) do
+        %{} = b -> b["transforms"]
+        _ -> nil
+      end
+
+    Map.get(t[:params_override] || %{}, "transforms") || from_raw ||
+      Map.get(t[:default_params] || %{}, "transforms")
+  end
+
+  defp requested_transforms(_format, %{} = body, _raw, _t), do: Map.get(body, "transforms")
+  defp requested_transforms(_format, _body, _raw, _t), do: nil
+
+  # 04 §25.3: transforms run on the IR; passthrough re-encodes in the ingress format only when one changed the
+  # prompt (or a Gemini body carried the field, which Gemini would reject)
+  defp transform(%{req: %{op: :chat}} = ctx) do
+    gm_field = ctx.req.format == :gm_gen and ctx.requested_transforms != nil
+
+    with {:ok, list} <- Transforms.plan(ctx.requested_transforms, ctx.limits) do
+      if list == [] and not gm_field, do: {:ok, ctx}, else: run_transforms(ctx, list, gm_field)
+    end
+  end
+
+  defp transform(ctx), do: {:ok, ctx}
+
+  defp run_transforms(ctx, list, gm_field) do
+    with {:ok, ir, warns} <- Translate.decode(%{ctx.req | body: ctx.attempt.body}) do
+      {ir, applied} = Transforms.run(ir, list, ctx.limits)
+      ctx = %{ctx | transforms_applied: applied}
+
+      cond do
+        not ctx.native ->
+          {:ok, %{ctx | pre_ir: {ir, warns}}}
+
+        applied == [] and not gm_field ->
+          {:ok, ctx}
+
+        true ->
+          ir = %{ir | model: ctx.target.upstream_model, stream: ctx.req.stream}
+
+          with {:ok, %{body: body}} <- Translate.encode(ir, ctx.req.format, translate_target(ctx)),
+               do: {:ok, %{ctx | attempt: %{ctx.attempt | body: body}}}
+      end
     end
   end
 
@@ -245,7 +310,17 @@ defmodule KetWeb.AI.Proxy do
   end
 
   defp dispatch(conn, ctx) do
-    case Translate.request(ctx.req, ctx.egress, translate_target(ctx), ctx.mode) do
+    target = translate_target(ctx)
+    # the body with the alias params merged in (`ctx.req.body` is the client's)
+    req = %{ctx.req | body: ctx.attempt.body}
+
+    result =
+      case ctx.pre_ir do
+        {ir, warns} -> Translate.request_ir(ir, warns, req, ctx.egress, target, ctx.mode)
+        nil -> Translate.request(req, ctx.egress, target, ctx.mode)
+      end
+
+    case result do
       {:ok, %{body: body, notes: notes}} ->
         attempt(conn, translated(ctx, ctx.egress, body, notes), 1)
 
@@ -572,6 +647,7 @@ defmodule KetWeb.AI.Proxy do
       |> put_resp_header("ket-attempts", Integer.to_string(n))
       |> put_resp_header("ket-route-reason", to_string(ctx.target[:route_reason] || :direct))
       |> notes(ctx.notes)
+      |> list_header("ket-transforms", Map.get(ctx, :transforms_applied, []))
 
     Enum.reduce(r.headers, conn, fn {k, v}, conn ->
       case upstream_header(k) do
@@ -648,6 +724,7 @@ defmodule KetWeb.AI.Proxy do
           dropped_params: if(ctx.notes, do: ctx.notes.dropped, else: []),
           clamped_params: if(ctx.notes, do: ctx.notes.clamped, else: []),
           warnings: if(ctx.notes, do: ctx.notes.warnings, else: []),
+          transforms_applied: Map.get(ctx, :transforms_applied, []),
           stream: ctx.req.stream,
           attempts: n,
           abort_action: nil,
