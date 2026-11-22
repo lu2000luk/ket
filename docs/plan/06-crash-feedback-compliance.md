@@ -871,6 +871,14 @@ ORDER BY (env_id, ts, feedback_id)
 TTL toDateTime(ts) + toIntervalDay(retention_days);
 ```
 
+As built (Milestone E, review fixes): the `feedback` row id is always a server-minted UUIDv7 (`fbk_`), so the
+inbox is chronological; the client's `feedback_id` (Sentry `event_id`, `user_report` crash id) is stored as
+`client_key`, unique per `(env_id, client_key)`, and only dedupes. A partial unique index on
+`(env_id, ai_message_id) WHERE source = 'estimated'` keeps one estimated row per message. `url` keeps only absolute
+http(s) URLs, NUL bytes are stripped from text (refused in metadata), and `email_field: false` / `screenshots: false`
+are enforced at the edge. `Ket.Feedback.erase_subject/2` deletes a person's rows and screenshots (the DSR store of
+#93 calls it); retention purge of app-DB rows and encryption of `feedback-media` stay open for #93.
+
 ### 3.4 AI triage and clustering [added, v1]
 
 - **Off by default** (OD-28): feedback text goes to a third-party model provider, so an admin turns it on per env (`feedback.ai_triage`, Op `feedback_settings.update`). It requires an AI provider (04 §4.1) plus a model alias `feedback_triage` (and `embeddings` for clustering) configured by the self-hoster. Self-hosted Ket has no built-in model, and calls go through `Ket.AI.Proxy` so they are logged and budgeted like any other AI call (`$ai_request` with `feature = "feedback_triage"`).

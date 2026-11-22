@@ -9,6 +9,7 @@ defmodule Ket.Repo.Migrations.CreateFeedback do
     create table(:feedback) do
       add :env_id, references(:environments), null: false
       id(:client_id)
+      id(:client_key)
       add :source, :text, null: false
       add :kind, :text, null: false
       add :rating, :smallint
@@ -55,5 +56,12 @@ defmodule Ket.Repo.Migrations.CreateFeedback do
     create index(:feedback, [:cluster_id, :id], name: :feedback_by_cluster)
     create index(:feedback, [:env_id, :crash_id], name: :feedback_by_crash)
     create index(:feedback, [:env_id, :ai_message_id], name: :feedback_by_ai_message)
+    # the client's feedback id dedupes per env (the row id is always minted server side)
+    create unique_index(:feedback, [:env_id, :client_key], name: :feedback_client_key)
+    # one estimated row per assistant message (`record_estimate/2` upserts against it)
+    create unique_index(:feedback, [:env_id, :ai_message_id],
+             name: :feedback_estimate,
+             where: "source = 'estimated'"
+           )
   end
 end

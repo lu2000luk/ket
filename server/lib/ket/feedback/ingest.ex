@@ -14,9 +14,14 @@ defmodule Ket.Feedback.Ingest do
   stripped when `analytics` is denied, unless the user typed an email) → the screenshot (the attachment item the
   item names in `screenshot_attachment`, or for Sentry feedback the envelope's first image attachment; PNG, JPEG or
   WebP by magic bytes, ≤ 5 MiB) to `Ket.Storage` kind `feedback-media` → the email encrypted with `Ket.Vault`
-  (bound to the row id) → one transaction: the `feedback` row (`ON CONFLICT DO NOTHING` on the id, so a retried
-  `feedback_id` is a duplicate) and its `Ket.Feedback.Jobs.Submitted` job (hook, ClickHouse mirror, `$feedback`,
-  webhook).
+  (bound to the row id) → one transaction: the `feedback` row and its `Ket.Feedback.Jobs.Submitted` job (hook,
+  ClickHouse mirror, `$feedback`, webhook). The row id is always minted here (UUIDv7, so the inbox is
+  chronological); the client's `feedback_id` (Sentry: `event_id`) is only `client_key`, unique per env
+  (`ON CONFLICT DO NOTHING`, so a retry is a duplicate that returns the stored id).
+
+  Text fields lose NUL bytes (Postgres refuses them in text and jsonb; metadata holding one is refused), `url`
+  keeps only absolute http(s) URLs, `email` must look like an address. Edge items obey the widget config:
+  `email_field: false` drops the email, `screenshots: false` drops the attachment (`screenshot_dropped`).
 
   Crash dialog (06 §3.1): an item linked to a crash (`links.crash_id`, a Sentry `associated_event_id` or
   `user_report.event_id`), or sent in the same envelope as a crash, gets `crash_id` and source `crash_dialog`.
@@ -29,7 +34,7 @@ defmodule Ket.Feedback.Ingest do
   alias Ket.Error
   alias Ket.Feedback.{Entry, Sentiment, Settings}
   alias Ket.Feedback.Jobs.Submitted
-  alias Ket.Ingest.{Dedup, RateLimit, Tail}
+  alias Ket.Ingest.{RateLimit, Tail}
   alias Ket.{Repo, Tenancy}
 
   require Logger
@@ -86,10 +91,12 @@ defmodule Ket.Feedback.Ingest do
          {:ok, f} <- normalize(type, json, ctx),
          :ok <- rate(auth.env_id, f),
          {:ok, row} <- build(f, cfg, auth.kind == :sk) do
-      row = protect(row, ctx.keep_ids?)
+      row = row |> widget(cfg) |> protect(ctx.keep_ids?)
       row = %{row | identity_verified: verified?(auth, row, ctx.user_tokens)}
       {row, used, w} = screenshot(row, f, cfg, ctx.attachments)
-      {submit(row, cfg), used, w}
+      result = submit(row, cfg)
+      orphan(row, result)
+      {result, used, w}
     else
       {:error, %Error{}} = e ->
         {e, [], %{}}
@@ -175,7 +182,7 @@ defmodule Ket.Feedback.Ingest do
   def normalize("user_report", j, ctx) do
     crash = uuid(j["event_id"]) || ctx.crash_id
 
-    # one report per crash, as in Sentry: the crash's event id doubles as the feedback id (a retry dedupes)
+    # one report per crash, as in Sentry: the crash's event id doubles as the client key (a retry dedupes)
     {:ok,
      sentry(%{
        id: crash,
@@ -224,7 +231,7 @@ defmodule Ket.Feedback.Ingest do
          {:ok, {rating, scale}} <- rating(f.rating, f.rating_scale),
          {:ok, source} <- source(f.source, cfg["project"]),
          :ok <- metadata(f.metadata) do
-      id = Ket.ID.encode("fbk", Ecto.UUID.dump!(f.id || uuid7()))
+      id = Ket.ID.generate("fbk")
       now = DateTime.utc_now()
       {sv, sl, ss} = sentiment || {nil, nil, nil}
 
@@ -233,6 +240,7 @@ defmodule Ket.Feedback.Ingest do
          id: id,
          env_id: env.id,
          client_id: nil,
+         client_key: f.id,
          source: source,
          kind: kind,
          rating: rating,
@@ -241,13 +249,13 @@ defmodule Ket.Feedback.Ingest do
          sentiment_label: sl,
          sentiment_score: ss,
          estimated_score: nil,
-         message: f.message,
-         email: f.email,
+         message: clean(f.message),
+         email: email(clean(f.email)),
          contact_email: nil,
-         url: f.url,
-         user_id: user_id(env.id, f.anonymous_id, f.app_user_id),
-         app_user_id: f.app_user_id,
-         anonymous_id: f.anonymous_id,
+         url: http_url(f.url),
+         user_id: user_id(env.id, clean(f.anonymous_id), clean(f.app_user_id)),
+         app_user_id: clean(f.app_user_id),
+         anonymous_id: clean(f.anonymous_id),
          session_id: f.session_id,
          identity_verified: server?,
          crash_id: f.crash_id,
@@ -309,10 +317,48 @@ defmodule Ket.Feedback.Ingest do
        Error.new(:invalid_input, "unknown feedback source #{inspect(s)}", %{reason: "source"})}
 
   defp metadata(m) do
-    if byte_size(Jason.encode!(m)) <= @max_metadata,
-      do: :ok,
-      else: {:error, Error.new(:invalid_input, "metadata is over 4 KiB", %{reason: "metadata"})}
+    json = Jason.encode!(m)
+
+    cond do
+      byte_size(json) > @max_metadata ->
+        {:error, Error.new(:invalid_input, "metadata is over 4 KiB", %{reason: "metadata"})}
+
+      # Jason writes a NUL as the escape `\u0000`
+      String.contains?(json, ~S(\u0000)) ->
+        {:error, Error.new(:invalid_input, "metadata holds a NUL byte", %{reason: "metadata"})}
+
+      true ->
+        :ok
+    end
   end
+
+  # Postgres refuses NUL in text columns
+  defp clean(nil), do: nil
+
+  defp clean(v) do
+    case String.replace(v, <<0>>, "") do
+      "" -> nil
+      v -> v
+    end
+  end
+
+  defp http_url(nil), do: nil
+
+  defp http_url(u) do
+    case URI.parse(u) do
+      %URI{scheme: s, host: h} when s in ["http", "https"] and is_binary(h) and h != "" -> u
+      _ -> nil
+    end
+  rescue
+    _ -> nil
+  end
+
+  defp email(e) when is_binary(e), do: if(e =~ ~r/\A[^@\s]+@[^@\s]+\z/, do: e)
+  defp email(_), do: nil
+
+  # the widget config (06 §3.6) binds edge items too: a disabled email field keeps no email
+  defp widget(row, %{"email_field" => false}), do: %{row | email: nil}
+  defp widget(row, _cfg), do: row
 
   # 06 §3.2: user-initiated, so allowed under `necessary`; identifiers go when analytics is denied, unless the user
   # typed an email. Seam: Ket.Compliance.PII.scrub/3 of `message` (#93) runs here.
@@ -337,6 +383,13 @@ defmodule Ket.Feedback.Ingest do
   # -- the screenshot
 
   defp screenshot(row, %{screenshot: nil}, _cfg, _atts), do: {row, [], %{}}
+
+  defp screenshot(row, f, %{"screenshots" => false}, atts) do
+    case pick(f.screenshot, atts) do
+      nil -> {row, [], %{}}
+      att -> {row, [att], %{screenshot_dropped: 1}}
+    end
+  end
 
   defp screenshot(row, f, cfg, atts) do
     case pick(f.screenshot, atts) do
@@ -395,25 +448,38 @@ defmodule Ket.Feedback.Ingest do
   """
   @spec submit(map(), map()) :: {:ok, map()} | {:error, Error.t()}
   def submit(row, _cfg) do
-    key = "feedback:" <> row.id
-
-    if Dedup.seen?(row.env_id, key) or Repo.exists?(from(e in Entry, where: e.id == ^row.id)),
-      do: {:ok, %{id: row.id, duplicate: true}},
-      else: write(row, key)
+    case stored_id(row) do
+      nil -> write(row)
+      id -> {:ok, %{id: id, duplicate: true}}
+    end
   rescue
     e in DBConnection.ConnectionError ->
       Logger.warning("feedback write failed: #{Exception.message(e)}")
       {:error, Error.new(:unavailable, "feedback store unavailable", %{retry_after: 5})}
   end
 
-  defp write(row, key) do
+  # the stored row of the same client key in the same env
+  defp stored_id(%{client_key: nil}), do: nil
+
+  defp stored_id(row),
+    do:
+      Repo.one(
+        from(e in Entry,
+          where: e.env_id == ^row.env_id and e.client_key == ^row.client_key,
+          select: e.id
+        )
+      )
+
+  defp write(row) do
     fields = row |> encrypt_email() |> Map.delete(:email)
 
     case Repo.transact(fn -> insert(fields) end) do
-      {:ok, dup} ->
-        Dedup.put(row.env_id, key)
-        tail(fields, dup)
-        {:ok, %{id: row.id, duplicate: dup}}
+      {:ok, false} ->
+        tail(fields)
+        {:ok, %{id: row.id, duplicate: false}}
+
+      {:ok, true} ->
+        {:ok, %{id: stored_id(row), duplicate: true}}
 
       {:error, _} ->
         {:error, Error.new(:unavailable, "feedback store unavailable", %{retry_after: 5})}
@@ -422,7 +488,10 @@ defmodule Ket.Feedback.Ingest do
 
   # the row and its job, or nothing for an id already stored: `{:ok, duplicate?}`
   defp insert(fields) do
-    case Repo.insert_all(Entry, [fields], on_conflict: :nothing, conflict_target: [:id]) do
+    case Repo.insert_all(Entry, [fields],
+           on_conflict: :nothing,
+           conflict_target: [:env_id, :client_key]
+         ) do
       {1, _} ->
         {:ok, _} = Oban.insert(Submitted.new(%{id: fields.id}))
         {:ok, false}
@@ -432,9 +501,13 @@ defmodule Ket.Feedback.Ingest do
     end
   end
 
+  # a screenshot uploaded for a row that was not stored (duplicate or failed write) is deleted
+  defp orphan(%{screenshot_key: nil}, _result), do: :ok
+  defp orphan(_row, {:ok, %{duplicate: false}}), do: :ok
+  defp orphan(row, _result), do: Ket.Storage.delete(row.screenshot_key)
+
   # the live tail's feedback stream (02 §6.9): nothing happens unless someone watches
-  defp tail(_row, true), do: :ok
-  defp tail(row, false), do: Tail.publish_rows(row.env_id, "feedback", [tail_row(row)])
+  defp tail(row), do: Tail.publish_rows(row.env_id, "feedback", [tail_row(row)])
 
   defp tail_row(row),
     do: %{
@@ -470,11 +543,10 @@ defmodule Ket.Feedback.Ingest do
   defp put_new(m, _k, nil), do: m
   defp put_new(m, k, v), do: Map.put_new(m, k, v)
 
-  defp str(v, max) when is_binary(v) and v != "", do: String.slice(v, 0, max)
+  defp str(v, max) when is_binary(v), do: v |> clean() |> then(&(&1 && String.slice(&1, 0, max)))
   defp str(_, _), do: nil
 
-  defp text(v) when is_binary(v) and v != "", do: String.slice(v, 0, @max_message)
-  defp text(_), do: nil
+  defp text(v), do: str(v, @max_message)
 
   @doc false
   # a dashed UUID, 32 hex digits or a prefixed id (`crs_…`) to the dashed UUID; anything else is nil
@@ -505,11 +577,6 @@ defmodule Ket.Feedback.Ingest do
   end
 
   defp prefixed(_, _), do: nil
-
-  defp uuid7 do
-    {:ok, {_, bin}} = Ket.ID.decode(Ket.ID.generate("fbk"))
-    Ecto.UUID.load!(bin)
-  end
 
   defp user_id(_env_id, nil, nil), do: nil
 
