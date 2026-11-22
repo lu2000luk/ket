@@ -16,7 +16,6 @@ r:projects
 e:KET_EVAL_PROVIDER_KEY
 r:scim
 e:KET_EDGE_PUBLIC_URL
-e:KET_SOURCE_URL
 h:events.trigger.background
 h:ai.provider.convertError
 h:ai.onResponse.completed

@@ -22,8 +22,8 @@ defmodule Ket.Accounts do
 
   import Ecto.Query
 
-  alias Ket.{Actor, Error, Repo, Tenancy}
   alias Ket.Accounts.{Limiter, Session}
+  alias Ket.{Actor, Error, Repo, Tenancy}
 
   @ttl_s 14 * 86_400
   @sudo_s 600

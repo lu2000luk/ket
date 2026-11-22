@@ -182,6 +182,8 @@ Chart theming: colors come from CSS variables (`--chart-1…--chart-10`, CVD-saf
 
 URL scheme: `/:org/:project/:env/<area>/…` using slugs. Reserved first segments (cannot be org slugs): `login signup logout forgot reset invite verify sso oauth device setup account admin api i f c ai mcp socket assets s docs llms.txt llms-full.txt _shell.html _health .well-known`. Environment switch keeps the sub-path when the resource is project-level (flags, scripts), and goes to the area index otherwise. `P` = project-level definition, `E` = environment state.
 
+As built (Milestone B, #98): `Ket.Tenancy` rejects the reserved org slugs that are valid slugs (plus `ofrep`), the project slug `settings` (the `/:org/settings` area) and the env slug `agent` (the `/:org/:project/agent` area). The shell routes are `/login`, `/logout`, `/account/{profile,security,appearance}`, `/:org` (projects), `/:org/:project` (to the last-used env, else production, else the first; `ket:last-env`), `/:org/:project/:env` (overview from `events.volume`); nav areas whose page is not built yet resolve to a placeholder (`$org.$project.$env.$`, `$org.settings.$`), and an unknown org/project/env or one the member cannot see is the same 404. The sidebar lists only areas with Ops today and hides those the member's permissions do not cover; AI, reliability, feedback, compliance, experiments, policies, marketing and the agent join with their tracks. The env switch rule keeps the sub-path for `flags scripts configs computed behavior properties debug-artifacts settings events/definitions ai/models ai/prompts`, else goes to the area index (`events/*`, `ai/*`, `messaging/*`, `compliance/*` count two segments). The palette also lists every Op by name once the member types, opening an "Run an Op" dialog (JSON input, scope ids prefilled).
+
 **Global / auth**
 
 | Route | Screen | Tier |
@@ -374,6 +376,7 @@ URL scheme: `/:org/:project/:env/<area>/…` using slugs. Reserved first segment
 - Optimistic updates for toggles (flag enable, issue resolve) with rollback on error toast.
 - Bootstrap: shell includes `<link rel="preload" href="/api/v1/me" as="fetch" crossorigin="use-credentials">` and `/api/v1/instance` (public: version, auth methods, enabled features, `source_url` for AGPL §13, §9.8). `GET /api/v1/me` returns member, memberships, effective permission sets per project/env, feature flags for the dashboard itself, and a `socket_token`.
 - Permission-aware UI: buttons for Ops the member cannot run are hidden or disabled with a tooltip, from the permission set; the server still enforces (§11).
+- As built (Milestone B, #98): until `@ket/api` (#106) is published, `apps/web/src/lib/api` is a hand-written stand-in with the same `api.op(name, input)` signature over a table generated from `server/priv/openapi/ket.json` (`pnpm --filter web gen:ops`), plus `opQuery`, `useOpQuery`, `useOpMutation` and `invalidateOp`; pages import only from `@/lib/api`, so the swap is one file. `/api/v1/me` and `/api/v1/instance` are served by `KetWeb.Session` (§2.8): `/me` = `{member, orgs: [{id, slug, name, role, permissions, projects: [{…, role, permissions, environments: [{id, slug, name, kind}]}]}], csrf_token, session: {id, expires_at, sudo_until}, features}`, permissions evaluated per project over every Op's permission with the built-in role matrix; `/instance` = `{version, auth_methods, setup_required, source_url}`. No `socket_token` yet (no `/socket`). Page tests use `src/test/api.ts` (mocked client) and `src/test/render.tsx` (`renderRoute(path, {api})` on the real route tree).
 
 ### 2.7 Realtime
 
@@ -402,6 +405,7 @@ Live tail design (P22 target, tightened in §10):
 - 401 from any call → clear query cache, redirect to `/login?next=<path>`. 403 → inline "no access" state, not a redirect.
 - **Sudo mode [added]**: Ops tagged `sensitive: true` (secrets reveal, key creation, member role change, SSO config, script/Elixir hook deploy to production, delete project/env) return `403 reauth_required` unless the session re-authenticated in the last 10 min; the SPA opens a re-auth dialog (password, passkey, or SSO round-trip) and retries. Sudo applies to browser sessions only; an API credential calling a sensitive Op needs that Op's permission on the credential, and credentials themselves can only be created in sudo mode.
 - Session list and revoke in `/account/security`.
+- As built (Milestone B, #98): `KetWeb.Session` serves `POST /api/v1/session` `{email, password}` (sign in, sets the cookie, answers `/me`), `DELETE /api/v1/session` (sign out), `POST /api/v1/session/reauth` `{password}` (sudo for 10 min), `GET|PATCH /api/v1/me` (`{name}`), `POST /api/v1/me/password` `{current_password, new_password}` (12..1024 chars; ends the other sessions), `GET /api/v1/me/sessions`, `DELETE /api/v1/me/sessions/:id`. The SPA retries a call answered `403 reauth_required` once after the re-auth dialog. Allowed `localStorage` keys add `ket:density`.
 - Multi-tab: `BroadcastChannel("ket")` propagates logout and env switch.
 - No tokens in `localStorage`. Allowed `localStorage` keys: `ket:theme`, `ket:locale`, `ket:grid:*`, `ket:last-env`, `ket:panel:*`.
 
@@ -427,6 +431,7 @@ Live tail design (P22 target, tightened in §10):
 - **Theming**: coss CSS variables (`@coss/style`), our additions `--env-accent` (production red, staging amber, dev neutral), `--chart-1…10`. Modes: light, dark, system (`prefers-color-scheme` listener). Density: comfortable/compact (row height 36/28 px).
 - **a11y**: target WCAG 2.2 AA. Base UI primitives handle focus/ARIA; our rules: every chart has a "View as table" toggle and a text summary (`aria-describedby`), keyboard crosshair (arrow keys step buckets), focus-visible rings, no color-only status (icons + text), `prefers-reduced-motion` disables animation, live tail is `aria-live="off"` with a "announce new errors" toggle. Gate: `@axe-core/playwright` on every route in e2e (zero serious/critical violations) + manual screen reader pass (NVDA + VoiceOver) each minor release.
 - **Layout**: desktop only (OD-16). Min supported viewport 1280 × 720; no breakpoint-specific layouts, no touch-specific UI; the page scrolls horizontally below that width.
+- As built (Milestone B, #98): strings live in `apps/web/src/messages/en.ts` behind a typed `t(key, vars)` (shortcut until a second locale: the keys become Paraglide message ids); `prefers-reduced-motion` shortens every animation and transition; the theme is applied before first paint by `/assets/theme.js` (371 bytes).
 - **i18n**: Paraglide JS 2 messages in `apps/web/messages/<locale>.json`; Biome lint rule (custom GritQL plugin **[verify Biome plugin support]**, fallback eslint-plugin-i18next-style check in CI) forbids raw string literals in JSX. Numbers, dates, durations, currency (micro-USD → `Intl.NumberFormat`) via `Intl` with the member's locale; timezone = project timezone toggle vs local. Data keys (event names, properties) are never translated. RTL: later (logical CSS properties used from day one: `ms-*`/`me-*` in Tailwind).
 
 ### 2.12 Dashboard performance budgets (tightens 01 P21/P22)
@@ -449,6 +454,8 @@ Live tail design (P22 target, tightened in §10):
 | UP13 | Monaco open | cold ≤ 1.5 s (chunk + types), warm ≤ 200 ms; diagnostics ≤ 500 ms after keystroke on 2k-line script | `apps/web/bench/editor.spec.ts` |
 | UP14 | Long session memory | ≤ 300 MB JS heap after 1 h with tail + 3 dashboards open | weekly soak (Playwright, heap snapshots at 0/30/60 min) |
 | UP15 | Bootstrap API (`/me`, `/instance`) | p99 ≤ 15 ms server (single-request latency from ETS, not core-bound; unchanged on 4 vCPU) | k6 `api_bootstrap` |
+
+As built (Milestone B, #98), harnesses only (never run by agents): `pnpm --filter web build && pnpm --filter web bench:budgets` (UP1/UP2/UP3 from `.vite/manifest.json`, exits 1 over budget) and `pnpm --filter web bench:route` (UP7 p75 route change and a cold TBT/LCP probe on the real shell, `/api/v1` answered in the browser by `e2e/api-fixture.ts`).
 
 Benchmark runner: dedicated machine matching the reference hardware (4 vCPU / 8 GB / NVMe, OD-39; 01 §11.3), Chrome stable pinned, results stored as JSON artifacts on `main` for baseline comparison. Browser-side budgets (UP1–UP9, UP11–UP14) measure the client and are not affected by the server re-base.
 
