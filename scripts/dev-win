@@ -71,7 +71,7 @@ case "${1:-up}" in
     MSYS_NO_PATHCONV=1 exec docker exec -it $name iex --sname "c$$" --cookie $cookie --remsh $node
     ;;
   logs) exec tail -f .dev/server.log ;;
-  stop) docker stop $name >/dev/null && echo stopped ;;
+  stop) if running; then docker stop $name >/dev/null && echo stopped; else echo "not running"; fi ;;
   reset)
     printf 'drop all data in ket_dev (Postgres and ClickHouse)? [y/N] '
     read -r ok
