@@ -526,14 +526,20 @@ defmodule Ket.PipelinesExtraTest do
       assert Sign.region("minio.local") == "us-east-1"
 
       h =
-        Sign.azure("DELETE", "https://acct.blob.core.windows.net/c/x", %{
-          account: "acct",
-          key: Base.encode64("k")
-        })
+        Sign.azure(
+          "DELETE",
+          "https://acct.blob.core.windows.net/c/x",
+          %{account: "acct", key: Base.encode64("k")},
+          now: ~U[2013-05-24 00:00:00Z]
+        )
 
-      assert {"authorization", "SharedKey acct:" <> sig} = List.keyfind(h, "authorization", 0)
-      assert {:ok, _} = Base.decode64(sig)
-      assert List.keyfind(h, "x-ms-version", 0)
+      # HMAC-SHA256("k", "DELETE" + 12 newlines (11 empty standard headers) + x-ms-date, x-ms-version + /acct/c/x),
+      # computed outside Ket
+      assert {"authorization", "SharedKey acct:o6Wno8+KExxfiXY+GhZh55niWuAlHOOZyr4nBKgGtq4="} =
+               List.keyfind(h, "authorization", 0)
+
+      assert {_, "Fri, 24 May 2013 00:00:00 GMT"} = List.keyfind(h, "x-ms-date", 0)
+      assert {_, "2021-08-06"} = List.keyfind(h, "x-ms-version", 0)
     end
   end
 
@@ -972,6 +978,102 @@ defmodule Ket.PipelinesExtraTest do
       Repo.update_all(from(r in Run, where: r.id == ^run.id), set: [status: :running])
       assert :ok = perform(run.id, 2)
       assert %Run{status: :succeeded} = Repo.get!(Run, run.id)
+    end
+
+    test "integer filters compare exactly; a fractional or out-of-range value is a setting error",
+         c do
+      assert Export.base_type("Nullable(UInt64)") == {:integer, "UInt64"}
+      assert Export.base_type("LowCardinality(Int8)") == {:integer, "Int64"}
+      assert Export.base_type("UInt128") == {:integer, "UInt128"}
+      assert Export.base_type("Float64") == :number
+      fixture(c)
+
+      assert {:ok, _} =
+               create(c, %{
+                 filters: %{
+                   "events" => [%{column: "retention_days", op: "in", value: ["365", 7]}]
+                 }
+               })
+
+      run = first_run(c)
+      assert :ok = perform(run.id)
+
+      assert %Run{status: :succeeded, tables: %{"events" => %{"rows" => 3}}} =
+               Repo.get!(Run, run.id)
+
+      for bad <- [1.5, -1, "1e3", 18_446_744_073_709_551_616] do
+        Repo.delete_all(Run)
+        Repo.delete_all(Destination)
+
+        assert {:ok, _} =
+                 create(c, %{
+                   filters: %{"events" => [%{column: "retention_days", op: "eq", value: bad}]}
+                 })
+
+        run = first_run(c)
+        assert {:cancel, :invalid_config} = perform(run.id), inspect(bad)
+        assert %Run{status: :failed, error: error} = Repo.get!(Run, run.id)
+        assert error =~ "retention_days"
+      end
+    end
+
+    test "changing kind or host drops the stored credentials unless new ones come along", c do
+      assert {:ok, d} =
+               create(c, %{
+                 kind: "http",
+                 url: "http://localhost:8123/a",
+                 format: "jsonl",
+                 access_key_id: "user",
+                 secret_access_key: @secret
+               })
+
+      update =
+        &Ops.run("export_destinations.update", c.admin, Map.merge(%{env_id: c.env, id: d.id}, &1))
+
+      # same endpoint, other path: kept
+      assert {:ok, _} = update.(%{url: "http://localhost:8123/b"})
+      assert %{secret_access_key: @secret} = Repo.get!(Destination, d.id)
+
+      # new credentials in the same call: taken
+      assert {:ok, _} =
+               update.(%{
+                 url: "http://127.0.0.1:8123/b",
+                 access_key_id: "u2",
+                 secret_access_key: "s2"
+               })
+
+      assert %{access_key_id: "u2", secret_access_key: "s2"} = Repo.get!(Destination, d.id)
+
+      # another host without credentials: dropped, never sent there
+      assert {:ok, _} = update.(%{url: "http://localhost:8123/b"})
+      assert %{access_key_id: nil, secret_access_key: nil} = Repo.get!(Destination, d.id)
+    end
+
+    test "deleting a destination cancels its running run", c do
+      fixture(c)
+      assert {:ok, d} = create(c, %{})
+      run = first_run(c)
+      Repo.update_all(from(r in Run, where: r.id == ^run.id), set: [status: :running])
+
+      assert {:ok, _} = Ops.run("export_destinations.delete", c.admin, %{env_id: c.env, id: d.id})
+      assert %Run{status: :cancelled, finished_at: %DateTime{}} = Repo.get!(Run, run.id)
+      assert :ok = perform(run.id)
+      assert %Run{status: :cancelled} = Repo.get!(Run, run.id)
+    end
+
+    test "the hourly expiry removes partial files of killed writes", _c do
+      {:ok, _} = Storage.put("o/p/e/exports/2026/03/done.csv", "x")
+      {:ok, done} = Storage.local_path("o/p/e/exports/2026/03/done.csv")
+      old = done <> ".tmp-old"
+      fresh = done <> ".tmp-new"
+      File.write!(old, "partial")
+      File.write!(fresh, "partial")
+      File.touch!(old, System.os_time(:second) - 7_200)
+
+      assert :ok = Pipelines.expire()
+      refute File.exists?(old)
+      assert File.exists?(fresh)
+      assert File.exists?(done)
     end
 
     test "egress-capable Ops are labelled egress", _c do

@@ -23,6 +23,12 @@ defmodule Ket.Storage do
               {:ok, [String.t()]} | {:error, term()}
   @callback local_path(root :: String.t(), key :: String.t()) ::
               {:ok, String.t()} | {:error, term()}
+  @callback sweep_partial(
+              root :: String.t(),
+              kind :: String.t(),
+              older_than_s :: non_neg_integer()
+            ) ::
+              non_neg_integer()
 
   @key ~r{\A[A-Za-z0-9_=\-][A-Za-z0-9._=\-]*(/[A-Za-z0-9_=\-][A-Za-z0-9._=\-]*)*\z}
   @max_ttl 7 * 86_400
@@ -64,6 +70,13 @@ defmodule Ket.Storage do
   # the file of `key` on this node, for `KetWeb.Objects` (FS backend)
   @spec local_path(String.t()) :: {:ok, String.t()} | {:error, term()}
   def local_path(key), do: with_key(key, &backend().local_path(root(), &1))
+
+  @doc """
+  Removes the partial objects of `kind` (the `key/5` kind) left by writes that never finished (a put killed
+  mid-write) and older than `older_than_s` seconds; returns how many it removed.
+  """
+  @spec sweep_partial(String.t(), non_neg_integer()) :: non_neg_integer()
+  def sweep_partial(kind, older_than_s), do: backend().sweep_partial(root(), kind, older_than_s)
 
   @doc """
   A download URL for `key` valid for `ttl_s` seconds (at most 7 days). Opts: `filename` (the download's

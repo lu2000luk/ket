@@ -10656,7 +10656,7 @@
       "delete": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Deletes a batch export (soft delete): no new windows, pending runs are cancelled. Files already written stay.",
+        "description": "Deletes a batch export (soft delete): no new windows, pending and running runs are cancelled. Files already written stay.",
         "operationId": "export_destinations.delete",
         "parameters": [
           {
@@ -10768,7 +10768,7 @@
       "patch": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Changes a batch export's kind, url, credentials, region, tables, interval, format, compression, columns,\nfilters, path_template, description or enabled flag; fields not passed are kept. The next windows use the new settings; windows already exported are not rewritten.\n",
+        "description": "Changes a batch export's kind, url, credentials, region, tables, interval, format, compression, columns,\nfilters, path_template, description or enabled flag; fields not passed are kept. The next windows use the new settings; windows already exported are not rewritten. Changing kind or the URL host drops the stored credentials unless new ones are passed in the same call.\n",
         "operationId": "export_destinations.update",
         "parameters": [
           {

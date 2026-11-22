@@ -202,9 +202,10 @@ defmodule Ket.Pipelines do
   end
 
   @doc """
-  Updates a destination; changing `kind` or `url` needs the credentials again when they change too. Changing
-  `interval` needs the cursor on a boundary of the new interval once the destination has runs (a misaligned
-  cursor would give windows overlapping the exported ones); without runs the cursor is floored to it.
+  Updates a destination; changing `kind` or the URL scheme, host or port drops the stored credentials unless new
+  ones come in the same call. Changing `interval` needs the cursor on a boundary of the new interval once the
+  destination has runs (a misaligned cursor would give windows overlapping the exported ones); without runs the
+  cursor is floored to it.
   """
   @spec update_destination(target(), String.t(), map()) ::
           {:ok, Destination.t()} | {:error, Error.t()}
@@ -259,13 +260,17 @@ defmodule Ket.Pipelines do
     end
   end
 
-  @doc "Soft-deletes the destination; its pending runs are cancelled."
+  @doc "Soft-deletes the destination; its pending and running runs are cancelled (running statements killed)."
   @spec delete_destination(target(), String.t()) :: {:ok, Destination.t()} | {:error, Error.t()}
   def delete_destination(target, id) do
     with {:ok, d} <- get_destination(target, id) do
-      Repo.update_all(from(r in Run, where: r.destination_id == ^d.id and r.status == :pending),
-        set: [status: :cancelled, updated_at: DateTime.utc_now()]
-      )
+      now = DateTime.utc_now()
+      runs = from(r in Run, where: r.destination_id == ^d.id and r.status in [:pending, :running])
+      running = Repo.all(from r in runs, where: r.status == :running, select: r.id)
+      Repo.update_all(runs, set: [status: :cancelled, finished_at: now, updated_at: now])
+
+      # a running run stops writing to the deleted destination: its statements are killed after the commit
+      Repo.after_commit(fn -> Enum.each(running, &kill(&1 <> "-")) end)
 
       d
       |> Ecto.Changeset.change(deleted_at: DateTime.utc_now(), enabled: false)
@@ -1293,9 +1298,14 @@ defmodule Ket.Pipelines do
   defp adhoc_error(%Error{message: m}), do: m
   defp adhoc_error(_), do: "analytics store unavailable"
 
-  @doc "Deletes the files of ad-hoc exports past their keep time (the hourly cron)."
+  @doc """
+  Deletes the files of ad-hoc exports past their keep time, and the partial files of writes killed mid-way
+  (older than 1 h, past the 35 min `Jobs.Adhoc` timeout) (the hourly cron).
+  """
   @spec expire(DateTime.t()) :: :ok
   def expire(now \\ DateTime.utc_now()) do
+    Storage.sweep_partial("exports", 3_600)
+
     from(x in AdhocExport,
       where: not is_nil(x.storage_key) and x.expires_at < ^now,
       limit: 1000

@@ -107,6 +107,7 @@ defmodule Ket.Pipelines.Destination do
       :description,
       :enabled
     ])
+    |> drop_moved_credentials()
     |> validate_required([:kind, :url, :tables, :interval])
     |> validate_length(:url, max: 1024)
     |> validate_length(:description, max: 1000)
@@ -133,6 +134,24 @@ defmodule Ket.Pipelines.Destination do
     |> default_http_compression()
     |> put_family()
     |> validate_target()
+  end
+
+  # credentials are write-only: a stored secret never follows the destination to another kind or host
+  defp drop_moved_credentials(%{data: %{id: nil}} = cs), do: cs
+
+  defp drop_moved_credentials(cs) do
+    endpoint = &(&1 && Map.take(URI.parse(&1), [:scheme, :host, :port]))
+
+    if get_field(cs, :kind) != cs.data.kind or
+         endpoint.(get_field(cs, :url)) != endpoint.(cs.data.url),
+       do: Enum.reduce([:access_key_id, :secret_access_key], cs, &drop_unless_passed/2),
+       else: cs
+  end
+
+  defp drop_unless_passed(field, cs) do
+    if Map.has_key?(cs.params || %{}, Atom.to_string(field)),
+      do: cs,
+      else: put_change(cs, field, nil)
   end
 
   defp put_family(cs) do

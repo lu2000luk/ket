@@ -274,13 +274,16 @@ defmodule Ket.Pipelines.Export do
   end
 
   @doc false
-  # Nullable(...) / LowCardinality(...) stripped: :number, :time or :string comparison
+  # Nullable(...) / LowCardinality(...) stripped: {:integer, bound type}, :number, :time or :string comparison;
+  # integers compare as themselves (bound as at least 64 bits), since Float64 loses precision past 2^53
   def base_type(type) do
     t = Regex.replace(~r/\A(?:Nullable|LowCardinality)\((.*)\)\z/, type, "\\1")
     t = Regex.replace(~r/\A(?:Nullable|LowCardinality)\((.*)\)\z/, t, "\\1")
+    int = Regex.run(~r/\A(U?)Int(\d+)\z/, t, capture: :all_but_first)
 
     cond do
-      t =~ ~r/\A(U?Int\d+|Float\d+|Decimal|Bool)/ -> :number
+      int -> {:integer, "#{hd(int)}Int#{max(String.to_integer(List.last(int)), 64)}"}
+      t =~ ~r/\A(Float\d+|Decimal|Bool)/ -> :number
       t =~ ~r/\A(Date|DateTime)/ -> :time
       true -> :string
     end
@@ -323,6 +326,9 @@ defmodule Ket.Pipelines.Export do
         {"toUnixTimestamp64Milli(toDateTime64(`#{col}`, 3, 'UTC'))", "Int64"}
       )
 
+  defp typed(col, {:integer, type}, value),
+    do: convert(col, value, &int(&1, type), "an integer of #{type}", {"`#{col}`", type})
+
   defp typed(col, :string, value), do: {:ok, "toString(`#{col}`)", "String", str(value)}
 
   defp convert(col, value, fun, what, {expr, type}) do
@@ -347,6 +353,30 @@ defmodule Ket.Pipelines.Export do
   end
 
   defp num(_), do: :error
+
+  defp int(true, _type), do: {:ok, 1}
+  defp int(false, _type), do: {:ok, 0}
+  defp int(n, type) when is_integer(n), do: int_range(n, type)
+  defp int(f, type) when is_float(f) and f == trunc(f), do: int_range(trunc(f), type)
+
+  defp int(s, type) when is_binary(s) do
+    case Integer.parse(s) do
+      {n, ""} -> int_range(n, type)
+      _ -> :error
+    end
+  end
+
+  defp int(_, _type), do: :error
+
+  defp int_range(n, "UInt" <> bits), do: in_range(n, 0, 2 ** String.to_integer(bits))
+
+  defp int_range(n, "Int" <> bits) do
+    half = 2 ** (String.to_integer(bits) - 1)
+    in_range(n, -half, half)
+  end
+
+  defp in_range(n, lo, hi) when n >= lo and n < hi, do: {:ok, n}
+  defp in_range(_n, _lo, _hi), do: :error
 
   defp time(n) when is_integer(n), do: {:ok, n}
   defp time(f) when is_float(f), do: {:ok, trunc(f)}
