@@ -1,0 +1,297 @@
+// <TimeSeries> (08 §2.1, §2.2): uPlot on canvas for line, area, bar and stacked charts, with our own React legend
+// and tooltip, drag-to-zoom (double-click resets), a keyboard crosshair (arrow keys step buckets, Home/End, Enter
+// selects) and a compare overlay (dashed, aligned by bucket index). Data is downsampled to the width budget first.
+import { useEffect, useMemo, useRef, useState } from "react";
+import uPlot from "uplot";
+import "uplot/dist/uPlot.min.css";
+import { t } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
+import { canvasSupported, DataTable } from "./chart-frame";
+import { type Columns, downsample, pointsBudget, stack } from "./data";
+import { fmtBucket, fmtCompact } from "./format";
+import { colorAt, useChartColors } from "./palette";
+
+export type TimeSeriesMode = "line" | "area" | "bar" | "stacked";
+
+export interface TimeSeriesProps {
+  cols: Columns;
+  /** an earlier period, overlaid by bucket index (insight `compare`) */
+  compare?: Columns | null;
+  mode?: TimeSeriesMode;
+  height?: number;
+  /** accessible name of the chart */
+  label: string;
+  describedBy?: string;
+  format?: (n: number) => string;
+  /** x values are epoch seconds (default) or plain numbers */
+  time?: boolean;
+  interval?: string | null;
+  timeZone?: string;
+  /** Enter on the crosshair or a click on the plot: the bucket's x value */
+  onSelect?: (x: number) => void;
+}
+
+const withAlpha = (c: string, a: number) =>
+  `color-mix(in srgb, ${c} ${Math.round(a * 100)}%, transparent)`;
+
+/** The columns drawn: current series, then the compare series realigned onto the current xs by index. */
+export function overlay(cols: Columns, compare?: Columns | null): Columns {
+  if (!compare?.ys.length) return cols;
+  return {
+    xs: cols.xs,
+    ys: [...cols.ys, ...compare.ys.map((ys) => cols.xs.map((_, i) => ys[i] ?? null))],
+    labels: [...cols.labels, ...compare.labels],
+  };
+}
+
+export function TimeSeries({
+  cols,
+  compare,
+  mode = "line",
+  height = 280,
+  label,
+  describedBy,
+  format = fmtCompact,
+  time = true,
+  interval,
+  timeZone,
+  onSelect,
+}: TimeSeriesProps) {
+  const box = useRef<HTMLDivElement>(null);
+  const plot = useRef<uPlot | null>(null);
+  const [width, setWidth] = useState(800);
+  const [hidden, setHidden] = useState<Set<number>>(() => new Set());
+  const [idx, setIdx] = useState<number | null>(null);
+  const [canvas] = useState(canvasSupported);
+  const colors = useChartColors();
+  const nCurrent = cols.ys.length;
+
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([e]) =>
+      setWidth(Math.max(200, Math.floor(e.contentRect.width))),
+    );
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const { shown, sampled } = useMemo(() => {
+    const all = overlay(cols, compare);
+    const d = downsample(all, pointsBudget(width));
+    return { shown: d.cols, sampled: d.sampled };
+  }, [cols, compare, width]);
+
+  const fmtX = (x: number) => (time ? fmtBucket(x, interval, timeZone) : String(x));
+
+  useEffect(() => {
+    const el = box.current;
+    if (!el || !canvas) return;
+    const stacked = mode === "stacked";
+    const visible = shown.ys.map((_, k) => !hidden.has(k));
+    // stacked: cumulative sums of the visible current-period series; compare series are not stacked
+    const cur = shown.ys.slice(0, nCurrent).map((ys, k) => (visible[k] ? ys : ys.map(() => 0)));
+    const ys = stacked ? [...stack(cur), ...shown.ys.slice(nCurrent)] : shown.ys;
+    const bars = mode === "bar" ? uPlot.paths.bars?.({ size: [0.7, 48] }) : undefined;
+    const opts: uPlot.Options = {
+      width,
+      height,
+      legend: { show: false },
+      cursor: { drag: { x: true, y: false }, points: { size: 6 } },
+      scales: { x: { time } },
+      ...(time && timeZone
+        ? { tzDate: (ts: number) => uPlot.tzDate(new Date(ts * 1000), timeZone) }
+        : {}),
+      axes: [
+        { stroke: "currentColor", grid: { stroke: withAlpha("currentColor", 0.08) } },
+        {
+          stroke: "currentColor",
+          grid: { stroke: withAlpha("currentColor", 0.08) },
+          values: (_u, vals) => vals.map((v) => format(v)),
+          size: 56,
+        },
+      ],
+      series: [
+        {},
+        ...shown.labels.map((l, k) => {
+          const isCompare = k >= nCurrent;
+          const c = colorAt(colors, isCompare ? k - nCurrent : k);
+          return {
+            label: l,
+            show: visible[k],
+            stroke: c,
+            width: 1.5,
+            spanGaps: false,
+            dash: isCompare ? [4, 4] : undefined,
+            fill:
+              !isCompare && (mode === "area" || stacked)
+                ? withAlpha(c, stacked ? 0.55 : 0.15)
+                : mode === "bar" && !isCompare
+                  ? withAlpha(c, 0.8)
+                  : undefined,
+            paths: isCompare ? undefined : bars,
+            points: { show: false },
+          } satisfies uPlot.Series;
+        }),
+      ],
+      hooks: { setCursor: [(u) => setIdx(u.cursor.idx ?? null)] },
+    };
+    // stacked areas draw last-first so each band sits on the one below
+    if (stacked) opts.series = [opts.series[0], ...opts.series.slice(1).reverse()];
+    const data = [shown.xs, ...(stacked ? [...ys].reverse() : ys)] as uPlot.AlignedData;
+    const u = new uPlot(opts, data, el);
+    plot.current = u;
+    return () => {
+      u.destroy();
+      plot.current = null;
+    };
+  }, [shown, hidden, mode, width, height, colors, nCurrent, canvas, time, timeZone, format]);
+
+  if (!canvas)
+    return (
+      <DataTable
+        caption={label}
+        columns={["", ...cols.labels]}
+        rows={cols.xs.map((x, i) => [
+          fmtX(x),
+          ...cols.ys.map((ys) => (ys[i] == null ? null : format(ys[i] as number))),
+        ])}
+      />
+    );
+
+  const move = (to: number) => {
+    const u = plot.current;
+    if (!u || !shown.xs.length) return;
+    const i = Math.max(0, Math.min(shown.xs.length - 1, to));
+    const y = shown.ys.find((_, k) => !hidden.has(k))?.[i] ?? 0;
+    u.setCursor({ left: u.valToPos(shown.xs[i], "x"), top: u.valToPos(y, "y") });
+    setIdx(i);
+  };
+
+  const onKey = (e: React.KeyboardEvent) => {
+    const cur = idx ?? -1;
+    const steps: Record<string, number> = {
+      ArrowRight: cur + 1,
+      ArrowLeft: cur < 0 ? shown.xs.length - 1 : cur - 1,
+      Home: 0,
+      End: shown.xs.length - 1,
+    };
+    if (e.key in steps) {
+      e.preventDefault();
+      move(steps[e.key]);
+    } else if (e.key === "Enter" && idx !== null && onSelect) {
+      e.preventDefault();
+      onSelect(shown.xs[idx]);
+    } else if (e.key === "Escape") setIdx(null);
+  };
+
+  const tipLeft = idx !== null && plot.current ? plot.current.valToPos(shown.xs[idx], "x") : 0;
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div
+        className="relative rounded-md text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        role="application"
+        aria-roledescription={t("chart.role")}
+        aria-label={label}
+        aria-describedby={describedBy}
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a keyboard crosshair (08 §2.11): arrow keys step buckets
+        tabIndex={0}
+        onKeyDown={onKey}
+        onMouseLeave={() => setIdx(null)}
+        onClick={() => idx !== null && onSelect?.(shown.xs[idx])}
+      >
+        <div ref={box} />
+        {idx !== null && shown.xs[idx] !== undefined && (
+          <div
+            className="pointer-events-none absolute top-2 z-10 min-w-40 rounded-md border bg-popover p-2 text-popover-foreground text-xs shadow-md"
+            style={{ left: Math.min(tipLeft + 64, width - 180) }}
+          >
+            <div className="mb-1 font-medium">{fmtX(shown.xs[idx])}</div>
+            {shown.labels.map((l, k) =>
+              hidden.has(k) ? null : (
+                // biome-ignore lint/suspicious/noArrayIndexKey: series are positional (labels can repeat)
+                <div key={`${k}-${l}`} className="flex items-center justify-between gap-3">
+                  <span className="flex items-center gap-1.5 truncate">
+                    <span
+                      className={cn(
+                        "inline-block size-2 rounded-full",
+                        k >= nCurrent && "opacity-50",
+                      )}
+                      style={{ background: colorAt(colors, k >= nCurrent ? k - nCurrent : k) }}
+                    />
+                    {l}
+                  </span>
+                  <span className="tabular-nums">
+                    {shown.ys[k][idx] == null ? "–" : format(shown.ys[k][idx] as number)}
+                  </span>
+                </div>
+              ),
+            )}
+          </div>
+        )}
+      </div>
+      <Legend
+        labels={shown.labels}
+        colors={colors}
+        nCurrent={nCurrent}
+        hidden={hidden}
+        onToggle={(k) =>
+          setHidden((h) => {
+            const n = new Set(h);
+            n.has(k) ? n.delete(k) : n.add(k);
+            return n;
+          })
+        }
+      />
+      {sampled && <span className="sr-only">{t("chart.downsampled")}</span>}
+    </div>
+  );
+}
+
+/** Series toggles: buttons with `aria-pressed`, colored swatches plus the label (never color alone). */
+export function Legend({
+  labels,
+  colors,
+  nCurrent = labels.length,
+  hidden,
+  onToggle,
+}: {
+  labels: string[];
+  colors: string[];
+  nCurrent?: number;
+  hidden?: Set<number>;
+  onToggle?: (k: number) => void;
+}) {
+  return (
+    <ul className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
+      {labels.map((l, k) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: series are positional (labels can repeat)
+        <li key={`${k}-${l}`}>
+          <button
+            type="button"
+            className={cn(
+              "flex items-center gap-1.5 rounded px-1 outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              hidden?.has(k) && "opacity-40 line-through",
+            )}
+            aria-pressed={!hidden?.has(k)}
+            onClick={() => onToggle?.(k)}
+          >
+            <span
+              aria-hidden
+              className={cn(
+                "inline-block h-2 w-3 rounded-sm",
+                k >= nCurrent && "border border-dashed bg-transparent!",
+              )}
+              style={{
+                background: colorAt(colors, k >= nCurrent ? k - nCurrent : k),
+                borderColor: colorAt(colors, k >= nCurrent ? k - nCurrent : k),
+              }}
+            />
+            {l}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}

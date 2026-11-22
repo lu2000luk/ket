@@ -3,7 +3,8 @@
 //   BENCH_CPU=4 pnpm --filter web bench:charts  "mid-tier" profile (reported, not asserted)
 //   BENCH_SMOKE=1 ...                           one repeat, proves the harness runs
 // Bars (08 §2.2): ts10x2k <=16ms, line100k <=50ms, zoom100k p95 <=16.7ms, scatter20k <=100ms,
-// multiples24x500 <=60ms total. "JS gz added" is measured by `pnpm --filter web bench:sizes`.
+// multiples24x500 <=60ms total, points1m (1M source points downsampled by the app, then drawn; uPlot only, #99)
+// <=50ms. "JS gz added" is measured by `pnpm --filter web bench:sizes`.
 import { expect, test } from "@playwright/test";
 
 type Run = (l: string, s: string) => Promise<{ ms: number[]; ok: boolean }>;
@@ -16,6 +17,7 @@ const BARS = {
   zoom100k: 16.7,
   scatter20k: 100,
   multiples24x500: 60,
+  points1m: 50,
 } as const;
 const LIBS = ["uplot", "echarts", "tanstack"] as const;
 
@@ -23,7 +25,7 @@ const median = (a: number[]) => [...a].sort((x, y) => x - y)[Math.floor(a.length
 const p95 = (a: number[]) => [...a].sort((x, y) => x - y)[Math.ceil(a.length * 0.95) - 1];
 
 for (const sc of Object.keys(BARS) as (keyof typeof BARS)[]) {
-  for (const lib of LIBS) {
+  for (const lib of sc === "points1m" ? (["uplot"] as const) : LIBS) {
     test(`${sc} ${lib} cpu x${CPU}`, async ({ page }) => {
       await page.goto("/index.html");
       if (CPU > 1) {

@@ -1,6 +1,16 @@
 // S-UI1 harness page: window.__run(lib, scenario) -> { ms[], ok }. Driven by charts.spec.ts.
+// `points1m` (#99, UP9): 1M source points through the app's own data contract (src/components/charts/data.ts:
+// LTTB + min/max to 2 × width) and then uPlot, timed end to end.
+import { downsample, pointsBudget } from "../src/components/charts/data";
+
 export type Lib = "uplot" | "echarts" | "tanstack";
-export type Scenario = "ts10x2k" | "line100k" | "zoom100k" | "scatter20k" | "multiples24x500";
+export type Scenario =
+  | "ts10x2k"
+  | "line100k"
+  | "zoom100k"
+  | "scatter20k"
+  | "multiples24x500"
+  | "points1m";
 
 type Series = { xs: number[]; ys: number[][] };
 type Chart = { zoom(min: number, max: number): void; canvas(): HTMLCanvasElement | null };
@@ -114,6 +124,14 @@ async function run(lib: Lib, sc: Scenario): Promise<{ ms: number[]; ok: boolean 
   // Warm the dynamic import so the lib's parse cost is not counted as render time.
   await adapter(mk(), series(10, 1), "line");
   root.replaceChildren();
+  if (sc === "points1m") {
+    const d = series(1_000_000, 1);
+    const t0 = performance.now();
+    const { cols } = downsample({ xs: d.xs, ys: d.ys, labels: ["a"] }, pointsBudget(800, 1));
+    const c = await adapter(mk(), { xs: cols.xs, ys: cols.ys as number[][] }, "line");
+    const ok = flush(c.canvas()) && cols.xs.length <= 1600 + 2;
+    return { ms: [performance.now() - t0], ok };
+  }
   if (sc === "zoom100k") {
     const c = await adapter(mk(), series(100_000, 1), "line");
     const ok = flush(c.canvas());
