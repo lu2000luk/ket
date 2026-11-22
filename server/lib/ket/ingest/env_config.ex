@@ -11,7 +11,9 @@ defmodule Ket.Ingest.EnvConfig do
     * `key_settings` (key id → `allowed_origins`, `rate`, `burst`): a publishable key's browser origins (02 §6.2)
       and a key's own rate limit (02 §6.3).
 
-  Plus `retention_days`, the project's client slugs, the env's key -> client bindings, the project's live
+  Plus the privacy settings (`Ket.Compliance.Privacy`: `ip_mode`, which is `store_ip`, `geo_precision`, `ua_mode`,
+  06 §5.4.1), the compiled PII policy (`Ket.Compliance.PII.Policy`, 06 §5.4.2), `retention_days`, the project's client
+  slugs, the env's key -> client bindings, the project's live
   `device_type` registry keys (01 §4.8) and the env's PII hashing key: `HMAC-SHA256(secret_key_base,
   "ket:pii:v1" ‖ env uuid)`, derived on every node and stored nowhere (like `Ket.Query.Sql.Users`); rotating
   `KET_SECRET_KEY_BASE` changes the hashes of later events.
@@ -24,6 +26,8 @@ defmodule Ket.Ingest.EnvConfig do
   """
   require Logger
 
+  alias Ket.Compliance.PII.Policy
+  alias Ket.Compliance.Privacy
   alias Ket.Error
 
   @table :ket_ingest_env_config
@@ -40,6 +44,8 @@ defmodule Ket.Ingest.EnvConfig do
   @type t :: %{
           retention_days: pos_integer(),
           store_ip: :none | :full | :truncated,
+          privacy: Ket.Compliance.Privacy.t(),
+          pii_policy: Ket.Compliance.PII.Policy.t(),
           bot_policy: :tag | :drop,
           clients: %{String.t() => <<_::128>>},
           key_clients: %{String.t() => <<_::128>>},
@@ -61,6 +67,8 @@ defmodule Ket.Ingest.EnvConfig do
     do: %{
       retention_days: 365,
       store_ip: :none,
+      privacy: Privacy.from_settings(%{}),
+      pii_policy: Policy.default(),
       bot_policy: :tag,
       clients: %{},
       key_clients: %{},
@@ -226,10 +234,13 @@ defmodule Ket.Ingest.EnvConfig do
   defp build(env) do
     s = settings(env.settings)
     strict? = s["strict_schema"]
+    privacy = Privacy.from_settings(env.settings)
 
     %{
       retention_days: env.retention_days || 365,
-      store_ip: String.to_existing_atom(s["store_ip"]),
+      store_ip: Privacy.store_ip(privacy),
+      privacy: privacy,
+      pii_policy: Policy.for_env(env),
       bot_policy: String.to_existing_atom(s["bot_policy"]),
       clients: Map.new(Ket.Tenancy.list_clients(env.project_id), &{&1.slug, bin(&1.id)}),
       key_clients: Map.new(Ket.Keys.client_bindings(env.id), fn {k, c} -> {k, bin(c)} end),

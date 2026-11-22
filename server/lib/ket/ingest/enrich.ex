@@ -34,6 +34,15 @@ defmodule Ket.Ingest.Enrich do
       `pii_hashed` once per event; under `strict_schema` a name neither verified nor built-in gets
       `properties.$unverified = true`. Warning samples and live-tail rows come from these governed events;
       `redact/2` governs the events dropped before enrichment;
+    * PII (06 §5.4.2, `Ket.Compliance.PII`, the env's `pii_policy`): string values of `properties`, `set` and
+      `set_once` are scanned before anything reads them (so URL columns, UTM and click ids see the scrubbed values),
+      except tagged (`pii`) keys, request facts and the technical context keys (`$os`, `$app_version`, ...: a
+      version like `1.2.3.4` is not an IP). Contact values stay in the person traits `$email`/`email`/`$phone`/
+      `phone`. `redact`/`hash`/`drop_property` warn `pii_redacted` once per event, `drop_event` drops it
+      (`pii_dropped`), `flag_only` adds `properties.$pii_detected` (detector names). Findings are counted and sampled
+      (`Ket.Compliance.PII.Findings`, ref = the event uuid);
+    * privacy (06 §5.4.1, `Ket.Compliance.Privacy`): `geo_precision` cuts the GeoIP columns (`region` drops the
+      city, `country` region and city, `none` all); `ua_mode: full` keeps the raw UA in `properties.$user_agent`;
     * `retention_days` (step 10), `received_at`, `ts_offset_ms`.
 
   Input events may already be `{event, group columns}` from `Ket.Groups.enrich/2` (step 7's group keys); those
@@ -41,6 +50,8 @@ defmodule Ket.Ingest.Enrich do
   """
   import Bitwise
 
+  alias Ket.Compliance.{PII, Privacy}
+  alias Ket.Compliance.PII.Findings
   alias Ket.Events.Builtin
   alias Ket.Ingest.{Bots, EnvConfig, Geo, JSON, UA}
 
@@ -71,6 +82,13 @@ defmodule Ket.Ingest.Enrich do
   @click_ids ~w(gclid gbraid wbraid fbclid msclkid ttclid li_fat_id twclid)
   @ua_fields [:browser, :browser_version, :os, :os_version, :device_type]
   @geo_fields [:country_code, :region, :city]
+  # not scanned for PII: request facts, ids and technical context (versions look like IPv4 addresses)
+  @scan_skip MapSet.new(
+               ~w($os $os_version $browser $browser_version $device_type $device_model $device_manufacturer
+                  $app_version $app_build $app_namespace $lib $lib_version $locale $timezone $ip $user_agent
+                  $device_id $session_id $window_id $pageview_id $insert_id $anon_distinct_id $client
+                  $geoip_disable $pii_detected $groups)
+             )
   @registry_key ~r/\A[a-z][a-z0-9_]{0,31}\z/
   @int32 2_147_483_647
   @max_ip_text 64
@@ -144,6 +162,7 @@ defmodule Ket.Ingest.Enrich do
   @spec redact(Ket.Ingest.event(), EnvConfig.t()) :: Ket.Ingest.event()
   def redact(ev, cfg) do
     ev = scrub(ev)
+    {ev, _props, _findings} = scan(ev, decode(elem(ev, 8)), cfg)
     if cfg.pii == %{}, do: ev, else: elem(pii_event(ev, decode(elem(ev, 8)), cfg), 0)
   end
 
@@ -151,6 +170,7 @@ defmodule Ket.Ingest.Enrich do
     {:ok, env} = Ket.ID.decode(meta.env_id, "env")
 
     %{
+      env_id: meta.env_id,
       sk?: meta.key_kind == :sk,
       # a trusted proxy's country (publishable keys: the request is the end user's)
       header_country: if(meta.key_kind == :pk, do: country(meta[:region])),
@@ -195,53 +215,118 @@ defmodule Ket.Ingest.Enrich do
     if is_bot > 0 and cfg.bot_policy == :drop do
       {:drop, :bot_dropped, ev}
     else
-      # the PII policy reaches the promoted columns too; a governed URL yields no host, path, UTM or click ids
-      {col_props, _} = pii(props, cfg)
-      page = page(props, cfg)
-      query = query(page)
-      slug_client = if req.client == nil, do: Map.get(cfg.clients, props["$client"])
+      {ev, props, findings} = scan(ev, props, cfg)
+      Findings.record(req.env_id, :event_props, ref(elem(ev, 7)), findings)
 
-      {cols, codes} =
-        ua_columns(props, ua)
-        |> Map.merge(url_columns(page, query, col_props))
-        |> Map.merge(property_columns(col_props))
-        |> Map.merge(geo(props, ip, req))
-        |> Map.reject(fn {_, v} -> v == nil end)
-        |> device_type(cfg)
-
-      {device_id, device_codes} = device(props, req.env)
-
-      cols =
-        cols
-        |> Map.merge(req.common)
-        |> Map.merge(%{
-          is_bot: is_bot,
-          ip: stored_ip(ip, cfg.store_ip),
-          client_id: req.client || slug_client,
-          device_id: device_id
-        })
-        |> Map.reject(fn {_, v} -> v == nil end)
-
-      stripped = if slug_client, do: ["$client" | @stripped], else: @stripped
-
-      clean =
-        props
-        |> Map.drop(stripped)
-        |> Map.merge(click_ids(query), fn _, v, _ -> v end)
-        |> allowlist(cfg.property_allowlist)
-        |> unverified(elem(ev, 0), cfg)
-
-      ev = if clean == props, do: ev, else: put_elem(ev, 8, encode(clean))
-      {ev, pii_codes} = pii_event(ev, clean, cfg)
-
-      codes =
-        codes ++
-          device_codes ++
-          pii_codes ++ session(elem(ev, 4), elem(ev, 1)) ++ builtin(elem(ev, 0), props)
-
-      {{ev, cols}, codes}
+      if PII.drop_event?(findings),
+        do: {:drop, :pii_dropped, ev},
+        else: enrich(ev, props, findings, cfg, {req, ip, ua, is_bot})
     end
   end
+
+  defp enrich(ev, props, findings, cfg, {req, ip, ua, is_bot}) do
+    # the PII policy reaches the promoted columns too; a governed URL yields no host, path, UTM or click ids
+    {col_props, _} = pii(props, cfg)
+    page = page(props, cfg)
+    query = query(page)
+    slug_client = if req.client == nil, do: Map.get(cfg.clients, props["$client"])
+
+    {cols, codes} =
+      ua_columns(props, ua)
+      |> Map.merge(url_columns(page, query, col_props))
+      |> Map.merge(property_columns(col_props))
+      |> Map.merge(Privacy.geo(geo(props, ip, req), cfg.privacy))
+      |> Map.reject(fn {_, v} -> v == nil end)
+      |> device_type(cfg)
+
+    {device_id, device_codes} = device(props, req.env)
+
+    cols =
+      cols
+      |> Map.merge(req.common)
+      |> Map.merge(%{
+        is_bot: is_bot,
+        ip: stored_ip(ip, cfg.store_ip),
+        client_id: req.client || slug_client,
+        device_id: device_id
+      })
+      |> Map.reject(fn {_, v} -> v == nil end)
+
+    stripped = if slug_client, do: ["$client" | @stripped], else: @stripped
+
+    clean =
+      props
+      |> Map.drop(stripped)
+      |> raw_ua(ua, cfg.privacy)
+      |> Map.merge(click_ids(query), fn _, v, _ -> v end)
+      |> allowlist(cfg.property_allowlist)
+      |> unverified(elem(ev, 0), cfg)
+
+    ev = if clean == props, do: ev, else: put_elem(ev, 8, encode(clean))
+    {ev, pii_codes} = pii_event(ev, clean, cfg)
+
+    codes =
+      codes ++
+        device_codes ++
+        pii_codes ++
+        redacted(findings) ++ session(elem(ev, 4), elem(ev, 1)) ++ builtin(elem(ev, 0), props)
+
+    {{ev, cols}, codes}
+  end
+
+  # -- PII scan (06 §5.4.2): properties, set and set_once, before anything reads them
+
+  defp scan(ev, props, cfg) do
+    policy = cfg.pii_policy
+
+    skip =
+      if cfg.pii == %{},
+        do: @scan_skip,
+        else: MapSet.union(@scan_skip, MapSet.new(Map.keys(cfg.pii)))
+
+    {new_props, fp} = PII.scrub(props, :event_props, policy, skip: skip)
+    {set, fs} = scan_text(elem(ev, 9), policy, skip, "$set")
+    {once, fo} = scan_text(elem(ev, 10), policy, skip, "$set_once")
+
+    case fp ++ fs ++ fo do
+      [] ->
+        {ev, props, []}
+
+      findings ->
+        new_props =
+          case PII.flagged(findings) do
+            [] -> new_props
+            flagged -> Map.put(new_props, "$pii_detected", flagged)
+          end
+
+        ev = ev |> put_elem(9, set) |> put_elem(10, once)
+        ev = if new_props == props, do: ev, else: put_elem(ev, 8, encode(new_props))
+        {ev, new_props, findings}
+    end
+  end
+
+  defp scan_text(text, policy, skip, at) when is_binary(text) do
+    case PII.scrub(decode(text), :event_props, policy, skip: skip) do
+      {_, []} -> {text, []}
+      {m, fs} -> {encode(m), for(f <- fs, do: %{f | path: [at | f.path]})}
+    end
+  end
+
+  defp scan_text(other, _policy, _skip, _at), do: {other, []}
+
+  defp redacted(findings) do
+    if Enum.any?(findings, &(&1.action in [:redact, :hash, :drop_property])),
+      do: [:pii_redacted],
+      else: []
+  end
+
+  defp ref(<<_::128>> = uuid), do: Ecto.UUID.cast!(uuid)
+  defp ref(_), do: nil
+
+  defp raw_ua(props, ua, %{ua_mode: :full}) when is_binary(ua),
+    do: Map.put(props, "$user_agent", ua)
+
+  defp raw_ua(props, _ua, _privacy), do: props
 
   # -- IP (§3.4): the stored form is IPv6 (IPv4-mapped)
 
