@@ -8,7 +8,8 @@ defmodule Ket.Scripts.Runtime do
 
   ETS: `:ket_wd_procs` `{{pool, n}, pid, sock, boot, status, inflight}`, `:ket_inflight`
   `{inv, {pool, n}, boot, deadline_mono_ms, version_key, :running | :killed | :finished}`, `:ket_wd_quarantine`
-  `{version_key, at_ms}`. A returned invocation stays `:finished` until `deadline + tail_ms/0` (03 §5.3 tail: a sync
+  `{version_key, at_ms}`, `:ket_wd_cfg_sent` `{{{pool, n}, env_id}, boot, config_v}` (the config a process last got
+  in full, 03 §4.3). A returned invocation stays `:finished` until `deadline + tail_ms/0` (03 §5.3 tail: a sync
   hook's floating bridge calls and `invocation.complete`), then `Watchdog` sweeps it; a killed one is dropped at once.
 
   Quarantine is node-local here: a quarantined version is refused without being dispatched until `release/1`.
@@ -147,6 +148,8 @@ defmodule Ket.Scripts.Runtime do
   Opts: `:deadline_ms` (required), `:pool` (default `:default`), `:inv` (the invocation id, default a new
   `inv_` id), `:request_id`, `:bridge_ctx` (the bridge context of the
   invocation, see `Ket.Scripts.Bridge`; without it every bridge call of the invocation is rejected), and the
+  `:config` (the env's `Ket.ConfigVars.snapshot/1`: sent as `body.config` in full the first time the picked process
+  gets this env's `v` since it booted, as `{v}` after that; 03 §4.3), and the
   `ctx.invocation.idempotencyKey` that must stay stable across retries (03 §16): `:idempotency_key` verbatim (job id,
   schedule key) or `:trigger_id` (the event uuid) with `:deployment_id`, hashed as `sha256(hook ‖ trigger_id ‖ dpl)`
   (`idempotency_key/3`). Without either the shim falls back to the invocation id. Returns the decoded 200 response
@@ -170,9 +173,9 @@ defmodule Ket.Scripts.Runtime do
     request_id = opts[:request_id]
 
     with :ok <- not_quarantined(key),
-         {:ok, json} <- encode(body),
          {:ok, id, sock, boot} <-
-           Router.pick(pool, key, :persistent_term.get({__MODULE__, :max_inflight})) do
+           Router.pick(pool, key, :persistent_term.get({__MODULE__, :max_inflight})),
+         {:ok, json} <- picked(encode(with_config(body, id, boot, opts[:config])), id) do
       inv = opts[:inv] || Ket.ID.generate("inv")
 
       headers =
@@ -208,6 +211,33 @@ defmodule Ket.Scripts.Runtime do
       after
         :ets.update_counter(@procs, id, {6, -1})
       end
+    end
+  end
+
+  # a body that cannot be sent gives the picked process's slot back
+  defp picked({:ok, _} = ok, _id), do: ok
+
+  defp picked(error, id) do
+    :ets.update_counter(@procs, id, {6, -1})
+    error
+  end
+
+  @doc """
+  `body` with the `config` the picked process `id` (booted as `boot`) needs (03 §4.3): `cfg` in full the first time
+  it gets this env's `cfg.v`, `%{v: v}` after that; `body` unchanged without `cfg`.
+  """
+  def with_config(body, _id, _boot, nil), do: body
+
+  def with_config(body, id, boot, %{v: v} = cfg) do
+    row = {id, body[:env] || body["env"]}
+
+    case :ets.lookup(:ket_wd_cfg_sent, row) do
+      [{_, ^boot, ^v}] ->
+        Map.put(body, :config, %{v: v})
+
+      _ ->
+        :ets.insert(:ket_wd_cfg_sent, {row, boot, v})
+        Map.put(body, :config, cfg)
     end
   end
 

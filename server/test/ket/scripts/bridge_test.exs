@@ -427,7 +427,7 @@ defmodule Ket.Scripts.BridgeTest do
       )
 
     for name <-
-          ~w(config.get jobs.enqueue ai.smart_decide ai.complete flags.set_state offers.grant offers.revoke journeys.enroll),
+          ~w(jobs.enqueue ai.smart_decide ai.complete flags.set_state offers.grant offers.revoke journeys.enroll),
         do:
           assert(
             {503, _, %{"code" => "unavailable", "detail" => "not available yet: " <> _}} =
@@ -1358,6 +1358,101 @@ defmodule Ket.Scripts.BridgeTest do
     assert {200, _, _} = op(sock, inv, "invocation.complete", %{logs: 5, errors: "x", bridge: []})
   end
 
+  # --- fine-grained grants (03 §9.4, #53) ----------------------------------------------------------------------
+
+  describe "grants" do
+    test "the approved manifest narrows the coarse permission on every call", %{sock: sock} do
+      caps = ~w(events:write flags:write ai:write jobs:write offers:write messaging:write)
+
+      inv =
+        invocation(
+          capabilities: caps,
+          grants: %{"events" => ["signup"], "flags" => "override", "ai" => ["decide"]}
+        )
+
+      # events.trigger: only the granted names (the handler would run for "signup")
+      assert {403, _,
+              %{"code" => "forbidden_capability", "details" => %{"capability" => "events: churn"}}} =
+               op(sock, inv, "events.trigger", %{"name" => "churn"})
+
+      # flags: override allows flags.override, not flags.set_state
+      assert {403, _, %{"details" => %{"capability" => "flags: write"}}} =
+               op(sock, inv, "flags.set_state", %{})
+
+      # ai: decide only; jobs/offers/journeys not granted at all
+      assert {403, _, %{"details" => %{"capability" => "ai: complete"}}} =
+               op(sock, inv, "ai.complete", %{})
+
+      assert {503, _, %{"code" => "unavailable"}} = op(sock, inv, "ai.smart_decide", %{})
+
+      for name <- ~w(jobs.enqueue offers.grant journeys.enroll),
+          do: assert({403, _, %{"code" => "forbidden_capability"}} = op(sock, inv, name, %{}))
+
+      # without grants in the context only the coarse permission applies
+      assert {503, _, _} = op(sock, invocation(capabilities: caps), "flags.set_state", %{})
+      # and the coarse permission is still checked first
+      assert {403, _, _} =
+               op(
+                 sock,
+                 invocation(capabilities: [], grants: %{"ai" => ["decide"]}),
+                 "ai.smart_decide",
+                 %{}
+               )
+    end
+
+    test "events: \"*\" allows every name; a granted name passes to the handler", %{sock: sock} do
+      for grants <- [%{"events" => "*"}, %{"events" => ["churn"]}] do
+        inv = invocation(capabilities: ["events:write"], grants: grants, depth: 3)
+        # past the grant check: the handler's own loop protection answers
+        assert {403, _, %{"details" => %{"reason" => "depth"}}} =
+                 op(sock, inv, "events.trigger", %{"name" => "churn"})
+      end
+    end
+
+    test "connector grants: per name from the manifest, else from the capability list" do
+      alias Ket.Scripts.Bridge.Grants
+      g = %{grants: %{"connectors" => %{"main" => "write", "ro" => "read"}}}
+      assert Grants.connector(g, "main") == {:ok, :prefer_write}
+      assert Grants.connector(g, "ro") == {:ok, :read}
+      assert {:error, %Ket.Error{code: :forbidden}} = Grants.connector(g, "other")
+      # atoms work too (a manifest built in code)
+      assert Grants.connector(%{grants: %{connectors: %{main: "read"}}}, "main") == {:ok, :read}
+
+      assert Grants.connector(%{capabilities: ["appdb:main:read"]}, "main") == {:ok, :read}
+      assert Grants.connector(%{capabilities: ["connectors:write"]}, "x") == {:ok, :prefer_write}
+      assert {:error, _} = Grants.connector(%{capabilities: ["kv:read"]}, "x")
+    end
+  end
+
+  # --- config.get (03 §4.3, #53) -------------------------------------------------------------------------------
+
+  test "config.get answers the invocation environment's snapshot", %{sock: sock} do
+    {:ok, org} = Ket.Tenancy.create_org(%{slug: "cfg", name: "Cfg"})
+    {:ok, p} = Ket.Tenancy.create_project(%{org_id: org.id, slug: "app", name: "App"})
+
+    {:ok, env} =
+      Ket.Tenancy.create_environment(%{
+        project_id: p.id,
+        slug: "prod",
+        name: "prod",
+        kind: :production
+      })
+
+    {:ok, _} =
+      Ket.ConfigVars.create(
+        %{org_id: org.id, project_id: p.id},
+        %{key: "limit", type: "number", default: 5, values: %{env.id => 7}},
+        "test"
+      )
+
+    inv = invocation(env_id: env.id, project_id: p.id, org_id: org.id, capabilities: [])
+
+    assert {200, _, %{"data" => %{"v" => v, "vars" => %{"limit" => 7}}}} =
+             op(sock, inv, "config.get", %{"v" => 1})
+
+    assert v == Ket.Tenancy.get_environment(env.id).config_version
+  end
+
   # --- batch ---------------------------------------------------------------------------------------------------
 
   describe "batch" do
@@ -1380,7 +1475,7 @@ defmodule Ket.Scripts.BridgeTest do
 
       assert [
                %{"ok" => true, "data" => %{"args" => %{"n" => 1}}},
-               %{"ok" => false, "error" => %{"code" => "unavailable"}},
+               %{"ok" => true, "data" => %{"v" => 0, "vars" => %{}, "models" => []}},
                %{"ok" => false, "error" => %{"code" => "not_found"}},
                %{"ok" => false, "error" => %{"code" => "forbidden_capability"}},
                %{"ok" => false, "error" => %{"code" => "conflict", "details" => %{"key" => "k"}}},

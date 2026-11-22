@@ -1,7 +1,8 @@
 defmodule Ket.Scripts.BridgeE2ETest do
   # Real workerd + the real host.js + the real bridge on a unix socket: a script calls bridge ops through the host's
   # Bridge loopback (`env.KET`, what the shim's bridge client uses) and gets the results back.
-  use ExUnit.Case, async: false
+  # config.get reads the app DB
+  use Ket.RepoCase, async: false
   @moduletag :workerd
 
   alias Ket.Scripts.Bridge
@@ -67,7 +68,7 @@ defmodule Ket.Scripts.BridgeE2ETest do
     assert %{
              "results" => [
                %{"ok" => true, "data" => %{"args" => %{"n" => 2}}},
-               %{"ok" => false, "error" => %{"code" => "unavailable"}}
+               %{"ok" => true, "data" => %{"v" => 0, "vars" => %{}, "clients" => []}}
              ]
            } =
              r["batch"]

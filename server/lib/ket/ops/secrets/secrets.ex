@@ -250,7 +250,12 @@ defmodule Ket.Ops.Secrets.Rotate do
         project_id: Schemas.project_id(),
         name: Schemas.name(),
         env_id: Schemas.env_id(),
-        value: Schemas.value()
+        value: Schemas.value(),
+        revoke_previous: %OpenApiSpex.Schema{
+          type: :boolean,
+          description:
+            "revoke the replaced version at once instead of after 24 h (a leaked value)"
+        }
       },
       required: [:project_id, :name, :env_id, :value],
       additionalProperties: false
@@ -263,8 +268,9 @@ defmodule Ket.Ops.Secrets.Rotate do
     description: """
     Stores a new value of the secret for one environment as the next version (the first value is version 1). Every
     reader gets the new value at once: script caches on every node are cleared after commit. The replaced version
-    stays revealable for 24 h for in-flight work, then it is revoked. The value is write-only; the result shows the
-    new version and fingerprint. A model cannot pass the value (sensitive input).
+    stays revealable for 24 h for in-flight work, then it is revoked and erased (`revoke_previous: true` revokes
+    it at once, for a leaked value). The value is write-only; the result shows the new version and fingerprint. A
+    model cannot pass the value (sensitive input).
     """,
     permission: "secrets:write",
     scope: :project,
@@ -298,7 +304,8 @@ defmodule Ket.Ops.Secrets.Rotate do
              input.name,
              input.env_id,
              input.value,
-             Schemas.created_by(actor)
+             Schemas.created_by(actor),
+             revoke_previous: input.revoke_previous == true
            ) do
       {:ok, Schemas.view(s, Ket.Secrets.versions([s.id])),
        %{

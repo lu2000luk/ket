@@ -15,6 +15,10 @@ defmodule Ket.Scripts.Bridge.Handlers do
   @max_idem 128
   @levels %{"debug" => :debug, "info" => :info, "warn" => :warning, "error" => :error}
 
+  # config.get (03 §4.3, §5.4 #0): `{v?}` -> `{v, vars, models, clients}` of the invocation's environment, the
+  # current snapshot whatever `v` the isolate asked for (a ref miss after the isolate was re-created)
+  def config_get(call, _args), do: {:ok, Ket.ConfigVars.snapshot(call.env_id)}
+
   def users_get(call, %{"ref" => ref}), do: profile(call, ref)
   def users_get(_call, _args), do: invalid("users.get needs ref")
 

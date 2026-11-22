@@ -63,11 +63,12 @@ defmodule Ket.Scripts.Dispatch do
         ttl_ms: pos_integer | nil,                # computed.compute: `computed.value(k, {ttlMs})`
         auth: :sk | :pk | :pk_verified | nil}     # http.route: who may call it (02 Â§11.2, default :sk)
       target = %{deployment_id, version_key, scv_id, capabilities: [cap], on_behalf_of: member_id | nil,
+                 grants: granted_caps | nil,     # the approved manifest: fine-grained bridge checks (03 §9.4)
                  runtime: :elixir | nil}         # :elixir runs a loaded Elixir hook in-process (03 §13)
   """
   use Supervisor
 
-  alias Ket.Error
+  alias Ket.{ConfigVars, Error}
   alias Ket.Flags.Hash
   alias Ket.Scripts.Bridge.Events
   alias Ket.Scripts.Dispatch.{Breaker, DurableBuffer, Effects, Registry, Result, Stats}
@@ -827,7 +828,8 @@ defmodule Ket.Scripts.Dispatch do
 
     bridge =
       t
-      |> Map.take([:scv_id, :capabilities, :on_behalf_of])
+      # `grants`: the deployment's approved manifest, for the bridge's fine-grained checks (03 §9.4)
+      |> Map.take([:scv_id, :capabilities, :grants, :on_behalf_of])
       |> Map.merge(%{
         env_id: s.env_id,
         project_id: s.env.project_id,
@@ -860,9 +862,19 @@ defmodule Ket.Scripts.Dispatch do
         inv: inv,
         request_id: s.opts[:request_id],
         bridge_ctx: bridge,
-        idempotency_key: idem
+        idempotency_key: idem,
+        # ctx.config, sent by reference once the process has it (03 §4.3)
+        config: config(s.env_id)
       )
     end
+  end
+
+  # without a snapshot (app DB unreachable) the body has no config and the shim asks the bridge's config.get,
+  # which reports the failure to the script
+  defp config(env_id) do
+    ConfigVars.snapshot(env_id)
+  rescue
+    _ -> nil
   end
 
   # 03 §13: an Elixir hook target runs in this BEAM, not on the workerd pool

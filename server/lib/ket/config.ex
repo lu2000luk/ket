@@ -8,6 +8,8 @@ defmodule Ket.Config do
   """
   use Boundary, deps: [Ket.Repo, Ket.Vault], exports: []
 
+  alias Ket.Vault.KMS
+
   @roles ~w(edge api query ai scripts jobs state)a
 
   @schema [
@@ -17,6 +19,7 @@ defmodule Ket.Config do
     admin_port: [type: :non_neg_integer, default: 9090],
     secret_key_base: [type: {:or, [:string, nil]}],
     encryption_keys: [type: {:or, [{:list, :any}, nil]}],
+    kms_uri: [type: {:or, [:string, nil]}],
     app_db_url: [type: {:or, [:string, nil]}],
     app_db_read_url: [type: {:or, [:string, nil]}],
     app_db_pool_size: [type: :pos_integer, default: 20],
@@ -70,6 +73,8 @@ defmodule Ket.Config do
     {:secret_key_base, "KET_SECRET_KEY_BASE", :secret, true},
     # Ket.Vault keyring (01 §13): kid:base64(32 bytes), comma list, first = active
     {:encryption_keys, "KET_ENCRYPTION_KEYS", :keyring, false},
+    # optional KMS/Vault KEK instead of the keyring for new data keys (01 §13, Ket.Vault.KMS)
+    {:kms_uri, "KET_KMS_URI", :kms_uri, false},
     {:app_db_url, "KET_APP_DB_URL", :db_url, true},
     {:app_db_read_url, "KET_APP_DB_READ_URL", :db_url, false},
     {:app_db_pool_size, "KET_APP_DB_POOL_SIZE", :pos_int, false},
@@ -392,6 +397,18 @@ defmodule Ket.Config do
     else
       true -> {:error, "a real keyring, not the .env.example placeholder"}
       :error -> {:error, "a comma list of kid:base64(32 bytes) with distinct kids"}
+    end
+  end
+
+  defp parse(:kms_uri, raw) do
+    case KMS.parse(raw) do
+      {:ok, _} ->
+        {:ok, raw}
+
+      :error ->
+        {:error,
+         "awskms://<key-arn>, gcpkms://projects/<p>/locations/<l>/keyRings/<r>/cryptoKeys/<k> or " <>
+           "vault://<host>/<mount>/keys/<name>"}
     end
   end
 
