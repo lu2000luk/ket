@@ -177,7 +177,7 @@ defmodule Ket.Insights do
          ) do
       {:ok, %{rows: [[ts, ts]]}} -> {:ok, ts}
       {:ok, %{rows: [[_, _]]}} -> :full
-      _ -> {:error, Error.new(:unavailable, "analytics store unavailable")}
+      other -> {:error, Error.ch_unavailable(__MODULE__, other)}
     end
   end
 
@@ -458,8 +458,8 @@ defmodule Ket.Insights do
           {:error, %Ch.Error{}} ->
             {:error, Error.new(:invalid_input, "unknown timezone", %{timezone: tz})}
 
-          {:error, _} ->
-            {:error, Error.new(:unavailable, "analytics store unavailable")}
+          {:error, e} ->
+            {:error, Error.ch_unavailable(__MODULE__, e)}
         end
 
       ok ->

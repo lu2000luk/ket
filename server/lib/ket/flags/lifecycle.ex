@@ -266,8 +266,8 @@ defmodule Ket.Flags.Lifecycle do
          end)
          |> Enum.group_by(& &1.key)}
 
-      {:error, _} ->
-        {:error, Error.new(:unavailable, "analytics store unavailable")}
+      {:error, e} ->
+        {:error, Error.ch_unavailable(__MODULE__, e)}
     end
   end
 
@@ -729,8 +729,8 @@ defmodule Ket.Flags.Lifecycle do
            %{day: day, variant: v, units: units, exposures: n}
          end)}
 
-      {:error, _} ->
-        {:error, Error.new(:unavailable, "analytics store unavailable")}
+      {:error, e} ->
+        {:error, Error.ch_unavailable(__MODULE__, e)}
     end
   end
 

@@ -142,11 +142,11 @@ defmodule Ket.Ops.Events.Volume do
       {:ok, %Ch.Result{rows: rows}} ->
         {:ok, %{rows: Enum.map(rows, &row(&1, input.interval == "total"))}}
 
-      {:error, _} ->
-        {:error, Error.new(:unavailable, "analytics store unavailable")}
+      {:error, e} ->
+        {:error, Error.ch_unavailable(__MODULE__, e)}
     end
   catch
-    :exit, _ -> {:error, Error.new(:unavailable, "analytics store unavailable")}
+    :exit, e -> {:error, Error.ch_unavailable(__MODULE__, {:exit, e})}
   end
 
   defp row([e, b, n, u], total?),

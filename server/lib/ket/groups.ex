@@ -266,8 +266,8 @@ defmodule Ket.Groups do
         {:ok, %{rows: rows}} ->
           {:ok, %{group_type: type, group_type_index: i, group_key: key, properties: props(rows)}}
 
-        {:error, _} ->
-          {:error, Error.new(:unavailable, "analytics store unavailable")}
+        {:error, e} ->
+          {:error, Error.ch_unavailable(__MODULE__, e)}
       end
     end
   end

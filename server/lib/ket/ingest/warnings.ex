@@ -252,11 +252,11 @@ defmodule Ket.Ingest.Warnings do
            }
          end}
 
-      {:error, _} ->
-        {:error, Error.new(:unavailable, "analytics store unavailable")}
+      {:error, e} ->
+        {:error, Error.ch_unavailable(__MODULE__, e)}
     end
   catch
-    :exit, _ -> {:error, Error.new(:unavailable, "analytics store unavailable")}
+    :exit, e -> {:error, Error.ch_unavailable(__MODULE__, {:exit, e})}
   end
 
   defp iso(%DateTime{} = t), do: DateTime.to_iso8601(t)

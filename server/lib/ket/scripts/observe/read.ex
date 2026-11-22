@@ -514,10 +514,10 @@ defmodule Ket.Scripts.Observe.Read do
   defp query(opts, sql, params) do
     case Ch.query(Keyword.get(opts, :conn, Ket.CH.Read), sql, params) do
       {:ok, %{rows: rows}} -> {:ok, rows}
-      {:error, _} -> {:error, Error.new(:unavailable, "analytics store unavailable")}
+      {:error, e} -> {:error, Error.ch_unavailable(__MODULE__, e)}
     end
   catch
-    :exit, _ -> {:error, Error.new(:unavailable, "analytics store unavailable")}
+    :exit, e -> {:error, Error.ch_unavailable(__MODULE__, {:exit, e})}
   end
 
   @doc "The database `Ket.CH.Migrator` created for `KET_CH_URL` (`ket` when it names none)."
