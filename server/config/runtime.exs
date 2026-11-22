@@ -38,6 +38,8 @@ case result do
       crash_spool_max_bytes: boot[:crash_spool_max_bytes],
       crash_spool_retention_s: boot[:crash_spool_retention_s]
 
+    config :ket, Ket.AI, catalog_sync: boot[:ai_catalog_sync]
+
   {:error, message} ->
     IO.puts(:stderr, "ket: invalid configuration: " <> message)
     System.halt(1)

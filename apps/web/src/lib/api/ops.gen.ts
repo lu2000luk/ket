@@ -2,6 +2,17 @@
 export const OPS = {
   "admin.config": ["GET", "/orgs/{org_id}/admin/config", "The instance's boot config, secrets redacted"],
   "admin.health": ["GET", "/orgs/{org_id}/admin/health", "Instance health: node, cluster, readiness, job queues"],
+  "ai_aliases.create": ["POST", "/projects/{project_id}/ai/aliases", "Create an AI model alias"],
+  "ai_aliases.delete": ["DELETE", "/projects/{project_id}/ai/aliases/{alias}", "Delete an AI model alias"],
+  "ai_aliases.get": ["GET", "/projects/{project_id}/ai/aliases/{alias}", "Get an AI model alias"],
+  "ai_aliases.list": ["GET", "/projects/{project_id}/ai/aliases", "List AI model aliases"],
+  "ai_aliases.resolve": ["GET", "/environments/{env_id}/ai/route", "Resolve an AI model name to its targets"],
+  "ai_aliases.set_targets": ["PUT", "/environments/{env_id}/ai/aliases/{alias}/targets", "Set an AI alias's targets in an environment"],
+  "ai_aliases.update": ["PATCH", "/projects/{project_id}/ai/aliases/{alias}", "Update an AI model alias"],
+  "ai_catalog.get": ["GET", "/environments/{env_id}/ai/catalog/model", "Get one AI catalog model"],
+  "ai_catalog.list": ["GET", "/environments/{env_id}/ai/catalog", "Browse the AI model catalog"],
+  "ai_catalog.override": ["PUT", "/projects/{project_id}/ai/catalog/overrides", "Override an AI catalog model"],
+  "ai_catalog.sync": ["POST", "/orgs/{org_id}/ai/catalog/sync", "Sync the AI model catalog now"],
   "ai_direct_models.list": ["GET", "/environments/{env_id}/ai/direct-models", "List AI models with direct access"],
   "ai_direct_models.set": ["PUT", "/environments/{env_id}/ai/direct-models", "Turn direct access to an AI model on or off"],
   "ai_providers.create": ["POST", "/orgs/{org_id}/ai/providers", "Create an AI provider"],
@@ -373,4 +384,4 @@ export const OPS = {
 export type OpName = keyof typeof OPS;
 
 /** Every permission an Op checks (x-ket-permission), sorted: the API key grant editor's catalog. */
-export const PERMISSIONS = ["ai:admin","ai:read","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","data:export","events:read","events:write","experiments:read","experiments:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","keys:read","keys:write","members:read","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","users:delete","users:read","users:write"] as const;
+export const PERMISSIONS = ["ai:admin","ai:read","ai:write","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","data:export","events:read","events:write","experiments:read","experiments:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","keys:read","keys:write","members:read","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","users:delete","users:read","users:write"] as const;

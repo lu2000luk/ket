@@ -4486,6 +4486,217 @@
         "x-struct": "Elixir.Ket.Ops.ScriptEgress.Settings",
         "x-validate": null
       },
+      "AiAliasesSetTargetsOutput": {
+        "properties": {
+          "alias": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "mapping": {
+            "nullable": true,
+            "properties": {
+              "env_id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "on_client_abort": {
+                "enum": [
+                  "cancel",
+                  "drain"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "on_client_abort_when": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "response_cache": {
+                "additionalProperties": false,
+                "properties": {
+                  "enabled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ttl_s": {
+                    "maximum": 2592000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "retry": {
+                "additionalProperties": false,
+                "properties": {
+                  "max_attempts": {
+                    "maximum": 10,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "per_attempt_timeout_ms": {
+                    "maximum": 3600000,
+                    "minimum": 100,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "retry_on": {
+                    "items": {
+                      "enum": [
+                        "rate_limited",
+                        "upstream_error",
+                        "upstream_timeout",
+                        "context_length_exceeded",
+                        "no_healthy_target"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ttfb_timeout_ms": {
+                    "maximum": 3600000,
+                    "minimum": 100,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "sticky": {
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "strategy": {
+                "description": "default priority_weighted",
+                "enum": [
+                  "priority_weighted",
+                  "lowest_cost",
+                  "lowest_latency",
+                  "balanced"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "targets": {
+                "items": {
+                  "properties": {
+                    "forward_provider_prefs": {
+                      "description": "openrouter: pass the client's provider{} preferences through",
+                      "type": "boolean",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "max_rpm": {
+                      "minimum": 1,
+                      "nullable": true,
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "params_override": {
+                      "additionalProperties": true,
+                      "description": "request fields this target replaces",
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "priority": {
+                      "description": "tier, 0 first; later tiers are fallbacks (default 0)",
+                      "maximum": 100,
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "provider_id": {
+                      "description": "a provider of the environment's effective set (`prv_...`)",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "upstream_model": {
+                      "maxLength": 256,
+                      "minLength": 1,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "weight": {
+                      "description": "share inside its tier (default 100)",
+                      "maximum": 1000,
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "required": [
+                    "provider_id",
+                    "upstream_model"
+                  ],
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "total_timeout_ms": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "updated_at": {
+                "format": "date-time",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "warnings": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiAliasesSetTargetsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Aliases.SetTargets.Output",
+        "x-validate": null
+      },
       "RevenueQueryOutput": {
         "properties": {
           "breakdown": {
@@ -5675,6 +5886,87 @@
         "x-struct": "Elixir.Ket.Ops.Insights.WebLive.Output",
         "x-validate": null
       },
+      "AiAliasesResolveOutput": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "targets": {
+            "items": {
+              "properties": {
+                "alias": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "kind": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "on_client_abort": {
+                  "enum": [
+                    "cancel",
+                    "drain"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "priority": {
+                  "nullable": true,
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "provider_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "provider_slug": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "route_reason": {
+                  "enum": [
+                    "alias",
+                    "direct"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "upstream_model": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "weight": {
+                  "nullable": true,
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiAliasesResolveOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Aliases.Resolve.Output",
+        "x-validate": null
+      },
       "InsightBreakdown": {
         "additionalProperties": false,
         "nullable": true,
@@ -6502,6 +6794,29 @@
         "title": "BehaviorVector",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.Vector",
+        "x-validate": null
+      },
+      "AiCatalogListOutput": {
+        "properties": {
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/AiCatalogModel"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiCatalogListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Catalog.List.Output",
         "x-validate": null
       },
       "WebhooksDeliveriesOutput": {
@@ -8237,6 +8552,29 @@
         "x-struct": "Elixir.Ket.Ops.Webhooks.Delivery",
         "x-validate": null
       },
+      "AiAliasesListOutput": {
+        "properties": {
+          "aliases": {
+            "items": {
+              "$ref": "#/components/schemas/AiAlias"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiAliasesListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Aliases.List.Output",
+        "x-validate": null
+      },
       "AiDirectModelsListOutput": {
         "properties": {
           "models": {
@@ -9695,6 +10033,37 @@
         "x-struct": "Elixir.Ket.Ops.Users.List.Output",
         "x-validate": null
       },
+      "AiCatalogSyncOutput": {
+        "properties": {
+          "changed": {
+            "description": "new or changed rows stored",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "models": {
+            "description": "models listed by the source",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "removed": {
+            "description": "models no longer listed",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiCatalogSyncOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Catalog.Sync.Output",
+        "x-validate": null
+      },
       "GroupsListOutput": {
         "properties": {
           "groups": {
@@ -10933,6 +11302,43 @@
         "x-struct": "Elixir.Ket.Ops.DeployRequests.List.Output",
         "x-validate": null
       },
+      "AiCatalogOverrideOutput": {
+        "properties": {
+          "data": {
+            "additionalProperties": true,
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "provider_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "upstream_model": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiCatalogOverrideOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Catalog.Override.Output",
+        "x-validate": null
+      },
       "Policy": {
         "properties": {
           "assigned_at": {
@@ -11161,6 +11567,319 @@
         "title": "SqlDownloadOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.SQL.Download.Output",
+        "x-validate": null
+      },
+      "AiAlias": {
+        "description": "a model alias: project definition plus one mapping per environment (04 §6.2); id null = a reserved alias not stored yet",
+        "properties": {
+          "default_params": {
+            "additionalProperties": true,
+            "description": "request fields applied when the client omits them, by name in the ingress format (not model or stream)",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "description": {
+            "maxLength": 2000,
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "description": "model kind served (04 §24.1), default chat",
+            "enum": [
+              "chat",
+              "embedding",
+              "rerank",
+              "image",
+              "video",
+              "tts",
+              "stt",
+              "decision"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "mappings": {
+            "items": {
+              "properties": {
+                "env_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "on_client_abort": {
+                  "enum": [
+                    "cancel",
+                    "drain"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "on_client_abort_when": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "response_cache": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "ttl_s": {
+                      "maximum": 2592000,
+                      "minimum": 1,
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "retry": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "max_attempts": {
+                      "maximum": 10,
+                      "minimum": 1,
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "per_attempt_timeout_ms": {
+                      "maximum": 3600000,
+                      "minimum": 100,
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "retry_on": {
+                      "items": {
+                        "enum": [
+                          "rate_limited",
+                          "upstream_error",
+                          "upstream_timeout",
+                          "context_length_exceeded",
+                          "no_healthy_target"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "type": "array",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "ttfb_timeout_ms": {
+                      "maximum": 3600000,
+                      "minimum": 100,
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "sticky": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "strategy": {
+                  "description": "default priority_weighted",
+                  "enum": [
+                    "priority_weighted",
+                    "lowest_cost",
+                    "lowest_latency",
+                    "balanced"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "targets": {
+                  "items": {
+                    "properties": {
+                      "forward_provider_prefs": {
+                        "description": "openrouter: pass the client's provider{} preferences through",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "max_rpm": {
+                        "minimum": 1,
+                        "nullable": true,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "params_override": {
+                        "additionalProperties": true,
+                        "description": "request fields this target replaces",
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "priority": {
+                        "description": "tier, 0 first; later tiers are fallbacks (default 0)",
+                        "maximum": 100,
+                        "minimum": 0,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "provider_id": {
+                        "description": "a provider of the environment's effective set (`prv_...`)",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "upstream_model": {
+                        "maxLength": 256,
+                        "minLength": 1,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "weight": {
+                        "description": "share inside its tier (default 100)",
+                        "maximum": 1000,
+                        "minimum": 0,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "provider_id",
+                      "upstream_model"
+                    ],
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "total_timeout_ms": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "updated_at": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "requires": {
+            "description": "capabilities every target's catalog row must have",
+            "items": {
+              "enum": [
+                "tools",
+                "vision",
+                "pdf",
+                "audio",
+                "json_schema",
+                "reasoning",
+                "forced_tool_choice",
+                "sampling_params",
+                "mid_conversation_system",
+                "budget_tokens",
+                "mid_conversation_effort",
+                "thinking_required",
+                "supports_rerank"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "reserved": {
+            "description": "default and ket.decider",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "slug": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "tags": {
+            "items": {
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "maxItems": 20,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "usage_description": {
+            "description": "free text for model choice, e.g. \"Strong reasoning, slow\" (feeds forDeciding and ket.auto)",
+            "maxLength": 500,
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiAlias",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Alias",
         "x-validate": null
       },
       "GitIdent": {
@@ -14545,6 +15264,80 @@
         "title": "ScriptSchedulesRunOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.ScriptSchedules.Run.Output",
+        "x-validate": null
+      },
+      "AiCatalogModel": {
+        "description": "one model of a provider in the catalog (04 §6.1), with its direct access state here (OD-57)",
+        "properties": {
+          "data": {
+            "additionalProperties": true,
+            "description": "kind, name, context_window, max_output, default_max_tokens, price_input, price_output, price_cache_read, price_cache_write_5m/1h/30m/12h (micro-USD per million tokens), price_request, price_image, price_audio_second_in/out, price_video_second, price_char_in, price_search_unit (micro-USD per unit), unit_prices, cache_mode, cache_min_tokens, max_documents, capabilities, effort_levels, formats",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "direct_access": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "effective_from": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "model": {
+            "description": "the direct name `<slug>/<upstream_model>`",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "on_client_abort": {
+            "enum": [
+              "cancel",
+              "drain"
+            ],
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "origin": {
+            "enum": [
+              "shipped",
+              "sync",
+              "override"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "overridden": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "provider_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "provider_slug": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "upstream_model": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiCatalogModel",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.CatalogModel",
         "x-validate": null
       },
       "FlagsListScheduledChangesOutput": {
@@ -21334,6 +22127,157 @@
         "x-ket-permission": "cohorts:write",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/ai/catalog": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the models of every provider this environment can use (04 §6.1): kind, context window, prices (integer\nmicro-USD per million tokens, per-unit prices per unit), cache mode and capabilities, from the project's\noverrides, then the daily OpenRouter sync, then the shipped catalog; origin says which. direct_access shows the\nper-model toggle (ai_direct_models.set). Filters provider_id, kind, capability, q. Paged by the direct name,\n`limit` (default 50) and `after`.\n",
+        "operationId": "ai_catalog.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "capability",
+            "required": false,
+            "schema": {
+              "enum": [
+                "tools",
+                "vision",
+                "pdf",
+                "audio",
+                "json_schema",
+                "reasoning",
+                "forced_tool_choice",
+                "sampling_params",
+                "mid_conversation_system",
+                "budget_tokens",
+                "mid_conversation_effort",
+                "thinking_required",
+                "supports_rerank"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "enum": [
+                "chat",
+                "embedding",
+                "rerank",
+                "image",
+                "video",
+                "tts",
+                "stt",
+                "decision"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only this provider (`prv_...`)",
+            "in": "query",
+            "name": "provider_id",
+            "required": false,
+            "schema": {
+              "description": "only this provider (`prv_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "substring of the model id or name",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "substring of the model id or name",
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiCatalogListOutput"
+                }
+              }
+            },
+            "description": "Browse the AI model catalog"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Browse the AI model catalog",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "models"
+        },
+        "x-ket-permission": "ai:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/f/v1/evaluate": {
@@ -30477,6 +31421,57 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/ai/catalog/sync": {
+      "post": {
+        "callbacks": {},
+        "description": "Runs the daily catalog sync now (04 §6.1): fetches OpenRouter's public models list, stores a new price version\nfor every changed model (history kept, so past costs stay exact) and refreshes every environment. Refused with\ninvalid_input when the install disables sync (KET_AI_CATALOG_SYNC=false, air-gapped); upstream_error when the\nsource cannot be read, leaving the catalog as it was. The catalog is install-wide.\n",
+        "operationId": "ai_catalog.sync",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiCatalogSyncOutput"
+                }
+              }
+            },
+            "description": "Sync the AI model catalog now"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Sync the AI model catalog now",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "ai:admin",
+        "x-ket-risk": "egress",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/cohorts/{id}/materialize": {
       "post": {
         "callbacks": {},
@@ -35538,6 +36533,237 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/projects/{project_id}/ai/aliases": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the project's model aliases (04 §6.2) with each environment's mapping (targets, strategy, retry,\ntimeouts, client-abort action). The reserved aliases default (requests without a model) and ket.decider (Ket's\ndecision model) are always listed, with id null until first written. Paged by slug, `limit` (default 50) and\n`after`.\n",
+        "operationId": "ai_aliases.list",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiAliasesListOutput"
+                }
+              }
+            },
+            "description": "List AI model aliases"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List AI model aliases",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "aliases"
+        },
+        "x-ket-permission": "ai:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Creates a model alias in the project (04 §6.2): the name clients put in `model`. It serves one kind (chat by\ndefault, or embedding, rerank, image, video, tts, stt, decision); `requires` lists capabilities every target\nmust have; `default_params` fill request fields the client omits; `usage_description` (≤ 500 chars) tells\nsmartDecide and ket.auto when to pick it. The alias has no targets until ai_aliases.set_targets maps it in an\nenvironment. Slugs starting with `ket.` are reserved (invalid_input, reason reserved_alias).\n",
+        "operationId": "ai_aliases.create",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "default_params": {
+                    "additionalProperties": true,
+                    "description": "request fields applied when the client omits them, by name in the ingress format (not model or stream)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "description": {
+                    "maxLength": 2000,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "description": "model kind served (04 §24.1), default chat",
+                    "enum": [
+                      "chat",
+                      "embedding",
+                      "rerank",
+                      "image",
+                      "video",
+                      "tts",
+                      "stt",
+                      "decision"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "requires": {
+                    "description": "capabilities every target's catalog row must have",
+                    "items": {
+                      "enum": [
+                        "tools",
+                        "vision",
+                        "pdf",
+                        "audio",
+                        "json_schema",
+                        "reasoning",
+                        "forced_tool_choice",
+                        "sampling_params",
+                        "mid_conversation_system",
+                        "budget_tokens",
+                        "mid_conversation_effort",
+                        "thinking_required",
+                        "supports_rerank"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "slug": {
+                    "description": "`[A-Za-z0-9][A-Za-z0-9_.-]{0,127}`, unique in the project, case-sensitive; `ket.` is reserved",
+                    "maxLength": 128,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "tags": {
+                    "items": {
+                      "maxLength": 64,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 20,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "usage_description": {
+                    "description": "free text for model choice, e.g. \"Strong reasoning, slow\" (feeds forDeciding and ket.auto)",
+                    "maxLength": 500,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "slug"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.Aliases.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiAlias"
+                }
+              }
+            },
+            "description": "Create an AI model alias"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create an AI model alias",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "ai:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
+      }
+    },
     "/api/v1/environments/{env_id}/cohorts/{id}/export": {
       "get": {
         "callbacks": {},
@@ -36474,6 +37700,292 @@
         "x-ket-permission": "users:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/projects/{project_id}/ai/aliases/{alias}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Deletes an alias and its mapping in every environment; requests naming it then get unknown_model (404). The\nreserved aliases default and ket.decider cannot be deleted.\n",
+        "operationId": "ai_aliases.delete",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "alias id (`mdl_...`) or slug",
+            "in": "path",
+            "name": "alias",
+            "required": true,
+            "schema": {
+              "description": "alias id (`mdl_...`) or slug",
+              "maxLength": 128,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiAlias"
+                }
+              }
+            },
+            "description": "Delete an AI model alias"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete an AI model alias",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "destructive",
+        "x-ket-permission": "ai:write",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "project"
+      },
+      "get": {
+        "callbacks": {},
+        "description": "Reads one alias by id or slug (case-sensitive), with its per-environment mappings.\n",
+        "operationId": "ai_aliases.get",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "alias id (`mdl_...`) or slug",
+            "in": "path",
+            "name": "alias",
+            "required": true,
+            "schema": {
+              "description": "alias id (`mdl_...`) or slug",
+              "maxLength": 128,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiAlias"
+                }
+              }
+            },
+            "description": "Get an AI model alias"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an AI model alias",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "ai:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes an alias's definition: slug (not default or ket.decider), kind, description, usage_description,\nrequires, default_params, tags. A kind or requires change is refused while an environment's targets would no\nlonger fit it; change those targets first. Reserved aliases can be described and given default params.\n",
+        "operationId": "ai_aliases.update",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "alias id (`mdl_...`) or slug",
+            "in": "path",
+            "name": "alias",
+            "required": true,
+            "schema": {
+              "description": "alias id (`mdl_...`) or slug",
+              "maxLength": 128,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "default_params": {
+                    "additionalProperties": true,
+                    "description": "request fields applied when the client omits them, by name in the ingress format (not model or stream)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "description": {
+                    "maxLength": 2000,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "description": "model kind served (04 §24.1), default chat",
+                    "enum": [
+                      "chat",
+                      "embedding",
+                      "rerank",
+                      "image",
+                      "video",
+                      "tts",
+                      "stt",
+                      "decision"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "requires": {
+                    "description": "capabilities every target's catalog row must have",
+                    "items": {
+                      "enum": [
+                        "tools",
+                        "vision",
+                        "pdf",
+                        "audio",
+                        "json_schema",
+                        "reasoning",
+                        "forced_tool_choice",
+                        "sampling_params",
+                        "mid_conversation_system",
+                        "budget_tokens",
+                        "mid_conversation_effort",
+                        "thinking_required",
+                        "supports_rerank"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "slug": {
+                    "description": "rename (not reserved aliases)",
+                    "maxLength": 128,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "tags": {
+                    "items": {
+                      "maxLength": 64,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 20,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "usage_description": {
+                    "description": "free text for model choice, e.g. \"Strong reasoning, slow\" (feeds forDeciding and ket.auto)",
+                    "maxLength": 500,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.Aliases.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiAlias"
+                }
+              }
+            },
+            "description": "Update an AI model alias"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Update an AI model alias",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "ai:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/environments/{env_id}/scripts/dead_letters/{id}/retry": {
@@ -39951,6 +41463,70 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/environments/{env_id}/ai/route": {
+      "get": {
+        "callbacks": {},
+        "description": "Shows what the proxy would call for a model name in this environment (04 §2.2): an alias's usable targets in\nfallback order (priority tier, then weight, then listed order; ket.decider without a mapping uses the catalog's\ncheapest json_schema model), or a direct `<slug>/<model>` name with its toggle. Errors as the proxy: unknown_model\n(404), model_not_allowed (403), no_healthy_target (503).\n",
+        "operationId": "ai_aliases.resolve",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "an alias slug, `<slug>/<model>`, or empty for default",
+            "in": "query",
+            "name": "model",
+            "required": false,
+            "schema": {
+              "description": "an alias slug, `<slug>/<model>`, or empty for default",
+              "maxLength": 512,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiAliasesResolveOutput"
+                }
+              }
+            },
+            "description": "Resolve an AI model name to its targets"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Resolve an AI model name to its targets",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "ai:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/projects/{project_id}/secrets/{name}/reveal": {
       "post": {
         "callbacks": {},
@@ -40043,6 +41619,81 @@
         "x-ket-permission": "secrets:reveal",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/ai/catalog/model": {
+      "get": {
+        "callbacks": {},
+        "description": "Reads one model of a provider in this environment's catalog (04 §6.1), with overrides merged and its direct\naccess state. not_found when the provider is not in the environment's effective set or no source lists the\nmodel (declare it with ai_catalog.override).\n",
+        "operationId": "ai_catalog.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`prv_...`",
+            "in": "query",
+            "name": "provider_id",
+            "required": true,
+            "schema": {
+              "description": "`prv_...`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "upstream_model",
+            "required": true,
+            "schema": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiCatalogModel"
+                }
+              }
+            },
+            "description": "Get one AI catalog model"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get one AI catalog model",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "ai:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/projects/{project_id}/secrets/{name}": {
@@ -44671,6 +46322,102 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/ai/catalog/overrides": {
+      "put": {
+        "callbacks": {},
+        "description": "Sets the project's override of one provider model (04 §6.1): fields such as kind, prices, context window,\ncache_mode and capabilities, merged over the synced or shipped row (null clears a field). A model no source\nlists, e.g. on a self-hosted or custom provider, is declared this way; aliases then check its kind and\ncapabilities and the proxy prices it. reset: true removes the override.\n",
+        "operationId": "ai_catalog.override",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "data": {
+                    "additionalProperties": true,
+                    "description": "catalog fields to override (see ai_catalog.list data); null clears a field; replaces the previous override",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "provider_id": {
+                    "description": "a provider of the project or its org (`prv_...`)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "reset": {
+                    "description": "true removes the override",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "upstream_model": {
+                    "maxLength": 256,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "provider_id",
+                  "upstream_model"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.Catalog.Override.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiCatalogOverrideOutput"
+                }
+              }
+            },
+            "description": "Override an AI catalog model"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Override an AI catalog model",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "ai:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
+      }
+    },
     "/api/v1/projects/{project_id}/registries": {
       "delete": {
         "callbacks": {},
@@ -46968,6 +48715,261 @@
         "x-ket-permission": "scripts:deploy",
         "x-ket-risk": "egress",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/ai/aliases/{alias}/targets": {
+      "put": {
+        "callbacks": {},
+        "description": "Maps an alias in one environment (04 §6.2): targets `{provider_id, upstream_model, weight 0-1000, priority (0 =\nfirst tier, later tiers are fallbacks), params_override, max_rpm}`, plus strategy, retry, total_timeout_ms,\nsticky, response_cache and on_client_abort. Each provider must be in the environment's effective set and not\ndisabled; each model must serve the alias kind (catalog kind, adapter formats; a decision alias also takes chat\nmodels with json_schema) and have every required capability. Models the catalog does not know pass with a\nwarning. Omitted settings keep their values; an empty targets list removes the mapping.\n",
+        "operationId": "ai_aliases.set_targets",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "alias id (`mdl_...`) or slug",
+            "in": "path",
+            "name": "alias",
+            "required": true,
+            "schema": {
+              "description": "alias id (`mdl_...`) or slug",
+              "maxLength": 128,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "on_client_abort": {
+                    "enum": [
+                      "cancel",
+                      "drain"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "on_client_abort_when": {
+                    "description": "a KEX: drain when true, else cancel (04 §3.6)",
+                    "maxLength": 4096,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "response_cache": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "enabled": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "ttl_s": {
+                        "maximum": 2592000,
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "retry": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "max_attempts": {
+                        "maximum": 10,
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "per_attempt_timeout_ms": {
+                        "maximum": 3600000,
+                        "minimum": 100,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "retry_on": {
+                        "items": {
+                          "enum": [
+                            "rate_limited",
+                            "upstream_error",
+                            "upstream_timeout",
+                            "context_length_exceeded",
+                            "no_healthy_target"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "ttfb_timeout_ms": {
+                        "maximum": 3600000,
+                        "minimum": 100,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sticky": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "strategy": {
+                    "description": "default priority_weighted",
+                    "enum": [
+                      "priority_weighted",
+                      "lowest_cost",
+                      "lowest_latency",
+                      "balanced"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "targets": {
+                    "description": "an empty list removes the alias from this environment",
+                    "items": {
+                      "properties": {
+                        "forward_provider_prefs": {
+                          "description": "openrouter: pass the client's provider{} preferences through",
+                          "type": "boolean",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "max_rpm": {
+                          "minimum": 1,
+                          "nullable": true,
+                          "type": "integer",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "params_override": {
+                          "additionalProperties": true,
+                          "description": "request fields this target replaces",
+                          "type": "object",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "priority": {
+                          "description": "tier, 0 first; later tiers are fallbacks (default 0)",
+                          "maximum": 100,
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "provider_id": {
+                          "description": "a provider of the environment's effective set (`prv_...`)",
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "upstream_model": {
+                          "maxLength": 256,
+                          "minLength": 1,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "weight": {
+                          "description": "share inside its tier (default 100)",
+                          "maximum": 1000,
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "provider_id",
+                        "upstream_model"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "total_timeout_ms": {
+                    "maximum": 3600000,
+                    "minimum": 1000,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "targets"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.Aliases.SetTargets.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiAliasesSetTargetsOutput"
+                }
+              }
+            },
+            "description": "Set an AI alias's targets in an environment"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Set an AI alias's targets in an environment",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "production",
+        "x-ket-permission": "ai:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/scripts/handlers/stats": {

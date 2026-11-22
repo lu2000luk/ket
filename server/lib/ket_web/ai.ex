@@ -6,7 +6,8 @@ defmodule KetWeb.AI do
     * `POST /ai/v1/messages` and `/ai/v1/messages/count_tokens` (Anthropic Messages)
     * `POST /ai/v1beta/models/{model}:generateContent`, `:streamGenerateContent?alt=sse` and `:countTokens`
       (Gemini; `/ai/v1/models/...` is the same route, §2 Risks)
-    * `GET /ai/v1/models`: the `<slug>/<model>` names with direct access on that the key may use
+    * `GET /ai/v1/models`: the aliases mapped in the environment, then the `<slug>/<model>` names with direct
+      access on that the key may use
 
   Auth (§2.1): the key arrives as `Authorization: Bearer`, `x-api-key` (Anthropic SDK), `x-goog-api-key` or `?key=`
   (Google SDK). `ket_sk_` and `ket_vk_` are accepted, `ket_pk_` gets `403 forbidden`. Every response carries
@@ -139,12 +140,26 @@ defmodule KetWeb.AI do
     end
   end
 
-  # aliases join this list with #75; a vk key gets direct names with `allow_raw_models` (#82)
+  # aliases mapped in the env first (every key kind; `allowed_aliases` narrows a vk with #82), then the direct names
+  # (sk only; a vk key gets them with `allow_raw_models`, #82)
   defp models(conn, %{env_id: env_id, kind: kind}) do
     snap = Snapshot.get(env_id)
     by_id = Map.new(snap.providers, fn {_slug, p} -> {p.id, p} end)
 
-    data =
+    aliases =
+      for {slug, %{mapping: m} = a} <- Map.get(snap, :aliases, %{}), m != nil do
+        %{
+          "id" => slug,
+          "object" => "model",
+          "created" => 0,
+          "owned_by" => "ket",
+          "ket_kind" => to_string(a.kind),
+          "description" => a.usage_description || ""
+        }
+      end
+      |> Enum.sort_by(& &1["id"])
+
+    direct =
       if kind == :sk,
         do:
           for(
@@ -163,7 +178,7 @@ defmodule KetWeb.AI do
 
     conn
     |> put_resp_content_type("application/json")
-    |> send_resp(200, :json.encode(%{"object" => "list", "data" => data}))
+    |> send_resp(200, :json.encode(%{"object" => "list", "data" => aliases ++ direct}))
   end
 
   @doc "Sends `e` in `format`'s error envelope (04 §2.4)."

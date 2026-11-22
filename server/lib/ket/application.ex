@@ -6,6 +6,7 @@ defmodule Ket.Application do
 
   use Boundary,
     deps: [
+      Ket.AI,
       Ket.Accounts,
       Ket.Behavior,
       Ket.Boot,
@@ -134,7 +135,8 @@ defmodule Ket.Application do
       Ket.Connectors.jobs(),
       Ket.Git.jobs(),
       Ket.Flags.jobs(),
-      Ket.Idempotency.jobs()
+      Ket.Idempotency.jobs(),
+      Ket.AI.jobs()
     ]
 
   # tests exercise the plug directly; the listener would collide on the fixed port

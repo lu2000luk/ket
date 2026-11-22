@@ -541,6 +541,83 @@ defmodule KetWeb.AIProxyTest do
     assert %{"data" => []} = json(request(c, "GET", "/ai/v1/models", bearer(c.vk), nil))
   end
 
+  # --- aliases (#75) ------------------------------------------------------------------------------------------------
+
+  test "an alias routes to its target with default params, overrides and Ket headers", c do
+    {:ok, _} =
+      Ket.AI.Aliases.create(c.target.project_id, %{
+        slug: "smart",
+        default_params: %{"temperature" => 0.5, "max_tokens" => 10}
+      })
+
+    {:ok, _} =
+      Ket.AI.Aliases.set_targets(c.env, "smart", %{
+        targets: [
+          %{
+            provider_id: c.providers["oai"],
+            upstream_model: "gpt",
+            params_override: %{"max_tokens" => 99}
+          }
+        ],
+        retry: %{max_attempts: 1}
+      })
+
+    r = chat(c, "smart", %{temperature: 0.9})
+    assert r.status == 200
+    assert h(r, "ket-model") == "smart"
+    assert h(r, "ket-route-reason") == "alias"
+    assert h(r, "ket-upstream-model") == "gpt"
+
+    assert %{"model" => "gpt", "temperature" => 0.9, "max_tokens" => 99} =
+             JSON.decode!(upstream().body)
+
+    {_m, meta} = event()
+    assert meta.model == "smart"
+    assert "mdl_" <> _ = meta.alias_id
+
+    # the alias is listed first, for every key kind
+    ids =
+      for m <- json(request(c, "GET", "/ai/v1/models", bearer(c.sk), nil))["data"], do: m["id"]
+
+    assert hd(ids) == "smart"
+
+    assert %{"data" => [%{"id" => "smart"}]} =
+             json(request(c, "GET", "/ai/v1/models", bearer(c.vk), nil))
+  end
+
+  test "an alias of another kind is refused on a chat endpoint; no model needs alias default",
+       c do
+    {:ok, _} = Ket.AI.Aliases.create(c.target.project_id, %{slug: "emb", kind: "embedding"})
+
+    {:ok, _} =
+      Ket.AI.Aliases.set_targets(c.env, "emb", %{
+        targets: [%{provider_id: c.providers["oai"], upstream_model: "text-embedding-3-small"}]
+      })
+
+    r = chat(c, "emb")
+    assert r.status == 400
+    assert %{"error" => %{"code" => "invalid_input", "message" => m}} = json(r)
+    assert m =~ "embedding"
+
+    r = chat(c, nil)
+    assert r.status == 404
+    assert %{"error" => %{"code" => "unknown_model"}} = json(r)
+
+    {:ok, _} =
+      Ket.AI.Aliases.set_targets(c.env, "default", %{
+        targets: [%{provider_id: c.providers["ant"], upstream_model: "claude"}]
+      })
+
+    r =
+      post(c, "/ai/v1/messages", %{max_tokens: 5, messages: [%{role: "user", content: "hi"}]}, [
+        {"x-api-key", c.sk}
+      ])
+
+    assert r.status == 200
+    assert h(r, "ket-model") == "default"
+    assert upstream().path == "/v1/messages"
+  end
+
   test "an over-cap body is 413 and a preflight is answered", c do
     Application.put_env(:ket, Ket.AI, allow_hosts: ["127.0.0.1"], max_body_bytes: 64)
     r = chat(c, "oai/gpt", %{padding: String.duplicate("x", 200)})

@@ -17,7 +17,8 @@ defmodule KetMock.Provider do
     * async job mode: `POST …/videos` → `queued`, `GET …/videos/<id>` advances one state per poll
       (`queued → in_progress → completed`, or `failed` with `video_fail=1`), `GET …/videos/<id>/content`,
       `DELETE …/videos/<id>` (cancel)
-    * probes: `GET …/models`, `GET …/key`
+    * probes: `GET …/models` (OpenRouter's models list from `bench/fixtures/ai/openrouter_models.json`, or
+      `openrouter_models_v2.json` with `?catalog=v2`: the catalog sync's source), `GET …/key`
     * media: `GET …/media/<name>` answers a tiny PNG (`.png`) or PDF (`.pdf`), for URL inlining tests
 
   Knobs, from `x-mock-<name>` request headers (set them as the provider's static `headers`) or from `;name=value`
@@ -116,7 +117,7 @@ defmodule KetMock.Provider do
   defp route(conn, "GET", ["content", id, "videos" | _], _b, o), do: video_content(conn, id, o)
   defp route(conn, "GET", [id, "videos" | _], _b, o), do: video_poll(conn, id, o)
   defp route(conn, "DELETE", [id, "videos" | _], _b, o), do: video_cancel(conn, id, o)
-  defp route(conn, "GET", ["models" | _], _b, _o), do: json(conn, 200, %{data: [%{id: "mock"}]})
+  defp route(conn, "GET", ["models" | _], _b, _o), do: models(conn)
   defp route(conn, "GET", ["key" | _], _b, _o), do: json(conn, 200, %{data: %{label: "mock"}})
 
   defp route(conn, "GET", [name, "media" | _], _b, _o) do
@@ -136,6 +137,18 @@ defmodule KetMock.Provider do
   end
 
   defp route(conn, _m, _rev, _b, _o), do: json(conn, 404, %{error: %{message: "no such route"}})
+
+  @fixtures Path.expand("../../fixtures/ai", __DIR__)
+
+  # an OpenRouter-shaped models list (the catalog sync's source, 04 §6.1); `?catalog=v2` serves the changed one
+  defp models(conn) do
+    name = if conn.query_params["catalog"] == "v2", do: "openrouter_models_v2.json", else: "openrouter_models.json"
+
+    case File.read(Path.join(@fixtures, name)) do
+      {:ok, body} -> conn |> put_resp_content_type("application/json") |> send_resp(200, body)
+      {:error, _} -> json(conn, 200, %{data: [%{id: "mock"}]})
+    end
+  end
 
   # `…/models/<model with slashes>:<action>`
   defp gemini(rev) do

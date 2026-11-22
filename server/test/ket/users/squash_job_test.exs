@@ -62,7 +62,8 @@ defmodule Ket.Users.Jobs.SquashJobTest do
              {"15 3 * * *", Ket.Flags.Jobs.Lifecycle, args: %{"task" => "check"}},
              {"25 * * * *", Ket.Flags.Jobs.Lifecycle, args: %{"task" => "expire"}},
              {"30 8 * * 1", Ket.Flags.Jobs.Lifecycle, args: %{"task" => "digest"}},
-             {"29 * * * *", Ket.Idempotency.Jobs.Prune}
+             {"29 * * * *", Ket.Idempotency.Jobs.Prune},
+             {"37 3 * * *", Ket.AI.Jobs.CatalogSync}
            ] =
              Keyword.fetch!(opts[:plugins], Oban.Cron)[:crontab]
 
