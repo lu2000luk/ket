@@ -57,8 +57,9 @@ defmodule Ket.Ops.Flags.SetState do
     The scripts' setState on the app API: enabled (false = kill switch) and/or rollout {rule_id?, percent 0..100}
     of one rule, in one new state version whose revision and audit entry keep comment. Without rule_id the rollout
     goes to the only rule that splits traffic; rule_id "$default" is the default serve; a fixed-serve rule becomes a
-    rollout of its variant. A change that changes nothing writes nothing. Scripts need allow_script_control on the
-    flag and are refused where the environment requires approval for flags:write.
+    rollout of its variant. A change that changes nothing writes nothing. Where the environment requires approval
+    for flags:write the change waits for a second member (only turning the flag off is exempt). Scripts need
+    allow_script_control on the flag and are refused there.
     """,
     permission: "flags:write",
     scope: :environment,
@@ -68,6 +69,7 @@ defmodule Ket.Ops.Flags.SetState do
     risk: :write,
     toolset: :flags,
     confirm: :production,
+    approval: true,
     examples: [
       %{
         input: %{
@@ -113,6 +115,13 @@ defmodule Ket.Ops.Flags.SetState do
         note: "a script ramping its own rollout"
       }
     ]
+
+  # the kill switch alone never waits (as flags.toggle); a rollout change or turning on does
+  @impl Ket.Op
+  def approval_exempt?(input), do: input.enabled == false and is_nil(input.rollout)
+
+  @impl Ket.Op
+  def approval_base(input, t), do: EnvFlag.approval_base(t.env_id, input.key)
 
   @impl true
   def run(actor, input, opts) do
@@ -161,8 +170,8 @@ defmodule Ket.Ops.Flags.SetState do
         "script_control_disabled"
       )
 
-  # shortcut: protected environments have no approval queue for flag changes yet (05 §16 "generic approval
-  # requests"), so a script's change there is refused; queue it as a request when approvals land
+  # a non-exempt script call already became an approval request at the gate; a script's kill switch in a
+  # protected environment stays refused
   defp script_allowed(%Actor{kind: :script}, _flag, env) do
     if "flags:write" in List.wrap((env.settings || %{})["require_approval"]),
       do:

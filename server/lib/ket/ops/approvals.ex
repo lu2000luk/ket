@@ -279,9 +279,20 @@ defmodule Ket.Ops.Approvals do
 
   defp pending(env_id, id) do
     case get(env_id, id) do
-      {:ok, %Request{status: :pending} = r} -> {:ok, r}
+      {:ok, %Request{status: :pending} = r} -> take(r)
       {:ok, r} -> {:error, Error.new(:conflict, "the approval request is #{r.status}")}
       error -> error
+    end
+  end
+
+  # a no-op compare-and-set that row-locks the request for the decision's transaction: a second approver (or a
+  # racing reject) waits, then finds it decided
+  defp take(r) do
+    from(x in Request, where: x.id == ^r.id and x.status == :pending)
+    |> Repo.update_all(set: [status: :pending])
+    |> case do
+      {1, _} -> {:ok, r}
+      {0, _} -> {:error, Error.new(:conflict, "the approval request was decided meanwhile")}
     end
   end
 

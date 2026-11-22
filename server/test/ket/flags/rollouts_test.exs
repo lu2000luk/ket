@@ -485,6 +485,9 @@ defmodule Ket.Flags.RolloutsTest do
         Rollouts.set(c.prod, "f", %{rule_id: "r2", plan: lin, guards: [guard]}, @mem, @t0)
 
       assert p.guards == [guard]
+      # a guarded step needs a recent, error-free guard check
+      assert Rollouts.tick(at(@hour)) == 0
+      :ok = Rollouts.record_guards(p, [], at(@hour))
       assert Rollouts.tick(at(@hour)) == 1
 
       p2 =

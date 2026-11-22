@@ -43,6 +43,8 @@ defmodule Ket.Flags.Rollouts do
 
   @full 100_000
   @per_tick 500
+  # two guard-check periods (Ket.Experiments.Jobs.Guards runs every 5 minutes)
+  @guards_stale_s 600
   @max_steps 100
   @max_linear 1000
   @max_ms 366 * 86_400_000
@@ -217,9 +219,15 @@ defmodule Ket.Flags.Rollouts do
       # past the last step (cannot normally happen) the next tick completes the plan
       due = next_due(p.plan, p.current_step, p.stepped_at || now) || now
       due = if DateTime.compare(due, now) == :lt, do: in_hours(now, p.plan), else: due
-      save(p, status: :active, halt_reason: nil, next_at: due)
+      save(p, [status: :active, halt_reason: nil, next_at: due] ++ fresh_window(p, now))
     end
   end
+
+  # after a guard halt the old window still holds the evidence that halted it: compare from the resume on
+  defp fresh_window(%{halt_reason: %{"reason" => "guard"}}, now),
+    do: [started_at: now, guards_checked_at: nil, guard_results: nil]
+
+  defp fresh_window(_p, _now), do: []
 
   @doc "Cancels a plan that is not finished; the rollout stays where it is."
   @spec cancel(String.t(), map(), Actor.t(), String.t() | nil, DateTime.t()) ::
@@ -266,6 +274,18 @@ defmodule Ket.Flags.Rollouts do
   # one plan of a tick; `p` is the row the tick selected, re-read in the transaction (a human may have paused,
   # replaced or stepped it since)
   def tick_one(p, now) do
+    # 05 §5.1: guards run before a step; with no recent, error-free check the plan waits (fails closed)
+    if guarded?(p) and not guards_fresh?(p, now), do: false, else: tick_step(p, now)
+  end
+
+  defp guards_fresh?(%{guards_checked_at: nil}, _now), do: false
+
+  defp guards_fresh?(p, now) do
+    DateTime.diff(now, p.guards_checked_at, :second) <= @guards_stale_s and
+      not Enum.any?(List.wrap(p.guard_results), &(is_map(&1) and Map.has_key?(&1, "error")))
+  end
+
+  defp tick_step(p, now) do
     actor = system(p)
 
     case Repo.transact_write(fn -> tick_step(p, now, actor) end) do

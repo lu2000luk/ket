@@ -441,6 +441,22 @@ defmodule KetWeb.FV1Test do
     end
   end
 
+  test "POST /f/v1/exposures drops an unverified caller's rule id on a server-locality flag", c do
+    create!(c, "g")
+    put!(c, "g", %{allow_user_overrides: true})
+
+    body = %{
+      context: %{"user" => %{"anonymousId" => "an1"}},
+      exposures: [%{key: "g", variant: "on", ruleId: "$fallthrough:r1"}]
+    }
+
+    assert call(:post, "/f/v1/exposures", c.pk, [], Jason.encode!(body)).status == 200
+    assert [ev] = exposures(c.env)
+    props = Jason.decode!(elem(ev, 8))
+    assert props["$flag"] == "g"
+    refute Map.has_key?(props, "$rule_id")
+  end
+
   test "POST /f/v1/exposures applies the batch bounds to client ts and ids", c do
     create!(c, "a")
     create!(c, "b")

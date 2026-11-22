@@ -145,6 +145,35 @@ defmodule Ket.Ops.ApprovalsTest do
     assert state(c).enabled
   end
 
+  test "flags.set_state waits like flags.toggle; only the kill switch alone is exempt", c do
+    {:ok, _} = Store.toggle(c.prod, "f", true, @sys)
+    set = &Ops.run("flags.set_state", c.a, Map.merge(%{"env_id" => c.prod, "key" => "f"}, &1))
+
+    assert {:ok, %{enabled: false}} = set.(%{"enabled" => false, "comment" => "kill"})
+
+    id =
+      pending!(
+        set.(%{
+          "enabled" => true,
+          "rollout" => %{"rule_id" => "$default", "percent" => 50},
+          "comment" => "ramp"
+        })
+      )
+
+    refute state(c).enabled
+    assert {:ok, %{status: :applied}} = decide(c, c.b, :approve, id)
+    assert state(c).enabled
+  end
+
+  test "every Op that writes flag state is behind the approval gate" do
+    for name <-
+          ~w(flags.update flags.toggle flags.set_state flags.copy_state flags.restore_revision
+                   flags.upload_targets flags.set_rollout_plan flags.resume_rollout flags.advance_rollout
+                   flags.schedule_change flags.update_scheduled_change) do
+      assert {:ok, %{approval: true}} = Ops.fetch(name), name
+    end
+  end
+
   test "an identical pending request is reused; reject and withdraw change nothing", c do
     id = pending!(change(c, c.a))
     assert pending!(change(c, c.a)) == id
