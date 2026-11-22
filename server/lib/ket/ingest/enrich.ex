@@ -162,7 +162,9 @@ defmodule Ket.Ingest.Enrich do
       common: %{
         received_at: DateTime.from_unix!(meta.received_at, :millisecond),
         ts_offset_ms: (meta[:ts_offset_ms] || 0) |> max(-@int32 - 1) |> min(@int32),
-        retention_days: min(cfg.retention_days, 0xFFFF)
+        retention_days: min(cfg.retention_days, 0xFFFF),
+        # `$flag_exposure` rows follow their own kind (06 §5.5.1)
+        flag_retention_days: min(cfg.retention["flag_exposures"] || cfg.retention_days, 0xFFFF)
       }
     }
   end

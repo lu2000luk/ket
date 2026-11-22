@@ -24,11 +24,12 @@ defmodule Ket.Crashes.Ingest do
   alias Ket.Compliance.Consent
   alias Ket.Crashes.{Envelope, Normalize, Settings, Spool}
   alias Ket.Error
-  alias Ket.Ingest.{Dedup, RateLimit, Tail, WAL}
+  alias Ket.Ingest.{Dedup, EnvConfig, RateLimit, Tail, WAL}
 
   @retry_after_wal 5
   @retry_after_pressure 30
-  @retention_days 365
+  # the crash_occurrences default (06 §5.5.1) when the env config cannot be loaded
+  @retention_days 90
   # decode + normalize of a ≤ 1 MiB item; deep or wide JSON is killed, not grown without bound
   @max_heap_words 8_000_000
   @store_prefix ~s({}\n{"type":"event"}\n)
@@ -335,6 +336,13 @@ defmodule Ket.Crashes.Ingest do
 
   defp verified?(_auth, _event, _req, _header), do: false
 
+  defp retention_days(env_id) do
+    case EnvConfig.fetch(env_id) do
+      {:ok, %{retention: %{"crash_occurrences" => d}}} when is_integer(d) -> min(d, 0xFFFF)
+      _ -> @retention_days
+    end
+  end
+
   # -- the WAL record: the crash_occurrences columns (0005 + 0066) and the payload
 
   defp record(auth, e, refs, verified?, received_at) do
@@ -369,7 +377,7 @@ defmodule Ket.Crashes.Ingest do
       symbolicated: 0,
       properties: Jason.encode!(e["tags"]),
       received_at: dt(received_at),
-      retention_days: @retention_days,
+      retention_days: retention_days(auth.env_id),
       identity_verified: bit(verified?)
     }
 

@@ -11,8 +11,8 @@ defmodule Ket.Ingest.EnvConfig do
     * `key_settings` (key id → `allowed_origins`, `rate`, `burst`): a publishable key's browser origins (02 §6.2)
       and a key's own rate limit (02 §6.3).
 
-  Plus `retention_days`, the project's client slugs, the env's key -> client bindings, the project's live
-  `device_type` registry keys (01 §4.8) and the env's PII hashing key: `HMAC-SHA256(secret_key_base,
+  Plus `retention_days` (the `events` policy) and `retention` (every kind's days, `Ket.Compliance.Retention`),
+  the project's client slugs, the env's key -> client bindings, the project's live `device_type` registry keys (01 §4.8) and the env's PII hashing key: `HMAC-SHA256(secret_key_base,
   "ket:pii:v1" ‖ env uuid)`, derived on every node and stored nowhere (like `Ket.Query.Sql.Users`); rotating
   `KET_SECRET_KEY_BASE` changes the hashes of later events.
 
@@ -24,6 +24,7 @@ defmodule Ket.Ingest.EnvConfig do
   """
   require Logger
 
+  alias Ket.Compliance.Retention
   alias Ket.Error
 
   @table :ket_ingest_env_config
@@ -39,6 +40,7 @@ defmodule Ket.Ingest.EnvConfig do
 
   @type t :: %{
           retention_days: pos_integer(),
+          retention: %{String.t() => pos_integer() | nil},
           store_ip: :none | :full | :truncated,
           bot_policy: :tag | :drop,
           clients: %{String.t() => <<_::128>>},
@@ -60,6 +62,7 @@ defmodule Ket.Ingest.EnvConfig do
   def default,
     do: %{
       retention_days: 365,
+      retention: Retention.defaults(),
       store_ip: :none,
       bot_policy: :tag,
       clients: %{},
@@ -226,9 +229,11 @@ defmodule Ket.Ingest.EnvConfig do
   defp build(env) do
     s = settings(env.settings)
     strict? = s["strict_schema"]
+    retention = Retention.effective(env)
 
     %{
-      retention_days: env.retention_days || 365,
+      retention_days: retention["events"],
+      retention: retention,
       store_ip: String.to_existing_atom(s["store_ip"]),
       bot_policy: String.to_existing_atom(s["bot_policy"]),
       clients: Map.new(Ket.Tenancy.list_clients(env.project_id), &{&1.slug, bin(&1.id)}),
