@@ -18,7 +18,7 @@ defmodule Ket.AI.Aliases do
   """
   import Ecto.Query
 
-  alias Ket.AI.{Adapter, AliasMapping, Catalog, ModelAlias, Providers, Snapshot}
+  alias Ket.AI.{Adapter, AliasMapping, Catalog, ModelAlias, Providers, SemanticCache, Snapshot}
   alias Ket.{Error, Repo, Tenancy}
 
   @reserved %{
@@ -363,7 +363,8 @@ defmodule Ket.AI.Aliases do
   Sets the alias's mapping in `env_id` (04 §6.2). `attrs`: `targets` (required; `[]` removes the mapping), each
   `{provider_id, upstream_model, weight 0–1000 (100), priority ≥ 0 (0 = first tier), params_override, max_rpm,
   forward_provider_prefs}`; `strategy`; `retry` `{max_attempts 1–10, retry_on, per_attempt_timeout_ms,
-  ttfb_timeout_ms}`; `total_timeout_ms`; `sticky`; `response_cache` `{enabled, ttl_s}`; `on_client_abort`
+  ttfb_timeout_ms}`; `total_timeout_ms`; `sticky`; `response_cache` `{enabled, ttl_s, semantic}` (`semantic`:
+  `Ket.AI.SemanticCache.validate/1`); `on_client_abort`
   (`cancel` | `drain` | `%{when: KEX}`). Omitted settings keep their stored (or default) values. Returns
   `{mapping_or_nil, previous_or_nil, warnings}`.
   """
@@ -492,11 +493,26 @@ defmodule Ket.AI.Aliases do
   defp response_cache(c) when is_map(c) do
     c = stringify(c)
 
+    c = if Map.has_key?(c, "semantic"), do: Map.update!(c, "semantic", &stringify/1), else: c
+
+    semantic =
+      if Map.has_key?(c, "semantic"), do: SemanticCache.validate(c["semantic"]), else: {:ok, nil}
+
     cond do
-      Map.keys(c) -- ["enabled", "ttl_s"] != [] -> bad("response_cache takes enabled and ttl_s")
-      not is_boolean(Map.get(c, "enabled", false)) -> bad("response_cache.enabled is a boolean")
-      Map.get(c, "ttl_s", 1) not in 1..2_592_000 -> bad("response_cache.ttl_s is 1 to 2592000")
-      true -> {:ok, %{response_cache: c}}
+      Map.keys(c) -- ["enabled", "ttl_s", "semantic"] != [] ->
+        bad("response_cache takes enabled, ttl_s and semantic")
+
+      not is_boolean(Map.get(c, "enabled", false)) ->
+        bad("response_cache.enabled is a boolean")
+
+      Map.get(c, "ttl_s", 1) not in 1..2_592_000 ->
+        bad("response_cache.ttl_s is 1 to 2592000")
+
+      match?({:error, _}, semantic) ->
+        bad(elem(semantic, 1))
+
+      true ->
+        {:ok, %{response_cache: c}}
     end
   end
 

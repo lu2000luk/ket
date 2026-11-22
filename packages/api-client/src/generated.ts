@@ -79,6 +79,25 @@ export interface Schemas {
       on_client_abort_when?: string | null;
       response_cache?: {
         enabled?: boolean;
+        /** semantic cache (04 §8.8): similar last user messages replay a stored answer; off unless enabled */
+        semantic?: {
+          /** also cache requests with temperature > 0.5 */
+          allow_high_temperature?: boolean;
+          /** also cache requests with tools */
+          allow_tools?: boolean;
+          embed_timeout_ms?: number;
+          /** embedding alias or <provider>/<model>, default ket-embedder */
+          embedding_model?: string;
+          enabled?: boolean;
+          lookup_timeout_ms?: number;
+          /** also cache multi-turn requests */
+          multi_turn?: boolean;
+          /** user (default): per end-user id; shared: env-wide */
+          scope?: "user" | "shared";
+          /** cosine similarity for a hit, default 0.95 */
+          threshold?: number;
+          ttl_s?: number;
+        };
         ttl_s?: number;
       };
       retry?: {
@@ -145,6 +164,25 @@ export interface Schemas {
       on_client_abort_when?: string | null;
       response_cache?: {
         enabled?: boolean;
+        /** semantic cache (04 §8.8): similar last user messages replay a stored answer; off unless enabled */
+        semantic?: {
+          /** also cache requests with temperature > 0.5 */
+          allow_high_temperature?: boolean;
+          /** also cache requests with tools */
+          allow_tools?: boolean;
+          embed_timeout_ms?: number;
+          /** embedding alias or <provider>/<model>, default ket-embedder */
+          embedding_model?: string;
+          enabled?: boolean;
+          lookup_timeout_ms?: number;
+          /** also cache multi-turn requests */
+          multi_turn?: boolean;
+          /** user (default): per end-user id; shared: env-wide */
+          scope?: "user" | "shared";
+          /** cosine similarity for a hit, default 0.95 */
+          threshold?: number;
+          ttl_s?: number;
+        };
         ttl_s?: number;
       };
       retry?: {
@@ -218,11 +256,16 @@ export interface Schemas {
     hits?: number;
     misses?: number;
     node?: string;
+    semantic_hits?: number;
+    semantic_misses?: number;
+    semantic_writes?: number;
     writes?: number;
   };
   AiCachePurgeOutput: {
     /** entries dropped on this node and in the shared L2; other nodes drop theirs too */
     purged?: number;
+    /** whether the semantic cache's rows were deleted (false when ClickHouse failed) */
+    semantic_purged?: boolean;
   };
   AiCacheStatsOutput: {
     bytes?: number;
@@ -232,6 +275,10 @@ export interface Schemas {
     hits?: number;
     misses?: number;
     nodes?: Array<Schemas["AiCacheNodeStats"]>;
+    /** semantic_hits / (semantic_hits + semantic_misses) */
+    semantic_hit_rate?: number | null;
+    semantic_hits?: number;
+    semantic_misses?: number;
   };
   AiCatalogListOutput: {
     models?: Array<Schemas["AiCatalogModel"]>;
@@ -343,7 +390,7 @@ export interface Schemas {
   AiGuardrail: {
     action?: string;
     applies_to?: { [key: string]: unknown };
-    check_kind?: "pii" | "regex_deny" | "max_input_tokens" | "max_cost_micros" | "json_schema";
+    check_kind?: "pii" | "regex_deny" | "max_input_tokens" | "max_cost_micros" | "json_schema" | "moderation" | "prompt_injection_heuristic";
     config?: { [key: string]: unknown };
     enabled?: boolean;
     env_id?: string;
@@ -4037,6 +4084,25 @@ export interface Ops {
       on_client_abort_when?: string;
       response_cache?: {
         enabled?: boolean;
+        /** semantic cache (04 §8.8): similar last user messages replay a stored answer; off unless enabled */
+        semantic?: {
+          /** also cache requests with temperature > 0.5 */
+          allow_high_temperature?: boolean;
+          /** also cache requests with tools */
+          allow_tools?: boolean;
+          embed_timeout_ms?: number;
+          /** embedding alias or <provider>/<model>, default ket-embedder */
+          embedding_model?: string;
+          enabled?: boolean;
+          lookup_timeout_ms?: number;
+          /** also cache multi-turn requests */
+          multi_turn?: boolean;
+          /** user (default): per end-user id; shared: env-wide */
+          scope?: "user" | "shared";
+          /** cosine similarity for a hit, default 0.95 */
+          threshold?: number;
+          ttl_s?: number;
+        };
         ttl_s?: number;
       };
       retry?: {
@@ -4184,6 +4250,8 @@ export interface Ops {
       key_prefix?: string;
       /** only entries of requests that named this model (alias, prompt or <provider>/<model>) */
       model?: string;
+      /** also delete the semantic cache's stored responses (default true; not with key_prefix) */
+      semantic?: boolean;
     };
     output: Schemas["AiCachePurgeOutput"];
   };
@@ -4373,8 +4441,8 @@ export interface Ops {
       action: string;
       /** {models: [requested model names], keys: [key ids]}; empty = every request */
       applies_to?: { [key: string]: unknown };
-      check_kind: "pii" | "regex_deny" | "max_input_tokens" | "max_cost_micros" | "json_schema";
-      /** pii {detectors?, patterns?}; regex_deny {patterns, case_insensitive?}; max_input_tokens {max}; max_cost_micros {max, input_micros_per_mtok, output_micros_per_mtok}; json_schema {schema} */
+      check_kind: "pii" | "regex_deny" | "max_input_tokens" | "max_cost_micros" | "json_schema" | "moderation" | "prompt_injection_heuristic";
+      /** pii {detectors?, patterns?}; regex_deny {patterns, case_insensitive?}; max_input_tokens {max}; max_cost_micros {max, input_micros_per_mtok, output_micros_per_mtok}; json_schema {schema}; moderation {model? (default ket-guard), mode? classifier|endpoint, categories?, threshold?, system_prompt?, timeout_ms?, on_error? block|allow}; prompt_injection_heuristic {threshold? (0.8), patterns? [regex | {pattern, weight}], roles? (user, tool), classifier_model?, system_prompt?, timeout_ms?, on_error?} */
       config?: { [key: string]: unknown };
       enabled?: boolean;
       /** Environment id (`env_...`) */
@@ -4438,8 +4506,8 @@ export interface Ops {
       action?: string;
       /** {models: [requested model names], keys: [key ids]}; empty = every request */
       applies_to?: { [key: string]: unknown };
-      check_kind?: "pii" | "regex_deny" | "max_input_tokens" | "max_cost_micros" | "json_schema";
-      /** pii {detectors?, patterns?}; regex_deny {patterns, case_insensitive?}; max_input_tokens {max}; max_cost_micros {max, input_micros_per_mtok, output_micros_per_mtok}; json_schema {schema} */
+      check_kind?: "pii" | "regex_deny" | "max_input_tokens" | "max_cost_micros" | "json_schema" | "moderation" | "prompt_injection_heuristic";
+      /** pii {detectors?, patterns?}; regex_deny {patterns, case_insensitive?}; max_input_tokens {max}; max_cost_micros {max, input_micros_per_mtok, output_micros_per_mtok}; json_schema {schema}; moderation {model? (default ket-guard), mode? classifier|endpoint, categories?, threshold?, system_prompt?, timeout_ms?, on_error? block|allow}; prompt_injection_heuristic {threshold? (0.8), patterns? [regex | {pattern, weight}], roles? (user, tool), classifier_model?, system_prompt?, timeout_ms?, on_error?} */
       config?: { [key: string]: unknown };
       enabled?: boolean;
       /** Environment id (`env_...`) */

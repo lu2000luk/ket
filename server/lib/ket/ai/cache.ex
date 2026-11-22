@@ -13,7 +13,8 @@ defmodule Ket.AI.Cache do
     * L2 (optional, `KET_VALKEY_URL`): the same entry zstd-compressed under `ket:aic:<env_id>:<model hash>:<key>`
       with the TTL; read on an L1 miss (50 ms budget, a timeout is a miss), written in the background.
     * `purge/3` (Op `ai_cache.purge`): by env, requested model name, or key prefix, on every node and in L2.
-    * `stats/1`, `cluster_stats/1`: per-node entries, bytes and hit / miss / write / bypass counters per env.
+    * `stats/1`, `cluster_stats/1`: per-node entries, bytes and hit / miss / write / bypass counters per env, plus
+      the semantic cache's (`Ket.AI.SemanticCache`, #167) hit / miss / write counters.
 
   The ttl defaults to 1 h and is capped at 7 days. Values are `%{status, content_type, body | chunks, usage}`.
   """
@@ -68,10 +69,11 @@ defmodule Ket.AI.Cache do
   defp max_bytes, do: (settings()[:max_mb] || 256) * 1024 * 1024
 
   @doc """
-  The cache options of a `ket-cache` header value: nil (absent or `off`), else `%{read, write, ttl_ms}`. A bad ttl
-  falls back to the default.
+  The cache options of a `ket-cache` header value: nil (absent or unknown), `:off` (no caching at all, also not
+  the alias's), else `%{read, write, ttl_ms, semantic}` (`semantic` false with `;semantic=off`). A bad ttl falls
+  back to the default.
   """
-  @spec options(String.t() | nil) :: opts() | nil
+  @spec options(String.t() | nil) :: opts() | nil | :off
   def options(nil), do: nil
 
   def options(header) do
@@ -89,9 +91,12 @@ defmodule Ket.AI.Cache do
           nil
       end)
 
+    semantic = "semantic=off" not in params
+
     case mode do
-      "on" -> %{read: true, write: true, ttl_ms: ttl * 1000}
-      "refresh" -> %{read: false, write: true, ttl_ms: ttl * 1000}
+      "on" -> %{read: true, write: true, ttl_ms: ttl * 1000, semantic: semantic}
+      "refresh" -> %{read: false, write: true, ttl_ms: ttl * 1000, semantic: semantic}
+      "off" -> :off
       _ -> nil
     end
   end
@@ -171,13 +176,26 @@ defmodule Ket.AI.Cache do
     :exit, _ -> :ok
   end
 
-  @doc "Counts a lookup result (`:hit | :miss | :write | :bypass`) for the env on this node."
-  @spec count(String.t(), :hit | :miss | :write | :bypass) :: :ok
+  @counters %{
+    hit: 2,
+    miss: 3,
+    write: 4,
+    bypass: 5,
+    semantic_hit: 6,
+    semantic_miss: 7,
+    semantic_write: 8
+  }
+
+  @doc """
+  Counts a lookup result (`:hit | :miss | :write | :bypass`, or the semantic cache's `:semantic_hit |
+  :semantic_miss | :semantic_write`, `Ket.AI.SemanticCache`) for the env on this node.
+  """
+  @spec count(String.t(), atom()) :: :ok
   def count(env_id, result) do
-    pos = %{hit: 2, miss: 3, write: 4, bypass: 5}[result]
+    pos = Map.fetch!(@counters, result)
 
     if :ets.whereis(@stats) != :undefined,
-      do: :ets.update_counter(@stats, env_id, {pos, 1}, {env_id, 0, 0, 0, 0})
+      do: :ets.update_counter(@stats, env_id, {pos, 1}, {env_id, 0, 0, 0, 0, 0, 0, 0})
 
     :ok
   end
@@ -192,14 +210,14 @@ defmodule Ket.AI.Cache do
         ArgumentError -> []
       end
 
-    {h, m, w, b} =
+    {h, m, w, b, sh, sm, sw} =
       try do
         case :ets.lookup(@stats, env_id) do
-          [{_, h, m, w, b}] -> {h, m, w, b}
-          [] -> {0, 0, 0, 0}
+          [{_, h, m, w, b, sh, sm, sw}] -> {h, m, w, b, sh, sm, sw}
+          [] -> {0, 0, 0, 0, 0, 0, 0}
         end
       rescue
-        ArgumentError -> {0, 0, 0, 0}
+        ArgumentError -> {0, 0, 0, 0, 0, 0, 0}
       end
 
     %{
@@ -209,7 +227,10 @@ defmodule Ket.AI.Cache do
       hits: h,
       misses: m,
       writes: w,
-      bypasses: b
+      bypasses: b,
+      semantic_hits: sh,
+      semantic_misses: sm,
+      semantic_writes: sw
     }
   end
 

@@ -15,7 +15,15 @@ defmodule Ket.Ops.AI.Guardrail do
       stage: %Schema{type: :string, enum: ["pre", "post"]},
       check_kind: %Schema{
         type: :string,
-        enum: ["pii", "regex_deny", "max_input_tokens", "max_cost_micros", "json_schema"]
+        enum: [
+          "pii",
+          "regex_deny",
+          "max_input_tokens",
+          "max_cost_micros",
+          "json_schema",
+          "moderation",
+          "prompt_injection_heuristic"
+        ]
       },
       config: %Schema{type: :object, additionalProperties: true},
       action: %Schema{type: :string},
@@ -78,13 +86,21 @@ defmodule Ket.Ops.AI.Guardrail do
       },
       check_kind: %Schema{
         type: :string,
-        enum: ["pii", "regex_deny", "max_input_tokens", "max_cost_micros", "json_schema"]
+        enum: [
+          "pii",
+          "regex_deny",
+          "max_input_tokens",
+          "max_cost_micros",
+          "json_schema",
+          "moderation",
+          "prompt_injection_heuristic"
+        ]
       },
       config: %Schema{
         type: :object,
         additionalProperties: true,
         description:
-          "pii {detectors?, patterns?}; regex_deny {patterns, case_insensitive?}; max_input_tokens {max}; max_cost_micros {max, input_micros_per_mtok, output_micros_per_mtok}; json_schema {schema}"
+          "pii {detectors?, patterns?}; regex_deny {patterns, case_insensitive?}; max_input_tokens {max}; max_cost_micros {max, input_micros_per_mtok, output_micros_per_mtok}; json_schema {schema}; moderation {model? (default ket-guard), mode? classifier|endpoint, categories?, threshold?, system_prompt?, timeout_ms?, on_error? block|allow}; prompt_injection_heuristic {threshold? (0.8), patterns? [regex | {pattern, weight}], roles? (user, tool), classifier_model?, system_prompt?, timeout_ms?, on_error?}"
       },
       action: %Schema{
         type: :string,
@@ -162,8 +178,8 @@ defmodule Ket.Ops.AI.Guardrails.List do
     summary: "List AI guardrails",
     description: """
     Lists the AI proxy guardrails of this environment in the order they run (position 0 first): pre checks on the
-    request (pii, regex_deny, max_input_tokens, max_cost_micros) and post checks on the response (pii, regex_deny,
-    json_schema), each with its action (block, redact, flag, route:<model>) and applies_to filter. Paged by
+    request (pii, regex_deny, max_input_tokens, max_cost_micros, moderation, prompt_injection_heuristic) and post
+    checks on the response (pii, regex_deny, json_schema, moderation), each with its action (block, redact, flag, route:<model>) and applies_to filter. Paged by
     position, limit (default 50) and after.
     """,
     permission: "ai:read",
@@ -265,7 +281,9 @@ defmodule Ket.Ops.AI.Guardrails.Create do
     Adds an AI proxy guardrail to this environment (04 §14). check_kind: pii (pre or post; config detectors among
     email phone card iban ssn ip secret, plus custom patterns), regex_deny (patterns), max_input_tokens (pre, max),
     max_cost_micros (pre, max and the target's input/output price in USD micros per 1M tokens), json_schema (post,
-    schema: the assistant text must be JSON matching it). action: block (400 guardrail_blocked), redact (pii and
+    schema: the assistant text must be JSON matching it), moderation (pre or post: a classifier chat model, default
+    alias ket-guard, or mode endpoint: an OpenAI-compatible /moderations), prompt_injection_heuristic (pre: weighted
+    rules on user and tool turns, threshold 0.8, optional classifier_model). action: block (400 guardrail_blocked), redact (pii and
     regex_deny: placeholders like [EMAIL_1], put back in non-streamed responses), flag (tags the request row),
     route:<model> (pre: serve with that alias or <provider>/<model>). Takes effect within seconds.
     """,

@@ -764,6 +764,26 @@ The create call adds latency to that one request, which is the same trade OpenRo
 - Store: CH table `ai_semantic_cache` with a `vector_similarity('hnsw', 'cosineDistance')` index (CH ≥ 25.8) ([CH ANN indexes](https://clickhouse.com/docs/engines/table-engines/mergetree-family/annindexes)).
 - Threshold default 0.97. Lookup deadline 25 ms, after which it misses.
 - Never used when the conversation has more than 1 user turn, unless the alias opts into it.
+- As built (#167, promoted to v1 by §25.8): `Ket.AI.SemanticCache`. Settings live in the env mapping's
+  `response_cache.semantic` (`ai_aliases.set_targets`): `enabled`, `threshold` (default 0.95 per §25.8, which
+  supersedes 0.97 above), `ttl_s` (3600, ≤ 30 days), `scope` `user` (default; the `ket-user-id` header, else the
+  body's `user` / `safety_identifier` / `metadata.user_id`; no id → `bypass`) or `shared`, `embedding_model`
+  (default `ket-embedder`: an ordinary project alias of kind `embedding`, not a reserved one), `multi_turn`,
+  `allow_tools`, `allow_high_temperature` (each default false: requests with more than one user turn, any tools, or
+  `temperature` > 0.5 bypass), `lookup_timeout_ms` (25) and `embed_timeout_ms` (2000). The partition hashes the env,
+  provider, upstream model, format, stream flag, scope user, the body without its turns or Ket-dropped fields (so
+  system prompt, tools and params must match) and every turn before the last user message; the vector is that last
+  user message's. Lookup runs after an exact-cache miss; a hit replays the stored value like an exact hit (`ket-cache:
+  hit`, `ket-cache-semantic: hit`, `ket-cache-similarity`), else `ket-cache-semantic: miss | timeout | bypass` (with
+  `ket-warning`) and the answer is stored in the background. `ket-cache: off` skips both caches, `ket-cache:
+  on;semantic=off` keeps the exact one. Telemetry adds `semantic_cache` and `cache_similarity`; `ai_cache.stats` adds
+  semantic counters and `ai_cache.purge` also deletes semantic rows (`semantic: false` or `key_prefix` skips that).
+  Store: CH `ai_semantic_cache` (migration 0167) searched with exact `cosineDistance` inside one `(env_id,
+  partition)` primary-key range: the HNSW index is left out because it needs one fixed dimension per table and a
+  partition holds few rows. Embedding calls go through `Ket.AI.Internal` (`origin: ket_feature`, `purpose:
+  semantic_cache`). Also added: the alias mapping's exact `response_cache {enabled, ttl_s}` now opts requests without
+  tools into the §8.7 cache. Tested against `bench/mock-provider` (`embed=bow` bag-of-words vectors) with the golden
+  `bench/fixtures/ai/semantic/near_duplicates.json`.
 
 Decided
 - `ket.auto` pins the model per conversation with a configurable TTL, default 60 min (OD-63, §8.4).
@@ -1075,6 +1095,8 @@ Risks
 - Budget: pre-checks with regex ≤ 0.5 ms per 32 KB (§19). Model-based checks add that model's latency and are always explicit.
 
 As built (#83): `Ket.AI.Guardrails`, `Ket.AI.Redact` (the §12.3 detectors, shared with #79's body logger), Ops `ai_guardrails.list/get/create/update/delete/reorder`. Rows also carry `name` and `stream_mode` (`flag` | `buffered`). `applies_to` is `{models: [requested names], keys: [key ids]}`; a model entry matches the requested name or the model a prompt resolved to. `pii` and `regex_deny` run at either stage on content strings only (roles, ids, tool names, media data skipped); `regex_deny` takes `patterns` + `case_insensitive` and runs with a PCRE match limit. `max_cost_micros` prices with `input_micros_per_mtok` / `output_micros_per_mtok` from the guardrail until the catalog (#77) supplies them; output is the request's `max_tokens` (default 1024). A post `redact` rewrites the response; pre placeholders are put back in non-streamed responses only. In `flag` stream mode a post `block` or `redact` becomes a flag; `buffered` holds the SSE bytes (up to `max_body_bytes`) and either sends them at once or answers `400 guardrail_blocked`. `route:<model>` (pre) re-resolves to that name and answers `ket-route-reason: guardrail`. Flags go to the telemetry row as `guardrail_flags` (guardrail ids). Moderation and prompt-injection checks are #167. Review fixes (#83): tool arguments (`input`/`args`/`arguments`) are checked whole, `data` is skipped only as base64/mime/audio media, `thinking`/`redacted_thinking`/`reasoning` blocks are left untouched (signatures); custom patterns fail closed (over 1 MB or past the match limit is a hit, redacted whole); the cache key keeps `stream_options.include_usage` and the forwarded `anthropic-version`/`anthropic-beta`, and a stream is cached only once its finish event arrived.
+
+As built (#167, §25.8): `moderation` (pre or post) with `model` (default alias `ket-guard`) and `mode`: `classifier` (default; a chat model such as Llama Guard; an answer starting `unsafe`, `yes`, `flagged` or `injection`, or `{"flagged": true}`, is a hit) or `endpoint` (OpenAI-compatible `POST /moderations` of an `openai` / `openrouter` target; `flagged`, or with `categories` any listed score ≥ `threshold` 0.5). Pre scans every turn, post the assistant text (non-streamed, after the stream in `flag` mode, before it in `buffered` mode). `prompt_injection_heuristic` (pre): eleven weighted built-in rules (`Ket.AI.Guardrails.rules/0`: ignore-instructions, reveal-prompt, jailbreak personas, role markup, authority claims, encoded payloads, exfiltration, ...) plus custom `patterns` (`[regex | {pattern, weight}]`), summed over the turns of `roles` (default `user`, `tool`; system prompts are trusted), hit at `threshold` (0.8); an optional `classifier_model` is asked only when the rules stay below it. Both take `timeout_ms` (5000), `system_prompt` and `on_error` (`block`, the default, answers `guardrail_blocked` with `details.reason = "check_unavailable"` when the model call fails; `allow` passes). Model calls go through `Ket.AI.Internal` with `origin: ket_feature, purpose: guardrail`. Tested on the golden `bench/fixtures/ai/guardrails/attacks.json` (attacks, benign look-alikes, a classifier-only attack, unsafe and safe texts) against the mock's `guard=1` classifier and `/moderations`.
 
 Decided
 - Custom guardrails are scripts: `ai.onRequest.beforeSend` with the `ai.block` effect (03 §6.2) already covers pre-checks, and `ai.onResponse` with `ai.tag` covers `flag`-style post-checks. No separate guardrail hook.

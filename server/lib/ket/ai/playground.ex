@@ -9,12 +9,11 @@ defmodule Ket.AI.Playground do
   `[:ket, :ai, :request]` telemetry event with `origin: :ket_feature, purpose: "playground"`, so it counts toward the
   environment's spend like any request. Guardrails do not run here: an admin testing a prompt sees raw output.
   """
-  alias Ket.AI.{Adapter, Attempt, Prompts, Relay, Snapshot, Text, Usage}
+  alias Ket.AI.{Adapter, Attempt, Internal, Prompts, Snapshot, Text, Usage}
   alias Ket.Error
 
   @max_targets 4
   @default_timeout_ms 60_000
-  @max_body 8 * 1024 * 1024
 
   @doc """
   Runs `messages` (`[%{"role", "content"}]`) against each model name of `targets` in `env_id`. `params` are request
@@ -68,7 +67,7 @@ defmodule Ket.AI.Playground do
              stream: false
            },
            {:ok, up} <- adapter.build(t.provider, attempt, Text.encode(body)),
-           {:ok, resp} <- call(up, timeout) do
+           {:ok, resp} <- Internal.call(up, timeout) do
         result(model, t, format, resp, t0)
       else
         {:error, %Error{} = e} -> failed(model, e)
@@ -109,28 +108,6 @@ defmodule Ket.AI.Playground do
     case Enum.find([:oa_chat, :an_msg, :gm_gen, :oa_resp], &(&1 in served)) do
       nil -> {:error, Error.new(:unsupported_feature, "#{t.provider.slug} serves no chat format")}
       f -> {:ok, f}
-    end
-  end
-
-  defp call(up, timeout) do
-    case Relay.open(up, ttfb_ms: timeout) do
-      {:ok, r} ->
-        case Relay.read_body(r, @max_body, timeout) do
-          {:ok, body} ->
-            {:ok, %{status: r.status, body: body}}
-
-          {:error, :timeout} ->
-            {:error, Error.new(:upstream_timeout, "the provider did not finish in time")}
-
-          {:error, _} ->
-            {:error, Error.new(:upstream_error, "the provider closed the connection")}
-        end
-
-      {:error, :timeout} ->
-        {:error, Error.new(:upstream_timeout, "the provider did not answer in time")}
-
-      {:error, _} ->
-        {:error, Error.new(:upstream_error, "could not reach the provider")}
     end
   end
 

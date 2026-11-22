@@ -44,6 +44,8 @@ defmodule Ket.AI do
   Plugins (#163, §25.2): `Ket.AI.Plugins` (`web`, `file-parser`, `response-healing`), `Ket.AI.Search` (search
   providers, Ops `ai_search_providers.*`) and the `file-parser` cache (`Ket.AI.FileParse`, pruned by
   `Ket.AI.Jobs.FileParsePrune`).
+  Semantic cache and model guardrails (#167): `Ket.AI.SemanticCache` (§8.8) and `Ket.AI.Internal` (Ket's own
+  embedding, moderation and classifier calls).
   """
   use Boundary,
     deps: [
@@ -104,6 +106,7 @@ defmodule Ket.AI do
       Hooks,
       IR,
       IR.Request,
+      Internal,
       Jobs.CatalogSync,
       Jobs.ConversationsEnded,
       Jobs.FileParsePrune,
@@ -150,6 +153,7 @@ defmodule Ket.AI do
       Search,
       SearchProvider,
       Settings,
+      SemanticCache,
       Snapshot,
       Spend,
       SSE.Scan,
