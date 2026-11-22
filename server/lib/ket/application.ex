@@ -11,6 +11,7 @@ defmodule Ket.Application do
       Ket.Cohorts,
       Ket.Compliance,
       Ket.Computed,
+      Ket.ConfigVars,
       Ket.Connectors,
       Ket.Flags,
       Ket.Ingest,
@@ -24,6 +25,7 @@ defmodule Ket.Application do
       Ket.Secrets,
       Ket.Telemetry,
       Ket.Users,
+      Ket.Vault,
       Ket.Webhooks,
       KetWeb
     ]
@@ -77,6 +79,10 @@ defmodule Ket.Application do
       {Ket.Keys.Cache, load: boot[:app_db_url] != nil},
       # decrypted secret values for the scripts bridge, 60 s (03 §11)
       Ket.Secrets.Cache,
+      # unwrapped data keys of the KMS/Vault backend, 10 min (01 §13)
+      Ket.Vault.Cache,
+      # config var snapshots per env: `config.get`, config by reference (03 §4.3, §11)
+      Ket.ConfigVars.Cache,
       # identity hot map: owners and every reader of canonical ids (02 §8.3, §8.5)
       Ket.Users,
       Ket.Computed.Cache,
@@ -108,7 +114,8 @@ defmodule Ket.Application do
       Ket.Pipelines.jobs(),
       Ket.Scripts.jobs(),
       Ket.Ingest.jobs(),
-      Ket.Revenue.jobs()
+      Ket.Revenue.jobs(),
+      Ket.Secrets.jobs()
     ]
 
   # tests exercise the plug directly; the listener would collide on the fixed port

@@ -9,10 +9,11 @@ defmodule Ket.Scripts.Bridge.AppDb do
   the connector's config in this environment is `read_write`; elsewhere the script reads (so a staging write grant
   does not matter in a read-only production). No grant -> `forbidden_capability`.
 
-  shortcut: grants are read from the invocation's capability list until deploy-time grants (#53) write
-  `granted_caps`; the per-connector strings are what `capabilities({connectors: {main: "read"}})` maps to.
+  With the deployment's approved manifest in the context (`grants`, #53) the per-connector entry of
+  `capabilities({connectors: {main: "read"}})` decides instead (`Ket.Scripts.Bridge.Grants.connector/2`).
   """
   alias Ket.{Connectors, Error}
+  alias Ket.Scripts.Bridge.Grants
 
   def query(call, %{"connector" => ref, "kind_op" => op} = args)
       when is_binary(ref) and is_binary(op) do
@@ -20,7 +21,7 @@ defmodule Ket.Scripts.Bridge.AppDb do
 
     with {:ok, payload} <- payload(args["payload"]),
          {:ok, c} <- Connectors.get(target, ref),
-         {:ok, access} <- grant(call.capabilities, c.name) do
+         {:ok, access} <- Grants.connector(call, c.name) do
       Connectors.query(target, c, op, payload,
         access: access,
         timeout_ms: int(args["timeout_ms"]),
@@ -40,15 +41,4 @@ defmodule Ket.Scripts.Bridge.AppDb do
 
   defp int(n) when is_integer(n), do: n
   defp int(_), do: nil
-
-  @doc "The access the capability list grants on connector `name`: `{:ok, :prefer_write | :read}` or forbidden."
-  def grant(caps, name) do
-    has? = fn needed -> Enum.any?(caps, &Ket.Authz.covers?(&1, needed)) end
-
-    cond do
-      has?.("connectors:write") or "appdb:#{name}:write" in caps -> {:ok, :prefer_write}
-      has?.("connectors:read") or "appdb:#{name}:read" in caps -> {:ok, :read}
-      true -> {:error, Error.new(:forbidden, "this invocation has no grant on connector #{name}")}
-    end
-  end
 end

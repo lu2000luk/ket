@@ -17,7 +17,7 @@ defmodule Ket.Scripts.Bridge.Catalog do
   alias Ket.Scripts.Bridge.Handlers, as: H
 
   @catalog %{
-    "config.get" => {nil, {:unavailable, "config vars, #53"}},
+    "config.get" => {nil, {H, :config_get}},
     "user.kv.get" => {"kv:read", {H, :user_kv_get}},
     "user.kv.cas" => {"kv:write", {H, :user_kv_cas}},
     "user.kv.incr" => {"kv:write", {H, :user_kv_incr}},

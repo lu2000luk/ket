@@ -3,7 +3,7 @@ defmodule Ket.Scripts.Bridge.Dispatch do
   # Authority checks and op execution, transport-free. Errors are `{:error, code, message, details | nil}` with
   # `code` one of the bridge codes of 03 §5.2.
   alias Ket.{Actor, Error}
-  alias Ket.Scripts.Bridge.{Catalog, Handlers, Registry, Secrets, TestMode}
+  alias Ket.Scripts.Bridge.{Catalog, Grants, Handlers, Registry, Secrets, TestMode}
   alias Ket.Scripts.{HookCatalog, Runtime}
 
   require Logger
@@ -65,8 +65,9 @@ defmodule Ket.Scripts.Bridge.Dispatch do
          {:ok, {cap, handler}} <- lookup(op),
          :ok <- hook_allows(call, op),
          :ok <- allowed(call, cap),
-         :ok <- metered(call, op),
-         {:ok, args} <- object(args) do
+         {:ok, args} <- object(args),
+         :ok <- Grants.check(call, op, args),
+         :ok <- metered(call, op) do
       run_handler(call[:test], handler, call, op, args)
     end
   end

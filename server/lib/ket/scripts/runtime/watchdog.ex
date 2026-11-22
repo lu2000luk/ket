@@ -29,7 +29,8 @@ defmodule Ket.Scripts.Runtime.Watchdog do
 
   @impl true
   def init(nil) do
-    for t <- [@procs, @inflight, @suspects, @quarantine],
+    # :ket_wd_cfg_sent: config by reference (03 §4.3), read and written by Ket.Scripts.Runtime.invoke/4
+    for t <- [@procs, @inflight, @suspects, @quarantine, :ket_wd_cfg_sent],
         do:
           :ets.new(t, [
             :set,

@@ -8,9 +8,14 @@ defmodule Ket.Secrets do
   Names: `[A-Za-z_][A-Za-z0-9_-]{0,63}`, unique per project among live secrets; a secret ref is
   `https://ket-secret.invalid/<name>` (ADR-22). Values: 1 byte to 64 KiB of UTF-8.
 
-  Versions: `rotate/5` adds version n+1 for one environment; the previous version stays revealable for 24 h
-  (`revoked_at` in the future), then it is revoked. Every reader gets the newest version. `delete/2` soft-deletes the
-  secret and erases its values; the name can be reused.
+  Versions: `rotate/6` adds version n+1 for one environment; the previous version stays revealable for 24 h
+  (`revoked_at` in the future), then it is revoked (`revoke_previous: true` revokes it at once, for a leaked
+  value). Every reader gets the newest version. `delete/2` soft-deletes the secret and erases its values; the name
+  can be reused. `purge_revoked/0` erases the ciphertext of revoked versions (the daily `Ket.Secrets.Jobs.Rewrap`).
+
+  Keyring rotation (01 §13): `rewrap/1` re-wraps the data keys of values whose kid is a keyring key other than the
+  active one (or any keyring key once `KET_KMS_URI` is set) under the active backend, in batches, payloads untouched;
+  `kids/0` is the inventory per kid. A value whose kid is in neither backend cannot be read (`unavailable`).
 
   Plaintext cache: `value/3` keeps decrypted values for 60 s in `Ket.Secrets.Cache` (process memory, never a shared
   ETS table); every change clears the project's entries on every node after commit (PubSub `ket:secrets`).
@@ -20,18 +25,22 @@ defmodule Ket.Secrets do
   """
   use Boundary,
     deps: [Ket.Error, Ket.ID, Ket.Repo, Ket.Tenancy, Ket.Vault],
-    exports: [Cache, Secret, Value]
+    exports: [Cache, Jobs.Rewrap, Secret, Value]
 
   import Ecto.Query
 
   alias Ket.{Error, Repo, Vault}
   alias Ket.Secrets.{Cache, Secret, Value}
+  alias Ket.Secrets.Jobs.Rewrap
 
   @grace_s 86_400
   @max_value 65_536
   @topic "ket:secrets"
 
   @type project :: %{org_id: String.t(), project_id: String.t()}
+
+  @doc "Oban crontab (`Ket.Jobs`): the daily purge of revoked versions and keyring rewrap, on the default queue."
+  def jobs, do: [queues: [], crontab: [Rewrap.cron()]]
 
   @doc "The PubSub topic of change messages `{:secrets_changed, project_id}`."
   def topic, do: @topic
@@ -124,16 +133,17 @@ defmodule Ket.Secrets do
   end
 
   @doc """
-  Sets a new value of the secret for `env_id`: version n+1; the replaced version stays revealable for 24 h. Returns
-  the secret and `%{env_id, version, fingerprint, previous_version}`.
+  Sets a new value of the secret for `env_id`: version n+1; the replaced version stays revealable for 24 h, or is
+  revoked at once with `revoke_previous: true`. Returns the secret and `%{env_id, version, fingerprint,
+  previous_version}`.
   """
-  @spec rotate(String.t(), String.t(), String.t(), String.t(), String.t()) ::
+  @spec rotate(String.t(), String.t(), String.t(), String.t(), String.t(), keyword()) ::
           {:ok, Secret.t(), map()} | {:error, Error.t()}
-  def rotate(project_id, ref, env_id, value, created_by) do
+  def rotate(project_id, ref, env_id, value, created_by, opts \\ []) do
     tx(fn ->
       with {:ok, s} <- get(project_id, ref),
            :ok <- valid_value(value),
-           {:ok, info} <- put_value(lock(s), env_id, value, created_by) do
+           {:ok, info} <- put_value(lock(s), env_id, value, created_by, opts) do
         Repo.update_all(from(x in Secret, where: x.id == ^s.id),
           set: [updated_at: DateTime.utc_now()]
         )
@@ -236,9 +246,85 @@ defmodule Ket.Secrets do
     end)
   end
 
+  @doc """
+  Re-wraps up to `limit` values whose data key is wrapped by a non-active keyring key under the active backend
+  (`Ket.Vault.rewrap/1`; payloads untouched). Returns `%{rewrapped, failed, remaining}`; `remaining` counts what is
+  still to do (a value that failed stays there).
+  """
+  @spec rewrap(pos_integer()) :: %{
+          rewrapped: non_neg_integer(),
+          failed: non_neg_integer(),
+          remaining: non_neg_integer()
+        }
+  def rewrap(limit \\ 500) do
+    stale = stale_kids()
+
+    rows =
+      if stale == [],
+        do: [],
+        else: Repo.all(from(v in Value, where: v.kid in ^stale, limit: ^limit))
+
+    {ok, failed} =
+      Enum.reduce(rows, {0, 0}, fn v, {ok, failed} ->
+        case Vault.rewrap(v.ciphertext) do
+          {:ok, ct, kid} ->
+            # compare-and-set on the old kid: a concurrent rotation of the row wins
+            {n, _} = Repo.update_all(row(v), set: [ciphertext: ct, kid: kid])
+            {ok + n, failed}
+
+          {:error, _} ->
+            {ok, failed + 1}
+        end
+      end)
+
+    %{rewrapped: ok, failed: failed, remaining: count_kids(stale)}
+  end
+
+  defp stale_kids do
+    for {kid, _} <- Vault.keys(), not Vault.current?(kid), do: kid
+  end
+
+  defp count_kids([]), do: 0
+
+  defp count_kids(kids),
+    do: Repo.one(from(v in Value, where: v.kid in ^kids, select: count()))
+
+  defp row(v) do
+    q =
+      from(x in Value,
+        where: x.secret_id == ^v.secret_id and x.version == ^v.version and x.kid == ^v.kid
+      )
+
+    if v.env_id, do: where(q, [x], x.env_id == ^v.env_id), else: where(q, [x], is_nil(x.env_id))
+  end
+
+  @doc """
+  The stored values per kid: `[%{kid, values, current, known}]` (`current`: wrapped by the active backend; `known`:
+  the configuration can unwrap it).
+  """
+  @spec kids() :: [map()]
+  def kids do
+    from(v in Value, group_by: v.kid, select: {v.kid, count()}, order_by: v.kid)
+    |> Repo.all()
+    |> Enum.map(fn {kid, n} ->
+      %{kid: kid, values: n, current: Vault.current?(kid), known: Vault.known?(kid)}
+    end)
+  end
+
+  @doc "Erases every value version whose revocation time has passed; returns how many."
+  @spec purge_revoked() :: non_neg_integer()
+  def purge_revoked do
+    now = DateTime.utc_now()
+
+    {n, _} =
+      Repo.delete_all(from(v in Value, where: not is_nil(v.revoked_at) and v.revoked_at <= ^now))
+
+    n
+  end
+
   # --- internals ---------------------------------------------------------------------------------------------
 
-  defp put_value(%Secret{} = s, env_id, value, created_by) do
+  defp put_value(%Secret{} = s, env_id, value, created_by, opts \\ []) do
     with :ok <- valid_value(value),
          {:ok, env_id} <- env_of(s.project_id, env_id) do
       now = DateTime.utc_now()
@@ -252,15 +338,16 @@ defmodule Ket.Secrets do
         )
 
       version = (prev || 0) + 1
+      # the replaced versions stay readable for in-flight work, then they are revoked (03 §11)
+      revoke_at = if opts[:revoke_previous], do: now, else: DateTime.add(now, @grace_s)
 
       case Vault.encrypt(value, aad(s.id, env_id, version)) do
         {:ok, ct, kid} ->
-          # the replaced versions stay readable for in-flight work, then they are revoked (03 §11)
           Repo.update_all(
             from(v in Value,
               where: v.secret_id == ^s.id and v.env_id == ^env_id and is_nil(v.revoked_at)
             ),
-            set: [revoked_at: DateTime.add(now, @grace_s)]
+            set: [revoked_at: revoke_at]
           )
 
           Repo.insert!(%Value{
@@ -285,6 +372,9 @@ defmodule Ket.Secrets do
         {:error, :no_keys} ->
           {:error,
            Error.new(:unavailable, "no encryption keyring: set KET_ENCRYPTION_KEYS (01 §13)")}
+
+        {:error, :kms_error} ->
+          {:error, Error.new(:unavailable, "the KMS (KET_KMS_URI) could not wrap the data key")}
       end
     end
   end
@@ -299,6 +389,9 @@ defmodule Ket.Secrets do
 
       {:error, :invalid} ->
         {:error, Error.new(:unavailable, "the stored value does not decrypt")}
+
+      {:error, :kms_error} ->
+        {:error, Error.new(:unavailable, "the KMS (KET_KMS_URI) could not unwrap the data key")}
     end
   end
 
