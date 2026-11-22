@@ -38,7 +38,7 @@ defmodule Ket.Query.KetQL do
       `sessions`, `groups`) on the scope's events-like source, so they need no base table and no `ket_canon`
   """
   alias Ket.Error
-  alias Ket.Query.{Ast, Filter, Limits, Params, Prop, Vocab}
+  alias Ket.Query.{Ast, Channels, Filter, Limits, Params, Prop, Vocab}
   alias Ket.Query.KetQL.Lexer
 
   @events [:props, :promoted, :user, :session, :groups]
@@ -753,6 +753,7 @@ defmodule Ket.Query.KetQL do
       {true, [one]} ->
         case Prop.resolve("event", one) do
           {:ok, {:column, c}} -> {gen("#{q(src.alias)}.#{q(c)}", p), st}
+          {:ok, {:expr, _}} -> {gen(channel(q(src.alias)), p), st}
           _ -> json_prop(src, parts, st)
         end
 
@@ -760,6 +761,16 @@ defmodule Ket.Query.KetQL do
         json_prop(src, parts, st)
     end
   end
+
+  # `$channel_type` (the only `{:expr, _}` event prop), over the source's own columns
+  defp channel(a),
+    do:
+      Channels.sql(
+        "#{a}.`referring_domain`",
+        "#{a}.`utm_source`",
+        "#{a}.`utm_medium`",
+        Channels.event_click_sql("#{a}.`properties`")
+      )
 
   defp json_prop(src, parts, st) do
     for {n, _, p} <- parts, not Regex.match?(@key, n), do: fail("invalid property key", p)

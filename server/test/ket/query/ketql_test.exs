@@ -40,6 +40,17 @@ defmodule Ket.Query.KetQLTest do
      "SELECT (`events`.`properties`.`plan`::String) FROM events", %{}},
     {"literal dot in a quoted key", "SELECT properties.`a.b` FROM events", [],
      "SELECT `events`.`properties`.`a%2Eb` FROM events", %{}},
+    {"promoted $app_namespace", "SELECT properties.$app_namespace FROM events", [],
+     "SELECT `events`.`app_namespace` FROM events", %{}},
+    {"$channel_type is the channel expression",
+     "SELECT properties.$channel_type FROM events AS e", [],
+     "SELECT " <>
+       Ket.Query.Channels.sql(
+         "`e`.`referring_domain`",
+         "`e`.`utm_source`",
+         "`e`.`utm_medium`",
+         Ket.Query.Channels.event_click_sql("`e`.`properties`")
+       ) <> " FROM events AS e", %{}},
     {"$ key that is not promoted", "SELECT properties.$ai_model FROM events", [],
      "SELECT `events`.`properties`.`$ai_model` FROM events", %{}},
     {"properties of a subquery are left alone",
