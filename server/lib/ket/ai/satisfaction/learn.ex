@@ -266,10 +266,15 @@ defmodule Ket.AI.Satisfaction.Learn do
   @spec predict(map(), [map()]) :: [map()]
   def predict(model, rows) do
     for r <- rows do
-      s = Satisfaction.score(model, r.features)
+      s = Satisfaction.score(model, features(r))
       %{score: s.score, confidence: s.confidence, label: r.label}
     end
   end
+
+  # a judge-labelled row (weight < 1) has its label as the judge input: drop it so neither training nor the gate
+  # learns the label from itself (04 §13.3 excludes label features from the inputs)
+  defp features(%{weight: w, features: f}) when w < 1.0, do: Map.put(f, "judge", 0)
+  defp features(%{features: f}), do: f
 
   # --- per project -----------------------------------------------------------------------------------------------------
 
@@ -325,7 +330,7 @@ defmodule Ket.AI.Satisfaction.Learn do
           fit(
             Enum.map(
               train,
-              &%{inputs: Satisfaction.inputs(&1.features), label: &1.label, weight: &1.weight}
+              &%{inputs: Satisfaction.inputs(features(&1)), label: &1.label, weight: &1.weight}
             )
           )
 

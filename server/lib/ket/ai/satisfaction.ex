@@ -12,7 +12,8 @@ defmodule Ket.AI.Satisfaction do
     * server, at the response: `finish_length`, `finish_filter`, `aborted`, `slow` (TTFT over twice the target's
       EWMA and over 2 s), `out_tokens`
     * follow-up, from the next request of the conversation (`followup/2`, on its request path): `srv_regenerate`,
-      `srv_edit` (same message count as before: the same last user message is a regenerate, a different one an edit),
+      `srv_edit` (the same messages as the previous request are a regenerate, the same prefix with another last user
+      message an edit),
       `similarity` (trigram Jaccard of the new user message and the previous one), `negativity`, `gratitude`
       (lexicons), `gap_ms` (since the previous response), `followed` = 1; or `ended` = 1 when the window closed by time
     * SDK (`$ai_interaction`): `copy`, `share`, `regenerate`, `edit`, `stop`, `abandon` (counts), `dwell_ms`
@@ -112,9 +113,15 @@ defmodule Ket.AI.Satisfaction do
   @doc """
   What the next request of a conversation says about the previous assistant message, computed on its request path
   from the decoded body (≤ 1 KB per message, numbers only). `conv` is the router's conversation (`entry` as of the
-  previous request, `length` this request's message count). Returns nil for the first request of a conversation (or
-  a body that is not decoded), else `%{features, hash, texts}`: `hash` the last user message's (kept in the entry),
-  `texts` `{prompt, answer, next}` for the sampled judge (never stored).
+  previous request). Returns nil for a body without a user message, else `%{features, changes, texts}`: `changes`
+  the request's hashes to keep in the entry (`last_user_hash` of the last user message, `last_prefix_hash` of the
+  messages before it, `last_full_hash` of all of them), `texts` `{prompt, answer, next}` for the sampled judge
+  (never stored). `features` is nil for the first request of a conversation and for a continuation (the same last
+  user message with more messages after it, e.g. a tool loop).
+
+  Structure against the previous request (04 §13.1): the same messages again is a regenerate; the same non-empty
+  prefix with a different last user message an edit; anything else (a grown history, a stateless request with only
+  the new message, a sliding window) a plain follow-up.
   """
   @spec followup(map(), map() | nil, integer()) :: map() | nil
   def followup(req, conv, now_ms \\ System.os_time(:millisecond))
@@ -123,44 +130,57 @@ defmodule Ket.AI.Satisfaction do
   def followup(req, conv, now_ms) do
     msgs = messages(req[:body])
     e = conv.entry
-    users = for m <- msgs, role(m) == "user", do: text(m)
+    # a user turn without text (an Anthropic tool_result) is not a user message here
+    user? = fn m -> role(m) == "user" and text(m) != "" end
+    users = for m <- msgs, user?.(m), do: text(m)
     last = List.last(users)
-    hash = if last, do: :crypto.hash(:sha256, last) |> binary_part(0, 8)
 
-    cond do
-      last == nil ->
-        nil
+    if last do
+      {after_last, upto} = msgs |> Enum.reverse() |> Enum.split_while(&(not user?.(&1)))
+      prefix = upto |> tl() |> Enum.reverse()
 
-      e.turns == 0 or e[:last_message_id] == nil ->
-        %{features: nil, hash: hash, texts: nil}
+      changes = %{
+        last_user_hash: hash([last]),
+        last_prefix_hash: if(prefix != [], do: hash(Enum.map(prefix, &msg_io/1))),
+        last_full_hash: hash(Enum.map(msgs, &msg_io/1))
+      }
 
-      true ->
-        %{
-          features: follow_features(conv, users, last, hash, now_ms),
-          hash: hash,
-          texts: texts(msgs, users)
-        }
+      cond do
+        e.turns == 0 or e[:last_message_id] == nil ->
+          %{features: nil, changes: changes, texts: nil}
+
+        # the same user message with new messages after it: a tool loop step, not a reply to the answer
+        after_last != [] and changes.last_user_hash == e[:last_user_hash] and
+            changes.last_full_hash != e[:last_full_hash] ->
+          %{features: nil, changes: changes, texts: nil}
+
+        true ->
+          %{
+            features: follow_features(e, changes, users, last, now_ms),
+            changes: changes,
+            texts: texts(msgs, users)
+          }
+      end
     end
   end
 
-  defp follow_features(conv, users, last, hash, now_ms) do
-    e = conv.entry
-    n = Map.get(conv, :length, 0)
-    same = n <= e.messages
-    prev_hash = Map.get(e, :last_user_hash)
+  defp msg_io(m), do: [role(m) || "", 0, text(m)]
 
+  defp hash(iodata), do: :crypto.hash(:sha256, Enum.intersperse(iodata, 1)) |> binary_part(0, 8)
+
+  defp follow_features(e, changes, users, last, now_ms) do
     base = %{
       "followed" => 1,
       "gap_ms" => max(now_ms - e.last_seen_ms, 0),
-      "negativity" => flag(Regex.match?(@neg_re, clip(last))),
-      "gratitude" => flag(Regex.match?(@grat_re, clip(last)))
+      "negativity" => flag(Regex.match?(@neg_re, last)),
+      "gratitude" => flag(Regex.match?(@grat_re, last))
     }
 
     cond do
-      same and (prev_hash == nil or prev_hash == hash) ->
+      changes.last_full_hash == e[:last_full_hash] ->
         Map.merge(base, %{"srv_regenerate" => 1, "negativity" => 0, "gratitude" => 0})
 
-      same ->
+      changes.last_prefix_hash != nil and changes.last_prefix_hash == e[:last_prefix_hash] ->
         Map.put(base, "srv_edit", 1)
 
       true ->
@@ -211,10 +231,8 @@ defmodule Ket.AI.Satisfaction do
 
   defp clip(s) when byte_size(s) <= @max_text, do: s
 
-  defp clip(s) do
-    cut = binary_part(s, 0, @max_text)
-    if String.valid?(cut), do: cut, else: String.slice(cut, 0, String.length(cut) - 1)
-  end
+  # a cut inside a multibyte character leaves partial bytes, and the /u lexicons raise on invalid UTF-8
+  defp clip(s), do: s |> binary_part(0, @max_text) |> String.replace_invalid("")
 
   @doc "Trigram Jaccard similarity of two texts (lowercased, whitespace collapsed), 0.0..1.0."
   @spec jaccard(String.t(), String.t()) :: float()
@@ -249,7 +267,9 @@ defmodule Ket.AI.Satisfaction do
             Map.update(acc, sig, 1, &(&1 + 1))
 
           "dwell" ->
-            Map.update(acc, "dwell_ms", num(s["ms"]), &(&1 + num(s["ms"])))
+            # client input: bounded per signal (0..1 h) so a sum can neither overflow nor go negative
+            ms = s["ms"] |> num() |> max(0) |> min(3_600_000)
+            Map.update(acc, "dwell_ms", ms, &(&1 + ms))
 
           _ ->
             acc
@@ -274,12 +294,11 @@ defmodule Ket.AI.Satisfaction do
   def label(%{"signal" => "thumbs", "value" => v}, _o) when v in ["up", "down"],
     do: if(v == "up", do: 1.0, else: 0.0)
 
-  def label(%{"signal" => "rating", "value" => v}, _o) do
-    case num(v) do
-      r when r >= 1 and r <= 5 -> (r - 1) / 4
-      r when r > 5 and r <= 10 -> r / 10
-      r when r == 0 -> 0.0
-      _ -> nil
+  def label(%{"signal" => "rating", "value" => v}, _o) when is_number(v) or is_binary(v) do
+    # a value that is not a number is no label (num/1 would read it as 0, the worst rating)
+    case if(is_binary(v), do: Float.parse(v), else: {v, ""}) do
+      {r, _} -> rating_label(r)
+      :error -> nil
     end
   end
 
@@ -291,6 +310,15 @@ defmodule Ket.AI.Satisfaction do
   end
 
   def label(_, _), do: nil
+
+  defp rating_label(r) do
+    case r do
+      r when r >= 1 and r <= 5 -> (r - 1) / 4
+      r when r > 5 and r <= 10 -> r / 10
+      r when r == 0 -> 0.0
+      _ -> nil
+    end
+  end
 
   defp num(n) when is_number(n), do: n
 
