@@ -1,0 +1,518 @@
+// /hooks (08 §2.5, 03 §6, §13): the hook registry of this env (sync and `.background` variants listed apart,
+// R-5) with per-hook metrics, circuit breakers (reset), registry reload, and the Elixir hook modules admin
+// (build, load/unload on every node, dry-run test, delete).
+import { useQueryClient } from "@tanstack/react-query";
+import { createFileRoute } from "@tanstack/react-router";
+import { type FormEvent, useState } from "react";
+import {
+  Json,
+  JsonField,
+  Page,
+  PageHeader,
+  parseJson,
+  StatusBadge,
+  When,
+} from "@/components/scripts/parts";
+import { QueryError } from "@/components/states";
+import { Button } from "@/components/ui/button";
+import { Card, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogClose,
+  DialogFooter,
+  DialogHeader,
+  DialogPanel,
+  DialogPopup,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { invalidateOp, useOpMutation, useOpQuery } from "@/lib/api";
+import { formatNumber, t } from "@/lib/i18n";
+import { formatUs, type Out } from "@/lib/scripts";
+import { can } from "@/lib/session";
+import { toast } from "@/lib/toast";
+
+export const Route = createFileRoute("/$org/$project/$env/hooks")({ component: HooksPage });
+
+interface Handler {
+  script?: string;
+  priority?: number;
+  stable?: { deployment_id?: string; version_key?: string } | null;
+  canary?: { deployment_id?: string; rollout_bp?: number } | null;
+  [k: string]: unknown;
+}
+interface HookEntry {
+  hook: string;
+  family?: string;
+  variant?: string;
+  handlers?: Handler[];
+}
+interface Stats {
+  hooks?: Record<
+    string,
+    { counts?: Record<string, number>; p50?: Record<string, { p50_us?: number; samples?: number }> }
+  >;
+}
+interface Breaker {
+  deployment_id: string;
+  hook: string;
+  nodes?: Record<
+    string,
+    { state?: string; consecutive_failures?: number; open_for_ms?: number; window_calls?: number }
+  >;
+}
+
+function HooksPage() {
+  const { project } = Route.useRouteContext();
+  return (
+    <Page>
+      <PageHeader title={t("hooks.title")} description={t("hooks.description")} />
+      <Tabs defaultValue="registry">
+        <TabsList>
+          <TabsTab value="registry">{t("hooks.registry")}</TabsTab>
+          <TabsTab value="breakers">{t("hooks.breakers")}</TabsTab>
+          {can(project, "scripts:read") && <TabsTab value="elixir">{t("hooks.elixir")}</TabsTab>}
+        </TabsList>
+        <TabsPanel value="registry" className="mt-4">
+          <Registry />
+        </TabsPanel>
+        <TabsPanel value="breakers" className="mt-4">
+          <Breakers />
+        </TabsPanel>
+        <TabsPanel value="elixir" className="mt-4">
+          <ElixirHooks />
+        </TabsPanel>
+      </Tabs>
+    </Page>
+  );
+}
+
+function Registry() {
+  const { project, env } = Route.useRouteContext();
+  const qc = useQueryClient();
+  const q = useOpQuery<{ version?: number; hooks?: HookEntry[] }>("script_handlers.list", {
+    env_id: env.id,
+  });
+  const stats = useOpQuery<Stats>("script_handlers.stats", { env_id: env.id }, { staleTime: 0 });
+  const reload = useOpMutation<{ version?: number; hooks?: number }>("script_handlers.reload", {
+    onSuccess: async (r) => {
+      await invalidateOp(qc, "script_handlers.list");
+      toast.success(t("hooks.reloaded", { n: r.hooks ?? 0 }));
+    },
+    onError: (e) => toast.error(e),
+  });
+  if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} />;
+  if (!q.data) return <Skeleton className="h-40 w-full" />;
+  const hooks = q.data.hooks ?? [];
+  const groups = [
+    { label: t("hooks.sync"), rows: hooks.filter((h) => !h.hook.endsWith(".background")) },
+    { label: t("hooks.background"), rows: hooks.filter((h) => h.hook.endsWith(".background")) },
+  ];
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between">
+        <p className="text-muted-foreground text-sm">
+          {t("hooks.registry_version", { v: q.data.version ?? 0 })}
+        </p>
+        {can(project, "scripts:deploy") && (
+          <Button
+            variant="outline"
+            loading={reload.isPending}
+            onClick={() => reload.mutate({ env_id: env.id })}
+          >
+            {t("hooks.reload")}
+          </Button>
+        )}
+      </div>
+      {groups.map((g) => (
+        <Card key={g.label}>
+          <CardHeader>
+            <CardTitle>{g.label}</CardTitle>
+          </CardHeader>
+          <CardPanel>
+            {g.rows.length === 0 ? (
+              <p className="text-muted-foreground text-sm">{t("hooks.none")}</p>
+            ) : (
+              <Table aria-label={g.label}>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t("hooks.hook")}</TableHead>
+                    <TableHead>{t("hooks.handlers")}</TableHead>
+                    <TableHead>{t("hooks.counts")}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {g.rows.map((h) => {
+                    const s = stats.data?.hooks?.[h.hook];
+                    return (
+                      <TableRow key={h.hook}>
+                        <TableCell className="font-mono text-xs">{h.hook}</TableCell>
+                        <TableCell>
+                          <ul className="flex flex-col gap-1 text-xs">
+                            {(h.handlers ?? []).map((x) => {
+                              const p50 = x.stable?.deployment_id
+                                ? s?.p50?.[x.stable.deployment_id]?.p50_us
+                                : undefined;
+                              return (
+                                <li key={x.script}>
+                                  <code>{x.script}</code> · {t("hooks.priority")} {x.priority ?? 0}
+                                  {x.canary && ` · ${t("hooks.has_canary")}`}
+                                  {p50 !== undefined && ` · p50 ${formatUs(p50)}`}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </TableCell>
+                        <TableCell className="text-xs">
+                          {Object.entries(s?.counts ?? {})
+                            .map(([k, n]) => `${k} ${formatNumber(n)}`)
+                            .join(" · ") || "—"}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            )}
+          </CardPanel>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
+function Breakers() {
+  const { project, env } = Route.useRouteContext();
+  const qc = useQueryClient();
+  const q = useOpQuery<{ breakers?: Breaker[] }>(
+    "script_breakers.list",
+    { env_id: env.id },
+    { staleTime: 0 },
+  );
+  const reset = useOpMutation("script_breakers.reset", {
+    onSuccess: async () => {
+      await invalidateOp(qc, "script_breakers.list");
+      toast.success(t("hooks.breaker_reset"));
+    },
+    onError: (e) => toast.error(e),
+  });
+  if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} />;
+  if (!q.data) return <Skeleton className="h-40 w-full" />;
+  const rows = q.data.breakers ?? [];
+  if (rows.length === 0)
+    return <p className="text-muted-foreground text-sm">{t("hooks.no_breakers")}</p>;
+  return (
+    <Table aria-label={t("hooks.breakers")}>
+      <TableHeader>
+        <TableRow>
+          <TableHead>{t("hooks.hook")}</TableHead>
+          <TableHead>{t("hooks.deployment")}</TableHead>
+          <TableHead>{t("hooks.nodes")}</TableHead>
+          <TableHead>
+            <span className="sr-only">{t("versions.actions")}</span>
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((b) => (
+          <TableRow key={`${b.deployment_id}-${b.hook}`}>
+            <TableCell className="font-mono text-xs">{b.hook}</TableCell>
+            <TableCell className="font-mono text-xs">{b.deployment_id}</TableCell>
+            <TableCell>
+              <ul className="flex flex-col gap-1 text-xs">
+                {Object.entries(b.nodes ?? {}).map(([node, n]) => (
+                  <li key={node} className="flex items-center gap-2">
+                    {node} <StatusBadge status={n.state} />
+                    {t("hooks.failures", { n: n.consecutive_failures ?? 0 })}
+                  </li>
+                ))}
+              </ul>
+            </TableCell>
+            <TableCell>
+              {can(project, "scripts:deploy") && (
+                <Button
+                  size="xs"
+                  variant="outline"
+                  onClick={() =>
+                    reset.mutate({ env_id: env.id, deployment_id: b.deployment_id, hook: b.hook })
+                  }
+                >
+                  {t("hooks.reset")}
+                </Button>
+              )}
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+type ElixirVersion = Out<"elixir_hooks.get">;
+
+function ElixirHooks() {
+  const { project, env } = Route.useRouteContext();
+  const qc = useQueryClient();
+  const q = useOpQuery<Out<"elixir_hooks.list">>("elixir_hooks.list", {
+    project_id: project.id,
+    limit: 100,
+  });
+  const [creating, setCreating] = useState(false);
+  const [testing, setTesting] = useState<ElixirVersion | null>(null);
+  const done = (msg: string) => ({
+    onSuccess: async () => {
+      await invalidateOp(qc, "elixir_hooks.list");
+      toast.success(msg);
+    },
+    onError: (e: unknown) => toast.error(e),
+  });
+  const load = useOpMutation("elixir_hooks.load", done(t("elixir.loaded")));
+  const unload = useOpMutation("elixir_hooks.unload", done(t("elixir.unloaded")));
+  const remove = useOpMutation("elixir_hooks.delete", done(t("elixir.deleted")));
+  const admin = can(project, "scripts:deploy");
+
+  if (q.isError) return <QueryError error={q.error} retry={() => q.refetch()} />;
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between">
+        <p className="text-muted-foreground text-sm">{t("elixir.body")}</p>
+        {admin && <Button onClick={() => setCreating(true)}>{t("elixir.new")}</Button>}
+      </div>
+      {!q.data ? (
+        <Skeleton className="h-40 w-full" />
+      ) : (q.data.versions ?? []).length === 0 ? (
+        <p className="text-muted-foreground text-sm">{t("elixir.empty")}</p>
+      ) : (
+        <Table aria-label={t("hooks.elixir")}>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t("elixir.slug")}</TableHead>
+              <TableHead>#</TableHead>
+              <TableHead>{t("versions.status")}</TableHead>
+              <TableHead>{t("elixir.loaded_col")}</TableHead>
+              <TableHead>{t("elixir.module")}</TableHead>
+              <TableHead>{t("versions.created")}</TableHead>
+              <TableHead>
+                <span className="sr-only">{t("versions.actions")}</span>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {(q.data.versions ?? []).map((v) => (
+              <TableRow key={v.id}>
+                <TableCell className="font-mono text-xs">{v.slug}</TableCell>
+                <TableCell>v{v.number}</TableCell>
+                <TableCell>
+                  <StatusBadge status={v.status} />
+                </TableCell>
+                <TableCell>{v.loaded ? t("elixir.yes") : t("elixir.no")}</TableCell>
+                <TableCell className="max-w-56 truncate font-mono text-xs">
+                  {v.elixir_module}
+                </TableCell>
+                <TableCell>
+                  <When at={v.created_at} />
+                </TableCell>
+                <TableCell className="flex justify-end gap-2">
+                  {v.status === "ready" && (
+                    <Button size="xs" variant="outline" onClick={() => setTesting(v)}>
+                      {t("elixir.test")}
+                    </Button>
+                  )}
+                  {admin && v.status === "ready" && !v.loaded && (
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      onClick={() => load.mutate({ project_id: project.id, id: v.id })}
+                    >
+                      {t("elixir.load")}
+                    </Button>
+                  )}
+                  {admin && v.loaded && (
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      onClick={() => unload.mutate({ project_id: project.id, id: v.id })}
+                    >
+                      {t("elixir.unload")}
+                    </Button>
+                  )}
+                  {admin && !v.loaded && (
+                    <Button
+                      size="xs"
+                      variant="destructive-outline"
+                      onClick={() => remove.mutate({ project_id: project.id, id: v.id })}
+                    >
+                      {t("elixir.delete")}
+                    </Button>
+                  )}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+      <NewElixirHook open={creating} onOpenChange={setCreating} />
+      {testing && (
+        <TestElixirHook version={testing} envId={env.id} onClose={() => setTesting(null)} />
+      )}
+    </div>
+  );
+}
+
+function NewElixirHook({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+}) {
+  const { project } = Route.useRouteContext();
+  const qc = useQueryClient();
+  const [slug, setSlug] = useState("");
+  const [file, setFile] = useState("hooks.ex");
+  const [source, setSource] = useState(
+    'defmodule Hooks do\n  def handle("crash.report", _ctx), do: %{priority: 1}\nend\n',
+  );
+  const [message, setMessage] = useState("");
+  const [result, setResult] = useState<ElixirVersion | null>(null);
+  const create = useOpMutation<ElixirVersion>("elixir_hooks.create", {
+    onSuccess: async (v) => {
+      setResult(v);
+      await invalidateOp(qc, "elixir_hooks.list");
+      if (v.status === "ready") {
+        toast.success(t("elixir.built", { n: v.number ?? 0 }));
+        onOpenChange(false);
+      }
+    },
+    onError: (e) => toast.error(e),
+  });
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    setResult(null);
+    create.mutate({
+      project_id: project.id,
+      slug,
+      files: { [file]: source },
+      ...(message ? { message } : {}),
+    });
+  }
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogPopup className="max-w-3xl">
+        <form onSubmit={submit}>
+          <DialogHeader>
+            <DialogTitle>{t("elixir.new")}</DialogTitle>
+          </DialogHeader>
+          <DialogPanel className="flex flex-col gap-3">
+            <div className="grid grid-cols-2 gap-3">
+              <Field>
+                <FieldLabel>{t("elixir.slug")}</FieldLabel>
+                <Input value={slug} onChange={(e) => setSlug(e.target.value)} required />
+              </Field>
+              <Field>
+                <FieldLabel>{t("elixir.file")}</FieldLabel>
+                <Input value={file} onChange={(e) => setFile(e.target.value)} required />
+              </Field>
+            </div>
+            <Field className="w-full">
+              <FieldLabel>{t("elixir.source")}</FieldLabel>
+              <Textarea
+                className="w-full font-mono text-xs"
+                rows={14}
+                value={source}
+                onChange={(e) => setSource(e.target.value)}
+                spellCheck={false}
+              />
+            </Field>
+            <Field className="w-full">
+              <FieldLabel>{t("editor.message")}</FieldLabel>
+              <Input value={message} onChange={(e) => setMessage(e.target.value)} />
+            </Field>
+            {result && result.status !== "ready" && <Json value={result.diagnostics ?? []} />}
+          </DialogPanel>
+          <DialogFooter>
+            <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>
+            <Button type="submit" loading={create.isPending}>
+              {t("elixir.build")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogPopup>
+    </Dialog>
+  );
+}
+
+function TestElixirHook({
+  version,
+  envId,
+  onClose,
+}: {
+  version: ElixirVersion;
+  envId: string;
+  onClose: () => void;
+}) {
+  const hooks = ((version.manifest as { hooks?: { id?: string }[] })?.hooks ?? [])
+    .map((h) => h.id)
+    .filter(Boolean) as string[];
+  const [hook, setHook] = useState(hooks[0] ?? "");
+  const [ctx, setCtx] = useState("{}");
+  const [err, setErr] = useState<string | null>(null);
+  const run = useOpMutation<Out<"elixir_hooks.test">>("elixir_hooks.test");
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogPopup className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>{t("elixir.test_title", { slug: version.slug ?? "" })}</DialogTitle>
+        </DialogHeader>
+        <DialogPanel className="flex flex-col gap-3">
+          <Field className="w-full">
+            <FieldLabel>{t("test.hook")}</FieldLabel>
+            <Input value={hook} onChange={(e) => setHook(e.target.value)} required />
+          </Field>
+          <JsonField label={t("elixir.ctx")} value={ctx} onChange={setCtx} error={err} />
+          {run.isError && (
+            <p role="alert" className="text-destructive-foreground text-sm">
+              {run.error.message}
+            </p>
+          )}
+          {run.data && (
+            <div className="flex flex-col gap-2 text-sm">
+              <p className="flex items-center gap-2">
+                <StatusBadge status={run.data.status} /> {formatUs(run.data.duration_us)}
+              </p>
+              <Json value={{ result: run.data.result, error: run.data.error }} />
+              {(run.data.would_do ?? []).length > 0 && <Json value={run.data.would_do} />}
+              {(run.data.logs ?? []).length > 0 && <Json value={run.data.logs} />}
+            </div>
+          )}
+        </DialogPanel>
+        <DialogFooter>
+          <DialogClose render={<Button variant="outline" />}>{t("common.close")}</DialogClose>
+          <Button
+            loading={run.isPending}
+            onClick={() => {
+              const p = parseJson(ctx, {});
+              if (!p.ok) return setErr(p.error);
+              setErr(null);
+              run.mutate({ env_id: envId, id: version.id, hook, ctx: p.value });
+            }}
+          >
+            {t("test.run")}
+          </Button>
+        </DialogFooter>
+      </DialogPopup>
+    </Dialog>
+  );
+}

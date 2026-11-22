@@ -36,7 +36,7 @@ test.describe("S-UI2 shell, deep links, CSP", () => {
     ["/", "Production overview"],
     ["/login", "Sign in"],
     ["/spike/gallery", "Component gallery"],
-    ["/acme/web/prod/scripts/abc123", "acme/web/prod/scripts/abc123"],
+    ["/acme/web/prod/scripts/abc123", "abc123"],
   ];
   for (const [path, heading] of routes) {
     test(`deep link ${path}`, async ({ page }) => {

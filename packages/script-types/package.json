@@ -11,7 +11,8 @@
     },
     "./tsconfig": "./tsconfig.script.json",
     "./tsconfig.json": "./tsconfig.script.json",
-    "./hooks.json": "./hooks.json"
+    "./hooks.json": "./hooks.json",
+    "./index.d.ts": "./index.d.ts"
   },
   "files": [
     "index.d.ts",

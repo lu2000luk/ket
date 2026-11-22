@@ -74,6 +74,15 @@ export async function mockApi(page: Page, opts: { signedIn?: boolean } = {}) {
       return route.fulfill(
         opts.signedIn === false ? problem(401, "unauthenticated") : json(200, ME),
       );
+    // the script editor (#101): script abc123 with an empty directory on its env branch
+    if (path === "/api/v1/projects/prj_web/scripts/abc123")
+      return route.fulfill(
+        json(200, { id: "scr_abc123", slug: "abc123", name: "abc123", runtime: "js", live: [] }),
+      );
+    if (path === "/api/v1/projects/prj_web/git/refs")
+      return route.fulfill(json(200, { refs: [], next: null }));
+    if (path === "/api/v1/projects/prj_web/script-types")
+      return route.fulfill(json(200, { api_version: "2026-11", env_d_ts: "", counts: {} }));
     if (path.endsWith("/events/volume"))
       return route.fulfill(
         json(200, { rows: [{ event: "$pageview", count: 10, users: 3, bucket: null }] }),

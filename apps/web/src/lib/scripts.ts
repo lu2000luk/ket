@@ -1,0 +1,171 @@
+// Script editor helpers (08 §2.4, 03 §9, §21): repo layout, version builds, version keys, JSON fields.
+import type { OpName, OpOutput, Schemas } from "@ket/api";
+import type { Api } from "./api";
+
+/** The output type of Op `N`, from the generated @ket/api types. */
+export type Out<N extends OpName> = OpOutput<N>;
+export type Script = Schemas["Script"];
+export type ScriptVersion = Schemas["ScriptVersion"];
+export type Deployment = Schemas["ScriptDeployment"];
+export type DeployRequest = Schemas["DeployRequest"];
+export type Diagnostic = {
+  source?: string;
+  severity?: string;
+  message?: string;
+  file?: string;
+  line?: number;
+  column?: number;
+};
+
+/** The script's directory in the project repo (03 §21.3). */
+export const scriptDir = (slug: string) => `scripts/${slug}`;
+/** The environment's branch (`env/<slug>`): a commit there is a deploy (03 §21.1). */
+export const envBranch = (envSlug: string) => `env/${envSlug}`;
+export const isEnvBranch = (b: string) => b.startsWith("env/");
+
+const SOURCE = /\.(ts|js|mts|mjs|tsx|jsx|json|ex)$/;
+
+/** Monaco language of a file path. */
+export function languageOf(path: string): string {
+  if (/\.(ts|mts|tsx)$/.test(path)) return "typescript";
+  if (/\.(js|mjs|jsx)$/.test(path)) return "javascript";
+  if (path.endsWith(".json") || path.endsWith(".lock")) return "json";
+  if (path.endsWith(".md")) return "markdown";
+  if (path.endsWith(".ex") || path.endsWith(".exs")) return "elixir";
+  return "plaintext";
+}
+
+/** The files of a new script (03 §21.3 layout: script.json + the entry). */
+export function starterFiles(
+  name: string,
+  runtime: "js" | "elixir" = "js",
+): Record<string, string> {
+  if (runtime === "elixir")
+    return {
+      "script.json": `${JSON.stringify({ name, runtime: "elixir" }, null, 2)}\n`,
+      "lib/hooks.ex":
+        'defmodule Hooks do\n  # hook handlers: def handle("crash.report", ctx), do: %{priority: 1}\nend\n',
+    };
+  return {
+    "script.json": `${JSON.stringify({ name, runtime: "js" }, null, 2)}\n`,
+    "index.ts": `hooks.on("events.trigger:signup", async (ctx) => {\n  ctx.log.info("signed up", { user: ctx.user?.id ?? null });\n});\n`,
+  };
+}
+
+/**
+ * `script_versions.create` input from the editor files (paths relative to the script dir): source files go in
+ * `files`, `package.json` in `package_json`, `script.json` gives the entry; other files are not built (03 §21.4).
+ */
+export function versionInput(files: Record<string, string>) {
+  const out: {
+    files: Record<string, string>;
+    package_json?: Record<string, unknown>;
+    entry?: string;
+  } = { files: {} };
+  for (const [path, content] of Object.entries(files)) {
+    if (path === "package.json") out.package_json = parseObject(content) ?? undefined;
+    else if (path === "script.json") {
+      const entry = parseObject(content)?.entry;
+      if (typeof entry === "string") out.entry = entry;
+    } else if (SOURCE.test(path)) out.files[path] = content;
+  }
+  return out;
+}
+
+/**
+ * `package.json` / `script.json` that are not JSON objects: the build would silently drop them (no deps, default
+ * entry), so the editor reports them as diagnostics before building.
+ */
+export function jsonProblems(files: Record<string, string>): Diagnostic[] {
+  return ["package.json", "script.json"]
+    .filter((p) => p in files && parseObject(files[p]) === null)
+    .map((p) => ({
+      source: "json",
+      severity: "error",
+      file: p,
+      line: 1,
+      column: 1,
+      message: `${p} is not a valid JSON object`,
+    }));
+}
+
+/** The runtime version key of a ready version in an env (`scv_<id>:<sha12>:<env_id>`, 03 §3.3). */
+export function versionKey(v: ScriptVersion, envId: string): string | null {
+  if (!v.id || !v.bundle_sha256) return null;
+  return `${v.id}:${v.bundle_sha256.slice(0, 12)}:${envId}`;
+}
+
+/**
+ * Builds the editor files as a version (deduped by tree on the server) and waits for its build. Resolves to the
+ * version: `ready`, `failed` with its diagnostics (also, without a server call, for malformed package.json or
+ * script.json), or still `building` when it did not finish within a minute.
+ */
+export async function buildVersion(
+  api: Api,
+  projectId: string,
+  scriptId: string,
+  files: Record<string, string>,
+  message?: string,
+): Promise<ScriptVersion> {
+  const problems = jsonProblems(files);
+  if (problems.length > 0) return { status: "failed", diagnostics: problems } as ScriptVersion;
+  let v = await api.op<ScriptVersion>("script_versions.create", {
+    project_id: projectId,
+    script_id: scriptId,
+    message,
+    ...versionInput(files),
+  });
+  // a build takes seconds; each call waits up to 10 s server-side (no client timers)
+  for (let i = 0; v.status === "building" && i < 6; i++)
+    v = await api.op<ScriptVersion>("script_versions.get", {
+      project_id: projectId,
+      id: v.id,
+      wait_ms: 10_000,
+    });
+  return v;
+}
+
+/** A JSON object from text, or null when it does not parse to one. */
+export function parseObject(text: string): Record<string, unknown> | null {
+  try {
+    const v = JSON.parse(text);
+    return v && typeof v === "object" && !Array.isArray(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+export const pretty = (v: unknown) => JSON.stringify(v, null, 2) ?? "null";
+
+/** Hook ids a version's manifest registers. */
+export function manifestHooks(v: ScriptVersion | undefined): string[] {
+  const hooks = (v?.manifest as { hooks?: { id?: string }[] } | undefined)?.hooks ?? [];
+  return hooks.map((h) => h.id).filter((h): h is string => typeof h === "string");
+}
+
+export const shortSha = (sha?: string | null) => (sha ? sha.slice(0, 7) : "");
+export const bpToPercent = (bp?: number) => (bp ?? 10_000) / 100;
+export const formatUs = (us?: number) =>
+  us === undefined ? "" : us >= 1000 ? `${(us / 1000).toFixed(1)} ms` : `${us} µs`;
+
+export type VarType = "string" | "number" | "boolean" | "json";
+/** A typed value from its text form (`ok: false` with the reason when it does not fit the type). */
+export function parseValue(
+  type: VarType,
+  text: string,
+): { ok: true; value: unknown } | { ok: false } {
+  if (type === "string") return { ok: true, value: text };
+  if (type === "number") {
+    const n = Number(text);
+    return text.trim() !== "" && Number.isFinite(n) ? { ok: true, value: n } : { ok: false };
+  }
+  if (type === "boolean")
+    return text === "true" || text === "false"
+      ? { ok: true, value: text === "true" }
+      : { ok: false };
+  try {
+    return { ok: true, value: JSON.parse(text) };
+  } catch {
+    return { ok: false };
+  }
+}
