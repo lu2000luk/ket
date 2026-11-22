@@ -29,7 +29,26 @@ defmodule Ket.Ops.Feedback.List do
           app_user_id: %Schema{type: :string, maxLength: 200},
           ai_conversation_id: %Schema{type: :string, description: "`cnv_` id"},
           ai_message_id: %Schema{type: :string, description: "`msg_` id"},
-          assignee_member_id: %Schema{type: :string, description: "`mem_` id"}
+          assignee_member_id: %Schema{type: :string, description: "`mem_` id"},
+          q: %Schema{
+            type: :string,
+            minLength: 1,
+            maxLength: 200,
+            description: "search: case-insensitive substring of the message or AI summary"
+          },
+          tag: %Schema{type: :string, maxLength: 64},
+          category: %Schema{type: :string, maxLength: 64},
+          ai_category: %Schema{type: :string, maxLength: 64},
+          ai_sentiment_value: %Schema{type: :string, maxLength: 32},
+          priority: %Schema{type: :integer, minimum: 1, maximum: 5},
+          cluster_id: %Schema{type: :string, description: "`fcl_` id"},
+          survey_id: %Schema{type: :string, description: "`srv_` id: that survey's responses"},
+          triaged: %Schema{
+            type: :boolean,
+            description: "AI triage done (true) or pending (false)"
+          },
+          since: %Schema{type: :string, format: :"date-time"},
+          until: %Schema{type: :string, format: :"date-time"}
         }),
       required: [:env_id],
       additionalProperties: false
@@ -53,7 +72,9 @@ defmodule Ket.Ops.Feedback.List do
     description: """
     Lists the environment's feedback, newest first (default 50, at most 200 per page; pass `next` as `after`).
     Filters (exact): status, source, kind, sentiment_value (the stored option value), crash_id (feedback from the
-    crash report dialog of that crash), app_user_id, ai_conversation_id, ai_message_id, assignee_member_id.
+    crash report dialog of that crash), app_user_id, ai_conversation_id, ai_message_id, assignee_member_id,
+    category, ai_category, ai_sentiment_value, priority, cluster_id, survey_id; q searches message and AI summary
+    (case-insensitive substring), tag, triaged (AI triage done or pending), since/until (submit time).
     Satisfaction estimates (source=estimated, never what a user said) are left out unless source=estimated is
     asked for. Each row carries the frozen sentiment {value, label, score}, rating, message, status, priority,
     category, tags, links and has_screenshot; feedback.get adds a screenshot link. email, app_user_id and
@@ -88,6 +109,17 @@ defmodule Ket.Ops.Feedback.List do
     :ai_conversation_id,
     :ai_message_id,
     :assignee_member_id,
+    :category,
+    :ai_category,
+    :ai_sentiment_value,
+    :priority,
+    :cluster_id,
+    :survey_id,
+    :q,
+    :tag,
+    :triaged,
+    :since,
+    :until,
     :limit,
     :after
   ]

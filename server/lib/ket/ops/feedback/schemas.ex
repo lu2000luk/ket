@@ -68,7 +68,13 @@ defmodule Ket.Ops.Feedback.Item do
           language: %Schema{type: :string, nullable: true}
         }
       },
-      cluster_id: @id,
+      cluster_id: %Schema{type: :string, nullable: true, description: "`fcl_` id (AI clustering)"},
+      survey_id: %Schema{
+        type: :string,
+        nullable: true,
+        description: "`srv_` id of a survey response"
+      },
+      ai_triaged_at: %Schema{type: :string, format: :"date-time", nullable: true},
       inserted_at: %Schema{type: :string, format: :"date-time"},
       updated_at: %Schema{type: :string, format: :"date-time"}
     }
@@ -117,6 +123,8 @@ defmodule Ket.Ops.Feedback.Item do
           language: nil
         },
         cluster_id: nil,
+        survey_id: nil,
+        ai_triaged_at: nil,
         inserted_at: "2026-11-21T10:00:00.000000Z",
         updated_at: "2026-11-21T10:00:00.000000Z"
       },
