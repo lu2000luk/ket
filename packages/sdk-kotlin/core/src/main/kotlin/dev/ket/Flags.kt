@@ -178,6 +178,7 @@ public class KetFlags internal constructor(private val k: Ket.Internals) {
                 put("\$flag", f.key)
                 f.variant?.let { put("\$variant", it) }
                 put("\$reason", f.reason)
+                f.reasonDetail?.let { put("\$reason_detail", it) }
                 f.ruleId?.let { put("\$rule_id", it) }
                 f.flagVersion?.let { put("\$flag_version", it) }
                 put("\$unit", unit)

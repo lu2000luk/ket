@@ -65,6 +65,7 @@ const parse = (key: string, f: Record<string, unknown>): Details => {
   }
   const fv = f.fv ?? f.flagVersion;
   if (typeof fv === "number") out.flagVersion = fv;
+  if (typeof f.policyModel === "number") out.policyModel = f.policyModel;
   if (f.track === false) out.track = false; // exposure tracking off for this flag
   return out as unknown as Details;
 };
@@ -346,6 +347,9 @@ export function createFlags(d: FlagDeps): FlagsInternal {
       ...(f.flagId ? { $flag_id: f.flagId } : {}),
       ...(f.variant !== undefined ? { $variant: f.variant } : {}),
       $reason: f.reason,
+      // a policy result is TARGETING_MATCH with the arm in the detail; the fit classifies by both (05 §8.6.3)
+      ...(f.reasonDetail ? { $reason_detail: f.reasonDetail } : {}),
+      ...(f.policyModel !== undefined ? { $policy_model: f.policyModel } : {}),
       ...(f.ruleId ? { $rule_id: f.ruleId } : {}),
       ...(f.flagVersion !== undefined ? { $flag_version: f.flagVersion } : {}),
       ...(f.experimentId ? { $experiment_id: f.experimentId } : {}),

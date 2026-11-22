@@ -310,6 +310,7 @@ defmodule KetSdk.Flags do
           {"$flag_id", r.flag_id},
           {"$variant", r.variant},
           {"$reason", r.reason},
+          {"$reason_detail", r.reason_detail},
           {"$rule_id", r.rule_id},
           {"$flag_version", r.flag_version},
           {"$experiment_id", r.experiment_id},

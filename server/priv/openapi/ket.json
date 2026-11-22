@@ -6610,6 +6610,12 @@
                 "x-struct": null,
                 "x-validate": null
               },
+              "skipped": {
+                "description": "users whose entry can never be written (User Store quota or invalid value)",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
               "watermark": {
                 "type": "integer",
                 "x-struct": null,

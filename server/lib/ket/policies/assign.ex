@@ -35,6 +35,7 @@ defmodule Ket.Policies.Assign do
           scored: non_neg_integer(),
           changed: non_neg_integer(),
           written: non_neg_integer(),
+          skipped: non_neg_integer(),
           watermark: non_neg_integer()
         }
 
@@ -54,14 +55,15 @@ defmodule Ket.Policies.Assign do
          {:ok, _} <- Compute.query(ctx, insert_scored(spec, ctx, meta, by), params),
          {:ok, _} <- stale(spec, ctx, meta, params),
          {:ok, scored, changed} <- counts(ctx, params),
-         {:ok, written} <-
-           if(spec[:write_kv] == false, do: {:ok, 0}, else: write_kv(spec, ctx, params)) do
+         {:ok, {written, skipped}} <-
+           if(spec[:write_kv] == false, do: {:ok, {0, 0}}, else: write_kv(spec, ctx, params)) do
       {:ok,
        %{
          run_ms: spec.now_ms,
          scored: scored,
          changed: changed,
          written: written,
+         skipped: skipped,
          watermark: max(wmax, spec.watermark || 0)
        }}
     end
@@ -343,9 +345,9 @@ defmodule Ket.Policies.Assign do
 
   # ---- the User Store writes, for changed users only ----
 
-  defp write_kv(spec, ctx, params), do: write_kv(spec, ctx, params, nil, 0)
+  defp write_kv(spec, ctx, params), do: write_kv(spec, ctx, params, nil, {0, 0})
 
-  defp write_kv(spec, ctx, params, after_u, acc) do
+  defp write_kv(spec, ctx, params, after_u, {acc, skip}) do
     sql = """
     SELECT toString(user_id), mapKeys(assignment), mapValues(assignment) FROM #{ctx.database}.policy_assignments
     WHERE env_id = {env:UUID} AND policy_id = {pol:UUID} AND ts = fromUnixTimestamp64Milli({run:Int64}, 'UTC')
@@ -357,20 +359,22 @@ defmodule Ket.Policies.Assign do
     params = Map.put(params, "after", after_u || "00000000-0000-0000-0000-000000000000")
 
     with {:ok, %{rows: rows}} <- Compute.query(ctx, sql, params),
-         :ok <- put_all(spec, rows) do
-      n = acc + length(rows)
+         {:ok, s} <- put_all(spec, rows) do
+      tot = {acc + length(rows) - s, skip + s}
 
       if length(rows) == @page,
-        do: write_kv(spec, ctx, params, hd(List.last(rows)), n),
-        else: {:ok, n}
+        do: write_kv(spec, ctx, params, hd(List.last(rows)), tot),
+        else: {:ok, tot}
     end
   end
 
+  # a user the write can never succeed for (User Store quota, invalid value) is skipped and counted; any other
+  # failure (unavailable, timeout) fails the run so the job retries it
   defp put_all(spec, rows) do
     key = "$policy." <> spec.policy.key
     idem = "policy:#{spec.policy.id}:#{spec.now_ms}"
 
-    failed =
+    res =
       rows
       |> Task.async_stream(
         fn [u, ks, vs] ->
@@ -389,10 +393,16 @@ defmodule Ket.Policies.Assign do
         timeout: 60_000,
         on_timeout: :kill_task
       )
-      |> Enum.count(&(not match?({:ok, {:ok, _}}, &1)))
+      |> Enum.frequencies_by(fn
+        {:ok, {:ok, _}} -> :ok
+        {:ok, {:error, %Ket.Error{code: :invalid_input}}} -> :skipped
+        _ -> :failed
+      end)
+
+    failed = Map.get(res, :failed, 0)
 
     if failed == 0,
-      do: :ok,
+      do: {:ok, Map.get(res, :skipped, 0)},
       else:
         {:error,
          Ket.Error.new(:unavailable, "#{failed} User Store writes of the assignment run failed")}

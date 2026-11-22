@@ -365,6 +365,7 @@ func (f *Flags) expose(ctx context.Context, ec EvalContext, r Details, src strin
 	add("$flag_id", r.FlagID)
 	add("$variant", r.Variant)
 	add("$reason", r.Reason)
+	add("$reason_detail", r.ReasonDetail)
 	add("$rule_id", r.RuleID)
 	if r.FlagVersion != 0 {
 		p = append(p, wire.Prop{Key: "$flag_version", Value: r.FlagVersion})

@@ -218,7 +218,7 @@ defmodule Ket.Policies do
   def start(env_id, ref, _attrs \\ %{}) do
     with {:ok, p} <- get(env_id, ref),
          :ok <- from(p, [:draft, :paused, :halted], "start") do
-      move(p, %{status: serving_status(p), halt_reason: nil})
+      p |> move(%{status: serving_status(p), halt_reason: nil}) |> assign_if_active()
     end
   end
 
@@ -235,8 +235,16 @@ defmodule Ket.Policies do
   def resume(env_id, ref, _attrs \\ %{}) do
     with {:ok, p} <- get(env_id, ref),
          :ok <- from(p, [:paused, :halted], "resume"),
-         do: move(p, %{status: serving_status(p), halt_reason: nil})
+         do: p |> move(%{status: serving_status(p), halt_reason: nil}) |> assign_if_active()
   end
+
+  # a policy that lands on active serves only after an assignment run: queue one now, not at the next :47
+  defp assign_if_active({:ok, %Policy{status: :active} = p}) do
+    enqueue_assign(p, if(p.assigned_model == p.current_model, do: :incremental, else: :full))
+    {:ok, p}
+  end
+
+  defp assign_if_active(res), do: res
 
   @doc """
   Halts a policy: every user gets the fallback; `attrs` `reason` (default `manual`) and `note` go to
@@ -430,6 +438,8 @@ defmodule Ket.Policies do
       fitted_at: now
     }
 
+    # the fit ran on a policy read minutes ago: follow the status as it is now (a pause/halt meanwhile stays)
+    p = Repo.get!(Policy, p.id)
     changes = moved(p, attrs.diagnostics["state"], version, now)
 
     with {:ok, m} <- model |> Ecto.Changeset.change() |> Repo.insert() |> result(),
