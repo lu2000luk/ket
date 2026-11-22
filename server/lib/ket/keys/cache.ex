@@ -2,10 +2,12 @@ defmodule Ket.Keys.Cache do
   @moduledoc """
   Per-node key tables, and the server that applies the `keys:all` broadcasts (`Ket.Keys`) and keeps them in sync.
 
-  `:ket_keys_by_hash` rows: `{hash, actor, key_id, org_id, project_id, env_id, expires_at_us, surfaces}` (`surfaces`:
-  the R-19 subset of `rest`, `mcp`, `git` the key may be used on, 01 §4.3).
+  `:ket_keys_by_hash` rows: `{hash, actor, key_id, org_id, project_id, env_id, expires_at_us, limits}`. `limits` is
+  `{surfaces, cidrs}` for the R-19 restricted kinds (`pat`, `sat`, `sk`; 01 §4.3: the subset of `rest`, `mcp`, `git`,
+  `sdk` the key may be used on and its compiled IP allowlist) and `:any` for the others. The actor carries the
+  compiled grants (`Ket.Keys.Grants`).
   `:ket_identity` rows: `{env_id, [{kid, secret}], require_verified_identity, version}` (`environments.config_version`) for Ket user tokens (01 §4.7).
-  `:ket_keys_used` collects `{key_id, last_used_us}`, flushed to `api_keys.last_used_at` every 60 s.
+  `:ket_keys_used` collects `{key_id, last_used_us, ip}`, flushed to `api_keys.last_used_at`/`last_used_ip` every 60 s.
   `:ket_keys_dead` holds `{hash | {scope, id}, monotonic_ms}` for revoked keys and evicted scopes, so a reload that read
   the DB before the revocation committed, or a `{:put}` that arrives late, cannot bring them back.
 
@@ -13,13 +15,15 @@ defmodule Ket.Keys.Cache do
   The server never touches the DB itself: reloads and flushes run in tasks, so broadcasts apply at once even while the
   DB is slow or locked.
 
-  Anti-entropy (01 §5.5): every 10 s a cheap fingerprint (`max(inserted_at)`, `max(revoked_at)` of `api_keys`, newest
+  Anti-entropy (01 §5.5): every 10 s a cheap fingerprint (`max(inserted_at)`, `max(revoked_at)`, `max(updated_at)` of `api_keys`, newest
   `deleted_at` of orgs, projects, environments) is read and the snapshot reloaded only when it moved; every
   30th cycle and after a `:nodeup` (jittered) the snapshot is reloaded in full.
   """
   use GenServer
   import Ecto.Query, only: [from: 2]
   require Logger
+
+  alias Ket.Keys.{Grants, Key}
 
   @by_hash :ket_keys_by_hash
   @used :ket_keys_used
@@ -66,20 +70,45 @@ defmodule Ket.Keys.Cache do
     :ok
   end
 
-  @doc "Builds a table row from a `Ket.Keys.Key` (the one place `scopes: [\"all\"]` becomes `:all`)."
-  def row(key, project_id) do
+  @doc """
+  Builds a table row from a `Ket.Keys.Key` (the one place `scopes: ["all"]` becomes `:all`). `env_projects`
+  (`env_…` → `prj_…`) lets env-scoped grants reach project-level resources. A key with `grants` ignores its
+  legacy `scopes`; a key without keeps the legacy `scopes`/`env_ids` path unchanged (01 §4.5). A malformed grant
+  list loads as no permission and counts on `[:ket, :keys, :invalid_grants]`.
+  """
+  def row(key, project_id, env_projects \\ %{}) do
     actor = %Ket.Actor{
       kind: actor_kind(key.kind),
-      id: if(key.kind == :pat, do: key.member_id, else: key.id),
+      # rotation keeps the audit identity: the family (01 §4.3)
+      id: if(key.kind == :pat, do: key.member_id, else: key.family_id || key.id),
       org_id: key.org_id,
       on_behalf_of: if(key.kind in [:mcp, :agt], do: key.member_id),
-      scopes: if(key.scopes == ["all"], do: :all, else: key.scopes),
+      scopes: if(key.scopes == ["all"] or key.grants != nil, do: :all, else: key.scopes),
       env_ids: if(key.env_id, do: [key.env_id], else: :all),
-      key_kind: key.kind
+      key_kind: key.kind,
+      grants: grants(key, env_projects)
     }
 
+    limits =
+      if key.kind in Key.restricted_kinds(),
+        do: {List.wrap(key.surfaces), Grants.compile_cidrs(key.ip_allow)},
+        else: :any
+
     expires = key.expires_at && DateTime.to_unix(key.expires_at, :microsecond)
-    {key.token_hash, actor, key.id, key.org_id, project_id, key.env_id, expires, key.surfaces}
+    {key.token_hash, actor, key.id, key.org_id, project_id, key.env_id, expires, limits}
+  end
+
+  defp grants(%{grants: nil}, _env_projects), do: :all
+
+  defp grants(%{grants: grants}, env_projects) do
+    case Grants.compile(grants, env_projects) do
+      :invalid ->
+        :telemetry.execute([:ket, :keys, :invalid_grants], %{count: 1}, %{})
+        %{}
+
+      compiled ->
+        compiled
+    end
   end
 
   defp actor_kind(kind) when kind in [:pk, :sk, :vk], do: :api_key
@@ -91,9 +120,9 @@ defmodule Ket.Keys.Cache do
   # a missing table (owner restarting) fails closed instead of raising
   def fetch(hash) do
     case :ets.lookup(@by_hash, hash) do
-      [{stored, actor, key_id, _, _, _, expires, surfaces}] ->
+      [{stored, actor, key_id, _, _, _, expires, limits}] ->
         if :crypto.hash_equals(stored, hash),
-          do: {:ok, actor, key_id, expires, surfaces},
+          do: {:ok, actor, key_id, expires, limits},
           else: :error
 
       [] ->
@@ -113,8 +142,8 @@ defmodule Ket.Keys.Cache do
     ArgumentError -> :error
   end
 
-  def touch(key_id) do
-    :ets.insert(@used, {key_id, System.os_time(:microsecond)})
+  def touch(key_id, ip \\ nil) do
+    :ets.insert(@used, {key_id, System.os_time(:microsecond), ip})
   rescue
     ArgumentError -> :error
   end
@@ -210,6 +239,11 @@ defmodule Ket.Keys.Cache do
       ),
       set: [last_used_at: ts]
     )
+
+    # one update per peer IP: keys mostly call from few addresses
+    for {ip, group} <- Enum.group_by(entries, &elem(&1, 2), &elem(&1, 0)), is_binary(ip) do
+      Ket.Repo.update_all(from(k in Ket.Keys.Key, where: k.id in ^group), set: [last_used_ip: ip])
+    end
 
     length(entries)
   rescue
@@ -329,7 +363,12 @@ defmodule Ket.Keys.Cache do
   end
 
   defp fingerprint do
-    keys = Ket.Repo.one(from(k in Ket.Keys.Key, select: {max(k.inserted_at), max(k.revoked_at)}))
+    keys =
+      Ket.Repo.one(
+        from(k in Ket.Keys.Key,
+          select: {max(k.inserted_at), max(k.revoked_at), max(k.updated_at)}
+        )
+      )
 
     scopes =
       for t <- ["orgs", "projects", "environments"],

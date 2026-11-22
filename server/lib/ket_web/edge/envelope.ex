@@ -29,7 +29,9 @@ defmodule KetWeb.Edge.Envelope do
   def call(conn, kind) do
     conn = fetch_query_params(conn)
 
-    with {:ok, auth} <- Ingest.early_auth(token(conn), :envelope),
+    ip = Ingest.client_ip(conn.remote_ip, header(conn, "x-forwarded-for"))
+
+    with {:ok, auth} <- Ingest.early_auth(token(conn), :envelope, ip),
          :ok <- length_ok(conn),
          %Plug.Conn{} = conn <- Inflight.run(fn -> run(conn, kind, auth) end) do
       conn

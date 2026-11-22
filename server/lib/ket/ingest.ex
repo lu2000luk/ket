@@ -446,22 +446,24 @@ defmodule Ket.Ingest do
 
   # the router authenticates the header/`?k=` key before reading the body and passes the result as `auth`
   defp early_auth(%{auth: auth}), do: {:ok, auth}
-  defp early_auth(req), do: early_auth(req.token, req.endpoint)
+  defp early_auth(req), do: early_auth(req.token, req.endpoint, req[:ip])
 
   @doc """
   Checks the `Authorization`/`?k=` key of a request before its body is read: `{:ok, nil}` when there is none (the
-  key is then in the body), `{:ok, auth}` to pass as the request's `auth`, or the 401/403 error.
+  key is then in the body), `{:ok, auth}` to pass as the request's `auth`, or the 401/403 error. `ip` (the client
+  address) is checked against an `sk` key's R-19 allowlist.
   """
-  @spec early_auth(String.t() | nil, atom() | {:segment, String.t()}) ::
+  @spec early_auth(String.t() | nil, atom() | {:segment, String.t()}, String.t() | nil) ::
           {:ok, map() | nil} | {:error, Error.t()}
-  def early_auth(nil, _endpoint), do: {:ok, nil}
-  def early_auth(token, endpoint), do: authenticate(token, endpoint)
+  def early_auth(token, endpoint, ip \\ nil)
+  def early_auth(nil, _endpoint, _ip), do: {:ok, nil}
+  def early_auth(token, endpoint, ip), do: authenticate(token, endpoint, ip)
 
-  defp late_auth(nil, p, req), do: authenticate(p.token, req.endpoint)
+  defp late_auth(nil, p, req), do: authenticate(p.token, req.endpoint, req[:ip])
   defp late_auth(auth, _p, _req), do: {:ok, auth}
 
-  defp authenticate(token, endpoint) do
-    case Ket.Keys.authenticate_public(token) do
+  defp authenticate(token, endpoint, ip) do
+    case Ket.Keys.authenticate_public(token, ip) do
       {:ok, %{kind: :pk}} when endpoint == :import ->
         {:error, Error.new(:forbidden, "this endpoint needs a secret key")}
 
@@ -491,7 +493,7 @@ defmodule Ket.Ingest do
 
   defp parse(req, early) do
     with {:ok, data} <- Decompress.run(req.encoding, req.body, @max_inflated) |> wire_error(),
-         {:ok, scanned} <- scan_key(req.endpoint, early, data),
+         {:ok, scanned} <- scan_key(req.endpoint, early, data, req[:ip]),
          {:ok, json} <- json(data),
          {:ok, token, batch} <- shape(req.endpoint, json, req[:sent_at]),
          :ok <- same_key(scanned, token) do
@@ -500,21 +502,21 @@ defmodule Ket.Ingest do
   end
 
   # a body that carries its key (PostHog, Segment's `writeKey`): authenticated before the JSON decoder runs
-  defp scan_key(endpoint, nil, data) when endpoint == :posthog or is_tuple(endpoint) do
+  defp scan_key(endpoint, nil, data, ip) when endpoint == :posthog or is_tuple(endpoint) do
     found =
       @key_scan
       |> Regex.scan(data)
       |> Enum.map(&hd/1)
       |> Enum.uniq()
       |> Enum.take(3)
-      |> Enum.find(&match?({:ok, _}, authenticate(&1, endpoint)))
+      |> Enum.find(&match?({:ok, _}, authenticate(&1, endpoint, ip)))
 
     if found,
       do: {:ok, found},
       else: {:error, Error.new(:unauthenticated, "missing or invalid key")}
   end
 
-  defp scan_key(_endpoint, _early, _data), do: {:ok, nil}
+  defp scan_key(_endpoint, _early, _data, _ip), do: {:ok, nil}
 
   # the authenticated key must be the one the body names, not merely appear in it
   defp same_key(nil, _token), do: :ok

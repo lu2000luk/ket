@@ -68,6 +68,7 @@ defmodule Ket.Ops.Flags.Diff do
     revisions (name, variants, schema, lifecycle...).
     """,
     permission: "flags:read",
+    resource_key: {:flag, :key},
     scope: :environment,
     input: Input,
     output: Output,

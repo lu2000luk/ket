@@ -83,8 +83,8 @@ defmodule Ket.Scripts.GitRemotes do
     end
   end
 
-  # the link acts as its creator, whose permissions count on every sync (03 §21.6)
-  # shortcut: only member creators; a service-account key with grants (#145) plugs in here
+  # the link acts as its creator, whose permissions count on every sync (03 §21.6): a member, or the key (a sat's
+  # rotation family) it was created with, with its grants as they are now (R-19)
   defp creator(%Remote{created_by: "mem_" <> _ = id}, project) do
     actor = %Actor{kind: :member, id: id, org_id: project.org_id}
 
@@ -92,6 +92,18 @@ defmodule Ket.Scripts.GitRemotes do
       is_nil(Tenancy.get_member(id)) -> {:error, "the link creator is no longer a member"}
       not Git.can_write?(actor, project) -> {:error, "the link creator lost scripts:write"}
       true -> {:ok, actor}
+    end
+  end
+
+  defp creator(%Remote{created_by: "key_" <> _ = id}, project) do
+    case Ket.Keys.family_actor(project.org_id, id) do
+      {:ok, actor} ->
+        if Git.can_write?(actor, project),
+          do: {:ok, actor},
+          else: {:error, "the link's key lost scripts:write"}
+
+      :error ->
+        {:error, "the link's key is revoked or expired"}
     end
   end
 

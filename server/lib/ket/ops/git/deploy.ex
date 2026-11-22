@@ -439,6 +439,7 @@ defmodule Ket.Ops.Git.BranchesPromote do
     approval or the caller lacks scripts:grant for new capabilities.
     """,
     permission: "scripts:deploy",
+    resource_key: {:branch, :list},
     scope: :environment,
     input: Input,
     output: Schemas.RefResult,

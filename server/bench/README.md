@@ -16,3 +16,5 @@ only) and run only when a developer is deciding a move: `just bench native`, or 
 `clone.exs` (50 scripts / 5 MB), in process through `KetWeb.PathDispatch`; `remote_sync.exs` (R20: a linked-remote sync from a local bare repo served by `git upload-pack`, needs `git`). Not in the `bench-micro` gate; run on request:
 `cd server && KET_APP_DB_URL=file:/tmp/ket-bench-git/app.db MIX_ENV=test mix run bench/git/<name>.exs [quick]` (Windows:
 `KET_APP_DB_URL=file:/tmp/ket-bench-git/app.db MIX_ENV=test scripts/dmix run bench/git/<name>.exs`).
+
+`authz.exs`: P29 (R-19, #145) API key authenticate + grant check for a key with 50 grants and a 20-CIDR allowlist, in memory (no DB). `cd server && MIX_ENV=test mix run --no-start bench/authz.exs` (Windows: `MIX_ENV=test scripts/dmix run --no-start bench/authz.exs`).

@@ -81,6 +81,15 @@ defmodule Ket.Op do
               default: nil,
               doc:
                 "nil or `%{since: Date.t(), sunset: Date.t() | nil}`: `Deprecation`/`Sunset` headers (08 §3.2)"
+            ],
+            resource_key: [
+              type: :any,
+              default: nil,
+              doc:
+                "R-19 name matcher (01 §4.5): `{matcher, field}` (an input field holds the name), " <>
+                  "`{matcher, {mod, fun}}` (`fun.(input, target)` returns it) or `{matcher, :list}` (a list Op " <>
+                  "that narrows its result with `Ket.Authz.filter_keys/6`); matchers flag, script, branch, " <>
+                  "insight, dashboard"
             ]
           )
 
@@ -131,6 +140,9 @@ defmodule Ket.Op do
         raise ArgumentError,
               "#{inspect(module)}: deprecated must be %{since: Date, sunset: Date | nil}"
 
+      not valid_resource_key?(op.resource_key) ->
+        raise ArgumentError, "#{inspect(module)}: bad resource_key #{inspect(op.resource_key)}"
+
       true ->
         op
     end
@@ -140,6 +152,15 @@ defmodule Ket.Op do
   defp deprecation?(%{since: %Date{}, sunset: %Date{}}), do: true
   defp deprecation?(%{since: %Date{}} = d), do: Map.get(d, :sunset) == nil
   defp deprecation?(_), do: false
+
+  @matchers ~w(flag script branch insight dashboard)a
+
+  defp valid_resource_key?(nil), do: true
+
+  defp valid_resource_key?({m, f}) when m in @matchers,
+    do: f == :list or is_atom(f) or match?({mod, fun} when is_atom(mod) and is_atom(fun), f)
+
+  defp valid_resource_key?(_), do: false
 
   @doc "The input struct as a map without the fields the caller left out (nil)."
   @spec params(struct()) :: map()

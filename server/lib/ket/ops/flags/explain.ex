@@ -77,6 +77,7 @@ defmodule Ket.Ops.Flags.Explain do
     deciding one. An unknown key gives reason ERROR, error_code FLAG_NOT_FOUND.
     """,
     permission: "flags:read",
+    resource_key: {:flag, :key},
     scope: :environment,
     input: Input,
     output: Output,

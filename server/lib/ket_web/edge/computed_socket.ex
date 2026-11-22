@@ -120,8 +120,8 @@ defmodule KetWeb.Edge.ComputedSocket do
   defp op("auth", %{"key" => key} = f, st) when is_binary(key) do
     token = if is_binary(f["token"]), do: f["token"]
 
-    with {:ok, k} <- Keys.authenticate_public(key),
-         auth = Map.merge(k, %{token: key, user_token: token}),
+    with {:ok, k} <- Keys.authenticate_public(key, st.ip),
+         auth = Map.merge(k, %{token: key, ip: st.ip, user_token: token}),
          {:ok, s, out} <- authenticate(st, auth) do
       reply(Enum.map(out, &frame/1), %{st | stream: s})
     else

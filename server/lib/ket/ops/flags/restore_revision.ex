@@ -31,6 +31,7 @@ defmodule Ket.Ops.Flags.RestoreRevision do
     kept and the restore itself can be undone the same way. Preview with flags.dry_run (revision).
     """,
     permission: "flags:write",
+    resource_key: {:flag, :key},
     scope: :environment,
     input: Input,
     output: EnvFlag,

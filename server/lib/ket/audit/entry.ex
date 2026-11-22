@@ -9,6 +9,9 @@ defmodule Ket.Audit.Entry do
     field :actor_kind, :string
     field :actor_id, :string
     field :on_behalf_of, :string
+    # R-19: the authenticating api_keys row and the surface it came over (01 §4.6)
+    field :key_id, Ket.ID.Type, prefix: "key"
+    field :via, :string
     field :op, :string
     field :resource_type, :string
     field :resource_id, :string
@@ -27,7 +30,7 @@ defmodule Ket.Audit.Entry do
       attrs,
       @required ++
         [:project_id, :env_id, :on_behalf_of, :resource_id, :changes] ++
-        [:request_id, :ip, :user_agent]
+        [:request_id, :ip, :user_agent, :key_id, :via]
     )
     |> validate_required(@required)
   end

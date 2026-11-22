@@ -10,18 +10,23 @@ defmodule Ket.Keys do
   `keys:<hash8>`, since a node would need a subscription per key to hear those. Anti-entropy: `Ket.Keys.Cache`
   re-checks the DB every 10 s (01 §5.5) and reloads in full every ~5 min and after a node reconnects.
   """
-  use Boundary, deps: [Ket.Actor, Ket.ID, Ket.Repo, Ket.Types.JSON], exports: [Cache, UserToken]
+  use Boundary,
+    deps: [Ket.Actor, Ket.ID, Ket.Repo, Ket.Types.JSON],
+    exports: [Cache, Grants, Key, UserToken]
 
   import Ecto.Query
 
-  alias Ket.Keys.{Cache, Key, UserToken}
+  alias Ket.Keys.{Cache, Grants, Key, UserToken}
   alias Ket.Repo
+  alias Ket.Repo.Page
 
   @doc """
   Creates a key and returns its plaintext (shown once). Needs `:kind`, `:org_id`, `:name`; `:env_id` for
   `pk`/`sk`/`vk`; `:member_id` for `pat`/`mcp`/`mcr`/`agt`, which also need `:expires_at` within their lifetime
-  (`pat` 1 y, `mcp` 1 h, `mcr` 30 d, `agt` 2 h). Optional `:scopes`, `:surfaces`, `:client_id`, `:created_by`. The
-  environment, member and client must belong to `:org_id`. `mcr` rows are stored but never authenticate (01 4.3).
+  (`pat` 1 y, `mcp` 1 h, `mcr` 30 d, `agt` 2 h; `sat`, `sk`, `pk` may expire, R-19). Optional `:scopes`, `:grants`
+  (`pat`/`sat`/`sk`; required for `sat`), `:ip_allow`, `:surfaces`, `:description`, `:client_id`, `:created_by`,
+  `:family_id`, `:rotated_from`. The environment, member and client must belong to `:org_id`. `mcr` rows are stored
+  but never authenticate (01 4.3). The creator ceiling (01 §4.5) is the `keys.create` Op's check, not this one's.
   """
   @spec issue(map()) :: {:ok, String.t(), Key.t()} | {:error, Ecto.Changeset.t() | :not_live}
   def issue(attrs) do
@@ -134,42 +139,176 @@ defmodule Ket.Keys do
     end
   end
 
+  @surface_atoms %{"rest" => :rest, "mcp" => :mcp, "git" => :git, "sdk" => :sdk}
+
   @doc """
   ETS-only authentication: the actor, or `:error` for anything unusable (unknown, revoked, expired, malformed).
-  `surface` (`"git"`, `"rest"`, `"mcp"`): the key's `surfaces` must contain it (R-19, 01 §4.3); nil skips the check.
-  shortcut: git and REST (`KetWeb.OpsRouter`) pass theirs; MCP checks its own with the #145 grants.
+  R-19 key restrictions of `pat`/`sat`/`sk` (01 §4.3): `surface` (`"rest"`, `"mcp"`, `"git"`, `"sdk"` = the edge
+  endpoints) must be in the key's `surfaces` (nil skips that check: internal callers), and `ip` (the peer address as
+  `Ket.Ingest.client_ip/2` resolves it, `KET_INGEST_TRUSTED_PROXIES`) must be inside its `ip_allow` when that is not
+  empty; an unknown ip (nil) fails a non-empty allowlist. The actor gets `key_id` and `via` (the surface).
   """
-  @spec authenticate(term(), String.t() | nil) :: {:ok, Ket.Actor.t()} | :error
-  def authenticate(token, surface \\ nil)
+  @spec authenticate(term(), String.t() | nil, String.t() | nil) :: {:ok, Ket.Actor.t()} | :error
+  def authenticate(token, surface \\ nil, ip \\ nil)
 
-  def authenticate(token, surface) when is_binary(token) do
+  def authenticate(token, surface, ip) when is_binary(token) do
     with true <- valid_format?(token),
          digest = hash(token),
-         {:ok, actor, key_id, expires_at, surfaces} <- Cache.fetch(digest),
+         {:ok, actor, key_id, expires_at, limits} <- Cache.fetch(digest),
          false <- expired?(expires_at),
-         true <- is_nil(surface) or surface in List.wrap(surfaces) do
-      Cache.touch(key_id)
-      {:ok, %{actor | key_id: key_id}}
+         true <- allowed?(limits, surface, ip) do
+      Cache.touch(key_id, ip)
+      {:ok, %{actor | key_id: key_id, via: Map.get(@surface_atoms, surface)}}
     else
       _ -> :error
     end
   end
 
-  def authenticate(_, _), do: :error
+  def authenticate(_, _, _), do: :error
+
+  defp allowed?(:any, _surface, _ip), do: true
+
+  defp allowed?({surfaces, cidrs}, surface, ip),
+    do: (is_nil(surface) or surface in surfaces) and Grants.ip_allowed?(cidrs, ip)
 
   @doc """
-  `authenticate/1` for the edge: only `pk` and `sk` keys, as `%{kind, env_id, org_id, key_id}`; anything else is `:error`.
+  `authenticate/3` for the edge (surface `sdk`): only `pk` and `sk` keys, as `%{kind, env_id, org_id, key_id}`;
+  anything else is `:error`. `ip` is checked against an `sk` key's allowlist (`pk` ignores it).
   """
-  @spec authenticate_public(term()) ::
+  @spec authenticate_public(term(), String.t() | nil) ::
           {:ok, %{kind: :pk | :sk, env_id: String.t(), org_id: String.t(), key_id: String.t()}}
           | :error
-  def authenticate_public(token) do
-    case authenticate(token) do
+  def authenticate_public(token, ip \\ nil) do
+    case authenticate(token, "sdk", ip) do
       {:ok, %{key_kind: kind, env_ids: [env_id]} = actor} when kind in [:pk, :sk] ->
         {:ok, %{kind: kind, env_id: env_id, org_id: actor.org_id, key_id: actor.key_id}}
 
       _ ->
         :error
+    end
+  end
+
+  @doc """
+  The key rows of `org_id` (metadata, never a token), newest first, `limit`/`after` paged (01 §9.4). Opts: `kind`,
+  `env_id`, `revoked` (include revoked keys, default false), `kinds` (default every kind but `mcr`).
+  """
+  @spec list(String.t(), keyword()) :: {:ok, {[Key.t()], String.t() | nil}} | {:error, term()}
+  def list(org_id, opts \\ []) do
+    kinds =
+      if opts[:kind], do: [opts[:kind]], else: opts[:kinds] || List.delete(Key.kinds(), :mcr)
+
+    q = from(k in Key, where: k.org_id == ^org_id and k.kind in ^kinds)
+    q = if opts[:env_id], do: from(k in q, where: k.env_id == ^opts[:env_id]), else: q
+    q = if opts[:revoked], do: q, else: from(k in q, where: is_nil(k.revoked_at))
+    Page.query(q, [desc: :inserted_at, desc: :id], opts[:limit], opts[:after])
+  end
+
+  @doc "One key row of `org_id` by id, or nil."
+  @spec get(String.t(), String.t()) :: Key.t() | nil
+  def get(org_id, key_id) do
+    case Ecto.Type.cast(Key.__schema__(:type, :id), key_id) do
+      {:ok, id} -> Repo.one(from(k in Key, where: k.id == ^id and k.org_id == ^org_id))
+      :error -> nil
+    end
+  end
+
+  @doc """
+  Changes a live key's name, description, grants, IP allowlist or surfaces (`Key.update_changeset/2`) and puts the
+  new row on every node. The caller (the `keys.update` Op) checks that grants only shrink.
+  """
+  @spec update(Key.t(), map()) :: {:ok, Key.t()} | {:error, Ecto.Changeset.t() | :not_live}
+  def update(%Key{revoked_at: nil} = key, attrs) do
+    Repo.transact_write(fn ->
+      with {:ok, key} <- Repo.update(Key.update_changeset(key, attrs)), do: republish(key)
+    end)
+  end
+
+  def update(_key, _attrs), do: {:error, :not_live}
+
+  # the changed row on every node (after the outermost commit)
+  defp republish(key) do
+    with {:ok, row} <- live_row(key) do
+      if row, do: broadcast({:put, row})
+      {:ok, key}
+    end
+  end
+
+  @doc """
+  Rotation (01 §4.3): a new token with the same kind, grants, restrictions and `family_id`; the old row's
+  `expires_at` becomes `min(expires_at, now + grace_s)`. Returns the new plaintext once.
+  """
+  @spec rotate(Key.t(), non_neg_integer(), String.t() | nil) ::
+          {:ok, String.t(), Key.t()} | {:error, Ecto.Changeset.t() | :not_live}
+  def rotate(%Key{revoked_at: nil} = old, grace_s, created_by) do
+    until = DateTime.add(DateTime.utc_now(), grace_s, :second)
+
+    ends =
+      if old.expires_at && DateTime.compare(old.expires_at, until) == :lt,
+        do: old.expires_at,
+        else: until
+
+    attrs =
+      old
+      |> Map.take(
+        [:kind, :org_id, :env_id, :client_id, :member_id, :name, :description, :scopes] ++
+          [:grants, :ip_allow, :surfaces, :expires_at]
+      )
+      |> Map.merge(%{
+        family_id: old.family_id || old.id,
+        rotated_from: old.id,
+        created_by: created_by
+      })
+
+    Repo.transact_write(fn ->
+      with {:ok, token, new} <- issue(attrs),
+           {:ok, old} <- Repo.update(Key.update_changeset(old, %{expires_at: ends})),
+           {:ok, _} <- republish(old),
+           do: {:ok, {token, new}}
+    end)
+    |> case do
+      {:ok, {token, new}} -> {:ok, token, new}
+      error -> error
+    end
+  end
+
+  def rotate(_key, _grace_s, _created_by), do: {:error, :not_live}
+
+  @doc """
+  What a stored key acts as, built from the DB like its cache row (`keys.check`): `{:ok, actor, expires_at_us,
+  limits}` (`limits` as in `Ket.Keys.Cache`), or `:error` when it is revoked or its org, project or env is gone.
+  """
+  @spec actor(Key.t()) :: {:ok, Ket.Actor.t(), integer() | nil, term()} | :error
+  def actor(%Key{kind: :mcr}), do: :error
+
+  def actor(%Key{id: id}) do
+    case load(id) do
+      [{_, actor, ^id, _, _, _, expires, limits}] -> {:ok, %{actor | key_id: id}, expires, limits}
+      _ -> :error
+    end
+  end
+
+  @doc """
+  The actor of the newest live, unexpired key of rotation family `family_id` (an audit identity: a key's
+  `family_id`, or its own id before any rotation) in `org_id`; `:error` when there is none. Things a key created
+  (a linked git remote) keep acting as that key across rotations.
+  """
+  @spec family_actor(String.t(), String.t()) :: {:ok, Ket.Actor.t()} | :error
+  def family_actor(org_id, family_id) do
+    with {:ok, fid} <- Ecto.Type.cast(Key.__schema__(:type, :id), family_id) do
+      from(k in Key,
+        where:
+          k.org_id == ^org_id and (k.id == ^fid or k.family_id == ^fid) and is_nil(k.revoked_at),
+        order_by: [desc: k.inserted_at]
+      )
+      |> Repo.all()
+      |> Enum.find_value(:error, &unexpired_actor/1)
+    end
+  end
+
+  defp unexpired_actor(key) do
+    case actor(key) do
+      {:ok, actor, expires, _} -> if not expired?(expires), do: {:ok, actor}
+      :error -> nil
     end
   end
 
@@ -312,9 +451,27 @@ defmodule Ket.Keys do
   @doc false
   # Live keys with the ids the cache needs: keys of a revoked key, a deleted org, environment or project are left out.
   def load(key_id \\ nil) do
-    for {key, project_id} <- live_keys(key_id),
+    keys = live_keys(key_id)
+    envs = if Enum.any?(keys, &env_grants?(elem(&1, 0))), do: env_projects(), else: %{}
+
+    for {key, project_id} <- keys,
         key.kind != :mcr,
-        do: Cache.row(key, project_id && Ket.ID.encode("prj", project_id))
+        do: Cache.row(key, project_id && Ket.ID.encode("prj", project_id), envs)
+  end
+
+  defp env_grants?(%{grants: [_ | _] = gs}),
+    do: Enum.any?(gs, &(is_map(&1) and is_list(&1["envs"])))
+
+  defp env_grants?(_), do: false
+
+  # every live environment's project: env-scoped grants also reach project-level resources (01 §4.5)
+  defp env_projects do
+    from(e in "environments",
+      where: is_nil(e.deleted_at),
+      select: {e.id, e.project_id}
+    )
+    |> Repo.all()
+    |> Map.new(fn {e, p} -> {Ket.ID.encode("env", e), Ket.ID.encode("prj", p)} end)
   end
 
   defp live_keys(key_id) do

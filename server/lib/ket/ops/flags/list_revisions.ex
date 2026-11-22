@@ -68,6 +68,7 @@ defmodule Ket.Ops.Flags.ListRevisions do
     compare two with flags.diff and put one back with flags.restore_revision. Page with before.
     """,
     permission: "flags:read",
+    resource_key: {:flag, :key},
     scope: :environment,
     input: Input,
     output: Output,

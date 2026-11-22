@@ -258,6 +258,82 @@ defmodule KetWeb.GitTest do
                basic("x", pat(other, m))
              ]).status == 401
     end
+
+    test "key grants (R-19): match.branch narrows pushes and visible refs; IP allowlist; read-only keys",
+         c do
+      {c1, objs} = one_commit("a.txt", "one\n")
+      conn = push(push_body([{nil, c1, "refs/heads/main"}], pack: pack_of(objs)))
+      assert lines(conn.resp_body, band: true) == ["unpack ok", "ok refs/heads/main"]
+
+      sat = fn grants, extra ->
+        {:ok, token, _} =
+          Keys.issue(
+            Map.merge(
+              %{kind: :sat, org_id: c.org.id, name: "ci", grants: grants, surfaces: ["git"]},
+              extra
+            )
+          )
+
+        basic("ci", token)
+      end
+
+      feature =
+        sat.([%{perm: "scripts:write", projects: [c.prj.id], match: %{branch: "feature/*"}}], %{})
+
+      {c2, objs2} = one_commit("b.txt", "two\n", [c1])
+
+      conn =
+        push(
+          push_body(
+            [
+              {nil, c2, "refs/heads/feature/a"},
+              {c1, c2, "refs/heads/main"},
+              {nil, c2, "refs/tags/v1"}
+            ],
+            pack: pack_of(objs2)
+          ),
+          feature
+        )
+
+      assert lines(conn.resp_body, band: true) == [
+               "unpack ok",
+               "ok refs/heads/feature/a",
+               "ng refs/heads/main the key's grants do not cover this ref",
+               "ng refs/tags/v1 the key's grants do not cover this ref"
+             ]
+
+      # the key sees only the branches it matches
+      refs =
+        for l <- ls_refs([], feature), [_, "refs/" <> _ = r | _] <- [String.split(l, " ")], do: r
+
+      assert refs == ["refs/heads/feature/a"]
+
+      # a read-only grant: clone yes, push no
+      reader = sat.([%{perm: "scripts:read", projects: [c.prj.id]}], %{})
+
+      assert req(:get, "/acme/app.git/info/refs?service=git-upload-pack", "", [reader, @v2]).status ==
+               200
+
+      assert req(:get, "/acme/app.git/info/refs?service=git-receive-pack", "", [reader]).status ==
+               403
+
+      # a grant on another project, and the IP allowlist (Plug.Test peers are 127.0.0.1)
+      {:ok, other} = Tenancy.create_project(%{org_id: c.org.id, slug: "other", name: "O"})
+      elsewhere = sat.([%{perm: "scripts:write", projects: [other.id]}], %{})
+
+      assert req(:get, "/acme/app.git/info/refs?service=git-upload-pack", "", [elsewhere, @v2]).status ==
+               403
+
+      grant = [%{perm: "scripts:read", projects: "*"}]
+      far = sat.(grant, %{ip_allow: ["10.0.0.0/8"]})
+      near = sat.(grant, %{ip_allow: ["127.0.0.0/8"]})
+
+      assert req(:get, "/acme/app.git/info/refs?service=git-upload-pack", "", [far, @v2]).status ==
+               401
+
+      assert req(:get, "/acme/app.git/info/refs?service=git-upload-pack", "", [near, @v2]).status ==
+               200
+    end
   end
 
   describe "protocol" do

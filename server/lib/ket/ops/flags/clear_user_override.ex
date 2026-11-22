@@ -30,6 +30,7 @@ defmodule Ket.Ops.Flags.ClearUserOverride do
     environment; the user is evaluated by the flag's rules again. Clearing a missing override succeeds.
     """,
     permission: "flags:write",
+    resource_key: {:flag, :key},
     scope: :environment,
     input: Input,
     output: OverrideView,

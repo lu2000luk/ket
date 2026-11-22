@@ -69,9 +69,11 @@ defmodule KetWeb.Edge.Flags do
         _ -> nil
       end
 
-    case Keys.authenticate_public(token) do
+    ip = client_ip(conn)
+
+    case Keys.authenticate_public(token, ip) do
       {:ok, key} ->
-        {:ok, Map.merge(key, %{user_token: header(conn, "ket-user-token"), token: token})}
+        {:ok, Map.merge(key, %{user_token: header(conn, "ket-user-token"), token: token, ip: ip})}
 
       _ ->
         :error
@@ -270,7 +272,7 @@ defmodule KetWeb.Edge.Flags do
   end
 
   defp actor(a) do
-    case Keys.authenticate(a.token) do
+    case Keys.authenticate(a.token, "sdk", a[:ip]) do
       {:ok, actor} -> {:ok, actor}
       :error -> {:error, Error.new(:unauthenticated, "a ket_sk_ key is required")}
     end

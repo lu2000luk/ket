@@ -81,6 +81,7 @@ defmodule Ket.Ops.Scripts.Deploy do
     returns a pending deploy_request instead (ready: false). Undo with scripts.rollback.
     """,
     permission: "scripts:deploy",
+    resource_key: {:script, {Ket.Ops.Scripts.Schemas, :slug}},
     scope: :environment,
     input: Input,
     output: DeployResult,
@@ -170,6 +171,7 @@ defmodule Ket.Ops.Scripts.Rollback do
     stable version. A version with more capabilities than the current grant needs scripts:grant.
     """,
     permission: "scripts:deploy",
+    resource_key: {:script, {Ket.Ops.Scripts.Schemas, :slug}},
     scope: :environment,
     input: Input,
     output: DeployResult,
@@ -231,6 +233,7 @@ defmodule Ket.Ops.Scripts.Promote do
     clock.
     """,
     permission: "scripts:deploy",
+    resource_key: {:script, {Ket.Ops.Scripts.Schemas, :slug}},
     scope: :environment,
     input: Input,
     output: DeployResult,
@@ -293,6 +296,7 @@ defmodule Ket.Ops.Scripts.Pause do
     scripts.resume.
     """,
     permission: "scripts:deploy",
+    resource_key: {:script, {Ket.Ops.Scripts.Schemas, :slug}},
     scope: :environment,
     input: Input,
     output: DeployResult,
@@ -346,6 +350,7 @@ defmodule Ket.Ops.Scripts.Resume do
     again.
     """,
     permission: "scripts:deploy",
+    resource_key: {:script, {Ket.Ops.Scripts.Schemas, :slug}},
     scope: :environment,
     input: Input,
     output: DeployResult,

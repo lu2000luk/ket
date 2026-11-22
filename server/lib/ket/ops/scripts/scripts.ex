@@ -32,6 +32,7 @@ defmodule Ket.Ops.Scripts.List do
     script_deployments.list.
     """,
     permission: "scripts:read",
+    resource_key: {:script, :list},
     scope: :project,
     input: Input,
     output: Output,
@@ -47,10 +48,14 @@ defmodule Ket.Ops.Scripts.List do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
+  def run(actor, input, opts) do
     with {:ok, {ss, next}} <-
-           Store.list_scripts(opts[:target].project_id, Page.opts(input)),
-         do: {:ok, %{scripts: Enum.map(ss, &Schemas.render_script/1), next: next}}
+           Store.list_scripts(opts[:target].project_id, Page.opts(input)) do
+      # R-19: a key whose grants match script slugs sees only those. shortcut: filtered after paging, so a page
+      # may come back short; filter in the query if keys with narrow matchers list large projects
+      ss = Ket.Authz.filter_keys(actor, "scripts:read", opts[:target], "script", ss, & &1.slug)
+      {:ok, %{scripts: Enum.map(ss, &Schemas.render_script/1), next: next}}
+    end
   end
 end
 
@@ -82,6 +87,7 @@ defmodule Ket.Ops.Scripts.Get do
     environment of the project, per track.
     """,
     permission: "scripts:read",
+    resource_key: {:script, {Ket.Ops.Scripts.Schemas, :slug}},
     scope: :project,
     input: Input,
     output: Script,
@@ -154,6 +160,7 @@ defmodule Ket.Ops.Scripts.Create do
     then deploy a ready version per environment with scripts.deploy. A slug in use by a live script is a conflict.
     """,
     permission: "scripts:write",
+    resource_key: {:script, :slug},
     scope: :project,
     input: Input,
     output: Script,
@@ -217,6 +224,7 @@ defmodule Ket.Ops.Scripts.Update do
     the runtime cannot change. Hook handlers keep running under the new slug after the next registry reload.
     """,
     permission: "scripts:write",
+    resource_key: {:script, {Ket.Ops.Scripts.Schemas, :slug}},
     scope: :project,
     input: Input,
     output: Script,
@@ -235,6 +243,7 @@ defmodule Ket.Ops.Scripts.Update do
   @impl true
   def run(actor, input, opts) do
     with {:ok, s} <- Store.get_script(opts[:target].project_id, input.id),
+         :ok <- renamable(actor, input.slug, opts[:target]),
          attrs =
            input
            |> Map.from_struct()
@@ -244,6 +253,15 @@ defmodule Ket.Ops.Scripts.Update do
       changes = for {k, v} <- attrs, Map.get(s, k) != v, into: %{}, do: {k, [Map.get(s, k), v]}
       {:ok, Schemas.render_script(u), changes}
     end
+  end
+
+  # R-19: a key matched to some slugs cannot rename a script out of (or into) its reach
+  defp renamable(_actor, nil, _target), do: :ok
+
+  defp renamable(actor, slug, target) do
+    if Ket.Authz.key_allowed?(actor, "scripts:write", target, {"script", slug}),
+      do: :ok,
+      else: {:error, Ket.Error.new(:forbidden, "the key's grants do not cover slug #{slug}")}
   end
 end
 
@@ -273,6 +291,7 @@ defmodule Ket.Ops.Scripts.Delete do
     once; versions and deployment history are kept. The slug can be reused afterwards.
     """,
     permission: "scripts:write",
+    resource_key: {:script, {Ket.Ops.Scripts.Schemas, :slug}},
     scope: :project,
     input: Input,
     output: Script,
