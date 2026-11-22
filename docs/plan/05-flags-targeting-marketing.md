@@ -1354,6 +1354,8 @@ This plan publishes no TypeScript of its own. Requested and merged into `@ket/sc
 | `messaging.onBeforeSend(fn)` | assignment style **`messaging.beforeSend = async (ctx) => …`** (hook `messaging.beforeSend`, sync 50 ms; `messaging.beforeSend.background` observes only, R-5); no `onX(fn)` registration anywhere |
 | `HookUser` | `interface HookUser extends User { counts; flags; offers }` (also `verified`) |
 
+As built (Milestone C, #67): `flags.flag(k).setState` is the Op `flags.set_state` run as the script actor (03 §5.4 as-built note); its toggle path patches the snapshot in place, so the change reaches `/f/v1/stream` listeners (server `patch`, client `changed`) well within 1 s, proved end to end with workerd in `test/ket/scripts/flags_script_e2e_test.exs`. `ctx.user.flags.get` reads through bridge op `flags.get_override`.
+
 ### 10.4 Per-user overrides on the user page (OD-53)
 
 The dashboard user page has a **Flag overrides** panel listing every `$flags.*` entry for the user in the current env: flag key, variant, source (`script:scv_…`, `journey:jrn_…`, `member:mem_…`, `api:key_…`), set time, expiry. Members with `flags:write` can add, change (variant, TTL) or clear an override. Every change goes through `flags.set_user_override` / `flags.clear_user_override`, writes an `audit_entries` row (actor, user, flag, old → new variant), and appears in the flag's history. The panel shows "overrides ignored" when the flag has `allow_user_overrides = false`. The panel is read through `flags.list_user_overrides`, which the app API exposes too (R-3).
@@ -1681,6 +1683,7 @@ Every action is an Op (01 §9.3). The secret-key app REST API (`/api/v1`, OpenAP
 | `flags.update_definition` (name, variants, schema, lifecycle) | `flags:write` | project | destructive if variants are removed | yes |
 | `flags.update` (env state: rules, rollout, targets, prereqs) | `flags:write` | env | production | yes (diff + affected-users estimate) |
 | `flags.toggle` (kill switch) | `flags:write` | env | production for agent/MCP; members get a one-click kill with no dialog | — |
+| `flags.set_state` **[added, #67]** (script `setState` on the API: enabled and/or one rule's rollout percent, with a comment kept in the revision; scripts need `allow_script_control`) | `flags:write` | env | production | — |
 | `flags.copy_state` (env → env) | `flags:write` | env | production | yes |
 | `flags.archive`, `flags.restore` | `flags:write` | project | destructive | — |
 | `flags.restore_revision` | `flags:write` | env | production | yes |

@@ -454,6 +454,8 @@ inv_id → %{env_id, scv_id, dpl_id | nil (tests/replay), hook_index (Ket.Script
 
 The `#` numbers are internal (they index the `ops` bitmask, §5.3) and can be renumbered freely between releases.
 
+**As built (Milestone C, #67).** `flags.set_state` runs the registered Op `flags.set_state` (`POST /api/v1/environments/:env_id/flags/:key/state`, also MCP; the API form with the same comment) as the script actor: `enabled` and/or `rollout {rule_id?, percent 0..100}` (stored as `round(percent × 1000)` of 100000) in one state version whose `flag_revisions.comment` and audit entry (`actor_kind=script`, `on_behalf_of` = deployer) keep `comment` (required, ≤ 1000 chars). Without `rule_id` the rollout goes to the only rule with a `split`, else to a splitting default serve; `rule_id: "$default"` names the default serve; a fixed-`serve` rule becomes a rollout of its variant. A patch that changes nothing writes no version. A script is refused (`forbidden_capability`, `details.reason`) when the flag lacks `allow_script_control` (`script_control_disabled`) or the environment's `settings.require_approval` lists `flags:write` (`approval_required`; shortcut until flag approval requests exist); a `branch` flag also needs `scripts:deploy`. **[added]** `flags.get_override` `{key, user}` → `{override: {variant, expiresAt} | null}` (`flags:read`) backs `ctx.user.flags.get`, so the whole `UserFlags` API needs only the `flags` capability.
+
 Per-invocation limits, enforced in `:ket_inflight` counters. They exist so a buggy loop cannot flood the node or a customer DB:
 
 | | sync | `.background` | durable |
