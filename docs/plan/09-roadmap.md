@@ -184,6 +184,10 @@ Priority: Urgent = M0 foundation, High = core of each track, Medium = rest of v1
 | 155 | SQL insights, transforms on the sandbox pool, view tiles and dashboard variables | dashboard | Medium | `kind: sql` insights save and cache; `insights.transform:<name>` runs capability-free on the sandbox pool within limits; view tiles render UiBlocks from transform output; transform-only scripts deploy with `insights:write` and a transform with any capability is rejected; Q15 holds on the reference runner. | 33, 49, 99 |
 | 156 | Prompt → insight with SQL and transform authoring | mcp-agent | Medium | Eval cases (recorded fixtures, $0): questions outside InsightSpec produce KetQL plus a transform, rendered from result refs; save, add-to-dashboard and schedule-report are approved proposals. | 113, 155, 112 |
 | 157 | Scheduled reports: frozen runs, delivery, optional AI narrative | dashboard | Medium | A weekly report runs on schedule in the project timezone, freezes tile results and delivers email/Slack/webhook without chart images; narrative numbers pass the validator; the run page is shareable by public link; Q16 holds on the reference runner. | 155, 105, 115 |
+| 171 | Scratchpad server: `scripts.scratch_run` with the caller's permissions, live log stream, page context utils, promote to script | scripting | Medium | A scratch run reads with the member's permissions and is refused writes unless allowed (production needs confirm); logs stream within 1 s; `utils.scratchpad.*` load entities under the caller's permissions; nothing but an audit row persists (03 §22). | 52, 57, 98 |
+| 172 | Scratchpad UI and "Open in scratchpad" on entity pages | dashboard | Medium | Run, cancel, allow-writes toggle and live console work against a mocked client; entity pages open it with their context (08 §13). | 171, 98 |
+| 173 | Git repo browser: GitHub-style file list, file view, refs, commits, diffs, blame | dashboard | Medium | The project repo renders as a browsable tree with last-commit info per entry, file view, ref switcher with the deployed marker, commit diffs and blame (08 §13). | 158, 159, 98 |
+| 174 | Agent helpers in the scratchpad and the script editor | mcp-agent | Medium | The agent writes, runs and iterates a scratch from a prompt using its logs; in the script editor it proposes accepted diffs and runs tests before deploy; eval cases on recorded fixtures (08 §13). | 110, 112, 171, 172 |
 
 ## G · Marketing
 
@@ -216,13 +220,13 @@ Priority: Urgent = M0 foundation, High = core of each track, Medium = rest of v1
 | 45 | React Native SDK | sdk | Low | — | 42 |
 | 129 | Session replay (web and mobile) | crash | Low | — |  |
 | 130 | Ad audience sync and ROAS import | marketing | Low | — |  |
-| 131 | Semantic cache and AI evals | ai-proxy | Low | — |  |
+| 131 | Semantic cache and AI evals (promoted to D as #167 and #168, R-22) | ai-proxy | Low | — |  |
 | 132 | Notebooks, warehouse sources and importers | analytics | Low | — |  |
 | 133 | Product tours, SMS and web push | marketing | Low | — |  |
 | 134 | SAML and SCIM | infra | Low | — |  |
-| 135 | Bedrock Converse API (as a custom template) | ai-proxy | Low | — |  |
+| 135 | Bedrock Converse API (as a custom template; promoted to D as part of #166, R-22) | ai-proxy | Low | — |  |
 | 136 | Python SDK | sdk | Low | — |  |
 | 137 | Flutter SDK | sdk | Low | — |  |
-| 162 | Behavior policies later: tiny autoencoder embeddings (≤ 20 MB), Thompson-sampling exploration, real-time vector updates, interaction effects, group-unit policies | flags | Low | — | 153, 154 |
-| 163 | Git later: SSH transport, write-back to remotes, flags/config-as-code files in the repo, LFS | scripting | Low | — | 161 |
-| 164 | Report chart images and sandboxed iframe view components | dashboard | Low | — | 157 |
+| 188 | Behavior policies later: tiny autoencoder embeddings (≤ 20 MB), Thompson-sampling exploration, real-time vector updates, interaction effects, group-unit policies | flags | Low | — | 153, 154 |
+| 189 | Git later: SSH transport, write-back to remotes, flags/config-as-code files in the repo, LFS | scripting | Low | — | 161 |
+| 190 | Report chart images and sandboxed iframe view components | dashboard | Low | — | 157 |

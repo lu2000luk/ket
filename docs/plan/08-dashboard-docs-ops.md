@@ -1171,3 +1171,13 @@ Risks
 3. Generated everything (REST, docs, MCP, UI cache keys) amplifies Op naming mistakes; Op names are a public contract from day one and renames follow deprecation.
 4. Re-based server numbers (**[est.]**) are estimates until the first run on the 4 vCPU reference box; budgets that fail there are corrected in this file and 01 §11, not silently loosened in CI.
 5. Libraries flagged **[verify]**: `oidcc`, `ex_saml`, Peep longevity, `opentelemetry_bandit`, `react-grid-layout` on React 19, coss ui license, Litestream 0.5.x stability, `open_api_spex` 3.1 support, CH backup throttle setting name, `ecto_libsql` sandbox support.
+
+---
+
+## 13. Scratchpad, agent helpers and the git repo browser (R-23, 2026-11-22)
+
+- **Scratchpad** (`/:org/:project/:env/scratchpad`, and an overlay from the command palette): Monaco with `@ket/script-types` (incl. `ScratchpadUtils`), Run / Cancel, an "allow writes" toggle (off by default; production asks for confirmation), a live log console (log, call, result and error events from 03 §22, with filters and timestamps), a JSON result viewer and a run timeline. Recent scratches are kept in the browser only (localStorage, per env). "Save as script" promotes the scratch to a script draft.
+- **Open in scratchpad** on the user, event, flag, cohort, insight, crash and session pages: opens the scratchpad with the page entity as `context` and a prefilled first line such as `const u = await utils.scratchpad.user("usr_…")`.
+- **Git repo browser** (the project's git page, R-18): a GitHub-style file list — directory tree with the last commit message and age per entry, breadcrumb, file view with syntax highlighting and line links, README preview, raw and download links; branch/ref switcher (`env/*`, `main`, free branches, tags, `refs/ket/deployed/<env>` marked "deployed"); commit list with per-commit diffs; blame. Uses the git Ops of #158/#159 (adding read Ops where missing).
+- **Agent helpers** (track F, needs #110 and the AI proxy): an agent panel inside the scratchpad (write or edit the scratch from a prompt, run it, read its logs, iterate) and inside the script editor (built on #112: proposes diffs the user accepts, runs tests/replays before deploy). Both use the project's AI providers through Ket's own proxy and the agent permission model (07).
+
