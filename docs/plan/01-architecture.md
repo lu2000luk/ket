@@ -527,6 +527,7 @@ Registered prefixes (all plan files MUST use these; add new ones here):
 | `apr` | approval request: an Op waiting for a second member on a protected env (05 §5.3) | `mss` | member (dashboard) session, `member_sessions` (§4.4) |
 | `rtl` | AI rate limit (04 §10.3, added by #82) | | |
 | `dsi` | eval dataset item (04 §15.3, added #168) | `evo` | online eval: sampled live-traffic scoring (04 §15.3, added #168) |
+| `aup` | debug artifact upload (06 §2.5.4, added #86) | | |
 
 CI lint `plan-registry` (§3.4) greps `docs/plan/*.md` for `` `[a-z]{2,4}_` `` id prefixes in code spans and `KET_[A-Z_]+` env vars and fails when one is not registered in this file.
 
@@ -567,7 +568,7 @@ Key revocation: DB update + PubSub `keys:<hash_prefix>` broadcast; nodes drop th
 
 - RBAC limits what each trusted member may change (and which envs they see); it is not a defense against hostile tenants (R-1).
 - Permission strings `<resource>:<action>`; actions `read | write | delete | deploy | admin` plus specials (`pii:read`, `data:export`, `members:manage`, `secrets:reveal`). Without `pii:read`, PII-tagged values are **masked** in every response (OD-26).
-- Registered permission resources (plans may add actions, not resources, without updating this list): `analytics`, `insights`, `cohorts`, `sql`, `events`, `users`, `computed`, `crashes`, `feedback`, `flags`, `experiments`, `scripts` (+ `scripts:grant`), `config`, `secrets`, `connectors`, `jobs`, `ai` (`read/write/admin/debug`), `pipelines`, `messaging` (`read/write/send/admin`), `offers`, `audiences` (`audiences:sync`), `alerts`, `compliance`, `audit`, `members`, `instance` (`instance:admin`), `agent`, `mcp`, `keys` (`read/write`; R-19).
+- Registered permission resources (plans may add actions, not resources, without updating this list): `analytics`, `insights`, `cohorts`, `sql`, `events`, `users`, `computed`, `crashes`, `feedback`, `flags`, `experiments`, `scripts` (+ `scripts:grant`), `config`, `secrets`, `connectors`, `jobs`, `ai` (`read/write/admin/debug`), `pipelines`, `messaging` (`read/write/send/admin`), `offers`, `audiences` (`audiences:sync`), `alerts`, `compliance`, `audit`, `members`, `instance` (`instance:admin`), `agent`, `mcp`, `keys` (`read/write`; R-19), `artifacts` (`read/write`; debug artifacts, 06 §2.13, added #86).
 - Built-in org roles: `owner`, `admin`, `member`, `viewer`. Built-in project roles: `project_admin`, `developer`, `analyst`, `viewer`. Effective permissions = org role ∪ project role grant. Custom roles — v1.
 - Single check: `Ket.Authz.can?(%Ket.Actor{} = actor, permission, resource)` where resource carries `org_id/project_id/env_id`. Every Op declares its permission; the Ops runner calls `can?` — contexts never re-implement checks.
 - `%Ket.Actor{kind: :member | :service_account | :api_key | :agent | :mcp | :script | :system, id, org_id, on_behalf_of: mem_id | nil, grants: compiled | :all, via: :rest | :mcp | :git | :cli | nil, key_id, request_id}`. `scopes`/`env_ids` remain derived fields while legacy rows load.
@@ -1234,7 +1235,8 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_AI_CATALOG_SYNC` | `true` | model catalog sync (04 §6.1) |
 | `KET_CRASH_SPOOL_MAX_BYTES` / `KET_CRASH_PIPELINE_INFLIGHT` | 5 GiB / auto | crash blob spool and pipeline concurrency (06 §2.3) |
 | `KET_CRASH_SPOOL_RETENTION_S` | 604800 (7 days) | age after which the spool janitor deletes spooled attachments (06 §2.3) |
-| `KET_SYMBOLIZER_MEMORY_MAX` / `KET_SYMBOLIZER_THREADS` / `KET_SYMCACHE_MAX_BYTES` | 2 GiB / 4 / 10 GiB | `ket-symbolizer` sidecar (06 §2.5) |
+| `KET_SYMBOLIZER_MEMORY_MAX` / `KET_SYMBOLIZER_THREADS` / `KET_SYMCACHE_MAX_BYTES` | 1.5 GiB / 2 / 10 GiB | `ket-symbolizer` sidecar (06 §2.5.2, re-based to the 4 vCPU reference node, OD-39); as built (#86) `KET_SYMCACHE_MAX_BYTES` caps the caches the sidecar keeps mapped |
+| `KET_SYMBOLIZER_BIN` / `KET_SYMBOLIZER_MODE` / `KET_SYMCACHE_DIR` | `ket-symbolizer` / `process` / `/var/lib/ket/symcache` | sidecar binary (path or name on PATH), `process` or `nocgroup` (the image sets `nocgroup`, as for workerd), work dir for artifact processing (added #86) |
 | `KET_ALLOW_INSECURE_DB` | `0` | allow non-TLS app-DB URLs (06 §5.8) |
 | `KET_MCP_PROFILE` / `KET_MCP_PUBLIC_DOCS` | `full` / `false` | MCP tool profile (`docs-only` serves only the bundled markdown docs, OD-71, 07 §7) |
 | `KET_AGENT_PROVIDER_<NAME>` | — | agent model credentials; Fast/Smart model mapping lives in settings (OD-66, 07 §5.2) |

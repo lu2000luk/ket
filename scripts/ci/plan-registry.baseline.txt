@@ -7,7 +7,6 @@ e:KET_AI_MAX_CONNECTIONS
 e:KET_WORKERD_PROCESSES
 r:issues
 r:releases
-r:artifacts
 r:dsr
 r:replay
 r:configs
