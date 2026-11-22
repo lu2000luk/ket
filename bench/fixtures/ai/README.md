@@ -28,3 +28,7 @@ a provider changes its format.
   sends as `data:` frames); the expected audio is `client_response_base64` with `client_content_type`. A multipart
   case gives `client_form` (`fields`, `file` with `data_base64`) and asserts `upstream_request.multipart_fields` /
   `multipart_file`. Asserted in `server/test/ket_web/ai_audio_test.exs`.
+- `kinds/*_decisions.json` (#144, 04 §24.7): the same shape for `/ai/v1/decisions`: `openrouter_decisions` is the
+  Decisions passthrough (direct name), `<apiType>_chat_decisions` a decision alias's chat target with the questions as
+  structured output and the answer mapped back (`translated`, `egress_format`). Asserted in
+  `server/test/ket_web/ai_decisions_test.exs`.

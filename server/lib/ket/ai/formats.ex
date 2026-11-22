@@ -27,8 +27,12 @@ defmodule Ket.AI.Formats do
   `json|text|verbose_json|srt|vtt`, `temperature` 0 to 1, `timestamp_granularities` of `word|segment`, `language`
   and `prompt` strings; `stream: true` is `unsupported_feature`; `est_units.audio_seconds_in` from the container
   header).
+
+  Decisions (04 §24.7, #144): `:or_decision` (OpenRouter Decisions: `state`, `questions`, `assets?`, checked by
+  `Ket.AI.Decisions.validate/1`), kind `decision`, never streamed, errors in the OpenAI envelope; `items` is the
+  question count and the input estimate the body bytes / 4.
   """
-  alias Ket.AI.{Audio, Usage}
+  alias Ket.AI.{Audio, Decisions, Usage}
   alias Ket.Error
 
   @type format ::
@@ -41,6 +45,7 @@ defmodule Ket.AI.Formats do
           | :oa_image
           | :oa_speech
           | :oa_transcribe
+          | :or_decision
   @type request :: %{
           format: format(),
           kind: atom(),
@@ -132,6 +137,7 @@ defmodule Ket.AI.Formats do
   def kind(:oa_image), do: :image
   def kind(:oa_speech), do: :tts
   def kind(:oa_transcribe), do: :stt
+  def kind(:or_decision), do: :decision
   def kind(_), do: :chat
 
   @max_inputs 2048
@@ -223,6 +229,11 @@ defmodule Ket.AI.Formats do
          est_units: %{audio_seconds_in: Audio.billable_seconds(file["data"])}
        }}
     end
+  end
+
+  defp kind_body(:or_decision, b, raw) do
+    with {:ok, n} <- Decisions.validate(b),
+         do: {:ok, %{items: n, est_input_tokens: div(byte_size(raw) + 3, 4)}}
   end
 
   defp kind_body(_chat, _b, raw), do: {:ok, %{est_input_tokens: div(byte_size(raw), 4)}}
@@ -445,7 +456,8 @@ defmodule Ket.AI.Formats do
              :rerank,
              :oa_image,
              :oa_speech,
-             :oa_transcribe
+             :oa_transcribe,
+             :or_decision
            ] do
     :json.encode(%{
       "error" => %{

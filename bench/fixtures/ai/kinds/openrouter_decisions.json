@@ -1,0 +1,108 @@
+{
+  "description": "OpenRouter Decisions passthrough (04 §24.7): the body goes to /api/alpha/decisions with model patched; the answer and usage.cost come back unchanged",
+  "source": "handwritten from OpenRouter's Jev guide and Decisions SDK page (research/ai-modalities.md §1), 2026-11-22 [verify answer fields]",
+  "provider": {
+    "api_type": "openrouter",
+    "base_path": "/api/v1",
+    "settings": {}
+  },
+  "model": "typesafe/jev-1.14",
+  "endpoint": "/ai/v1/decisions",
+  "client_request": {
+    "state": [
+      "The checkout page throws a 500 when the cart is empty."
+    ],
+    "questions": {
+      "severity": {
+        "type": "choice",
+        "instructions": "How severe is the report?",
+        "criteria": {
+          "high": "users are blocked",
+          "low": "cosmetic"
+        }
+      },
+      "is_bug": {
+        "type": "noul",
+        "instructions": "Is this a bug report?"
+      }
+    }
+  },
+  "upstream_request": {
+    "path": "/api/alpha/decisions",
+    "body": {
+      "state": [
+        "The checkout page throws a 500 when the cart is empty."
+      ],
+      "questions": {
+        "severity": {
+          "type": "choice",
+          "instructions": "How severe is the report?",
+          "criteria": {
+            "high": "users are blocked",
+            "low": "cosmetic"
+          }
+        },
+        "is_bug": {
+          "type": "noul",
+          "instructions": "Is this a bug report?"
+        }
+      },
+      "model": "typesafe/jev-1.14"
+    }
+  },
+  "upstream_response": {
+    "status": 200,
+    "body": {
+      "is_bug": {
+        "type": "noul",
+        "probabilities": {
+          "yes": 0.75,
+          "no": 0.25
+        },
+        "confidence": 0.75
+      },
+      "severity": {
+        "type": "choice",
+        "probabilities": {
+          "high": 0.875,
+          "low": 0.125
+        },
+        "confidence": 0.875
+      },
+      "usage": {
+        "prompt_tokens": 42,
+        "cost": 1.764e-06
+      }
+    }
+  },
+  "client_response": {
+    "is_bug": {
+      "type": "noul",
+      "probabilities": {
+        "yes": 0.75,
+        "no": 0.25
+      },
+      "confidence": 0.75
+    },
+    "severity": {
+      "type": "choice",
+      "probabilities": {
+        "high": 0.875,
+        "low": 0.125
+      },
+      "confidence": 0.875
+    },
+    "usage": {
+      "prompt_tokens": 42,
+      "cost": 1.764e-06
+    }
+  },
+  "translated": false,
+  "egress_format": "or_decision",
+  "usage": {
+    "input": 42,
+    "output": 0,
+    "upstream_cost_micros": 2
+  },
+  "usage_estimated": false
+}

@@ -65,6 +65,11 @@ defmodule KetWeb.AI.Proxy do
     (`usage_estimated`): embedding tokens as input bytes / 4, rerank `ceil(documents / 100)` search units. No
     conversation id is forwarded for these kinds.
 
+  * Decisions (04 §24.7, #144): `/ai/v1/decisions` (`:or_decision`) passes through to OpenRouter's
+    `/api/alpha/decisions` for a decision-kind model; a decision alias's chat target (catalog kind `chat`) gets the
+    questions as structured output in its native format and the answer back in the decisions shape
+    (`Ket.AI.Decisions`).
+
   * Images (04 §24.3, #141): `/ai/v1/images/generations` (`:oa_image`): passthrough to `openai` and `openrouter`,
     translated for `google` (`generateContent` with an image part) and for an `openrouter` provider with
     `image_route: "chat"`; a translated request makes one call per image (`n` capped at 4, sequential; a failed
@@ -115,6 +120,7 @@ defmodule KetWeb.AI.Proxy do
     Conversations,
     Cost,
     Formats,
+    Decisions,
     Media,
     LogLevel,
     Observe,
@@ -430,19 +436,20 @@ defmodule KetWeb.AI.Proxy do
         formats =
           if adapter == Custom, do: [], else: adapter.formats(t.provider, :chat, t.upstream_model)
 
-        # count_tokens endpoints reject generation params (Anthropic: "Extra inputs are not permitted")
-        req =
-          if base.op == :chat,
-            do: %{base | body: body_for(base.body, t, ctx.plan.params)},
-            else: base
-
         # a non-chat kind (04 §24.1) is passthrough, or Google embeddings translated by the adapter: its egress
         # stays the client format (the answer is translated back before usage is read), the attempt names the wire one
         kind_egress =
           if base.kind != :chat,
             do: kind_egress(t, base, Snapshot.get(ctx.auth.env_id).overrides) || base.format
 
-        with :ok <- images_ok(base, kind_egress, ctx.snap),
+        with {:ok, body} <- decision_body(base, kind_egress, t, ctx.snap),
+             # count_tokens endpoints reject generation params (Anthropic: "Extra inputs are not permitted")
+             req =
+               if(base.op == :chat,
+                 do: %{base | body: body_for(body, t, ctx.plan.params)},
+                 else: base
+               ),
+             :ok <- images_ok(base, kind_egress, ctx.snap),
              {:ok, req, warnings} <- fit(kind_egress, req, ctx.mode == :lenient) do
           {:ok,
            Map.merge(ctx, %{
@@ -689,6 +696,31 @@ defmodule KetWeb.AI.Proxy do
     stt: [:or_stt, :gm_stt]
   }
 
+  # a decision request (04 §24.7): natively to a decision-kind model; to a chat model (catalog kind `chat`, a decision
+  # alias's chat target) as structured output in its first native chat format; a model the catalog does not know is
+  # asked natively when its provider serves decisions, else as a chat model
+  defp kind_egress(t, %{kind: :decision} = req, overrides) do
+    entry = Catalog.entry(t.provider, t.upstream_model, overrides)
+    data = entry && entry.data
+
+    native =
+      if req.format in Adapter.formats(t.provider, :decision, t.upstream_model, data),
+        do: req.format
+
+    chat = fn ->
+      Enum.find(
+        Decisions.chat_formats(),
+        &(&1 in Adapter.formats(t.provider, :chat, t.upstream_model, data))
+      )
+    end
+
+    case entry && Catalog.kind(data) do
+      :chat -> chat.()
+      nil -> native || chat.()
+      _ -> native
+    end
+  end
+
   # the egress format of a non-chat kind: the ingress one, or a translation of `@translations`
   defp kind_egress(t, req, overrides) do
     entry = Catalog.entry(t.provider, t.upstream_model, overrides)
@@ -751,6 +783,19 @@ defmodule KetWeb.AI.Proxy do
       end
     end)
   end
+
+  # a decision request translated for a chat target: the questions as structured output (04 §24.7)
+  defp decision_body(%{kind: :decision, format: f} = base, egress, t, snap) when egress != f do
+    reasoning? =
+      case Catalog.entry(t.provider, t.upstream_model, snap.overrides) do
+        %{data: d} -> "reasoning" in (d["capabilities"] || [])
+        _ -> false
+      end
+
+    Decisions.chat_body(egress, base.body, reasoning?)
+  end
+
+  defp decision_body(base, _egress, _t, _snap), do: {:ok, base.body}
 
   # 04 §24.3: a translated target makes one call per image (capped) and answers base64 only, so `url` needs stored
   # outputs to link to
@@ -1359,7 +1404,7 @@ defmodule KetWeb.AI.Proxy do
               true -> whole_usage(ctx, body)
             end
 
-          case client_body(ctx, r, body) do
+          case if(e = extra[:error], do: {:error, e}, else: client_body(ctx, r, body)) do
             {:ok, ctype, out} ->
               ctype = extra[:content_type] || ctype
               billed = billed(ctx, u, exact, image)
@@ -1569,7 +1614,15 @@ defmodule KetWeb.AI.Proxy do
 
   defp lost(conn, ctx, _r, e, n), do: fail(conn, ctx, e, n)
 
-  # a translated answer in the client's shape (Google embeddings, 04 §24.2); `exact` is false when its usage is Ket's
+  # a translated answer in the client's shape (Google embeddings 04 §24.2, decisions from a chat model §24.7); `exact`
+  # is false when its usage is Ket's; a chat answer outside the decision schema is a 502 (`extra.error`)
+  defp translate(%{translated: true, req: %{kind: :decision}} = ctx, body) do
+    case Decisions.from_chat(ctx.attempt.format, body, ctx.req.body) do
+      {:error, e} -> {body, false, %{error: e}}
+      {out, exact} -> {out, exact, %{}}
+    end
+  end
+
   defp translate(%{translated: true, req: %{kind: k}} = ctx, body) when k != :chat,
     do:
       Adapter.translate_response(ctx.attempt.format, body, %{

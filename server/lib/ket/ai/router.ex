@@ -47,7 +47,10 @@ defmodule Ket.AI.Router do
     oa_chat: "openai.chat",
     oa_resp: "openai.responses",
     an_msg: "anthropic.messages",
-    gm_gen: "gemini.generate"
+    gm_gen: "gemini.generate",
+    oa_embed: "openai.embeddings",
+    rerank: "ket.rerank",
+    or_decision: "ket.decisions"
   }
 
   @type plan :: %{
@@ -358,7 +361,7 @@ defmodule Ket.AI.Router do
       "request" => %{
         "model" => st.model,
         "format" => f.api,
-        "kind" => "chat",
+        "kind" => to_string(Map.get(input.req, :kind, :chat)),
         "messages_length" => f.messages_length,
         "est_input_tokens" => f.est_input_tokens,
         "has_tools" => f.has_tools,
@@ -1001,6 +1004,15 @@ defmodule Ket.AI.Router do
 
   defp last_user(:oa_resp, %{"input" => s}, _msgs) when is_binary(s),
     do: Hooks.last_user_message([%{"role" => "user", "content" => s}])
+
+  # the other kinds' prompt text (04 §24.1): embedding input, rerank query, decision state
+  defp last_user(:oa_embed, %{"input" => s}, _msgs) when is_binary(s), do: s
+  defp last_user(:oa_embed, %{"input" => [s | _]}, _msgs) when is_binary(s), do: s
+  defp last_user(:rerank, %{"query" => s}, _msgs) when is_binary(s), do: s
+  defp last_user(:or_decision, %{"state" => s}, _msgs) when is_binary(s), do: s
+
+  defp last_user(:or_decision, %{"state" => items}, _msgs) when is_list(items),
+    do: items |> Enum.filter(&is_binary/1) |> Enum.join("\n")
 
   defp last_user(_format, _b, msgs), do: Hooks.last_user_message(msgs)
 

@@ -1,0 +1,166 @@
+{
+  "description": "A decision alias's OpenAI chat target (04 §24.7, owner ruling): questions as response_format json_schema, the JSON answer mapped back to the decisions shape",
+  "source": "handwritten from Ket's decision translation (04 §24.7) and the provider's structured-output API, 2026-11-22",
+  "provider": {
+    "api_type": "openai",
+    "base_path": "/v1",
+    "settings": {}
+  },
+  "model": "gpt-x",
+  "catalog": {
+    "kind": "chat",
+    "capabilities": [
+      "json_schema"
+    ]
+  },
+  "endpoint": "/ai/v1/decisions",
+  "client_request": {
+    "state": [
+      "The checkout page throws a 500 when the cart is empty."
+    ],
+    "questions": {
+      "severity": {
+        "type": "choice",
+        "instructions": "How severe is the report?",
+        "criteria": {
+          "high": "users are blocked",
+          "low": "cosmetic"
+        }
+      },
+      "is_bug": {
+        "type": "noul",
+        "instructions": "Is this a bug report?"
+      }
+    }
+  },
+  "upstream_request": {
+    "path": "/v1/chat/completions",
+    "body": {
+      "model": "gpt-x",
+      "messages": [
+        {
+          "role": "system",
+          "content": "Answer every question about the user's input. Questions:\n- is_bug (noul): Is this a bug report?\n- severity (choice): How severe is the report?\n  - high: users are blocked\n  - low: cosmetic\nFor each question give \"answer\" and your confidence from 0 to 1 in \"confidence\". A noul question is answered true for yes; a score question with a number from 0 (lowest) to 1 (highest); a box question with the bounding box as fractions of the image (x_min, y_min, x_max, y_max)."
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": "The checkout page throws a 500 when the cart is empty."
+            }
+          ]
+        }
+      ],
+      "max_tokens": 192,
+      "response_format": {
+        "type": "json_schema",
+        "json_schema": {
+          "name": "decisions",
+          "strict": true,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "is_bug": {
+                "type": "object",
+                "properties": {
+                  "answer": {
+                    "type": "boolean"
+                  },
+                  "confidence": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "answer",
+                  "confidence"
+                ],
+                "additionalProperties": false
+              },
+              "severity": {
+                "type": "object",
+                "properties": {
+                  "answer": {
+                    "type": "string",
+                    "enum": [
+                      "high",
+                      "low"
+                    ]
+                  },
+                  "confidence": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "answer",
+                  "confidence"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "is_bug",
+              "severity"
+            ],
+            "additionalProperties": false
+          }
+        }
+      }
+    }
+  },
+  "upstream_response": {
+    "status": 200,
+    "body": {
+      "id": "chatcmpl-1",
+      "object": "chat.completion",
+      "model": "gpt-x",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "{\"is_bug\": {\"answer\": true, \"confidence\": 0.75}, \"severity\": {\"answer\": \"high\", \"confidence\": 0.875}}"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 180,
+        "completion_tokens": 20,
+        "total_tokens": 200
+      }
+    }
+  },
+  "client_response": {
+    "is_bug": {
+      "type": "noul",
+      "answer": true,
+      "confidence": 0.75,
+      "probabilities": {
+        "yes": 0.75,
+        "no": 0.25
+      }
+    },
+    "severity": {
+      "type": "choice",
+      "answer": "high",
+      "confidence": 0.875,
+      "probabilities": {
+        "high": 0.875,
+        "low": 0.125
+      }
+    },
+    "usage": {
+      "prompt_tokens": 180,
+      "completion_tokens": 20
+    }
+  },
+  "translated": true,
+  "egress_format": "oa_chat",
+  "usage": {
+    "input": 180,
+    "output": 20,
+    "upstream_cost_micros": null
+  },
+  "usage_estimated": false
+}

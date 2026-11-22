@@ -31,7 +31,9 @@
       "openai/gpt-4o-mini": {"kind": "chat", "name": "OpenAI: GPT-4o-mini", "context_window": 128000, "max_output": 16384, "price_input": 150000, "price_output": 600000, "price_cache_read": 75000, "cache_mode": "implicit", "capabilities": ["tools", "vision", "json_schema", "forced_tool_choice", "sampling_params"]},
       "openai/text-embedding-3-small": {"kind": "embedding", "name": "OpenAI: Text Embedding 3 Small", "context_window": 8191, "price_input": 20000, "cache_mode": "none"},
       "cohere/rerank-v3.5": {"kind": "rerank", "name": "Cohere: Rerank 3.5 [verify]", "context_window": 4096, "max_documents": 1000, "price_search_unit": 2000, "cache_mode": "none"},
-      "google/gemini-2.5-flash-image": {"kind": "image", "name": "Google: Gemini 2.5 Flash Image [verify]", "context_window": 32768, "price_input": 300000, "price_output": 30000000, "cache_mode": "none"}
+      "google/gemini-2.5-flash-image": {"kind": "image", "name": "Google: Gemini 2.5 Flash Image [verify]", "context_window": 32768, "price_input": 300000, "price_output": 30000000, "cache_mode": "none"},
+      "typesafe/jev-1.14": {"kind": "decision", "name": "TypeSafe: Jev 1.14 [verify]", "price_input": 42000, "price_output": 0, "cache_mode": "none", "capabilities": ["vision"]},
+      "~typesafe/jev-latest": {"kind": "decision", "name": "TypeSafe: Jev (latest) [verify]", "price_input": 42000, "price_output": 0, "cache_mode": "none", "capabilities": ["vision"]}
     }
   }
 }

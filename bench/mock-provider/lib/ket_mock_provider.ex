@@ -57,7 +57,9 @@ defmodule KetMock.Provider do
       `{"choice": c, "confidence": conf}` in that format's shape, `c` the `choice` knob (`true`/`false` for a
       boolean schema) or else the schema's first enum value; `confidence` the `confidence` knob (default 0.9).
       Decisions `choice` questions answer probabilities over their `criteria` keys (the `choice` knob gets
-      `confidence`)
+      `confidence`). A schema whose properties are question objects with an `answer` (Ket's translated decisions,
+      04 §24.7) gets every question answered by type: boolean the `choice` knob (default true), enum the `choice`
+      knob or the first value, number 0.5, a box `{0, 0, 0.5, 0.5}`, with `confidence`
     * realtime: `session` the fixture name, `status` refuses the upgrade with that HTTP status, `close_after` N
       closes the socket with 1011 after N server frames
     * `fixture` (header only): answer any route with the `upstream_response` of
@@ -470,18 +472,45 @@ defmodule KetMock.Provider do
         _ -> nil
       end
 
-    with %{"properties" => %{"choice" => c}} <- schema do
+    case schema do
+      %{"properties" => %{"choice" => c}} -> choice_answer(c, k)
+      %{"properties" => %{} = qs} when map_size(qs) > 0 -> question_answers(qs, k)
+      _ -> nil
+    end
+  end
+
+  # Ket's translated decisions (04 §24.7): every question object gets an `answer` of its schema type
+  defp question_answers(qs, k) do
+    if Enum.all?(qs, fn {_, q} -> is_map(q["properties"]) and is_map(q["properties"]["answer"]) end) do
       {conf, _} = Float.parse(Map.get(k, "confidence", "0.9"))
 
-      choice =
-        cond do
-          String.downcase(c["type"] || "") == "boolean" -> Map.get(k, "choice", "true") == "true"
-          k["choice"] -> k["choice"]
-          true -> hd(c["enum"] || ["none"])
-        end
+      Map.new(qs, fn {name, q} ->
+        a = q["properties"]["answer"]
 
-      %{"choice" => choice, "confidence" => conf}
+        answer =
+          case String.downcase(a["type"] || "") do
+            "boolean" -> Map.get(k, "choice", "true") == "true"
+            "number" -> 0.5
+            "object" -> %{"x_min" => 0.0, "y_min" => 0.0, "x_max" => 0.5, "y_max" => 0.5}
+            _ -> if k["choice"] in (a["enum"] || []), do: k["choice"], else: hd(a["enum"] || ["mock"])
+          end
+
+        {name, %{"answer" => answer, "confidence" => conf}}
+      end)
     end
+  end
+
+  defp choice_answer(c, k) do
+    {conf, _} = Float.parse(Map.get(k, "confidence", "0.9"))
+
+    choice =
+      cond do
+        String.downcase(c["type"] || "") == "boolean" -> Map.get(k, "choice", "true") == "true"
+        k["choice"] -> k["choice"]
+        true -> hd(c["enum"] || ["none"])
+      end
+
+    %{"choice" => choice, "confidence" => conf}
   end
 
   defp structured(fmt, model, k, req, answer) do

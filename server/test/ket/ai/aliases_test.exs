@@ -299,8 +299,8 @@ defmodule Ket.AI.AliasesTest do
 
     assert {:ok, [%{alias: "default", upstream_model: "claude-sonnet-4-5"}]} = resolve(c, "")
 
-    # unmapped ket.decider: the cheapest json_schema chat model of the catalog
-    assert {:ok, [%{alias: "ket.decider", kind: :decision, upstream_model: "openai/gpt-4o-mini"}]} =
+    # unmapped ket.decider: a decision-kind model of the catalog first (OpenRouter's Jev, 04 §7.5 step 6)
+    assert {:ok, [%{alias: "ket.decider", kind: :decision, upstream_model: "typesafe/jev-1.14"}]} =
              resolve(c, "ket.decider")
 
     # deleting drops the mapping; the name is free again and falls through to direct names

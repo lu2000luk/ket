@@ -83,6 +83,7 @@ defmodule Ket.AI do
       Conversations,
       Conversations.Writer,
       Decide,
+      Decisions,
       DirectModel,
       Formats,
       Guardrail,

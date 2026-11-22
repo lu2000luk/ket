@@ -13,6 +13,7 @@ defmodule KetWeb.AI do
       environment or the `vk` key that made the request
     * `POST /ai/v1/audio/speech` (OpenAI speech, kind `tts`) and `POST /ai/v1/audio/transcriptions` (OpenAI
       multipart or OpenRouter JSON, kind `stt`) (04 §24.5, §24.6)
+    * `POST /ai/v1/decisions` (OpenRouter Decisions), kind `decision` (04 §24.7)
     * `GET /ai/v1/models`: the aliases mapped in the environment, then the `<slug>/<model>` names with direct
       access on that the key may use
     * `GET /ai/v1/prompts/<slug>?label=<label>` (default `production`): the labelled managed prompt version
@@ -30,7 +31,7 @@ defmodule KetWeb.AI do
   import Plug.Conn
 
   alias Ket.{Error, Keys}
-  alias Ket.AI.{Budgets, Formats, Prompts, Snapshot}
+  alias Ket.AI.{Budgets, Catalog, Formats, Prompts, Snapshot}
   alias KetWeb.AI.{Proxy, Realtime}
 
   @allow_headers "authorization, content-type, x-api-key, x-goog-api-key, anthropic-version, anthropic-beta, " <>
@@ -85,6 +86,8 @@ defmodule KetWeb.AI do
 
   defp route("POST", ["ai", "v1", "audio", "transcriptions"], _q),
     do: {:proxy, :oa_transcribe, []}
+
+  defp route("POST", ["ai", "v1", "decisions"], _q), do: {:proxy, :or_decision, []}
 
   defp route("POST", ["ai", "v1", "messages", "count_tokens"], _q),
     do: {:proxy, :an_msg, [op: :count_tokens]}
@@ -260,7 +263,13 @@ defmodule KetWeb.AI do
         p != nil and p.usable,
         id = "#{p.slug}/#{model}",
         visible?(auth, id),
-        do: %{"id" => id, "object" => "model", "created" => 0, "owned_by" => p.slug}
+        do: %{
+          "id" => id,
+          "object" => "model",
+          "created" => 0,
+          "owned_by" => p.slug,
+          "ket_kind" => direct_kind(p, model, snap)
+        }
       )
       |> Enum.sort_by(& &1["id"])
 
@@ -336,6 +345,14 @@ defmodule KetWeb.AI do
 
       {:error, e} ->
         error(conn, :oa_image, e, rid)
+    end
+  end
+
+  # the catalog kind of a direct model (04 §24.1), chat when the catalog does not list it
+  defp direct_kind(p, model, snap) do
+    case Catalog.entry(p, model, Map.get(snap, :overrides, %{})) do
+      %{data: d} -> to_string(Catalog.kind(d))
+      _ -> "chat"
     end
   end
 

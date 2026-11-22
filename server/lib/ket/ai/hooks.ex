@@ -173,7 +173,7 @@ defmodule Ket.AI.Hooks do
       "request" => %{
         "id" => input.rid,
         "api" => f.api,
-        "kind" => "chat",
+        "kind" => to_string(Map.get(input.req, :kind, :chat)),
         "rawModel" => f.model || "",
         "messages" => if(needs_messages?, do: Enum.take(f.messages, -@messages_max), else: []),
         "lastUserMessage" => f.last_user_message,
