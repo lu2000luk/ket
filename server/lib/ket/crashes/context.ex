@@ -13,7 +13,8 @@ defmodule Ket.Crashes.Context do
     * `ai` ("AI context"): the event's `ai.conversation_id` / `message_id` and the user's latest `ai_requests` row
       in `[ts - 5 min, ts]` (`air_` id).
 
-  Every value is a bound parameter; the database name is checked. `opts`: `:conn`, `:database`, `:mask_pii`.
+  Every value is a bound parameter; the database name is checked. `opts`: `:conn`, `:database`, `:mask_pii` (passed to
+  `Ket.Crashes.Occurrences.get/3`: breadcrumbs lose their `data`).
   """
 
   alias Ket.Crashes.Occurrences

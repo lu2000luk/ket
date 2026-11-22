@@ -141,6 +141,13 @@ defmodule Ket.Crashes.SinksTest do
            ] =
              card["actions"]
 
+    # SDK text cannot plant a Markdown link in the card
+    phish = %{@alert | culprit: "[Re-authenticate](https://evil.example)"}
+    assert {:ok, _} = Teams.deliver(%{url: c.base <> "/p"}, phish, c.opts)
+    assert_received {:request, "POST", "/p", _, phished}
+    [%{"content" => %{"body" => [_, culprit | _]}}] = Jason.decode!(phished)["attachments"]
+    refute culprit["text"] =~ "]("
+
     assert {:ok, _} = Teams.deliver(%{url: c.base <> "/w"}, %{@alert | action: :resolve}, c.opts)
     assert_received {:request, "POST", "/w", _, resolved}
     [%{"content" => %{"body" => [heading | _]}}] = Jason.decode!(resolved)["attachments"]

@@ -178,6 +178,10 @@ defmodule Ket.Crashes.NormalizeTest do
       assert byte_size(e["message"]) <= 8192 and String.valid?(e["message"])
       assert e["extra"] == %{"_truncated" => true}
 
+      # flags at crash time survive an oversized extra
+      e = event(%{"extra" => Map.put(extra, "$active_flags", %{"beta" => true})})
+      assert e["extra"] == %{"_truncated" => true, "$active_flags" => %{"beta" => "true"}}
+
       deep = Enum.reduce(1..50, "leaf", fn _, acc -> %{"d" => acc} end)
       e = event(%{"extra" => deep, "contexts" => %{"app" => deep, "custom" => %{"x" => 1}}})
       refute Jason.encode!(e["extra"]) =~ "leaf"
