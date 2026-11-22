@@ -86,7 +86,7 @@ defmodule Ket.AI.SSE.ScanTest do
 
   test "an over-long line is skipped and the events after it are still scanned" do
     big =
-      "data: {\"candidates\":[{\"content\":{\"parts\":[{\"inlineData\":{\"data\":\"" <>
+      ~s|data: {"candidates":[{"content":{"parts":[{"inlineData":{"data":"| <>
         :binary.copy("A", 200_000) <> "\"}}]}}]}
 
 "
