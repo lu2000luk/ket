@@ -60,6 +60,9 @@ defmodule Ket.AI do
   Files and batches (#166): `Ket.AI.Files` (`ai_files`, `Ket.AI.Jobs.PruneFiles`) and `Ket.AI.Batches`
   (`ai_batches`, native through `Ket.AI.Batches.Upstream` or emulated, `Ket.AI.Jobs.Batch`); Ops `ai_files.*` and
   `ai_batches.*`.
+  Feedback triage (#91, 06 §3.4): `Ket.AI.FeedbackTriage` (labels, embeddings, clusters, cluster titles through
+  `Ket.AI.Internal`), `Ket.AI.Jobs.FeedbackTriage` (per-minute sweep, or one env from Op `feedback.triage`) and
+  `Ket.AI.Jobs.FeedbackRecluster` (nightly).
   """
   use Boundary,
     deps: [
@@ -146,6 +149,8 @@ defmodule Ket.AI do
       Jobs.Video,
       Jobs.VideoCallback,
       Jobs.VideoSweep,
+      Jobs.FeedbackTriage,
+      FeedbackTriage,
       Media,
       ModelAlias,
       OnlineEval,
@@ -218,6 +223,8 @@ defmodule Ket.AI do
       Window
     ]
 
+  alias Ket.AI.Jobs.FeedbackRecluster
+
   @doc false
   # Oban: the daily catalog sync (04 §6.1; the job itself checks KET_AI_CATALOG_SYNC), the daily prune of stored AI
   # body objects (§12.2), the idle-conversation sweep that fires ai.conversation.ended (04 §9), media retention
@@ -238,7 +245,9 @@ defmodule Ket.AI do
         Ket.AI.Satisfaction.Jobs.Train.cron(),
         Ket.AI.Satisfaction.Jobs.Evaluate.cron(),
         Ket.AI.Jobs.EvalSweep.cron(),
-        Ket.AI.Jobs.VideoSweep.cron()
+        Ket.AI.Jobs.VideoSweep.cron(),
+        Ket.AI.Jobs.FeedbackTriage.cron(),
+        FeedbackRecluster.cron()
       ]
     ]
 end
