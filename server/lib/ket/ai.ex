@@ -13,6 +13,9 @@ defmodule Ket.AI do
   `Ket.AI.Router` (the §7.1 pipeline, target filter and order), `Ket.AI.RoutingRules` (env rules, KEX),
   `Ket.AI.Hooks` (`ai.onRequest.initialPickModel`), `Ket.AI.Decide` (smartDecide, bridge op `ai.smart_decide`,
   `ket.auto`) and `Ket.AI.Router.Health` (breakers, EWMAs); Ops `ai_routing_rules.*` and `ai_decide.run`.
+  Conversations (#78): `Ket.AI.Conversations` (identity, shard-owned state, `ai.conversation.*` hooks, overrides),
+  `Ket.AI.Conversations.Writer` (`ai_conversations` batches) and `Ket.AI.Jobs.ConversationsEnded`; Ops
+  `ai_conversations.*`.
   """
   use Boundary,
     deps: [
@@ -37,11 +40,15 @@ defmodule Ket.AI do
       CatalogEntry,
       CatalogOverride,
       Conns,
+      Conversation,
+      Conversations,
+      Conversations.Writer,
       Decide,
       DirectModel,
       Formats,
       Hooks,
       Jobs.CatalogSync,
+      Jobs.ConversationsEnded,
       ModelAlias,
       Presets,
       Probe,
@@ -61,6 +68,8 @@ defmodule Ket.AI do
     ]
 
   @doc false
-  # Oban: the daily catalog sync (04 §6.1); the job itself checks KET_AI_CATALOG_SYNC
-  def jobs, do: [crontab: [Ket.AI.Jobs.CatalogSync.cron()]]
+  # Oban: the daily catalog sync (04 §6.1; the job itself checks KET_AI_CATALOG_SYNC) and the idle-conversation
+  # sweep that fires ai.conversation.ended (04 §9)
+  def jobs,
+    do: [crontab: [Ket.AI.Jobs.CatalogSync.cron(), Ket.AI.Jobs.ConversationsEnded.cron()]]
 end

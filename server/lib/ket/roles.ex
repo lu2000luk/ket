@@ -76,9 +76,14 @@ defmodule Ket.Roles do
           | WAL.children(WalConsumer.budgeted(Application.get_env(:ket, :boot, [])))
         ]
 
-  # UserKV keys persist per key, every other shard key in `shard_state` (Ket.UserKV.Store delegates)
+  # UserKV keys persist per key, every other shard key in `shard_state` (Ket.UserKV.Store delegates); conversation
+  # owners batch their `ai_conversations` rows through the writer (04 §9.2), so it starts before the shard
   defp children(:state),
-    do: [{Ket.Shard, store: {Ket.UserKV.Store, []}}, Ket.UserKV.Sweeper]
+    do: [
+      Ket.AI.Conversations.Writer,
+      {Ket.Shard, store: {Ket.UserKV.Store, []}},
+      Ket.UserKV.Sweeper
+    ]
 
   defp children(:scripts) do
     boot = Application.get_env(:ket, :boot, [])

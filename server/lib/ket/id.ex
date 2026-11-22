@@ -88,6 +88,14 @@ defmodule Ket.ID do
   def derive_issue(env_id, fingerprint),
     do: derive("iss", "ket:iss:v1", [env_bin!(env_id), fingerprint])
 
+  @doc """
+  The `cnv_` id of an AI conversation: `SHA-256("ket:cnv:v1" ‖ env_id ‖ key_hash)`, version 8 (04 §9.1). Derived
+  rather than minted, so every node and every retry names a conversation key the same way.
+  """
+  @spec derive_conversation(String.t(), binary()) :: String.t()
+  def derive_conversation(env_id, key_hash) when is_binary(key_hash),
+    do: derive("cnv", "ket:cnv:v1", [env_bin!(env_id), key_hash])
+
   defp derive(prefix, tag, parts) do
     <<a::48, _::4, b::12, _::2, c::62, _::binary>> = :crypto.hash(:sha256, [tag | parts])
     encode(prefix, <<a::48, 8::4, b::12, 2::2, c::62>>)
