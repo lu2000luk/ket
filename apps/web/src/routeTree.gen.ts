@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as OrgRouteImport } from './routes/$org'
 import { Route as AccountRouteImport } from './routes/account'
+import { Route as AdminRouteImport } from './routes/admin'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as LogoutRouteImport } from './routes/logout'
 import { Route as OrgIndexRouteImport } from './routes/$org.index'
@@ -20,13 +21,36 @@ import { Route as AccountIndexRouteImport } from './routes/account.index'
 import { Route as AccountAppearanceRouteImport } from './routes/account.appearance'
 import { Route as AccountProfileRouteImport } from './routes/account.profile'
 import { Route as AccountSecurityRouteImport } from './routes/account.security'
+import { Route as AdminIndexRouteImport } from './routes/admin.index'
+import { Route as AdminHealthRouteImport } from './routes/admin.health'
+import { Route as AdminQueuesRouteImport } from './routes/admin.queues'
+import { Route as AdminSettingsRouteImport } from './routes/admin.settings'
 import { Route as SpikeGalleryRouteImport } from './routes/spike.gallery'
 import { Route as OrgProjectIndexRouteImport } from './routes/$org.$project.index'
 import { Route as OrgProjectEnvRouteImport } from './routes/$org.$project.$env'
+import { Route as OrgSettingsIndexRouteImport } from './routes/$org.settings.index'
 import { Route as OrgSettingsSplatRouteImport } from './routes/$org.settings.$'
+import { Route as OrgSettingsGeneralRouteImport } from './routes/$org.settings.general'
+import { Route as OrgSettingsMembersRouteImport } from './routes/$org.settings.members'
 import { Route as OrgProjectEnvIndexRouteImport } from './routes/$org.$project.$env.index'
 import { Route as OrgProjectEnvSplatRouteImport } from './routes/$org.$project.$env.$'
+import { Route as OrgSettingsWebhooksIndexRouteImport } from './routes/$org.settings.webhooks.index'
+import { Route as OrgSettingsWebhooksWebhookIdRouteImport } from './routes/$org.settings.webhooks.$webhookId'
+import { Route as OrgProjectEnvComplianceConsentRouteImport } from './routes/$org.$project.$env.compliance.consent'
+import { Route as OrgProjectEnvExportsIndexRouteImport } from './routes/$org.$project.$env.exports.index'
+import { Route as OrgProjectEnvExportsDestinationIdRouteImport } from './routes/$org.$project.$env.exports.$destinationId'
 import { Route as OrgProjectEnvScriptsScriptIdRouteImport } from './routes/$org.$project.$env.scripts.$scriptId'
+import { Route as OrgProjectEnvSettingsAutomationRouteImport } from './routes/$org.$project.$env.settings.automation'
+import { Route as OrgProjectEnvSettingsCrashesRouteImport } from './routes/$org.$project.$env.settings.crashes'
+import { Route as OrgProjectEnvSettingsGeneralRouteImport } from './routes/$org.$project.$env.settings.general'
+import { Route as OrgProjectEnvSettingsGitRouteImport } from './routes/$org.$project.$env.settings.git'
+import { Route as OrgProjectEnvSettingsIngestRouteImport } from './routes/$org.$project.$env.settings.ingest'
+import { Route as OrgProjectEnvSettingsRevenueRouteImport } from './routes/$org.$project.$env.settings.revenue'
+import { Route as OrgProjectEnvWebhooksIndexRouteImport } from './routes/$org.$project.$env.webhooks.index'
+import { Route as OrgProjectEnvWebhooksWebhookIdRouteImport } from './routes/$org.$project.$env.webhooks.$webhookId'
+import { Route as OrgProjectEnvSettingsEnvironmentsIndexRouteImport } from './routes/$org.$project.$env.settings.environments.index'
+import { Route as OrgProjectEnvSettingsEnvironmentsEnvIdRouteImport } from './routes/$org.$project.$env.settings.environments.$envId'
+import { Route as OrgProjectEnvWebhooksIncomingWebhookIdRouteImport } from './routes/$org.$project.$env.webhooks.incoming.$webhookId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -41,6 +65,11 @@ const OrgRoute = OrgRouteImport.update({
 const AccountRoute = AccountRouteImport.update({
   id: '/account',
   path: '/account',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminRoute = AdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -83,6 +112,26 @@ const AccountSecurityRoute = AccountSecurityRouteImport.update({
   path: '/security',
   getParentRoute: () => AccountRoute,
 } as any)
+const AdminIndexRoute = AdminIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminHealthRoute = AdminHealthRouteImport.update({
+  id: '/health',
+  path: '/health',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminQueuesRoute = AdminQueuesRouteImport.update({
+  id: '/queues',
+  path: '/queues',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminSettingsRoute = AdminSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AdminRoute,
+} as any)
 const SpikeGalleryRoute = SpikeGalleryRouteImport.update({
   id: '/spike/gallery',
   path: '/spike/gallery',
@@ -98,9 +147,24 @@ const OrgProjectEnvRoute = OrgProjectEnvRouteImport.update({
   path: '/$env',
   getParentRoute: () => OrgProjectRoute,
 } as any)
+const OrgSettingsIndexRoute = OrgSettingsIndexRouteImport.update({
+  id: '/settings/',
+  path: '/settings/',
+  getParentRoute: () => OrgRoute,
+} as any)
 const OrgSettingsSplatRoute = OrgSettingsSplatRouteImport.update({
   id: '/settings/$',
   path: '/settings/$',
+  getParentRoute: () => OrgRoute,
+} as any)
+const OrgSettingsGeneralRoute = OrgSettingsGeneralRouteImport.update({
+  id: '/settings/general',
+  path: '/settings/general',
+  getParentRoute: () => OrgRoute,
+} as any)
+const OrgSettingsMembersRoute = OrgSettingsMembersRouteImport.update({
+  id: '/settings/members',
+  path: '/settings/members',
   getParentRoute: () => OrgRoute,
 } as any)
 const OrgProjectEnvIndexRoute = OrgProjectEnvIndexRouteImport.update({
@@ -113,10 +177,106 @@ const OrgProjectEnvSplatRoute = OrgProjectEnvSplatRouteImport.update({
   path: '/$',
   getParentRoute: () => OrgProjectEnvRoute,
 } as any)
+const OrgSettingsWebhooksIndexRoute =
+  OrgSettingsWebhooksIndexRouteImport.update({
+    id: '/settings/webhooks/',
+    path: '/settings/webhooks/',
+    getParentRoute: () => OrgRoute,
+  } as any)
+const OrgSettingsWebhooksWebhookIdRoute =
+  OrgSettingsWebhooksWebhookIdRouteImport.update({
+    id: '/settings/webhooks/$webhookId',
+    path: '/settings/webhooks/$webhookId',
+    getParentRoute: () => OrgRoute,
+  } as any)
+const OrgProjectEnvComplianceConsentRoute =
+  OrgProjectEnvComplianceConsentRouteImport.update({
+    id: '/compliance/consent',
+    path: '/compliance/consent',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvExportsIndexRoute =
+  OrgProjectEnvExportsIndexRouteImport.update({
+    id: '/exports/',
+    path: '/exports/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvExportsDestinationIdRoute =
+  OrgProjectEnvExportsDestinationIdRouteImport.update({
+    id: '/exports/$destinationId',
+    path: '/exports/$destinationId',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvScriptsScriptIdRoute =
   OrgProjectEnvScriptsScriptIdRouteImport.update({
     id: '/scripts/$scriptId',
     path: '/scripts/$scriptId',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvSettingsAutomationRoute =
+  OrgProjectEnvSettingsAutomationRouteImport.update({
+    id: '/settings/automation',
+    path: '/settings/automation',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvSettingsCrashesRoute =
+  OrgProjectEnvSettingsCrashesRouteImport.update({
+    id: '/settings/crashes',
+    path: '/settings/crashes',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvSettingsGeneralRoute =
+  OrgProjectEnvSettingsGeneralRouteImport.update({
+    id: '/settings/general',
+    path: '/settings/general',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvSettingsGitRoute =
+  OrgProjectEnvSettingsGitRouteImport.update({
+    id: '/settings/git',
+    path: '/settings/git',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvSettingsIngestRoute =
+  OrgProjectEnvSettingsIngestRouteImport.update({
+    id: '/settings/ingest',
+    path: '/settings/ingest',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvSettingsRevenueRoute =
+  OrgProjectEnvSettingsRevenueRouteImport.update({
+    id: '/settings/revenue',
+    path: '/settings/revenue',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvWebhooksIndexRoute =
+  OrgProjectEnvWebhooksIndexRouteImport.update({
+    id: '/webhooks/',
+    path: '/webhooks/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvWebhooksWebhookIdRoute =
+  OrgProjectEnvWebhooksWebhookIdRouteImport.update({
+    id: '/webhooks/$webhookId',
+    path: '/webhooks/$webhookId',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvSettingsEnvironmentsIndexRoute =
+  OrgProjectEnvSettingsEnvironmentsIndexRouteImport.update({
+    id: '/settings/environments/',
+    path: '/settings/environments/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvSettingsEnvironmentsEnvIdRoute =
+  OrgProjectEnvSettingsEnvironmentsEnvIdRouteImport.update({
+    id: '/settings/environments/$envId',
+    path: '/settings/environments/$envId',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvWebhooksIncomingWebhookIdRoute =
+  OrgProjectEnvWebhooksIncomingWebhookIdRouteImport.update({
+    id: '/webhooks/incoming/$webhookId',
+    path: '/webhooks/incoming/$webhookId',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
 
@@ -124,21 +284,45 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/$org': typeof OrgRouteWithChildren
   '/account': typeof AccountRouteWithChildren
+  '/admin': typeof AdminRouteWithChildren
   '/login': typeof LoginRoute
   '/logout': typeof LogoutRoute
   '/$org/$project': typeof OrgProjectRouteWithChildren
   '/account/appearance': typeof AccountAppearanceRoute
   '/account/profile': typeof AccountProfileRoute
   '/account/security': typeof AccountSecurityRoute
+  '/admin/health': typeof AdminHealthRoute
+  '/admin/queues': typeof AdminQueuesRoute
+  '/admin/settings': typeof AdminSettingsRoute
   '/spike/gallery': typeof SpikeGalleryRoute
   '/$org/': typeof OrgIndexRoute
   '/account/': typeof AccountIndexRoute
+  '/admin/': typeof AdminIndexRoute
   '/$org/$project/$env': typeof OrgProjectEnvRouteWithChildren
   '/$org/settings/$': typeof OrgSettingsSplatRoute
+  '/$org/settings/general': typeof OrgSettingsGeneralRoute
+  '/$org/settings/members': typeof OrgSettingsMembersRoute
   '/$org/$project/': typeof OrgProjectIndexRoute
+  '/$org/settings/': typeof OrgSettingsIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
+  '/$org/settings/webhooks/$webhookId': typeof OrgSettingsWebhooksWebhookIdRoute
   '/$org/$project/$env/': typeof OrgProjectEnvIndexRoute
+  '/$org/settings/webhooks/': typeof OrgSettingsWebhooksIndexRoute
+  '/$org/$project/$env/compliance/consent': typeof OrgProjectEnvComplianceConsentRoute
+  '/$org/$project/$env/exports/$destinationId': typeof OrgProjectEnvExportsDestinationIdRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRoute
+  '/$org/$project/$env/settings/automation': typeof OrgProjectEnvSettingsAutomationRoute
+  '/$org/$project/$env/settings/crashes': typeof OrgProjectEnvSettingsCrashesRoute
+  '/$org/$project/$env/settings/general': typeof OrgProjectEnvSettingsGeneralRoute
+  '/$org/$project/$env/settings/git': typeof OrgProjectEnvSettingsGitRoute
+  '/$org/$project/$env/settings/ingest': typeof OrgProjectEnvSettingsIngestRoute
+  '/$org/$project/$env/settings/revenue': typeof OrgProjectEnvSettingsRevenueRoute
+  '/$org/$project/$env/webhooks/$webhookId': typeof OrgProjectEnvWebhooksWebhookIdRoute
+  '/$org/$project/$env/exports/': typeof OrgProjectEnvExportsIndexRoute
+  '/$org/$project/$env/webhooks/': typeof OrgProjectEnvWebhooksIndexRoute
+  '/$org/$project/$env/settings/environments/$envId': typeof OrgProjectEnvSettingsEnvironmentsEnvIdRoute
+  '/$org/$project/$env/webhooks/incoming/$webhookId': typeof OrgProjectEnvWebhooksIncomingWebhookIdRoute
+  '/$org/$project/$env/settings/environments/': typeof OrgProjectEnvSettingsEnvironmentsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -147,35 +331,82 @@ export interface FileRoutesByTo {
   '/account/appearance': typeof AccountAppearanceRoute
   '/account/profile': typeof AccountProfileRoute
   '/account/security': typeof AccountSecurityRoute
+  '/admin/health': typeof AdminHealthRoute
+  '/admin/queues': typeof AdminQueuesRoute
+  '/admin/settings': typeof AdminSettingsRoute
   '/spike/gallery': typeof SpikeGalleryRoute
   '/$org': typeof OrgIndexRoute
   '/account': typeof AccountIndexRoute
+  '/admin': typeof AdminIndexRoute
   '/$org/settings/$': typeof OrgSettingsSplatRoute
+  '/$org/settings/general': typeof OrgSettingsGeneralRoute
+  '/$org/settings/members': typeof OrgSettingsMembersRoute
   '/$org/$project': typeof OrgProjectIndexRoute
+  '/$org/settings': typeof OrgSettingsIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
+  '/$org/settings/webhooks/$webhookId': typeof OrgSettingsWebhooksWebhookIdRoute
   '/$org/$project/$env': typeof OrgProjectEnvIndexRoute
+  '/$org/settings/webhooks': typeof OrgSettingsWebhooksIndexRoute
+  '/$org/$project/$env/compliance/consent': typeof OrgProjectEnvComplianceConsentRoute
+  '/$org/$project/$env/exports/$destinationId': typeof OrgProjectEnvExportsDestinationIdRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRoute
+  '/$org/$project/$env/settings/automation': typeof OrgProjectEnvSettingsAutomationRoute
+  '/$org/$project/$env/settings/crashes': typeof OrgProjectEnvSettingsCrashesRoute
+  '/$org/$project/$env/settings/general': typeof OrgProjectEnvSettingsGeneralRoute
+  '/$org/$project/$env/settings/git': typeof OrgProjectEnvSettingsGitRoute
+  '/$org/$project/$env/settings/ingest': typeof OrgProjectEnvSettingsIngestRoute
+  '/$org/$project/$env/settings/revenue': typeof OrgProjectEnvSettingsRevenueRoute
+  '/$org/$project/$env/webhooks/$webhookId': typeof OrgProjectEnvWebhooksWebhookIdRoute
+  '/$org/$project/$env/exports': typeof OrgProjectEnvExportsIndexRoute
+  '/$org/$project/$env/webhooks': typeof OrgProjectEnvWebhooksIndexRoute
+  '/$org/$project/$env/settings/environments/$envId': typeof OrgProjectEnvSettingsEnvironmentsEnvIdRoute
+  '/$org/$project/$env/webhooks/incoming/$webhookId': typeof OrgProjectEnvWebhooksIncomingWebhookIdRoute
+  '/$org/$project/$env/settings/environments': typeof OrgProjectEnvSettingsEnvironmentsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/$org': typeof OrgRouteWithChildren
   '/account': typeof AccountRouteWithChildren
+  '/admin': typeof AdminRouteWithChildren
   '/login': typeof LoginRoute
   '/logout': typeof LogoutRoute
   '/$org/$project': typeof OrgProjectRouteWithChildren
   '/account/appearance': typeof AccountAppearanceRoute
   '/account/profile': typeof AccountProfileRoute
   '/account/security': typeof AccountSecurityRoute
+  '/admin/health': typeof AdminHealthRoute
+  '/admin/queues': typeof AdminQueuesRoute
+  '/admin/settings': typeof AdminSettingsRoute
   '/spike/gallery': typeof SpikeGalleryRoute
   '/$org/': typeof OrgIndexRoute
   '/account/': typeof AccountIndexRoute
+  '/admin/': typeof AdminIndexRoute
   '/$org/$project/$env': typeof OrgProjectEnvRouteWithChildren
   '/$org/settings/$': typeof OrgSettingsSplatRoute
+  '/$org/settings/general': typeof OrgSettingsGeneralRoute
+  '/$org/settings/members': typeof OrgSettingsMembersRoute
   '/$org/$project/': typeof OrgProjectIndexRoute
+  '/$org/settings/': typeof OrgSettingsIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
+  '/$org/settings/webhooks/$webhookId': typeof OrgSettingsWebhooksWebhookIdRoute
   '/$org/$project/$env/': typeof OrgProjectEnvIndexRoute
+  '/$org/settings/webhooks/': typeof OrgSettingsWebhooksIndexRoute
+  '/$org/$project/$env/compliance/consent': typeof OrgProjectEnvComplianceConsentRoute
+  '/$org/$project/$env/exports/$destinationId': typeof OrgProjectEnvExportsDestinationIdRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRoute
+  '/$org/$project/$env/settings/automation': typeof OrgProjectEnvSettingsAutomationRoute
+  '/$org/$project/$env/settings/crashes': typeof OrgProjectEnvSettingsCrashesRoute
+  '/$org/$project/$env/settings/general': typeof OrgProjectEnvSettingsGeneralRoute
+  '/$org/$project/$env/settings/git': typeof OrgProjectEnvSettingsGitRoute
+  '/$org/$project/$env/settings/ingest': typeof OrgProjectEnvSettingsIngestRoute
+  '/$org/$project/$env/settings/revenue': typeof OrgProjectEnvSettingsRevenueRoute
+  '/$org/$project/$env/webhooks/$webhookId': typeof OrgProjectEnvWebhooksWebhookIdRoute
+  '/$org/$project/$env/exports/': typeof OrgProjectEnvExportsIndexRoute
+  '/$org/$project/$env/webhooks/': typeof OrgProjectEnvWebhooksIndexRoute
+  '/$org/$project/$env/settings/environments/$envId': typeof OrgProjectEnvSettingsEnvironmentsEnvIdRoute
+  '/$org/$project/$env/webhooks/incoming/$webhookId': typeof OrgProjectEnvWebhooksIncomingWebhookIdRoute
+  '/$org/$project/$env/settings/environments/': typeof OrgProjectEnvSettingsEnvironmentsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -183,21 +414,45 @@ export interface FileRouteTypes {
     | '/'
     | '/$org'
     | '/account'
+    | '/admin'
     | '/login'
     | '/logout'
     | '/$org/$project'
     | '/account/appearance'
     | '/account/profile'
     | '/account/security'
+    | '/admin/health'
+    | '/admin/queues'
+    | '/admin/settings'
     | '/spike/gallery'
     | '/$org/'
     | '/account/'
+    | '/admin/'
     | '/$org/$project/$env'
     | '/$org/settings/$'
+    | '/$org/settings/general'
+    | '/$org/settings/members'
     | '/$org/$project/'
+    | '/$org/settings/'
     | '/$org/$project/$env/$'
+    | '/$org/settings/webhooks/$webhookId'
     | '/$org/$project/$env/'
+    | '/$org/settings/webhooks/'
+    | '/$org/$project/$env/compliance/consent'
+    | '/$org/$project/$env/exports/$destinationId'
     | '/$org/$project/$env/scripts/$scriptId'
+    | '/$org/$project/$env/settings/automation'
+    | '/$org/$project/$env/settings/crashes'
+    | '/$org/$project/$env/settings/general'
+    | '/$org/$project/$env/settings/git'
+    | '/$org/$project/$env/settings/ingest'
+    | '/$org/$project/$env/settings/revenue'
+    | '/$org/$project/$env/webhooks/$webhookId'
+    | '/$org/$project/$env/exports/'
+    | '/$org/$project/$env/webhooks/'
+    | '/$org/$project/$env/settings/environments/$envId'
+    | '/$org/$project/$env/webhooks/incoming/$webhookId'
+    | '/$org/$project/$env/settings/environments/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -206,40 +461,88 @@ export interface FileRouteTypes {
     | '/account/appearance'
     | '/account/profile'
     | '/account/security'
+    | '/admin/health'
+    | '/admin/queues'
+    | '/admin/settings'
     | '/spike/gallery'
     | '/$org'
     | '/account'
+    | '/admin'
     | '/$org/settings/$'
+    | '/$org/settings/general'
+    | '/$org/settings/members'
     | '/$org/$project'
+    | '/$org/settings'
     | '/$org/$project/$env/$'
+    | '/$org/settings/webhooks/$webhookId'
     | '/$org/$project/$env'
+    | '/$org/settings/webhooks'
+    | '/$org/$project/$env/compliance/consent'
+    | '/$org/$project/$env/exports/$destinationId'
     | '/$org/$project/$env/scripts/$scriptId'
+    | '/$org/$project/$env/settings/automation'
+    | '/$org/$project/$env/settings/crashes'
+    | '/$org/$project/$env/settings/general'
+    | '/$org/$project/$env/settings/git'
+    | '/$org/$project/$env/settings/ingest'
+    | '/$org/$project/$env/settings/revenue'
+    | '/$org/$project/$env/webhooks/$webhookId'
+    | '/$org/$project/$env/exports'
+    | '/$org/$project/$env/webhooks'
+    | '/$org/$project/$env/settings/environments/$envId'
+    | '/$org/$project/$env/webhooks/incoming/$webhookId'
+    | '/$org/$project/$env/settings/environments'
   id:
     | '__root__'
     | '/'
     | '/$org'
     | '/account'
+    | '/admin'
     | '/login'
     | '/logout'
     | '/$org/$project'
     | '/account/appearance'
     | '/account/profile'
     | '/account/security'
+    | '/admin/health'
+    | '/admin/queues'
+    | '/admin/settings'
     | '/spike/gallery'
     | '/$org/'
     | '/account/'
+    | '/admin/'
     | '/$org/$project/$env'
     | '/$org/settings/$'
+    | '/$org/settings/general'
+    | '/$org/settings/members'
     | '/$org/$project/'
+    | '/$org/settings/'
     | '/$org/$project/$env/$'
+    | '/$org/settings/webhooks/$webhookId'
     | '/$org/$project/$env/'
+    | '/$org/settings/webhooks/'
+    | '/$org/$project/$env/compliance/consent'
+    | '/$org/$project/$env/exports/$destinationId'
     | '/$org/$project/$env/scripts/$scriptId'
+    | '/$org/$project/$env/settings/automation'
+    | '/$org/$project/$env/settings/crashes'
+    | '/$org/$project/$env/settings/general'
+    | '/$org/$project/$env/settings/git'
+    | '/$org/$project/$env/settings/ingest'
+    | '/$org/$project/$env/settings/revenue'
+    | '/$org/$project/$env/webhooks/$webhookId'
+    | '/$org/$project/$env/exports/'
+    | '/$org/$project/$env/webhooks/'
+    | '/$org/$project/$env/settings/environments/$envId'
+    | '/$org/$project/$env/webhooks/incoming/$webhookId'
+    | '/$org/$project/$env/settings/environments/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   OrgRoute: typeof OrgRouteWithChildren
   AccountRoute: typeof AccountRouteWithChildren
+  AdminRoute: typeof AdminRouteWithChildren
   LoginRoute: typeof LoginRoute
   LogoutRoute: typeof LogoutRoute
   SpikeGalleryRoute: typeof SpikeGalleryRoute
@@ -266,6 +569,13 @@ declare module '@tanstack/react-router' {
       path: '/account'
       fullPath: '/account'
       preLoaderRoute: typeof AccountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -324,6 +634,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AccountSecurityRouteImport
       parentRoute: typeof AccountRoute
     }
+    '/admin/': {
+      id: '/admin/'
+      path: '/'
+      fullPath: '/admin/'
+      preLoaderRoute: typeof AdminIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/health': {
+      id: '/admin/health'
+      path: '/health'
+      fullPath: '/admin/health'
+      preLoaderRoute: typeof AdminHealthRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/queues': {
+      id: '/admin/queues'
+      path: '/queues'
+      fullPath: '/admin/queues'
+      preLoaderRoute: typeof AdminQueuesRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/settings': {
+      id: '/admin/settings'
+      path: '/settings'
+      fullPath: '/admin/settings'
+      preLoaderRoute: typeof AdminSettingsRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/spike/gallery': {
       id: '/spike/gallery'
       path: '/spike/gallery'
@@ -345,11 +683,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvRouteImport
       parentRoute: typeof OrgProjectRoute
     }
+    '/$org/settings/': {
+      id: '/$org/settings/'
+      path: '/settings'
+      fullPath: '/$org/settings/'
+      preLoaderRoute: typeof OrgSettingsIndexRouteImport
+      parentRoute: typeof OrgRoute
+    }
     '/$org/settings/$': {
       id: '/$org/settings/$'
       path: '/settings/$'
       fullPath: '/$org/settings/$'
       preLoaderRoute: typeof OrgSettingsSplatRouteImport
+      parentRoute: typeof OrgRoute
+    }
+    '/$org/settings/general': {
+      id: '/$org/settings/general'
+      path: '/settings/general'
+      fullPath: '/$org/settings/general'
+      preLoaderRoute: typeof OrgSettingsGeneralRouteImport
+      parentRoute: typeof OrgRoute
+    }
+    '/$org/settings/members': {
+      id: '/$org/settings/members'
+      path: '/settings/members'
+      fullPath: '/$org/settings/members'
+      preLoaderRoute: typeof OrgSettingsMembersRouteImport
       parentRoute: typeof OrgRoute
     }
     '/$org/$project/$env/': {
@@ -366,11 +725,123 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvSplatRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/settings/webhooks/': {
+      id: '/$org/settings/webhooks/'
+      path: '/settings/webhooks'
+      fullPath: '/$org/settings/webhooks/'
+      preLoaderRoute: typeof OrgSettingsWebhooksIndexRouteImport
+      parentRoute: typeof OrgRoute
+    }
+    '/$org/settings/webhooks/$webhookId': {
+      id: '/$org/settings/webhooks/$webhookId'
+      path: '/settings/webhooks/$webhookId'
+      fullPath: '/$org/settings/webhooks/$webhookId'
+      preLoaderRoute: typeof OrgSettingsWebhooksWebhookIdRouteImport
+      parentRoute: typeof OrgRoute
+    }
+    '/$org/$project/$env/compliance/consent': {
+      id: '/$org/$project/$env/compliance/consent'
+      path: '/compliance/consent'
+      fullPath: '/$org/$project/$env/compliance/consent'
+      preLoaderRoute: typeof OrgProjectEnvComplianceConsentRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/exports/': {
+      id: '/$org/$project/$env/exports/'
+      path: '/exports'
+      fullPath: '/$org/$project/$env/exports/'
+      preLoaderRoute: typeof OrgProjectEnvExportsIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/exports/$destinationId': {
+      id: '/$org/$project/$env/exports/$destinationId'
+      path: '/exports/$destinationId'
+      fullPath: '/$org/$project/$env/exports/$destinationId'
+      preLoaderRoute: typeof OrgProjectEnvExportsDestinationIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/scripts/$scriptId': {
       id: '/$org/$project/$env/scripts/$scriptId'
       path: '/scripts/$scriptId'
       fullPath: '/$org/$project/$env/scripts/$scriptId'
       preLoaderRoute: typeof OrgProjectEnvScriptsScriptIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/settings/automation': {
+      id: '/$org/$project/$env/settings/automation'
+      path: '/settings/automation'
+      fullPath: '/$org/$project/$env/settings/automation'
+      preLoaderRoute: typeof OrgProjectEnvSettingsAutomationRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/settings/crashes': {
+      id: '/$org/$project/$env/settings/crashes'
+      path: '/settings/crashes'
+      fullPath: '/$org/$project/$env/settings/crashes'
+      preLoaderRoute: typeof OrgProjectEnvSettingsCrashesRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/settings/general': {
+      id: '/$org/$project/$env/settings/general'
+      path: '/settings/general'
+      fullPath: '/$org/$project/$env/settings/general'
+      preLoaderRoute: typeof OrgProjectEnvSettingsGeneralRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/settings/git': {
+      id: '/$org/$project/$env/settings/git'
+      path: '/settings/git'
+      fullPath: '/$org/$project/$env/settings/git'
+      preLoaderRoute: typeof OrgProjectEnvSettingsGitRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/settings/ingest': {
+      id: '/$org/$project/$env/settings/ingest'
+      path: '/settings/ingest'
+      fullPath: '/$org/$project/$env/settings/ingest'
+      preLoaderRoute: typeof OrgProjectEnvSettingsIngestRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/settings/revenue': {
+      id: '/$org/$project/$env/settings/revenue'
+      path: '/settings/revenue'
+      fullPath: '/$org/$project/$env/settings/revenue'
+      preLoaderRoute: typeof OrgProjectEnvSettingsRevenueRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/webhooks/': {
+      id: '/$org/$project/$env/webhooks/'
+      path: '/webhooks'
+      fullPath: '/$org/$project/$env/webhooks/'
+      preLoaderRoute: typeof OrgProjectEnvWebhooksIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/webhooks/$webhookId': {
+      id: '/$org/$project/$env/webhooks/$webhookId'
+      path: '/webhooks/$webhookId'
+      fullPath: '/$org/$project/$env/webhooks/$webhookId'
+      preLoaderRoute: typeof OrgProjectEnvWebhooksWebhookIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/settings/environments/': {
+      id: '/$org/$project/$env/settings/environments/'
+      path: '/settings/environments'
+      fullPath: '/$org/$project/$env/settings/environments/'
+      preLoaderRoute: typeof OrgProjectEnvSettingsEnvironmentsIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/settings/environments/$envId': {
+      id: '/$org/$project/$env/settings/environments/$envId'
+      path: '/settings/environments/$envId'
+      fullPath: '/$org/$project/$env/settings/environments/$envId'
+      preLoaderRoute: typeof OrgProjectEnvSettingsEnvironmentsEnvIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/webhooks/incoming/$webhookId': {
+      id: '/$org/$project/$env/webhooks/incoming/$webhookId'
+      path: '/webhooks/incoming/$webhookId'
+      fullPath: '/$org/$project/$env/webhooks/incoming/$webhookId'
+      preLoaderRoute: typeof OrgProjectEnvWebhooksIncomingWebhookIdRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
   }
@@ -379,13 +850,45 @@ declare module '@tanstack/react-router' {
 interface OrgProjectEnvRouteChildren {
   OrgProjectEnvSplatRoute: typeof OrgProjectEnvSplatRoute
   OrgProjectEnvIndexRoute: typeof OrgProjectEnvIndexRoute
+  OrgProjectEnvComplianceConsentRoute: typeof OrgProjectEnvComplianceConsentRoute
+  OrgProjectEnvExportsDestinationIdRoute: typeof OrgProjectEnvExportsDestinationIdRoute
   OrgProjectEnvScriptsScriptIdRoute: typeof OrgProjectEnvScriptsScriptIdRoute
+  OrgProjectEnvSettingsAutomationRoute: typeof OrgProjectEnvSettingsAutomationRoute
+  OrgProjectEnvSettingsCrashesRoute: typeof OrgProjectEnvSettingsCrashesRoute
+  OrgProjectEnvSettingsGeneralRoute: typeof OrgProjectEnvSettingsGeneralRoute
+  OrgProjectEnvSettingsGitRoute: typeof OrgProjectEnvSettingsGitRoute
+  OrgProjectEnvSettingsIngestRoute: typeof OrgProjectEnvSettingsIngestRoute
+  OrgProjectEnvSettingsRevenueRoute: typeof OrgProjectEnvSettingsRevenueRoute
+  OrgProjectEnvWebhooksWebhookIdRoute: typeof OrgProjectEnvWebhooksWebhookIdRoute
+  OrgProjectEnvExportsIndexRoute: typeof OrgProjectEnvExportsIndexRoute
+  OrgProjectEnvWebhooksIndexRoute: typeof OrgProjectEnvWebhooksIndexRoute
+  OrgProjectEnvSettingsEnvironmentsEnvIdRoute: typeof OrgProjectEnvSettingsEnvironmentsEnvIdRoute
+  OrgProjectEnvWebhooksIncomingWebhookIdRoute: typeof OrgProjectEnvWebhooksIncomingWebhookIdRoute
+  OrgProjectEnvSettingsEnvironmentsIndexRoute: typeof OrgProjectEnvSettingsEnvironmentsIndexRoute
 }
 
 const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvSplatRoute: OrgProjectEnvSplatRoute,
   OrgProjectEnvIndexRoute: OrgProjectEnvIndexRoute,
+  OrgProjectEnvComplianceConsentRoute: OrgProjectEnvComplianceConsentRoute,
+  OrgProjectEnvExportsDestinationIdRoute:
+    OrgProjectEnvExportsDestinationIdRoute,
   OrgProjectEnvScriptsScriptIdRoute: OrgProjectEnvScriptsScriptIdRoute,
+  OrgProjectEnvSettingsAutomationRoute: OrgProjectEnvSettingsAutomationRoute,
+  OrgProjectEnvSettingsCrashesRoute: OrgProjectEnvSettingsCrashesRoute,
+  OrgProjectEnvSettingsGeneralRoute: OrgProjectEnvSettingsGeneralRoute,
+  OrgProjectEnvSettingsGitRoute: OrgProjectEnvSettingsGitRoute,
+  OrgProjectEnvSettingsIngestRoute: OrgProjectEnvSettingsIngestRoute,
+  OrgProjectEnvSettingsRevenueRoute: OrgProjectEnvSettingsRevenueRoute,
+  OrgProjectEnvWebhooksWebhookIdRoute: OrgProjectEnvWebhooksWebhookIdRoute,
+  OrgProjectEnvExportsIndexRoute: OrgProjectEnvExportsIndexRoute,
+  OrgProjectEnvWebhooksIndexRoute: OrgProjectEnvWebhooksIndexRoute,
+  OrgProjectEnvSettingsEnvironmentsEnvIdRoute:
+    OrgProjectEnvSettingsEnvironmentsEnvIdRoute,
+  OrgProjectEnvWebhooksIncomingWebhookIdRoute:
+    OrgProjectEnvWebhooksIncomingWebhookIdRoute,
+  OrgProjectEnvSettingsEnvironmentsIndexRoute:
+    OrgProjectEnvSettingsEnvironmentsIndexRoute,
 }
 
 const OrgProjectEnvRouteWithChildren = OrgProjectEnvRoute._addFileChildren(
@@ -410,12 +913,22 @@ interface OrgRouteChildren {
   OrgProjectRoute: typeof OrgProjectRouteWithChildren
   OrgIndexRoute: typeof OrgIndexRoute
   OrgSettingsSplatRoute: typeof OrgSettingsSplatRoute
+  OrgSettingsGeneralRoute: typeof OrgSettingsGeneralRoute
+  OrgSettingsMembersRoute: typeof OrgSettingsMembersRoute
+  OrgSettingsIndexRoute: typeof OrgSettingsIndexRoute
+  OrgSettingsWebhooksWebhookIdRoute: typeof OrgSettingsWebhooksWebhookIdRoute
+  OrgSettingsWebhooksIndexRoute: typeof OrgSettingsWebhooksIndexRoute
 }
 
 const OrgRouteChildren: OrgRouteChildren = {
   OrgProjectRoute: OrgProjectRouteWithChildren,
   OrgIndexRoute: OrgIndexRoute,
   OrgSettingsSplatRoute: OrgSettingsSplatRoute,
+  OrgSettingsGeneralRoute: OrgSettingsGeneralRoute,
+  OrgSettingsMembersRoute: OrgSettingsMembersRoute,
+  OrgSettingsIndexRoute: OrgSettingsIndexRoute,
+  OrgSettingsWebhooksWebhookIdRoute: OrgSettingsWebhooksWebhookIdRoute,
+  OrgSettingsWebhooksIndexRoute: OrgSettingsWebhooksIndexRoute,
 }
 
 const OrgRouteWithChildren = OrgRoute._addFileChildren(OrgRouteChildren)
@@ -437,10 +950,27 @@ const AccountRouteChildren: AccountRouteChildren = {
 const AccountRouteWithChildren =
   AccountRoute._addFileChildren(AccountRouteChildren)
 
+interface AdminRouteChildren {
+  AdminHealthRoute: typeof AdminHealthRoute
+  AdminQueuesRoute: typeof AdminQueuesRoute
+  AdminSettingsRoute: typeof AdminSettingsRoute
+  AdminIndexRoute: typeof AdminIndexRoute
+}
+
+const AdminRouteChildren: AdminRouteChildren = {
+  AdminHealthRoute: AdminHealthRoute,
+  AdminQueuesRoute: AdminQueuesRoute,
+  AdminSettingsRoute: AdminSettingsRoute,
+  AdminIndexRoute: AdminIndexRoute,
+}
+
+const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   OrgRoute: OrgRouteWithChildren,
   AccountRoute: AccountRouteWithChildren,
+  AdminRoute: AdminRouteWithChildren,
   LoginRoute: LoginRoute,
   LogoutRoute: LogoutRoute,
   SpikeGalleryRoute: SpikeGalleryRoute,
