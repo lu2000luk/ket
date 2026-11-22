@@ -26,7 +26,7 @@ defmodule Ket.Experiments.StatsTest do
   test "shape: SRM, units, control first, fixed and sequential intervals" do
     res =
       Stats.analyze(
-        input([conv("primary", [binom("on", 10_000, 560), binom("off", 10_000, 500)])])
+        input([conv("primary", [binom("on", 10_000, 600), binom("off", 10_000, 500)])])
       )
 
     assert %{engine: "frequentist", sequential: true, control: "off", multi_exposed: 7} = res
@@ -35,7 +35,7 @@ defmodule Ket.Experiments.StatsTest do
     [m] = res.metrics
     assert %{role: "primary", exploratory: false, cuped: false} = m
     assert [%{variant: "off", n: 10_000, mean: 0.05}, on] = m.variants
-    assert_in_delta on.effect, 0.12, 1.0e-12
+    assert_in_delta on.effect, 0.2, 1.0e-12
     assert on.lift == on.effect
     [lo, hi] = on.ci
     [slo, shi] = on.cs
@@ -49,10 +49,8 @@ defmodule Ket.Experiments.StatsTest do
   test "without sequential the fixed test decides" do
     res =
       Stats.analyze(
-        input([conv("primary", [binom("off", 10_000, 500), binom("on", 10_000, 560)])]),
-        %{
-          sequential: false
-        }
+        input([conv("primary", [binom("off", 10_000, 500), binom("on", 10_000, 600)])]),
+        %{sequential: false}
       )
 
     on = variant(res, 0, "on")

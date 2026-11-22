@@ -14,6 +14,7 @@ __export(api_exports, {
   computed: () => computed,
   crash: () => crash,
   events: () => events,
+  experiments: () => experiments,
   feedback: () => feedback,
   flags: () => flags,
   http: () => http,
@@ -982,6 +983,43 @@ var jobs = {
     });
   }
 };
+var experiments = {
+  get: (key) => cur().call("experiments.get", { id: key }),
+  list: (o = {}) => cur().call("experiments.list", { status: o.status, limit: o.limit, after: o.after }),
+  async results(key) {
+    const r = await cur().call("experiments.results", {
+      id: key,
+      limit: 1
+    });
+    return r.results[0] ?? null;
+  },
+  analyze: (key) => cur().call("experiments.analyze", { id: key }),
+  start: (key) => cur().call("experiments.start", { id: key }),
+  stop: (key) => cur().call("experiments.stop", { id: key }),
+  async conclude(key, variant, o = {}) {
+    return (await cur().call("experiments.conclude", {
+      id: key,
+      variant,
+      apply_flag: o.applyFlag,
+      comment: o.comment
+    })).experiment;
+  },
+  async compute(input) {
+    return (await cur().call("experiments.compute", input)).result;
+  },
+  power: (o) => cur().call("experiments.power", {
+    metric: o.metric,
+    days: o.days,
+    mean: o.mean,
+    sd: o.sd,
+    mde: o.mde,
+    n_per_arm: o.nPerArm,
+    alpha: o.alpha,
+    power: o.power,
+    arms: o.arms
+  }),
+  metrics: (o = {}) => cur().call("metrics.list", { limit: o.limit, after: o.after })
+};
 var computed = {
   // shortcut: value()'s ttlMs option is not forwarded; the dispatcher (#49) owns the cache TTL
   value: (key) => defs({}, { compute: `computed.compute:${key}` }),
@@ -1023,6 +1061,7 @@ Object.assign(globalThis, {
       "schedules",
       "jobs",
       "computed",
+      "experiments",
       "http",
       "webhooks"
     ].map((k) => [k, rest[k]])

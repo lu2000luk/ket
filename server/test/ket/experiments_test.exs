@@ -56,7 +56,8 @@ defmodule Ket.ExperimentsTest do
         "rules" => [%{"expr" => "true", "split" => [["off", 50_000], ["on", 50_000]]}]
       })
 
-    {:ok, _} = Ops.run("flags.toggle", admin, %{"env_id" => env.id, "key" => "f", "enabled" => true})
+    {:ok, _} =
+      Ops.run("flags.toggle", admin, %{"env_id" => env.id, "key" => "f", "enabled" => true})
 
     %{fx: fx, prj: prj, env: env.id, envu: uuid(env.id, "env"), admin: admin}
   end

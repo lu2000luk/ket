@@ -894,7 +894,10 @@ export const experiments = {
   list: (o: { status?: string; limit?: number; after?: string } = {}) =>
     cur().call("experiments.list", { status: o.status, limit: o.limit, after: o.after }),
   async results(key: string) {
-    const r = await cur().call<{ results: unknown[] }>("experiments.results", { id: key, limit: 1 });
+    const r = await cur().call<{ results: unknown[] }>("experiments.results", {
+      id: key,
+      limit: 1,
+    });
     return r.results[0] ?? null;
   },
   analyze: (key: string) => cur().call("experiments.analyze", { id: key }),
