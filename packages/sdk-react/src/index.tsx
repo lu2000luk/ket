@@ -18,6 +18,10 @@ import {
   type SentimentOption,
 } from "@ket/js/ai";
 import {
+  FeedbackButton as UiFeedbackButton,
+  type FeedbackButtonProps as UiFeedbackButtonProps,
+} from "@ket/ui/feedback/react";
+import {
   Component,
   createContext,
   type ErrorInfo,
@@ -32,7 +36,18 @@ import {
   useSyncExternalStore,
 } from "react";
 
-export type { ComputedOptions, EvaluationDetails, FlagValue, Ket, KetOptions } from "@ket/js";
+export type {
+  ComputedOptions,
+  EvaluationDetails,
+  FeedbackInput,
+  FeedbackOpenOptions,
+  FeedbackResult,
+  FeedbackWidgetOptions,
+  FlagValue,
+  Ket,
+  KetOptions,
+  ReportDialogOptions,
+} from "@ket/js";
 export type { AIMessageIds, AIPrediction, SentimentOption } from "@ket/js/ai";
 
 const KetContext = createContext<Ket | null>(null);
@@ -124,6 +139,13 @@ function serverKet(o?: KetOptions): Ket {
     captureException: noop,
     captureMessage: noop,
     addBreadcrumb: noop,
+    feedback: {
+      config: () => Promise.reject(new Error("@ket/react: no feedback on the server")),
+      send: () => Promise.reject(new Error("@ket/react: no feedback on the server")),
+      open: async () => {},
+      close: noop,
+    },
+    showReportDialog: async () => {},
   };
 }
 
@@ -471,4 +493,38 @@ export function AIFeedback({
       {chosen !== null && <output>{thanks}</output>}
     </fieldset>
   );
+}
+
+export type UseFeedback = Ket["feedback"] & Pick<Ket, "showReportDialog">;
+
+/**
+ * Feedback (06 §3.1): `send` and `config`, `open`/`close` of the client's widget and the crash report dialog
+ * (`showReportDialog({crashId})`, default the last crash). The widget is a lazy chunk.
+ */
+export function useFeedback(): UseFeedback {
+  const ket = useKet();
+  return useMemo<UseFeedback>(
+    () => ({
+      send: (f) => ket.feedback.send(f),
+      config: () => ket.feedback.config(),
+      open: (o) => ket.feedback.open(o),
+      close: () => ket.feedback.close(),
+      showReportDialog: (o) => ket.showReportDialog(o),
+    }),
+    [ket],
+  );
+}
+
+export interface FeedbackButtonProps extends Omit<UiFeedbackButtonProps, "client"> {
+  /** Default: the provider's client. */
+  client?: UiFeedbackButtonProps["client"];
+}
+
+/**
+ * A button that opens the feedback widget (`@ket/ui`), sending through the provider's client. Each button has its
+ * own widget, removed on unmount; `options` and `openWith` set its locale, subsets, theme, links or crash mode.
+ */
+export function FeedbackButton({ client, ...rest }: FeedbackButtonProps) {
+  const ket = useKet();
+  return <UiFeedbackButton client={client ?? ket.feedback} {...rest} />;
 }

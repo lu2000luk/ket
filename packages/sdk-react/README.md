@@ -26,3 +26,10 @@ function Answer({ id, cnv, text }) {
   return <div ref={ai.ref}>{text}<button onClick={() => ai.thumbs("up")}>👍</button></div>;
 }
 ```
+
+Feedback (06 §3.1, see `@ket/js` README "Feedback"): `<FeedbackButton options? openWith?>` is a button that opens its own feedback widget (`@ket/ui`, loaded on the first click, removed on unmount) sending through the provider's client; `openWith={{ mode: "crash", links: { crashId } }}` makes it the crash report dialog. `useFeedback()` returns `{ send, config, open, close, showReportDialog }` of the client (`open` shows the client's own widget).
+
+```tsx
+<FeedbackButton options={{ locale: "fr", options: ["positive", "negative"] }}>Avis</FeedbackButton>
+const { showReportDialog } = useFeedback(); // in a KetErrorBoundary fallback: showReportDialog()
+```
