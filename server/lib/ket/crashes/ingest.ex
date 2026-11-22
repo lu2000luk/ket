@@ -11,20 +11,25 @@ defmodule Ket.Crashes.Ingest do
   `read/3` is the part that reads the body (the router runs it under the body deadline); `accept/1` normalizes and
   appends. One crash (an `event` or `ket.crash` item) per envelope, as in Sentry: it costs one token.
 
-  The WAL record (`t:wal_entry/0`) is what `Ket.Ingest.Rows` writes to `crash_occurrences` until the processing
-  pipeline (#87) takes over the `crash_raw` records: the row's columns, computed here, and the normalized event as
-  zstd JSON (`payload`). The `Ket.Ingest.Batcher` of `crash_occurrences` is the registered WAL consumer: it
-  checkpoints only after the ClickHouse insert. Ungrouped rows carry the zero `issue_id` and `fingerprint`.
+  The WAL record (`t:wal_entry/0`) is what `Ket.Ingest.Rows` writes to `crash_occurrences`: the row's columns,
+  computed here, and the normalized event as zstd JSON (`payload`). The `Ket.Ingest.Batcher` of
+  `crash_occurrences` is the registered WAL consumer: its `prepare` step is the processing pipeline
+  (`Ket.Crashes.Pipeline`, grouping and issues, #87), and it checkpoints only after the ClickHouse insert.
+
+  Session items (`session`, `sessions`, `ket.session`) become `{:crash_session, columns}` entries
+  (`Ket.Crashes.Sessions`, release health) in their own append, identifiers subject to the same consent check; a
+  failed append drops them with the `session_dropped` warning, never the crash.
 
   Seams for later issues: PII scrubbing (`Ket.Compliance.PII.scrub/3`, 06 §5.4.2) and the DSR suppression check
-  (`Ket.Compliance.Suppression.drop?`, 06 §5.6.5) do not exist yet; `protect/2` is where they go. Client binding
-  of keys (06 §2.2.2 `client`) does not exist: `client_id` is the zero UUID.
+  (`Ket.Compliance.Suppression.drop?`, 06 §5.6.5) do not exist yet; `protect/2` is where they go. The `client`
+  (06 §2.11, #88): the key's bound client, else the payload's slug when the key may claim it (an unbound `ket_pk_`
+  only clients whose platform has category `client`); `client_id` is the zero UUID when there is none.
   """
 
   alias Ket.Compliance.Consent
-  alias Ket.Crashes.{Envelope, Normalize, Settings, Spool}
+  alias Ket.Crashes.{Envelope, IssueWriter, Normalize, Sessions, Settings, Spool}
   alias Ket.Error
-  alias Ket.Ingest.{Dedup, RateLimit, Tail, WAL}
+  alias Ket.Ingest.{Dedup, EnvConfig, RateLimit, Tail, WAL}
 
   @retry_after_wal 5
   @retry_after_pressure 30
@@ -173,7 +178,8 @@ defmodule Ket.Crashes.Ingest do
     {events, others} = Enum.split_with(result.items, &(&1.type in ~w(event ket.crash)))
     {attachments, others} = Enum.split_with(others, &(&1.type == "attachment"))
     for %{type: "client_report"} = item <- others, do: client_report(item)
-    warnings = result.warnings
+    sessions = Enum.filter(others, &(&1.type in ~w(session sessions ket.session)))
+    warnings = sessions(sessions, req, auth, result.header, received_at, result.warnings)
 
     # `ket_crash_unsupported_items_total` and the other per-item drops (06 §2.2.1)
     for {code, n} <- warnings,
@@ -220,7 +226,9 @@ defmodule Ket.Crashes.Ingest do
       true ->
         refs = Enum.map(attachments, &attachment/1)
         event = Map.put(event, "attachments", Enum.map(refs, &Map.delete(&1, :path)))
+        {event, client_id} = client(auth, event)
         record = record(auth, event, refs, verified?(auth, event, req, header), received_at)
+        record = put_in(record, [Access.elem(1), :columns, :client_id], client_id)
 
         case append(auth.env_id, record, refs) do
           :ok ->
@@ -238,6 +246,26 @@ defmodule Ket.Crashes.Ingest do
         end
     end
   end
+
+  # 06 §2.11: a key bound to a client forces it; an unbound sk may name any client of the project, an unbound pk only
+  # one whose platform has registry category `client` (a browser cannot claim to be `server`). The payload keeps
+  # the resolved slug (nil when none), the row its id.
+  defp client(auth, event) do
+    case EnvConfig.fetch(auth.env_id) do
+      {:ok, cfg} ->
+        id = cfg.key_clients[auth[:key_id]] || claim(cfg, auth.kind, cfg.clients[event["client"]])
+        {Map.put(event, "client", id && slug(cfg.clients, id)), id || <<0::128>>}
+
+      _ ->
+        {Map.put(event, "client", nil), <<0::128>>}
+    end
+  end
+
+  defp slug(clients, id), do: Enum.find_value(clients, fn {s, b} -> b == id && s end)
+
+  defp claim(_cfg, _kind, nil), do: nil
+  defp claim(_cfg, :sk, id), do: id
+  defp claim(cfg, _kind, id), do: if(MapSet.member?(cfg.pk_clients, id), do: id)
 
   # the spooled files' names are durable before the record that references them
   defp append(env_id, record, refs) do
@@ -295,9 +323,47 @@ defmodule Ket.Crashes.Ingest do
     end
   end
 
+  # -- release-health sessions (06 §2.7.4): their own WAL entries, best effort (a failed append only warns)
+
+  defp sessions([], _req, _auth, _header, _received_at, warnings), do: warnings
+
+  defp sessions(items, req, auth, header, received_at, warnings) do
+    {entries, dropped, releases} =
+      Sessions.entries(auth.env_id, items, received_at, keep_ids?(req, auth, header))
+
+    warnings = add(warnings, :session_dropped, dropped)
+
+    cond do
+      entries == [] ->
+        warnings
+
+      # shed with the crashes (`commit/7`): sessions are best effort
+      WAL.pressure() == :high ->
+        add(warnings, :session_dropped, length(entries))
+
+      WAL.append(auth.env_id, entries) == :ok ->
+        for {v, at} <- releases, do: IssueWriter.release_seen(auth.env_id, v, at)
+        warnings
+
+      true ->
+        add(warnings, :session_dropped, length(entries))
+    end
+  end
+
   # -- consent, PII, suppression (06 §5.3.3, §5.4, §5.6.5)
 
   defp protect(event, req, auth, header) do
+    # seam: Ket.Compliance.PII.scrub/3 and Ket.Compliance.Suppression.drop? (not built) run here
+    if keep_ids?(req, auth, header),
+      do: event,
+      else: %{
+        event
+        | "user" => %{"app_user_id" => nil, "anonymous_id" => nil},
+          "session_id" => nil
+      }
+  end
+
+  defp keep_ids?(req, auth, header) do
     sent =
       case header["consent"] do
         c when is_integer(c) and c in 0..0xFFFF -> c
@@ -313,14 +379,7 @@ defmodule Ket.Crashes.Ingest do
       user_agent: req[:user_agent]
     }
 
-    # seam: Ket.Compliance.PII.scrub/3 and Ket.Compliance.Suppression.drop? (not built) run here
-    if Consent.keep_identifiers?(sent, Consent.config(auth.env_id), meta),
-      do: event,
-      else: %{
-        event
-        | "user" => %{"app_user_id" => nil, "anonymous_id" => nil},
-          "session_id" => nil
-      }
+    Consent.keep_identifiers?(sent, Consent.config(auth.env_id), meta)
   end
 
   # 01 §4.7: sk traffic, or a valid Ket user token naming the crash's app user

@@ -1208,7 +1208,7 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_WAL_DIR` / `KET_WAL_MAX_BYTES` | `/var/lib/ket/wal` / 20 GiB | §6.3 |
 | `KET_WORKERD_BIN` / `KET_WORKERD_PROCS` / `KET_WORKERD_MEMORY_MAX` | `workerd` on `PATH` (the image bundles it) / **1** (OD-74) / 1 GiB | workerd binary, processes per scripts node, cgroup `memory.max` per process |
 | `KET_GEOIP_DB` / `KET_GEOIP_ASN_DB` | `/var/lib/ket/geoip/dbip-city-lite.mmdb` / `/var/lib/ket/geoip/dbip-asn-lite.mmdb` (DB-IP City Lite / ASN Lite, CC BY 4.0, attribution in `NOTICE`) | mmdb paths, reloaded when the file changes; a MaxMind GeoLite2/GeoIP2 City / ASN mmdb is accepted (OD-35); no file = no geo and no datacenter-ASN bot signal (02 §3.4, §3.5) |
-| `KET_SMTP_URL` | — | dashboard emails + messaging (v1) |
+| `KET_SMTP_URL` | — | dashboard emails + messaging (v1). As built (#88): crash alert email, `smtp://[user:pass@]host[:port][?from=address]` (STARTTLS when offered) or `smtps://` |
 | `KET_TELEMETRY_OTLP_ENDPOINT` | — | export Ket's own traces/metrics |
 | `KET_LOG_FORMAT` / `KET_LOG_LEVEL` | `json` / `info` | |
 | `KET_INGEST_MAX_INFLIGHT` / `KET_INGEST_TRUSTED_PROXIES` / `KET_INGEST_SKEW_THRESHOLD_MS` | 4096 / — / 60000 | 02 §6.3, §6.5 |

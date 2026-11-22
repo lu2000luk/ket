@@ -19,6 +19,9 @@ defmodule Ket.Ingest.Rows do
 
   A `{:revenue, columns}` entry (`Ket.Revenue.Record`, 02 §7.8) goes to `revenue_events`: every column but `env_id`
   was computed by the revenue import job.
+
+  A `{:crash_session, columns}` entry (`Ket.Crashes.Sessions`, 06 §2.7.4) goes to `release_sessions`: every column
+  but `env_id` was computed at the edge.
   """
 
   @type table ::
@@ -29,6 +32,7 @@ defmodule Ket.Ingest.Rows do
           | :group_properties
           | :crash_occurrences
           | :revenue_events
+          | :release_sessions
 
   @tables [
     :events,
@@ -37,7 +41,8 @@ defmodule Ket.Ingest.Rows do
     :flag_eval_counts,
     :group_properties,
     :crash_occurrences,
-    :revenue_events
+    :revenue_events,
+    :release_sessions
   ]
   @retention_days 365
   # DateTime64(3) range ClickHouse reads back (1900..2299); out-of-range client clocks are clamped, not fatal
@@ -148,7 +153,24 @@ defmodule Ket.Ingest.Rows do
         [interval_count: "UInt16", quantity: "UInt32", currency: @lc, amount_micros: "Int64"] ++
         [reporting_currency: @lc, reporting_amount_micros: "Int64", has_mrr: "UInt8"] ++
         [mrr_micros: "Int64", status: @lc, is_trial: "UInt8", period_start: @dt, period_end: @dt] ++
-        [country: @lc, platform: @lc, properties: "String", received_at: @dt, version: "UInt64"]
+        [country: @lc, platform: @lc, properties: "String", received_at: @dt, version: "UInt64"],
+    # 0087
+    release_sessions:
+      [
+        env_id: "UUID",
+        release: @lc,
+        ts: @dt,
+        session_id: "UUID",
+        client_id: "UUID",
+        user_id: "UUID"
+      ] ++
+        [
+          status: "Enum8('ok' = 1, 'exited' = 2, 'errored' = 3, 'abnormal' = 4, 'crashed' = 5)",
+          seq: "UInt32",
+          errors: "UInt16",
+          duration_ms: "UInt32",
+          retention_days: "UInt16"
+        ]
   }
 
   @names Map.new(@columns, fn {t, cs} -> {t, Enum.map(cs, fn {c, _} -> Atom.to_string(c) end)} end)
@@ -182,6 +204,7 @@ defmodule Ket.Ingest.Rows do
   @spec table(Ket.Ingest.event() | {Ket.Ingest.event(), map()}) :: table()
   def table({:crash_raw, _}), do: :crash_occurrences
   def table({:revenue, _}), do: :revenue_events
+  def table({:crash_session, _}), do: :release_sessions
   def table({ev, %{}}), do: table(ev)
   def table(ev) when elem(ev, 0) == "$heatmap", do: :heatmap_points
   def table(ev) when elem(ev, 0) == "$flag_exposure", do: :flag_exposures
@@ -230,6 +253,9 @@ defmodule Ket.Ingest.Rows do
 
   defp rows(:revenue_events, _env_id, env, {:revenue, columns}),
     do: [values(:revenue_events, Map.put(columns, :env_id, env), %{})]
+
+  defp rows(:release_sessions, _env_id, env, {:crash_session, columns}),
+    do: [values(:release_sessions, Map.put(columns, :env_id, env), %{})]
 
   defp rows(table, env_id, env, {ev, %{} = extra}), do: rows(table, env_id, env, ev, extra)
   defp rows(table, env_id, env, ev), do: rows(table, env_id, env, ev, %{})

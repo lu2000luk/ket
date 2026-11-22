@@ -121,10 +121,11 @@ defmodule Ket.Crashes.NormalizeTest do
       assert android["contexts"]["device"]["model"] == "Pixel 9"
     end
 
-    test "session envelopes carry no crash" do
-      for name <- ["node-session", "node-sessions"] do
+    test "session envelopes carry no crash; their session items are kept (release health)" do
+      for {name, type} <- [{"node-session", "session"}, {"node-sessions", "sessions"}] do
         {r, nil} = fixture(name)
-        assert r.warnings == %{deferred_item: 1}
+        assert r.warnings == %{}
+        assert [%{type: ^type}] = r.items
       end
     end
   end
@@ -183,6 +184,13 @@ defmodule Ket.Crashes.NormalizeTest do
       assert Map.keys(e["contexts"]) == ["app"]
       assert Normalize.bound(Enum.to_list(1..500), 2) == Enum.to_list(1..100)
       assert Normalize.bound(10 ** 30, 2) == nil
+    end
+
+    test "NUL bytes are stripped (Postgres text rejects them; one used to stall the issue writer)" do
+      assert Normalize.cut(<<0, "Type", 0, "Error">>, 200) == "TypeError"
+      assert Normalize.cut(<<0, 0>>, 1) == ""
+      e = event(%{"message" => <<0, "boom">>, "release" => <<"web@1", 0>>})
+      assert e["message"] == "boom" and e["release"] == "web@1"
     end
 
     test "request: no cookies, auth headers, data or query strings; user: only the id" do

@@ -48,6 +48,49 @@
         "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.List.Output",
         "x-validate": null
       },
+      "CrashAlertRulesTestOutput": {
+        "properties": {
+          "results": {
+            "items": {
+              "properties": {
+                "action": {
+                  "description": "index into the rule's actions",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "error": {
+                  "description": "why the channel refused it",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ok": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "CrashAlertRulesTestOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.CrashAlertRules.Test.Output",
+        "x-validate": null
+      },
       "AiCacheNodeStats": {
         "properties": {
           "bypasses": {
@@ -741,6 +784,78 @@
         "title": "UsersTimelineOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Users.Timeline.Output",
+        "x-validate": null
+      },
+      "CrashGroupingRules": {
+        "properties": {
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "fingerprint_rules": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ownership_rules": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "preview": {
+            "description": "dry_run: issues of the last 24 h whose next occurrence would group elsewhere",
+            "nullable": true,
+            "properties": {
+              "new_groups": {
+                "description": "distinct issues they would go to",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "sampled": {
+                "description": "issues seen in the last 24 h (at most 1000)",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "would_regroup": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "stack_rules": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "CrashGroupingRules",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.GroupingRules.RulesView",
         "x-validate": null
       },
       "AiPromptsListOutput": {
@@ -1608,6 +1723,34 @@
         "x-struct": "Elixir.Ket.Ops.Experiments.Results.Output",
         "x-validate": null
       },
+      "IssuesBulkUpdateOutput": {
+        "properties": {
+          "not_found": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "IssuesBulkUpdateOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Issues.BulkUpdate.Output",
+        "x-validate": null
+      },
       "ScriptsListOutput": {
         "properties": {
           "next": {
@@ -2114,6 +2257,99 @@
         "x-struct": "Elixir.Ket.Ops.Revenue.CustomerOut",
         "x-validate": null
       },
+      "ReleaseHealthGetOutput": {
+        "properties": {
+          "approximate": {
+            "description": "uniq sketches (about 1-2 % error)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "from": {
+            "format": "date",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "releases": {
+            "items": {
+              "properties": {
+                "abnormal_sessions": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "adoption": {
+                  "description": "share of the env's sessions in the last 24 h",
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "crash_free_sessions": {
+                  "description": "0..1",
+                  "nullable": true,
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "crash_free_users": {
+                  "description": "0..1",
+                  "nullable": true,
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "crashed_sessions": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "crashed_users": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "errored_sessions": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "release": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "sessions": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "users": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "to": {
+            "format": "date",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ReleaseHealthGetOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Releases.Health.Output",
+        "x-validate": null
+      },
       "InsightPathPoint": {
         "additionalProperties": false,
         "description": "a path node: `type` event (event name), page (`$pageview` pathname) or screen (`$screen` screen_name)",
@@ -2354,6 +2590,70 @@
         "title": "AiGuardrailsReorderOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.Guardrails.Reorder.Output",
+        "x-validate": null
+      },
+      "CrashReleaseDeploy": {
+        "properties": {
+          "deployed_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "release_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "CrashReleaseDeploy",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Releases.DeployView",
+        "x-validate": null
+      },
+      "ReleasesListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "releases": {
+            "items": {
+              "$ref": "#/components/schemas/CrashRelease"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ReleasesListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Releases.List.Output",
         "x-validate": null
       },
       "KeysListOutput": {
@@ -4209,6 +4509,41 @@
           "minidump_max_bytes": {
             "description": "largest event.minidump attachment kept (default 100 MiB, at most 100 MiB)",
             "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "report_filter": {
+            "description": "the crash.report invocation filter (06 §2.9.1)",
+            "properties": {
+              "clients": {
+                "items": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "nullable": true,
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "max_per_issue_per_minute": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "min_level": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "new_or_regressed_only": {
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
             "x-struct": null,
             "x-validate": null
           }
@@ -9819,6 +10154,13 @@
             "x-struct": null,
             "x-validate": null
           },
+          "issue_id": {
+            "description": "`iss_` id; null for occurrences ingested before grouping",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "level": {
             "type": "string",
             "x-struct": null,
@@ -9841,6 +10183,12 @@
           },
           "platform": {
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "priority": {
+            "description": "occurrence priority 1..5 (0 before grouping)",
+            "type": "integer",
             "x-struct": null,
             "x-validate": null
           },
@@ -10718,6 +11066,29 @@
         "title": "SqlColumnValuesOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.SQL.ColumnValues.Output",
+        "x-validate": null
+      },
+      "IssuesActivitiesOutput": {
+        "properties": {
+          "activities": {
+            "items": {
+              "$ref": "#/components/schemas/CrashIssueActivity"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "IssuesActivitiesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Issues.Activities.Output",
         "x-validate": null
       },
       "GitLogOutput": {
@@ -13107,6 +13478,13 @@
             "x-struct": null,
             "x-validate": null
           },
+          "issue_id": {
+            "description": "`iss_` id; null for occurrences ingested before grouping",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "level": {
             "type": "string",
             "x-struct": null,
@@ -13136,6 +13514,12 @@
           },
           "platform": {
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "priority": {
+            "description": "occurrence priority 1..5 (0 before grouping)",
+            "type": "integer",
             "x-struct": null,
             "x-validate": null
           },
@@ -13402,6 +13786,128 @@
         "x-struct": "Elixir.Ket.Ops.AI.Files.List.Output",
         "x-validate": null
       },
+      "CrashAlertRule": {
+        "properties": {
+          "action_interval_s": {
+            "description": "default 1800",
+            "maximum": 604800,
+            "minimum": 60,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "actions": {
+            "description": "1..10 of discord {url|url_secret, mention?, attach?}, slack {url|url_secret} or {token_secret, channel}, email {to}, webhook {url|url_secret, secret?}, pagerduty {routing_key_secret, severity?}, msteams {url|url_secret}",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "conditions": {
+            "description": "1..10 of {type: new_issue | regression | issue_escalating}, {type: frequency | users, count, window_s 60..86400}, {type: priority_at_least, priority 1..5}",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "digest": {
+            "description": "email actions send a digest of new issues per window instead",
+            "enum": [
+              "hour",
+              "day",
+              "week"
+            ],
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "digest_sent_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "enabled": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "filters": {
+            "description": "≤ 20, all must hold: {type: level|client|release, in: [...]}, {type: tag, key, value}, {type: handled, value}",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`alr_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "match": {
+            "description": "any (default) or all conditions",
+            "enum": [
+              "any",
+              "all"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "CrashAlertRule",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.CrashAlertRules.RuleView",
+        "x-validate": null
+      },
       "ExportDestinationsTestOutput": {
         "properties": {
           "error": {
@@ -13504,6 +14010,29 @@
         "title": "Connector",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Connectors.Connector",
+        "x-validate": null
+      },
+      "IssuesListOutput": {
+        "properties": {
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/CrashIssue"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "IssuesListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Issues.List.Output",
         "x-validate": null
       },
       "ScriptsDevBridgeOutput": {
@@ -14397,6 +14926,53 @@
         "x-struct": null,
         "x-validate": null
       },
+      "CrashIssueActivity": {
+        "properties": {
+          "actor_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "actor_kind": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "data": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "issue_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "description": "comment, status, assign, priority, merge, regression or link",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "CrashIssueActivity",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Issues.Activity",
+        "x-validate": null
+      },
       "InsightPaths": {
         "additionalProperties": false,
         "description": "kind paths (takes no series): per session, the time-ordered nodes with consecutive repeats collapsed. `types` (default all): event = every event but `$pageview`/`$screen`, page = `$pageview` by pathname, screen = `$screen` by screen_name. `start`: paths begin at the session's first `start`; `end`: paths stop at the first `end` (sessions without it are dropped); with only `end`, the last `steps` nodes up to it. `steps` (2..20, default 5), `edge_limit` (1..50, default 50) top edges and nodes per level, the rest fold into `$other`.",
@@ -14738,6 +15314,199 @@
         "x-struct": "Elixir.Ket.Ops.Cohorts.Materialize.Output",
         "x-validate": null
       },
+      "CrashIssue": {
+        "properties": {
+          "assignee_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "culprit": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "fingerprint": {
+            "description": "32 hex chars",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "first_release": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "first_seen_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "grouping_version": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`iss_` id (deterministic from the fingerprint)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ignore_condition": {
+            "additionalProperties": true,
+            "description": "{mode: forever|until_count|until_date|until_users, count?, until?, window_s?, since}",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_release": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_seen_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "level": {
+            "enum": [
+              "debug",
+              "info",
+              "warning",
+              "error",
+              "fatal"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "links": {
+            "description": "external tracker links {url, provider, title, added_at}",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "merged_into_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "overflow": {
+            "description": "the catch-all issue of a new-issue storm",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "platform": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "priority": {
+            "description": "effective priority 1..5 (5 = most urgent)",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "priority_auto": {
+            "description": "max occurrence priority over the last 24 h",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "priority_override": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "regressed_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "resolution": {
+            "additionalProperties": true,
+            "description": "{mode: now|in_release|in_next_release, release?}",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "resolved_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "short_id": {
+            "description": "<PROJECT_SLUG>-<n>",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "unresolved",
+              "resolved",
+              "ignored"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "substatus": {
+            "enum": [
+              "new",
+              "ongoing",
+              "regressed",
+              "escalating"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "times_seen": {
+            "description": "approximate; stats are exact",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "title": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "CrashIssue",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Issues.IssueView",
+        "x-validate": null
+      },
       "WebhooksListOutput": {
         "properties": {
           "endpoints": {
@@ -14759,6 +15528,29 @@
         "title": "WebhooksListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Webhooks.List.Output",
+        "x-validate": null
+      },
+      "ReleasesDeploysOutput": {
+        "properties": {
+          "deploys": {
+            "items": {
+              "$ref": "#/components/schemas/CrashReleaseDeploy"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ReleasesDeploysOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Releases.Deploys.Output",
         "x-validate": null
       },
       "UsersKvListOutput": {
@@ -20675,6 +21467,50 @@
         "x-struct": "Elixir.Ket.Ops.Git.CommitsGet.Output",
         "x-validate": null
       },
+      "CrashRelease": {
+        "properties": {
+          "deploys": {
+            "items": {
+              "$ref": "#/components/schemas/CrashReleaseDeploy"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "first_seen_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`rel_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "semver": {
+            "description": "the version parses as semver (ordering)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "CrashRelease",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Releases.ReleaseView",
+        "x-validate": null
+      },
       "AiPromptsGetOutput": {
         "properties": {
           "prompt": {
@@ -21056,6 +21892,29 @@
         "title": "AiJob",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.Job",
+        "x-validate": null
+      },
+      "CrashAlertRulesListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/CrashAlertRule"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "CrashAlertRulesListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.CrashAlertRules.List.Output",
         "x-validate": null
       },
       "AdhocExport": {
@@ -21751,6 +22610,268 @@
         "title": "ConnectorEnvConfig",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Connectors.EnvConfig",
+        "x-validate": null
+      },
+      "CrashIssueDetail": {
+        "properties": {
+          "assignee_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "culprit": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "fingerprint": {
+            "description": "32 hex chars",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "first_release": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "first_seen_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "grouping_version": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`iss_` id (deterministic from the fingerprint)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ignore_condition": {
+            "additionalProperties": true,
+            "description": "{mode: forever|until_count|until_date|until_users, count?, until?, window_s?, since}",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_release": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_seen_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "level": {
+            "enum": [
+              "debug",
+              "info",
+              "warning",
+              "error",
+              "fatal"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "links": {
+            "description": "external tracker links {url, provider, title, added_at}",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "merged_ids": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "merged_into_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "overflow": {
+            "description": "the catch-all issue of a new-issue storm",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "platform": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "priority": {
+            "description": "effective priority 1..5 (5 = most urgent)",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "priority_auto": {
+            "description": "max occurrence priority over the last 24 h",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "priority_override": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "regressed_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "resolution": {
+            "additionalProperties": true,
+            "description": "{mode: now|in_release|in_next_release, release?}",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "resolved_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "short_id": {
+            "description": "<PROJECT_SLUG>-<n>",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "stats": {
+            "description": "exact ClickHouse counts (null when ClickHouse is unavailable)",
+            "nullable": true,
+            "properties": {
+              "hourly": {
+                "items": {
+                  "properties": {
+                    "hour": {
+                      "format": "date-time",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "occurrences": {
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "latest_id": {
+                "description": "newest occurrence id",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "occurrences": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "occurrences_24h": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "users": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "users_24h": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "unresolved",
+              "resolved",
+              "ignored"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "substatus": {
+            "enum": [
+              "new",
+              "ongoing",
+              "regressed",
+              "escalating"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "times_seen": {
+            "description": "approximate; stats are exact",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "title": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "CrashIssueDetail",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Issues.IssueDetail",
         "x-validate": null
       },
       "WebhooksEventTypesOutput": {
@@ -23577,6 +24698,212 @@
         "x-ket-confirm": "production",
         "x-ket-permission": "flags:write",
         "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/issues/{id}/links": {
+      "post": {
+        "callbacks": {},
+        "description": "Adds an external tracker link (GitHub issue or PR, Linear issue, Jira ticket, any other URL) to the issue, or\nremoves it with remove: true. provider defaults from the host (github.com, linear.app, *.atlassian.net). At\nmost 20 links per issue; adding a URL again replaces its title. Ket does not call the tracker.\n",
+        "operationId": "issues.link",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`iss_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`iss_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "provider": {
+                    "enum": [
+                      "github",
+                      "linear",
+                      "jira",
+                      "other"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "remove": {
+                    "description": "true removes the link with this url",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "title": {
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "url": {
+                    "description": "http(s) URL of the tracker item",
+                    "maxLength": 2000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "url"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Issues.Link.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrashIssue"
+                }
+              }
+            },
+            "description": "Link a crash issue to a tracker item"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Link a crash issue to a tracker item",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-idempotent": true,
+        "x-ket-permission": "issues:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/issues/{id}/merge": {
+      "post": {
+        "callbacks": {},
+        "description": "Merges up to 100 source issues into the target issue of the same environment: new occurrences with the\nsources' fingerprints are grouped into the target from now on, the sources are hidden from lists (their\nmerged_into_id is the target) and the target's counts include their occurrences. Unmerge is not available, so\nagents need a human confirmation.\n",
+        "operationId": "issues.merge",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the target `iss_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "the target `iss_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "source_ids": {
+                    "description": "issues merged into the target",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 100,
+                    "minItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "source_ids"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Issues.Merge.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrashIssue"
+                }
+              }
+            },
+            "description": "Merge crash issues into one"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Merge crash issues into one",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "destructive",
+        "x-ket-permission": "issues:write",
+        "x-ket-risk": "destructive",
         "x-ket-scope": "environment"
       }
     },
@@ -35585,7 +36912,7 @@
     "/api/v1/environments/{env_id}/crashes": {
       "get": {
         "callbacks": {},
-        "description": "Lists the environment's crash occurrences as received, newest crash time first (default 50, at most 200 per\npage; pass `next` as `after` for the next page). Filters: from/to (crash time), platform, level, release. Each\nrow: event id, time, release, platform, level, handled, the outermost exception type and message, os, device,\napp version and the user. Occurrences are not grouped into issues yet; crashes.get returns the full event.\ndistinct_id is null for callers without pii:read.\n",
+        "description": "Lists the environment's crash occurrences as received, newest crash time first (default 50, at most 200 per\npage; pass `next` as `after` for the next page). Filters: from/to (crash time), platform, level, release,\nissue_id (the occurrences of one issue). Each row: event id, time, release, platform, level, handled, the\noutermost exception type and message, os, device, app version, the user, its issue_id and priority (1..5);\ncrashes.get returns the full event. distinct_id is null for callers without pii:read.\n",
         "operationId": "crashes.list",
         "parameters": [
           {
@@ -35621,6 +36948,19 @@
             "schema": {
               "description": "crash time >= from",
               "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`iss_` id: its occurrences (and those of issues merged into it)",
+            "in": "query",
+            "name": "issue_id",
+            "required": false,
+            "schema": {
+              "description": "`iss_` id: its occurrences (and those of issues merged into it)",
+              "maxLength": 64,
               "type": "string",
               "x-struct": null,
               "x-validate": null
@@ -35917,6 +37257,178 @@
         "x-ket-permission": "scripts:write",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/issues/bulk-update": {
+      "post": {
+        "callbacks": {},
+        "description": "Applies the same change as issues.update (status with resolution or ignore, assignee, priority_override) to up\nto 1000 issues of the environment in one transaction. Ids that do not exist in the environment are returned in\nnot_found; an invalid change fails the whole call. Resolving in all environments is one call per environment.\n",
+        "operationId": "issues.bulk_update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "assignee": {
+                    "description": "member id or email of the org; null unassigns",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ids": {
+                    "description": "`iss_` ids",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 1000,
+                    "minItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ignore": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "count": {
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "mode": {
+                        "enum": [
+                          "forever",
+                          "until_count",
+                          "until_date",
+                          "until_users"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "until": {
+                        "format": "date-time",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "window_s": {
+                        "maximum": 2592000,
+                        "minimum": 60,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "priority_override": {
+                    "description": "null clears",
+                    "maximum": 5,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "resolution": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "mode": {
+                        "enum": [
+                          "now",
+                          "in_release",
+                          "in_next_release"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "release": {
+                        "description": "for in_release",
+                        "maxLength": 200,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "status": {
+                    "enum": [
+                      "unresolved",
+                      "resolved",
+                      "ignored"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "ids"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Issues.BulkUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuesBulkUpdateOutput"
+                }
+              }
+            },
+            "description": "Change many crash issues at once"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change many crash issues at once",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-idempotent": true,
+        "x-ket-permission": "issues:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/scripts/handlers/reload": {
@@ -43513,6 +45025,176 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/projects/{project_id}/releases": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the project's releases, most recently first seen first, each with its 20 newest deploy markers (any\nenvironment). query filters by a version substring. Paged with limit/after. For crash-free rates and adoption\nper release use release_health.get.\n",
+        "operationId": "releases.list",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "version substring",
+            "in": "query",
+            "name": "query",
+            "required": false,
+            "schema": {
+              "description": "version substring",
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleasesListOutput"
+                }
+              }
+            },
+            "description": "List releases"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List releases",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "releases"
+        },
+        "x-ket-permission": "releases:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Creates a release of the project (or returns the existing one with that version). Releases are also created\nimplicitly by the first crash or session that names them. Versions like pkg@1.2.3 or 1.2.3-beta.1 are ordered\nby semver for regressions and lists; other versions by first-seen time. The CLI calls this from CI (ket\nreleases new), then releases.deploy.\n",
+        "operationId": "releases.create",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "version": {
+                    "description": "e.g. web@1.4.2",
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "version"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Releases.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrashRelease"
+                }
+              }
+            },
+            "description": "Create a release"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create a release",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-idempotent": true,
+        "x-ket-permission": "releases:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
+      }
+    },
     "/api/v1/environments/{env_id}/cohorts/from_insight": {
       "post": {
         "callbacks": {},
@@ -45282,6 +46964,308 @@
         "x-ket-permission": "instance:admin",
         "x-ket-risk": "read",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/environments/{env_id}/issues": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the environment's crash issues (grouped crashes), most recently seen first (sort: last_seen, first_seen,\ntimes_seen, priority). Without a status filter only unresolved issues are listed. Filters: status, substatus\n(new, ongoing, regressed), level, assignee (mem_ id, me, none), priority_min (effective priority 1..5),\nrelease and client_id (issues with occurrences there in the last 90 days), and query: is:resolved,\nis:regressed, is:unassigned, release:web@1.4.2, tag:route=/checkout, assigned:me, level:fatal plus free text\nmatched against title and culprit. Merged issues are hidden. Paged with limit/after.\n",
+        "operationId": "issues.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "mem_ id, `me` or `none`",
+            "in": "query",
+            "name": "assignee",
+            "required": false,
+            "schema": {
+              "description": "mem_ id, `me` or `none`",
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "seen from this client (`cli_`)",
+            "in": "query",
+            "name": "client_id",
+            "required": false,
+            "schema": {
+              "description": "seen from this client (`cli_`)",
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "level",
+            "required": false,
+            "schema": {
+              "enum": [
+                "debug",
+                "info",
+                "warning",
+                "error",
+                "fatal"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "priority_min",
+            "required": false,
+            "schema": {
+              "maximum": 5,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "is:<status|substatus|assigned|unassigned> release:<v> tag:<k=v> assigned:<mem_|me> level:<l> text",
+            "in": "query",
+            "name": "query",
+            "required": false,
+            "schema": {
+              "description": "is:<status|substatus|assigned|unassigned> release:<v> tag:<k=v> assigned:<mem_|me> level:<l> text",
+              "maxLength": 500,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "seen in this release",
+            "in": "query",
+            "name": "release",
+            "required": false,
+            "schema": {
+              "description": "seen in this release",
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "enum": [
+                "last_seen",
+                "first_seen",
+                "times_seen",
+                "priority"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "unresolved",
+                "resolved",
+                "ignored"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "substatus",
+            "required": false,
+            "schema": {
+              "enum": [
+                "new",
+                "ongoing",
+                "regressed",
+                "escalating"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuesListOutput"
+                }
+              }
+            },
+            "description": "List crash issues"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List crash issues",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "issues"
+        },
+        "x-ket-permission": "issues:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/issues/{id}/activities": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists an issue's activity log oldest first: comments, status changes (resolve, ignore, unignore by condition),\nassignments, priority overrides, merges, regressions (with the regressing release) and tracker links, each with\nwho did it (actor_kind system for the pipeline and jobs). Paged with limit/after.\n",
+        "operationId": "issues.activities",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`iss_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`iss_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuesActivitiesOutput"
+                }
+              }
+            },
+            "description": "List a crash issue's activity"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List a crash issue's activity",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "activities"
+        },
+        "x-ket-permission": "issues:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/sql": {
@@ -48136,6 +50120,69 @@
         "x-ket-permission": "insights:write",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/crash-alert-rules/{id}/test": {
+      "post": {
+        "callbacks": {},
+        "description": "Sends a sample alert (Test alert from Ket) through every action of the rule now, ignoring its conditions,\ninterval and digest mode, and reports per action whether the channel accepted it (HTTP 2xx, SMTP 250) or why\nnot. Use it after adding a Discord, Slack, email, webhook, PagerDuty or Teams action.\n",
+        "operationId": "crash_alert_rules.test",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`alr_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`alr_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrashAlertRulesTestOutput"
+                }
+              }
+            },
+            "description": "Send a test notification through a crash alert rule"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Send a test notification through a crash alert rule",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "alerts:write",
+        "x-ket-risk": "egress",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/events/search": {
@@ -57067,6 +59114,235 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/environments/{env_id}/issues/{id}": {
+      "get": {
+        "callbacks": {},
+        "description": "Reads one crash issue: title, culprit, status and substatus, resolution or ignore condition, effective and\nautomatic priority, assignee, first/last seen and release, links, and stats: exact occurrence and user counts\nin total and over the last 24 h, hourly occurrences of the last 24 h and the newest occurrence id (pass it to\ncrashes.get for the full event). Counts include the issues merged into it (merged_ids). stats is null while\nClickHouse is unavailable.\n",
+        "operationId": "issues.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`iss_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`iss_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrashIssueDetail"
+                }
+              }
+            },
+            "description": "Read one crash issue"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read one crash issue",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "issues:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes one issue. status resolved with resolution {mode: now} (regresses on a new occurrence after 60 s),\n{mode: in_release, release} (regresses on an occurrence from a newer release) or {mode: in_next_release}\n(regresses on a release newer than the issue's current one). status ignored with ignore {mode: forever,\nuntil_count + count, until_users + count (optional window_s), until_date + until}; ignored issues still record\noccurrences but are hidden and do not alert. status unresolved reopens. assignee: member id or email (null\nunassigns); priority_override 1..5 (5 = most urgent, null clears). Each change is an activity entry.\n",
+        "operationId": "issues.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`iss_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`iss_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "assignee": {
+                    "description": "member id or email of the org; null unassigns",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ignore": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "count": {
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "mode": {
+                        "enum": [
+                          "forever",
+                          "until_count",
+                          "until_date",
+                          "until_users"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "until": {
+                        "format": "date-time",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "window_s": {
+                        "maximum": 2592000,
+                        "minimum": 60,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "priority_override": {
+                    "description": "null clears",
+                    "maximum": 5,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "resolution": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "mode": {
+                        "enum": [
+                          "now",
+                          "in_release",
+                          "in_next_release"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "release": {
+                        "description": "for in_release",
+                        "maxLength": 200,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "status": {
+                    "enum": [
+                      "unresolved",
+                      "resolved",
+                      "ignored"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Issues.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrashIssue"
+                }
+              }
+            },
+            "description": "Change a crash issue's status, assignee or priority"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change a crash issue's status, assignee or priority",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-idempotent": true,
+        "x-ket-permission": "issues:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/projects/{project_id}/cohorts": {
       "get": {
         "callbacks": {},
@@ -58495,6 +60771,133 @@
         "x-ket-permission": "scripts:write",
         "x-ket-risk": "destructive",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/release-health": {
+      "get": {
+        "callbacks": {},
+        "description": "Per release over a day range (default the last 7 days): sessions, errored, abnormal and crashed sessions,\nusers and crashed users, crash-free sessions and users (0..1, null without sessions) and adoption (the\nrelease's share of the environment's sessions in the last 24 h), most sessions first. Values are approximate\n(approximate: true, about 1-2 %) unless exact: true, allowed for ranges up to 7 days. Sessions come from the SDKs'\nsession items (Ket and Sentry SDKs). Filter by release or client_id.\n",
+        "operationId": "release_health.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`cli_` id",
+            "in": "query",
+            "name": "client_id",
+            "required": false,
+            "schema": {
+              "description": "`cli_` id",
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "uniqExact on raw sessions; ranges of at most 7 days",
+            "in": "query",
+            "name": "exact",
+            "required": false,
+            "schema": {
+              "description": "uniqExact on raw sessions; ranges of at most 7 days",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "first day (UTC), default 6 days before to",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "description": "first day (UTC), default 6 days before to",
+              "format": "date",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "releases, default 50",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "releases, default 50",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "release",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "last day (UTC), default today",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "description": "last day (UTC), default today",
+              "format": "date",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseHealthGetOutput"
+                }
+              }
+            },
+            "description": "Release health: crash-free sessions and users"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Release health: crash-free sessions and users",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "releases:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/ai/requests": {
@@ -60115,6 +62518,234 @@
         "x-ket-confirm": "never",
         "x-ket-permission": "users:read",
         "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/crash-alert-rules": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the environment's crash alert rules oldest first, paged with limit/after: conditions (new issue,\nregression, frequency, unique users, priority at least, escalating), occurrence filters, the channel actions\n(Discord, Slack, email, webhook, PagerDuty, Teams), the per-issue action interval and digest mode.\n",
+        "operationId": "crash_alert_rules.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrashAlertRulesListOutput"
+                }
+              }
+            },
+            "description": "List crash alert rules"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List crash alert rules",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "rules"
+        },
+        "x-ket-permission": "alerts:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Adds a crash alert rule to the environment (at most 200). It fires when its occurrence filters all hold and any\n(or all, match: all) of its conditions hold: new_issue, regression, frequency {count, window_s}, users {count,\nwindow_s}, priority_at_least {priority} (after crash.report hooks set it), issue_escalating. Each action\n(Discord, Slack, email, signed webhook, PagerDuty, Teams; URLs and keys can name project secrets) sends at most\nonce per issue per action_interval_s (default 30 min). digest: hour, day or week turns the email actions into a\ndigest of new issues. A crash.report script can call ctx.skipAlerts() to replace these alerts.\n",
+        "operationId": "crash_alert_rules.create",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "action_interval_s": {
+                    "description": "default 1800",
+                    "maximum": 604800,
+                    "minimum": 60,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "actions": {
+                    "description": "1..10 of discord {url|url_secret, mention?, attach?}, slack {url|url_secret} or {token_secret, channel}, email {to}, webhook {url|url_secret, secret?}, pagerduty {routing_key_secret, severity?}, msteams {url|url_secret}",
+                    "items": {
+                      "additionalProperties": true,
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "conditions": {
+                    "description": "1..10 of {type: new_issue | regression | issue_escalating}, {type: frequency | users, count, window_s 60..86400}, {type: priority_at_least, priority 1..5}",
+                    "items": {
+                      "additionalProperties": true,
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "digest": {
+                    "description": "email actions send a digest of new issues per window instead",
+                    "enum": [
+                      "hour",
+                      "day",
+                      "week"
+                    ],
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "filters": {
+                    "description": "≤ 20, all must hold: {type: level|client|release, in: [...]}, {type: tag, key, value}, {type: handled, value}",
+                    "items": {
+                      "additionalProperties": true,
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "match": {
+                    "description": "any (default) or all conditions",
+                    "enum": [
+                      "any",
+                      "all"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "name",
+                  "conditions",
+                  "actions"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.CrashAlertRules.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrashAlertRule"
+                }
+              }
+            },
+            "description": "Create a crash alert rule"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create a crash alert rule",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "alerts:write",
+        "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
     },
@@ -62838,6 +65469,138 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/ownership-rules": {
+      "get": {
+        "callbacks": {},
+        "description": "Reads the environment's ownership rules: [{match: {path_glob?, url_glob?, tag?: \"k=v\", type?}, assignee:\nmem_...}]. The first rule matching a new issue's first occurrence (any in-app or other frame path, the request\nURL, a tag, the exception type) assigns the issue to that member.\n",
+        "operationId": "ownership_rules.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrashGroupingRules"
+                }
+              }
+            },
+            "description": "Read crash ownership rules"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read crash ownership rules",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "issues:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "put": {
+        "callbacks": {},
+        "description": "Replaces the environment's ownership rules (at most 100): the first rule whose match (path_glob over frame\npaths, url_glob over the request URL, tag k=v, exception type) fits a new issue's first occurrence assigns it\nto the rule's member (an enabled member with a role in this organization or project). Existing issues keep their assignee.\n",
+        "operationId": "ownership_rules.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "ownership_rules": {
+                    "description": "[{match: {path_glob?, url_glob?, tag?: \"k=v\", type?}, assignee: \"mem_...\"}]",
+                    "items": {
+                      "additionalProperties": true,
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 100,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "ownership_rules"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.GroupingRules.OwnershipUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrashGroupingRules"
+                }
+              }
+            },
+            "description": "Change crash ownership rules"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change crash ownership rules",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-idempotent": true,
+        "x-ket-permission": "issues:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/sql/history": {
       "get": {
         "callbacks": {},
@@ -63117,6 +65880,285 @@
         ],
         "x-ket-confirm": "never",
         "x-ket-permission": "ai:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/crash-alert-rules/{id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Deletes a crash alert rule; its queued notifications are cancelled when they run. Returns the deleted rule.\nThere is no undo, so agents need a human confirmation.\n",
+        "operationId": "crash_alert_rules.delete",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`alr_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`alr_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrashAlertRule"
+                }
+              }
+            },
+            "description": "Delete a crash alert rule"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete a crash alert rule",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "destructive",
+        "x-ket-permission": "alerts:write",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "environment"
+      },
+      "get": {
+        "callbacks": {},
+        "description": "Reads one crash alert rule of the environment: conditions, filters, actions, interval and digest mode.",
+        "operationId": "crash_alert_rules.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`alr_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`alr_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrashAlertRule"
+                }
+              }
+            },
+            "description": "Read a crash alert rule"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read a crash alert rule",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "alerts:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes the given fields of a crash alert rule (lists are replaced whole; digest: null turns digest mode off);\nthe result is validated like a new rule. enabled: false pauses it. Edge nodes apply the change within seconds.\n",
+        "operationId": "crash_alert_rules.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`alr_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`alr_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "action_interval_s": {
+                    "description": "default 1800",
+                    "maximum": 604800,
+                    "minimum": 60,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "actions": {
+                    "description": "1..10 of discord {url|url_secret, mention?, attach?}, slack {url|url_secret} or {token_secret, channel}, email {to}, webhook {url|url_secret, secret?}, pagerduty {routing_key_secret, severity?}, msteams {url|url_secret}",
+                    "items": {
+                      "additionalProperties": true,
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "conditions": {
+                    "description": "1..10 of {type: new_issue | regression | issue_escalating}, {type: frequency | users, count, window_s 60..86400}, {type: priority_at_least, priority 1..5}",
+                    "items": {
+                      "additionalProperties": true,
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "digest": {
+                    "description": "email actions send a digest of new issues per window instead",
+                    "enum": [
+                      "hour",
+                      "day",
+                      "week"
+                    ],
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "filters": {
+                    "description": "≤ 20, all must hold: {type: level|client|release, in: [...]}, {type: tag, key, value}, {type: handled, value}",
+                    "items": {
+                      "additionalProperties": true,
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "match": {
+                    "description": "any (default) or all conditions",
+                    "enum": [
+                      "any",
+                      "all"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.CrashAlertRules.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrashAlertRule"
+                }
+              }
+            },
+            "description": "Change a crash alert rule"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change a crash alert rule",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-idempotent": true,
+        "x-ket-permission": "alerts:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
@@ -66556,6 +69598,263 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/environments/{env_id}/issues/{id}/comments": {
+      "post": {
+        "callbacks": {},
+        "description": "Adds a comment (1..10000 characters, markdown) to the issue's activity log; issues.activities lists it with the\nstatus changes, assignments, merges, regressions and links.\n",
+        "operationId": "issues.comment",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`iss_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`iss_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "text": {
+                    "maxLength": 10000,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "text"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Issues.Comment.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrashIssueActivity"
+                }
+              }
+            },
+            "description": "Comment on a crash issue"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Comment on a crash issue",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "issues:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/deploys": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the environment's deploy markers newest first (release version, time, URL), for chart annotations and\n\"what shipped when\". Paged with limit/after.\n",
+        "operationId": "releases.deploys",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleasesDeploysOutput"
+                }
+              }
+            },
+            "description": "List deploy markers"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List deploy markers",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "deploys"
+        },
+        "x-ket-permission": "releases:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Records that a release (created if new) was deployed to this environment at deployed_at (default now), with an\noptional URL. Deploy markers show on crash and release-health charts. The CLI calls it from CI (ket releases\ndeploy --env production).\n",
+        "operationId": "releases.deploy",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "deployed_at": {
+                    "description": "default now",
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "url": {
+                    "description": "where it was deployed",
+                    "maxLength": 2000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "version": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "version"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Releases.Deploy.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrashReleaseDeploy"
+                }
+              }
+            },
+            "description": "Record a deploy of a release"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Record a deploy of a release",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "releases:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/flags/{key}/exposures": {
       "get": {
         "callbacks": {},
@@ -69521,7 +72820,7 @@
     "/api/v1/environments/{env_id}/crashes/{id}": {
       "get": {
         "callbacks": {},
-        "description": "Reads one crash occurrence by its event id with the full normalized event in `payload`: exception chain with\nframes, threads, breadcrumbs, contexts (os, device, app, browser), tags, request (without cookies or bodies),\nthe attachment list and the user. Stacks are not symbolicated yet. The user ids and distinct_id are null for\ncallers without pii:read.\n",
+        "description": "Reads one crash occurrence by its event id with the full normalized event in `payload`: exception chain with\nframes, threads, breadcrumbs, contexts (os, device, app, browser), tags, request (without cookies or bodies),\nthe attachment list, the user, issue_id and grouping (fingerprint and components). Stacks are not\nsymbolicated yet. The user ids and distinct_id are null for\ncallers without pii:read.\n",
         "operationId": "crashes.get",
         "parameters": [
           {
@@ -69628,6 +72927,155 @@
         ],
         "x-ket-confirm": "never",
         "x-ket-permission": "secrets:reveal",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/grouping-rules": {
+      "get": {
+        "callbacks": {},
+        "description": "Reads the environment's server-side crash grouping rules: fingerprint_rules (match on exception type, value\nregex, frame path or function glob, or a tag; the first match sets the fingerprint, {{ default }} keeps the\ndefault grouping as a component) and stack_rules (+app, -app or -group per frame by path, function or package\nglob). Change them with grouping_rules.update.\n",
+        "operationId": "grouping_rules.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrashGroupingRules"
+                }
+              }
+            },
+            "description": "Read crash grouping rules"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read crash grouping rules",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "issues:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "put": {
+        "callbacks": {},
+        "description": "Replaces the environment's fingerprint_rules and/or stack_rules (an omitted list is kept; at most 100 each).\nGlobs: ** any characters, * and ? within a path segment. Rules apply to new occurrences only, history is not\nregrouped, and a changed fingerprint opens new issues. dry_run: true validates and returns preview: how many of\nthe issues seen in the last 24 h would get their next occurrence grouped elsewhere, without storing.\n",
+        "operationId": "grouping_rules.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "description": "true: validate and preview the regrouping, store nothing",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "fingerprint_rules": {
+                    "description": "[{match: {type?, value_regex?, path_glob?, function_glob?, tag?: \"k=v\"}, fingerprint: [\"...\", \"{{ default }}\"]}]",
+                    "items": {
+                      "additionalProperties": true,
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 100,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "stack_rules": {
+                    "description": "[{match: {path_glob?, function_glob?, package?}, action: +app | -app | -group}]",
+                    "items": {
+                      "additionalProperties": true,
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 100,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.GroupingRules.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrashGroupingRules"
+                }
+              }
+            },
+            "description": "Change crash grouping rules"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change crash grouping rules",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "production",
+        "x-ket-dry-run": true,
+        "x-ket-idempotent": true,
+        "x-ket-permission": "issues:admin",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
@@ -72052,7 +75500,7 @@
     "/api/v1/environments/{env_id}/crash-settings": {
       "get": {
         "callbacks": {},
-        "description": "Reads the per-environment crash ingest limits: the largest attachment item the edge keeps\n(attachment_max_bytes, default 20 MiB) and the largest minidump (minidump_max_bytes, default 100 MiB). Larger\nitems are skipped as item_too_large while the crash itself is still accepted.\n",
+        "description": "Reads the per-environment crash ingest limits: the largest attachment item the edge keeps\n(attachment_max_bytes, default 20 MiB) and the largest minidump (minidump_max_bytes, default 100 MiB). Larger\nitems are skipped as item_too_large while the crash itself is still accepted. report_filter is the crash.report\nhook's invocation filter (min_level, new_or_regressed_only, clients, max_per_issue_per_minute, default 60).\n",
         "operationId": "crash_settings.get",
         "parameters": [
           {
@@ -72077,7 +75525,7 @@
                 }
               }
             },
-            "description": "Read an environment's crash attachment limits"
+            "description": "Read an environment's crash attachment limits and report filter"
           },
           "default": {
             "content": {
@@ -72090,7 +75538,7 @@
             "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
           }
         },
-        "summary": "Read an environment's crash attachment limits",
+        "summary": "Read an environment's crash attachment limits and report filter",
         "tags": [
           "crashes"
         ],
@@ -72101,7 +75549,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Sets the per-environment crash ingest limits, each 0..104857600 bytes (100 MiB): attachment_max_bytes (default\n20 MiB) and minidump_max_bytes (default 100 MiB). Omitted fields are kept. Edge nodes apply the change within\nseconds; items over a limit are skipped as item_too_large, the crash itself is still accepted.\n",
+        "description": "Sets the per-environment crash ingest limits, each 0..104857600 bytes (100 MiB): attachment_max_bytes (default\n20 MiB) and minidump_max_bytes (default 100 MiB). Omitted fields are kept. Edge nodes apply the change within\nseconds; items over a limit are skipped as item_too_large, the crash itself is still accepted. report_filter\nreplaces the crash.report hook's invocation filter (checked before a script runs; default max 60 invocations\nper issue per minute).\n",
         "operationId": "crash_settings.update",
         "parameters": [
           {
@@ -72136,6 +75584,51 @@
                     "maximum": 104857600,
                     "minimum": 0,
                     "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "report_filter": {
+                    "additionalProperties": false,
+                    "description": "crash.report invocation filter: min_level, new_or_regressed_only, clients (slugs), max_per_issue_per_minute (0..10000); omitted keys default",
+                    "properties": {
+                      "clients": {
+                        "items": {
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "nullable": true,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "max_per_issue_per_minute": {
+                        "maximum": 10000,
+                        "minimum": 0,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "min_level": {
+                        "enum": [
+                          "debug",
+                          "info",
+                          "warning",
+                          "error",
+                          "fatal"
+                        ],
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "new_or_regressed_only": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
                     "x-struct": null,
                     "x-validate": null
                   }

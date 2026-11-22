@@ -11,6 +11,8 @@ defmodule Ket.Hooks.API do
 
   Being trusted code, a hook may also call any Ket function directly (R-1); this struct is the supported surface.
   """
+  alias Ket.Alerts.Channels
+
   @enforce_keys [:env_id, :hook]
   defstruct [
     :env_id,
@@ -38,6 +40,25 @@ defmodule Ket.Hooks.API do
 
   def call(%__MODULE__{}, _op, _args),
     do: {:error, Ket.Error.new(:unavailable, "this invocation has no bridge")}
+
+  @doc """
+  `utils.discordWebhook` for Elixir hooks (03 §8 example 3): posts `msg` (Discord's field names: `content`,
+  `allowed_mentions`, `embeds`, ...) with `files` (`[{name, content}]`, multipart `files[n]` beside
+  `payload_json`) to `url_ref` (a secret ref `https://ket-secret.invalid/<name>`, so the URL never enters the hook,
+  or a plain URL) through the `net.fetch` bridge op. Returns the op's result (status, headers, body) or its error.
+  """
+  @spec discord_webhook(t(), String.t(), map(), [{String.t(), iodata()}]) ::
+          {:ok, term()} | {:error, Ket.Error.t()}
+  def discord_webhook(api, url_ref, msg, files \\ []) do
+    {type, body} = Channels.discord_body(msg, files)
+
+    call(api, "net.fetch", %{
+      "url_ref" => url_ref,
+      "method" => "POST",
+      "headers" => %{"content-type" => type},
+      "body_b64" => Base.encode64(IO.iodata_to_binary(body))
+    })
+  end
 
   @doc "Adds a line (`level` :debug | :info | :warn | :error) to the invocation's logs (500 lines, 4 KB each)."
   @spec log(t(), atom(), iodata()) :: :ok

@@ -23,6 +23,9 @@ config :ket, :ingest, wal: Ket.IngestWALMemory
 # the flag snapshot recheck (anti-entropy) would query the sandboxed DB from its own process; tests call recheck/0
 config :ket, Ket.Flags.Snapshot, recheck_ms: :infinity
 
+# the edge role's crash issue writer flushes only when a test calls Ket.Crashes.IssueWriter.flush/0
+config :ket, Ket.Crashes.IssueWriter, flush_ms: :infinity
+
 # tests that need the script_invocations / script_logs writer start their own (Ket.Scripts.ObserveTest)
 config :ket, Ket.Scripts.Observe, writer: false
 

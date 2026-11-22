@@ -9,6 +9,7 @@ defmodule Ket.Roles do
   alias Ket.AI.Budgets.Global
   alias Ket.AI.Cache
   alias Ket.Crashes.Symbolizer
+  alias Ket.Crashes.Pipeline
   alias Ket.Roles.Keeper
 
   alias Ket.Ingest.{Geo, UA, WAL}
@@ -67,7 +68,8 @@ defmodule Ket.Roles do
   def failed, do: Keeper.failed()
 
   # the UA cache owner and the GeoIP loaders before the tables and WAL (02 §6.1); the hook WAL consumer of durable
-  # event hooks reads this node's WAL with its own budget (03 §10.1)
+  # event hooks reads this node's WAL with its own budget (03 §10.1); the crash batcher groups through the crash
+  # pipeline, whose issue writer starts first (06 §2.4)
   defp children(:edge),
     do:
       [UA | Geo.children()] ++
@@ -75,8 +77,13 @@ defmodule Ket.Roles do
           Ket.Ingest.Tables,
           Ket.Ingest.Warnings,
           Ket.Flags.StreamHub,
-          Ket.Crashes.Janitor
-          | WAL.children(WalConsumer.budgeted(Application.get_env(:ket, :boot, [])))
+          Ket.Crashes.Janitor,
+          Ket.Crashes.Alerts,
+          Ket.Crashes.IssueWriter
+          | WAL.children(
+              WalConsumer.budgeted(Application.get_env(:ket, :boot, [])),
+              %{crash_occurrences: [prepare: &Pipeline.prepare/2]}
+            )
         ]
 
   # UserKV keys persist per key, every other shard key in `shard_state` (Ket.UserKV.Store delegates); conversation

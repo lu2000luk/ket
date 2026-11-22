@@ -29,7 +29,8 @@ defmodule Ket.Ops.Crashes.Get do
     description: """
     Reads one crash occurrence by its event id with the full normalized event in `payload`: exception chain with
     frames, threads, breadcrumbs, contexts (os, device, app, browser), tags, request (without cookies or bodies),
-    the attachment list and the user. Stacks are not symbolicated yet. The user ids and distinct_id are null for
+    the attachment list, the user, issue_id and grouping (fingerprint and components). Stacks are not
+    symbolicated yet. The user ids and distinct_id are null for
     callers without pii:read.
     """,
     permission: "crashes:read",
@@ -64,6 +65,8 @@ defmodule Ket.Ops.Crashes.Get do
           user_id: "0193f1c2-0000-7000-8000-000000000001",
           session_id: "00000000-0000-0000-0000-000000000000",
           identity_verified: false,
+          issue_id: "iss_01h455vb4pex5vsknk084sn02q",
+          priority: 2,
           payload: %{
             "event_id" => "0193f1c2-5a2b-7c3d-8e4f-123456789abc",
             "exception" => [%{"type" => "TypeError", "value" => "x is undefined"}],
