@@ -42,12 +42,16 @@ ai.provider(SLUG).convertStream = (ctx) => {
   for (const e of ctx.events) {
     if (e.event === "token") {
       const t = JSON.parse(e.data).t;
-      emit.push(chunk({ object: "chat.completion.chunk", choices: [{ index: 0, delta: { content: t } }] }));
+      emit.push(
+        chunk({ object: "chat.completion.chunk", choices: [{ index: 0, delta: { content: t } }] }),
+      );
     } else if (e.event === "done") {
       const tokens = JSON.parse(e.data).tokens;
       usage = { inputTokens: tokens.in, outputTokens: tokens.out };
       emit.push(chunk({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }] }));
-      emit.push(chunk({ choices: [], usage: { prompt_tokens: tokens.in, completion_tokens: tokens.out } }));
+      emit.push(
+        chunk({ choices: [], usage: { prompt_tokens: tokens.in, completion_tokens: tokens.out } }),
+      );
       emit.push({ data: "[DONE]" });
     }
   }

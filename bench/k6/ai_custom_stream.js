@@ -18,7 +18,9 @@ const ttfb = new Trend("ket_ttfb_ms", true);
 const overhead = new Trend("ket_ttft_overhead_ms", true);
 
 export const options = {
-  scenarios: { streams: { executor: "constant-vus", vus: streams, duration: __ENV.DURATION || "10m" } },
+  scenarios: {
+    streams: { executor: "constant-vus", vus: streams, duration: __ENV.DURATION || "10m" },
+  },
   // AI24: 2 ms p50 / 15 ms p99 over the passthrough TTFB (compare ket_ttfb_ms with the TARGET=direct run)
   thresholds:
     TARGET === "ket"
@@ -37,7 +39,8 @@ const body =
     : JSON.stringify({ model: MODEL, stream: true, messages: [{ role: "user", content: "hi" }] });
 
 export function setup() {
-  if (TARGET === "ket" && !KEY) throw new Error("set KET_KEY to a ket_sk_ key of the bench environment");
+  if (TARGET === "ket" && !KEY)
+    throw new Error("set KET_KEY to a ket_sk_ key of the bench environment");
 }
 
 export default function () {
