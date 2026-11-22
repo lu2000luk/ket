@@ -1,6 +1,6 @@
-// The dashboard's only way to the server (08 §2.6): Ops by name on /api/v1, plus the session/bootstrap routes.
-// shortcut: hand-written stand-in for the generated @ket/api client (#106); `op()` keeps its signature
-// (`api.op(name, input)`), so swapping the import in src/lib/api/index.ts is the whole migration.
+// The dashboard's only way to the server (08 §2.6): Ops by name through the generated @ket/api client (cookie
+// session, `x-ket-csrf` on writes), plus the session/bootstrap routes of KetWeb.Session, which are not Ops.
+import { createClient, isKetApiError } from "@ket/api";
 import { OPS, type OpName } from "./ops.gen";
 
 export type { OpName };
@@ -84,50 +84,42 @@ export function createApi(opts: ApiOptions = {}): Api {
     );
   }
 
-  async function request<T>(
-    method: string,
-    path: string,
-    body?: unknown,
-    ro?: RequestOpts,
-  ): Promise<T> {
+  // 401 → onUnauthenticated (except the session probes); `reauth_required` → re-auth, then one retry
+  async function guarded<T>(bare: string, call: () => Promise<T>): Promise<T> {
     try {
-      return await send<T>(method, path, body, ro);
+      return await call();
     } catch (e) {
       if (!(e instanceof ApiError)) throw e;
-      const bare = path.split("?")[0];
       if (e.status === 401 && !QUIET_401.has(bare)) opts.onUnauthenticated?.();
       if (e.code === "reauth_required" && opts.onReauthRequired && (await opts.onReauthRequired()))
-        return send<T>(method, path, body, ro);
+        return call();
       throw e;
+    }
+  }
+
+  const request = <T>(method: string, path: string, body?: unknown, ro?: RequestOpts) =>
+    guarded(path.split("?")[0], () => send<T>(method, path, body, ro));
+
+  const ket = createClient({
+    baseUrl: base.replace(/\/api\/v1$/, ""),
+    fetch: f,
+    csrfToken: () => csrf,
+  });
+
+  async function op<T>(name: OpName, input: OpInput, ro?: RequestOpts): Promise<T> {
+    try {
+      // the web OpName table and @ket/api are generated from the same OpenAPI document
+      return (await ket.op(name as never, input as never, { signal: ro?.signal })) as T;
+    } catch (e) {
+      if (!isKetApiError(e)) throw e;
+      throw new ApiError(e.status, e.code, e.message, e.details);
     }
   }
 
   return {
     request,
-    op<T>(name: OpName, input: OpInput = {}, ro?: RequestOpts) {
-      const [method, template] = OPS[name];
-      const rest: OpInput = { ...input };
-      let missing: string | undefined;
-      const path = template.replace(/\{(\w+)\}/g, (_m, k: string) => {
-        const v = rest[k];
-        delete rest[k];
-        if (v === undefined || v === null || v === "") missing ??= k;
-        return encodeURIComponent(String(v));
-      });
-      if (missing)
-        return Promise.reject(
-          new ApiError(400, "invalid_input", `${name}: ${missing} is required`),
-        );
-      if (method !== "GET" && method !== "DELETE") return request<T>(method, path, rest, ro);
-      const q = new URLSearchParams();
-      for (const [k, v] of Object.entries(rest)) {
-        if (v === undefined || v === null) continue;
-        // shortcut: arrays/objects go as JSON text; follow #106's query encoding once it is published
-        q.set(k, typeof v === "object" ? JSON.stringify(v) : String(v));
-      }
-      const qs = q.toString();
-      return request<T>(method, qs ? `${path}?${qs}` : path, undefined, ro);
-    },
+    op: <T>(name: OpName, input: OpInput = {}, ro?: RequestOpts) =>
+      guarded(name, () => op<T>(name, input, ro)),
     setCsrf(token) {
       csrf = token;
     },

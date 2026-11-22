@@ -31,5 +31,5 @@ lint:
 
 # Web bundle + prod OTP release (the Docker image wraps this)
 release:
-    pnpm --filter web build
+    pnpm turbo run build --filter=web
     cd server && MIX_ENV=prod mix release --overwrite
