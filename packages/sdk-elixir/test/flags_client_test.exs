@@ -128,7 +128,9 @@ defmodule KetSdk.FlagsClientTest do
     # flags.restore brings it back, no longer archived
     back = Map.delete(flag(ctx, "archived"), "archived")
     event(owner, h, "patch", %{version: 9, base: 8, upsert: [back], delete: [], sets: %{}})
-    assert %{value: true, reason: "TARGETING_MATCH"} = Flags.evaluate(name, @pro, "archived", false)
+
+    assert %{value: true, reason: "TARGETING_MATCH"} =
+             Flags.evaluate(name, @pro, "archived", false)
   end
 
   test "a server that does not stream: polling", ctx do
