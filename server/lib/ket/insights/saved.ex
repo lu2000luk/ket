@@ -10,7 +10,8 @@ defmodule Ket.Insights.Saved do
   leading CTE (`Ket.Insights.SQL`), so a team defines `active_users` once and reads `FROM active_users`. View names
   are lower-case identifiers, unique among the project's live insights, and never a `ket_sql` view name; a view is
   KetQL. `transform` is stored for the transform scripts of §10.9, which need script deploys and do not run yet;
-  `viz` is stored for the dashboard.
+  `viz` is stored for the dashboard. An AST insight may carry `viz` too (an object with the dashboard's display
+  options, e.g. `%{"type" => "bar"}`): it is stored, left out of the AST check and dropped before the insight runs.
   """
   use Ket.ID.Schema, prefix: "ins"
 
@@ -131,11 +132,17 @@ defmodule Ket.Insights.Saved do
 
     case q do
       %{"kind" => "sql"} -> sql_query(q)
-      _ -> with {:ok, _} <- Ast.cast(q), do: {:ok, q}
+      _ -> ast_query(q)
     end
   end
 
   defp query(_), do: bad("query must be an object")
+
+  defp ast_query(q) do
+    if is_map(Map.get(q, "viz", %{})),
+      do: with({:ok, _} <- Ast.cast(Map.delete(q, "viz")), do: {:ok, q}),
+      else: bad("viz is an object")
+  end
 
   defp sql_query(q) do
     cond do
