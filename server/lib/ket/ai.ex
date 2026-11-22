@@ -6,7 +6,8 @@ defmodule Ket.AI do
   `Ket.AI.Presets` (`priv/ai/presets.json`) and `Ket.AI.Probe` (the test call); the hot path (#73): `Ket.AI.Snapshot`
   (env AI snapshot, §4.3), `Ket.AI.Adapter` and its four apiType adapters (§4.2), `Ket.AI.Relay` and `Ket.AI.Conns`
   (upstream HTTP/1.1 on Mint, §3.3), `Ket.AI.Formats` (ingress parse and error envelopes), `Ket.AI.SSE.Scan` and
-  `Ket.AI.Usage` (passthrough usage, §3.4, §5.5). The `/ai/` routes are `KetWeb.AI`. Ops: `ai_providers.*` and
+  `Ket.AI.Usage` (passthrough usage, §3.4, §5.5); `Ket.AI.Adapter.Custom` (the `custom` apiType's conversion
+  scripts, §4.4, #139). The `/ai/` routes are `KetWeb.AI`. Ops: `ai_providers.*` (with `ai_providers.simulate_convert`, the custom dry run) and
   `ai_direct_models.*` (`Ket.Ops.AI.*`).
   """
   use Boundary,
@@ -23,6 +24,7 @@ defmodule Ket.AI do
     ],
     exports: [
       Adapter,
+      Adapter.Custom,
       Attempt,
       Conns,
       DirectModel,

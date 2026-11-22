@@ -27,6 +27,7 @@ defmodule KetWeb.AI.Proxy do
   import Plug.Conn
 
   alias Ket.AI.{Adapter, Attempt, Formats, Relay, Snapshot, Usage}
+  alias Ket.AI.Adapter.Custom
   alias Ket.AI.SSE.Scan
   alias Ket.Error
   alias KetWeb.AI
@@ -96,7 +97,8 @@ defmodule KetWeb.AI.Proxy do
          snap = Snapshot.get(auth.env_id),
          {:ok, [t | _]} <- Snapshot.resolve(snap, req.model, auth.kind),
          {:ok, adapter} <- adapter(t.provider) do
-      native = format in adapter.formats(t.provider, :chat, t.upstream_model)
+      # a custom provider's script takes every client format (04 §4.4)
+      native = adapter == Custom or format in adapter.formats(t.provider, :chat, t.upstream_model)
 
       {:ok,
        %{
@@ -118,19 +120,8 @@ defmodule KetWeb.AI.Proxy do
     end
   end
 
-  defp adapter(p) do
-    case Adapter.module(p) do
-      {:ok, m} ->
-        {:ok, m}
-
-      :error ->
-        {:error,
-         Error.new(
-           :no_healthy_target,
-           "custom provider #{p.slug} needs its conversion script (#139)"
-         )}
-    end
-  end
+  defp adapter(%{api_type: :custom}), do: {:ok, Custom}
+  defp adapter(p), do: Adapter.module(p)
 
   defp abort_action(conn, auth, t) do
     case {auth.kind, AI.header(conn, "ket-on-client-abort")} do
@@ -173,6 +164,8 @@ defmodule KetWeb.AI.Proxy do
     |> put_resp_content_type("application/json")
     |> send_resp(200, :json.encode(body))
   end
+
+  defp attempt(conn, %{adapter: Custom} = ctx, n), do: custom_attempt(conn, ctx, n)
 
   defp attempt(conn, ctx, n) do
     p = ctx.target.provider
@@ -398,6 +391,320 @@ defmodule KetWeb.AI.Proxy do
     %{u | input: input, output: max(u.output, div(out_bytes, 4))}
   end
 
+  # --- custom apiType (04 §4.4): the provider's script converts both directions ------------------------------------
+
+  defp custom_attempt(conn, ctx, n) do
+    p = ctx.target.provider
+    env = ctx.auth.env_id
+    streams = ctx.req.stream and Custom.streams?(env, p)
+    # without convertStream the upstream call is non-streamed and the client stream is synthesized
+    base = Custom.ctx(p, %{ctx.attempt | n: n, stream: streams}, ctx.req.raw, env)
+    ctx = Map.put(ctx, :custom, %{base: base, streams: streams})
+
+    with :ok <- inline(ctx.req.raw),
+         {:ok, upstream} <- Custom.request(env, p, base, ctx.rid) do
+      custom_open(conn, ctx, upstream, n)
+    else
+      {:error, e} -> fail(conn, ctx, e, n)
+    end
+  end
+
+  defp custom_open(conn, ctx, upstream, n) do
+    t_sent = now_us()
+
+    case Relay.open(upstream, ttfb_ms: ctx.cfg.ttfb_timeout_ms) do
+      {:ok, %{status: s} = r} when s in 200..299 ->
+        if ctx.custom.streams,
+          do: custom_stream(conn, ctx, r, n, t_sent),
+          else: custom_whole(conn, ctx, r, n, t_sent)
+
+      {:ok, r} ->
+        custom_error(conn, ctx, r, n)
+
+      {:error, reason} ->
+        fail(conn, ctx, transport_error(ctx.target.provider, reason), n)
+    end
+  end
+
+  defp inline(raw) do
+    if byte_size(raw) <= Custom.max_inline(),
+      do: :ok,
+      else:
+        {:error,
+         Error.new(:unsupported_feature, "custom providers convert bodies of at most 1 MB inline")}
+  end
+
+  defp custom_whole(conn, ctx, r, n, t_sent) do
+    case Relay.read_body(r, Custom.max_inline(), ctx.cfg.ttfb_timeout_ms) do
+      {:ok, body} ->
+        t_done = now_us()
+        up = %{status: r.status, headers: r.headers, body: body}
+        p = ctx.target.provider
+
+        case Custom.response(ctx.auth.env_id, p, ctx.custom.base, up, ctx.rid) do
+          {:ok, out} -> custom_send(conn, ctx, r, n, out, {t_sent, t_done})
+          {:error, e} -> fail(conn, ctx, e, n)
+        end
+
+      {:error, :too_large} ->
+        e =
+          Error.new(
+            :unsupported_feature,
+            "the provider's response is over the 1 MB inline conversion cap of custom providers"
+          )
+
+        fail(conn, ctx, e, n)
+
+      {:error, :timeout} ->
+        fail(conn, ctx, Error.new(:upstream_timeout, "the provider did not finish in time"), n)
+
+      {:error, _} ->
+        fail(conn, ctx, Error.new(:upstream_error, "the provider closed the connection"), n)
+    end
+  end
+
+  defp custom_send(conn, ctx, r, n, out, {t_sent, t_done}) do
+    synth = ctx.req.stream and out.status in 200..299
+    conn = ket_headers(conn, ctx, r, n)
+    conn = Enum.reduce(out.headers, conn, fn {k, v}, c -> put_resp_header(c, k, v) end)
+
+    {conn, payload} =
+      if synth,
+        do:
+          {conn
+           |> put_resp_header("content-type", "text/event-stream")
+           |> put_resp_header("cache-control", "no-cache")
+           |> put_resp_header("ket-warning", "stream_synthesized"),
+           Custom.synthesize(ctx.req.format, out.body)},
+        else: {conn, out.body}
+
+    overhead = t_sent - ctx.t0 + (now_us() - t_done)
+    conn = conn |> server_timing(overhead) |> send_resp(out.status, payload)
+
+    # no usage from the script: the converted client-format body's own usage, else an estimate
+    {u, finish} = Usage.extract(ctx.req.format, out.body)
+    usage = out.usage || Usage.normalize(ctx.req.format, u)
+
+    emit(
+      ctx,
+      n,
+      %{
+        status: if(out.status < 400, do: :ok, else: :upstream_error),
+        http_status: out.status,
+        usage: usage || estimated(nil, ctx, byte_size(out.body)),
+        usage_estimated: usage == nil,
+        finish_reason: finish
+      },
+      now_us(),
+      overhead
+    )
+
+    conn
+  end
+
+  defp custom_error(conn, ctx, r, n) do
+    body =
+      case Relay.read_body(r, Custom.max_inline(), 10_000) do
+        {:ok, b} -> b
+        {:error, _} -> ""
+      end
+
+    up = %{status: r.status, headers: r.headers, body: body}
+
+    case Custom.classify(ctx.auth.env_id, ctx.target.provider, ctx.custom.base, up, ctx.rid) do
+      {:retry, _, ms} when n < ctx.cfg.max_attempts ->
+        if ms && ms > 0, do: Process.sleep(min(ms, 2_000))
+        custom_attempt(conn, ctx, n + 1)
+
+      {_, e, _} ->
+        conn = AI.error(conn, ctx.req.format, e, ctx.rid)
+
+        emit(
+          ctx,
+          n,
+          %{status: :upstream_error, error: e.code, http_status: r.status},
+          now_us(),
+          0
+        )
+
+        conn
+    end
+  end
+
+  defp custom_stream(conn, ctx, r, n, t_sent) do
+    t_head = now_us()
+
+    conn =
+      conn
+      |> ket_headers(ctx, r, n)
+      |> put_resp_header("content-type", "text/event-stream")
+      |> put_resp_header("cache-control", "no-cache")
+      |> put_resp_header("x-accel-buffering", "no")
+      |> server_timing(t_sent - ctx.t0 + (now_us() - t_head))
+      |> send_chunked(200)
+
+    overhead = t_sent - ctx.t0 + (now_us() - t_head)
+    batch = Custom.batch_ms(ctx.target.provider)
+
+    # the relay wakes the loop after `batch` ms of upstream silence, so a pending batch never waits longer
+    {status, acc} =
+      r
+      |> Relay.stream(stream_acc(conn, r), &custom_relay(&1, &2, ctx, batch),
+        keepalive_ms: batch,
+        idle_ms: ctx.cfg.idle_timeout_ms
+      )
+      |> stream_end(ctx)
+
+    emit(ctx, n, stream_fields(status, acc, ctx, r), now_us(), overhead)
+    acc.conn
+  end
+
+  # upstream `text/event-stream` is parsed into events, anything else goes to the script as raw chunks
+  defp stream_acc(conn, r) do
+    sse = String.contains?(content_type(r.headers, ""), "text/event-stream")
+
+    %{
+      conn: conn,
+      gone_at: nil,
+      action: nil,
+      sse: if(sse, do: "", else: nil),
+      pending: [],
+      n: 0,
+      bytes: 0,
+      flushed_at: nil,
+      state: nil,
+      usage: nil,
+      first_token_at: nil,
+      out_bytes: 0,
+      wrote_at: now_ms(),
+      error: nil
+    }
+  end
+
+  defp stream_end({:ok, acc}, ctx) do
+    {_, acc} = flush(acc, ctx, true)
+    {stream_status(acc), acc}
+  end
+
+  defp stream_end({:halted, acc}, _ctx), do: {stream_status(acc), acc}
+
+  defp stream_end({:error, reason, acc}, ctx),
+    do: {:upstream_error, mid_stream_error(acc, ctx, reason)}
+
+  defp stream_fields(status, acc, ctx, r) do
+    exact =
+      acc.usage != nil and (status == :ok or (status == :client_aborted and acc.action == :drain))
+
+    %{
+      status: status,
+      error: acc.error && acc.error.code,
+      http_status: r.status,
+      abort_action: acc.action,
+      usage: if(exact, do: acc.usage, else: estimated(acc.usage, ctx, acc.out_bytes)),
+      usage_estimated: not exact,
+      first_token_at: acc.first_token_at
+    }
+  end
+
+  defp stream_status(%{error: %Error{}}), do: :error
+  defp stream_status(%{action: a}) when a != nil, do: :client_aborted
+  defp stream_status(_), do: :ok
+
+  defp custom_relay({:data, bin}, acc, ctx, batch) do
+    case buffer(acc, bin) do
+      {:ok, acc} ->
+        due =
+          acc.flushed_at == nil or Custom.batch_full?(acc.n, acc.bytes) or
+            now_ms() - acc.flushed_at >= batch
+
+        if acc.n > 0 and due, do: flush(acc, ctx, false), else: {:cont, acc}
+
+      {:error, e} ->
+        {:halt, script_fail(acc, ctx, e)}
+    end
+  end
+
+  defp custom_relay(:ping, acc, ctx, _batch) do
+    case if(acc.n > 0, do: flush(acc, ctx, false), else: {:cont, acc}) do
+      {:cont, acc} ->
+        if now_ms() - acc.wrote_at >= ctx.cfg.keepalive_ms,
+          do: write(%{acc | wrote_at: now_ms()}, ": ping\n\n", ctx),
+          else: {:cont, acc}
+
+      halt ->
+        halt
+    end
+  end
+
+  defp buffer(%{sse: nil} = acc, bin), do: {:ok, add(acc, [Custom.raw_event(bin)], bin)}
+
+  defp buffer(acc, bin) do
+    {events, tail} = Custom.sse(acc.sse, bin)
+
+    if byte_size(tail) > Custom.max_inline(),
+      do: {:error, Error.new(:upstream_error, "an upstream stream event is over 1 MB")},
+      else: {:ok, add(%{acc | sse: tail}, events, bin)}
+  end
+
+  defp add(acc, events, bin),
+    do: %{
+      acc
+      | pending: Enum.reverse(events, acc.pending),
+        n: acc.n + length(events),
+        bytes: acc.bytes + byte_size(bin)
+    }
+
+  defp flush(acc, ctx, final) do
+    p = ctx.target.provider
+    events = Enum.reverse(acc.pending)
+
+    case Custom.stream_batch(
+           ctx.auth.env_id,
+           p,
+           ctx.custom.base,
+           events,
+           acc.state,
+           final,
+           ctx.rid
+         ) do
+      {:ok, out} ->
+        acc = %{
+          acc
+          | pending: [],
+            n: 0,
+            bytes: 0,
+            flushed_at: now_ms(),
+            state: out.state,
+            usage: out.usage || acc.usage
+        }
+
+        if out.events == 0, do: {:cont, acc}, else: write_frames(acc, out.frames, ctx)
+
+      {:error, e} ->
+        {:halt, script_fail(acc, ctx, e)}
+    end
+  end
+
+  defp write_frames(acc, frames, ctx) do
+    acc = %{
+      acc
+      | first_token_at: acc.first_token_at || now_us(),
+        out_bytes: acc.out_bytes + IO.iodata_length(frames),
+        wrote_at: now_ms()
+    }
+
+    write(acc, frames, ctx)
+  end
+
+  defp script_fail(%{gone_at: nil} = acc, ctx, e) do
+    case chunk(acc.conn, Formats.stream_error(ctx.req.format, e, ctx.rid)) do
+      {:ok, conn} -> %{acc | conn: conn, error: e}
+      {:error, _} -> %{acc | error: e}
+    end
+  end
+
+  defp script_fail(acc, _ctx, e), do: %{acc | error: e}
+
   # --- headers and telemetry --------------------------------------------------------------------------------------
 
   defp ket_headers(conn, ctx, r, n) do
@@ -441,6 +748,7 @@ defmodule KetWeb.AI.Proxy do
 
   defp emit(ctx, n, fields, t_end, overhead_us) do
     p = ctx.target.provider
+    custom = p.api_type == :custom
 
     ttft =
       case fields[:first_token_at] do
@@ -463,8 +771,8 @@ defmodule KetWeb.AI.Proxy do
           api_type: p.api_type,
           upstream_model: ctx.target.upstream_model,
           ingress_format: ctx.req.format,
-          egress_format: ctx.req.format,
-          translated: false,
+          egress_format: if(custom, do: :custom, else: ctx.req.format),
+          translated: custom,
           stream: ctx.req.stream,
           attempts: n,
           abort_action: nil,

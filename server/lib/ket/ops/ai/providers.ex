@@ -609,3 +609,207 @@ defmodule Ket.Ops.AI.Providers.Resolve do
     end
   end
 end
+
+defmodule Ket.Ops.AI.Providers.SimulateConvert do
+  @moduledoc "Op `ai_providers.simulate_convert` (04 §4.4): the custom provider's dry run."
+  alias Ket.AI.Adapter.Custom
+  alias Ket.Ops.AI.Schemas
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "AiProvidersSimulateConvertInput",
+      type: :object,
+      properties:
+        Schemas.scope_properties()
+        |> Map.merge(%{
+          id: Schemas.id(),
+          client_format: %Schema{
+            type: :string,
+            enum: ["openai.chat", "openai.responses", "anthropic.messages", "gemini.generate"],
+            description: "the format of body (default openai.chat)"
+          },
+          body: %Schema{
+            type: :object,
+            additionalProperties: true,
+            description: "a sample client request"
+          },
+          model: %Schema{
+            type: :string,
+            description: "upstream model (default: body.model without `<slug>/`)"
+          },
+          stream: %Schema{type: :boolean},
+          headers: %Schema{type: :object, additionalProperties: %Schema{type: :string}},
+          upstream: %Schema{
+            type: :object,
+            additionalProperties: false,
+            properties: %{
+              status: %Schema{type: :integer, minimum: 100, maximum: 599},
+              headers: %Schema{type: :object, additionalProperties: %Schema{type: :string}},
+              body: %Schema{description: "JSON value or text"}
+            },
+            description:
+              "a sample upstream response: convertResponse, or convertError when status >= 400"
+          },
+          upstream_events: %Schema{
+            type: :array,
+            maxItems: 64,
+            items: %Schema{
+              type: :object,
+              properties: %{
+                event: %Schema{type: :string},
+                data: %Schema{type: :string},
+                base64: %Schema{type: :string}
+              }
+            },
+            description: "a sample batch of upstream stream events for convertStream"
+          },
+          state: %Schema{description: "convertStream state of the previous batch"},
+          final: %Schema{type: :boolean, description: "convertStream final flag (default true)"},
+          version_id: %Schema{
+            type: :string,
+            description: "a version deployed in env_id (default: the live one)"
+          },
+          mocks: %Schema{
+            type: :object,
+            additionalProperties: true,
+            description: "bridge op answers (scripts.test)"
+          },
+          deadline_ms: %Schema{type: :integer, minimum: 1, maximum: 30_000}
+        }),
+      required: [:org_id, :env_id, :id, :body],
+      additionalProperties: false
+    })
+  end
+
+  defmodule Output do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "AiProvidersSimulateConvertOutput",
+      type: :object,
+      properties: %{
+        request: %Schema{
+          type: :object,
+          nullable: true,
+          additionalProperties: true,
+          description:
+            "the upstream request convertRequest produced: method, url, headers ({{apiKey}} kept), body"
+        },
+        response: %Schema{
+          type: :object,
+          nullable: true,
+          additionalProperties: true,
+          description:
+            "the client response convertResponse produced: status, headers, body, usage"
+        },
+        verdict: %Schema{
+          type: :object,
+          nullable: true,
+          additionalProperties: true,
+          description:
+            "the error verdict (convertError or the default): action, code, status, message"
+        },
+        stream: %Schema{
+          type: :object,
+          nullable: true,
+          additionalProperties: true,
+          description: "convertStream's emit, the framed client bytes, state and usage"
+        },
+        steps: %Schema{
+          type: :array,
+          items: %Schema{
+            type: :object,
+            properties: %{
+              hook: %Schema{type: :string, nullable: true},
+              status: %Schema{type: :string},
+              error: %Schema{type: :string, nullable: true},
+              logs: %Schema{
+                type: :array,
+                items: %Schema{type: :object, additionalProperties: true}
+              },
+              wall_us: %Schema{type: :integer}
+            }
+          }
+        }
+      }
+    })
+  end
+
+  use Ket.Op,
+    name: "ai_providers.simulate_convert",
+    summary: "Dry-run a custom provider's conversion script",
+    description: """
+    Runs a custom provider's conversion hooks on sample bodies in env_id, on the sandbox pool with a mocked bridge
+    (like scripts.test), without calling the provider: convertRequest on body (in client_format), then
+    convertResponse on upstream (or convertError when its status is >= 400) and convertStream on upstream_events.
+    Returns the produced upstream request ({{apiKey}} placeholders kept, the key is never shown), the client
+    response with usage, the error verdict, the framed stream, and per-hook status, error and logs. The dashboard
+    Providers page uses it as the script's test button.
+    """,
+    permission: "ai:write",
+    scope: :org,
+    input: Input,
+    output: Output,
+    http: {:post, "/api/v1/orgs/:org_id/ai/providers/:id/simulate_convert"},
+    risk: :read,
+    toolset: :ai,
+    examples: [
+      %{
+        input:
+          Map.merge(Schemas.ids(), %{
+            body: %{model: "mine/llm-1", messages: [%{role: "user", content: "hi"}]},
+            upstream: %{status: 200, body: %{text: "hello", tokens: %{in: 3, out: 1}}}
+          }),
+        output: %{
+          request: %{
+            method: "POST",
+            url: "https://llm.lan/generate",
+            headers: %{
+              "authorization" => "Bearer {{apiKey}}",
+              "content-type" => "application/json"
+            },
+            body: %{model: "llm-1", prompt: "hi"}
+          },
+          response: %{
+            status: 200,
+            headers: %{"content-type" => "application/json"},
+            body: %{choices: [%{message: %{role: "assistant", content: "hello"}}]},
+            usage: %{input: 3, output: 1}
+          },
+          verdict: nil,
+          stream: nil,
+          steps: [
+            %{
+              hook: "ai.provider.convertRequest:mine",
+              status: "ok",
+              error: nil,
+              logs: [],
+              wall_us: 900
+            },
+            %{
+              hook: "ai.provider.convertResponse:mine",
+              status: "ok",
+              error: nil,
+              logs: [],
+              wall_us: 700
+            }
+          ]
+        },
+        note: "test a conversion script before routing traffic to it"
+      }
+    ]
+
+  @impl true
+  def run(_actor, input, opts),
+    do:
+      Custom.simulate(
+        opts[:target],
+        input.id,
+        input |> Map.from_struct() |> Map.reject(fn {_, v} -> v == nil end) |> Map.delete(:id)
+      )
+end
