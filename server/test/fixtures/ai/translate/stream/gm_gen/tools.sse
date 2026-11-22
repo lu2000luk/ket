@@ -1,0 +1,6 @@
+data: {"candidates":[{"content":{"role":"model","parts":[{"text":"Need a tool.","thought":true}]},"index":0}],"modelVersion":"gemini-3-flash","responseId":"gm-9"}
+
+data: {"candidates":[{"content":{"role":"model","parts":[{"text":"Checking."}]},"index":0}],"modelVersion":"gemini-3-flash","responseId":"gm-9"}
+
+data: {"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"name":"get_weather","args":{"city":"Paris"},"id":"fc-gm-9"},"thoughtSignature":"sig-gm"}]},"finishReason":"STOP","index":0}],"usageMetadata":{"promptTokenCount":20,"candidatesTokenCount":10,"totalTokenCount":30},"modelVersion":"gemini-3-flash","responseId":"gm-9"}
+

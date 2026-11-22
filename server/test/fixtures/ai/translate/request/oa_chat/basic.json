@@ -1,0 +1,183 @@
+{
+  "expect": {
+    "an_msg": {
+      "body": {
+        "max_tokens": 256,
+        "messages": [
+          {
+            "content": "Hi",
+            "role": "user"
+          },
+          {
+            "content": "Hello.",
+            "role": "assistant"
+          },
+          {
+            "content": "Count to 3",
+            "role": "user"
+          }
+        ],
+        "metadata": {
+          "user_id": "u-1"
+        },
+        "model": "claude-sonnet-5-5",
+        "stop_sequences": [
+          "END"
+        ],
+        "system": "You are terse."
+      },
+      "notes": {
+        "clamped": [],
+        "dropped": [
+          "presence_penalty",
+          "seed",
+          "temperature",
+          "top_p"
+        ],
+        "warnings": []
+      }
+    },
+    "gm_gen": {
+      "body": {
+        "contents": [
+          {
+            "parts": [
+              {
+                "text": "Hi"
+              }
+            ],
+            "role": "user"
+          },
+          {
+            "parts": [
+              {
+                "text": "Hello."
+              }
+            ],
+            "role": "model"
+          },
+          {
+            "parts": [
+              {
+                "text": "Count to 3"
+              }
+            ],
+            "role": "user"
+          }
+        ],
+        "generationConfig": {
+          "maxOutputTokens": 256,
+          "presencePenalty": 0.1,
+          "seed": 7,
+          "stopSequences": [
+            "END"
+          ],
+          "temperature": 0.7,
+          "topP": 0.9
+        },
+        "systemInstruction": {
+          "parts": [
+            {
+              "text": "You are terse."
+            }
+          ]
+        }
+      },
+      "notes": {
+        "clamped": [],
+        "dropped": [],
+        "warnings": []
+      }
+    },
+    "oa_resp": {
+      "body": {
+        "input": [
+          {
+            "content": [
+              {
+                "text": "Hi",
+                "type": "input_text"
+              }
+            ],
+            "role": "user"
+          },
+          {
+            "content": [
+              {
+                "text": "Hello.",
+                "type": "output_text"
+              }
+            ],
+            "role": "assistant",
+            "type": "message"
+          },
+          {
+            "content": [
+              {
+                "text": "Count to 3",
+                "type": "input_text"
+              }
+            ],
+            "role": "user"
+          }
+        ],
+        "instructions": "You are terse.",
+        "max_output_tokens": 256,
+        "metadata": {
+          "k": "v"
+        },
+        "model": "gpt-5.5",
+        "safety_identifier": "u-1",
+        "store": false
+      },
+      "notes": {
+        "clamped": [],
+        "dropped": [
+          "presence_penalty",
+          "seed",
+          "stop",
+          "temperature",
+          "top_p"
+        ],
+        "warnings": []
+      }
+    }
+  },
+  "input": {
+    "max_tokens": 256,
+    "messages": [
+      {
+        "content": "You are terse.",
+        "role": "system"
+      },
+      {
+        "content": "Hi",
+        "role": "user"
+      },
+      {
+        "content": "Hello.",
+        "role": "assistant"
+      },
+      {
+        "content": [
+          {
+            "text": "Count to 3",
+            "type": "text"
+          }
+        ],
+        "role": "user"
+      }
+    ],
+    "metadata": {
+      "k": "v"
+    },
+    "model": "oai/gpt",
+    "presence_penalty": 0.1,
+    "seed": 7,
+    "stop": "END",
+    "temperature": 0.7,
+    "top_p": 0.9,
+    "user": "u-1"
+  },
+  "note": "system, multi-turn text, sampling, stop, seed, user, max_tokens"
+}

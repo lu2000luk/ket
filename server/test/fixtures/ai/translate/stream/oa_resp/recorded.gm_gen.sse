@@ -1,0 +1,6 @@
+data: {"candidates":[{"content":{"parts":[{"text":"Hi"}],"role":"model"},"index":0}],"modelVersion":"gpt-5.5","responseId":"resp_1"}
+
+data: {"candidates":[{"content":{"parts":[{"text":" there"}],"role":"model"},"index":0}],"modelVersion":"gpt-5.5","responseId":"resp_1"}
+
+data: {"candidates":[{"content":{"parts":[{"text":""}],"role":"model"},"finishReason":"STOP","index":0}],"modelVersion":"gpt-5.5","responseId":"resp_1","usageMetadata":{"cachedContentTokenCount":10,"candidatesTokenCount":4,"promptTokenCount":50,"thoughtsTokenCount":1,"totalTokenCount":55}}
+

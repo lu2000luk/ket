@@ -1,0 +1,20 @@
+data: {"choices":[{"delta":{"content":"","role":"assistant"},"finish_reason":null,"index":0}],"created":0,"id":"msg_9","model":"claude-sonnet-5-5","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{"reasoning":"Need a tool.","reasoning_details":[{"format":"anthropic-claude-v1","index":0,"text":"Need a tool.","type":"reasoning.text"}]},"finish_reason":null,"index":0}],"created":0,"id":"msg_9","model":"claude-sonnet-5-5","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{"reasoning_details":[{"format":"anthropic-claude-v1","index":0,"signature":"sig-an","type":"reasoning.text"}]},"finish_reason":null,"index":0}],"created":0,"id":"msg_9","model":"claude-sonnet-5-5","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{"content":"Checking."},"finish_reason":null,"index":0}],"created":0,"id":"msg_9","model":"claude-sonnet-5-5","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{"tool_calls":[{"function":{"arguments":"","name":"get_weather"},"id":"toolu_9","index":0,"type":"function"}]},"finish_reason":null,"index":0}],"created":0,"id":"msg_9","model":"claude-sonnet-5-5","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{"tool_calls":[{"function":{"arguments":"{\"city\":"},"index":0}]},"finish_reason":null,"index":0}],"created":0,"id":"msg_9","model":"claude-sonnet-5-5","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{"tool_calls":[{"function":{"arguments":"\"Paris\"}"},"index":0}]},"finish_reason":null,"index":0}],"created":0,"id":"msg_9","model":"claude-sonnet-5-5","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{},"finish_reason":"tool_calls","index":0}],"created":0,"id":"msg_9","model":"claude-sonnet-5-5","object":"chat.completion.chunk"}
+
+data: {"choices":[],"created":0,"id":"msg_9","model":"claude-sonnet-5-5","object":"chat.completion.chunk","usage":{"completion_tokens":25,"completion_tokens_details":{"reasoning_tokens":0},"prompt_tokens":140,"prompt_tokens_details":{"cache_write_tokens":0,"cached_tokens":100},"total_tokens":165}}
+
+data: [DONE]
+

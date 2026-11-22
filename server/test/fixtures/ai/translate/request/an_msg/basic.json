@@ -1,0 +1,186 @@
+{
+  "expect": {
+    "gm_gen": {
+      "body": {
+        "contents": [
+          {
+            "parts": [
+              {
+                "text": "Hi"
+              }
+            ],
+            "role": "user"
+          },
+          {
+            "parts": [
+              {
+                "text": "Hello."
+              }
+            ],
+            "role": "model"
+          },
+          {
+            "parts": [
+              {
+                "text": "Count to 3"
+              }
+            ],
+            "role": "user"
+          }
+        ],
+        "generationConfig": {
+          "maxOutputTokens": 1024,
+          "stopSequences": [
+            "END"
+          ],
+          "temperature": 0.5,
+          "topK": 20
+        },
+        "systemInstruction": {
+          "parts": [
+            {
+              "text": "You are terse."
+            }
+          ]
+        }
+      },
+      "notes": {
+        "clamped": [],
+        "dropped": [],
+        "warnings": []
+      }
+    },
+    "oa_chat": {
+      "body": {
+        "max_completion_tokens": 1024,
+        "messages": [
+          {
+            "content": "You are terse.",
+            "role": "system"
+          },
+          {
+            "content": "Hi",
+            "role": "user"
+          },
+          {
+            "content": "Hello.",
+            "role": "assistant"
+          },
+          {
+            "content": "Count to 3",
+            "role": "user"
+          }
+        ],
+        "model": "gpt-4.1",
+        "stop": [
+          "END"
+        ],
+        "temperature": 0.5,
+        "user": "u-9"
+      },
+      "notes": {
+        "clamped": [],
+        "dropped": [
+          "top_k"
+        ],
+        "warnings": []
+      }
+    },
+    "oa_resp": {
+      "body": {
+        "input": [
+          {
+            "content": [
+              {
+                "text": "Hi",
+                "type": "input_text"
+              }
+            ],
+            "role": "user"
+          },
+          {
+            "content": [
+              {
+                "text": "Hello.",
+                "type": "output_text"
+              }
+            ],
+            "role": "assistant",
+            "type": "message"
+          },
+          {
+            "content": [
+              {
+                "text": "Count to 3",
+                "type": "input_text"
+              }
+            ],
+            "role": "user"
+          }
+        ],
+        "instructions": "You are terse.",
+        "max_output_tokens": 1024,
+        "model": "gpt-5.5",
+        "safety_identifier": "u-9",
+        "store": false
+      },
+      "notes": {
+        "clamped": [],
+        "dropped": [
+          "stop",
+          "temperature",
+          "top_k"
+        ],
+        "warnings": []
+      }
+    }
+  },
+  "input": {
+    "cache_control": {
+      "ttl": "1h",
+      "type": "ephemeral"
+    },
+    "max_tokens": 1024,
+    "messages": [
+      {
+        "content": "Hi",
+        "role": "user"
+      },
+      {
+        "content": [
+          {
+            "text": "Hello.",
+            "type": "text"
+          }
+        ],
+        "role": "assistant"
+      },
+      {
+        "content": "Count to 3",
+        "role": "user"
+      }
+    ],
+    "metadata": {
+      "user_id": "u-9"
+    },
+    "model": "ant/claude",
+    "stop_sequences": [
+      "END"
+    ],
+    "system": [
+      {
+        "cache_control": {
+          "type": "ephemeral"
+        },
+        "text": "You are terse.",
+        "type": "text"
+      }
+    ],
+    "temperature": 0.5,
+    "top_k": 20
+  },
+  "note": "system blocks with cache_control, top-level cache_control, sampling incl. top_k, stop_sequences, metadata.user_id",
+  "targets": {
+    "an_msg": {}
+  }
+}

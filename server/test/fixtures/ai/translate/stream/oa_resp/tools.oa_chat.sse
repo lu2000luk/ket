@@ -1,0 +1,20 @@
+data: {"choices":[{"delta":{"content":"","role":"assistant"},"finish_reason":null,"index":0}],"created":0,"id":"resp_9","model":"gpt-5.5","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{"reasoning":"Need a tool.","reasoning_details":[{"format":"openai-responses-v1","index":0,"text":"Need a tool.","type":"reasoning.text"}]},"finish_reason":null,"index":0}],"created":0,"id":"resp_9","model":"gpt-5.5","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{"reasoning_details":[{"data":"enc-9","format":"openai-responses-v1","index":0,"type":"reasoning.encrypted"}]},"finish_reason":null,"index":0}],"created":0,"id":"resp_9","model":"gpt-5.5","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{"content":"Checking."},"finish_reason":null,"index":0}],"created":0,"id":"resp_9","model":"gpt-5.5","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{"tool_calls":[{"function":{"arguments":"","name":"get_weather"},"id":"call_9","index":0,"type":"function"}]},"finish_reason":null,"index":0}],"created":0,"id":"resp_9","model":"gpt-5.5","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{"tool_calls":[{"function":{"arguments":"{\"city\":"},"index":0}]},"finish_reason":null,"index":0}],"created":0,"id":"resp_9","model":"gpt-5.5","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{"tool_calls":[{"function":{"arguments":"\"Paris\"}"},"index":0}]},"finish_reason":null,"index":0}],"created":0,"id":"resp_9","model":"gpt-5.5","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{},"finish_reason":"tool_calls","index":0}],"created":0,"id":"resp_9","model":"gpt-5.5","object":"chat.completion.chunk"}
+
+data: {"choices":[],"created":0,"id":"resp_9","model":"gpt-5.5","object":"chat.completion.chunk","usage":{"completion_tokens":15,"completion_tokens_details":{"reasoning_tokens":0},"prompt_tokens":30,"prompt_tokens_details":{"cache_write_tokens":0,"cached_tokens":0},"total_tokens":45}}
+
+data: [DONE]
+

@@ -23,7 +23,8 @@ defmodule KetWeb.AI do
                    "ket-message-id, ket-client, ket-properties, ket-trace-id, ket-parent-id, ket-log, ket-cache, " <>
                    "ket-translation, ket-timeout-ms"
   @expose_headers "ket-request-id, ket-model, ket-provider, ket-upstream-model, ket-attempts, ket-route-reason, " <>
-                    "ket-estimated, retry-after, server-timing"
+                    "ket-estimated, ket-warning, x-ket-dropped-params, x-ket-clamped-params, retry-after, " <>
+                    "server-timing"
 
   @doc "Serves one `/ai/…` request."
   @spec call(Plug.Conn.t()) :: Plug.Conn.t()

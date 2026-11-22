@@ -1,0 +1,189 @@
+{
+  "expect": {
+    "an_msg": {
+      "body": {
+        "max_tokens": 16000,
+        "messages": [
+          {
+            "content": "Think about 2+2.",
+            "role": "user"
+          },
+          {
+            "content": [
+              {
+                "signature": "sig-an",
+                "thinking": "2+2=4",
+                "type": "thinking"
+              },
+              {
+                "text": "4",
+                "type": "text"
+              }
+            ],
+            "role": "assistant"
+          },
+          {
+            "content": "Answer in French from now on.",
+            "role": "system"
+          },
+          {
+            "content": "And 3+3?",
+            "role": "user"
+          }
+        ],
+        "model": "claude-sonnet-5-5",
+        "output_config": {
+          "effort": "low"
+        },
+        "thinking": {
+          "type": "adaptive"
+        }
+      },
+      "notes": {
+        "clamped": [
+          "reasoning_effort=low"
+        ],
+        "dropped": [],
+        "warnings": []
+      }
+    },
+    "gm_gen": {
+      "body": {
+        "contents": [
+          {
+            "parts": [
+              {
+                "text": "Think about 2+2."
+              }
+            ],
+            "role": "user"
+          },
+          {
+            "parts": [
+              {
+                "text": "4"
+              }
+            ],
+            "role": "model"
+          },
+          {
+            "parts": [
+              {
+                "text": "And 3+3?"
+              }
+            ],
+            "role": "user"
+          }
+        ],
+        "generationConfig": {
+          "thinkingConfig": {
+            "includeThoughts": true,
+            "thinkingLevel": "minimal"
+          }
+        },
+        "systemInstruction": {
+          "parts": [
+            {
+              "text": "Answer in French from now on."
+            }
+          ]
+        }
+      },
+      "notes": {
+        "clamped": [],
+        "dropped": [],
+        "warnings": [
+          "system_merged"
+        ]
+      }
+    },
+    "oa_resp": {
+      "body": {
+        "include": [
+          "reasoning.encrypted_content"
+        ],
+        "input": [
+          {
+            "content": [
+              {
+                "text": "Think about 2+2.",
+                "type": "input_text"
+              }
+            ],
+            "role": "user"
+          },
+          {
+            "content": [
+              {
+                "text": "4",
+                "type": "output_text"
+              }
+            ],
+            "role": "assistant",
+            "type": "message"
+          },
+          {
+            "content": [
+              {
+                "text": "Answer in French from now on.",
+                "type": "input_text"
+              }
+            ],
+            "role": "system"
+          },
+          {
+            "content": [
+              {
+                "text": "And 3+3?",
+                "type": "input_text"
+              }
+            ],
+            "role": "user"
+          }
+        ],
+        "model": "gpt-5.5",
+        "reasoning": {
+          "effort": "minimal"
+        },
+        "store": false
+      },
+      "notes": {
+        "clamped": [],
+        "dropped": [],
+        "warnings": []
+      }
+    }
+  },
+  "input": {
+    "messages": [
+      {
+        "content": "Think about 2+2.",
+        "role": "user"
+      },
+      {
+        "content": "4",
+        "reasoning_details": [
+          {
+            "format": "anthropic-claude-v1",
+            "index": 0,
+            "signature": "sig-an",
+            "text": "2+2=4",
+            "type": "reasoning.text"
+          }
+        ],
+        "role": "assistant"
+      },
+      {
+        "content": "Answer in French from now on.",
+        "role": "system"
+      },
+      {
+        "content": "And 3+3?",
+        "role": "user"
+      }
+    ],
+    "model": "oai/gpt",
+    "reasoning_effort": "minimal"
+  },
+  "note": "minimal effort (clamped per target), reasoning_details replay (Anthropic signature reaches only Anthropic), a mid-conversation system message"
+}

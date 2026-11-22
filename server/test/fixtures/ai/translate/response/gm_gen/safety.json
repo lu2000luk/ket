@@ -1,0 +1,94 @@
+{
+  "expect": {
+    "an_msg": {
+      "content": [],
+      "id": "gm-3",
+      "model": "gemini-3-flash",
+      "role": "assistant",
+      "stop_reason": "refusal",
+      "stop_sequence": null,
+      "type": "message",
+      "usage": {
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 0,
+          "ephemeral_5m_input_tokens": 0
+        },
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "input_tokens": 5,
+        "output_tokens": 0
+      }
+    },
+    "oa_chat": {
+      "choices": [
+        {
+          "finish_reason": "content_filter",
+          "index": 0,
+          "logprobs": null,
+          "message": {
+            "content": null,
+            "refusal": null,
+            "role": "assistant"
+          }
+        }
+      ],
+      "created": 0,
+      "id": "gm-3",
+      "model": "gemini-3-flash",
+      "object": "chat.completion",
+      "usage": {
+        "completion_tokens": 0,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens": 5,
+        "prompt_tokens_details": {
+          "cache_write_tokens": 0,
+          "cached_tokens": 0
+        },
+        "total_tokens": 5
+      }
+    },
+    "oa_resp": {
+      "created_at": 0,
+      "error": null,
+      "id": "gm-3",
+      "incomplete_details": {
+        "reason": "content_filter"
+      },
+      "model": "gemini-3-flash",
+      "object": "response",
+      "output": [],
+      "status": "incomplete",
+      "usage": {
+        "input_tokens": 5,
+        "input_tokens_details": {
+          "cached_tokens": 0
+        },
+        "output_tokens": 0,
+        "output_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "total_tokens": 5
+      }
+    }
+  },
+  "input": {
+    "candidates": [
+      {
+        "content": {
+          "parts": [],
+          "role": "model"
+        },
+        "finishReason": "SAFETY",
+        "index": 0
+      }
+    ],
+    "modelVersion": "gemini-3-flash",
+    "responseId": "gm-3",
+    "usageMetadata": {
+      "promptTokenCount": 5,
+      "totalTokenCount": 5
+    }
+  }
+}

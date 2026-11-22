@@ -1,0 +1,170 @@
+{
+  "expect": {
+    "an_msg": {
+      "content": [
+        {
+          "signature": "sig-an",
+          "thinking": "Need the tool.",
+          "type": "thinking"
+        },
+        {
+          "text": "Checking.",
+          "type": "text"
+        },
+        {
+          "id": "call_9",
+          "input": {
+            "city": "Paris"
+          },
+          "name": "get_weather",
+          "type": "tool_use"
+        }
+      ],
+      "id": "chatcmpl-2",
+      "model": "anthropic/claude-sonnet-5-5",
+      "role": "assistant",
+      "stop_reason": "tool_use",
+      "stop_sequence": null,
+      "type": "message",
+      "usage": {
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 0,
+          "ephemeral_5m_input_tokens": 0
+        },
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "input_tokens": 50,
+        "output_tokens": 20
+      }
+    },
+    "gm_gen": {
+      "candidates": [
+        {
+          "content": {
+            "parts": [
+              {
+                "text": "Need the tool.",
+                "thought": true
+              },
+              {
+                "text": "Checking."
+              },
+              {
+                "functionCall": {
+                  "args": {
+                    "city": "Paris"
+                  },
+                  "id": "call_9",
+                  "name": "get_weather"
+                }
+              }
+            ],
+            "role": "model"
+          },
+          "finishReason": "STOP",
+          "index": 0
+        }
+      ],
+      "modelVersion": "anthropic/claude-sonnet-5-5",
+      "responseId": "chatcmpl-2",
+      "usageMetadata": {
+        "candidatesTokenCount": 20,
+        "promptTokenCount": 50,
+        "totalTokenCount": 70
+      }
+    },
+    "oa_resp": {
+      "created_at": 0,
+      "error": null,
+      "id": "chatcmpl-2",
+      "model": "anthropic/claude-sonnet-5-5",
+      "object": "response",
+      "output": [
+        {
+          "id": "rs_*",
+          "summary": [
+            {
+              "text": "Need the tool.",
+              "type": "summary_text"
+            }
+          ],
+          "type": "reasoning"
+        },
+        {
+          "content": [
+            {
+              "annotations": [],
+              "text": "Checking.",
+              "type": "output_text"
+            }
+          ],
+          "id": "msg_*",
+          "role": "assistant",
+          "status": "completed",
+          "type": "message"
+        },
+        {
+          "arguments": "{\"city\":\"Paris\"}",
+          "call_id": "call_9",
+          "id": "fc_call_9",
+          "name": "get_weather",
+          "status": "completed",
+          "type": "function_call"
+        }
+      ],
+      "status": "completed",
+      "usage": {
+        "input_tokens": 50,
+        "input_tokens_details": {
+          "cached_tokens": 0
+        },
+        "output_tokens": 20,
+        "output_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "total_tokens": 70
+      }
+    }
+  },
+  "input": {
+    "choices": [
+      {
+        "finish_reason": "tool_calls",
+        "index": 0,
+        "message": {
+          "content": "Checking.",
+          "reasoning": "Need the tool.",
+          "reasoning_details": [
+            {
+              "format": "anthropic-claude-v1",
+              "index": 0,
+              "signature": "sig-an",
+              "text": "Need the tool.",
+              "type": "reasoning.text"
+            }
+          ],
+          "role": "assistant",
+          "tool_calls": [
+            {
+              "function": {
+                "arguments": "{\"city\":\"Paris\"}",
+                "name": "get_weather"
+              },
+              "id": "call_9",
+              "type": "function"
+            }
+          ]
+        }
+      }
+    ],
+    "created": 1,
+    "id": "chatcmpl-2",
+    "model": "anthropic/claude-sonnet-5-5",
+    "object": "chat.completion",
+    "usage": {
+      "completion_tokens": 20,
+      "prompt_tokens": 50,
+      "total_tokens": 70
+    }
+  }
+}
