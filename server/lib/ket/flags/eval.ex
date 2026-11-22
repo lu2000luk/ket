@@ -149,7 +149,11 @@ defmodule Ket.Flags.Eval do
 
   def explain(%Loaded{} = l, key, ctx, opts) do
     env = env(l, ctx, opts)
-    r = evaluate(l, key, ctx, opts)
+    {r, memo} = memo(env, key, %{}, 0)
+    r = typed(r, l.flags[key], opts)
+
+    # the trace reads prerequisites from the evaluation's memo, so hooks run once and the trace matches the result
+    env = %{env | memo: memo}
     {r, trace(env, l.flags[key]) ++ hook_trace(env, l.flags[key], r)}
   end
 
@@ -185,7 +189,7 @@ defmodule Ket.Flags.Eval do
   end
 
   defp trace_prereqs(env, f, unit, [{k, allowed} | rest]) do
-    {r, _} = memo(env, k, %{}, 1)
+    {r, _} = memo(env, k, env.memo, 1)
     ok = r.variant in allowed
     step = %{step: "prerequisite", flag: k, variant: r.variant, allowed: allowed}
 
@@ -395,7 +399,8 @@ defmodule Ket.Flags.Eval do
       now: opts[:now] || System.os_time(:millisecond),
       default: opts[:default],
       unverified: opts[:unverified] == true,
-      hook: opts[:hook]
+      hook: opts[:hook],
+      memo: %{}
     }
 
   defp run(env, key), do: memo(env, key, %{}, 0) |> elem(0)

@@ -418,6 +418,37 @@ defmodule Ket.Scripts.FlagHookTest do
     assert_received {:invoked, _, _, %{"user" => %{"appId" => "alice"}}}
   end
 
+  test "user.verified is true only for a user token or an sk, not the require_verified_identity opt-out",
+       c do
+    install!(c, %{"flags.evaluate:x" => [h("s", "scv_c:1")]})
+
+    headers = [{"ket-user-token", UserToken.mint(c.env_struct, "alice")}]
+    flags(c, c.pk, "alice", headers: headers)
+    assert_received {:invoked, _, _, %{"user" => %{"verified" => true}, "context" => ctx}}
+    refute Map.has_key?(ctx, "$proven")
+
+    {:ok, _} = Tenancy.set_require_verified_identity(c.env_struct, false)
+    assert %{"variant" => "c"} = flags(c, c.pk, "mallory")["x"]
+    assert_received {:invoked, _, _, %{"user" => %{"appId" => "mallory", "verified" => false}}}
+  end
+
+  test "an attribute bucketing unit is never cached (it is caller-supplied)", c do
+    {:ok, _} = Store.update(c.env, "x", %{bucket_by: "attr:ctx.org"}, @sys)
+    install!(c, %{"flags.evaluate:x" => [h("s", "scv_c:1")]})
+
+    body =
+      Jason.encode!(%{
+        context: %{"user" => %{"appId" => "alice"}, "ctx" => %{"org" => "o1"}},
+        keys: ["x"]
+      })
+
+    for _ <- 1..2 do
+      conn = call(:post, "/f/v1/evaluate", c.sk, [], body)
+      assert %{"x" => %{"variant" => "c"}} = Jason.decode!(conn.resp_body)["flags"]
+      assert_received {:invoked, "flags.evaluate:x", _, _}
+    end
+  end
+
   test "OFREP serves the hooked variant", c do
     install!(c, %{"flags.evaluate:x" => [h("s", "scv_c:1")]})
 
