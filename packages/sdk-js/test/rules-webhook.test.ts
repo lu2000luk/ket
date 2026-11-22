@@ -55,6 +55,14 @@ describe("handleRulesWebhook", () => {
     expect(typeof stored.at).toBe("number");
   });
 
+  test("refuses a declared body over 1 MiB before reading it", async () => {
+    const r = req(event(5));
+    r.headers.set("content-length", String((1 << 20) + 1));
+    const res = await handleRulesWebhook(r, { secret, key, cache: memCache() });
+    expect(res.status).toBe(413);
+    expect(r.bodyUsed).toBe(false);
+  });
+
   test("rejects a bad or stale signature, and a non-POST", async () => {
     const cache = memCache();
     const other = `whsec_${randomBytes(32).toString("base64")}`;

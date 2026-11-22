@@ -4,8 +4,9 @@ defmodule Ket.Scripts.FlagHook do
   `Ket.Flags.Snapshot.evaluate_all/3` hands to `Ket.Flags.Eval`, which calls it for each flag with
   `hook_enabled` whose result the rules served (`Ket.Flags.Eval.hookable?/1`).
 
-  Sync (`flags.flag(k).evaluate = fn`, fan-out `pick`): the first handler returning a variant key (or
-  `{"variant": key}`) wins; a variant of the flag other than the served one is served with reason
+  Sync (`flags.flag(k).evaluate = fn`, fan-out `pick`): the first handler returning anything but `undefined` decides
+  (Dispatch stops there, so an unknown variant from it keeps the rules' result rather than falling through); a variant
+  key (or `{"variant": key}`) is served; a variant of the flag other than the served one is served with reason
   `TARGETING_MATCH` / `HOOK` (`Ket.Flags.Eval.hooked/3`). Fail-open: no handler, `undefined`, an unknown variant, a
   timeout, an error, an open breaker or a spent budget keep the rules' result. Budget: each handler gets the family
   default (20 ms, `hook({timeoutMs})` up to 50 ms), and all hooks of one evaluation request share
@@ -170,6 +171,9 @@ defmodule Ket.Scripts.FlagHook do
 
   defp cache_key(_env_id, _version, _f, %Result{unit: nil}, _opts), do: nil
 
+  # an attribute unit (e.g. an org id) is caller-supplied: one caller's decision must not be served to the unit's others
+  defp cache_key(_env_id, _version, %{bucket_by: {:attr, _}}, _r, _opts), do: nil
+
   defp cache_key(env_id, version, f, r, opts) do
     if opts[:peek] == true, do: nil, else: {env_id, f.key, f.fv, version, r.unit, r.variant}
   end
@@ -203,13 +207,13 @@ defmodule Ket.Scripts.FlagHook do
       result: Result.json(r),
       props: map(user["props"]),
       client: opts[:client],
-      user: hook_user(user),
-      context: Map.delete(ctx, "user")
+      user: hook_user(user, ctx["$proven"] == true),
+      context: Map.drop(ctx, ["user", "$proven"])
     }
   end
 
-  # step 9 only runs for verified callers (an unverified one gets UNVERIFIED), so the user is verified
-  defp hook_user(u) do
+  # verified (03 §7): a Ket user token or a server key, not the require_verified_identity opt-out
+  defp hook_user(u, verified) do
     kv = map(u["kv"])
     now = System.os_time(:millisecond)
 
@@ -217,7 +221,7 @@ defmodule Ket.Scripts.FlagHook do
       id: u["id"],
       appId: u["appId"],
       anonymousId: u["anonymousId"],
-      verified: true,
+      verified: verified,
       props: map(u["props"]),
       propsLoaded: Map.has_key?(u, "counts"),
       counts: map(u["counts"]),

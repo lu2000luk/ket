@@ -70,6 +70,9 @@ export function wrapFetch<Env, Ctx extends WaitUntilContext | undefined>(
 /** The cache entry name the edge client reads its rules from (`flags.cache`) for secret key `key`. */
 export const rulesCacheKey = (key: string): string => `ket:flags:rules:${hash(key)}`;
 
+// the rules payload is capped at 256 KiB (larger ones are left out), so 1 MiB leaves room for the envelope
+const MAX_WEBHOOK_BYTES = 1 << 20;
+
 /** Options of `handleRulesWebhook`. */
 export interface RulesWebhookOptions {
   /** The webhook endpoint's `whsec_…` signing secret. */
@@ -86,7 +89,7 @@ export interface RulesWebhookOptions {
  * Receives Ket's rules webhook (05 §6.5, event `flags.rules_changed`) and stores the rules where
  * `init(key, { flags: { cache } })` reads them, so isolates start from the pushed rules. Verifies
  * the Standard Webhooks signature (`webhook-id`, `webhook-timestamp`, `webhook-signature`); answers
- * 401 when it does not match or is stale, 400 for a body that is not JSON, 202 when the payload
+ * 401 when it does not match or is stale, 413 for a declared body over 1 MiB, 400 for a body that is not JSON, 202 when the payload
  * was left out (over 256 KiB: clients fetch `/f/v1/rules` themselves) or is older than the
  * stored one, 204 when stored, and 204 for any other event type (ignored).
  */
@@ -95,8 +98,13 @@ export async function handleRulesWebhook(req: Request, o: RulesWebhookOptions): 
   const id = req.headers.get("webhook-id");
   const ts = req.headers.get("webhook-timestamp");
   const sig = req.headers.get("webhook-signature");
+  if (!id || !ts || !sig) return new Response(null, { status: 401 });
+  // the body is read before the signature can be checked: refuse a declared size over the cap first
+  // shortcut: a chunked body without content-length is still read whole (Workers cap it), stream-count if needed
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_WEBHOOK_BYTES)
+    return new Response(null, { status: 413 });
   const body = await req.text();
-  if (!id || !ts || !sig || !(await verify(o.secret, id, ts, body, sig, o.toleranceSec ?? 300)))
+  if (!(await verify(o.secret, id, ts, body, sig, o.toleranceSec ?? 300)))
     return new Response(null, { status: 401 });
   let j: unknown;
   try {

@@ -106,7 +106,13 @@ defmodule Ket.Flags.Snapshot do
       keys = visible(index, keys, client_only?)
       l = %Eval.Loaded{flags: flags(source, keys), version: version}
       ctx = context(env_id, index, keys, ctx, opts, pk?)
-      eval_opts = [keys: keys, now: opts[:now], unverified: not ctx.verified, hook: opts[:hook]]
+
+      eval_opts = [
+        keys: keys,
+        now: opts[:now],
+        unverified: not ctx.verified,
+        hook: proven_hook(opts[:hook], ctx.proven)
+      ]
 
       case opts[:explain] do
         nil -> {:ok, version, Eval.evaluate_all(l, ctx.ctx, eval_opts)}
@@ -179,11 +185,25 @@ defmodule Ket.Flags.Snapshot do
     app = str(user["appId"])
     usr = usr(env_id, app, str(user["anonymousId"]))
     user = if pk?, do: Map.put(user, "id", usr), else: Map.put_new(user, "id", usr)
-    verified = not pk? or verified?(env_id, app, opts[:user_token])
+
+    # proven: sk or a valid user token; verified also admits the require_verified_identity opt-out (claimed identity)
+    proven = not pk? or token?(env_id, app, opts[:user_token])
+    verified = proven or not Keys.require_verified_identity?(env_id)
     server? = Enum.any?(keys, &match?({_, true}, index[&1]))
     user = if server? and verified and is_binary(user["id"]), do: fill(env_id, user), else: user
-    %{ctx: ctx |> facts(opts[:request] || %{}, pk?) |> Map.put("user", user), verified: verified}
+
+    %{
+      ctx: ctx |> facts(opts[:request] || %{}, pk?) |> Map.put("user", user),
+      verified: verified,
+      proven: proven
+    }
   end
+
+  # the step 9 hook gets whether the identity is proven (03 §7 `HookUser.verified`) as the private ctx key `$proven`
+  defp proven_hook(fun, proven) when is_function(fun, 3),
+    do: fn f, r, ctx -> fun.(f, r, Map.put(ctx, "$proven", proven)) end
+
+  defp proven_hook(fun, _proven), do: fun
 
   # {ctx, user}; an untrusted caller's server-only fields are dropped
   defp split(ctx, pk?) do
@@ -198,10 +218,9 @@ defmodule Ket.Flags.Snapshot do
   defp facts(ctx, req, true), do: Map.merge(ctx, req)
   defp facts(ctx, req, false), do: Map.merge(req, ctx)
 
-  defp verified?(env_id, app, token) do
-    not Keys.require_verified_identity?(env_id) or
-      (is_binary(app) and is_binary(token) and Keys.verify_user_token(env_id, token) == {:ok, app})
-  end
+  defp token?(env_id, app, token),
+    do:
+      is_binary(app) and is_binary(token) and Keys.verify_user_token(env_id, token) == {:ok, app}
 
   defp usr(env_id, app, _) when is_binary(app), do: ID.derive_user(env_id, :app_user, app)
   defp usr(env_id, nil, anon) when is_binary(anon), do: ID.derive_user(env_id, :anonymous, anon)

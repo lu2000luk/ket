@@ -153,6 +153,28 @@ defmodule Ket.Flags.EvalHookTest do
     refute_received {:hook, "gate", _, _}
   end
 
+  test "explain runs a prerequisite's hook once and traces the variant the evaluation used" do
+    l =
+      loaded([
+        row("gate"),
+        row("child", %{
+          prerequisites: [%{"flag" => "gate", "variants" => ["c"]}],
+          hook_enabled: false
+        })
+      ])
+
+    {r, steps} = Eval.explain(l, "child", @ctx, hook: hook("c"))
+    assert %{variant: "b", reason: "DEFAULT"} = r
+
+    assert Enum.any?(
+             steps,
+             &match?(%{step: "prerequisite", flag: "gate", variant: "c", outcome: "pass"}, &1)
+           )
+
+    assert_received {:hook, "gate", "b", _}
+    refute_received {:hook, "gate", _, _}
+  end
+
   test "the typed accessor checks the hooked value" do
     l = loaded([row("x")])
 
