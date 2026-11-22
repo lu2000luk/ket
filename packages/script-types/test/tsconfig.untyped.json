@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.base.json",
+  "files": ["../index.d.ts", "helpers.d.ts", "untyped.test-d.ts"],
+  "include": ["../examples/*.ts"]
+}

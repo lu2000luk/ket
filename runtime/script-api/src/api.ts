@@ -317,6 +317,18 @@ export async function buildCtx(inv: Inv, call: Call): Promise<Obj> {
     waitUntil: (p: Promise<unknown>) => inv.track(p),
     toJSON: () => snap,
   };
+  // ModelRefs are interned per invocation (03 §7), so `ctx.requestedModel === ctx.models("default")` holds (03 §8 ex. 1)
+  const reg = ctx.models as ReturnType<typeof modelRegistry>;
+  const intern = (m: unknown) => {
+    const a = (m as Obj | null)?.alias;
+    return typeof a === "string" && reg.has(a) ? reg(a) : m;
+  };
+  for (const k of ["requestedModel", "model"]) if (ctx[k]) ctx[k] = intern(ctx[k]);
+  if (ctx.conversation)
+    ctx.conversation = {
+      ...(ctx.conversation as Obj),
+      model: intern((ctx.conversation as Obj).model) ?? null,
+    };
   const id = call.hook.replace(/:.*$/, "");
   for (const [re, fx] of FX) if (re.test(id)) bind(inv, ctx, fx);
   if (ctx.conversation) bind(inv, ctx.conversation as Obj, CONVERSATION_FX);

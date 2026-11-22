@@ -1,0 +1,751 @@
+// `ket` commands (03 §15.1). `main(argv, io)` is the whole CLI; bin.ts only wires process streams to it.
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join, relative } from "node:path";
+import { createInterface } from "node:readline/promises";
+import { setTimeout as sleep } from "node:timers/promises";
+import { Api, ApiError } from "./api.ts";
+import {
+  envId,
+  forgetToken,
+  loadProject,
+  type Project,
+  readToken,
+  saveToken,
+  serverUrl,
+} from "./config.ts";
+import { type DevOptions, seedWorld, startDev } from "./dev.ts";
+import { type Lock, resolveDeps } from "./local/deps.ts";
+import { LocalRuntime } from "./local/runtime.ts";
+import { workerdVersion } from "./local/workerd.ts";
+import { findScripts, findTests, type ScriptSource, scriptForTest } from "./scripts.ts";
+
+type Obj = Record<string, unknown>;
+
+export interface Io {
+  out(s: string): void;
+  err(s: string): void;
+  cwd: string;
+  fetch?: typeof fetch;
+  /** reads one line (login prompts); default stdin */
+  prompt?(q: string): Promise<string>;
+  /** `ket dev` keeps running until this resolves (tests); default: until SIGINT */
+  until?: Promise<unknown>;
+}
+
+export const VERSION = "0.1.0";
+
+// ───────── argv ─────────
+export interface Args {
+  _: string[];
+  flags: Record<string, string | boolean>;
+}
+const BOOL = new Set([
+  "wait",
+  "follow",
+  "local",
+  "remote",
+  "inspect",
+  "shadow",
+  "update-deps",
+  "json",
+  "no-browser",
+  "force",
+  "help",
+]);
+export function parseArgs(argv: string[]): Args {
+  const a: Args = { _: [], flags: {} };
+  for (let i = 0; i < argv.length; i++) {
+    const t = argv[i];
+    if (t === "--") {
+      a._.push(...argv.slice(i + 1));
+      break;
+    }
+    if (t.startsWith("--")) {
+      const [k, v] = t.slice(2).split(/=(.*)/s, 2);
+      if (v !== undefined) a.flags[k] = v;
+      else if (BOOL.has(k) || argv[i + 1] === undefined || argv[i + 1].startsWith("--"))
+        a.flags[k] = true;
+      else a.flags[k] = argv[++i];
+    } else if (t === "-h") a.flags.help = true;
+    else a._.push(t);
+  }
+  return a;
+}
+const str = (a: Args, k: string) =>
+  typeof a.flags[k] === "string" ? (a.flags[k] as string) : undefined;
+
+export const HELP = `ket ${VERSION} — Ket scripts from your terminal (docs/plan 03 §15)
+
+  ket login [--url <server>] [--token <ket_pat_…>]   OAuth device flow (or paste a token); stored per server
+  ket logout [--url <server>]
+  ket init [--url <server>] [--project <prj_…>] [--env <slug>=<env_…>,…]
+  ket types [--env <slug>]                          write .ket/env.d.ts (Op script_types.generate)
+  ket dev [--local|--remote] [--env <slug>] [--port <n>] [--inspect] [--shadow]
+  ket scripts list
+  ket scripts test [pattern]                        run *.test.ts in local workerd (@ket/script-test)
+  ket scripts push [script...] [--message <m>] [--update-deps] [--wait]
+  ket scripts deploy <script> --env <slug> [--version <scv_…|latest>] [--canary <pct>] [--wait] [--message <m>]
+  ket scripts rollback <script> --env <slug> [--to <scv_…>]
+  ket scripts logs <script> --env <slug> [--follow] [--status error] [--limit <n>]
+  ket scripts replay <inv_…|evt_…> --env <slug> [--local]
+  ket scripts dead-letters --env <slug> [--retry <job_id>]
+
+  Server and token: --url, KET_URL or url in ket.config; KET_TOKEN (a ket_sat_ key in CI) or ket login.
+`;
+
+// ───────── main ─────────
+export async function main(argv: string[], io: Io): Promise<number> {
+  const a = parseArgs(argv);
+  const [cmd, sub] = a._;
+  try {
+    if (cmd === "version" || (!cmd && a.flags.version)) {
+      io.out(`ket ${VERSION} (workerd ${workerdVersion()})\n`);
+      return 0;
+    }
+    if (!cmd || a.flags.help || cmd === "help") {
+      io.out(HELP);
+      return 0;
+    }
+    const p = await loadProject(io.cwd);
+    switch (cmd) {
+      case "login":
+        return await login(p, a, io);
+      case "logout": {
+        const url = serverUrl(p, str(a, "url"));
+        io.out(forgetToken(url) ? `logged out of ${url}\n` : `no token stored for ${url}\n`);
+        return 0;
+      }
+      case "init":
+        return init(io.cwd, a, io);
+      case "types":
+        return await types(p, a, io);
+      case "dev":
+        return await dev(p, a, io);
+      case "scripts":
+        switch (sub) {
+          case "list":
+            return listScripts(p, io);
+          case "test":
+            return await runTests(p, a._[2], io);
+          case "push":
+            return await push(p, a, io);
+          case "deploy":
+            return await deploy(p, a, io);
+          case "rollback":
+            return await rollback(p, a, io);
+          case "logs":
+            return await logs(p, a, io);
+          case "replay":
+            return await replay(p, a, io);
+          case "dead-letters":
+            return await deadLetters(p, a, io);
+        }
+        io.err(`unknown command: ket scripts ${sub ?? ""}\n${HELP}`);
+        return 2;
+    }
+    io.err(`unknown command: ${cmd}\n${HELP}`);
+    return 2;
+  } catch (e) {
+    if (e instanceof ApiError) io.err(`error: ${e.code}: ${e.message}\n`);
+    else io.err(`error: ${(e as Error).message}\n`);
+    return 1;
+  }
+}
+
+function api(p: Project, a: Args, io: Io): Api {
+  const url = serverUrl(p, str(a, "url"));
+  const token = readToken(url);
+  if (!token) throw new Error(`not logged in to ${url}: run ket login (or set KET_TOKEN)`);
+  return new Api({ url, token, fetch: io.fetch, userAgent: `ket-cli/${VERSION}` });
+}
+
+const project = (p: Project, a: Args) => {
+  const id = str(a, "project") ?? p.config.project;
+  if (!id) throw new Error("no project: pass --project or set project in ket.config");
+  return id;
+};
+
+// ───────── login ─────────
+async function login(p: Project, a: Args, io: Io): Promise<number> {
+  const url = serverUrl(p, str(a, "url"));
+  const f = io.fetch ?? fetch;
+  let token = str(a, "token");
+  if (!token) {
+    const meta = await f(`${url}/.well-known/oauth-authorization-server`)
+      .then((r) => (r.ok ? (r.json() as Promise<Obj>) : ({} as Obj)))
+      .catch(() => ({}) as Obj);
+    if (
+      typeof meta.device_authorization_endpoint === "string" &&
+      typeof meta.token_endpoint === "string"
+    ) {
+      token = await deviceFlow(meta.device_authorization_endpoint, meta.token_endpoint, f, io);
+    } else {
+      io.out(
+        `${url} offers no device login; create a personal access token in the dashboard and paste it.\n`,
+      );
+      token = (await (io.prompt ?? stdinPrompt)("token: ")).trim();
+    }
+  }
+  if (!/^ket_(pat|sat)_/.test(token)) throw new Error("expected a ket_pat_ or ket_sat_ token");
+  // a cheap authenticated call proves the token before it is stored
+  if (p.config.project)
+    await new Api({ url, token, fetch: io.fetch }).call("script_runtime.get", {
+      project_id: p.config.project,
+    });
+  saveToken(url, token);
+  io.out(`logged in to ${url}\n`);
+  return 0;
+}
+
+async function deviceFlow(
+  deviceUrl: string,
+  tokenUrl: string,
+  f: typeof fetch,
+  io: Io,
+): Promise<string> {
+  const form = (o: Record<string, string>) => ({
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+    body: new URLSearchParams(o).toString(),
+  });
+  const d = (await (
+    await f(deviceUrl, form({ client_id: "ket-cli", scope: "scripts" }))
+  ).json()) as {
+    device_code: string;
+    user_code: string;
+    verification_uri: string;
+    verification_uri_complete?: string;
+    interval?: number;
+    expires_in?: number;
+  };
+  io.out(
+    `open ${d.verification_uri_complete ?? d.verification_uri} and enter the code ${d.user_code}\n`,
+  );
+  let interval = (d.interval ?? 5) * 1000;
+  const stop = Date.now() + (d.expires_in ?? 600) * 1000;
+  while (Date.now() < stop) {
+    await sleep(interval);
+    const r = (await (
+      await f(
+        tokenUrl,
+        form({
+          grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+          device_code: d.device_code,
+          client_id: "ket-cli",
+        }),
+      )
+    ).json()) as { access_token?: string; error?: string };
+    if (r.access_token) return r.access_token;
+    if (r.error === "slow_down") interval += 5000;
+    else if (r.error !== "authorization_pending")
+      throw new Error(`login failed: ${r.error ?? "no token"}`);
+  }
+  throw new Error("login timed out");
+}
+
+async function stdinPrompt(q: string): Promise<string> {
+  const rl = createInterface({ input: process.stdin, output: process.stderr });
+  try {
+    return await rl.question(q);
+  } finally {
+    rl.close();
+  }
+}
+
+// ───────── init ─────────
+const EXAMPLE = `// A Ket script (docs/plan/03-scripting-runtime.md §7). Hooks are assigned; capabilities are declared up front.
+capabilities({ kv: "write" });
+
+events.event("signup").trigger = async (ctx) => {
+  if (!ctx.user) return;
+  await ctx.user.kv.set("welcomed", true);
+  ctx.log.info("welcomed", { user: ctx.user.id });
+};
+`;
+const EXAMPLE_TEST = `import { fixtures, invoke, kv } from "@ket/script-test";
+
+test("signup marks the user welcomed", async () => {
+  const r = await invoke("events.trigger:signup", fixtures.event("signup"));
+  expect(r.status).toBe("ok");
+  expect(kv.get("usr_local000001", "welcomed")).toBe(true);
+});
+`;
+
+function init(cwd: string, a: Args, io: Io): number {
+  const dir = join(cwd, "ket");
+  if (existsSync(join(dir, "ket.config.ts")) && !a.flags.force)
+    throw new Error("ket/ket.config.ts exists (use --force)");
+  const envs: Record<string, string> = {};
+  for (const e of (str(a, "env") ?? "").split(",")) {
+    const [slug, id] = e.split("=");
+    if (slug && id) envs[slug.trim()] = id.trim();
+  }
+  const cfg = {
+    url: str(a, "url") ?? "http://localhost:4000",
+    project: str(a, "project") ?? "prj_…",
+    environments: Object.keys(envs).length ? envs : { dev: "env_…", production: "env_…" },
+    defaultEnv: Object.keys(envs)[0] ?? "dev",
+    dev: { config: {}, models: [{ alias: "default" }], clients: ["server", "web"] },
+  };
+  const w = (f: string, s: string) => {
+    mkdirSync(dirname(join(dir, f)), { recursive: true });
+    if (!existsSync(join(dir, f)) || a.flags.force) writeFileSync(join(dir, f), s);
+  };
+  w(
+    "ket.config.ts",
+    `// Ket project config: read by the ket CLI (docs/plan/03-scripting-runtime.md §15).\nexport default ${JSON.stringify(cfg, null, 2)};\n`,
+  );
+  w("scripts/welcome.ts", EXAMPLE);
+  w("scripts/welcome.test.ts", EXAMPLE_TEST);
+  w(
+    "tsconfig.json",
+    `${JSON.stringify({ extends: "@ket/script-types/tsconfig", include: ["scripts", ".ket"], exclude: ["scripts/**/*.test.ts"] }, null, 2)}\n`,
+  );
+  w(
+    "tsconfig.test.json",
+    `${JSON.stringify({ extends: "./tsconfig.json", compilerOptions: { types: ["@ket/script-types", "@ket/script-test/globals", "node"] }, include: ["scripts"], exclude: [] }, null, 2)}\n`,
+  );
+  w(
+    "package.json",
+    `${JSON.stringify(
+      {
+        name: "ket-scripts",
+        private: true,
+        type: "module",
+        scripts: { dev: "ket dev", test: "ket scripts test", types: "ket types" },
+        devDependencies: {
+          "@ket/cli": VERSION,
+          "@ket/script-test": VERSION,
+          "@ket/script-types": VERSION,
+        },
+      },
+      null,
+      2,
+    )}\n`,
+  );
+  w(".gitignore", ".ket/deps/\n.env.local\nnode_modules/\n");
+  w(
+    ".env.local",
+    "# secrets for ket dev --local and ket scripts test, by name: alertsWebhook=https://…\n",
+  );
+  io.out(
+    `created ${relative(cwd, dir) || "."}/: ket.config.ts, scripts/welcome.ts, tsconfig.json\nnext: npm i, then ket login, ket types, ket dev\n`,
+  );
+  return 0;
+}
+
+// ───────── types ─────────
+async function types(p: Project, a: Args, io: Io): Promise<number> {
+  const env = str(a, "env") ?? p.config.defaultEnv;
+  const input: Obj = { project_id: project(p, a) };
+  if (env) input.env_id = envId(p, env);
+  const r = await api(p, a, io).call<{ env_d_ts: string; counts: Record<string, number> }>(
+    "script_types.generate",
+    input,
+  );
+  const f = join(p.root, ".ket", "env.d.ts");
+  mkdirSync(dirname(f), { recursive: true });
+  writeFileSync(f, r.env_d_ts);
+  const counts = Object.entries(r.counts ?? {})
+    .map(([k, v]) => `${k} ${v}`)
+    .join(", ");
+  io.out(`wrote ${relative(io.cwd, f)}${counts ? ` (${counts})` : ""}\n`);
+  return 0;
+}
+
+// ───────── deps ─────────
+function packageJson(dir: string): Obj | undefined {
+  for (const d of [dir, dirname(dir)]) {
+    const f = join(d, "package.json");
+    if (existsSync(f)) return JSON.parse(readFileSync(f, "utf8")) as Obj;
+  }
+  return undefined;
+}
+
+/** esm.sh deps of a script, pinned in .ket/deps.lock.json (03 §15.2). Local node_modules win when installed. */
+export async function scriptDeps(
+  p: Project,
+  imports: string[],
+  o: { update?: boolean; fetch?: typeof fetch } = {},
+) {
+  const lockFile = join(p.root, ".ket", "deps.lock.json");
+  const lock = existsSync(lockFile) ? (JSON.parse(readFileSync(lockFile, "utf8")) as Lock) : {};
+  if (!imports.length) return { lock: {} as Lock, aliases: {} as Record<string, string> };
+  const pkg = packageJson(p.root);
+  const r = await resolveDeps(imports, {
+    base: process.env.KET_ESM_URL,
+    ranges: (pkg?.dependencies ?? {}) as Record<string, string>,
+    lock,
+    update: o.update,
+    dir: join(p.root, ".ket"),
+    fetch: o.fetch,
+  });
+  mkdirSync(dirname(lockFile), { recursive: true });
+  writeFileSync(lockFile, `${JSON.stringify({ ...lock, ...r.lock }, null, 2)}\n`);
+  return r;
+}
+
+// ───────── dev ─────────
+async function dev(p: Project, a: Args, io: Io): Promise<number> {
+  const remote = a.flags.remote === true;
+  const o: DevOptions = {
+    port: str(a, "port") ? Number(str(a, "port")) : 8787,
+    inspect: a.flags.inspect === true,
+    shadow: a.flags.shadow === true,
+    remote,
+  };
+  let client: Api | undefined;
+  try {
+    client = api(p, a, io);
+  } catch (e) {
+    if (remote || o.shadow) throw e;
+  }
+  if (client && p.config.project) {
+    // 03 §15.2: same workerd as the server, or a warning
+    const info = await client
+      .call<{ workerd_version: string; api_versions: string[] }>("script_runtime.get", {
+        project_id: p.config.project,
+      })
+      .catch(() => undefined);
+    if (info && info.workerd_version !== workerdVersion())
+      io.err(
+        `warning: local workerd ${workerdVersion()} differs from the server's ${info.workerd_version}\n`,
+      );
+    if (info && !info.api_versions.includes("2026-11"))
+      io.err("warning: the server does not build script API 2026-11\n");
+    await types(p, a, { ...io, out: () => {} }).catch(() => undefined);
+  }
+  const env = remote || o.shadow ? envId(p, str(a, "env")) : undefined;
+  const session = await startDev(
+    p,
+    {
+      ...o,
+      api: client,
+      envId: env,
+      deps: (imports) => scriptDeps(p, imports, { fetch: io.fetch }),
+    },
+    io,
+  );
+  await (io.until ?? new Promise((ok) => process.once("SIGINT", ok)));
+  await session.stop();
+  return 0;
+}
+
+// ───────── scripts list / test ─────────
+function listScripts(p: Project, io: Io): number {
+  const s = findScripts(p.scriptsDir);
+  if (!s.length) io.out(`no scripts in ${relative(io.cwd, p.scriptsDir) || "."}\n`);
+  for (const x of s) io.out(`${x.slug}\t${relative(io.cwd, x.entry)}\n`);
+  return 0;
+}
+
+/** Runs the test files with node:test in a child Node, each file with its own local workerd (@ket/script-test). */
+async function runTests(p: Project, pattern: string | undefined, io: Io): Promise<number> {
+  const files = findTests(p.scriptsDir, pattern);
+  if (!files.length) {
+    io.out("no *.test.ts files found\n");
+    return 0;
+  }
+  const scripts = findScripts(p.scriptsDir);
+  let globals: string;
+  try {
+    globals = createRequire(join(p.root, "package.json")).resolve("@ket/script-test/globals");
+  } catch {
+    throw new Error(
+      "@ket/script-test is not installed in this project (npm i -D @ket/script-test)",
+    );
+  }
+  let failed = 0;
+  for (const f of files) {
+    const script = scriptForTest(f, scripts);
+    const code = await new Promise<number>((ok) => {
+      const child = spawn(process.execPath, ["--test", "--import", pathToImport(globals), f], {
+        cwd: p.root,
+        // NODE_TEST_CONTEXT: a parent node:test run would make the child skip its files
+        env: {
+          ...process.env,
+          NODE_TEST_CONTEXT: undefined,
+          KET_SCRIPT: script?.entry ?? "",
+          KET_PROJECT_ROOT: p.root,
+        },
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      child.stdout.on("data", (d: Buffer) => io.out(d.toString()));
+      child.stderr.on("data", (d: Buffer) => io.err(d.toString()));
+      child.on("exit", (c) => ok(c ?? 1));
+    });
+    if (code !== 0) failed++;
+  }
+  io.out(
+    failed
+      ? `${failed} of ${files.length} test files failed\n`
+      : `${files.length} test files passed\n`,
+  );
+  return failed ? 1 : 0;
+}
+
+const pathToImport = (f: string) =>
+  process.platform === "win32" ? `file:///${f.replace(/\\/g, "/")}` : f;
+
+// ───────── push / deploy / rollback ─────────
+function pick(p: Project, names: string[]): ScriptSource[] {
+  const all = findScripts(p.scriptsDir);
+  if (!names.length) return all;
+  return names.map((n) => {
+    const s = all.find((x) => x.slug === n);
+    if (!s) throw new Error(`no script ${n} in ${p.scriptsDir}`);
+    return s;
+  });
+}
+
+interface VersionOut {
+  id: string;
+  number: number;
+  status: string;
+  deps?: Obj;
+  diagnostics?: {
+    severity?: string;
+    level?: string;
+    message: string;
+    file?: string;
+    line?: number;
+  }[];
+}
+
+async function ensureScript(c: Api, prj: string, slug: string) {
+  try {
+    return await c.call<{ id: string }>("scripts.get", { project_id: prj, id: slug });
+  } catch (e) {
+    if (!(e instanceof ApiError) || e.status !== 404) throw e;
+    return c.call<{ id: string }>("scripts.create", { project_id: prj, slug, name: slug });
+  }
+}
+
+async function pushOne(p: Project, a: Args, io: Io, c: Api, s: ScriptSource): Promise<VersionOut> {
+  const prj = project(p, a);
+  await ensureScript(c, prj, s.slug);
+  // the lock the author tested with goes along, so the server pins the same versions (03 §15.2)
+  const lockFile = join(p.root, ".ket", "deps.lock.json");
+  const lock = existsSync(lockFile)
+    ? (JSON.parse(readFileSync(lockFile, "utf8")) as Obj)
+    : undefined;
+  const pkg = packageJson(s.kind === "dir" ? s.dir : p.root);
+  let v = await c.call<VersionOut>("script_versions.create", {
+    project_id: prj,
+    script_id: s.slug,
+    files: s.files(),
+    entry: s.entryName,
+    package_json: pkg ? { dependencies: pkg.dependencies ?? {} } : undefined,
+    lock,
+    update_deps: a.flags["update-deps"] === true ? true : undefined,
+    message: str(a, "message"),
+  });
+  for (let i = 0; v.status === "building" && i < 10; i++)
+    v = await c.call<VersionOut>("script_versions.get", {
+      project_id: prj,
+      id: v.id,
+      wait_ms: 30_000,
+    });
+  io.out(`${s.slug}: ${v.id} (#${v.number}) ${v.status}\n`);
+  for (const [pkgName, d] of Object.entries((v.deps ?? {}) as Record<string, { version?: string }>))
+    io.out(`  ${pkgName}@${d.version}\n`);
+  for (const d of v.diagnostics ?? [])
+    io.out(
+      `  ${d.severity ?? d.level ?? "info"}: ${d.file ? `${d.file}${d.line ? `:${d.line}` : ""}: ` : ""}${d.message}\n`,
+    );
+  return v;
+}
+
+async function push(p: Project, a: Args, io: Io): Promise<number> {
+  const c = api(p, a, io);
+  let failed = 0;
+  for (const s of pick(p, a._.slice(2)))
+    if ((await pushOne(p, a, io, c, s)).status !== "ready") failed++;
+  return failed ? 1 : 0;
+}
+
+async function deploy(p: Project, a: Args, io: Io): Promise<number> {
+  const slug = a._[2];
+  if (!slug) throw new Error("usage: ket scripts deploy <script> --env <slug>");
+  const c = api(p, a, io);
+  const prj = project(p, a);
+  const env = envId(p, str(a, "env"));
+  let version = str(a, "version");
+  if (!version) {
+    // no --version: push the working copy, then deploy what it built
+    const s = pick(p, [slug])[0];
+    const v = await pushOne(p, a, io, c, s);
+    if (v.status !== "ready") throw new Error(`${slug}: the version did not build (${v.status})`);
+    version = v.id;
+  } else if (version === "latest") {
+    const l = await c.call<{ versions: VersionOut[] }>("script_versions.list", {
+      project_id: prj,
+      script_id: slug,
+      status: "ready",
+      limit: 1,
+    });
+    if (!l.versions[0]) throw new Error(`${slug} has no ready version`);
+    version = l.versions[0].id;
+  }
+  const canary = str(a, "canary");
+  const d = await c.call<{ id: string; status: string; track: string; rollout_bp: number }>(
+    "scripts.deploy",
+    {
+      env_id: env,
+      script_id: slug,
+      version_id: version,
+      ...(canary ? { track: "canary", rollout_bp: Math.round(Number(canary) * 100) } : {}),
+      reason: str(a, "message"),
+    },
+  );
+  io.out(
+    `${slug}: deployed ${version} to ${str(a, "env") ?? env} as ${d.id} (${d.track}${d.track === "canary" ? ` ${d.rollout_bp / 100} %` : ""}, ${d.status})\n`,
+  );
+  if (a.flags.wait) return waitHealthy(c, env, slug, d.id, io);
+  return 0;
+}
+
+/** `--wait` (03 §15.1): until the deployment is active and live on the nodes, or it was rolled back/quarantined. */
+async function waitHealthy(c: Api, env: string, slug: string, id: string, io: Io): Promise<number> {
+  for (let i = 0; i < 60; i++) {
+    const l = await c.call<{ deployments: { id: string; status: string }[] }>(
+      "script_deployments.list",
+      { env_id: env, script_id: slug, limit: 20 },
+    );
+    const d = l.deployments.find((x) => x.id === id);
+    if (d?.status === "active") {
+      io.out(`${slug}: ${id} is healthy\n`);
+      return 0;
+    }
+    if (d && ["rolled_back", "quarantined", "superseded"].includes(d.status)) {
+      io.err(`${slug}: ${id} is ${d.status}\n`);
+      return 1;
+    }
+    await sleep(1000);
+  }
+  io.err(`${slug}: ${id} did not become active within 60 s\n`);
+  return 1;
+}
+
+async function rollback(p: Project, a: Args, io: Io): Promise<number> {
+  const slug = a._[2];
+  if (!slug) throw new Error("usage: ket scripts rollback <script> --env <slug> [--to <version>]");
+  const d = await api(p, a, io).call<{ id: string; version_id: string }>("scripts.rollback", {
+    env_id: envId(p, str(a, "env")),
+    script_id: slug,
+    to_version_id: str(a, "to"),
+    reason: str(a, "message"),
+  });
+  io.out(`${slug}: rolled back to ${d.version_id} (${d.id})\n`);
+  return 0;
+}
+
+// ───────── logs / replay / dead letters ─────────
+async function logs(p: Project, a: Args, io: Io): Promise<number> {
+  const slug = a._[2];
+  if (!slug) throw new Error("usage: ket scripts logs <script> --env <slug>");
+  const c = api(p, a, io);
+  const env = envId(p, str(a, "env"));
+  const script = await c.call<{ id: string }>("scripts.get", {
+    project_id: project(p, a),
+    id: slug,
+  });
+  const limit = str(a, "limit") ? Number(str(a, "limit")) : 50;
+  if (str(a, "status")) {
+    const r = await c.call<{ invocations: Obj[] }>("script_invocations.list", {
+      env_id: env,
+      script_id: script.id,
+      status: str(a, "status")?.split(","),
+      limit,
+    });
+    for (const i of r.invocations)
+      io.out(
+        `${i.ts} ${i.inv_id} ${i.hook} ${i.status}${i.error ? ` ${JSON.stringify(i.error)}` : ""}\n`,
+      );
+  } else {
+    const r = await c.call<{
+      logs: { ts: string; level: string; inv_id: string | null; message: string }[];
+    }>("script_logs.query", {
+      env_id: env,
+      script_id: script.id,
+      limit,
+    });
+    for (const l of [...r.logs].reverse())
+      io.out(`${l.ts} ${l.level.padEnd(5)} ${l.inv_id ?? "-"} ${l.message}\n`);
+  }
+  if (!a.flags.follow) return 0;
+  // live: the tail stream of script log lines (03 §14.2), filtered to this script
+  const ctl = new AbortController();
+  void io.until?.then(() => ctl.abort());
+  try {
+    for await (const f of c.sse(
+      `/api/v1/environments/${encodeURIComponent(env)}/events/tail?stream=scripts`,
+      ctl.signal,
+    )) {
+      if (f.event === "error") throw new Error(`tail: ${f.data}`);
+      if (f.event !== "rows") continue;
+      for (const r of (JSON.parse(f.data) as { rows: Obj[] }).rows)
+        if (!r.script_id || r.script_id === script.id)
+          io.out(`${r.ts} ${String(r.level ?? "").padEnd(5)} ${r.inv_id ?? "-"} ${r.message}\n`);
+    }
+  } catch (e) {
+    if (!ctl.signal.aborted) throw e;
+  }
+  return 0;
+}
+
+async function replay(p: Project, a: Args, io: Io): Promise<number> {
+  const ref = a._[2];
+  if (!ref || !/^(inv|evt)_/.test(ref))
+    throw new Error("usage: ket scripts replay <inv_…|evt_…> --env <slug> [--local]");
+  const c = api(p, a, io);
+  const env = envId(p, str(a, "env"));
+  if (!a.flags.local) {
+    const r = await c.call<Obj>("scripts.test", {
+      env_id: env,
+      from: ref.startsWith("inv_") ? { inv_id: ref } : { event_id: ref },
+    });
+    io.out(`${JSON.stringify(r, null, 2)}\n`);
+    return r.status === "ok" ? 0 : 1;
+  }
+  // --local: the captured ctx against the working copy, in local workerd
+  if (!ref.startsWith("inv_")) throw new Error("--local replays a captured invocation (inv_…)");
+  const got = await c.call<{
+    invocation: { hook: string; script_id: string | null };
+    capture: { ctx: Obj; output?: Obj } | null;
+  }>("script_invocations.get", { env_id: env, inv_id: ref });
+  if (!got.capture)
+    throw new Error(`${ref} has no captured ctx (failures always do; ok invocations are sampled)`);
+  const rt = await LocalRuntime.start();
+  try {
+    seedWorld(rt, p);
+    const all = findScripts(p.scriptsDir);
+    for (const s of all) await rt.load(s.slug, s.entry);
+    const r = await rt.invoke(got.invocation.hook, got.capture.ctx);
+    io.out(`${JSON.stringify({ local: r, original: got.capture.output ?? null }, null, 2)}\n`);
+    return r.status === "ok" ? 0 : 1;
+  } finally {
+    await rt.stop();
+  }
+}
+
+async function deadLetters(p: Project, a: Args, io: Io): Promise<number> {
+  const c = api(p, a, io);
+  const env = envId(p, str(a, "env"));
+  const retry = str(a, "retry");
+  if (retry) {
+    await c.call("script_dead_letters.retry", { env_id: env, id: retry });
+    io.out(`retrying ${retry}\n`);
+    return 0;
+  }
+  const r = await c.call<{ dead_letters: Obj[] }>("script_dead_letters.list", {
+    env_id: env,
+    limit: 50,
+  });
+  if (!r.dead_letters.length) io.out("no dead letters\n");
+  for (const d of r.dead_letters)
+    io.out(`${d.id}\t${d.hook}\tattempts ${d.attempts}\t${d.discarded_at ?? ""}\n`);
+  return 0;
+}

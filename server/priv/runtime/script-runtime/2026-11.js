@@ -533,6 +533,17 @@ async function buildCtx(inv, call) {
     waitUntil: (p) => inv.track(p),
     toJSON: () => snap
   };
+  const reg = ctx.models;
+  const intern = (m) => {
+    const a = m?.alias;
+    return typeof a === "string" && reg.has(a) ? reg(a) : m;
+  };
+  for (const k of ["requestedModel", "model"]) if (ctx[k]) ctx[k] = intern(ctx[k]);
+  if (ctx.conversation)
+    ctx.conversation = {
+      ...ctx.conversation,
+      model: intern(ctx.conversation.model) ?? null
+    };
   const id = call.hook.replace(/:.*$/, "");
   for (const [re, fx] of FX) if (re.test(id)) bind(inv, ctx, fx);
   if (ctx.conversation) bind(inv, ctx.conversation, CONVERSATION_FX);

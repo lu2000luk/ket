@@ -1,0 +1,250 @@
+// The local runtime in real workerd (03 §15.2): manifest, bridge emulator, capability and effect checks, deadlines,
+// --remote through a fake dev bridge, dry run, the egress guard, and a `ket dev` session with hot reload.
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, describe, test } from "node:test";
+import { Api } from "../src/api.ts";
+import { main } from "../src/cli.ts";
+import { loadProject } from "../src/config.ts";
+import { startDev } from "../src/dev.ts";
+import { guard, remoteBridge } from "../src/local/emulator.ts";
+import * as fixtures from "../src/local/fixtures.ts";
+import { LocalRuntime } from "../src/local/runtime.ts";
+import { fakeKet } from "./fake-server.ts";
+
+const tmp = mkdtempSync(join(tmpdir(), "ket-rt-"));
+after(() => rmSync(tmp, { recursive: true, force: true }));
+const file = (name: string, src: string) => {
+  const f = join(tmp, name);
+  writeFileSync(f, src);
+  return f;
+};
+
+const SCRIPT = `capabilities({ kv: "write", events: ["seen"] });
+events.event("signup").trigger = async (ctx) => {
+  const n = await ctx.user.kv.incr("signups");
+  await events.trigger("seen", { user: ctx.user, props: { n } });
+  const r = await fetch("https://api.example.com/hello");
+  ctx.log.info("fetched", { status: r.status });
+  return { n, body: await r.text() };
+};
+crash.report = async (ctx) => { ctx.setPriority(4); };
+crash.report.background = async (ctx) => { ctx.skipAlerts(); };
+users.created = async (ctx) => { await ctx.user.setProps({ plan: "pro" }); };
+jobs.job("slow").run = async () => { await new Promise((r) => setTimeout(r, 10000)); };
+`;
+
+describe("LocalRuntime", () => {
+  let rt: LocalRuntime;
+  before(async () => {
+    rt = await LocalRuntime.start();
+    rt.world.passthrough = false;
+    rt.world.fetchMocks = [{ url: "https://api.example.com/*", status: 200, body: "hi" }];
+    await rt.load("main", file("main.ts", SCRIPT));
+  });
+  after(() => rt.stop());
+
+  test("the manifest lists the hooks and capabilities", () => {
+    const m = rt.get("main")?.manifest;
+    assert.deepEqual(m?.hooks.map((h) => h.id).sort(), [
+      "crash.report",
+      "crash.report.background",
+      "events.trigger:signup",
+      "jobs.run:slow",
+      "users.created",
+    ]);
+    assert.deepEqual(m?.capabilities, { kv: "write", events: ["seen"] });
+  });
+
+  test("bridge ops run against the emulator: KV, events.trigger, plain fetch() through Egress", async () => {
+    const r1 = await rt.invoke("events.trigger:signup", fixtures.event("signup"));
+    assert.equal(r1.status, "ok", JSON.stringify(r1.error));
+    assert.deepEqual(r1.result, { n: 1, body: "hi" });
+    const r2 = await rt.invoke("events.trigger:signup", fixtures.event("signup"));
+    assert.deepEqual(r2.result, { n: 2, body: "hi" });
+    assert.deepEqual(r2.triggered[0], {
+      name: "seen",
+      user: "usr_local000001",
+      props: { n: 2 },
+      data: undefined,
+    });
+    assert.equal(r2.fetches[0].url, "https://api.example.com/hello");
+    assert.deepEqual(r2.logs.find((l) => l.msg === "fetched")?.attrs, { status: 200 });
+  });
+
+  test("a missing capability is refused like a deploy would grant it", async () => {
+    const r = await rt.invoke("users.created", fixtures.userLifecycle());
+    assert.equal(r.status, "error");
+    assert.match(
+      r.error?.message ?? "",
+      /users\.set_props needs capabilities\(\{ users: "write" \}\)/,
+    );
+  });
+
+  test("effects are checked per variant: skipAlerts is not allowed in .background", async () => {
+    assert.deepEqual((await rt.invoke("crash.report", fixtures.crash())).effects, [
+      { t: "crash.set_priority", v: 4 },
+    ]);
+    const bg = await rt.invoke("crash.report.background", fixtures.crash());
+    assert.equal(bg.status, "effect_rejected");
+    assert.deepEqual(bg.effects, []);
+  });
+
+  test("a handler past its deadline is a timeout", async () => {
+    const r = await rt.invoke("jobs.run:slow", fixtures.job("slow"), { deadlineMs: 200 });
+    assert.equal(r.status, "timeout");
+  });
+
+  test("dry run: writes become would-do entries and change nothing", async () => {
+    const dry = Object.assign(Object.create(Object.getPrototypeOf(rt.world)), rt.world, {
+      dryRun: true,
+    });
+    const before = rt.world.kvOf("usr_local000001").get("signups")?.v;
+    const r = await rt.invoke("events.trigger:signup", fixtures.event("signup"), { world: dry });
+    assert.equal(r.status, "ok", JSON.stringify(r.error));
+    assert.deepEqual(
+      r.would_do.map((w) => w.op),
+      ["kv.incr", "events.trigger", "net.fetch"],
+    );
+    assert.equal(rt.world.kvOf("usr_local000001").get("signups")?.v, before);
+  });
+
+  test("a rebuild is a new version key (hot reload)", async () => {
+    const k1 = rt.get("main")?.key;
+    await rt.load("main", file("main.ts", `${SCRIPT}\nsessions.ended = async () => {};\n`));
+    assert.notEqual(rt.get("main")?.key, k1);
+    assert.ok(rt.get("main")?.manifest.hooks.some((h) => h.id === "sessions.ended"));
+  });
+
+  test("--remote: ops go to scripts.dev_bridge with the manifest and hook; would-do comes back", async () => {
+    const srv = await fakeKet({
+      "POST /api/v1/environments/:env_id/scripts/dev-bridge": (r) =>
+        r.body.op === "user.kv.incr"
+          ? {
+              body: {
+                ok: true,
+                data: { value: 41, ver: 1 },
+                would_do: [{ op: "kv.incr", key: "signups", from: 40, to: 41 }],
+                read_only: true,
+              },
+            }
+          : r.body.op === "events.trigger"
+            ? {
+                body: {
+                  ok: false,
+                  error: { code: "forbidden_capability", message: "no" },
+                  would_do: [],
+                },
+              }
+            : { body: { ok: true, data: {} } },
+    });
+    try {
+      const remote = await LocalRuntime.start();
+      remote.world.remote = remoteBridge(new Api({ url: srv.url, token: "ket_pat_x" }), "env_prod");
+      remote.world.fetchMocks = [{ url: "https://api.example.com/*", body: "" }];
+      await remote.load("main", file("remote.ts", SCRIPT));
+      const r = await remote.invoke("events.trigger:signup", fixtures.event("signup"));
+      await remote.stop();
+      assert.equal(r.status, "error");
+      assert.match(r.error?.message ?? "", /no/);
+      assert.deepEqual(r.would_do, [{ op: "kv.incr", key: "signups", from: 40, to: 41 }]);
+      const call = srv.reqs.find((q) => q.body.op === "user.kv.incr");
+      assert.equal(call?.path, "/api/v1/environments/env_prod/scripts/dev-bridge");
+      assert.deepEqual(call?.body.capabilities, { kv: "write", events: ["seen"] });
+      assert.equal(call?.body.hook, "events.trigger:signup");
+    } finally {
+      await srv.close();
+    }
+  });
+});
+
+test("the egress guard refuses loopback, link-local and metadata targets", async () => {
+  for (const u of [
+    "http://127.0.0.1/x",
+    "http://[::1]/",
+    "http://169.254.169.254/latest",
+    "file:///etc/passwd",
+  ])
+    await assert.rejects(guard(u), /refused|not allowed/, u);
+  await guard("http://10.0.0.1/x"); // private ranges are reachable (OD-29)
+});
+
+test("ket dev: the local page lists hooks, invokes with a fixture, reloads, answers only localhost", async () => {
+  const dir = join(tmp, "devproj");
+  mkdirSync(join(dir, "scripts"), { recursive: true });
+  writeFileSync(join(dir, "ket.config.json"), JSON.stringify({ dev: { clients: ["server"] } }));
+  writeFileSync(
+    join(dir, "scripts", "alert.ts"),
+    `crash.report = async (ctx) => { if (ctx.client === ctx.clients("server")) ctx.setPriority(5); };\n`,
+  );
+  const p = await loadProject(dir);
+  let out = "";
+  const io = { out: (s: string) => (out += s), err: (s: string) => (out += s), cwd: dir };
+  const s = await startDev(p, { port: 0, inspect: false, shadow: false, remote: false }, io);
+  try {
+    assert.match(out, /alert: crash\.report/);
+    const scripts = (await (await fetch(`${s.url}/api/scripts`)).json()) as {
+      name: string;
+      hooks: { id: string }[];
+    }[];
+    assert.deepEqual(
+      scripts.map((x) => [x.name, x.hooks.map((h) => h.id)]),
+      [["alert", ["crash.report"]]],
+    );
+    const fx = (await (await fetch(`${s.url}/api/fixture?hook=crash.report`)).json()) as Record<
+      string,
+      unknown
+    >;
+    assert.ok((fx.crash as object) !== undefined);
+    const inv = async (ctx: unknown) =>
+      (await (
+        await fetch(`${s.url}/api/invoke`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ hook: "crash.report", ctx }),
+        })
+      ).json()) as { effects: unknown[] };
+    assert.deepEqual((await inv({ ...fx, client: "server" })).effects, [
+      { t: "crash.set_priority", v: 5 },
+    ]);
+    assert.deepEqual((await inv(fx)).effects, []);
+    assert.match(await (await fetch(s.url)).text(), /Invoke with fixture/);
+    // a DNS-rebinding page reaches 127.0.0.1 under another Host
+    const evil = await new Promise<number>((ok, fail) =>
+      request(`${s.url}/api/scripts`, { headers: { host: "evil.example" } }, (res) => {
+        res.resume();
+        ok(res.statusCode ?? 0);
+      })
+        .on("error", fail)
+        .end(),
+    );
+    assert.equal(evil, 403);
+
+    writeFileSync(
+      join(dir, "scripts", "alert.ts"),
+      `crash.report = async (ctx) => { ctx.setPriority(1); };\n`,
+    );
+    await s.reload();
+    assert.deepEqual((await inv(fx)).effects, [{ t: "crash.set_priority", v: 1 }]);
+  } finally {
+    await s.stop();
+  }
+});
+
+test("ket dev via main starts and stops cleanly", async () => {
+  const dir = join(tmp, "devmain");
+  mkdirSync(join(dir, "scripts"), { recursive: true });
+  writeFileSync(join(dir, "scripts", "a.ts"), "crash.report = async () => {};\n");
+  let out = "";
+  const code = await main(["dev", "--port", "0"], {
+    out: (s) => (out += s),
+    err: (s) => (out += s),
+    cwd: dir,
+    until: Promise.resolve(),
+  });
+  assert.equal(code, 0, out);
+  assert.match(out, /ket dev: http:\/\/127\.0\.0\.1:\d+/);
+});

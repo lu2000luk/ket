@@ -23,7 +23,7 @@ defmodule Ket.Scripts.Runtime do
   use Supervisor
 
   alias Ket.Error
-  alias Ket.Scripts.Bridge
+  alias Ket.Scripts.{Bridge, Build}
   alias Ket.Scripts.Runtime.{Cgroup, Proc, Router, Watchdog}
 
   require Logger
@@ -35,6 +35,13 @@ defmodule Ket.Scripts.Runtime do
   # Finch backstop past the deadline; the host answers 504 at the deadline and the watchdog kills a stuck process
   @slack_ms 5_000
   @max_body 256 * 1024
+  # the workerd the image ships is the one runtime/host tests against (03 §15.2: `ket dev` runs the same version)
+  @host_pkg Path.expand("../../../../runtime/host/package.json", __DIR__)
+  @external_resource @host_pkg
+  @workerd_version @host_pkg
+                   |> File.read!()
+                   |> Jason.decode!()
+                   |> get_in(["devDependencies", "workerd"])
 
   @doc "Whether the `scripts` role starts the runtime (`config :ket, start_runtime: false` turns it off, as in tests)."
   def enabled?, do: Application.get_env(:ket, :start_runtime, true)
@@ -476,6 +483,22 @@ defmodule Ket.Scripts.Runtime do
 
   @doc "How long past its deadline a returned invocation's bridge calls are still accepted (03 §5.3)."
   def tail_ms, do: @tail_ms
+
+  @doc """
+  What a local runtime must match (03 §15.2, `GET .../scripts/runtime`): the workerd version, the host's
+  compatibility date and the vendored script API versions, newest first.
+  """
+  @spec info() :: %{
+          workerd_version: String.t(),
+          compat_date: String.t(),
+          api_versions: [String.t()]
+        }
+  def info,
+    do: %{
+      workerd_version: @workerd_version,
+      compat_date: Proc.compat_date(),
+      api_versions: Build.api_versions()
+    }
 
   @doc false
   def now_ms, do: System.monotonic_time(:millisecond)

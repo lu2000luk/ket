@@ -1,0 +1,38 @@
+{
+  "name": "@ket/cli",
+  "version": "0.1.0",
+  "description": "The ket CLI: login, init, types, dev (local workerd + bridge emulator), scripts test/push/deploy/rollback/logs/replay/dead-letters",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "bin": {
+    "ket": "./dist/bin.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./local": {
+      "types": "./dist/local/index.d.ts",
+      "default": "./dist/local/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "assets"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && node scripts/assets.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts",
+    "lint": "biome check ."
+  },
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "workerd": "1.20261120.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "typescript": "6.0.3"
+  }
+}

@@ -1,0 +1,377 @@
+// The ket commands against a fake Ket server (the REST routes of the Ops they call, 03 §15.1).
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, beforeEach, describe, test } from "node:test";
+import { Api } from "../src/api.ts";
+import { main, parseArgs } from "../src/cli.ts";
+import { credentialsPath } from "../src/config.ts";
+import { fakeKet, problem } from "./fake-server.ts";
+
+const tmp = mkdtempSync(join(tmpdir(), "ket-cli-"));
+process.env.XDG_CONFIG_HOME = join(tmp, "config");
+after(() => rmSync(tmp, { recursive: true, force: true }));
+
+async function ket(args: string[], cwd: string, extra: Partial<Parameters<typeof main>[1]> = {}) {
+  let out = "";
+  let err = "";
+  const code = await main(args, { out: (s) => (out += s), err: (s) => (err += s), cwd, ...extra });
+  return { code, out, err };
+}
+
+function project(url: string, name: string) {
+  const dir = join(tmp, name);
+  mkdirSync(join(dir, "scripts"), { recursive: true });
+  writeFileSync(
+    join(dir, "ket.config.json"),
+    JSON.stringify({
+      url,
+      project: "prj_1",
+      environments: { dev: "env_dev", production: "env_prod" },
+      defaultEnv: "dev",
+    }),
+  );
+  writeFileSync(
+    join(dir, "scripts", "welcome.ts"),
+    `capabilities({ kv: "write" });\nevents.event("signup").trigger = async () => {};\n`,
+  );
+  mkdirSync(join(dir, "scripts", "multi"), { recursive: true });
+  writeFileSync(
+    join(dir, "scripts", "multi", "index.ts"),
+    `import { x } from "./lib.ts";\ncrash.report = async () => { void x; };\n`,
+  );
+  writeFileSync(join(dir, "scripts", "multi", "lib.ts"), "export const x = 1;\n");
+  writeFileSync(join(dir, "scripts", "multi", "index.test.ts"), "// not uploaded\n");
+  return dir;
+}
+
+test("argv parsing", () => {
+  assert.deepEqual(parseArgs(["scripts", "deploy", "a", "--env", "dev", "--wait", "--canary=5"]), {
+    _: ["scripts", "deploy", "a"],
+    flags: { env: "dev", wait: true, canary: "5" },
+  });
+});
+
+test("Api.request: path params from the input, the rest as query (GET) or JSON body", () => {
+  const api = new Api({ url: "http://k/" });
+  assert.deepEqual(
+    api.request("script_logs.query", { env_id: "env 1", script_id: "scr_1", limit: 5 }),
+    {
+      method: "GET",
+      url: "http://k/api/v1/environments/env%201/scripts/logs?script_id=scr_1&limit=5",
+    },
+  );
+  assert.deepEqual(
+    api.request("scripts.deploy", { env_id: "e", script_id: "s", version_id: "v" }),
+    {
+      method: "POST",
+      url: "http://k/api/v1/environments/e/scripts/s/deploy",
+      body: '{"version_id":"v"}',
+    },
+  );
+  assert.throws(() => api.request("scripts.deploy", { env_id: "e" }), /script_id is required/);
+});
+
+describe("against a fake server", () => {
+  let srv: Awaited<ReturnType<typeof fakeKet>>;
+  const created: string[] = [];
+  let deployments: { id: string; status: string }[] = [];
+
+  before(async () => {
+    process.env.KET_TOKEN = "ket_sat_test";
+    srv = await fakeKet({
+      "GET /api/v1/projects/:project_id/script-types": (r) => ({
+        body: {
+          api_version: "2026-11",
+          env_d_ts: `// env ${r.query.env_id}\n`,
+          counts: { events: 2 },
+        },
+      }),
+      "GET /api/v1/projects/:project_id/scripts/runtime": () => ({
+        body: { workerd_version: "1.0.0", compat_date: "2026-11-01", api_versions: ["2026-11"] },
+      }),
+      "GET /api/v1/projects/:project_id/scripts/:id": (_r, p) =>
+        created.includes(p.id)
+          ? { body: { id: `scr_${p.id}`, slug: p.id } }
+          : problem(404, "not_found", "script not found"),
+      "POST /api/v1/projects/:project_id/scripts": (r) => {
+        created.push(String(r.body.slug));
+        return { body: { id: `scr_${r.body.slug}`, slug: r.body.slug } };
+      },
+      "POST /api/v1/projects/:project_id/scripts/:script_id/versions": (_r, p) => ({
+        status: 202,
+        body: { id: `scv_${p.script_id}`, number: 1, status: "building" },
+      }),
+      "GET /api/v1/projects/:project_id/script_versions/:id": (_r, p) => ({
+        body: {
+          id: p.id,
+          number: 1,
+          status: p.id === "scv_broken" ? "failed" : "ready",
+          deps: { "lodash-es": { version: "4.17.21" } },
+          diagnostics: [{ severity: "warning", message: "unused x", file: "index.ts", line: 2 }],
+        },
+      }),
+      "GET /api/v1/projects/:project_id/scripts/:script_id/versions": () => ({
+        body: { versions: [{ id: "scv_latest", number: 7, status: "ready" }] },
+      }),
+      "POST /api/v1/environments/:env_id/scripts/:script_id/deploy": (r) => {
+        const d = {
+          id: `dpl_${deployments.length + 1}`,
+          status: "active",
+          track: (r.body.track as string) ?? "stable",
+          rollout_bp: (r.body.rollout_bp as number) ?? 10000,
+        };
+        deployments.push(d);
+        return { body: d };
+      },
+      "GET /api/v1/environments/:env_id/scripts/deployments": () => ({ body: { deployments } }),
+      "POST /api/v1/environments/:env_id/scripts/:script_id/rollback": (r) => ({
+        body: { id: "dpl_rb", version_id: r.body.to_version_id ?? "scv_prev" },
+      }),
+      "GET /api/v1/environments/:env_id/scripts/logs": () => ({
+        body: {
+          logs: [
+            { ts: "t2", level: "info", inv_id: "inv_2", message: "second" },
+            { ts: "t1", level: "warn", inv_id: null, message: "first" },
+          ],
+        },
+      }),
+      "GET /api/v1/environments/:env_id/scripts/invocations": (r) => ({
+        body: {
+          invocations: [
+            {
+              ts: "t",
+              inv_id: "inv_9",
+              hook: "crash.report",
+              status: r.query.status,
+              error: { name: "TypeError" },
+            },
+          ],
+        },
+      }),
+      "GET /api/v1/environments/:env_id/events/tail": () => ({
+        sse: [
+          "retry: 2000\n\n",
+          `event: rows\ndata: ${JSON.stringify({
+            rows: [
+              {
+                ts: "t3",
+                level: "error",
+                inv_id: "inv_3",
+                message: "live",
+                script_id: "scr_welcome",
+              },
+              { ts: "t4", level: "info", message: "other", script_id: "scr_other" },
+            ],
+          })}\n\n`,
+        ],
+      }),
+      "POST /api/v1/environments/:env_id/scripts/test": (r) => ({
+        body: { status: "ok", from: r.body.from, result: null, effects: [] },
+      }),
+      "GET /api/v1/environments/:env_id/scripts/dead_letters": () => ({
+        body: { dead_letters: [{ id: 42, hook: "webhooks.receive:stripe", attempts: 5 }] },
+      }),
+      "POST /api/v1/environments/:env_id/scripts/dead_letters/:id/retry": () => ({
+        body: { id: 42 },
+      }),
+      "GET /.well-known/oauth-authorization-server": () => ({ status: 404, body: {} }),
+    });
+  });
+  after(async () => {
+    delete process.env.KET_TOKEN;
+    await srv.close();
+  });
+  beforeEach(() => {
+    srv.reqs.length = 0;
+  });
+
+  test("ket types writes .ket/env.d.ts for the default env", async () => {
+    const dir = project(srv.url, "types");
+    const r = await ket(["types"], dir);
+    assert.equal(r.code, 0, r.err);
+    assert.equal(readFileSync(join(dir, ".ket", "env.d.ts"), "utf8"), "// env env_dev\n");
+    assert.match(r.out, /events 2/);
+    assert.equal(srv.reqs[0].headers.authorization, "Bearer ket_sat_test");
+  });
+
+  test("ket scripts push creates the script, uploads sources (not tests) and waits for the build", async () => {
+    const dir = project(srv.url, "push");
+    mkdirSync(join(dir, ".ket"), { recursive: true });
+    writeFileSync(
+      join(dir, ".ket", "deps.lock.json"),
+      JSON.stringify({ "lodash-es": { version: "4.17.21" } }),
+    );
+    const r = await ket(["scripts", "push", "--message", "first"], dir);
+    assert.equal(r.code, 0, r.err);
+    assert.match(r.out, /multi: scv_multi \(#1\) ready/);
+    assert.match(r.out, /lodash-es@4\.17\.21/);
+    assert.match(r.out, /warning: index\.ts:2: unused x/);
+    const uploads = srv.reqs.filter((q) => q.method === "POST" && q.path.endsWith("/versions"));
+    const multi = uploads.find((q) => q.path.includes("/multi/"));
+    assert.deepEqual(Object.keys(multi?.body.files as object).sort(), ["index.ts", "lib.ts"]);
+    assert.equal(multi?.body.entry, "index.ts");
+    assert.equal(multi?.body.message, "first");
+    assert.deepEqual(multi?.body.lock, { "lodash-es": { version: "4.17.21" } });
+    const single = uploads.find((q) => q.path.includes("/welcome/"));
+    assert.deepEqual(Object.keys(single?.body.files as object), ["index.ts"]);
+  });
+
+  test("ket scripts deploy: pushes the working copy, deploys it, --wait until active", async () => {
+    const dir = project(srv.url, "deploy");
+    deployments = [];
+    const r = await ket(["scripts", "deploy", "welcome", "--env", "production", "--wait"], dir);
+    assert.equal(r.code, 0, r.err);
+    const dep = srv.reqs.find((q) => q.path.endsWith("/deploy"));
+    assert.equal(dep?.path, "/api/v1/environments/env_prod/scripts/welcome/deploy");
+    assert.equal(dep?.body.version_id, "scv_welcome");
+    assert.match(r.out, /dpl_1 is healthy/);
+  });
+
+  test("ket scripts deploy --version latest --canary 5", async () => {
+    const dir = project(srv.url, "canary");
+    const r = await ket(
+      ["scripts", "deploy", "welcome", "--env", "dev", "--version", "latest", "--canary", "5"],
+      dir,
+    );
+    assert.equal(r.code, 0, r.err);
+    const dep = srv.reqs.find((q) => q.path.endsWith("/deploy"));
+    assert.deepEqual(dep?.body, { version_id: "scv_latest", track: "canary", rollout_bp: 500 });
+    assert.match(r.out, /canary 5 %/);
+  });
+
+  test("rollback, logs, logs --status, logs --follow, replay, dead letters", async () => {
+    const dir = project(srv.url, "ops");
+    created.push("welcome");
+    let r = await ket(["scripts", "rollback", "welcome", "--env", "dev", "--to", "scv_old"], dir);
+    assert.match(r.out, /rolled back to scv_old/);
+
+    r = await ket(["scripts", "logs", "welcome", "--env", "dev"], dir);
+    assert.equal(r.code, 0, r.err);
+    assert.ok(r.out.indexOf("first") < r.out.indexOf("second"), "oldest first");
+    assert.equal(srv.reqs.at(-1)?.query.script_id, "scr_welcome");
+
+    r = await ket(["scripts", "logs", "welcome", "--env", "dev", "--status", "error"], dir);
+    assert.match(r.out, /inv_9 crash\.report error/);
+
+    r = await ket(["scripts", "logs", "welcome", "--env", "dev", "--follow"], dir);
+    assert.equal(r.code, 0, r.err);
+    assert.match(r.out, /live/);
+    assert.doesNotMatch(r.out, /other/);
+    assert.equal(srv.reqs.at(-1)?.query.stream, "scripts");
+
+    r = await ket(["scripts", "replay", "inv_123", "--env", "dev"], dir);
+    assert.equal(r.code, 0, r.err);
+    assert.deepEqual(srv.reqs.at(-1)?.body, { from: { inv_id: "inv_123" } });
+
+    r = await ket(["scripts", "dead-letters", "--env", "dev"], dir);
+    assert.match(r.out, /42\twebhooks\.receive:stripe\tattempts 5/);
+    r = await ket(["scripts", "dead-letters", "--env", "dev", "--retry", "42"], dir);
+    assert.equal(
+      srv.reqs.at(-1)?.path,
+      "/api/v1/environments/env_dev/scripts/dead_letters/42/retry",
+    );
+  });
+
+  test("API errors and usage errors exit non-zero with a message", async () => {
+    const dir = project(srv.url, "errors");
+    let r = await ket(["scripts", "deploy", "welcome", "--env", "nope"], dir);
+    assert.equal(r.code, 1);
+    assert.match(r.err, /environment "nope" is not in ket.config/);
+    r = await ket(["scripts", "nope"], dir);
+    assert.equal(r.code, 2);
+    r = await ket(["scripts", "replay", "inv_1"], join(tmp, "nowhere"));
+    assert.equal(r.code, 1);
+  });
+
+  test("login stores a token per server (0600 file); logout forgets it", async () => {
+    delete process.env.KET_TOKEN;
+    const dir = project(srv.url, "login");
+    let r = await ket(["login", "--token", "nope"], dir);
+    assert.equal(r.code, 1);
+    assert.match(r.err, /ket_pat_ or ket_sat_/);
+    r = await ket(["login"], dir, { prompt: async () => "ket_pat_abc" });
+    assert.equal(r.code, 0, r.err);
+    const creds = JSON.parse(readFileSync(credentialsPath(), "utf8"));
+    assert.equal(creds.hosts[srv.url].token, "ket_pat_abc");
+    r = await ket(["types"], dir);
+    assert.equal(srv.reqs.at(-1)?.headers.authorization, "Bearer ket_pat_abc");
+    r = await ket(["logout"], dir);
+    assert.match(r.out, /logged out/);
+    r = await ket(["types"], dir);
+    assert.equal(r.code, 1);
+    assert.match(r.err, /not logged in/);
+    process.env.KET_TOKEN = "ket_sat_test";
+  });
+
+  test("ket init scaffolds a project the other commands find", async () => {
+    const dir = join(tmp, "init");
+    mkdirSync(dir);
+    let r = await ket(
+      ["init", "--url", srv.url, "--project", "prj_9", "--env", "dev=env_d,production=env_p"],
+      dir,
+    );
+    assert.equal(r.code, 0, r.err);
+    for (const f of [
+      "ket.config.ts",
+      "scripts/welcome.ts",
+      "scripts/welcome.test.ts",
+      "tsconfig.json",
+      "package.json",
+      ".gitignore",
+    ])
+      assert.ok(existsSync(join(dir, "ket", f)), f);
+    assert.equal(
+      JSON.parse(readFileSync(join(dir, "ket", "tsconfig.json"), "utf8")).extends,
+      "@ket/script-types/tsconfig",
+    );
+    r = await ket(["scripts", "list"], dir);
+    assert.match(r.out, /^welcome\t/m);
+    r = await ket(["types"], dir);
+    assert.equal(r.code, 0, r.err);
+    assert.equal(srv.reqs.at(-1)?.query.env_id, "env_d");
+    r = await ket(["init"], dir);
+    assert.equal(r.code, 1, "refuses to overwrite");
+  });
+});
+
+test("login: OAuth device flow (RFC 8628) when the server offers it", async () => {
+  let polls = 0;
+  const srv = await fakeKet({
+    "GET /.well-known/oauth-authorization-server": () => ({
+      body: {
+        device_authorization_endpoint: `${base()}/oauth/device`,
+        token_endpoint: `${base()}/oauth/token`,
+      },
+    }),
+    "POST /oauth/device": () => ({
+      body: {
+        device_code: "dc",
+        user_code: "ABCD-EFGH",
+        verification_uri: "https://k/device",
+        interval: 0,
+        expires_in: 60,
+      },
+    }),
+    "POST /oauth/token": () =>
+      ++polls < 2
+        ? { status: 400, body: { error: "authorization_pending" } }
+        : { body: { access_token: "ket_pat_device" } },
+  });
+  const base = () => srv.url;
+  try {
+    const dir = join(tmp, "device");
+    mkdirSync(dir);
+    writeFileSync(join(dir, "ket.config.json"), JSON.stringify({ url: srv.url }));
+    const r = await ket(["login"], dir);
+    assert.equal(r.code, 0, r.err);
+    assert.match(r.out, /enter the code ABCD-EFGH/);
+    assert.equal(
+      JSON.parse(readFileSync(credentialsPath(), "utf8")).hosts[srv.url].token,
+      "ket_pat_device",
+    );
+  } finally {
+    await srv.close();
+  }
+});
