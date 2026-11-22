@@ -26,7 +26,7 @@ defmodule Ket.Behavior do
   """
   use Boundary,
     deps: [Ket.Error, Ket.ID, Ket.Native, Ket.Query, Ket.Repo, Ket.Tenancy, Ket.Types.JSON],
-    exports: [Definition, Kernels]
+    exports: [Compute, Definition, Kernels, Model]
 
   import Ecto.Query, only: [from: 2]
 
