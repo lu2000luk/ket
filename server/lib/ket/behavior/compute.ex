@@ -642,9 +642,9 @@ defmodule Ket.Behavior.Compute do
     case Ch.query(ctx.conn, sql, params, [settings: @settings, timeout: @timeout] ++ opts) do
       {:ok, _} = ok -> ok
       {:error, %Ch.Error{code: code}} -> {:error, Executor.map_error(code)}
-      {:error, _} -> {:error, Error.new(:unavailable, "analytics store unavailable")}
+      {:error, e} -> {:error, Error.ch_unavailable(__MODULE__, e)}
     end
   catch
-    :exit, _ -> {:error, Error.new(:unavailable, "analytics store unavailable")}
+    :exit, e -> {:error, Error.ch_unavailable(__MODULE__, {:exit, e})}
   end
 end

@@ -37,9 +37,6 @@ defmodule Ket.Flags.CompletenessTest do
 
   defp op(c, name, params), do: Ops.run(name, c.admin, params)
 
-  # an Op holds the (sandbox) connection, so the user's shard owner must not need the DB meanwhile
-  defp warm(env, app), do: UserKV.get(env, Ket.ID.derive_user(env, :app_user, app), "$flags.f")
-
   defp variant(_c, env, ctx, key \\ "f") do
     {:ok, _, %{^key => r}} = Snapshot.evaluate_all(env, ctx, keys: [key])
     r
@@ -59,7 +56,6 @@ defmodule Ket.Flags.CompletenessTest do
     test "set, list, clear: audited, evaluated only while the flag allows them", c do
       create!(c)
       {:ok, _} = Store.toggle(c.prod, "f", true, @sys)
-      warm(c.prod, "u1")
 
       assert {:ok,
               %{
@@ -120,7 +116,6 @@ defmodule Ket.Flags.CompletenessTest do
 
     test "unknown variant, archived flag, bad user and viewers are refused", c do
       create!(c)
-      warm(c.prod, "u1")
       base = %{"env_id" => c.prod, "key" => "f", "app_user_id" => "u1"}
 
       assert {:error, %Error{code: :invalid_input}} =
@@ -164,7 +159,6 @@ defmodule Ket.Flags.CompletenessTest do
       {:ok, _} = Store.toggle(c.prod, "a", true, @sys)
       {:ok, _} = Store.update(c.prod, "b", %{allow_user_overrides: true}, @sys)
       usr = Ket.ID.derive_user(c.prod, :app_user, "u1")
-      warm(c.prod, "u1")
       base = %{"env_id" => c.prod, "app_user_id" => "u1", "variant" => "on"}
 
       for k <- ~w(a b c), do: {:ok, _} = op(c, "flags.set_user_override", Map.put(base, "key", k))
@@ -268,7 +262,6 @@ defmodule Ket.Flags.CompletenessTest do
     test "no-op writes are not audited, a typo key is not_found, a held variant cannot be removed",
          c do
       create!(c)
-      warm(c.prod, "u1")
       base = %{"env_id" => c.prod, "key" => "f", "app_user_id" => "u1"}
       set = Map.put(base, "variant", "on")
 
@@ -315,8 +308,6 @@ defmodule Ket.Flags.CompletenessTest do
       users = for u <- ~w(u1 u2 u3), do: {u, Ket.ID.derive_user(c.prod, :app_user, u)}
 
       for {app, usr} <- users do
-        warm(c.prod, app)
-
         {:ok, _} =
           op(c, "flags.set_user_override", %{
             "env_id" => c.prod,

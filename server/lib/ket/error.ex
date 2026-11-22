@@ -5,6 +5,8 @@ defmodule Ket.Error do
   """
   use Boundary, deps: [], exports: []
 
+  require Logger
+
   @enforce_keys [:code, :message]
   defstruct [:code, :message, details: %{}, status: 500]
 
@@ -60,6 +62,56 @@ defmodule Ket.Error do
       details: details,
       status: Map.get(@status, code, 500)
     }
+
+  @doc """
+  The `unavailable` error for a failed ClickHouse call in `context` (the caller's module or Op name). Logs the
+  underlying `reason` once (`Logger.warning`: kind, ClickHouse code and message with quoted literals redacted; an
+  exit is reduced to its tag, never the call it carried, which holds the query and params) and emits
+  `[:ket, :ch, :unavailable]` (`%{count: 1}`, metadata `context`, `reason` kind atom, `ch_code`).
+  `details.ch_code` is set when ClickHouse answered with an error code.
+  """
+  @spec ch_unavailable(module() | String.t(), term()) :: t()
+  def ch_unavailable(context, reason) do
+    {kind, code, text} = ch_reason(reason)
+    code_text = if code, do: " code #{code}", else: ""
+
+    Logger.warning(
+      "analytics store unavailable in #{inspect_context(context)}: #{kind}#{code_text}: #{text}"
+    )
+
+    :telemetry.execute([:ket, :ch, :unavailable], %{count: 1}, %{
+      context: context,
+      reason: kind,
+      ch_code: code
+    })
+
+    new(:unavailable, "analytics store unavailable", if(code, do: %{ch_code: code}, else: %{}))
+  end
+
+  defp inspect_context(c) when is_atom(c), do: inspect(c)
+  defp inspect_context(c), do: to_string(c)
+
+  defp ch_reason(%Ch.Error{code: code, message: m}), do: {:ch_error, code, redact(m)}
+
+  defp ch_reason(%DBConnection.ConnectionError{message: m}),
+    do: {:connection, nil, redact(m)}
+
+  defp ch_reason(%Mint.TransportError{reason: r}),
+    do: {:transport, nil, redact(inspect(r))}
+
+  defp ch_reason({:exit, reason}), do: {:exit, nil, exit_tag(reason)}
+  defp ch_reason(e) when is_exception(e), do: {:other, nil, redact(Exception.message(e))}
+  defp ch_reason(a) when is_atom(a), do: {:other, nil, Atom.to_string(a)}
+  defp ch_reason(_), do: {:other, nil, "unexpected reply"}
+
+  # `{:timeout, {GenServer, :call, [pid, msg, t]}}` carries the request: keep only the tag
+  defp exit_tag({tag, _}) when is_atom(tag), do: Atom.to_string(tag)
+  defp exit_tag(tag) when is_atom(tag), do: Atom.to_string(tag)
+  defp exit_tag(_), do: "exit"
+
+  # ClickHouse quotes the offending value ('...'); a bound parameter must not reach the log
+  defp redact(m),
+    do: m |> to_string() |> String.slice(0, 500) |> then(&Regex.replace(~r/'[^']*'/, &1, "'…'"))
 
   @doc "`conflict` when every error is a unique constraint, `invalid_input` otherwise; `details.errors` maps field → messages."
   @spec from_changeset(Ecto.Changeset.t()) :: t()

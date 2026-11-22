@@ -59,13 +59,17 @@ defmodule Ket.Ops.Flags.ClearUserOverride do
       }
     ]
 
+  # the shard write runs before the audit transaction opens (`Ket.Ops.Flags.SetUserOverride`)
+  @impl true
+  def prepare(_actor, input, opts),
+    do: with({:ok, w} <- clear(input, opts), do: {:ok, Keyword.put(opts, :written, w)})
+
   @impl true
   def run(actor, input, opts) do
     env_id = opts[:target].env_id
     user = OverrideView.user(input)
 
-    with {:ok, usr} <- Overrides.user_id(env_id, user),
-         {:ok, old} <- Overrides.clear(env_id, input.key, user, timeout: opts[:timeout]) do
+    with {:ok, {usr, old}} <- written(input, opts) do
       view = OverrideView.render(env_id, input.key, usr, nil)
 
       if old do
@@ -82,5 +86,21 @@ defmodule Ket.Ops.Flags.ClearUserOverride do
         {:ok, view, :unchanged}
       end
     end
+  end
+
+  defp written(input, opts) do
+    case Keyword.fetch(opts, :written) do
+      {:ok, w} -> {:ok, w}
+      :error -> clear(input, opts)
+    end
+  end
+
+  defp clear(input, opts) do
+    env_id = opts[:target].env_id
+    user = OverrideView.user(input)
+
+    with {:ok, usr} <- Overrides.user_id(env_id, user),
+         {:ok, old} <- Overrides.clear(env_id, input.key, user, timeout: opts[:timeout]),
+         do: {:ok, {usr, old}}
   end
 end

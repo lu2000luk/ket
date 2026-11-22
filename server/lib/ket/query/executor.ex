@@ -43,8 +43,8 @@ defmodule Ket.Query.Executor do
         {:error,
          if(opts[:ch_message], do: with_message(map_error(code), e), else: map_error(code))}
 
-      {:error, _} ->
-        {:error, Error.new(:unavailable, "analytics store unavailable")}
+      {:error, e} ->
+        {:error, Error.ch_unavailable(__MODULE__, e)}
     end
   end
 

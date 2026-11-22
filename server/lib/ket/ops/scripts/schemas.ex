@@ -260,7 +260,8 @@ defmodule Ket.Ops.Scripts.Version do
       sourcemap_sha256: %Schema{type: :string, nullable: true},
       manifest: %Schema{
         type: :object,
-        description: "{hooks: [{id, options}], capabilities, schedules: [{name, cron, tz}]}"
+        description:
+          "{hooks: [{id, options}], capabilities, schedules: [{name, cron, tz}], flag_overrides?: [flag keys the script sets per-user overrides of]}"
       },
       deps: %Schema{
         type: :object,
@@ -360,6 +361,12 @@ defmodule Ket.Ops.Scripts.DeployResult do
         type: :boolean,
         description:
           "true: committed, the handler registry is installed on every node and the version was prewarmed"
+      },
+      warnings: %Schema{
+        type: :array,
+        items: %Schema{type: :string},
+        description:
+          "e.g. the version sets per-user overrides (ctx.user.flags.set) of a flag whose allow_user_overrides is off here: they are stored but ignored"
       }
     }
   })

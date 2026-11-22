@@ -1,7 +1,7 @@
 defmodule Ket.Ops.Flags.SetUserOverride do
   @moduledoc """
-  Op `flags.set_user_override` (05 §10.4, OD-53). The write goes through the user's shard owner outside the Op
-  transaction (as `users.kv_set`): the Op syncs it to disk after its commit.
+  Op `flags.set_user_override` (05 §10.4, OD-53). The write goes through the user's shard owner in `prepare/3`,
+  before the audit transaction opens (as `users.kv_set`): the Op syncs it to disk after its commit.
   """
 
   alias Ket.Flags.Overrides
@@ -69,20 +69,15 @@ defmodule Ket.Ops.Flags.SetUserOverride do
     ]
 
   @impl true
+  def prepare(actor, input, opts),
+    do: with({:ok, w} <- write(actor, input, opts), do: {:ok, Keyword.put(opts, :written, w)})
+
+  @impl true
   def run(actor, input, opts) do
     env_id = opts[:target].env_id
     user = OverrideView.user(input)
 
-    with {:ok, usr} <- Overrides.user_id(env_id, user),
-         {:ok, old, new} <-
-           Overrides.set(
-             env_id,
-             input.key,
-             user,
-             input.variant,
-             [ttl_ms: input.ttl_ms, timeout: opts[:timeout]],
-             actor
-           ) do
+    with {:ok, {usr, old, new}} <- written(actor, input, opts) do
       OverrideView.sync_after_commit(actor, env_id, user)
 
       changes = %{
@@ -100,5 +95,29 @@ defmodule Ket.Ops.Flags.SetUserOverride do
       {:ok, OverrideView.render(env_id, input.key, usr, new),
        if(unchanged, do: :unchanged, else: changes)}
     end
+  end
+
+  defp written(actor, input, opts) do
+    case Keyword.fetch(opts, :written) do
+      {:ok, w} -> {:ok, w}
+      :error -> write(actor, input, opts)
+    end
+  end
+
+  defp write(actor, input, opts) do
+    env_id = opts[:target].env_id
+    user = OverrideView.user(input)
+
+    with {:ok, usr} <- Overrides.user_id(env_id, user),
+         {:ok, old, new} <-
+           Overrides.set(
+             env_id,
+             input.key,
+             user,
+             input.variant,
+             [ttl_ms: input.ttl_ms, timeout: opts[:timeout]],
+             actor
+           ),
+         do: {:ok, {usr, old, new}}
   end
 end

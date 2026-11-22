@@ -221,11 +221,20 @@ defmodule Ket.Scripts.Bridge.Handlers do
           do: "flags.clear_user_override",
           else: "flags.set_user_override"
 
-      Dispatch.run_op(op, call, params, timeout: remaining(call))
+      with {:ok, out} <- Dispatch.run_op(op, call, params, timeout: remaining(call)) do
+        log_warning(call, out[:warning])
+        {:ok, out}
+      end
     end
   end
 
   def flags_override(_call, _args), do: invalid("flags.override needs key and user")
+
+  # an override is stored either way; the invocation log says when evaluation will ignore it
+  defp log_warning(_call, nil), do: :ok
+
+  defp log_warning(call, w),
+    do: late(call, [%{"ts" => System.os_time(:millisecond), "lvl" => "warn", "msg" => w}], [], [])
 
   # flags.get_override [added]: `{key, user}` -> `{override: {variant, expiresAt} | null}`, so ctx.user.flags.get
   # needs flags:read like the rest of UserFlags (a plain user.kv.get of "$flags." would need kv:read)

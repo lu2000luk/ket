@@ -65,6 +65,13 @@ defmodule Ket.Query do
     Validate
   }
 
+  @doc """
+  This install's canonical-id function (`KET_CH_CANON_FN`, default `ket_canon`): the name `Ket.CH.Migrator` created
+  at boot (`:canon_fn`). ClickHouse functions are server-global, so two installs on one server need distinct names.
+  """
+  @spec canon_fn() :: String.t()
+  def canon_fn, do: Application.get_env(:ket, :boot, [])[:ch_canon_fn] || "ket_canon"
+
   @doc "Casts a decoded-JSON map (or takes an `%Ast{}`), validates it against the limits and builds the context."
   @spec prepare(map | Ast.t(), keyword) :: {:ok, Ast.t(), map, Ctx.t()} | {:error, Error.t()}
   def prepare(ast, ctx_opts) do

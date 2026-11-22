@@ -772,7 +772,7 @@ defmodule Ket.Pipelines do
     %{
       conn: Keyword.get(conf, :conn, Ket.CH.Batch),
       database: Keyword.get(conf, :database) || database(),
-      canon_fn: Keyword.get(conf, :canon_fn, "ket_canon"),
+      canon_fn: conf[:canon_fn] || Ket.Query.canon_fn(),
       cluster: Keyword.get(conf, :cluster, Application.get_env(:ket, :boot, [])[:ch_cluster]),
       env: env
     }
@@ -798,7 +798,7 @@ defmodule Ket.Pipelines do
 
   defp error_message(:invalid_identifier, _d), do: "invalid database or function name"
   defp error_message(message, d) when is_binary(message), do: scrub(message, d)
-  defp error_message(_reason, _d), do: "analytics store unavailable"
+  defp error_message(reason, _d), do: Error.ch_unavailable(__MODULE__, reason).message
 
   defp scrub(message, d) do
     message = to_string(message)
@@ -1097,7 +1097,7 @@ defmodule Ket.Pipelines do
         timezone: Ket.Tenancy.get_project(x.project_id).timezone,
         group_types: Ket.Groups.type_indexes(x.project_id),
         database: Keyword.get(conf, :database) || database(),
-        canon_fn: Keyword.get(conf, :canon_fn, "ket_canon"),
+        canon_fn: conf[:canon_fn] || Ket.Query.canon_fn(),
         request_id: x.id
       ] ++ if(conf[:read_conn], do: [conn: conf[:read_conn]], else: [])
 
@@ -1215,7 +1215,7 @@ defmodule Ket.Pipelines do
   rescue
     e -> {:error, adhoc_error(e)}
   catch
-    :exit, _ -> {:error, "analytics store unavailable"}
+    :exit, e -> {:error, adhoc_error({:exit, e})}
   end
 
   # Parquet has no UUID type in ClickHouse 25.8 and JSON goes out as text: those result columns become strings
@@ -1273,7 +1273,7 @@ defmodule Ket.Pipelines do
   rescue
     e -> {:error, adhoc_error(e)}
   catch
-    :exit, _ -> {:error, "analytics store unavailable"}
+    :exit, e -> {:error, adhoc_error({:exit, e})}
   end
 
   defp summary_rows do
@@ -1296,7 +1296,7 @@ defmodule Ket.Pipelines do
     do: "query failed (clickhouse error #{code}): " <> String.slice(to_string(m), 0, 500)
 
   defp adhoc_error(%Error{message: m}), do: m
-  defp adhoc_error(_), do: "analytics store unavailable"
+  defp adhoc_error(reason), do: Error.ch_unavailable(__MODULE__, reason).message
 
   @doc """
   Deletes the files of ad-hoc exports past their keep time, and the partial files of writes killed mid-way

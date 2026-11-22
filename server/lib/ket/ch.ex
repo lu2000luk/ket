@@ -3,8 +3,8 @@ defmodule Ket.CH do
   ClickHouse pools (01 §6.2): `Ket.CH.Write`, `Ket.CH.Read`, `Ket.CH.Batch` (`ch`, HTTP RowBinary) and
   `Ket.CH.Repo` (`ecto_ch`, low-volume schema-mapped reads), plus the migrator (`Ket.CH.Migrator`).
 
-  Run one Ket install per ClickHouse server: the `ket_canon` function is server-global, so a second install
-  (or database) would overwrite it. Give each its own name through the migrator's `:canon_fn` option.
+  The `ket_canon` function is server-global, so a second install (or database) on one ClickHouse server would
+  overwrite it: give each its own name with `KET_CH_CANON_FN` (the migrator's `:canon_fn`, `Ket.Query.canon_fn/0`).
   """
   use Boundary, deps: [Ket.Config], exports: [Migrator, Repo]
 

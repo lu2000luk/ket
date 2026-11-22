@@ -27,7 +27,7 @@ defmodule Ket.Scripts.Build do
   require Logger
 
   alias Ket.{Error, Repo}
-  alias Ket.Scripts.{Bundles, Deps, Hook, Manifest, Runtime, Version}
+  alias Ket.Scripts.{Bundles, Deps, FlagLint, Hook, Manifest, Runtime, Version}
 
   @runtime_files Path.wildcard(Path.expand("../../../priv/runtime/script-runtime/*.js", __DIR__))
   for f <- @runtime_files, do: @external_resource(f)
@@ -171,7 +171,8 @@ defmodule Ket.Scripts.Build do
       case prepare(dir, entry, v, input) do
         {:ok, ctx} ->
           tc = Task.async(fn -> typecheck(dir, ctx.specs, input[:require_typecheck] == true) end)
-          finish(v, bundle(dir, entry, v, ctx), tc, t0, input[:require_typecheck] == true)
+          built = dir |> bundle(entry, v, ctx) |> flag_lint(v, input.files)
+          finish(v, built, tc, t0, input[:require_typecheck] == true)
 
         {:error, diags} ->
           fail(v, diags, t0)
@@ -245,6 +246,24 @@ defmodule Ket.Scripts.Build do
        }}
     end
   end
+
+  # per-user overrides of flags whose env ignores them (05 §10.3): keys kept in the manifest for the deploy check
+  defp flag_lint({:ok, built}, v, files) do
+    case FlagLint.keys(files) do
+      [] ->
+        {:ok, built}
+
+      keys ->
+        {:ok,
+         %{
+           built
+           | manifest: Map.put(built.manifest, "flag_overrides", keys),
+             diags: built.diags ++ FlagLint.diagnostics(v.project_id, keys)
+         }}
+    end
+  end
+
+  defp flag_lint(error, _v, _files), do: error
 
   defp module_map(script, v, flags) do
     %{

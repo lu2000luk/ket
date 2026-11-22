@@ -75,16 +75,35 @@ defmodule Ket.Ops.Flags.ClearFlagOverrides do
       }
     ]
 
+  # up to `limit` shard writes: all before the audit transaction opens
+  @impl true
+  def prepare(_actor, input, opts),
+    do: with({:ok, w} <- clear(input, opts), do: {:ok, Keyword.put(opts, :written, w)})
+
   @impl true
   def run(_actor, input, opts) do
     env_id = opts[:target].env_id
 
-    with {:ok, flag} <- Store.get(env_id, input.key),
-         {:ok, ids, more} <- Overrides.clear_flag(env_id, input.key, input.limit || 200) do
+    with {:ok, {flag, ids, more}} <- written(input, opts) do
       Ket.Repo.after_commit(fn -> Enum.each(ids, &Overrides.sync(env_id, %{user_id: &1})) end)
 
       {:ok, %{id: flag.id, flag_key: flag.key, cleared: ids, more: more},
        %{flag_key: flag.key, cleared: ids}}
     end
+  end
+
+  defp written(input, opts) do
+    case Keyword.fetch(opts, :written) do
+      {:ok, w} -> {:ok, w}
+      :error -> clear(input, opts)
+    end
+  end
+
+  defp clear(input, opts) do
+    env_id = opts[:target].env_id
+
+    with {:ok, flag} <- Store.get(env_id, input.key),
+         {:ok, ids, more} <- Overrides.clear_flag(env_id, input.key, input.limit || 200),
+         do: {:ok, {flag, ids, more}}
   end
 end

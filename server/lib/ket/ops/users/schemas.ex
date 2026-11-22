@@ -87,7 +87,7 @@ defmodule Ket.Ops.Users.Schemas do
   def read_opts(opts, extra) do
     [
       conn: opts[:conn],
-      canon_fn: opts[:canon_fn] || "ket_canon",
+      canon_fn: opts[:canon_fn],
       database: Query.database(),
       mask: opts[:mask_pii]
     ] ++ extra

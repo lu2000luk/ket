@@ -217,7 +217,7 @@ defmodule Ket.Query.SQL.Users do
       {:error, e} -> failed(e)
     end
   catch
-    :exit, _ -> {:error, Error.new(:unavailable, "analytics store unavailable")}
+    :exit, e -> {:error, Error.ch_unavailable(__MODULE__, {:exit, e})}
   end
 
   # the statement and the ClickHouse message are not logged: CREATE USER carries the password
@@ -226,5 +226,5 @@ defmodule Ket.Query.SQL.Users do
     {:error, Error.new(:unavailable, "SQL editor setup failed", %{ch_code: code})}
   end
 
-  defp failed(_), do: {:error, Error.new(:unavailable, "analytics store unavailable")}
+  defp failed(e), do: {:error, Error.ch_unavailable(__MODULE__, e)}
 end

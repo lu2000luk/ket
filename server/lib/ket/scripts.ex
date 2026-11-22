@@ -74,6 +74,7 @@ defmodule Ket.Scripts do
       ElixirHooks,
       ElixirHooks.Version,
       FlagHook,
+      FlagLint,
       EventHooks,
       EventHooks.StoredCounts,
       GitDeploy,

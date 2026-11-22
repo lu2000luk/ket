@@ -85,7 +85,7 @@ defmodule Ket.Ops.Groups.OfUser do
 
     Ket.Groups.of_user(target.env_id, target.project_id, input.user_id,
       conn: opts[:conn],
-      canon_fn: opts[:canon_fn] || "ket_canon",
+      canon_fn: opts[:canon_fn],
       database: Query.database()
     )
   end

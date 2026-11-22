@@ -145,8 +145,7 @@ defmodule Ket.Scripts.FlagsScriptE2ETest do
 
     member = Ket.ID.generate("mem")
 
-    # the override Ops write through the user's shard owner inside their transaction; on Postgres the shared sandbox
-    # has one connection, so an owner that still had to load the user from the DB would wait on that transaction
+    # warm the owners (the override Ops write through them before their audit transaction, `prepare/3`)
     for u <- ~w(alice bob),
         do:
           {:ok, _} = Ket.UserKV.get(c.env, Ket.ID.derive_user(c.env, :app_user, u), "$flags.beta")

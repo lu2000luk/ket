@@ -5,13 +5,15 @@ defmodule Ket.Ops.Scripts.DeployOps do
   alias Ket.Ops.Git.DeployRequest
   alias Ket.Ops.Scripts.Schemas
   alias Ket.Scripts.DeployRequest, as: Request
+  alias Ket.Scripts.{FlagLint, Version}
 
   def run(fun, actor, input, opts) do
     params = Ket.Op.params(input) |> Map.update(:track, nil, &(&1 && String.to_existing_atom(&1)))
 
     case apply(Ket.Scripts.Deployments, fun, [actor, opts[:target], params]) do
       {:ok, %Request{} = r} ->
-        {:ok, %{deployment: nil, deploy_request: DeployRequest.render(r), ready: false},
+        {:ok,
+         %{deployment: nil, deploy_request: DeployRequest.render(r), ready: false, warnings: []},
          %{deploy_request_id: [nil, r.id], script_id: [nil, params[:script_id]]}}
 
       {:ok, d} ->
@@ -23,7 +25,13 @@ defmodule Ket.Ops.Scripts.DeployOps do
   end
 
   defp rendered(d) do
-    {:ok, %{deployment: Schemas.render_deployment(d), deploy_request: nil, ready: true},
+    {:ok,
+     %{
+       deployment: Schemas.render_deployment(d),
+       deploy_request: nil,
+       ready: true,
+       warnings: FlagLint.deploy_warnings(d.env_id, Ket.Repo.get!(Version, d.script_version_id))
+     },
      %{
        deployment_id: [d.previous_id, d.id],
        script_id: [nil, d.script_id],
