@@ -321,7 +321,24 @@ const BY_SCHEMA: Record<string, (over?: Over) => Obj> = {
   SatisfactionContext: satisfaction,
   BudgetContext: budget,
   EvalScoreContext: (o) =>
-    aiResponse(merge({ evaluator: { id: "evl_local", name: "eval" }, score: 1, label: null }, o)),
+    base(
+      merge(
+        {
+          evaluator: { id: "evl_local", slug: "eval", name: "eval", config: {} },
+          input: { messages: [{ role: "user", content: "Say hi" }] },
+          inputText: "user: Say hi",
+          output: "Hi!",
+          expected: "Hi!",
+          metadata: {},
+          runId: "evr_local",
+          onlineEvalId: null,
+          itemId: "dsi_local",
+          requestId: null,
+          subject: "default",
+        },
+        o,
+      ),
+    ),
   FlagContext: (o) => flag("flag", o),
   ScheduleContext: (o) => schedule("nightly", o),
   JobContext: (o) => job("job", {}, o),

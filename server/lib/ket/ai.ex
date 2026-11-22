@@ -50,6 +50,10 @@ defmodule Ket.AI do
   `Ket.AI.Satisfaction.Estimator` (provisional / final / updated), `.Writer` (request side), `.Store` (CH),
   `.Learn` (learned model, evaluation, promotion gate), `.Judge` (`ket.judge`), `.Settings` and the jobs
   `.Jobs.Estimate`, `.Jobs.Sweep`, `.Jobs.Train`, `.Jobs.Evaluate` (queue `ai_async`); Ops `ai_satisfaction.*`.
+  Evals (#168): `Ket.AI.Evals` (datasets, items, evaluators, runs, online evals),
+  `Ket.AI.Evals.Scorer` (evaluator kinds), `Ket.AI.Evals.Runner` (`Ket.AI.Jobs.EvalRun`, `Ket.AI.Jobs.OnlineEval`,
+  queue `ai_async`) and `Ket.AI.Evals.Results` (ClickHouse `ai_eval_results`); Ops `ai_eval_datasets.*`,
+  `ai_evaluators.*`, `ai_eval_runs.*`, `ai_online_evals.*`, `ai_eval_results.list` and `ai_evals.score`.
   """
   use Boundary,
     deps: [
@@ -103,6 +107,14 @@ defmodule Ket.AI do
       Decisions,
       DirectModel,
       Endpoints,
+      EvalDataset,
+      EvalItem,
+      EvalRun,
+      Evals,
+      Evals.Results,
+      Evals.Runner,
+      Evals.Scorer,
+      Evaluator,
       FileParse,
       Formats,
       Guardrail,
@@ -113,10 +125,13 @@ defmodule Ket.AI do
       Internal,
       Jobs.CatalogSync,
       Jobs.ConversationsEnded,
+      Jobs.EvalRun,
       Jobs.FileParsePrune,
+      Jobs.OnlineEval,
       Jobs.PruneMedia,
       Media,
       ModelAlias,
+      OnlineEval,
       ParamMatrix,
       Jobs.PruneBodies,
       LogLevel,
@@ -187,7 +202,8 @@ defmodule Ket.AI do
   @doc false
   # Oban: the daily catalog sync (04 §6.1; the job itself checks KET_AI_CATALOG_SYNC), the daily prune of stored
   # AI body objects (§12.2), the idle-conversation sweep that fires ai.conversation.ended (04 §9), media retention
-  # (§24.8), the file-parser cache prune (§25.2) and the satisfaction jobs on `ai_async` (§13.3, 01 §7.5)
+  # (§24.8), the file-parser cache prune (§25.2); queue `ai_async` (01 §7.5) runs the satisfaction jobs (§13.3),
+  # eval runs and online eval scoring (§15.3)
   def jobs,
     do: [
       queues: [ai_async: 10],

@@ -156,6 +156,7 @@ defmodule KetWeb.AI.Proxy do
   alias Ket.AI.{
     Cache,
     Catalog,
+    Evals,
     Guardrails,
     IR,
     Plugins,
@@ -464,6 +465,7 @@ defmodule KetWeb.AI.Proxy do
            guard: guard,
            cache: nil,
            semantic: nil,
+           online: online(snap, req, plan, t, requested),
            prompt_version_id: prompt && prompt.id,
            route_reason: guard.reason || if(prompt, do: "prompt", else: plan.reason),
            # images (#141): stored outputs and the links to them
@@ -706,6 +708,46 @@ defmodule KetWeb.AI.Proxy do
   # the body decoded (Gemini's is only decoded when a feature needs it)
   defp decoded(%{body: nil, raw: raw} = req), do: %{req | body: Usage.decode(raw)}
   defp decoded(req), do: req
+
+  # online evals (04 §15.3) sampling this request; never with a hook's log mode none / metadata
+  defp online(snap, req, plan, t, requested) do
+    if req.kind == :chat and req.op == :chat and plan.log_mode not in ["none", "metadata"],
+      do:
+        Evals.sample(Map.get(snap, :online_evals, []), [
+          requested,
+          plan.model,
+          t[:alias],
+          req.model
+        ]),
+      else: []
+  end
+
+  # n = 0 is a cache replay: not a served upstream answer
+  defp online_after(_ctx, 0, _text), do: :ok
+
+  defp online_after(ctx, _n, text) do
+    case Map.get(ctx, :online, []) do
+      [] ->
+        :ok
+
+      ids ->
+        req = decoded(ctx.req)
+
+        input =
+          if is_map(req.body),
+            do: req.format |> Text.request_strings(req.body) |> Enum.join("
+"),
+            else: ""
+
+        Evals.enqueue_online(ids, %{
+          env_id: ctx.auth.env_id,
+          request_id: ctx.rid,
+          model: model_name(ctx),
+          input: input,
+          output: text
+        })
+    end
+  end
 
   # a Gemini body carries no model (it is in the path): `model` is kept on the request only
   defp rebody(req, %{} = body) do
@@ -1926,6 +1968,9 @@ defmodule KetWeb.AI.Proxy do
           ov
         )
 
+        if n > 0 and Map.get(ctx, :online, []) != [],
+          do: online_after(ctx, n, Text.output(ctx.req.format, Usage.decode(out) || %{}))
+
         conn
 
       {:error, e, flags} ->
@@ -2191,7 +2236,7 @@ defmodule KetWeb.AI.Proxy do
     post = ctx.guard.post
     hold = Enum.any?(post, &(&1.stream_mode == :buffered))
     write_cache = n > 0 and writes_cache?(ctx)
-    collect = hold or post != [] or write_cache
+    collect = hold or post != [] or write_cache or (n > 0 and Map.get(ctx, :online, []) != [])
 
     conn = if hold, do: conn, else: open_stream(conn, ctx, r, n, t_sent, t_head)
     overhead = t_sent - ctx.t0 + (now_us() - t_head)
@@ -2272,6 +2317,8 @@ defmodule KetWeb.AI.Proxy do
       now_us(),
       overhead
     )
+
+    if status == :ok and is_list(acc.buf), do: online_after(ctx, n, stream_text(ctx, acc.buf))
 
     conn
   end

@@ -5466,9 +5466,9 @@
       "id": "ai.eval.score",
       "index": 28,
       "api": "ai.eval.score",
-      "fires": "an evaluator scored a sampled request",
+      "fires": "a script evaluator scores an eval item or a sampled request (04 §15.3)",
       "call_site": "ai",
-      "tier": "later",
+      "tier": "v1",
       "keyed": false,
       "request_path": false,
       "always_durable": false,
@@ -5483,22 +5483,12 @@
         "fail_mode": "log",
         "allow_fail_closed": false,
         "fanout": "all",
-        "waits_before": null,
-        "result_schema": null,
-        "effects_allowed": [
-          "ai.conversation.set_model",
-          "ai.conversation.set_model_reasoning_effort",
-          "ai.conversation.set_metadata",
-          "ai.conversation.clear_overrides"
-        ]
+        "waits_before": "the item's score",
+        "result_schema": "EvalScore | undefined",
+        "effects_allowed": []
       },
       "background": {
-        "effects_allowed": [
-          "ai.conversation.set_model",
-          "ai.conversation.set_model_reasoning_effort",
-          "ai.conversation.set_metadata",
-          "ai.conversation.clear_overrides"
-        ]
+        "effects_allowed": []
       },
       "ops_allowed": {
         "sync": [

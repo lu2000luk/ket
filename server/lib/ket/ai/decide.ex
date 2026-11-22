@@ -64,7 +64,12 @@ defmodule Ket.AI.Decide do
     )
   end
 
-  @doc "Runs one decision for `env_id`. Opts: `deadline_mono_ms` (cap), `parent_request_id`, `snap`."
+  @doc """
+  Runs one decision for `env_id`. Opts: `deadline_mono_ms` (cap), `parent_request_id`, `snap`; for other callers
+  (eval judges, #168) `alias` (the deciding model, default `ket.decider`: any alias or `<provider>/<model>`),
+  `purpose` (the request row's, default `decision`) and `with_usage` (the answer also carries `usage` and
+  `cost_micros` at the target's catalog price; 0 on a cache hit).
+  """
   @spec run(String.t(), map(), keyword()) :: {:ok, map()} | {:error, Error.t()}
   def run(env_id, args, opts \\ []) do
     args = stringify(args)
@@ -73,7 +78,11 @@ defmodule Ket.AI.Decide do
     with {:ok, _} <- mode(args["mode"]),
          snap = opts[:snap] || Snapshot.get(env_id),
          {:ok, q} <- question(snap, args),
-         q = Map.put(q, :overrides, Map.get(snap, :overrides, %{})) do
+         q =
+           Map.merge(q, %{
+             overrides: Map.get(snap, :overrides, %{}),
+             alias: opts[:alias] || "ket.decider"
+           }) do
       key = cache_key(env_id, q)
 
       case cached(key) do
@@ -82,7 +91,10 @@ defmodule Ket.AI.Decide do
           {:ok, none("low_confidence")}
 
         {:ok, hit} ->
-          {:ok, Map.put(hit, :status, "cached")}
+          hit = Map.put(hit, :status, "cached")
+
+          {:ok,
+           if(opts[:with_usage], do: Map.merge(hit, %{usage: nil, cost_micros: 0}), else: hit)}
 
         :miss ->
           timeout = timeout(q.timeout_ms, opts[:deadline_mono_ms])
@@ -240,7 +252,7 @@ defmodule Ket.AI.Decide do
 
     :crypto.hash(
       :sha256,
-      :erlang.term_to_binary({env_id, q.mode, set, norm, q.instructions, q.question})
+      :erlang.term_to_binary({env_id, q.mode, set, norm, q.instructions, q.question, q.alias})
     )
   end
 
@@ -264,7 +276,7 @@ defmodule Ket.AI.Decide do
   defp call(snap, env_id, q, timeout, opts) do
     deadline = System.monotonic_time(:millisecond) + timeout
 
-    case Snapshot.resolve(snap, "ket.decider", :sk) do
+    case Snapshot.resolve(snap, q.alias, :sk) do
       {:ok, targets} -> try_targets(targets, env_id, q, deadline, opts)
       {:error, _} -> none("no_decider")
     end
@@ -290,7 +302,7 @@ defmodule Ket.AI.Decide do
           {:ok, answer, usage, format} ->
             Health.record(hkey, :ok, ttft_ms: div(System.monotonic_time(:microsecond) - t0, 1000))
             emit(env_id, t, format, usage, :ok, t0, opts)
-            finish(answer, q)
+            answer |> finish(q) |> with_usage(opts, t, usage, q)
 
           {:error, :timeout, format} ->
             Health.record(hkey, :error)
@@ -310,6 +322,16 @@ defmodule Ket.AI.Decide do
       not valid_choice?(c, q) -> none("error")
       is_number(a.confidence) and a.confidence < q.min_confidence -> none("low_confidence")
       true -> %{choice: c, confidence: a.confidence, status: "ok"}
+    end
+  end
+
+  defp with_usage(a, opts, t, usage, q) do
+    if opts[:with_usage] do
+      data = with %{data: d} <- Catalog.entry(t.provider, t.upstream_model, q.overrides), do: d
+      {cost, _} = Catalog.cost(data, usage || %{})
+      Map.merge(a, %{usage: usage, cost_micros: cost})
+    else
+      a
     end
   end
 
@@ -582,12 +604,12 @@ defmodule Ket.AI.Decide do
         request_id: Ket.ID.generate("air"),
         parent_request_id: opts[:parent_request_id],
         origin: "ket_feature",
-        purpose: "decision",
+        purpose: opts[:purpose] || "decision",
         org_id: p.org_id,
         env_id: env_id,
         key_id: nil,
         key_kind: nil,
-        model: "ket.decider",
+        model: opts[:alias] || "ket.decider",
         alias_id: t[:alias_id],
         provider_id: p.id,
         api_type: p.api_type,

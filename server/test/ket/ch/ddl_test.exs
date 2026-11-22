@@ -24,7 +24,7 @@ defmodule Ket.CH.DDLTest do
              cohort_members user_kv_changes sessions event_hourly web_hourly crash_occurrences feedback
              ai_requests flag_exposures ingest_warnings heatmap_points group_activity revenue_events
              user_behavior_vectors script_invocations script_logs flag_eval_counts policy_assignments
-             ai_bodies ai_spend_daily ai_spend_15m ai_satisfaction_estimates)
+             ai_bodies ai_spend_daily ai_spend_15m ai_satisfaction_estimates ai_eval_results)
 
   test "applies on a single node, is idempotent, dedups, keeps sentinels, rolls up" do
     db = "a25_ddl_#{Base.encode16(:crypto.strong_rand_bytes(5), case: :lower)}"

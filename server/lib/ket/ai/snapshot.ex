@@ -10,12 +10,13 @@ defmodule Ket.AI.Snapshot do
   (`Ket.AI.Budgets.compile/1`, §10) and the env facts the request row and the spend windows need
   (`org_id`, `project_id`, `retention_days`, the project timezone `tz`), its project id and media settings
   (`Ket.AI.Media.settings/1`, #141), the project's request presets with this environment's labels
-  (`Ket.AI.RequestPresets.compiled/2`, §25.1) and the project's compiled search providers of the `web` plugin
-  (`Ket.AI.Search.compiled/2`, §25.2, #163). A request reads it with one ETS lookup; no app-DB call while the entry is fresh.
+  (`Ket.AI.RequestPresets.compiled/2`, §25.1), the project's compiled search providers of the `web` plugin
+  (`Ket.AI.Search.compiled/2`, §25.2, #163) and its enabled online evals (`Ket.AI.Evals.load_online/1`, §15.3). A
+  request reads it with one ETS lookup; no app-DB call while the entry is fresh.
 
   The request process that misses loads the entry (one effective-set read plus the 60 s secrets cache). An entry
   lives `@ttl_ms` (the secrets cache TTL, so a rotated key reaches the proxy within about two minutes) and is dropped
-  on `{:ai_providers_changed, org_id}` or `{:secrets_changed, _}` (every entry) or `{:ai_direct_models_changed, env_id}` (that env: direct models, alias mappings, guardrails or prompt labels), `:ai_catalog_changed` (every entry, after
+  on `{:ai_providers_changed, org_id}` or `{:secrets_changed, _}` (every entry) or `{:ai_direct_models_changed, env_id}` (that env: direct models, alias mappings, guardrails, prompt labels or online evals), `:ai_catalog_changed` (every entry, after
   reloading `Ket.AI.Catalog`'s base on this node), flushed
   locally by the writer and on other nodes by this process's PubSub subscription.
 
@@ -73,6 +74,7 @@ defmodule Ket.AI.Snapshot do
           media: map(),
           presets: %{String.t() => map()},
           search: [Search.compiled()],
+          online_evals: [map()],
           at: integer()
         }
 
@@ -202,6 +204,7 @@ defmodule Ket.AI.Snapshot do
       media: Ket.AI.Media.settings(env && env.settings),
       presets: if(project_id, do: RequestPresets.compiled(project_id, env_id), else: %{}),
       search: if(project_id, do: Search.compiled(project_id, env_id), else: []),
+      online_evals: Ket.AI.Evals.load_online(env_id),
       at: now
     }
   end
@@ -285,6 +288,10 @@ defmodule Ket.AI.Snapshot do
 
   defp alias_targets(%{decider: {p, m}}, %{slug: "ket.decider", mapping: nil} = a),
     do: usable([alias_target(a, nil, p, %{"upstream_model" => m})], a)
+
+  # an unmapped ket.judge (evals, 04 §15.3) judges with ket.decider's targets
+  defp alias_targets(%{aliases: %{"ket.decider" => d}} = snap, %{slug: "ket.judge", mapping: nil}),
+       do: alias_targets(snap, d)
 
   defp alias_targets(_snap, %{mapping: nil, slug: slug}),
     do:
