@@ -72,7 +72,8 @@ type Identity struct {
 // Middleware wraps an http.Handler: it puts a Request (the user from identify, which may be nil) in the request
 // context, so CaptureCtx, flag reads and crashes are attributed to it, and it reports a handler panic as a
 // fatal crash with the request's method, path, user, session and active flags, answering 500 when nothing was
-// written yet. http.ErrAbortHandler panics pass through.
+// written yet and aborting the response (panic(http.ErrAbortHandler)) when it was. http.ErrAbortHandler panics
+// pass through.
 func (c *Client) Middleware(next http.Handler, identify func(*http.Request) Identity) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		rq := &Request{Request: r}
@@ -93,9 +94,10 @@ func (c *Client) Middleware(next http.Handler, identify func(*http.Request) Iden
 				panic(v)
 			}
 			c.crash(ctx, panicExceptions(v), false, CrashOptions{Level: "fatal"}, 3)
-			if !tw.wrote {
-				http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+			if tw.wrote { // abort the connection: ending normally would pass a truncated body off as complete
+				panic(http.ErrAbortHandler)
 			}
+			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
 		}()
 		next.ServeHTTP(tw, r)
 	})

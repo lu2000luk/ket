@@ -79,8 +79,14 @@ client.CaptureException(ctx, err, ket.CrashOptions{Tags: map[string]string{"job"
 The middleware puts a `ket.Request` in the request context: `client.CaptureCtx(r.Context(), …)` fills in its
 user and session, flag reads with that context are recorded, and a handler panic is sent as a fatal crash
 (`POST /i/v1/envelope`, one `ket.crash` item) with the stack, the `errors.Unwrap`/`errors.Join` chain, the request
-method and path, the user, the session and `$active_flags`, then answered with 500. `Options.Release` and
-`Options.Environment` label crashes.
+method and path, the user, the session and `$active_flags`, then answered with 500 (or the connection is aborted
+when the handler had already written). `Options.Release` and `Options.Environment` label crashes;
+`CrashBeforeSend` (redact or drop the `ket.crash` JSON), `CrashSampleRate` and `IgnoreErrors` filter them. Up to
+30 envelopes wait for sending, retried with the event queue's backoff (1 h pause on 401/403); crashes dropped by
+these rules or the cap are counted in a `client_report` item of the next envelope.
+
+A flag read whose context cannot be encoded as JSON (a NaN or infinite number, a func) returns the default with
+`ErrInvalidContext`.
 
 ## OpenFeature
 

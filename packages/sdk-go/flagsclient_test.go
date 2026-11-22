@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -266,6 +267,10 @@ func TestFlagsNotReadyAndRulesPath(t *testing.T) {
 	}
 	if len(h2.on("/f/v1/rules"))+len(h2.on("/f/v1/stream"))+len(h2.on("/f/v1/evaluate")) != 0 {
 		t.Fatal("offline client used the network")
+	}
+	nan := EvalContext{User: &User{AppID: "user-1", Props: map[string]any{"plan": "pro", "ratio": math.NaN()}}}
+	if r := c2.Flags.Evaluate(ctx, nan, "on", false, flags.TypeBoolean); r.ErrorCode != ErrInvalidContext || r.Value != false {
+		t.Fatalf("a context that cannot be encoded: %+v", r)
 	}
 }
 

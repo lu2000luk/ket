@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
+	mrand "math/rand/v2"
 	"net/http"
 	"path"
 	"runtime"
@@ -109,7 +111,7 @@ func stack(skip int) *crashStack {
 			}
 			out = append(out, crashFrame{
 				Function: fn, Module: pkg, AbsPath: f.File, Filename: f.File[strings.LastIndex(f.File, "/")+1:],
-				Lineno: f.Line, InApp: inApp(pkg),
+				Lineno: f.Line, InApp: inApp(pkg, f.File),
 			})
 		}
 		if !more {
@@ -131,10 +133,14 @@ var mainModule = func() string {
 	return ""
 }()
 
-// inApp: package main, the main module, or a dotted first path element (the standard library has none).
-func inApp(pkg string) bool {
+// inApp: package main or the main module; otherwise a dotted first path element (the standard library has
+// none) whose file is not in the module cache or a vendor directory (dependencies).
+func inApp(pkg, file string) bool {
 	if pkg == "main" || mainModule != "" && (pkg == mainModule || strings.HasPrefix(pkg, mainModule+"/")) {
 		return true
+	}
+	if strings.Contains(file, "/pkg/mod/") || strings.Contains(file, "/vendor/") {
+		return false
 	}
 	first, _, _ := strings.Cut(pkg, "/")
 	return strings.Contains(first, ".")
@@ -165,8 +171,35 @@ func chain(err error, mech map[string]any) []crashException {
 	return out
 }
 
+type crashItem struct {
+	id   string
+	item []byte // the ket.crash JSON
+}
+
+// ignored: IgnoreErrors matches the outermost exception's value or "type: value" (as sdk-js does).
+func (c *Client) ignored(ex []crashException) bool {
+	x := ex[len(ex)-1]
+	for _, p := range c.o.IgnoreErrors {
+		if p != "" && (strings.Contains(x.Value, p) || strings.Contains(x.Type+": "+x.Value, p)) {
+			return true
+		}
+	}
+	return false
+}
+
+// discard counts a crash that is not sent, for the client_report item of the next envelope.
+func (c *Client) discard(reason string) {
+	c.mu.Lock()
+	c.crashLost[reason]++
+	c.mu.Unlock()
+}
+
 func (c *Client) crash(ctx context.Context, ex []crashException, handled bool, o CrashOptions, skip int) {
-	if len(ex) == 0 {
+	if len(ex) == 0 || c.ignored(ex) {
+		return
+	}
+	if r := c.o.CrashSampleRate; r > 0 && r < 1 && mrand.Float64() >= r {
+		c.discard("sample_rate")
 		return
 	}
 	ex[len(ex)-1].Stack = stack(skip + 1)
@@ -209,66 +242,176 @@ func (c *Client) crash(ctx context.Context, ex []crashException, handled bool, o
 		}
 	}
 	item, err := json.Marshal(e)
-	if err != nil {
-		item, _ = json.Marshal(crashEvent{EventID: e.EventID, Timestamp: e.Timestamp, Platform: "go", Level: level,
-			Handled: handled, Exception: ex, SDK: e.SDK}) // an Extra value that cannot be marshalled: without it
+	if err != nil { // an Extra value that cannot be marshalled (NaN, a func): leave out only those values
+		for k, v := range e.Extra {
+			if _, err := json.Marshal(v); err != nil {
+				delete(e.Extra, k)
+			}
+		}
+		if item, err = json.Marshal(e); err != nil {
+			c.logf("crash dropped: %v", err)
+			return
+		}
 	}
-	header, _ := json.Marshal(map[string]any{
-		"sdk": e.SDK, "sent_at": now.UTC().Format(wire.TSLayout), "event_id": e.EventID,
-	})
-	itemHeader, _ := json.Marshal(map[string]any{"type": "ket.crash", "length": len(item), "content_type": "application/json"})
-	env := bytes.Join([][]byte{header, itemHeader, item, nil}, []byte("\n"))
+	it := crashItem{id: e.EventID, item: item}
+	if c.o.CrashBeforeSend != nil {
+		var ok bool
+		if it, ok = c.crashBeforeSend(it); !ok {
+			c.discard("before_send")
+			return
+		}
+	}
 	// the closed check and the enqueue share c.mu with Shutdown's closed = true, so its drain sees every queued envelope
 	c.mu.Lock()
 	if c.closed {
 		c.mu.Unlock()
-		c.sendEnvelope(env) // after Shutdown: send now
+		c.sendEnvelope(it) // after Shutdown: send now
 		return
 	}
 	select {
-	case c.crashes <- env:
+	case c.crashes <- it:
 	default:
+		c.crashLost["queue_overflow"]++
 		c.logf("crash dropped: %d envelopes already queued", crashQueue)
 	}
 	c.mu.Unlock()
 }
 
-func (c *Client) sendEnvelope(env []byte) {
+// crashBeforeSend runs CrashBeforeSend on the ket.crash JSON; false drops the crash. A panic keeps it unchanged.
+func (c *Client) crashBeforeSend(it crashItem) (out crashItem, ok bool) {
+	var m map[string]any
+	if json.Unmarshal(it.item, &m) != nil {
+		return it, true
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			c.logf("CrashBeforeSend panicked; crash kept")
+			out, ok = it, true
+		}
+	}()
+	m = c.o.CrashBeforeSend(m)
+	if m == nil {
+		return it, false
+	}
+	b, err := json.Marshal(m)
+	if err != nil {
+		c.logf("CrashBeforeSend result cannot be marshalled; crash dropped")
+		return it, false
+	}
+	if id, _ := m["event_id"].(string); id != "" {
+		it.id = id
+	}
+	it.item = b
+	return it, true
+}
+
+// settled: delivered, or rejected for good (any 4xx but the retryable ones and 401/403).
+func settled(status int) bool {
+	return status >= 200 && status < 300 ||
+		status >= 400 && status < 500 && !retryable[status] && status != 401 && status != 403
+}
+
+// sendEnvelope posts one crash with a client_report item of the crashes dropped so far; 0 is a network error.
+func (c *Client) sendEnvelope(it crashItem) (status int, retryAfter time.Duration) {
+	now := c.clock.Now()
+	c.mu.Lock()
+	report := maps.Clone(c.crashLost)
+	c.mu.Unlock()
+	header, _ := json.Marshal(map[string]any{
+		"sdk": map[string]string{"name": lib, "version": Version}, "sent_at": now.UTC().Format(wire.TSLayout),
+		"event_id": it.id,
+	})
+	parts := [][]byte{header}
+	add := func(typ string, item []byte) {
+		ih, _ := json.Marshal(map[string]any{"type": typ, "length": len(item), "content_type": "application/json"})
+		parts = append(parts, ih, item)
+	}
+	add("ket.crash", it.item)
+	if len(report) > 0 {
+		de := make([]map[string]any, 0, len(report))
+		for reason, n := range report {
+			de = append(de, map[string]any{"reason": reason, "category": "error", "quantity": n})
+		}
+		b, _ := json.Marshal(map[string]any{"timestamp": now.UTC().Format(wire.TSLayout), "discarded_events": de})
+		add("client_report", b)
+	}
+	env := bytes.Join(append(parts, nil), []byte("\n"))
 	ctx, cancel := context.WithTimeout(context.Background(), crashTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.host+"/i/v1/envelope", bytes.NewReader(env))
 	if err != nil {
-		return
+		return 400, 0
 	}
 	req.Header.Set("Authorization", "Bearer "+c.key)
 	req.Header.Set("Content-Type", envelopeType)
 	res, err := c.http.Do(req)
 	if err != nil {
 		c.logf("crash send failed: %v", err)
-		return
+		return 0, 0
 	}
 	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 64<<10))
 	res.Body.Close()
 	if res.StatusCode != 200 {
 		c.logf("crash envelope answered %d", res.StatusCode)
 	}
+	if settled(res.StatusCode) {
+		c.mu.Lock()
+		for reason, n := range report {
+			if c.crashLost[reason] -= n; c.crashLost[reason] <= 0 {
+				delete(c.crashLost, reason)
+			}
+		}
+		c.mu.Unlock()
+	}
+	return res.StatusCode, c.retryAfter(res.Header)
 }
 
-// crashLoop sends queued crash envelopes; at Shutdown it sends what is queued, then stops.
+// crashLoop sends queued crash envelopes one at a time, with the event queue's backoff for 408/429/5xx/network
+// errors and a 1 h pause on 401/403. At Shutdown it tries each queued envelope once more (unless paused), then stops.
 func (c *Client) crashLoop() {
 	defer c.wg.Done()
+	var head *crashItem
+	paused := false
+	defer func() {
+		if head != nil && !paused {
+			c.sendEnvelope(*head)
+		}
+		for {
+			select {
+			case it := <-c.crashes:
+				if !paused {
+					c.sendEnvelope(it)
+				}
+			default:
+				return
+			}
+		}
+	}()
+	attempts := 0
 	for {
 		select {
-		case env := <-c.crashes:
-			c.sendEnvelope(env)
+		case it := <-c.crashes:
+			head = &it
 		case <-c.stop:
-			for {
-				select {
-				case env := <-c.crashes:
-					c.sendEnvelope(env)
-				default:
-					return
-				}
+			return
+		}
+		for head != nil {
+			status, ra := c.sendEnvelope(*head)
+			if settled(status) {
+				head, attempts = nil, 0
+				break
+			}
+			wait := max(jitter(attempts), ra)
+			attempts++
+			if paused = status == 401 || status == 403; paused {
+				c.logf("crash ingest answered %d: sending paused for 1 h", status)
+				wait = pause
+			}
+			select {
+			case <-c.clock.After(wait):
+				paused = false
+			case <-c.stop:
+				return
 			}
 		}
 	}
