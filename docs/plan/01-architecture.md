@@ -975,6 +975,7 @@ Without Valkey, rate limits are per node with limit ÷ `length(Ket.Cluster.membe
 
 - Engines per §5.2; `notifier: Oban.Notifiers.PG`; `peer: Oban.Peers.Global` **[verify module name in 2.24]** — no LISTEN/NOTIFY anywhere.
 - Queues (concurrency per `jobs` node, configurable): `default: 10`, `ch_maint: 2`, `rollups: 4`, `symbolicate: 8`, `scripts: 20` (cron, `jobs.enqueue`, retries of failed durable invocations), `scripts_spill: 10` (durable event-hook invocations spilled by the edge hook WAL consumer when over budget; durable event hooks normally do **not** create Oban rows, D16), `ai_async: 10` (satisfaction, evals), `messaging: 20`, `webhooks: 20`, `exports: 2`, `agent: 5`, `compliance: 2`.
+  - As built (Milestone B): `scripts_cron: 1` runs only the per-minute script schedule tick (`Ket.Scripts.Jobs.Scheduler`), so long `default` jobs cannot make it late (late occurrences are skipped unless `catchUp`).
 - Uniqueness via Oban `unique:`; no advisory locks.
 - Job args: JSON, ≤ 64 KB; larger payloads go to object storage and the job carries the key.
 - Queues contributed today (`Ket.Jobs`; the rest arrive with their contexts): `default: 10` (base, `Ket.Jobs.Prune`), `ch_maint: 2` (users squash and reconcile), `cohorts: 1` (materialization, one at a time, 02 §10.6), `exports: 2`, `webhooks: 20` (outbound delivery, `Ket.Webhooks.Maintenance`), `scripts: 20` (`webhooks.receive`).

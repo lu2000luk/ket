@@ -11,7 +11,8 @@ defmodule Ket.Scripts.Schedules do
 
     1. **sync**: for every env whose registry this node holds, the rows of `script_schedules` follow its cron
        handlers, one row per (script, name): new ones start at the next occurrence after now, a changed cron or
-       time zone recomputes `next_run_at`, removed ones are deleted; `enabled` (the dashboard toggle) is kept. An
+       time zone recomputes `next_run_at`, removed ones are deleted; `enabled` (the dashboard toggle) is kept. A paused
+       or quarantined script keeps its rows, which do not fire (their occurrences pass) until it is resumed. An
        env whose registry is not loaded is left alone (its rows stay, nothing fires), so a cold cluster that has not
        reloaded registries yet never loses schedules.
     2. **fire**: every enabled row with `next_run_at <= now` inserts one `Ket.Scripts.Jobs.Cron` job per due
@@ -31,7 +32,7 @@ defmodule Ket.Scripts.Schedules do
 
   alias Ket.{Error, Repo}
   alias Ket.Repo.Page
-  alias Ket.Scripts.HookCatalog
+  alias Ket.Scripts.{Deployment, HookCatalog, Script}
   alias Ket.Scripts.Jobs.Cron
   alias Oban.Cron.Expression
 
@@ -101,6 +102,12 @@ defmodule Ket.Scripts.Schedules do
 
   def timezone(_tz), do: invalid("timezone must be an IANA name")
 
+  @doc "Checks a cron expression and its time zone together (`parse/1`, `timezone/1`): `{:ok, expr, tz}`."
+  @spec check(term(), term()) :: {:ok, Expression.t(), String.t()} | {:error, Error.t()}
+  def check(cron, tz) do
+    with {:ok, expr} <- parse(cron), {:ok, tz} <- timezone(tz), do: {:ok, expr, tz}
+  end
+
   @doc "The first occurrence of `expr` in time zone `tz` strictly after the minute of `from` (UTC)."
   @spec next_after(Expression.t(), String.t(), DateTime.t()) :: DateTime.t()
   def next_after(expr, tz, %DateTime{} = from) do
@@ -111,9 +118,15 @@ defmodule Ket.Scripts.Schedules do
     naive = expr |> Expression.next_at(wall) |> DateTime.to_naive()
 
     case DateTime.from_naive(naive, tz) do
-      {:ok, dt} -> dt
-      {:ambiguous, a, b} -> if DateTime.compare(a, from) == :gt, do: a, else: b
-      {:gap, _before, first_after} -> first_after
+      {:ok, dt} ->
+        dt
+
+      # a repeated wall minute runs once, at its first instant: past that, the next one after the second pass
+      {:ambiguous, a, b} ->
+        if DateTime.compare(a, from) == :gt, do: a, else: next_after(expr, tz, b)
+
+      {:gap, _before, first_after} ->
+        first_after
     end
     |> DateTime.shift_zone!("Etc/UTC")
     |> usec()
@@ -161,22 +174,46 @@ defmodule Ket.Scripts.Schedules do
         MapSet.member?(row_envs, env_id) or Enum.any?(compiled.hooks, &cron_entry?/1),
         do: sync(env_id, compiled, now)
 
-    fire_due(now, registries, nil, 0)
+    # rows of a paused or quarantined script are kept (sync) but do not fire while it has no handler
+    handled =
+      for {env_id, compiled} <- registries,
+          k <- Map.keys(desired(compiled)),
+          into: MapSet.new(),
+          do: {env_id, k}
+
+    fire_due(now, registries, handled, nil, 0)
   end
 
   defp cron_entry?({_id, {family, _variant, _hs}}), do: family == @family
 
-  defp fire_due(now, registries, cursor, n) do
+  defp fire_due(now, registries, handled, cursor, n) do
     q = from(s in Schedule, where: s.enabled and s.next_run_at <= ^now)
 
     {:ok, {rows, next}} =
       Page.query(q, [asc: :env_id, asc: :script_id, asc: :name], @batch, cursor)
 
-    n = n + Enum.sum(for r <- rows, Map.has_key?(registries, r.env_id), do: fire(r, now))
-    if next, do: fire_due(now, registries, next, n), else: n
+    n =
+      n +
+        Enum.sum(
+          for r <- rows,
+              Map.has_key?(registries, r.env_id),
+              do: fire(r, now, MapSet.member?(handled, {r.env_id, {r.script_id, r.name}}))
+        )
+
+    if next, do: fire_due(now, registries, handled, next, n), else: n
   end
 
-  defp fire(row, now) do
+  # no handler (a paused script): the occurrences pass unfired, so a resume does not replay them
+  defp fire(row, now, false) do
+    case parse(row.cron) do
+      {:ok, expr} -> advance(row, next_after(expr, row.timezone, now), row.last_run_at)
+      {:error, _} -> advance(row, DateTime.add(now, 86_400), row.last_run_at)
+    end
+
+    0
+  end
+
+  defp fire(row, now, true) do
     case parse(row.cron) do
       {:ok, expr} ->
         tz = row.timezone
@@ -239,8 +276,12 @@ defmodule Ket.Scripts.Schedules do
         &{{&1.script_id, &1.name}, &1}
       )
 
+    # a paused or quarantined script keeps its rows (the enabled toggle, last_run_at) until it is resumed
+    kept = held_scripts(env_id)
+
     for {k, row} <- have,
         not Map.has_key?(want, k),
+        not MapSet.member?(kept, row.script_id),
         do:
           Repo.delete_all(
             from(s in Schedule,
@@ -250,6 +291,20 @@ defmodule Ket.Scripts.Schedules do
 
     for {k, w} <- want, do: upsert(env_id, k, w, have[k], now)
     :ok
+  end
+
+  defp held_scripts(env_id) do
+    Repo.all(
+      from(d in Deployment,
+        join: s in Script,
+        on: s.id == d.script_id,
+        where:
+          d.env_id == ^env_id and d.track == :stable and d.branch == "" and
+            d.status in [:paused, :quarantined] and is_nil(s.deleted_at),
+        select: d.script_id
+      )
+    )
+    |> MapSet.new()
   end
 
   defp upsert(env_id, {script_id, name}, w, nil, now) do
@@ -350,20 +405,23 @@ defmodule Ket.Scripts.Schedules do
   @spec set_enabled(String.t(), String.t(), String.t(), boolean(), DateTime.t()) ::
           {:ok, Schedule.t()} | {:error, Error.t()}
   def set_enabled(env_id, script_id, name, enabled, now \\ DateTime.utc_now()) do
-    with {:ok, row} <- get(env_id, script_id, name) do
-      cond do
-        row.enabled == enabled ->
-          :ok
+    with {:ok, row} <- get(env_id, script_id, name),
+         :ok <- toggle(row, enabled, now),
+         do: get(env_id, script_id, name)
+  end
 
-        enabled ->
-          {:ok, expr} = parse(row.cron)
-          set(row, enabled: true, next_run_at: next_after(expr, row.timezone, now))
+  defp toggle(%{enabled: e}, e, _now), do: :ok
 
-        true ->
-          set(row, enabled: false)
-      end
+  defp toggle(row, false, _now) do
+    set(row, enabled: false)
+    :ok
+  end
 
-      get(env_id, script_id, name)
+  # a stored cron that no longer parses (an Oban upgrade) is an error, not a crash
+  defp toggle(row, true, now) do
+    with {:ok, expr} <- parse(row.cron) do
+      set(row, enabled: true, next_run_at: next_after(expr, row.timezone, now))
+      :ok
     end
   end
 

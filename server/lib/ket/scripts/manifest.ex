@@ -12,8 +12,7 @@ defmodule Ket.Scripts.Manifest do
   `check/1` returns `{:ok, manifest, hook_rows, warnings}` (the stored manifest, the `script_hooks` rows) or
   `{:error, diagnostics}`. A diagnostic is `%{"source" => "manifest", "severity", "message", "hook"?}`.
   """
-  alias Ket.Scripts.{Capabilities, HookCatalog}
-  alias Oban.Cron.Expression
+  alias Ket.Scripts.{Capabilities, HookCatalog, Schedules}
 
   @known ~w(timeoutMs durable maxAttempts priority when sample prefetch onError catchUp needs auth cors rateLimit ttlMs)
   @name ~r/^[A-Za-z0-9_.\-]{1,64}$/
@@ -101,11 +100,12 @@ defmodule Ket.Scripts.Manifest do
       not is_binary(tz) ->
         {:error, "schedule #{n}: timezone must be a string"}
 
-      match?({:error, _}, Expression.parse(c)) ->
-        {:error, "schedule #{n}: invalid cron #{inspect(c)}"}
-
       true ->
-        {:ok, %{"name" => n, "cron" => c, "tz" => tz}}
+        # the rules `Ket.Scripts.Dispatch.install/2` applies: a bad one would block the env's whole registry
+        case Schedules.check(c, tz) do
+          {:ok, _expr, _tz} -> {:ok, %{"name" => n, "cron" => c, "tz" => tz}}
+          {:error, e} -> {:error, "schedule #{n}: #{e.message}"}
+        end
     end
   end
 
