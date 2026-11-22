@@ -271,6 +271,26 @@ defmodule Ket.Flags.LifecycleTest do
              by["cfg-unused"]
   end
 
+  # review c71 #1: summaries from one SDK all "on", exposures from others split: not launched
+  test "launched needs evaluations and exposures to agree", c do
+    for k <- ~w(split both) do
+      create!(c, k)
+      age!(c, k, 40)
+    end
+
+    evals(c.fx, [{c.prod, "split", "on", 1, 1000}, {c.prod, "both", "on", 1, 1000}])
+
+    exposures(c.fx, [
+      {c.prod, "split", "on", 1, 50},
+      {c.prod, "split", "off", 1, 50},
+      {c.prod, "both", "on", 1, 500}
+    ])
+
+    by = report(c)
+    assert %{status: "active", launched: false, safe_to_archive: false} = by["split"]
+    assert %{status: "stale", launched: true, dominant_variant: "on"} = by["both"]
+  end
+
   test "code refs gone make a temporary flag stale; checks store the badge and notify once", c do
     oban!()
     create!(c, "gone")
@@ -283,10 +303,11 @@ defmodule Ket.Flags.LifecycleTest do
 
     refs!(c, [])
 
+    # a removed last reference alone, while the flag still gets traffic, is not safe to archive (review c71 #2)
     assert %{
              status: "stale",
              refs_removed: true,
-             safe_to_archive: true,
+             safe_to_archive: false,
              refs_removed_at: %DateTime{}
            } = report(c)["gone"]
 
@@ -321,8 +342,8 @@ defmodule Ket.Flags.LifecycleTest do
               "owners" => [%{"owner_member_id" => nil, "flags" => [%{"key" => "gone"}]}]
             }} = List.last(events())
 
-    assert %{"gone" => _} = report(c, %{"safe_to_archive" => true})
-    assert report(c, %{"safe_to_archive" => false}) == %{}
+    assert %{"gone" => _} = report(c, %{"safe_to_archive" => false})
+    assert report(c, %{"safe_to_archive" => true}) == %{}
 
     assert {:ok, %{refs: [], next: nil}} =
              Ops.run("flags.code_refs", c.actor, %{"project_id" => c.p.id, "key" => "gone"})
@@ -342,7 +363,12 @@ defmodule Ket.Flags.LifecycleTest do
     oban!()
     create!(c, "old")
     {:ok, _} = Store.toggle(c.prod.id, "old", true, @sys)
+    assert %{checked: 1} = check!(c)
     {:ok, _} = Ops.run("flags.archive", c.actor, %{"project_id" => c.p.id, "key" => "old"})
+
+    # the stored badge of an archived flag reads archived, not its last live status (review c71 #6)
+    {:ok, old} = Store.get_definition(c.p.id, "old")
+    assert %{old.id => "archived"} == Lifecycle.statuses(c.p.id)
 
     assert %{status: "archived", served: true, payload_until: until, archived_at: at} =
              report(c, %{"archived" => true})["old"]

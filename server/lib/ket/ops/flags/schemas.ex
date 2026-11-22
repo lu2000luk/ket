@@ -158,7 +158,7 @@ defmodule Ket.Ops.Flags.EnvFlag do
           nullable: true,
           description:
             "flags.list / flags.get: the status of the last daily lifecycle check (new, active, launched, " <>
-              "inactive, expired, stale), null before the first (05 §7.2)"
+              "inactive, expired, stale; archived once archived), null before the first (05 §7.2)"
         }
       })
   })

@@ -44,6 +44,7 @@ defmodule Ket.Flags.Store do
   import Ecto.Query, only: [from: 2, where: 3]
 
   alias Ket.{Actor, Error, Repo, Tenancy}
+
   alias Ket.Flags.{
     Check,
     EnvFlag,

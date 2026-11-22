@@ -1318,7 +1318,7 @@
             "x-validate": null
           },
           "lifecycle_status": {
-            "description": "flags.list / flags.get: the status of the last daily lifecycle check (new, active, launched, inactive, expired, stale), null before the first (05 §7.2)",
+            "description": "flags.list / flags.get: the status of the last daily lifecycle check (new, active, launched, inactive, expired, stale; archived once archived), null before the first (05 §7.2)",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -15721,7 +15721,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Computes the lifecycle status of the project's flags, sorted by key, `limit` per page: new (< 7 days),\nlaunched (production served one variant to >= 99.9 % of evaluations, else exposures, for 14 days and nothing\nchanged for 14 days), inactive (no evaluation or exposure in any environment for 30 days), expired (temporary\nand past expires_on), stale (temporary and launched, inactive, expired or refs_removed: its last code reference\nwas removed), else active; archived: true adds archived flags (status archived; served until payload_until,\n30 days after archiving). code_refs counts flags.upload_code_refs references; safe_to_archive = stale with no\nreference. Flags without usage data (no exposures tracked, no SDK evaluation summaries) report no_data.\nstale_since and checked_at come from the daily check (flags.check_lifecycle).\n",
+        "description": "Computes the lifecycle status of the project's flags, sorted by key, `limit` per page: new (< 7 days),\nlaunched (production served one variant to >= 99.9 % of evaluations and of exposures, for 14 days and nothing\nchanged for 14 days), inactive (no evaluation or exposure in any environment for 30 days), expired (temporary\nand past expires_on), stale (temporary and launched, inactive, expired or refs_removed: its last code reference\nwas removed), else active; archived: true adds archived flags (status archived; served until payload_until,\n30 days after archiving). code_refs counts flags.upload_code_refs references; safe_to_archive = stale with no\nreference and launched, inactive or expired. Flags without usage data (no exposures tracked, no SDK evaluation summaries) report no_data.\nstale_since and checked_at come from the daily check (flags.check_lifecycle).\n",
         "operationId": "flags.stale_report",
         "parameters": [
           {
