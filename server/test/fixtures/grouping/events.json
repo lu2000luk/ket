@@ -1,0 +1,110 @@
+{
+  "js_minified": {
+    "platform": "javascript",
+    "level": "error",
+    "handled": false,
+    "exception": [
+      {
+        "type": "TypeError",
+        "value": "x is undefined",
+        "stacktrace": {
+          "frames": [
+            {"abs_path": "https://app.example.com/assets/vendor-4f9a1c2b.js", "function": "r", "lineno": 1, "colno": 100, "in_app": false},
+            {"abs_path": "https://app.example.com/assets/index-4f9a1c2b.js?v=3", "function": "applyCoupon", "lineno": 1, "colno": 18342, "in_app": true}
+          ]
+        }
+      }
+    ]
+  },
+  "node_modules": {
+    "platform": "node",
+    "level": "error",
+    "exception": [
+      {
+        "type": "Error",
+        "value": "connect ECONNREFUSED 10.0.0.7:5432",
+        "stacktrace": {
+          "frames": [
+            {"filename": "/srv/app/node_modules/.pnpm/pg@8.11.3/node_modules/pg@8.11.3/lib/client.js", "function": "Client.connect", "lineno": 45},
+            {"filename": "/srv/app/node_modules/@acme/db@2.1.0/index.js", "function": "query", "lineno": 12}
+          ]
+        }
+      }
+    ]
+  },
+  "python": {
+    "platform": "python",
+    "level": "error",
+    "exception": [
+      {
+        "type": "KeyError",
+        "value": "'user_id'",
+        "stacktrace": {
+          "frames": [
+            {"module": "django.core.handlers.base", "function": "_get_response", "filename": "django/core/handlers/base.py", "lineno": 197, "in_app": false},
+            {"module": "shop.views", "function": "checkout", "filename": "shop/views.py", "lineno": 88, "in_app": true}
+          ]
+        }
+      }
+    ]
+  },
+  "java_lambda": {
+    "platform": "java",
+    "level": "fatal",
+    "exception": [
+      {
+        "type": "java.lang.IllegalStateException",
+        "value": "cart is empty",
+        "stacktrace": {
+          "frames": [
+            {"module": "com.acme.Cart$1", "function": "lambda$apply$0", "lineno": 10, "in_app": true},
+            {"module": "com.acme.Cart$$Lambda$12/0x0000000800c0b000", "function": "accept", "lineno": 0, "in_app": true}
+          ]
+        }
+      }
+    ]
+  },
+  "native_templates": {
+    "platform": "native",
+    "level": "fatal",
+    "exception": [
+      {
+        "type": "EXC_BAD_ACCESS",
+        "value": "SIGSEGV",
+        "stacktrace": {
+          "frames": [
+            {"package": "/usr/lib/libc.so.6", "instruction_addr": "0x7f001234"},
+            {"function": "acme::Cart<int>::apply(int, std::string const&)", "package": "/opt/acme/libcart.so", "instruction_addr": "0x1000"}
+          ]
+        }
+      }
+    ]
+  },
+  "cause_chain": {
+    "platform": "node",
+    "level": "error",
+    "exception": [
+      {"type": "Error", "value": "socket hang up", "stacktrace": {"frames": [{"filename": "/srv/app/net.js", "function": "onClose", "in_app": true}]}},
+      {"type": "FetchError", "value": "request failed", "stacktrace": {"frames": [{"filename": "/srv/app/api.js", "function": "load", "in_app": true}]}}
+    ]
+  },
+  "message_only": {
+    "platform": "node",
+    "level": "warning",
+    "message": "user 12345 failed at 2026-11-20T10:00:00Z from 10.0.0.1 req 0193f1c2-5a2b-7c3d-8e4f-123456789abc token deadbeefcafe1234 mail a@b.io said \"this is a long quoted string\"",
+    "exception": []
+  },
+  "sdk_fingerprint": {
+    "platform": "node",
+    "level": "error",
+    "fingerprint": ["{{ default }}", "checkout"],
+    "exception": [
+      {"type": "Error", "value": "boom", "stacktrace": {"frames": [{"filename": "/srv/app/pay.js", "function": "pay", "in_app": true}]}}
+    ]
+  },
+  "no_frames": {
+    "platform": "go",
+    "level": "error",
+    "exception": [{"type": "*errors.errorString", "value": "record 42 not found"}]
+  }
+}

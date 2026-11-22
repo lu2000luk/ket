@@ -91,7 +91,9 @@ defmodule Ket.Ingest.Batcher do
   @doc """
   Options: `:table` (required, `t:Ket.Ingest.Rows.table/0`), `:consumer` (checkpoint name, default
   `:"ch_<table>"`), `:log` (WAL module, default `Ket.Ingest.WAL.Log`), `:conn` (default `Ket.CH.Write`),
-  `:max_rows` (100_000), `:max_bytes` (16 MiB), `:flush_ms` (1000), `:name`.
+  `:max_rows` (100_000), `:max_bytes` (16 MiB), `:flush_ms` (1000), `:name`, `:prepare` (`(env_id, entries ->
+  entries)`, run on each WAL record's entries before they are encoded: the crash pipeline groups `crash_raw`
+  records there, 06 §2.4; it must be deterministic for a replayed batch to dedupe, and a raise keeps the entries).
   """
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts, Keyword.take(opts, [:name]))
 
@@ -139,6 +141,7 @@ defmodule Ket.Ingest.Batcher do
        max_rows: Keyword.get(opts, :max_rows, 100_000),
        max_bytes: Keyword.get(opts, :max_bytes, 16 * 1024 * 1024),
        flush_ms: Keyword.get(opts, :flush_ms, 1000),
+       prepare: Keyword.get(opts, :prepare),
        # exclusive: where the next read starts, the end of the last record taken into a batch
        cursor: cursor,
        # exclusive end of what is committed and readable
@@ -401,8 +404,26 @@ defmodule Ket.Ingest.Batcher do
 
   defp cut(s), do: if(full?(s), do: maybe_flush(s), else: s)
 
-  # a WAL record is permanent: an event that cannot be encoded is skipped, never retried
+  defp encode(%{prepare: nil} = s, pos, env_id, events), do: encode_rows(s, pos, env_id, events)
+
   defp encode(s, pos, env_id, events) do
+    prepared =
+      try do
+        s.prepare.(env_id, events)
+      rescue
+        e ->
+          Logger.error(
+            "batcher #{s.table}: prepare failed for WAL record #{pos(pos)}: #{Exception.message(e)}"
+          )
+
+          events
+      end
+
+    encode_rows(s, pos, env_id, prepared)
+  end
+
+  # a WAL record is permanent: an event that cannot be encoded is skipped, never retried
+  defp encode_rows(s, pos, env_id, events) do
     Rows.encode_each(s.table, env_id, events)
   rescue
     _ ->

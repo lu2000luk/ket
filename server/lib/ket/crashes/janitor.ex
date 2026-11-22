@@ -1,13 +1,15 @@
 defmodule Ket.Crashes.Janitor do
   @moduledoc """
   Edge role child (the spool is per node on local disk, so an Oban job on a `jobs` node could not see it): owns
-  the `Ket.Crashes.Settings` cache table and clears an entry on its change message, and runs
-  `Ket.Crashes.Spool.sweep/1` at start and then every `interval_ms` (default 10 min,
-  `config :ket, Ket.Crashes.Janitor, interval_ms:`).
+  the `Ket.Crashes.Settings` and `Ket.Crashes.Grouping.Rules` cache tables and clears an entry on their change
+  messages, the crash pipeline's known-issue and storm tables (`Ket.Crashes.Pipeline`), and runs
+  `Ket.Crashes.Spool.sweep/1` and `Ket.Crashes.Pipeline.sweep/0` at start and then every `interval_ms` (default
+  10 min, `config :ket, Ket.Crashes.Janitor, interval_ms:`).
   """
   use GenServer
 
-  alias Ket.Crashes.{Settings, Spool}
+  alias Ket.Crashes.Grouping.Rules
+  alias Ket.Crashes.{Pipeline, Settings, Spool}
 
   @interval_ms 600_000
 
@@ -16,7 +18,10 @@ defmodule Ket.Crashes.Janitor do
   @impl true
   def init(_) do
     Settings.create()
+    Rules.create()
+    Pipeline.create()
     :ok = Phoenix.PubSub.subscribe(Ket.PubSub, Settings.topic())
+    :ok = Phoenix.PubSub.subscribe(Ket.PubSub, Rules.topic())
     send(self(), :sweep)
     {:ok, nil}
   end
@@ -24,6 +29,7 @@ defmodule Ket.Crashes.Janitor do
   @impl true
   def handle_info(:sweep, state) do
     Spool.sweep()
+    Pipeline.sweep()
     interval = Keyword.get(Application.get_env(:ket, __MODULE__, []), :interval_ms, @interval_ms)
     Process.send_after(self(), :sweep, interval)
     {:noreply, state}
@@ -31,6 +37,11 @@ defmodule Ket.Crashes.Janitor do
 
   def handle_info({:crash_settings, env_id}, state) do
     Settings.invalidate(env_id)
+    {:noreply, state}
+  end
+
+  def handle_info({:crash_grouping, env_id}, state) do
+    Rules.invalidate(env_id)
     {:noreply, state}
   end
 end

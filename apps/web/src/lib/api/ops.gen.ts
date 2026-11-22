@@ -324,6 +324,8 @@ export const OPS = {
   "git_trees.last_commits": ["GET", "/projects/{project_id}/git/trees/last-commits", "Last commit per directory entry"],
   "git.blame": ["GET", "/projects/{project_id}/git/blame", "Blame a file"],
   "git.log": ["GET", "/projects/{project_id}/git/log", "Commit history"],
+  "grouping_rules.get": ["GET", "/environments/{env_id}/grouping-rules", "Read crash grouping rules"],
+  "grouping_rules.update": ["PUT", "/environments/{env_id}/grouping-rules", "Change crash grouping rules"],
   "groups.get": ["GET", "/environments/{env_id}/groups/{group_type}/{group_key}", "Read a group's properties"],
   "groups.list": ["POST", "/environments/{env_id}/groups/{group_type}/search", "List a type's groups"],
   "groups.list_types": ["GET", "/environments/{env_id}/group_types", "List the project's group types"],
@@ -355,6 +357,14 @@ export const OPS = {
   "insights.update": ["PATCH", "/projects/{project_id}/insights/{id}", "Update a saved insight"],
   "insights.web": ["POST", "/environments/{env_id}/web", "Web analytics dashboard"],
   "insights.web_live": ["GET", "/environments/{env_id}/web/live", "Current visitors"],
+  "issues.activities": ["GET", "/environments/{env_id}/issues/{id}/activities", "List a crash issue's activity"],
+  "issues.bulk_update": ["POST", "/environments/{env_id}/issues/bulk-update", "Change many crash issues at once"],
+  "issues.comment": ["POST", "/environments/{env_id}/issues/{id}/comments", "Comment on a crash issue"],
+  "issues.get": ["GET", "/environments/{env_id}/issues/{id}", "Read one crash issue"],
+  "issues.link": ["POST", "/environments/{env_id}/issues/{id}/links", "Link a crash issue to a tracker item"],
+  "issues.list": ["GET", "/environments/{env_id}/issues", "List crash issues"],
+  "issues.merge": ["POST", "/environments/{env_id}/issues/{id}/merge", "Merge crash issues into one"],
+  "issues.update": ["PATCH", "/environments/{env_id}/issues/{id}", "Change a crash issue's status, assignee or priority"],
   "keys.audit": ["GET", "/orgs/{org_id}/keys/{key_id}/audit", "Show an API key's audit trail"],
   "keys.check": ["POST", "/orgs/{org_id}/keys/{key_id}/check", "Check what an API key may do"],
   "keys.create": ["POST", "/orgs/{org_id}/keys", "Create an API key"],
@@ -377,6 +387,8 @@ export const OPS = {
   "metrics.update": ["PATCH", "/projects/{project_id}/metrics/{id}", "Update an experiment metric"],
   "orgs.get": ["GET", "/orgs/{org_id}", "Get an organization"],
   "orgs.update": ["PATCH", "/orgs/{org_id}", "Rename an organization or change its slug"],
+  "ownership_rules.get": ["GET", "/environments/{env_id}/ownership-rules", "Read crash ownership rules"],
+  "ownership_rules.update": ["PUT", "/environments/{env_id}/ownership-rules", "Change crash ownership rules"],
   "plugins.list": ["GET", "/orgs/{org_id}/plugins", "List compiled plugins"],
   "plugins.reload": ["POST", "/orgs/{org_id}/plugins/reload", "Reload compiled plugins"],
   "policies.assign": ["POST", "/environments/{env_id}/policies/{id}/assign", "Assign a policy's variants to users now"],
@@ -403,6 +415,11 @@ export const OPS = {
   "registries.archive": ["DELETE", "/projects/{project_id}/registries", "Archive a custom registry entry"],
   "registries.list": ["GET", "/projects/{project_id}/registries", "List a project's registry entries"],
   "registries.upsert": ["PUT", "/projects/{project_id}/registries", "Add or update a registry entry"],
+  "release_health.get": ["GET", "/environments/{env_id}/release-health", "Release health: crash-free sessions and users"],
+  "releases.create": ["POST", "/projects/{project_id}/releases", "Create a release"],
+  "releases.deploy": ["POST", "/environments/{env_id}/deploys", "Record a deploy of a release"],
+  "releases.deploys": ["GET", "/environments/{env_id}/deploys", "List deploy markers"],
+  "releases.list": ["GET", "/projects/{project_id}/releases", "List releases"],
   "retention_policies.list": ["GET", "/environments/{env_id}/retention-policies", "List an environment's retention policies"],
   "retention_policies.update": ["PUT", "/environments/{env_id}/retention-policies/{data_kind}", "Change how long an environment keeps a data kind"],
   "revenue_customers.list": ["GET", "/environments/{env_id}/revenue-customers", "List customer links"],
@@ -502,4 +519,4 @@ export const OPS = {
 export type OpName = keyof typeof OPS;
 
 /** Every permission an Op checks (x-ket-permission), sorted: the API key grant editor's catalog. */
-export const PERMISSIONS = ["ai:admin","ai:read","ai:write","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","data:export","events:read","events:write","experiments:read","experiments:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","keys:read","keys:write","members:read","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","users:delete","users:read","users:write"] as const;
+export const PERMISSIONS = ["ai:admin","ai:read","ai:write","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","data:export","events:read","events:write","experiments:read","experiments:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","issues:admin","issues:read","issues:write","keys:read","keys:write","members:read","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","users:delete","users:read","users:write"] as const;

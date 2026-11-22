@@ -1,7 +1,7 @@
 defmodule Ket.Ops.Crashes.List do
   @moduledoc "Op `crashes.list` (06 §2.12, 07 §3): raw ungrouped crash occurrences of an environment."
 
-  alias Ket.Crashes.Occurrences
+  alias Ket.Crashes.{Issues, Occurrences}
 
   alias Ket.Ops.Crashes.Occurrence
   alias Ket.Ops.Insights.Query
@@ -21,6 +21,11 @@ defmodule Ket.Ops.Crashes.List do
         platform: %Schema{type: :string, maxLength: 64},
         level: %Schema{type: :string, enum: ~w(debug info warning error fatal)},
         release: %Schema{type: :string, maxLength: 200},
+        issue_id: %Schema{
+          type: :string,
+          maxLength: 64,
+          description: "`iss_` id: its occurrences (and those of issues merged into it)"
+        },
         limit: %Schema{type: :integer, minimum: 1, maximum: 200, description: "default 50"},
         after: %Schema{type: :string, maxLength: 200, description: "`next` of the previous page"}
       },
@@ -48,10 +53,10 @@ defmodule Ket.Ops.Crashes.List do
     summary: "List crash occurrences",
     description: """
     Lists the environment's crash occurrences as received, newest crash time first (default 50, at most 200 per
-    page; pass `next` as `after` for the next page). Filters: from/to (crash time), platform, level, release. Each
-    row: event id, time, release, platform, level, handled, the outermost exception type and message, os, device,
-    app version and the user. Occurrences are not grouped into issues yet; crashes.get returns the full event.
-    distinct_id is null for callers without pii:read.
+    page; pass `next` as `after` for the next page). Filters: from/to (crash time), platform, level, release,
+    issue_id (the occurrences of one issue). Each row: event id, time, release, platform, level, handled, the
+    outermost exception type and message, os, device, app version, the user, its issue_id and priority (1..5);
+    crashes.get returns the full event. distinct_id is null for callers without pii:read.
     """,
     permission: "crashes:read",
     scope: :environment,
@@ -83,7 +88,9 @@ defmodule Ket.Ops.Crashes.List do
               distinct_id: nil,
               user_id: "0193f1c2-0000-7000-8000-000000000001",
               session_id: "00000000-0000-0000-0000-000000000000",
-              identity_verified: false
+              identity_verified: false,
+              issue_id: "iss_01h455vb4pex5vsknk084sn02q",
+              priority: 3
             }
           ],
           next: "MTc2MzYzMjgwMDEyMzowMTkzZjFjMi01YTJi"
@@ -99,6 +106,19 @@ defmodule Ket.Ops.Crashes.List do
     filters =
       Map.take(Ket.Op.params(input), [:from, :to, :platform, :level, :release, :limit, :after])
 
+    with {:ok, filters} <- issue_filter(filters, input.issue_id, target.env_id) do
+      list(actor, target, filters, opts)
+    end
+  end
+
+  defp issue_filter(filters, nil, _env_id), do: {:ok, filters}
+
+  defp issue_filter(filters, issue_id, env_id) do
+    with {:ok, ids} <- Issues.with_merged(env_id, issue_id),
+         do: {:ok, Map.put(filters, :issue_ids, ids)}
+  end
+
+  defp list(actor, target, filters, opts) do
     Occurrences.list(
       target.env_id,
       filters,

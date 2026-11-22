@@ -19,8 +19,9 @@ defmodule Ket.Crashes.Envelope do
     `sink` (never buffered); an item over its limit is skipped (`:item_too_large`), unread. A `ctx` (from
     `:on_header`) carrying `attachment_limits: %{attachment: n, minidump: n}` lowers or raises the two attachment
     limits (per environment, `Ket.Crashes.Settings`), never above 100 MiB.
-  - `session`, `sessions`, `ket.session`, `feedback`, `user_report` and `ket.feedback` are accepted and skipped
-    unread (`:deferred_item`: release health and feedback land with #87 and #90); any other type (transactions,
+  - `ket.session` (4 KiB), `session` and `sessions` (64 KiB) are kept JSON items (release health, #87);
+  - `feedback`, `user_report` and `ket.feedback` are accepted and skipped
+    unread (`:deferred_item`: feedback lands with #90); any other type (transactions,
     profiles, replays, check-ins, ...) is skipped unread and counted as `:unsupported_item`.
 
   A JSON payload is only framed here (decoding is `Ket.Crashes.Normalize`), so malformed JSON in one item never
@@ -40,9 +41,17 @@ defmodule Ket.Crashes.Envelope do
   @max_line 65_536
   @max_items 100
   @mib 1024 * 1024
-  @json %{"event" => @mib, "ket.crash" => @mib, "client_report" => 16 * 1024}
+  # release-health session items (06 §2.2.1, #87): `Ket.Crashes.Sessions`
+  @json %{
+    "event" => @mib,
+    "ket.crash" => @mib,
+    "client_report" => 16 * 1024,
+    "ket.session" => 4 * 1024,
+    "session" => 64 * 1024,
+    "sessions" => 64 * 1024
+  }
   @events ~w(event ket.crash)
-  @deferred ~w(session sessions ket.session feedback user_report ket.feedback)
+  @deferred ~w(feedback user_report ket.feedback)
   @attachment_max 20 * @mib
   @minidump_max 100 * @mib
 

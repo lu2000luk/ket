@@ -282,6 +282,8 @@ Ordering: per issue there is no ordering guarantee across nodes. Regression dete
 
 Reprocessing [v1]: on artifact upload, `Ket.Crashes.Jobs.Reprocess` (Oban `symbolicate` queue, unique per `{env, release}`) selects `crash_occurrences` with `symbolication IN ('missing','failed')` for that release in the last 7 days (LIMIT 10k). It re-runs steps 2–3 from `raw_payload` and inserts a new row with the same `id`. The table is a `ReplacingMergeTree(version)` keyed on id within the sort key (§2.12.1), so the newer version wins. When re-grouping moves the occurrence to a new issue, the old issue's counters converge through the CH stats (they are derived from occurrences).
 
+As built (Milestone E, #87): the pipeline is the `prepare` step of the edge node's `crash_occurrences` batcher (`Ket.Ingest.Batcher` option, wired by `Ket.Roles` through `Ket.Ingest.WAL.children/2`), not a separate consumer: the batcher reads the `crash_raw` records, `Ket.Crashes.Pipeline.prepare/2` groups each one (steps 1, 3, 6; step 2 is a seam for #86) before it is encoded, and the batcher's checkpoint after the ClickHouse insert is step 11. Grouping is deterministic, so a replayed batch encodes to the same rows and the insert dedupe token holds. Step 4-5 go to `Ket.Crashes.IssueWriter` (casts, a 250 ms coalesced transaction per 500 issues); the regression check runs inside that transaction against the issue row (no separate `IssueState` cache), which reports `{:issue_created, env, id}` / `{:issue_regressed, env, id, release}` on PubSub `iss:<env_id>` for #88's alerts. The `$crash` slim event is buffered by the writer and sent through `Ket.Ingest.ingest_internal/3` (event uuid = crash id, so a replay dedupes). A record that fails to process stays ungrouped (zero `issue_id`).
+
 ### 2.5 Symbolication (`ket-symbolizer`)
 
 #### 2.5.1 Decision
@@ -381,6 +383,8 @@ v1 additions (all compiled into the env snapshot and versioned via `config_versi
 
 New-issue storm guard: when an env sees > 100 new issue ids in 60 s (counter in `Ket.Shard` owner `{env_id, :crash_new_issues}`), further new fingerprints in that window are assigned to a per-env catch-all issue `fingerprint = "overflow"`. A banner explains that grouping is degraded (prevents an app-DB write storm from random messages).
 
+As built (Milestone E, #87): the components are as listed, plus: a server-side fingerprint rule wins over the SDK `fingerprint`; `{{ type }}`, `{{ value }}`, `{{ transaction }}` and `{{ level }}` expand too; native events without exception frames use the crashed thread's frames; an exception without frames contributes `level`, `type` and the normalized value; pnpm's `node_modules/.pnpm/<pkg>@<ver>` collapses like `node_modules/<pkg>@<ver>`. `fingerprint` is stored as 32 hex chars in the app DB; `iss_` is `Ket.ID.derive_issue(env_id, fingerprint)` (01 §4.2, the version is inside the fingerprint hash). Rules live in the environment's `settings.crash_grouping` (`fingerprint_rules`, `stack_rules`, `ownership_rules`), cached per node for 10 s with PubSub invalidation, together with the merge map. The storm guard counts ids new to the node (an ETS table preloaded with the issues seen in the last hour) per env and minute, not a `Ket.Shard` owner; the catch-all issue's fingerprint is the hash of `["ket:overflow"]` and issue views carry `overflow: true` for the banner. The golden corpus is the recorded Sentry SDK events plus hand-built cases (`test/fixtures/grouping`), not 5k traces.
+
 ### 2.7 Issues, releases, regressions, release health
 
 #### 2.7.1 Issue state machine
@@ -418,6 +422,9 @@ On an occurrence for a `resolved` issue:
 - Row in CH `release_sessions` (§2.12.1). The enum order is chosen so that `max(status)` is the worst status.
 - Crash-free sessions = `1 - uniqIf(session_id, worst = 'crashed') / uniq(session_id)` over the window. Crash-free users is the same over `user_id`. Served from the `release_health_daily` aggregate. `uniq` is approximate (HLL, ~1–2 % error) and is labeled "≈" in the UI. Exact values are available for ranges ≤ 7 days via `uniqExact` on the raw table.
 - Analytics sessions (`ses_`, analytics plan) and release-health sessions share the same `session_id` when the SDK has one. Release-health status tracking is an addition, not a second session concept.
+
+
+As built (Milestone E, #87): `in_next_release` is stored as `{mode: in_next_release, release: <the issue's last release at resolve>}` and regresses on an occurrence after the resolve from a newer release (without a known release it is stored as `now`); `in_release R` regresses on an occurrence after the resolve from a release ordered after R. Releases are created by the issue writer from crashes and session items. Session items (`session`, `sessions`, `ket.session`) are parsed at the edge (`Ket.Crashes.Sessions`) into `{:crash_session, columns}` WAL entries for the `release_sessions` batcher; a Sentry `ok` update with errors counts as `errored`, and `sessions` aggregates become one row per counted session with a deterministic synthetic id (at most 1000 per item, the rest counted as `session_dropped`). `release_health_daily` (CH 0087) is fed by a materialized view. Added (Milestone E): `ignored_at` and `merged_into_id` on `issues`, `issues.links` for tracker links, the sweep job `Ket.Crashes.Jobs.IgnoreConditions` (every minute; also ages `new` and `regressed` to `ongoing` after 7 days).
 
 ### 2.8 Breadcrumbs, context and attachments
 
@@ -748,6 +755,9 @@ Every Op here is in the Op registry, so it is served by the secret-key app REST 
 | `crash_alert_rules.create/update/delete/list/test` | `alerts:write` / `alerts:read` | delete: destructive | `test` sends a sample notification |
 | `grouping_rules.update` | `issues:admin` | production | `dry_run` returns the regroup preview |
 | `crashes.reprocess` | `issues:admin` | always | v1 |
+
+
+Added (Milestone E, #87): `issues.activities` (`issues:read`, paged), `issues.link` (`issues:write`, GitHub / Linear / Jira / other URLs, at most 20), `releases.deploys` (`releases:read`, env deploy markers), `grouping_rules.get` (`issues:read`), `ownership_rules.get` / `ownership_rules.update` (`issues:read` / `issues:admin`), and an `issue_id` filter on `crashes.list`. `issues.merge` has risk `destructive` (no unmerge). Not built here: `crash_alert_rules.*` (#88), `attachments.get` (#89), `artifacts.*` and `crashes.reprocess` (#86). `issue_stats_hourly` is not built: issue counts read `crash_occurrences` directly, whose sort key starts with `(env_id, issue_id)`.
 
 Decided (formerly open)
 - Deterministic UUIDv8 issue ids for `iss_` only (C4, ADR-03).
