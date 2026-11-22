@@ -78,7 +78,11 @@ export function JsonTree({ value, label }: { value: unknown; label: string }) {
           {copied ? t("scratch.copied") : t("scratch.copy")}
         </Button>
       </div>
-      <div className="min-h-0 overflow-auto rounded-md border bg-muted p-3 font-mono text-xs">
+      <div
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable box must be keyboard scrollable
+        tabIndex={0}
+        className="min-h-0 overflow-auto rounded-md border bg-muted p-3 font-mono text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
         {raw ? (
           <pre className="whitespace-pre-wrap break-all">{text}</pre>
         ) : (

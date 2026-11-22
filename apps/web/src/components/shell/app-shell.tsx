@@ -128,7 +128,8 @@ export function AppShell({
         scope={scope}
         onRunOp={(name) => setRunner({ open: true, name })}
         onShortcuts={() => setSheet(true)}
-        onScratchpad={() => setScratch(true)}
+        // not on the scratchpad page: a second instance would share (and on close dispose) its editor model
+        onScratchpad={pathname === `${base}/scratchpad` ? undefined : () => setScratch(true)}
       />
       {scope.org && scope.project && scope.env && (
         <Dialog open={scratch} onOpenChange={setScratch}>

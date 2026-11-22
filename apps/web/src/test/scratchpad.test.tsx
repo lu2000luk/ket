@@ -296,3 +296,101 @@ describe("Open in scratchpad", () => {
     expect(src.value.split("\n")[0]).toBe('const f = await utils.scratchpad.flag("new-ui");');
   });
 });
+
+describe("/scratchpad review fixes", () => {
+  it("cancels a live run when the scratchpad unmounts", async () => {
+    const ch = channel();
+    let cancelled: OpInput | null = null;
+    const a = api(
+      {
+        "scripts.scratch_cancel": (i: OpInput) => {
+          cancelled = i;
+          return { ok: true };
+        },
+      } as Ops,
+      { [path("env_staging")]: () => ch.iter() },
+    );
+    const { findByRole, getByRole, findByText, user, unmount } = renderRoute(`${STG}/scratchpad`, {
+      api: a,
+    });
+    await findByRole("textbox", { name: "Scratch source" }, SLOW);
+    await user.click(getByRole("button", { name: "Run" }));
+    ch.push(ev("log", { message: "working", t_us: 5 }));
+    expect(await findByText("working")).toBeTruthy();
+    unmount();
+    await waitFor(() => expect(cancelled).toEqual({ env_id: "env_staging", run_id: "scr_run_1" }));
+  });
+
+  it("does not offer the overlay on the scratchpad page itself", async () => {
+    const { findByRole, queryByRole, user } = renderRoute(`${STG}/scratchpad`, { api: api() });
+    await findByRole("textbox", { name: "Scratch source" }, SLOW);
+    await user.click(await findByRole("button", { name: /Search/ }));
+    await findByRole("dialog");
+    expect(queryByRole("option", { name: /Open scratchpad/ })).toBeNull();
+  });
+
+  it("keeps a context scratch's draft under its own key", async () => {
+    const { findByRole } = renderRoute(`${STG}/scratchpad?kind=user&id=usr_ada`, { api: api() });
+    const src = await findByRole("textbox", { name: "Scratch source" }, SLOW);
+    fireEvent.change(src, { target: { value: "return 7;" } });
+    await waitFor(() =>
+      expect(localStorage.getItem("ket.scratchpad.draft.env_staging.user.usr_ada")).toBe(
+        "return 7;",
+      ),
+    );
+  });
+
+  it("renders only the newest 500 console lines and is keyboard scrollable", async () => {
+    const many = Array.from({ length: 600 }, (_, i) =>
+      ev("log", { message: `line ${i}`, t_us: i }),
+    );
+    const a = api({}, { [path("env_staging")]: () => [...many, ev("done", { outcome: "ok" })] });
+    const { findByRole, getByRole, findByText, user } = renderRoute(`${STG}/scratchpad`, {
+      api: a,
+    });
+    await findByRole("textbox", { name: "Scratch source" }, SLOW);
+    await user.click(getByRole("button", { name: "Run" }));
+    expect(await findByText(/^101 earlier lines not shown/)).toBeTruthy();
+    const log = getByRole("log", { name: "Console" });
+    expect(log.getAttribute("tabindex")).toBe("0");
+    expect(within(log).getByText("line 599")).toBeTruthy();
+    expect(within(log).queryByText("line 99")).toBeNull();
+  });
+
+  it("shows a non-ok outcome as failed and flags a truncated result", async () => {
+    const a = api(
+      {},
+      {
+        [path("env_staging")]: () => [
+          ev("result", { value: { part: 1 }, truncated: true }),
+          ev("done", { outcome: "timeout", cpu_us: 1, wall_us: 2 }),
+        ],
+      },
+    );
+    const { findByRole, getByRole, findByText, user } = renderRoute(`${STG}/scratchpad`, {
+      api: a,
+    });
+    await findByRole("textbox", { name: "Scratch source" }, SLOW);
+    await user.click(getByRole("button", { name: "Run" }));
+    const badge = await findByText("Failed", { selector: "[data-slot=badge]" });
+    expect(badge.parentElement?.textContent).toContain("timeout");
+    await user.click(getByRole("tab", { name: "Result" }));
+    expect(await findByText(/Truncated at 1 MiB/)).toBeTruthy();
+  });
+
+  it("ignores Mod+Enter in its dialogs and on an empty source", async () => {
+    const a = api();
+    const { findByRole, getByRole, user } = renderRoute(`${STG}/scratchpad`, { api: a });
+    const src = await findByRole("textbox", { name: "Scratch source" }, SLOW);
+    await user.click(getByRole("button", { name: "Save as script" }));
+    const dialog = await findByRole("dialog");
+    fireEvent.keyDown(within(dialog).getByLabelText("Script name"), {
+      key: "Enter",
+      ctrlKey: true,
+    });
+    await user.keyboard("{Escape}");
+    fireEvent.change(src, { target: { value: "   " } });
+    fireEvent.keyDown(src, { key: "Enter", ctrlKey: true });
+    expect(runs(a)).toHaveLength(0);
+  });
+});

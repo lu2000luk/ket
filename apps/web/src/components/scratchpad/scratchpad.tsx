@@ -4,7 +4,7 @@
 // Used by the `/scratchpad` page and the command-palette overlay, so it takes its scope as props.
 import { useNavigate } from "@tanstack/react-router";
 import { Play, Square, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { CodeEditor } from "@/components/scripts/editor-loader";
 import { ChoiceField, ConfirmDialog, JsonField, parseJson } from "@/components/scripts/parts";
 import { Spans } from "@/components/scripts/test-panel";
@@ -54,13 +54,16 @@ import { JsonTree } from "./json-tree";
 type Status = "idle" | "starting" | "running" | "cancelling" | "done" | "error" | "cancelled";
 const LIVE = new Set<Status>(["starting", "running", "cancelling"]);
 const KINDS: EntryKind[] = ["log", "call", "result", "error", "done"];
-// shortcut: the console keeps the newest 5,000 lines; window it (like the live tail) if runs log more
+// the console keeps the newest 5,000 events and renders the last 500 of them
 const ENTRY_MAX = 5000;
+const RENDER_MAX = 500;
 
-const draftKey = (envId: string) => `ket.scratchpad.draft.${envId}`;
-function loadDraft(envId: string): string | null {
+// a context scratch keeps its own draft, so an overlay closed by Esc or an outside click loses nothing
+const draftKey = (envId: string, ctx?: ScratchContext) =>
+  `ket.scratchpad.draft.${envId}${ctx ? `.${ctx.kind}.${ctx.id}` : ""}`;
+function loadDraft(key: string): string | null {
   try {
-    return localStorage.getItem(draftKey(envId));
+    return localStorage.getItem(key);
   } catch {
     return null;
   }
@@ -85,9 +88,8 @@ export function Scratchpad({
   const prod = env.kind === "production";
   const [context, setContext] = useState<ScratchContext | undefined>(initialContext);
   // a page context prefills its loader line; otherwise the last unsent draft of this env comes back
-  const [source, setSource] = useState(() =>
-    initialContext ? prefill(initialContext) : (loadDraft(env.id) ?? prefill()),
-  );
+  const draft = draftKey(env.id, initialContext);
+  const [source, setSource] = useState(() => loadDraft(draft) ?? prefill(initialContext));
   const [lang, setLang] = useState<"ts" | "js">("ts");
   const [allowWrites, setAllowWrites] = useState(false);
   const [timeoutS, setTimeoutS] = useState(String(DEFAULT_TIMEOUT_MS / 1000));
@@ -103,16 +105,30 @@ export function Scratchpad({
   const stream = useRef<AbortController | null>(null);
   const statusRef = useRef(status);
   statusRef.current = status;
+  const runIdRef = useRef(runId);
+  runIdRef.current = runId;
+  const alive = useRef(true);
+  const writesHelp = useId();
 
-  useEffect(() => () => stream.current?.abort(), []);
+  // leaving mid-run (overlay closed, navigation) cancels the run: nobody would see it or be able to stop it
+  // biome-ignore lint/correctness/useExhaustiveDependencies: unmount only
   useEffect(() => {
-    if (initialContext) return;
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      stream.current?.abort();
+      const id = runIdRef.current;
+      if (id && LIVE.has(statusRef.current))
+        api.op(SCRATCH_OPS.cancel, { env_id: env.id, run_id: id }).catch(() => {});
+    };
+  }, []);
+  useEffect(() => {
     try {
-      localStorage.setItem(draftKey(env.id), source);
+      localStorage.setItem(draft, source);
     } catch {
       // blocked storage: the draft just is not kept
     }
-  }, [env.id, source, initialContext]);
+  }, [draft, source]);
 
   const allowed = can(project, SCRATCH_PERMISSION);
   const live = LIVE.has(status);
@@ -128,10 +144,25 @@ export function Scratchpad({
     const ctl = new AbortController();
     stream.current = ctl;
     let seq = 0;
+    // events are buffered and flushed once per frame: a logging loop must not re-render per line
+    let buf: Entry[] = [];
+    let frame = 0;
+    const flush = () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      if (!buf.length || ctl.signal.aborted) return;
+      const batch = buf;
+      buf = [];
+      setEntries((xs) => {
+        const all = xs.concat(batch);
+        return all.length > ENTRY_MAX ? all.slice(-ENTRY_MAX) : all;
+      });
+    };
     const add = (event: string, data: unknown) => {
       const e = toEntry(seq++, event, data, startedAt);
-      if (e) setEntries((xs) => (xs.length >= ENTRY_MAX ? [...xs.slice(1), e] : [...xs, e]));
-      return e;
+      if (!e) return;
+      buf.push(e);
+      if (!frame) frame = requestAnimationFrame(flush);
     };
     try {
       for await (const m of api.sse(streamPath(env.id, id), {
@@ -141,17 +172,20 @@ export function Scratchpad({
       })) {
         add(m.event, m.data);
         if (m.event === "done") {
+          flush();
           const outcome = (m.data as { outcome?: string } | null)?.outcome;
+          // timeout, memory/cpu limit, killed... are failures, not a green Done
           setStatus(
             outcome === "cancelled" || statusRef.current === "cancelling"
               ? "cancelled"
-              : outcome === "error"
+              : outcome && outcome !== "ok"
                 ? "error"
                 : "done",
           );
           return;
         }
       }
+      flush();
       if (LIVE.has(statusRef.current)) setStatus("done");
     } catch (e) {
       if (ctl.signal.aborted) return;
@@ -162,12 +196,13 @@ export function Scratchpad({
         message: errorMessage(e),
         details: err?.details,
       });
+      flush();
       setStatus(statusRef.current === "cancelling" ? "cancelled" : "error");
     }
   }
 
   async function run(confirmed = false) {
-    if (live || !allowed || timeoutBad || !parsedArgs.ok) return;
+    if (live || !allowed || timeoutBad || !parsedArgs.ok || !source.trim()) return;
     if (allowWrites && prod && !confirmed) return setConfirming(true);
     setConfirming(false);
     setProblem(null);
@@ -182,6 +217,11 @@ export function Scratchpad({
     const startedAt = Date.now();
     try {
       const out = await api.op<{ run_id: string }>(SCRATCH_OPS.run, input);
+      if (!alive.current) {
+        // unmounted while starting: nobody follows this run
+        api.op(SCRATCH_OPS.cancel, { env_id: env.id, run_id: out.run_id }).catch(() => {});
+        return;
+      }
       setRunId(out.run_id);
       setStatus("running");
       setRecent(pushRecent(env.id, { source, lang, context, at: startedAt }));
@@ -239,8 +279,13 @@ export function Scratchpad({
     <div
       className={cn("grid min-h-0 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]", className)}
       onKeyDownCapture={(e) => {
-        // Mod+Enter runs from anywhere in the scratchpad, Monaco included (it would insert a line)
-        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+        // Mod+Enter runs from anywhere in the scratchpad, Monaco included (it would insert a line), but not from
+        // its dialogs (their portals bubble through this tree)
+        if (
+          e.key === "Enter" &&
+          (e.metaKey || e.ctrlKey) &&
+          !(e.target as Element).closest?.("[role=dialog],[role=alertdialog]")
+        ) {
           e.preventDefault();
           e.stopPropagation();
           void run();
@@ -298,7 +343,7 @@ export function Scratchpad({
                 checked={allowWrites}
                 onCheckedChange={setAllowWrites}
                 disabled={live}
-                aria-describedby="scratch-writes-help"
+                aria-describedby={writesHelp}
               />
               {t("scratch.allow_writes")}
             </FieldLabel>
@@ -312,7 +357,7 @@ export function Scratchpad({
             {t("scratch.save_as_script")}
           </Button>
         </div>
-        <p id="scratch-writes-help" className="text-muted-foreground text-xs">
+        <p id={writesHelp} className="text-muted-foreground text-xs">
           {allowWrites
             ? t(prod ? "scratch.writes_on_production" : "scratch.writes_on", { env: env.name })
             : t("scratch.writes_off")}
@@ -373,6 +418,9 @@ export function Scratchpad({
       <section aria-label={t("scratch.output")} className="flex min-h-0 min-w-0 flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2 text-sm" aria-live="polite">
           {statusBadge}
+          {status === "error" && done && typeof done.data.outcome === "string" && (
+            <span className="text-destructive-foreground text-xs">{done.data.outcome}</span>
+          )}
           {runId && (
             <code
               className="min-w-0 max-w-full truncate text-muted-foreground text-xs"
@@ -406,6 +454,11 @@ export function Scratchpad({
             <Console entries={entries} />
           </TabsPanel>
           <TabsPanel value="result" className="mt-3">
+            {result?.data.truncated ? (
+              <p role="note" className="mb-2 text-sm text-warning-foreground">
+                {t("scratch.result_truncated")}
+              </p>
+            ) : null}
             {result ? (
               <JsonTree
                 value={"value" in result.data ? result.data.value : result.data}
@@ -467,9 +520,11 @@ const fmtT = (us: number) =>
 
 function Console({ entries }: { entries: Entry[] }) {
   const [hidden, setHidden] = useState<Set<EntryKind>>(() => new Set());
-  const list = useRef<HTMLOListElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
-  const shown = entries.filter((e) => !hidden.has(e.kind));
+  const matching = entries.filter((e) => !hidden.has(e.kind));
+  const shown = matching.length > RENDER_MAX ? matching.slice(-RENDER_MAX) : matching;
+  const older = matching.length - shown.length;
   const counts = Object.fromEntries(KINDS.map((k) => [k, 0])) as Record<EntryKind, number>;
   for (const e of entries) counts[e.kind]++;
 
@@ -478,7 +533,7 @@ function Console({ entries }: { entries: Entry[] }) {
   useEffect(() => {
     const el = list.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [shown.length]);
+  }, [entries, hidden]);
 
   return (
     <div className="flex flex-col gap-2">
@@ -506,18 +561,27 @@ function Console({ entries }: { entries: Entry[] }) {
       {entries.length === 0 ? (
         <p className="text-muted-foreground text-sm">{t("scratch.console_empty")}</p>
       ) : (
-        <ol
+        // a div: role=log on an <ol> would orphan its items; live=off so a logging loop does not flood readers
+        <div
           ref={list}
           role="log"
+          aria-live="off"
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable box must be keyboard scrollable
+          tabIndex={0}
           aria-label={t("scratch.console")}
           onScroll={(e) => {
             const el = e.currentTarget;
             stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
           }}
-          className="flex max-h-[50vh] flex-col overflow-auto rounded-md border bg-muted p-2 font-mono text-xs"
+          className="flex max-h-[50vh] flex-col overflow-auto rounded-md border bg-muted p-2 font-mono text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
+          {older > 0 && (
+            <p className="py-0.5 text-muted-foreground">
+              {t("scratch.console_older", { n: older })}
+            </p>
+          )}
           {shown.map((e) => (
-            <li
+            <div
               key={e.seq}
               data-kind={e.kind}
               className={cn(
@@ -548,9 +612,9 @@ function Console({ entries }: { entries: Entry[] }) {
                     </span>
                   )}
               </span>
-            </li>
+            </div>
           ))}
-        </ol>
+        </div>
       )}
     </div>
   );
