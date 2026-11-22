@@ -128,3 +128,25 @@ re-sets the password, so nodes on the old key would fail their logins).
 SQL exports run as the per-environment ClickHouse user `ket_sqlx_<env>` with the settings profile `ket_sql_export` (created next to `ket_sql`, see the previous section): 10 million rows, 30 minutes, 10 GiB of result. The Ket ClickHouse user needs the same access-management grants it already needs for the SQL editor.
 
 Batch exports to `http` destinations are POSTed by ClickHouse itself (`url()`), and every destination host is checked by the egress guard first; set `KET_EXPORTS_ALLOW_PRIVATE_NETWORK=true` for a destination inside your network.
+
+## Encryption keys for secrets (`KET_ENCRYPTION_KEYS`, `KET_KMS_URI`)
+
+Script secrets are stored encrypted with a per-record data key, wrapped by a key-encryption key (01 §13).
+
+- **Keyring** (default): `KET_ENCRYPTION_KEYS=k1:<base64 of 32 bytes>[,k0:…]`. The first entry wraps new data
+  keys; every listed kid can still unwrap. Generate one with `echo "k2:$(openssl rand -base64 32)"`.
+- **KMS** (optional): `KET_KMS_URI` = `awskms://<key ARN>`, `gcpkms://projects/<p>/locations/<l>/keyRings/<r>/cryptoKeys/<k>`
+  or `vault://<host>[:port]/<mount>/keys/<name>` (Vault transit). Credentials come from the provider's usual env vars
+  (`AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `AWS_SESSION_TOKEN`; `GOOGLE_APPLICATION_CREDENTIALS` or the
+  metadata server; `VAULT_TOKEN`). New data keys are wrapped by the KMS; keep the keyring set until nothing uses it.
+
+Rotating the keyring (or moving to a KMS):
+
+1. Prepend the new key (`KET_ENCRYPTION_KEYS=k2:…,k1:…`) or set `KET_KMS_URI`, and restart every node.
+2. Call `POST /api/v1/orgs/<org>/vault/rewrap` (Op `vault.rewrap`; it also runs daily at 04:41 UTC). It re-wraps the
+   data keys only; payloads are untouched.
+3. Check `GET /api/v1/orgs/<org>/vault` (Op `vault.status`) until `rewrap_pending` is 0 and the old kid wraps no
+   values, then drop the old key and restart.
+
+`unreadable` above 0 means a key was removed while values still used it: put it back. Store the keys outside the
+backup set; a database backup is useless without them.
