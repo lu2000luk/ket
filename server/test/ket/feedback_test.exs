@@ -443,7 +443,8 @@ defmodule Ket.FeedbackTest do
       cfg = body(conn)
       assert cfg["kinds"] == Settings.builtin_kinds() and length(cfg["sentiment_options"]) == 3
       assert [etag] = get_resp_header(conn, "etag")
-      assert get_resp_header(conn, "cache-control") == ["max-age=60"]
+      assert get_resp_header(conn, "cache-control") == ["private, max-age=60"]
+      assert get_resp_header(conn, "vary") == ["authorization"]
 
       assert get("/i/v1/feedback/config?k=" <> c.pk, [{"if-none-match", etag}]).status == 304
       assert get("/i/v1/feedback/config", []).status == 401
@@ -662,6 +663,134 @@ defmodule Ket.FeedbackTest do
                c.fx.w,
                "SELECT tags FROM #{c.fx.db}.feedback FINAL WHERE uuid = '#{uuid}'"
              ).rows == [[["t"]]]
+    end
+  end
+
+  describe "review fixes (e90)" do
+    test "NUL bytes are stripped from text and refused in metadata; the crash is still written",
+         c do
+      crash = ~s({"exception":{"values":[{"type":"TypeError","value":"x"}]}})
+      header = ~s({"event_id":"9ec79c33ec9942ab8353589fcb2e04dc"})
+      nul = fb(%{"message" => "a\u0000b", "user" => %{"app_user_id" => "u\u0000"}})
+
+      body =
+        envelope([~s({"type":"event"}), crash, item("ket.feedback", nul)], header)
+
+      conn = post("/i/v1/envelope", body, [{"authorization", "Bearer " <> c.pk}])
+      assert %{"accepted" => 1, "feedback" => [%{"id" => id}]} = body(conn)
+      assert {row(id).message, row(id).app_user_id} == {"ab", "u"}
+
+      conn = send_feedback(c, fb(%{"metadata" => %{"k" => "x\u0000"}}))
+      assert conn.status == 400 and body(conn)["code"] == "invalid_input"
+    end
+
+    test "row ids are minted server side; the client id dedupes per env only", c do
+      fid = "ffffffff-ffff-ffff-ffff-ffffffffffff"
+      %{"feedback" => [%{"id" => a}]} = body(send_feedback(c, fb(%{"feedback_id" => fid})))
+      assert a != Ket.ID.encode("fbk", Ecto.UUID.dump!(fid))
+      %{"feedback" => [%{"id" => b}]} = body(send_feedback(c, fb()))
+
+      # newest first despite the client's max UUID
+      {:ok, %{feedback: [first | _]}} = Ops.run("feedback.list", c.owner, %{"env_id" => c.env.id})
+      assert first.id == b
+
+      assert %{"feedback" => [%{"id" => ^a, "duplicate" => true}]} =
+               body(send_feedback(c, fb(%{"feedback_id" => fid})))
+
+      # the same client id in another env is a new row
+      eu = send_feedback(c, fb(%{"feedback_id" => fid, "email" => "x@y.z"}), [], c.pk_eu)
+      assert %{"feedback" => [%{"id" => other, "duplicate" => false}]} = body(eu)
+      assert other != a
+    end
+
+    test "url keeps only http(s); a non-address email keeps no identifiers when consent is denied",
+         c do
+      %{"feedback" => [%{"id" => a}]} =
+        body(send_feedback(c, fb(%{"url" => "javascript:alert(1)"})))
+
+      assert row(a).url == nil
+      %{"feedback" => [%{"id" => b}]} = body(send_feedback(c, fb(%{"url" => "https://x.io/p"})))
+      assert row(b).url == "https://x.io/p"
+
+      %{"feedback" => [%{"id" => d}]} =
+        body(send_feedback(c, fb(%{"email" => "nope"}), [], c.pk_eu))
+
+      assert {row(d).app_user_id, row(d).contact_email} == {nil, nil}
+    end
+
+    test "screenshots: false and email_field: false bind the edge; duplicates leave no object",
+         c do
+      shot = fn over -> fb(Map.merge(%{"screenshot_attachment" => "s.png"}, over)) end
+      item = shot.(%{})
+
+      %{"feedback" => [%{"id" => a}]} =
+        body(send_feedback(c, item, [attachment("s.png", "image/png", @png)]))
+
+      assert row(a).screenshot_key
+      pngs = fn -> Path.wildcard(Application.get_env(:ket, Ket.Storage)[:root] <> "/**/*.png") end
+      before = pngs.()
+
+      assert %{"feedback" => [%{"duplicate" => true}]} =
+               body(send_feedback(c, item, [attachment("s.png", "image/png", @png)]))
+
+      assert pngs.() == before
+
+      {:ok, _} =
+        Ops.run("feedback_settings.update", c.owner, %{
+          "project_id" => c.prj.id,
+          "screenshots" => false,
+          "email_field" => false
+        })
+
+      conn =
+        send_feedback(c, shot.(%{"email" => "x@y.z"}), [attachment("s.png", "image/png", @png)])
+
+      %{"feedback" => [%{"id" => b}]} = body(conn)
+      assert {row(b).screenshot_key, row(b).contact_email} == {nil, nil}
+      assert File.ls(Spool.dir()) in [{:ok, []}, {:error, :enoent}]
+    end
+
+    test "the config route has a per env and IP bucket", c do
+      codes =
+        for _ <- 1..70,
+            do: get("/i/v1/feedback/config", [{"authorization", "Bearer " <> c.pk}]).status
+
+      assert 200 in codes and 429 in codes
+    end
+
+    test "app_user_id filters need pii:read; bulk edits re-mirror only touched rows", c do
+      viewer = Repo.insert!(%Member{email: "v@b.c"})
+      Repo.insert!(%Membership{org_id: c.owner.org_id, member_id: viewer.id, role: "viewer"})
+      va = %Actor{kind: :member, id: viewer.id, org_id: c.owner.org_id, request_id: "r2"}
+
+      assert {:error, %Error{code: :forbidden}} =
+               Ops.run("feedback.list", va, %{"env_id" => c.env.id, "app_user_id" => "u_1"})
+
+      {:ok, a} = Ops.run("feedback.create", c.owner, %{"env_id" => c.env.id, "message" => "a"})
+      {:ok, b} = Ops.run("feedback.create", c.owner, %{"env_id" => c.eu.id, "message" => "b"})
+      before = length(jobs("Ket.Feedback.Jobs.Submitted"))
+
+      {:ok, %{updated: 1}} =
+        Ops.run("feedback.bulk_update", c.owner, %{
+          "env_id" => c.env.id,
+          "ids" => [a.id, b.id],
+          "tags" => ["t"]
+        })
+
+      assert length(jobs("Ket.Feedback.Jobs.Submitted")) == before + 1
+    end
+
+    test "erase_subject deletes a person's rows and screenshots", c do
+      item = fb(%{"screenshot_attachment" => "s.png", "user" => %{"app_user_id" => "gone"}})
+
+      %{"feedback" => [%{"id" => a}]} =
+        body(send_feedback(c, item, [attachment("s.png", "image/png", @png)]))
+
+      %{"feedback" => [%{"id" => keep}]} = body(send_feedback(c, fb()))
+      %{user_id: uid, screenshot_key: key} = row(a)
+      assert {:ok, 1} = Ket.Feedback.erase_subject(c.env.id, uid)
+      assert Repo.get(Entry, a) == nil and Repo.get(Entry, keep) != nil
+      assert {:error, _} = Ket.Storage.get(key)
     end
   end
 end

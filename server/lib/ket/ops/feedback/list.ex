@@ -1,6 +1,7 @@
 defmodule Ket.Ops.Feedback.List do
   @moduledoc "Op `feedback.list` (06 §3.3, §7): an environment's feedback inbox."
 
+  alias Ket.Error
   alias Ket.Feedback.Inbox
   alias Ket.Ops.Feedback.Item
   alias Ket.Ops.Page
@@ -56,7 +57,7 @@ defmodule Ket.Ops.Feedback.List do
     Satisfaction estimates (source=estimated, never what a user said) are left out unless source=estimated is
     asked for. Each row carries the frozen sentiment {value, label, score}, rating, message, status, priority,
     category, tags, links and has_screenshot; feedback.get adds a screenshot link. email, app_user_id and
-    anonymous_id are null for callers without pii:read.
+    anonymous_id are null for callers without pii:read, who cannot filter by app_user_id either.
     """,
     permission: "feedback:read",
     scope: :environment,
@@ -97,7 +98,14 @@ defmodule Ket.Ops.Feedback.List do
     mask? = not Ket.Authz.can?(actor, "pii:read", target)
     filters = Map.take(Ket.Op.params(input), @filters)
 
-    with {:ok, {rows, next}} <- Inbox.list(target.env_id, filters),
+    with :ok <- pii_filter(mask?, filters),
+         {:ok, {rows, next}} <- Inbox.list(target.env_id, filters),
          do: {:ok, %{feedback: Enum.map(rows, &Inbox.render(&1, mask_pii: mask?)), next: next}}
   end
+
+  # a filter by app_user_id would reveal whether a masked person has feedback
+  defp pii_filter(true, %{app_user_id: v}) when not is_nil(v),
+    do: {:error, Error.new(:forbidden, "filtering by app_user_id needs pii:read")}
+
+  defp pii_filter(_mask?, _filters), do: :ok
 end

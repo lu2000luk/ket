@@ -12,6 +12,8 @@ defmodule Ket.Feedback.Entry do
   schema "feedback" do
     field :env_id, Ket.ID.Type, prefix: "env"
     field :client_id, Ket.ID.Type, prefix: "cli"
+    # the client's feedback id (or Sentry event id), unique per env: dedupe only, never the row id
+    field :client_key, Ecto.UUID
     field :source, :string
     field :kind, :string
     field :rating, :integer
