@@ -18,6 +18,7 @@
 
 #[cfg(feature = "nif")]
 mod nif;
+pub mod pdf;
 #[cfg(test)]
 mod tests;
 

@@ -9,6 +9,9 @@ defmodule Ket.Native do
   `reason` in `:bad_length | :bad_shape | :non_finite | :too_much_work | :bad_argument | :singular`. A call
   above `max_work/0` multiply-adds answers `:too_much_work`. Each row kernel has a `_dirty` twin on a dirty CPU
   scheduler; the plain one is for work ≤ 1 ms.
+
+  Added (#163): `pdf_text/3` extracts the text of a PDF's first pages (lopdf) on a dirty CPU scheduler for the AI
+  `file-parser` plugin (`Ket.AI.Plugins.FileParser`); `reason` is then `:bad_pdf`.
   """
   use Boundary, deps: [], exports: []
   use Rustler, otp_app: :ket, crate: "ket_native"
@@ -52,6 +55,9 @@ defmodule Ket.Native do
   # {:ok, probabilities}
   def logreg_predict(_x, _d, _w), do: nif()
   def logreg_predict_dirty(_x, _d, _w), do: nif()
+
+  # {:ok, text, pages, pages_read, truncated} | {:error, :bad_pdf}; dirty CPU (AI file-parser plugin, 04 §25.2)
+  def pdf_text(_pdf, _max_pages, _max_bytes), do: nif()
 
   defp nif, do: :erlang.nif_error(:nif_not_loaded)
 end

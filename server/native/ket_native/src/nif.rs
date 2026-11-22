@@ -21,6 +21,7 @@ mod atoms {
         too_much_work,
         bad_argument,
         singular,
+        bad_pdf,
     }
 }
 
@@ -361,6 +362,27 @@ fn logreg_predict_nif<'a>(env: Env<'a>, x: Binary, d: usize, w: Binary) -> Term<
 #[rustler::nif(name = "logreg_predict_dirty", schedule = "DirtyCpu")]
 fn logreg_predict_dirty_nif<'a>(env: Env<'a>, x: Binary, d: usize, w: Binary) -> Term<'a> {
     reply(env, predict_run(&x, d, &w), |p| vec![f32_bin(env, &p)])
+}
+
+// --- pdf_text (AI file-parser plugin, 04 §25.2) ---
+
+#[rustler::nif(name = "pdf_text", schedule = "DirtyCpu")]
+fn pdf_text_nif<'a>(env: Env<'a>, pdf: Binary, max_pages: u32, max_bytes: usize) -> Term<'a> {
+    match crate::pdf::pdf_text(&pdf, max_pages, max_bytes) {
+        Ok(p) => make_tuple(
+            env,
+            &[
+                atoms::ok().encode(env),
+                p.text.encode(env),
+                p.pages.encode(env),
+                p.read.encode(env),
+                p.truncated.encode(env),
+            ],
+        ),
+        Err(crate::pdf::PdfError::BadPdf) => {
+            make_tuple(env, &[atoms::error().encode(env), atoms::bad_pdf().encode(env)])
+        }
+    }
 }
 
 rustler::init!("Elixir.Ket.Native");

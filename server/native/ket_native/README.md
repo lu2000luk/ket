@@ -20,9 +20,11 @@ Kernels (`src/lib.rs`, pure; `src/nif.rs`, terms):
 | `moments_accumulate`, `moments_finalize` | mean and covariance with a pairwise (Chan) merge across chunks |
 | `power_iterate` | PCA: power iteration with deflation on the D × D covariance |
 | `logreg_accumulate`, `logreg_step`, `logreg_predict` | L2 logistic regression by Newton steps (propensity, 05 §8.6.3) |
+| `pdf_text` (`src/pdf.rs`) | text of a PDF's first pages, capped, on lopdf (MIT): the AI `file-parser` plugin's `pdf-text` engine (04 §25.2) |
 
 Rules (same as `ket_wire`): `#![forbid(unsafe_code)]`, `panic = "unwind"`, no `unwrap`/`expect`/`panic!` outside
-tests, `cargo deny` (`deny.toml`), `cargo audit`, `clippy -D warnings`, a fuzz target over every input parser. The
+tests, `cargo deny` (`deny.toml`), `cargo audit`, `clippy -D warnings`, a fuzz target over every input parser
+(`kernels`, `pdf_text`). The
 Elixir oracle `server/test/support/behavior_kernels_oracle.ex` mirrors every kernel; `server/test/ket/behavior/
 kernels_test.exs` compares them on StreamData properties.
 
