@@ -1,0 +1,326 @@
+defmodule KetWeb.OpsRouterTest do
+  # 01 §9.3, 08 §3.1: `/api/v1` generated from the Op registry, through `KetWeb.PathDispatch` like production.
+  # Shares the key cache, the rate-limit table and the app env: not async.
+  use Ket.RepoCase, async: false
+
+  alias Ket.Ingest.RateLimit
+  alias Ket.{Keys, Ops, Tenancy}
+  alias KetWeb.OpsRouter
+
+  # --- parity (the `parity` CI rule: every Op has a REST route) -------------------------------------------------
+
+  describe "parity" do
+    test "every Op is matched at its http method and path" do
+      for op <- Ops.all() do
+        {method, path} = op.http
+        method = method |> Atom.to_string() |> String.upcase()
+
+        segments =
+          for s <- String.split(path, "/", trim: true),
+              do:
+                if(String.starts_with?(s, ":"), do: "v-" <> String.trim_leading(s, ":"), else: s)
+
+        assert {:ok, name, params} = OpsRouter.match(method, segments), "#{op.name}: no route"
+        assert name == op.name, "#{method} #{path} routes to #{name}, not #{op.name}"
+
+        for {k, v} <- params, do: assert(v == "v-" <> k)
+      end
+    end
+
+    test "no two Ops share a method and path shape" do
+      shapes =
+        for {m, segs, name} <- OpsRouter.routes(),
+            do: {{m, Enum.map(segs, &if(is_tuple(&1), do: :param, else: &1))}, name}
+
+      dupes =
+        shapes
+        |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+        |> Enum.filter(fn {_, names} -> length(names) > 1 end)
+
+      assert dupes == []
+      assert length(OpsRouter.routes()) == length(Ops.all())
+    end
+
+    test "every Op route reaches the router through the public listener" do
+      for op <- Ops.all() do
+        {method, path} = op.http
+        path = Regex.replace(~r/:([a-z_]+)/, path, "v-\\1")
+
+        conn = Plug.Test.conn(method, path) |> dispatch()
+
+        assert conn.status == 401, "#{op.name}: #{conn.status} #{conn.resp_body}"
+        assert %{"code" => "unauthenticated"} = Jason.decode!(conn.resp_body)
+      end
+    end
+
+    test "unknown routes and methods" do
+      assert %{status: 404} = Plug.Test.conn(:get, "/api/v1/nope") |> dispatch()
+
+      assert %{status: 405} =
+               Plug.Test.conn(:put, "/api/v1/environments/env_x/flags") |> dispatch()
+    end
+  end
+
+  # --- requests ---------------------------------------------------------------------------------------------------
+
+  setup do
+    on_exit(fn ->
+      Application.delete_env(:ket, OpsRouter)
+      :persistent_term.erase({OpsRouter, :openapi})
+    end)
+
+    :ets.delete_all_objects(RateLimit.table())
+
+    {:ok, org} = Tenancy.create_org(%{slug: "acme", name: "Acme"})
+    {:ok, prj} = Tenancy.create_project(%{org_id: org.id, slug: "app", name: "App"})
+
+    {:ok, env} =
+      Tenancy.create_environment(%{
+        project_id: prj.id,
+        slug: "dev",
+        name: "D",
+        kind: :development
+      })
+
+    {:ok, sk, _} = Keys.issue(%{kind: :sk, org_id: org.id, env_id: env.id, name: "sk"})
+    {:ok, pk, _} = Keys.issue(%{kind: :pk, org_id: org.id, env_id: env.id, name: "pk"})
+
+    {:ok, rest_less, _} =
+      Keys.issue(%{kind: :sk, org_id: org.id, env_id: env.id, name: "git", surfaces: ["git"]})
+
+    %{env: env.id, prj: prj.id, sk: sk, pk: pk, rest_less: rest_less}
+  end
+
+  defp dispatch(conn), do: KetWeb.PathDispatch.call(conn, KetWeb.PathDispatch.init([]))
+
+  defp call(method, path, key, body \\ nil, headers \\ []) do
+    conn =
+      Plug.Test.conn(method, path, body && Jason.encode!(body))
+      |> Plug.Conn.put_req_header("content-type", "application/json")
+
+    conn =
+      if key, do: Plug.Conn.put_req_header(conn, "authorization", "Bearer " <> key), else: conn
+
+    headers
+    |> Enum.reduce(conn, fn {k, v}, c -> Plug.Conn.put_req_header(c, k, v) end)
+    |> dispatch()
+  end
+
+  defp json(conn), do: Jason.decode!(conn.resp_body)
+  defp header(conn, name), do: conn |> Plug.Conn.get_resp_header(name) |> List.first()
+
+  defp create_flag(c, key, headers \\ []) do
+    call(
+      :post,
+      "/api/v1/projects/#{c.prj}/flags",
+      c.sk,
+      %{key: key, name: "F", value_type: "boolean"},
+      headers
+    )
+  end
+
+  test "a read Op with a secret key: output, request id, rate-limit headers", c do
+    conn =
+      call(:get, "/api/v1/environments/#{c.env}/flags?limit=10", c.sk, nil, [
+        {"x-request-id", "req-1"}
+      ])
+
+    assert conn.status == 200, conn.resp_body
+    assert %{"flags" => [], "next" => nil} = json(conn)
+    assert header(conn, "content-type") =~ "application/json"
+    assert header(conn, "x-request-id") == "req-1"
+    assert header(conn, "ratelimit-limit") == "100"
+    assert header(conn, "ratelimit-remaining") == "99"
+  end
+
+  test "a write Op takes the JSON body, path params from the path; audited with the request id",
+       c do
+    conn = create_flag(c, "checkout", [{"x-request-id", "req-create"}])
+    assert conn.status == 200, conn.resp_body
+    assert %{"key" => "checkout", "project_id" => prj} = json(conn)
+    assert prj == c.prj
+
+    assert Repo.exists?(
+             from(a in "audit_entries",
+               where: a.request_id == "req-create" and a.op == "flags.create"
+             )
+           )
+
+    conn = call(:get, "/api/v1/environments/#{c.env}/flags/checkout", c.sk)
+    assert %{"key" => "checkout", "env_id" => env} = json(conn)
+    assert env == c.env
+  end
+
+  test "errors are problem+json with code, details and request_id", c do
+    conn =
+      call(:post, "/api/v1/projects/#{c.prj}/flags", c.sk, %{key: "x", nope: 1}, [
+        {"x-request-id", "req-bad"}
+      ])
+
+    assert conn.status == 400
+    assert header(conn, "content-type") =~ "application/problem+json"
+
+    assert %{
+             "type" => "urn:ket:error:invalid_input",
+             "code" => "invalid_input",
+             "status" => 400,
+             "request_id" => "req-bad",
+             "details" => %{"errors" => [_ | _]}
+           } = json(conn)
+
+    conn = call(:get, "/api/v1/environments/#{c.env}/flags/missing", c.sk)
+    assert conn.status == 404
+    assert %{"code" => "not_found", "request_id" => rid} = json(conn)
+    assert rid == header(conn, "x-request-id")
+
+    conn = Plug.Test.conn(:post, "/api/v1/projects/#{c.prj}/flags", "[1]") |> auth(c.sk)
+    assert %{status: 400} = dispatch(conn)
+  end
+
+  defp auth(conn, key), do: Plug.Conn.put_req_header(conn, "authorization", "Bearer " <> key)
+
+  test "credentials: missing, unknown, a public key, a key without the rest surface", c do
+    conn = call(:get, "/api/v1/environments/#{c.env}/flags", nil)
+    assert conn.status == 401
+    assert header(conn, "www-authenticate") == "Bearer"
+
+    assert %{status: 401} = call(:get, "/api/v1/environments/#{c.env}/flags", "ket_sk_nope")
+    assert %{status: 401} = call(:get, "/api/v1/environments/#{c.env}/flags", c.rest_less)
+
+    conn = call(:get, "/api/v1/environments/#{c.env}/flags", c.pk)
+    assert conn.status == 403
+    assert %{"code" => "forbidden"} = json(conn)
+  end
+
+  test "rate limit per actor: 429 with retry-after", c do
+    Application.put_env(:ket, OpsRouter, rate: {1, 2})
+
+    for _ <- 1..2,
+        do: assert(%{status: 200} = call(:get, "/api/v1/environments/#{c.env}/flags", c.sk))
+
+    conn = call(:get, "/api/v1/environments/#{c.env}/flags", c.sk)
+    assert conn.status == 429
+    assert %{"code" => "rate_limited"} = json(conn)
+    assert header(conn, "retry-after") == "1"
+    assert header(conn, "ratelimit-remaining") == "0"
+  end
+
+  describe "Idempotency-Key" do
+    test "a retry replays the stored response without running the Op again", c do
+      a = create_flag(c, "idem", [{"idempotency-key", "k1"}])
+      assert a.status == 200
+      b = create_flag(c, "idem", [{"idempotency-key", "k1"}])
+      assert b.status == 200
+      assert b.resp_body == a.resp_body
+      assert header(b, "idempotent-replayed") == "true"
+
+      # without the key the same request runs and conflicts with the flag made the first time
+      assert %{status: 409} = create_flag(c, "idem")
+    end
+
+    test "the same key for a different request is a conflict; a stored error replays too", c do
+      assert %{status: 200} = create_flag(c, "one", [{"idempotency-key", "k2"}])
+      conn = create_flag(c, "two", [{"idempotency-key", "k2"}])
+      assert conn.status == 409
+      assert %{"code" => "conflict"} = json(conn)
+
+      bad = call(:post, "/api/v1/projects/#{c.prj}/flags", c.sk, %{}, [{"idempotency-key", "k3"}])
+
+      again =
+        call(:post, "/api/v1/projects/#{c.prj}/flags", c.sk, %{}, [{"idempotency-key", "k3"}])
+
+      assert bad.status == 400 and again.status == 400
+      assert header(again, "idempotent-replayed") == "true"
+    end
+
+    test "a key over 255 bytes is refused", c do
+      conn = create_flag(c, "long", [{"idempotency-key", String.duplicate("k", 256)}])
+      assert conn.status == 400
+    end
+  end
+
+  describe "batch" do
+    test "runs each call on its own, results in order", c do
+      conn =
+        call(:post, "/api/v1/batch", c.sk, %{
+          ops: [
+            %{
+              name: "flags.create",
+              input: %{project_id: c.prj, key: "b1", name: "B", value_type: "boolean"}
+            },
+            %{name: "flags.get", input: %{env_id: c.env, key: "b1"}},
+            %{name: "flags.get", input: %{env_id: c.env, key: "missing"}},
+            %{name: "nope.nope", input: %{}},
+            %{name: "events.tail", input: %{env_id: c.env}},
+            %{name: "flags.get", input: [1]}
+          ]
+        })
+
+      assert conn.status == 200, conn.resp_body
+      assert %{"results" => results} = json(conn)
+
+      assert [
+               %{"ok" => true, "output" => %{"key" => "b1"}},
+               %{"ok" => true, "output" => %{"key" => "b1", "env_id" => _}},
+               %{"ok" => false, "error" => %{"code" => "not_found", "request_id" => _}},
+               %{"ok" => false, "error" => %{"code" => "not_found"}},
+               %{"ok" => false, "error" => %{"code" => "invalid_input"}},
+               %{"ok" => false, "error" => %{"code" => "invalid_input"}}
+             ] = results
+
+      # each call took a rate-limit token
+      assert header(conn, "ratelimit-remaining") == "94"
+    end
+
+    test "1 to 50 calls", c do
+      assert %{status: 400} = call(:post, "/api/v1/batch", c.sk, %{ops: []})
+
+      many = for _ <- 1..51, do: %{name: "flags.list", input: %{env_id: c.env}}
+      assert %{status: 400} = call(:post, "/api/v1/batch", c.sk, %{ops: many})
+      assert %{status: 401} = call(:post, "/api/v1/batch", nil, %{ops: many})
+    end
+  end
+
+  test "GET /api/v1/openapi.json: public, the committed document, ETag" do
+    conn = Plug.Test.conn(:get, "/api/v1/openapi.json") |> dispatch()
+    assert conn.status == 200
+    assert %{"openapi" => _, "paths" => %{"/api/v1/batch" => _}} = json(conn)
+    etag = header(conn, "etag")
+
+    conn =
+      Plug.Test.conn(:get, "/api/v1/openapi.json")
+      |> Plug.Conn.put_req_header("if-none-match", etag)
+      |> dispatch()
+
+    assert conn.status == 304
+  end
+
+  test "query values for array fields: JSON text or comma-separated" do
+    schema = Ops.fetch("events.volume") |> elem(1) |> Map.fetch!(:input) |> then(& &1.schema())
+
+    assert %{"event" => ["a", "b"], "env_id" => "e"} =
+             OpsRouter.query_input(%{"event" => ~s(["a","b"]), "env_id" => "e"}, schema)
+
+    assert %{"event" => ["a", "b"]} = OpsRouter.query_input(%{"event" => "a,b"}, schema)
+    assert %{"event" => ["a"]} = OpsRouter.query_input(%{"event" => ["a"]}, schema)
+  end
+
+  test "a deprecated Op answers Deprecation, Sunset and Link headers" do
+    assert OpsRouter.http_date(~D[2027-03-01]) == "Mon, 01 Mar 2027 00:00:00 GMT"
+
+    op = %Ket.Op{name: "x.y", deprecated: %{since: ~D[2026-11-01], sunset: ~D[2027-03-01]}}
+    conn = OpsRouter.deprecation(Plug.Test.conn(:get, "/"), op)
+    assert header(conn, "deprecation") == "@1793491200"
+    assert header(conn, "sunset") == "Mon, 01 Mar 2027 00:00:00 GMT"
+    assert header(conn, "link") =~ ~s(rel="deprecation")
+
+    conn = OpsRouter.deprecation(Plug.Test.conn(:get, "/"), %Ket.Op{name: "x.y"})
+    assert header(conn, "deprecation") == nil
+  end
+
+  test "path params are URL-decoded", c do
+    assert %{status: 200} = create_flag(c, "a.b")
+    conn = call(:get, "/api/v1/environments/#{c.env}/flags/a%2Eb", c.sk)
+    assert %{"key" => "a.b"} = json(conn)
+  end
+end
