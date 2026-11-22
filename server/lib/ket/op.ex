@@ -19,7 +19,8 @@ defmodule Ket.Op do
   Options are validated at compile time (schema below). The Op is callable once it is listed in `Ket.Ops`.
   `run/3` gets the input cast to the `input` schema's struct and returns `{:ok, result}`, `{:ok, result, changes}`
   (`changes` = the audit row's `{field => [old, new]}`; the default is `{field => [nil, new]}` from the input,
-  right for create Ops) or `{:error, %Ket.Error{} | %Ecto.Changeset{}}`.
+  right for create Ops) or `{:error, %Ket.Error{} | %Ecto.Changeset{}}`. An optional `prepare/3` runs first, outside
+  the write transaction.
   """
   use Boundary, deps: [Ket.Actor], exports: []
 
@@ -73,6 +74,14 @@ defmodule Ket.Op do
 
   @callback run(Ket.Actor.t(), struct(), keyword()) ::
               {:ok, term()} | {:ok, term(), map()} | {:error, term()}
+
+  @doc """
+  Optional: work a write Op does before its transaction (after the target, authz and confirm checks), e.g. builds
+  that commit in their own transactions. Returns the opts `run/3` gets. Skipped when the Op is called inside an
+  outer transaction.
+  """
+  @callback prepare(Ket.Actor.t(), struct(), keyword()) :: {:ok, keyword()} | {:error, term()}
+  @optional_callbacks prepare: 3
 
   defmacro __using__(opts) do
     quote do

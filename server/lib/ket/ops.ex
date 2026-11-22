@@ -12,6 +12,9 @@ defmodule Ket.Ops do
      gate follows the 07 §4.7 matrix (`confirmation_required`; approvals arrive with MCP/agent)
   5. the Op's `run/3` (it gets the resolved target as `opts[:target]`), then one `audit_entries` row with `sensitive_inputs` redacted
 
+  A write Op with the optional `prepare/3` callback runs it first, outside the transaction, after steps 2-4 (which
+  then run again inside it).
+
   Write Ops run 2-5 in one `Ket.Repo.transact_write/2` transaction (IMMEDIATE on SQLite): the change and its audit
   row commit or roll back together. Called inside an outer transaction, the Op runs in a SAVEPOINT instead, so its
   failure rolls back only its own work. Read Ops (`risk: :read`) run without a transaction and are not audited.
@@ -118,10 +121,15 @@ defmodule Ket.Ops do
     Ket.Ops.ElixirHooks.Load,
     Ket.Ops.ElixirHooks.Test,
     Ket.Ops.ElixirHooks.Unload,
+    Ket.Ops.DeployRequests.Approve,
+    Ket.Ops.DeployRequests.Get,
+    Ket.Ops.DeployRequests.List,
+    Ket.Ops.DeployRequests.Reject,
     Ket.Ops.Environments.Create,
     Ket.Ops.Environments.IdentityGet,
     Ket.Ops.Environments.IdentityRotate,
     Ket.Ops.Environments.IdentityUpdate,
+    Ket.Ops.Environments.ProtectionUpdate,
     Ket.Ops.Environments.SetIdentityLink,
     Ket.Ops.Events.Capture,
     Ket.Ops.Events.GetDefinition,
@@ -155,6 +163,7 @@ defmodule Ket.Ops do
     Ket.Ops.Git.BlobsGet,
     Ket.Ops.Git.BranchesCreate,
     Ket.Ops.Git.BranchesDelete,
+    Ket.Ops.Git.BranchesPromote,
     Ket.Ops.Git.CommitsCreate,
     Ket.Ops.Git.Log,
     Ket.Ops.Git.RefsList,
@@ -357,7 +366,27 @@ defmodule Ket.Ops do
   defp dispatch(op, actor, input, opts) do
     if Repo.in_transaction?(),
       do: Repo.savepoint(fn -> call(op, actor, input, opts) end),
-      else: Repo.transact_write(fn -> call(op, actor, input, opts) end)
+      else: transact(op, actor, input, opts)
+  end
+
+  defp transact(op, actor, input, opts) do
+    with {:ok, opts} <- prepare(op, actor, input, opts),
+         do: Repo.transact_write(fn -> call(op, actor, input, opts) end)
+  end
+
+  # `Ket.Op` `prepare/3`: outside the transaction, after the same target, authz and confirm checks `call/4` repeats
+  defp prepare(op, actor, input, opts) do
+    if Code.ensure_loaded?(op.module) and function_exported?(op.module, :prepare, 3),
+      do: run_prepare(op, actor, input, opts),
+      else: {:ok, opts}
+  end
+
+  defp run_prepare(op, actor, input, opts) do
+    with {:ok, target} <- resolve(op.scope, input),
+         :ok <- authorize(actor, op, target),
+         :ok <- confirm(actor, op, target),
+         {:ok, opts} <- op.module.prepare(actor, input, Keyword.put(opts, :target, target)),
+         do: {:ok, Keyword.delete(opts, :target)}
   end
 
   # 07 §2.2: human-only Ops (`exposure` without `:agent`/`:mcp`) are refused to models whatever the surface
