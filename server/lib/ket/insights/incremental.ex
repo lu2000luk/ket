@@ -7,7 +7,9 @@ defmodule Ket.Insights.Incremental do
   Applies to trends without breakdown or comparison whose range starts relative to now and ends now (`-30d` to
   now: the dashboard case), where a bucket that closed two intervals ago does not change any more except for
   late events, which the next full run (the kept buckets expire after 24 h) picks up. A breakdown is excluded
-  because its top values are chosen over the whole range.
+  because its top values are chosen over the whole range, and cumulative display because its uniques count each
+  actor once over the whole range. When the range start is not a bucket start (`-30d` by week, or a half-hour
+  timezone by hour), the first bucket is partial and moves with the clock, so `tail` answers `:full`.
 
   Per run: `front` is the first bucket of the full range now (a table-less ClickHouse call of the range
   expressions), `boundary` the first kept bucket at or after `now - 2 × interval` (bucket starts come from the
@@ -22,18 +24,20 @@ defmodule Ket.Insights.Incremental do
   @doc "Whether the AST (validated, with its `prep`) qualifies."
   @spec eligible?(map, map) :: boolean
   def eligible?(ast, prep) do
+    # cumulative uniques count each actor in its first bucket of the whole range, which a tail cannot know
     ast.kind == "trends" and ast.breakdown == nil and ast.compare == nil and
+      not match?(%{trends: %{display: "cumulative"}}, ast) and
       match?({{:rel, _, _}, :now}, prep.range)
   end
 
   @doc """
   Runs the statement through the kept buckets of `key`. `full` computes the whole range; `tail.(boundary_ts)`
-  returns `{:ok, {%Result{}, front_ts}}` for the range from `boundary_ts`; `unit` the interval; `now` the clock.
+  returns `{:ok, {%Result{}, front_ts}}` for the range from `boundary_ts` (or `:full` to run `full`); `unit` the interval; `now` the clock.
   """
   @spec run(
           binary,
           (-> {:ok, Result.t()} | {:error, term}),
-          (integer -> {:ok, {Result.t(), integer}} | {:error, term}),
+          (integer -> {:ok, {Result.t(), integer}} | :full | {:error, term}),
           String.t(),
           DateTime.t(),
           String.t()
