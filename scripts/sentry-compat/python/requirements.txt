@@ -1,1 +1,4 @@
 sentry-sdk==2.74.0
+# transitive deps pinned so a new release cannot change the smoke
+certifi==2026.10.23
+urllib3==2.8.0

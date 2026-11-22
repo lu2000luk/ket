@@ -11,7 +11,12 @@ if (!dsn || !chUrl) {
 }
 
 const sep = process.argv.indexOf("--");
-const sdk = sep > 0 ? process.argv[process.argv.indexOf("--sdk") + 1] : "node";
+const sdkAt = process.argv.indexOf("--sdk");
+if (sep > 0 && (sdkAt < 0 || sdkAt + 1 >= sep)) {
+  console.error("smoke: --sdk <name> is required before --");
+  process.exit(1);
+}
+const sdk = sep > 0 ? process.argv[sdkAt + 1] : "node";
 const ids = sep > 0 ? await runChild(process.argv.slice(sep + 1)) : await sendNode();
 // The ids are interpolated into SQL below: only 32 lowercase hex digits pass.
 if (ids.length === 0 || !ids.every((id) => /^[0-9a-f]{32}$/.test(id))) {
