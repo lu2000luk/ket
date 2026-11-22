@@ -72,6 +72,7 @@ defmodule Ket.Scripts do
       Dispatch.WalConsumer,
       ElixirHooks,
       ElixirHooks.Version,
+      FlagHook,
       EventHooks,
       EventHooks.StoredCounts,
       GitDeploy,
@@ -109,6 +110,8 @@ defmodule Ket.Scripts do
     do:
       Build.child_specs() ++
         [
+          # flags.evaluate:<key> decisions, 60 s (03 §6.2)
+          Ket.Scripts.FlagHook,
           %{
             id: :scripts_quarantine_hook,
             start: {Deployments, :attach, []},

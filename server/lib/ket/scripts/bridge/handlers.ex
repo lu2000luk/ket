@@ -6,6 +6,7 @@ defmodule Ket.Scripts.Bridge.Handlers do
   alias Ket.Flags.Eval.Result
   alias Ket.Flags.Snapshot
   alias Ket.Scripts.Bridge.{Dispatch, Secrets}
+  alias Ket.Scripts.FlagHook
   alias Ket.Scripts.Observe
 
   require Logger
@@ -160,13 +161,19 @@ defmodule Ket.Scripts.Bridge.Handlers do
   def users_in_cohort(_call, _args), do: invalid("users.in_cohort needs user and cohort")
 
   # flags.evaluate (#15): `{key, user?}` -> `{value, variant, reason, ...}` with secret-key semantics (05 §6.2): the
-  # invocation runs server side, so server-locality flags and per-user overrides apply; no exposure is recorded
+  # invocation runs server side, so server-locality flags and per-user overrides apply; no exposure is recorded.
+  # flags.evaluate:<key> hooks run (05 §4.4 step 9), except from inside one: a hook reading flags must not recurse
   def flags_evaluate(call, %{"key" => key} = args) when is_binary(key) do
+    hook =
+      if not String.starts_with?(call[:hook] || "", "flags.evaluate"),
+        do: FlagHook.fun(call.env_id)
+
     with {:ok, user} <- flag_user(call, args["user"]),
          {:ok, _version, results} <-
            Snapshot.evaluate_all(call.env_id, %{"user" => user},
              keys: [key],
-             trusted: true
+             trusted: true,
+             hook: hook
            ) do
       case results do
         %{^key => r} -> {:ok, Result.json(r)}

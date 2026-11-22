@@ -39,6 +39,7 @@ defmodule KetWeb.Edge.Flags do
   alias Ket.Flags.Eval.Result
   alias Ket.Flags.Snapshot
   alias Ket.Ingest.{Dedup, Inflight, RateLimit}
+  alias Ket.Scripts.FlagHook
   alias KetWeb.Problem
 
   @max_body 262_144
@@ -152,7 +153,8 @@ defmodule KetWeb.Edge.Flags do
 
   @doc """
   `Ket.Flags.Snapshot.evaluate_all/3` for the caller: a pk gets only client-visible flags, untrusted, with its user
-  token; the edge's request facts are added. Shared with `KetWeb.Edge.OFREP`.
+  token; the edge's request facts are added, and `flags.evaluate:<key>` hooks run (05 §4.4 step 9,
+  `Ket.Scripts.FlagHook`). Shared with `KetWeb.Edge.OFREP`.
   """
   def run(conn, a, ctx, keys, client_only \\ false) do
     Snapshot.evaluate_all(a.env_id, ctx,
@@ -160,7 +162,11 @@ defmodule KetWeb.Edge.Flags do
       trusted: a.kind == :sk,
       user_token: a.user_token,
       keys: keys,
-      request: facts(conn)
+      request: facts(conn),
+      hook:
+        FlagHook.fun(a.env_id,
+          request_id: conn |> get_resp_header("x-request-id") |> List.first()
+        )
     )
   end
 
