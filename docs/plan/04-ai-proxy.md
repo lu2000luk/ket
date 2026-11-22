@@ -712,6 +712,7 @@ The create call adds latency to that one request, which is the same trade OpenRo
 - Storage: L1 Cachex `:ket_ai_resp` (default 256 MB on the 8 GB reference, `KET_AI_RESP_CACHE_MB`; LRU, entry ≤ 256 KB; the stored value for streams is the raw SSE bytes). Optional L2 Valkey (`KET_VALKEY_URL`) with the same key, value zstd-compressed.
 - A hit replays the stored bytes. Stream hits replay SSE chunks at full speed (no artificial pacing). The row records `cache_status=hit`, `cost_micros=0`, and `saved_micros` = the original request's cost.
 - Invalidation: TTL, op `ai.cache.purge` (by env, alias or key prefix), and automatic on alias-target change because the key contains the target.
+- As built (#83): `Ket.AI.Cache`; Ops `ai_cache.stats` (per-node entries, bytes, hit/miss/write/bypass counters, cluster-wide via `:erpc`) and `ai_cache.purge` (`model` = the requested name, `key_prefix`). Header TTL default 1 h, capped at 7 days. The key also holds the op (chat vs count_tokens) and is computed after prompts are rendered and pre guardrails redacted, so a hit is rehydrated with the current request's placeholders; post guardrails run again on every hit. L2 entries carry their expiry and live under `ket:aic:<env_id>:<model hash>:<key>`, so purges by model and prefix reach Valkey with `SCAN`. `n > 1` (Gemini `candidateCount > 1`) answers `ket-cache: bypass` with a `ket-warning`; `refresh` also reports `bypass`. Hits count 0 usage and report the original as `saved_usage` in the telemetry row (`saved_micros` is priced by #79 with the catalog). Alias-level `response_cache` config arrives with aliases (#75): until then only `ket-cache` opts in, so "tools → opt-in only" holds by construction.
 
 ### 8.8 Semantic cache (later) **[added]**
 
@@ -1016,6 +1017,8 @@ Risks
 - Streaming post-checks cannot block bytes already sent. Options per guardrail are `flag` (async, after stream) or `buffered` (holds the whole response; streams become non-streaming to the client, documented cost).
 - Budget: pre-checks with regex ≤ 0.5 ms per 32 KB (§19). Model-based checks add that model's latency and are always explicit.
 
+As built (#83): `Ket.AI.Guardrails`, `Ket.AI.Redact` (the §12.3 detectors, shared with #79's body logger), Ops `ai_guardrails.list/get/create/update/delete/reorder`. Rows also carry `name` and `stream_mode` (`flag` | `buffered`). `applies_to` is `{models: [requested names], keys: [key ids]}`; a model entry matches the requested name or the model a prompt resolved to. `pii` and `regex_deny` run at either stage on content strings only (roles, ids, tool names, media data skipped); `regex_deny` takes `patterns` + `case_insensitive` and runs with a PCRE match limit. `max_cost_micros` prices with `input_micros_per_mtok` / `output_micros_per_mtok` from the guardrail until the catalog (#77) supplies them; output is the request's `max_tokens` (default 1024). A post `redact` rewrites the response; pre placeholders are put back in non-streamed responses only. In `flag` stream mode a post `block` or `redact` becomes a flag; `buffered` holds the SSE bytes (up to `max_body_bytes`) and either sends them at once or answers `400 guardrail_blocked`. `route:<model>` (pre) re-resolves to that name and answers `ket-route-reason: guardrail`. Flags go to the telemetry row as `guardrail_flags` (guardrail ids). Moderation and prompt-injection checks are #167.
+
 Decided
 - Custom guardrails are scripts: `ai.onRequest.beforeSend` with the `ai.block` effect (03 §6.2) already covers pre-checks, and `ai.onResponse` with `ai.tag` covers `flag`-style post-checks. No separate guardrail hook.
 
@@ -1036,6 +1039,7 @@ Risks
   - or SDK `ket.ai.prompts.get(slug, {label})` (cached compiled template, ETag) and render client-side
   - or Op `ai.prompts.render` (REST with `sk`) to get the rendered messages without calling a model
 - Rendering is in-process (≤ 50 µs). Variables go after the last breakpoint (§8.2).
+- As built (#83): `Ket.AI.Prompts`; Ops `ai_prompts.list/get/create/update/delete/create_version/list_versions/render/set_label/rollback_label/delete_label`. A version stores `model` as text (an alias slug or `<provider>/<model>`) instead of `alias_id`, since aliases are #75; `params` use OpenAI Chat names and are mapped per format (`max_tokens` → `max_output_tokens` / `maxOutputTokens`, `stop` → `stop_sequences` / `stopSequences`), and request fields win over them. Templates are `[{role, content}]` with `{{name}}` / `{{a.b}}`; `variables_schema` is the `Ket.Flags.Schema` subset and its `default`s fill missing variables. `cache_breakpoints` (≤ 4 template indexes) become `cache_control` for Anthropic Messages and for OpenRouter targets of OpenAI Chat; the editor warnings (a variable inside the cached prefix, an undeclared variable) are returned by create Ops. A label keeps `previous_version_id`, so `rollback_label` undoes the last move. Labelled versions are part of the env snapshot (no DB read on the hot path). The SDK read is `GET /ai/v1/prompts/<slug>?label=` (`sk` or `vk`, `ETag` = version id, `304` on `If-None-Match`); the `@ket/js` `ket.ai.prompts.get` wrapper is SDK work.
 
 ### 15.2 Playground (v1, OD-14)
 
@@ -1043,6 +1047,7 @@ Risks
 - Compares 1–4 targets side by side and shows cost, latency and cache usage.
 - "Replay" loads a logged request (needs `pii:read` if it has bodies; masked bodies cannot be replayed). "Save as prompt version" and "Add to dataset" are available.
 - Playground calls are rows with `origin='ket_feature', purpose='playground'` and count toward the env's spend and budgets.
+- As built (#83): `Ket.AI.Playground` behind Op `ai_playground.run` (1–4 `targets`, `messages` or a managed `prompt {slug, label | version, variables}`, `params`, `run_id`). The Op runs the calls in parallel outside its write transaction and returns every result; each result is also broadcast on PubSub `ai_playground:<run_id>` (then `{:ai_playground_done, run_id}`) for the dashboard channel. Calls are non-streamed, each in a format its provider serves natively (OpenAI Chat first) until translation (#74) lets one format reach every target; guardrails do not run. "Replay" needs logged bodies (#79) and "Add to dataset" needs evals (#168); "Save as prompt version" is `ai_prompts.create_version`. The page itself is track F.
 
 ### 15.3 Evals (later)
 

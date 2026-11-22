@@ -15,7 +15,10 @@ defmodule Ket.AI do
   `ket.auto`) and `Ket.AI.Router.Health` (breakers, EWMAs); Ops `ai_routing_rules.*` and `ai_decide.run`.
   Conversations (#78): `Ket.AI.Conversations` (identity, shard-owned state, `ai.conversation.*` hooks, overrides),
   `Ket.AI.Conversations.Writer` (`ai_conversations` batches) and `Ket.AI.Jobs.ConversationsEnded`; Ops
-  `ai_conversations.*`.
+  `ai_conversations.*`. #83: `Ket.AI.Cache` (exact-match response cache, §8.7), `Ket.AI.Guardrails` and
+  `Ket.AI.Redact` (§14, §12.3), `Ket.AI.Prompts` (managed prompts, §15.1), `Ket.AI.Playground` (§15.2) and
+  `Ket.AI.Text` (content strings per format); Ops `ai_cache.*`, `ai_guardrails.*`, `ai_prompts.*`,
+  `ai_playground.run`.
   """
   use Boundary,
     deps: [
@@ -36,6 +39,7 @@ defmodule Ket.AI do
       AliasMapping,
       Aliases,
       Attempt,
+      Cache,
       Catalog,
       CatalogEntry,
       CatalogOverride,
@@ -46,16 +50,24 @@ defmodule Ket.AI do
       Decide,
       DirectModel,
       Formats,
+      Guardrail,
+      Guardrails,
       Hooks,
       Jobs.CatalogSync,
       Jobs.ConversationsEnded,
       ModelAlias,
+      Playground,
       Presets,
+      Prompt,
+      PromptLabel,
+      PromptVersion,
+      Prompts,
       Probe,
       Provider,
       ProviderDisable,
       ProviderRow,
       Providers,
+      Redact,
       Redacted,
       Relay,
       Router,
@@ -64,6 +76,7 @@ defmodule Ket.AI do
       RoutingRules,
       Snapshot,
       SSE.Scan,
+      Text,
       Usage
     ]
 

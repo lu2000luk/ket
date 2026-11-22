@@ -34,6 +34,7 @@ defmodule Ket.Flags do
       Lifecycle,
       Overrides,
       Payload,
+      Schema,
       Snapshot,
       Store,
       StreamHub

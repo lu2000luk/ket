@@ -1188,6 +1188,7 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_HTTP_ACCEPTORS` / `KET_HTTP_MAX_CONNECTIONS` | 256 / 16384 | public listener acceptor pool and connection cap (02 §6.2) |
 | `KET_STORAGE_URL` | `file:///var/lib/ket/objects` | or `s3://bucket?region=&endpoint=` |
 | `KET_VALKEY_URL` | — | optional |
+| `KET_AI_RESP_CACHE_MB` | 256 | AI exact-match response cache (L1) size per node (04 §8.7) |
 | `KET_CLUSTER_STRATEGY` / `KET_CLUSTER_QUERY` / `KET_ERLANG_COOKIE` | `none` | `gossip`, `k8s_dns`, `epmd` |
 | `KET_WAL_DIR` / `KET_WAL_MAX_BYTES` | `/var/lib/ket/wal` / 20 GiB | §6.3 |
 | `KET_WORKERD_BIN` / `KET_WORKERD_PROCS` / `KET_WORKERD_MEMORY_MAX` | `workerd` on `PATH` (the image bundles it) / **1** (OD-74) / 1 GiB | workerd binary, processes per scripts node, cgroup `memory.max` per process |

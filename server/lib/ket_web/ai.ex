@@ -8,6 +8,8 @@ defmodule KetWeb.AI do
       (Gemini; `/ai/v1/models/...` is the same route, §2 Risks)
     * `GET /ai/v1/models`: the aliases mapped in the environment, then the `<slug>/<model>` names with direct
       access on that the key may use
+    * `GET /ai/v1/prompts/<slug>?label=<label>` (default `production`): the labelled managed prompt version
+      (04 §15.1, what `ket.ai.prompts.get` reads) with `ETag` = the version id; `If-None-Match` gets `304`
 
   Auth (§2.1): the key arrives as `Authorization: Bearer`, `x-api-key` (Anthropic SDK), `x-goog-api-key` or `?key=`
   (Google SDK). `ket_sk_` and `ket_vk_` are accepted, `ket_pk_` gets `403 forbidden`. Every response carries
@@ -16,15 +18,15 @@ defmodule KetWeb.AI do
   import Plug.Conn
 
   alias Ket.{Error, Keys}
-  alias Ket.AI.{Formats, Snapshot}
+  alias Ket.AI.{Formats, Prompts, Snapshot}
   alias KetWeb.AI.Proxy
 
   @allow_headers "authorization, content-type, x-api-key, x-goog-api-key, anthropic-version, anthropic-beta, " <>
                    "ket-user-id, ket-anonymous-id, ket-session-id, ket-user-token, ket-conversation-id, " <>
                    "ket-message-id, ket-client, ket-properties, ket-trace-id, ket-parent-id, ket-log, ket-cache, " <>
-                   "ket-translation, ket-timeout-ms"
+                   "ket-translation, ket-timeout-ms, ket-on-client-abort, if-none-match"
   @expose_headers "ket-request-id, ket-model, ket-provider, ket-upstream-model, ket-attempts, ket-route-reason, " <>
-                    "ket-estimated, retry-after, server-timing"
+                    "ket-estimated, ket-cache, ket-warning, retry-after, server-timing, etag"
 
   @doc "Serves one `/ai/…` request."
   @spec call(Plug.Conn.t()) :: Plug.Conn.t()
@@ -38,6 +40,9 @@ defmodule KetWeb.AI do
 
       :models ->
         with_auth(conn, :oa_chat, rid, &models/2)
+
+      {:prompt, slug} ->
+        with_auth(conn, :oa_chat, rid, &prompt(&1, &2, slug, rid))
 
       {:proxy, format, opts} ->
         with_auth(conn, format, rid, &Proxy.call(&1, &2, format, opts, rid))
@@ -56,6 +61,7 @@ defmodule KetWeb.AI do
     do: {:proxy, :an_msg, [op: :count_tokens]}
 
   defp route("GET", ["ai", "v1", "models"], _q), do: :models
+  defp route("GET", ["ai", "v1", "prompts", slug], _q), do: {:prompt, URI.decode(slug)}
 
   defp route("POST", ["ai", v, "models" | rest], q) when v in ["v1beta", "v1"] and rest != [],
     do: gemini(rest |> Enum.map(&URI.decode/1) |> Enum.join("/"), q)
@@ -178,6 +184,48 @@ defmodule KetWeb.AI do
     conn
     |> put_resp_content_type("application/json")
     |> send_resp(200, :json.encode(%{"object" => "list", "data" => aliases ++ direct}))
+  end
+
+  defp prompt(conn, %{env_id: env_id}, slug, rid) do
+    label =
+      case conn.query_params["label"] do
+        l when is_binary(l) and l != "" -> l
+        _ -> Prompts.default_label()
+      end
+
+    case Map.fetch(Snapshot.get(env_id).prompts, {slug, label}) do
+      {:ok, v} ->
+        etag = ~s("#{v.id}")
+
+        if header(conn, "if-none-match") == etag do
+          conn |> put_resp_header("etag", etag) |> send_resp(304, "")
+        else
+          body = %{
+            "slug" => slug,
+            "label" => label,
+            "version" => v.number,
+            "version_id" => v.id,
+            "model" => v.model,
+            "template" => v.template,
+            "variables_schema" => v.variables_schema,
+            "params" => v.params,
+            "cache_breakpoints" => v.cache_breakpoints
+          }
+
+          conn
+          |> put_resp_header("etag", etag)
+          |> put_resp_content_type("application/json")
+          |> send_resp(200, Ket.AI.Text.encode(body))
+        end
+
+      :error ->
+        error(
+          conn,
+          :oa_chat,
+          Error.new(:not_found, "no prompt #{slug} with label #{label} in this environment"),
+          rid
+        )
+    end
   end
 
   @doc "Sends `e` in `format`'s error envelope (04 §2.4)."
