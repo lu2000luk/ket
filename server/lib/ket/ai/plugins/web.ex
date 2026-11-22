@@ -15,7 +15,7 @@ defmodule Ket.AI.Plugins.Web do
   block `citations[{type: web_search_result_location, url, title, cited_text}]`, Gemini `groundingMetadata`. A
   native search translated across formats has the provider's own citations read (`extract/2`) and re-attached.
   """
-  alias Ket.AI.{IR, Translate}
+  alias Ket.AI.{IR, Plugins, Translate}
 
   @sizes ~w(low medium high)
   @default_prompt "A web search was conducted. Incorporate the following web search results into your response. " <>
@@ -28,28 +28,36 @@ defmodule Ket.AI.Plugins.Web do
       max_results: p["max_results"] || 5,
       search_prompt: p["search_prompt"] || @default_prompt,
       engine: p["engine"],
-      context_size:
-        if(is_map(p["web_search_options"]), do: p["web_search_options"]["search_context_size"]) ||
-          p["search_context_size"]
+      context_size: context_size(p)
     }
 
     cond do
-      not (is_integer(o.max_results) and o.max_results in 1..20) ->
-        Ket.AI.Plugins.invalid("web: max_results is an integer from 1 to 20")
+      not max_results?(o.max_results) ->
+        Plugins.invalid("web: max_results is an integer from 1 to 20")
 
-      not (is_binary(o.search_prompt) and byte_size(o.search_prompt) <= 8000) ->
-        Ket.AI.Plugins.invalid("web: search_prompt is text up to 8000 bytes")
+      not search_prompt?(o.search_prompt) ->
+        Plugins.invalid("web: search_prompt is text up to 8000 bytes")
 
-      not (o.engine == nil or (is_binary(o.engine) and byte_size(o.engine) <= 64)) ->
-        Ket.AI.Plugins.invalid("web: engine is native, a search provider slug or kind")
+      not engine_name?(o.engine) ->
+        Plugins.invalid("web: engine is native, a search provider slug or kind")
 
-      not (o.context_size == nil or o.context_size in @sizes) ->
-        Ket.AI.Plugins.invalid("web: search_context_size is low, medium or high")
+      not context_size?(o.context_size) ->
+        Plugins.invalid("web: search_context_size is low, medium or high")
 
       true ->
         {:ok, o}
     end
   end
+
+  defp context_size(%{"web_search_options" => %{} = w} = p),
+    do: w["search_context_size"] || p["search_context_size"]
+
+  defp context_size(p), do: p["search_context_size"]
+
+  defp max_results?(n), do: is_integer(n) and n in 1..20
+  defp search_prompt?(s), do: is_binary(s) and byte_size(s) <= 8000
+  defp engine_name?(e), do: e == nil or (is_binary(e) and byte_size(e) <= 64)
+  defp context_size?(s), do: s == nil or s in @sizes
 
   @doc "`{:ok, nil | :native | {:external, compiled_search_provider}}` for the target in `info`."
   @spec engine(map() | nil, map()) ::
@@ -69,28 +77,24 @@ defmodule Ket.AI.Plugins.Web do
           "web: #{info.api_type} does not search natively for #{info.upstream_model} (#{info.egress})"
         )
 
-      nil ->
-        case usable do
-          [sp | _] ->
-            {:ok, {:external, sp}}
-
-          [] ->
-            unsupported(
-              "web: the target has no native search and the project no usable search provider"
-            )
-        end
-
       name ->
-        case Enum.find(usable, &(&1.slug == name)) ||
-               Enum.find(usable, &(Atom.to_string(&1.kind) == name)) do
-          nil ->
-            Ket.AI.Plugins.invalid(
-              "web: no usable search provider #{inspect(name)} in this project"
-            )
+        external(name, usable)
+    end
+  end
 
-          sp ->
-            {:ok, {:external, sp}}
-        end
+  defp external(nil, [sp | _]), do: {:ok, {:external, sp}}
+
+  defp external(nil, []),
+    do:
+      unsupported(
+        "web: the target has no native search and the project no usable search provider"
+      )
+
+  defp external(name, usable) do
+    case Enum.find(usable, &(&1.slug == name)) ||
+           Enum.find(usable, &(Atom.to_string(&1.kind) == name)) do
+      nil -> Plugins.invalid("web: no usable search provider #{inspect(name)} in this project")
+      sp -> {:ok, {:external, sp}}
     end
   end
 
@@ -195,16 +199,22 @@ defmodule Ket.AI.Plugins.Web do
         {chars(text, open), chars(text, close)}
 
       :nomatch ->
-        case :binary.match(text, url) do
-          {at, len} ->
-            {chars(text, at), chars(text, at + len)}
+        bare_span(text, url, i)
+    end
+  end
 
-          :nomatch ->
-            case :binary.match(text, "[#{i}]") do
-              {at, len} -> {chars(text, at), chars(text, at + len)}
-              :nomatch -> {0, 0}
-            end
-        end
+  # the bare URL, else the `[n]` marker
+  defp bare_span(text, url, i) do
+    case :binary.match(text, url) do
+      {at, len} -> {chars(text, at), chars(text, at + len)}
+      :nomatch -> marker_span(text, i)
+    end
+  end
+
+  defp marker_span(text, i) do
+    case :binary.match(text, "[#{i}]") do
+      {at, len} -> {chars(text, at), chars(text, at + len)}
+      :nomatch -> {0, 0}
     end
   end
 
@@ -433,12 +443,14 @@ defmodule Ket.AI.Plugins.Web do
   @doc "The provider's own web citations in an upstream body of `format` (normalized, character offsets)."
   @spec extract(atom(), map()) :: [map()]
   def extract(:oa_chat, body) do
-    with [%{"message" => %{"annotations" => anns}} | _] when is_list(anns) <- body["choices"] do
-      for %{"type" => "url_citation", "url_citation" => %{"url" => u} = c} <- anns,
-          is_binary(u),
-          do: cite(u, c["title"], c["start_index"], c["end_index"])
-    else
-      _ -> []
+    case body["choices"] do
+      [%{"message" => %{"annotations" => anns}} | _] when is_list(anns) ->
+        for %{"type" => "url_citation", "url_citation" => %{"url" => u} = c} <- anns,
+            is_binary(u),
+            do: cite(u, c["title"], c["start_index"], c["end_index"])
+
+      _ ->
+        []
     end
   end
 

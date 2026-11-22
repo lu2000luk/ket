@@ -21,7 +21,7 @@ defmodule Ket.AI.Search do
   """
   import Ecto.Query
 
-  alias Ket.AI.{Redacted, SearchProvider, Snapshot}
+  alias Ket.AI.{Redacted, SearchProvider, Snapshot, Usage}
   alias Ket.{Error, Repo, Secrets, Tenancy}
   alias Ket.Scripts.EgressPolicy
 
@@ -317,7 +317,7 @@ defmodule Ket.AI.Search do
     with {:ok, egress} <- egress(sp.project_id, opts),
          {:ok, %{status: s, body: b}} when s in 200..299 <-
            Ket.Egress.request(method, url, headers, body, egress) do
-      case Ket.AI.Usage.decode(b) do
+      case Usage.decode(b) do
         %{} = json -> {:ok, sp.kind |> results(json) |> Enum.take(max)}
         _ -> {:error, Error.new(:upstream_error, "search provider #{sp.slug} answered no JSON")}
       end

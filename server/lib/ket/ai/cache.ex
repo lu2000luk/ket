@@ -134,11 +134,13 @@ defmodule Ket.AI.Cache do
         value
 
       _ ->
-        with {:ok, value, ttl_ms} <- l2_get(l2_key(env_id, model, key)) do
-          local_put(key, env_id, model, value, ttl_ms)
-          value
-        else
-          _ -> nil
+        case l2_get(l2_key(env_id, model, key)) do
+          {:ok, value, ttl_ms} ->
+            local_put(key, env_id, model, value, ttl_ms)
+            value
+
+          _ ->
+            nil
         end
     end
   end
@@ -154,18 +156,17 @@ defmodule Ket.AI.Cache do
   @doc "Stores `value` for `ttl_ms` (L1 now, L2 in the background). Values over 256 KB are not stored."
   @spec put(String.t(), String.t(), String.t() | nil, map(), pos_integer()) :: :ok
   def put(key, env_id, model, value, ttl_ms) do
-    size = :erlang.external_size(value)
-
-    if size <= @entry_max do
-      local_put(key, env_id, model, value, ttl_ms)
-      count(env_id, :write)
-
-      if l2?() do
-        Task.start(fn -> l2_put(l2_key(env_id, model, key), value, ttl_ms) end)
-      end
-    end
-
+    if :erlang.external_size(value) <= @entry_max, do: store(key, env_id, model, value, ttl_ms)
     :ok
+  end
+
+  defp store(key, env_id, model, value, ttl_ms) do
+    local_put(key, env_id, model, value, ttl_ms)
+    count(env_id, :write)
+
+    if l2?() do
+      Task.start(fn -> l2_put(l2_key(env_id, model, key), value, ttl_ms) end)
+    end
   end
 
   defp local_put(key, env_id, model, value, ttl_ms) do
@@ -286,6 +287,8 @@ defmodule Ket.AI.Cache do
     do: :crypto.hash(:sha256, model || "") |> binary_part(0, 4) |> Base.encode16(case: :lower)
 
   # the value carries its expiry (system ms), so a read needs no PTTL round trip
+  # decoded with [:safe] from Ket's own Valkey entries (l2_put/3), never request input
+  # sobelow_skip ["Misc.BinToTerm"]
   defp l2_get(k) do
     if l2?() do
       with {:ok, bin} when is_binary(bin) <-
@@ -393,16 +396,17 @@ defmodule Ket.AI.Cache do
     total = entries |> Enum.map(&elem(&1, 2)) |> Enum.sum()
 
     if total > max do
-      entries
-      |> Enum.sort()
-      |> Enum.reduce_while(total, fn
-        _, t when t <= max ->
-          {:halt, t}
+      _ =
+        entries
+        |> Enum.sort()
+        |> Enum.reduce_while(total, fn
+          _, t when t <= max ->
+            {:halt, t}
 
-        {_, key, size}, t ->
-          Cachex.del(@cache, key)
-          {:cont, t - size}
-      end)
+          {_, key, size}, t ->
+            Cachex.del(@cache, key)
+            {:cont, t - size}
+        end)
     end
 
     :ok

@@ -141,6 +141,7 @@ end
 
 defmodule Ket.Ops.AI.Guardrails.List do
   @moduledoc "Op `ai_guardrails.list` (04 §14)."
+  alias Ket.AI.Guardrails
   alias Ket.Ops.AI.Guardrail
   alias Ket.Ops.Page
   alias OpenApiSpex.Schema
@@ -199,13 +200,14 @@ defmodule Ket.Ops.AI.Guardrails.List do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, {rows, next}} <- Ket.AI.Guardrails.list(opts[:target].env_id, Page.opts(input)),
+    with {:ok, {rows, next}} <- Guardrails.list(opts[:target].env_id, Page.opts(input)),
          do: {:ok, %{guardrails: Enum.map(rows, &Guardrail.view/1), next: next}}
   end
 end
 
 defmodule Ket.Ops.AI.Guardrails.Get do
   @moduledoc "Op `ai_guardrails.get` (04 §14)."
+  alias Ket.AI.Guardrails
   alias Ket.Ops.AI.Guardrail
   alias OpenApiSpex.Schema
 
@@ -247,13 +249,14 @@ defmodule Ket.Ops.AI.Guardrails.Get do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, g} <- Ket.AI.Guardrails.get(opts[:target].env_id, input.id),
+    with {:ok, g} <- Guardrails.get(opts[:target].env_id, input.id),
          do: {:ok, Guardrail.view(g)}
   end
 end
 
 defmodule Ket.Ops.AI.Guardrails.Create do
   @moduledoc "Op `ai_guardrails.create` (04 §14)."
+  alias Ket.AI.Guardrails
   alias Ket.Ops.AI.Guardrail
   alias OpenApiSpex.Schema
 
@@ -313,13 +316,14 @@ defmodule Ket.Ops.AI.Guardrails.Create do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, g} <- Ket.AI.Guardrails.create(opts[:target].env_id, Guardrail.attrs(input)),
+    with {:ok, g} <- Guardrails.create(opts[:target].env_id, Guardrail.attrs(input)),
          do: {:ok, Guardrail.view(g)}
   end
 end
 
 defmodule Ket.Ops.AI.Guardrails.Update do
   @moduledoc "Op `ai_guardrails.update` (04 §14)."
+  alias Ket.AI.Guardrails
   alias Ket.Ops.AI.Guardrail
   alias OpenApiSpex.Schema
 
@@ -371,7 +375,7 @@ defmodule Ket.Ops.AI.Guardrails.Update do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, {g, old}} <-
-           Ket.AI.Guardrails.update(opts[:target].env_id, input.id, Guardrail.attrs(input)) do
+           Guardrails.update(opts[:target].env_id, input.id, Guardrail.attrs(input)) do
       new = Guardrail.view(g)
       prev = Guardrail.view(old)
 
@@ -385,6 +389,7 @@ end
 
 defmodule Ket.Ops.AI.Guardrails.Delete do
   @moduledoc "Op `ai_guardrails.delete` (04 §14)."
+  alias Ket.AI.Guardrails
   alias Ket.Ops.AI.Guardrail
   alias OpenApiSpex.Schema
 
@@ -428,13 +433,14 @@ defmodule Ket.Ops.AI.Guardrails.Delete do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, g} <- Ket.AI.Guardrails.delete(opts[:target].env_id, input.id),
+    with {:ok, g} <- Guardrails.delete(opts[:target].env_id, input.id),
          do: {:ok, Guardrail.view(g), %{id: [g.id, nil]}}
   end
 end
 
 defmodule Ket.Ops.AI.Guardrails.Reorder do
   @moduledoc "Op `ai_guardrails.reorder` (04 §14)."
+  alias Ket.AI.Guardrails
   alias Ket.Ops.AI.Guardrail
   alias OpenApiSpex.Schema
 
@@ -498,7 +504,7 @@ defmodule Ket.Ops.AI.Guardrails.Reorder do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, rows} <- Ket.AI.Guardrails.reorder(opts[:target].env_id, input.ids),
+    with {:ok, rows} <- Guardrails.reorder(opts[:target].env_id, input.ids),
          do: {:ok, %{guardrails: Enum.map(rows, &Guardrail.view/1)}}
   end
 end

@@ -6,6 +6,8 @@ defmodule Ket.Roles do
     deps: [Ket.AI, Ket.Crashes, Ket.Flags, Ket.Shard, Ket.Scripts, Ket.Ingest, Ket.UserKV],
     exports: []
 
+  alias Ket.AI.Budgets.Global
+  alias Ket.AI.Cache
   alias Ket.Roles.Keeper
 
   alias Ket.Ingest.{Geo, UA, WAL}
@@ -101,7 +103,7 @@ defmodule Ket.Roles do
         else: []
 
     # budgets and rate limits (§10.2, §10.3): the per-node limit state, and Valkey when KET_VALKEY_URL is set
-    global = if Ket.AI.Budgets.Global.url(), do: [Ket.AI.Budgets.Global], else: []
+    global = if Global.url(), do: [Global], else: []
 
     [
       Ket.AI.Snapshot,
@@ -115,7 +117,7 @@ defmodule Ket.Roles do
     ] ++
       global ++
       writer ++
-      Ket.AI.Cache.children() ++
+      Cache.children() ++
       Ket.AI.Satisfaction.Writer.child_specs()
   end
 

@@ -28,6 +28,7 @@ defmodule Ket.AI.Evals.Runner do
     Snapshot
   }
 
+  alias Ket.AI.Catalog
   alias Ket.AI.Evals.{Results, Scorer}
   alias Ket.Repo
 
@@ -275,12 +276,7 @@ defmodule Ket.AI.Evals.Runner do
           subject: s.label
         }
 
-        scores =
-          for e <- ctx.evaluators do
-            if res.ok,
-              do: {e, Scorer.score(e, subject, sctx)},
-              else: {e, failed_call(res)}
-          end
+        scores = for e <- ctx.evaluators, do: {e, score(e, res, subject, sctx)}
 
         out(item, s, ctx, scores, res.text, call_cost, res.latency_ms)
 
@@ -288,6 +284,9 @@ defmodule Ket.AI.Evals.Runner do
         out(item, s, ctx, for(e <- ctx.evaluators, do: {e, no_score(msg)}), nil, 0, nil)
     end
   end
+
+  defp score(e, res, subject, sctx),
+    do: if(res.ok, do: Scorer.score(e, subject, sctx), else: failed_call(res))
 
   # a killed call may have been charged: count its reservation
   defp timed_out(item, s, ctx, reserved),
@@ -374,8 +373,8 @@ defmodule Ket.AI.Evals.Runner do
         0
 
       p ->
-        case Ket.AI.Catalog.entry(p, m, Map.get(snap, :overrides, %{})) do
-          %{data: d} -> d |> Ket.AI.Catalog.cost(u) |> elem(0)
+        case Catalog.entry(p, m, Map.get(snap, :overrides, %{})) do
+          %{data: d} -> d |> Catalog.cost(u) |> elem(0)
           _ -> 0
         end
     end

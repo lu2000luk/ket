@@ -5,12 +5,14 @@ defmodule Ket.AI.Jobs.EvalSweep do
   """
   use Oban.Worker, queue: :default, max_attempts: 3, unique: [period: 540]
 
+  alias Ket.AI.Evals.Runner
+
   @doc "The `Oban.Cron` crontab entry."
   def cron, do: {"*/10 * * * *", __MODULE__}
 
   @impl Oban.Worker
   def perform(_job) do
-    _ = Ket.AI.Evals.Runner.fail_stale()
+    _ = Runner.fail_stale()
     :ok
   end
 end

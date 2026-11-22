@@ -7,8 +7,8 @@ defmodule KetWeb.AIImagesTest do
   # cost. Shares the key cache and the AI snapshot: not async.
   use Ket.RepoCase, async: false
 
+  alias Ket.AI.{Adapter, Aliases, Budgets, Catalog, Media, Providers, Snapshot}
   alias Ket.{Keys, Tenancy}
-  alias Ket.AI.{Adapter, Aliases, Catalog, Media, Providers, Snapshot}
 
   @moduletag :tmp_dir
   @fixtures Path.expand("../../../bench/fixtures/ai/kinds", __DIR__)
@@ -54,7 +54,7 @@ defmodule KetWeb.AIImagesTest do
     {:ok, sk, _} = Keys.issue(%{kind: :sk, org_id: org.id, env_id: env.id, name: "sk"})
     # a vk key may use only the aliases its settings list (#82)
     {:ok, vk, _, _} =
-      Ket.AI.Budgets.create_virtual_key(env, org.id, %{name: "vk", allowed_aliases: ["img"]}, nil)
+      Budgets.create_virtual_key(env, org.id, %{name: "vk", allowed_aliases: ["img"]}, nil)
 
     {:ok, vk2, _} = Keys.issue(%{kind: :vk, org_id: org.id, env_id: env.id, name: "vk2"})
     target = %{org_id: org.id, project_id: prj.id}

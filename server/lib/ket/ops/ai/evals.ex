@@ -2,6 +2,7 @@
 
 defmodule Ket.Ops.AI.EvalDatasets.List do
   @moduledoc "Op `ai_eval_datasets.list` (04 §15.3)."
+  alias Ket.AI.Evals
   alias Ket.Ops.AI.Eval
   alias Ket.Ops.Page
   alias OpenApiSpex.Schema
@@ -53,13 +54,14 @@ defmodule Ket.Ops.AI.EvalDatasets.List do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, {rows, next}} <-
-           Ket.AI.Evals.list_datasets(opts[:target].project_id, Page.opts(input)),
+           Evals.list_datasets(opts[:target].project_id, Page.opts(input)),
          do: {:ok, %{datasets: Enum.map(rows, &Eval.dataset/1), next: next}}
   end
 end
 
 defmodule Ket.Ops.AI.EvalDatasets.Get do
   @moduledoc "Op `ai_eval_datasets.get` (04 §15.3)."
+  alias Ket.AI.Evals
   alias Ket.Ops.AI.Eval
 
   defmodule Input do
@@ -96,13 +98,14 @@ defmodule Ket.Ops.AI.EvalDatasets.Get do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, d} <- Ket.AI.Evals.fetch_dataset(opts[:target].project_id, input.dataset),
+    with {:ok, d} <- Evals.fetch_dataset(opts[:target].project_id, input.dataset),
          do: {:ok, Eval.dataset(d)}
   end
 end
 
 defmodule Ket.Ops.AI.EvalDatasets.Create do
   @moduledoc "Op `ai_eval_datasets.create` (04 §15.3)."
+  alias Ket.AI.Evals
   alias Ket.Ops.AI.Eval
   alias OpenApiSpex.Schema
 
@@ -167,7 +170,7 @@ defmodule Ket.Ops.AI.EvalDatasets.Create do
     pid = opts[:target].project_id
 
     with {:ok, d} <-
-           Ket.AI.Evals.create_dataset(
+           Evals.create_dataset(
              pid,
              Map.take(input, [:slug, :name, :description]) |> drop_nil()
            ) do
@@ -177,22 +180,23 @@ defmodule Ket.Ops.AI.EvalDatasets.Create do
         items: [nil, length(input.items || [])]
       }
 
-      case input.items do
-        [_ | _] = items ->
-          with {:ok, {d, _ids}} <- Ket.AI.Evals.add_items(pid, d.id, Eval.strings(items)),
-               do: {:ok, Eval.dataset(d), changes}
-
-        _ ->
-          {:ok, Eval.dataset(d), changes}
-      end
+      add_initial(pid, d, input.items, changes)
     end
   end
+
+  defp add_initial(pid, d, [_ | _] = items, changes) do
+    with {:ok, {d, _ids}} <- Evals.add_items(pid, d.id, Eval.strings(items)),
+         do: {:ok, Eval.dataset(d), changes}
+  end
+
+  defp add_initial(_pid, d, _items, changes), do: {:ok, Eval.dataset(d), changes}
 
   defp drop_nil(m), do: Map.reject(m, fn {_, v} -> is_nil(v) end)
 end
 
 defmodule Ket.Ops.AI.EvalDatasets.Update do
   @moduledoc "Op `ai_eval_datasets.update` (04 §15.3)."
+  alias Ket.AI.Evals
   alias Ket.Ops.AI.Eval
   alias OpenApiSpex.Schema
 
@@ -239,13 +243,14 @@ defmodule Ket.Ops.AI.EvalDatasets.Update do
     attrs = input |> Map.take([:name, :description]) |> Map.reject(fn {_, v} -> is_nil(v) end)
 
     with {:ok, {d, old}} <-
-           Ket.AI.Evals.update_dataset(opts[:target].project_id, input.dataset, attrs),
+           Evals.update_dataset(opts[:target].project_id, input.dataset, attrs),
          do: {:ok, Eval.dataset(d), Eval.changes(Eval.dataset(d), Eval.dataset(old))}
   end
 end
 
 defmodule Ket.Ops.AI.EvalDatasets.Delete do
   @moduledoc "Op `ai_eval_datasets.delete` (04 §15.3)."
+  alias Ket.AI.Evals
   alias Ket.Ops.AI.Eval
 
   defmodule Input do
@@ -285,13 +290,14 @@ defmodule Ket.Ops.AI.EvalDatasets.Delete do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, d} <- Ket.AI.Evals.delete_dataset(opts[:target].project_id, input.dataset),
+    with {:ok, d} <- Evals.delete_dataset(opts[:target].project_id, input.dataset),
          do: {:ok, Eval.dataset(d), %{id: [d.id, nil]}}
   end
 end
 
 defmodule Ket.Ops.AI.EvalDatasets.AddItems do
   @moduledoc "Op `ai_eval_datasets.add_items` (04 §15.3)."
+  alias Ket.AI.Evals
   alias Ket.Ops.AI.Eval
   alias OpenApiSpex.Schema
 
@@ -354,7 +360,7 @@ defmodule Ket.Ops.AI.EvalDatasets.AddItems do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, {d, ids}} <-
-           Ket.AI.Evals.add_items(
+           Evals.add_items(
              opts[:target].project_id,
              input.dataset,
              Eval.strings(input.items)
@@ -365,6 +371,7 @@ end
 
 defmodule Ket.Ops.AI.EvalDatasets.Import do
   @moduledoc "Op `ai_eval_datasets.import` (04 §15.3)."
+  alias Ket.AI.Evals
   alias Ket.Ops.AI.Eval
   alias OpenApiSpex.Schema
 
@@ -417,7 +424,7 @@ defmodule Ket.Ops.AI.EvalDatasets.Import do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, {d, ids}} <-
-           Ket.AI.Evals.import_items(
+           Evals.import_items(
              opts[:target].project_id,
              input.dataset,
              input.format,
@@ -431,6 +438,7 @@ end
 
 defmodule Ket.Ops.AI.EvalDatasets.ListItems do
   @moduledoc "Op `ai_eval_datasets.list_items` (04 §15.3)."
+  alias Ket.AI.Evals
   alias Ket.Ops.AI.Eval
   alias Ket.Ops.Page
   alias OpenApiSpex.Schema
@@ -482,13 +490,14 @@ defmodule Ket.Ops.AI.EvalDatasets.ListItems do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, {_d, {rows, next}}} <-
-           Ket.AI.Evals.list_items(opts[:target].project_id, input.dataset, Page.opts(input)),
+           Evals.list_items(opts[:target].project_id, input.dataset, Page.opts(input)),
          do: {:ok, %{items: Enum.map(rows, &Eval.item/1), next: next}}
   end
 end
 
 defmodule Ket.Ops.AI.EvalDatasets.DeleteItems do
   @moduledoc "Op `ai_eval_datasets.delete_items` (04 §15.3)."
+  alias Ket.AI.Evals
   alias Ket.Ops.AI.Eval
   alias OpenApiSpex.Schema
 
@@ -553,7 +562,7 @@ defmodule Ket.Ops.AI.EvalDatasets.DeleteItems do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, {d, n}} <-
-           Ket.AI.Evals.delete_items(opts[:target].project_id, input.dataset, input.item_ids),
+           Evals.delete_items(opts[:target].project_id, input.dataset, input.item_ids),
          do: {:ok, %{dataset: Eval.dataset(d), deleted: n}, %{item_ids: [input.item_ids, nil]}}
   end
 end
@@ -562,6 +571,7 @@ end
 
 defmodule Ket.Ops.AI.Evaluators.List do
   @moduledoc "Op `ai_evaluators.list` (04 §15.3)."
+  alias Ket.AI.Evals
   alias Ket.Ops.AI.Eval
   alias Ket.Ops.Page
   alias OpenApiSpex.Schema
@@ -613,13 +623,14 @@ defmodule Ket.Ops.AI.Evaluators.List do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, {rows, next}} <-
-           Ket.AI.Evals.list_evaluators(opts[:target].project_id, Page.opts(input)),
+           Evals.list_evaluators(opts[:target].project_id, Page.opts(input)),
          do: {:ok, %{evaluators: Enum.map(rows, &Eval.evaluator/1), next: next}}
   end
 end
 
 defmodule Ket.Ops.AI.Evaluators.Get do
   @moduledoc "Op `ai_evaluators.get` (04 §15.3)."
+  alias Ket.AI.Evals
   alias Ket.Ops.AI.Eval
 
   defmodule Input do
@@ -657,13 +668,14 @@ defmodule Ket.Ops.AI.Evaluators.Get do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, e} <- Ket.AI.Evals.fetch_evaluator(opts[:target].project_id, input.evaluator),
+    with {:ok, e} <- Evals.fetch_evaluator(opts[:target].project_id, input.evaluator),
          do: {:ok, Eval.evaluator(e)}
   end
 end
 
 defmodule Ket.Ops.AI.Evaluators.Create do
   @moduledoc "Op `ai_evaluators.create` (04 §15.3)."
+  alias Ket.AI.Evals
   alias Ket.Ops.AI.Eval
 
   defmodule Input do
@@ -723,13 +735,14 @@ defmodule Ket.Ops.AI.Evaluators.Create do
       }
       |> Map.reject(fn {_, v} -> is_nil(v) end)
 
-    with {:ok, e} <- Ket.AI.Evals.create_evaluator(opts[:target].project_id, attrs),
+    with {:ok, e} <- Evals.create_evaluator(opts[:target].project_id, attrs),
          do: {:ok, Eval.evaluator(e)}
   end
 end
 
 defmodule Ket.Ops.AI.Evaluators.Update do
   @moduledoc "Op `ai_evaluators.update` (04 §15.3)."
+  alias Ket.AI.Evals
   alias Ket.Ops.AI.Eval
 
   defmodule Input do
@@ -773,13 +786,14 @@ defmodule Ket.Ops.AI.Evaluators.Update do
       |> Map.reject(fn {_, v} -> is_nil(v) end)
 
     with {:ok, {e, old}} <-
-           Ket.AI.Evals.update_evaluator(opts[:target].project_id, input.evaluator, attrs),
+           Evals.update_evaluator(opts[:target].project_id, input.evaluator, attrs),
          do: {:ok, Eval.evaluator(e), Eval.changes(Eval.evaluator(e), Eval.evaluator(old))}
   end
 end
 
 defmodule Ket.Ops.AI.Evaluators.Delete do
   @moduledoc "Op `ai_evaluators.delete` (04 §15.3)."
+  alias Ket.AI.Evals
   alias Ket.Ops.AI.Eval
 
   defmodule Input do
@@ -819,7 +833,7 @@ defmodule Ket.Ops.AI.Evaluators.Delete do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, e} <- Ket.AI.Evals.delete_evaluator(opts[:target].project_id, input.evaluator),
+    with {:ok, e} <- Evals.delete_evaluator(opts[:target].project_id, input.evaluator),
          do: {:ok, Eval.evaluator(e), %{id: [e.id, nil]}}
   end
 end
@@ -828,6 +842,7 @@ end
 
 defmodule Ket.Ops.AI.EvalRuns.Create do
   @moduledoc "Op `ai_eval_runs.create` (04 §15.3)."
+  alias Ket.AI.Evals
   alias Ket.Ops.AI.Eval
   alias OpenApiSpex.Schema
 
@@ -926,13 +941,14 @@ defmodule Ket.Ops.AI.EvalRuns.Create do
       name: input.name
     }
 
-    with {:ok, r} <- Ket.AI.Evals.create_run(opts[:target], attrs, Eval.created_by(actor)),
+    with {:ok, r} <- Evals.create_run(opts[:target], attrs, Eval.created_by(actor)),
          do: {:ok, Eval.run(r)}
   end
 end
 
 defmodule Ket.Ops.AI.EvalRuns.List do
   @moduledoc "Op `ai_eval_runs.list` (04 §15.3)."
+  alias Ket.AI.Evals
   alias Ket.Ops.AI.Eval
   alias Ket.Ops.Page
   alias OpenApiSpex.Schema
@@ -992,13 +1008,14 @@ defmodule Ket.Ops.AI.EvalRuns.List do
     status = input.status && String.to_existing_atom(input.status)
 
     with {:ok, {rows, next}} <-
-           Ket.AI.Evals.list_runs(opts[:target].env_id, Page.opts(input) ++ [status: status]),
+           Evals.list_runs(opts[:target].env_id, Page.opts(input) ++ [status: status]),
          do: {:ok, %{runs: Enum.map(rows, &Eval.run/1), next: next}}
   end
 end
 
 defmodule Ket.Ops.AI.EvalRuns.Get do
   @moduledoc "Op `ai_eval_runs.get` (04 §15.3)."
+  alias Ket.AI.Evals
   alias Ket.Ops.AI.Eval
   alias OpenApiSpex.Schema
 
@@ -1041,12 +1058,13 @@ defmodule Ket.Ops.AI.EvalRuns.Get do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, r} <- Ket.AI.Evals.get_run(opts[:target].env_id, input.id), do: {:ok, Eval.run(r)}
+    with {:ok, r} <- Evals.get_run(opts[:target].env_id, input.id), do: {:ok, Eval.run(r)}
   end
 end
 
 defmodule Ket.Ops.AI.EvalRuns.Cancel do
   @moduledoc "Op `ai_eval_runs.cancel` (04 §15.3)."
+  alias Ket.AI.Evals
   alias Ket.Ops.AI.Eval
   alias OpenApiSpex.Schema
 
@@ -1086,13 +1104,15 @@ defmodule Ket.Ops.AI.EvalRuns.Cancel do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, {r, old}} <- Ket.AI.Evals.cancel_run(opts[:target].env_id, input.id),
+    with {:ok, {r, old}} <- Evals.cancel_run(opts[:target].env_id, input.id),
          do: {:ok, Eval.run(r), %{status: [Atom.to_string(old.status), "canceled"]}}
   end
 end
 
 defmodule Ket.Ops.AI.EvalResults.List do
   @moduledoc "Op `ai_eval_results.list` (04 §15.3)."
+  alias Ket.AI.Evals
+  alias Ket.AI.Evals.Results
   alias Ket.Ops.AI.Eval
   alias Ket.Ops.Page
   alias OpenApiSpex.Schema
@@ -1162,17 +1182,17 @@ defmodule Ket.Ops.AI.EvalResults.List do
           {:error, Ket.Error.new(:invalid_input, "give run_id or online_eval_id")}
 
         {r, nil} ->
-          with {:ok, _} <- Ket.AI.Evals.get_run(env_id, r), do: {:ok, %{run_id: r}}
+          with {:ok, _} <- Evals.get_run(env_id, r), do: {:ok, %{run_id: r}}
 
         {nil, o} ->
-          with {:ok, _} <- Ket.AI.Evals.get_online(env_id, o), do: {:ok, %{online_eval_id: o}}
+          with {:ok, _} <- Evals.get_online(env_id, o), do: {:ok, %{online_eval_id: o}}
 
         _ ->
           {:error, Ket.Error.new(:invalid_input, "give run_id or online_eval_id, not both")}
       end
 
     with {:ok, f} <- filter,
-         {:ok, {rows, next}} <- Ket.AI.Evals.Results.list(env_id, f, Page.opts(input)),
+         {:ok, {rows, next}} <- Results.list(env_id, f, Page.opts(input)),
          do: {:ok, %{results: mask(rows, f, opts[:mask_pii]), next: next}}
   end
 
@@ -1183,6 +1203,9 @@ end
 
 defmodule Ket.Ops.AI.Evals.Score do
   @moduledoc "Op `ai_evals.score` (04 §15.3)."
+  alias Ket.AI.Evals
+  alias Ket.AI.Evals.Scorer
+  alias Ket.AI.Snapshot
   alias Ket.Ops.AI.Eval
   alias OpenApiSpex.Schema
 
@@ -1258,8 +1281,8 @@ defmodule Ket.Ops.AI.Evals.Score do
   def prepare(_actor, input, opts) do
     t = opts[:target]
 
-    with {:ok, es} <- Ket.AI.Evals.evaluators(t.project_id, input.evaluators) do
-      snap = Ket.AI.Snapshot.get(t.env_id)
+    with {:ok, es} <- Evals.evaluators(t.project_id, input.evaluators) do
+      snap = Snapshot.get(t.env_id)
 
       subject = %{
         output: input.output,
@@ -1270,7 +1293,7 @@ defmodule Ket.Ops.AI.Evals.Score do
       }
 
       ctx = %{env_id: t.env_id, snap: snap, request_id: opts[:request_id], subject: nil}
-      scores = for e <- es, do: Eval.score(e, Ket.AI.Evals.Scorer.score(e, subject, ctx))
+      scores = for e <- es, do: Eval.score(e, Scorer.score(e, subject, ctx))
       {:ok, Keyword.put(opts, :scores, scores)}
     end
   end
@@ -1288,6 +1311,7 @@ end
 
 defmodule Ket.Ops.AI.OnlineEvals.List do
   @moduledoc "Op `ai_online_evals.list` (04 §15.3)."
+  alias Ket.AI.Evals
   alias Ket.Ops.AI.Eval
   alias Ket.Ops.Page
   alias OpenApiSpex.Schema
@@ -1338,13 +1362,14 @@ defmodule Ket.Ops.AI.OnlineEvals.List do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, {rows, next}} <- Ket.AI.Evals.list_online(opts[:target].env_id, Page.opts(input)),
+    with {:ok, {rows, next}} <- Evals.list_online(opts[:target].env_id, Page.opts(input)),
          do: {:ok, %{online_evals: Enum.map(rows, &Eval.online/1), next: next}}
   end
 end
 
 defmodule Ket.Ops.AI.OnlineEvals.Get do
   @moduledoc "Op `ai_online_evals.get` (04 §15.3)."
+  alias Ket.AI.Evals
   alias Ket.Ops.AI.Eval
   alias OpenApiSpex.Schema
 
@@ -1384,13 +1409,14 @@ defmodule Ket.Ops.AI.OnlineEvals.Get do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, o} <- Ket.AI.Evals.get_online(opts[:target].env_id, input.id),
+    with {:ok, o} <- Evals.get_online(opts[:target].env_id, input.id),
          do: {:ok, Eval.online(o)}
   end
 end
 
 defmodule Ket.Ops.AI.OnlineEvals.Create do
   @moduledoc "Op `ai_online_evals.create` (04 §15.3)."
+  alias Ket.AI.Evals
   alias Ket.Ops.AI.Eval
 
   defmodule Input do
@@ -1445,12 +1471,13 @@ defmodule Ket.Ops.AI.OnlineEvals.Create do
       |> Map.take([:name, :evaluators, :sample_rate, :models, :enabled])
       |> Map.reject(fn {_, v} -> is_nil(v) end)
 
-    with {:ok, o} <- Ket.AI.Evals.create_online(opts[:target], attrs), do: {:ok, Eval.online(o)}
+    with {:ok, o} <- Evals.create_online(opts[:target], attrs), do: {:ok, Eval.online(o)}
   end
 end
 
 defmodule Ket.Ops.AI.OnlineEvals.Update do
   @moduledoc "Op `ai_online_evals.update` (04 §15.3)."
+  alias Ket.AI.Evals
   alias Ket.Ops.AI.Eval
   alias OpenApiSpex.Schema
 
@@ -1498,13 +1525,14 @@ defmodule Ket.Ops.AI.OnlineEvals.Update do
       |> Map.take([:name, :evaluators, :sample_rate, :models, :enabled])
       |> Map.reject(fn {_, v} -> is_nil(v) end)
 
-    with {:ok, {o, old}} <- Ket.AI.Evals.update_online(opts[:target], input.id, attrs),
+    with {:ok, {o, old}} <- Evals.update_online(opts[:target], input.id, attrs),
          do: {:ok, Eval.online(o), Eval.changes(Eval.online(o), Eval.online(old))}
   end
 end
 
 defmodule Ket.Ops.AI.OnlineEvals.Delete do
   @moduledoc "Op `ai_online_evals.delete` (04 §15.3)."
+  alias Ket.AI.Evals
   alias Ket.Ops.AI.Eval
   alias OpenApiSpex.Schema
 
@@ -1546,7 +1574,7 @@ defmodule Ket.Ops.AI.OnlineEvals.Delete do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, o} <- Ket.AI.Evals.delete_online(opts[:target].env_id, input.id),
+    with {:ok, o} <- Evals.delete_online(opts[:target].env_id, input.id),
          do: {:ok, Eval.online(o), %{id: [o.id, nil]}}
   end
 end

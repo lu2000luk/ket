@@ -174,7 +174,7 @@ defmodule Ket.AI.CacheReport do
       {json, cr} = split_cr(data)
 
       with true <- :binary.match(json, @marker) != :nomatch,
-           %{} = m <- Ket.AI.Usage.decode(json),
+           %{} = m <- Usage.decode(json),
            path = path(s.format),
            %{} = raw <- get_path(m, path) do
         [

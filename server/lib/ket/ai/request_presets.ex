@@ -131,23 +131,25 @@ defmodule Ket.AI.RequestPresets do
          :ok <- text(attrs, "description", 2000),
          :ok <- text(attrs, "note", 2000),
          {:ok, template} <- template(Map.take(attrs, @fields)) do
-      tx(fn ->
-        with {:ok, p} <-
-               %RequestPreset{
-                 project_id: project_id,
-                 name: attrs["name"],
-                 description: attrs["description"],
-                 latest_version: 1
-               }
-               |> Ecto.Changeset.change()
-               |> Ecto.Changeset.unique_constraint([:project_id, :name])
-               |> Repo.insert()
-               |> taken(attrs["name"]) do
-          insert_version(p.id, 1, template, attrs["note"])
-          changed(project_id)
-          {:ok, view(p, nil)}
-        end
-      end)
+      tx(fn -> insert_preset(project_id, attrs, template) end)
+    end
+  end
+
+  defp insert_preset(project_id, attrs, template) do
+    with {:ok, p} <-
+           %RequestPreset{
+             project_id: project_id,
+             name: attrs["name"],
+             description: attrs["description"],
+             latest_version: 1
+           }
+           |> Ecto.Changeset.change()
+           |> Ecto.Changeset.unique_constraint([:project_id, :name])
+           |> Repo.insert()
+           |> taken(attrs["name"]) do
+      insert_version(p.id, 1, template, attrs["note"])
+      changed(project_id)
+      {:ok, view(p, nil)}
     end
   end
 
@@ -160,48 +162,55 @@ defmodule Ket.AI.RequestPresets do
   def update(project_id, ref, attrs) do
     attrs = stringify(attrs)
 
-    tx(fn ->
-      with {:ok, p} <- find(project_id, ref, :lock),
-           :ok <- if(Map.has_key?(attrs, "name"), do: name(attrs["name"]), else: :ok),
-           :ok <- text(attrs, "description", 2000),
-           :ok <- text(attrs, "note", 2000),
-           {:ok, latest} <- version_row(p, p.latest_version),
-           given = Map.take(attrs, @fields),
-           next = latest.template |> Map.merge(given) |> Map.reject(fn {_, v} -> is_nil(v) end),
-           {:ok, next} <- template(next) do
-        bump? = next != latest.template
-        n = if bump?, do: p.latest_version + 1, else: p.latest_version
-        if bump?, do: insert_version(p.id, n, next, attrs["note"])
-
-        fields =
-          %{latest_version: n}
-          |> put_if(attrs, "name", :name)
-          |> put_if(attrs, "description", :description)
-
-        with {:ok, updated} <-
-               p
-               |> Ecto.Changeset.change(fields)
-               |> Ecto.Changeset.unique_constraint([:project_id, :name])
-               |> Repo.update()
-               |> taken(attrs["name"]) do
-          changed(project_id)
-
-          changes =
-            for f <- [:name, :description, :latest_version],
-                Map.get(p, f) != Map.get(updated, f),
-                into: %{},
-                do: {f, [Map.get(p, f), Map.get(updated, f)]}
-
-          changes =
-            if bump?, do: Map.put(changes, :template, [latest.template, next]), else: changes
-
-          {:ok, {view(updated, nil), changes}}
-        end
-      end
-    end)
+    tx(fn -> locked_update(project_id, ref, attrs) end)
     |> case do
       {:ok, {view, changes}} -> {:ok, view, changes}
       e -> e
+    end
+  end
+
+  defp locked_update(project_id, ref, attrs) do
+    with {:ok, p} <- find(project_id, ref, :lock),
+         :ok <- if(Map.has_key?(attrs, "name"), do: name(attrs["name"]), else: :ok),
+         :ok <- text(attrs, "description", 2000),
+         :ok <- text(attrs, "note", 2000),
+         {:ok, latest} <- version_row(p, p.latest_version),
+         {:ok, next} <- template(merge_template(latest.template, Map.take(attrs, @fields))) do
+      apply_update(project_id, p, attrs, latest.template, next)
+    end
+  end
+
+  # each given field replaces the latest template's, nil removes it
+  defp merge_template(latest, given),
+    do: latest |> Map.merge(given) |> Map.reject(fn {_, v} -> is_nil(v) end)
+
+  # writes the update of `p` whose latest template was `prev` and becomes `next`; `{:ok, {view, changes}}`
+  defp apply_update(project_id, p, attrs, prev, next) do
+    bump? = next != prev
+    n = if bump?, do: p.latest_version + 1, else: p.latest_version
+    if bump?, do: insert_version(p.id, n, next, attrs["note"])
+
+    fields =
+      %{latest_version: n}
+      |> put_if(attrs, "name", :name)
+      |> put_if(attrs, "description", :description)
+
+    with {:ok, updated} <-
+           p
+           |> Ecto.Changeset.change(fields)
+           |> Ecto.Changeset.unique_constraint([:project_id, :name])
+           |> Repo.update()
+           |> taken(attrs["name"]) do
+      changed(project_id)
+
+      changes =
+        for f <- [:name, :description, :latest_version],
+            Map.get(p, f) != Map.get(updated, f),
+            into: %{},
+            do: {f, [Map.get(p, f), Map.get(updated, f)]}
+
+      changes = if bump?, do: Map.put(changes, :template, [prev, next]), else: changes
+      {:ok, {view(updated, nil), changes}}
     end
   end
 
@@ -232,28 +241,30 @@ defmodule Ket.AI.RequestPresets do
   def set_label(env_id, ref, label, version) do
     with {:ok, env} <- env(env_id),
          :ok <- label(label) do
-      tx(fn ->
-        with {:ok, p} <- find(env.project_id, ref),
-             {:ok, _} <- version_row(p, version) do
-          prev = Repo.get_by(RequestPresetLabel, preset_id: p.id, env_id: env_id, label: label)
+      tx(fn -> put_label(env.project_id, env_id, ref, label, version) end)
+    end
+  end
 
-          row = %RequestPresetLabel{
-            preset_id: p.id,
-            env_id: env_id,
-            label: label,
-            version: version,
-            updated_at: DateTime.utc_now()
-          }
+  defp put_label(project_id, env_id, ref, label, version) do
+    with {:ok, p} <- find(project_id, ref),
+         {:ok, _} <- version_row(p, version) do
+      prev = Repo.get_by(RequestPresetLabel, preset_id: p.id, env_id: env_id, label: label)
 
-          Repo.insert!(row,
-            on_conflict: {:replace, [:version, :updated_at]},
-            conflict_target: [:preset_id, :env_id, :label]
-          )
+      row = %RequestPresetLabel{
+        preset_id: p.id,
+        env_id: env_id,
+        label: label,
+        version: version,
+        updated_at: DateTime.utc_now()
+      }
 
-          env_changed(env_id)
-          {:ok, {row, prev && prev.version}}
-        end
-      end)
+      Repo.insert!(row,
+        on_conflict: {:replace, [:version, :updated_at]},
+        conflict_target: [:preset_id, :env_id, :label]
+      )
+
+      env_changed(env_id)
+      {:ok, {row, prev && prev.version}}
     end
   end
 
@@ -262,20 +273,21 @@ defmodule Ket.AI.RequestPresets do
           {:ok, RequestPresetLabel.t()} | {:error, Error.t()}
   def delete_label(env_id, ref, label) do
     with {:ok, env} <- env(env_id) do
-      tx(fn ->
-        with {:ok, p} <- find(env.project_id, ref) do
-          case Repo.get_by(RequestPresetLabel, preset_id: p.id, env_id: env_id, label: label) do
-            nil ->
-              {:error,
-               Error.new(:not_found, "preset #{p.name} has no label #{inspect(label)} here")}
+      tx(fn -> remove_label(env.project_id, env_id, ref, label) end)
+    end
+  end
 
-            row ->
-              Repo.delete!(row)
-              env_changed(env_id)
-              {:ok, row}
-          end
-        end
-      end)
+  defp remove_label(project_id, env_id, ref, label) do
+    with {:ok, p} <- find(project_id, ref) do
+      case Repo.get_by(RequestPresetLabel, preset_id: p.id, env_id: env_id, label: label) do
+        nil ->
+          {:error, Error.new(:not_found, "preset #{p.name} has no label #{inspect(label)} here")}
+
+        row ->
+          Repo.delete!(row)
+          env_changed(env_id)
+          {:ok, row}
+      end
     end
   end
 
@@ -519,14 +531,17 @@ defmodule Ket.AI.RequestPresets do
         {:error, Error.new(:unknown_model, "preset #{p.name} has no version #{at}")}
 
       _ ->
-        case Map.fetch(p.labels, at) do
-          {:ok, n} ->
-            {:ok, n, at}
+        label_version(p, at)
+    end
+  end
 
-          :error ->
-            {:error,
-             Error.new(:unknown_model, "preset #{p.name} has no label #{inspect(at)} here")}
-        end
+  defp label_version(p, at) do
+    case Map.fetch(p.labels, at) do
+      {:ok, n} ->
+        {:ok, n, at}
+
+      :error ->
+        {:error, Error.new(:unknown_model, "preset #{p.name} has no label #{inspect(at)} here")}
     end
   end
 

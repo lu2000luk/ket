@@ -10,6 +10,7 @@ defmodule Ket.AI.CatalogTest do
   alias Ket.AI.{Catalog, Providers}
   alias Ket.AI.Catalog.OpenRouter
   alias Ket.AI.Jobs.CatalogSync
+  alias Ket.AI.Snapshot
   alias Ket.Tenancy.{Member, Membership}
 
   @fixture Path.expand("../../../../bench/fixtures/ai/openrouter_models.json", __DIR__)
@@ -326,7 +327,7 @@ defmodule Ket.AI.CatalogTest do
 
   test "the default decider: a decision model, else the cheapest priced json_schema chat model, :free skipped",
        c do
-    snap = Ket.AI.Snapshot.get(c.env.id)
+    snap = Snapshot.get(c.env.id)
     providers = Map.values(snap.providers)
 
     # the shipped catalog's Jev (04 §24.7) beats every chat model
