@@ -65,7 +65,7 @@ const parse = (key: string, f: Record<string, unknown>): Details => {
   }
   const fv = f.fv ?? f.flagVersion;
   if (typeof fv === "number") out.flagVersion = fv;
-  if (f.track === false) out.track = false;
+  if (f.track === false) out.track = false; // exposure tracking off for this flag
   return out as unknown as Details;
 };
 
@@ -323,9 +323,13 @@ export function createFlags(d: FlagDeps): FlagsInternal {
   if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisible);
 
   const expose = (f: Details) => {
-    if (f.track === false || f.reason === "OVERRIDE" || /^(ERROR|UNVERIFIED)/.test(f.reason))
+    if (
+      f.reason === "OVERRIDE" ||
+      /^(ERROR|UNVERIFIED)/.test(f.reason) ||
+      (f as { track?: boolean }).track === false ||
+      !d.mayExpose()
+    )
       return;
-    if (!d.mayExpose()) return;
     const { anon, uid } = d.identity();
     const unit = uid ?? anon;
     const id = `${unit}|${f.key}|${f.variant ?? JSON.stringify(f.value)}`;
@@ -386,7 +390,8 @@ export function createFlags(d: FlagDeps): FlagsInternal {
       if (read1.has(key) || read1.size < ACTIVE_MAX)
         read1.set(key, f.variant ?? JSON.stringify(f.value));
     }
-    return f as EvaluationDetails<T>;
+    const { track: _t, ...out } = f as Details & { track?: boolean };
+    return out as EvaluationDetails<T>;
   };
 
   return {

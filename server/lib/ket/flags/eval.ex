@@ -200,7 +200,7 @@ defmodule Ket.Flags.Eval do
           unit == nil ->
             {:halt, {[%{step: "target", variant: v, outcome: "missing_unit"} | acc], false}}
 
-          MapSet.member?(set, unit) ->
+          member?(set, unit) ->
             {:halt, {[%{step: "target", variant: v, outcome: "match"} | acc], true}}
 
           true ->
@@ -381,11 +381,15 @@ defmodule Ket.Flags.Eval do
 
   # 6 individual targets
   defp targets(env, f, unit) do
-    case unit && Enum.find(f.targets, fn {_, set} -> MapSet.member?(set, unit) end) do
+    case unit && Enum.find(f.targets, fn {_, set} -> member?(set, unit) end) do
       {v, _} -> hit(f, v, "TARGETING_MATCH", "TARGET", nil, unit)
       _ -> rules(env, f, unit, f.rules, false)
     end
   end
+
+  # a target set: a MapSet, or the snapshot's ETS copy (`Ket.Flags.Snapshot`)
+  defp member?(%MapSet{} = set, unit), do: MapSet.member?(set, unit)
+  defp member?({:ets, table, ref}, unit), do: :ets.member(table, {ref, unit})
 
   # 7 rules in order; 8 the default. `missed`: a matching rule needed the unit (rollout/split) but it is missing
   defp rules(env, f, unit, [r | rest], missed) do
