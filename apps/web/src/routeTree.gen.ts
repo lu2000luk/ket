@@ -10,7 +10,22 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as OrgRouteImport } from './routes/$org'
+import { Route as AccountRouteImport } from './routes/account'
+import { Route as LoginRouteImport } from './routes/login'
+import { Route as LogoutRouteImport } from './routes/logout'
+import { Route as OrgIndexRouteImport } from './routes/$org.index'
+import { Route as OrgProjectRouteImport } from './routes/$org.$project'
+import { Route as AccountIndexRouteImport } from './routes/account.index'
+import { Route as AccountAppearanceRouteImport } from './routes/account.appearance'
+import { Route as AccountProfileRouteImport } from './routes/account.profile'
+import { Route as AccountSecurityRouteImport } from './routes/account.security'
 import { Route as SpikeGalleryRouteImport } from './routes/spike.gallery'
+import { Route as OrgProjectIndexRouteImport } from './routes/$org.$project.index'
+import { Route as OrgProjectEnvRouteImport } from './routes/$org.$project.$env'
+import { Route as OrgSettingsSplatRouteImport } from './routes/$org.settings.$'
+import { Route as OrgProjectEnvIndexRouteImport } from './routes/$org.$project.$env.index'
+import { Route as OrgProjectEnvSplatRouteImport } from './routes/$org.$project.$env.$'
 import { Route as OrgProjectEnvScriptsScriptIdRouteImport } from './routes/$org.$project.$env.scripts.$scriptId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -18,50 +33,216 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OrgRoute = OrgRouteImport.update({
+  id: '/$org',
+  path: '/$org',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AccountRoute = AccountRouteImport.update({
+  id: '/account',
+  path: '/account',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LogoutRoute = LogoutRouteImport.update({
+  id: '/logout',
+  path: '/logout',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OrgIndexRoute = OrgIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => OrgRoute,
+} as any)
+const OrgProjectRoute = OrgProjectRouteImport.update({
+  id: '/$project',
+  path: '/$project',
+  getParentRoute: () => OrgRoute,
+} as any)
+const AccountIndexRoute = AccountIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AccountRoute,
+} as any)
+const AccountAppearanceRoute = AccountAppearanceRouteImport.update({
+  id: '/appearance',
+  path: '/appearance',
+  getParentRoute: () => AccountRoute,
+} as any)
+const AccountProfileRoute = AccountProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => AccountRoute,
+} as any)
+const AccountSecurityRoute = AccountSecurityRouteImport.update({
+  id: '/security',
+  path: '/security',
+  getParentRoute: () => AccountRoute,
+} as any)
 const SpikeGalleryRoute = SpikeGalleryRouteImport.update({
   id: '/spike/gallery',
   path: '/spike/gallery',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OrgProjectIndexRoute = OrgProjectIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => OrgProjectRoute,
+} as any)
+const OrgProjectEnvRoute = OrgProjectEnvRouteImport.update({
+  id: '/$env',
+  path: '/$env',
+  getParentRoute: () => OrgProjectRoute,
+} as any)
+const OrgSettingsSplatRoute = OrgSettingsSplatRouteImport.update({
+  id: '/settings/$',
+  path: '/settings/$',
+  getParentRoute: () => OrgRoute,
+} as any)
+const OrgProjectEnvIndexRoute = OrgProjectEnvIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => OrgProjectEnvRoute,
+} as any)
+const OrgProjectEnvSplatRoute = OrgProjectEnvSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => OrgProjectEnvRoute,
+} as any)
 const OrgProjectEnvScriptsScriptIdRoute =
   OrgProjectEnvScriptsScriptIdRouteImport.update({
-    id: '/$org/$project/$env/scripts/$scriptId',
-    path: '/$org/$project/$env/scripts/$scriptId',
-    getParentRoute: () => rootRouteImport,
+    id: '/scripts/$scriptId',
+    path: '/scripts/$scriptId',
+    getParentRoute: () => OrgProjectEnvRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/$org': typeof OrgRouteWithChildren
+  '/account': typeof AccountRouteWithChildren
+  '/login': typeof LoginRoute
+  '/logout': typeof LogoutRoute
+  '/$org/$project': typeof OrgProjectRouteWithChildren
+  '/account/appearance': typeof AccountAppearanceRoute
+  '/account/profile': typeof AccountProfileRoute
+  '/account/security': typeof AccountSecurityRoute
   '/spike/gallery': typeof SpikeGalleryRoute
+  '/$org/': typeof OrgIndexRoute
+  '/account/': typeof AccountIndexRoute
+  '/$org/$project/$env': typeof OrgProjectEnvRouteWithChildren
+  '/$org/settings/$': typeof OrgSettingsSplatRoute
+  '/$org/$project/': typeof OrgProjectIndexRoute
+  '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
+  '/$org/$project/$env/': typeof OrgProjectEnvIndexRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/login': typeof LoginRoute
+  '/logout': typeof LogoutRoute
+  '/account/appearance': typeof AccountAppearanceRoute
+  '/account/profile': typeof AccountProfileRoute
+  '/account/security': typeof AccountSecurityRoute
   '/spike/gallery': typeof SpikeGalleryRoute
+  '/$org': typeof OrgIndexRoute
+  '/account': typeof AccountIndexRoute
+  '/$org/settings/$': typeof OrgSettingsSplatRoute
+  '/$org/$project': typeof OrgProjectIndexRoute
+  '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
+  '/$org/$project/$env': typeof OrgProjectEnvIndexRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/$org': typeof OrgRouteWithChildren
+  '/account': typeof AccountRouteWithChildren
+  '/login': typeof LoginRoute
+  '/logout': typeof LogoutRoute
+  '/$org/$project': typeof OrgProjectRouteWithChildren
+  '/account/appearance': typeof AccountAppearanceRoute
+  '/account/profile': typeof AccountProfileRoute
+  '/account/security': typeof AccountSecurityRoute
   '/spike/gallery': typeof SpikeGalleryRoute
+  '/$org/': typeof OrgIndexRoute
+  '/account/': typeof AccountIndexRoute
+  '/$org/$project/$env': typeof OrgProjectEnvRouteWithChildren
+  '/$org/settings/$': typeof OrgSettingsSplatRoute
+  '/$org/$project/': typeof OrgProjectIndexRoute
+  '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
+  '/$org/$project/$env/': typeof OrgProjectEnvIndexRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/spike/gallery' | '/$org/$project/$env/scripts/$scriptId'
+  fullPaths:
+    | '/'
+    | '/$org'
+    | '/account'
+    | '/login'
+    | '/logout'
+    | '/$org/$project'
+    | '/account/appearance'
+    | '/account/profile'
+    | '/account/security'
+    | '/spike/gallery'
+    | '/$org/'
+    | '/account/'
+    | '/$org/$project/$env'
+    | '/$org/settings/$'
+    | '/$org/$project/'
+    | '/$org/$project/$env/$'
+    | '/$org/$project/$env/'
+    | '/$org/$project/$env/scripts/$scriptId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/spike/gallery' | '/$org/$project/$env/scripts/$scriptId'
+  to:
+    | '/'
+    | '/login'
+    | '/logout'
+    | '/account/appearance'
+    | '/account/profile'
+    | '/account/security'
+    | '/spike/gallery'
+    | '/$org'
+    | '/account'
+    | '/$org/settings/$'
+    | '/$org/$project'
+    | '/$org/$project/$env/$'
+    | '/$org/$project/$env'
+    | '/$org/$project/$env/scripts/$scriptId'
   id:
     | '__root__'
     | '/'
+    | '/$org'
+    | '/account'
+    | '/login'
+    | '/logout'
+    | '/$org/$project'
+    | '/account/appearance'
+    | '/account/profile'
+    | '/account/security'
     | '/spike/gallery'
+    | '/$org/'
+    | '/account/'
+    | '/$org/$project/$env'
+    | '/$org/settings/$'
+    | '/$org/$project/'
+    | '/$org/$project/$env/$'
+    | '/$org/$project/$env/'
     | '/$org/$project/$env/scripts/$scriptId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  OrgRoute: typeof OrgRouteWithChildren
+  AccountRoute: typeof AccountRouteWithChildren
+  LoginRoute: typeof LoginRoute
+  LogoutRoute: typeof LogoutRoute
   SpikeGalleryRoute: typeof SpikeGalleryRoute
-  OrgProjectEnvScriptsScriptIdRoute: typeof OrgProjectEnvScriptsScriptIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -73,6 +254,76 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/$org': {
+      id: '/$org'
+      path: '/$org'
+      fullPath: '/$org'
+      preLoaderRoute: typeof OrgRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/account': {
+      id: '/account'
+      path: '/account'
+      fullPath: '/account'
+      preLoaderRoute: typeof AccountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/logout': {
+      id: '/logout'
+      path: '/logout'
+      fullPath: '/logout'
+      preLoaderRoute: typeof LogoutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/$org/': {
+      id: '/$org/'
+      path: '/'
+      fullPath: '/$org/'
+      preLoaderRoute: typeof OrgIndexRouteImport
+      parentRoute: typeof OrgRoute
+    }
+    '/$org/$project': {
+      id: '/$org/$project'
+      path: '/$project'
+      fullPath: '/$org/$project'
+      preLoaderRoute: typeof OrgProjectRouteImport
+      parentRoute: typeof OrgRoute
+    }
+    '/account/': {
+      id: '/account/'
+      path: '/'
+      fullPath: '/account/'
+      preLoaderRoute: typeof AccountIndexRouteImport
+      parentRoute: typeof AccountRoute
+    }
+    '/account/appearance': {
+      id: '/account/appearance'
+      path: '/appearance'
+      fullPath: '/account/appearance'
+      preLoaderRoute: typeof AccountAppearanceRouteImport
+      parentRoute: typeof AccountRoute
+    }
+    '/account/profile': {
+      id: '/account/profile'
+      path: '/profile'
+      fullPath: '/account/profile'
+      preLoaderRoute: typeof AccountProfileRouteImport
+      parentRoute: typeof AccountRoute
+    }
+    '/account/security': {
+      id: '/account/security'
+      path: '/security'
+      fullPath: '/account/security'
+      preLoaderRoute: typeof AccountSecurityRouteImport
+      parentRoute: typeof AccountRoute
+    }
     '/spike/gallery': {
       id: '/spike/gallery'
       path: '/spike/gallery'
@@ -80,20 +331,119 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SpikeGalleryRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/$org/$project/': {
+      id: '/$org/$project/'
+      path: '/'
+      fullPath: '/$org/$project/'
+      preLoaderRoute: typeof OrgProjectIndexRouteImport
+      parentRoute: typeof OrgProjectRoute
+    }
+    '/$org/$project/$env': {
+      id: '/$org/$project/$env'
+      path: '/$env'
+      fullPath: '/$org/$project/$env'
+      preLoaderRoute: typeof OrgProjectEnvRouteImport
+      parentRoute: typeof OrgProjectRoute
+    }
+    '/$org/settings/$': {
+      id: '/$org/settings/$'
+      path: '/settings/$'
+      fullPath: '/$org/settings/$'
+      preLoaderRoute: typeof OrgSettingsSplatRouteImport
+      parentRoute: typeof OrgRoute
+    }
+    '/$org/$project/$env/': {
+      id: '/$org/$project/$env/'
+      path: '/'
+      fullPath: '/$org/$project/$env/'
+      preLoaderRoute: typeof OrgProjectEnvIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/$': {
+      id: '/$org/$project/$env/$'
+      path: '/$'
+      fullPath: '/$org/$project/$env/$'
+      preLoaderRoute: typeof OrgProjectEnvSplatRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/scripts/$scriptId': {
       id: '/$org/$project/$env/scripts/$scriptId'
-      path: '/$org/$project/$env/scripts/$scriptId'
+      path: '/scripts/$scriptId'
       fullPath: '/$org/$project/$env/scripts/$scriptId'
       preLoaderRoute: typeof OrgProjectEnvScriptsScriptIdRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
     }
   }
 }
 
+interface OrgProjectEnvRouteChildren {
+  OrgProjectEnvSplatRoute: typeof OrgProjectEnvSplatRoute
+  OrgProjectEnvIndexRoute: typeof OrgProjectEnvIndexRoute
+  OrgProjectEnvScriptsScriptIdRoute: typeof OrgProjectEnvScriptsScriptIdRoute
+}
+
+const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
+  OrgProjectEnvSplatRoute: OrgProjectEnvSplatRoute,
+  OrgProjectEnvIndexRoute: OrgProjectEnvIndexRoute,
+  OrgProjectEnvScriptsScriptIdRoute: OrgProjectEnvScriptsScriptIdRoute,
+}
+
+const OrgProjectEnvRouteWithChildren = OrgProjectEnvRoute._addFileChildren(
+  OrgProjectEnvRouteChildren,
+)
+
+interface OrgProjectRouteChildren {
+  OrgProjectEnvRoute: typeof OrgProjectEnvRouteWithChildren
+  OrgProjectIndexRoute: typeof OrgProjectIndexRoute
+}
+
+const OrgProjectRouteChildren: OrgProjectRouteChildren = {
+  OrgProjectEnvRoute: OrgProjectEnvRouteWithChildren,
+  OrgProjectIndexRoute: OrgProjectIndexRoute,
+}
+
+const OrgProjectRouteWithChildren = OrgProjectRoute._addFileChildren(
+  OrgProjectRouteChildren,
+)
+
+interface OrgRouteChildren {
+  OrgProjectRoute: typeof OrgProjectRouteWithChildren
+  OrgIndexRoute: typeof OrgIndexRoute
+  OrgSettingsSplatRoute: typeof OrgSettingsSplatRoute
+}
+
+const OrgRouteChildren: OrgRouteChildren = {
+  OrgProjectRoute: OrgProjectRouteWithChildren,
+  OrgIndexRoute: OrgIndexRoute,
+  OrgSettingsSplatRoute: OrgSettingsSplatRoute,
+}
+
+const OrgRouteWithChildren = OrgRoute._addFileChildren(OrgRouteChildren)
+
+interface AccountRouteChildren {
+  AccountAppearanceRoute: typeof AccountAppearanceRoute
+  AccountProfileRoute: typeof AccountProfileRoute
+  AccountSecurityRoute: typeof AccountSecurityRoute
+  AccountIndexRoute: typeof AccountIndexRoute
+}
+
+const AccountRouteChildren: AccountRouteChildren = {
+  AccountAppearanceRoute: AccountAppearanceRoute,
+  AccountProfileRoute: AccountProfileRoute,
+  AccountSecurityRoute: AccountSecurityRoute,
+  AccountIndexRoute: AccountIndexRoute,
+}
+
+const AccountRouteWithChildren =
+  AccountRoute._addFileChildren(AccountRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  OrgRoute: OrgRouteWithChildren,
+  AccountRoute: AccountRouteWithChildren,
+  LoginRoute: LoginRoute,
+  LogoutRoute: LogoutRoute,
   SpikeGalleryRoute: SpikeGalleryRoute,
-  OrgProjectEnvScriptsScriptIdRoute: OrgProjectEnvScriptsScriptIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -1,6 +1,7 @@
 // S-UI2 (SPA served Phoenix-style, strict CSP) and S-UI3 (coss ui + Base UI, CSP + axe).
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { mockApi } from "./api-fixture";
 
 // Collects every CSP violation (DOM event) and CSP console errors (covers worker contexts).
 async function watch(page: Page) {
@@ -32,13 +33,15 @@ const axe = (page: Page) =>
 
 test.describe("S-UI2 shell, deep links, CSP", () => {
   const routes: [string, string][] = [
-    ["/", "Ket"],
+    ["/", "Production overview"],
+    ["/login", "Sign in"],
     ["/spike/gallery", "Component gallery"],
     ["/acme/web/prod/scripts/abc123", "acme/web/prod/scripts/abc123"],
   ];
   for (const [path, heading] of routes) {
     test(`deep link ${path}`, async ({ page }) => {
       const seen = await watch(page);
+      await mockApi(page, { signedIn: path !== "/login" });
       const res = await page.goto(path);
       expect(res?.status()).toBe(200);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
@@ -62,6 +65,7 @@ test.describe("S-UI2 shell, deep links, CSP", () => {
     const seen = await watch(page);
     const workers: string[] = [];
     page.on("worker", (w) => workers.push(w.url()));
+    await mockApi(page);
     await page.goto("/acme/web/prod/scripts/abc123");
     await expect(page.locator(".monaco-editor")).toBeVisible({ timeout: 15_000 });
     await expect.poll(() => workers.length, { timeout: 15_000 }).toBeGreaterThan(0);

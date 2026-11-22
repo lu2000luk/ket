@@ -1,0 +1,81 @@
+// TanStack Query helpers over the Op client (08 §2.6): query key = [opName, input]; a successful mutation
+// invalidates every query of the same resource (`flags.*`) in the same scope ids.
+import {
+  type QueryClient,
+  type QueryKey,
+  queryOptions,
+  type UseMutationOptions,
+  type UseQueryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { createContext, type ReactNode, useContext } from "react";
+import { type Api, ApiError, type OpInput, type OpName } from "./client";
+
+const ApiContext = createContext<Api | null>(null);
+
+export function ApiProvider({ api, children }: { api: Api; children: ReactNode }) {
+  return <ApiContext.Provider value={api}>{children}</ApiContext.Provider>;
+}
+
+export function useApi(): Api {
+  const api = useContext(ApiContext);
+  if (!api) throw new Error("useApi outside <ApiProvider>");
+  return api;
+}
+
+const SCOPE_KEYS = ["org_id", "project_id", "env_id"] as const;
+const resource = (name: string) => name.split(".")[0];
+
+/** List Ops refetch on window focus; definitions stay fresh 30 s (08 §2.6). */
+export function opQuery<T>(api: Api, name: OpName, input: OpInput = {}) {
+  return queryOptions({
+    queryKey: [name, input] as QueryKey,
+    queryFn: ({ signal }) => api.op<T>(name, input, { signal }),
+    staleTime: 30_000,
+    refetchOnWindowFocus: /\.list/.test(name),
+  });
+}
+
+export function useOpQuery<T>(
+  name: OpName,
+  input: OpInput = {},
+  opts: Omit<UseQueryOptions<T, Error, T, QueryKey>, "queryKey" | "queryFn"> = {},
+) {
+  const api = useApi();
+  return useQuery({ ...opQuery<T>(api, name, input), ...opts });
+}
+
+/** Invalidates the queries of `name`'s resource whose scope ids do not contradict `input`'s. */
+export function invalidateOp(qc: QueryClient, name: string, input: OpInput = {}) {
+  return qc.invalidateQueries({
+    predicate: (q) => {
+      const [n, i] = q.queryKey as [unknown, OpInput | undefined];
+      if (typeof n !== "string" || resource(n) !== resource(name)) return false;
+      return SCOPE_KEYS.every((k) => !i?.[k] || !input[k] || i[k] === input[k]);
+    },
+  });
+}
+
+export function useOpMutation<T = unknown, I extends OpInput = OpInput>(
+  name: OpName,
+  opts: Omit<UseMutationOptions<T, Error, I>, "mutationFn"> = {},
+) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation<T, Error, I>({
+    ...opts,
+    mutationFn: (input) => api.op<T>(name, input),
+    onSuccess: async (data, input, ...rest) => {
+      await invalidateOp(qc, name, input);
+      await opts.onSuccess?.(data, input, ...rest);
+    },
+  });
+}
+
+/** Retry GETs twice on 5xx/network errors, never on 4xx (08 §2.6). */
+export function retryQuery(count: number, err: unknown) {
+  if (err instanceof ApiError && err.status < 500) return false;
+  return count < 2;
+}

@@ -1,0 +1,127 @@
+// Session and bootstrap (08 §2.6, §2.8) over KetWeb.Session: `/me`, `/instance`, sign-in/out, sudo re-auth.
+import { type QueryClient, queryOptions } from "@tanstack/react-query";
+import type { Api } from "./api";
+
+export type EnvKind = "production" | "staging" | "development" | "custom";
+export interface MeEnv {
+  id: string;
+  slug: string;
+  name: string;
+  kind: EnvKind;
+}
+export interface MeProject {
+  id: string;
+  slug: string;
+  name: string;
+  timezone: string;
+  role: string | null;
+  permissions: string[];
+  environments: MeEnv[];
+}
+export interface MeOrg {
+  id: string;
+  slug: string;
+  name: string;
+  role: string;
+  permissions: string[];
+  projects: MeProject[];
+}
+export interface Me {
+  member: { id: string; email: string; name: string | null };
+  orgs: MeOrg[];
+  csrf_token: string;
+  session: { id: string; expires_at: string; sudo_until: string | null };
+  /** dashboard feature flags (08 §2.6) */
+  features: Record<string, boolean>;
+}
+export interface Instance {
+  version: string;
+  auth_methods: string[];
+  setup_required: boolean;
+  source_url: string | null;
+}
+export interface SessionRow {
+  id: string;
+  ip: string | null;
+  user_agent: string | null;
+  inserted_at: string;
+  last_seen_at: string;
+  expires_at: string;
+  current: boolean;
+}
+
+const remember = (api: Api, me: Me) => {
+  api.setCsrf(me.csrf_token);
+  return me;
+};
+
+export const meQuery = (api: Api) =>
+  queryOptions({
+    queryKey: ["me"],
+    queryFn: async ({ signal }) =>
+      remember(api, await api.request<Me>("GET", "/me", undefined, { signal })),
+    staleTime: 60_000,
+    retry: false,
+  });
+
+export const instanceQuery = (api: Api) =>
+  queryOptions({
+    queryKey: ["instance"],
+    queryFn: ({ signal }) => api.request<Instance>("GET", "/instance", undefined, { signal }),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+
+export const sessionsQuery = (api: Api) =>
+  queryOptions({
+    queryKey: ["me.sessions"],
+    queryFn: ({ signal }) =>
+      api.request<{ items: SessionRow[] }>("GET", "/me/sessions", undefined, { signal }),
+  });
+
+export async function login(api: Api, qc: QueryClient, email: string, password: string) {
+  const me = remember(api, await api.request<Me>("POST", "/session", { email, password }));
+  qc.setQueryData(meQuery(api).queryKey, me);
+  return me;
+}
+
+export async function logout(api: Api, qc: QueryClient) {
+  try {
+    await api.request("DELETE", "/session");
+  } finally {
+    signedOut(api, qc);
+    broadcast({ type: "logout" });
+  }
+}
+
+/** Local half of a sign-out: forget the CSRF token and every cached response. */
+export function signedOut(api: Api, qc: QueryClient) {
+  api.setCsrf(null);
+  qc.clear();
+}
+
+export async function reauth(api: Api, qc: QueryClient, password: string) {
+  const me = remember(api, await api.request<Me>("POST", "/session/reauth", { password }));
+  qc.setQueryData(meQuery(api).queryKey, me);
+  return me;
+}
+
+// Multi-tab (08 §2.8): logout and env switches reach the other tabs.
+export type TabMessage = { type: "logout" } | { type: "env"; path: string };
+const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("ket");
+// Node (tests, prerender) must not stay alive for it
+(channel as { unref?: () => void } | null)?.unref?.();
+
+export function broadcast(msg: TabMessage) {
+  channel?.postMessage(msg);
+}
+
+export function onTabMessage(fn: (msg: TabMessage) => void) {
+  const h = (e: MessageEvent<TabMessage>) => fn(e.data);
+  channel?.addEventListener("message", h);
+  return () => channel?.removeEventListener("message", h);
+}
+
+/** Whether `perm` is granted (08 §2.6 permission-aware UI); the server still enforces. */
+export function can(scope: { permissions: string[] } | undefined, perm: string) {
+  return !!scope?.permissions.includes(perm);
+}

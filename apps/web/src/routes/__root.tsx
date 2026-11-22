@@ -1,8 +1,28 @@
 import { CSPProvider } from "@base-ui/react/csp-provider";
-import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
+import type { QueryClient } from "@tanstack/react-query";
+import {
+  createRootRouteWithContext,
+  HeadContent,
+  Outlet,
+  Scripts,
+  useRouter,
+} from "@tanstack/react-router";
+import { type ReactNode, useEffect } from "react";
+import { ReauthDialog } from "@/components/shell/reauth-dialog";
+import { NotFound, RouteError } from "@/components/states";
+import { ToastProvider } from "@/components/ui/toast";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import type { Api } from "@/lib/api";
+import { onTabMessage, signedOut } from "@/lib/session";
+import { apply, watchSystemTheme } from "@/lib/theme";
 import appCss from "../styles.css?url";
 
-export const Route = createRootRoute({
+export interface RouterContext {
+  queryClient: QueryClient;
+  api: Api;
+}
+
+export const Route = createRootRouteWithContext<RouterContext>()({
   head: () => ({
     meta: [
       { charSet: "utf-8" },
@@ -10,22 +30,55 @@ export const Route = createRootRoute({
       { title: "Ket" },
     ],
     links: [{ rel: "stylesheet", href: appCss }],
+    // 08 §2.10: theme before first paint, no inline script
+    scripts: [{ src: "/assets/theme.js" }],
   }),
+  shellComponent: RootDocument,
   component: RootComponent,
+  errorComponent: RouteError,
+  notFoundComponent: NotFound,
 });
 
-function RootComponent() {
+function RootDocument({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <head>
         <HeadContent />
       </head>
       <body>
-        <CSPProvider disableStyleElements>
-          <Outlet />
-        </CSPProvider>
+        <CSPProvider disableStyleElements>{children}</CSPProvider>
         <Scripts />
       </body>
     </html>
+  );
+}
+
+function RootComponent() {
+  const router = useRouter();
+  const { api, queryClient } = Route.useRouteContext();
+
+  useEffect(() => {
+    apply();
+    const unwatch = watchSystemTheme();
+    // 08 §2.8 multi-tab: a sign-out elsewhere signs this tab out too
+    const unlisten = onTabMessage((msg) => {
+      if (msg.type === "logout") {
+        signedOut(api, queryClient);
+        void router.navigate({ to: "/login" });
+      }
+    });
+    return () => {
+      unwatch();
+      unlisten();
+    };
+  }, [api, queryClient, router]);
+
+  return (
+    <ToastProvider>
+      <TooltipProvider>
+        <Outlet />
+        <ReauthDialog />
+      </TooltipProvider>
+    </ToastProvider>
   );
 }

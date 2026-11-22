@@ -1,0 +1,117 @@
+// Sidebar / palette navigation (08 §2.5). Only areas whose server side exists today are listed (Ops in the
+// registry); AI (track D), reliability/feedback/compliance (track E), experiments, policies, marketing and the agent
+// join when their backends land. Pages not built yet render the shell placeholder (`$org.$project.$env.$`).
+import {
+  Activity,
+  BarChart3,
+  Blocks,
+  BookOpen,
+  Boxes,
+  Braces,
+  Brain,
+  Database,
+  DollarSign,
+  FileCode2,
+  Flag,
+  GitBranch,
+  GitPullRequest,
+  Globe,
+  KeyRound,
+  ListChecks,
+  type LucideIcon,
+  Plug,
+  Settings2,
+  Share2,
+  Sigma,
+  Table2,
+  Tags,
+  Terminal,
+  Timer,
+  Users,
+  UsersRound,
+  Webhook,
+} from "lucide-react";
+import type { MessageKey } from "./i18n";
+
+export interface NavItem {
+  /** path below `/:org/:project/:env` */
+  to: string;
+  label: MessageKey;
+  icon: LucideIcon;
+  /** permission that reads the area; hidden without it (the server still enforces) */
+  perm: string;
+  /** `g` + key jumps here (shortcut sheet) */
+  key?: string;
+}
+
+export interface NavGroup {
+  label: MessageKey;
+  items: NavItem[];
+}
+
+export const NAV: NavGroup[] = [
+  {
+    label: "nav.analytics",
+    items: [
+      { to: "/insights", label: "nav.insights", icon: BarChart3, perm: "insights:read", key: "i" },
+      { to: "/web", label: "nav.web", icon: Globe, perm: "insights:read", key: "w" },
+      { to: "/revenue", label: "nav.revenue", icon: DollarSign, perm: "insights:read" },
+      { to: "/sql", label: "nav.sql", icon: Terminal, perm: "sql:read", key: "q" },
+      { to: "/events/live", label: "nav.live", icon: Activity, perm: "events:read", key: "l" },
+      { to: "/events/definitions", label: "nav.definitions", icon: BookOpen, perm: "events:read" },
+      { to: "/properties", label: "nav.properties", icon: Tags, perm: "events:read" },
+      { to: "/users", label: "nav.users", icon: Users, perm: "users:read", key: "u" },
+      { to: "/cohorts", label: "nav.cohorts", icon: UsersRound, perm: "cohorts:read", key: "c" },
+      { to: "/groups", label: "nav.groups", icon: Boxes, perm: "users:read" },
+    ],
+  },
+  {
+    label: "nav.flags_group",
+    items: [
+      { to: "/flags", label: "nav.flags", icon: Flag, perm: "flags:read", key: "f" },
+      { to: "/behavior", label: "nav.behavior", icon: Brain, perm: "experiments:read" },
+    ],
+  },
+  {
+    label: "nav.automation",
+    items: [
+      { to: "/scripts", label: "nav.scripts", icon: FileCode2, perm: "scripts:read", key: "s" },
+      { to: "/hooks", label: "nav.hooks", icon: Blocks, perm: "scripts:read" },
+      { to: "/jobs", label: "nav.jobs", icon: Timer, perm: "jobs:read", key: "j" },
+      {
+        to: "/deploy-requests",
+        label: "nav.deploy_requests",
+        icon: GitPullRequest,
+        perm: "scripts:read",
+      },
+      { to: "/configs", label: "nav.configs", icon: Braces, perm: "config:read" },
+      { to: "/secrets", label: "nav.secrets", icon: KeyRound, perm: "secrets:read" },
+      { to: "/connectors", label: "nav.connectors", icon: Plug, perm: "connectors:read" },
+      { to: "/computed", label: "nav.computed", icon: Sigma, perm: "computed:read" },
+      { to: "/user-store", label: "nav.user_store", icon: Database, perm: "users:read" },
+      { to: "/webhooks", label: "nav.webhooks", icon: Webhook, perm: "pipelines:read" },
+      { to: "/exports", label: "nav.exports", icon: Share2, perm: "data:export" },
+    ],
+  },
+  {
+    label: "nav.settings",
+    items: [
+      {
+        to: "/settings/environments",
+        label: "nav.environments",
+        icon: Settings2,
+        perm: "projects:read",
+      },
+      { to: "/settings/git", label: "nav.git", icon: GitBranch, perm: "scripts:read" },
+      {
+        to: "/settings/registries",
+        label: "nav.registries",
+        icon: ListChecks,
+        perm: "projects:read",
+      },
+      { to: "/settings/ingest", label: "nav.ingest", icon: Table2, perm: "events:read" },
+    ],
+  },
+];
+
+export const NAV_ITEMS: NavItem[] = NAV.flatMap((g) => g.items);

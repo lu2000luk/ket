@@ -255,3 +255,31 @@
 .base-ui-disable-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* 08 §2.11: env-colored chrome (production red, staging amber, others neutral) and density */
+:root {
+  --env-accent: var(--color-neutral-300);
+  --row-h: 36px;
+}
+.dark {
+  --env-accent: var(--color-neutral-700);
+}
+[data-env-kind="production"] {
+  --env-accent: var(--color-red-600);
+}
+[data-env-kind="staging"] {
+  --env-accent: var(--color-amber-500);
+}
+.density-compact {
+  --row-h: 28px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must win over every component animation */
+    animation-duration: 0.01ms !important;
+    /* biome-ignore lint/complexity/noImportantStyles: same */
+    transition-duration: 0.01ms !important;
+  }
+}
