@@ -6,9 +6,19 @@ defmodule Ket.Policies do
   (`fit/3`, `Ket.Policies.Fit`) writes a `Ket.Policies.Model` (`plm_`) with the per-dimension delta vector of
   every candidate variant against its flag's control.
 
-  Lifecycle (this module): `draft` on create; `learning` and `active` follow the latest usable fit (`active` once
-  a variant is exploitable). A fit whose explore arm fails the SRM check is stored but not used (the policy keeps
-  its `current_model`). Starting, pausing, halting and the `policy` flag rule are #152/#153.
+  Lifecycle: `draft` on create; `start/3` makes it `learning` (`active` when the current model is ready); `learning`
+  and `active` follow the latest usable fit (`active` once a variant is exploitable); `pause/3` and `halt/3` stop
+  personalization (every user gets the rule's fallback; `halt_reason` records why), `resume/3` returns to
+  `learning`/`active`. A fit whose explore arm fails the SRM check is stored but not used (the policy keeps its
+  `current_model`). Each fit also computes the targets (`Ket.Policies.Targets`) and the scorers
+  (`Ket.Policies.Score`, 05 §8.6.2).
+
+  Serving (05 §8.6.4): a `policy` rule on a candidate flag (`flags.update`; `Ket.Flags.Store` validates it) is
+  evaluated at step 7p from the policy's serving state in the flag payload; every change of that state (status,
+  shares, exclude, the assignment model) calls `Ket.Flags.Store.refresh/1`. Assignments (`assign/3`,
+  `Ket.Policies.Assign`; `Ket.Policies.Jobs.Assign` after each fit of an active policy and hourly for newly
+  scored users) write `policy_assignments` and, for changed users only, `$policy.<key>` in the User Store.
+  `assignment/3`, `explain/3` and `preview/3` read them back.
 
   Fits: on demand (`policies.fit`, queued or waited) and daily (`Ket.Policies.Jobs.Fit`, 03:53 UTC) for
   `learning` and `active` policies with `refit: "daily"`. Deltas above 1 MB are stored in `Ket.Storage` (the row
@@ -28,15 +38,18 @@ defmodule Ket.Policies do
       Ket.Repo,
       Ket.Storage,
       Ket.Tenancy,
-      Ket.Types.JSON
+      Ket.Types.JSON,
+      Ket.UserKV
     ],
-    exports: [Definition, Deltas, Fit, Model, Policy, SQL]
+    exports: [Assign, Definition, Deltas, Fit, Model, Policy, Score, SQL, Targets]
 
   import Ecto.Query, only: [from: 2]
 
-  alias Ket.{Behavior, Error, Repo, Tenancy}
+  alias Ket.{Behavior, Error, Repo, Tenancy, UserKV}
+  alias Ket.Flags.{Hash, Snapshot}
   alias Ket.Flags.Store, as: Flags
-  alias Ket.Policies.{Definition, Fit, Model, Policy}
+  alias Ket.Policies.{Assign, Definition, Fit, Model, Policy, Score, Targets}
+  alias Ket.Policies.Jobs.Assign, as: AssignJob
   alias Ket.Policies.Jobs.Fit, as: Job
   alias Ket.Query.Ctx
 
@@ -44,8 +57,11 @@ defmodule Ket.Policies do
   @model_max 20_000_000
   @patch_fields [:explore_bp, :holdout_bp, :delta_source, :min_margin_z, :caps]
 
-  @doc "This context's `Ket.Jobs` contribution: the daily fit cron (queue `rollups`, from `Ket.Behavior`)."
-  def jobs, do: [crontab: Job.cron()]
+  @doc """
+  This context's `Ket.Jobs` contribution: the daily fit cron and the hourly assignment cron (queue `rollups`,
+  from `Ket.Behavior`).
+  """
+  def jobs, do: [crontab: Job.cron() ++ AssignJob.cron()]
 
   # ---- policies ----
 
@@ -81,7 +97,7 @@ defmodule Ket.Policies do
          {:ok, d} <- resolve(env, d) do
       changes = %{definition: d}
       changes = if attrs[:name], do: Map.put(changes, :name, attrs[:name]), else: changes
-      p |> Policy.changeset(changes) |> Repo.update() |> result()
+      write(p, Policy.changeset(p, changes), d != p.definition)
     end
   end
 
@@ -188,7 +204,84 @@ defmodule Ket.Policies do
   @spec delete(String.t(), String.t()) :: {:ok, Policy.t()} | {:error, Error.t()}
   def delete(env_id, ref) do
     with {:ok, p} <- get(env_id, ref) do
-      p |> Ecto.Changeset.change(deleted_at: DateTime.utc_now()) |> Repo.update() |> result()
+      write(p, Ecto.Changeset.change(p, deleted_at: DateTime.utc_now()), true)
+    end
+  end
+
+  # ---- lifecycle (05 §8.6.5) ----
+
+  @doc "Starts a draft (or stopped) policy: `learning`, or `active` when its current model is ready."
+  @spec start(String.t(), String.t(), map()) :: {:ok, Policy.t()} | {:error, Error.t()}
+  def start(env_id, ref, _attrs \\ %{}) do
+    with {:ok, p} <- get(env_id, ref),
+         :ok <- from(p, [:draft, :paused, :halted], "start") do
+      move(p, %{status: serving_status(p), halt_reason: nil})
+    end
+  end
+
+  @doc "Pauses a learning or active policy: every user gets the rule's fallback until `resume/3`."
+  @spec pause(String.t(), String.t(), map()) :: {:ok, Policy.t()} | {:error, Error.t()}
+  def pause(env_id, ref, _attrs \\ %{}) do
+    with {:ok, p} <- get(env_id, ref),
+         :ok <- from(p, [:learning, :active], "pause"),
+         do: move(p, %{status: :paused})
+  end
+
+  @doc "Resumes a paused or halted policy (`learning` or `active` by its current model)."
+  @spec resume(String.t(), String.t(), map()) :: {:ok, Policy.t()} | {:error, Error.t()}
+  def resume(env_id, ref, _attrs \\ %{}) do
+    with {:ok, p} <- get(env_id, ref),
+         :ok <- from(p, [:paused, :halted], "resume"),
+         do: move(p, %{status: serving_status(p), halt_reason: nil})
+  end
+
+  @doc """
+  Halts a policy: every user gets the fallback; `attrs` `reason` (default `manual`) and `note` go to
+  `halt_reason` with the time. The guardrail halts of #153 use the same transition.
+  """
+  @spec halt(String.t(), String.t(), map()) :: {:ok, Policy.t()} | {:error, Error.t()}
+  def halt(env_id, ref, attrs \\ %{}) do
+    with {:ok, p} <- get(env_id, ref),
+         :ok <- from(p, [:learning, :active, :paused], "halt") do
+      why =
+        %{
+          "reason" => attrs[:reason] || "manual",
+          "note" => attrs[:note],
+          "at" => DateTime.to_iso8601(DateTime.utc_now())
+        }
+        |> Map.reject(fn {_, v} -> is_nil(v) end)
+
+      move(p, %{status: :halted, halt_reason: why})
+    end
+  end
+
+  defp from(p, allowed, verb) do
+    if p.status in allowed,
+      do: :ok,
+      else:
+        {:error,
+         Error.new(:conflict, "cannot #{verb} a #{p.status} policy", %{
+           status: to_string(p.status)
+         })}
+  end
+
+  defp serving_status(p) do
+    case p.current_model && Repo.get_by(Model, policy_id: p.id, version: p.current_model) do
+      %Model{diagnostics: %{"state" => "ready"}} -> :active
+      _ -> :learning
+    end
+  end
+
+  defp move(p, changes), do: write(p, Ecto.Changeset.change(p, changes), true)
+
+  # a write that changes the serving state rebuilds the env's flag payload after its commit
+  defp write(p, changeset, refresh?),
+    do: Repo.transact_write(fn -> save(p, changeset, refresh?) end)
+
+  defp save(p, changeset, refresh?) do
+    with {:ok, p2} <- changeset |> Repo.update() |> result() do
+      if refresh?, do: Flags.refresh(p.env_id)
+      {:ok, p2}
     end
   end
 
@@ -246,8 +339,21 @@ defmodule Ket.Policies do
     with {:ok, p} <- get(env_id, ref),
          {:ok, model} <- space_model(p),
          {:ok, ctx} <- ctx(p.env_id, opts),
-         {:ok, attrs} <- Fit.run(p.definition, controls(p), model, ctx, opts) do
+         {:ok, attrs} <- Fit.run(p.definition, controls(p), model, ctx, opts),
+         {:ok, attrs} <- scoring(p, model, ctx, attrs, opts) do
       {:ok, %{policy: p, attrs: attrs, now: DateTime.utc_now()}}
+    end
+  end
+
+  # 05 §8.6.2: the targets in the model's units and the linear scorers (none for a blocked model)
+  defp scoring(_p, _model, _ctx, %{diagnostics: %{"state" => "blocked"}} = attrs, _opts),
+    do: {:ok, attrs}
+
+  defp scoring(p, model, ctx, attrs, opts) do
+    with {:ok, targets, seeds} <- Targets.compute(p.definition, model, ctx, opts) do
+      dims = model.stats["dim_names"] || []
+      {scorers, meta} = Score.build(p.definition, controls(p), attrs.deltas, dims, targets, seeds)
+      {:ok, %{attrs | scorers: scorers, diagnostics: Map.put(attrs.diagnostics, "scoring", meta)}}
     end
   end
 
@@ -299,18 +405,20 @@ defmodule Ket.Policies do
       fitted_at: now
     }
 
+    changes = moved(p, attrs.diagnostics["state"], version, now)
+
     with {:ok, m} <- model |> Ecto.Changeset.change() |> Repo.insert() |> result(),
-         {:ok, _} <- p |> Ecto.Changeset.change(moved(p, m, now)) |> Repo.update() |> result(),
-         do: {:ok, m}
+         {:ok, p2} <- p |> Ecto.Changeset.change(changes) |> Repo.update() |> result() do
+      if p2.status != p.status, do: Flags.refresh(p.env_id)
+      if p2.status == :active and p2.current_model == m.version, do: enqueue_assign(p2, :full)
+      {:ok, m}
+    end
   end
 
-  defp moved(p, m, now) do
-    case m.diagnostics["state"] do
-      "blocked" ->
-        %{fitted_at: now}
-
-      state ->
-        %{fitted_at: now, current_model: m.version, status: follow(p.status, state)}
+  defp moved(p, state, version, now) do
+    case state do
+      "blocked" -> %{fitted_at: now}
+      state -> %{fitted_at: now, current_model: version, status: follow(p.status, state)}
     end
   end
 
@@ -428,6 +536,410 @@ defmodule Ket.Policies do
   end
 
   defp load_deltas(m), do: {:ok, m}
+
+  # ---- assignments (05 §8.6.2) ----
+
+  @doc """
+  Runs an assignment of the policy now (`Ket.Policies.Assign`). `opts`: `mode` (`:full`, default, or
+  `:incremental`; an incremental run after a new model is a full one), `now_ms`, the ClickHouse options. Needs a
+  current model whose space model is the space's current one. `{:ok, summary}` (`run_ms`, `scored`, `changed`,
+  `written`, `watermark`, `model`, `mode`), or `{:ok, :busy}` while another run of the policy holds its lock.
+  """
+  @spec assign(String.t(), String.t(), keyword()) :: {:ok, map() | :busy} | {:error, Error.t()}
+  def assign(env_id, ref, opts \\ []) do
+    with {:ok, p} <- get(env_id, ref),
+         {:ok, m} <- assign_model(p),
+         {:ok, ctx} <- ctx(p.env_id, opts) do
+      nodes = [node() | Node.list()]
+      lock = {{__MODULE__, :assign, p.id}, self()}
+
+      if :global.set_lock(lock, nodes, 0) do
+        try do
+          run_assign(p, m, opts[:mode] || :full, ctx, opts)
+        after
+          :global.del_lock(lock, nodes)
+        end
+      else
+        {:ok, :busy}
+      end
+    end
+  end
+
+  defp assign_model(%Policy{current_model: nil}),
+    do: {:error, Error.new(:conflict, "the policy has no usable model yet: fit it first")}
+
+  defp assign_model(p) do
+    with {:ok, m} <- model(p.env_id, p.id, p.current_model),
+         :ok <- same_space(p, m),
+         do: {:ok, m}
+  end
+
+  defp same_space(p, m) do
+    case Behavior.state(p.env_id, p.definition["space"]) do
+      %{model_version: v} when v == m.space_model_version ->
+        :ok
+
+      %{model_version: v} ->
+        {:error,
+         Error.new(
+           :conflict,
+           "the policy model is in behavior space model #{m.space_model_version}, the space is at #{v}: refit",
+           %{space_model_version: v}
+         )}
+
+      _ ->
+        {:error, Error.new(:conflict, "the behavior space has no vectors in this environment")}
+    end
+  end
+
+  defp run_assign(p, m, mode, ctx, opts) do
+    mode = if mode == :incremental and p.assigned_model != m.version, do: :full, else: mode
+
+    spec = %{
+      env_id: p.env_id,
+      policy: p,
+      model: m,
+      mode: mode,
+      done_ms: (p.assigned_at && DateTime.to_unix(p.assigned_at, :millisecond)) || 0,
+      watermark: p.assign_watermark || 0,
+      now_ms: opts[:now_ms] || System.os_time(:millisecond)
+    }
+
+    with {:ok, sum} <- Assign.run(spec, ctx) do
+      changes = %{
+        assigned_model: m.version,
+        assigned_at: DateTime.from_unix!(sum.run_ms * 1000, :microsecond),
+        assign_watermark: sum.watermark
+      }
+
+      with {:ok, _} <- write(p, Ecto.Changeset.change(p, changes), p.assigned_model != m.version),
+           do: {:ok, Map.merge(sum, %{model: m.version, mode: mode})}
+    end
+  end
+
+  @doc "Queues an assignment run of the policy (`Ket.Policies.Jobs.Assign`); a waiting one absorbs it."
+  @spec enqueue_assign(Policy.t(), :full | :incremental) :: :ok
+  def enqueue_assign(%Policy{} = p, mode) do
+    {:ok, _} = Oban.insert(AssignJob.new(%{policy_id: p.id, mode: to_string(mode)}))
+    :ok
+  end
+
+  @doc "Queues the hourly run of every active policy (full when its model changed since the last run)."
+  @spec enqueue_assign_due() :: :ok
+  def enqueue_assign_due do
+    for p <-
+          Repo.all(
+            from p in Policy,
+              where: is_nil(p.deleted_at) and p.status == :active and not is_nil(p.current_model)
+          ),
+        do:
+          enqueue_assign(
+            p,
+            if(p.assigned_model == p.current_model, do: :incremental, else: :full)
+          )
+
+    :ok
+  end
+
+  @doc false
+  # the job: a policy by id, any env; only active policies are assigned by jobs
+  def assign_job(policy_id, mode) do
+    case Repo.get(Policy, policy_id) do
+      %Policy{deleted_at: nil, status: :active} = p -> assign(p.env_id, p.id, mode: mode)
+      _ -> {:ok, :gone}
+    end
+  end
+
+  @doc """
+  The user's stored assignment: `%{policy_id, user_id, assignment, model_version, assigned_at}` from
+  `$policy.<key>` (nil fields without one) and `row`: the user's latest row of the last completed run (`margin`,
+  `sigma`, `cluster`, `since`, `changed`) or nil. `user`: `%{user_id: usr_ | nil, app_user_id: id | nil}`.
+  """
+  @spec assignment(String.t(), String.t(), map(), keyword()) :: {:ok, map()} | {:error, Error.t()}
+  def assignment(env_id, ref, user, opts \\ []) do
+    with {:ok, p} <- get(env_id, ref),
+         {:ok, usr} <- user_ref(env_id, user),
+         {:ok, entry} <- kv_assignment(env_id, usr, p.key),
+         {:ok, ctx} <- ctx(p.env_id, opts),
+         {:ok, row} <- Assign.latest(ctx, p, usr, done_ms(p)) do
+      {:ok,
+       %{
+         policy_id: p.id,
+         user_id: usr,
+         assignment: entry && entry["a"],
+         model_version: entry && entry["m"],
+         assigned_at: at(entry),
+         row: row
+       }}
+    end
+  end
+
+  defp at(%{"at" => ms}) when is_integer(ms), do: DateTime.from_unix!(ms, :millisecond)
+  defp at(_entry), do: nil
+
+  defp done_ms(p), do: (p.assigned_at && DateTime.to_unix(p.assigned_at, :millisecond)) || 0
+
+  defp kv_assignment(env_id, usr, key) do
+    case UserKV.get(env_id, usr, "$policy." <> key) do
+      {:ok, %{value: %{} = v}} -> {:ok, v}
+      {:ok, _} -> {:ok, nil}
+      {:error, _} = e -> e
+    end
+  end
+
+  defp user_ref(env_id, %{app_user_id: app}) when is_binary(app) and app != "",
+    do: {:ok, Ket.ID.derive_user(env_id, :app_user, app)}
+
+  defp user_ref(_env_id, %{user_id: "usr_" <> _ = id}), do: {:ok, id}
+
+  defp user_ref(_env_id, _),
+    do: {:error, Error.new(:invalid_input, "pass user_id (usr_ id) or app_user_id")}
+
+  @doc """
+  Why a user gets what they get (05 §8.6, `policies.explain`): the stored assignment, `reason` (`policy`,
+  `explore`, `holdout`, `learning`, `excluded`, `halted`, `paused`, `draft`, `not_served`: no candidate flag
+  served this policy's rule), `arm` (the bucket arm of the default `user` unit, with `app_user_id`), the candidate
+  flags as served now (`Ket.Flags.Snapshot`), the user's vector cluster and every scorer's margin and σ on it (sorted
+  by margin, `passes`: margin > 0 and > min_margin_z · σ), `choice` (what the model picks now, nil = control), the
+  model version and the "possibly biased (observational)" flag.
+  """
+  @spec explain(String.t(), String.t(), map(), keyword()) :: {:ok, map()} | {:error, Error.t()}
+  def explain(env_id, ref, user, opts \\ []) do
+    with {:ok, p} <- get(env_id, ref),
+         {:ok, usr} <- user_ref(env_id, user),
+         {:ok, a} <- assignment(env_id, p.id, user, opts) do
+      model = p.current_model && Repo.get_by(Model, policy_id: p.id, version: p.current_model)
+      served = served(env_id, p, user, usr)
+      {vector, scores, choice} = user_scores(env_id, p, model, usr, opts)
+
+      {:ok,
+       %{
+         policy_id: p.id,
+         key: p.key,
+         status: to_string(p.status),
+         user_id: usr,
+         assignment: a.assignment,
+         model_version: a.model_version,
+         current_model: p.current_model,
+         assigned_model: p.assigned_model,
+         biased: (model && model.biased) || false,
+         reason: reason(p, served),
+         arm: arm(p, user[:app_user_id]),
+         served: served,
+         vector: vector,
+         scores: scores,
+         choice: choice,
+         row: a.row
+       }}
+    end
+  end
+
+  defp served(env_id, p, user, usr) do
+    keys = Enum.map(p.definition["candidates"], & &1["flag"])
+
+    u =
+      if is_binary(user[:app_user_id]),
+        do: %{"appId" => user[:app_user_id]},
+        else: %{"id" => usr}
+
+    case Snapshot.evaluate_all(env_id, %{"user" => u}, keys: keys) do
+      {:ok, _version, results} ->
+        Map.new(results, fn {k, r} ->
+          {k,
+           %{
+             variant: r.variant,
+             reason: r.reason,
+             reason_detail: r.reason_detail,
+             rule_id: r.rule_id,
+             policy_model: r.policy_model
+           }}
+        end)
+
+      _ ->
+        %{}
+    end
+  end
+
+  defp reason(%Policy{status: :halted}, _served), do: "halted"
+  defp reason(%Policy{status: :paused}, _served), do: "paused"
+  defp reason(%Policy{status: :draft}, _served), do: "draft"
+
+  defp reason(_p, served) do
+    details = served |> Map.values() |> Enum.map(&{&1.reason_detail, &1.rule_id})
+
+    cond do
+      Enum.any?(details, &match?({"POLICY", _}, &1)) ->
+        "policy"
+
+      Enum.any?(details, fn {_, r} -> is_binary(r) and String.ends_with?(r, "#explore") end) ->
+        "explore"
+
+      Enum.any?(details, &match?({"POLICY_HOLDOUT", _}, &1)) ->
+        "holdout"
+
+      Enum.any?(details, &match?({"POLICY_LEARNING", _}, &1)) ->
+        "learning"
+
+      Enum.any?(details, &match?({"POLICY_OFF", _}, &1)) ->
+        "excluded"
+
+      true ->
+        "not_served"
+    end
+  end
+
+  defp arm(_p, nil), do: nil
+
+  defp arm(p, unit) do
+    b = Hash.bucket(p.salt, "x", unit)
+    {h, e} = {p.definition["holdout_bp"] * 10, p.definition["explore_bp"] * 10}
+
+    cond do
+      b < h -> "holdout"
+      b < h + e -> "explore"
+      true -> "exploit"
+    end
+  end
+
+  defp user_scores(_env_id, _p, nil, _usr, _opts), do: {nil, [], nil}
+
+  defp user_scores(env_id, p, model, usr, opts) do
+    case Behavior.vectors_of(env_id, usr, Keyword.put(opts, :space, p.definition["space"])) do
+      {:ok, [v | _]} when v.model_version == model.space_model_version ->
+        c = Score.compile(model.scorers, model.diagnostics["scoring"])
+        z = p.definition["min_margin_z"]
+        scores = Score.scores(c, v.vec, v.cluster)
+        choice = Score.pick(scores, z)
+
+        rendered =
+          scores
+          |> Enum.map(&Map.put(&1, :passes, &1.margin > 0 and &1.margin > z * &1.sigma))
+          |> Enum.sort_by(&(-&1.margin))
+
+        {%{cluster: v.cluster, model_version: v.model_version, window_end: v.window_end},
+         rendered, choice && choice.assignment}
+
+      {:ok, [v | _]} ->
+        {%{cluster: v.cluster, model_version: v.model_version, window_end: v.window_end}, [], nil}
+
+      _ ->
+        {nil, [], nil}
+    end
+  end
+
+  @doc """
+  Dry run on a sample (`policies.preview`): up to `opts[:sample]` (1..1000, default 200) users' current vectors scored
+  with the current model (`min_margin_z` may be overridden) and the caps applied: the arm shares of the definition,
+  the share personalized, per assignment and per flag variant shares, margin mean/p50/p90 of the personalized users
+  and per capped variant the wanted and served shares.
+  """
+  @spec preview(String.t(), String.t(), keyword()) :: {:ok, map()} | {:error, Error.t()}
+  def preview(env_id, ref, opts \\ []) do
+    n = opts[:sample] |> Kernel.||(200) |> min(1000) |> max(1)
+
+    with {:ok, p} <- get(env_id, ref),
+         {:ok, m} <- assign_model(p),
+         {:ok, ctx} <- ctx(p.env_id, opts),
+         {:ok, rows} <- Assign.sample(ctx, p, m, n) do
+      d = p.definition
+      z = opts[:min_margin_z] || d["min_margin_z"]
+      c = Score.compile(m.scorers, m.diagnostics["scoring"])
+      picks = Enum.map(rows, fn {_u, cl, vec} -> Score.scores(c, vec, cl) end)
+      {chosen, capped} = cap(picks, d["caps"] || %{}, z)
+      {:ok, render_preview(p, m, chosen, capped, c, length(rows))}
+    end
+  end
+
+  # the best pick per user; past a variant's cap (by margin), the best pick without a capped variant
+  defp cap(picks, caps, z) do
+    best = Enum.map(picks, &Score.pick(&1, z))
+    n = length(best)
+
+    over = caps |> Enum.flat_map(&over_cap(best, n, &1)) |> MapSet.new()
+
+    chosen =
+      for {{b, scores}, i} <- Enum.with_index(Enum.zip(best, picks)) do
+        if MapSet.member?(over, i), do: Score.pick(scores, z, capped_keys(scores, caps)), else: b
+      end
+
+    wanted =
+      Map.new(caps, fn {fv, share} ->
+        [f, v] = String.split(fv, ".", parts: 2)
+
+        {fv,
+         %{
+           cap: share,
+           wanted: share_of(best, n, &(&1.assignment[f] == v)),
+           served: share_of(chosen, n, &(&1.assignment[f] == v))
+         }}
+      end)
+
+    {chosen, wanted}
+  end
+
+  # the users (indexes) past a variant's cap, by margin
+  defp over_cap(best, n, {fv, share}) do
+    [f, v] = String.split(fv, ".", parts: 2)
+
+    best
+    |> Enum.with_index()
+    |> Enum.filter(fn {b, _} -> b && b.assignment[f] == v end)
+    |> Enum.sort_by(fn {b, i} -> {-b.margin, i} end)
+    |> Enum.drop(floor(share * n))
+    |> Enum.map(&elem(&1, 1))
+  end
+
+  defp capped_keys(scores, caps) do
+    held = for {fv, _} <- caps, do: String.split(fv, ".", parts: 2)
+    for s <- scores, Enum.any?(held, fn [f, v] -> s.assignment[f] == v end), do: s.key
+  end
+
+  defp share_of(_list, 0, _fun), do: 0.0
+  defp share_of(list, n, fun), do: Enum.count(list, &(&1 != nil and fun.(&1))) / n
+
+  defp render_preview(p, m, chosen, capped, c, n) do
+    d = p.definition
+    hb = d["holdout_bp"] / 10_000
+    eb = d["explore_bp"] / 10_000
+    served = Enum.reject(chosen, &is_nil/1)
+    margins = served |> Enum.map(& &1.margin) |> Enum.sort()
+
+    assignments =
+      served
+      |> Enum.frequencies_by(& &1.key)
+      |> Enum.map(fn {k, cnt} ->
+        %{assignment: Enum.find(served, &(&1.key == k)).assignment, share: cnt / max(n, 1)}
+      end)
+      |> Enum.sort_by(&(-&1.share))
+
+    variants =
+      Map.new(c.flags, fn f ->
+        counts = Enum.frequencies_by(chosen, &((&1 && &1.assignment[f]) || c.controls[f]))
+        {f, Map.new(counts, fn {v, cnt} -> {v, cnt / max(n, 1)} end)}
+      end)
+
+    %{
+      policy_id: p.id,
+      model_version: m.version,
+      biased: m.biased,
+      sample: n,
+      arms: %{holdout: hb, explore: eb, exploit: 1 - hb - eb},
+      personalized: share_of(chosen, n, fn _ -> true end),
+      assignments: assignments,
+      variants: variants,
+      margin: %{
+        mean: if(margins == [], do: nil, else: Enum.sum(margins) / length(margins)),
+        p50: quantile(margins, 0.5),
+        p90: quantile(margins, 0.9)
+      },
+      caps: capped
+    }
+  end
+
+  defp quantile([], _q), do: nil
+
+  defp quantile(sorted, q),
+    do: Enum.at(sorted, min(length(sorted) - 1, floor(q * length(sorted))))
 
   # ---- helpers ----
 

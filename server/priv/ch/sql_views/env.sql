@@ -21,7 +21,8 @@ CREATE ROW POLICY IF NOT EXISTS ket_sql_{env_hex} {on_cluster} ON {database}.eve
   {database}.users, {database}.user_properties, {database}.user_kv_changes, {database}.sessions,
   {database}.user_event_counts, {database}.user_devices, {database}.group_properties, {database}.cohort_members,
   {database}.crash_occurrences, {database}.feedback, {database}.ai_requests, {database}.flag_exposures,
-  {database}.heatmap_points, {database}.revenue_events, {database}.user_behavior_vectors{dist_policy}
+  {database}.heatmap_points, {database}.revenue_events, {database}.user_behavior_vectors,
+  {database}.policy_assignments{dist_policy}
   USING env_id = toUUID('{env_id}') TO ket_sqld_{env_hex};
 GRANT {on_cluster} SELECT ON {database}.events TO ket_sqld_{env_hex};
 GRANT {on_cluster} SELECT ON {database}.user_id_overrides TO ket_sqld_{env_hex};
@@ -40,6 +41,7 @@ GRANT {on_cluster} SELECT ON {database}.flag_exposures TO ket_sqld_{env_hex};
 GRANT {on_cluster} SELECT ON {database}.heatmap_points TO ket_sqld_{env_hex};
 GRANT {on_cluster} SELECT ON {database}.revenue_events TO ket_sqld_{env_hex};
 GRANT {on_cluster} SELECT ON {database}.user_behavior_vectors TO ket_sqld_{env_hex};
+GRANT {on_cluster} SELECT ON {database}.policy_assignments TO ket_sqld_{env_hex};
 GRANT {on_cluster} SELECT ON {database}.{events} TO ket_sqld_{env_hex};
 
 CREATE DATABASE IF NOT EXISTS ket_sql_{env_hex} {on_cluster} COMMENT '{version}';
@@ -268,6 +270,15 @@ SELECT b.space_id AS space_id, b.user_id AS user_id, b.model_version AS model_ve
   b.vec AS vec, b.cluster AS cluster
 FROM {database}.user_behavior_vectors AS b FINAL
 WHERE b.env_id = toUUID('{env_id}');
+
+-- policy assignments (05 §8.6.2): one row per scored user per assignment run; changed = 1 where the run rewrote
+-- the user's $policy.<key> entry, since = when the current assignment began
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.policy_assignments {on_cluster} DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+SELECT a.policy_id AS policy_id, a.model_version AS model_version, a.ts AS timestamp, a.user_id AS user_id,
+  a.assignment AS assignment, a.margin AS margin, a.sigma AS sigma, a.cluster AS cluster, a.changed AS changed,
+  a.since AS since
+FROM {database}.policy_assignments AS a
+WHERE a.env_id = toUUID('{env_id}');
 
 CREATE USER IF NOT EXISTS ket_sql_{env_hex} {on_cluster} IDENTIFIED WITH sha256_password BY '{password}'
   DEFAULT DATABASE ket_sql_{env_hex} SETTINGS PROFILE 'ket_sql';

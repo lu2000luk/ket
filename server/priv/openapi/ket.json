@@ -714,6 +714,141 @@
         "x-struct": "Elixir.Ket.Ops.Scripts.List.Output",
         "x-validate": null
       },
+      "PoliciesPreviewOutput": {
+        "properties": {
+          "arms": {
+            "properties": {
+              "exploit": {
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "explore": {
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "holdout": {
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "assignments": {
+            "items": {
+              "properties": {
+                "assignment": {
+                  "additionalProperties": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "share": {
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "biased": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "caps": {
+            "additionalProperties": {
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "{flag.variant: {cap, wanted, served}} shares",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "margin": {
+            "properties": {
+              "mean": {
+                "nullable": true,
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "p50": {
+                "nullable": true,
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "p90": {
+                "nullable": true,
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "model_version": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "personalized": {
+            "description": "share of the sample served a non-control assignment",
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "policy_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sample": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "variants": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "{flag: {variant: share}} over the sample (control included)",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "PoliciesPreviewOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Policies.Preview.Output",
+        "x-validate": null
+      },
       "BehaviorSpacesVectorsOutput": {
         "properties": {
           "next": {
@@ -3098,6 +3233,246 @@
         "x-struct": "Elixir.Ket.Ops.IncomingWebhooks.Replay.Output",
         "x-validate": null
       },
+      "PoliciesExplainOutput": {
+        "properties": {
+          "arm": {
+            "description": "the bucket arm of app_user_id (bucket_by user)",
+            "enum": [
+              "holdout",
+              "explore",
+              "exploit"
+            ],
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "assigned_model": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "assignment": {
+            "additionalProperties": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "biased": {
+            "description": "possibly biased (observational) model",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "choice": {
+            "additionalProperties": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "the model's pick now; null = control",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "current_model": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "model_version": {
+            "description": "of the stored assignment",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "policy_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "reason": {
+            "enum": [
+              "policy",
+              "explore",
+              "holdout",
+              "learning",
+              "excluded",
+              "halted",
+              "paused",
+              "draft",
+              "not_served"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "row": {
+            "description": "the user's row of the last completed assignment run",
+            "nullable": true,
+            "properties": {
+              "assignment": {
+                "additionalProperties": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "at": {
+                "format": "date-time",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "changed": {
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "cluster": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "margin": {
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "model_version": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "sigma": {
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "since": {
+                "format": "date-time",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "scores": {
+            "description": "every scorer on the user's vector, best margin first",
+            "items": {
+              "properties": {
+                "assignment": {
+                  "additionalProperties": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "key": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "margin": {
+                  "description": "gain over control",
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "passes": {
+                  "description": "margin > 0 and > min_margin_z * sigma",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "sigma": {
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "served": {
+            "additionalProperties": {
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "per candidate flag as served now: {variant, reason, reason_detail, rule_id, policy_model}",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "user_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "vector": {
+            "nullable": true,
+            "properties": {
+              "cluster": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "model_version": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "window_end": {
+                "format": "date",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "PoliciesExplainOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Policies.Explain.Output",
+        "x-validate": null
+      },
       "ScriptRuntime": {
         "properties": {
           "api_versions": {
@@ -4473,6 +4848,105 @@
         "x-struct": "Elixir.Ket.Ops.ConsentConfigs.Config",
         "x-validate": null
       },
+      "PoliciesAssignmentOutput": {
+        "properties": {
+          "assigned_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "assignment": {
+            "additionalProperties": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "{flag: variant} from $policy.<key>; null: none stored (the rule's fallback)",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "model_version": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "policy_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "row": {
+            "description": "the user's row of the last completed assignment run",
+            "nullable": true,
+            "properties": {
+              "assignment": {
+                "additionalProperties": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "at": {
+                "format": "date-time",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "changed": {
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "cluster": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "margin": {
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "model_version": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "sigma": {
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "since": {
+                "format": "date-time",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "user_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "PoliciesAssignmentOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Policies.Assignment.Output",
+        "x-validate": null
+      },
       "InsightFunnelExclusion": {
         "additionalProperties": false,
         "description": "an attempt that does `event` after reaching step `from_step` and before `to_step` (0-based) is broken",
@@ -5502,6 +5976,78 @@
         "x-struct": "Elixir.Ket.Ops.ScriptVersions.Diff.Output",
         "x-validate": null
       },
+      "PoliciesAssignOutput": {
+        "properties": {
+          "busy": {
+            "description": "another run of this policy was in progress",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "queued": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "run": {
+            "description": "with wait: the run's summary",
+            "nullable": true,
+            "properties": {
+              "changed": {
+                "description": "users whose assignment changed",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "mode": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "model": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "run_at": {
+                "format": "date-time",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "scored": {
+                "description": "rows written (users scored)",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "watermark": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "written": {
+                "description": "User Store entries written",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "PoliciesAssignOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Policies.Assign.Output",
+        "x-validate": null
+      },
       "CrashOccurrenceDetail": {
         "properties": {
           "app_version": {
@@ -6048,7 +6594,7 @@
             "x-validate": null
           },
           "diagnostics": {
-            "description": "state, controls, window, space, thresholds, srm, excluded, overlap, propensity, learning (per variant: reasons, needed, eta_days, mde), shrinkage, errors (models.get only)",
+            "description": "state, controls, window, space, thresholds, srm, excluded, overlap, propensity, learning (per variant: reasons, needed, eta_days, mde), shrinkage, errors, scoring (distance, flags, controls, w, targets with t/m/n/skipped, clusters, assignments, reason) (models.get only)",
             "type": "object",
             "x-struct": null,
             "x-validate": null
@@ -6062,6 +6608,17 @@
           "id": {
             "description": "`plm_` id",
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "scorers": {
+            "description": "05 §8.6.2: [{assignment, key, cluster, beta, c, sa, sb}] (cosine: delta, se, lambda) (models.get only)",
+            "items": {
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
             "x-struct": null,
             "x-validate": null
           },
@@ -7471,6 +8028,20 @@
       },
       "Policy": {
         "properties": {
+          "assigned_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "assigned_model": {
+            "description": "the model version of the last completed assignment run (its age is what serving checks)",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
           "created_at": {
             "format": "date-time",
             "type": "string",
@@ -9698,6 +10269,13 @@
             "x-struct": null,
             "x-validate": null
           },
+          "policy_model": {
+            "description": "a policy rule (05 §8.6.4): the model version that decided",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
           "reason": {
             "type": "string",
             "x-struct": null,
@@ -11280,7 +11858,7 @@
       "patch": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Sets a flag's state in one environment: off_variant, default_serve, rules (evaluated in order; each has a KEX\n`expr` and either `serve` or a percentage `rollout` 0..100000 with a `split`), targets (unit ids per variant),\nprerequisites, bucket_by and the switches. Fields not passed are kept; lists replace the stored list. Rule\nexpressions are compiled at save; an invalid one fails with its line and column. Turn the flag on or off\nwith flags.toggle.\n",
+        "description": "Sets a flag's state in one environment: off_variant, default_serve, rules (evaluated in order; each has a KEX\n`expr` and either `serve`, a percentage `rollout` 0..100000 with a `split`, or a behavior `policy`: {id,\nfallback}, the policy must list this flag; see policies.create), targets (unit ids per variant),\nprerequisites, bucket_by and the switches. Fields not passed are kept; lists replace the stored list. Rule\nexpressions are compiled at save; an invalid one fails with its line and column. Turn the flag on or off\nwith flags.toggle.\n",
         "operationId": "flags.update",
         "parameters": [
           {
@@ -11361,7 +11939,7 @@
                     "x-validate": null
                   },
                   "rules": {
-                    "description": "In order: `{id?, expr: KEX, serve: k}` or `{id?, expr, rollout?, split, salt?}`; name/description optional",
+                    "description": "In order: `{id?, expr: KEX, serve: k}`, `{id?, expr, rollout?, split, salt?}` or a behavior policy `{id?, expr, policy: {id: pol_ id or key, fallback: k}}` (05 §8.6.4); name/description optional",
                     "items": {
                       "type": "object",
                       "x-struct": null,
@@ -14228,7 +14806,7 @@
                         "x-validate": null
                       },
                       "rules": {
-                        "description": "In order: `{id?, expr: KEX, serve: k}` or `{id?, expr, rollout?, split, salt?}`; name/description optional",
+                        "description": "In order: `{id?, expr: KEX, serve: k}`, `{id?, expr, rollout?, split, salt?}` or a behavior policy `{id?, expr, policy: {id: pol_ id or key, fallback: k}}` (05 §8.6.4); name/description optional",
                         "items": {
                           "type": "object",
                           "x-struct": null,
@@ -16168,6 +16746,99 @@
         "summary": "PostHog batch (compat)",
         "tags": [
           "edge"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/policies/{id}/assign": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Scores every user's behavior vector with the policy's current model (one ClickHouse statement: linear\nscorers, min_margin_z, caps, hysteresis and min_dwell_days against the previous assignment) and writes the\n$policy.<key> User Store entry of the users whose assignment changed; their flags then serve it. Runs after\neach fit of an active policy and hourly for newly scored users; this runs one now. Queued by default,\n`wait: true` runs it in the call (long-running). Needs a fitted model in the space's current model version.\n",
+        "operationId": "policies.assign",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`pol_` id or the policy key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`pol_` id or the policy key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "mode": {
+                    "default": "full",
+                    "description": "incremental: only users whose vector changed since the last run",
+                    "enum": [
+                      "full",
+                      "incremental"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "wait": {
+                    "default": false,
+                    "description": "run in the call and return its summary instead of queuing it",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Policies.Assign.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PoliciesAssignOutput"
+                }
+              }
+            },
+            "description": "Assign a policy's variants to users now"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Assign a policy's variants to users now",
+        "tags": [
+          "experiments"
         ]
       }
     },
@@ -21436,6 +22107,66 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/policies/{id}/pause": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Pauses a learning or active policy: every user of its flags' policy rules gets the rule's fallback (no\nexplore, no holdout, no personalization) until policies.resume. Fits and assignments stop; stored\nassignments are kept. flags.toggle is the per-flag kill switch.\n",
+        "operationId": "policies.pause",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`pol_` id or the policy key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`pol_` id or the policy key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Policy"
+                }
+              }
+            },
+            "description": "Pause a behavior policy"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Pause a behavior policy",
+        "tags": [
+          "experiments"
+        ]
+      }
+    },
     "/c/v1/values:batch_get": {
       "post": {
         "callbacks": {},
@@ -22894,6 +23625,97 @@
         "summary": "Update the project's connector settings",
         "tags": [
           "connectors"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/policies/{id}/preview": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Dry run of the policy's current model on a deterministic sample of users' behavior vectors (default 200, up\nto 1000): the explore/holdout/exploit shares of the definition, the share that would be personalized, the\nassignment and per-variant shares, the margin over control (mean, p50, p90), and per capped variant the\nshare it would get without and with its cap. min_margin_z tries another threshold. Nothing is written.\n",
+        "operationId": "policies.preview",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`pol_` id or the policy key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`pol_` id or the policy key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "min_margin_z": {
+                    "description": "try another margin threshold",
+                    "maximum": 10,
+                    "minimum": 0,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sample": {
+                    "default": 200,
+                    "maximum": 1000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Policies.Preview.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PoliciesPreviewOutput"
+                }
+              }
+            },
+            "description": "Preview a policy's assignments on a sample"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Preview a policy's assignments on a sample",
+        "tags": [
+          "experiments"
         ]
       }
     },
@@ -28221,6 +29043,93 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/policies/{id}/explain": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Explains what a policy does for one user (user_id or app_user_id): reason (policy: served their assignment;\nexplore; holdout; learning: no assignment yet or the model is not ready or too old; excluded; halted;\npaused; draft; not_served: no candidate flag has this policy's rule), the bucket arm, each candidate flag as\nserved now, the stored assignment and model version, the user's cluster and every scorer's margin over\ncontrol with its uncertainty on the user's vector (best first, which pass min_margin_z), the model's choice\nnow and biased (the \"possibly biased (observational)\" badge).\n",
+        "operationId": "policies.explain",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`pol_` id or the policy key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`pol_` id or the policy key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "app_user_id": {
+                    "description": "the app's user id (sets the bucketing unit too)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "user_id": {
+                    "description": "`usr_` id (merged ids resolve)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Policies.Explain.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PoliciesExplainOutput"
+                }
+              }
+            },
+            "description": "Explain a user's policy decision"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Explain a user's policy decision",
+        "tags": [
+          "experiments"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/git": {
       "get": {
         "callbacks": {},
@@ -28339,6 +29248,88 @@
         "summary": "List one user's flag overrides",
         "tags": [
           "flags"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/policies/{id}/halt": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Halts a policy now (as its guardrails do on harm): every user gets the fallback of its flags' policy rules,\nhalt_reason records {reason: \"manual\", note, at}. policies.resume restarts it.\n",
+        "operationId": "policies.halt",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`pol_` id or the policy key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`pol_` id or the policy key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "note": {
+                    "description": "why (kept in halt_reason)",
+                    "maxLength": 500,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Policies.Halt.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Policy"
+                }
+              }
+            },
+            "description": "Halt a behavior policy"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Halt a behavior policy",
+        "tags": [
+          "experiments"
         ]
       }
     },
@@ -34981,6 +35972,90 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/policies/{id}/assignment": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Returns the variants the policy assigned a user (user_id or app_user_id): the stored $policy.<key> entry\n({flag: variant}, the model version and when it was written; null when none, so the flags serve the policy\nrule's fallback) and the user's row of the last assignment run: margin over control, its uncertainty sigma,\ncluster, since (when the current assignment began) and whether that run changed it.\n",
+        "operationId": "policies.assignment",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`pol_` id or the policy key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`pol_` id or the policy key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the app's user id (sets the bucketing unit too)",
+            "in": "query",
+            "name": "app_user_id",
+            "required": false,
+            "schema": {
+              "description": "the app's user id (sets the bucketing unit too)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`usr_` id (merged ids resolve)",
+            "in": "query",
+            "name": "user_id",
+            "required": false,
+            "schema": {
+              "description": "`usr_` id (merged ids resolve)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PoliciesAssignmentOutput"
+                }
+              }
+            },
+            "description": "A user's policy assignment"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "A user's policy assignment",
+        "tags": [
+          "experiments"
+        ]
+      }
+    },
     "/api/v1/environments/{env_id}/scripts/invocations/{inv_id}": {
       "get": {
         "callbacks": {},
@@ -36477,6 +37552,66 @@
         "summary": "Pause a script",
         "tags": [
           "scripts"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/policies/{id}/resume": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Resumes a paused or halted policy: learning, or active when its current model is ready; a halted policy's\nhalt_reason is cleared. Check why it halted (halt_reason, the policy experiment) before resuming.\n",
+        "operationId": "policies.resume",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`pol_` id or the policy key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`pol_` id or the policy key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Policy"
+                }
+              }
+            },
+            "description": "Resume a paused or halted policy"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Resume a paused or halted policy",
+        "tags": [
+          "experiments"
         ]
       }
     },
@@ -38076,6 +39211,66 @@
           }
         },
         "summary": "Create a behavior space",
+        "tags": [
+          "experiments"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/policies/{id}/start": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Starts a draft, paused or halted policy: its flags' policy rules (flags.update adds one: {\"policy\": {\"id\",\n\"fallback\"}}) begin serving: the holdout share gets the fallback, the explore share a uniform random variant\n(this is what fits learn from), the rest the variants the policy assigned them. Status learning until a fit\nfinds an exploitable variant (every non-explore user gets the fallback meanwhile), active when the current\nmodel is ready. Fits run daily; assignments after each fit and hourly.\n",
+        "operationId": "policies.start",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`pol_` id or the policy key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`pol_` id or the policy key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Policy"
+                }
+              }
+            },
+            "description": "Start a behavior policy"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Start a behavior policy",
         "tags": [
           "experiments"
         ]
