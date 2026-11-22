@@ -20,8 +20,10 @@ defmodule Ket.Secrets do
   Plaintext cache: `value/3` keeps decrypted values for 60 s in `Ket.Secrets.Cache` (process memory, never a shared
   ETS table); every change clears the project's entries on every node after commit (PubSub `ket:secrets`).
 
-  shortcut: org secrets (org_id set, no env, 04 §4.1) have their columns but no functions yet; they arrive with
-  org-level AI providers (#73).
+  Org secrets (04 §4.1, §11): `org_id` set, `project_id` NULL, one value with `env_id` NULL that every project and
+  environment shares; names unique per org. `create_org/4`, `get_org/2`, `rotate_org/5`, `delete_org/2` and
+  `org_value/2` (cached like `value/3`, keyed by the org). No Op exposes them: the AI provider Ops own the org keys
+  they create (`ai_provider_<slug>_key`), and project members never read or replace them.
   """
   use Boundary,
     deps: [Ket.Error, Ket.ID, Ket.Repo, Ket.Tenancy, Ket.Vault],
@@ -103,6 +105,16 @@ defmodule Ket.Secrets do
     Repo.Page.query(q, [asc: :name, asc: :id], opts[:limit], opts[:after])
   end
 
+  @doc "The names of the live secrets (project or org) with `ids`: `%{id => name}`."
+  @spec names([String.t()]) :: %{String.t() => String.t()}
+  def names([]), do: %{}
+
+  def names(ids) do
+    from(s in Secret, where: s.id in ^ids and is_nil(s.deleted_at), select: {s.id, s.name})
+    |> Repo.all()
+    |> Map.new()
+  end
+
   @doc """
   The current version of each environment's value of the secrets with `ids`: `%{secret_id => [%{env_id, version,
   fingerprint, kid, created_by, updated_at}]}`, never the value.
@@ -163,17 +175,104 @@ defmodule Ket.Secrets do
   def delete(project_id, ref) do
     tx(fn ->
       with {:ok, s} <- get(project_id, ref) do
-        Repo.delete_all(from(v in Value, where: v.secret_id == ^s.id))
-
-        {1, _} =
-          Repo.update_all(from(x in Secret, where: x.id == ^s.id),
-            set: [deleted_at: DateTime.utc_now()]
-          )
-
+        erase(s)
         changed(project_id)
         {:ok, s}
       end
     end)
+  end
+
+  @doc "Creates an org secret (`attrs`: `name`, `description?`) with its one value (nil: none yet)."
+  @spec create_org(String.t(), map(), String.t() | nil, String.t()) ::
+          {:ok, Secret.t()} | {:error, term()}
+  def create_org(org_id, attrs, value, created_by) do
+    tx(fn ->
+      with {:ok, s} <-
+             %Secret{org_id: org_id, project_id: nil}
+             |> Secret.changeset(attrs)
+             |> Repo.insert(),
+           {:ok, _} <- if(value, do: put_value(s, nil, value, created_by), else: {:ok, nil}) do
+        changed(org_id)
+        {:ok, s}
+      end
+    end)
+  end
+
+  @doc "A live org secret of `org_id` by name or `sec_` id."
+  @spec get_org(String.t(), String.t()) :: {:ok, Secret.t()} | {:error, Error.t()}
+  def get_org(org_id, ref) when is_binary(ref) do
+    q =
+      from(s in Secret,
+        where: s.org_id == ^org_id and is_nil(s.project_id) and is_nil(s.deleted_at)
+      )
+
+    q =
+      case Ket.ID.decode(ref, "sec") do
+        {:ok, _} -> where(q, [s], s.id == ^ref)
+        :error -> where(q, [s], s.name == ^ref)
+      end
+
+    case Repo.one(q) do
+      nil -> {:error, Error.new(:not_found, "no org secret #{inspect(ref)}")}
+      s -> {:ok, s}
+    end
+  end
+
+  @doc "Sets a new value of an org secret (version n+1; `revoke_previous:` as `rotate/6`)."
+  @spec rotate_org(String.t(), String.t(), String.t(), String.t(), keyword()) ::
+          {:ok, Secret.t(), map()} | {:error, Error.t()}
+  def rotate_org(org_id, ref, value, created_by, opts \\ []) do
+    tx(fn ->
+      with {:ok, s} <- get_org(org_id, ref),
+           :ok <- valid_value(value),
+           {:ok, info} <- put_value(lock(s), nil, value, created_by, opts) do
+        Repo.update_all(from(x in Secret, where: x.id == ^s.id),
+          set: [updated_at: DateTime.utc_now()]
+        )
+
+        changed(org_id)
+        {:ok, {s, info}}
+      end
+    end)
+    |> case do
+      {:ok, {s, info}} -> {:ok, s, info}
+      e -> e
+    end
+  end
+
+  @doc "Soft-deletes an org secret and erases its values."
+  @spec delete_org(String.t(), String.t()) :: {:ok, Secret.t()} | {:error, Error.t()}
+  def delete_org(org_id, ref) do
+    tx(fn ->
+      with {:ok, s} <- get_org(org_id, ref) do
+        erase(s)
+        changed(org_id)
+        {:ok, s}
+      end
+    end)
+  end
+
+  @doc "The current value of org secret `name` (cached 60 s per node like `value/3`)."
+  @spec org_value(String.t(), String.t()) :: {:ok, String.t()} | {:error, Error.t()}
+  def org_value(org_id, name) do
+    key = {org_id, nil, name}
+
+    case Cache.fetch(key) do
+      {:ok, v} ->
+        {:ok, v}
+
+      {:miss, gen} ->
+        with true <- Secret.valid_name?(name),
+             {:ok, s} <- get_org(org_id, name),
+             {:ok, v} <- readable(s, nil, nil),
+             {:ok, plain} <- open(v) do
+          Cache.put(key, plain, gen)
+          {:ok, plain}
+        else
+          false -> {:error, Error.new(:not_found, "no org secret #{inspect(name)}")}
+          e -> e
+        end
+    end
   end
 
   @doc """
@@ -195,9 +294,8 @@ defmodule Ket.Secrets do
 
     q =
       from(v in Value,
-        where:
-          v.secret_id == ^s.id and v.env_id == ^env_id and
-            (is_nil(v.revoked_at) or v.revoked_at > ^now),
+        where: v.secret_id == ^s.id and (is_nil(v.revoked_at) or v.revoked_at > ^now),
+        where: ^env_match(env_id),
         order_by: [desc: v.version],
         limit: 1
       )
@@ -237,7 +335,7 @@ defmodule Ket.Secrets do
       else: {:error, Error.new(:not_found, "no secret #{inspect(name)} in this project")}
   end
 
-  @doc "After the outermost commit: drops the project's cached values on every node."
+  @doc "After the outermost commit: drops the cached values of a project (or an org, for org secrets) on every node."
   @spec changed(String.t()) :: :ok
   def changed(project_id) do
     Repo.after_commit(fn ->
@@ -328,7 +426,8 @@ defmodule Ket.Secrets do
       prev =
         Repo.one(
           from(v in Value,
-            where: v.secret_id == ^s.id and v.env_id == ^env_id,
+            where: v.secret_id == ^s.id,
+            where: ^env_match(env_id),
             select: max(v.version)
           )
         )
@@ -341,7 +440,8 @@ defmodule Ket.Secrets do
         {:ok, ct, kid} ->
           Repo.update_all(
             from(v in Value,
-              where: v.secret_id == ^s.id and v.env_id == ^env_id and is_nil(v.revoked_at)
+              where: v.secret_id == ^s.id and is_nil(v.revoked_at),
+              where: ^env_match(env_id)
             ),
             set: [revoked_at: revoke_at]
           )
@@ -400,8 +500,25 @@ defmodule Ket.Secrets do
     end
   end
 
+  # an org secret (no project) has one value for every environment
+  defp env_of(nil, nil), do: {:ok, nil}
+
   defp env_of(_project_id, _env_id),
     do: {:error, Error.new(:invalid_input, "env_id must be an env_ id")}
+
+  defp env_match(nil), do: dynamic([v], is_nil(v.env_id))
+  defp env_match(env_id), do: dynamic([v], v.env_id == ^env_id)
+
+  defp erase(%Secret{id: id}) do
+    Repo.delete_all(from(v in Value, where: v.secret_id == ^id))
+
+    {1, _} =
+      Repo.update_all(from(x in Secret, where: x.id == ^id),
+        set: [deleted_at: DateTime.utc_now()]
+      )
+
+    :ok
+  end
 
   defp valid_values(values) when is_map(values) and map_size(values) <= 100 do
     Enum.reduce_while(values, :ok, fn {_env, v}, :ok ->
