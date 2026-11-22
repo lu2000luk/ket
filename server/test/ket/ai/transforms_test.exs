@@ -189,4 +189,60 @@ defmodule Ket.AI.TransformsTest do
 
     refute Map.has_key?(enc, "transforms")
   end
+
+  test "middle-out on many messages is not quadratic (centre-out, one pass)" do
+    n = 40_000
+
+    msgs =
+      [%{"role" => "user", "content" => "first"}] ++
+        for(i <- 1..n, do: %{"role" => "user", "content" => "m#{i}"}) ++
+        [%{"role" => "user", "content" => "last"}]
+
+    {out, ["middle-out"]} =
+      Transforms.run(
+        ir(%{"model" => "x", "messages" => msgs}),
+        [{"middle-out", %{}}],
+        lim(%{context_window: 2000})
+      )
+
+    texts = Enum.map(out.messages, fn %{content: [{:text, t, _}]} -> t end)
+    assert hd(texts) == "first" and List.last(texts) == "last"
+    assert length(texts) < 400
+    # the outermost middle messages survive
+    assert "m1" in texts and "m#{n}" in texts
+    refute "m#{div(n, 2)}" in texts
+  end
+
+  test "truncate-tool-results leaves a media-only result alone (no notice, not applied)" do
+    body = %{
+      "model" => "x",
+      "messages" => [
+        %{"role" => "user", "content" => "q"},
+        %{
+          "role" => "assistant",
+          "tool_calls" => [
+            %{
+              "id" => "c1",
+              "type" => "function",
+              "function" => %{"name" => "f", "arguments" => "{}"}
+            }
+          ]
+        },
+        %{"role" => "tool", "tool_call_id" => "c1", "content" => "short"}
+      ]
+    }
+
+    ir = ir(body)
+    [tool | rest] = Enum.reverse(ir.messages)
+
+    content =
+      Enum.map(tool.content, fn {:tool_result, id, name, inner, err} ->
+        {:tool_result, id, name, inner ++ [{:image, %{url: "https://i.example/a.png"}, nil}], err}
+      end)
+
+    ir = %{ir | messages: Enum.reverse([%{tool | content: content} | rest])}
+
+    assert {^ir, []} =
+             Transforms.run(ir, [{"truncate-tool-results", %{max_tokens: 100}}], lim(%{}))
+  end
 end
