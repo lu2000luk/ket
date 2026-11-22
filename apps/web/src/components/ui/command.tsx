@@ -72,13 +72,15 @@ export function CommandDialogPopup({
   className,
   children,
   portalProps,
+  backdropClassName,
   ...props
 }: CommandDialogPrimitive.Popup.Props & {
   portalProps?: CommandDialogPrimitive.Portal.Props;
+  backdropClassName?: string;
 }): React.ReactElement {
   return (
     <CommandDialogPortal {...portalProps}>
-      <CommandDialogBackdrop />
+      <CommandDialogBackdrop className={backdropClassName} />
       <CommandDialogViewport>
         <CommandDialogPrimitive.Popup
           className={cn(

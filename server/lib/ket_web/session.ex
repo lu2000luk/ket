@@ -15,7 +15,8 @@ defmodule KetWeb.Session do
   | `GET /api/v1/me/sessions` | cookie | the member's sessions (`current` marks this one) |
   | `DELETE /api/v1/me/sessions/:id` | cookie + CSRF | revokes one (204) |
 
-  Cookie: `ket_session`, `HttpOnly; Secure; SameSite=Lax; Path=/`, 14 days. Mutations need header `x-ket-csrf` =
+  Cookie: `ket_session`, `HttpOnly; Secure; SameSite=Lax; Path=/`, 14 days (`Secure` is dropped only when
+  `KET_PUBLIC_URL` is `http://`, since browsers discard Secure cookies on plain-HTTP origins). Mutations need header `x-ket-csrf` =
   `csrf_token` of `/me`; request bodies must be `application/json` (≤ 16 kB), so a cross-site form cannot post
   them. Errors are RFC 9457 problems; a missing or ended session is `401 unauthenticated`.
   shortcut: these routes accept only the session cookie; a PAT on `/api/v1/me` arrives with the REST layer (#106).
@@ -55,7 +56,7 @@ defmodule KetWeb.Session do
       conn
       |> put_resp_cookie(@cookie, token,
         http_only: true,
-        secure: true,
+        secure: secure?(),
         same_site: "Lax",
         max_age: @max_age
       )
@@ -68,7 +69,7 @@ defmodule KetWeb.Session do
       Accounts.logout(token)
 
       conn
-      |> delete_resp_cookie(@cookie, http_only: true, secure: true, same_site: "Lax")
+      |> delete_resp_cookie(@cookie, http_only: true, secure: secure?(), same_site: "Lax")
       |> send_resp(204, "")
     end
   end
@@ -160,6 +161,10 @@ defmodule KetWeb.Session do
       features: %{}
     })
   end
+
+  # browsers drop Secure cookies on http:// origins, so a plain-HTTP install could never keep a session
+  defp secure?,
+    do: not String.starts_with?(Application.get_env(:ket, :boot, [])[:public_url] || "", "http:")
 
   defp authed(conn, mode) do
     conn = fetch_cookies(conn)

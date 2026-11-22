@@ -43,6 +43,8 @@ export interface ApiOptions {
 }
 
 const QUIET_401 = new Set(["/session", "/me", "/session/reauth"]);
+// a wrong current password or a missing second factor is a 401 too, but the session is still alive
+const NOT_SESSION_LOSS = new Set(["invalid_credentials", "totp_required"]);
 
 export function createApi(opts: ApiOptions = {}): Api {
   const base = opts.base ?? "/api/v1";
@@ -95,7 +97,8 @@ export function createApi(opts: ApiOptions = {}): Api {
     } catch (e) {
       if (!(e instanceof ApiError)) throw e;
       const bare = path.split("?")[0];
-      if (e.status === 401 && !QUIET_401.has(bare)) opts.onUnauthenticated?.();
+      if (e.status === 401 && !QUIET_401.has(bare) && !NOT_SESSION_LOSS.has(e.code))
+        opts.onUnauthenticated?.();
       if (e.code === "reauth_required" && opts.onReauthRequired && (await opts.onReauthRequired()))
         return send<T>(method, path, body, ro);
       throw e;

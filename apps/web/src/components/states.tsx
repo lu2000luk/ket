@@ -37,17 +37,22 @@ function State({
   title,
   description,
   children,
+  level = 2,
 }: {
   icon: ReactNode;
   title: string;
   description?: string;
   children?: ReactNode;
+  /** 1 when the state is the whole page (not found, not built), 2 when inline under a page heading. */
+  level?: 1 | 2;
 }) {
   return (
     <Empty>
       <EmptyHeader>
         <EmptyMedia variant="icon">{icon}</EmptyMedia>
-        <EmptyTitle>{title}</EmptyTitle>
+        <EmptyTitle role="heading" aria-level={level}>
+          {title}
+        </EmptyTitle>
         {description && <EmptyDescription>{description}</EmptyDescription>}
       </EmptyHeader>
       {children && <EmptyContent>{children}</EmptyContent>}
@@ -68,6 +73,7 @@ export function NoAccess({ description }: { description?: string }) {
 export function NotFound() {
   return (
     <State
+      level={1}
       icon={<SearchX aria-hidden />}
       title={t("state.not_found")}
       description={t("state.not_found_body")}
@@ -83,6 +89,7 @@ export function NotFound() {
 export function NotBuilt({ area }: { area: string }) {
   return (
     <State
+      level={1}
       icon={<Construction aria-hidden />}
       title={t("state.not_built", { area })}
       description={t("state.not_built_body")}

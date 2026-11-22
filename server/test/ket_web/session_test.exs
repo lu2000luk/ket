@@ -94,6 +94,17 @@ defmodule KetWeb.SessionTest do
     refute s.token_hash == cookie.value
   end
 
+  test "an http:// public URL drops Secure so plain-HTTP installs keep the session" do
+    boot = Application.get_env(:ket, :boot, [])
+    on_exit(fn -> Application.put_env(:ket, :boot, boot) end)
+    Application.put_env(:ket, :boot, Keyword.put(boot, :public_url, "http://10.0.0.5:8080"))
+    conn = req(:post, "/api/v1/session", %{email: "dev@example.com", password: @pw})
+    refute conn.resp_cookies["ket_session"].secure
+    Application.put_env(:ket, :boot, Keyword.put(boot, :public_url, "https://ket.example.com"))
+    conn = req(:post, "/api/v1/session", %{email: "dev@example.com", password: @pw})
+    assert conn.resp_cookies["ket_session"].secure
+  end
+
   test "org owners see every project", c do
     Repo.update_all(from(m in Membership, where: m.member_id == ^c.member.id),
       set: [role: "owner"]

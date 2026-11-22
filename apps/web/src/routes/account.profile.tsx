@@ -69,9 +69,11 @@ function Profile() {
         <CardPanel>
           <ul className="flex flex-col gap-2 text-sm">
             {me.orgs.map((o) => (
-              <li key={o.id} className="flex justify-between">
-                <span>{o.name}</span>
-                <span className="text-muted-foreground">{roleLabel(o.role)}</span>
+              <li key={o.id} className="flex justify-between gap-3">
+                <span className="min-w-0 truncate" title={o.name}>
+                  {o.name}
+                </span>
+                <span className="shrink-0 text-muted-foreground">{roleLabel(o.role)}</span>
               </li>
             ))}
           </ul>

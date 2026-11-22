@@ -18,12 +18,14 @@ import { t } from "@/lib/i18n";
 import type { Me } from "@/lib/session";
 import { getTheme, setTheme, type Theme } from "@/lib/theme";
 
-const initials = (me: Me) =>
+// code points, not UTF-16 units, so "😀 Ada" does not render a lone surrogate; "?" when nothing is left
+export const initials = (me: Pick<Me, "member">) =>
   (me.member.name || me.member.email)
     .split(/[\s@.]+/)
+    .filter(Boolean)
     .slice(0, 2)
-    .map((s) => s[0]?.toUpperCase())
-    .join("");
+    .map((s) => Array.from(s)[0].toUpperCase())
+    .join("") || "?";
 
 export function UserMenu({ me, onShortcuts }: { me: Me; onShortcuts: () => void }) {
   const navigate = useNavigate();
@@ -45,7 +47,9 @@ export function UserMenu({ me, onShortcuts }: { me: Me; onShortcuts: () => void 
       </MenuTrigger>
       <MenuPopup align="end" className="w-56">
         <MenuGroup>
-          <MenuGroupLabel>{me.member.email}</MenuGroupLabel>
+          <MenuGroupLabel className="truncate" title={me.member.email}>
+            {me.member.email}
+          </MenuGroupLabel>
           <MenuItem onClick={() => void navigate({ to: "/account/profile" })}>
             <UserRound aria-hidden />
             {t("account.title")}

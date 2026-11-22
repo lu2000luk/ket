@@ -401,7 +401,7 @@ Live tail design (P22 target, tightened in §10):
 
 ### 2.8 Auth and session (SPA side; mechanism owned by `Ket.Accounts`, 01 §4.4)
 
-- Cookie `ket_session` (`HttpOnly; Secure; SameSite=Lax`), same origin as the SPA. Mutations send `x-ket-csrf` (value returned by `/api/v1/me`, kept in memory only).
+- Cookie `ket_session` (`HttpOnly; Secure; SameSite=Lax`), same origin as the SPA. Mutations send `x-ket-csrf` (value returned by `/api/v1/me`, kept in memory only). As built (#98): `Secure` is omitted when `KET_PUBLIC_URL` starts with `http://` (browsers discard Secure cookies on plain-HTTP origins); a 401 counts as session loss only for `unauthenticated`, not for a wrong current password (`invalid_credentials`/`totp_required`).
 - 401 from any call → clear query cache, redirect to `/login?next=<path>`. 403 → inline "no access" state, not a redirect.
 - **Sudo mode [added]**: Ops tagged `sensitive: true` (secrets reveal, key creation, member role change, SSO config, script/Elixir hook deploy to production, delete project/env) return `403 reauth_required` unless the session re-authenticated in the last 10 min; the SPA opens a re-auth dialog (password, passkey, or SSO round-trip) and retries. Sudo applies to browser sessions only; an API credential calling a sensitive Op needs that Op's permission on the credential, and credentials themselves can only be created in sudo mode.
 - Session list and revoke in `/account/security`.

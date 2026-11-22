@@ -22,6 +22,8 @@ const PROJECT_LEVEL = [
   "ai/models",
   "ai/prompts",
 ];
+// env-level pages under a project-level area (08 §2.5 level E): keep the page, drop the resource id
+const ENV_LEVEL = ["settings/keys"];
 // areas two segments deep (`/events/live`, `/ai/requests`)
 const NESTED = new Set(["events", "ai", "messaging", "compliance"]);
 
@@ -35,6 +37,8 @@ export function switchEnvPath(pathname: string, to: string): string {
   const sub = rest.filter(Boolean);
   if (sub.length === 0) return base;
   const joined = sub.join("/");
+  const envLevel = ENV_LEVEL.find((a) => joined === a || joined.startsWith(`${a}/`));
+  if (envLevel) return `${base}/${envLevel}`;
   if (PROJECT_LEVEL.some((a) => joined === a || joined.startsWith(`${a}/`)))
     return `${base}/${joined}`;
   const area = NESTED.has(sub[0]) && sub[1] ? sub.slice(0, 2) : sub.slice(0, 1);

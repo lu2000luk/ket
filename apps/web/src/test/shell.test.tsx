@@ -111,9 +111,26 @@ describe("overview data loading (08 §2.6)", () => {
     expect(api.calls).toContainEqual({
       kind: "op",
       name: "events.volume",
-      input: { env_id: "env_production", interval: "total", limit: 10 },
+      input: { env_id: "env_production", interval: "total", limit: 10_000 },
     });
     expect(api.csrf).toBe("csrf-1");
+  });
+
+  it("totals every event name but lists only the top 10", async () => {
+    const many = () => ({
+      rows: Array.from({ length: 12 }, (_, i) => ({
+        event: `e${i}`,
+        count: 100,
+        users: 1,
+        bucket: null,
+      })),
+    });
+    const { findByRole, findByText } = renderRoute("/acme/app/production", {
+      api: signedInApi(me(), { "events.volume": many }),
+    });
+    const table = await findByRole("table", { name: "Top events" });
+    expect(within(table).getAllByRole("row")).toHaveLength(11);
+    expect(await findByText("1,200")).toBeTruthy();
   });
 
   it("a 403 renders an inline no-access state", async () => {

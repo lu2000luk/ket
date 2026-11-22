@@ -83,10 +83,13 @@ export function AppShell({
         <ShellFooter />
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-12 shrink-0 items-center gap-3 border-b border-t-2 border-t-(--env-accent) px-4">
+        <header className="flex h-12 min-w-0 shrink-0 items-center gap-3 border-b border-t-2 border-t-(--env-accent) px-4">
           <EnvSwitcher scope={scope} />
           {scope.env && (
-            <Badge variant={scope.env.kind === "production" ? "error" : "outline"}>
+            <Badge
+              variant={scope.env.kind === "production" ? "error" : "outline"}
+              className="shrink-0"
+            >
               {t(`env.${scope.env.kind}`)}
             </Badge>
           )}
@@ -94,6 +97,7 @@ export function AppShell({
           <Button
             variant="outline"
             size="sm"
+            className="shrink-0"
             onClick={() => setPalette(true)}
             aria-keyshortcuts="Meta+K Control+K"
           >
@@ -170,12 +174,12 @@ export function NavLink({
       to={href as "/"}
       activeOptions={{ exact: !!exact }}
       className={cn(
-        "flex h-8 items-center gap-2 rounded-md px-2 text-sm outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring [&_svg]:size-4 [&_svg]:shrink-0",
+        "flex h-8 min-w-0 items-center gap-2 rounded-md px-2 text-sm outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring [&_svg]:size-4 [&_svg]:shrink-0",
         "data-[status=active]:bg-sidebar-accent data-[status=active]:font-medium data-[status=active]:text-sidebar-accent-foreground",
       )}
     >
       {icon}
-      {children}
+      <span className="min-w-0 truncate">{children}</span>
     </Link>
   );
 }

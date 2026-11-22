@@ -25,21 +25,22 @@ export function EnvSwitcher({ scope }: { scope: Scope }) {
   const go = (href: string) => void navigate({ href });
 
   return (
-    <nav aria-label={t("switcher.label")} className="flex items-center gap-1">
+    <nav aria-label={t("switcher.label")} className="flex min-w-0 items-center gap-1">
       <Menu>
         <MenuTrigger
           render={
             <Button
               variant="ghost"
               size="sm"
+              className="min-w-0"
               aria-label={t("switcher.org", { name: org?.name ?? "" })}
             />
           }
         >
-          {org?.name ?? t("switcher.choose_org")}
+          <span className="max-w-40 truncate">{org?.name ?? t("switcher.choose_org")}</span>
           <ChevronsUpDown aria-hidden />
         </MenuTrigger>
-        <MenuPopup align="start">
+        <MenuPopup align="start" className="max-w-80">
           <MenuRadioGroup value={org?.slug ?? ""} onValueChange={(slug: string) => go(`/${slug}`)}>
             <MenuGroupLabel>{t("switcher.orgs")}</MenuGroupLabel>
             {me.orgs.map((o) => (
@@ -61,20 +62,23 @@ export function EnvSwitcher({ scope }: { scope: Scope }) {
                 <Button
                   variant="ghost"
                   size="sm"
+                  className="min-w-0"
                   aria-label={t("switcher.project", { name: project?.name ?? "" })}
                 />
               }
             >
-              {project?.name ?? t("switcher.choose_project")}
+              <span className="max-w-40 truncate">
+                {project?.name ?? t("switcher.choose_project")}
+              </span>
               <ChevronsUpDown aria-hidden />
             </MenuTrigger>
-            <MenuPopup align="start">
+            <MenuPopup align="start" className="max-w-80">
               <MenuRadioGroup
                 value={project?.slug ?? ""}
                 onValueChange={(slug: string) => {
                   const p = org.projects.find((x) => x.slug === slug);
                   const e = p && defaultEnv(org, p);
-                  go(e ? `/${org.slug}/${slug}/${e.slug}` : `/${org.slug}`);
+                  go(e ? `/${org.slug}/${slug}/${e.slug}` : `/${org.slug}/${slug}`);
                 }}
               >
                 <MenuGroupLabel>{t("switcher.projects")}</MenuGroupLabel>
@@ -103,15 +107,16 @@ export function EnvSwitcher({ scope }: { scope: Scope }) {
                 <Button
                   variant="ghost"
                   size="sm"
+                  className="min-w-0"
                   aria-label={t("switcher.env", { name: env?.name ?? "" })}
                 />
               }
             >
               <span aria-hidden className="size-2 rounded-full bg-(--env-accent)" />
-              {env?.name ?? t("switcher.choose_env")}
+              <span className="max-w-40 truncate">{env?.name ?? t("switcher.choose_env")}</span>
               <ChevronsUpDown aria-hidden />
             </MenuTrigger>
-            <MenuPopup align="start">
+            <MenuPopup align="start" className="max-w-80">
               <MenuRadioGroup
                 value={env?.slug ?? ""}
                 onValueChange={(slug: string) => {

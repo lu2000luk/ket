@@ -265,7 +265,12 @@ export function CommandPalette({
   return (
     <>
       <CommandDialog open={open} onOpenChange={onOpenChange}>
-        <CommandDialogPopup aria-label={t("palette.title")}>
+        {/* opened by ⌘K many times a day: no enter/exit motion (keyboard-initiated) */}
+        <CommandDialogPopup
+          aria-label={t("palette.title")}
+          className="transition-none"
+          backdropClassName="transition-none"
+        >
           <Command
             items={groups}
             value={q}

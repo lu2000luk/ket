@@ -18,8 +18,8 @@ function OrgHome() {
   const { org } = Route.useRouteContext();
   return (
     <div className="flex flex-col gap-6 p-6">
-      <header>
-        <h1 className="font-semibold text-2xl">{org.name}</h1>
+      <header className="min-w-0">
+        <h1 className="break-words font-semibold text-2xl">{org.name}</h1>
         <p className="text-muted-foreground text-sm">
           {t("org.subtitle", { role: roleLabel(org.role) })}
         </p>
@@ -35,19 +35,22 @@ function OrgHome() {
           </EmptyHeader>
         </Empty>
       ) : (
-        <ul className="grid grid-cols-3 gap-4" aria-label={t("switcher.projects")}>
+        <ul
+          className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+          aria-label={t("switcher.projects")}
+        >
           {org.projects.map((p) => {
             const e = defaultEnv(org, p);
             return (
               <li key={p.id}>
                 <Card className="relative h-full">
                   <CardHeader>
-                    <CardTitle>
+                    <CardTitle className="min-w-0 break-words">
                       <Link
                         to={
                           (e ? `/${org.slug}/${p.slug}/${e.slug}` : `/${org.slug}/${p.slug}`) as "/"
                         }
-                        className="outline-none after:absolute after:inset-0 focus-visible:underline"
+                        className="rounded-sm outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring"
                       >
                         {p.name}
                       </Link>

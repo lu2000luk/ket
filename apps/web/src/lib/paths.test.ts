@@ -12,6 +12,8 @@ describe("switchEnvPath (08 §2.5)", () => {
     ["/acme/app/prod/users/usr_1", "/acme/app/staging/users"],
     ["/acme/app/prod/events/live", "/acme/app/staging/events/live"],
     ["/acme/app/prod/ai/requests/air_1", "/acme/app/staging/ai/requests"],
+    ["/acme/app/prod/settings/general", "/acme/app/staging/settings/general"],
+    ["/acme/app/prod/settings/keys/key_1", "/acme/app/staging/settings/keys"],
   ])("%s → %s", (from, to) => expect(switchEnvPath(from, "staging")).toBe(to));
 });
 

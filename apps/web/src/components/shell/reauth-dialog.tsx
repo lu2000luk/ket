@@ -26,7 +26,15 @@ export function ReauthDialog() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => onReauth(setOpen), []);
+  useEffect(
+    () =>
+      onReauth((o) => {
+        // a cancelled attempt's error must not greet the next sudo request
+        if (o) setError(null);
+        setOpen(o);
+      }),
+    [],
+  );
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();

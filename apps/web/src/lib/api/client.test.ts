@@ -63,6 +63,18 @@ describe("createApi", () => {
     expect(onUnauthenticated).toHaveBeenCalledTimes(1);
   });
 
+  it("a wrong current password (401 invalid_credentials) does not sign out", async () => {
+    const onUnauthenticated = vi.fn();
+    const api = createApi({
+      fetch: fakeFetch(401, { code: "invalid_credentials" }),
+      onUnauthenticated,
+    });
+    await expect(api.request("POST", "/me/password", {})).rejects.toMatchObject({
+      code: "invalid_credentials",
+    });
+    expect(onUnauthenticated).not.toHaveBeenCalled();
+  });
+
   it("retries once after re-auth on reauth_required", async () => {
     const f = vi
       .fn()
