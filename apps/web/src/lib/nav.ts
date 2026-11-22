@@ -1,5 +1,5 @@
 // Sidebar / palette navigation (08 §2.5). Only areas whose server side exists today are listed (Ops in the
-// registry); AI (track D), issues/releases/feedback/compliance (track E), experiments, policies, marketing and the agent
+// registry); AI (track D), issues/releases/feedback and the rest of compliance (track E), experiments, policies, marketing and the agent
 // join when their backends land. Pages not built yet render the shell placeholder (`$org.$project.$env.$`).
 import {
   Activity,
@@ -24,7 +24,9 @@ import {
   Plug,
   Settings2,
   Share2,
+  ShieldCheck,
   Sigma,
+  SlidersHorizontal,
   Table2,
   Tags,
   Terminal,
@@ -32,7 +34,9 @@ import {
   TriangleAlert,
   Users,
   UsersRound,
+  Wallet,
   Webhook,
+  Workflow,
 } from "lucide-react";
 import type { MessageKey } from "./i18n";
 
@@ -109,8 +113,25 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
+    label: "nav.compliance",
+    items: [
+      {
+        to: "/compliance/consent",
+        label: "nav.consent",
+        icon: ShieldCheck,
+        perm: "compliance:read",
+      },
+    ],
+  },
+  {
     label: "nav.settings",
     items: [
+      {
+        to: "/settings/general",
+        label: "nav.project_general",
+        icon: SlidersHorizontal,
+        perm: "projects:read",
+      },
       {
         to: "/settings/environments",
         label: "nav.environments",
@@ -125,11 +146,18 @@ export const NAV: NavGroup[] = [
         perm: "projects:read",
       },
       { to: "/settings/ingest", label: "nav.ingest", icon: Table2, perm: "events:read" },
+      { to: "/settings/crashes", label: "nav.crash_settings", icon: Bug, perm: "crashes:read" },
       {
-        to: "/settings/crashes",
-        label: "nav.crash_settings",
-        icon: Bug,
-        perm: "crashes:read",
+        to: "/settings/automation",
+        label: "nav.automation_settings",
+        icon: Workflow,
+        perm: "scripts:read",
+      },
+      {
+        to: "/settings/revenue",
+        label: "nav.revenue_settings",
+        icon: Wallet,
+        perm: "pipelines:read",
       },
     ],
   },

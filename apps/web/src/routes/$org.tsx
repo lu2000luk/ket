@@ -1,5 +1,5 @@
 import { createFileRoute, notFound, Outlet, useMatch } from "@tanstack/react-router";
-import { FolderGit2, Webhook } from "lucide-react";
+import { FolderGit2, Server, SlidersHorizontal, UsersRound, Webhook } from "lucide-react";
 import { AppShell, NavLink } from "@/components/shell/app-shell";
 import { requireMe } from "@/lib/guards";
 import { t } from "@/lib/i18n";
@@ -51,14 +51,34 @@ function OrgNav({ org }: { org: MeOrg }) {
           );
         })}
       </div>
-      {can(org, "pipelines:read") && (
+      {(can(org, "projects:read") || can(org, "pipelines:read")) && (
         <div className="flex flex-col gap-0.5">
           <h2 className="px-2 pb-1 font-medium text-muted-foreground text-xs">
             {t("nav.settings")}
           </h2>
-          <NavLink href={`/${org.slug}/settings/webhooks`} icon={<Webhook aria-hidden />}>
-            {t("nav.webhooks")}
-          </NavLink>
+          {can(org, "projects:read") && (
+            <NavLink
+              href={`/${org.slug}/settings/general`}
+              icon={<SlidersHorizontal aria-hidden />}
+            >
+              {t("nav.org_general")}
+            </NavLink>
+          )}
+          {can(org, "members:read") && (
+            <NavLink href={`/${org.slug}/settings/members`} icon={<UsersRound aria-hidden />}>
+              {t("settings.members")}
+            </NavLink>
+          )}
+          {can(org, "pipelines:read") && (
+            <NavLink href={`/${org.slug}/settings/webhooks`} icon={<Webhook aria-hidden />}>
+              {t("nav.webhooks")}
+            </NavLink>
+          )}
+          {can(org, "instance:admin") && (
+            <NavLink href="/admin" icon={<Server aria-hidden />}>
+              {t("admin.title")}
+            </NavLink>
+          )}
         </div>
       )}
     </>

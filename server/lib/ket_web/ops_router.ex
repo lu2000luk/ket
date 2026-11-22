@@ -8,7 +8,9 @@ defmodule KetWeb.OpsRouter do
 
   1. `x-request-id` in/out (`KetWeb.RequestId`), put on the actor: audit, logs and the problem body carry it.
   2. `authorization: Bearer <ket_ key>` (`Ket.Keys.authenticate/2` on the `rest` surface): `sk` for its env and
-     project, `pat` (and the other member tokens) as the member. Missing or unusable: `401 unauthenticated`.
+     project, `pat` (and the other member tokens) as the member. Without the header, the dashboard's `ket_session`
+     cookie (`Ket.Accounts`, 08 §2.8): the member, acting in the org of each Op's target, with `x-ket-csrf` required
+     on every non-GET request (`403 forbidden` without it). Missing or unusable: `401 unauthenticated`.
   3. Per-actor rate limit (08 §3.4, `Ket.Ingest.RateLimit.check_api/3`, default 600/min burst 100,
      `config :ket, #{inspect(__MODULE__)}, rate: {per_second, burst}`): `ratelimit-limit`, `ratelimit-remaining`,
      `ratelimit-reset` on every answer, `429 rate_limited` with `retry-after` over it.
@@ -29,6 +31,7 @@ defmodule KetWeb.OpsRouter do
 
   Dashboard calls authenticate with the `ket_session` cookie instead (`KetWeb.Session.rest_actor/1`; `x-ket-csrf` on
   every non-GET): the member acts in the org of the resource each call names.
+  shortcut: no sudo (`403 reauth_required`) gate for sensitive Ops yet; it joins with the Op `sensitive` tag (08 §2.8).
   """
   @behaviour Plug
 

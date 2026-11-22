@@ -1543,6 +1543,29 @@
         "x-struct": "Elixir.Ket.Ops.IncomingWebhooks.Deliveries.Output",
         "x-validate": null
       },
+      "EnvironmentsListOutput": {
+        "properties": {
+          "environments": {
+            "items": {
+              "$ref": "#/components/schemas/Environment"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "EnvironmentsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Environments.List.Output",
+        "x-validate": null
+      },
       "GitTreesGetOutput": {
         "properties": {
           "commit": {
@@ -1857,6 +1880,192 @@
         "title": "RevenueCustomersListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Revenue.CustomersList.Output",
+        "x-validate": null
+      },
+      "AdminHealthOutput": {
+        "properties": {
+          "checks": {
+            "additionalProperties": {
+              "enum": [
+                "ok",
+                "down"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "cluster": {
+            "properties": {
+              "nodes": {
+                "items": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "roles": {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "description": "role => the nodes running it",
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "details": {
+            "additionalProperties": true,
+            "description": "reasons of down checks",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "node": {
+            "properties": {
+              "admin_port": {
+                "description": "internal port with /_health/live, /_health/ready, /metrics (never public)",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "elixir": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "failed_roles": {
+                "description": "roles the keeper gave up on (the node reports not live)",
+                "items": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "memory_bytes": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "name": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "otp_release": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "processes": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "roles": {
+                "description": "KET_ROLES of this node",
+                "items": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "schedulers": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "uptime_s": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "version": {
+                "description": "Ket version",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "queues": {
+            "description": "background job counts per queue and state",
+            "items": {
+              "properties": {
+                "available": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "discarded": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "executing": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "queue": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "retryable": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "scheduled": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ready": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AdminHealthOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Admin.Health.Output",
         "x-validate": null
       },
       "Problem": {
@@ -3037,6 +3246,29 @@
         "x-struct": "Elixir.Ket.Ops.Revenue.Source",
         "x-validate": null
       },
+      "ProjectsListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/Project"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ProjectsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Projects.List.ListOutput",
+        "x-validate": null
+      },
       "WebhookEndpoint": {
         "properties": {
           "created_at": {
@@ -3282,6 +3514,84 @@
         "title": "EventsCaptureOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Events.Capture.Output",
+        "x-validate": null
+      },
+      "EnvironmentDetail": {
+        "properties": {
+          "config_version": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "identity_link_env_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "enum": [
+              "production",
+              "staging",
+              "development",
+              "custom"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "require_approval": {
+            "description": "permissions whose changes wait for a second member (environments.protection_update)",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "retention_days": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "slug": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "EnvironmentDetail",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Environments.Get.Output",
         "x-validate": null
       },
       "UserKvEntry": {
@@ -4604,6 +4914,52 @@
         "x-struct": "Elixir.Ket.Ops.Webhooks.Preview.Output",
         "x-validate": null
       },
+      "Project": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "org_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "slug": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "timezone": {
+            "description": "IANA zone of day boundaries in insights",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "Project",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Projects.Output",
+        "x-validate": null
+      },
       "InsightsWebLiveOutput": {
         "properties": {
           "countries": {
@@ -5182,6 +5538,91 @@
         "title": "BehaviorVectorGetOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Behavior.VectorGet.Output",
+        "x-validate": null
+      },
+      "MembersListOutput": {
+        "properties": {
+          "members": {
+            "items": {
+              "properties": {
+                "created_at": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "disabled": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "email": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "grants": {
+                  "description": "project roles: project_admin, developer, analyst, viewer",
+                  "items": {
+                    "properties": {
+                      "project_id": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "role": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "description": "`mem_` id",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "role": {
+                  "description": "org role: owner, admin, member, viewer",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "title": "OrgMember",
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "MembersListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Members.List.Output",
         "x-validate": null
       },
       "ScriptDeadLettersDiscardOutput": {
@@ -6308,6 +6749,32 @@
         "title": "DeployRequest",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Git.DeployRequest",
+        "x-validate": null
+      },
+      "AdminConfigOutput": {
+        "properties": {
+          "config": {
+            "additionalProperties": true,
+            "description": "boot config key => value; secrets and URL credentials are [REDACTED]",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_vars": {
+            "description": "the KET_* variables the config reads (set by env var: locked, read-only here)",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AdminConfigOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Admin.Config.Output",
         "x-validate": null
       },
       "EventsListOutput": {
@@ -9223,6 +9690,41 @@
         "title": "UsersUnmergeResult",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Users.Unmerge.Output",
+        "x-validate": null
+      },
+      "Org": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "slug": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "Org",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Orgs.Output",
         "x-validate": null
       },
       "BehaviorSpacesStatusOutput": {
@@ -13163,6 +13665,71 @@
         "title": "WebhooksEventTypesOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Webhooks.EventTypes.Output",
+        "x-validate": null
+      },
+      "OrgMember": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "disabled": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "email": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "grants": {
+            "description": "project roles: project_admin, developer, analyst, viewer",
+            "items": {
+              "properties": {
+                "project_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "role": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`mem_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "role": {
+            "description": "org role: owner, admin, member, viewer",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "OrgMember",
+        "type": "object",
+        "x-struct": null,
         "x-validate": null
       },
       "BehaviorSpacesClustersOutput": {
@@ -20395,6 +20962,146 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/environments/{env_id}": {
+      "get": {
+        "callbacks": {},
+        "description": "One environment: kind, retention, config version, the read-only identity link and the protection gate\n(`require_approval`). Never the identity secrets (environments.identity_get lists their kids).\n",
+        "operationId": "environments.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvironmentDetail"
+                }
+              }
+            },
+            "description": "Get an environment"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an environment",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "projects:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes an environment's display name, kind (production, staging, development, custom: production gets the\nstricter confirmation rules) and/or raw event retention in days. A shorter retention drops older data at the\nnext cleanup. The slug stays. Needs project admin.\n",
+        "operationId": "environments.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "production",
+                      "staging",
+                      "development",
+                      "custom"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "retention_days": {
+                    "description": "days raw events are kept",
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Environments.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Environment"
+                }
+              }
+            },
+            "description": "Rename an environment, change its kind or retention"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Rename an environment, change its kind or retention",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-permission": "projects:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/query": {
       "post": {
         "callbacks": {},
@@ -21919,6 +22626,85 @@
       }
     },
     "/api/v1/projects/{project_id}/environments": {
+      "get": {
+        "callbacks": {},
+        "description": "The live environments of a project by slug: kind, retention, config version and the read-only identity link\n(`identity_link_env_id`). Paged with `limit`/`after`.\n",
+        "operationId": "environments.list",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvironmentsListOutput"
+                }
+              }
+            },
+            "description": "List the environments of a project"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the environments of a project",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "environments"
+        },
+        "x-ket-permission": "projects:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      },
       "post": {
         "callbacks": {},
         "description": "Creates an environment (production, staging, development or custom) in a project. The slug is unique per\nproject and may use lowercase letters, digits and dashes. Data never crosses environments.\n",
@@ -22397,6 +23183,217 @@
         "x-ket-permission": "config:write",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/orgs/{org_id}/projects": {
+      "get": {
+        "callbacks": {},
+        "description": "The live projects of an organization by slug. Needs read access at the org level (org owner, admin or viewer);\na plain member sees its projects in `/api/v1/me`. Paged with `limit`/`after`.\n",
+        "operationId": "projects.list",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectsListOutput"
+                }
+              }
+            },
+            "description": "List the projects of an organization"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the projects of an organization",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "projects"
+        },
+        "x-ket-permission": "projects:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/orgs/{org_id}": {
+      "get": {
+        "callbacks": {},
+        "description": "The organization's id, slug and name. Needs read access at the org level.",
+        "operationId": "orgs.get",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Org"
+                }
+              }
+            },
+            "description": "Get an organization"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an organization",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "projects:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes the organization's display name and/or slug. The slug is part of every dashboard URL and git clone\nURL (`/<org>/<project>.git`), so old links stop working; reserved words are refused. Needs org owner or admin.\n",
+        "operationId": "orgs.update",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "slug": {
+                    "description": "changes every dashboard URL and git clone URL of the org",
+                    "maxLength": 63,
+                    "pattern": "^[a-z0-9][a-z0-9-]*$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Orgs.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Org"
+                }
+              }
+            },
+            "description": "Rename an organization or change its slug"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Rename an organization or change its slug",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-permission": "projects:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/queries/{query_id}": {
@@ -25006,6 +26003,57 @@
         "tags": [
           "edge"
         ]
+      }
+    },
+    "/api/v1/orgs/{org_id}/admin/config": {
+      "get": {
+        "callbacks": {},
+        "description": "The configuration this node booted with (from KET_* environment variables and defaults) with every secret and\nURL credential replaced by [REDACTED], plus the list of KET_* variables it reads. Read-only: these settings are\nlocked by the environment. The same dump the admin port serves at /_admin/config. Needs instance admin.\n",
+        "operationId": "admin.config",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminConfigOutput"
+                }
+              }
+            },
+            "description": "The instance's boot config, secrets redacted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "The instance's boot config, secrets redacted",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/c/v1/users/{app_user_id}/kv/{key}": {
@@ -30685,6 +31733,57 @@
         "x-ket-permission": "experiments:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/admin/health": {
+      "get": {
+        "callbacks": {},
+        "description": "Instance admin view of the node answering: version, roles, failed roles, uptime, memory; the cluster's nodes\nand which node runs each role; the readiness checks (app DB, ClickHouse, WAL, batchers, ...) with reasons for\nthe down ones; and background job counts per queue and state. Prometheus metrics and the raw health probes are\non the internal admin port (`admin_port`). Needs instance admin (org owner or admin).\n",
+        "operationId": "admin.health",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminHealthOutput"
+                }
+              }
+            },
+            "description": "Instance health: node, cluster, readiness, job queues"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Instance health: node, cluster, readiness, job queues",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/sql": {
@@ -42908,6 +44007,87 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/members": {
+      "get": {
+        "callbacks": {},
+        "description": "The organization's members with their org role (owner, admin, member, viewer) and their project roles\n(project_admin, developer, analyst, viewer). Disabled members are listed with `disabled: true`. Needs org owner\nor admin. Paged with `limit`/`after`.\n",
+        "operationId": "members.list",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MembersListOutput"
+                }
+              }
+            },
+            "description": "List the members of an organization"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the members of an organization",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "members"
+        },
+        "x-ket-permission": "members:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/projects/{project_id}/deploy-requests/{id}": {
       "get": {
         "callbacks": {},
@@ -44784,6 +45964,134 @@
         "x-ket-permission": "flags:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/projects/{project_id}": {
+      "get": {
+        "callbacks": {},
+        "description": "A project's id, slug, name and timezone.",
+        "operationId": "projects.get",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            },
+            "description": "Get a project"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a project",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "projects:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes a project's display name and/or timezone (an IANA zone such as `Europe/Rome`; insights use it for\nday and week boundaries). The slug stays: it is part of the git clone URL. Needs project admin.\n",
+        "operationId": "projects.update",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "timezone": {
+                    "description": "IANA zone, e.g. `Europe/Rome`",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Projects.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            },
+            "description": "Rename a project or change its timezone"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Rename a project or change its timezone",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "projects:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/environments/{env_id}/scripts/{script_id}/pause": {

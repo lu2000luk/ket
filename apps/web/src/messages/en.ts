@@ -1,11 +1,13 @@
 // English UI strings (08 §2.11). Keys are stable message ids; `{name}` placeholders are filled by `t()`.
 import { crashes } from "./crashes";
 import { enData } from "./en-data";
+import { enSettings } from "./en.settings";
 import { insightsEn } from "./insights";
 import { scripts } from "./scripts";
 
 export const en = {
   ...crashes,
+  ...enSettings,
   ...insightsEn,
   ...scripts,
   "account.appearance": "Appearance",
