@@ -6,8 +6,9 @@ defmodule Ket.Scripts.Bridge.NetFetch do
   forwards raw (`Ket.Scripts.Bridge.Router` turns it into the same args).
 
   In the 03 §5.5 order:
-    1. Secret refs: every `https://ket-secret.invalid/<name>` in the URL (also in prefix position, `ref + "/path"`)
-       and in header values is replaced by the environment's current value of that secret (`Ket.Secrets`);
+    1. Secret refs: a `https://ket-secret.invalid/<name>` at the start of the URL (`ref` or `ref + "/path"`; a ref
+       later in the URL is left as it is, since URLs often embed end-user input) and every one in header values is
+       replaced by the environment's current value of that secret (`Ket.Secrets`);
        unknown name -> `not_found` (reason `secret`). `sign: {secret, id?}` adds Standard Webhooks headers
        (`webhook-id`, `webhook-timestamp`, `webhook-signature: v1,<base64 HMAC-SHA256(key, "id.ts.body")>`, key =
        the base64 part of a `whsec_` value, else the value's bytes), computed here, so the secret never enters JS;
@@ -30,7 +31,7 @@ defmodule Ket.Scripts.Bridge.NetFetch do
        `authorization`, `cookie`, `proxy-authorization` and every header that carried a secret ref.
     7. Telemetry `[:ket, :scripts, :net_fetch]` (`duration_us`, `bytes`, `redirects`; meta `env_id`, `host`,
        `method`, `status`). URLs, headers and bodies are never logged; what the script gets back (`url`, response
-       headers, error messages) has every substituted value replaced by its ref again.
+       headers, the response body, error messages) has every substituted value replaced by its ref again.
 
   Methods: GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS. Request body at most 1 MiB (the bridge body cap).
   """
@@ -40,6 +41,8 @@ defmodule Ket.Scripts.Bridge.NetFetch do
 
   @methods ~w(GET HEAD POST PUT PATCH DELETE OPTIONS)
   @ref ~r"https://ket-secret\.invalid/([A-Za-z_][A-Za-z0-9_-]{0,63})"
+  # URL refs count only in prefix position: a ref an end user put into a query string must not be filled in
+  @url_ref ~r"\Ahttps://ket-secret\.invalid/([A-Za-z_][A-Za-z0-9_-]{0,63})"
   @max_timeout 10_000
   @max_response 8 * 1024 * 1024
   @max_redirects 10
@@ -57,12 +60,13 @@ defmodule Ket.Scripts.Bridge.NetFetch do
          {:ok, headers} <- headers(args["headers"] || %{}),
          {:ok, body} <- body(args["body_b64"]),
          {:ok, max} <- max_bytes(call, args["max_bytes"]),
-         {:ok, target, subs} <- substitute(call, url, %{}),
+         {:ok, target, subs} <- substitute(@url_ref, call, url, %{}),
          {:ok, headers, secret_keys, subs} <- substitute_headers(call, headers, subs),
          headers = idempotency(call, method, headers, args["seq"]),
          {:ok, headers, subs} <- sign(call, args["sign"], body, headers, subs),
          :ok <- Secrets.track(call, subs),
-         {:ok, uri} <- parse(target, url) do
+         {:ok, uri} <- parse(target, url),
+         %{} = policy <- EgressPolicy.rules(call.project_id) do
       t0 = System.monotonic_time(:microsecond)
       remaining = call.deadline_mono_ms - System.monotonic_time(:millisecond)
       timeout = Enum.min([remaining, @max_timeout | List.wrap(int(args["timeout_ms"]))])
@@ -77,7 +81,7 @@ defmodule Ket.Scripts.Bridge.NetFetch do
         subs: subs,
         redirect: redirect,
         max: max,
-        policy: EgressPolicy.rules(call.project_id),
+        policy: policy,
         deadline: System.monotonic_time(:millisecond) + timeout
       }
 
@@ -106,11 +110,11 @@ defmodule Ket.Scripts.Bridge.NetFetch do
 
   # --- step 1: secrets ---------------------------------------------------------------------------------------
 
-  defp substitute(call, text, subs) do
-    names = @ref |> Regex.scan(text, capture: :all_but_first) |> List.flatten() |> Enum.uniq()
+  defp substitute(re, call, text, subs) do
+    names = re |> Regex.scan(text, capture: :all_but_first) |> List.flatten() |> Enum.uniq()
 
     with {:ok, subs} <- resolve_names(call, names, subs) do
-      {:ok, Regex.replace(@ref, text, fn _, name -> Map.fetch!(subs, name) end), subs}
+      {:ok, Regex.replace(re, text, fn _, name -> Map.fetch!(subs, name) end), subs}
     end
   end
 
@@ -131,7 +135,7 @@ defmodule Ket.Scripts.Bridge.NetFetch do
 
   defp substitute_headers(call, headers, subs) do
     Enum.reduce_while(headers, {:ok, [], [], subs}, fn {k, v}, {:ok, hs, keys, acc} ->
-      case substitute(call, v, acc) do
+      case substitute(@ref, call, v, acc) do
         {:ok, ^v, acc} -> {:cont, {:ok, [{k, v} | hs], keys, acc}}
         {:ok, nv, acc} -> {:cont, {:ok, [{k, nv} | hs], [k | keys], acc}}
         {:error, _} = e -> {:halt, e}
@@ -324,7 +328,8 @@ defmodule Ket.Scripts.Bridge.NetFetch do
      %{
        status: status,
        headers: response_headers(Map.get(r, :headers, []), req.subs),
-       body_b64: Base.encode64(resp),
+       # an upstream may echo the request (error pages quoting Authorization, echo endpoints)
+       body_b64: Base.encode64(Secrets.mask(resp, req.subs)),
        url: Secrets.mask(req.url, req.subs),
        redirected: hops > 0
      }}

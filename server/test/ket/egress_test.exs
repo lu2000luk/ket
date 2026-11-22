@@ -72,6 +72,25 @@ defmodule Ket.EgressTest do
     assert {:ok, {10, 9, 1, 1}} = resolve("http://10.9.1.1/", allow: allow, allow_private: false)
     # an IPv4-mapped IPv6 literal matches IPv4 rules
     assert {:error, {:blocked, :denied}} = resolve("http://[::ffff:10.20.0.1]/", deny: deny)
+
+    # so do NAT64, IPv4-compatible and 6to4 forms (the ones blocked/2 judges as IPv4); IPv6 rules still match them
+    for url <- ["http://[64:ff9b::a14:5]/", "http://[::a14:5]/", "http://[2002:a14:5::1]/"] do
+      assert {:error, {:blocked, :denied}} = resolve(url, deny: deny, allow_private: true)
+    end
+
+    assert {:error, {:blocked, :denied}} =
+             resolve("http://[64:ff9b::a14:5]/",
+               deny: rules(["64:ff9b::/96"]),
+               allow_private: true
+             )
+  end
+
+  test "a trailing root dot does not slip past host rules" do
+    assert {:error, {:blocked, :denied}} =
+             resolve("http://localhost./", deny: rules(["localhost"]), allow_private: true)
+
+    assert {:error, {:blocked, :denied}} =
+             resolve("http://localhost../", deny: rules(["localhost"]), allow_private: true)
   end
 
   test "the test-only allow_hosts skips the address guard but not the target rules" do

@@ -21,8 +21,9 @@ defmodule Ket.Scripts.Observe.Redact do
   @patterns [
     # Authorization schemes
     {~r/\b(Bearer|Basic|Token)\s+[A-Za-z0-9._~+\/=\-]{8,}/i, "\\1 " <> @mask},
-    # JSON / query / header style `name: value`, `name=value`, `"name": "value"`
-    {~r/((?:password|passwd|pwd|secret|token|api[_-]?key|apikey|access[_-]?key|authorization|cookie|private[_-]?key|client[_-]?secret)[A-Za-z0-9_\-]*"?\s*[:=]\s*"?)[^\s"'&,;}]+/i,
+    # JSON / query / header style `name: value`, `name=value`, `"name": "value"`; a `[secret:<name>]` marker of the
+    # exact-value scrub (Ket.Scripts.Bridge.Secrets) stays
+    {~r/(?!(?<=\[)secret:[A-Za-z_][A-Za-z0-9_\-]{0,63}\])((?:password|passwd|pwd|secret|token|api[_-]?key|apikey|access[_-]?key|authorization|cookie|private[_-]?key|client[_-]?secret)[A-Za-z0-9_\-]*"?\s*[:=]\s*"?)[^\s"'&,;}]+/i,
      "\\1" <> @mask},
     # JWT
     {~r/\beyJ[A-Za-z0-9_\-]{5,}\.[A-Za-z0-9_\-]{5,}\.[A-Za-z0-9_\-]{5,}/, @mask},

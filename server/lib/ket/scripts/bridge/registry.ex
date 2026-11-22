@@ -56,6 +56,11 @@ defmodule Ket.Scripts.Bridge.Registry do
     :ok = GenServer.call(__MODULE__, {:track, inv, subs})
     count(inv, :secrets, map_size(subs))
     :ok
+  catch
+    # the exit reason quotes the call args (the plaintexts), so it must never reach a crash log
+    :exit, _ ->
+      {:error,
+       Ket.Error.new(:unavailable, "the bridge registry did not record the secret values")}
   end
 
   @doc "The secret values that reached `inv` (`%{name => value}`); a counter lookup when there are none."
