@@ -119,6 +119,48 @@ defmodule Ket.Shard.Store.DB do
     :ok
   end
 
+  @doc """
+  Retention: at most `limit` rows of `env_id` not written since `before`, in stored-subject order after `cursor`
+  (a stored subject from an earlier page, or `nil`), as `{key, stored_subject}`.
+  """
+  @spec stale(String.t(), DateTime.t(), binary() | nil, pos_integer()) :: [
+          {Ket.Shard.key(), binary()}
+        ]
+  def stale(env_id, before, cursor, limit) do
+    after_subject = cursor || <<>>
+
+    Repo.all(
+      from r in Row,
+        where: r.env_id == ^env_id and r.updated_at < ^before and r.subject > ^after_subject,
+        order_by: r.subject,
+        limit: ^limit,
+        select: r.subject
+    )
+    |> Enum.map(&{{env_id, decode_subject(&1)}, &1})
+  end
+
+  @doc """
+  Deletes the rows of `env_id` with these stored subjects (from `stale/4`) still not written since `before`; an
+  owner holding one meets a version conflict on its next flush. Returns the count.
+  """
+  @spec delete_stale(String.t(), [binary()], DateTime.t()) :: non_neg_integer()
+  def delete_stale(_env_id, [], _before), do: 0
+
+  def delete_stale(env_id, subjects, before) do
+    {n, _} =
+      Repo.delete_all(
+        from r in Row,
+          where: r.env_id == ^env_id and r.subject in ^subjects and r.updated_at < ^before
+      )
+
+    n
+  end
+
   defp encode(subject) when is_binary(subject), do: <<0, subject::binary>>
   defp encode(subject), do: <<1, :erlang.term_to_binary(subject, [:deterministic])::binary>>
+
+  defp decode_subject(<<0, subject::binary>>), do: subject
+  # the DB is trusted (R-1), as in decode/2
+  # sobelow_skip ["Misc.BinToTerm"]
+  defp decode_subject(<<1, bin::binary>>), do: :erlang.binary_to_term(bin)
 end

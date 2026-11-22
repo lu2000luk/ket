@@ -454,4 +454,28 @@ defmodule Ket.Computed do
 
   defp invalid(message, reason),
     do: {:error, Error.new(:invalid_input, message, %{reason: reason})}
+
+  @doc """
+  Retention (06 §5.5.1 `computed` inactive days): turns `env_id`'s live per-user values not written since
+  `before` into tombstones (as `delete/4` does: the version still increases, so an old ETag never matches a later
+  value). No change notification is sent. Returns the count.
+  """
+  @spec purge_inactive(String.t(), DateTime.t()) :: non_neg_integer()
+  def purge_inactive(env_id, before) do
+    now = DateTime.utc_now()
+
+    # shortcut: one UPDATE per env, not keyset batches; batch it if per-user values reach millions per env
+    {n, _} =
+      Repo.update_all(
+        from(v in Value,
+          where:
+            v.env_id == ^env_id and v.subject != "" and v.updated_at < ^before and
+              (is_nil(v.expires_at) or v.expires_at > ^now)
+        ),
+        set: [value: "null", computed_by: "retention", expires_at: now, updated_at: now],
+        inc: [version: 1]
+      )
+
+    n
+  end
 end

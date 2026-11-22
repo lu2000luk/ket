@@ -38,7 +38,9 @@ defmodule Ket.Shard do
 
   Limits: the owner keeps the last 64 idem replies per key, so a retry whose idem id is older than 64 later writes
   to that key is applied again; `merge_user/4` avoids this by pinning its two ids (`keep: true`) until the merge is
-  complete. `shard_state` rows have no retention yet (follow-up for #28/#95). Idle keys are evicted from memory
+  complete. `shard_state` retention: per-user rows (`{env, usr}`, `{env, {:kv, usr}}`) of envs with a `user_kv`
+  inactive-days policy are deleted by `Ket.UserKV.purge_inactive/3` (06 §5.5.1, `Store.DB.stale/4`), AI
+  conversations by `Ket.AI.Conversations.purge/1`; identity partitions are kept. Idle keys are evicted from memory
   (`idle_ttl_ms`, default 10 min) and each partition is capped at `max_keys` (default 10_000, least recently used
   clean keys first); dirty keys, keys with a durable waiter and keys loading are never evicted. Both are options
   of `child_spec/1` or `config :ket, Ket.Shard`.

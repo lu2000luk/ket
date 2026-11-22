@@ -60,4 +60,30 @@ defmodule Ket.Audit do
 
     Page.query(q, [desc: :inserted_at, desc: :id], limit, cursor)
   end
+
+  @doc """
+  Retention (06 §5.5.2 `PurgeAppData`): deletes at most `limit` entries inserted before `before`, of one env
+  (`{:env, env_id}`) or of every env but `ids` plus the org-level ones (`{:except, ids}`). Returns the count.
+  """
+  @spec purge({:env, String.t()} | {:except, [String.t()]}, DateTime.t(), pos_integer()) ::
+          non_neg_integer()
+  def purge(scope, before, limit) do
+    q = from(e in Entry, where: e.inserted_at < ^before, select: e.id, limit: ^limit)
+
+    q =
+      case scope do
+        {:env, env_id} -> where(q, [e], e.env_id == ^env_id)
+        {:except, []} -> q
+        {:except, ids} -> where(q, [e], is_nil(e.env_id) or e.env_id not in ^ids)
+      end
+
+    case Ket.Repo.all(q) do
+      [] ->
+        0
+
+      ids ->
+        {n, _} = Ket.Repo.delete_all(from(e in Entry, where: e.id in ^ids))
+        n
+    end
+  end
 end
