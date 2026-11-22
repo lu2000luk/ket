@@ -109,6 +109,8 @@ defmodule Ket.CohortsTest do
 
   describe "materialization" do
     test "members enter and leave between versions; leavers get a tombstone", c do
+      # the raw rows are read below without FINAL: a background merge would collapse s1 into s2's tombstone
+      Ch.query!(c.fx.w, "SYSTEM STOP MERGES #{c.fx.db}.cohort_members")
       props(c, [{1, "country", ~s("IT"), 1}, {2, "country", ~s("DE"), 1}])
 
       F.events(c.fx, [
@@ -132,6 +134,8 @@ defmodule Ket.CohortsTest do
         SELECT toString(user_id), version, is_deleted FROM #{c.fx.db}.cohort_members
         WHERE env_id = '#{c.envu}' AND cohort_id = '#{uuid(coh.id, "coh")}' ORDER BY user_id, version
         """)
+
+      Ch.query!(c.fx.w, "SYSTEM START MERGES #{c.fx.db}.cohort_members")
 
       assert rows == [
                [F.uuid(1), s1.version, 0],

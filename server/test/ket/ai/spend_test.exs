@@ -140,6 +140,14 @@ defmodule Ket.AI.SpendTest do
     :ok = Spend.tick()
     assert req(c, :env, nil, :day, old) == 0
     assert req(c, :env, nil, :day, prev) == 1
+
+    # a node with no cached window starts for the env (after a restart, or only remote deltas) prunes in the env's
+    # timezone too: in UTC the previous Rome day (from 2026-11-20 23:00 UTC) would look two days old
+    :ok = Spend.reset(now: now, boot: now)
+    prev_day = {c.env, :env, "", :day, Window.start(:day, prev, "Europe/Rome")}
+    send(Process.whereis(Spend), {:ai_spend, :other@node, [{prev_day, 1, 0, 0}]})
+    :ok = Spend.tick()
+    assert Spend.value(prev_day).requests == 1
   end
 
   defp drain(acc) do
@@ -186,7 +194,9 @@ defmodule Ket.AI.SpendTest do
   end
 
   test "after a restart the base comes from ClickHouse: exact in every unit and scope", c do
-    now = System.os_time(:second)
+    # second :30 of a minute: the 1 s and 20 s offsets stay in the current minute window (hd(local) below), and the
+    # anti-entropy row at now - 5 in the current day
+    now = div(System.os_time(:second), 60) * 60 - 30
     :ok = Spend.reset(now: now, boot: now - 30 * 86_400)
     k1 = key()
     k2 = key()
