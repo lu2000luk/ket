@@ -207,9 +207,24 @@ defmodule Ket.Behavior.KernelsOracle do
     end)
   end
 
+  # Gram-Schmidt against the found components, two passes
+  defp ortho(y, prev), do: Enum.reduce(prev ++ prev, y, &ortho1/2)
+
+  defp ortho1(u, y) do
+    uu = dot(u, u)
+    p = if uu > 0, do: dot(u, y) / uu, else: 0.0
+    Enum.zip_with(y, u, &(&1 - p * &2))
+  end
+
+  defp unit(v) do
+    n = :math.sqrt(dot(v, v))
+    Enum.map(v, &(&1 / n))
+  end
+
   defp power(cov, prev, vals, v0, iters, tol) do
-    norm = :math.sqrt(dot(v0, v0))
-    {v, converged, zero} = power_loop(cov, prev, vals, Enum.map(v0, &(&1 / norm)), iters, tol)
+    v0 = v0 |> unit() |> ortho(prev) |> unit()
+    tiny = 1.0e-5 * abs(List.first(vals, 0.0))
+    {v, converged, zero} = power_loop(cov, prev, vals, v0, iters, {tol, tiny})
     lambda = if zero, do: 0.0, else: dot(v, deflated(cov, prev, vals, v))
 
     {_big, sign} =
@@ -222,16 +237,19 @@ defmodule Ket.Behavior.KernelsOracle do
 
   defp power_loop(_cov, _prev, _vals, v, 0, _tol), do: {v, false, false}
 
-  defp power_loop(cov, prev, vals, v, left, tol) do
-    y = deflated(cov, prev, vals, v)
+  defp power_loop(cov, prev, vals, v, left, {tol, tiny} = tols) do
+    y = cov |> deflated(prev, vals, v) |> ortho(prev)
     norm = :math.sqrt(dot(y, y))
 
-    if norm == 0.0 do
+    if norm <= tiny do
       {v, true, true}
     else
       y = Enum.map(y, &(&1 / norm))
       c = abs(dot(y, v))
-      if 1.0 - c <= tol, do: {y, true, false}, else: power_loop(cov, prev, vals, y, left - 1, tol)
+
+      if 1.0 - c <= tol,
+        do: {y, true, false},
+        else: power_loop(cov, prev, vals, y, left - 1, tols)
     end
   end
 
