@@ -383,8 +383,20 @@ defmodule Ket.Scripts.DeploymentsTest do
                nil
              )
 
+    start_supervised!({Oban, Keyword.put(Ket.Jobs.options(false, []), :testing, :manual)})
     assert {:ok, [id]} = Deployments.quarantine(c.env.id, v.id)
     assert id == d.id
+
+    assert [
+             %{
+               "type" => "script.quarantined",
+               "object" => %{"deployment_id" => ^id, "track" => "stable"}
+             }
+           ] =
+             Repo.all(
+               from(j in Oban.Job, where: j.worker == "Ket.Webhooks.Dispatch", select: j.args)
+             )
+
     assert %{status: :quarantined} = Repo.get!(Deployment, d.id)
     assert handlers(c.env) == []
 

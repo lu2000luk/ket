@@ -791,6 +791,19 @@ defmodule Ket.Scripts.Deployments do
       if tag == :rolled_back,
         do: Logger.warning("scripts canary #{d.id} in #{d.env_id} rolled back: #{reason}")
 
+      bp =
+        case outcome do
+          {:stepped, bp} -> bp
+          :promoted -> 10_000
+          _ -> d.rollout_bp
+        end
+
+      webhook("script.canary_#{tag}", d, %{
+        rollout_bp: bp,
+        outcome: to_string(tag),
+        reason: reason
+      })
+
       if Process.whereis(Ket.PubSub),
         do:
           Phoenix.PubSub.broadcast(
@@ -801,6 +814,22 @@ defmodule Ket.Scripts.Deployments do
     end)
 
     {:ok, outcome}
+  end
+
+  # the alert as a webhook event of the env (03 §9.5); shortcut: without a running Oban (an Op or a check in a test)
+  # the event is skipped
+  defp webhook(type, d, object) do
+    object =
+      Map.merge(
+        %{deployment_id: d.id, script_id: d.script_id, script_version_id: d.script_version_id},
+        object
+      )
+
+    try do
+      Ket.Webhooks.enqueue(type, d.env_id, @system, object)
+    rescue
+      _ -> :ok
+    end
   end
 
   defp system_audit(env_id, resource_id, op, changes) do
@@ -851,7 +880,7 @@ defmodule Ket.Scripts.Deployments do
 
   @doc "Marks the active deployments of version `scv` in `env_id` `quarantined` (actor `system`, audited)."
   def quarantine(env_id, scv) do
-    {:ok, ids} =
+    {:ok, ds} =
       Repo.transact_write(fn ->
         ds =
           Repo.all(
@@ -876,16 +905,22 @@ defmodule Ket.Scripts.Deployments do
         end
 
         if ds != [], do: committed(env_id, [], nil)
-        {:ok, Enum.map(ds, & &1.id)}
+        {:ok, ds}
       end)
 
-    for id <- ids,
-        do:
-          :telemetry.execute([:ket, :scripts, :deployment, :quarantined], %{}, %{
-            env_id: env_id,
-            deployment_id: id
-          })
+    for d <- ds do
+      :telemetry.execute([:ket, :scripts, :deployment, :quarantined], %{}, %{
+        env_id: env_id,
+        deployment_id: d.id
+      })
 
-    {:ok, ids}
+      webhook("script.quarantined", d, %{
+        track: to_string(d.track),
+        outcome: "quarantined",
+        reason: "quarantined after repeated watchdog kills"
+      })
+    end
+
+    {:ok, Enum.map(ds, & &1.id)}
   end
 end
