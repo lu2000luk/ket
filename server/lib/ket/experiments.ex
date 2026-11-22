@@ -303,8 +303,15 @@ defmodule Ket.Experiments do
          current = %{current | primary_metric_id: current.primary_metric_id || dist.id},
          {:ok, m} <- metric_fields(project_id, attrs, current) do
       primary = m.primary_metric_id
-      secondary = Enum.uniq(m.secondary_metric_ids ++ [dist.id]) -- [primary]
-      guardrail = Enum.uniq(m.guardrail_metric_ids ++ [primary])
+
+      # a replaced primary was auto-added as a guardrail: it drops to a secondary unless guardrails are given
+      old =
+        if primary != current.primary_metric_id and not Map.has_key?(attrs, :guardrail_metrics),
+          do: [current.primary_metric_id],
+          else: []
+
+      secondary = Enum.uniq(m.secondary_metric_ids ++ [dist.id] ++ old) -- [primary]
+      guardrail = Enum.uniq((m.guardrail_metric_ids -- old) ++ [primary])
 
       {:ok,
        %{
@@ -885,11 +892,19 @@ defmodule Ket.Experiments do
     end
   end
 
-  @doc "Stops a policy's running experiment (`stop_reason` = `reason`, e.g. the policy was deleted)."
+  @doc """
+  Stops a policy's running experiment (`stop_reason` = `reason`: the policy was deleted) and frees its key
+  `policy-<key>` (renamed `policy-<key>-deleted-<id suffix>`), so a new policy with the same key can start.
+  """
   @spec stop_policy_experiment(String.t(), String.t(), String.t()) :: :ok
   def stop_policy_experiment(env_id, id, reason) do
-    with {:ok, %Experiment{status: :running} = e} <- get(env_id, id),
-         do: halt(e, reason, @system, %{})
+    with {:ok, e} <- get(env_id, id) do
+      if e.status == :running, do: halt(e, reason, @system, %{})
+
+      Repo.update_all(from(x in Experiment, where: x.id == ^e.id),
+        set: [key: e.key <> "-deleted-" <> String.slice(e.id, -8, 8)]
+      )
+    end
 
     :ok
   end

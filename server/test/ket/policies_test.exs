@@ -413,6 +413,12 @@ defmodule Ket.PoliciesTest do
                        hook_opts}
 
       assert hook_opts[:trigger_id] =~ "policy-target:"
+      assert hook_opts[:trigger_id] =~ c.today |> Date.to_iso8601()
+
+      # inside a fit job the key is the job's: a second fit of the day runs its hook's writes again
+      assert {:ok, _} = Policies.fit(c.env, "pf", Keyword.put(opts, :fit_id, 42))
+      assert_received {:target, _, job_opts}
+      assert job_opts[:trigger_id] =~ ~r/:job42$/
 
       assert [%{"key" => "s", "kind" => "script", "t" => [+0.0, 1.5], "m" => [+0.0, 1.0]}] =
                m.diagnostics["scoring"]["targets"]

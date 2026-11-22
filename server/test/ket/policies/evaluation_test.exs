@@ -417,6 +417,10 @@ defmodule Ket.Policies.EvaluationTest do
     assert sp < 0.001
     assert [%{"object" => %{"reason" => "srm"}}] = webhooks("policy.halted")
 
+    # the guard's halt is audited as the system
+    assert [%{changes: %{"status" => "halted", "halt_reason" => %{"reason" => "srm"}}}] =
+             system_halts()
+
     # a manual halt fires it too, as the member
     {:ok, _} = Policies.resume(c.env, "pg")
     assert %{status: "halted"} = op!(c, "policies.halt", %{env_id: c.env, id: "pg", note: "x"})
@@ -424,9 +428,18 @@ defmodule Ket.Policies.EvaluationTest do
     assert %{"actor" => %{"kind" => "member"}} =
              Enum.find(webhooks("policy.halted"), &(&1["object"]["reason"] == "manual"))
 
+    # the Op halt is audited by Ket.Ops, not twice as the system
+    assert [_] = system_halts()
+
     # only a learning or active policy is checked
     assert {:error, %{code: :conflict}} = Policies.check(c.env, "pg")
   end
+
+  defp system_halts,
+    do:
+      Repo.all(
+        from a in Ket.Audit.Entry, where: a.op == "policies.halt" and a.actor_kind == "system"
+      )
 
   test "a share change restarts the experiment with the new arms; delete stops it", c do
     {out, _meta, _t0} = running!(c)
@@ -437,10 +450,29 @@ defmodule Ket.Policies.EvaluationTest do
     assert e2.frozen["split"] == [["holdout", 10_000], ["explore", 5_000], ["policy", 85_000]]
     assert DateTime.compare(e2.started_at, e.started_at) == :gt
 
+    # a new primary metric on resume: the old (auto-added) primary drops from the guardrails to a secondary
+    {:ok, dist} = Experiments.get_metric(c.prj.id, "ket-policy-distance")
+    {:ok, purchase} = Experiments.get_metric(c.prj.id, "purchase")
+    assert e2.guardrail_metric_ids == [dist.id]
+    {:ok, _} = Policies.pause(c.env, "pg")
+    {:ok, _} = Policies.resume(c.env, "pg", %{primary_metric: "purchase"})
+    {:ok, e3} = Experiments.get(c.env, out.experiment_id)
+    assert e3.primary_metric_id == purchase.id and e3.guardrail_metric_ids == [purchase.id]
+    assert e3.secondary_metric_ids == [dist.id]
+
     op!(c, "policies.delete", %{env_id: c.env, id: "pg"})
 
-    assert {:ok, %{status: :stopped, stop_reason: "policy_deleted"}} =
+    assert {:ok, %{status: :stopped, stop_reason: "policy_deleted", key: old}} =
              Experiments.get(c.env, e.id)
+
+    # the key is freed: a new policy with the same key starts a new experiment
+    assert old =~ ~r/^policy-pg-deleted-/
+    create!(c, "pg")
+    out2 = op!(c, "policies.start", %{env_id: c.env, id: "pg"})
+    assert out2.experiment_id != e.id
+
+    assert {:ok, %{key: "policy-pg", status: :running}} =
+             Experiments.get(c.env, out2.experiment_id)
   end
 
   test "policies.decide overrides a batch before its User Store write", c do
