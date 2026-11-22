@@ -99,16 +99,18 @@ defmodule Ket.Ingest.WAL.Log do
 
   @doc """
   Committed records with `from <= pos < to`, at most `max_records`, oldest first. `next` is where the
-  following call starts when `max_records` cut the range short, `:eof` when the range is exhausted. A `from`
-  below the oldest kept segment starts at it.
+  following call starts when `max_records` (or `max_bytes` of records, at least one is read) cut the range short,
+  `:eof` when the range is exhausted. A `from` below the oldest kept segment starts at it.
   """
-  @spec read_range(pos() | :start, pos() | :end, pos_integer()) ::
+  @spec read_range(pos() | :start, pos() | :end, pos_integer(), pos_integer() | :infinity) ::
           {:ok, [entry()], pos() | :eof} | {:error, term()}
-  def read_range(from, to, max_records) when is_integer(max_records) and max_records > 0 do
+  def read_range(from, to, max_records, max_bytes \\ :infinity)
+      when is_integer(max_records) and max_records > 0 and
+             (max_bytes == :infinity or (is_integer(max_bytes) and max_bytes > 0)) do
     with {:ok, {dir, first, head}} <- lookup(:info) do
       stop = if to == :end, do: head, else: min(to, head)
       start = if from == :start, do: {first, 0}, else: max(from, {first, 0})
-      read(dir, start, stop, max_records, [])
+      read(dir, start, stop, {max_records, max_bytes}, [])
     end
   end
 
@@ -238,7 +240,8 @@ defmodule Ket.Ingest.WAL.Log do
   ## reading
 
   defp read(_dir, at, stop, _left, acc) when at >= stop, do: {:ok, Enum.reverse(acc), :eof}
-  defp read(_dir, at, _stop, 0, acc), do: {:ok, Enum.reverse(acc), at}
+  # out of records or bytes (`:infinity`, an atom, compares above every integer)
+  defp read(_dir, at, _stop, {n, b}, acc) when n == 0 or b <= 0, do: {:ok, Enum.reverse(acc), at}
 
   defp read(dir, {seg, off}, stop, left, acc) do
     path = seg_path(dir, seg)
@@ -269,7 +272,7 @@ defmodule Ket.Ingest.WAL.Log do
       at >= stop ->
         {:ok, Enum.reverse(acc), :eof}
 
-      left == 0 ->
+      elem(left, 0) == 0 or elem(left, 1) <= 0 ->
         {:ok, Enum.reverse(acc), at}
 
       off >= limit ->
@@ -278,12 +281,17 @@ defmodule Ket.Ingest.WAL.Log do
       true ->
         with {:ok, len, <<@format, term::binary>>} <- next_record(fd, limit - off),
              {env_id, events} <- :erlang.binary_to_term(term) do
-          read_segment(fd, {seg, off + len}, limit, stop, left - 1, [{at, env_id, events} | acc])
+          read_segment(fd, {seg, off + len}, limit, stop, spend(left, len), [
+            {at, env_id, events} | acc
+          ])
         else
           _ -> {:error, {:corrupt, at}}
         end
     end
   end
+
+  defp spend({n, :infinity}, _len), do: {n - 1, :infinity}
+  defp spend({n, b}, len), do: {n - 1, b - len}
 
   # `avail` bounds `len`, so a garbage length never allocates past the file
   defp next_record(fd, avail) do

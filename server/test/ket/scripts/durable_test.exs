@@ -289,4 +289,33 @@ defmodule Ket.Scripts.DurableTest do
     assert {:ok, %{dead_letters: [%{hook: "events.trigger.background:signup"}]}} =
              DeadLetters.list(env)
   end
+
+  test "the call-site buffer sheds past its cap even while its insert stalls", %{env: env} do
+    test = self()
+
+    :telemetry.attach(
+      "durable-buffer-shed",
+      [:ket, :scripts, :hook, :dropped],
+      fn _, m, meta, _ -> send(test, {:dropped, m, meta}) end,
+      nil
+    )
+
+    on_exit(fn -> :telemetry.detach("durable-buffer-shed") end)
+    # the insert never fails over to Oban here: the buffer is only counted
+    stop_supervised!(Oban)
+    # a stalled insert: casts pile up unprocessed
+    :ok = :sys.suspend(DurableBuffer)
+    args = for i <- 1..6_000, do: %{"env" => env, "n" => i}
+    :ok = DurableBuffer.add(args)
+    refute_received {:dropped, _, %{reason: :buffer_full}}
+    :ok = DurableBuffer.add(args)
+    assert_received {:dropped, %{count: 2_000}, %{env: ^env, reason: :buffer_full}}
+    :ok = :sys.resume(DurableBuffer)
+
+    # the insert releases the room
+    :ok = DurableBuffer.flush()
+    :ok = DurableBuffer.add([%{"env" => env}])
+    refute_received {:dropped, _, %{reason: :buffer_full}}
+    :ok = DurableBuffer.flush()
+  end
 end

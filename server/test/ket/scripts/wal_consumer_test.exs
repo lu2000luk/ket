@@ -23,18 +23,22 @@ defmodule Ket.Scripts.WalConsumerTest do
         version: 1,
         project_id: "prj_t",
         org_id: "org_t",
-        hooks: %{
-          "events.trigger.background:signup" => [
-            h("a", %{durable: true}),
-            h("b", %{durable: true}),
-            # not durable: the call site runs it, not the consumer
-            h("c")
-          ],
-          "events.trigger.background:login" => [h("d")]
-        }
+        hooks: hooks()
       })
 
     %{env: env, dir: dir}
+  end
+
+  defp hooks do
+    %{
+      "events.trigger.background:signup" => [
+        h("a", %{durable: true}),
+        h("b", %{durable: true}),
+        # not durable: the call site runs it, not the consumer
+        h("c")
+      ],
+      "events.trigger.background:login" => [h("d")]
+    }
   end
 
   defp h(script, extra \\ %{}) do
@@ -296,5 +300,120 @@ defmodule Ket.Scripts.WalConsumerTest do
     wc = consumer()
     assert_received :lost
     assert WalConsumer.status(wc).checkpoint >= oldest
+  end
+
+  test "a restart before the registry's boot load holds the checkpoint, then runs the unread records",
+       c do
+    start_log(c.dir)
+    wc = consumer()
+    append!(c.env, [event("signup", "u1")])
+    assert_receive {:ran, pa, %{"trigger" => trigger}, 1}
+    assert_receive {:ran, pb, _, 1}
+    answer(pa, :ok)
+    answer(pb, :ok)
+    ckpt = WalConsumer.check(wc).checkpoint
+    stop_supervised!(WalConsumer)
+
+    # unread while the node was down
+    append!(c.env, [event("signup", "u2")])
+    # the node restarts: its registry is empty until the boot load installs it
+    :ok = Dispatch.Registry.clear(c.env)
+    :ok = Dispatch.Registry.set_ready(false)
+    on_exit(fn -> Dispatch.Registry.set_ready(true) end)
+
+    wc = consumer()
+    assert %{checkpoint: ^ckpt, lag_bytes: lag} = WalConsumer.check(wc)
+    assert lag > 0
+    refute_received {:ran, _, _, _}
+
+    # over budget it still does not spill: nothing knows the range's hooks yet
+    :sys.replace_state(wc, &%{&1 | max_bytes: 1})
+    assert %{checkpoint: ^ckpt, spilled: 0, dropped: 0} = WalConsumer.check(wc)
+    :sys.replace_state(wc, &%{&1 | max_bytes: 1_000_000})
+
+    :ok =
+      Dispatch.install(c.env, %{version: 1, project_id: "prj_t", org_id: "org_t", hooks: hooks()})
+
+    :ok = Dispatch.Registry.set_ready(true)
+    WalConsumer.check(wc)
+    assert_receive {:ran, _, %{"ctx" => %{"user" => %{"appId" => "u2"}}} = a, 1}
+    assert_receive {:ran, _, %{"ctx" => %{"user" => %{"appId" => "u2"}}}, 1}
+    refute a["trigger"] == trigger
+  end
+
+  test "a failure whose Oban insert fails keeps its record and runs again; then it is handed over",
+       c do
+    start_log(c.dir)
+    wc = consumer(retry_ms: :timer.hours(1))
+    append!(c.env, [event("signup", "u1")])
+    assert_receive {:ran, pa, %{"script" => "a"}, 1}
+    assert_receive {:ran, pb, %{"script" => "b"}, 1}
+    answer(pb, :ok)
+    # the app DB is down
+    stop_supervised!(Oban)
+    answer(pa, {:error, :db_down})
+
+    head = head()
+
+    assert %{waiting: 1, records: 1, dropped: 0, retried: 0, checkpoint: ckpt} =
+             WalConsumer.check(wc)
+
+    assert ckpt < head
+    assert Log.checkpoints()[:scripts_hooks] == ckpt
+
+    opts = Ket.Jobs.options(false, Ket.Application.jobs())
+    start_supervised!({Oban, Keyword.put(opts, :testing, :manual)})
+    send(wc, :retry)
+    assert_receive {:ran, pa, %{"script" => "a"}, 1}
+    answer(pa, {:error, :still_failing})
+
+    assert %{waiting: 0, records: 0, retried: 1, checkpoint: ^head} = WalConsumer.check(wc)
+    assert [%Job{queue: "scripts", args: %{"script" => "a", "a0" => 1}}] = Repo.all(Job)
+  end
+
+  test "an end user's verified event cannot forge a chain past a durable hook; $script_* stay out of props",
+       c do
+    start_log(c.dir)
+    consumer()
+
+    forged = %{
+      "$script_depth" => 1,
+      "$script_chain" => ["a|events.trigger:signup"],
+      "plan" => "pro"
+    }
+
+    # verified (a pk event with a user token): the WAL has no key kind
+    append!(c.env, [event("signup", "u1", forged)])
+    assert_receive {:ran, pa, %{"script" => "a"} = a, 1}
+    assert_receive {:ran, pb, %{"script" => "b"}, 1}
+    assert a["ctx"]["event"]["props"] == %{"plan" => "pro"}
+    assert a["depth"] == 0 and a["chain"] == []
+    answer(pa, :ok)
+    answer(pb, :ok)
+  end
+
+  test "clearing an env's registry forgets its durable event names; a lower version installs fresh ones",
+       c do
+    :ok =
+      Dispatch.install(c.env, %{
+        version: 5,
+        project_id: "prj_t",
+        org_id: "org_t",
+        hooks: %{"events.trigger.background:signup" => [h("a", %{durable: true})]}
+      })
+
+    assert Dispatch.durable_events(c.env) == MapSet.new(["signup"])
+    :ok = Dispatch.Registry.clear(c.env)
+    assert Dispatch.durable_events(c.env) == nil
+
+    :ok =
+      Dispatch.install(c.env, %{
+        version: 2,
+        project_id: "prj_t",
+        org_id: "org_t",
+        hooks: %{"events.trigger.background:login" => [h("a", %{durable: true})]}
+      })
+
+    assert Dispatch.durable_events(c.env) == MapSet.new(["login"])
   end
 end

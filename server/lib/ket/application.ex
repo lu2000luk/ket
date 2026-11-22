@@ -94,7 +94,7 @@ defmodule Ket.Application do
       # flag snapshots: the edge evaluates, the API serves flags.evaluate (05 §6.1)
       Ket.Flags.Snapshot,
       # every node reads hook handlers (edge routes, ingest); scripts nodes invoke them (03 §6.3)
-      Ket.Scripts.Dispatch.Registry,
+      {Ket.Scripts.Dispatch.Registry, load: boot[:app_db_url] != nil},
       # durable .background hooks fired on this node become Oban jobs, batched (03 §10.1)
       Ket.Scripts.Dispatch.DurableBuffer,
       # every node loads Elixir hook modules and plugins: they run where the hook is dispatched (03 §13)

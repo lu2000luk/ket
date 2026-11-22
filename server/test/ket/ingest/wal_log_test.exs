@@ -74,6 +74,12 @@ defmodule Ket.Ingest.WAL.LogTest do
     assert {:ok, [{^p3, _, _}], :eof} = Log.read_range(p3, :end, 2)
     assert {:ok, [{^p1, _, _}, {^p2, _, _}], :eof} = Log.read_range(:start, p3, 10)
     assert {:ok, [{^p2, _, _}], :eof} = Log.read_range(p2, p3, 10)
+
+    # a byte budget cuts the range too, after at least one record
+    assert {:ok, [{^p1, _, _}], ^p2} = Log.read_range(:start, :end, 10, 1)
+    {_, len} = p2
+    assert {:ok, [{^p1, _, _}, {^p2, _, _}], ^p3} = Log.read_range(:start, :end, 10, len + 1)
+    assert {:ok, ^records, :eof} = Log.read_range(:start, :end, 10, 1_000_000)
   end
 
   test "concurrent appenders share commits and get distinct ordered positions", %{tmp_dir: dir} do

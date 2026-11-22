@@ -714,4 +714,20 @@ defmodule Ket.Scripts.DeploymentsTest do
     # the newer stale registry wins until the store's version passes it: a reload of the same content is a no-op
     assert {:ok, %{hooks: 2}} = Ops.run("script_handlers.reload", c.admin, %{env_id: c.env.id})
   end
+
+  test "the registry's boot load installs every env with a live deployment, then marks it ready",
+       c do
+    {:ok, _} = deploy(c, c.admin, c.env, version(c, 1))
+    # a restarted node: nothing installed, not ready
+    :ok = Dispatch.Registry.clear(c.env.id)
+    :ok = Dispatch.Registry.set_ready(false)
+    on_exit(fn -> Dispatch.Registry.set_ready(true) end)
+    assert handlers(c.env) == []
+    refute Dispatch.registry_ready?()
+
+    assert Deployments.live_envs() == [c.env.id]
+    assert Dispatch.Registry.boot_load() == :ok
+    assert [%{script: "welcome"}] = handlers(c.env)
+    assert Dispatch.registry_ready?()
+  end
 end

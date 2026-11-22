@@ -134,6 +134,10 @@ defmodule Ket.Scripts.Dispatch do
   @spec durable_any?() :: boolean()
   defdelegate durable_any?, to: Registry
 
+  @doc "Whether this node's registry finished its boot load (until then a missing env may just not be loaded yet)."
+  @spec registry_ready?() :: boolean()
+  defdelegate registry_ready?, to: Registry, as: :ready?
+
   @doc "The handlers of `hook_id` in `env_id` (priority order), `[]` when none."
   @spec handlers(String.t(), String.t()) :: [map()]
   defdelegate handlers(env_id, hook_id), to: Registry

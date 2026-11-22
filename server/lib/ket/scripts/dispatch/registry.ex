@@ -14,14 +14,59 @@ defmodule Ket.Scripts.Dispatch.Registry do
   # A second row per env, `{{:durable_events, env_id}, version, MapSet, any?}`, holds the event names with a durable
   # `events.trigger.background:<name>` handler: the hook WAL consumer checks it per WAL record (03 §10.1) without
   # copying the registry, and `durable_any?/0` lets it skip reading the WAL while no env has one.
+  #
+  # With `load: true` (an app DB is configured) the process reloads every env with a live deployment at boot
+  # (`Ket.Scripts.Deployments.live_envs/0`, retried until the DB answers); `ready?/0` is false until then, so the
+  # hook WAL consumer holds its checkpoint instead of skipping records whose env has not loaded yet.
   use GenServer
 
-  alias Ket.Scripts.{EventHooks, HookCatalog}
+  require Logger
+
+  alias Ket.Scripts.{Deployments, Dispatch, EventHooks, HookCatalog}
 
   @table :ket_scripts_cfg
   @topic "scripts:registry"
 
-  def start_link(_), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
+  def start_link(opts \\ []), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
+
+  @doc false
+  # every env's registry is on this node (the boot load finished, or there is none)
+  def ready?, do: :persistent_term.get({__MODULE__, :ready}, true)
+
+  @doc false
+  def set_ready(ready) when is_boolean(ready) do
+    if ready?() != ready, do: :persistent_term.put({__MODULE__, :ready}, ready)
+    :ok
+  end
+
+  @doc false
+  # installs every env with a live deployment from the app DB, then marks the registry ready
+  def boot_load(attempt \\ 0) do
+    for env_id <- Deployments.live_envs() do
+      case Dispatch.reload(env_id) do
+        {:ok, _} ->
+          :ok
+
+        {:error, e} ->
+          Logger.error(
+            "ket scripts: the registry of #{env_id} did not load at boot: #{e.message}"
+          )
+      end
+    end
+
+    set_ready(true)
+  rescue
+    e ->
+      # the app DB may still be migrating: back off and retry (at most every 30 s)
+      if attempt == 0,
+        do:
+          Logger.warning(
+            "ket scripts: the hook registry waits for the app DB: #{Exception.message(e)}"
+          )
+
+      Process.sleep(min(1_000 * (attempt + 1), 30_000))
+      boot_load(attempt + 1)
+  end
 
   @doc false
   def topic, do: @topic
@@ -125,6 +170,7 @@ defmodule Ket.Scripts.Dispatch.Registry do
 
   defp delete(env_id) do
     :ets.delete(@table, {:scripts, env_id})
+    :ets.delete(@table, {:durable_events, env_id})
   rescue
     ArgumentError -> true
   end
@@ -206,8 +252,16 @@ defmodule Ket.Scripts.Dispatch.Registry do
   end
 
   @impl true
-  def init(_) do
+  def init(opts) do
     create()
+
+    if opts[:load] do
+      set_ready(false)
+      {:ok, _} = Task.start_link(fn -> boot_load() end)
+    else
+      set_ready(true)
+    end
+
     Phoenix.PubSub.subscribe(Ket.PubSub, @topic)
 
     # a peer that connects after this boot never saw the broadcast below: ask it directly on nodeup
