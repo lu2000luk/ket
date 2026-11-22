@@ -228,6 +228,17 @@ defmodule Ket.Scripts.Bridge.Handlers do
 
   def flags_override(_call, _args), do: invalid("flags.override needs key and user")
 
+  # flags.get_override [added]: `{key, user}` -> `{override: {variant, expiresAt} | null}`, so ctx.user.flags.get
+  # needs flags:read like the rest of UserFlags (a plain user.kv.get of "$flags." would need kv:read)
+  def flags_get_override(call, %{"key" => key, "user" => user}) when is_binary(key) do
+    with {:ok, id} <- computed_user(call, user),
+         {:ok, entry} <- Ket.UserKV.get(call.env_id, id, "$flags." <> key) do
+      {:ok, %{override: entry && entry.value}}
+    end
+  end
+
+  def flags_get_override(_call, _args), do: invalid("flags.get_override needs key and user")
+
   defp flag_exists(env_id, key) do
     case Snapshot.evaluate_all(env_id, %{}, keys: [key], trusted: true) do
       {:ok, _, %{^key => _}} -> :ok

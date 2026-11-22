@@ -427,7 +427,7 @@ defmodule Ket.Scripts.BridgeTest do
       )
 
     for name <-
-          ~w(jobs.enqueue ai.smart_decide ai.complete flags.set_state offers.grant offers.revoke journeys.enroll),
+          ~w(jobs.enqueue ai.smart_decide ai.complete offers.grant offers.revoke journeys.enroll),
         do:
           assert(
             {503, _, %{"code" => "unavailable", "detail" => "not available yet: " <> _}} =
@@ -897,7 +897,7 @@ defmodule Ket.Scripts.BridgeTest do
         )
       end
 
-      %{inv: inv, env: env.id}
+      %{inv: inv, env: env.id, org: org.id}
     end
 
     test "flags.evaluate, flags.override set and clear, read back by evaluation", %{
@@ -960,6 +960,160 @@ defmodule Ket.Scripts.BridgeTest do
                })
 
       assert {403, _, _} = op(sock, inv.([], []), "flags.evaluate", %{key: "beta"})
+    end
+
+    test "flags.set_state: allow_script_control, toggle and rollout in one Op, audited as the script",
+         %{
+           sock: sock,
+           inv: inv,
+           env: env,
+           org: org
+         } do
+      member = Ket.ID.generate("mem")
+      w = inv.(["flags:write"], on_behalf_of: member)
+      kill = %{key: "beta", enabled: false, comment: "auto-kill: new server crash"}
+
+      assert {403, _,
+              %{
+                "code" => "forbidden_capability",
+                "details" => %{"reason" => "script_control_disabled"}
+              }} = op(sock, w, "flags.set_state", kill)
+
+      sys = %Ket.Actor{kind: :system, id: "system"}
+      rules = [%{"id" => "r1", "expr" => "true", "serve" => "on"}]
+
+      {:ok, _} =
+        Store.update(env, "beta", %{allow_script_control: true, rules: rules}, sys)
+
+      assert {200, _, %{"data" => %{"enabled" => false, "version" => v}}} =
+               op(sock, w, "flags.set_state", kill)
+
+      # nothing to change: no new version, no new revision
+      assert {200, _, %{"data" => %{"version" => ^v}}} = op(sock, w, "flags.set_state", kill)
+
+      # no rule splits yet, so the rule is named; its fixed serve becomes a rollout of that variant
+      assert {400, _, %{"code" => "invalid_input"}} =
+               op(sock, w, "flags.set_state", %{key: "beta", rollout: %{percent: 5}, comment: "c"})
+
+      assert {200, _,
+              %{
+                "data" => %{
+                  "enabled" => true,
+                  "rules" => [%{"id" => "r1", "rollout" => 25_000, "split" => [["on", 100_000]]}]
+                }
+              }} =
+               op(sock, w, "flags.set_state", %{
+                 key: "beta",
+                 enabled: true,
+                 rollout: %{rule_id: "r1", percent: 25},
+                 comment: "ramp"
+               })
+
+      # now the only splitting rule is found without its id; fractions of a percent are kept
+      assert {200, _, %{"data" => %{"rules" => [%{"rollout" => 12_500}]}}} =
+               op(sock, w, "flags.set_state", %{
+                 key: "beta",
+                 rollout: %{percent: 12.5},
+                 comment: "half back"
+               })
+
+      assert {200, _, %{"data" => %{"default_serve" => %{"rollout" => 0}}}} =
+               op(sock, w, "flags.set_state", %{
+                 key: "beta",
+                 rollout: %{rule_id: "$default", percent: 0},
+                 comment: "default"
+               })
+
+      for bad <- [
+            %{key: "beta", comment: "nothing"},
+            %{key: "beta", enabled: true},
+            %{key: "beta", enabled: true, comment: ""},
+            %{key: "beta", rollout: %{percent: 101}, comment: "c"},
+            %{key: "beta", enabled: true, comment: "c", rules: []}
+          ],
+          do: assert({400, _, _} = op(sock, w, "flags.set_state", bad), inspect(bad))
+
+      assert {404, _, _} =
+               op(sock, w, "flags.set_state", %{
+                 key: "beta",
+                 rollout: %{rule_id: "nope", percent: 1},
+                 comment: "c"
+               })
+
+      assert {404, _, _} =
+               op(sock, w, "flags.set_state", %{key: "nope", enabled: true, comment: "c"})
+
+      assert {403, _, _} = op(sock, inv.(["flags:read"], []), "flags.set_state", kill)
+
+      # audited as the script on behalf of its deployer, with the comment; the revision log keeps it too
+      entries =
+        Repo.all(
+          from e in Ket.Audit.Entry,
+            where: e.op == "flags.set_state" and e.env_id == ^env,
+            order_by: e.inserted_at
+        )
+
+      assert length(entries) == 5
+      first = Enum.find(entries, & &1.changes["enabled"])
+      assert first.actor_kind == "script" and first.on_behalf_of == member
+      assert String.starts_with?(first.actor_id, "scv_")
+      assert first.changes["comment"] == "auto-kill: new server crash"
+      assert first.changes["enabled"] == [true, false]
+
+      {:ok, revs} = Store.revisions(env, "beta")
+      assert [%{comment: "default", actor_kind: "script"} | _] = revs
+
+      assert Enum.map(revs, & &1.comment) |> Enum.take(4) == [
+               "default",
+               "half back",
+               "ramp",
+               "auto-kill: new server crash"
+             ]
+
+      # a protected environment refuses script changes until approvals exist
+      e = Tenancy.get_environment(env)
+
+      {:ok, _} =
+        Tenancy.update_environment(e, %{settings: %{"require_approval" => ["flags:write"]}})
+
+      assert {403, _, %{"details" => %{"reason" => "approval_required"}}} =
+               op(sock, w, "flags.set_state", kill)
+
+      # a member (or an sk) uses the same Op without allow_script_control or approval checks
+      {:ok, _} = Store.update(env, "beta", %{allow_script_control: false}, sys)
+      api = %Ket.Actor{kind: :system, id: "system", org_id: org}
+
+      assert {:ok, %{enabled: false}} =
+               Ket.Ops.run("flags.set_state", api, %{
+                 env_id: env,
+                 key: "beta",
+                 enabled: false,
+                 comment: "ops"
+               })
+    end
+
+    test "flags.get_override reads the user's override with flags:read", %{
+      sock: sock,
+      inv: inv,
+      env: env
+    } do
+      w = inv.(["flags:write"], app_user: "alice")
+      r = inv.(["flags:read"], [])
+      alice = Ket.ID.derive_user(env, :app_user, "alice")
+
+      assert {200, _, %{"data" => %{"override" => nil}}} =
+               op(sock, r, "flags.get_override", %{key: "beta", user: alice})
+
+      assert {200, _, _} =
+               op(sock, w, "flags.override", %{key: "beta", user: alice, variant: "on"})
+
+      assert {200, _, %{"data" => %{"override" => %{"variant" => "on", "expiresAt" => nil}}}} =
+               op(sock, r, "flags.get_override", %{key: "beta", user: %{app_id: "alice"}})
+
+      assert {400, _, _} = op(sock, r, "flags.get_override", %{key: "beta"})
+
+      assert {403, _, _} =
+               op(sock, inv.([], []), "flags.get_override", %{key: "beta", user: alice})
     end
 
     test "read Ops are bridge ops: flags.list, computed.list, groups.list_types", %{
@@ -1411,7 +1565,9 @@ defmodule Ket.Scripts.BridgeTest do
           do: assert({403, _, %{"code" => "forbidden_capability"}} = op(sock, inv, name, %{}))
 
       # without grants in the context only the coarse permission applies
-      assert {503, _, _} = op(sock, invocation(capabilities: caps), "flags.set_state", %{})
+      assert {400, _, %{"code" => "invalid_input"}} =
+               op(sock, invocation(capabilities: caps), "flags.set_state", %{})
+
       # and the coarse permission is still checked first
       assert {403, _, _} =
                op(
