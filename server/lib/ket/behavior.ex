@@ -485,6 +485,93 @@ defmodule Ket.Behavior do
   end
 
   @doc """
+  The clusters of a space's model in the env (#154; the current model, or `opts[:version]`): `%{model_version, k,
+  inertia, converged, sample_users, clusters: [%{cluster, sample_users, share, vectors, centroid, top}]}`, nil
+  when the model has no clusters. `cluster` is 1-based as in the vectors; `vectors` counts the stored vectors of
+  that model version per cluster (ClickHouse; nil when it cannot be read); `centroid` is in the space's dims and
+  `top` lists the #{@top} input features (`feature_names`) with the largest |value| of the centroid, projected back
+  through the PCA when the space reduces (so a cluster reads as "evt:purchase +1.9, ses:active_days +1.2").
+  """
+  @spec clusters(String.t(), Space.t(), keyword) :: {:ok, map() | nil} | {:error, Error.t()}
+  def clusters(env_id, %Space{} = s, opts \\ []) do
+    m =
+      if is_integer(opts[:version]),
+        do: model(s.id, env_id, opts[:version]),
+        else: current_model(s.id, env_id)
+
+    case m do
+      nil ->
+        {:error, Error.new(:not_found, "the space has no model in this environment")}
+
+      %Model{stats: %{"clusters" => nil}} ->
+        {:ok, nil}
+
+      %Model{stats: %{"clusters" => cl}} = m ->
+        {:ok, describe_clusters(m, cl, counts(env_id, s, m, opts))}
+
+      _ ->
+        {:ok, nil}
+    end
+  end
+
+  defp counts(env_id, s, m, opts) do
+    with {:ok, ctx} <- ctx(env_id, :read, opts),
+         {:ok, %{rows: rows}} <-
+           Compute.query(
+             ch(ctx),
+             "SELECT cluster, count() FROM #{ctx.database}.user_behavior_vectors FINAL " <>
+               "WHERE env_id = {env:UUID} AND space_id = {space:UUID} AND model_version = {mv:UInt32} " <>
+               "GROUP BY cluster",
+             %{"env" => ctx.env_id, "space" => uuid(s.id, "bsp"), "mv" => m.model_version}
+           ) do
+      Map.new(rows, fn [c, n] -> {c, n} end)
+    else
+      _ -> nil
+    end
+  end
+
+  defp describe_clusters(m, cl, counts) do
+    st = m.stats
+    sizes = cl["sizes"] || []
+    total = Enum.sum(sizes)
+    features = st["feature_names"] || []
+
+    %{
+      model_version: m.model_version,
+      k: cl["k"],
+      inertia: cl["inertia"],
+      converged: cl["converged"],
+      sample_users: total,
+      clusters:
+        for {{c, n}, j} <- Enum.with_index(Enum.zip(cl["centroids"] || [], sizes), 1) do
+          back = back_project(c, st["pca"])
+
+          %{
+            cluster: j,
+            sample_users: n,
+            share: if(total > 0, do: n / total, else: 0.0),
+            vectors: counts && Map.get(counts, j, 0),
+            centroid: c,
+            top:
+              features
+              |> Enum.zip(back)
+              |> Enum.sort_by(fn {_, v} -> -abs(v) end)
+              |> Enum.take(@top)
+              |> Enum.map(fn {d, v} -> %{dim: d, value: v} end)
+          }
+        end
+    }
+  end
+
+  # a centroid in PCA coordinates back in the normalized input dims: mean + Σ_i c_i · component_i
+  defp back_project(c, nil), do: c
+
+  defp back_project(c, %{"mean" => mean, "components" => comps}) do
+    Enum.zip(c, comps)
+    |> Enum.reduce(mean, fn {ci, comp}, acc -> Enum.zip_with(acc, comp, &(&1 + ci * &2)) end)
+  end
+
+  @doc """
   The user's vector in each live space of the env's project (or only `opts[:space]`, an id or key): `space_id`,
   `space_key`, `model_version`, `current` (the space's current model), `window_end`, `cluster`, `dims` (names),
   `vec` and `top` (the #{@top} largest |value| dims). `user_id` is a `usr_` id; merged ids resolve.

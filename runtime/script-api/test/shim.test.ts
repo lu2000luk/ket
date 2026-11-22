@@ -729,3 +729,61 @@ describe("policies", () => {
     expect(ops[2]?.args).toEqual({ id: "checkout" });
   });
 });
+
+describe("behavior", () => {
+  test("behavior.vector shapes the top dims; behavior.clusters reaches the clusters Op", async () => {
+    const { env, seen } = fake((op) => {
+      if (op === "behavior.vector")
+        return {
+          ok: true,
+          data: {
+            user_id: "usr_1",
+            vectors: [
+              {
+                space_key: "core",
+                model_version: 3,
+                cluster: 2,
+                dims: ["evt:a", "evt:b", "evt:c"],
+                vec: [0.5, -2, 1],
+              },
+            ],
+          },
+        };
+      return {
+        ok: true,
+        data: {
+          model_version: 3,
+          k: 1,
+          clusters: [
+            { cluster: 1, share: 1, vectors: 10, centroid: [1], top: [{ dim: "evt:a", value: 1 }] },
+          ],
+        },
+      };
+    });
+    g.crash.report = async () => ({
+      v: await g.behavior.vector("usr_1", "core"),
+      c: await g.behavior.clusters("core", { version: 3 }),
+    });
+    const out = (await entry(env).e.invoke(call("crash.report"))) as G;
+    expect(out.result).toEqual({
+      v: {
+        space: "core",
+        modelVersion: 3,
+        cluster: 2,
+        dims: { "evt:b": -2, "evt:c": 1, "evt:a": 0.5 },
+      },
+      c: {
+        modelVersion: 3,
+        k: 1,
+        clusters: [{ cluster: 1, share: 1, vectors: 10, centroid: [1], top: { "evt:a": 1 } }],
+      },
+    });
+    const ops = seen.flatMap((s) =>
+      s.kind === "call" ? [{ op: s.op, args: s.args }] : (s.ops ?? []),
+    );
+    expect(ops).toEqual([
+      { op: "behavior.vector", args: { user_id: "usr_1", space: "core" } },
+      { op: "behavior.clusters", args: { id: "core", version: 3 } },
+    ]);
+  });
+});

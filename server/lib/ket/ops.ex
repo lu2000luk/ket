@@ -68,6 +68,7 @@ defmodule Ket.Ops do
 
   @ops [
     Ket.Ops.Behavior.VectorGet,
+    Ket.Ops.BehaviorSpaces.Clusters,
     Ket.Ops.BehaviorSpaces.Create,
     Ket.Ops.BehaviorSpaces.Delete,
     Ket.Ops.BehaviorSpaces.Get,

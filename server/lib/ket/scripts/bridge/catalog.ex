@@ -71,6 +71,9 @@ defmodule Ket.Scripts.Bridge.Catalog do
     "policies.models" => {"policies:read", {:op, "policies.models", "experiments:read"}},
     "policies.update" => {"policies:write", {:op, "policies.update", "experiments:write"}},
     "policies.fit" => {"policies:write", {:op, "policies.fit", "experiments:write"}},
+    "behavior.vector" => {"users:read", {:op, "behavior.vector_get"}},
+    "behavior.clusters" =>
+      {"policies:read", {:op, "behavior_spaces.clusters", "experiments:read"}},
     "policies.assignment" => {"policies:read", {:unavailable, "policy assignments, #152"}},
     "policies.explain" => {"policies:read", {:unavailable, "policies.explain, #152"}},
     "offers.active" => {"offers:read", {:unavailable, "offers, #119"}},

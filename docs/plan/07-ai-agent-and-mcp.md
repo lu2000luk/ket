@@ -290,7 +290,7 @@ Legend: **Risk** R = read, W = write, D = destructive, E = egress, I = irreversi
 | `experiments.readout` (narrative, §8.6) | `experiments:read` | R | | — | v1 |
 | `experiments.create` / `experiments.update` | `experiments:write` | W | | inv | v1 |
 | `experiments.start` / `experiments.stop` / `experiments.ship_variant` | `experiments:write` | W (prod-gated) | | inv | v1 |
-| `behavior_spaces.list` / `behavior_spaces.get` / `behavior_spaces.status` / `behavior.vector_get` / `behavior_spaces.models` **[added]** / `behavior_spaces.vectors` **[added]** | `experiments:read` / `users:read` | R | | — | v1 |
+| `behavior_spaces.list` / `behavior_spaces.get` / `behavior_spaces.status` / `behavior.vector_get` / `behavior_spaces.models` **[added]** / `behavior_spaces.vectors` **[added]** / `behavior_spaces.clusters` **[added]** | `experiments:read` / `users:read` | R | | — | v1 |
 | `behavior_spaces.create` / `behavior_spaces.update` / `behavior_spaces.recompute` / `behavior_spaces.delete` | `experiments:write` | W (delete: D) | | inv / sd | v1 |
 | `policies.list` / `policies.get` / `policies.explain` / `policies.results` / `policies.preview` | `experiments:read` | R | | — | v1 |
 | `policies.create` / `policies.update` (targets, shares, `delta_source`) / `policies.start` / `policies.pause` / `policies.halt` | `experiments:write` | W (prod-gated) | | inv | v1 |
