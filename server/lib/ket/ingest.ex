@@ -234,9 +234,11 @@ defmodule Ket.Ingest do
              d.warnings,
              {received_at, offset, cfg.retention_days, req.endpoint == :import}
            ),
-         old = Enum.map(old, &Enrich.redact(&1, cfg)),
          events = mark(events, auth, [Map.get(req, :user_token), p[:user_token]], d[:identity]),
          {events, dropped} = consent(auth, req, events),
+         # too-old events sample only what consent keeps (its counts are already `too_old`)
+         {old, _} = consent(auth, req, old),
+         old = Enum.map(old, &Enrich.redact(&1, cfg)),
          {grouped, group_ws} = Ket.Groups.enrich(auth.env_id, events),
          {rows, enriched} = enrich(grouped, cfg, auth, req, {received_at, offset}),
          :ok <- append(auth.env_id, rows) do

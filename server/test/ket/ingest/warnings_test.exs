@@ -4,9 +4,10 @@ defmodule Ket.Ingest.WarningsTest do
   use Ket.RepoCase, async: false
 
   alias Ket.{Actor, Error, IngestWALMemory, Keys, Ops, Repo, Tenancy}
+  alias Ket.Compliance.Consent
   alias Ket.Ingest.{RateLimit, Warnings}
   alias Ket.QueryFixture, as: F
-  alias Ket.Tenancy.{Member, ProjectGrant}
+  alias Ket.Tenancy.{Environment, Member, ProjectGrant}
 
   setup_all do
     fx = F.setup_db()
@@ -148,6 +149,22 @@ defmodule Ket.Ingest.WarningsTest do
     refute tv =~ "198.51.100"
     refute Map.has_key?(ws, {"too_old", ""})
     assert [] = list(c, %{"to" => "2001-01-01T00:00:00Z"})
+  end
+
+  test "a too-old event consent would drop leaves no sample", c do
+    env = Repo.get!(Environment, c.env)
+    {:ok, _} = Tenancy.update_environment(env, %{settings: %{"consent" => %{"mode" => "opt_in"}}})
+    Consent.invalidate(c.env)
+
+    events = [
+      %{"event" => "old", "anonymous_id" => "alice", "ts" => 1, "properties" => %{"k" => "v"}}
+    ]
+
+    assert post(c, Jason.encode!(%{"events" => events})).status == 200
+    ws = Map.new(list(c), &{{&1.code, &1.event}, &1})
+
+    assert %{count: 1, sample: ""} = ws[{"too_old", ""}]
+    refute Map.has_key?(ws, {"too_old", "old"})
   end
 
   test "past max_env_keys an env's new keys collapse into event *; other envs keep their names" do
