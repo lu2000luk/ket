@@ -95,6 +95,8 @@ export function DeployDialog({
       await invalidateOp(qc, "scripts.get");
       await invalidateOp(qc, "script_deployments.list");
       await invalidateOp(qc, "script_versions.list");
+      // the deploy committed onto env/<env>: the editor's branch heads move
+      await invalidateOp(qc, "git_refs.list");
       onOpenChange(false);
       const dr = res.deploy_request;
       if (dr?.id) {

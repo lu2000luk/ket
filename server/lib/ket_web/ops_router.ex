@@ -35,7 +35,7 @@ defmodule KetWeb.OpsRouter do
 
   require Logger
 
-  alias Ket.{Accounts, Error, Idempotency, Ingest, Keys, Ops}
+  alias Ket.{Accounts, Error, Idempotency, Ingest, Keys, Ops, Tenancy}
   alias KetWeb.{EventsTail, Problem, RequestId}
 
   @max_body 8 * 1024 * 1024
@@ -325,9 +325,35 @@ defmodule KetWeb.OpsRouter do
             body
         end
 
-      Ops.run(op.name, actor, Map.merge(base, path), audit_opts(conn))
+      input = Map.merge(base, path)
+      Ops.run(op.name, in_org(actor, input), input, audit_opts(conn))
     end
   end
+
+  # a dashboard session is not bound to an org: it acts in the org of the Op's target (`Ket.Authz` compares the
+  # actor's org with the target's, then checks the member's roles there)
+  defp in_org(%{kind: :member, key_id: nil, org_id: nil} = actor, input),
+    do: %{actor | org_id: org_of(input)}
+
+  defp in_org(actor, _input), do: actor
+
+  defp org_of(%{"org_id" => id}) when is_binary(id), do: id
+
+  defp org_of(%{"project_id" => id}) when is_binary(id) do
+    case Tenancy.get_project(id) do
+      %{org_id: org} -> org
+      _ -> nil
+    end
+  end
+
+  defp org_of(%{"env_id" => id}) when is_binary(id) do
+    case Tenancy.get_environment(id) do
+      %{project_id: p} -> org_of(%{"project_id" => p})
+      _ -> nil
+    end
+  end
+
+  defp org_of(_input), do: nil
 
   defp decode_path(params) do
     {:ok, Map.new(params, fn {k, v} -> {k, URI.decode(v)} end)}
@@ -422,7 +448,7 @@ defmodule KetWeb.OpsRouter do
   defp batch_item(%{"name" => name} = call, actor, rid, opts) when is_binary(name) do
     case {Map.get(call, "input", %{}), Map.keys(call) -- ["name", "input"]} do
       {%{} = input, []} ->
-        case Ops.run(name, actor, input, opts) do
+        case Ops.run(name, in_org(actor, input), input, opts) do
           {:ok, output} -> %{ok: true, output: output}
           {:error, %Error{} = e} -> failed(e, rid)
         end

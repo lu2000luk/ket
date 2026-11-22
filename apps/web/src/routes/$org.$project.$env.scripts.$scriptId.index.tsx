@@ -133,13 +133,15 @@ function EditorPage() {
   const [message, setMessage] = useState("");
 
   // a new branch or a reloaded tree starts a clean working copy; an empty dir starts from the template
+  // (only on new files: a refetched script after a deploy must not drop unsaved edits)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on the loaded files only
   useEffect(() => {
     if (!loaded.data || !script.data) return;
     const empty = !loaded.data.exists || Object.keys(loaded.data.files).length === 0;
     setEdits(empty ? starterFiles(script.data.name ?? slug, script.data.runtime) : {});
     setDeleted([]);
     setDiagnostics([]);
-  }, [loaded.data, script.data, slug]);
+  }, [loaded.data, !!script.data]);
 
   const files = useMemo(() => {
     const all: Record<string, string> = { ...(loaded.data?.files ?? {}), ...edits };
