@@ -46,7 +46,13 @@ defmodule Ket.Ops.Flags.OverrideView do
         items: %Schema{type: :string},
         description: "the flag's variant keys (the editor's choices)"
       },
-      allow_user_overrides: %Schema{type: :boolean}
+      allow_user_overrides: %Schema{type: :boolean},
+      warning: %Schema{
+        type: :string,
+        nullable: true,
+        description:
+          "set by flags.set_user_override when the stored override cannot take effect here (allow_user_overrides off, flag disabled)"
+      }
     }
   })
 
@@ -74,25 +80,31 @@ defmodule Ket.Ops.Flags.OverrideView do
     do: Ket.Repo.after_commit(fn -> Overrides.sync(env_id, user) end)
 
   @doc false
+  # `ignored`/`ignored_reason`/`warning` say whether evaluation serves the override (nothing to say on a clear)
   def render(env_id, key, user_id, v) do
     v = v || %{}
 
+    flag =
+      case Store.get(env_id, key) do
+        {:ok, f} -> f
+        _ -> nil
+      end
+
+    reason = v["variant"] && Overrides.ignored_reason(flag, v["variant"])
+
     %{
-      id: flag_id(env_id, key),
+      # the flag's id, also the audit row's resource_id
+      id: flag && flag.id,
       flag_key: key,
       user_id: user_id,
       variant: v["variant"],
       source: v["source"],
       set_at: v["setAt"],
-      expires_at: v["expiresAt"]
+      expires_at: v["expiresAt"],
+      allow_user_overrides: flag != nil and flag.allow_user_overrides == true,
+      ignored: reason != nil,
+      ignored_reason: reason,
+      warning: v["variant"] && Overrides.warning(flag, key, v["variant"])
     }
-  end
-
-  # the flag's id, also the audit row's resource_id
-  defp flag_id(env_id, key) do
-    case Store.get(env_id, key) do
-      {:ok, f} -> f.id
-      _ -> nil
-    end
   end
 end

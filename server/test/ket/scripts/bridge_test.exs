@@ -6,6 +6,7 @@ defmodule Ket.Scripts.BridgeTest do
 
   alias Ket.Flags.Store
   alias Ket.Scripts.{Bridge, Runtime}
+  alias Ket.Scripts.Bridge.Handlers
   alias Ket.{Shard, Tenancy}
 
   defmodule Profiles do
@@ -990,6 +991,59 @@ defmodule Ket.Scripts.BridgeTest do
                })
 
       assert {403, _, _} = op(sock, inv.([], []), "flags.evaluate", %{key: "beta"})
+    end
+
+    test "flags.override of a flag that ignores overrides: stored, with a warning in the result and the log",
+         %{
+           sock: sock,
+           inv: inv,
+           env: env,
+           org: org
+         } do
+      sys = %Ket.Actor{kind: :system, id: "system", org_id: org}
+      prj = Tenancy.get_environment(env).project_id
+      {:ok, _} = Store.create(prj, %{key: "gamma", name: "gamma", value_type: "boolean"}, sys)
+      w = inv.(["flags:write"], app_user: "alice")
+      alice = Ket.ID.derive_user(env, :app_user, "alice")
+
+      # new flags start disabled with allow_user_overrides off: both conditions are named
+      assert {200, _, %{"data" => data}} =
+               op(sock, w, "flags.override", %{key: "gamma", user: alice, variant: "on"})
+
+      assert %{"ignored" => true, "ignored_reason" => "overrides_disabled", "warning" => warning} =
+               data
+
+      assert warning =~ "allow_user_overrides is off for gamma"
+      assert warning =~ "gamma is disabled"
+      assert {:ok, %{value: %{"variant" => "on"}}} = Ket.UserKV.get(env, alice, "$flags.gamma")
+
+      # the warning also goes to the invocation log (a test sink stands in for script_logs)
+      call =
+        Map.merge(ctx(w), %{
+          inv: w,
+          deadline_mono_ms: System.monotonic_time(:millisecond) + 5_000,
+          test: %{sink: self()}
+        })
+
+      assert {:ok, %{warning: ^warning}} =
+               Handlers.flags_override(call, %{
+                 "key" => "gamma",
+                 "user" => alice,
+                 "variant" => "off"
+               })
+
+      assert_receive {:ket_late, ^w, %{logs: [%{"lvl" => "warn", "msg" => msg}]}}
+      assert msg =~ "allow_user_overrides is off for gamma"
+
+      # served flag: no warning, nothing logged
+      assert {:ok, %{warning: nil, ignored: false}} =
+               Handlers.flags_override(call, %{
+                 "key" => "beta",
+                 "user" => alice,
+                 "variant" => "on"
+               })
+
+      refute_received {:ket_late, _, _}
     end
 
     test "flags.set_state: allow_script_control, toggle and rollout in one Op, audited as the script",

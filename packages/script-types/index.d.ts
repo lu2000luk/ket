@@ -487,6 +487,13 @@ declare global {
     interface UserFlags {
       /** The stored override; source names who set it (member:mem_…, api:key_…, script:scv_…). */
       get(key: FlagKey): Promise<{ readonly variant: string; readonly expiresAt: EpochMs | null; readonly source?: string; readonly setAt?: EpochMs } | null>;
+      /**
+       * Stores a per-user override (Op flags.set_user_override, audited as this script). It is stored either way,
+       * but evaluation serves it only while, in this environment:
+       * - the flag has `allow_user_overrides` on (off by default; it makes the flag server-evaluated), and
+       * - the flag is enabled (a disabled flag serves its off value before overrides are read).
+       * Otherwise the invocation log gets a `warn` line saying why, and the build/deploy warn for a literal key.
+       */
       set(key: FlagKey, variant: string, opts?: { ttlMs?: number }): Promise<void>;
       clear(key: FlagKey): Promise<void>;
       evaluate<K extends FlagKey>(key: K): Promise<FlagResult<FlagVal<K>>>;
@@ -600,7 +607,11 @@ declare global {
       flag<K extends FlagKey>(key: K): FlagHandle<K>;
       /** Value read (server-side evaluation for a user). */
       get<K extends FlagKey>(key: K, user?: UserRef): Promise<FlagVal<K>>;
-      /** Per-user override by variant key (null clears). Read by every evaluation path, including SDK local eval bootstrap. */
+      /**
+       * Per-user override by variant key (null clears). Read by every evaluation path, including SDK local eval
+       * bootstrap. Served only while the flag has `allow_user_overrides` on in this environment (default off) and is
+       * enabled (disabled wins over an override); otherwise it is stored but ignored, and the invocation log says so.
+       */
       override<K extends FlagKey>(user: UserRef, key: K, variant: string | null, opts?: { ttlMs?: number }): Promise<void>;
       /** The environment's rollout plans (bridge op flags.list_rollout_plans), paged with limit/after. */
       rolloutPlans(opts?: { key?: FlagKey; status?: RolloutPlan["status"]; limit?: number; after?: string }): Promise<{ plans: RolloutPlan[]; next: string | null }>;

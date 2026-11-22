@@ -245,16 +245,49 @@ defmodule Ket.Flags.Overrides do
   defp variant_keys(nil), do: []
   defp variant_keys(f), do: for(%{"key" => k} <- f.variants || [], do: k)
 
-  defp ignored_reason(nil, _variant), do: "flag_missing"
-  defp ignored_reason(%{archived_at: at}, _variant) when at != nil, do: "archived"
+  @doc """
+  Why evaluation does not serve an override of `variant` on `flag` (an `EnvFlag`, nil when missing), or nil when it
+  does; the `ignored_reason` of `list/2`.
+  """
+  @spec ignored_reason(map() | nil, String.t()) :: String.t() | nil
+  def ignored_reason(nil, _variant), do: "flag_missing"
+  def ignored_reason(%{archived_at: at}, _variant) when at != nil, do: "archived"
 
-  defp ignored_reason(f, variant) do
+  def ignored_reason(f, variant) do
     cond do
       variant not in variant_keys(f) -> "variant_missing"
       f.allow_user_overrides != true -> "overrides_disabled"
       f.enabled != true -> "flag_disabled"
       true -> nil
     end
+  end
+
+  @doc """
+  A warning for a stored override that cannot take effect in `flag`'s env (nil when it does): `allow_user_overrides`
+  is off there, and/or the flag is disabled (a disabled flag serves its off value before overrides, 05 §4.4 step 3).
+  Names every condition, not only the first.
+  """
+  @spec warning(map() | nil, String.t(), String.t()) :: String.t() | nil
+  def warning(nil, key, _variant), do: "flag #{key} does not exist in this environment"
+
+  def warning(flag, key, variant) do
+    reasons =
+      Enum.filter(
+        [
+          flag.allow_user_overrides != true &&
+            "allow_user_overrides is off for #{key} in this environment",
+          flag.enabled != true &&
+            "#{key} is disabled in this environment (a disabled flag ignores overrides)",
+          # archived / unknown variant: refused by set/6, listed by list/2
+          if(flag.allow_user_overrides == true and flag.enabled == true,
+            do: ignored_reason(flag, variant)
+          )
+        ],
+        & &1
+      )
+
+    if reasons != [],
+      do: "override of #{key} is stored but evaluation ignores it: " <> Enum.join(reasons, "; ")
   end
 
   defp cursor(nil), do: {:ok, nil}
