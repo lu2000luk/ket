@@ -3031,6 +3031,99 @@
         "x-struct": "Elixir.Ket.Ops.AI.Endpoints.List.Output",
         "x-validate": null
       },
+      "ArtifactsUpload": {
+        "properties": {
+          "artifact_count": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "dist": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "max_bytes": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "release": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "size_bytes": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "queued",
+              "processing",
+              "done",
+              "failed"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "type": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ArtifactsUpload",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Artifacts.Finalize.Output",
+        "x-validate": null
+      },
       "PluginsListOutput": {
         "properties": {
           "dir": {
@@ -3058,6 +3151,130 @@
         "title": "PluginsListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Plugins.List.Output",
+        "x-validate": null
+      },
+      "ArtifactsListOutput": {
+        "properties": {
+          "artifacts": {
+            "items": {
+              "properties": {
+                "arch": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "cache_format": {
+                  "nullable": true,
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "code_file": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "code_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "debug_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "dist": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "features": {
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "inserted_at": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "kind": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "last_used_at": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "path": {
+                  "description": "lookup path, e.g. ~/assets/app.js",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "project_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "release": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "size_bytes": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "upload_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ArtifactsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Artifacts.List.Output",
         "x-validate": null
       },
       "ScriptHandlersStatsOutput": {
@@ -6985,6 +7202,111 @@
         "x-struct": "Elixir.Ket.Ops.Policies.Explain.Output",
         "x-validate": null
       },
+      "DebugArtifact": {
+        "properties": {
+          "arch": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "cache_format": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "code_file": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "code_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "debug_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "dist": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "features": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_used_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "path": {
+            "description": "lookup path, e.g. ~/assets/app.js",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "release": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "size_bytes": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "upload_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "DebugArtifact",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Artifacts.Get.Output",
+        "x-validate": null
+      },
       "AiEvalDatasetsDeleteItemsOutput": {
         "properties": {
           "dataset": {
@@ -10640,6 +10962,82 @@
         "title": "DeployRequest",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Git.DeployRequest",
+        "x-validate": null
+      },
+      "CrashesSymbolizerStatusOutput": {
+        "properties": {
+          "nodes": {
+            "items": {
+              "properties": {
+                "boot": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "cgroup": {
+                  "description": "runs under its cgroup limits",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "error": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "memory_max": {
+                  "description": "KET_SYMBOLIZER_MEMORY_MAX",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "node": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ready": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "restarts": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "running": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "threads": {
+                  "description": "KET_SYMBOLIZER_THREADS",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "version": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "CrashesSymbolizerStatusOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Crashes.SymbolizerStatus.Output",
         "x-validate": null
       },
       "AiProvidersTestOutput": {
@@ -14808,6 +15206,126 @@
         "x-struct": "Elixir.Ket.Ops.Flags.CheckRolloutGuards.Output",
         "x-validate": null
       },
+      "ArtifactsCreateUploadOutput": {
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "upload": {
+            "properties": {
+              "artifact_count": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "created_by": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "dist": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "error": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "inserted_at": {
+                "format": "date-time",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "max_bytes": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "name": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "project_id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "release": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "size_bytes": {
+                "nullable": true,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "status": {
+                "enum": [
+                  "pending",
+                  "queued",
+                  "processing",
+                  "done",
+                  "failed"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "type": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "updated_at": {
+                "format": "date-time",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "upload_method": {
+            "enum": [
+              "PUT"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "upload_url": {
+            "description": "PUT the bytes here (no other auth)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ArtifactsCreateUploadOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Artifacts.CreateUpload.Output",
+        "x-validate": null
+      },
       "AiSatisfactionSettings": {
         "properties": {
           "confidence_threshold": {
@@ -18041,6 +18559,33 @@
         "title": "CohortsImportCsvOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Cohorts.ImportCsv.Output",
+        "x-validate": null
+      },
+      "CrashesSymbolicateOutput": {
+        "properties": {
+          "event": {
+            "additionalProperties": true,
+            "description": "the normalized, symbolicated event",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "none",
+              "ok",
+              "partial",
+              "missing",
+              "failed"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "CrashesSymbolicateOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Crashes.Symbolicate.Output",
         "x-validate": null
       },
       "ScriptBreakersListOutput": {
@@ -35529,6 +36074,90 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/projects/{project_id}/crashes/symbolicate": {
+      "post": {
+        "callbacks": {},
+        "description": "Runs symbolication on a crash event (a ket.crash item or a Sentry event) with the project's debug artifacts\nand returns the normalized event with symbolicated frames, stored nowhere. status: none (nothing to\nsymbolicate), ok, partial, missing (no artifact matched: check the debug ids, release, dist and paths of\nartifacts.list) or failed (no symbolizer answered). Symbolicated frames carry symbolicated: true, the\noriginal values in raw, and inlined: true for inlined calls; JS frames get source context.\n",
+        "operationId": "crashes.symbolicate",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "context_lines": {
+                    "description": "default 5",
+                    "maximum": 10,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "event": {
+                    "additionalProperties": true,
+                    "description": "a ket.crash item or Sentry event (06 §2.2.2), normalized first",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "event"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Crashes.Symbolicate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrashesSymbolicateOutput"
+                }
+              }
+            },
+            "description": "Symbolicate a crash event"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Symbolicate a crash event",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "crashes:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      }
+    },
     "/api/v1/orgs/{org_id}/keys": {
       "get": {
         "callbacks": {},
@@ -48150,6 +48779,66 @@
         "x-ket-permission": "scripts:deploy",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/uploads/{token}": {
+      "put": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "The token from an upload link (artifacts.create_upload) is the only credential; the body replaces the object. 404 when invalid, 410 when expired, 413 over the link's byte cap.",
+        "operationId": "edge.api_v1_uploads_token_.put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "format": "binary",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              }
+            },
+            "description": "Upload an object (presigned link)"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Upload an object (presigned link)",
+        "tags": [
+          "edge"
+        ]
       }
     },
     "/api/v1/environments/{env_id}/behavior_spaces/{id}/recompute": {
@@ -66361,6 +67050,130 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/artifacts/{artifact_id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Deletes a debug artifact and its cache; crashes received afterwards are no longer symbolicated with it (already stored crashes keep their frames).",
+        "operationId": "artifacts.delete",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`art_...`",
+            "in": "path",
+            "name": "artifact_id",
+            "required": true,
+            "schema": {
+              "description": "`art_...`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DebugArtifact"
+                }
+              }
+            },
+            "description": "Delete a debug artifact"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete a debug artifact",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "destructive",
+        "x-ket-permission": "artifacts:write",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "project"
+      },
+      "get": {
+        "callbacks": {},
+        "description": "Reads one processed debug artifact of the project.",
+        "operationId": "artifacts.get",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`art_...`",
+            "in": "path",
+            "name": "artifact_id",
+            "required": true,
+            "schema": {
+              "description": "`art_...`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DebugArtifact"
+                }
+              }
+            },
+            "description": "Get a debug artifact"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a debug artifact",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "artifacts:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      }
+    },
     "/api/v1/environments/{env_id}/deploy-requests/{id}/approve": {
       "post": {
         "callbacks": {},
@@ -66444,6 +67257,69 @@
         "x-ket-permission": "scripts:deploy",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/projects/{project_id}/artifacts/uploads/{upload_id}": {
+      "get": {
+        "callbacks": {},
+        "description": "Reads a debug artifact upload: status pending, queued, processing, done (artifact_count caches built) or failed (error says why).",
+        "operationId": "artifacts.get_upload",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`aup_...`",
+            "in": "path",
+            "name": "upload_id",
+            "required": true,
+            "schema": {
+              "description": "`aup_...`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactsUpload"
+                }
+              }
+            },
+            "description": "Get a debug artifact upload"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a debug artifact upload",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "artifacts:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/environments/{env_id}/ai/cache/purge": {
@@ -67772,6 +68648,57 @@
         "x-ket-permission": "data:export",
         "x-ket-risk": "egress",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/symbolizer": {
+      "get": {
+        "callbacks": {},
+        "description": "Reports the ket-symbolizer sidecar of each jobs node: running and ready, its version, restarts since the node\nstarted, worker threads (KET_SYMBOLIZER_THREADS), the cgroup memory cap (KET_SYMBOLIZER_MEMORY_MAX) and\nwhether the cgroup applies, and the last error (e.g. the binary was not found). Without a ready sidecar\ncrashes stay unsymbolicated and debug artifacts are not processed. A node that does not answer within 5 s is\nlisted with an error.\n",
+        "operationId": "crashes.symbolizer_status",
+        "parameters": [
+          {
+            "description": "Organization id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Organization id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrashesSymbolizerStatusOutput"
+                }
+              }
+            },
+            "description": "Symbolizer sidecar status per jobs node"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Symbolizer sidecar status per jobs node",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "instance:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/flags/{key}/state": {
@@ -70908,6 +71835,118 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/projects/{project_id}/artifacts/uploads": {
+      "post": {
+        "callbacks": {},
+        "description": "Starts a debug artifact upload for crash symbolication (project-level, used by every environment). type:\nbundle (a zip with manifest.json listing minified_source and source_map files, as `ket sourcemaps upload`\nwrites), sourcemap (one map; name = the URL or ~/path of its minified file), proguard (an R8/ProGuard\nmapping.txt), or a native debug file: dsym, macho, elf, pe, pdb, breakpad, wasm. Returns upload_url: PUT the\nraw bytes there within an hour (at most 500 MiB for bundle/sourcemap, 2 GiB otherwise, or exactly size_bytes),\nthen call artifacts.finalize. release and dist scope JS lookups by path; debug ids work without them.\n",
+        "operationId": "artifacts.create_upload",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dist": {
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "description": "file name; for a lone source map, the URL or ~/path of its minified file",
+                    "maxLength": 1024,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "release": {
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "size_bytes": {
+                    "description": "the exact upload size, if known",
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": {
+                    "enum": [
+                      "bundle",
+                      "sourcemap",
+                      "proguard",
+                      "dsym",
+                      "macho",
+                      "elf",
+                      "pe",
+                      "pdb",
+                      "breakpad",
+                      "wasm"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Artifacts.CreateUpload.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactsCreateUploadOutput"
+                }
+              }
+            },
+            "description": "Start a debug artifact upload"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Start a debug artifact upload",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "artifacts:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
+      }
+    },
     "/api/v1/projects/{project_id}/secrets/{name}/rotate": {
       "post": {
         "callbacks": {},
@@ -71203,6 +72242,195 @@
         "x-ket-permission": "ai:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/projects/{project_id}/artifacts": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the project's processed debug artifacts (symbolication caches), newest first: kind (sourcemap, dsym,\nmacho, elf, pe, pdb, breakpad, wasm, proguard), debug_id, code_id, arch, release, dist, lookup path,\nfeatures (symtab, debug, unwind, sources, line_info, ...), size and last use. Filters: kind, release,\ndebug_id, upload_id. Paged by `limit` and `after`.\n",
+        "operationId": "artifacts.list",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "debug_id",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "maxLength": 32,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "release",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "upload_id",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactsListOutput"
+                }
+              }
+            },
+            "description": "List debug artifacts"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List debug artifacts",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "artifacts"
+        },
+        "x-ket-permission": "artifacts:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/projects/{project_id}/artifacts/uploads/{upload_id}/finalize": {
+      "post": {
+        "callbacks": {},
+        "description": "Finishes an upload from artifacts.create_upload once its bytes were PUT: the upload becomes queued and a jobs\nnode builds the symbolication caches (status processing, then done with artifact_count, or failed with\nerror). Crashes received afterwards use them; poll artifacts.get_upload for the result. Conflict when nothing\nwas uploaded yet; an upload already finalized is returned as it is.\n",
+        "operationId": "artifacts.finalize",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`aup_...`",
+            "in": "path",
+            "name": "upload_id",
+            "required": true,
+            "schema": {
+              "description": "`aup_...`",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactsUpload"
+                }
+              }
+            },
+            "description": "Queue an uploaded debug artifact for processing"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Queue an uploaded debug artifact for processing",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-idempotent": true,
+        "x-ket-permission": "artifacts:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/environments/{env_id}/ai/settings": {

@@ -8,6 +8,7 @@ defmodule Ket.Roles do
 
   alias Ket.AI.Budgets.Global
   alias Ket.AI.Cache
+  alias Ket.Crashes.Symbolizer
   alias Ket.Roles.Keeper
 
   alias Ket.Ingest.{Geo, UA, WAL}
@@ -86,6 +87,14 @@ defmodule Ket.Roles do
       {Ket.Shard, store: {Ket.UserKV.Store, []}},
       Ket.UserKV.Sweeper
     ]
+
+  # the ket-symbolizer sidecar (06 §2.5.2)
+  defp children(:jobs),
+    do:
+      if(Symbolizer.enabled?(),
+        do: [{Symbolizer.Supervisor, []}],
+        else: []
+      )
 
   defp children(:scripts) do
     boot = Application.get_env(:ket, :boot, [])

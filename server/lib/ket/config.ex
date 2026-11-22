@@ -64,6 +64,12 @@ defmodule Ket.Config do
     wal_fsync: [type: {:in, [:group, :interval_10ms, :none]}, default: :group],
     crash_spool_max_bytes: [type: :pos_integer, default: 5 * 1024 * 1024 * 1024],
     crash_spool_retention_s: [type: :pos_integer, default: 7 * 86_400],
+    symbolizer_bin: [type: :string, default: "ket-symbolizer"],
+    symbolizer_memory_max: [type: :pos_integer, default: 1_610_612_736],
+    symbolizer_threads: [type: :pos_integer, default: 2],
+    symbolizer_mode: [type: {:in, [:process, :nocgroup]}, default: :process],
+    symcache_dir: [type: :string, default: "/var/lib/ket/symcache"],
+    symcache_max_bytes: [type: :pos_integer, default: 10 * 1024 * 1024 * 1024],
     webhooks_allow_private_network: [type: :boolean, default: false],
     exports_allow_private_network: [type: :boolean, default: false],
     connectors_allow_local_files: [type: :boolean, default: false],
@@ -143,6 +149,14 @@ defmodule Ket.Config do
     {:crash_spool_max_bytes, "KET_CRASH_SPOOL_MAX_BYTES", :pos_int, false},
     # spooled attachments older than this are deleted by Ket.Crashes.Janitor until #89 uploads them
     {:crash_spool_retention_s, "KET_CRASH_SPOOL_RETENTION_S", :pos_int, false},
+    # ket-symbolizer sidecar on jobs nodes (06 §2.5.2): binary path or name on PATH, cgroup memory.max in bytes, worker
+    # threads, process | nocgroup, the work dir, and the cap on the caches it keeps mapped
+    {:symbolizer_bin, "KET_SYMBOLIZER_BIN", :string, false},
+    {:symbolizer_memory_max, "KET_SYMBOLIZER_MEMORY_MAX", :pos_int, false},
+    {:symbolizer_threads, "KET_SYMBOLIZER_THREADS", :pos_int, false},
+    {:symbolizer_mode, "KET_SYMBOLIZER_MODE", :workerd_mode, false},
+    {:symcache_dir, "KET_SYMCACHE_DIR", :string, false},
+    {:symcache_max_bytes, "KET_SYMCACHE_MAX_BYTES", :pos_int, false},
     # outbound webhooks may reach RFC 1918 / CGNAT / ULA targets (01 §13; loopback and metadata stay blocked)
     {:webhooks_allow_private_network, "KET_WEBHOOKS_ALLOW_PRIVATE_NETWORK", :bool, false},
     # batch export destinations may be private hosts (02 §12.1; loopback and metadata stay blocked)
