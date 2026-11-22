@@ -13,9 +13,14 @@ defmodule Ket.Experiments do
   experiment per flag. `conclude/4` records the decision and serves the winner to 100 % of the rule.
 
   Analyses (`analyze/3`): on demand (at most 1/min per experiment) and from `Ket.Experiments.Jobs.Analyze`
-  (hourly for running experiments, daily after 14 days); a guardrail breach or an SRM failure fires the
-  `experiment.guardrail_breached` / `experiment.srm_mismatch` webhooks, and a breach stops the experiment when it
-  has `stop_on_guardrail`.
+  (hourly for running experiments, daily after 14 days). A concluded experiment is read-only: it takes one final
+  analysis when none ran since it stopped, then none. Each result carries `banners` (`Stats.banners/4`). A
+  guardrail breach (a metric x variant pair not breached in the previous analysis of this window) or an SRM
+  failure (after a passing or no previous analysis) fires `experiment.guardrail_breached` /
+  `experiment.srm_mismatch`; a breach stops a running experiment that has `stop_on_guardrail` (`stop_reason`
+  "guardrail", audited as the system, `experiment.stopped`, a `stopped_on_guardrail` banner). Lifecycle changes
+  fire `experiment.started`, `experiment.stopped` and `experiment.concluded`. `Ket.Experiments.Readout` turns the
+  latest result into a verdict and a narrative.
 
   ClickHouse: `opts` `:conn`, `:database`, `:canon_fn`, else `config :ket, Ket.Experiments, ch:, database:,
   canon_fn:` (tests), else `Ket.CH.Batch` and the `KET_CH_URL` database.
@@ -23,6 +28,7 @@ defmodule Ket.Experiments do
   use Boundary,
     deps: [
       Ket.Actor,
+      Ket.Audit,
       Ket.Error,
       Ket.Flags,
       Ket.Groups,
@@ -33,14 +39,25 @@ defmodule Ket.Experiments do
       Ket.Types.JSON,
       Ket.Webhooks
     ],
-    exports: [Definition, Experiment, Layer, Metric, Result, SQL, Stats, Stats.Dist, Stats.GB]
+    exports: [
+      Definition,
+      Experiment,
+      Layer,
+      Metric,
+      Readout,
+      Result,
+      SQL,
+      Stats,
+      Stats.Dist,
+      Stats.GB
+    ]
 
   import Ecto.Query, only: [from: 2]
 
   require Logger
 
   alias Ket.{Actor, Error, Repo, Tenancy}
-  alias Ket.Experiments.{Definition, Experiment, Layer, Metric, Result, SQL, Stats}
+  alias Ket.Experiments.{Definition, Experiment, Layer, Metric, Readout, Result, SQL, Stats}
   alias Ket.Experiments.Jobs.Analyze, as: Job
   alias Ket.Flags.Store, as: Flags
   alias Ket.Query.Ctx
@@ -411,23 +428,29 @@ defmodule Ket.Experiments do
     Repo.Page.query(q, [desc: :inserted_at, desc: :id], opts[:limit], opts[:after])
   end
 
-  @doc "Starts a draft experiment: freezes and binds its rule (05 §8.1)."
-  @spec start(String.t(), String.t()) :: {:ok, Experiment.t()} | {:error, Error.t()}
-  def start(env_id, ref) do
+  @doc "Starts a draft experiment: freezes and binds its rule (05 §8.1); `experiment.started` as `actor`."
+  @spec start(String.t(), String.t(), Actor.t()) :: {:ok, Experiment.t()} | {:error, Error.t()}
+  def start(env_id, ref, actor \\ @system) do
     with {:ok, e} <- get(env_id, ref),
          :ok <- check_status(e, [:draft], "start"),
-         do: run(e, %{stopped_at: nil})
+         {:ok, e} <- run(e, %{stopped_at: nil, stop_reason: nil}) do
+      notify("experiment.started", e, actor, %{started_at: e.started_at, restart: false})
+      {:ok, e}
+    end
   end
 
   @doc """
   Restarts a running or stopped experiment: re-freezes the rule as it is now and resets the analysis window to
   now (units exposed before keep their assignment; the carry-over is why the window resets).
   """
-  @spec restart(String.t(), String.t()) :: {:ok, Experiment.t()} | {:error, Error.t()}
-  def restart(env_id, ref) do
+  @spec restart(String.t(), String.t(), Actor.t()) :: {:ok, Experiment.t()} | {:error, Error.t()}
+  def restart(env_id, ref, actor \\ @system) do
     with {:ok, e} <- get(env_id, ref),
          :ok <- check_status(e, [:running, :stopped], "restart"),
-         do: run(e, %{stopped_at: nil, analyzed_at: nil})
+         {:ok, e} <- run(e, %{stopped_at: nil, analyzed_at: nil, stop_reason: nil}) do
+      notify("experiment.started", e, actor, %{started_at: e.started_at, restart: true})
+      {:ok, e}
+    end
   end
 
   defp run(e, extra) do
@@ -524,19 +547,37 @@ defmodule Ket.Experiments do
     :ok
   end
 
-  @doc "Stops a running experiment: the rule keeps serving its split but exposures no longer count."
-  @spec stop(String.t(), String.t()) :: {:ok, Experiment.t()} | {:error, Error.t()}
-  def stop(env_id, ref) do
+  @doc """
+  Stops a running experiment (`stop_reason` "manual"; `experiment.stopped` as `actor`): the rule keeps serving its
+  split but exposures no longer count.
+  """
+  @spec stop(String.t(), String.t(), Actor.t()) :: {:ok, Experiment.t()} | {:error, Error.t()}
+  def stop(env_id, ref, actor \\ @system) do
     with {:ok, e} <- get(env_id, ref),
-         :ok <- check_status(e, [:running], "stop") do
-      {:ok, e} =
-        e
-        |> Ecto.Changeset.change(status: :stopped, stopped_at: DateTime.utc_now())
-        |> Repo.update()
+         :ok <- check_status(e, [:running], "stop"),
+         do: {:ok, halt(e, "manual", actor, %{})}
+  end
 
-      Flags.refresh(env_id)
-      {:ok, e}
-    end
+  defp halt(e, reason, actor, extra) do
+    e =
+      e
+      |> Ecto.Changeset.change(
+        status: :stopped,
+        stopped_at: DateTime.utc_now(),
+        stop_reason: reason
+      )
+      |> Repo.update!()
+
+    Flags.refresh(e.env_id)
+
+    notify(
+      "experiment.stopped",
+      e,
+      actor,
+      Map.merge(%{reason: reason, stopped_at: e.stopped_at}, extra)
+    )
+
+    e
   end
 
   @doc """
@@ -569,6 +610,7 @@ defmodule Ket.Experiments do
         |> Repo.update()
 
       Flags.refresh(env_id)
+      notify("experiment.concluded", e, actor, %{decision: decision})
 
       if Keyword.get(opts, :apply_flag, true),
         do: ship(e, flag, variant, actor),
@@ -633,6 +675,13 @@ defmodule Ket.Experiments do
         opts[:after]
       )
 
+  @doc "The readout (`Ket.Experiments.Readout`) of an experiment's latest analysis."
+  @spec readout(String.t(), String.t()) :: {:ok, map} | {:error, Error.t()}
+  def readout(env_id, ref) do
+    with {:ok, e} <- get(env_id, ref),
+         do: {:ok, Readout.build(e, latest_result(e.id))}
+  end
+
   @doc """
   Analyzes an experiment now (05 §8.3): exposure counts and one sufficient-statistics query per metric in
   ClickHouse, `Ket.Experiments.Stats.analyze/2`, a new `experiment_results` row. `opts`: `force` (skips the 1/min
@@ -658,6 +707,7 @@ defmodule Ket.Experiments do
              e.status not in [:draft, :archived] and e.started_at != nil,
              "the experiment has not started"
            ),
+         :ok <- final_only(e),
          :ok <- rate_limit(e, now, opts[:force] == true),
          {:ok, ctx} <- ctx(e.env_id, opts),
          {:ok, input} <- gather(ctx, e, now) do
@@ -671,17 +721,58 @@ defmodule Ket.Experiments do
     end
   end
 
-  @doc "Stores a `compute/3` result (and fires its alerts), in the caller's transaction."
+  @doc """
+  Stores a `compute/3` result (and fires its alerts; a breach stops an opted-in running experiment), in the
+  caller's transaction.
+  """
   @spec save(map) :: {:ok, Result.t()} | {:error, Error.t()}
   def save(%{experiment: e, result: res, window_end: window_end, now: now}) do
+    prev = previous(e)
+    stop? = res.guardrails.breached != [] and e.stop_on_guardrail and e.status == :running
+
+    res =
+      if stop?,
+        do: Map.update(res, :banners, [stopped_banner()], &(&1 ++ [stopped_banner()])),
+        else: res
+
     row = %Result{experiment_id: e.id, computed_at: now, window_end: window_end, result: res}
 
     with {:ok, r} <- row |> Ecto.Changeset.change() |> Repo.insert() |> result() do
       e = e |> Ecto.Changeset.change(analyzed_at: now) |> Repo.update!()
-      alerts(e, res)
+      alerts(e, res, prev, stop?)
       {:ok, r}
     end
   end
+
+  defp stopped_banner,
+    do: %{
+      level: "error",
+      code: "stopped_on_guardrail",
+      message: "The experiment was stopped because a guardrail was breached (stop_on_guardrail)."
+    }
+
+  # the latest analysis of the current window (a restart starts a new one)
+  defp previous(e),
+    do:
+      Repo.one(
+        from r in Result,
+          where: r.experiment_id == ^e.id and r.computed_at >= ^e.started_at,
+          order_by: [desc: r.computed_at],
+          limit: 1
+      )
+
+  # concluded results are read-only: one final analysis when none ran since the experiment stopped
+  defp final_only(%{
+         status: :concluded,
+         analyzed_at: %DateTime{} = at,
+         stopped_at: %DateTime{} = st
+       }) do
+    if DateTime.compare(at, st) == :lt,
+      do: :ok,
+      else: conflict("a concluded experiment's results are read-only")
+  end
+
+  defp final_only(_e), do: :ok
 
   defp rate_limit(_e, _now, true), do: :ok
   defp rate_limit(%{analyzed_at: nil}, _now, _), do: :ok
@@ -759,8 +850,8 @@ defmodule Ket.Experiments do
     end)
   end
 
-  # guardrail breaches and SRM failures notify (webhooks); a breach stops the experiment when it opted in
-  defp alerts(e, res) do
+  # new guardrail breaches and SRM failures notify (webhooks); a breach stops the experiment when it opted in
+  defp alerts(e, res, prev, stop?) do
     object = %{
       experiment_id: e.id,
       key: e.key,
@@ -769,28 +860,78 @@ defmodule Ket.Experiments do
     }
 
     breached = res.guardrails.breached
+    seen = prev_breaches(prev)
+    new = Enum.reject(breached, &MapSet.member?(seen, {field(&1, :metric), field(&1, :variant)}))
 
-    if breached != [] do
+    if new != [] do
       Logger.warning("experiment #{e.id}: guardrail breached")
 
       Ket.Webhooks.enqueue(
         "experiment.guardrail_breached",
         e.env_id,
         @system,
-        Map.put(object, :breached, breached)
+        Map.merge(object, %{breached: breached, new: new, stopped: stop?})
       )
-
-      if e.stop_on_guardrail and e.status == :running do
-        e
-        |> Ecto.Changeset.change(status: :stopped, stopped_at: DateTime.utc_now())
-        |> Repo.update!()
-
-        Flags.refresh(e.env_id)
-      end
     end
 
-    if res.srm.ok == false,
+    if stop? do
+      halt(e, "guardrail", @system, %{breached: breached})
+
+      audit(e, "experiments.stop", %{
+        status: ["running", "stopped"],
+        stop_reason: [nil, "guardrail"],
+        breached: breached
+      })
+    end
+
+    if res.srm.ok == false and prev_srm_ok?(prev),
       do: Ket.Webhooks.enqueue("experiment.srm_mismatch", e.env_id, @system, object)
+
+    :ok
+  end
+
+  defp prev_breaches(nil), do: MapSet.new()
+
+  defp prev_breaches(%Result{result: r}),
+    do:
+      r
+      |> field(:guardrails)
+      |> field(:breached)
+      |> List.wrap()
+      |> MapSet.new(&{field(&1, :metric), field(&1, :variant)})
+
+  defp prev_srm_ok?(nil), do: true
+  defp prev_srm_ok?(%Result{result: r}), do: r |> field(:srm) |> field(:ok) != false
+
+  # stored results have string keys, fresh ones atom keys
+  defp field(m, k) when is_map(m), do: Map.get(m, k, Map.get(m, to_string(k)))
+  defp field(_m, _k), do: nil
+
+  defp notify(type, e, actor, extra) do
+    object =
+      Map.merge(
+        %{experiment_id: e.id, key: e.key, flag_key: flag_key(e), status: to_string(e.status)},
+        extra
+      )
+
+    Ket.Webhooks.enqueue(type, e.env_id, actor, object)
+  end
+
+  defp audit(e, op, changes) do
+    prj = Tenancy.get_project(e.project_id)
+
+    {:ok, _} =
+      Ket.Audit.record(%{
+        org_id: prj.org_id,
+        project_id: prj.id,
+        env_id: e.env_id,
+        actor_kind: "system",
+        actor_id: "system",
+        op: op,
+        resource_type: "experiments",
+        resource_id: e.id,
+        changes: changes
+      })
 
     :ok
   end

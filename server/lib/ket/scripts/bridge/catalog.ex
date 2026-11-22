@@ -55,6 +55,8 @@ defmodule Ket.Scripts.Bridge.Catalog do
     "experiments.list" => {"experiments:read", {:op, "experiments.list"}},
     "experiments.get" => {"experiments:read", {:op, "experiments.get"}},
     "experiments.results" => {"experiments:read", {:op, "experiments.results"}},
+    "experiments.readout" => {"experiments:read", {:op, "experiments.readout"}},
+    "experiments.restart" => {"experiments:write", {:op, "experiments.restart"}},
     "experiments.power" => {"experiments:read", {:op, "experiments.power"}},
     "experiments.compute" => {"experiments:read", {:op, "experiments.compute"}},
     "experiments.analyze" => {"experiments:write", {:op, "experiments.analyze"}},

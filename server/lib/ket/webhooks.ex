@@ -64,7 +64,7 @@ defmodule Ket.Webhooks do
   @event_types ~w(computed.updated export.succeeded export.failed connector.failing connector.recovered
                   git_remote.failing git_remote.recovered script.canary_rolled_back script.canary_stepped
                   script.canary_promoted script.quarantined experiment.guardrail_breached
-                  experiment.srm_mismatch)
+                  experiment.srm_mismatch experiment.started experiment.stopped experiment.concluded)
 
   @catalog %{
     "computed.updated" => %{
@@ -211,13 +211,57 @@ defmodule Ket.Webhooks do
     "experiment.guardrail_breached" => %{
       description:
         "An experiment analysis found a guardrail metric harmed (05 §8.4: one-sided test at guardrail_alpha, " <>
-          "sequential when the experiment is); a running experiment with stop_on_guardrail is stopped too.",
+          "sequential when the experiment is). Sent when a metric x variant pair is newly breached in the " <>
+          "current window (`new`; `breached` lists all); `stopped` is true when stop_on_guardrail stopped it.",
       example: %{
         experiment_id: "exp_01h455vb4pex5vsknk084sn02q",
         key: "checkout-v2",
         flag_key: "new-checkout",
         srm: %{p: 0.41, ok: true},
-        breached: [%{metric: "met_01h455vb4pex5vsknk084sn02q", variant: "on"}]
+        breached: [%{metric: "met_01h455vb4pex5vsknk084sn02q", key: "errors", variant: "on"}],
+        new: [%{metric: "met_01h455vb4pex5vsknk084sn02q", key: "errors", variant: "on"}],
+        stopped: true
+      }
+    },
+    "experiment.started" => %{
+      description:
+        "An experiment started (or restarted, `restart` true: its analysis window starts over) (05 §8.5).",
+      example: %{
+        experiment_id: "exp_01h455vb4pex5vsknk084sn02q",
+        key: "checkout-v2",
+        flag_key: "new-checkout",
+        status: "running",
+        started_at: "2026-03-01T10:00:00.000Z",
+        restart: false
+      }
+    },
+    "experiment.stopped" => %{
+      description:
+        "An experiment stopped (05 §8.5): `reason` `manual` (experiments.stop) or `guardrail` (a breach " <>
+          "with stop_on_guardrail; `breached` lists the harmed metrics and variants).",
+      example: %{
+        experiment_id: "exp_01h455vb4pex5vsknk084sn02q",
+        key: "checkout-v2",
+        flag_key: "new-checkout",
+        status: "stopped",
+        reason: "manual",
+        stopped_at: "2026-03-15T10:00:00.000Z"
+      }
+    },
+    "experiment.concluded" => %{
+      description:
+        "An experiment was concluded (05 §8.5): `decision` holds the shipped variant, who, when and the comment.",
+      example: %{
+        experiment_id: "exp_01h455vb4pex5vsknk084sn02q",
+        key: "checkout-v2",
+        flag_key: "new-checkout",
+        status: "concluded",
+        decision: %{
+          ship: "on",
+          by: "mem_01h455vb4pex5vsknk084sn02q",
+          at: "2026-03-15T10:00:00Z",
+          comment: nil
+        }
       }
     },
     "experiment.srm_mismatch" => %{

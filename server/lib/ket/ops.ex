@@ -191,6 +191,7 @@ defmodule Ket.Ops do
     Ket.Ops.Experiments.Get,
     Ket.Ops.Experiments.List,
     Ket.Ops.Experiments.Power,
+    Ket.Ops.Experiments.Readout,
     Ket.Ops.Experiments.Restart,
     Ket.Ops.Experiments.Results,
     Ket.Ops.Experiments.Start,

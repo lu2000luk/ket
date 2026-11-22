@@ -116,6 +116,7 @@ defmodule Ket.Experiments.Experiment do
     field :frozen, Ket.Types.JSON
     field :started_at, :utc_datetime_usec
     field :stopped_at, :utc_datetime_usec
+    field :stop_reason, :string
     field :analyzed_at, :utc_datetime_usec
     field :decision, Ket.Types.JSON
     timestamps()

@@ -99,8 +99,9 @@ defmodule Ket.Ops.Experiments.Analyze do
     description: """
     Runs an analysis now instead of waiting for the hourly one (at most once a minute per experiment, else
     rate_limited): exposure counts and per-variant sufficient statistics of every metric from ClickHouse, then the
-    stats engine; stores and returns the result (experiments.results shape). Guardrail breaches and SRM failures
-    fire their webhooks.
+    stats engine; stores and returns the result (experiments.results shape, with banners). New guardrail breaches
+    and SRM failures fire their webhooks; a breach stops a running experiment with stop_on_guardrail. A concluded
+    experiment takes one final analysis when none ran since it stopped, then is read-only (conflict).
     """,
     permission: "experiments:write",
     scope: :environment,
@@ -488,4 +489,127 @@ defmodule Ket.Ops.Experiments.Compute do
 
   defp quantile?(m),
     do: is_number(m.quantile) and Enum.all?(m.variants, &(is_number(&1.q) and is_integer(&1.q_n)))
+end
+
+defmodule Ket.Ops.Experiments.Readout do
+  @moduledoc "Op `experiments.readout` (07 §3.6, 05 §8.4)."
+
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+    alias Ket.Ops.Experiments.Experiment
+
+    OpenApiSpex.schema(%{
+      title: "ExperimentsReadoutInput",
+      type: :object,
+      properties: Experiment.ref_properties(),
+      required: [:env_id, :id],
+      additionalProperties: false
+    })
+  end
+
+  defmodule Output do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "ExperimentsReadoutOutput",
+      type: :object,
+      properties: %{
+        experiment_id: %Schema{type: :string},
+        key: %Schema{type: :string},
+        status: %Schema{type: :string},
+        computed_at: %Schema{
+          type: :string,
+          format: :"date-time",
+          nullable: true,
+          description: "the analysis the readout is from"
+        },
+        verdict: %Schema{
+          type: :string,
+          enum: ~w(no_data untrustworthy guardrail_breached ship keep_control inconclusive)
+        },
+        recommended_variant: %Schema{type: :string, nullable: true},
+        shipped_variant: %Schema{
+          type: :string,
+          nullable: true,
+          description: "the concluded decision"
+        },
+        summary: %Schema{type: :string, description: "plain-text narrative, one line per point"},
+        facts: %Schema{
+          type: :array,
+          description:
+            "per metric and treatment: metric, key, role, variant, n, effect, relative, interval, p, " <>
+              "chance_to_win, significant, outcome, harmed",
+          items: %Schema{type: :object}
+        },
+        banners: %Schema{
+          type: :array,
+          description:
+            "the result's banners: {level error|warning|info, code, message, metric?, variant?}",
+          items: %Schema{type: :object}
+        }
+      }
+    })
+  end
+
+  use Ket.Op,
+    name: "experiments.readout",
+    summary: "Read out an experiment",
+    description: """
+    Turns an experiment's latest analysis into a verdict: no_data, untrustworthy (sample ratio mismatch),
+    guardrail_breached (keep control), ship (the primary metric's best significant winner), keep_control (every
+    treatment loses) or inconclusive; the recommended variant, the facts (effect, interval, p, significance,
+    outcome, guardrail harm per metric and variant), the result's banners and a plain-text summary built from the
+    same facts, so it never contradicts a significance flag. Run experiments.analyze first for fresh numbers.
+    """,
+    permission: "experiments:read",
+    scope: :environment,
+    input: Input,
+    output: Output,
+    http: {:get, "/api/v1/environments/:env_id/experiments/:id/readout"},
+    risk: :read,
+    toolset: :experiments,
+    examples: [
+      %{
+        input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", id: "checkout-v2"},
+        output: %{
+          experiment_id: "exp_01h455vb4pex5vsknk084sn02q",
+          key: "checkout-v2",
+          status: "running",
+          computed_at: "2026-03-02T10:00:00.000Z",
+          verdict: "ship",
+          recommended_variant: "on",
+          shipped_variant: nil,
+          summary:
+            "Checkout v2 (running): 50211 in off, 50034 in on.\n" <>
+              "Primary metric purchase: on vs off +6.07 % (95 % confidence sequence +0.40 % to +11.80 %), " <>
+              "significant win.\nRecommendation: ship on.",
+          facts: [
+            %{
+              metric: "met_01h455vb4pex5vsknk084sn02q",
+              key: "purchase",
+              role: "primary",
+              variant: "on",
+              n: 50_034,
+              effect: 0.0607,
+              relative: true,
+              interval: [0.004, 0.118],
+              p: 0.03,
+              chance_to_win: nil,
+              significant: true,
+              outcome: "win",
+              harmed: false
+            }
+          ],
+          banners: []
+        },
+        note: "a clear winner"
+      }
+    ]
+
+  @impl true
+  def run(_actor, input, opts), do: Ket.Experiments.readout(opts[:target].env_id, input.id)
 end

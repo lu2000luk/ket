@@ -994,7 +994,9 @@ var experiments = {
     return r.results[0] ?? null;
   },
   analyze: (key) => cur().call("experiments.analyze", { id: key }),
+  readout: (key) => cur().call("experiments.readout", { id: key }),
   start: (key) => cur().call("experiments.start", { id: key }),
+  restart: (key) => cur().call("experiments.restart", { id: key }),
   stop: (key) => cur().call("experiments.stop", { id: key }),
   async conclude(key, variant, o = {}) {
     return (await cur().call("experiments.conclude", {

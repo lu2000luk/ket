@@ -38,6 +38,13 @@ defmodule Ket.Ops.Experiments.Experiment do
       },
       started_at: %Schema{type: :string, format: :"date-time", nullable: true},
       stopped_at: %Schema{type: :string, format: :"date-time", nullable: true},
+      stop_reason: %Schema{
+        type: :string,
+        nullable: true,
+        enum: ["manual", "guardrail"],
+        description:
+          "why it stopped: experiments.stop, or a breached guardrail with stop_on_guardrail"
+      },
       analyzed_at: %Schema{type: :string, format: :"date-time", nullable: true},
       decision: %Schema{
         type: :object,
@@ -73,6 +80,7 @@ defmodule Ket.Ops.Experiments.Experiment do
     :frozen,
     :started_at,
     :stopped_at,
+    :stop_reason,
     :analyzed_at,
     :decision
   ]
@@ -145,7 +153,8 @@ defmodule Ket.Ops.Experiments.Experiment do
           }
         ),
       started_at: if(status == "draft", do: nil, else: "2026-03-01T10:00:00.000Z"),
-      stopped_at: nil,
+      stopped_at: if(status in ["stopped", "concluded"], do: "2026-03-15T10:00:00.000Z"),
+      stop_reason: if(status == "stopped", do: "manual"),
       analyzed_at: nil,
       decision: nil,
       created_at: "2026-03-01T09:00:00.000Z",
@@ -317,7 +326,9 @@ defmodule Ket.Ops.Experiments.Result do
         type: :object,
         description: """
         05 §8.4: engine, sequential, alpha, control, srm {p, ok, units}, multi_exposed, trustworthy, guardrails
-        {breached: [{metric, variant}]}, metrics: [{metric, key, role, type, direction, exploratory, cuped,
+        {breached: [{metric, key, variant}]}, banners [{level error|warning|info, code srm_mismatch |
+        guardrail_breached | stopped_on_guardrail | multi_exposed | low_sample | metric_error, message, metric?,
+        key?, variant?}], metrics: [{metric, key, role, type, direction, exploratory, cuped,
         variants: [control {variant, n, mean, stddev, mean_cuped?}, treatments {variant, n, mean, stddev, effect,
         lift?, uplift {mean, stddev}, ci, p, cs?, p_sequential?, p_adjusted, significant, outcome
         win|loss|inconclusive, chance_to_win?, risk?, risk_control?, harm? {breached, p, bound, effect}, error}]}]
@@ -349,6 +360,7 @@ defmodule Ket.Ops.Experiments.Result do
       multi_exposed: 124,
       trustworthy: true,
       guardrails: %{breached: []},
+      banners: [],
       metrics: [
         %{
           metric: "met_01h455vb4pex5vsknk084sn02q",
