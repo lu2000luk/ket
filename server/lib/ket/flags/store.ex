@@ -206,6 +206,97 @@ defmodule Ket.Flags.Store do
     end)
   end
 
+  @doc """
+  The script toggle (03 §7 `setState`, Op `flags.set_state`): `patch` sets `enabled` and/or `rollout`
+  (`%{percent: 0..100, rule_id: id | "$default" | nil}`) in one new version whose revision carries `comment`.
+  Without `rule_id` the rollout goes to the only rule that splits traffic, else to a splitting default serve; a
+  `serve` rule (or default) named by id becomes a rollout of its variant. A patch that changes nothing writes nothing
+  and returns the current state.
+  """
+  @spec set_state(String.t(), String.t(), map(), String.t() | nil, Actor.t()) ::
+          {:ok, EnvFlag.t()} | {:error, Error.t()}
+  def set_state(env_id, key, patch, comment, actor) do
+    tx(fn ->
+      with {:ok, env} <- env(env_id),
+           {:ok, flag} <- live_definition(env.project_id, key),
+           {:ok, cur} <- get(env.id, key),
+           {:ok, changes} <- state_patch(cur, patch),
+           do: apply_patch(flag, cur, changes, actor, comment)
+    end)
+  end
+
+  defp apply_patch(flag, cur, changes, actor, comment) do
+    if Enum.all?(changes, fn {k, v} -> Map.get(cur, k) == v end) do
+      {:ok, cur}
+    else
+      with {:ok, _} <- put_state(flag, cur.env_id, changes, actor, false, comment),
+           do: get(cur.env_id, cur.key)
+    end
+  end
+
+  defp state_patch(cur, patch) do
+    with {:ok, changes} <- rollout_patch(cur, patch[:rollout]) do
+      case patch[:enabled] do
+        e when is_boolean(e) -> {:ok, Map.put(changes, :enabled, e)}
+        _ -> {:ok, changes}
+      end
+    end
+  end
+
+  defp rollout_patch(_cur, nil), do: {:ok, %{}}
+
+  defp rollout_patch(cur, %{percent: p} = r) when is_number(p) and p >= 0 and p <= 100 do
+    weight = round(p * 1000)
+
+    case rollout_target(cur, r[:rule_id]) do
+      {:ok, "$default"} -> {:ok, %{default_serve: with_rollout(cur.default_serve, weight)}}
+      {:ok, id} -> rule_rollout(cur.rules, id, weight)
+      error -> error
+    end
+  end
+
+  defp rollout_patch(_cur, _),
+    do: {:error, Error.new(:invalid_input, "rollout.percent must be a number 0..100")}
+
+  # without an id: the only rule that splits traffic, else a splitting default serve
+  defp rollout_target(cur, nil) do
+    case for %{"split" => _, "id" => id} <- cur.rules, do: id do
+      [id] ->
+        {:ok, id}
+
+      [] ->
+        if is_map_key(cur.default_serve, "split"),
+          do: {:ok, "$default"},
+          else: invalid("no rule of flag #{cur.key} splits traffic; pass rollout.rule_id")
+
+      ids ->
+        invalid("several rules split traffic (#{Enum.join(ids, ", ")}); pass rollout.rule_id")
+    end
+  end
+
+  defp rollout_target(_cur, id), do: {:ok, id}
+
+  defp invalid(msg), do: {:error, Error.new(:invalid_input, msg)}
+
+  defp rule_rollout(rules, id, weight) do
+    if Enum.any?(rules, &(&1["id"] == id)),
+      do:
+        {:ok,
+         %{rules: Enum.map(rules, &if(&1["id"] == id, do: with_rollout(&1, weight), else: &1))}},
+      else: {:error, Error.new(:not_found, "no rule #{inspect(id)} in this flag")}
+  end
+
+  # a fixed serve becomes a rollout of the same variant; a split keeps its weights
+  defp with_rollout(%{"split" => _} = m, weight), do: Map.put(m, "rollout", weight)
+
+  defp with_rollout(m, weight) do
+    field = if Map.has_key?(m, "serve"), do: "serve", else: "variant"
+
+    m
+    |> Map.delete(field)
+    |> Map.merge(%{"rollout" => weight, "split" => [[m[field], 100_000]]})
+  end
+
   # --- copy, revisions, previews ------------------------------------------------------------------------------
 
   @doc """
@@ -550,7 +641,7 @@ defmodule Ket.Flags.Store do
   end
 
   # `new?`: the flag is being created, so a missing row is its first state (version 1), not the virtual default
-  defp put_state(flag, env_id, changes, actor, new?) do
+  defp put_state(flag, env_id, changes, actor, new?, comment \\ nil) do
     existing = Repo.get_by(EnvState, flag_id: flag.id, env_id: env_id)
     base = Map.take(existing || default_state(flag, env_id), Check.state_fields())
     prereqs? = Map.get(changes, :prerequisites, base.prerequisites) not in [nil, []]
@@ -559,7 +650,7 @@ defmodule Ket.Flags.Store do
     with :ok <- sets_ok(changes, flag, env_id),
          {:ok, s} <- Check.state(changes, base, flag, graph),
          {:ok, row} <- write_row(existing, if(new?, do: 1, else: 2), flag, env_id, s, actor),
-         {:ok, _} <- revision(flag.id, env_id, row.version, state_json(row), actor) do
+         {:ok, _} <- revision(flag.id, env_id, row.version, state_json(row), actor, comment) do
       hint = if Map.keys(changes) == [:enabled], do: {flag.key, row.enabled, row.version}
       changed(env_id, hint)
       {:ok, row}
@@ -621,7 +712,7 @@ defmodule Ket.Flags.Store do
     }
   end
 
-  defp revision(flag_id, env_id, version, state, actor) do
+  defp revision(flag_id, env_id, version, state, actor, comment \\ nil) do
     %Revision{
       id: Revision.new_id(),
       flag_id: flag_id,
@@ -629,7 +720,8 @@ defmodule Ket.Flags.Store do
       version: version,
       state: state,
       actor_kind: Atom.to_string(actor.kind),
-      actor_id: actor_id(actor)
+      actor_id: actor_id(actor),
+      comment: comment
     }
     |> Ecto.Changeset.change()
     |> Ecto.Changeset.unique_constraint(:version,

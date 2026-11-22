@@ -23555,7 +23555,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Returns one page of the cohort's members in this environment (canonical usr_ ids in id order, up to 10000) with\nthe latest value of up to 20 user properties each; `format: \"csv\"` adds the page as CSV text with a header row.\nPass `next` as `after` for the following page (null at the end). Unset properties are null.\n",
+        "description": "Returns one page of the cohort's members in this environment (canonical usr_ ids in id order, up to 10000) with\nthe latest value of up to 20 user properties each; `format: \"csv\"` adds the page as CSV text with a header row.\nPass `next` as `after` for the following page (null at the end). Unset properties are null. Without pii:read,\nvalues of PII-tagged properties are \"[pii]\". Each call is audited (read:cohorts.export).\n",
         "operationId": "cohorts.export",
         "parameters": [
           {
@@ -23991,7 +23991,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "For an environment linked read-only to another environment of the project (for example staging linked to\nproduction), reads the same person there: give the anonymous id or app user id as `distinct_id` and its `kind`.\nReturns the linked environment's canonical user id, user properties and User Store entries (reserved `$` keys\nexcluded). Nothing is written. Fails with not_found when the environment has no link. Needs `users:read` on\nboth environments.\n",
+        "description": "For an environment linked read-only to another environment of the project (for example staging linked to\nproduction), reads the same person there: give the anonymous id or app user id as `distinct_id` and its `kind`.\nReturns the linked environment's canonical user id, user properties and User Store entries (reserved `$` keys\nexcluded). Nothing is written. Fails with not_found when the environment has no link. Needs `users:read` on\nboth environments; without pii:read, values of PII-tagged properties are \"[pii]\".\n",
         "operationId": "users.linked_get",
         "parameters": [
           {
@@ -24848,7 +24848,7 @@
       "patch": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Changes how the edge treats an environment's events; omitted fields are kept, an empty allowlist removes it. store_ip: none (default), full or truncated (/24, /48). bot_policy: tag (default) or drop.\nblocked_events: names dropped at ingest. event_allowlist: when set, only these names and the $ built-ins are\nstored. property_allowlist: when set, other non-$ property keys are removed. pii_props: key => hash (HMAC-SHA256)\nor drop, in properties, set, set_once and promoted columns ($current_url also clears host, path, UTM and click\nids). strict_schema: names neither verified (events.update_definition) nor\nbuilt-in are stored marked $unverified. key_settings: per key id, allowed_origins (publishable keys: other\nbrowser origins get 403) and rate/burst (events/s). Applies within seconds on every node; stored events are\nnot rewritten.\n",
+        "description": "Changes how the edge treats an environment's events; omitted fields are kept, an empty allowlist removes it. store_ip: none (default), full or truncated (/24, /48). bot_policy: tag (default) or drop.\nblocked_events: names dropped at ingest. event_allowlist: when set, only these names and the $ built-ins are\nstored. property_allowlist: when set, other non-$ property keys are removed. pii_props: key => hash (HMAC-SHA256)\nor drop, in properties, set, set_once and promoted columns ($current_url also clears host, path, UTM and click\nids). strict_schema: names neither verified (events.update_definition) nor\nbuilt-in are stored marked $unverified. key_settings: per key id, allowed_origins (publishable keys: other\nbrowser origins get 403) and rate/burst (events/s), for keys of this environment; changing it needs keys:write.\nApplies within seconds on every node; stored events are not rewritten.\n",
         "operationId": "ingest.update_settings",
         "parameters": [
           {
@@ -29099,7 +29099,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "The source's provider customers Ket knows a user or country for (automatic links from the payments and explicit mappings), most recently changed first (default 100, at most 1000).",
+        "description": "The source's provider customers Ket knows a user or country for (automatic links from the payments and explicit mappings), most recently changed first (default 100, at most 1000). Without pii:read, app_user_id is \"[pii]\".",
         "operationId": "revenue_customers.list",
         "parameters": [
           {
@@ -32154,7 +32154,7 @@
       "post": {
         "callbacks": {},
         "deprecated": false,
-        "description": "Runs a sql.query input (same checks, same environment ClickHouse user and isolation) and returns the whole\nresult as `format` csv (RFC 4180, header row) or json ({columns, rows}): up to 99999 rows (`truncated` past\nthat) within 16 MiB of result data (larger results fail with query_limit; use exports.create for bulk\ndata). CSV text cells starting with = + - @ tab or CR get a leading ' (spreadsheet formula defusing). Needs\npii:read too. Not cached; recorded in sql.history and the audit log (query hash).\n",
+        "description": "Runs a sql.query input (same checks, same environment ClickHouse user and isolation) and returns the whole\nresult as `format` csv (RFC 4180, header row) or json ({columns, rows}): up to 99999 rows (`truncated` past\nthat) within 16 MiB of result data (larger results fail with query_limit; use exports.create for bulk\ndata). CSV text cells starting with = + - @ tab or CR get a leading ' (spreadsheet formula defusing). Needs\npii:read too. Not cached; recorded in sql.history and the audit log (read:sql.download, query hash; written by\nCommon.audit, so no audit_read flag).\n",
         "operationId": "sql.download",
         "parameters": [
           {
@@ -33279,6 +33279,122 @@
         "summary": "Get a download link for an ad-hoc export",
         "tags": [
           "exports"
+        ]
+      }
+    },
+    "/api/v1/environments/{env_id}/flags/{key}/state": {
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "The scripts' setState on the app API: enabled (false = kill switch) and/or rollout {rule_id?, percent 0..100}\nof one rule, in one new state version whose revision and audit entry keep comment. Without rule_id the rollout\ngoes to the only rule that splits traffic; rule_id \"$default\" is the default serve; a fixed-serve rule becomes a\nrollout of its variant. A change that changes nothing writes nothing. Scripts need allow_script_control on the\nflag and are refused where the environment requires approval for flags:write.\n",
+        "operationId": "flags.set_state",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Flag key",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "Flag key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "comment": {
+                    "description": "Why: kept in the revision log and the audit entry",
+                    "maxLength": 1000,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "description": "false = kill switch: serve off_variant",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "rollout": {
+                    "additionalProperties": false,
+                    "description": "Percentage of a rule's units that get its split: `rule_id` (a rule id, `$default` for the default serve, or omitted for the only rule with a rollout), `percent` 0..100",
+                    "properties": {
+                      "percent": {
+                        "maximum": 100,
+                        "minimum": 0,
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "rule_id": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "percent"
+                    ],
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "comment"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Flags.SetState.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvFlag"
+                }
+              }
+            },
+            "description": "Turn a flag on or off or change a rollout, with a comment"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Turn a flag on or off or change a rollout, with a comment",
+        "tags": [
+          "flags"
         ]
       }
     },

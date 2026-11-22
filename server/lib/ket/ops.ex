@@ -158,6 +158,7 @@ defmodule Ket.Ops do
     Ket.Ops.Flags.ListUserOverrides,
     Ket.Ops.Flags.Restore,
     Ket.Ops.Flags.RestoreRevision,
+    Ket.Ops.Flags.SetState,
     Ket.Ops.Flags.SetUserOverride,
     Ket.Ops.Flags.StaleReport,
     Ket.Ops.Flags.Toggle,
