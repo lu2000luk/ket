@@ -112,29 +112,31 @@ function Environments() {
                     <TableCell className="text-xs">
                       {s.updated_at ? formatDateTime(s.updated_at) : "—"}
                     </TableCell>
-                    <TableCell className="flex justify-end gap-1">
-                      {!here && (
-                        <>
-                          <Button
-                            size="xs"
-                            variant="ghost"
-                            aria-label={t("flags.compare_with", { env: e.name })}
-                            onClick={() => setCompare(e)}
-                          >
-                            {t("flags.compare")}
-                          </Button>
-                          {canWrite && (
+                    <TableCell>
+                      <div className="flex justify-end gap-1">
+                        {!here && (
+                          <>
                             <Button
                               size="xs"
-                              variant="outline"
-                              aria-label={t("flags.copy_from", { from: e.name, to: env.name })}
-                              onClick={() => setCopy(e)}
+                              variant="ghost"
+                              aria-label={t("flags.compare_with", { env: e.name })}
+                              onClick={() => setCompare(e)}
                             >
-                              {t("flags.copy_here")}
+                              {t("flags.compare")}
                             </Button>
-                          )}
-                        </>
-                      )}
+                            {canWrite && (
+                              <Button
+                                size="xs"
+                                variant="outline"
+                                aria-label={t("flags.copy_from", { from: e.name, to: env.name })}
+                                onClick={() => setCopy(e)}
+                              >
+                                {t("flags.copy_here")}
+                              </Button>
+                            )}
+                          </>
+                        )}
+                      </div>
                     </TableCell>
                   </>
                 )}
@@ -167,7 +169,11 @@ function Environments() {
       {copy && (
         <ReviewDialog
           open
-          onOpenChange={(o) => !o && setCopy(null)}
+          onOpenChange={(o) => {
+            if (o) return;
+            setCopy(null);
+            copyOp.reset();
+          }}
           title={t("flags.copy_title", { from: copy.name, to: env.name })}
           envId={env.id}
           envName={env.name}

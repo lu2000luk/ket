@@ -2,7 +2,7 @@
 // config, 05 §9) the optional JSON Schema every variant value must satisfy. Saved with `flags.update_definition`.
 import { createFileRoute } from "@tanstack/react-router";
 import { Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useFlag } from "@/components/flags/use-flag";
 import { JsonInput, ValueInput } from "@/components/flags/value-input";
 import {
@@ -43,6 +43,9 @@ function VariantsForm({ flag: f }: { flag: EnvFlag }) {
   const [members, setMembers] = useState((f.enum_values ?? []).join("\n"));
   const [schemaOn, setSchemaOn] = useState(f.value_schema !== null);
   const [schema, setSchema] = useState<unknown>(f.value_schema ?? { type: "object" });
+  // Stable row ids: validity and each row's local JSON text must follow the row, not its index, across removals.
+  const nextId = useRef(f.variants.length);
+  const [ids, setIds] = useState<number[]>(() => f.variants.map((_, i) => i));
   const [jsonOk, setJsonOk] = useState<Record<string, boolean>>({});
   const [confirm, setConfirm] = useState(false);
   const canWrite = can(project, "flags:write") && !f.archived_at;
@@ -63,7 +66,8 @@ function VariantsForm({ flag: f }: { flag: EnvFlag }) {
     variants.some((v) => !NAME.test(v.key)) && t("flags.problem_variant_key"),
     new Set(keys).size !== keys.length && t("flags.problem_variant_dup"),
     (variants.some((v) => !validValue(f.value_type, v.value, enumValues)) ||
-      Object.values(jsonOk).some((ok) => !ok)) &&
+      ids.some((id) => jsonOk[id] === false) ||
+      (f.value_type === "json" && schemaOn && jsonOk.schema === false)) &&
       t("flags.problem_variant_value"),
   ].filter(Boolean) as string[];
 
@@ -133,9 +137,8 @@ function VariantsForm({ flag: f }: { flag: EnvFlag }) {
               const label = t("flags.variant_n", { n: i + 1 });
               return (
                 <li
-                  // biome-ignore lint/suspicious/noArrayIndexKey: the keys themselves are being edited
-                  key={i}
-                  className="grid grid-cols-[12rem_1fr_auto] items-start gap-3 rounded-lg border p-3"
+                  key={ids[i]}
+                  className="grid min-w-0 grid-cols-1 items-start sm:grid-cols-[12rem_minmax(0,1fr)_auto] gap-3 rounded-lg border p-3"
                 >
                   <div className="flex flex-col gap-2">
                     <Input
@@ -158,7 +161,7 @@ function VariantsForm({ flag: f }: { flag: EnvFlag }) {
                       value={v.value}
                       members={enumValues}
                       onChange={(value) => setAt(i, { ...v, value })}
-                      onValidity={(ok) => setJsonOk((m) => ({ ...m, [i]: ok }))}
+                      onValidity={(ok) => setJsonOk((m) => ({ ...m, [ids[i] as number]: ok }))}
                     />
                     <Input
                       aria-label={t("flags.variant_description_of", { label })}
@@ -172,7 +175,10 @@ function VariantsForm({ flag: f }: { flag: EnvFlag }) {
                     variant="ghost"
                     aria-label={t("flags.variant_remove", { label })}
                     disabled={variants.length <= 1}
-                    onClick={() => setVariants((vs) => vs.filter((_, j) => j !== i))}
+                    onClick={() => {
+                      setVariants((vs) => vs.filter((_, j) => j !== i));
+                      setIds((xs) => xs.filter((_, j) => j !== i));
+                    }}
                   >
                     <Trash2 aria-hidden />
                   </Button>
@@ -184,7 +190,8 @@ function VariantsForm({ flag: f }: { flag: EnvFlag }) {
             <Button
               variant="outline"
               disabled={variants.length >= 20}
-              onClick={() =>
+              onClick={() => {
+                setIds((xs) => [...xs, nextId.current++]);
                 setVariants((vs) => [
                   ...vs,
                   {
@@ -200,8 +207,8 @@ function VariantsForm({ flag: f }: { flag: EnvFlag }) {
                               ? ""
                               : 0,
                   },
-                ])
-              }
+                ]);
+              }}
             >
               <Plus aria-hidden />
               {t("flags.add_variant")}

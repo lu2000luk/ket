@@ -45,7 +45,11 @@ export function ExposureChart({ rows }: { rows: ExposureRow[] }) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: cols holds days, variants and series
   useEffect(() => {
     if (table || !host.current || days.length === 0) return;
-    let plot: { destroy: () => void } | null = null;
+    let plot: {
+      destroy: () => void;
+      setSize: (s: { width: number; height: number }) => void;
+    } | null = null;
+    let ro: ResizeObserver | null = null;
     let gone = false;
     void (async () => {
       try {
@@ -57,20 +61,34 @@ export function ExposureChart({ rows }: { rows: ExposureRow[] }) {
         // no 2D canvas (tests, locked-down browsers): the table instead
         if (!document.createElement("canvas").getContext("2d")) return setDrawn(false);
         const css = getComputedStyle(document.documentElement);
-        const color = (i: number) => css.getPropertyValue(`--chart-${(i % COLORS) + 1}`).trim();
+        const token = (name: string) => css.getPropertyValue(name).trim() || undefined;
+        const color = (i: number) => token(`--chart-${(i % COLORS) + 1}`);
+        // uPlot draws axes black by default: theme them from the tokens so they read in dark mode too
+        const axis = {
+          stroke: token("--muted-foreground"),
+          grid: { stroke: token("--border"), width: 1 },
+          ticks: { stroke: token("--border"), width: 1 },
+        };
         plot = new uPlot(
           {
             width: host.current.clientWidth || 800,
             height: 240,
-            series: [
-              {},
-              ...variants.map((v, i) => ({ label: v, stroke: color(i) || undefined, width: 2 })),
+            // days are UTC midnights: label them in UTC, not the viewer's zone
+            tzDate: (ts: number) => uPlot.tzDate(new Date(ts * 1e3), "Etc/UTC"),
+            series: [{}, ...variants.map((v, i) => ({ label: v, stroke: color(i), width: 2 }))],
+            axes: [
+              axis,
+              { ...axis, values: (_u: unknown, ticks: number[]) => ticks.map(formatNumber) },
             ],
-            axes: [{}, { values: (_u: unknown, ticks: number[]) => ticks.map(formatNumber) }],
           },
           [days.map((d) => Date.parse(`${d}T00:00:00Z`) / 1000), ...series] as never,
           host.current,
         );
+        const el = host.current;
+        ro = new ResizeObserver(() => {
+          if (el.clientWidth > 0) plot?.setSize({ width: el.clientWidth, height: 240 });
+        });
+        ro.observe(el);
         setDrawn(true);
       } catch {
         setDrawn(false);
@@ -78,6 +96,7 @@ export function ExposureChart({ rows }: { rows: ExposureRow[] }) {
     })();
     return () => {
       gone = true;
+      ro?.disconnect();
       plot?.destroy();
     };
   }, [table, cols]);
@@ -87,8 +106,8 @@ export function ExposureChart({ rows }: { rows: ExposureRow[] }) {
   const showTable = table || !drawn;
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-center gap-2">
-        <p id={summaryId} className="text-muted-foreground text-sm">
+      <div className="flex items-start gap-2">
+        <p id={summaryId} className="min-w-0 break-words text-muted-foreground text-sm">
           {t("flags.exposure_summary", {
             total: formatNumber(total),
             days: days.length,
@@ -127,7 +146,13 @@ export function ExposureChart({ rows }: { rows: ExposureRow[] }) {
           </TableBody>
         </Table>
       ) : (
-        <div ref={host} role="img" aria-label={t("flags.exposures")} aria-describedby={summaryId} />
+        <div
+          ref={host}
+          className="min-w-0 overflow-hidden"
+          role="img"
+          aria-label={t("flags.exposures")}
+          aria-describedby={summaryId}
+        />
       )}
     </div>
   );

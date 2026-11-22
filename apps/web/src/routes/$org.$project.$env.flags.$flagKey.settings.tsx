@@ -142,7 +142,7 @@ function SettingsForm({ flag: f }: { flag: EnvFlag }) {
             )}
             <Field>
               <FieldLabel>{t("flags.owner")}</FieldLabel>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <Input
                   className="max-w-xs font-mono"
                   placeholder="mem_…"
@@ -185,20 +185,26 @@ function SettingsForm({ flag: f }: { flag: EnvFlag }) {
               <Button
                 disabled={problems.length > 0}
                 loading={save.isPending}
-                onClick={() =>
+                onClick={() => {
+                  const expires = form.lifecycle === "temporary" ? form.expires_on : "";
+                  // emptied fields are unset explicitly: an omitted field keeps its stored value
+                  const clear = [
+                    !form.owner_member_id && f.owner_member_id && "owner_member_id",
+                    !expires && f.expires_on && "expires_on",
+                    !form.description && f.description && "description",
+                  ].filter(Boolean);
                   save.mutate({
                     ...ids,
                     name: form.name.trim(),
-                    description: form.description,
                     lifecycle: form.lifecycle,
                     tags,
                     client_visible: form.client_visible,
+                    ...(form.description ? { description: form.description } : {}),
                     ...(form.owner_member_id ? { owner_member_id: form.owner_member_id } : {}),
-                    ...(form.lifecycle === "temporary" && form.expires_on
-                      ? { expires_on: form.expires_on }
-                      : {}),
-                  })
-                }
+                    ...(expires ? { expires_on: expires } : {}),
+                    ...(clear.length ? { clear } : {}),
+                  });
+                }}
               >
                 {t("common.save")}
               </Button>

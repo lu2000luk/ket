@@ -1,6 +1,6 @@
 // Flag screens (#102) against a mocked API client: list, create, targeting with KEX validation, dry run and save,
 // variants, settings, history, environments, test and usage.
-import { waitFor, within } from "@testing-library/react";
+import { act, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { OpInput, OpName } from "@/lib/api";
 import type { EnvFlag } from "@/lib/flags";
@@ -219,6 +219,7 @@ describe("flag targeting (05 §4.4)", () => {
         {
           env_id: "env_staging",
           key: "new-ui",
+          expected_version: 3,
           rules: [{ id: "r1", expr: 'user.props.plan == "pro"', serve: "on" }],
         },
       ]),
@@ -262,6 +263,74 @@ describe("flag targeting (05 §4.4)", () => {
     expect(await findByText("Total 60% (must be 100%)")).toBeTruthy();
     await user.click(await findByRole("button", { name: "Split evenly" }));
     expect(await findByText("Total 100% (must be 100%)")).toBeTruthy();
+  });
+
+  it("keeps a dirty draft on a newer version and carries only its changes over", async () => {
+    let current = flag();
+    const a = api({
+      "flags.get": () => current,
+      "flags.validate_expression": () => ({ valid: true, locality: "local", errors: [] }),
+      "flags.dry_run": () => ({ changes: {}, samples: [], changed: 0 }),
+      "flags.update": () => flag({ version: 6 }),
+    });
+    const { findByRole, findByText, queryByText, user, queryClient } = renderRoute(
+      "/acme/app/staging/flags/new-ui",
+      { api: a },
+    );
+    await user.click(await findByRole("switch", { name: /Track exposures/ }));
+    // the kill switch elsewhere bumps the version only: rebased silently
+    current = flag({ version: 4, enabled: false });
+    await act(() => queryClient.invalidateQueries({ queryKey: ["flags.get"] }));
+    expect(await findByText("version 4")).toBeTruthy();
+    expect(queryByText("This flag changed")).toBeNull();
+    // a rule saved elsewhere: the draft is kept, saving waits for a choice
+    current = flag({ version: 5, rules: [{ id: "r1", expr: "true", serve: "on" }] });
+    await act(() => queryClient.invalidateQueries({ queryKey: ["flags.get"] }));
+    expect(await findByText("This flag changed")).toBeTruthy();
+    expect((await findByRole("button", { name: "Review and save" })).hasAttribute("disabled")).toBe(
+      true,
+    );
+    await user.click(await findByRole("button", { name: "Keep my edits" }));
+    await waitFor(() => expect(queryByText("This flag changed")).toBeNull());
+    await user.click(await findByRole("button", { name: "Review and save" }));
+    const dialog = await findByRole("dialog");
+    const save = within(dialog).getByRole("button", { name: "Save to Staging" });
+    await waitFor(() => expect(save.hasAttribute("disabled")).toBe(false));
+    await user.click(save);
+    await waitFor(() =>
+      expect(callsOf(a, "flags.update")).toEqual([
+        { env_id: "env_staging", key: "new-ui", expected_version: 5, track_exposures: false },
+      ]),
+    );
+  });
+
+  it("waits for the dry run before the save can be confirmed", async () => {
+    const a = api({ "flags.dry_run": () => new Promise(() => {}) });
+    const { findByRole, user } = renderRoute("/acme/app/staging/flags/new-ui", { api: a });
+    await user.click(await findByRole("switch", { name: /Track exposures/ }));
+    await user.click(await findByRole("button", { name: "Review and save" }));
+    const dialog = await findByRole("dialog");
+    expect(
+      within(dialog).getByRole("button", { name: "Save to Staging" }).hasAttribute("disabled"),
+    ).toBe(true);
+  });
+
+  it("asks before leaving with unsaved targeting edits", async () => {
+    const { findByRole, user, router } = renderRoute("/acme/app/staging/flags/new-ui", {
+      api: api(),
+    });
+    await user.click(await findByRole("switch", { name: /Track exposures/ }));
+    await user.click(await findByRole("link", { name: "Variants" }));
+    let dialog = await findByRole("alertdialog");
+    expect(within(dialog).getByText("Leave without saving?")).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Keep editing" }));
+    expect(router.state.location.pathname).toBe("/acme/app/staging/flags/new-ui");
+    await user.click(await findByRole("link", { name: "Variants" }));
+    dialog = await findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Discard and leave" }));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/acme/app/staging/flags/new-ui/variants"),
+    );
   });
 
   it("is read-only without flags:write", async () => {
@@ -348,6 +417,48 @@ describe("flag definition", () => {
         variants: [{ key: "a", value: { x: 1 } }],
       }),
     );
+  });
+
+  it("forgets the validity of a removed variant", async () => {
+    const a = api({
+      "flags.get": () => flag({ value_type: "json", variants: [{ key: "a", value: { x: 1 } }] }),
+      "flags.update_definition": () => flag(),
+    });
+    const { findByRole, findByText, queryByText, user } = renderRoute(
+      "/acme/app/staging/flags/new-ui/variants",
+      { api: a },
+    );
+    await user.click(await findByRole("button", { name: "Add variant" }));
+    const value = await findByRole("textbox", { name: "Value of Variant 2" });
+    await user.clear(value);
+    await user.type(value, "{{");
+    expect(await findByText(/A variant value does not match the flag type/)).toBeTruthy();
+    await user.click(await findByRole("button", { name: "Remove Variant 2" }));
+    await waitFor(() =>
+      expect(queryByText(/A variant value does not match the flag type/)).toBeNull(),
+    );
+    expect((await findByRole("button", { name: "Save" })).hasAttribute("disabled")).toBe(false);
+  });
+
+  it("clears owner and expiry explicitly", async () => {
+    const a = api({
+      "flags.get": () =>
+        flag({ owner_member_id: "mem_9", expires_on: "2027-01-01", description: "Old" }),
+      "flags.update_definition": () => flag(),
+    });
+    const { findByRole, findByLabelText, user } = renderRoute(
+      "/acme/app/staging/flags/new-ui/settings",
+      { api: a },
+    );
+    await user.clear(await findByLabelText("Owner"));
+    await user.clear(await findByLabelText("Expires on"));
+    await user.click(await findByRole("button", { name: "Save" }));
+    await waitFor(() => expect(callsOf(a, "flags.update_definition")).toHaveLength(1));
+    const sent = callsOf(a, "flags.update_definition")[0];
+    expect(sent.clear).toEqual(["owner_member_id", "expires_on"]);
+    expect(sent).not.toHaveProperty("owner_member_id");
+    expect(sent).not.toHaveProperty("expires_on");
+    expect(sent.description).toBe("Old");
   });
 
   it("saves settings and archives", async () => {

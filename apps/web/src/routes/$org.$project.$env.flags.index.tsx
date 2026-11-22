@@ -213,10 +213,17 @@ function FlagList({ configOnly }: { configOnly: boolean }) {
                   <TableCell>
                     <Link
                       to={`${base}/${encodeURIComponent(f.key)}` as "/"}
-                      className="flex flex-col outline-none hover:underline focus-visible:underline"
+                      className="flex min-w-0 max-w-80 flex-col outline-none hover:underline focus-visible:underline"
                     >
-                      <span className="font-medium">{f.name || f.key}</span>
-                      <span className="font-mono text-muted-foreground text-xs">{f.key}</span>
+                      <span className="truncate font-medium" title={f.name || f.key}>
+                        {f.name || f.key}
+                      </span>
+                      <span
+                        className="truncate font-mono text-muted-foreground text-xs"
+                        title={f.key}
+                      >
+                        {f.key}
+                      </span>
                     </Link>
                   </TableCell>
                   <TableCell>
@@ -255,12 +262,14 @@ function FlagList({ configOnly }: { configOnly: boolean }) {
                       </TableCell>
                     );
                   })}
-                  <TableCell className="flex flex-wrap gap-1">
-                    {f.tags?.map((x) => (
-                      <Badge key={x} variant="secondary">
-                        {x}
-                      </Badge>
-                    ))}
+                  <TableCell>
+                    <div className="flex flex-wrap gap-1 max-w-60">
+                      {f.tags?.map((x) => (
+                        <Badge key={x} variant="secondary" className="max-w-40" title={x}>
+                          <span className="truncate">{x}</span>
+                        </Badge>
+                      ))}
+                    </div>
                   </TableCell>
                 </TableRow>
               );

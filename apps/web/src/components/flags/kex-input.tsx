@@ -57,11 +57,17 @@ export function KexInput({
   const result = expr === "" ? null : q.data;
   const error = result && !result.valid ? result.errors[0] : undefined;
 
-  // reported only when it changes, so a parent may store it without a render loop
-  const ok = expr === "" ? true : result ? result.valid : null;
+  // reported only when it changes, so a parent may store it without a render loop; an unchecked (pending,
+  // debouncing or failed) condition counts as not valid, so Review waits for the check
+  const ok =
+    value.trim() === ""
+      ? true
+      : expr !== value.trim() || q.isError || !result
+        ? false
+        : result.valid;
   const reported = useRef<boolean | null>(null);
   useEffect(() => {
-    if (ok === null || ok === reported.current) return;
+    if (ok === reported.current) return;
     reported.current = ok;
     onValidity?.(ok);
   }, [ok, onValidity]);

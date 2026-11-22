@@ -1,7 +1,7 @@
 // Targeting of a flag in this env (05 §2.1 flag_env_states, §4.4): off variant, prerequisites, individual targets,
 // KEX rules, the default rule with its rollout, bucketing and switches. Edits are a draft until "Review and save":
 // the review is `flags.dry_run`, the save `flags.update` with the changed fields only.
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useBlocker } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { Choice } from "@/components/flags/choice";
 import { PrereqEditor } from "@/components/flags/prereq-editor";
@@ -11,6 +11,15 @@ import { ServeEditor, serveValid } from "@/components/flags/serve-editor";
 import { inlineCount, MAX_INLINE, TargetsEditor } from "@/components/flags/targets-editor";
 import { useFlag } from "@/components/flags/use-flag";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogClose,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogPopup,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -54,14 +63,20 @@ function Editor({ flag: f }: { flag: EnvFlag }) {
   const dirty = Object.keys(patch).length > 0;
   const stale = base.version !== f.version;
 
-  // a newer version from elsewhere replaces a clean draft; a dirty one keeps it and says so
+  // Puts the draft's edits on top of the newer `f` (only the fields this draft changed are carried over).
+  const rebase = useCallback(() => {
+    setDraft({ ...editableState(f), ...statePatch(base, draft) });
+    setBase(f);
+  }, [f, base, draft]);
+
+  // A newer version from elsewhere: rebase silently when the draft is clean or only `enabled` changed (the kill
+  // switch bumps the version); otherwise keep the draft and ask.
   useEffect(() => {
     if (f.version === base.version) return;
-    if (Object.keys(statePatch(base, draft)).length === 0) {
-      setBase(f);
-      setDraft(editableState(f));
-    }
-  }, [f, base, draft]);
+    const clean = Object.keys(statePatch(base, draft)).length === 0;
+    const sameState = Object.keys(statePatch(f, editableState(base))).length === 0;
+    if (clean || sameState) rebase();
+  }, [f, base, draft, rebase]);
 
   const flags = useOpQuery<{ flags: EnvFlag[] }>("flags.list", { env_id: env.id, limit: 200 });
   const update = useOpMutation<EnvFlag>("flags.update", {
@@ -71,6 +86,12 @@ function Editor({ flag: f }: { flag: EnvFlag }) {
       setDraft(editableState(saved));
       toast.success(t("flags.saved", { env: env.name }));
     },
+  });
+
+  const blocker = useBlocker({
+    shouldBlockFn: () => dirty && canWrite && !update.isPending,
+    enableBeforeUnload: () => dirty && canWrite,
+    withResolver: true,
   });
 
   const onValidity = useCallback(
@@ -83,6 +104,7 @@ function Editor({ flag: f }: { flag: EnvFlag }) {
   const variants = f.variants.map((v) => v.key);
   const bucketKind = draft.bucket_by.startsWith("attr:") ? "attr" : draft.bucket_by;
   const problems = [
+    stale && t("flags.problem_stale"),
     Object.values(invalid).some(Boolean) && t("flags.problem_expr"),
     !draft.rules.every((r) => serveValid(ruleServe(r))) && t("flags.problem_rule_serve"),
     !serveValid(draft.default_serve) && t("flags.problem_default"),
@@ -93,13 +115,16 @@ function Editor({ flag: f }: { flag: EnvFlag }) {
   ].filter(Boolean) as string[];
 
   return (
-    <fieldset disabled={!canWrite} className="flex min-w-0 flex-col gap-4 pb-20">
+    <fieldset disabled={!canWrite} className="flex min-w-0 flex-col gap-4">
       <legend className="sr-only">{t("flags.tab_targeting")}</legend>
       {stale && (
         <Alert variant="warning">
           <AlertTitle>{t("flags.stale_title")}</AlertTitle>
           <AlertDescription>{t("flags.stale_body", { n: f.version })}</AlertDescription>
           <AlertAction>
+            <Button size="sm" onClick={rebase}>
+              {t("flags.stale_keep")}
+            </Button>
             <Button
               size="sm"
               variant="outline"
@@ -246,9 +271,9 @@ function Editor({ flag: f }: { flag: EnvFlag }) {
       {dirty && canWrite && (
         <section
           aria-label={t("flags.unsaved")}
-          className="fixed inset-x-0 bottom-0 z-10 flex items-center gap-3 border-t bg-background px-6 py-3 ps-66"
+          className="sticky bottom-4 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-background px-4 py-3 shadow-lg transition-[opacity,translate] duration-200 ease-out starting:translate-y-2 starting:opacity-0 motion-reduce:transition-opacity"
         >
-          <span className="font-medium text-sm">
+          <span className="min-w-0 break-words font-medium text-sm">
             {t("flags.unsaved_fields", { fields: Object.keys(patch).join(", ") })}
           </span>
           {problems.length > 0 && (
@@ -256,7 +281,7 @@ function Editor({ flag: f }: { flag: EnvFlag }) {
               {problems.join(" · ")}
             </span>
           )}
-          <div className="ms-auto flex gap-2">
+          <div className="ms-auto flex shrink-0 gap-2">
             <Button variant="outline" onClick={() => setDraft(editableState(base))}>
               {t("flags.discard")}
             </Button>
@@ -279,10 +304,31 @@ function Editor({ flag: f }: { flag: EnvFlag }) {
         flagKey={f.key}
         preview={{ changes: patch }}
         confirmLabel={t("flags.save_to", { env: env.name })}
-        onConfirm={() => update.mutate({ env_id: env.id, key: f.key, ...patch })}
+        onConfirm={() =>
+          update.mutate({ env_id: env.id, key: f.key, expected_version: base.version, ...patch })
+        }
         pending={update.isPending}
         error={update.error}
       />
+      <AlertDialog
+        open={blocker.status === "blocked"}
+        onOpenChange={(o) => !o && blocker.reset?.()}
+      >
+        <AlertDialogPopup>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("flags.leave_title")}</AlertDialogTitle>
+            <AlertDialogDescription>{t("flags.leave_body")}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogClose render={<Button variant="outline" />}>
+              {t("flags.leave_stay")}
+            </AlertDialogClose>
+            <Button variant="destructive" onClick={() => blocker.proceed?.()}>
+              {t("flags.leave_confirm")}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogPopup>
+      </AlertDialog>
     </fieldset>
   );
 }

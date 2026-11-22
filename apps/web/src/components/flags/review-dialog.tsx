@@ -119,7 +119,7 @@ export function ReviewDialog({
           ) : (
             <DiffView changes={q.data.changes} label={t("flags.review_changes")} />
           )}
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid gap-4 sm:grid-cols-2">
             <Field>
               <FieldLabel>{t("flags.sample_users")}</FieldLabel>
               <Input
@@ -170,11 +170,15 @@ export function ReviewDialog({
                 <TableBody>
                   {q.data.samples.map((s, i) => (
                     <TableRow key={s.app_user_id ?? `ctx-${i}`}>
-                      <TableCell className="font-mono text-xs">
+                      <TableCell className="break-all font-mono text-xs">
                         {s.app_user_id ?? JSON.stringify(s.context)}
                       </TableCell>
-                      <TableCell className="font-mono text-xs">{showResult(s.before)}</TableCell>
-                      <TableCell className="font-mono text-xs">{showResult(s.after)}</TableCell>
+                      <TableCell className="break-all font-mono text-xs">
+                        {showResult(s.before)}
+                      </TableCell>
+                      <TableCell className="break-all font-mono text-xs">
+                        {showResult(s.after)}
+                      </TableCell>
                       <TableCell>
                         {s.changed && <Badge variant="warning">{t("flags.changes")}</Badge>}
                       </TableCell>
@@ -196,7 +200,8 @@ export function ReviewDialog({
             variant={production ? "destructive" : "default"}
             onClick={onConfirm}
             loading={pending}
-            disabled={q.isError}
+            // the dry run must be shown (and current) before the change is confirmed
+            disabled={q.isPending || q.isFetching || q.isError}
           >
             {confirmLabel}
           </Button>

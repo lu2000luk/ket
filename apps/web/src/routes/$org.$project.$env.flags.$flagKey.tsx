@@ -43,7 +43,7 @@ function FlagLayout() {
   const f = q.data;
 
   return (
-    <div className="flex flex-col gap-4 p-6">
+    <div className="flex min-w-0 flex-col gap-4 p-4 sm:p-6">
       <Link
         to={base as "/"}
         className="flex items-center gap-1 text-muted-foreground text-sm hover:underline"
@@ -51,13 +51,13 @@ function FlagLayout() {
         <ChevronLeft aria-hidden className="size-4" />
         {t("flags.title")}
       </Link>
-      <header className="flex items-start gap-4">
+      <header className="flex flex-wrap items-start gap-4">
         <div className="flex min-w-0 flex-col gap-1">
-          <h1 className="truncate font-semibold text-2xl">
+          <h1 className="truncate font-semibold text-2xl" title={f?.name}>
             {f ? f.name : <Skeleton className="h-8 w-64" />}
           </h1>
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <code className="font-mono">{flagKey}</code>
+            <code className="break-all font-mono">{flagKey}</code>
             {f && (
               <>
                 <Badge variant="outline">{t(`flags.type_${f.value_type}` as MessageKey)}</Badge>
@@ -73,7 +73,11 @@ function FlagLayout() {
               </>
             )}
           </div>
-          {f?.description && <p className="text-muted-foreground text-sm">{f.description}</p>}
+          {f?.description && (
+            <p className="whitespace-pre-line break-words text-muted-foreground text-sm">
+              {f.description}
+            </p>
+          )}
         </div>
         {f && (
           <Label className="ms-auto flex shrink-0 items-center gap-2 rounded-lg border px-3 py-2">
@@ -88,13 +92,13 @@ function FlagLayout() {
           </Label>
         )}
       </header>
-      <nav aria-label={t("flags.sections")} className="flex gap-1 border-b">
+      <nav aria-label={t("flags.sections")} className="flex gap-1 overflow-x-auto border-b">
         {SECTIONS.map(([sub, label]) => (
           <Link
             key={sub}
             to={`${base}/${encodeURIComponent(flagKey)}${sub}` as "/"}
             activeOptions={{ exact: true }}
-            className="-mb-px border-transparent border-b-2 px-3 py-2 text-muted-foreground text-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            className="-mb-px shrink-0 whitespace-nowrap border-transparent border-b-2 px-3 py-2 text-muted-foreground text-sm outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
             activeProps={{ className: "border-primary! text-foreground!", "aria-current": "page" }}
           >
             {t(label)}

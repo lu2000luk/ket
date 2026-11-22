@@ -144,6 +144,10 @@ export const en = {
     "Lowercase letters, digits, _ . - ; starts with a letter or digit; at most 100. SDKs use it.",
   "flags.last_change": "Last change",
   "flags.last_days": "Last {n} days",
+  "flags.leave_body": "Your targeting edits in this environment are not saved and will be lost.",
+  "flags.leave_confirm": "Discard and leave",
+  "flags.leave_stay": "Keep editing",
+  "flags.leave_title": "Leave without saving?",
   "flags.lifecycle": "Lifecycle",
   "flags.lifecycle_help":
     "Temporary flags are expected to be removed; they show up in the stale report.",
@@ -212,6 +216,7 @@ export const en = {
   "flags.problem_no_variants": "At least one variant",
   "flags.problem_prereq": "Each prerequisite needs a flag and a variant",
   "flags.problem_rule_serve": "Each rule needs a variant or weights that sum to 100%",
+  "flags.problem_stale": "This flag changed: keep or discard your edits first",
   "flags.problem_tags": "At most 20 tags of up to 64 characters",
   "flags.problem_targets": "At most 1,000 inline ids: upload larger lists",
   "flags.problem_variant_dup": "Variant keys must be unique",
@@ -290,7 +295,8 @@ export const en = {
   "flags.split_even": "Split evenly",
   "flags.split_total": "Total {total} (must be 100%)",
   "flags.stale_body":
-    "Version {n} was saved elsewhere while you edited. Saving now overwrites the fields you changed.",
+    "Version {n} was saved elsewhere while you edited. Keep your edits on top of it (only the fields you changed are carried over), or discard them.",
+  "flags.stale_keep": "Keep my edits",
   "flags.stale_help":
     "Lifecycle of every live flag; stale flags without code references are safe to archive.",
   "flags.stale_none": "No flag has this status.",

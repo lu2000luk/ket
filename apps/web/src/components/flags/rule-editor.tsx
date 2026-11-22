@@ -1,5 +1,6 @@
 // `<RuleEditor>` (08 §2.1): ordered targeting rules, each a KEX condition and what it serves; first match wins.
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
@@ -15,6 +16,24 @@ export function nextRuleId(rules: Rule[]): string {
   let n = 1;
   while (taken.has(`r${n}`)) n++;
   return `r${n}`;
+}
+
+/** Moves focus after a row is added (its first field) or removed (the Add button), so it is never lost. */
+export function useRowFocus<T extends HTMLElement>(count: number) {
+  const list = useRef<T>(null);
+  const add = useRef<HTMLButtonElement>(null);
+  const next = useRef<"row" | "add" | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the row count changes
+  useEffect(() => {
+    const to = next.current;
+    next.current = null;
+    if (to === "add") add.current?.focus();
+    if (to === "row")
+      list.current
+        ?.querySelector<HTMLElement>(":scope > :last-child :is(input, button, [role=combobox])")
+        ?.focus();
+  }, [count]);
+  return { list, add, focus: (to: "row" | "add") => (next.current = to) };
 }
 
 export function RuleEditor({
@@ -33,6 +52,7 @@ export function RuleEditor({
   onChange: (rules: Rule[]) => void;
   onValidity: (id: string, ok: boolean) => void;
 }) {
+  const rows = useRowFocus<HTMLOListElement>(rules.length);
   const set = (i: number, r: Rule) => onChange(rules.map((x, j) => (j === i ? r : x)));
   const move = (i: number, d: -1 | 1) => {
     const next = [...rules];
@@ -43,7 +63,7 @@ export function RuleEditor({
   return (
     <div className="flex flex-col gap-3">
       {rules.length === 0 && <p className="text-muted-foreground text-sm">{t("flags.no_rules")}</p>}
-      <ol className="flex flex-col gap-3" aria-label={t("flags.rules")}>
+      <ol ref={rows.list} className="flex flex-col gap-3" aria-label={t("flags.rules")}>
         {rules.map((r, i) => {
           const label = t("flags.rule_n", { n: i + 1 });
           const id = r.id ?? `#${i}`;
@@ -86,6 +106,7 @@ export function RuleEditor({
                       aria-label={t("flags.rule_remove", { label })}
                       onClick={() => {
                         onValidity(id, true);
+                        rows.focus("add");
                         onChange(rules.filter((_, j) => j !== i));
                       }}
                     >
@@ -130,10 +151,12 @@ export function RuleEditor({
       </ol>
       <div>
         <Button
+          ref={rows.add}
           variant="outline"
-          onClick={() =>
-            onChange([...rules, { id: nextRuleId(rules), expr: "", serve: variants.at(-1) ?? "" }])
-          }
+          onClick={() => {
+            rows.focus("row");
+            onChange([...rules, { id: nextRuleId(rules), expr: "", serve: variants.at(-1) ?? "" }]);
+          }}
         >
           <Plus aria-hidden />
           {t("flags.add_rule")}

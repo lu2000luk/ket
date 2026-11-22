@@ -29,6 +29,8 @@ if (!monaco.languages.getLanguages().some((l) => l.id === "kex")) {
   });
 }
 
+const themeNow = () => (document.documentElement.classList.contains("dark") ? "vs-dark" : "vs");
+
 export interface CodeEditorProps {
   value: string;
   onChange: (value: string) => void;
@@ -60,11 +62,17 @@ export default function MonacoEditor({
       minimap: { enabled: false },
       scrollBeyondLastLine: false,
       fontSize: 13,
-      theme: document.documentElement.classList.contains("dark") ? "vs-dark" : "vs",
+      theme: themeNow(),
+      // a KEX condition sits mid-form: Tab moves focus on instead of indenting (Ctrl+M toggles it)
+      tabFocusMode: language === "kex",
     });
+    // follow the theme toggle (it flips the `dark` class on <html>)
+    const themes = new MutationObserver(() => monaco.editor.setTheme(themeNow()));
+    themes.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
     const sub = e.onDidChangeModelContent(() => changed.current(e.getValue()));
     editor.current = e;
     return () => {
+      themes.disconnect();
       sub.dispose();
       e.dispose();
       editor.current = null;

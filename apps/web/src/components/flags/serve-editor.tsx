@@ -1,6 +1,7 @@
 // What a rule (or the default) serves (05 §4.4): one variant, or a percentage rollout with variant weights. Rollout
 // and weights are stored as integers in 0..100000 (05 §4.1) and edited as percent with three decimals.
 
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -32,6 +33,10 @@ function PercentInput({
   units: number;
   onChange: (units: number) => void;
 }) {
+  const clamp = (n: number) => Math.min(FULL, Math.max(0, toUnits(n)));
+  // the typed text is kept while it means `units` (or is empty), so clearing to retype does not snap to 0
+  const [text, setText] = useState(String(toPercent(units)));
+  const shown = text === "" || clamp(Number(text)) === units ? text : String(toPercent(units));
   return (
     <div className="flex items-center gap-1">
       <Input
@@ -41,11 +46,13 @@ function PercentInput({
         max={100}
         step={0.001}
         className="w-24 text-end tabular-nums"
-        value={String(toPercent(units))}
+        value={shown}
         onChange={(e) => {
+          setText(e.target.value);
           const n = Number(e.target.value);
-          if (Number.isFinite(n)) onChange(Math.min(FULL, Math.max(0, toUnits(n))));
+          if (e.target.value !== "" && Number.isFinite(n)) onChange(clamp(n));
         }}
+        onBlur={() => setText(String(toPercent(units)))}
       />
       <span className="text-muted-foreground text-sm">%</span>
     </div>

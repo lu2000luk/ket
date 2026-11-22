@@ -126,39 +126,44 @@ function History() {
                   )}
                 </TableCell>
                 <TableCell>{formatDateTime(r.created_at)}</TableCell>
-                <TableCell className="font-mono text-xs">
+                <TableCell
+                  className="max-w-48 truncate font-mono text-xs"
+                  title={`${r.actor_kind}:${r.actor_id}`}
+                >
                   {r.actor_kind}:{r.actor_id}
                 </TableCell>
-                <TableCell className="text-sm">{r.comment ?? ""}</TableCell>
-                <TableCell className="flex justify-end gap-1">
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    aria-label={t("flags.show_changes_of", { v: r.version })}
-                    onClick={() => setSelected({ v: r.version, against: "previous" })}
-                  >
-                    {t("flags.show_changes")}
-                  </Button>
-                  {r.version !== latest && (
+                <TableCell className="max-w-80 break-words text-sm">{r.comment ?? ""}</TableCell>
+                <TableCell>
+                  <div className="flex justify-end gap-1">
                     <Button
                       size="xs"
                       variant="ghost"
-                      aria-label={t("flags.compare_current_of", { v: r.version })}
-                      onClick={() => setSelected({ v: r.version, against: "current" })}
+                      aria-label={t("flags.show_changes_of", { v: r.version })}
+                      onClick={() => setSelected({ v: r.version, against: "previous" })}
                     >
-                      {t("flags.compare_current")}
+                      {t("flags.show_changes")}
                     </Button>
-                  )}
-                  {!definition && r.version !== latest && can(project, "flags:write") && (
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      aria-label={t("flags.restore_version_of", { v: r.version })}
-                      onClick={() => setRestore(r.version)}
-                    >
-                      {t("flags.restore_version")}
-                    </Button>
-                  )}
+                    {r.version !== latest && (
+                      <Button
+                        size="xs"
+                        variant="ghost"
+                        aria-label={t("flags.compare_current_of", { v: r.version })}
+                        onClick={() => setSelected({ v: r.version, against: "current" })}
+                      >
+                        {t("flags.compare_current")}
+                      </Button>
+                    )}
+                    {!definition && r.version !== latest && can(project, "flags:write") && (
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        aria-label={t("flags.restore_version_of", { v: r.version })}
+                        onClick={() => setRestore(r.version)}
+                      >
+                        {t("flags.restore_version")}
+                      </Button>
+                    )}
+                  </div>
                 </TableCell>
               </TableRow>
             ))}
@@ -206,7 +211,11 @@ function History() {
       {restore !== null && (
         <ReviewDialog
           open
-          onOpenChange={(o) => !o && setRestore(null)}
+          onOpenChange={(o) => {
+            if (o) return;
+            setRestore(null);
+            restoreOp.reset();
+          }}
           title={t("flags.restore_title", { v: restore, env: env.name })}
           envId={env.id}
           envName={env.name}
