@@ -1,0 +1,297 @@
+{
+  "expect": {
+    "gm_gen": {
+      "body": {
+        "contents": [
+          {
+            "parts": [
+              {
+                "text": "Weather in Paris?"
+              }
+            ],
+            "role": "user"
+          },
+          {
+            "parts": [
+              {
+                "functionCall": {
+                  "args": {
+                    "city": "Paris"
+                  },
+                  "id": "toolu_1",
+                  "name": "get_weather"
+                },
+                "thoughtSignature": "skip_thought_signature_validator"
+              }
+            ],
+            "role": "model"
+          },
+          {
+            "parts": [
+              {
+                "functionResponse": {
+                  "id": "toolu_1",
+                  "name": "get_weather",
+                  "response": {
+                    "error": "service down"
+                  }
+                }
+              },
+              {
+                "text": "Try again?"
+              }
+            ],
+            "role": "user"
+          }
+        ],
+        "generationConfig": {
+          "maxOutputTokens": 4096,
+          "thinkingConfig": {
+            "includeThoughts": true,
+            "thinkingLevel": "low"
+          }
+        },
+        "toolConfig": {
+          "functionCallingConfig": {
+            "mode": "ANY"
+          }
+        },
+        "tools": [
+          {
+            "functionDeclarations": [
+              {
+                "description": "Weather by city",
+                "name": "get_weather",
+                "parametersJsonSchema": {
+                  "properties": {
+                    "city": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "city"
+                  ],
+                  "type": "object"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "notes": {
+        "clamped": [
+          "reasoning.max_tokens=low"
+        ],
+        "dropped": [],
+        "warnings": [
+          "parallel_tool_calls_ignored"
+        ]
+      }
+    },
+    "oa_chat": {
+      "body": {
+        "max_completion_tokens": 4096,
+        "messages": [
+          {
+            "content": "Weather in Paris?",
+            "role": "user"
+          },
+          {
+            "content": null,
+            "role": "assistant",
+            "tool_calls": [
+              {
+                "function": {
+                  "arguments": "{\"city\":\"Paris\"}",
+                  "name": "get_weather"
+                },
+                "id": "toolu_1",
+                "type": "function"
+              }
+            ]
+          },
+          {
+            "content": "service down",
+            "role": "tool",
+            "tool_call_id": "toolu_1"
+          },
+          {
+            "content": "Try again?",
+            "role": "user"
+          }
+        ],
+        "model": "gpt-4.1",
+        "parallel_tool_calls": false,
+        "tool_choice": "required",
+        "tools": [
+          {
+            "function": {
+              "description": "Weather by city",
+              "name": "get_weather",
+              "parameters": {
+                "properties": {
+                  "city": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "city"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "notes": {
+        "clamped": [],
+        "dropped": [
+          "reasoning.max_tokens"
+        ],
+        "warnings": []
+      }
+    },
+    "oa_resp": {
+      "body": {
+        "include": [
+          "reasoning.encrypted_content"
+        ],
+        "input": [
+          {
+            "content": [
+              {
+                "text": "Weather in Paris?",
+                "type": "input_text"
+              }
+            ],
+            "role": "user"
+          },
+          {
+            "arguments": "{\"city\":\"Paris\"}",
+            "call_id": "toolu_1",
+            "name": "get_weather",
+            "type": "function_call"
+          },
+          {
+            "call_id": "toolu_1",
+            "output": "service down",
+            "type": "function_call_output"
+          },
+          {
+            "content": [
+              {
+                "text": "Try again?",
+                "type": "input_text"
+              }
+            ],
+            "role": "user"
+          }
+        ],
+        "max_output_tokens": 4096,
+        "model": "gpt-5.5",
+        "parallel_tool_calls": false,
+        "reasoning": {
+          "effort": "low"
+        },
+        "store": false,
+        "tool_choice": "required",
+        "tools": [
+          {
+            "description": "Weather by city",
+            "name": "get_weather",
+            "parameters": {
+              "properties": {
+                "city": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "city"
+              ],
+              "type": "object"
+            },
+            "strict": false,
+            "type": "function"
+          }
+        ]
+      },
+      "notes": {
+        "clamped": [
+          "reasoning.max_tokens=low"
+        ],
+        "dropped": [],
+        "warnings": []
+      }
+    }
+  },
+  "input": {
+    "max_tokens": 4096,
+    "messages": [
+      {
+        "content": "Weather in Paris?",
+        "role": "user"
+      },
+      {
+        "content": [
+          {
+            "signature": "sig-an",
+            "thinking": "Need the tool.",
+            "type": "thinking"
+          },
+          {
+            "id": "toolu_1",
+            "input": {
+              "city": "Paris"
+            },
+            "name": "get_weather",
+            "type": "tool_use"
+          }
+        ],
+        "role": "assistant"
+      },
+      {
+        "content": [
+          {
+            "content": "service down",
+            "is_error": true,
+            "tool_use_id": "toolu_1",
+            "type": "tool_result"
+          },
+          {
+            "text": "Try again?",
+            "type": "text"
+          }
+        ],
+        "role": "user"
+      }
+    ],
+    "model": "ant/claude",
+    "thinking": {
+      "budget_tokens": 2048,
+      "type": "enabled"
+    },
+    "tool_choice": {
+      "disable_parallel_tool_use": true,
+      "type": "any"
+    },
+    "tools": [
+      {
+        "description": "Weather by city",
+        "input_schema": {
+          "properties": {
+            "city": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "city"
+          ],
+          "type": "object"
+        },
+        "name": "get_weather"
+      }
+    ]
+  },
+  "note": "tool_use / tool_result (with is_error) in user turns, any + disable_parallel_tool_use, budget_tokens thinking with a signed thinking block"
+}

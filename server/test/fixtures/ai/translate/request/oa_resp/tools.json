@@ -1,0 +1,354 @@
+{
+  "expect": {
+    "an_msg": {
+      "body": {
+        "max_tokens": 16000,
+        "messages": [
+          {
+            "content": "Weather in Paris?",
+            "role": "user"
+          },
+          {
+            "content": [
+              {
+                "id": "call_1",
+                "input": {
+                  "city": "Paris"
+                },
+                "name": "get_weather",
+                "type": "tool_use"
+              }
+            ],
+            "role": "assistant"
+          },
+          {
+            "content": [
+              {
+                "content": "21C",
+                "tool_use_id": "call_1",
+                "type": "tool_result"
+              },
+              {
+                "text": "Summarize",
+                "type": "text"
+              }
+            ],
+            "role": "user"
+          }
+        ],
+        "model": "claude-sonnet-5-5",
+        "output_config": {
+          "format": {
+            "schema": {
+              "additionalProperties": false,
+              "properties": {
+                "answer": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "answer"
+              ],
+              "type": "object"
+            },
+            "type": "json_schema"
+          }
+        },
+        "system": "Use tools.",
+        "tool_choice": {
+          "type": "any"
+        },
+        "tools": [
+          {
+            "description": "Weather by city",
+            "input_schema": {
+              "properties": {
+                "city": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "city"
+              ],
+              "type": "object"
+            },
+            "name": "get_weather",
+            "strict": true
+          }
+        ]
+      },
+      "notes": {
+        "clamped": [],
+        "dropped": [],
+        "warnings": []
+      }
+    },
+    "gm_gen": {
+      "body": {
+        "contents": [
+          {
+            "parts": [
+              {
+                "text": "Weather in Paris?"
+              }
+            ],
+            "role": "user"
+          },
+          {
+            "parts": [
+              {
+                "functionCall": {
+                  "args": {
+                    "city": "Paris"
+                  },
+                  "id": "call_1",
+                  "name": "get_weather"
+                },
+                "thoughtSignature": "skip_thought_signature_validator"
+              }
+            ],
+            "role": "model"
+          },
+          {
+            "parts": [
+              {
+                "functionResponse": {
+                  "id": "call_1",
+                  "name": "get_weather",
+                  "response": {
+                    "result": "21C"
+                  }
+                }
+              },
+              {
+                "text": "Summarize"
+              }
+            ],
+            "role": "user"
+          }
+        ],
+        "generationConfig": {
+          "responseJsonSchema": {
+            "additionalProperties": false,
+            "properties": {
+              "answer": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "answer"
+            ],
+            "type": "object"
+          },
+          "responseMimeType": "application/json"
+        },
+        "systemInstruction": {
+          "parts": [
+            {
+              "text": "Use tools."
+            }
+          ]
+        },
+        "toolConfig": {
+          "functionCallingConfig": {
+            "mode": "ANY"
+          }
+        },
+        "tools": [
+          {
+            "functionDeclarations": [
+              {
+                "description": "Weather by city",
+                "name": "get_weather",
+                "parametersJsonSchema": {
+                  "properties": {
+                    "city": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "city"
+                  ],
+                  "type": "object"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "notes": {
+        "clamped": [],
+        "dropped": [],
+        "warnings": []
+      }
+    },
+    "oa_chat": {
+      "body": {
+        "messages": [
+          {
+            "content": "Use tools.",
+            "role": "system"
+          },
+          {
+            "content": "Weather in Paris?",
+            "role": "user"
+          },
+          {
+            "content": null,
+            "role": "assistant",
+            "tool_calls": [
+              {
+                "function": {
+                  "arguments": "{\"city\":\"Paris\"}",
+                  "name": "get_weather"
+                },
+                "id": "call_1",
+                "type": "function"
+              }
+            ]
+          },
+          {
+            "content": "21C",
+            "role": "tool",
+            "tool_call_id": "call_1"
+          },
+          {
+            "content": "Summarize",
+            "role": "user"
+          }
+        ],
+        "model": "gpt-4.1",
+        "response_format": {
+          "json_schema": {
+            "name": "answer",
+            "schema": {
+              "additionalProperties": false,
+              "properties": {
+                "answer": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "answer"
+              ],
+              "type": "object"
+            },
+            "strict": true
+          },
+          "type": "json_schema"
+        },
+        "tool_choice": "required",
+        "tools": [
+          {
+            "function": {
+              "description": "Weather by city",
+              "name": "get_weather",
+              "parameters": {
+                "properties": {
+                  "city": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "city"
+                ],
+                "type": "object"
+              },
+              "strict": true
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "notes": {
+        "clamped": [],
+        "dropped": [],
+        "warnings": []
+      }
+    }
+  },
+  "input": {
+    "input": [
+      {
+        "content": "Use tools.",
+        "role": "developer"
+      },
+      {
+        "content": [
+          {
+            "text": "Weather in Paris?",
+            "type": "input_text"
+          }
+        ],
+        "role": "user"
+      },
+      {
+        "encrypted_content": "enc-1",
+        "id": "rs_1",
+        "summary": [
+          {
+            "text": "Need tool",
+            "type": "summary_text"
+          }
+        ],
+        "type": "reasoning"
+      },
+      {
+        "arguments": "{\"city\":\"Paris\"}",
+        "call_id": "call_1",
+        "name": "get_weather",
+        "type": "function_call"
+      },
+      {
+        "call_id": "call_1",
+        "output": "21C",
+        "type": "function_call_output"
+      },
+      {
+        "content": "Summarize",
+        "role": "user"
+      }
+    ],
+    "model": "oai/gpt",
+    "text": {
+      "format": {
+        "name": "answer",
+        "schema": {
+          "additionalProperties": false,
+          "properties": {
+            "answer": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "answer"
+          ],
+          "type": "object"
+        },
+        "strict": true,
+        "type": "json_schema"
+      }
+    },
+    "tool_choice": "required",
+    "tools": [
+      {
+        "description": "Weather by city",
+        "name": "get_weather",
+        "parameters": {
+          "properties": {
+            "city": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "city"
+          ],
+          "type": "object"
+        },
+        "strict": true,
+        "type": "function"
+      }
+    ]
+  },
+  "note": "message, reasoning (encrypted), function_call and function_call_output items; required tool_choice; json_schema text format"
+}

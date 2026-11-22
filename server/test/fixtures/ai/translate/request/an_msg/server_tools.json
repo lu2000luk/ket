@@ -1,0 +1,34 @@
+{
+  "expect": {
+    "gm_gen": {
+      "error": "unsupported_feature",
+      "message": "built-in / server tools only work with their own provider format (prv serves gm_gen); send ket-translation: lenient to drop it"
+    },
+    "oa_chat": {
+      "error": "unsupported_feature",
+      "message": "built-in / server tools only work with their own provider format (prv serves oa_chat); send ket-translation: lenient to drop it"
+    },
+    "oa_resp": {
+      "error": "unsupported_feature",
+      "message": "built-in / server tools only work with their own provider format (prv serves oa_resp); send ket-translation: lenient to drop it"
+    }
+  },
+  "input": {
+    "max_tokens": 100,
+    "messages": [
+      {
+        "content": "news?",
+        "role": "user"
+      }
+    ],
+    "model": "ant/claude",
+    "tools": [
+      {
+        "max_uses": 2,
+        "name": "web_search",
+        "type": "web_search_20250305"
+      }
+    ]
+  },
+  "note": "Anthropic server tools only work natively: 400 cross-format in strict"
+}

@@ -1,0 +1,57 @@
+event: response.created
+data: {"response":{"created_at":0,"id":"gm-9","model":"gemini-3-flash","object":"response","output":[],"status":"in_progress"},"sequence_number":0,"type":"response.created"}
+
+event: response.in_progress
+data: {"response":{"created_at":0,"id":"gm-9","model":"gemini-3-flash","object":"response","output":[],"status":"in_progress"},"sequence_number":1,"type":"response.in_progress"}
+
+event: response.output_item.added
+data: {"item":{"id":"rs_*","summary":[],"type":"reasoning"},"output_index":0,"sequence_number":2,"type":"response.output_item.added"}
+
+event: response.reasoning_summary_part.added
+data: {"item_id":"rs_*","output_index":0,"part":{"text":"","type":"summary_text"},"sequence_number":3,"summary_index":0,"type":"response.reasoning_summary_part.added"}
+
+event: response.reasoning_summary_text.delta
+data: {"delta":"Need a tool.","item_id":"rs_*","output_index":0,"sequence_number":4,"summary_index":0,"type":"response.reasoning_summary_text.delta"}
+
+event: response.reasoning_summary_text.done
+data: {"item_id":"rs_*","output_index":0,"sequence_number":5,"summary_index":0,"text":"Need a tool.","type":"response.reasoning_summary_text.done"}
+
+event: response.reasoning_summary_part.done
+data: {"item_id":"rs_*","output_index":0,"part":{"text":"Need a tool.","type":"summary_text"},"sequence_number":6,"summary_index":0,"type":"response.reasoning_summary_part.done"}
+
+event: response.output_item.done
+data: {"item":{"id":"rs_*","summary":[{"text":"Need a tool.","type":"summary_text"}],"type":"reasoning"},"output_index":0,"sequence_number":7,"type":"response.output_item.done"}
+
+event: response.output_item.added
+data: {"item":{"content":[],"id":"msg_*","role":"assistant","status":"in_progress","type":"message"},"output_index":1,"sequence_number":8,"type":"response.output_item.added"}
+
+event: response.content_part.added
+data: {"content_index":0,"item_id":"msg_*","output_index":1,"part":{"annotations":[],"text":"","type":"output_text"},"sequence_number":9,"type":"response.content_part.added"}
+
+event: response.output_text.delta
+data: {"content_index":0,"delta":"Checking.","item_id":"msg_*","output_index":1,"sequence_number":10,"type":"response.output_text.delta"}
+
+event: response.output_text.done
+data: {"content_index":0,"item_id":"msg_*","output_index":1,"sequence_number":11,"text":"Checking.","type":"response.output_text.done"}
+
+event: response.content_part.done
+data: {"content_index":0,"item_id":"msg_*","output_index":1,"part":{"annotations":[],"text":"Checking.","type":"output_text"},"sequence_number":12,"type":"response.content_part.done"}
+
+event: response.output_item.done
+data: {"item":{"content":[{"annotations":[],"text":"Checking.","type":"output_text"}],"id":"msg_*","role":"assistant","status":"completed","type":"message"},"output_index":1,"sequence_number":13,"type":"response.output_item.done"}
+
+event: response.output_item.added
+data: {"item":{"arguments":"","call_id":"fc-gm-9","id":"fc_fc-gm-9","name":"get_weather","status":"in_progress","type":"function_call"},"output_index":2,"sequence_number":14,"type":"response.output_item.added"}
+
+event: response.function_call_arguments.delta
+data: {"delta":"{\"city\":\"Paris\"}","item_id":"fc_fc-gm-9","output_index":2,"sequence_number":15,"type":"response.function_call_arguments.delta"}
+
+event: response.function_call_arguments.done
+data: {"arguments":"{\"city\":\"Paris\"}","item_id":"fc_fc-gm-9","output_index":2,"sequence_number":16,"type":"response.function_call_arguments.done"}
+
+event: response.output_item.done
+data: {"item":{"arguments":"{\"city\":\"Paris\"}","call_id":"fc-gm-9","id":"fc_fc-gm-9","name":"get_weather","status":"completed","type":"function_call"},"output_index":2,"sequence_number":17,"type":"response.output_item.done"}
+
+event: response.completed
+data: {"response":{"created_at":0,"id":"gm-9","model":"gemini-3-flash","object":"response","output":[{"id":"rs_*","summary":[{"text":"Need a tool.","type":"summary_text"}],"type":"reasoning"},{"content":[{"annotations":[],"text":"Checking.","type":"output_text"}],"id":"msg_*","role":"assistant","status":"completed","type":"message"},{"arguments":"{\"city\":\"Paris\"}","call_id":"fc-gm-9","id":"fc_fc-gm-9","name":"get_weather","status":"completed","type":"function_call"}],"status":"completed","usage":{"input_tokens":20,"input_tokens_details":{"cached_tokens":0},"output_tokens":10,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":30}},"sequence_number":18,"type":"response.completed"}
+

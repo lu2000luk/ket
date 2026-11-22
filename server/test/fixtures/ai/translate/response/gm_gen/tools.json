@@ -1,0 +1,166 @@
+{
+  "expect": {
+    "an_msg": {
+      "content": [
+        {
+          "signature": "",
+          "thinking": "Need the tool.",
+          "type": "thinking"
+        },
+        {
+          "id": "fc-gm-1",
+          "input": {
+            "city": "Paris"
+          },
+          "name": "get_weather",
+          "type": "tool_use"
+        }
+      ],
+      "id": "gm-2",
+      "model": "gemini-3-flash",
+      "role": "assistant",
+      "stop_reason": "tool_use",
+      "stop_sequence": null,
+      "type": "message",
+      "usage": {
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 0,
+          "ephemeral_5m_input_tokens": 0
+        },
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "input_tokens": 20,
+        "output_tokens": 10
+      }
+    },
+    "oa_chat": {
+      "choices": [
+        {
+          "finish_reason": "tool_calls",
+          "index": 0,
+          "logprobs": null,
+          "message": {
+            "content": null,
+            "reasoning": "Need the tool.",
+            "reasoning_details": [
+              {
+                "format": "unknown",
+                "index": 0,
+                "text": "Need the tool.",
+                "type": "reasoning.text"
+              },
+              {
+                "format": "google-gemini-v1",
+                "index": 0,
+                "signature": "sig-gm",
+                "text": "",
+                "type": "reasoning.text"
+              }
+            ],
+            "refusal": null,
+            "role": "assistant",
+            "tool_calls": [
+              {
+                "function": {
+                  "arguments": "{\"city\":\"Paris\"}",
+                  "name": "get_weather"
+                },
+                "id": "fc-gm-1",
+                "type": "function"
+              }
+            ]
+          }
+        }
+      ],
+      "created": 0,
+      "id": "gm-2",
+      "model": "gemini-3-flash",
+      "object": "chat.completion",
+      "usage": {
+        "completion_tokens": 10,
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "prompt_tokens": 20,
+        "prompt_tokens_details": {
+          "cache_write_tokens": 0,
+          "cached_tokens": 0
+        },
+        "total_tokens": 30
+      }
+    },
+    "oa_resp": {
+      "created_at": 0,
+      "error": null,
+      "id": "gm-2",
+      "model": "gemini-3-flash",
+      "object": "response",
+      "output": [
+        {
+          "id": "rs_*",
+          "summary": [
+            {
+              "text": "Need the tool.",
+              "type": "summary_text"
+            }
+          ],
+          "type": "reasoning"
+        },
+        {
+          "arguments": "{\"city\":\"Paris\"}",
+          "call_id": "fc-gm-1",
+          "id": "fc_fc-gm-1",
+          "name": "get_weather",
+          "status": "completed",
+          "type": "function_call"
+        }
+      ],
+      "status": "completed",
+      "usage": {
+        "input_tokens": 20,
+        "input_tokens_details": {
+          "cached_tokens": 0
+        },
+        "output_tokens": 10,
+        "output_tokens_details": {
+          "reasoning_tokens": 0
+        },
+        "total_tokens": 30
+      }
+    }
+  },
+  "input": {
+    "candidates": [
+      {
+        "content": {
+          "parts": [
+            {
+              "text": "Need the tool.",
+              "thought": true
+            },
+            {
+              "functionCall": {
+                "args": {
+                  "city": "Paris"
+                },
+                "id": "fc-gm-1",
+                "name": "get_weather"
+              },
+              "thoughtSignature": "sig-gm"
+            }
+          ],
+          "role": "model"
+        },
+        "finishReason": "STOP",
+        "index": 0
+      }
+    ],
+    "modelVersion": "gemini-3-flash",
+    "responseId": "gm-2",
+    "usageMetadata": {
+      "candidatesTokenCount": 10,
+      "promptTokenCount": 20,
+      "totalTokenCount": 30
+    }
+  }
+}
