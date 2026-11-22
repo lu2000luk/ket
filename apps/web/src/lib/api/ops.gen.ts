@@ -53,6 +53,7 @@ export const OPS = {
   "ai_providers.presets": ["GET", "/orgs/{org_id}/ai/provider-presets", "List AI provider presets"],
   "ai_providers.resolve": ["GET", "/environments/{env_id}/ai/resolve", "Resolve a direct AI model name"],
   "ai_providers.simulate_convert": ["POST", "/orgs/{org_id}/ai/providers/{id}/simulate_convert", "Dry-run a custom provider's conversion script"],
+  "ai_providers.templates": ["GET", "/orgs/{org_id}/ai/provider-templates", "List custom AI provider script templates"],
   "ai_providers.test": ["POST", "/orgs/{org_id}/ai/providers/{id}/test", "Test an AI provider"],
   "ai_providers.update": ["PATCH", "/orgs/{org_id}/ai/providers/{id}", "Update an AI provider"],
   "ai_rate_limits.create": ["POST", "/environments/{env_id}/ai/rate-limits", "Create an AI rate limit"],

@@ -2811,6 +2811,12 @@
                   "type": "object",
                   "x-struct": null,
                   "x-validate": null
+                },
+                "template": {
+                  "description": "custom presets: the script template (ai_providers.templates) to deploy first",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
                 }
               },
               "type": "object",
@@ -4141,6 +4147,161 @@
         "title": "CrashesSpoolStatusOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Crashes.SpoolStatus.Output",
+        "x-validate": null
+      },
+      "AiProvidersTemplatesOutput": {
+        "properties": {
+          "templates": {
+            "items": {
+              "properties": {
+                "base_url": {
+                  "description": "<placeholders> must be replaced",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "fixtures": {
+                  "description": "{name, input, expect}: ai_providers.simulate_convert inputs and what they produce",
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "note": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "preset": {
+                  "description": "the ai_providers.create preset to use with it",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "secrets": {
+                  "description": "project secrets the script reads",
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "settings": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "api_version": {
+                      "description": "anthropic-version (default 2023-06-01)",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "h2_ok": {
+                      "type": "boolean",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "no_train": {
+                      "description": "the provider does not train on prompts (provider.data_collection: deny)",
+                      "type": "boolean",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "probe_path": {
+                      "description": "path of the test GET, overriding the apiType's",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "region": {
+                      "description": "compliance region tag (06 §5.13)",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "stream_batch_ms": {
+                      "maximum": 250,
+                      "minimum": 1,
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "supports_rerank": {
+                      "description": "openai: the server exposes /rerank (Cohere/Jina/Voyage/vLLM shape)",
+                      "type": "boolean",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "supports_responses": {
+                      "type": "boolean",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "supports_stream": {
+                      "description": "custom: the script has convertStream",
+                      "type": "boolean",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "supports_video": {
+                      "description": "openai: the server exposes the OpenAI Videos job API",
+                      "type": "boolean",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "zdr": {
+                      "description": "zero data retention (OpenRouter provider.zdr routing filter)",
+                      "type": "boolean",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "slug": {
+                  "description": "the provider slug the script registers (its SLUG constant; rename both together)",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "source": {
+                  "description": "the TypeScript source to deploy as a js script",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiProvidersTemplatesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Providers.Templates.Output",
         "x-validate": null
       },
       "SqlSchemaOutput": {
@@ -22779,7 +22940,7 @@
     "/api/v1/orgs/{org_id}/ai/provider-presets": {
       "get": {
         "callbacks": {},
-        "description": "The shipped provider presets (OpenRouter, OpenAI, Anthropic, Google, Groq, Together, DeepSeek, xAI, Mistral,\nFireworks, vLLM, Ollama, LM Studio, Azure OpenAI, Bedrock Mantle): base_url, api_type, headers, auth and\nsettings that ai_providers.create's `preset` prefills. A preset is never referenced after the provider exists.\nA base_url with a <placeholder> (host, resource, region) must be replaced.\n",
+        "description": "The shipped provider presets (OpenRouter, OpenAI, Anthropic, Google, Groq, Together, DeepSeek, xAI, Mistral,\nFireworks, vLLM, Ollama, LM Studio, Azure OpenAI, Bedrock Mantle and Bedrock Runtime with an API key, plus the\ncustom Vertex AI and Bedrock SigV4 ones): base_url, api_type, headers, auth and settings that\nai_providers.create's `preset` prefills. A preset is never referenced after the provider exists. A base_url with\na <placeholder> (host, resource, region, project) must be replaced. A custom preset names its `template`\n(ai_providers.templates): deploy that script first and pass its script_id.\n",
         "operationId": "ai_providers.presets",
         "parameters": [
           {
@@ -47477,6 +47638,81 @@
         "tags": [
           "edge"
         ]
+      }
+    },
+    "/api/v1/orgs/{org_id}/ai/provider-templates": {
+      "get": {
+        "callbacks": {},
+        "description": "The shipped conversion-script templates for custom providers: Vertex AI (Gemini, Anthropic and OpenAI chat\nclients; a service-account key signs a self-signed JWT) and Amazon Bedrock Runtime with IAM credentials (AWS\nSigV4; Anthropic Messages through InvokeModel with the binary event stream decoded, OpenAI chat and Responses).\nEach has its TypeScript source, the provider slug it registers, the project secrets it reads, the preset to\ncreate the provider with, and simulate_convert fixtures (input plus the expected output) to test the deployed\nscript. Flow: create a js script from `source`, deploy it, then ai_providers.create with `preset` and\n`script_id`, then ai_providers.simulate_convert with a fixture's input.\n",
+        "operationId": "ai_providers.templates",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "an environment (`env_...`) of the project (implies project scope): create restricts the provider to it; update rotates the key or disables an org provider only there; list and test use it",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "an environment (`env_...`) of the project (implies project scope): create restricts the provider to it; update rotates the key or disables an org provider only there; list and test use it",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Project id (`prj_...`): project scope (its providers plus the inherited org ones); absent = org scope",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "Project id (`prj_...`): project scope (its providers plus the inherited org ones); absent = org scope",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiProvidersTemplatesOutput"
+                }
+              }
+            },
+            "description": "List custom AI provider script templates"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List custom AI provider script templates",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "ai:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/orgs/{org_id}/plugins/reload": {
