@@ -5,9 +5,15 @@ defmodule Ket.Vault.KMS do
 
     * `vault://<host>[:port]/<mount>/keys/<name>` (HashiCorp Vault transit, HTTPS; `vault+http://` for a dev
       server). Token: `VAULT_TOKEN`, optional `VAULT_NAMESPACE`. Kid `kms:vault:v<key version>`.
-    * `awskms://<key-arn>` (or an alias ARN). Region from the ARN; credentials `AWS_ACCESS_KEY_ID`,
-      `AWS_SECRET_ACCESS_KEY`, optional `AWS_SESSION_TOKEN`; endpoint `AWS_ENDPOINT_URL_KMS` / `AWS_ENDPOINT_URL`
-      when set (requests are SigV4-signed, `sigv4/6`). Kid `kms:aws`.
+    * `awskms://<key-arn>` (or an alias ARN). Region from the ARN; endpoint `AWS_ENDPOINT_URL_KMS` /
+      `AWS_ENDPOINT_URL` when set (requests are SigV4-signed, `sigv4/6`). Kid `kms:aws`. Credentials
+      (`aws_credentials/1`, the SDK default chain): `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / optional
+      `AWS_SESSION_TOKEN`; else a web identity (EKS IRSA: `AWS_WEB_IDENTITY_TOKEN_FILE` + `AWS_ROLE_ARN`, optional
+      `AWS_ROLE_SESSION_NAME`, STS `AssumeRoleWithWebIdentity`, `AWS_ENDPOINT_URL_STS`); else the ECS/EKS Pod
+      Identity container endpoint (`AWS_CONTAINER_CREDENTIALS_RELATIVE_URI` / `_FULL_URI`, token
+      `AWS_CONTAINER_AUTHORIZATION_TOKEN` or `_FILE`); else the EC2 instance role over IMDSv2
+      (`AWS_EC2_METADATA_SERVICE_ENDPOINT`, off with `AWS_EC2_METADATA_DISABLED=true`). Role credentials are cached
+      until 5 minutes before they expire.
     * `gcpkms://projects/<p>/locations/<l>/keyRings/<r>/cryptoKeys/<k>`. Token: `GOOGLE_OAUTH_ACCESS_TOKEN`, else
       the service-account key file in `GOOGLE_APPLICATION_CREDENTIALS` (JWT bearer grant), else the GCE/GKE
       metadata server; tokens are cached until a minute before they expire. Kid `kms:gcp:v<key version>`.
@@ -15,9 +21,7 @@ defmodule Ket.Vault.KMS do
   `config :ket, Ket.Vault, kms_endpoint: "http://127.0.0.1:port"` replaces the provider's endpoint (tests, a
   private endpoint). Calls go through `Ket.Egress` to the configured host only (an operator setting, so private
   and loopback hosts are allowed), 10 s timeout. Errors are `{:error, :kms_error}`, logged without key material.
-
-  shortcut: AWS instance-role / IRSA credentials are not fetched; pass static or session credentials in env vars
-  until an install needs the role chain.
+  `config :ket, Ket.Vault, aws_metadata_url:` / `aws_container_url:` replace the IMDS and ECS endpoints (tests).
   """
   alias Ket.Vault.Cache
 
@@ -166,20 +170,159 @@ defmodule Ket.Vault.KMS do
     url = String.trim_trailing(url, "/") <> "/"
     json = Jason.encode!(body)
 
-    creds = %{
-      access_key: System.get_env("AWS_ACCESS_KEY_ID", ""),
-      secret_key: System.get_env("AWS_SECRET_ACCESS_KEY", ""),
-      token: System.get_env("AWS_SESSION_TOKEN"),
-      region: k.region,
-      service: "kms"
-    }
-
     headers = [
       {"content-type", "application/x-amz-json-1.1"},
       {"x-amz-target", "TrentService." <> target}
     ]
 
-    post(url, sigv4("POST", url, headers, json, creds, DateTime.utc_now()), json)
+    with {:ok, creds} <- aws_credentials(k.region) do
+      creds = Map.merge(creds, %{region: k.region, service: "kms"})
+      post(url, sigv4("POST", url, headers, json, creds, DateTime.utc_now()), json)
+    end
+  end
+
+  @doc """
+  AWS credentials from the default chain (moduledoc): `{:ok, %{access_key, secret_key, token}}` or
+  `{:error, :kms_error}`. `region` picks the regional STS endpoint for a web identity.
+  """
+  @spec aws_credentials(String.t() | nil) :: {:ok, map()} | {:error, :kms_error}
+  def aws_credentials(region) do
+    case present(System.get_env("AWS_ACCESS_KEY_ID")) do
+      nil ->
+        Cache.token(:aws, fn -> aws_role(region) end)
+
+      akid ->
+        {:ok,
+         %{
+           access_key: akid,
+           secret_key: System.get_env("AWS_SECRET_ACCESS_KEY", ""),
+           token: present(System.get_env("AWS_SESSION_TOKEN"))
+         }}
+    end
+  end
+
+  defp aws_role(region) do
+    cond do
+      (file = present(System.get_env("AWS_WEB_IDENTITY_TOKEN_FILE"))) &&
+          present(System.get_env("AWS_ROLE_ARN")) ->
+        web_identity(file, region)
+
+      rel = present(System.get_env("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI")) ->
+        container(vault_conf(:aws_container_url, "http://169.254.170.2") <> rel)
+
+      full = present(System.get_env("AWS_CONTAINER_CREDENTIALS_FULL_URI")) ->
+        container(full)
+
+      System.get_env("AWS_EC2_METADATA_DISABLED") == "true" ->
+        {:error, :kms_error}
+
+      true ->
+        imds()
+    end
+  end
+
+  defp vault_conf(key, default), do: Application.get_env(:ket, Ket.Vault, [])[key] || default
+
+  # the token file path is an operator env var (EKS mounts it)
+  # sobelow_skip ["Traversal.FileModule"]
+  defp web_identity(file, region) do
+    sts =
+      present(System.get_env("AWS_ENDPOINT_URL_STS")) ||
+        if(region, do: "https://sts.#{region}.amazonaws.com", else: "https://sts.amazonaws.com")
+
+    form = fn jwt ->
+      URI.encode_query(%{
+        "Action" => "AssumeRoleWithWebIdentity",
+        "Version" => "2011-06-15",
+        "RoleArn" => System.get_env("AWS_ROLE_ARN"),
+        "RoleSessionName" => present(System.get_env("AWS_ROLE_SESSION_NAME")) || "ket",
+        "WebIdentityToken" => String.trim(jwt)
+      })
+    end
+
+    with {:ok, jwt} <- File.read(file),
+         {:ok, xml} <-
+           raw(
+             String.trim_trailing(sts, "/") <> "/",
+             "POST",
+             [{"content-type", "application/x-www-form-urlencoded"}],
+             form.(jwt)
+           ),
+         [akid, secret, token, exp] <-
+           Enum.map(~w(AccessKeyId SecretAccessKey SessionToken Expiration), &xml_field(xml, &1)),
+         true <- Enum.all?([akid, secret, token]) do
+      role_creds(akid, secret, token, exp)
+    else
+      _ -> {:error, :kms_error}
+    end
+  end
+
+  defp xml_field(xml, name) do
+    case Regex.run(~r{<#{name}>([^<]*)</#{name}>}, xml) do
+      [_, v] -> v
+      _ -> nil
+    end
+  end
+
+  defp container(url) do
+    with {:ok, auth} <- container_auth() do
+      url |> request("GET", auth, "") |> json_creds()
+    end
+  end
+
+  # the authorization token file is an operator env var (ECS/EKS Pod Identity)
+  # sobelow_skip ["Traversal.FileModule"]
+  defp container_auth do
+    case {present(System.get_env("AWS_CONTAINER_AUTHORIZATION_TOKEN")),
+          present(System.get_env("AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE"))} do
+      {t, _} when is_binary(t) ->
+        {:ok, [{"authorization", t}]}
+
+      {nil, f} when is_binary(f) ->
+        case File.read(f) do
+          {:ok, t} -> {:ok, [{"authorization", String.trim(t)}]}
+          _ -> {:error, :kms_error}
+        end
+
+      _ ->
+        {:ok, []}
+    end
+  end
+
+  defp imds do
+    base =
+      (vault_conf(:aws_metadata_url, nil) ||
+         present(System.get_env("AWS_EC2_METADATA_SERVICE_ENDPOINT")) || "http://169.254.169.254")
+      |> String.trim_trailing("/")
+
+    creds = base <> "/latest/meta-data/iam/security-credentials/"
+    ttl = [{"x-aws-ec2-metadata-token-ttl-seconds", "21600"}]
+
+    with {:ok, token} <- raw(base <> "/latest/api/token", "PUT", ttl, ""),
+         hdr = [{"x-aws-ec2-metadata-token", String.trim(token)}],
+         {:ok, roles} <- raw(creds, "GET", hdr, ""),
+         [role | _] <- String.split(roles, ~r/\s+/, trim: true) do
+      (creds <> role) |> request("GET", hdr, "") |> json_creds()
+    else
+      _ -> {:error, :kms_error}
+    end
+  end
+
+  defp json_creds({:ok, %{"AccessKeyId" => a, "SecretAccessKey" => s} = r})
+       when is_binary(a) and is_binary(s),
+       do: role_creds(a, s, r["Token"], r["Expiration"])
+
+  defp json_creds(_), do: {:error, :kms_error}
+
+  # cached until 5 minutes before the expiry (at least 30 s; an hour without one)
+  defp role_creds(akid, secret, token, exp) do
+    ttl =
+      case exp && DateTime.from_iso8601(exp) do
+        {:ok, t, _} -> max(DateTime.diff(t, DateTime.utc_now(), :millisecond) - 300_000, 30_000)
+        _ -> 3_600_000
+      end
+
+    {:ok, %{access_key: akid, secret_key: secret, token: token}, ttl}
   end
 
   defp gcp(k, action, body) do
@@ -260,20 +403,22 @@ defmodule Ket.Vault.KMS do
   defp post(url, headers, body), do: request(url, "POST", headers, body)
 
   defp request(url, method, headers, body) do
+    with {:ok, b} <- raw(url, method, headers, body) do
+      case Jason.decode(b) do
+        {:ok, map} when is_map(map) -> {:ok, map}
+        _ -> {:error, {:bad_body, 200}}
+      end
+    end
+  end
+
+  # a 2xx response body, else `{:error, {:status, s}}` or the transport error
+  defp raw(url, method, headers, body) do
     host = URI.parse(url).host
 
     case Ket.Egress.request(method, url, headers, body, timeout: 10_000, allow_hosts: [host]) do
-      {:ok, %{status: s, body: b}} when s in 200..299 ->
-        case Jason.decode(b) do
-          {:ok, map} when is_map(map) -> {:ok, map}
-          _ -> {:error, {:bad_body, s}}
-        end
-
-      {:ok, %{status: s}} ->
-        {:error, {:status, s}}
-
-      {:error, reason} ->
-        {:error, reason}
+      {:ok, %{status: s, body: b}} when s in 200..299 -> {:ok, b}
+      {:ok, %{status: s}} -> {:error, {:status, s}}
+      {:error, reason} -> {:error, reason}
     end
   end
 
