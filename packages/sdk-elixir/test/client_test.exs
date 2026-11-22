@@ -86,6 +86,55 @@ defmodule KetSdk.ClientTest do
     assert %{queued: 0, framed: 0, dropped: 0} = KetSdk.stats(name)
   end
 
+  test "set_consent records a decision; consent per event sets the bitmask", ctx do
+    name = start(ctx)
+
+    KetSdk.set_consent(name,
+      user_id: "u1",
+      purposes: %{analytics: true, marketing: false},
+      policy_version: "3"
+    )
+
+    KetSdk.capture(name, %{
+      event: "a",
+      user_id: "u1",
+      consent: %{analytics: true, personalization: true}
+    })
+
+    KetSdk.capture(name, %{event: "b", user_id: "u1"})
+    task = flush_async(name)
+    {from, req} = next_req()
+    lib = [{"$lib", "ket-elixir"}, {"$lib_version", "0.1.0"}]
+
+    states = %{
+      "analytics" => "granted",
+      "marketing" => "denied",
+      "personalization" => "denied",
+      "replay" => "denied",
+      "ai_logging" => "denied"
+    }
+
+    evs = [
+      %{
+        event: "$consent",
+        ts: @t0,
+        app_user_id: "u1",
+        context: lib,
+        consent: 0x4001,
+        properties: %{"purposes" => states, "source" => "api", "policy_version" => "3"}
+      },
+      %{event: "a", ts: @t0, app_user_id: "u1", context: lib, consent: 0x4005, properties: %{}},
+      %{event: "b", ts: @t0, app_user_id: "u1", context: lib, properties: %{}}
+    ]
+
+    # the client normalizes properties the same way before encoding
+    evs = Enum.map(evs, fn e -> e |> KetSdk.Limits.sanitize() |> elem(1) end)
+    assert body(req.body) == elem(Wire.encode_body(%{events: evs}), 0)
+    assert KetSdk.consent_bits(%{"analytics" => true, "ai_logging" => true}) == 0x4011
+    FakeAdapter.reply(from, {:ok, 200, [], "{}"})
+    Task.await(task)
+  end
+
   test "identify, alias and group map to their $ events", ctx do
     name = start(ctx)
     KetSdk.identify(name, user_id: "u1", anonymous_id: "a1", set: %{plan: "pro"})

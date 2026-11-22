@@ -72,6 +72,7 @@ defmodule KetSdk.Client do
       }
       |> put_opt(:uuid, c[:uuid])
       |> put_opt(:groups, c[:groups])
+      |> put_opt(:consent, c[:consent] && KetSdk.consent_bits(c[:consent]))
       |> Map.merge(extra)
 
     with {:ok, ev} <- check(cfg, Limits.sanitize(ev)),
