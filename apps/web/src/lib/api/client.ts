@@ -1,6 +1,6 @@
-// The dashboard's only way to the server (08 §2.6): Ops by name on /api/v1, plus the session/bootstrap routes.
-// shortcut: hand-written stand-in for the generated @ket/api client (#106); `op()` keeps its signature
-// (`api.op(name, input)`), so swapping the import in src/lib/api/index.ts is the whole migration.
+// The dashboard's only way to the server (08 §2.6): Ops by name through the generated @ket/api client (#106), plus
+// the session/bootstrap routes of KetWeb.Session. `OPS` (pnpm gen:ops) only adds the summaries the palette shows.
+import { Client, KetApiError, type OpName as KetOpName } from "@ket/api";
 import { OPS, type OpName } from "./ops.gen";
 
 export type { OpName };
@@ -102,36 +102,42 @@ export function createApi(opts: ApiOptions = {}): Api {
     }
   }
 
+  const ket = new Client({
+    baseUrl: base.replace(/\/api\/v1$/, ""),
+    fetch: f,
+    credentials: "same-origin",
+    csrfToken: () => csrf,
+  });
+
   return {
     request,
-    op<T>(name: OpName, input: OpInput = {}, ro?: RequestOpts) {
-      const [method, template] = OPS[name];
-      const rest: OpInput = { ...input };
-      let missing: string | undefined;
-      const path = template.replace(/\{(\w+)\}/g, (_m, k: string) => {
-        const v = rest[k];
-        delete rest[k];
-        if (v === undefined || v === null || v === "") missing ??= k;
-        return encodeURIComponent(String(v));
-      });
-      if (missing)
-        return Promise.reject(
-          new ApiError(400, "invalid_input", `${name}: ${missing} is required`),
-        );
-      if (method !== "GET" && method !== "DELETE") return request<T>(method, path, rest, ro);
-      const q = new URLSearchParams();
-      for (const [k, v] of Object.entries(rest)) {
-        if (v === undefined || v === null) continue;
-        // shortcut: arrays/objects go as JSON text; follow #106's query encoding once it is published
-        q.set(k, typeof v === "object" ? JSON.stringify(v) : String(v));
+    async op<T>(name: OpName, input: OpInput = {}, ro?: RequestOpts) {
+      const call = () =>
+        ket.op(name as KetOpName, input as never, { signal: ro?.signal }) as Promise<T>;
+      try {
+        return await call().catch(toApiError);
+      } catch (e) {
+        if (!(e instanceof ApiError)) throw e;
+        if (e.status === 401) opts.onUnauthenticated?.();
+        if (
+          e.code === "reauth_required" &&
+          opts.onReauthRequired &&
+          (await opts.onReauthRequired())
+        )
+          return call().catch(toApiError);
+        throw e;
       }
-      const qs = q.toString();
-      return request<T>(method, qs ? `${path}?${qs}` : path, undefined, ro);
     },
     setCsrf(token) {
       csrf = token;
     },
   };
+}
+
+/** A `KetApiError` of @ket/api as the dashboard's `ApiError` (client-side refusals keep status 400). */
+function toApiError(e: unknown): never {
+  if (e instanceof KetApiError) throw new ApiError(e.status || 400, e.code, e.message, e.details);
+  throw e;
 }
 
 export function isOpName(name: string): name is OpName {
