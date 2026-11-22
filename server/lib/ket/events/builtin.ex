@@ -31,7 +31,10 @@ defmodule Ket.Events.Builtin do
     "$app_backgrounded" => {[], []},
     "$deep_link_opened" => {[], ~w($url)},
     "$crash" => {[], []},
-    "$feedback" => {[], []},
+    "$feedback" =>
+      {[],
+       ~w($feedback_id kind source sentiment_value sentiment_score rating rating_scale category $crash_id
+             has_screenshot)},
     "$ai_request" => {[], []},
     "$ai_interaction" =>
       {~w($ai_conversation_id), ~w($ai_conversation_id $ai_message_id signal value)},

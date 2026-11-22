@@ -67,7 +67,7 @@ defmodule Ket.Webhooks do
                   experiment.srm_mismatch experiment.started experiment.stopped experiment.concluded
                   flag.rollout_halted flag.scheduled_change_failed approval.requested approval.decided flag.stale
                   flag.code_refs_removed flag.archive_ended flag.stale_digest flags.rules_changed policy.halted
-                  ai.budget.threshold)
+                  ai.budget.threshold feedback.created)
 
   @catalog %{
     "ai.budget.threshold" => %{
@@ -105,6 +105,27 @@ defmodule Ket.Webhooks do
         value: %{"plan" => "pro"},
         updated_at: "2026-11-21T10:00:00.000000Z",
         expires_at: nil
+      }
+    },
+    "feedback.created" => %{
+      description:
+        "Feedback was submitted (06 §3.2): the stored row after the feedback.submitted hook's effects, without " <>
+          "the contact email and the app's user ids (feedback.get with pii:read has them). Estimates are not sent.",
+      example: %{
+        id: "fbk_01h455vb4pex5vsknk084sn02q",
+        source: "widget",
+        kind: "bug",
+        status: "new",
+        message: "Coupon field does nothing",
+        rating: nil,
+        sentiment: %{value: "negative", label: "Negative", score: 0.0},
+        category: "checkout",
+        tags: ["coupon"],
+        url: "https://app.example.com/checkout",
+        user_id: "usr_01h455vb4pex5vsknk084sn02q",
+        crash_id: nil,
+        has_screenshot: true,
+        inserted_at: "2026-11-21T10:00:00.000000Z"
       }
     },
     "export.succeeded" => %{

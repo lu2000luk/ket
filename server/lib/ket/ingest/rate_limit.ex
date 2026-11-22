@@ -22,6 +22,7 @@ defmodule Ket.Ingest.RateLimit do
     sk: {20_000, 100_000},
     ip: {300, 1_500},
     crash: {1_000, 5_000},
+    feedback: {100, 100},
     webhook: {50, 200},
     flags_pk: {10_000, 50_000},
     flags_sk: {20_000, 100_000},
@@ -89,6 +90,22 @@ defmodule Ket.Ingest.RateLimit do
   def check_crash(env_id, cost \\ 1) do
     {rate, burst} = limit(:crash)
     take({:crash, env_id}, cost, rate, burst)
+  rescue
+    e in ArgumentError ->
+      if :ets.whereis(@table) == :undefined, do: :ok, else: reraise(e, __STACKTRACE__)
+  end
+
+  @doc """
+  Takes one feedback item (06 §3.2): from `who`'s bucket (the item's anonymous or app user id; 10 per minute,
+  burst 10, per env and node) when given, then the env's feedback bucket (100/s, burst 100; `rates: %{feedback:
+  ...}`). `{:error, seconds}` is the `Retry-After`.
+  """
+  @spec check_feedback(String.t(), String.t() | nil) :: :ok | {:error, pos_integer()}
+  def check_feedback(env_id, who) do
+    {rate, burst} = limit(:feedback)
+    # 10 per minute: a fractional per-second rate (millitokens per ms)
+    user = if who, do: take({:feedback_user, env_id, who}, 1, 10 / 60, 10), else: :ok
+    with :ok <- user, do: take({:feedback, env_id}, 1, rate, burst)
   rescue
     e in ArgumentError ->
       if :ets.whereis(@table) == :undefined, do: :ok, else: reraise(e, __STACKTRACE__)
