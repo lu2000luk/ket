@@ -113,14 +113,13 @@ defmodule Ket.Flags.Lifecycle do
       inactive: inactive,
       expired: expired,
       refs_removed: refs_removed
-    } =
-      signals(flag, states, ctx, u, changed, st, n_refs)
+    } = sig = signals(flag, states, ctx, u, changed, st, n_refs)
 
     status =
       label(
         flag.archived_at != nil,
         DateTime.diff(ctx.now, flag.inserted_at, :millisecond) < 7 * @day_ms,
-        flag.lifecycle == :temporary and (launched or inactive or expired or refs_removed),
+        stale_signal?(flag, sig),
         expired,
         launched,
         inactive
@@ -144,12 +143,18 @@ defmodule Ket.Flags.Lifecycle do
       dominant_variant: if(launched, do: u.top),
       last_change_at: changed,
       code_refs: n_refs,
-      safe_to_archive: status == "stale" and n_refs == 0 and (launched or inactive or expired),
+      safe_to_archive: safe_to_archive?(status, n_refs, sig),
       stale_since: st.stale_since,
       checked_at: st.checked_at
     }
     |> Map.merge(archive_window(flag, ctx.now))
   end
+
+  defp stale_signal?(flag, s),
+    do: flag.lifecycle == :temporary and (s.launched or s.inactive or s.expired or s.refs_removed)
+
+  defp safe_to_archive?(status, n_refs, s),
+    do: status == "stale" and n_refs == 0 and (s.launched or s.inactive or s.expired)
 
   defp signals(flag, states, ctx, u, changed, st, n_refs) do
     data = tracked?(flag, states) or ctx.usage.summaries

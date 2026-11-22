@@ -2,7 +2,7 @@ defmodule Ket.Ops.Flags.CancelRollout do
   @moduledoc "Op `flags.cancel_rollout` (05 §5.1, §16)."
 
   alias Ket.Flags.Rollouts
-  alias Ket.Ops.Flags.RolloutPlan
+  alias Ket.Ops.Flags.{RolloutPlan, SetState}
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -47,7 +47,7 @@ defmodule Ket.Ops.Flags.CancelRollout do
   def run(actor, input, opts) do
     env_id = opts[:target].env_id
 
-    with :ok <- Ket.Ops.Flags.SetState.script_gate(actor, input.key, opts[:target]),
+    with :ok <- SetState.script_gate(actor, input.key, opts[:target]),
          {:ok, old} <- Rollouts.get(env_id, RolloutPlan.ref(input)),
          {:ok, p} <- Rollouts.cancel(env_id, RolloutPlan.ref(input), actor, input.comment) do
       {:ok, RolloutPlan.render(p),

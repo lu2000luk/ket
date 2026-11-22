@@ -261,6 +261,10 @@ defmodule Ket.Scripts.Bridge.Dispatch do
     deadline_exceeded: :deadline_exceeded
   }
 
+  # a gated write stored as an approval request (Ket.Ops.Approvals): refused like set_state's own gate, with the request
+  defp error(%Error{code: :approval_required, message: msg, details: d}),
+    do: {:error, :forbidden_capability, msg, Map.put(d || %{}, :reason, "approval_required")}
+
   defp error(%Error{code: code, message: msg, details: d}) do
     case Map.fetch(@codes, code) do
       {:ok, c} -> {:error, c, msg, if(d in [nil, %{}], do: nil, else: d)}

@@ -494,7 +494,9 @@ defmodule Ket.Webhooks.IncomingTest do
       bad = bad ++ [post(other.id, @body, std(other.secret, @body))]
 
       assert Enum.map(bad, & &1.status) == List.duplicate(401, 6)
-      assert bad |> Enum.map(& &1.resp_body) |> Enum.uniq() |> length() == 1
+      # the same body but for its own request id
+      bodies = Enum.map(bad, &(&1.resp_body |> Jason.decode!() |> Map.delete("request_id")))
+      assert bodies |> Enum.uniq() |> length() == 1
       assert jobs() == []
 
       assert_received {:telemetry, [:ket, :webhooks, :incoming, :rejected],

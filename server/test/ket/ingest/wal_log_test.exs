@@ -49,7 +49,7 @@ defmodule Ket.Ingest.WAL.LogTest do
   end
 
   defp flip(path, at) do
-    <<pre::binary-size(at), b, rest::binary>> = File.read!(path)
+    <<pre::binary-size(^at), b, rest::binary>> = File.read!(path)
     File.write!(path, <<pre::binary, bxor(b, 1), rest::binary>>)
   end
 
@@ -119,8 +119,12 @@ defmodule Ket.Ingest.WAL.LogTest do
           Stream.iterate(1, &(&1 + 1))
           |> Enum.find(fn i ->
             case Log.append("env", [{w, i}]) do
-              {:ok, pos} -> send(test, {:acked, {pos, "env", [{w, i}]}}) && false
-              {:error, _} -> true
+              {:ok, pos} ->
+                send(test, {:acked, {pos, "env", [{w, i}]}})
+                false
+
+              {:error, _} ->
+                true
             end
           end)
         end)

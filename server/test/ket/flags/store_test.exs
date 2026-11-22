@@ -94,7 +94,7 @@ defmodule Ket.Flags.StoreTest do
       assert invalid(create(c, %{key: String.duplicate("a", 101)})) == "key"
       assert {:ok, _} = create(c, %{key: "a" <> String.duplicate("b", 99)})
       assert invalid(create(c, %{key: "g", name: ""})) == "name"
-      assert invalid(create(c, %{key: "g", value_type: "branch"})) == "value_type"
+      assert invalid(create(c, %{key: "g", value_type: "color"})) == "value_type"
       assert invalid(create(c, %{key: "g", value_type: nil})) == "value_type"
       assert invalid(create(c, %{key: "g", lifecycle: "forever"})) == "lifecycle"
       assert invalid(create(c, %{key: "g", tags: List.duplicate("t", 21)})) == "tags"

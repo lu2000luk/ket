@@ -7,6 +7,7 @@
       "!**/*.md",
       "!**/routeTree.gen.ts",
       "!packages/api-client/src/generated.ts",
+      "!apps/web/src/lib/api/ops.gen.ts",
       "!packages/script-types/index.d.ts",
       "!runtime/host/host.js",
       "!server/priv/runtime/script-runtime",

@@ -3,6 +3,7 @@ defmodule KetWeb.OpsRouterTest do
   # Shares the key cache, the rate-limit table and the app env: not async.
   use Ket.RepoCase, async: false
 
+  alias Ket.Accounts.Limiter
   alias Ket.Ingest.RateLimit
   alias Ket.{Keys, Ops, Tenancy}
   alias KetWeb.OpsRouter
@@ -121,7 +122,7 @@ defmodule KetWeb.OpsRouterTest do
 
   describe "dashboard session cookie" do
     setup c do
-      Ket.Accounts.Limiter.reset()
+      Limiter.reset()
       org_id = Tenancy.get_project(c.prj).org_id
 
       m =

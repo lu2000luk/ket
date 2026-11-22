@@ -127,7 +127,7 @@ defmodule KetWeb.ApiSpec do
       "x-ket-dry-run" => op.dry_run,
       "x-ket-idempotent" => op.idempotent,
       "x-ket-long-running" => op.long_running,
-      "x-ket-page" => page(input, op.output.schema()),
+      "x-ket-page" => page(input, op.output.schema(), op.page_items),
       "x-ket-sunset" =>
         op.deprecated && op.deprecated[:sunset] && Date.to_iso8601(op.deprecated.sunset)
     }
@@ -136,18 +136,25 @@ defmodule KetWeb.ApiSpec do
 
   @doc """
   The page shape of a list Op (01 §9.4: `limit`/`after` in, the items array plus `next` out): `%{"items" => key,
-  "cursor" => "next"}`, nil for other Ops.
+  "cursor" => "next"}`, nil for other Ops. `items` (the Op's `page_items`) names the paged array when the output
+  has several.
   """
-  def page(%Schema{properties: in_props}, %Schema{properties: out_props}) do
-    arrays =
-      for {k, s} <- out_props || %{}, array?(s), do: to_string(k)
+  def page(input, output, items \\ nil)
 
-    if Map.has_key?(in_props || %{}, :after) and Map.has_key?(out_props || %{}, :next) and
-         length(arrays) == 1,
-       do: %{"items" => hd(arrays), "cursor" => "next"}
+  def page(%Schema{properties: in_props}, %Schema{properties: out_props}, items) do
+    arrays = for {k, s} <- out_props || %{}, array?(s), do: to_string(k)
+
+    if Map.has_key?(in_props || %{}, :after) and Map.has_key?(out_props || %{}, :next),
+      do: paged(items, arrays)
   end
 
-  def page(_input, _output), do: nil
+  def page(_input, _output, _items), do: nil
+
+  defp paged(nil, [one]), do: %{"items" => one, "cursor" => "next"}
+  defp paged(nil, _arrays), do: nil
+
+  defp paged(key, arrays),
+    do: if(to_string(key) in arrays, do: %{"items" => to_string(key), "cursor" => "next"})
 
   defp array?(%Schema{type: :array}), do: true
   defp array?(mod) when is_atom(mod) and mod not in [nil, true, false], do: array?(mod.schema())

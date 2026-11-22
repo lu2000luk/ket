@@ -101,23 +101,15 @@ defmodule Ket.Scripts.BranchRouting do
         [sp, hp] -> {sp, hp}
       end
 
-    cond do
-      not glob?(sp, slug) ->
-        nil
-
-      # a hook and its .background twin are one hook for scoping
-      hp != nil and not (glob?(hp, hook) or glob?(hp, Events.normalize(hook))) ->
-        nil
-
-      true ->
-        case {not String.contains?(sp, "*"), hp != nil and not String.contains?(hp, "*")} do
-          {true, true} -> 3
-          {true, false} -> 2
-          {false, true} -> 1
-          {false, false} -> 0
-        end
-    end
+    if glob?(sp, slug) and hook_match?(hp, hook),
+      do: exact(sp) * 2 + if(hp != nil and exact(hp) == 1, do: 1, else: 0)
   end
+
+  # a hook and its .background twin are one hook for scoping
+  defp hook_match?(nil, _hook), do: true
+  defp hook_match?(hp, hook), do: glob?(hp, hook) or glob?(hp, Events.normalize(hook))
+
+  defp exact(pattern), do: if(String.contains?(pattern, "*"), do: 0, else: 1)
 
   @doc "Whether `s` matches glob `pattern`: `*` matches any run of characters, nothing else is special."
   @spec glob?(String.t(), String.t()) :: boolean()
@@ -332,15 +324,17 @@ defmodule Ket.Scripts.BranchRouting do
           do: ["warning: #{env.slug} branch flags still name #{b}: #{Enum.join(naming, ", ")}"],
           else: []
 
-      if Enum.any?(flags, &(&1.enabled and b in names(served(&1)))) do
-        case sync(actor, project, env, source: source, message: "#{b} moved") do
-          {:ok, lines} -> {:cont, {:ok, acc ++ warn ++ lines}}
-          {:error, e} -> {:halt, {:error, "branch routing in #{env.slug} failed: #{e.message}"}}
-        end
-      else
-        {:cont, {:ok, acc ++ warn}}
-      end
+      if Enum.any?(flags, &(&1.enabled and b in names(served(&1)))),
+        do: resync(actor, project, env, b, source, acc ++ warn),
+        else: {:cont, {:ok, acc ++ warn}}
     end)
+  end
+
+  defp resync(actor, project, env, b, source, acc) do
+    case sync(actor, project, env, source: source, message: "#{b} moved") do
+      {:ok, lines} -> {:cont, {:ok, acc ++ lines}}
+      {:error, e} -> {:halt, {:error, "branch routing in #{env.slug} failed: #{e.message}"}}
+    end
   end
 
   @doc """

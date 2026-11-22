@@ -190,7 +190,13 @@ defmodule Ket.Keys.Cache do
 
   defp upsert_usage(taken) do
     now = DateTime.utc_now()
-    ids = taken |> Enum.map(&elem(elem(&1, 0), 0)) |> Enum.uniq()
+    # a malformed id would fail the cast of the whole batch (and come back on every flush)
+    ids =
+      taken
+      |> Enum.map(&elem(elem(&1, 0), 0))
+      |> Enum.uniq()
+      |> Enum.filter(&match?({:ok, _}, Ket.ID.decode(&1, "key")))
+
     # a key row that is gone would fail the whole batch on the foreign key
     live =
       from(k in Key, where: k.id in ^ids, select: k.id)
@@ -304,10 +310,14 @@ defmodule Ket.Keys.Cache do
   On failure the values go back into the table for the next flush.
   """
   def flush do
-    case :ets.tab2list(@used) do
-      [] -> 0
-      entries -> write_used(entries)
-    end
+    {entries, bad} =
+      @used
+      |> :ets.tab2list()
+      |> Enum.split_with(&match?({:ok, _}, Ket.ID.decode(elem(&1, 0), "key")))
+
+    # a malformed id would fail the cast of the whole update (and come back on every flush)
+    Enum.each(bad, &:ets.delete_object(@used, &1))
+    if entries == [], do: 0, else: write_used(entries)
   rescue
     ArgumentError -> 0
   end

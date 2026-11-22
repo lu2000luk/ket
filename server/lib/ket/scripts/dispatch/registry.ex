@@ -87,42 +87,9 @@ defmodule Ket.Scripts.Dispatch.Registry do
              is_integer(v) do
     parsed = for {id, [_ | _] = hs} <- hooks, do: {id, hs, HookCatalog.parse_id(id)}
 
-    routing =
-      for {id, per_slug} <- Map.get(registry, :routing) || %{},
-          map_size(per_slug) > 0,
-          {:ok, x} <- [HookCatalog.parse_id(id)],
-          into: %{},
-          do: {id, {x.family, x.variant, per_slug}}
-
     case Enum.find(parsed, &match?({_, _, {:error, _}}, &1)) do
-      {_, _, error} ->
-        error
-
-      nil ->
-        compiled = %{
-          project_id: p,
-          org_id: o,
-          # 03 §6.2 rule 1: priority ascending, then script slug
-          hooks:
-            Map.new(parsed, fn {id, hs, {:ok, x}} ->
-              {id,
-               {x.family, x.variant, Enum.sort_by(hs, &{Map.get(&1, :priority, 0), &1.script})}}
-            end),
-          events:
-            MapSet.new(
-              for({_, _, {:ok, %{family: "events.trigger", key: k}}} <- parsed, do: k) ++
-                for(
-                  {id, {"events.trigger", _, _}} <- routing,
-                  {:ok, %{key: k}} <- [HookCatalog.parse_id(id)],
-                  do: k
-                )
-            ),
-          routing: routing
-        }
-
-        put(env_id, v, compiled)
-        broadcast({:scripts_registry, env_id, v, compiled})
-        :ok
+      {_, _, error} -> error
+      nil -> install_parsed(env_id, v, p, o, parsed, routing(registry))
     end
   end
 
@@ -130,6 +97,40 @@ defmodule Ket.Scripts.Dispatch.Registry do
     do:
       {:error,
        Ket.Error.new(:invalid_input, "a registry needs version, project_id, org_id and hooks")}
+
+  defp routing(registry) do
+    for {id, per_slug} <- Map.get(registry, :routing) || %{},
+        map_size(per_slug) > 0,
+        {:ok, x} <- [HookCatalog.parse_id(id)],
+        into: %{},
+        do: {id, {x.family, x.variant, per_slug}}
+  end
+
+  defp install_parsed(env_id, v, p, o, parsed, routing) do
+    compiled = %{
+      project_id: p,
+      org_id: o,
+      # 03 §6.2 rule 1: priority ascending, then script slug
+      hooks:
+        Map.new(parsed, fn {id, hs, {:ok, x}} ->
+          {id, {x.family, x.variant, Enum.sort_by(hs, &{Map.get(&1, :priority, 0), &1.script})}}
+        end),
+      events:
+        MapSet.new(
+          for({_, _, {:ok, %{family: "events.trigger", key: k}}} <- parsed, do: k) ++
+            for(
+              {id, {"events.trigger", _, _}} <- routing,
+              {:ok, %{key: k}} <- [HookCatalog.parse_id(id)],
+              do: k
+            )
+        ),
+      routing: routing
+    }
+
+    put(env_id, v, compiled)
+    broadcast({:scripts_registry, env_id, v, compiled})
+    :ok
+  end
 
   # the newer of two versions wins (an equal one replaces: a re-install of the same version is a reload)
   defp put(env_id, v, compiled) do
@@ -253,13 +254,16 @@ defmodule Ket.Scripts.Dispatch.Registry do
 
         for {slug, e} <- per_slug,
             not MapSet.member?(slugs, slug),
-            h <- Enum.take(for({_, %{} = h} <- Enum.sort(e.branches), do: h), 1),
+            h <- first_branch(e.branches),
             do: h
 
       nil ->
         []
     end
   end
+
+  # the first live branch handler (by branch name), as a 0..1 list
+  defp first_branch(branches), do: Enum.take(for({_, %{} = h} <- Enum.sort(branches), do: h), 1)
 
   @doc false
   # every branch handler of the hook (durable retries find their deployment among them)
@@ -287,7 +291,7 @@ defmodule Ket.Scripts.Dispatch.Registry do
           for {"http.route:" <> _ = id, {_, :sync, per_slug}} <- env[:routing] || %{},
               not MapSet.member?(ids, id),
               %{branches: bs} <- [per_slug[script]],
-              h <- Enum.take(for({_, %{} = h} <- Enum.sort(bs), do: h), 1),
+              h <- first_branch(bs),
               do: {id, h}
 
         own ++ branch

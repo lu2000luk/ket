@@ -8,6 +8,7 @@ defmodule KetWeb.CV1ScriptsTest do
   import Plug.Test
 
   alias Ket.{Actor, Computed, Keys, Tenancy}
+  alias Ket.Flags.{Snapshot, Store}
   alias Ket.Ingest.{Inflight, RateLimit}
   alias Ket.Scripts.{Bridge, Dispatch, Runtime}
   alias KetWeb.Edge.Compute
@@ -436,7 +437,7 @@ defmodule KetWeb.CV1ScriptsTest do
       sys = %Actor{kind: :system, id: "system"}
 
       {:ok, _} =
-        Ket.Flags.Store.create(
+        Store.create(
           c.prj,
           %{
             key: "pay-route",
@@ -450,14 +451,14 @@ defmodule KetWeb.CV1ScriptsTest do
         )
 
       {:ok, _} =
-        Ket.Flags.Store.patch(
+        Store.patch(
           c.env,
           "pay-route",
           %{enabled: true, default_serve: %{"variant" => "on"}},
           sys
         )
 
-      Ket.Flags.Snapshot.recheck()
+      Snapshot.recheck()
       hook = "http.route:GET /pay"
 
       :ok =

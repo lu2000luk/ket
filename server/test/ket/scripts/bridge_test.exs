@@ -1106,7 +1106,10 @@ defmodule Ket.Scripts.BridgeTest do
                "auto-kill: new server crash"
              ]
 
-      # a protected environment refuses script changes until approvals exist
+      # a protected environment refuses script changes until approvals exist; a request fires the
+      # approval.requested webhook (an Oban job)
+      opts = Ket.Jobs.options(false, Ket.Application.jobs())
+      start_supervised!({Oban, Keyword.put(opts, :testing, :manual)})
       e = Tenancy.get_environment(env)
 
       {:ok, _} =
@@ -1115,7 +1118,12 @@ defmodule Ket.Scripts.BridgeTest do
       assert {403, _, %{"details" => %{"reason" => "approval_required"}}} =
                op(sock, w, "flags.set_state", kill)
 
-      assert {403, _, %{"details" => %{"reason" => "approval_required"}}} =
+      # a gated Op stores the script's call as an approval request
+      assert {403, _,
+              %{
+                "code" => "forbidden_capability",
+                "details" => %{"reason" => "approval_required", "approval_request" => %{}}
+              }} =
                op(sock, w, "flags.set_rollout_plan", %{
                  key: "beta",
                  rule_id: "r1",

@@ -52,13 +52,12 @@ defmodule Ket.Ops.Policies.Start do
   defmodule Input do
     @moduledoc false
     require OpenApiSpex
-    alias Ket.Ops.Policies.Policy
+    alias Ket.Ops.Policies.{Policy, Transition}
 
     OpenApiSpex.schema(%{
       title: "PoliciesStartInput",
       type: :object,
-      properties:
-        Map.merge(Policy.ref_properties(), Ket.Ops.Policies.Transition.metric_properties()),
+      properties: Map.merge(Policy.ref_properties(), Transition.metric_properties()),
       required: [:env_id, :id],
       additionalProperties: false
     })
@@ -154,13 +153,12 @@ defmodule Ket.Ops.Policies.Resume do
   defmodule Input do
     @moduledoc false
     require OpenApiSpex
-    alias Ket.Ops.Policies.Policy
+    alias Ket.Ops.Policies.{Policy, Transition}
 
     OpenApiSpex.schema(%{
       title: "PoliciesResumeInput",
       type: :object,
-      properties:
-        Map.merge(Policy.ref_properties(), Ket.Ops.Policies.Transition.metric_properties()),
+      properties: Map.merge(Policy.ref_properties(), Transition.metric_properties()),
       required: [:env_id, :id],
       additionalProperties: false
     })

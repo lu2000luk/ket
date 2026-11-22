@@ -121,16 +121,15 @@ defmodule Ket.Policies do
            {:ok, p} <- get(env.id, ref, lock: true),
            {:ok, merged} <- patch(attrs[:definition] || p.definition, attrs),
            {:ok, d} <- Definition.check(merged),
-           {:ok, d} <- resolve(env, d) do
-        changes = %{definition: d}
-        changes = if attrs[:name], do: Map.put(changes, :name, attrs[:name]), else: changes
-
-        with {:ok, p2} <- save(p, Policy.changeset(p, changes), d != p.definition),
-             :ok <- rearm(p, p2),
-             do: {:ok, p2}
-      end
+           {:ok, d} <- resolve(env, d),
+           {:ok, p2} <- save(p, Policy.changeset(p, update_changes(d, attrs)), d != p.definition),
+           :ok <- rearm(p, p2),
+           do: {:ok, p2}
     end)
   end
+
+  defp update_changes(d, %{name: name}) when not is_nil(name), do: %{definition: d, name: name}
+  defp update_changes(d, _attrs), do: %{definition: d}
 
   # new shares move users between arms: the running experiment restarts with the new arms (05 §8.6.5)
   defp rearm(old, new) do
@@ -342,24 +341,25 @@ defmodule Ket.Policies do
         }
         |> Map.reject(fn {_, v} -> is_nil(v) end)
 
-      Repo.transact_write(fn ->
-        with {:ok, p2} <-
-               save(p, Ecto.Changeset.change(p, status: :halted, halt_reason: why), true) do
-          Ket.Webhooks.enqueue("policy.halted", p.env_id, attrs[:actor] || @system, %{
-            policy_id: p.id,
-            key: p.key,
-            previous_status: to_string(p.status),
-            reason: why["reason"],
-            halt_reason: why,
-            experiment_id: p.experiment_id
-          })
+      Repo.transact_write(fn -> save_halt(p, why, attrs) end)
+    end
+  end
 
-          # an Op halt is audited by Ket.Ops; a guardrail halt of the guard job is audited here
-          if is_nil(attrs[:actor]), do: audit_halt(p2, why)
+  defp save_halt(p, why, attrs) do
+    with {:ok, p2} <- save(p, Ecto.Changeset.change(p, status: :halted, halt_reason: why), true) do
+      Ket.Webhooks.enqueue("policy.halted", p.env_id, attrs[:actor] || @system, %{
+        policy_id: p.id,
+        key: p.key,
+        previous_status: to_string(p.status),
+        reason: why["reason"],
+        halt_reason: why,
+        experiment_id: p.experiment_id
+      })
 
-          {:ok, p2}
-        end
-      end)
+      # an Op halt is audited by Ket.Ops; a guardrail halt of the guard job is audited here
+      if is_nil(attrs[:actor]), do: audit_halt(p2, why)
+
+      {:ok, p2}
     end
   end
 
@@ -402,18 +402,18 @@ defmodule Ket.Policies do
              conn: ctx.conn,
              database: ctx.database,
              canon_fn: ctx.canon_fn
-           ) do
-      case harm(r.result) do
-        nil ->
-          {:ok, %{policy: p, experiment_id: p.experiment_id, result: r, halted: false}}
+           ),
+         do: apply_harm(p, r, harm(r.result))
+  end
 
-        why ->
-          Logger.warning("policy #{p.id}: halted by its guardrails (#{why.reason})")
+  defp apply_harm(p, r, nil),
+    do: {:ok, %{policy: p, experiment_id: p.experiment_id, result: r, halted: false}}
 
-          with {:ok, p2} <- halt(p.env_id, p.id, why),
-               do: {:ok, %{policy: p2, experiment_id: p.experiment_id, result: r, halted: true}}
-      end
-    end
+  defp apply_harm(p, r, why) do
+    Logger.warning("policy #{p.id}: halted by its guardrails (#{why.reason})")
+
+    with {:ok, p2} <- halt(p.env_id, p.id, why),
+         do: {:ok, %{policy: p2, experiment_id: p.experiment_id, result: r, halted: true}}
   end
 
   defp checkable(%Policy{status: s, experiment_id: e})
@@ -467,8 +467,7 @@ defmodule Ket.Policies do
           field(b, :variant) == "policy",
           do: b
 
-    primary = Enum.find(field(res, :metrics) || [], &(field(&1, :role) == "primary"))
-    primary_id = primary && field(primary, :metric)
+    primary_id = primary_metric(res)
 
     cond do
       field(srm, :ok) == false ->
@@ -487,6 +486,11 @@ defmodule Ket.Policies do
       true ->
         nil
     end
+  end
+
+  defp primary_metric(res) do
+    primary = Enum.find(field(res, :metrics) || [], &(field(&1, :role) == "primary"))
+    primary && field(primary, :metric)
   end
 
   defp field(m, k) when is_map(m), do: Map.get(m, k, Map.get(m, to_string(k)))
@@ -663,43 +667,40 @@ defmodule Ket.Policies do
   # `script` targets: the policies.target:<key> hook (always durable: retried with the fit; on the fit's last attempt,
   # or outside a job, a failure keeps the target the current model used)
   defp script_target(p, opts) do
-    if Enum.any?(p.definition["targets"], &(&1["kind"] == "script")) do
-      hooks = hooks(opts)
-      prev = previous_targets(p)
+    if Enum.any?(p.definition["targets"], &(&1["kind"] == "script")),
+      do: script_target_fun(p, opts, hooks(opts), previous_targets(p))
+  end
 
-      # one fit job (its retries included) shares the bridge idempotency key; outside a job, one per day
-      run =
-        if opts[:fit_id],
-          do: "job#{opts[:fit_id]}",
-          else: Date.to_iso8601(opts[:today] || Date.utc_today())
+  defp script_target_fun(p, opts, hooks, prev) do
+    # one fit job (its retries included) shares the bridge idempotency key; outside a job, one per day
+    run =
+      if opts[:fit_id],
+        do: "job#{opts[:fit_id]}",
+        else: Date.to_iso8601(opts[:today] || Date.utc_today())
 
-      fn t, dims ->
-        ctx = fn ->
-          %{
-            user: nil,
-            policy: %{key: p.key, target: t["key"], dims: dims},
-            invocation: %{attempt: opts[:attempt] || 1}
-          }
-        end
-
-        trigger = "policy-target:#{p.id}:#{t["key"]}:#{run}"
-
-        case hooks.run_job(p.env_id, "policies.target:" <> p.key, ctx, trigger_id: trigger) do
-          :none ->
-            :none
-
-          {:ok, %{results: [r | _]}} ->
-            {:ok, r}
-
-          {:ok, _} ->
-            {:ok, nil}
-
-          {:error, e} ->
-            if opts[:last_attempt] == false, do: {:error, e}, else: {:stale, prev[t["key"]]}
-        end
+    fn t, dims ->
+      ctx = fn ->
+        %{
+          user: nil,
+          policy: %{key: p.key, target: t["key"], dims: dims},
+          invocation: %{attempt: opts[:attempt] || 1}
+        }
       end
+
+      trigger = "policy-target:#{p.id}:#{t["key"]}:#{run}"
+
+      p.env_id
+      |> hooks.run_job("policies.target:" <> p.key, ctx, trigger_id: trigger)
+      |> target_result(opts, prev[t["key"]])
     end
   end
+
+  defp target_result(:none, _opts, _prev), do: :none
+  defp target_result({:ok, %{results: [r | _]}}, _opts, _prev), do: {:ok, r}
+  defp target_result({:ok, _}, _opts, _prev), do: {:ok, nil}
+
+  defp target_result({:error, e}, opts, prev),
+    do: if(opts[:last_attempt] == false, do: {:error, e}, else: {:stale, prev})
 
   defp previous_targets(%Policy{current_model: nil}), do: %{}
 
@@ -1005,27 +1006,30 @@ defmodule Ket.Policies do
     id = "policies.decide:" <> p.key
 
     if hooks.handlers(p.env_id, id) != [] or
-         hooks.handlers(p.env_id, "policies.decide.background:" <> p.key) != [] do
-      fn batch ->
-        ctx = fn ->
-          %{
-            user: nil,
-            policy: %{key: p.key, modelVersion: m.version},
-            batch: batch,
-            invocation: %{attempt: opts[:attempt] || 1}
-          }
-        end
+         hooks.handlers(p.env_id, "policies.decide.background:" <> p.key) != [],
+       do: decide_fun(p, m, now_ms, opts, hooks, id)
+  end
 
-        trigger = "policy-decide:#{p.id}:#{now_ms}:#{hd(batch).userId}"
-
-        case hooks.run_job(p.env_id, id, ctx, trigger_id: trigger) do
-          {:ok, %{results: [r | _]}} when is_map(r) -> {:ok, r}
-          {:error, e} -> {:error, e}
-          _none_or_undefined -> {:ok, %{}}
-        end
+  defp decide_fun(p, m, now_ms, opts, hooks, id) do
+    fn batch ->
+      ctx = fn ->
+        %{
+          user: nil,
+          policy: %{key: p.key, modelVersion: m.version},
+          batch: batch,
+          invocation: %{attempt: opts[:attempt] || 1}
+        }
       end
+
+      trigger = "policy-decide:#{p.id}:#{now_ms}:#{hd(batch).userId}"
+
+      p.env_id |> hooks.run_job(id, ctx, trigger_id: trigger) |> decide_result()
     end
   end
+
+  defp decide_result({:ok, %{results: [r | _]}}) when is_map(r), do: {:ok, r}
+  defp decide_result({:error, e}), do: {:error, e}
+  defp decide_result(_none_or_undefined), do: {:ok, %{}}
 
   @doc "Queues an assignment run of the policy (`Ket.Policies.Jobs.Assign`); a waiting one absorbs it."
   @spec enqueue_assign(Policy.t(), :full | :incremental) :: :ok

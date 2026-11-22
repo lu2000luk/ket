@@ -300,11 +300,21 @@ describe("exposures", () => {
 
   test("a policy result's reasonDetail and policyModel reach the exposure", async () => {
     fake();
-    const pol = { value: "10%", variant: "ten", reason: "TARGETING_MATCH", reasonDetail: "POLICY", ruleId: "r1", policyModel: 3 };
+    const pol = {
+      value: "10%",
+      variant: "ten",
+      reason: "TARGETING_MATCH",
+      reasonDetail: "POLICY",
+      ruleId: "r1",
+      policyModel: 3,
+    };
     const edge = mockEdge((r) => (r.path === EVAL ? flagsBody({ pol }) : undefined));
     const ket = mk({ consent: "granted" });
     await ket.flags.ready();
-    expect(ket.flags.getDetails("pol", "")).toMatchObject({ reasonDetail: "POLICY", policyModel: 3 });
+    expect(ket.flags.getDetails("pol", "")).toMatchObject({
+      reasonDetail: "POLICY",
+      policyModel: 3,
+    });
     const ex = await exposures(edge, ket);
     expect(ex[0].properties).toMatchObject({
       $reason: "TARGETING_MATCH",

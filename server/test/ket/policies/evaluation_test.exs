@@ -11,6 +11,7 @@ defmodule Ket.Policies.EvaluationTest do
 
   alias Ket.{Actor, Behavior, Experiments, Ops, Policies, Tenancy, UserKV}
   alias Ket.Experiments.Experiment
+  alias Ket.Flags.Store
   alias Ket.Policies.{Score, Targets}
   alias Ket.QueryFixture, as: F
   alias Ket.Tenancy.{Member, Membership}
@@ -318,7 +319,7 @@ defmodule Ket.Policies.EvaluationTest do
     assert dist.direction == :decrease and dist.definition["builtin"] == "policy_distance"
 
     # the flag payload binds no rule: exposures carry no experiment id, a regular experiment may still run
-    {:ok, f} = Ket.Flags.Store.get(c.env, "banner")
+    {:ok, f} = Store.get(c.env, "banner")
     assert f.rules |> hd() |> Map.has_key?("policy")
 
     # the policy's experiment is driven by the policy only

@@ -3,6 +3,7 @@ defmodule Ket.Flags.BranchFlagTest do
   use ExUnit.Case, async: true
 
   alias Ket.Flags.Check
+  alias Ket.Scripts.BranchRouting
 
   defp define(attrs),
     do:
@@ -33,7 +34,7 @@ defmodule Ket.Flags.BranchFlagTest do
     # a literal route hook holds a space: specificity 3 must be reachable for routes (03 §21.7)
     sel = "pay#http.route:GET /pay/:id"
     assert {:ok, _} = define(%{branch_scope: [sel]})
-    assert Ket.Scripts.BranchRouting.specificity([sel], "pay", "http.route:GET /pay/:id") == 3
+    assert BranchRouting.specificity([sel], "pay", "http.route:GET /pay/:id") == 3
 
     assert Enum.map(d.variants, & &1["value"]) |> Enum.at(2) == %{
              "base" => nil,
