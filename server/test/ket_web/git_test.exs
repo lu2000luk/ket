@@ -447,6 +447,32 @@ defmodule KetWeb.GitTest do
       assert lines(conn.resp_body) == ["unpack ok", "ok refs/heads/x"]
     end
 
+    test "objects over 64 KiB deflated live in Ket.Storage; fetch streams them; GC removes the file" do
+      big = :crypto.strong_rand_bytes(100_000)
+      {c1, objs} = one_commit("big.bin", big)
+      conn = push(push_body([{nil, c1, "refs/heads/main"}], pack: pack_of(objs)))
+      assert lines(conn.resp_body, band: true) == ["unpack ok", "ok refs/heads/main"]
+
+      pid = c1_project()
+      b = Object.sha(:blob, big)
+      %{^b => row} = Store.rows(pid, [b])
+      assert row.data == nil and row.storage_key == "git-objects/#{pid}/#{Object.hex(b)}"
+
+      {:ok, got} = Pack.read(packfile(fetch([c1], ["done"]).resp_body))
+      assert Enum.any?(got, &(&1.sha == b))
+
+      # unreachable once main is force-pushed to an unrelated commit (the client decides forcing)
+      {c2, objs2} = one_commit("small", "s")
+      conn = push(push_body([{c1, c2, "refs/heads/main"}], pack: pack_of(objs2)))
+      assert lines(conn.resp_body, band: true) == ["unpack ok", "ok refs/heads/main"]
+
+      repo = Store.repo(pid)
+      Repo.delete_all(from(l in Ket.Git.RefLog, where: l.repo_id == ^repo.id))
+      later = DateTime.add(DateTime.utc_now(), 2 * 86_400, :second)
+      assert Ket.Git.Jobs.GC.collect(repo, now: later) >= 1
+      assert {:error, _} = Ket.Storage.get(row.storage_key)
+    end
+
     test "limits: object count, pack size, gzip bodies" do
       Application.put_env(:ket, KetWeb.Git, max_objects: 2, max_pack_bytes: 4096)
       {c1, objs} = one_commit("a", "a")
