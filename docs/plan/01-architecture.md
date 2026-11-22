@@ -1268,7 +1268,7 @@ Re-basing from the earlier 8 vCPU / 16 GB reference: CPU-bound throughput was ha
 | P23 | Node idle footprint (no workerd) | — | — | — | ≤ 350 MB RSS | lazy snapshot load | `e2e/footprint` |
 | P24 | Node boot → ready | — | 5 s | 15 s | — | lazy envs, eager top-N | `e2e/boot` |
 | P25 | Oban throughput | PG ≥ 2.5k jobs/s (est.), SQLite ≥ 500 jobs/s | — | — | — | — | `bench/oban` |
-| P26 | SDK browser bundle | — | core ≤ 12 KB gz, + flags ≤ 4 KB, + feedback widget lazy | — | — | tree-shaking, packed format | size-limit in CI |
+| P26 | SDK browser bundle | — | core ≤ 14 KB gz (raised from 12 KB, owner 2026-11-22), + flags ≤ 4 KB, + feedback widget lazy | — | — | tree-shaking, packed format | size-limit in CI |
 | P27 | Identify / merge processing | ≥ 10k identify ops/s per env, ≥ 25k/s per node (est.) | 1 ms | 10 ms (notify → override written to batcher) | identity hot map ≤ 1M entries/node | identity owner partitioned by `phash2(anonymous_id, 32)` within the env (02 §8.3); over a partition's 10k mailbox bound → shed to the 5-min reconcile job (merge delayed, never lost) with `ket_identity_shed_total` | `bench/identify` |
 | P28 | Event-hook dispatch at owner (dedupe + counter + ctx build) | 50k events/s per node (est.) | 15 µs | 100 µs | uuid LRU ≤ 4,096 per hot user | serialized per user in the shard partition | `bench/dispatch_events` |
 | P29 | API key authenticate + grant check (50 grants, CIDR check, R-19) | — | 1 µs | 2 µs (est.) | grants compiled into the ETS key row | `%{perm_prefix => [grant]}` lookup, precompiled globs and CIDRs | `bench/authz.exs` |

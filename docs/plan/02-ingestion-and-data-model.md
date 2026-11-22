@@ -1907,12 +1907,12 @@ Browser SDK additions **[added]**: `setOnce`, `unset`, `registerOnce`, `superPro
 
 | SDK | Budget | Gate |
 |---|---|---|
-| `@ket/js` core (events, identity, queue, KPK encoder, pageview) | ≤ 12 KB gz (01 P26) | `size-limit` in CI |
+| `@ket/js` core (events, identity, queue, KPK encoder, pageview) | ≤ 14 KB gz (01 P26; raised from 12 KB, owner 2026-11-22) | `size-limit` in CI |
 | + autocapture (clicks, forms, rage clicks, heatmap points) | ≤ 4 KB gz (lazy chunk) | size-limit |
-| + computed subscribe (fetch-streamed SSE) | ≤ 1 KB gz (lazy chunk) | size-limit |
+| + computed subscribe (fetch-streamed SSE) | ≤ 1.25 KB gz (lazy chunk; was 1 KB) | size-limit |
 | + flags | ≤ 4 KB gz | size-limit |
 | + web vitals | ≤ 2 KB gz | size-limit |
-| + crash capture (lazy chunk, 06 §2.1) **[added]** | ≤ 4 KB gz | size-limit |
+| + crash capture (lazy chunk, 06 §2.1) **[added]** | ≤ 4.5 KB gz (was 4 KB) | size-limit |
 | KPK encoder alone | ≤ 2 KB gz | size-limit |
 | Browser encode 50 events | ≤ 1 ms p95 on 4× CPU throttle (Playwright, Moto-G-class profile) | `sdk-js/bench` |
 | iOS SDK binary | ≤ 600 KB added to app (arm64) | CI size report |

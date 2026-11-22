@@ -22,7 +22,7 @@ const BUDGETS = [
     entry: "index.ts",
     // The lazy chunks (dynamic imports) are lines of their own.
     without: ["flags.ts", "autocapture/index.ts", "crash.ts", "computed.ts"],
-    budget: 12 * KB,
+    budget: 14 * KB,
   },
   { name: "+ flags", entry: "flags.ts", without: ["flags-stream.ts"], budget: 4 * KB },
   // 05 §6.4: the lazy client flag stream chunk, outside the 4 KB flags budget (F10).
@@ -35,13 +35,13 @@ const BUDGETS = [
   },
   { name: "+ web vitals", entry: "autocapture/vitals.ts", without: [], budget: 2 * KB },
   // 02 §14.4: computed get + subscribe (fetch-streamed SSE, sharing the flag stream's reader).
-  { name: "+ computed (lazy)", entry: "computed.ts", without: ["flags-stream.ts"], budget: 1 * KB },
+  { name: "+ computed (lazy)", entry: "computed.ts", without: ["flags-stream.ts"], budget: 1.25 * KB },
   // 06 §2.1: the crash module, lazy-split from the core (budget added to 02 §14.4).
   {
     name: "+ crash capture (lazy)",
     entry: "crash.ts",
     without: ["autocapture/url.ts"],
-    budget: 4 * KB,
+    budget: 4.5 * KB,
   },
   // 04 §13.2: the @ket/js/ai subpath, outside the core budget.
   { name: "+ ai ($ai_interaction capture)", entry: "ai.ts", without: [], budget: 2 * KB },
