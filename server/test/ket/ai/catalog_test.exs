@@ -281,14 +281,24 @@ defmodule Ket.AI.CatalogTest do
     assert Catalog.cost(nil, %{input: 1}) == {0, true}
   end
 
-  test "the default decider: cheapest priced json_schema chat model, :free skipped", c do
+  test "the default decider: a decision model, else the cheapest priced json_schema chat model, :free skipped",
+       c do
     snap = Ket.AI.Snapshot.get(c.env.id)
     providers = Map.values(snap.providers)
 
-    assert {%{slug: "or"}, "openai/gpt-4o-mini"} = Catalog.cheapest_decider(providers, %{})
+    # the shipped catalog's Jev (04 §24.7) beats every chat model
+    assert {%{slug: "or"}, "typesafe/jev-1.14"} = Catalog.cheapest_decider(providers, %{})
 
     {:ok, _} = Catalog.sync()
-    assert {%{slug: "or"}, "mock/tiny-decider"} = Catalog.cheapest_decider(providers, %{})
+
+    # without the decision models (overridden to plain chat), the cheapest json_schema chat model
+    no_jev =
+      for m <- ["typesafe/jev-1.14", "~typesafe/jev-latest"],
+          into: %{},
+          do: {{p(c, "or").id, m}, %{data: %{"kind" => "chat"}, updated_at: nil}}
+
+    assert {%{slug: "or"}, "typesafe/jev-1.14"} = Catalog.cheapest_decider(providers, %{})
+    assert {%{slug: "or"}, "mock/tiny-decider"} = Catalog.cheapest_decider(providers, no_jev)
 
     ov = %{
       {p(c, "oai").id, "judge"} => %{

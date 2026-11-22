@@ -13,11 +13,15 @@ defmodule Ket.AI.Formats do
   most 10 000; `top_n` a positive integer; `return_documents` a boolean). Both are never streamed and answer errors
   in the OpenAI envelope. `kind` is the request's model kind, `items` the input or document count and `est_units`
   the units Ket estimates when the provider reports none (rerank: `ceil(documents / 100)` search units).
+
+  Decisions (04 §24.7, #144): `:or_decision` (OpenRouter Decisions: `state`, `questions`, `assets?`, checked by
+  `Ket.AI.Decisions.validate/1`), kind `decision`, never streamed, errors in the OpenAI envelope; `items` is the
+  question count and the input estimate the body bytes / 4.
   """
-  alias Ket.AI.Usage
+  alias Ket.AI.{Decisions, Usage}
   alias Ket.Error
 
-  @type format :: :oa_chat | :oa_resp | :an_msg | :gm_gen | :oa_embed | :rerank
+  @type format :: :oa_chat | :oa_resp | :an_msg | :gm_gen | :oa_embed | :rerank | :or_decision
   @type request :: %{
           format: format(),
           kind: atom(),
@@ -100,6 +104,7 @@ defmodule Ket.AI.Formats do
   @spec kind(format()) :: atom()
   def kind(:oa_embed), do: :embedding
   def kind(:rerank), do: :rerank
+  def kind(:or_decision), do: :decision
   def kind(_), do: :chat
 
   @max_inputs 2048
@@ -130,6 +135,11 @@ defmodule Ket.AI.Formats do
          est_units: %{search_units: div(n + 99, 100)}
        }}
     end
+  end
+
+  defp kind_body(:or_decision, b, raw) do
+    with {:ok, n} <- Decisions.validate(b),
+         do: {:ok, %{items: n, est_input_tokens: div(byte_size(raw) + 3, 4)}}
   end
 
   defp kind_body(_chat, _b, raw), do: {:ok, %{est_input_tokens: div(byte_size(raw), 4)}}
@@ -215,7 +225,7 @@ defmodule Ket.AI.Formats do
   @doc "The error body of `format` for `e` (`request_id` the `air_` id)."
   @spec error(format(), Error.t(), String.t()) :: iodata()
   def error(format, %Error{} = e, request_id)
-      when format in [:oa_chat, :oa_resp, :oa_embed, :rerank] do
+      when format in [:oa_chat, :oa_resp, :oa_embed, :rerank, :or_decision] do
     :json.encode(%{
       "error" => %{
         "message" => e.message,

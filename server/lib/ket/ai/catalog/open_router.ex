@@ -7,8 +7,8 @@ defmodule Ket.AI.Catalog.OpenRouter do
       `price_cache_write_5m`); `pricing.request` (USD) → `price_request` in micro-USD. Negative values (variable
       pricing, e.g. `openrouter/auto`) are left out. `pricing.image` is the price of an *input* image and
       `web_search` a plugin price; neither is a §24.1 unit, so both are skipped.
-    * `kind` from `architecture.output_modalities` (`embeddings` → embedding, text → chat, image only → image,
-      audio only → tts); `context_window` / `max_output` from `top_provider` (else `context_length`).
+    * `kind` from `architecture.output_modalities` (`embeddings` → embedding, `decisions` → decision (Jev, 04 §24.7
+      **[verify]**), text → chat, image only → image, audio only → tts); `context_window` / `max_output` from `top_provider` (else `context_length`).
     * capabilities from `supported_parameters` (`tools`, `tool_choice` → forced_tool_choice,
       `structured_outputs` / `response_format` → json_schema, `reasoning` / `include_reasoning`, `temperature` →
       sampling_params) and `architecture.input_modalities` (image → vision, file → pdf, audio).
@@ -56,6 +56,7 @@ defmodule Ket.AI.Catalog.OpenRouter do
   defp kind(outs) do
     cond do
       "embeddings" in outs -> "embedding"
+      "decisions" in outs -> "decision"
       "text" in outs or outs == [] -> "chat"
       "image" in outs -> "image"
       "audio" in outs -> "tts"

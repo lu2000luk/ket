@@ -48,7 +48,7 @@ defmodule Ket.AI.Adapter.OpenRouter do
   def build(p, %{format: :or_decision} = a, raw) do
     uri = URI.parse(p.base_url)
     origin = URI.to_string(%URI{scheme: uri.scheme, host: uri.host, port: uri.port})
-    body = if is_map(a.body), do: patch(a.body, a), else: raw
+    body = if is_map(a.body), do: a.body |> patch(a) |> Adapter.with_model(a), else: raw
     Adapter.post(p, origin <> "/api/alpha/decisions", [], body, false)
   end
 

@@ -16,3 +16,7 @@ a provider changes its format.
   `x-mock-fixture: <name>`, the `client_response`, and the normalized `usage` plus `usage_estimated` the request event
   must carry. `provider` (`api_type`, `base_path`, `settings`) and `catalog` (an override for the model) set the case
   up. Asserted in `server/test/ket_web/ai_kinds_test.exs`.
+- `kinds/*_decisions.json` (#144, 04 §24.7): the same shape for `/ai/v1/decisions`: `openrouter_decisions` is the
+  Decisions passthrough (direct name), `<apiType>_chat_decisions` a decision alias's chat target with the questions as
+  structured output and the answer mapped back (`translated`, `egress_format`). Asserted in
+  `server/test/ket_web/ai_decisions_test.exs`.

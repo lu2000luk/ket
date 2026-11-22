@@ -8,6 +8,7 @@ defmodule KetWeb.AI do
       (Gemini; `/ai/v1/models/...` is the same route, §2 Risks)
     * `POST /ai/v1/embeddings` (OpenAI embeddings) and `POST /ai/v1/rerank` (Cohere/OpenRouter rerank), kinds
       `embedding` and `rerank` (04 §24.2)
+    * `POST /ai/v1/decisions` (OpenRouter Decisions), kind `decision` (04 §24.7)
     * `GET /ai/v1/models`: the aliases mapped in the environment, then the `<slug>/<model>` names with direct
       access on that the key may use
 
@@ -18,7 +19,7 @@ defmodule KetWeb.AI do
   import Plug.Conn
 
   alias Ket.{Error, Keys}
-  alias Ket.AI.{Formats, Snapshot}
+  alias Ket.AI.{Catalog, Formats, Snapshot}
   alias KetWeb.AI.Proxy
 
   @allow_headers "authorization, content-type, x-api-key, x-goog-api-key, anthropic-version, anthropic-beta, " <>
@@ -55,6 +56,7 @@ defmodule KetWeb.AI do
   defp route("POST", ["ai", "v1", "messages"], _q), do: {:proxy, :an_msg, []}
   defp route("POST", ["ai", "v1", "embeddings"], _q), do: {:proxy, :oa_embed, []}
   defp route("POST", ["ai", "v1", "rerank"], _q), do: {:proxy, :rerank, []}
+  defp route("POST", ["ai", "v1", "decisions"], _q), do: {:proxy, :or_decision, []}
 
   defp route("POST", ["ai", "v1", "messages", "count_tokens"], _q),
     do: {:proxy, :an_msg, [op: :count_tokens]}
@@ -173,7 +175,8 @@ defmodule KetWeb.AI do
               "id" => "#{p.slug}/#{model}",
               "object" => "model",
               "created" => 0,
-              "owned_by" => p.slug
+              "owned_by" => p.slug,
+              "ket_kind" => direct_kind(p, model, snap)
             }
           )
           |> Enum.sort_by(& &1["id"]),
@@ -182,6 +185,14 @@ defmodule KetWeb.AI do
     conn
     |> put_resp_content_type("application/json")
     |> send_resp(200, :json.encode(%{"object" => "list", "data" => aliases ++ direct}))
+  end
+
+  # the catalog kind of a direct model (04 §24.1), chat when the catalog does not list it
+  defp direct_kind(p, model, snap) do
+    case Catalog.entry(p, model, Map.get(snap, :overrides, %{})) do
+      %{data: d} -> to_string(Catalog.kind(d))
+      _ -> "chat"
+    end
   end
 
   @doc "Sends `e` in `format`'s error envelope (04 §2.4)."
