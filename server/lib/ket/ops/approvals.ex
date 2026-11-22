@@ -229,7 +229,7 @@ defmodule Ket.Ops.Approvals do
     as = %{actor | on_behalf_of: r.requested_by}
     call = [approval_request: r.id, ip: opts[:ip], user_agent: opts[:user_agent]]
 
-    case Ket.Ops.run(op.module, as, r.params, call) do
+    case Ket.Ops.run(op.name, as, r.params, call) do
       {:ok, out} ->
         decide(r, :applied, actor, t, now, reason: opts[:reason], result: out)
 
