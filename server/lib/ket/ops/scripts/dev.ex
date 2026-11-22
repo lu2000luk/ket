@@ -5,12 +5,13 @@ defmodule Ket.Ops.ScriptTypes.Generate do
 
   Filled from: event definitions (`events`, props typed `Ket.JsonObject`), secret names, client slugs, connectors
   (name => kind), computed keys (typed from `value_schema.type`), cohort names, the project registries
-  (`platforms`, `deviceTypes`, `feedbackSources`) and, with `env_id`, that environment's flags (key => value
-  type). shortcut: `config`, `models`, `userKv` and `userProps` stay untyped (open) until config vars (#53), the
-  AI model registry (#138) and a user-property schema exist; each list is capped at its first page (200, events
-  1000).
+  (`platforms`, `deviceTypes`, `feedbackSources`), config vars (`config`, key => var type; `| null` when the var
+  has no default and, with `env_id`, no value in that environment) and, with `env_id`, that environment's flags
+  (key => value type). shortcut: `models`, `userKv` and `userProps` stay untyped (open) until the AI model registry
+  (#138) and a user-property schema exist; each list but config (all of its at most 500 vars) is capped at its
+  first page (200, events 1000).
   """
-  alias Ket.{Cohorts, Computed, Connectors, Events, Secrets, Tenancy}
+  alias Ket.{Cohorts, Computed, ConfigVars, Connectors, Events, Secrets, Tenancy}
   alias Ket.Flags.Store
   alias Ket.Scripts.Build
   alias OpenApiSpex.Schema
@@ -61,7 +62,8 @@ defmodule Ket.Ops.ScriptTypes.Generate do
     event names, secret names, client slugs, connectors (name and kind, so `utils.app.db(name)` gets the right
     client), computed keys, cohorts, the platform/device/feedback-source registries and (with env_id) that
     environment's flags autocomplete and type-check. Names stay open strings, so new ones never break a build.
-    Config vars and model aliases are untyped until those registries exist.
+    Config vars are typed by their type (nullable without a default or, with env_id, a value in that environment).
+    Model aliases are untyped until that registry exists.
     """,
     permission: "scripts:read",
     scope: :project,
@@ -117,6 +119,7 @@ defmodule Ket.Ops.ScriptTypes.Generate do
       {"events",
        {:object,
         for(d <- Events.list_definitions(p, %{limit: 1000}), do: {d.name, "Ket.JsonObject"})}},
+      {"config", {:object, config(p, env_id)}},
       {"secrets", {:union, page(Secrets.page(p, limit: 200), & &1.name)}},
       {"clients", {:union, Enum.map(Tenancy.list_clients(p), & &1.slug)}},
       {"connectors",
@@ -135,6 +138,36 @@ defmodule Ket.Ops.ScriptTypes.Generate do
 
   defp page({:ok, {rows, _next}}, f), do: Enum.map(rows, f)
   defp page(_, _f), do: []
+
+  defp config(p, env_id) do
+    vars = config_vars(p, nil)
+    in_env = if env_id, do: env_values(vars, env_id), else: MapSet.new()
+
+    for v <- vars do
+      set? = v.default_value != nil or MapSet.member?(in_env, v.id)
+      {v.key, config_type(v.type) <> if(set?, do: "", else: " | null")}
+    end
+  end
+
+  defp config_vars(p, cursor) do
+    case ConfigVars.page(p, limit: 200, after: cursor) do
+      {:ok, {rows, nil}} -> rows
+      {:ok, {rows, next}} -> rows ++ config_vars(p, next)
+      _ -> []
+    end
+  end
+
+  defp env_values(vars, env_id) do
+    for {id, vals} <- ConfigVars.values(Enum.map(vars, & &1.id)),
+        Enum.any?(vals, &(&1.env_id == env_id)),
+        into: MapSet.new(),
+        do: id
+  end
+
+  defp config_type(:string), do: "string"
+  defp config_type(:number), do: "number"
+  defp config_type(:boolean), do: "boolean"
+  defp config_type(_json), do: "Ket.JsonValue"
 
   defp registry(p, kind), do: p |> Tenancy.list_registries(kind) |> Enum.map(& &1.key)
 

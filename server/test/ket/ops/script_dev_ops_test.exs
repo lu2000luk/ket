@@ -63,6 +63,36 @@ defmodule Ket.Ops.ScriptDevOpsTest do
       assert String.ends_with?(dts, "} } }\nexport {};\n")
     end
 
+    test "config vars are typed by their type, nullable without a default or a value in the env",
+         c do
+      prj = %{org_id: c.prj.org_id, project_id: c.prj.id}
+      {:ok, _} = Ket.ConfigVars.create(prj, %{key: "limit", type: "number", default: 5}, "t")
+      {:ok, _} = Ket.ConfigVars.create(prj, %{key: "banner", type: "string"}, "t")
+      {:ok, _} = Ket.ConfigVars.create(prj, %{key: "rules", type: "json"}, "t")
+
+      {:ok, _} =
+        Ket.ConfigVars.create(
+          prj,
+          %{key: "on", type: "boolean", values: %{c.dev.id => true}},
+          "t"
+        )
+
+      assert {:ok, %{env_d_ts: dts, counts: %{"config" => 4}}} =
+               Ops.run("script_types.generate", c.viewer, %{project_id: c.prj.id})
+
+      assert dts =~
+               ~s(  config: { "banner": string | null; "limit": number; "on": boolean | null; "rules": Ket.JsonValue | null };
+)
+
+      assert {:ok, %{env_d_ts: dts}} =
+               Ops.run("script_types.generate", c.viewer, %{
+                 project_id: c.prj.id,
+                 env_id: c.dev.id
+               })
+
+      assert dts =~ ~s("on": boolean;)
+    end
+
     test "a new project types only its built-in registries; another project's env is not found",
          c do
       assert {:ok, %{env_d_ts: dts, counts: counts}} =

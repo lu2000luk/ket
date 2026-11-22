@@ -83,6 +83,7 @@ export const HELP = `ket ${VERSION} — Ket scripts from your terminal (docs/pla
   ket init [--url <server>] [--project <prj_…>] [--env <slug>=<env_…>,…]
   ket types [--env <slug>]                          write .ket/env.d.ts (Op script_types.generate)
   ket dev [--local|--remote] [--env <slug>] [--port <n>] [--inspect] [--shadow]
+                                                    [--types-interval <s>] (default 30, 0 = off)
   ket scripts list
   ket scripts test [pattern]                        run *.test.ts in local workerd (@ket/script-test)
   ket scripts push [script...] [--message <m>] [--update-deps] [--wait]
@@ -338,6 +339,12 @@ function init(cwd: string, a: Args, io: Io): number {
 
 // ───────── types ─────────
 async function types(p: Project, a: Args, io: Io): Promise<number> {
+  io.out(`${await writeTypes(p, a, io)}\n`);
+  return 0;
+}
+
+/** Fetches the project's types (Op script_types.generate) into .ket/env.d.ts; rewrites the file only on change. */
+async function writeTypes(p: Project, a: Args, io: Io): Promise<string> {
   const env = str(a, "env") ?? p.config.defaultEnv;
   const input: Obj = { project_id: project(p, a) };
   if (env) input.env_id = envId(p, env);
@@ -346,13 +353,14 @@ async function types(p: Project, a: Args, io: Io): Promise<number> {
     input,
   );
   const f = join(p.root, ".ket", "env.d.ts");
+  const name = relative(io.cwd, f);
+  if (existsSync(f) && readFileSync(f, "utf8") === r.env_d_ts) return `${name} unchanged`;
   mkdirSync(dirname(f), { recursive: true });
   writeFileSync(f, r.env_d_ts);
   const counts = Object.entries(r.counts ?? {})
     .map(([k, v]) => `${k} ${v}`)
     .join(", ");
-  io.out(`wrote ${relative(io.cwd, f)}${counts ? ` (${counts})` : ""}\n`);
-  return 0;
+  return `wrote ${name}${counts ? ` (${counts})` : ""}`;
 }
 
 // ───────── deps ─────────
@@ -415,7 +423,7 @@ async function dev(p: Project, a: Args, io: Io): Promise<number> {
       );
     if (info && !info.api_versions.includes("2026-11"))
       io.err("warning: the server does not build script API 2026-11\n");
-    await types(p, a, { ...io, out: () => {} }).catch(() => undefined);
+    await writeTypes(p, a, io).catch(() => undefined);
   }
   const env = remote || o.shadow ? envId(p, str(a, "env")) : undefined;
   const session = await startDev(
@@ -428,7 +436,20 @@ async function dev(p: Project, a: Args, io: Io): Promise<number> {
     },
     io,
   );
+  // 03 §15.2 re-run `ket types` on cfg: changes; shortcut: polls (no push channel for registry changes yet)
+  const every = Number(str(a, "types-interval") ?? 30);
+  const typesTimer =
+    client && p.config.project && every > 0
+      ? setInterval(() => {
+          void writeTypes(p, a, io)
+            .then((m) => {
+              if (!m.endsWith(" unchanged")) io.out(`types: ${m}\n`);
+            })
+            .catch(() => undefined);
+        }, every * 1000)
+      : undefined;
   await (io.until ?? new Promise((ok) => process.once("SIGINT", ok)));
+  clearInterval(typesTimer);
   await session.stop();
   return 0;
 }
