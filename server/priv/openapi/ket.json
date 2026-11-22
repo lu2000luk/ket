@@ -11952,6 +11952,60 @@
         "x-struct": "Elixir.Ket.Ops.GitRemotes.List.Output",
         "x-validate": null
       },
+      "AttachmentLink": {
+        "properties": {
+          "attachment_type": {
+            "description": "Sentry attachment type: event.attachment, event.minidump, event.view_hierarchy, ...",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "content_type": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`att_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "description": "the file name the SDK sent",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "size": {
+            "description": "bytes",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "description": "download URL, no other auth needed until expires_at",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "expires_at"
+        ],
+        "title": "AttachmentLink",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Attachments.Get.Output",
+        "x-validate": null
+      },
       "AiSatisfactionGetEstimatesOutput": {
         "properties": {
           "estimates": {
@@ -21149,6 +21203,189 @@
         "x-struct": "Elixir.Ket.Ops.AI.Job",
         "x-validate": null
       },
+      "CrashContext": {
+        "properties": {
+          "ai": {
+            "properties": {
+              "conversation_id": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "message_id": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "preceding_request": {
+                "nullable": true,
+                "properties": {
+                  "conversation_id": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "id": {
+                    "description": "`air_` id",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ts": {
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "breadcrumbs": {
+            "description": "oldest first: ts (epoch ms), type, category, level, message, data",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "events_before": {
+            "items": {
+              "properties": {
+                "event": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "pathname": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ts": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "uuid": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "flags": {
+            "items": {
+              "properties": {
+                "current_version": {
+                  "nullable": true,
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "exposed_at": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "exposed_variant": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "flag_id": {
+                  "description": "`flg_` id; null for an unknown key",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "key": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "source": {
+                  "enum": [
+                    "sdk",
+                    "exposure",
+                    "sdk+exposure"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "variant": {
+                  "description": "the variant at crash time",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "version": {
+                  "description": "the flag's environment version in force at crash time",
+                  "nullable": true,
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "the event id (UUID)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ts": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "CrashContext",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Crashes.Context.Output",
+        "x-validate": null
+      },
       "AdhocExport": {
         "properties": {
           "bytes": {
@@ -22606,6 +22843,69 @@
         "tags": [
           "edge"
         ]
+      }
+    },
+    "/api/v1/environments/{env_id}/crashes/{id}/context": {
+      "get": {
+        "callbacks": {},
+        "description": "Returns the context of one crash occurrence for triage: `breadcrumbs` (the SDK's last 100 navigation, http,\nclick, console, log and event entries, oldest first), `events_before` (the session's analytics events in the\n5 minutes before the crash, newest first, at most 200; the user's when there is no session), `flags` (the\nflags at crash time: the SDK's $active_flags and the user's flag exposures that day, each with its variant,\nflag id and the flag version in force at the crash) and `ai` (the linked AI conversation and the AI request\njust before the crash).\n",
+        "operationId": "crashes.context",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the event id (UUID)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "the event id (UUID)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrashContext"
+                }
+              }
+            },
+            "description": "Read what happened around a crash"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read what happened around a crash",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "crashes:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/scripts/breakers": {
@@ -73561,6 +73861,81 @@
         "x-ket-permission": "scripts:deploy",
         "x-ket-risk": "egress",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/crashes/{crash_id}/attachments/{id}": {
+      "get": {
+        "callbacks": {},
+        "description": "Returns a download URL for one attachment of a crash occurrence (a file, minidump, view hierarchy or log\nthe SDK sent with the crash), valid for 5 minutes and usable without other auth. The attachment list with\nids is in crashes.get `payload.attachments` (entries with `stored: true` can be downloaded). Attachments are\nkept 30 days. Every call is audited as a sensitive read. Agents need an explicit pii:read grant, since\nattachments can hold end-user data.\n",
+        "operationId": "attachments.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the crash occurrence's event id (UUID)",
+            "in": "path",
+            "name": "crash_id",
+            "required": true,
+            "schema": {
+              "description": "the crash occurrence's event id (UUID)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the attachment id (`att_...`)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "the attachment id (`att_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentLink"
+                }
+              }
+            },
+            "description": "Get a download link for a crash attachment"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a download link for a crash attachment",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "crashes:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/projects/{project_id}/secrets/{name}/rotate": {

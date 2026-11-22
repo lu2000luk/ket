@@ -9,10 +9,11 @@ defmodule Ket.Crashes.Spool do
   `:atomics` counter, seeded from the directory on first use. Bytes are counted as they are written, not reserved
   at `open/1`, so a request killed mid-upload (the edge body deadline) leaves the counter equal to what is on disk.
 
-  Until #89 uploads spooled files to object storage and deletes them, `Ket.Crashes.Janitor` (edge role) runs
+  The pipeline uploads each spooled file to object storage and deletes it (`Ket.Crashes.Attachments.store/2`, via
+  `delete/1`, which calls `release/1`). For files whose upload failed, `Ket.Crashes.Janitor` (edge role) runs
   `sweep/1` every 10 minutes: files older than `KET_CRASH_SPOOL_RETENTION_S` (default 7 days) are deleted and their
   bytes released, so the cap frees instead of dropping every attachment forever. A file is written within one
-  request's body deadline, so a file that old is never still open. #89 calls `release/1` for each file it uploads.
+  request's body deadline, so a file that old is never still open.
   `status/0` is this node's usage, `cluster_status/0` every edge node's (Op `crashes.spool_status`).
   """
 

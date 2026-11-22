@@ -13,7 +13,12 @@ defmodule Ket.Crashes do
   releases and deploys (`Ket.Crashes.Releases`), release health from session items (`Ket.Crashes.Sessions`,
   `Ket.Crashes.ReleaseHealth`) and the ignore-condition sweep (`Ket.Crashes.Jobs.IgnoreConditions`).
 
-  Symbolication (#86), the `crash.report` hook and alerts (#88) and attachment upload (#89) come later; alerts
+  Breadcrumbs, attachments, flags at crash time and the PagerDuty / Teams sinks (#89, 06 §2.8, §2.10): the
+  pipeline uploads spooled attachments (`Ket.Crashes.Attachments`, retention `Ket.Crashes.Jobs.PruneAttachments`),
+  `Ket.Crashes.Context` reads an occurrence's breadcrumbs, the events before it, its flags and AI links, and
+  `Ket.Crashes.Sinks.PagerDuty` / `Ket.Crashes.Sinks.Teams` deliver alerts (`Ket.Crashes.Sinks`).
+
+  Symbolication (#86) and the `crash.report` hook and alert rules (#88) come later; alerts
   subscribe to `"iss:<env_id>"` (`{:issue_created, env, id}`, `{:issue_regressed, env, id, release}`,
   `{:issue_unignored, env, id}`, `{:issue_updated, env, id}`).
   """
@@ -21,16 +26,21 @@ defmodule Ket.Crashes do
     deps: [
       Ket.Cluster,
       Ket.Compliance,
+      Ket.Egress,
       Ket.Error,
+      Ket.Flags,
       Ket.ID,
       Ket.Ingest,
       Ket.Keys,
       Ket.Repo,
+      Ket.Storage,
       Ket.Tenancy,
       Ket.Types.JSON,
       Ket.Wire
     ],
     exports: [
+      Attachments,
+      Context,
       Envelope,
       Grouping,
       Grouping.Rules,
@@ -50,11 +60,14 @@ defmodule Ket.Crashes do
       Releases,
       Sessions,
       Settings,
+      Sinks,
+      Sinks.PagerDuty,
+      Sinks.Teams,
       Spool
     ]
 
-  alias Ket.Crashes.Jobs.IgnoreConditions
+  alias Ket.Crashes.Jobs.{IgnoreConditions, PruneAttachments}
 
   @doc "The Oban queues and crontab of this context (`Ket.Application.jobs/0`)."
-  def jobs, do: [crontab: [IgnoreConditions.cron()]]
+  def jobs, do: [crontab: [IgnoreConditions.cron(), PruneAttachments.cron()]]
 end
