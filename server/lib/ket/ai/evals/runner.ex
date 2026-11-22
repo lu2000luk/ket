@@ -6,7 +6,7 @@ defmodule Ket.AI.Evals.Runner do
   scored concurrently. A subject call is `Ket.AI.Playground.complete/6` (non-streamed, `origin ket_feature`,
   `purpose eval`, counted in spend); a prompt subject renders the version with the item's `variables`, then its
   extra `messages`, the version's params under the run's. Before each pair its worst-case cost (catalog prices:
-  input bytes / 4, `max_tokens` or 1024 output tokens, plus every `llm_judge` call) is reserved against
+  input bytes / 4, `max_tokens` or 1024 output tokens, the cap every call then carries, plus every `llm_judge` call) is reserved against
   `cost_cap_micros`; a pair that would pass the cap stops the run as `capped`, so the run's cost never passes it
   where prices are known (a model without a catalog price counts its reported cost only, after the call). The run
   row is updated after each batch (`items_done`, `cost_micros`), a `canceled` run stops before the next batch, and
@@ -38,21 +38,47 @@ defmodule Ket.AI.Evals.Runner do
   @doc "Runs eval run `run_id` to its end (a run that is not `queued` is left alone)."
   @spec run(String.t()) :: :ok
   def run(run_id) do
-    case Repo.get(EvalRun, run_id) do
-      %EvalRun{status: :queued} = r ->
-        r = r |> Ecto.Changeset.change(status: :running, started_at: now()) |> Repo.update!()
+    # conditional: a cancel landing between a read and this update must not be overwritten back to running
+    {n, _} =
+      from(x in EvalRun, where: x.id == ^run_id and x.status == ^:queued)
+      |> Repo.update_all(set: [status: :running, started_at: now(), updated_at: now()])
 
-        try do
-          execute(r)
-        rescue
-          e -> finish(r, %{status: :failed, error: Exception.message(e)})
-        end
+    if n == 1 do
+      r = Repo.get!(EvalRun, run_id)
 
-        :ok
-
-      _ ->
-        :ok
+      try do
+        execute(r)
+      rescue
+        e -> finish(r, %{status: :failed, error: Exception.message(e)})
+      end
     end
+
+    :ok
+  end
+
+  @stale_ms 15 * 60_000
+
+  @doc """
+  Marks `running` runs whose row has not moved for 15 minutes `failed` (their worker was lost: a node restart or a
+  killed job; a live run updates its row after every batch, which takes at most #{div(@call_timeout_ms * 3, 60_000)}
+  minutes). Returns how many. Job `Ket.AI.Jobs.EvalSweep`.
+  """
+  @spec fail_stale(DateTime.t()) :: non_neg_integer()
+  def fail_stale(at \\ DateTime.utc_now()) do
+    cutoff = DateTime.add(at, -@stale_ms, :millisecond)
+
+    {n, _} =
+      from(x in EvalRun, where: x.status == ^:running and x.updated_at < ^cutoff)
+      |> Repo.update_all(
+        set: [
+          status: :failed,
+          error: "the run's worker was lost",
+          finished_at: now(),
+          updated_at: now()
+        ]
+      )
+
+    n
   end
 
   defp execute(r) do
@@ -97,7 +123,8 @@ defmodule Ket.AI.Evals.Runner do
   defp batches([], _ctx, st), do: st
 
   defp batches(pairs, ctx, st) do
-    if canceled?(ctx.run.id) do
+    if stopped?(ctx.run.id) do
+      # canceled, or failed by fail_stale/1; finish/2 keeps that status
       %{st | status: :canceled}
     else
       {batch, rest} = Enum.split(pairs, @batch)
@@ -114,7 +141,7 @@ defmodule Ket.AI.Evals.Runner do
         |> Enum.zip(fit)
         |> Enum.map(fn
           {{:ok, out}, _} -> out
-          {{:exit, _}, {item, s}} -> timed_out(item, s, ctx)
+          {{:exit, _}, {item, s} = p} -> timed_out(item, s, ctx, estimate(p, ctx))
         end)
 
       cost = outs |> Enum.map(& &1.cost) |> Enum.sum()
@@ -172,22 +199,34 @@ defmodule Ket.AI.Evals.Runner do
         {:error, _} -> []
       end
 
-    params = Map.merge(s.params, ctx.run.params)
+    params = params(s, ctx.run)
 
     in_bytes =
       byte_size(Jason.encode!(Map.merge(params, %{"model" => s.model, "messages" => msgs})))
 
-    out = params["max_tokens"] || params["max_completion_tokens"] || @default_out_tokens
-    out = if is_integer(out) and out > 0, do: out, else: @default_out_tokens
+    out = Enum.find([params["max_tokens"], params["max_completion_tokens"]], &pos_int?/1)
     call = Scorer.estimate_call(ctx.snap, s.model, div(in_bytes, 3) + 16, out)
     judge_bytes = in_bytes + byte_size(item.expected || "") + out * 4
 
     call + Enum.sum(Enum.map(ctx.evaluators, &Scorer.estimate(&1, ctx.snap, judge_bytes)))
   end
 
+  # every call carries an output cap, so the reservation of estimate/2 bounds what it costs (only the Anthropic
+  # format had a default; OpenAI and Gemini calls had none)
+  defp params(s, r) do
+    p = Map.merge(s.params, r.params)
+
+    if pos_int?(p["max_tokens"]) or pos_int?(p["max_completion_tokens"]),
+      do: p,
+      else: Map.put(p, "max_tokens", @default_out_tokens)
+  end
+
+  defp pos_int?(n), do: is_integer(n) and n > 0
+
   defp pair({item, s} = p, ctx) do
     pair!(p, ctx)
   rescue
+    # the call may have been charged before the raise: count the reservation
     e ->
       out(
         item,
@@ -198,7 +237,7 @@ defmodule Ket.AI.Evals.Runner do
           do: {ev, no_score("the item failed: " <> Exception.message(e))}
         ),
         nil,
-        0,
+        estimate(p, ctx),
         nil
       )
   end
@@ -208,7 +247,7 @@ defmodule Ket.AI.Evals.Runner do
 
     case messages(item, s) do
       {:ok, msgs} ->
-        params = Map.merge(s.params, r.params)
+        params = params(s, r)
 
         res =
           Playground.complete(ctx.snap, ctx.target, s.model, msgs, params,
@@ -250,7 +289,8 @@ defmodule Ket.AI.Evals.Runner do
     end
   end
 
-  defp timed_out(item, s, ctx),
+  # a killed call may have been charged: count its reservation
+  defp timed_out(item, s, ctx, reserved),
     do:
       out(
         item,
@@ -258,7 +298,7 @@ defmodule Ket.AI.Evals.Runner do
         ctx,
         for(e <- ctx.evaluators, do: {e, no_score("the item timed out")}),
         nil,
-        0,
+        reserved,
         nil
       )
 
@@ -334,11 +374,10 @@ defmodule Ket.AI.Evals.Runner do
         0
 
       p ->
-        data =
-          with %{data: d} <- Ket.AI.Catalog.entry(p, m, Map.get(snap, :overrides, %{})), do: d
-
-        {c, _} = Ket.AI.Catalog.cost(data, u)
-        c
+        case Ket.AI.Catalog.entry(p, m, Map.get(snap, :overrides, %{})) do
+          %{data: d} -> d |> Ket.AI.Catalog.cost(u) |> elem(0)
+          _ -> 0
+        end
     end
   end
 
@@ -381,8 +420,12 @@ defmodule Ket.AI.Evals.Runner do
          end}
       end
 
-    # a cancel that lands while the last batch runs wins
-    status = if canceled?(r.id), do: :canceled, else: fields.status
+    # a cancel (or fail_stale/1) that lands while the last batch runs wins, with its error
+    {status, error} =
+      case Repo.one(from(x in EvalRun, where: x.id == ^r.id, select: {x.status, x.error})) do
+        {:running, _} -> {fields.status, fields[:error]}
+        {current, error} -> {current, error}
+      end
 
     from(x in EvalRun, where: x.id == ^r.id)
     |> Repo.update_all(
@@ -390,7 +433,7 @@ defmodule Ket.AI.Evals.Runner do
         [
           status: status,
           summary: summary,
-          error: fields[:error],
+          error: error,
           finished_at: now(),
           updated_at: now()
         ] ++
@@ -402,8 +445,8 @@ defmodule Ket.AI.Evals.Runner do
     :ok
   end
 
-  defp canceled?(id),
-    do: Repo.one(from(x in EvalRun, where: x.id == ^id, select: x.status)) == :canceled
+  defp stopped?(id),
+    do: Repo.one(from(x in EvalRun, where: x.id == ^id, select: x.status)) != :running
 
   # the run's subjects with index, label, model and (prompt) version, or why one no longer resolves
   defp subjects(r) do

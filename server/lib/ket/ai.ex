@@ -126,6 +126,7 @@ defmodule Ket.AI do
       Jobs.CatalogSync,
       Jobs.ConversationsEnded,
       Jobs.EvalRun,
+      Jobs.EvalSweep,
       Jobs.FileParsePrune,
       Jobs.OnlineEval,
       Jobs.PruneMedia,
@@ -202,11 +203,11 @@ defmodule Ket.AI do
   @doc false
   # Oban: the daily catalog sync (04 §6.1; the job itself checks KET_AI_CATALOG_SYNC), the daily prune of stored
   # AI body objects (§12.2), the idle-conversation sweep that fires ai.conversation.ended (04 §9), media retention
-  # (§24.8), the file-parser cache prune (§25.2); queue `ai_async` (01 §7.5) runs the satisfaction jobs (§13.3),
-  # eval runs and online eval scoring (§15.3)
+  # (§24.8), the file-parser cache prune (§25.2), the stale eval run sweep (§15.3); queue `ai_async` (01 §7.5) runs
+  # the satisfaction jobs (§13.3) and eval runs; `ai_online` runs online eval scoring (never behind runs)
   def jobs,
     do: [
-      queues: [ai_async: 10],
+      queues: [ai_async: 10, ai_online: 4],
       crontab: [
         Ket.AI.Jobs.CatalogSync.cron(),
         Ket.AI.Jobs.PruneBodies.cron(),
@@ -215,7 +216,8 @@ defmodule Ket.AI do
         Ket.AI.Jobs.FileParsePrune.cron(),
         Ket.AI.Satisfaction.Jobs.Sweep.cron(),
         Ket.AI.Satisfaction.Jobs.Train.cron(),
-        Ket.AI.Satisfaction.Jobs.Evaluate.cron()
+        Ket.AI.Satisfaction.Jobs.Evaluate.cron(),
+        Ket.AI.Jobs.EvalSweep.cron()
       ]
     ]
 end

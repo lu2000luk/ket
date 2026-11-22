@@ -267,6 +267,28 @@ defmodule Ket.AI.EvalsTest do
                  %{output: "SORRY"}
                )
 
+      # a pathological pattern hits the match limit: an error, not a negated pass
+      assert %{passed: nil, error: "the pattern hit its match limit"} =
+               score(
+                 "regex",
+                 %{"pattern" => "(a|aa)+$", "negate" => true},
+                 %{output: String.duplicate("a", 50) <> "!"}
+               )
+
+      # the judged output survives a long input, cut UTF-8-safe
+      long = Scorer.judge_input(%{input_text: String.duplicate("é", 20_000), output: "ANSWER"})
+      assert long =~ "## Output to judge\nANSWER" and long =~ "[truncated]"
+      assert byte_size(long) <= 15_000 and String.valid?(long)
+
+      big =
+        Scorer.judge_input(%{
+          input_text: "q",
+          expected: "e",
+          output: String.duplicate("o", 40_000)
+        })
+
+      assert big =~ "## Input\nq" and big =~ "## Expected output\ne" and byte_size(big) <= 15_000
+
       assert %{score: 0.5, passed: false, reason: "1 of 2 values found"} =
                score("contains", %{"values" => ["Paris", "France"]}, %{output: "paris is nice"})
 
@@ -386,6 +408,78 @@ defmodule Ket.AI.EvalsTest do
 
       assert {:ok, %{status: "canceled", items_done: 0}} =
                run(c, "ai_eval_runs.get", %{"env_id" => c.env.id, "id" => id})
+    end
+
+    test "a run whose worker was lost is failed by the sweep; a live one is not", c do
+      {:ok, _} = Evals.create_dataset(c.p.id, %{slug: "d"})
+      {:ok, _} = Evals.add_items(c.p.id, "d", [%{"input" => "a"}])
+      evaluator(c, "exact", "exact", %{})
+
+      base = %{
+        "env_id" => c.env.id,
+        "dataset" => "d",
+        "subjects" => [%{"model" => "oai/gpt"}],
+        "evaluators" => ["exact"],
+        "cost_cap_micros" => 1_000
+      }
+
+      {:ok, lost} = run(c, "ai_eval_runs.create", base)
+      {:ok, live} = run(c, "ai_eval_runs.create", Map.put(base, "max_items", 1))
+      old = DateTime.add(DateTime.utc_now(), -3_600, :second)
+
+      import Ecto.Query
+
+      Repo.update_all(from(x in Ket.AI.EvalRun, where: x.id == ^lost.id),
+        set: [status: :running, updated_at: old]
+      )
+
+      Repo.update_all(from(x in Ket.AI.EvalRun, where: x.id == ^live.id), set: [status: :running])
+
+      assert Ket.AI.Evals.Runner.fail_stale() == 1
+
+      assert {:ok, %{status: "failed", error: "the run's worker was lost"}} =
+               run(c, "ai_eval_runs.get", %{"env_id" => c.env.id, "id" => lost.id})
+
+      assert {:ok, %{status: "running"}} =
+               run(c, "ai_eval_runs.get", %{"env_id" => c.env.id, "id" => live.id})
+
+      # a running run's job (a rescued duplicate) does not start it again
+      assert :ok = Ket.AI.Evals.Runner.run(live.id)
+
+      assert {:ok, %{status: "running", items_done: 0}} =
+               run(c, "ai_eval_runs.get", %{"env_id" => c.env.id, "id" => live.id})
+    end
+
+    test "an item with input and a non-list messages is invalid input, not a crash", c do
+      {:ok, _} = Evals.create_dataset(c.p.id, %{slug: "d"})
+
+      for bad <- ["text", %{"role" => "user"}] do
+        assert {:error, %{code: :invalid_input}} =
+                 Evals.add_items(c.p.id, "d", [%{"input" => "a", "messages" => bad}])
+      end
+    end
+
+    test "online samples are dropped once the ai_online backlog is full", c do
+      handler = "evals-dropped-#{System.unique_integer([:positive])}"
+      me = self()
+
+      :telemetry.attach(
+        handler,
+        [:ket, :ai, :eval, :dropped],
+        fn _, m, meta, _ -> send(me, {:dropped, m, meta}) end,
+        nil
+      )
+
+      on_exit(fn -> :telemetry.detach(handler) end)
+      data = %{env_id: c.env.id, request_id: "r", model: "m", input: "i", output: "o"}
+
+      for chunk <- Enum.chunk_every(1..5_000, 500) do
+        Oban.insert_all(Enum.map(chunk, &Ket.AI.Jobs.OnlineEval.new(%{"n" => &1})))
+      end
+
+      assert :ok = Evals.enqueue_online(["evo_x"], data)
+      assert_received {:dropped, %{count: 1}, %{reason: "backlog"}}
+      assert Repo.aggregate(Oban.Job, :count) == 5_000
     end
 
     test "online evals: CRUD, snapshot entries and sampling", c do

@@ -31,6 +31,7 @@ defmodule Ket.AI.Evals do
   @max_params_bytes 16_384
   @max_online_per_env 20
   @online_text_max 32_768
+  @online_backlog_max 5_000
 
   @doc "Most items one `add_items/4` or import takes."
   def max_items_per_add, do: @max_items_per_add
@@ -133,15 +134,25 @@ defmodule Ket.AI.Evals do
         rows =
           rows
           |> Enum.zip(ids)
-          |> Enum.map(fn {r, id} -> Map.merge(r, %{id: id, dataset_id: d.id, inserted_at: at}) end)
+          |> Enum.map(fn {r, id} ->
+            Map.merge(r, %{id: id, dataset_id: d.id, inserted_at: at})
+          end)
 
         for chunk <- Enum.chunk_every(rows, 200), do: Repo.insert_all(EvalItem, chunk)
         n = length(rows)
 
-        from(x in EvalDataset, where: x.id == ^d.id)
+        # conditional: concurrent adds that read the same item_count cannot pass the limit together
+        from(x in EvalDataset,
+          where: x.id == ^d.id and x.item_count + ^n <= ^@max_items_per_dataset
+        )
         |> Repo.update_all(inc: [item_count: n], set: [updated_at: at])
+        |> case do
+          {1, _} ->
+            {:ok, {%{d | item_count: d.item_count + n, updated_at: at}, Enum.map(rows, & &1.id)}}
 
-        {:ok, {%{d | item_count: d.item_count + n, updated_at: at}, Enum.map(rows, & &1.id)}}
+          _ ->
+            invalid("a dataset holds at most #{@max_items_per_dataset} items")
+        end
       end
     end)
   end
@@ -297,9 +308,13 @@ defmodule Ket.AI.Evals do
     item = Map.new(item, fn {k, v} -> {to_string(k), v} end)
 
     messages =
-      case item["input"] do
-        s when is_binary(s) -> (item["messages"] || []) ++ [%{"role" => "user", "content" => s}]
-        _ -> item["messages"]
+      case {item["input"], item["messages"]} do
+        {s, ms} when is_binary(s) and (is_list(ms) or is_nil(ms)) ->
+          (ms || []) ++ [%{"role" => "user", "content" => s}]
+
+        # a non-list messages is refused by messages_ok/1
+        {_, ms} ->
+          ms
       end
 
     input =
@@ -777,12 +792,35 @@ defmodule Ket.AI.Evals do
   @doc """
   Enqueues one `Ket.AI.Jobs.OnlineEval` per sampled online eval. `data`: `env_id`, `request_id`, `model`, `input`
   (the request's text), `output` (the response text), both cut to #{@online_text_max} bytes. Never raises: a failed
-  insert drops the sample (`[:ket, :ai, :eval, :dropped]`).
+  insert, or a queue `ai_online` backlog of #{@online_backlog_max} waiting jobs (scoring cannot keep up: the table
+  must not grow without bound), drops the sample (`[:ket, :ai, :eval, :dropped]`).
   """
   @spec enqueue_online([String.t()], map()) :: :ok
   def enqueue_online([], _data), do: :ok
 
   def enqueue_online(ids, data) do
+    if online_backlog?(),
+      do: dropped(ids, "backlog"),
+      else: insert_online(ids, data)
+  end
+
+  defp online_backlog? do
+    from(j in Oban.Job,
+      where: j.queue == "ai_online" and j.state in ["available", "scheduled"],
+      select: j.id,
+      offset: ^(@online_backlog_max - 1),
+      limit: 1
+    )
+    |> Repo.one()
+    |> is_integer()
+  end
+
+  defp dropped(ids, reason) do
+    :telemetry.execute([:ket, :ai, :eval, :dropped], %{count: length(ids)}, %{reason: reason})
+    :ok
+  end
+
+  defp insert_online(ids, data) do
     args = %{
       "env_id" => data.env_id,
       "request_id" => data.request_id,
@@ -795,19 +833,9 @@ defmodule Ket.AI.Evals do
     Oban.insert_all(jobs)
     :ok
   rescue
-    e ->
-      :telemetry.execute([:ket, :ai, :eval, :dropped], %{count: length(ids)}, %{
-        reason: Exception.message(e)
-      })
-
-      :ok
+    e -> dropped(ids, Exception.message(e))
   catch
-    :exit, _ ->
-      :telemetry.execute([:ket, :ai, :eval, :dropped], %{count: length(ids)}, %{
-        reason: "jobs unavailable"
-      })
-
-      :ok
+    :exit, _ -> dropped(ids, "jobs unavailable")
   end
 
   defp cut(nil), do: ""

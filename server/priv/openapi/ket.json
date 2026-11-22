@@ -54633,7 +54633,7 @@
     "/api/v1/environments/{env_id}/ai/eval-results": {
       "get": {
         "callbacks": {},
-        "description": "The per-item score rows (ClickHouse ai_eval_results) of one eval run (run_id) or one online eval\n(online_eval_id): item or request, subject, evaluator, score, passed, reason or error, the scored output, the\nsubject call's and the evaluator's cost and the latency. Oldest first, paged by limit and after.\n",
+        "description": "The per-item score rows (ClickHouse ai_eval_results) of one eval run (run_id) or one online eval\n(online_eval_id): item or request, subject, evaluator, score, passed, reason or error, the scored output, the\nsubject call's and the evaluator's cost and the latency. Oldest first, paged by limit and after. An online\neval's output is a live end-user response: \"[pii]\" without pii:read.\n",
         "operationId": "ai_eval_results.list",
         "parameters": [
           {

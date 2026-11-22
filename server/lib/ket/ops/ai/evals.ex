@@ -1133,9 +1133,11 @@ defmodule Ket.Ops.AI.EvalResults.List do
     description: """
     The per-item score rows (ClickHouse ai_eval_results) of one eval run (run_id) or one online eval
     (online_eval_id): item or request, subject, evaluator, score, passed, reason or error, the scored output, the
-    subject call's and the evaluator's cost and the latency. Oldest first, paged by limit and after.
+    subject call's and the evaluator's cost and the latency. Oldest first, paged by limit and after. An online
+    eval's output is a live end-user response: "[pii]" without pii:read.
     """,
     permission: "ai:read",
+    pii_output: true,
     scope: :environment,
     input: Input,
     output: Output,
@@ -1171,8 +1173,12 @@ defmodule Ket.Ops.AI.EvalResults.List do
 
     with {:ok, f} <- filter,
          {:ok, {rows, next}} <- Ket.AI.Evals.Results.list(env_id, f, Page.opts(input)),
-         do: {:ok, %{results: rows, next: next}}
+         do: {:ok, %{results: mask(rows, f, opts[:mask_pii]), next: next}}
   end
+
+  # online rows hold live production responses (04 §15.2: bodies need pii:read); a run's rows are dataset outputs
+  defp mask(rows, %{online_eval_id: _}, %MapSet{}), do: Enum.map(rows, &%{&1 | output: "[pii]"})
+  defp mask(rows, _filter, _mask), do: rows
 end
 
 defmodule Ket.Ops.AI.Evals.Score do
