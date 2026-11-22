@@ -5,7 +5,7 @@ defmodule Ket.Crashes.IssuesTest do
   use Ket.RepoCase, async: false
 
   alias Ket.{Actor, Ops, Tenancy}
-  alias Ket.Crashes.{Grouping, Issue, IssueActivity, IssueWriter, Release}
+  alias Ket.Crashes.{Grouping, Issue, IssueActivity, IssueWriter, Pipeline, Release}
   alias Ket.Crashes.Grouping.Rules
   alias Ket.Crashes.Jobs.IgnoreConditions
   alias Ket.Tenancy.{Member, Membership}
@@ -273,6 +273,9 @@ defmodule Ket.Crashes.IssuesTest do
     assert {:ok, %{version: "web@1.3.0", release_id: rel}} =
              op(c, "releases.deploy", %{"version" => "web@1.3.0", "url" => "https://x.example"})
 
+    assert {:error, %{code: :invalid_input}} =
+             op(c, "releases.deploy", %{"version" => "web@1.3.0", "url" => "javascript:alert(1)"})
+
     assert {:ok, %{releases: [%{version: "web@1.3.0", id: ^rel, deploys: [_]}, _], next: nil}} =
              Ops.run("releases.list", c.owner, pr)
 
@@ -296,5 +299,30 @@ defmodule Ket.Crashes.IssuesTest do
 
     compiled = Rules.get(c.env.id).rules
     assert [%{fingerprint: ["chunk"]}] = compiled.fingerprint
+  end
+
+  test "a poison issue is retried alone, does not block its chunk and is dropped on its third flush",
+       c do
+    now = DateTime.utc_now()
+    bad = %{touch(c.env, 900, now) | title: nil}
+    seen(bad)
+    good = seen(touch(c.env, 901, now))
+    assert %{created: [^good]} = IssueWriter.flush()
+
+    for n <- 902..903 do
+      id = seen(touch(c.env, n, now))
+      assert %{created: [^id]} = IssueWriter.flush()
+    end
+
+    assert :sys.get_state(IssueWriter).issues == %{}
+    refute Repo.get(Issue, bad.issue_id)
+  end
+
+  test "storm guard: a hit refreshes a known id, so the sweep keeps it", c do
+    id = Ket.ID.derive_issue(c.env.id, fp(950))
+    :ets.insert(:ket_crash_known, {id, System.monotonic_time(:millisecond) - 7_200_000})
+    assert Pipeline.storm(c.env.id, id) == :ok
+    Pipeline.sweep()
+    assert [{^id, _}] = :ets.lookup(:ket_crash_known, id)
   end
 end

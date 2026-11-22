@@ -186,6 +186,13 @@ defmodule Ket.Crashes.NormalizeTest do
       assert Normalize.bound(10 ** 30, 2) == nil
     end
 
+    test "NUL bytes are stripped (Postgres text rejects them; one used to stall the issue writer)" do
+      assert Normalize.cut(<<0, "Type", 0, "Error">>, 200) == "TypeError"
+      assert Normalize.cut(<<0, 0>>, 1) == ""
+      e = event(%{"message" => <<0, "boom">>, "release" => <<"web@1", 0>>})
+      assert e["message"] == "boom" and e["release"] == "web@1"
+    end
+
     test "request: no cookies, auth headers, data or query strings; user: only the id" do
       e =
         event(%{

@@ -315,6 +315,10 @@ defmodule Ket.Crashes.Ingest do
       entries == [] ->
         warnings
 
+      # shed with the crashes (`commit/7`): sessions are best effort
+      WAL.pressure() == :high ->
+        add(warnings, :session_dropped, length(entries))
+
       WAL.append(auth.env_id, entries) == :ok ->
         for {v, at} <- releases, do: IssueWriter.release_seen(auth.env_id, v, at)
         warnings

@@ -357,10 +357,12 @@ defmodule Ket.Crashes.Issues do
 
       first = Enum.min([target.first_seen_at | Enum.map(sources, & &1.first_seen_at)], DateTime)
       last = Enum.max([target.last_seen_at | Enum.map(sources, & &1.last_seen_at)], DateTime)
-      seen = target.times_seen + Enum.sum(Enum.map(sources, & &1.times_seen))
+      seen = Enum.sum(Enum.map(sources, & &1.times_seen))
 
+      # inc, not set: the writer may add occurrences to the target concurrently
       Repo.update_all(from(i in Issue, where: i.id == ^target.id),
-        set: [first_seen_at: first, last_seen_at: last, times_seen: seen, updated_at: now]
+        set: [first_seen_at: first, last_seen_at: last, updated_at: now],
+        inc: [times_seen: seen]
       )
 
       activities(target.id, [{"merge", %{"sources" => Enum.map(sources, & &1.id)}}], actor, now)
