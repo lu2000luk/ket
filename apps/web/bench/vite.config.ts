@@ -13,6 +13,8 @@ const lib = (id: string) =>
 // sizes.mjs can report "JS gz added" per candidate.
 export default defineConfig({
   root: __dirname,
+  // points1m imports the app's chart data contract (src/components/charts/data.ts)
+  resolve: { alias: { "@": `${__dirname}/../src` } },
   build: {
     outDir: "dist",
     emptyOutDir: true,

@@ -27,6 +27,13 @@ export function useApi(): Api {
 
 const SCOPE_KEYS = ["org_id", "project_id", "env_id"] as const;
 const resource = (name: string) => name.split(".")[0];
+// results of analytics runs, not definitions: a save must not re-run a (possibly minutes-long) query
+const COMPUTE = new Set([
+  "insights.query",
+  "insights.query_result",
+  "insights.web",
+  "revenue.query",
+]);
 
 /** List Ops refetch on window focus; definitions stay fresh 30 s (08 §2.6). */
 export function opQuery<T>(api: Api, name: OpName, input: OpInput = {}) {
@@ -52,7 +59,7 @@ export function invalidateOp(qc: QueryClient, name: string, input: OpInput = {})
   return qc.invalidateQueries({
     predicate: (q) => {
       const [n, i] = q.queryKey as [unknown, OpInput | undefined];
-      if (typeof n !== "string" || resource(n) !== resource(name)) return false;
+      if (typeof n !== "string" || resource(n) !== resource(name) || COMPUTE.has(n)) return false;
       return SCOPE_KEYS.every((k) => !i?.[k] || !input[k] || i[k] === input[k]);
     },
   });
@@ -68,7 +75,8 @@ export function useOpMutation<T = unknown, I extends OpInput = OpInput>(
     ...opts,
     mutationFn: (input) => api.op<T>(name, input),
     onSuccess: async (data, input, ...rest) => {
-      await invalidateOp(qc, name, input);
+      // not awaited: the caller's onSuccess (navigate, toast, close) must not wait on refetches
+      void invalidateOp(qc, name, input);
       await opts.onSuccess?.(data, input, ...rest);
     },
   });

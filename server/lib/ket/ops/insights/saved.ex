@@ -524,7 +524,8 @@ defmodule Ket.Ops.Insights.Run do
     with {:ok, i} <- Saved.get(t.project_id, input.id) do
       case i.query do
         %{"kind" => "sql"} = q -> run_sql(actor, q, input, opts)
-        q -> run_ast(actor, q, input, opts)
+        # an AST insight's `viz` is the dashboard's display options, not part of the AST
+        q -> run_ast(actor, Map.delete(q, "viz"), input, opts)
       end
     end
   end
