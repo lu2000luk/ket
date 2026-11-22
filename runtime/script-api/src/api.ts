@@ -855,13 +855,40 @@ export const flags = {
             resume: act("flags.resume_rollout"),
             cancel: act("flags.cancel_rollout"),
             advance: act("flags.advance_rollout"),
+            // guarded rollouts (05 §5.2): run the guard checks now
+            checkGuards: (opts?: { dryRun?: boolean }) =>
+              cur().call("flags.check_rollout_guards", { ...ref, dry_run: opts?.dryRun }),
           };
         },
+        // scheduled change (05 §5.3): patch = flags.update state fields and/or enabled, applied at `at`
+        schedule: (patch: Obj, opts: { at: string; comment?: string; dryRun?: boolean }) =>
+          cur().call("flags.schedule_change", {
+            key,
+            patch,
+            run_at: opts.at,
+            comment: opts.comment,
+            dry_run: opts.dryRun,
+          }),
+        scheduledChanges: (opts?: { status?: string; limit?: number; after?: string }) =>
+          cur().call("flags.list_scheduled_changes", { ...(opts ?? {}), key }),
       },
       { evaluate: `flags.evaluate:${key}` },
     ),
   rolloutPlans: (opts?: { key?: string; status?: string; limit?: number; after?: string }) =>
     cur().call("flags.list_rollout_plans", opts ?? {}),
+  scheduledChanges: (opts?: { key?: string; status?: string; limit?: number; after?: string }) =>
+    cur().call("flags.list_scheduled_changes", opts ?? {}),
+  scheduledChange: (id: string) => ({
+    get: () => cur().call("flags.get_scheduled_change", { id }),
+    update: (o: { at?: string; patch?: Obj; comment?: string }) =>
+      cur().call("flags.update_scheduled_change", {
+        id,
+        run_at: o.at,
+        patch: o.patch,
+        comment: o.comment,
+      }),
+    cancel: (comment?: string) => cur().call("flags.cancel_scheduled_change", { id, comment }),
+  }),
   async get(key: string, user?: unknown) {
     return (
       await cur().call<{ value: unknown }>("flags.evaluate", {

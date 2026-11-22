@@ -9,9 +9,10 @@ defmodule Ket.Scripts.Bridge.Grants do
     * `events.trigger`: the event name is in `events` (a list), or `events: "*"`;
     * `appdb.query`: the connector has an entry in `connectors` (`connector/2`: `"write"` runs with write access
       where that env's config allows it, `"read"` reads);
-    * `flags.set_state` and the rollout plan writes (`flags.set_rollout_plan`, `flags.pause_rollout`,
-      `flags.resume_rollout`, `flags.cancel_rollout`, `flags.advance_rollout`): `flags: "write"` (`"override"`
-      allows `flags.override` only);
+    * `flags.set_state`, the rollout plan writes (`flags.set_rollout_plan`, `flags.pause_rollout`,
+      `flags.resume_rollout`, `flags.cancel_rollout`, `flags.advance_rollout`, `flags.check_rollout_guards`) and
+      the scheduled change writes (`flags.schedule_change`, `flags.update_scheduled_change`,
+      `flags.cancel_scheduled_change`): `flags: "write"` (`"override"` allows `flags.override` only);
     * `flags.override`: `flags: "override" | "write"`;
     * `ai.smart_decide`: `"decide"` in `ai`; `ai.complete`: `"complete"` in `ai`;
     * `jobs.enqueue`: `jobs: true`; `offers.grant` / `offers.revoke`: `offers: true`; `journeys.enroll`:
@@ -24,7 +25,8 @@ defmodule Ket.Scripts.Bridge.Grants do
   alias Ket.Error
 
   @flag_writes ~w(flags.set_state flags.set_rollout_plan flags.pause_rollout flags.resume_rollout
-                  flags.cancel_rollout flags.advance_rollout)
+                  flags.cancel_rollout flags.advance_rollout flags.check_rollout_guards
+                  flags.schedule_change flags.update_scheduled_change flags.cancel_scheduled_change)
 
   @doc "`:ok`, or the bridge error that refuses `op` for `call` (`forbidden_capability`, `details.capability`)."
   def check(call, op, args) do

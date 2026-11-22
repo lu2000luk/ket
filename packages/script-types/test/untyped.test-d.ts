@@ -34,6 +34,19 @@ schedules.cron("ramp", "0 9 * * 1").run = async () => {
   sink(await r.pause("hold"), await flags.rolloutPlans({ status: "paused" }));
   // @ts-expect-error a plan is steps or linear
   await r.set({ mode: "random" });
+  // guarded rollouts and scheduled changes (05 §5.2, §5.3)
+  const g = await r.checkGuards({ dryRun: true });
+  expectType<Equal<typeof g.halted, "pause" | "rollback" | null>>();
+  const sc = await flags
+    .flag("checkout")
+    .schedule({ enabled: true }, { at: "2026-12-01T09:00:00Z" });
+  expectType<Equal<typeof sc.status, "pending" | "applied" | "failed" | "cancelled">>();
+  sink(
+    await flags.scheduledChange(sc.id).cancel("not yet"),
+    await flags.scheduledChanges({ status: "pending" }),
+  );
+  // @ts-expect-error a patch names state fields only
+  await flags.flag("checkout").schedule({ name: "x" }, { at: "2026-12-01T09:00:00Z" });
 };
 
 capabilities({ kv: "write", connectors: { main: "read" }, ai: ["decide"] });

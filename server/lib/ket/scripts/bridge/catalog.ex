@@ -71,6 +71,13 @@ defmodule Ket.Scripts.Bridge.Catalog do
     "flags.resume_rollout" => {"flags:write", {:op, "flags.resume_rollout"}},
     "flags.cancel_rollout" => {"flags:write", {:op, "flags.cancel_rollout"}},
     "flags.advance_rollout" => {"flags:write", {:op, "flags.advance_rollout"}},
+    # guarded rollouts and scheduled changes (05 §5.2, §5.3)
+    "flags.check_rollout_guards" => {"flags:write", {:op, "flags.check_rollout_guards"}},
+    "flags.schedule_change" => {"flags:write", {:op, "flags.schedule_change"}},
+    "flags.update_scheduled_change" => {"flags:write", {:op, "flags.update_scheduled_change"}},
+    "flags.cancel_scheduled_change" => {"flags:write", {:op, "flags.cancel_scheduled_change"}},
+    "flags.get_scheduled_change" => {"flags:read", {:op, "flags.get_scheduled_change"}},
+    "flags.list_scheduled_changes" => {"flags:read", {:op, "flags.list_scheduled_changes"}},
     "offers.active" => {"offers:read", {:unavailable, "offers, #119"}},
     "offers.grant" => {"offers:write", {:unavailable, "offers, #119"}},
     "offers.revoke" => {"offers:write", {:unavailable, "offers, #119"}},
