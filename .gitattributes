@@ -4,3 +4,5 @@
 *.kpk binary
 *.mmdb binary
 *.body binary
+# recorded SSE streams are byte-exact (some providers frame with CRLF)
+*.sse -text

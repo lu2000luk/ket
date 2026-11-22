@@ -62,7 +62,9 @@ defmodule Ket.Error do
     no_healthy_target: 503,
     upstream_timeout: 504,
     provider_auth_failed: 502,
-    provider_script_failed: 502
+    provider_script_failed: 502,
+    # the provider could not be reached, or broke a stream mid-way (04 §3.5, as built)
+    upstream_error: 502
   }
 
   @spec new(atom(), String.t(), map()) :: t()

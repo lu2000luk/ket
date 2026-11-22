@@ -1,6 +1,6 @@
 # k6 load scenarios
 
-Filled by roadmap #8 and #20; flags, AI-proxy and query scenarios follow their issues.
+Filled by roadmap #8, #20 and #73; flags and query scenarios follow their issues.
 
 ## Ingest: I1 (packed, 50 ev/req) and I2 (JSON, 1 ev/req)
 
@@ -30,3 +30,31 @@ KET_URL=https://ket.bench.example KET_KEYS=sk_a,sk_b SCENARIO=json k6 run ingest
 
 Knobs: `RATE` (req/s), `DURATION` (default 5m), `VUS` / `MAX_VUS`, `KET_FIXTURES` (fixture directory). The packed
 scenario rewrites the 16-byte `batch_id` of the frame per request so the dedup cache does not answer for it.
+
+## AI proxy: P9 / AI1 (non-streamed) and P10 / AI5 (streamed TTFT)
+
+Budgets (01 §11.1, 04 §19, reference node 4 vCPU / 8 GB, `ai` role, client TLS terminated at the load balancer per
+OD-59). Both scenarios read Ket's own time from the `server-timing: ket;dur=<ms>` header the proxy sets on every
+proxied response (time spent before the response bytes, provider excluded).
+
+| Id | Scenario | Target | k6 thresholds |
+|---|---|---|---|
+| P9 / AI1 | `ai_proxy_mock.js` | 2,500 req/s, 32 KB bodies, p50 2 ms, p99 10 ms added (AI1: 0.8 / 3 ms) | `ket_overhead_ms p(50)<2, p(99)<10` |
+| P10 / AI5 | `ai_stream_mock.js` | 10,000 concurrent streams, TTFT overhead p50 1 ms, p99 5 ms (AI5: 0.5 / 3 ms) | `ket_ttft_overhead_ms p(50)<1, p(99)<5` |
+
+Run the mock provider on its own machine (`elixir bench/mock-provider/run.exs --port 19400`), create an `openai`
+provider with slug `mock` and base URL `http://<mock>:19400/v1` (any key), turn direct access on for the model ids
+below (`ai_direct_models.set`), then:
+
+```sh
+cd bench/k6
+KET_URL=https://ket.bench.example KET_KEY=ket_sk_... k6 run ai_proxy_mock.js
+TARGET=direct MOCK_URL=http://mock.bench:19400/v1 k6 run ai_proxy_mock.js        # the delta baseline
+
+# model id mock/gpt;chunks=100;chunk_ms=100 must have direct access on
+KET_URL=https://ket.bench.example KET_KEY=ket_sk_... STREAMS=10000 k6 run ai_stream_mock.js
+TARGET=direct MOCK_URL=http://mock.bench:19400/v1 STREAMS=10000 k6 run ai_stream_mock.js
+```
+
+Knobs: `RATE`, `DURATION`, `VUS` / `MAX_VUS`, `BODY_BYTES` (AI2 uses `BODY_BYTES=1048576 RATE=250`), `MODEL`,
+`STREAMS`, `CHUNKS`, `CHUNK_MS`. Raise the node's `ulimit -n` above the stream count.

@@ -1,0 +1,14 @@
+# Mock LLM provider
+
+`lib/ket_mock_provider.ex` (`KetMock.Provider`) answers every built-in apiType's wire format (OpenAI Chat and
+Responses, Anthropic Messages, Gemini generateContent / streamGenerateContent SSE), the other model kinds (embeddings,
+rerank, images, TTS as chunked bytes, STT, OpenRouter decisions) and an async video job mode, with fixed tokens and
+configurable TTFT, chunk count, chunk rate, chunk size, error injection and mid-stream failure (04 §19, §21). It has
+no dependency beyond Plug and Bandit and never calls a real provider (OD-72).
+
+- Server tests load it with `Code.require_file/2` (`server/test/ket_web/ai_proxy_test.exs`).
+- Load scenarios run it standalone on the load machine: `elixir bench/mock-provider/run.exs --port 19400`, then
+  `bench/k6/ai_proxy_mock.js` and `bench/k6/ai_stream_mock.js` (see `bench/k6/README.md`).
+
+Knobs come from `x-mock-<name>` headers (put them in the provider's static `headers`) or from `;name=value` suffixes
+on the model id, e.g. `mock/gpt;chunks=20;chunk_ms=100;ttft=200`. The module doc lists them.

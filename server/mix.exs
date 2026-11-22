@@ -32,6 +32,8 @@ defmodule Ket.MixProject do
       {:open_api_spex, "~> 3.22.4"},
       # http client
       {:finch, "~> 0.25.0"},
+      # the AI relay and Ket.Egress speak HTTP/1.1 on Mint directly (04 §3.3); already locked through finch
+      {:mint, "~> 1.11.0"},
       # app db (§5)
       {:ecto_sql, "~> 3.14.0"},
       {:postgrex, "~> 0.22.4"},

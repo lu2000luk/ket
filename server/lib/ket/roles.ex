@@ -3,7 +3,7 @@ defmodule Ket.Roles do
   One supervision subtree per `KET_ROLES` role. Later steps add children to `children/1`.
   """
   use Boundary,
-    deps: [Ket.Crashes, Ket.Flags, Ket.Shard, Ket.Scripts, Ket.Ingest, Ket.UserKV],
+    deps: [Ket.AI, Ket.Crashes, Ket.Flags, Ket.Shard, Ket.Scripts, Ket.Ingest, Ket.UserKV],
     exports: []
 
   alias Ket.Roles.Keeper
@@ -84,6 +84,9 @@ defmodule Ket.Roles do
     boot = Application.get_env(:ket, :boot, [])
     if Runtime.enabled?(), do: [{Runtime, boot}, {Dispatch, boot}], else: []
   end
+
+  # the env AI snapshot and the idle upstream connections of the proxy (04 §3.1, §4.3)
+  defp children(:ai), do: [Ket.AI.Snapshot, Ket.AI.Conns]
 
   defp children(_role), do: []
 end

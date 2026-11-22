@@ -3,7 +3,10 @@ defmodule Ket.AI do
   The AI proxy / gateway (04). This step holds the provider registry (R-8, 04 §4.1, §11): `Ket.AI.Providers`
   (org- and project-level providers, project overrides and disables, apiKey storage as secrets, `<slug>/<model>`
   resolution and the direct access toggle of OD-57), `Ket.AI.Provider` (the compiled form adapters take),
-  `Ket.AI.Presets` (`priv/ai/presets.json`) and `Ket.AI.Probe` (the test call). Ops: `ai_providers.*` and
+  `Ket.AI.Presets` (`priv/ai/presets.json`) and `Ket.AI.Probe` (the test call); the hot path (#73): `Ket.AI.Snapshot`
+  (env AI snapshot, §4.3), `Ket.AI.Adapter` and its four apiType adapters (§4.2), `Ket.AI.Relay` and `Ket.AI.Conns`
+  (upstream HTTP/1.1 on Mint, §3.3), `Ket.AI.Formats` (ingress parse and error envelopes), `Ket.AI.SSE.Scan` and
+  `Ket.AI.Usage` (passthrough usage, §3.4, §5.5). The `/ai/` routes are `KetWeb.AI`. Ops: `ai_providers.*` and
   `ai_direct_models.*` (`Ket.Ops.AI.*`).
   """
   use Boundary,
@@ -19,13 +22,21 @@ defmodule Ket.AI do
       Ket.Vault
     ],
     exports: [
+      Adapter,
+      Attempt,
+      Conns,
       DirectModel,
+      Formats,
       Presets,
       Probe,
       Provider,
       ProviderDisable,
       ProviderRow,
       Providers,
-      Redacted
+      Redacted,
+      Relay,
+      Snapshot,
+      SSE.Scan,
+      Usage
     ]
 end
