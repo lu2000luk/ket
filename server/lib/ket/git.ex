@@ -11,6 +11,9 @@ defmodule Ket.Git do
     deploy effects plug in through `Ket.Git.Effects` (implemented by `Ket.Scripts.GitDeploy`, #159).
   - `Ket.Git.Auth`: HTTP Basic with the login password or a `ket_pat_`/`ket_sat_` key whose surfaces contain `git`.
   - `Ket.Git.Jobs.GC`: weekly removal of unreachable objects (03 §21.8).
+  - Linked remotes (03 §21.6): `Ket.Git.Remote` rows and `Ket.Git.Remotes` (branch maps, mirrored branches),
+    `Ket.Git.Client` (smart-HTTP v2 `ls-refs` / depth-1 `fetch` through `Ket.Egress`) and `Ket.Git.Mirror` (the
+    subtree import); the sync job is `Ket.Scripts.GitRemotes` (it needs the deploy effects).
 
   This module holds the helpers the transport and the Ops share: repo lookup by slugs, ref visibility, revision
   resolution, ref-name validation.
@@ -19,6 +22,7 @@ defmodule Ket.Git do
     deps: [
       Ket.Actor,
       Ket.Authz,
+      Ket.Egress,
       Ket.Error,
       Ket.ID,
       Ket.Keys,
@@ -30,12 +34,16 @@ defmodule Ket.Git do
     exports: [
       Apply,
       Auth,
+      Client,
       Effects,
+      Mirror,
       Object,
       Pack,
       PktLine,
       ReceivePack,
       Ref,
+      Remote,
+      Remotes,
       Repository,
       Store,
       UploadPack,

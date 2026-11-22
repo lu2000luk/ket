@@ -9,6 +9,9 @@ defmodule Ket.Git.Apply do
   `max_branches`. Env branches (`refs/heads/env/<env>`) are created and deleted with their environment and move
   fast-forward only. Then the compare-and-set write and a `git_ref_log` row. `atomic: true`: all refs or none.
 
+  A branch a linked remote owns (`Ket.Git.Remotes.mirrored/1`) answers `ng mirrored from <url>` unless the update
+  comes from its sync (`via: :remote`) or Ket (`:system`).
+
   Deploy effects (03 §21.4 steps 2–6: build gate, deploys, deploy requests, `ket.canary`) belong to scripts, which
   depends on git: the caller passes `effects:` (a `Ket.Git.Effects` module, `Ket.Scripts.GitDeploy` from the Ops),
   whose `check/3` runs per ref after the checks above and whose `commit/4` runs in the same savepoint right after
@@ -16,7 +19,7 @@ defmodule Ket.Git.Apply do
   """
   alias Ket.Error
   alias Ket.Git
-  alias Ket.Git.{Object, Ref, Store, Walk}
+  alias Ket.Git.{Object, Ref, Remotes, Store, Walk}
   alias Ket.Repo
 
   @default_max_branches 100
@@ -58,6 +61,14 @@ defmodule Ket.Git.Apply do
       options: Keyword.get(opts, :options) || %{}
     }
 
+    # branches linked remotes own move only through their syncs (03 §21.6)
+    ctx =
+      Map.put(
+        ctx,
+        :mirrored,
+        if(ctx.via in [:remote, :system], do: %{}, else: Remotes.mirrored(repo))
+      )
+
     atomic = Keyword.get(opts, :atomic, false)
 
     checked =
@@ -94,6 +105,7 @@ defmodule Ket.Git.Apply do
   defp check(u, ctx) do
     with :ok <- name_ok(u.name),
          :ok <- namespace(u.name, ctx),
+         :ok <- mirrored(u.name, ctx),
          {:ok, before} <- expected(u, ctx),
          :ok <- target(u, before, ctx) do
       {:ok, before}
@@ -110,6 +122,13 @@ defmodule Ket.Git.Apply do
   defp namespace("refs/heads/" <> _, _ctx), do: :ok
   defp namespace("refs/tags/" <> _, _ctx), do: :ok
   defp namespace(_, _ctx), do: {:ng, "only refs/heads/* and refs/tags/* can be updated"}
+
+  defp mirrored(name, ctx) do
+    case Map.get(ctx.mirrored, name) do
+      nil -> :ok
+      url -> {:ng, "mirrored from #{url}"}
+    end
+  end
 
   defp expected(%{old: :any} = u, ctx), do: {:ok, Map.get(ctx.current, u.name)}
 
