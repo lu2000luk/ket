@@ -49,6 +49,7 @@ defmodule Ket.Flags do
       RulesWebhook,
       ScheduledChange,
       Schedules,
+      Schema,
       Snapshot,
       Store,
       StreamHub

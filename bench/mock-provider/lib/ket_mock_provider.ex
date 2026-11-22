@@ -40,6 +40,8 @@ defmodule KetMock.Provider do
       the body carries `cache_control` markers), a repeat reports all but one prompt token as cache reads in the
       format's own fields; `cached=N` / `cache_write=N` force the numbers
     * `reply` the text of every content chunk instead of `tok ` (log redaction tests: `gpt;chunks=1;reply=…`)
+    * `echo=1`: the reply text is the last user message's text (streams send it as one delta), so tests see what
+      Ket sent upstream (redaction, rendered prompts) and can make the model answer JSON
 
   Every streamed event carries `mock_ts` (µs, `System.os_time/1`) so a client can measure inter-chunk delay.
   With `notify: pid`, each request is sent as `{:mock_request, %{method, path, query, headers, body, conn}}` where
@@ -282,6 +284,34 @@ defmodule KetMock.Provider do
     json(conn, 200, %{name: name, model: req["model"], usageMetadata: %{totalTokenCount: tokens}})
   end
 
+
+  # the text of the last user turn in each format (string content or text parts)
+  defp last_user(:gm, req) do
+    case req["contents"] do
+      [_ | _] = cs -> parts_text(List.last(cs)["parts"])
+      _ -> ""
+    end
+  end
+
+  defp last_user(:rs, %{"input" => s}) when is_binary(s), do: s
+  defp last_user(:rs, %{"input" => [_ | _] = items}), do: content_text(List.last(items)["content"])
+
+  defp last_user(_fmt, %{"messages" => [_ | _] = ms}) do
+    case ms |> Enum.filter(&(&1["role"] == "user")) |> List.last() do
+      nil -> ""
+      m -> content_text(m["content"])
+    end
+  end
+
+  defp last_user(_fmt, _req), do: ""
+
+  defp content_text(s) when is_binary(s), do: s
+  defp content_text(parts) when is_list(parts), do: parts_text(parts)
+  defp content_text(_), do: ""
+
+  defp parts_text(parts) when is_list(parts), do: for(%{"text" => t} <- parts, is_binary(t), into: "", do: t)
+  defp parts_text(_), do: ""
+
   defp text(%{"reply" => r}), do: r
   defp text(k), do: binary_part(String.duplicate("tok ", 64), 0, min(int(k, "chunk_bytes", 4), 256))
 
@@ -381,7 +411,7 @@ defmodule KetMock.Provider do
   end
 
   defp whole_base(fmt, model, k, req) do
-    content = String.duplicate(text(k), int(k, "chunks", 5))
+    content = if k["echo"] == "1", do: last_user(fmt, req), else: String.duplicate(text(k), int(k, "chunks", 5))
     u = if k["no_usage"] == "1", do: nil, else: usage(fmt, k, req)
 
     case fmt do
@@ -437,7 +467,9 @@ defmodule KetMock.Provider do
       |> send_chunked(200)
 
     if k["ping"] == "1", do: chunk(conn, ": ping\n\n")
-    n = int(k, "chunks", 5)
+    echo = k["echo"] == "1"
+    n = if echo, do: 1, else: int(k, "chunks", 5)
+    t = if echo, do: last_user(fmt, req), else: text(k)
     fail_after = int(k, "fail_after", -1)
     u = if k["no_usage"] == "1", do: nil, else: usage(fmt, k, req)
     include_usage = fmt != :oa or get_in(req, ["stream_options", "include_usage"]) == true
@@ -452,7 +484,7 @@ defmodule KetMock.Provider do
     Enum.each(1..n//1, fn i ->
       if i > 1, do: wait(k, "chunk_ms")
       if fail_after >= 0 and i > fail_after, do: die()
-      send_events(conn, delta_events(fmt, model, text(k), think))
+      send_events(conn, delta_events(fmt, model, t, think))
     end)
 
     if fail_after >= 0, do: die()

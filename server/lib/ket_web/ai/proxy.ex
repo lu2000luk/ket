@@ -18,8 +18,18 @@ defmodule KetWeb.AI.Proxy do
   from the upstream bytes in the egress format; `x-ket-dropped-params`, `x-ket-clamped-params` and `ket-warning`
   report what translation changed. `count_tokens` to an Anthropic or Gemini target is translated to its endpoint.
 
-    * Non-streamed: the body is buffered (`max_body_bytes`, 32 MB) and sent unchanged; usage comes from
-      `Ket.AI.Usage.extract/2`.
+    * Managed prompts (§15.1): `model: "ket/prompt:<slug>[@label]"` renders the labelled version
+      (`Ket.AI.Prompts.render/4`) with the body's `ket_prompt_variables` and extra turns, then routes the version's
+      model.
+    * Guardrails (§14, `Ket.AI.Guardrails`): pre checks run on the routed request (block, redact, flag, route); post
+      checks on the response (non-streamed: block, redact, flag, and the pre-redaction placeholders are put back;
+      streamed: after the stream, or before it is sent in `buffered` mode).
+    * Response cache (§8.7, `Ket.AI.Cache`): with `ket-cache: on`, the key is computed after routing and a hit
+      replays the stored bytes (streams: the SSE chunks at full speed) with `ket-cache: hit`, no upstream call and
+      zero usage (`saved_usage` = the original's). `n > 1` (or Gemini `candidateCount > 1`) bypasses it.
+      shortcut: translated requests are not cached; cache them once the stored bytes are the client-format output.
+    * Non-streamed: the body is buffered (`max_body_bytes`, 32 MB) and sent unchanged unless a post guardrail or
+      rehydration changed it; usage comes from `Ket.AI.Usage.extract/2`.
     * Streamed: client headers go out on the upstream's first 2xx, then every upstream chunk is written as is and fed
       to `Ket.AI.SSE.Scan`. A silent upstream gets `: ping` comments every `keepalive_ms` (15 s). A mid-stream
       failure ends the stream with the format's error event (§3.5).
@@ -38,7 +48,9 @@ defmodule KetWeb.AI.Proxy do
 
   Every request ends with the telemetry event `[:ket, :ai, :request]` (measurements `duration_us`, `overhead_us`
   (Ket's own time, §3.2), `ttft_us`; metadata ids, formats, `status`, `abort_action`, `usage`, `usage_estimated`,
-  `finish_reason`, `cost_micros`, `uncached_cost_micros`, `cache_savings_micros`, `sticky`, `cache_reset_reason`)
+  `finish_reason`, `cost_micros`, `uncached_cost_micros`, `cache_savings_micros`, `sticky`, `cache_reset_reason`,
+  `cache_status` (`none | hit | miss | bypass`), `saved_usage`, `guardrail_flags`, `prompt_version_id`, `origin`,
+  `purpose`)
   and `Ket.AI.Observe.record/1` (#79): spend counters, the `ai_requests` row at the effective log
   level and, at `full`, the bodies. The upstream response is captured for that (`Ket.AI.Capture`, §3.3) at every level.
   Request extensions read here (§2.2, headers win over body fields): `ket-user-id` (OA `user` /
@@ -57,7 +69,7 @@ defmodule KetWeb.AI.Proxy do
   require Logger
 
   alias Ket.AI.{AbortPolicy, Adapter, Attempt, CacheReport, Capture, Cost, Formats, LogLevel, Observe, Relay}
-  alias Ket.AI.{Snapshot, Translate, Usage}
+  alias Ket.AI.{Cache, Guardrails, Prompts, Snapshot, Text, Translate, Usage}
   alias Ket.AI.Router.Sticky
   alias Ket.AI.SSE.Scan
   alias Ket.AI.Translate.Stream, as: TStream
@@ -73,6 +85,8 @@ defmodule KetWeb.AI.Proxy do
     max_attempts: 3
   }
   @error_body_max 1_048_576
+  @collect_max 1_048_576
+  @cache_entry_max 256 * 1024
 
   @doc "Proxies one chat request of ingress `format` for the authenticated key `auth`."
   @spec call(Plug.Conn.t(), map(), atom(), keyword(), String.t()) :: Plug.Conn.t()
@@ -132,8 +146,10 @@ defmodule KetWeb.AI.Proxy do
 
   defp prepare(conn, auth, format, raw, opts, cfg) do
     with {:ok, req} <- Formats.parse(format, raw, opts),
+         requested = req.model,
          snap = Snapshot.get(auth.env_id),
-         {:ok, targets} <- Snapshot.resolve(snap, req.model, auth.kind),
+         {:ok, req, targets, prompt} <- route(snap, req, auth),
+         {:ok, req, targets, guard} <- pre_guard(snap, req, targets, auth, requested),
          sticky_key = Sticky.key(format, req.body, conn.req_headers),
          {[t | _], sticky} <-
            Sticky.order(targets, auth.env_id, sticky_key, route_pinned: pinned?(conn, req.body)),
@@ -145,11 +161,14 @@ defmodule KetWeb.AI.Proxy do
 
       # count_tokens endpoints reject generation params (Anthropic: "Extra inputs are not permitted")
       body = if req.op == :chat, do: with_params(req.body, t), else: req.body
+      req = %{req | body: body}
+      {cache, req} = if native, do: cache_opts(conn, req, t, auth.env_id), else: {nil, req}
 
       {:ok,
        %{
          # alias params apply before translation too, so the translated path sees them
-         req: %{req | body: body},
+         req: req,
+         requested: requested,
          target: t,
          adapter: adapter,
          native: native,
@@ -163,10 +182,15 @@ defmodule KetWeb.AI.Proxy do
          sticky: sticky,
          prices: Cost.prices(t.provider, t.upstream_model),
          obs: observe_fields(conn, auth, req),
+         guard: guard,
+         cache: cache,
+         prompt_version_id: prompt && prompt.id,
+         route_reason:
+           guard.reason || if(prompt, do: "prompt", else: to_string(t[:route_reason] || :direct)),
          attempt: %Attempt{
            format: format,
            upstream_model: t.upstream_model,
-           body: body,
+           body: attempt_body(req),
            op: req.op,
            forward_provider_prefs: Map.get(t, :forward_provider_prefs, false),
            stream: req.stream,
@@ -176,6 +200,147 @@ defmodule KetWeb.AI.Proxy do
          }
        }}
     end
+  end
+
+  # Gemini bodies are forwarded as bytes unless Ket rewrote them (a prompt, a redaction)
+  defp attempt_body(%{format: :gm_gen} = req), do: if(req[:dirty], do: req.body)
+  defp attempt_body(req), do: req.body
+
+  # the body decoded (Gemini's is only decoded when a feature needs it)
+  defp decoded(%{body: nil, raw: raw} = req), do: %{req | body: Usage.decode(raw)}
+  defp decoded(req), do: req
+
+  # a Gemini body carries no model (it is in the path): `model` is kept on the request only
+  defp rebody(req, %{} = body) do
+    {model, body} =
+      if req.format == :gm_gen, do: Map.pop(body, "model"), else: {body["model"], body}
+
+    raw = Text.encode(body)
+
+    req
+    |> Map.merge(%{
+      body: body,
+      raw: raw,
+      model: if(is_binary(model), do: model, else: req.model),
+      stream:
+        if(req.format == :gm_gen,
+          do: req.stream,
+          else: req.op == :chat and body["stream"] == true
+        ),
+      est_input_tokens: div(byte_size(raw), 4)
+    })
+    |> Map.put(:dirty, true)
+  end
+
+  # `ket/prompt:<slug>[@label]` (04 §15.1), else the model as named
+  defp route(snap, req, auth) do
+    case Prompts.parse_ref(req.model) do
+      {:ok, slug, label} ->
+        req = decoded(req)
+
+        with {:ok, v} <- prompt_version(snap, slug, label),
+             {:ok, [t | _] = targets} <- Snapshot.resolve(snap, v.model, auth.kind),
+             {:ok, body} <- json_object(req.body),
+             {:ok, body} <- Prompts.render(v, req.format, body, t.provider.api_type) do
+          {:ok, rebody(req, body), targets, v}
+        end
+
+      :no ->
+        with {:ok, targets} <- Snapshot.resolve(snap, req.model, auth.kind),
+             do: {:ok, req, targets, nil}
+    end
+  end
+
+  defp json_object(%{} = body), do: {:ok, body}
+  defp json_object(_), do: {:error, Error.new(:invalid_input, "the body is not a JSON object")}
+
+  defp prompt_version(snap, slug, label) do
+    case Map.fetch(snap.prompts, {slug, label}) do
+      {:ok, v} ->
+        {:ok, v}
+
+      :error ->
+        {:error,
+         Error.new(:unknown_model, "no prompt #{slug} with label #{label} in this environment")}
+    end
+  end
+
+  defp pre_guard(snap, req, targets, auth, requested) do
+    models = Enum.uniq([requested, req.model])
+    pre = Guardrails.applicable(snap.guardrails, :pre, models, auth.key_id)
+    post = Guardrails.applicable(snap.guardrails, :post, models, auth.key_id)
+    guard = %{post: post, back: %{}, flags: [], reason: nil}
+
+    if pre == [] do
+      {:ok, req, targets, guard}
+    else
+      req = decoded(req)
+
+      with {:ok, r} <-
+             Guardrails.pre(pre, %{
+               format: req.format,
+               body: req.body,
+               est_input_tokens: req.est_input_tokens
+             }) do
+        req = if r.changed, do: rebody(req, r.body), else: req
+        guard = %{guard | back: r.back, flags: r.flags}
+
+        case r.route do
+          nil ->
+            {:ok, req, targets, guard}
+
+          model ->
+            with {:ok, targets} <- Snapshot.resolve(snap, model, auth.kind),
+                 do: {:ok, req, targets, %{guard | reason: "guardrail"}}
+        end
+      end
+    end
+  end
+
+  defp cache_opts(conn, req, t, env_id) do
+    case Cache.options(AI.header(conn, "ket-cache")) do
+      nil ->
+        {nil, req}
+
+      _o when req.op != :chat ->
+        {nil, req}
+
+      o ->
+        req = decoded(req)
+
+        cond do
+          not is_map(req.body) ->
+            {nil, req}
+
+          multi?(req.body) ->
+            {Map.merge(o, %{
+               read: false,
+               write: false,
+               status: :bypass,
+               warning: "n > 1 is not cached"
+             }), req}
+
+          true ->
+            key =
+              Cache.key(
+                env_id,
+                t.provider.id,
+                t.upstream_model,
+                req.format,
+                req.op,
+                req.stream,
+                req.body
+              )
+
+            {Map.merge(o, %{key: key, status: if(o.read, do: :miss, else: :bypass), warning: nil}),
+             req}
+        end
+    end
+  end
+
+  defp multi?(body) do
+    n = body["n"] || get_in(body, ["generationConfig", "candidateCount"])
+    is_integer(n) and n > 1
   end
 
   defp chat_kind(t) do
@@ -374,7 +539,7 @@ defmodule KetWeb.AI.Proxy do
     end
   end
 
-  defp dispatch(conn, %{native: true} = ctx), do: attempt(conn, ctx, 1)
+  defp dispatch(conn, %{native: true} = ctx), do: cached(conn, ctx)
 
   # 04 §5: ingress -> IR -> the target's preferred format
   defp dispatch(conn, %{egress: nil} = ctx) do
@@ -410,6 +575,25 @@ defmodule KetWeb.AI.Proxy do
         notes: notes,
         attempt: %{ctx.attempt | format: egress, body: body}
     }
+
+  defp cached(conn, %{cache: %{read: true, key: key}} = ctx) do
+    case Cache.get(key, ctx.auth.env_id, ctx.requested) do
+      nil ->
+        Cache.count(ctx.auth.env_id, :miss)
+        attempt(conn, ctx, 1)
+
+      value ->
+        Cache.count(ctx.auth.env_id, :hit)
+        hit(conn, put_in(ctx.cache.status, :hit), value)
+    end
+  end
+
+  defp cached(conn, %{cache: %{status: :bypass}} = ctx) do
+    Cache.count(ctx.auth.env_id, :bypass)
+    attempt(conn, ctx, 1)
+  end
+
+  defp cached(conn, ctx), do: attempt(conn, ctx, 1)
 
   defp estimate(conn, ctx) do
     n = ctx.req.est_input_tokens
@@ -495,7 +679,7 @@ defmodule KetWeb.AI.Proxy do
 
         conn =
           conn
-          |> ket_headers(ctx, r, n)
+          |> ket_headers(ctx, r.headers, n)
           |> put_resp_header("content-type", ctype)
           |> send_resp(r.status, body)
 
@@ -517,9 +701,13 @@ defmodule KetWeb.AI.Proxy do
     end
   end
 
-  defp fail(conn, ctx, %Error{} = e, n) do
+  defp fail(conn, ctx, %Error{} = e, n, extra \\ %{}) do
     conn = AI.error(conn, ctx.req.format, e, ctx.rid)
-    emit(ctx, n, %{status: :error, error: e.code, http_status: e.status}, now_us(), 0)
+
+    fields =
+      %{status: :error} |> Map.merge(extra) |> Map.merge(%{error: e.code, http_status: e.status})
+
+    emit(ctx, n, fields, now_us(), 0)
     conn
   end
 
@@ -536,22 +724,15 @@ defmodule KetWeb.AI.Proxy do
             billed = billed(ctx, u)
             out = CacheReport.body(ctx.req.format, out, ctx.prices)
 
-            conn =
-              conn
-              |> ket_headers(ctx, r, n)
-              |> put_headers(CacheReport.headers(billed[:raw_usage], billed))
-              |> server_timing(t_sent - ctx.t0 + (now_us() - t_done))
-              |> put_resp_header("content-type", ctype)
-              |> send_resp(r.status, out)
+            store(ctx, fn ->
+              %{status: r.status, content_type: ctype, body: out, usage: billed[:raw_usage]}
+            end)
 
             warm(ctx, billed[:raw_usage])
 
-            emit(
-              ctx,
-              n,
+            fields =
               Map.merge(
                 %{
-                  status: :ok,
                   http_status: r.status,
                   finish_reason: finish,
                   response: body,
@@ -559,12 +740,13 @@ defmodule KetWeb.AI.Proxy do
                   upstream_us: t_done - t_sent
                 },
                 Map.delete(billed, :raw_usage)
-              ),
-              now_us(),
-              t_sent - ctx.t0 + (now_us() - t_done)
-            )
+              )
 
-            conn
+            headers = {r.headers, CacheReport.headers(billed[:raw_usage], billed)}
+
+            respond(conn, ctx, headers, n, r.status, ctype, out, fields, fn ->
+              t_sent - ctx.t0 + (now_us() - t_done)
+            end)
 
           # the provider answered (and billed) but Ket cannot render it: a 502 that keeps the usage
           {:error, e} ->
@@ -621,20 +803,106 @@ defmodule KetWeb.AI.Proxy do
          do: {:ok, "application/json", out}
   end
 
+  # post guardrails and rehydration, then the response (shared by upstream bodies and cache hits);
+  # `headers` = {upstream headers, Ket's cost headers}
+  defp respond(conn, ctx, {up_headers, extra}, n, status, ctype, body, fields, overhead) do
+    case Guardrails.post(ctx.guard.post, ctx.req.format, body, ctx.guard.back) do
+      {:ok, out, flags} ->
+        ov = overhead.()
+
+        conn =
+          conn
+          |> ket_headers(ctx, up_headers, n)
+          |> put_headers(extra)
+          |> server_timing(ov)
+          |> put_resp_header("content-type", ctype)
+          |> send_resp(status, out)
+
+        emit(
+          ctx,
+          n,
+          Map.merge(fields, %{status: :ok, guardrail_flags: ctx.guard.flags ++ flags}),
+          now_us(),
+          ov
+        )
+
+        conn
+
+      {:error, e, flags} ->
+        fail(
+          conn,
+          ctx,
+          e,
+          n,
+          Map.merge(fields, %{
+            status: :guardrail_blocked,
+            guardrail_flags: ctx.guard.flags ++ flags
+          })
+        )
+    end
+  end
+
+  # --- cache ------------------------------------------------------------------------------------------------------
+
+  defp store(%{cache: %{write: true, key: key, ttl_ms: ttl}} = ctx, value) do
+    Cache.put(key, ctx.auth.env_id, ctx.requested, value.(), ttl)
+  end
+
+  defp store(_ctx, _value), do: :ok
+
+  defp hit(conn, ctx, %{body: body} = v) do
+    {_, finish} = Usage.extract(ctx.req.format, body)
+
+    fields = %{
+      http_status: v.status,
+      usage: zero(ctx),
+      saved_usage: v.usage,
+      finish_reason: finish
+    }
+
+    respond(conn, ctx, {[], []}, 0, v.status, v.content_type, body, fields, fn ->
+      now_us() - ctx.t0
+    end)
+  end
+
+  defp hit(conn, ctx, %{chunks: chunks} = v) do
+    source = fn acc, fun ->
+      Enum.reduce_while(chunks, {:ok, acc}, fn bin, {:ok, acc} ->
+        case fun.({:data, bin}, acc) do
+          {:cont, acc} -> {:cont, {:ok, acc}}
+          {:halt, acc} -> {:halt, {:halted, acc}}
+        end
+      end)
+    end
+
+    run_stream(conn, ctx, %{status: v.status, headers: []}, 0, now_us(), source, v.usage)
+  end
+
+  defp zero(ctx), do: Usage.normalize(ctx.req.format, %{})
+
   # --- streamed ---------------------------------------------------------------------------------------------------
 
   defp stream(conn, ctx, r, n, t_sent) do
+    source = fn acc, fun ->
+      Relay.stream(r, acc, fun,
+        keepalive_ms: ctx.cfg.keepalive_ms,
+        idle_ms: ctx.cfg.idle_timeout_ms
+      )
+    end
+
+    run_stream(conn, ctx, r, n, t_sent, source, nil)
+  end
+
+  # n = 0 is a cache replay (`saved` the cached usage), else an upstream stream. `buf` collects the upstream bytes
+  # (guardrail text, cache entry); a `buffered` post guardrail holds the client bytes in `held` until it passes.
+  defp run_stream(conn, ctx, r, n, t_sent, source, saved) do
     t_head = now_us()
+    post = ctx.guard.post
+    hold = Enum.any?(post, &(&1.stream_mode == :buffered))
+    write_cache = n > 0 and match?(%{write: true}, ctx.cache)
+    collect = hold or post != [] or write_cache
 
-    conn =
-      conn
-      |> ket_headers(ctx, r, n)
-      |> put_resp_header("content-type", "text/event-stream")
-      |> put_resp_header("cache-control", "no-cache")
-      |> put_resp_header("x-accel-buffering", "no")
-      |> server_timing(t_sent - ctx.t0 + (now_us() - t_head))
-      |> send_chunked(r.status)
-
+    conn = if hold, do: conn, else: open_stream(conn, ctx, r, n, t_sent, t_head)
     overhead = t_sent - ctx.t0 + (now_us() - t_head)
     tr = if ctx.translated, do: TStream.new(ctx.egress, ctx.req.format, ctx.rid)
 
@@ -645,49 +913,115 @@ defmodule KetWeb.AI.Proxy do
       report: CacheReport.Stream.new(ctx.req.format, ctx.prices),
       cap: Capture.new(ctx.cfg.max_body_bytes),
       gone_at: nil,
-      action: nil
+      action: nil,
+      buf: if(collect, do: [], else: nil),
+      size: 0,
+      hold: hold,
+      held: [],
+      limit: if(hold, do: ctx.cfg.max_body_bytes, else: @collect_max)
     }
 
-    result =
-      Relay.stream(r, acc, &relay(&1, &2, ctx),
-        keepalive_ms: ctx.cfg.keepalive_ms,
-        idle_ms: ctx.cfg.idle_timeout_ms
-      )
-
-    {status, acc} = stream_result(result, ctx)
+    {status, acc} = stream_result(source.(acc, &relay(&1, &2, ctx)), ctx)
     scan = Scan.finish(acc.scan)
     exact = status == :ok or acc.action == :drain
     seen = Scan.usage(scan)
     failed = scan.error || (acc.tr != nil and acc.tr.failed)
     status = if status == :ok and failed, do: :upstream_error, else: status
-    usage = if exact and seen, do: seen, else: estimated(seen, ctx, scan.out_bytes)
-    if exact, do: warm(ctx, usage)
+    {conn, status, flags} = finish_stream(acc, ctx, r, n, t_sent, t_head, status)
+
+    if write_cache and status == :ok and is_list(acc.buf) and acc.size <= @cache_entry_max,
+      do: store(ctx, fn -> %{status: r.status, chunks: Enum.reverse(acc.buf), usage: seen} end)
+
+    usage_fields =
+      if n == 0 do
+        %{usage: zero(ctx), saved_usage: saved, usage_estimated: false}
+      else
+        usage = if exact and seen, do: seen, else: estimated(seen, ctx, scan.out_bytes)
+        if exact, do: warm(ctx, usage)
+
+        Map.merge(
+          %{usage: usage, usage_estimated: not (exact and seen != nil)},
+          Cost.compute(usage, ctx.prices, ctx.egress)
+        )
+      end
 
     emit(
       ctx,
       n,
-      %{
+      Map.merge(usage_fields, %{
         status: status,
         http_status: r.status,
         abort_action: acc.action,
-        usage: usage,
-        usage_estimated: not (exact and seen != nil),
         finish_reason: scan.finish,
         first_token_at: scan.first_token_at,
         response: acc.cap,
         response_kind: :sse,
-        upstream_us: now_us() - t_sent
-      }
-      |> Map.merge(Cost.compute(usage, ctx.prices, ctx.egress)),
+        upstream_us: now_us() - t_sent,
+        guardrail_flags: ctx.guard.flags ++ flags
+      }),
       now_us(),
       overhead
     )
 
-    acc.conn
+    conn
   end
 
-  defp stream_result({:ok, acc}, ctx),
-    do: {if(acc.action, do: :client_aborted, else: :ok), acc |> flush() |> flush_report(ctx)}
+  defp open_stream(conn, ctx, r, n, t_sent, t_head) do
+    conn
+    |> ket_headers(ctx, r.headers, n)
+    |> put_resp_header("content-type", "text/event-stream")
+    |> put_resp_header("cache-control", "no-cache")
+    |> put_resp_header("x-accel-buffering", "no")
+    |> server_timing(t_sent - ctx.t0 + (now_us() - t_head))
+    |> send_chunked(r.status)
+  end
+
+  # post guardrails on the streamed text (read from the upstream bytes, in the egress format); a held
+  # (`buffered`) stream is sent, or refused, only now
+  defp finish_stream(%{hold: false} = acc, ctx, _r, _n, _t_sent, _t_head, status) do
+    flags =
+      case {ctx.guard.post, acc.buf} do
+        {[_ | _] = post, buf} when is_list(buf) ->
+          {:ok, flags} = Guardrails.post_text(post, stream_text(ctx, buf))
+          flags
+
+        _ ->
+          []
+      end
+
+    {acc.conn, status, flags}
+  end
+
+  defp finish_stream(acc, ctx, r, n, t_sent, t_head, status) do
+    if status == :upstream_error or not is_list(acc.buf) do
+      e = Error.new(:upstream_error, "the provider's stream failed or is too large to check")
+      {AI.error(acc.conn, ctx.req.format, e, ctx.rid), :upstream_error, []}
+    else
+      case Guardrails.post_text(ctx.guard.post, stream_text(ctx, acc.buf)) do
+        {:ok, flags} ->
+          conn = open_stream(acc.conn, ctx, r, n, t_sent, t_head)
+
+          case chunk(conn, acc.held) do
+            {:ok, conn} -> {conn, status, flags}
+            {:error, _} -> {conn, :client_aborted, flags}
+          end
+
+        {:error, e, flags} ->
+          {AI.error(acc.conn, ctx.req.format, e, ctx.rid), :guardrail_blocked, flags}
+      end
+    end
+  end
+
+  defp stream_text(ctx, buf),
+    do: Text.sse_output(ctx.egress || ctx.req.format, buf |> Enum.reverse() |> IO.iodata_to_binary())
+
+  defp stream_result({:ok, acc}, ctx) do
+    acc = acc |> flush(ctx) |> flush_report(ctx)
+    {if(acc.action, do: :client_aborted, else: :ok), acc}
+  end
+
+  defp stream_result({:halted, %{hold: true, buf: :overflow} = acc}, _ctx),
+    do: {:upstream_error, acc}
 
   defp stream_result({:halted, acc}, _ctx), do: {:client_aborted, acc}
 
@@ -698,34 +1032,46 @@ defmodule KetWeb.AI.Proxy do
   defp relay({:data, bin}, %{tr: nil} = acc, ctx) do
     {out, report} = CacheReport.Stream.feed(acc.report, bin)
     scan = Scan.feed(acc.scan, bin, now_us())
-    write(%{acc | scan: scan, report: report, cap: Capture.add(acc.cap, bin)}, out, ctx)
+    acc = collect(%{acc | scan: scan, report: report, cap: Capture.add(acc.cap, bin)}, bin)
+    if acc.buf == :overflow and acc.hold, do: {:halt, acc}, else: write(acc, out, ctx)
   end
 
   defp relay({:data, bin}, acc, ctx) do
     {out, tr} = TStream.feed(acc.tr, bin)
     {out, report} = CacheReport.Stream.feed(acc.report, IO.iodata_to_binary(out))
     scan = Scan.feed(acc.scan, bin, now_us())
-    write(%{acc | scan: scan, tr: tr, report: report, cap: Capture.add(acc.cap, bin)}, out, ctx)
+    acc = collect(%{acc | scan: scan, tr: tr, report: report, cap: Capture.add(acc.cap, bin)}, bin)
+    if acc.buf == :overflow and acc.hold, do: {:halt, acc}, else: write(acc, out, ctx)
   end
 
+  defp relay(:ping, %{hold: true} = acc, _ctx), do: {:cont, acc}
   defp relay(:ping, acc, ctx), do: write(acc, ": ping\n\n", ctx)
 
-  # the translator's closing events at upstream EOF
-  defp flush(%{tr: nil} = acc), do: acc
+  defp collect(%{buf: buf, size: size, limit: limit} = acc, bin) when is_list(buf) do
+    size = size + byte_size(bin)
 
-  defp flush(acc) do
+    if size <= limit,
+      do: %{acc | buf: [bin | buf], size: size},
+      else: %{acc | buf: :overflow, size: size}
+  end
+
+  defp collect(acc, _bin), do: acc
+
+  # the translator's closing events at upstream EOF
+  defp flush(%{tr: nil} = acc, _ctx), do: acc
+
+  defp flush(acc, ctx) do
     {out, tr} = TStream.finish(acc.tr)
     {out, report} = CacheReport.Stream.feed(acc.report, IO.iodata_to_binary(out))
     acc = %{acc | tr: tr, report: report}
 
-    with nil <- acc.gone_at,
-         true <- IO.iodata_length(out) > 0,
-         {:ok, conn} <- chunk(acc.conn, out) do
-      %{acc | conn: conn}
-    else
-      _ -> acc
-    end
+    if acc.gone_at == nil and IO.iodata_length(out) > 0,
+      do: acc |> write(out, ctx) |> elem(1),
+      else: acc
   end
+
+  # a held stream keeps the client bytes for `finish_stream/7`
+  defp write(%{hold: true} = acc, data, _ctx), do: {:cont, %{acc | held: [acc.held | data]}}
 
   # a translated chunk may hold no complete event yet
   defp write(%{gone_at: nil} = acc, data, ctx) do
@@ -759,7 +1105,6 @@ defmodule KetWeb.AI.Proxy do
 
   defp put_headers(conn, headers),
     do: Enum.reduce(headers, conn, fn {k, v}, conn -> put_resp_header(conn, k, v) end)
-
 
   defp gone(acc, ctx) do
     case AbortPolicy.decide(ctx.abort, ctx.target.on_client_abort, fn -> abort_vars(acc, ctx) end) do
@@ -820,7 +1165,7 @@ defmodule KetWeb.AI.Proxy do
     end
   end
 
-  defp mid_stream_error(%{gone_at: nil} = acc, ctx, reason) do
+  defp mid_stream_error(%{gone_at: nil, hold: false} = acc, ctx, reason) do
     e =
       if reason == :timeout,
         do: Error.new(:upstream_timeout, "the provider went silent mid-stream"),
@@ -844,22 +1189,37 @@ defmodule KetWeb.AI.Proxy do
 
   # --- headers and telemetry --------------------------------------------------------------------------------------
 
-  defp ket_headers(conn, ctx, r, n) do
+  defp ket_headers(conn, ctx, up_headers, n) do
     conn =
       conn
-      |> put_resp_header("ket-model", ctx.target[:alias] || ctx.req.model || "")
+      |> put_resp_header("ket-model", model_name(ctx) || "")
       |> put_resp_header("ket-provider", ctx.target.provider.id)
       |> put_resp_header("ket-upstream-model", ctx.target.upstream_model)
       |> put_resp_header("ket-attempts", Integer.to_string(n))
-      |> put_resp_header("ket-route-reason", to_string(ctx.target[:route_reason] || :direct))
+      |> put_resp_header("ket-route-reason", ctx.route_reason)
       |> notes(ctx.notes)
+      |> cache_headers(ctx.cache)
 
-    Enum.reduce(r.headers, conn, fn {k, v}, conn ->
+    Enum.reduce(up_headers, conn, fn {k, v}, conn ->
       case upstream_header(k) do
         nil -> conn
         name -> put_resp_header(conn, name, v)
       end
     end)
+  end
+
+  # the name the client asked for: a managed prompt ref, else the alias slug or the model as sent
+  defp model_name(%{prompt_version_id: id} = ctx) when id != nil, do: ctx.requested
+  defp model_name(ctx), do: ctx.target[:alias] || ctx.requested
+
+  defp cache_headers(conn, nil), do: conn
+
+  defp cache_headers(conn, c) do
+    conn = put_resp_header(conn, "ket-cache", Atom.to_string(c.status))
+
+    if c.warning,
+      do: prepend_resp_headers(conn, [{"ket-warning", "response cache: " <> c.warning}]),
+      else: conn
   end
 
   # what translation dropped, clamped or warned about (04 §2.3, §5.3)
@@ -918,7 +1278,7 @@ defmodule KetWeb.AI.Proxy do
           env_id: ctx.auth.env_id,
           key_id: ctx.auth.key_id,
           key_kind: ctx.auth.kind,
-          model: ctx.target[:alias] || ctx.req.model,
+          model: model_name(ctx),
           alias_id: ctx.target[:alias_id],
           provider_id: p.id,
           api_type: p.api_type,
@@ -940,7 +1300,13 @@ defmodule KetWeb.AI.Proxy do
           uncached_cost_micros: nil,
           cache_savings_micros: nil,
           sticky: ctx.sticky.sticky,
-          cache_reset_reason: ctx.sticky.cache_reset_reason
+          cache_reset_reason: ctx.sticky.cache_reset_reason,
+          cache_status: if(ctx.cache, do: ctx.cache.status, else: :none),
+          saved_usage: nil,
+          guardrail_flags: ctx.guard.flags,
+          prompt_version_id: ctx.prompt_version_id,
+          origin: :app,
+          purpose: nil
         },
         Map.drop(fields, [:first_token_at, :response, :response_kind, :upstream_us])
       )
@@ -961,7 +1327,7 @@ defmodule KetWeb.AI.Proxy do
         env_id: ctx.auth.env_id,
         key_id: ctx.auth.key_id,
         key_kind: ctx.auth.kind,
-        model: ctx.target[:alias] || ctx.req.model,
+        model: model_name(ctx),
         alias_id: ctx.target[:alias_id],
         provider_id: p.id,
         provider_slug: p.slug,

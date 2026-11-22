@@ -4,12 +4,13 @@ defmodule Ket.AI.Snapshot do
   effective providers compiled with that environment's key (`Ket.AI.Providers.effective/1`), its direct-access
   models (OD-57), the project's aliases with this environment's mappings (`Ket.AI.Aliases.compiled/2`, 04 §6.2), its
   catalog overrides, the default `ket.decider` target (§7.5) when that alias has no mapping, its AI settings
-  (`Ket.AI.Settings`, custom redaction patterns compiled) and the env facts the request row and the spend windows need
+  (`Ket.AI.Settings`, custom redaction patterns compiled), its compiled guardrails (`Ket.AI.Guardrails.load/1`, §14), its
+  labelled prompt versions (`Ket.AI.Prompts.load/1`, §15.1) and the env facts the request row and the spend windows need
   (`org_id`, `project_id`, `retention_days`, the project timezone `tz`). A request reads it with one ETS lookup; no app-DB call while the entry is fresh.
 
   The request process that misses loads the entry (one effective-set read plus the 60 s secrets cache). An entry
   lives `@ttl_ms` (the secrets cache TTL, so a rotated key reaches the proxy within about two minutes) and is dropped
-  on `{:ai_providers_changed, org_id}` or `{:secrets_changed, _}` (every entry) or `{:ai_direct_models_changed, env_id}` (that env, also alias mappings), `:ai_catalog_changed` (every entry, after
+  on `{:ai_providers_changed, org_id}` or `{:secrets_changed, _}` (every entry) or `{:ai_direct_models_changed, env_id}` (that env: direct models, alias mappings, guardrails or prompt labels), `:ai_catalog_changed` (every entry, after
   reloading `Ket.AI.Catalog`'s base on this node), flushed
   locally by the writer and on other nodes by this process's PubSub subscription.
 
@@ -19,7 +20,7 @@ defmodule Ket.AI.Snapshot do
 
   import Ecto.Query
 
-  alias Ket.AI.{AbortPolicy, Aliases, Catalog, DirectModel, Provider, Providers, Settings, Window}
+  alias Ket.AI.{AbortPolicy, Aliases, Catalog, DirectModel, Guardrails, Prompts, Provider, Providers, Settings, Window}
   alias Ket.{Error, Repo, Tenancy}
 
   @table :ket_ai_snapshot
@@ -43,6 +44,8 @@ defmodule Ket.AI.Snapshot do
             body_retention_days: pos_integer(),
             redact: [{String.t(), term()}]
           },
+          guardrails: [Guardrails.compiled()],
+          prompts: %{{String.t(), String.t()} => Ket.AI.PromptVersion.t()},
           at: integer()
         }
 
@@ -164,6 +167,8 @@ defmodule Ket.AI.Snapshot do
         redact: Settings.compile(ai["redact_patterns"])
       },
       drain_max_ms: drain_max_ms(env),
+      guardrails: Guardrails.load(env_id),
+      prompts: Prompts.load(env_id),
       at: now
     }
   end

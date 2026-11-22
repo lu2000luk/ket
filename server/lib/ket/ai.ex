@@ -11,9 +11,12 @@ defmodule Ket.AI do
   `Ket.AI.PromptCache` (markers), `Ket.AI.Router.Sticky` (sticky routing), `Ket.AI.Cost` and `Ket.AI.CacheReport`
   (OpenRouter-shaped usage, cost), `Ket.AI.Adapter.Google.CacheManager` (Gemini explicit cache); spend and logging
   (#79): `Ket.AI.Window` (R-12 windows), `Ket.AI.Spend` (live counters, §10.1), `Ket.AI.Settings` (env AI settings),
-  `Ket.AI.LogLevel` (§12.1), `Ket.AI.Capture` (response capture buffer), `Ket.AI.Redact` (§12.3) and `Ket.AI.Observe`
-  (request rows, bodies, DSR and lifecycle; `Ket.AI.Observe.Writer`, `Ket.AI.Observe.Read`). The `/ai/` routes are
-  `KetWeb.AI`. Ops: `ai_providers.*`, `ai_direct_models.*`, `ai_settings.*`, `ai_spend.*` and `ai_requests.*`
+  `Ket.AI.LogLevel` (§12.1), `Ket.AI.Capture` (response capture buffer), `Ket.AI.Redact` (§12.3; `Redact.PII` holds the guardrail
+  PII detectors) and `Ket.AI.Observe` (request rows, bodies, DSR and lifecycle; `Ket.AI.Observe.Writer`,
+  `Ket.AI.Observe.Read`); #83: `Ket.AI.Cache` (exact-match response cache, §8.7), `Ket.AI.Guardrails` (§14),
+  `Ket.AI.Prompts` (managed prompts, §15.1), `Ket.AI.Playground` (§15.2) and `Ket.AI.Text` (content strings per
+  format). The `/ai/` routes are `KetWeb.AI`. Ops: `ai_providers.*`, `ai_direct_models.*`, `ai_settings.*`,
+  `ai_spend.*`, `ai_requests.*`, `ai_cache.*`, `ai_guardrails.*`, `ai_prompts.*` and `ai_playground.run`
   (`Ket.Ops.AI.*`). Model registry (#75): `Ket.AI.Catalog` (shipped `priv/ai/catalog.json`, the daily OpenRouter sync
   `Ket.AI.Jobs.CatalogSync`, per-project overrides) and `Ket.AI.Aliases` (alias definitions and per-env mappings,
   resolved by `Ket.AI.Snapshot`); Ops `ai_aliases.*` and `ai_catalog.*`.
@@ -41,6 +44,7 @@ defmodule Ket.AI do
       AliasMapping,
       Aliases,
       Attempt,
+      Cache,
       CacheReport,
       CacheReport.Stream,
       Capture,
@@ -51,6 +55,8 @@ defmodule Ket.AI do
       Cost,
       DirectModel,
       Formats,
+      Guardrail,
+      Guardrails,
       IR,
       Jobs.CatalogSync,
       ModelAlias,
@@ -60,7 +66,12 @@ defmodule Ket.AI do
       Observe,
       Observe.Read,
       Observe.Writer,
+      Playground,
       Presets,
+      Prompt,
+      PromptLabel,
+      PromptVersion,
+      Prompts,
       Probe,
       Provider,
       ProviderDisable,
@@ -68,6 +79,7 @@ defmodule Ket.AI do
       ProviderRow,
       Providers,
       Redact,
+      Redact.PII,
       Redacted,
       Relay,
       Router.Sticky,
@@ -75,6 +87,7 @@ defmodule Ket.AI do
       Snapshot,
       Spend,
       SSE.Scan,
+      Text,
       Translate,
       Translate.Stream,
       Usage,
