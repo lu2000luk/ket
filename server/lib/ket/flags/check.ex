@@ -9,8 +9,7 @@ defmodule Ket.Flags.Check do
   alias Ket.Error
   alias Ket.Flags.{Expr, Schema}
 
-  # `branch` (R-15) arrives with roadmap #160
-  @types ~w(boolean string number integer enum json)
+  @types ~w(boolean string number integer enum json branch)
   @key ~r/\A[a-z0-9][a-z0-9_.-]{0,99}\z/
   # variant keys, enum members, rule ids and salts
   @name ~r/\A[A-Za-z0-9_.-]{1,64}\z/
@@ -21,6 +20,11 @@ defmodule Ket.Flags.Check do
   @max_targets 1000
   @max_prereqs 10
   @max_depth 5
+  # R-15 branch flags: scope selectors `<script-glob>` or `<script-glob>#<hook-glob>` (glob `*` only)
+  @selector ~r/\A[a-z0-9_*-]{1,63}(#[^\s#]{1,200})?\z/
+  @slug ~r/\A[a-z0-9][a-z0-9_-]{0,62}\z/
+  @branch ~r/\A[A-Za-z0-9][A-Za-z0-9._\/-]{0,199}\z/
+  @max_scope 50
   @full 100_000
   @variant_keys ~w(key value name description)
   @rule_keys ~w(id expr serve rollout split salt policy name description)
@@ -41,7 +45,9 @@ defmodule Ket.Flags.Check do
     owner_member_id: nil,
     tags: [],
     expires_on: nil,
-    client_visible: true
+    client_visible: true,
+    branch_scope: nil,
+    branch_priority: nil
   }
 
   @state_bools [
@@ -74,6 +80,12 @@ defmodule Ket.Flags.Check do
     d = if base, do: Map.take(base, def_fields()), else: @def_defaults
     d = Map.merge(d, json(Map.take(attrs, def_fields())))
     d = %{d | value_type: str(d.value_type), lifecycle: str(d.lifecycle)}
+
+    # R-15: branch flags are never client-visible, so that is their default
+    d =
+      if base == nil and d.value_type == "branch" and not Map.has_key?(attrs, :client_visible),
+        do: %{d | client_visible: false},
+        else: d
 
     with :ok <-
            check(
@@ -111,6 +123,7 @@ defmodule Ket.Flags.Check do
          :ok <- schema(d.value_schema),
          :ok <- tags(d.tags),
          :ok <- check(is_boolean(d.client_visible), "client_visible", "must be a boolean"),
+         :ok <- branch_definition(d),
          {:ok, expires_on} <- date(d.expires_on),
          {:ok, variants} <- variants(d.variants || default_variants(d.value_type), d),
          :ok <- schema_values(d.value_schema, variants) do
@@ -149,6 +162,8 @@ defmodule Ket.Flags.Check do
   end
 
   defp default_variants("boolean"), do: @bool_variants
+  # a branch flag without variants routes nobody (its only variant is the control, 03 §21.7)
+  defp default_variants("branch"), do: [%{"key" => "off", "value" => nil}]
   defp default_variants(_), do: nil
 
   defp enum_values("enum", vs) do
@@ -170,6 +185,46 @@ defmodule Ket.Flags.Check do
   end
 
   defp enum_values(_type, vs), do: check(vs == nil, "enum_values", "enum flags only")
+
+  # R-15: scope, priority and visibility of branch flags; the project-wide unique priority is `Ket.Flags.Store`'s
+  defp branch_definition(%{value_type: "branch"} = d) do
+    with :ok <-
+           check(
+             d.client_visible == false,
+             "client_visible",
+             "branch flags are never client-visible"
+           ),
+         :ok <-
+           check(
+             is_integer(d.branch_priority) and d.branch_priority in 0..1_000_000,
+             "branch_priority",
+             "branch flags need an integer priority 0..1000000"
+           ),
+         :ok <-
+           check(
+             is_list(d.branch_scope) and length(d.branch_scope) in 1..@max_scope,
+             "branch_scope",
+             "branch flags need 1 to #{@max_scope} selectors"
+           ),
+         :ok <-
+           all(
+             d.branch_scope,
+             "branch_scope",
+             &(is_binary(&1) and &1 =~ @selector),
+             "must be <script-glob> or <script-glob>#<hook-glob> (glob * only)"
+           ),
+         do:
+           check(
+             Enum.uniq(d.branch_scope) == d.branch_scope,
+             "branch_scope",
+             "lists a selector twice"
+           )
+  end
+
+  defp branch_definition(d) do
+    with :ok <- check(d.branch_scope == nil, "branch_scope", "branch flags only"),
+         do: check(d.branch_priority == nil, "branch_priority", "branch flags only")
+  end
 
   defp tags(tags) do
     with :ok <- check(is_list(tags) and length(tags) <= 20, "tags", "at most 20 tags"),
@@ -263,8 +318,34 @@ defmodule Ket.Flags.Check do
   defp typed?("integer", v, _), do: is_integer(v) and abs(v) <= @max_safe
   defp typed?("enum", v, members), do: is_binary(v) and v in (members || [])
   defp typed?("json", _v, _), do: true
+  defp typed?("branch", v, _), do: branch_value?(v)
+  defp typed?(_type, _v, _), do: false
+
+  # R-15 variant values: null (no routing), a branch name, or {base: branch | null, scripts: {slug: branch}}
+  defp branch_value?(nil), do: true
+  defp branch_value?(b) when is_binary(b), do: branch_name?(b)
+
+  defp branch_value?(%{} = m) do
+    scripts = Map.get(m, "scripts", %{})
+
+    Map.keys(m) -- ~w(base scripts) == [] and (m["base"] == nil or branch_name?(m["base"])) and
+      is_map(scripts) and map_size(scripts) <= @max_scope and
+      Enum.all?(scripts, fn {s, b} -> is_binary(s) and s =~ @slug and branch_name?(b) end)
+  end
+
+  defp branch_value?(_), do: false
+
+  # a free branch (env branches deploy themselves, R-18)
+  defp branch_name?(b),
+    do:
+      is_binary(b) and b =~ @branch and not String.starts_with?(b, "env/") and
+        not String.contains?(b, "..")
 
   defp type_message("integer"), do: "must be an integer within ±(2^53 - 1)"
+
+  defp type_message("branch"),
+    do: "must be null, a branch name or {base, scripts: {slug: branch}}"
+
   defp type_message("enum"), do: "must be one of the flag's enum_values"
   defp type_message(type), do: "must be a #{type}"
 
@@ -286,6 +367,7 @@ defmodule Ket.Flags.Check do
          :ok <- serve(s.default_serve, "default_serve", "variant", keys),
          {:ok, rules} <- rules(s.rules, Map.has_key?(changes, :rules), keys),
          :ok <- no_branch_policy(flag, rules),
+         :ok <- no_branch_hook(flag, s),
          :ok <- targets(s.targets, keys),
          :ok <- prerequisites(s.prerequisites, flag.key, graph),
          {:ok, unit_locality} <- bucket_by(s.bucket_by) do
@@ -426,6 +508,13 @@ defmodule Ket.Flags.Check do
          Enum.any?(rules, &is_map_key(&1, "policy")),
        do: err("rules", "branch flags cannot use a policy rule"),
        else: :ok
+  end
+
+  # R-15: a `flags.evaluate` script choosing which scripts run is circular
+  defp no_branch_hook(flag, s) do
+    if to_string(Map.get(flag, :value_type)) == "branch" and s.hook_enabled,
+      do: err("hook_enabled", "branch flags cannot use a flags.evaluate hook"),
+      else: :ok
   end
 
   defp compile_rule(r, path, taken) when is_map(r) do

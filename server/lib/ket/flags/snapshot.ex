@@ -85,7 +85,8 @@ defmodule Ket.Flags.Snapshot do
   drop: the edge's `geo` and `request` facts), `loaded` (`{version, %Eval.Loaded{}}` to evaluate instead of the
   snapshot, e.g. a previewed change), `explain` (a key: return `{:ok, version, {result, steps}}` of
   `Ket.Flags.Eval.explain/4` for that one flag instead), `hook` (05 §4.4 step 9: `Ket.Flags.Eval`'s `:hook` function,
-  `Ket.Scripts.FlagHook.fun/2`; without it no `flags.evaluate:<key>` hook runs).
+  `Ket.Scripts.FlagHook.fun/2`; without it no `flags.evaluate:<key>` hook runs), `fill` (false: never read the User
+  Store or the shard profile below; script dispatch's branch routing, 03 §21.7, which must stay in microseconds).
 
   Identity (01 §4.7): an untrusted (pk) caller is verified when its user token's `sub` is `ctx.user.appId`, or when the env
   opted out of `require_verified_identity`; an unverified one gets `UNVERIFIED` for `server`-locality flags. When a
@@ -190,7 +191,8 @@ defmodule Ket.Flags.Snapshot do
     proven = not pk? or token?(env_id, app, opts[:user_token])
     verified = proven or not Keys.require_verified_identity?(env_id)
     server? = Enum.any?(keys, &match?({_, true}, index[&1]))
-    user = if server? and verified and is_binary(user["id"]), do: fill(env_id, user), else: user
+    fill? = server? and verified and is_binary(user["id"]) and opts[:fill] != false
+    user = if fill?, do: fill(env_id, user), else: user
 
     %{
       ctx: ctx |> facts(opts[:request] || %{}, pk?) |> Map.put("user", user),

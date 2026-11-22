@@ -18,6 +18,8 @@ defmodule Ket.Ops.Flags.Definition do
     :tags,
     :expires_on,
     :client_visible,
+    :branch_scope,
+    :branch_priority,
     :archived_at
   ]
 
@@ -32,7 +34,7 @@ defmodule Ket.Ops.Flags.Definition do
       description: %Schema{type: :string, nullable: true},
       value_type: %Schema{
         type: :string,
-        enum: ["boolean", "string", "number", "integer", "enum", "json"]
+        enum: ["boolean", "string", "number", "integer", "enum", "json", "branch"]
       },
       variants: %Schema{type: :array, items: %Schema{type: :object}},
       value_schema: %Schema{type: :object, nullable: true},
@@ -42,6 +44,8 @@ defmodule Ket.Ops.Flags.Definition do
       tags: %Schema{type: :array, items: %Schema{type: :string}},
       expires_on: %Schema{type: :string, format: :date, nullable: true},
       client_visible: %Schema{type: :boolean},
+      branch_scope: %Schema{type: :array, items: %Schema{type: :string}, nullable: true},
+      branch_priority: %Schema{type: :integer, nullable: true},
       archived_at: %Schema{type: :string, format: :"date-time", nullable: true},
       created_at: %Schema{type: :string, format: :"date-time"},
       updated_at: %Schema{type: :string, format: :"date-time"}
@@ -89,7 +93,21 @@ defmodule Ket.Ops.Flags.Definition do
       owner_member_id: %Schema{type: :string, description: "`mem_` id"},
       tags: %Schema{type: :array, maxItems: 20, items: %Schema{type: :string}},
       expires_on: %Schema{type: :string, format: :date},
-      client_visible: %Schema{type: :boolean, description: "may be served to pk (client) SDKs"}
+      client_visible: %Schema{type: :boolean, description: "may be served to pk (client) SDKs"},
+      branch_scope: %Schema{
+        type: :array,
+        maxItems: 50,
+        items: %Schema{type: :string},
+        description:
+          "branch flags: the scripts/hooks routed, `<script-glob>` or `<script-glob>#<hook-glob>` (glob `*`)"
+      },
+      branch_priority: %Schema{
+        type: :integer,
+        minimum: 0,
+        maximum: 1_000_000,
+        description:
+          "branch flags: unique in the project; the lower wins among equally specific scopes"
+      }
     }
   end
 
@@ -170,7 +188,7 @@ defmodule Ket.Ops.Flags.EnvFlag do
   })
 
   @doc false
-  def render(e), do: e |> Map.from_struct() |> Map.drop([:branch_scope, :branch_priority, :salt])
+  def render(e), do: e |> Map.from_struct() |> Map.drop([:salt])
 
   @doc false
   # `Ket.Op.approval_base/2` of the flag state Ops: the state version the change was requested against

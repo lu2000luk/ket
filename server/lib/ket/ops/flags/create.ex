@@ -17,7 +17,7 @@ defmodule Ket.Ops.Flags.Create do
           project_id: %Schema{type: :string, description: "Project id (`prj_...`)"},
           value_type: %Schema{
             type: :string,
-            enum: ["boolean", "string", "number", "integer", "enum", "json"],
+            enum: ["boolean", "string", "number", "integer", "enum", "json", "branch"],
             description: "fixed at create"
           }
         }),
@@ -34,6 +34,9 @@ defmodule Ket.Ops.Flags.Create do
     boolean, string, number, integer (whole numbers within ±(2^53-1)), enum (one of enum_values) or json (remote
     config, values ≤ 32 KB, ≤ 512 KB per project). Boolean flags default to variants off=false, on=true; other
     types need variants, each value matching the type. Targeting and rollout are per environment: flags.update.
+    branch flags route scripts to git branch deployments: branch_scope (selectors), a unique branch_priority,
+    values null, a branch name or {base, scripts: {slug: branch}}; never client-visible; changing their state
+    needs scripts:deploy too.
     """,
     permission: "flags:write",
     resource_key: {:flag, :key},
