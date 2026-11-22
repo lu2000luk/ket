@@ -299,7 +299,9 @@ defmodule Ket.AI.Catalog do
             {:input_chars, "price_char_in", nil},
             {:search_units, "price_search_unit", nil}
           ],
-          do: {Map.get(usage, f, 0) || 0, unit_price(data, price, table, variant)}
+          do:
+            {Map.get(usage, f, 0) || 0,
+             unit_price(data, price, table, variant) || in_tokens(f, usage, data)}
 
     missing = Enum.any?(parts ++ units, fn {n, p} -> n > 0 and not is_integer(p) end)
     sum = Enum.reduce(parts, 0, fn {n, p}, acc -> acc + n * if(is_integer(p), do: p, else: 0) end)
@@ -313,6 +315,12 @@ defmodule Ket.AI.Catalog do
     # never 0 for a priced token count, so a stream of tiny requests still reaches a budget
     {max(div(sum + 500_000, 1_000_000), min(sum, 1)) + unit_sum + request, missing}
   end
+
+  # a model that bills its images as output tokens (gpt-image, Gemini image) has no per-image price (04 §24.1)
+  defp in_tokens(:images_out, usage, data),
+    do: if((Map.get(usage, :output, 0) || 0) > 0 and is_integer(data["price_output"]), do: 0)
+
+  defp in_tokens(_f, _usage, _data), do: nil
 
   # a variant price (`unit_prices.<table>.<variant>`) beats the flat one
   defp unit_price(data, flat, table, variant) do

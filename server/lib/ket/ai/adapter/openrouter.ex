@@ -8,6 +8,10 @@ defmodule Ket.AI.Adapter.OpenRouter do
   preferences removed (Ket routes) unless the alias target sets `forward_provider_prefs`, and `session_id` set from
   `ket-conversation-id` when the client did not send one, so OpenRouter's own sticky routing works. Its
   `usage.cost` is the authoritative upstream cost (`Ket.AI.Usage`).
+
+  Images (04 §24.3): `/images/generations` passthrough **[verify path]**; with the provider setting
+  `image_route: "chat"` they are translated to chat completions with `modalities: ["image", "text"]` (OpenRouter's
+  documented image output) and the answer's `message.images` data URLs come back as `b64_json`.
   """
   @behaviour Ket.AI.Adapter
 
@@ -21,6 +25,7 @@ defmodule Ket.AI.Adapter.OpenRouter do
     oa_embed: "/embeddings",
     rerank: "/rerank",
     oa_image: "/images/generations",
+    or_image: "/chat/completions",
     oa_video: "/videos",
     oa_speech: "/audio/speech",
     or_stt: "/audio/transcriptions"
@@ -30,12 +35,12 @@ defmodule Ket.AI.Adapter.OpenRouter do
   def api_type, do: :openrouter
 
   @impl true
-  def formats(_p, kind, _model) do
+  def formats(p, kind, _model) do
     case kind do
       :chat -> [:oa_chat, :oa_resp, :an_msg]
       :embedding -> [:oa_embed]
       :rerank -> [:rerank]
-      :image -> [:oa_image]
+      :image -> if p.settings["image_route"] == "chat", do: [:or_image], else: [:oa_image]
       :video -> [:oa_video]
       :tts -> [:oa_speech]
       :stt -> [:or_stt]
@@ -52,9 +57,68 @@ defmodule Ket.AI.Adapter.OpenRouter do
     Adapter.post(p, origin <> "/api/alpha/decisions", [], body, false)
   end
 
+  def build(p, %{format: :or_image} = a, raw),
+    do: OpenAI.build(p, %{a | body: image_request(a.body)}, raw, @paths)
+
   def build(p, a, raw) do
     a = if is_map(a.body), do: %{a | body: patch(a.body, a)}, else: a
     OpenAI.build(p, a, raw, @paths)
+  end
+
+  # one image per call (the proxy repeats it for `n > 1`); `size` becomes `image_config.aspect_ratio`
+  defp image_request(b) do
+    req = %{
+      "messages" => [%{"role" => "user", "content" => b["prompt"]}],
+      "modalities" => ["image", "text"]
+    }
+
+    req = if is_binary(b["user"]), do: Map.put(req, "user", b["user"]), else: req
+
+    case Adapter.aspect_ratio(b["size"]) do
+      nil -> req
+      r -> Map.put(req, "image_config", %{"aspect_ratio" => r})
+    end
+  end
+
+  @doc """
+  Chat completions answers with `message.images` (one per call) as one OpenAI images answer: each
+  `data:<mime>;base64,` URL becomes `{b64_json}` (the message text as `revised_prompt`); usage and `cost` summed.
+  """
+  @spec images_response([binary()], map()) :: {binary(), boolean()}
+  def images_response(bodies, ctx) do
+    results =
+      for body <- bodies do
+        doc =
+          case Ket.AI.Usage.decode(body) do
+            %{} = d -> d
+            _ -> %{}
+          end
+
+        msg =
+          case doc do
+            %{"choices" => [%{"message" => %{} = m} | _]} -> m
+            _ -> %{}
+          end
+
+        images =
+          for %{"image_url" => %{"url" => "data:" <> rest}} <- List.wrap(msg["images"]),
+              [meta, b64] <- [String.split(rest, ",", parts: 2)],
+              do: {meta |> String.split(";") |> hd(), b64}
+
+        usage =
+          case doc["usage"] do
+            %{} = u -> {u["prompt_tokens"], u["completion_tokens"], u["cost"]}
+            _ -> nil
+          end
+
+        %{
+          images: images,
+          text: if(is_binary(msg["content"]), do: msg["content"], else: ""),
+          usage: usage
+        }
+      end
+
+    Adapter.images_body(results, ctx)
   end
 
   defp patch(body, a) do

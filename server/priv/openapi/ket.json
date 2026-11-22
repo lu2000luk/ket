@@ -328,6 +328,16 @@
                 "x-struct": null,
                 "x-validate": null
               },
+              "image_route": {
+                "description": "openrouter: images through /images/generations (default) or chat completions with modalities",
+                "enum": [
+                  "images",
+                  "chat"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
               "no_train": {
                 "description": "the provider does not train on prompts (provider.data_collection: deny)",
                 "type": "boolean",
@@ -2753,6 +2763,16 @@
                       "x-struct": null,
                       "x-validate": null
                     },
+                    "image_route": {
+                      "description": "openrouter: images through /images/generations (default) or chat completions with modalities",
+                      "enum": [
+                        "images",
+                        "chat"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
                     "no_train": {
                       "description": "the provider does not train on prompts (provider.data_collection: deny)",
                       "type": "boolean",
@@ -4215,6 +4235,16 @@
                     },
                     "h2_ok": {
                       "type": "boolean",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "image_route": {
+                      "description": "openrouter: images through /images/generations (default) or chat completions with modalities",
+                      "enum": [
+                        "images",
+                        "chat"
+                      ],
+                      "type": "string",
                       "x-struct": null,
                       "x-validate": null
                     },
@@ -49360,6 +49390,16 @@
                         "x-struct": null,
                         "x-validate": null
                       },
+                      "image_route": {
+                        "description": "openrouter: images through /images/generations (default) or chat completions with modalities",
+                        "enum": [
+                          "images",
+                          "chat"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
                       "no_train": {
                         "description": "the provider does not train on prompts (provider.data_collection: deny)",
                         "type": "boolean",
@@ -56900,6 +56940,16 @@
                       },
                       "h2_ok": {
                         "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "image_route": {
+                        "description": "openrouter: images through /images/generations (default) or chat completions with modalities",
+                        "enum": [
+                          "images",
+                          "chat"
+                        ],
+                        "type": "string",
                         "x-struct": null,
                         "x-validate": null
                       },

@@ -8,7 +8,8 @@ defmodule Ket.AI.Snapshot do
   labelled prompt versions (`Ket.AI.Prompts.load/1`, §15.1), its compiled routing rules
   (`Ket.AI.RoutingRules.compiled/1`, §7.2), its budgets, rate limits and virtual key settings
   (`Ket.AI.Budgets.compile/1`, §10) and the env facts the request row and the spend windows need
-  (`org_id`, `project_id`, `retention_days`, the project timezone `tz`). A request reads it with one ETS lookup; no app-DB call while the entry is fresh.
+  (`org_id`, `project_id`, `retention_days`, the project timezone `tz`), its project id and media settings
+  (`Ket.AI.Media.settings/1`, #141). A request reads it with one ETS lookup; no app-DB call while the entry is fresh.
 
   The request process that misses loads the entry (one effective-set read plus the 60 s secrets cache). An entry
   lives `@ttl_ms` (the secrets cache TTL, so a rotated key reaches the proxy within about two minutes) and is dropped
@@ -64,6 +65,8 @@ defmodule Ket.AI.Snapshot do
           guardrails: [Guardrails.compiled()],
           prompts: %{{String.t(), String.t()} => Ket.AI.PromptVersion.t()},
           rules: [map()],
+          project_id: String.t() | nil,
+          media: map(),
           at: integer()
         }
 
@@ -189,6 +192,8 @@ defmodule Ket.AI.Snapshot do
       guardrails: Guardrails.load(env_id),
       prompts: Prompts.load(env_id),
       rules: RoutingRules.compiled(env_id),
+      project_id: project_id,
+      media: Ket.AI.Media.settings(env && env.settings),
       at: now
     }
   end

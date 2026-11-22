@@ -28,7 +28,8 @@ defmodule Ket.AI.ProviderRow do
     "explicit_cache_models" => :prefixes,
     "cache_min_tokens" => :integer,
     # auto prompt_cache_key on openai/openrouter targets (default: openrouter and api.openai.com only)
-    "prompt_cache_key" => :boolean
+    "prompt_cache_key" => :boolean,
+    "image_route" => :string
   }
   # set by Ket from the request or the transport; a static provider header must not override them
   @reserved_headers ~w(host content-length transfer-encoding connection keep-alive upgrade te trailer
@@ -165,6 +166,8 @@ defmodule Ket.AI.ProviderRow do
         {nil, _} -> [{field, "unknown setting #{inspect(k)}"}]
         # appended to base_url: a path only, else `@host` or `?` would send the key elsewhere
         {:string, v} when k == "probe_path" -> probe_path_errors(field, v)
+        {:string, v} when k == "image_route" and v in ["images", "chat"] -> []
+        {:string, _} when k == "image_route" -> [{field, "image_route is images or chat"}]
         {:string, v} when is_binary(v) and byte_size(v) <= 200 -> []
         {:boolean, v} when is_boolean(v) -> []
         {:integer, v} when k == "stream_batch_ms" and is_integer(v) and v in 1..250 -> []

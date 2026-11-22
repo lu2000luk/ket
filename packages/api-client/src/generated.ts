@@ -473,6 +473,8 @@ export interface Schemas {
       /** anthropic-version (default 2023-06-01) */
       api_version?: string;
       h2_ok?: boolean;
+      /** openrouter: images through /images/generations (default) or chat completions with modalities */
+      image_route?: "images" | "chat";
       /** the provider does not train on prompts (provider.data_collection: deny) */
       no_train?: boolean;
       /** path of the test GET, overriding the apiType's */
@@ -516,6 +518,8 @@ export interface Schemas {
         /** anthropic-version (default 2023-06-01) */
         api_version?: string;
         h2_ok?: boolean;
+        /** openrouter: images through /images/generations (default) or chat completions with modalities */
+        image_route?: "images" | "chat";
         /** the provider does not train on prompts (provider.data_collection: deny) */
         no_train?: boolean;
         /** path of the test GET, overriding the apiType's */
@@ -584,6 +588,8 @@ export interface Schemas {
         /** anthropic-version (default 2023-06-01) */
         api_version?: string;
         h2_ok?: boolean;
+        /** openrouter: images through /images/generations (default) or chat completions with modalities */
+        image_route?: "images" | "chat";
         /** the provider does not train on prompts (provider.data_collection: deny) */
         no_train?: boolean;
         /** path of the test GET, overriding the apiType's */
@@ -4479,6 +4485,8 @@ export interface Ops {
         /** anthropic-version (default 2023-06-01) */
         api_version?: string;
         h2_ok?: boolean;
+        /** openrouter: images through /images/generations (default) or chat completions with modalities */
+        image_route?: "images" | "chat";
         /** the provider does not train on prompts (provider.data_collection: deny) */
         no_train?: boolean;
         /** path of the test GET, overriding the apiType's */
@@ -4671,6 +4679,8 @@ export interface Ops {
         /** anthropic-version (default 2023-06-01) */
         api_version?: string;
         h2_ok?: boolean;
+        /** openrouter: images through /images/generations (default) or chat completions with modalities */
+        image_route?: "images" | "chat";
         /** the provider does not train on prompts (provider.data_collection: deny) */
         no_train?: boolean;
         /** path of the test GET, overriding the apiType's */

@@ -20,3 +20,6 @@ a provider changes its format.
   `gm_live` Gemini Live messages), one line per frame `{"from": "client"|"server", "frame": {...}, "binary": true?}`.
   `bench/mock-provider` replays them (`KetMock.Realtime`) and `server/test/ket_web/ai_realtime_test.exs` asserts the
   frames, the usage (tokens and audio seconds) and that no audio payload reaches a stored body or a log.
+- `kinds/*_images*.json` (04 §24.3, #141): the image cases; a translated answer has no `created` in
+  `client_response` (Ket stamps its own), `calls` is how many upstream requests the case makes (Google `n`),
+  `cost_variant` the event's unit-price key. Asserted in `server/test/ket_web/ai_images_test.exs`.

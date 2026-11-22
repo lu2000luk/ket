@@ -32,6 +32,8 @@ defmodule Ket.AI do
   Conversations (#78): `Ket.AI.Conversations` (identity, shard-owned state, `ai.conversation.*` hooks, overrides),
   `Ket.AI.Conversations.Writer` (`ai_conversations` batches) and `Ket.AI.Jobs.ConversationsEnded`; Ops
   `ai_conversations.*`.
+  Generated media (#141): `Ket.AI.Media` (env media settings, stored outputs, `/ai/v1/outputs`) and its daily
+  retention job `Ket.AI.Jobs.PruneMedia`.
   """
   use Boundary,
     deps: [
@@ -88,6 +90,8 @@ defmodule Ket.AI do
       IR,
       Jobs.CatalogSync,
       Jobs.ConversationsEnded,
+      Jobs.PruneMedia,
+      Media,
       ModelAlias,
       ParamMatrix,
       Jobs.PruneBodies,
@@ -134,13 +138,14 @@ defmodule Ket.AI do
 
   @doc false
   # Oban: the daily catalog sync (04 §6.1; the job itself checks KET_AI_CATALOG_SYNC), the daily prune of stored
-  # AI body objects (§12.2) and the idle-conversation sweep that fires ai.conversation.ended (04 §9)
+  # AI body objects (§12.2) and the idle-conversation sweep that fires ai.conversation.ended (04 §9) and media retention (§24.8)
   def jobs,
     do: [
       crontab: [
         Ket.AI.Jobs.CatalogSync.cron(),
         Ket.AI.Jobs.PruneBodies.cron(),
-        Ket.AI.Jobs.ConversationsEnded.cron()
+        Ket.AI.Jobs.ConversationsEnded.cron(),
+        Ket.AI.Jobs.PruneMedia.cron()
       ]
     ]
 end

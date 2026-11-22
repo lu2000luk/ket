@@ -65,6 +65,15 @@ defmodule KetWeb.AI.Proxy do
     (`usage_estimated`): embedding tokens as input bytes / 4, rerank `ceil(documents / 100)` search units. No
     conversation id is forwarded for these kinds.
 
+  * Images (04 §24.3, #141): `/ai/v1/images/generations` (`:oa_image`): passthrough to `openai` and `openrouter`,
+    translated for `google` (`generateContent` with an image part) and for an `openrouter` provider with
+    `image_route: "chat"`; a translated request makes one call per image (`n` capped at 4, sequential; a failed
+    later call ends the series and the images so far are returned with a `ket-warning`). `response_format: "url"`
+    against a translated target needs media storage (`ai_store_media`), else `unsupported_feature`. With storage on,
+    base64 outputs are stored (`Ket.AI.Media`) and `url` answers link to `/ai/v1/outputs/{air_id}/{index}`. Usage:
+    `images_out` is the images returned, tokens as reported (else the prompt estimate, flagged); the event carries
+    `cost_variant` (`<size>:<quality>`, the `unit_prices.image` key), `outputs` and `media_bytes_out`.
+
   Every request ends with the telemetry event `[:ket, :ai, :request]` (measurements `duration_us`, `overhead_us`
   (Ket's own time, §3.2), `ttft_us`; metadata ids, formats, `status`, `abort_action`, `usage`, `usage_estimated`,
   `finish_reason`, `cost_micros`, `uncached_cost_micros`, `cache_savings_micros`, `sticky`, `cache_reset_reason`,
@@ -105,6 +114,7 @@ defmodule KetWeb.AI.Proxy do
     Conversations,
     Cost,
     Formats,
+    Media,
     LogLevel,
     Observe,
     Relay
@@ -322,6 +332,10 @@ defmodule KetWeb.AI.Proxy do
            cache: nil,
            prompt_version_id: prompt && prompt.id,
            route_reason: guard.reason || if(prompt, do: "prompt", else: plan.reason),
+           # images (#141): stored outputs and the links to them
+           media: Map.get(snap, :media, Media.defaults()),
+           project_id: Map.get(snap, :project_id),
+           base_url: base_url(conn),
            # conversations are chat-only (04 §24.1)
            conversation_id: if(req.kind == :chat, do: AI.header(conn, "ket-conversation-id")),
            client_headers: conn.req_headers
@@ -356,34 +370,38 @@ defmodule KetWeb.AI.Proxy do
           if base.kind != :chat,
             do: kind_egress(t, base, Snapshot.get(ctx.auth.env_id).overrides) || base.format
 
-        {:ok,
-         Map.merge(ctx, %{
-           target: t,
-           req: req,
-           adapter: adapter,
-           native:
-             if(kind_egress,
-               do: kind_egress == base.format,
-               else: adapter == Custom or base.format in formats
-             ),
-           egress:
-             if(kind_egress, do: base.format, else: Translate.pick_format(base.format, formats)),
-           translated: kind_egress != nil and kind_egress != base.format,
-           notes: nil,
-           prices: Cost.prices(t.provider, t.upstream_model),
-           attempt: %Attempt{
-             format: kind_egress || base.format,
-             upstream_model: t.upstream_model,
-             body: attempt_body(req),
-             op: req.op,
-             forward_provider_prefs: Map.get(t, :forward_provider_prefs, false),
-             stream: req.stream,
-             client_headers: ctx.client_headers,
-             conversation_id: ctx.conversation_id,
-             prompt_cache_key:
-               auto_cache_key(ctx.auth, req, t, ctx.sticky_key, ctx.conversation_id)
-           }
-         })}
+        with :ok <- images_ok(base, kind_egress, ctx.snap) do
+          {:ok,
+           Map.merge(ctx, %{
+             # a translated `n > 1` image request is one upstream call per image (04 §24.3)
+             calls: Adapter.calls(kind_egress, req.body),
+             target: t,
+             req: req,
+             adapter: adapter,
+             native:
+               if(kind_egress,
+                 do: kind_egress == base.format,
+                 else: adapter == Custom or base.format in formats
+               ),
+             egress:
+               if(kind_egress, do: base.format, else: Translate.pick_format(base.format, formats)),
+             translated: kind_egress != nil and kind_egress != base.format,
+             notes: nil,
+             prices: Cost.prices(t.provider, t.upstream_model),
+             attempt: %Attempt{
+               format: kind_egress || base.format,
+               upstream_model: t.upstream_model,
+               body: attempt_body(req),
+               op: req.op,
+               forward_provider_prefs: Map.get(t, :forward_provider_prefs, false),
+               stream: req.stream,
+               client_headers: ctx.client_headers,
+               conversation_id: ctx.conversation_id,
+               prompt_cache_key:
+                 auto_cache_key(ctx.auth, req, t, ctx.sticky_key, ctx.conversation_id)
+             }
+           })}
+        end
 
       :error ->
         {:error,
@@ -587,7 +605,32 @@ defmodule KetWeb.AI.Proxy do
     cond do
       req.format in fs -> req.format
       req.kind == :embedding and :gm_embed in fs -> :gm_embed
+      req.kind == :image and :gm_image in fs -> :gm_image
+      req.kind == :image and :or_image in fs -> :or_image
       true -> nil
+    end
+  end
+
+  # 04 §24.3: a translated target answers base64 only, so `url` needs stored outputs to link to
+  defp images_ok(%{kind: :image, body: %{"response_format" => "url"}}, egress, snap)
+       when egress in [:gm_image, :or_image] do
+    if Map.get(snap, :media, Media.defaults()).store,
+      do: :ok,
+      else:
+        {:error,
+         Error.new(
+           :unsupported_feature,
+           "response_format url needs media storage (ai_store_media) on this target; use b64_json"
+         )}
+  end
+
+  defp images_ok(_req, _egress, _snap), do: :ok
+
+  # output links start with the public URL (KET_PUBLIC_URL), else the address the client used
+  defp base_url(conn) do
+    case Application.get_env(:ket, :boot, [])[:public_url] do
+      url when is_binary(url) and url != "" -> String.trim_trailing(url, "/")
+      _ -> "#{conn.scheme}://#{conn.host}:#{conn.port}"
     end
   end
 
@@ -1142,62 +1185,72 @@ defmodule KetWeb.AI.Proxy do
   defp whole(conn, ctx, r, n, t_sent) do
     case Relay.read_body(r, ctx.cfg.max_response_bytes, ctx.cfg.ttfb_timeout_ms) do
       {:ok, body} ->
+        bodies = if ctx.calls > 1, do: [body | more_calls(ctx, n, ctx.calls - 1)], else: body
         t_done = now_us()
-        {body, exact} = translate(ctx, body)
-        {u, finish} = Usage.extract(ctx.egress, body)
+        {body, exact} = translate(ctx, bodies)
+        {body, image} = images(ctx, body)
 
-        case client_body(ctx, r, body) do
-          {:ok, ctype, out} ->
-            billed = billed(ctx, u, exact)
-            Health.usage(Health.key(ctx.auth.env_id, ctx.target), billed[:raw_usage])
-            out = CacheReport.body(ctx.req.format, out, ctx.prices)
+        if image && ctx.translated && image.count == 0 do
+          fail(conn, ctx, Error.new(:upstream_error, "the provider returned no image"), n)
+        else
+          {u, finish} = if image, do: {image.usage, nil}, else: Usage.extract(ctx.egress, body)
 
-            store(ctx, fn ->
-              %{status: r.status, content_type: ctype, body: out, usage: billed[:raw_usage]}
-            end)
+          case client_body(ctx, r, body) do
+            {:ok, ctype, out} ->
+              billed = billed(ctx, u, exact, image)
+              Health.usage(Health.key(ctx.auth.env_id, ctx.target), billed[:raw_usage])
+              out = CacheReport.body(ctx.req.format, out, ctx.prices)
 
-            warm(ctx, billed[:raw_usage])
+              store(ctx, fn ->
+                %{status: r.status, content_type: ctype, body: out, usage: billed[:raw_usage]}
+              end)
 
-            fields =
-              Map.merge(
-                %{
-                  http_status: r.status,
-                  finish_reason: finish,
-                  response: body,
-                  response_kind: :json,
-                  upstream_us: t_done - t_sent
-                },
-                Map.delete(billed, :raw_usage)
+              warm(ctx, billed[:raw_usage])
+
+              fields =
+                Map.merge(
+                  %{
+                    http_status: r.status,
+                    finish_reason: finish,
+                    response: body,
+                    response_kind: :json,
+                    upstream_us: t_done - t_sent
+                  },
+                  Map.delete(billed, :raw_usage)
+                )
+                |> Map.merge(image_fields(ctx, image))
+
+              headers =
+                {r.headers,
+                 CacheReport.headers(billed[:raw_usage], billed) ++ image_warning(ctx, image)}
+
+              respond(conn, ctx, headers, n, r.status, ctype, out, fields, fn ->
+                t_sent - ctx.t0 + (now_us() - t_done)
+              end)
+
+            # the provider answered (and billed) but Ket cannot render it: a 502 that keeps the usage
+            {:error, e} ->
+              conn = AI.error(conn, ctx.req.format, e, ctx.rid)
+
+              fields = %{
+                status: :upstream_error,
+                error: e.code,
+                http_status: e.status,
+                response: body,
+                response_kind: :json,
+                upstream_us: t_done - t_sent
+              }
+
+              emit(
+                ctx,
+                n,
+                Map.merge(fields, Map.delete(billed(ctx, u, exact, image), :raw_usage)),
+                now_us(),
+                0
               )
 
-            headers = {r.headers, CacheReport.headers(billed[:raw_usage], billed)}
-
-            respond(conn, ctx, headers, n, r.status, ctype, out, fields, fn ->
-              t_sent - ctx.t0 + (now_us() - t_done)
-            end)
-
-          # the provider answered (and billed) but Ket cannot render it: a 502 that keeps the usage
-          {:error, e} ->
-            conn = AI.error(conn, ctx.req.format, e, ctx.rid)
-
-            fields = %{
-              status: :upstream_error,
-              error: e.code,
-              http_status: e.status,
-              response: body,
-              response_kind: :json,
-              upstream_us: t_done - t_sent
-            }
-
-            emit(
-              ctx,
-              n,
-              Map.merge(fields, Map.delete(billed(ctx, u, exact), :raw_usage)),
-              now_us(),
-              0
-            )
-
-            conn
+              conn
+          end
         end
 
       {:error, :too_large} ->
@@ -1218,13 +1271,13 @@ defmodule KetWeb.AI.Proxy do
   end
 
   # count_tokens calls are free: no usage, so they are never costed or budgeted
-  defp billed(%{req: %{op: :count_tokens}}, _u, _exact), do: %{}
+  defp billed(%{req: %{op: :count_tokens}}, _u, _exact, _image), do: %{}
 
   # `raw_usage` (nil when the provider sent none) feeds the cache headers and sticky warm-up; not emitted
   # `exact` is false when a translated answer's usage is Ket's own
-  defp billed(ctx, u, exact) do
+  defp billed(ctx, u, exact, image) do
     usage = Usage.normalize(ctx.egress, u)
-    {settled, est} = settle(ctx, usage)
+    {settled, est} = settle(ctx, usage, image)
 
     %{usage: settled, usage_estimated: est or not exact, raw_usage: usage}
     |> Map.merge(Cost.compute(usage, ctx.prices, ctx.egress))
@@ -1357,6 +1410,70 @@ defmodule KetWeb.AI.Proxy do
       })
 
   defp translate(_ctx, body), do: {body, true}
+
+  # 04 §24.3: the remaining calls of a translated `n > 1` image request, one after another; a failed call ends the
+  # series (the images so far are returned)
+  defp more_calls(_ctx, _n, 0), do: []
+
+  defp more_calls(ctx, n, left) do
+    with {:ok, up} <- ctx.adapter.build(ctx.target.provider, %{ctx.attempt | n: n}, ctx.req.raw),
+         {:ok, %{status: s} = r} when s in 200..299 <-
+           Relay.open(up, ttfb_ms: ctx.cfg.ttfb_timeout_ms),
+         {:ok, body} <- Relay.read_body(r, ctx.cfg.max_body_bytes, ctx.cfg.ttfb_timeout_ms) do
+      [body | more_calls(ctx, n, left - 1)]
+    else
+      {:ok, %{status: _} = r} ->
+        Relay.close(r)
+        []
+
+      _ ->
+        []
+    end
+  end
+
+  # images: stored outputs and `url` links (`Ket.AI.Media`), and the facts usage and the event need
+  defp images(%{req: %{kind: :image}} = ctx, body) do
+    Media.images(body, %{
+      media: ctx.media,
+      scope: %{org_id: ctx.auth.org_id, project_id: ctx.project_id, env_id: ctx.auth.env_id},
+      rid: ctx.rid,
+      key_id: ctx.auth.key_id,
+      key_kind: ctx.auth.kind,
+      want_url: ctx.req.body["response_format"] == "url",
+      base_url: ctx.base_url
+    })
+  end
+
+  defp images(_ctx, body), do: {body, nil}
+
+  defp image_warning(%{req: %{items: n}}, %{count: c}) when c < n,
+    do: [{"ket-warning", "images: #{c} of #{n} generated"}]
+
+  defp image_warning(_ctx, _image), do: []
+
+  defp image_fields(_ctx, nil), do: %{}
+
+  defp image_fields(ctx, image) do
+    b = ctx.req.body
+    variant = [b["size"], b["quality"]] |> Enum.filter(&is_binary/1) |> Enum.join(":")
+
+    %{
+      cost_variant: if(variant != "", do: variant),
+      outputs: image.outputs,
+      media_bytes_out: image.media_bytes
+    }
+  end
+
+  # images: `images_out` is what was returned; without reported tokens or cost the input is the prompt estimate
+  defp settle(%{req: %{kind: :image}} = ctx, u, %{count: c}) do
+    u = u || Usage.normalize(:oa_image, %{})
+
+    if u.input + u.output == 0 and u.upstream_cost_micros == nil,
+      do: {%{u | input: ctx.req.est_input_tokens, images_out: c}, true},
+      else: {%{u | images_out: c}, false}
+  end
+
+  defp settle(ctx, u, _image), do: settle(ctx, u)
 
   # no usage, or a rerank answer without search units or tokens: Ket's estimate (04 §24.1), flagged
   # (rerank is billed in search units, so no token estimate there)

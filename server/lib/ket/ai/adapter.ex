@@ -17,6 +17,11 @@ defmodule Ket.AI.Adapter do
   As built (#140): `formats/4` is what the proxy and the alias checks ask (the adapter's `formats/3` plus `:rerank`
   on an `openai` server whose catalog row has the `supports_rerank` capability); `translate_response/3` converts a
   translated non-chat answer back to the client shape (Google `batchEmbedContents` → OpenAI embeddings).
+
+  As built (#141): images are `:oa_image` passthrough (openai, openrouter), `:gm_image` (Google `generateContent`
+  with an image part) and `:or_image` (OpenRouter chat completions with `modalities`, provider setting
+  `image_route: "chat"`); the translated two make one call per image (`calls/2`) and come back through
+  `translate_response/3`.
   """
   alias Ket.AI.{Attempt, Probe, Provider}
   alias Ket.Error
@@ -85,9 +90,88 @@ defmodule Ket.AI.Adapter do
   The client-shaped body of a translated non-chat answer (`egress` the upstream format): `{body, exact_usage?}`.
   `ctx`: `model` (the upstream model), `est_input_tokens`.
   """
-  @spec translate_response(atom(), binary(), map()) :: {binary(), boolean()}
+  @spec translate_response(atom(), binary() | [binary()], map()) :: {binary(), boolean()}
   def translate_response(:gm_embed, body, ctx),
     do: Ket.AI.Adapter.Google.embeddings_response(body, ctx)
+
+  # images: one body per sequential call (`calls/2`)
+  def translate_response(:gm_image, bodies, ctx),
+    do: Ket.AI.Adapter.Google.images_response(List.wrap(bodies), ctx)
+
+  def translate_response(:or_image, bodies, ctx),
+    do: Ket.AI.Adapter.OpenRouter.images_response(List.wrap(bodies), ctx)
+
+  @max_image_calls 4
+
+  @doc """
+  How many upstream calls one request makes (04 §24.3): a translated image request asks for one image per call, so
+  `n > 1` becomes `n` sequential calls, capped at #{@max_image_calls}; everything else is one call.
+  """
+  @spec calls(atom(), map() | nil) :: pos_integer()
+  def calls(format, %{"n" => n})
+      when format in [:gm_image, :or_image] and is_integer(n) and n > 1,
+      do: min(n, @max_image_calls)
+
+  def calls(_format, _body), do: 1
+
+  @ratios [{1, 1}, {2, 3}, {3, 2}, {3, 4}, {4, 3}, {4, 5}, {5, 4}, {9, 16}, {16, 9}, {21, 9}]
+
+  @doc """
+  The aspect ratio (`"16:9"`) closest to an OpenAI `size` (`"1792x1024"`), among the ratios Gemini and OpenRouter
+  accept; nil for `auto`, a missing or a malformed size.
+  """
+  @spec aspect_ratio(term()) :: String.t() | nil
+  def aspect_ratio(size) when is_binary(size) do
+    with [w, h] <- String.split(size, "x", parts: 2),
+         {w, ""} when w > 0 <- Integer.parse(w),
+         {h, ""} when h > 0 <- Integer.parse(h) do
+      r = :math.log(w / h)
+      {a, b} = Enum.min_by(@ratios, fn {a, b} -> abs(:math.log(a / b) - r) end)
+      "#{a}:#{b}"
+    else
+      _ -> nil
+    end
+  end
+
+  def aspect_ratio(_), do: nil
+
+  @doc """
+  The OpenAI images answer of translated calls: `results` are `%{images: [{mime, base64}], text, usage}` per call,
+  `usage` `{input_tokens, output_tokens, cost_usd}` or nil. Returns `{body, exact_usage?}` (exact when every call
+  reported its usage); `usage.cost` is the summed upstream cost when any call reported one.
+  """
+  @spec images_body([map()], map()) :: {binary(), boolean()}
+  def images_body(results, _ctx) do
+    data =
+      for %{images: images, text: text} <- results,
+          {_mime, b64} <- images,
+          do:
+            if(text != "",
+              do: %{"b64_json" => b64, "revised_prompt" => text},
+              else: %{"b64_json" => b64}
+            )
+
+    reported = for %{usage: {i, o, c}} <- results, do: {nonneg(i), nonneg(o), c}
+    input = reported |> Enum.map(&elem(&1, 0)) |> Enum.sum()
+    output = reported |> Enum.map(&elem(&1, 1)) |> Enum.sum()
+    costs = for {_, _, c} <- reported, is_number(c) and c >= 0, do: c
+
+    usage = %{
+      "input_tokens" => input,
+      "output_tokens" => output,
+      "total_tokens" => input + output
+    }
+
+    usage = if costs == [], do: usage, else: Map.put(usage, "cost", Enum.sum(costs))
+
+    body = %{"created" => System.os_time(:second), "data" => data, "usage" => usage}
+
+    {IO.iodata_to_binary(:json.encode(body)),
+     reported != [] and length(reported) == length(results)}
+  end
+
+  defp nonneg(n) when is_integer(n) and n >= 0, do: n
+  defp nonneg(_), do: 0
 
   # --- shared by the adapters -------------------------------------------------------------------------------------
 

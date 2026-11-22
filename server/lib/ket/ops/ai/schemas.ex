@@ -61,6 +61,12 @@ defmodule Ket.Ops.AI.Schemas do
           type: :boolean,
           description: "openai: the server exposes the OpenAI Videos job API"
         },
+        image_route: %Schema{
+          type: :string,
+          enum: ["images", "chat"],
+          description:
+            "openrouter: images through /images/generations (default) or chat completions with modalities"
+        },
         h2_ok: %Schema{type: :boolean},
         zdr: %Schema{
           type: :boolean,

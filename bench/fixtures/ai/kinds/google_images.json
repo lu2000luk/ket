@@ -1,0 +1,38 @@
+{
+  "description": "Google images translated (04 §24.3): generateContent asking for an image part, size mapped to the nearest aspect ratio; n = 2 becomes two sequential calls; inlineData back as b64_json, the text part as revised_prompt, usageMetadata summed",
+  "source": "handwritten from the Gemini API image generation guide (generateContent, responseModalities, imageConfig), 2026-11-22",
+  "provider": {"api_type": "google", "base_path": "", "settings": {}},
+  "model": "gemini-2.5-flash-image",
+  "endpoint": "/ai/v1/images/generations",
+  "client_request": {"prompt": "a red fox in the snow", "n": 2, "size": "1792x1024"},
+  "upstream_request": {
+    "path": "/v1beta/models/gemini-2.5-flash-image:generateContent",
+    "body": {
+      "contents": [{"role": "user", "parts": [{"text": "a red fox in the snow"}]}],
+      "generationConfig": {"responseModalities": ["TEXT", "IMAGE"], "imageConfig": {"aspectRatio": "16:9"}}
+    }
+  },
+  "upstream_response": {
+    "status": 200,
+    "body": {
+      "candidates": [
+        {
+          "content": {"role": "model", "parts": [{"text": "Here is a fox."}, {"inlineData": {"mimeType": "image/png", "data": "iVBORw0KGgo="}}]},
+          "finishReason": "STOP"
+        }
+      ],
+      "usageMetadata": {"promptTokenCount": 6, "candidatesTokenCount": 1290, "totalTokenCount": 1296}
+    }
+  },
+  "client_response": {
+    "data": [
+      {"b64_json": "iVBORw0KGgo=", "revised_prompt": "Here is a fox."},
+      {"b64_json": "iVBORw0KGgo=", "revised_prompt": "Here is a fox."}
+    ],
+    "usage": {"input_tokens": 12, "output_tokens": 2580, "total_tokens": 2592}
+  },
+  "usage": {"input": 12, "output": 2580, "images_out": 2, "upstream_cost_micros": null},
+  "usage_estimated": false,
+  "cost_variant": "1792x1024",
+  "calls": 2
+}

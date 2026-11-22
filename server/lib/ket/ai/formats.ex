@@ -13,11 +13,16 @@ defmodule Ket.AI.Formats do
   most 10 000; `top_n` a positive integer; `return_documents` a boolean). Both are never streamed and answer errors
   in the OpenAI envelope. `kind` is the request's model kind, `items` the input or document count and `est_units`
   the units Ket estimates when the provider reports none (rerank: `ceil(documents / 100)` search units).
+
+  Images (04 §24.3, #141): `:oa_image` (OpenAI images/generations: `prompt` a non-empty string, `n` 1 to 10,
+  `size`, `quality`, `background`, `output_format`, `style` and `user` strings, `response_format` `b64_json` or
+  `url`, `output_compression` 0 to 100; `stream: true` is refused, partial-image streams are not served). `items`
+  is `n`, the estimate is the prompt's bytes / 4 and `n` images.
   """
   alias Ket.AI.Usage
   alias Ket.Error
 
-  @type format :: :oa_chat | :oa_resp | :an_msg | :gm_gen | :oa_embed | :rerank
+  @type format :: :oa_chat | :oa_resp | :an_msg | :gm_gen | :oa_embed | :rerank | :oa_image
   @type request :: %{
           format: format(),
           kind: atom(),
@@ -100,6 +105,7 @@ defmodule Ket.AI.Formats do
   @spec kind(format()) :: atom()
   def kind(:oa_embed), do: :embedding
   def kind(:rerank), do: :rerank
+  def kind(:oa_image), do: :image
   def kind(_), do: :chat
 
   @max_inputs 2048
@@ -132,7 +138,50 @@ defmodule Ket.AI.Formats do
     end
   end
 
+  defp kind_body(:oa_image, b, _raw) do
+    with {:ok, prompt} <- prompt(b["prompt"]),
+         :ok <- n_images(b["n"]),
+         :ok <- one_of(b, "response_format", ["b64_json", "url"]),
+         :ok <- strings(b, ~w(size quality background output_format style user)),
+         :ok <- compression(b["output_compression"]),
+         :ok <- no_stream(b["stream"]) do
+      n = if is_integer(b["n"]), do: b["n"], else: 1
+
+      {:ok,
+       %{
+         items: n,
+         est_input_tokens: div(byte_size(prompt) + 3, 4),
+         est_units: %{images_out: n}
+       }}
+    end
+  end
+
   defp kind_body(_chat, _b, raw), do: {:ok, %{est_input_tokens: div(byte_size(raw), 4)}}
+
+  @max_images 10
+
+  defp prompt(p) when is_binary(p) and p != "", do: {:ok, p}
+  defp prompt(_), do: bad_input("prompt is a non-empty string")
+
+  defp n_images(n) when n in [nil, :null], do: :ok
+  defp n_images(n) when is_integer(n) and n in 1..@max_images, do: :ok
+  defp n_images(_), do: bad_input("n is an integer from 1 to #{@max_images}")
+
+  defp strings(b, fields) do
+    case Enum.find(fields, &(not (b[&1] in [nil, :null] or is_binary(b[&1])))) do
+      nil -> :ok
+      f -> bad_input("#{f} is a string")
+    end
+  end
+
+  defp compression(c) when c in [nil, :null], do: :ok
+  defp compression(c) when is_integer(c) and c in 0..100, do: :ok
+  defp compression(_), do: bad_input("output_compression is an integer from 0 to 100")
+
+  defp no_stream(s) when s in [nil, :null, false], do: :ok
+
+  defp no_stream(_),
+    do: {:error, Error.new(:unsupported_feature, "image generation is not streamed")}
 
   defp embed_input(s) when is_binary(s), do: {:ok, 1, div(byte_size(s) + 3, 4)}
 
@@ -217,7 +266,7 @@ defmodule Ket.AI.Formats do
   @doc "The error body of `format` for `e` (`request_id` the `air_` id)."
   @spec error(format(), Error.t(), String.t()) :: iodata()
   def error(format, %Error{} = e, request_id)
-      when format in [:oa_chat, :oa_resp, :oa_embed, :rerank] do
+      when format in [:oa_chat, :oa_resp, :oa_embed, :rerank, :oa_image] do
     :json.encode(%{
       "error" => %{
         "message" => e.message,
