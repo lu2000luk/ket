@@ -266,7 +266,7 @@ defmodule Ket.Scripts.DurableTest do
 
     on_exit(fn -> :telemetry.detach("durable-drop") end)
     install!(env, %{"users.deleted" => [h("a", "scv_ok:a")]})
-    stop_supervised!(Oban)
+    stop_oban!()
 
     assert {:error, %Ket.Error{code: :unavailable}} =
              Dispatch.run(env, "users.deleted", fn -> %{} end, trigger_id: "dsr_2")
@@ -302,7 +302,7 @@ defmodule Ket.Scripts.DurableTest do
 
     on_exit(fn -> :telemetry.detach("durable-buffer-shed") end)
     # the insert never fails over to Oban here: the buffer is only counted
-    stop_supervised!(Oban)
+    stop_oban!()
     # a stalled insert: casts pile up unprocessed
     :ok = :sys.suspend(DurableBuffer)
     args = for i <- 1..6_000, do: %{"env" => env, "n" => i}

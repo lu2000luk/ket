@@ -19,7 +19,7 @@ defmodule Ket.HealthJobsTest do
     insert(:default, 7_200)
     assert :ok = Ket.Health.jobs()
 
-    stop_supervised!(Oban)
+    stop_oban!()
     assert {false, %{jobs: :down}} = Ket.Health.ready(jobs: &Ket.Health.jobs/0)
   end
 end

@@ -194,7 +194,7 @@ describe("flag targeting (05 §4.4)", () => {
       await findByRole("textbox", { name: "Condition of Rule 1" }),
       'user.props.plan == "pro"',
     );
-    expect(await findByText("Valid", {}, { timeout: 2000 })).toBeTruthy();
+    expect(await findByText("Valid")).toBeTruthy();
     expect(callsOf(a, "flags.validate_expression").at(-1)).toEqual({
       project_id: "prj_app",
       expression: 'user.props.plan == "pro"',
@@ -239,13 +239,7 @@ describe("flag targeting (05 §4.4)", () => {
     });
     await user.click(await findByRole("button", { name: "Add rule" }));
     await user.type(await findByRole("textbox", { name: "Condition of Rule 1" }), 'a == "');
-    expect(
-      await findByText(
-        /Line 1, column 6: unexpected end — close the string/,
-        {},
-        { timeout: 2000 },
-      ),
-    ).toBeTruthy();
+    expect(await findByText(/Line 1, column 6: unexpected end — close the string/)).toBeTruthy();
     expect((await findByRole("button", { name: "Review and save" })).hasAttribute("disabled")).toBe(
       true,
     );
