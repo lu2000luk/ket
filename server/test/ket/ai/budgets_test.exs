@@ -200,6 +200,7 @@ defmodule Ket.AI.BudgetsTest do
 
     :ok = Budgets.after_request(snap(c), req(c))
     refute_receive {:threshold, _}, 50
+
     assert [%{args: %{"type" => "ai.budget.threshold", "object" => %{"threshold" => 50}}}, _] =
              Ket.Repo.all(Oban.Job) |> Enum.sort_by(& &1.id)
 
@@ -306,5 +307,88 @@ defmodule Ket.AI.BudgetsTest do
     assert Budgets.estimate(%{"max_completion_tokens" => 70, "max_tokens" => 50}, 10) == 80
     assert Budgets.estimate(%{"generationConfig" => %{"maxOutputTokens" => 5}}, 10) == 15
     assert Budgets.estimate(%{}, 10) == 4106
+    # review D #82: a client max_tokens is clamped, tighter for a virtual key
+    assert Budgets.estimate(%{"max_tokens" => 1_000_000_000_000}, 10) == 10 + 131_072
+    assert Budgets.estimate(%{"max_tokens" => 100_000}, 10, :vk) == 10 + 32_768
+    assert Budgets.estimate(%{"max_tokens" => 50}, 10, :vk) == 60
+  end
+
+  test "review D #82: a rejected request refunds the rpm/tpm it took; the key's own limit goes first",
+       c do
+    {:ok, rl} = Budgets.create_rate_limit(c.env, %{name: "e", scope: :env, rpm: 3, tpm: 1_000})
+
+    vk = %Ket.AI.VirtualKey{
+      key_id: c.key,
+      env_id: c.env,
+      allowed_aliases: [],
+      allowed_origins: [],
+      callback_hosts: [],
+      rate_limits: %{"rpm" => 1}
+    }
+
+    s = %{
+      limits: Budgets.compile_rows(c.env, [], [rl], [vk]),
+      env: %{tz: "UTC", project_id: c.prj}
+    }
+
+    assert {:ok, _} = Budgets.admit(s, req(c, %{kind: :vk}))
+
+    for _ <- 1..5,
+        do: assert({:error, %{code: :rate_limited}, _} = Budgets.admit(s, req(c, %{kind: :vk})))
+
+    other = Ket.ID.generate("key")
+    assert {:ok, _} = Budgets.admit(s, req(c, %{key_id: other, est_tokens: 800}))
+    # tpm rejects after rpm was taken: the rpm is given back
+    assert {:error, %{code: :rate_limited}, _} =
+             Budgets.admit(s, req(c, %{key_id: other, est_tokens: 200}))
+
+    assert {:ok, _} = Budgets.admit(s, req(c, %{key_id: other, est_tokens: 1}))
+
+    assert {:error, %{code: :rate_limited}, _} =
+             Budgets.admit(s, req(c, %{key_id: other, est_tokens: 1}))
+  end
+
+  test "review D #82: alert marks live until the window ends and are capped per budget and window",
+       c do
+    b = budget!(c, %{scope: :env, period: :hour, limit_tokens: 1_000, alert_thresholds: [50]})
+    spend(c, 600)
+    :ok = Budgets.after_request(snap(c), req(c))
+    now = System.os_time(:second)
+
+    assert [[wend]] = :ets.match(:ket_ai_limits, {{:alert, b.id, :_, :_, 50}, :"$1"})
+    assert wend > now and wend <= now + 3_600
+    assert [{_, 1, ^wend}] = :ets.match_object(:ket_ai_limits, {{:alertn, b.id, :_}, :_, :_})
+
+    # an ended window's marks are swept
+    :ets.insert(:ket_ai_limits, {{:alert, b.id, "", 0, 50}, now - 1})
+    :ets.insert(:ket_ai_limits, {{:alertn, b.id, 0}, 3, now - 1})
+    Concurrency.sweep()
+    assert [] = :ets.lookup(:ket_ai_limits, {:alert, b.id, "", 0, 50})
+    assert [] = :ets.lookup(:ket_ai_limits, {:alertn, b.id, 0})
+
+    # at the cap no more marks or jobs
+    u = budget!(c, %{scope: :user, period: :hour, limit_tokens: 10, alert_thresholds: [50]})
+    a = Ket.ID.derive_user(c.env, :app_user, "a")
+    spend(c, 10, 0, %{user: a})
+    [[start]] = :ets.match(:ket_ai_limits, {{:alertn, b.id, :"$1"}, :_, :_})
+    :ets.insert(:ket_ai_limits, {{:alertn, u.id, start}, 1_000, now + 3_600})
+    jobs = length(Ket.Repo.all(Oban.Job))
+    :ok = Budgets.after_request(snap(c), req(c, %{user_id: a}))
+    assert [] = :ets.match(:ket_ai_limits, {{:alert, u.id, :_, :_, :_}, :_})
+    assert length(Ket.Repo.all(Oban.Job)) == jobs
+  end
+
+  test "review D #82: stale cohort entries are kept (served while refreshed); admit surfaces real errors",
+       c do
+    k = {:coh, c.env, "coh_x", "usr_x"}
+    :ets.insert(:ket_ai_limits, {k, true, System.monotonic_time(:millisecond) - 120_000})
+    Concurrency.sweep()
+    assert [{^k, true, _}] = :ets.lookup(:ket_ai_limits, k)
+
+    {:ok, _} = Budgets.create_rate_limit(c.env, %{name: "e", scope: :env, rpm: 3, tpm: 1_000})
+    # a malformed admission request is a bug, not "no limits table": it must not pass unchecked
+    assert_raise ArgumentError, fn ->
+      Budgets.admit(snap(c), req(c, %{env_id: c.env, est_tokens: :bad}))
+    end
   end
 end

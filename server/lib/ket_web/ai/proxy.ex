@@ -187,7 +187,7 @@ defmodule KetWeb.AI.Proxy do
   defp admission_facts(ctx) do
     req = ctx.req
     t = ctx.target
-    est = Budgets.estimate(req.body, req.est_input_tokens)
+    est = Budgets.estimate(req.body, req.est_input_tokens, ctx.auth.kind)
 
     %{
       env_id: ctx.auth.env_id,
@@ -662,7 +662,7 @@ defmodule KetWeb.AI.Proxy do
   # a vk's `obs.app_user_id` is already only the verified ket-user-token subject (`app_user_id/3`)
   defp identity(conn, %{kind: :vk, vk: vk}, obs) do
     sub = obs.app_user_id
-    claimed = AI.header(conn, "ket-user-id")
+    claimed = limit(AI.header(conn, "ket-user-id"), 200)
 
     cond do
       vk.require_user_token and sub == nil ->
@@ -675,7 +675,7 @@ defmodule KetWeb.AI.Proxy do
         {:error, Error.new(:forbidden, "this key is bound to another user")}
 
       true ->
-        {:ok, %{obs | app_user_id: vk.bound_user_id || sub || claimed}}
+        {:ok, %{obs | app_user_id: vk.bound_user_id || sub || obs.app_user_id}}
     end
   end
 

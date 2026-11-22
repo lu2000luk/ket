@@ -247,6 +247,84 @@ defmodule KetWeb.AIBudgetsTest do
     assert chat(c, bound, "oai/gpt", [{"ket-user-id", "dave"}]).status == 403
   end
 
+  test "review D #82: a body user id does not refuse a token holder; update Ops clear nullable fields",
+       c do
+    {key, v} =
+      vk(c, %{"allowed_aliases" => ["oai/gpt"], "allowed_origins" => ["https://app.example.com"]})
+
+    body =
+      JSON.encode!(%{
+        model: "oai/gpt",
+        user: "alice@example.com",
+        messages: [%{role: "user", content: "hi"}]
+      })
+
+    r =
+      request(
+        c,
+        "POST",
+        "/ai/v1/chat/completions",
+        [
+          {"content-type", "application/json"},
+          {"authorization", "Bearer " <> key},
+          {"origin", "https://app.example.com"},
+          {"ket-user-token", UserToken.mint(c.env_struct, "alice")}
+        ],
+        body
+      )
+
+    assert r.status == 200
+    assert_receive {:recorded, _}, 5_000
+
+    b =
+      op("ai_budgets.create", %{
+        "env_id" => c.env,
+        "name" => "k",
+        "scope" => "key",
+        "scope_id" => c.sk_id,
+        "period" => "day",
+        "limit_tokens" => 10
+      })
+
+    op("ai_virtual_keys.update", %{
+      "env_id" => c.env,
+      "id" => v.id,
+      "budget_id" => b.id,
+      "bound_user_id" => "alice"
+    })
+
+    assert %{budget_id: nil, bound_user_id: nil} =
+             op("ai_virtual_keys.update", %{
+               "env_id" => c.env,
+               "id" => v.id,
+               "budget_id" => nil,
+               "bound_user_id" => nil
+             })
+
+    # a budget moves from key scope to env by clearing scope_id
+    assert %{scope: "env", scope_id: nil} =
+             op("ai_budgets.update", %{
+               "env_id" => c.env,
+               "id" => b.id,
+               "scope" => "env",
+               "scope_id" => nil
+             })
+
+    # an omitted field is kept
+    assert %{limit_tokens: 10} = op("ai_budgets.update", %{"env_id" => c.env, "id" => b.id})
+
+    # a key made browser-capable by an update requires the user token
+    {_, plain} = vk(c, %{"allowed_aliases" => ["oai/gpt"]})
+    refute plain.require_user_token
+
+    assert %{require_user_token: true} =
+             op("ai_virtual_keys.update", %{
+               "env_id" => c.env,
+               "id" => plain.id,
+               "allowed_origins" => ["https://app.example.com"]
+             })
+  end
+
   test "a key's own rate limits and linked budget", c do
     # a budget on the sk key's spend, linked to a vk: the vk is blocked once the sk used it up
     b =

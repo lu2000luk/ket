@@ -23,6 +23,21 @@ defmodule Ket.AI.Budgets.Global do
   return {1, 0}
   """
 
+  # moves a key's GCRA state by `delta` tokens (negative refunds); a missing key stays missing
+  @adjust """
+  local t = redis.call('TIME')
+  local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
+  local tat = tonumber(redis.call('GET', KEYS[1]))
+  if not tat then return 0 end
+  local new_tat = tat + tonumber(ARGV[2]) * 60000 / tonumber(ARGV[1])
+  if new_tat <= now then
+    redis.call('DEL', KEYS[1])
+  else
+    redis.call('SET', KEYS[1], tostring(new_tat), 'PX', math.max(1, math.ceil(new_tat - now)))
+  end
+  return 1
+  """
+
   @doc "The Valkey URL (`KET_VALKEY_URL`, or `config :ket, #{inspect(__MODULE__)}, url:`), nil when unset."
   @spec url() :: String.t() | nil
   def url,
@@ -59,5 +74,20 @@ defmodule Ket.AI.Budgets.Global do
     end
   catch
     :exit, _ -> :unavailable
+  end
+
+  @doc """
+  Moves `key` (minute limit `limit`) by `delta`: a refund (negative) for a rejected request, or the correction from
+  the estimate to the real tokens. Best effort: a Valkey outage leaves the charge until it decays.
+  """
+  @spec adjust(String.t(), pos_integer(), integer()) :: :ok
+  def adjust(_key, _limit, 0), do: :ok
+
+  def adjust(key, limit, delta) do
+    timeout = Keyword.get(Application.get_env(:ket, __MODULE__, []), :timeout_ms, 50)
+    _ = Redix.command(@name, ["EVAL", @adjust, "1", key, limit, delta], timeout: timeout)
+    :ok
+  catch
+    :exit, _ -> :ok
   end
 end

@@ -10,7 +10,8 @@ defmodule Ket.AI.Budgets.Concurrency do
       holder, so a crashed request gives its slots back too.
 
   The sweep also drops buckets older than two minutes, empty counters and reservations, cohort entries older than
-  `cohort_ttl_ms` (60 s) and alert marks older than 400 days.
+  `cohort_drop_ms` (1 h; after `cohort_ttl_ms`, 60 s, the stale value is served while it is looked up again) and
+  alert marks and counts whose budget window has ended.
   """
   use GenServer
 
@@ -79,14 +80,18 @@ defmodule Ket.AI.Budgets.Concurrency do
       me = self()
 
       Task.Supervisor.start_child(st.tasks, fn ->
-        member =
-          case Ket.Cohorts.member?(env_id, project_id, coh, user_id) do
-            {:ok, m} -> m
-            _ -> false
-          end
+        try do
+          member =
+            case Ket.Cohorts.member?(env_id, project_id, coh, user_id) do
+              {:ok, m} -> m
+              _ -> false
+            end
 
-        :ets.insert(@limits, {{:coh, env_id, coh, user_id}, member, now_ms()})
-        send(me, {:cohort_done, k})
+          :ets.insert(@limits, {{:coh, env_id, coh, user_id}, member, now_ms()})
+        after
+          # also when the lookup raises: the key must leave `pending` or it is never looked up again
+          send(me, {:cohort_done, k})
+        end
       end)
 
       {:noreply, %{st | pending: MapSet.put(st.pending, k)}}
@@ -115,15 +120,16 @@ defmodule Ket.AI.Budgets.Concurrency do
   defp do_sweep(st) do
     :ets.insert(@limits, {:nodes, max(length(Ket.Cluster.members(:ai)), 1)})
     minute = div(System.os_time(:second), 60) * 60
-    cohorts = now_ms() - opt(st, :cohort_ttl_ms, 60_000)
-    alerts = System.os_time(:second) - 400 * 86_400
+    cohorts = now_ms() - opt(st, :cohort_drop_ms, 3_600_000)
+    now = System.os_time(:second)
 
     :ets.select_delete(@limits, [
       {{{:rate, :_, :_, :_, :_, :"$1"}, :_}, [{:<, :"$1", minute - 60}], [true]},
       {{{:conc, :_, :_, :_}, :"$1"}, [{:"=<", :"$1", 0}], [true]},
       {{{:rsv, :_, :_, :_}, :"$1", :"$2"}, [{:"=<", :"$1", 0}, {:"=<", :"$2", 0}], [true]},
       {{{:coh, :_, :_, :_}, :_, :"$1"}, [{:<, :"$1", cohorts}], [true]},
-      {{{:alert, :_, :_, :_, :_}, :"$1"}, [{:<, :"$1", alerts}], [true]}
+      {{{:alert, :_, :_, :_, :_}, :"$1"}, [{:"=<", :"$1", now}], [true]},
+      {{{:alertn, :_, :_}, :_, :"$1"}, [{:"=<", :"$1", now}], [true]}
     ])
 
     st
