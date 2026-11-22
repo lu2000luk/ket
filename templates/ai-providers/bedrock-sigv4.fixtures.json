@@ -1,0 +1,148 @@
+{
+  "note": "ai_providers.simulate_convert inputs for the bedrock-sigv4 template (add org_id, env_id and the provider id) with the parts of the output they must produce. packages/script-test/test/ai-templates.test.ts runs them in workerd and also checks the SigV4 signature and the binary event stream.",
+  "base_url": "https://bedrock-runtime.us-east-1.amazonaws.com",
+  "secrets": {
+    "AWS_ACCESS_KEY_ID": "AKIDEXAMPLE",
+    "AWS_SECRET_ACCESS_KEY": "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY",
+    "AWS_SESSION_TOKEN": ""
+  },
+  "cases": [
+    {
+      "name": "anthropic.messages, non-streamed: InvokeModel with the encoded model id, the bedrock anthropic_version, usage",
+      "input": {
+        "client_format": "anthropic.messages",
+        "model": "anthropic.claude-sonnet-5-v1:0",
+        "stream": false,
+        "body": {
+          "model": "bedrock/anthropic.claude-sonnet-5-v1:0",
+          "max_tokens": 128,
+          "messages": [{ "role": "user", "content": "hi" }]
+        },
+        "upstream": {
+          "status": 200,
+          "body": {
+            "id": "msg_1",
+            "type": "message",
+            "role": "assistant",
+            "content": [{ "type": "text", "text": "Hi" }],
+            "stop_reason": "end_turn",
+            "usage": { "input_tokens": 11, "output_tokens": 2, "cache_creation_input_tokens": 5 }
+          }
+        }
+      },
+      "expect": {
+        "request": {
+          "url": "https://bedrock-runtime.us-east-1.amazonaws.com/model/anthropic.claude-sonnet-5-v1%3A0/invoke",
+          "headers": { "content-type": "application/json", "accept": "application/json" }
+        },
+        "request_json": {
+          "anthropic_version": "bedrock-2023-05-31",
+          "max_tokens": 128,
+          "messages": [{ "role": "user", "content": "hi" }]
+        },
+        "request_body_lacks": ["model", "stream"],
+        "response": {
+          "status": 200,
+          "body": { "type": "message" },
+          "usage": { "inputTokens": 11, "outputTokens": 2, "cacheWriteTokens": 5 }
+        }
+      }
+    },
+    {
+      "name": "anthropic.messages, streamed: invoke-with-response-stream with the event-stream accept",
+      "input": {
+        "client_format": "anthropic.messages",
+        "model": "us.anthropic.claude-sonnet-5",
+        "stream": true,
+        "body": {
+          "max_tokens": 128,
+          "stream": true,
+          "messages": [{ "role": "user", "content": "hi" }]
+        }
+      },
+      "expect": {
+        "request": {
+          "url": "https://bedrock-runtime.us-east-1.amazonaws.com/model/us.anthropic.claude-sonnet-5/invoke-with-response-stream",
+          "headers": { "accept": "application/vnd.amazon.eventstream" }
+        }
+      }
+    },
+    {
+      "name": "openai.chat, streamed: the OpenAI route, SSE relayed, usage from the last chunk",
+      "input": {
+        "client_format": "openai.chat",
+        "model": "openai.gpt-oss-120b-1:0",
+        "stream": true,
+        "body": {
+          "model": "bedrock/openai.gpt-oss-120b-1:0",
+          "stream": true,
+          "messages": [{ "role": "user", "content": "hi" }]
+        },
+        "upstream_events": [
+          { "data": "{\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Hi\"}}]}" },
+          { "data": "{\"choices\":[],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":2}}" },
+          { "data": "[DONE]" }
+        ],
+        "final": true
+      },
+      "expect": {
+        "request": {
+          "url": "https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1/chat/completions",
+          "headers": { "accept": "text/event-stream" }
+        },
+        "request_json": {
+          "model": "openai.gpt-oss-120b-1:0",
+          "stream": true,
+          "stream_options": { "include_usage": true }
+        },
+        "stream": {
+          "emit": [
+            { "data": "{\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Hi\"}}]}" },
+            {},
+            { "data": "[DONE]" }
+          ],
+          "usage": { "inputTokens": 9, "outputTokens": 2 }
+        }
+      }
+    },
+    {
+      "name": "openai.responses, non-streamed: the Responses route",
+      "input": {
+        "client_format": "openai.responses",
+        "model": "openai.gpt-oss-120b-1:0",
+        "body": { "model": "bedrock/openai.gpt-oss-120b-1:0", "input": "hi" },
+        "upstream": {
+          "status": 200,
+          "body": {
+            "object": "response",
+            "output": [],
+            "usage": {
+              "input_tokens": 4,
+              "output_tokens": 6,
+              "output_tokens_details": { "reasoning_tokens": 2 }
+            }
+          }
+        }
+      },
+      "expect": {
+        "request": { "url": "https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1/responses" },
+        "response": { "usage": { "inputTokens": 4, "outputTokens": 6, "reasoningTokens": 2 } }
+      }
+    },
+    {
+      "name": "throttling 429: retried after 1 s",
+      "input": {
+        "client_format": "anthropic.messages",
+        "model": "m",
+        "body": { "messages": [] },
+        "upstream": { "status": 429, "body": { "message": "Too many requests" } }
+      },
+      "expect": { "verdict": { "action": "retry", "code": "rate_limited", "retryAfterMs": 1000 } }
+    },
+    {
+      "name": "gemini.generate clients are refused (fail closed)",
+      "input": { "client_format": "gemini.generate", "model": "m", "body": { "contents": [] } },
+      "expect": { "request_error": "does not convert gemini.generate" }
+    }
+  ]
+}

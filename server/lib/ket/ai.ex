@@ -20,7 +20,8 @@ defmodule Ket.AI do
   format). The `/ai/` routes are `KetWeb.AI`. Ops: `ai_providers.*`, `ai_direct_models.*`, `ai_settings.*`,
   `ai_spend.*`, `ai_requests.*`, `ai_budgets.*`, `ai_rate_limits.*`, `ai_virtual_keys.*`, `ai_cache.*`,
   `ai_guardrails.*`, `ai_prompts.*` and `ai_playground.run`
-  (`Ket.Ops.AI.*`; `ai_providers.simulate_convert` is the custom dry run). Model registry (#75): `Ket.AI.Catalog` (shipped `priv/ai/catalog.json`, the daily OpenRouter sync
+  (`Ket.Ops.AI.*`; `ai_providers.simulate_convert` is the custom dry run, `ai_providers.templates` lists the shipped
+  Vertex AI and Bedrock SigV4 scripts of `Ket.AI.Templates`, #84). Model registry (#75): `Ket.AI.Catalog` (shipped `priv/ai/catalog.json`, the daily OpenRouter sync
   `Ket.AI.Jobs.CatalogSync`, per-project overrides) and `Ket.AI.Aliases` (alias definitions and per-env mappings,
   resolved by `Ket.AI.Snapshot`); Ops `ai_aliases.*` and `ai_catalog.*`. `Ket.AI.Adapter.Custom` holds the `custom` apiType's conversion scripts (§4.4, #139).
   Smart routing (#76): `Ket.AI.Router` (the §7.1 pipeline, target filter and order), `Ket.AI.RoutingRules` (env rules,
@@ -122,6 +123,7 @@ defmodule Ket.AI do
       Snapshot,
       Spend,
       SSE.Scan,
+      Templates,
       Text,
       Translate,
       Translate.Stream,

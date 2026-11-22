@@ -466,6 +466,11 @@ defmodule Ket.Ops.AI.Providers.Presets do
               auth: %Schema{type: :string, enum: ["default", "none"]},
               settings: Schemas.settings(),
               keyless: %Schema{type: :boolean},
+              template: %Schema{
+                type: :string,
+                description:
+                  "custom presets: the script template (ai_providers.templates) to deploy first"
+              },
               note: %Schema{type: :string}
             }
           }
@@ -479,9 +484,11 @@ defmodule Ket.Ops.AI.Providers.Presets do
     summary: "List AI provider presets",
     description: """
     The shipped provider presets (OpenRouter, OpenAI, Anthropic, Google, Groq, Together, DeepSeek, xAI, Mistral,
-    Fireworks, vLLM, Ollama, LM Studio, Azure OpenAI, Bedrock Mantle): base_url, api_type, headers, auth and
-    settings that ai_providers.create's `preset` prefills. A preset is never referenced after the provider exists.
-    A base_url with a <placeholder> (host, resource, region) must be replaced.
+    Fireworks, vLLM, Ollama, LM Studio, Azure OpenAI, Bedrock Mantle and Bedrock Runtime with an API key, plus the
+    custom Vertex AI and Bedrock SigV4 ones): base_url, api_type, headers, auth and settings that
+    ai_providers.create's `preset` prefills. A preset is never referenced after the provider exists. A base_url with
+    a <placeholder> (host, resource, region, project) must be replaced. A custom preset names its `template`
+    (ai_providers.templates): deploy that script first and pass its script_id.
     """,
     permission: "ai:read",
     scope: :org,
@@ -509,6 +516,116 @@ defmodule Ket.Ops.AI.Providers.Presets do
 
   @impl true
   def run(_actor, _input, _opts), do: {:ok, %{presets: Ket.AI.Providers.presets()}}
+end
+
+defmodule Ket.Ops.AI.Providers.Templates do
+  @moduledoc "Op `ai_providers.templates` (04 §4.4, #84): the shipped custom-provider script templates."
+  alias Ket.Ops.AI.Schemas
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "AiProvidersTemplatesInput",
+      type: :object,
+      properties: Schemas.scope_properties(),
+      required: [:org_id],
+      additionalProperties: false
+    })
+  end
+
+  defmodule Output do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "AiProvidersTemplatesOutput",
+      type: :object,
+      properties: %{
+        templates: %Schema{
+          type: :array,
+          items: %Schema{
+            type: :object,
+            properties: %{
+              id: %Schema{type: :string},
+              name: %Schema{type: :string},
+              preset: %Schema{
+                type: :string,
+                description: "the ai_providers.create preset to use with it"
+              },
+              base_url: %Schema{type: :string, description: "<placeholders> must be replaced"},
+              settings: Schemas.settings(),
+              note: %Schema{type: :string},
+              slug: %Schema{
+                type: :string,
+                description:
+                  "the provider slug the script registers (its SLUG constant; rename both together)"
+              },
+              secrets: %Schema{
+                type: :array,
+                items: %Schema{type: :string},
+                description: "project secrets the script reads"
+              },
+              source: %Schema{
+                type: :string,
+                description: "the TypeScript source to deploy as a js script"
+              },
+              fixtures: %Schema{
+                type: :array,
+                items: %Schema{type: :object, additionalProperties: true},
+                description:
+                  "{name, input, expect}: ai_providers.simulate_convert inputs and what they produce"
+              }
+            }
+          }
+        }
+      }
+    })
+  end
+
+  use Ket.Op,
+    name: "ai_providers.templates",
+    summary: "List custom AI provider script templates",
+    description: """
+    The shipped conversion-script templates for custom providers: Vertex AI (Gemini, Anthropic and OpenAI chat
+    clients; a service-account key signs a self-signed JWT) and Amazon Bedrock Runtime with IAM credentials (AWS
+    SigV4; Anthropic Messages through InvokeModel with the binary event stream decoded, OpenAI chat and Responses).
+    Each has its TypeScript source, the provider slug it registers, the project secrets it reads, the preset to
+    create the provider with, and simulate_convert fixtures (input plus the expected output) to test the deployed
+    script. Flow: create a js script from `source`, deploy it, then ai_providers.create with `preset` and
+    `script_id`, then ai_providers.simulate_convert with a fixture's input.
+    """,
+    permission: "ai:read",
+    scope: :org,
+    input: Input,
+    output: Output,
+    http: {:get, "/api/v1/orgs/:org_id/ai/provider-templates"},
+    risk: :read,
+    toolset: :ai,
+    examples: [
+      %{
+        input: %{org_id: Schemas.ids().org_id},
+        output: %{
+          templates: [
+            %{
+              id: "vertex-ai",
+              name: "Google Vertex AI (service account)",
+              preset: "vertex-ai",
+              slug: "vertex",
+              secrets: ["VERTEX_SERVICE_ACCOUNT"],
+              source: "const SLUG = \"vertex\"; …",
+              fixtures: []
+            }
+          ]
+        },
+        note: "what the provider form offers for custom providers"
+      }
+    ]
+
+  @impl true
+  def run(_actor, _input, _opts), do: {:ok, %{templates: Ket.AI.Templates.all()}}
 end
 
 defmodule Ket.Ops.AI.Providers.Resolve do

@@ -1,0 +1,239 @@
+{
+  "note": "ai_providers.simulate_convert inputs for the vertex-ai template (add org_id, env_id and the provider id) with the parts of the output they must produce. packages/script-test/test/ai-templates.test.ts runs them in workerd.",
+  "base_url": "https://us-central1-aiplatform.googleapis.com/v1/projects/acme/locations/us-central1",
+  "secrets": { "VERTEX_SERVICE_ACCOUNT": "ya29.test-token" },
+  "cases": [
+    {
+      "name": "gemini.generate, non-streamed: publisher google, body as is, usage from usageMetadata",
+      "input": {
+        "client_format": "gemini.generate",
+        "model": "gemini-2.5-flash",
+        "stream": false,
+        "body": {
+          "contents": [{ "role": "user", "parts": [{ "text": "hi" }] }],
+          "generationConfig": { "maxOutputTokens": 64 }
+        },
+        "upstream": {
+          "status": 200,
+          "headers": { "content-type": "application/json" },
+          "body": {
+            "candidates": [
+              {
+                "content": { "role": "model", "parts": [{ "text": "Hello" }] },
+                "finishReason": "STOP",
+                "index": 0
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 10,
+              "candidatesTokenCount": 4,
+              "cachedContentTokenCount": 2,
+              "thoughtsTokenCount": 1,
+              "totalTokenCount": 15
+            },
+            "modelVersion": "gemini-2.5-flash"
+          }
+        }
+      },
+      "expect": {
+        "request": {
+          "url": "/publishers/google/models/gemini-2.5-flash:generateContent",
+          "headers": { "authorization": "Bearer ya29.test-token" },
+          "body": {
+            "contents": [{ "role": "user", "parts": [{ "text": "hi" }] }],
+            "generationConfig": { "maxOutputTokens": 64 }
+          }
+        },
+        "response": {
+          "status": 200,
+          "body": { "candidates": [{ "content": { "parts": [{ "text": "Hello" }] } }] },
+          "usage": {
+            "inputTokens": 8,
+            "outputTokens": 5,
+            "cacheReadTokens": 2,
+            "reasoningTokens": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "gemini.generate, streamed: streamGenerateContent?alt=sse, events relayed, the last usageMetadata wins",
+      "input": {
+        "client_format": "gemini.generate",
+        "model": "gemini-2.5-pro",
+        "stream": true,
+        "body": { "contents": [{ "role": "user", "parts": [{ "text": "hi" }] }] },
+        "upstream_events": [
+          {
+            "data": "{\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"He\"}]}}],\"usageMetadata\":{\"promptTokenCount\":7,\"candidatesTokenCount\":1}}"
+          },
+          {
+            "data": "{\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"llo\"}]},\"finishReason\":\"STOP\"}],\"usageMetadata\":{\"promptTokenCount\":7,\"candidatesTokenCount\":2}}"
+          }
+        ],
+        "final": true
+      },
+      "expect": {
+        "request": {
+          "url": "/publishers/google/models/gemini-2.5-pro:streamGenerateContent?alt=sse"
+        },
+        "stream": {
+          "emit": [
+            {
+              "data": "{\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"He\"}]}}],\"usageMetadata\":{\"promptTokenCount\":7,\"candidatesTokenCount\":1}}"
+            },
+            {
+              "data": "{\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"llo\"}]},\"finishReason\":\"STOP\"}],\"usageMetadata\":{\"promptTokenCount\":7,\"candidatesTokenCount\":2}}"
+            }
+          ],
+          "usage": { "inputTokens": 7, "outputTokens": 2 }
+        }
+      }
+    },
+    {
+      "name": "anthropic.messages, streamed: publisher anthropic, streamRawPredict, the vertex anthropic_version, no model in the body",
+      "input": {
+        "client_format": "anthropic.messages",
+        "model": "claude-sonnet-5@20261001",
+        "stream": true,
+        "body": {
+          "model": "vertex/claude-sonnet-5@20261001",
+          "max_tokens": 256,
+          "stream": true,
+          "messages": [{ "role": "user", "content": "hi" }]
+        },
+        "upstream_events": [
+          {
+            "event": "message_start",
+            "data": "{\"type\":\"message_start\",\"message\":{\"id\":\"msg_1\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[],\"usage\":{\"input_tokens\":12,\"output_tokens\":1,\"cache_read_input_tokens\":4}}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Hi\"}}"
+          },
+          {
+            "event": "message_delta",
+            "data": "{\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":3}}"
+          },
+          { "event": "message_stop", "data": "{\"type\":\"message_stop\"}" }
+        ],
+        "final": true
+      },
+      "expect": {
+        "request": {
+          "url": "/publishers/anthropic/models/claude-sonnet-5@20261001:streamRawPredict",
+          "body": {
+            "anthropic_version": "vertex-2023-10-16",
+            "max_tokens": 256,
+            "stream": true,
+            "messages": [{ "role": "user", "content": "hi" }]
+          }
+        },
+        "request_body_lacks": ["model"],
+        "stream": {
+          "emit": [
+            { "event": "message_start" },
+            { "event": "content_block_delta" },
+            { "event": "message_delta" },
+            { "event": "message_stop" }
+          ],
+          "usage": { "inputTokens": 12, "outputTokens": 3, "cacheReadTokens": 4 }
+        }
+      }
+    },
+    {
+      "name": "openai.chat, streamed: the OpenAI-compatible endpoint, google/ model prefix, include_usage forced",
+      "input": {
+        "client_format": "openai.chat",
+        "model": "gemini-2.5-flash",
+        "stream": true,
+        "body": {
+          "model": "vertex/gemini-2.5-flash",
+          "stream": true,
+          "messages": [{ "role": "user", "content": "hi" }]
+        },
+        "upstream_events": [
+          { "data": "{\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Hi\"}}]}" },
+          {
+            "data": "{\"choices\":[],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":2,\"prompt_tokens_details\":{\"cached_tokens\":3}}}"
+          },
+          { "data": "[DONE]" }
+        ],
+        "final": true
+      },
+      "expect": {
+        "request": {
+          "url": "/endpoints/openapi/chat/completions",
+          "body": {
+            "model": "google/gemini-2.5-flash",
+            "stream": true,
+            "stream_options": { "include_usage": true }
+          }
+        },
+        "stream": {
+          "emit": [
+            { "data": "{\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Hi\"}}]}" },
+            {},
+            { "data": "[DONE]" }
+          ],
+          "usage": { "inputTokens": 6, "outputTokens": 2, "cacheReadTokens": 3 }
+        }
+      }
+    },
+    {
+      "name": "openai.chat, non-streamed: a model that names its publisher keeps it",
+      "input": {
+        "client_format": "openai.chat",
+        "model": "meta/llama-4-maverick",
+        "stream": false,
+        "body": {
+          "model": "vertex/meta/llama-4-maverick",
+          "messages": [{ "role": "user", "content": "hi" }]
+        },
+        "upstream": {
+          "status": 200,
+          "body": {
+            "object": "chat.completion",
+            "choices": [
+              {
+                "index": 0,
+                "message": { "role": "assistant", "content": "Hi" },
+                "finish_reason": "stop"
+              }
+            ],
+            "usage": { "prompt_tokens": 5, "completion_tokens": 1 }
+          }
+        }
+      },
+      "expect": {
+        "request": {
+          "url": "/endpoints/openapi/chat/completions",
+          "body": { "model": "meta/llama-4-maverick", "stream": false }
+        },
+        "response": { "usage": { "inputTokens": 5, "outputTokens": 1 } }
+      }
+    },
+    {
+      "name": "upstream 401: the token cache is dropped and the attempt retried",
+      "input": {
+        "client_format": "gemini.generate",
+        "model": "gemini-2.5-flash",
+        "body": { "contents": [] },
+        "upstream": {
+          "status": 401,
+          "body": { "error": { "code": 401, "status": "UNAUTHENTICATED" } }
+        }
+      },
+      "expect": { "verdict": { "action": "retry", "code": "provider_auth_failed" } }
+    },
+    {
+      "name": "openai.responses clients are refused (fail closed: 502 provider_script_failed)",
+      "input": {
+        "client_format": "openai.responses",
+        "model": "gemini-2.5-flash",
+        "body": { "input": "hi" }
+      },
+      "expect": { "request_error": "does not convert openai.responses" }
+    }
+  ]
+}
