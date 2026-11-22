@@ -84,7 +84,8 @@ defmodule Ket.Ops.AI.Schemas do
       },
       api_key_secret: %Schema{
         type: :string,
-        description: "use an existing project secret (name or `sec_` id) as the key"
+        description:
+          "use an existing project secret (name or `sec_` id) as the key (needs secrets:reveal)"
       }
     }
 
@@ -162,6 +163,18 @@ defmodule Ket.Ops.AI.Schemas do
     do: Map.drop(Ket.Op.params(input), [:org_id, :project_id, :env_id, :id] ++ drop)
 
   def created_by(%Ket.Actor{kind: kind, id: id}), do: "#{kind}:#{id}"
+
+  # a reused secret's plaintext goes to base_url: only for who may reveal it, never agent/MCP (as connector refs)
+  def secret_ref_allowed(actor, attrs, target) do
+    if not Map.has_key?(attrs, :api_key_secret) or
+         (actor.kind not in [:agent, :mcp] and Ket.Authz.can?(actor, "secrets:reveal", target)),
+       do: :ok,
+       else:
+         {:error,
+          Ket.Error.new(:forbidden, "api_key_secret needs secrets:reveal (human actors only)", %{
+            reason: "secret_refs"
+          })}
+  end
 end
 
 defmodule Ket.Ops.AI.Provider do

@@ -153,6 +153,8 @@ defmodule Ket.AI.ProviderRow do
     Enum.flat_map(settings, fn {k, v} ->
       case {Map.get(@settings, k), v} do
         {nil, _} -> [{field, "unknown setting #{inspect(k)}"}]
+        # appended to base_url: a path only, else `@host` or `?` would send the key elsewhere
+        {:string, v} when k == "probe_path" -> probe_path_errors(field, v)
         {:string, v} when is_binary(v) and byte_size(v) <= 200 -> []
         {:boolean, v} when is_boolean(v) -> []
         {:integer, v} when k == "stream_batch_ms" and is_integer(v) and v in 1..250 -> []
@@ -162,4 +164,10 @@ defmodule Ket.AI.ProviderRow do
   end
 
   defp settings_errors(field, _), do: [{field, "must be an object"}]
+
+  defp probe_path_errors(field, v) do
+    if is_binary(v) and byte_size(v) <= 200 and (v == "" or v =~ ~r/\A\/[^?#@\s]*\z/),
+      do: [],
+      else: [{field, "probe_path is empty or a path starting with / (no ?, #, @ or spaces)"}]
+  end
 end

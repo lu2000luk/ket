@@ -34,6 +34,7 @@ defmodule Ket.AI.Probe do
       {:error, {:blocked, reason}} -> fail(nil, ms, "blocked:#{reason}")
       {:error, :nxdomain} -> fail(nil, ms, "nxdomain")
       {:error, :invalid_url} -> fail(nil, ms, "invalid_url")
+      {:error, {:invalid_header_value, _}} -> fail(nil, ms, "invalid_header")
       {:error, _} -> fail(nil, ms, "unreachable")
     end
   end

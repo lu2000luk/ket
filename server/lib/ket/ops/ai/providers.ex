@@ -205,8 +205,10 @@ defmodule Ket.Ops.AI.Providers.Create do
 
   @impl true
   def run(actor, input, opts) do
-    with {:ok, e} <-
-           Ket.AI.Providers.create(opts[:target], Schemas.attrs(input), Schemas.created_by(actor)) do
+    attrs = Schemas.attrs(input)
+
+    with :ok <- Schemas.secret_ref_allowed(actor, attrs, opts[:target]),
+         {:ok, e} <- Ket.AI.Providers.create(opts[:target], attrs, Schemas.created_by(actor)) do
       view = Schemas.view(e)
 
       {:ok, view,
@@ -249,7 +251,8 @@ defmodule Ket.Ops.AI.Providers.Update do
           },
           remove_key: %Schema{
             type: :boolean,
-            description: "make the provider keyless (the secret is kept)"
+            description:
+              "make the provider keyless (erases the key secret Ket created; a reused one is kept)"
           }
         }),
       required: [:org_id, :id],
@@ -288,13 +291,11 @@ defmodule Ket.Ops.AI.Providers.Update do
 
   @impl true
   def run(actor, input, opts) do
-    with {:ok, e, changes} <-
-           Ket.AI.Providers.update(
-             opts[:target],
-             input.id,
-             Schemas.attrs(input),
-             Schemas.created_by(actor)
-           ),
+    attrs = Schemas.attrs(input)
+
+    with :ok <- Schemas.secret_ref_allowed(actor, attrs, opts[:target]),
+         {:ok, e, changes} <-
+           Ket.AI.Providers.update(opts[:target], input.id, attrs, Schemas.created_by(actor)),
          do: {:ok, Schemas.view(e), changes}
   end
 end
@@ -387,7 +388,7 @@ defmodule Ket.Ops.AI.Providers.Test do
           type: :string,
           nullable: true,
           description:
-            "provider_auth_failed, upstream_status, upstream_timeout, unreachable, nxdomain, blocked:<reason>, no_key"
+            "provider_auth_failed, upstream_status, upstream_timeout, unreachable, nxdomain, invalid_header, blocked:<reason>, no_key"
         }
       }
     })
@@ -407,8 +408,10 @@ defmodule Ket.Ops.AI.Providers.Test do
     input: Input,
     output: Output,
     http: {:post, "/api/v1/orgs/:org_id/ai/providers/:id/test"},
-    # :read so the network call runs outside a write transaction; models still need an approval
+    # :read so the network call runs outside a write transaction; models still need an approval.
+    # Audited: the call sends the key off-box.
     risk: :read,
+    audit_read: true,
     confirm: :always,
     toolset: :ai,
     examples: [
