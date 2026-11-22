@@ -91,6 +91,29 @@
         "x-struct": "Elixir.Ket.Ops.AI.Cache.Stats.NodeStats",
         "x-validate": null
       },
+      "AiVirtualKeysListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "virtual_keys": {
+            "items": {
+              "$ref": "#/components/schemas/AiVirtualKey"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiVirtualKeysListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.VirtualKeys.List.Output",
+        "x-validate": null
+      },
       "ScriptVersionsListOutput": {
         "properties": {
           "next": {
@@ -2078,6 +2101,145 @@
         "x-struct": "Elixir.Ket.Ops.IncomingWebhooks.Deliveries.Output",
         "x-validate": null
       },
+      "AiVirtualKey": {
+        "description": "a ket_vk_ key and its AI settings (04 §10.4); the token itself is shown only by create",
+        "properties": {
+          "allow_raw_models": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "allowed_aliases": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "allowed_origins": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "bound_user_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "budget_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "callback_hosts": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "display_prefix": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "expires_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_used_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rate_limits": {
+            "additionalProperties": false,
+            "description": "this key's own rate limits",
+            "properties": {
+              "concurrency": {
+                "minimum": 1,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "rpm": {
+                "minimum": 1,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "tpm": {
+                "minimum": 1,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "require_user_token": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "revoked": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiVirtualKey",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.VirtualKey",
+        "x-validate": null
+      },
       "EnvironmentsListOutput": {
         "properties": {
           "environments": {
@@ -3873,6 +4035,29 @@
         "title": "ExportDestination",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.ExportDestinations.Destination",
+        "x-validate": null
+      },
+      "AiBudgetsListOutput": {
+        "properties": {
+          "budgets": {
+            "items": {
+              "$ref": "#/components/schemas/AiBudget"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiBudgetsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Budgets.List.Output",
         "x-validate": null
       },
       "CrashesSpoolStatusOutput": {
@@ -8139,6 +8324,86 @@
         "x-struct": "Elixir.Ket.Ops.Flags.Exposures.Output",
         "x-validate": null
       },
+      "AiRateLimit": {
+        "description": "an AI rate limit (04 §10.3)",
+        "properties": {
+          "concurrency": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "enabled": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "global": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rpm": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "scope": {
+            "enum": [
+              "env",
+              "key",
+              "user"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "scope_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "tpm": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiRateLimit",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.RateLimit",
+        "x-validate": null
+      },
       "InsightFunnelExclusion": {
         "additionalProperties": false,
         "description": "an attempt that does `event` after reaching step `from_step` and before `to_step` (0-based) is broken",
@@ -9347,6 +9612,23 @@
         "title": "ComputedEntry",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Computed.Entry",
+        "x-validate": null
+      },
+      "AiVirtualKeysCreateOutput": {
+        "properties": {
+          "token": {
+            "description": "the ket_vk_ key; shown only here",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "virtual_key": {
+            "$ref": "#/components/schemas/AiVirtualKey"
+          }
+        },
+        "title": "AiVirtualKeysCreateOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.VirtualKeys.Create.Output",
         "x-validate": null
       },
       "ConnectorSettings": {
@@ -12541,6 +12823,75 @@
         "x-struct": "Elixir.Ket.Ops.Secrets.List.Output",
         "x-validate": null
       },
+      "AiBudgetsStatusOutput": {
+        "properties": {
+          "budget": {
+            "$ref": "#/components/schemas/AiBudget"
+          },
+          "exceeded": {
+            "nullable": true,
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "spent": {
+            "nullable": true,
+            "properties": {
+              "cost_micros": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "requests": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "tokens": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "window_start": {
+                "format": "date-time",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "timezone": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "used_percent": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "window_end": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "window_start": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiBudgetsStatusOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Budgets.Status.Output",
+        "x-validate": null
+      },
       "Environment": {
         "properties": {
           "config_version": {
@@ -13957,6 +14308,29 @@
         "title": "CohortsMembersOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Cohorts.Members.Output",
+        "x-validate": null
+      },
+      "AiRateLimitsListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rate_limits": {
+            "items": {
+              "$ref": "#/components/schemas/AiRateLimit"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiRateLimitsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.RateLimits.List.Output",
         "x-validate": null
       },
       "FlagScheduledChange": {
@@ -16469,6 +16843,114 @@
         "title": "ExperimentsConcludeOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Experiments.Conclude.Output",
+        "x-validate": null
+      },
+      "AiBudget": {
+        "description": "an AI budget (04 §10.2)",
+        "properties": {
+          "action": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "alert_thresholds": {
+            "items": {
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "enabled": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "limit_cost_micros": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "limit_tokens": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "mode": {
+            "enum": [
+              "soft",
+              "strict"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "period": {
+            "enum": [
+              "minute",
+              "hour",
+              "day",
+              "week",
+              "month",
+              "year"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "scope": {
+            "enum": [
+              "env",
+              "key",
+              "user",
+              "alias",
+              "cohort"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "scope_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AiBudget",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AI.Budget",
         "x-validate": null
       },
       "FlagDefinition": {
@@ -22056,6 +22538,69 @@
         "x-ket-confirm": "production",
         "x-ket-permission": "flags:write",
         "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/ai/budgets/{id}/status": {
+      "get": {
+        "callbacks": {},
+        "description": "The budget's current window (start and end in the project timezone) and what it measures in it: requests,\ntokens and cost_micros, used_percent (the larger of cost and tokens against their limits) and whether it is\nused up. spent is null for budgets that measure each key or user on its own (scope_id empty) and for cohort\nbudgets; read one counter with ai_spend.current instead.\n",
+        "operationId": "ai_budgets.status",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "budget id (`bdg_...`)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "budget id (`bdg_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiBudgetsStatusOutput"
+                }
+              }
+            },
+            "description": "Read an AI budget's live usage"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read an AI budget's live usage",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "ai:read",
+        "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
     },
@@ -27750,6 +28295,256 @@
         "x-ket-confirm": "never",
         "x-ket-permission": "insights:read",
         "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/ai/virtual-keys": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the environment's AI virtual keys (ket_vk_, revoked ones included) with their AI settings: allowed\nmodel names, raw model access, linked budget, browser origins, user token requirement, bound user, own rate\nlimits and callback hosts. Never returns the token. Paged by id with limit (default 50) and after.\n",
+        "operationId": "ai_virtual_keys.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiVirtualKeysListOutput"
+                }
+              }
+            },
+            "description": "List AI virtual keys"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List AI virtual keys",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "virtual_keys"
+        },
+        "x-ket-permission": "keys:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Issues a ket_vk_ key for the environment: it calls only the AI proxy (/ai/v1), with only the models in\nallowed_aliases (plus every provider/model with direct access on when allow_raw_models). budget_id links a\nbudget enforced on the key's requests; rate_limits {rpm, tpm, concurrency} apply to the key alone. For use\nfrom browsers set allowed_origins: CORS answers those origins and others get 403; require_user_token (default\non with origins) then makes every request prove its end user with a ket-user-token minted by the customer\nbackend (ket.ai.mintUserToken). bound_user_id pins every request to one app user. callback_hosts lists the\nhosts the key may use in callback_url. The token is returned once.\n",
+        "operationId": "ai_virtual_keys.create",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "allow_raw_models": {
+                    "description": "also every provider/model with direct access on (default false)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "allowed_aliases": {
+                    "description": "model names the key may request (alias slugs, or provider/model names)",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 100,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "allowed_origins": {
+                    "description": "browser origins (scheme://host[:port], or *) allowed to use the key; enables CORS",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "bound_user_id": {
+                    "description": "every request is this app user",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "budget_id": {
+                    "description": "a budget of the environment enforced on this key's requests",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "callback_hosts": {
+                    "description": "hosts (or *.domain) the key may name in a callback_url",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "expires_at": {
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "rate_limits": {
+                    "additionalProperties": false,
+                    "description": "this key's own rate limits",
+                    "properties": {
+                      "concurrency": {
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "rpm": {
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "tpm": {
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "require_user_token": {
+                    "description": "requests must carry a valid ket-user-token (default: true when origins are set)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.VirtualKeys.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiVirtualKeysCreateOutput"
+                }
+              }
+            },
+            "description": "Create an AI virtual key"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create an AI virtual key",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "keys:write",
+        "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
     },
@@ -38420,6 +39215,69 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/ai/virtual-keys/{id}/revoke": {
+      "post": {
+        "callbacks": {},
+        "description": "Revokes a virtual key on every node: its requests get 401 at once. Its settings stay readable (revoked:\ntrue). Cannot be undone; create a new key instead.\n",
+        "operationId": "ai_virtual_keys.revoke",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the key's id (`key_...`)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "the key's id (`key_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiVirtualKey"
+                }
+              }
+            },
+            "description": "Revoke an AI virtual key"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Revoke an AI virtual key",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "destructive",
+        "x-ket-permission": "keys:write",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/connectors/{id}/query": {
       "post": {
         "callbacks": {},
@@ -38544,6 +39402,295 @@
         "x-ket-confirm": "never",
         "x-ket-permission": "connectors:read",
         "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/ai/budgets/{id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Deletes an AI budget; requests stop being checked against it within seconds. Virtual keys linked to it\n(budget_id) lose the link. Spend counters are not affected. Cannot be undone.\n",
+        "operationId": "ai_budgets.delete",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "budget id (`bdg_...`)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "budget id (`bdg_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiBudget"
+                }
+              }
+            },
+            "description": "Delete an AI budget"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete an AI budget",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "destructive",
+        "x-ket-permission": "ai:write",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "environment"
+      },
+      "get": {
+        "callbacks": {},
+        "description": "Reads one AI budget of the environment by id (`bdg_...`).",
+        "operationId": "ai_budgets.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "budget id (`bdg_...`)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "budget id (`bdg_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiBudget"
+                }
+              }
+            },
+            "description": "Read an AI budget"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read an AI budget",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "ai:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes an AI budget; omitted fields are kept (the same fields as ai_budgets.create; enabled false pauses\nit). Counters are not reset: a new limit applies to what the current window already spent. Applies within\nseconds on every node.\n",
+        "operationId": "ai_budgets.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "budget id (`bdg_...`)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "budget id (`bdg_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "action": {
+                    "description": "block (402), notify, or downgrade:<model> (default block)",
+                    "pattern": "^(block|notify|downgrade:.+)$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "alert_thresholds": {
+                    "items": {
+                      "maximum": 1000,
+                      "minimum": 1,
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 10,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "limit_cost_micros": {
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "limit_tokens": {
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "mode": {
+                    "enum": [
+                      "soft",
+                      "strict"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 120,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "period": {
+                    "enum": [
+                      "minute",
+                      "hour",
+                      "day",
+                      "week",
+                      "month",
+                      "year"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scope": {
+                    "description": "what the budget measures",
+                    "enum": [
+                      "env",
+                      "key",
+                      "user",
+                      "alias",
+                      "cohort"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scope_id": {
+                    "description": "env: empty; key: key_ id (empty = each key on its own); user: app user id or usr_ id (empty = each user on its own); alias: slug or mdl_ id; cohort: coh_ id (each member on their own)",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.Budgets.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiBudget"
+                }
+              }
+            },
+            "description": "Change an AI budget"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change an AI budget",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "production",
+        "x-ket-idempotent": true,
+        "x-ket-permission": "ai:write",
+        "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
     },
@@ -38742,6 +39889,214 @@
         },
         "x-ket-permission": "flags:read",
         "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/ai/rate-limits": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the environment's AI proxy rate limits: rpm (requests) and tpm (tokens) per rolling minute and\nconcurrency (requests in flight) on the environment, a key or a user. Paged by id with limit (default 50) and\nafter.\n",
+        "operationId": "ai_rate_limits.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiRateLimitsListOutput"
+                }
+              }
+            },
+            "description": "List AI rate limits"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List AI rate limits",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "rate_limits"
+        },
+        "x-ket-permission": "ai:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Creates an AI proxy rate limit on scope env, key or user (scope_id empty for key or user = each one on its\nown): rpm (requests per rolling minute), tpm (tokens per rolling minute; the input estimate plus the output cap\nat admission, corrected to the real usage after) and/or concurrency (requests in flight). Each node enforces\nits share (limit divided by the number of ai nodes); global: true counts rpm/tpm in Valkey instead when\nKET_VALKEY_URL is set. Over the limit the request gets 429 rate_limited with retry-after and ratelimit-*\nheaders. Applies within seconds.\n",
+        "operationId": "ai_rate_limits.create",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "concurrency": {
+                    "description": "requests in flight",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "global": {
+                    "description": "count rpm/tpm in Valkey (KET_VALKEY_URL)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 120,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "rpm": {
+                    "description": "requests per rolling minute",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scope": {
+                    "enum": [
+                      "env",
+                      "key",
+                      "user"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scope_id": {
+                    "description": "env: empty; key: key_ id (empty = each key on its own); user: app user id or usr_ id (empty = each user on its own)",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "tpm": {
+                    "description": "tokens per rolling minute",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "name",
+                  "scope"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.RateLimits.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiRateLimit"
+                }
+              }
+            },
+            "description": "Create an AI rate limit"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create an AI rate limit",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "production",
+        "x-ket-permission": "ai:write",
+        "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
     },
@@ -44931,6 +46286,266 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/environments/{env_id}/ai/rate-limits/{id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Deletes an AI rate limit; requests stop being limited by it within seconds. Cannot be undone.",
+        "operationId": "ai_rate_limits.delete",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "rate limit id (`rtl_...`)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "rate limit id (`rtl_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiRateLimit"
+                }
+              }
+            },
+            "description": "Delete an AI rate limit"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete an AI rate limit",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "destructive",
+        "x-ket-permission": "ai:write",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "environment"
+      },
+      "get": {
+        "callbacks": {},
+        "description": "Reads one AI rate limit of the environment by id (`rtl_...`).",
+        "operationId": "ai_rate_limits.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "rate limit id (`rtl_...`)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "rate limit id (`rtl_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiRateLimit"
+                }
+              }
+            },
+            "description": "Read an AI rate limit"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read an AI rate limit",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "ai:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes an AI rate limit; omitted fields are kept, enabled false pauses it. Applies within seconds on every\nnode.\n",
+        "operationId": "ai_rate_limits.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "rate limit id (`rtl_...`)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "rate limit id (`rtl_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "concurrency": {
+                    "description": "requests in flight",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "global": {
+                    "description": "count rpm/tpm in Valkey (KET_VALKEY_URL)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 120,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "rpm": {
+                    "description": "requests per rolling minute",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scope": {
+                    "enum": [
+                      "env",
+                      "key",
+                      "user"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scope_id": {
+                    "description": "env: empty; key: key_ id (empty = each key on its own); user: app user id or usr_ id (empty = each user on its own)",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "tpm": {
+                    "description": "tokens per rolling minute",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.RateLimits.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiRateLimit"
+                }
+              }
+            },
+            "description": "Change an AI rate limit"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change an AI rate limit",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "production",
+        "x-ket-idempotent": true,
+        "x-ket-permission": "ai:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/ai/route": {
       "get": {
         "callbacks": {},
@@ -50406,6 +52021,244 @@
         "x-ket-confirm": "never",
         "x-ket-idempotent": true,
         "x-ket-permission": "users:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/ai/budgets": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the environment's AI budgets: cost and/or token limits per calendar window (minute to year, in the\nproject timezone) on the environment, a key, a user, an alias or a cohort, with their action when used up\n(block with 402 budget_exceeded, notify, or downgrade to another model), mode (soft or strict) and alert\nthresholds. Paged by id with limit (default 50) and after.\n",
+        "operationId": "ai_budgets.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiBudgetsListOutput"
+                }
+              }
+            },
+            "description": "List AI budgets"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List AI budgets",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "budgets"
+        },
+        "x-ket-permission": "ai:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Creates an AI budget: limit_cost_micros (micro-USD) and/or limit_tokens per period (minute, hour, day, week,\nmonth or year, calendar-aligned in the project timezone) on scope env, key, user, alias or cohort (scope_id\nempty for key or user = each one on its own). action when used up: block (402 budget_exceeded, the default),\nnotify (alerts only) or downgrade:<model> (route to a cheaper alias or provider/model). mode soft (default)\nchecks the live counters before each request (overshoot bounded by in-flight requests plus about 1 s);\nstrict also reserves each request's worst case on this node's share of what is left. alert_thresholds\n(default [50,80,100]) send the webhook event ai.budget.threshold once per window. Applies within seconds.\n",
+        "operationId": "ai_budgets.create",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "action": {
+                    "description": "block (402), notify, or downgrade:<model> (default block)",
+                    "pattern": "^(block|notify|downgrade:.+)$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "alert_thresholds": {
+                    "items": {
+                      "maximum": 1000,
+                      "minimum": 1,
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 10,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "limit_cost_micros": {
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "limit_tokens": {
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "mode": {
+                    "enum": [
+                      "soft",
+                      "strict"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 120,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "period": {
+                    "enum": [
+                      "minute",
+                      "hour",
+                      "day",
+                      "week",
+                      "month",
+                      "year"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scope": {
+                    "description": "what the budget measures",
+                    "enum": [
+                      "env",
+                      "key",
+                      "user",
+                      "alias",
+                      "cohort"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scope_id": {
+                    "description": "env: empty; key: key_ id (empty = each key on its own); user: app user id or usr_ id (empty = each user on its own); alias: slug or mdl_ id; cohort: coh_ id (each member on their own)",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "name",
+                  "scope",
+                  "period"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.Budgets.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiBudget"
+                }
+              }
+            },
+            "description": "Create an AI budget"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create an AI budget",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "production",
+        "x-ket-permission": "ai:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
@@ -59454,6 +61307,242 @@
         "x-ket-confirm": "never",
         "x-ket-permission": "pipelines:read",
         "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/ai/virtual-keys/{id}": {
+      "get": {
+        "callbacks": {},
+        "description": "Reads one AI virtual key and its settings by its key id (`key_...`); never the token.",
+        "operationId": "ai_virtual_keys.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the key's id (`key_...`)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "the key's id (`key_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiVirtualKey"
+                }
+              }
+            },
+            "description": "Read an AI virtual key"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read an AI virtual key",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-permission": "keys:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes a virtual key's name and AI settings; omitted fields are kept, lists and rate_limits are replaced\nwhole. Proxy nodes apply the change within seconds; the token stays the same.\n",
+        "operationId": "ai_virtual_keys.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the key's id (`key_...`)",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "the key's id (`key_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "allow_raw_models": {
+                    "description": "also every provider/model with direct access on (default false)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "allowed_aliases": {
+                    "description": "model names the key may request (alias slugs, or provider/model names)",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 100,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "allowed_origins": {
+                    "description": "browser origins (scheme://host[:port], or *) allowed to use the key; enables CORS",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "bound_user_id": {
+                    "description": "every request is this app user",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "budget_id": {
+                    "description": "a budget of the environment enforced on this key's requests",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "callback_hosts": {
+                    "description": "hosts (or *.domain) the key may name in a callback_url",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "rate_limits": {
+                    "additionalProperties": false,
+                    "description": "this key's own rate limits",
+                    "properties": {
+                      "concurrency": {
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "rpm": {
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "tpm": {
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "require_user_token": {
+                    "description": "requests must carry a valid ket-user-token (default: true when origins are set)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AI.VirtualKeys.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiVirtualKey"
+                }
+              }
+            },
+            "description": "Change an AI virtual key"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change an AI virtual key",
+        "tags": [
+          "ai"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-idempotent": true,
+        "x-ket-permission": "keys:write",
+        "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
     },

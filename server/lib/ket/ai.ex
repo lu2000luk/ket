@@ -13,10 +13,13 @@ defmodule Ket.AI do
   (#79): `Ket.AI.Window` (R-12 windows), `Ket.AI.Spend` (live counters, §10.1), `Ket.AI.Settings` (env AI settings),
   `Ket.AI.LogLevel` (§12.1), `Ket.AI.Capture` (response capture buffer), `Ket.AI.Redact` (§12.3; `Redact.PII` holds the guardrail
   PII detectors) and `Ket.AI.Observe` (request rows, bodies, DSR and lifecycle; `Ket.AI.Observe.Writer`,
-  `Ket.AI.Observe.Read`); #83: `Ket.AI.Cache` (exact-match response cache, §8.7), `Ket.AI.Guardrails` (§14),
+  `Ket.AI.Observe.Read`); budgets, rate limits and virtual keys (#82): `Ket.AI.Budgets` (`Ket.AI.Budget`,
+  `Ket.AI.RateLimit`, `Ket.AI.VirtualKey`, the per-node state owner `Ket.AI.Budgets.Concurrency`, Valkey
+  `Ket.AI.Budgets.Global`); #83: `Ket.AI.Cache` (exact-match response cache, §8.7), `Ket.AI.Guardrails` (§14),
   `Ket.AI.Prompts` (managed prompts, §15.1), `Ket.AI.Playground` (§15.2) and `Ket.AI.Text` (content strings per
   format). The `/ai/` routes are `KetWeb.AI`. Ops: `ai_providers.*`, `ai_direct_models.*`, `ai_settings.*`,
-  `ai_spend.*`, `ai_requests.*`, `ai_cache.*`, `ai_guardrails.*`, `ai_prompts.*` and `ai_playground.run`
+  `ai_spend.*`, `ai_requests.*`, `ai_budgets.*`, `ai_rate_limits.*`, `ai_virtual_keys.*`, `ai_cache.*`,
+  `ai_guardrails.*`, `ai_prompts.*` and `ai_playground.run`
   (`Ket.Ops.AI.*`; `ai_providers.simulate_convert` is the custom dry run). Model registry (#75): `Ket.AI.Catalog` (shipped `priv/ai/catalog.json`, the daily OpenRouter sync
   `Ket.AI.Jobs.CatalogSync`, per-project overrides) and `Ket.AI.Aliases` (alias definitions and per-env mappings,
   resolved by `Ket.AI.Snapshot`); Ops `ai_aliases.*` and `ai_catalog.*`. `Ket.AI.Adapter.Custom` holds the `custom` apiType's conversion scripts (§4.4, #139).
@@ -26,12 +29,16 @@ defmodule Ket.AI do
   """
   use Boundary,
     deps: [
+      Ket.Actor,
       Ket.CH,
+      Ket.Cluster,
+      Ket.Cohorts,
       Ket.Egress,
       Ket.Error,
       Ket.Flags,
       Ket.ID,
       Ket.Ingest,
+      Ket.Keys,
       Ket.Repo,
       Ket.Scripts,
       Ket.Shard,
@@ -39,7 +46,8 @@ defmodule Ket.AI do
       Ket.Storage,
       Ket.Tenancy,
       Ket.Types.JSON,
-      Ket.Vault
+      Ket.Vault,
+      Ket.Webhooks
     ],
     exports: [
       AbortPolicy,
@@ -49,6 +57,10 @@ defmodule Ket.AI do
       AliasMapping,
       Aliases,
       Attempt,
+      Budget,
+      Budgets,
+      Budgets.Concurrency,
+      Budgets.Global,
       Cache,
       CacheReport,
       CacheReport.Stream,
@@ -85,6 +97,7 @@ defmodule Ket.AI do
       PromptCache,
       ProviderRow,
       Providers,
+      RateLimit,
       Redact,
       Redact.PII,
       Redacted,
@@ -102,6 +115,7 @@ defmodule Ket.AI do
       Translate,
       Translate.Stream,
       Usage,
+      VirtualKey,
       Window
     ]
 

@@ -6,7 +6,8 @@ defmodule Ket.AI.Snapshot do
   catalog overrides, the default `ket.decider` target (§7.5) when that alias has no mapping, its AI settings
   (`Ket.AI.Settings`, custom redaction patterns compiled), its compiled guardrails (`Ket.AI.Guardrails.load/1`, §14), its
   labelled prompt versions (`Ket.AI.Prompts.load/1`, §15.1), its compiled routing rules
-  (`Ket.AI.RoutingRules.compiled/1`, §7.2) and the env facts the request row and the spend windows need
+  (`Ket.AI.RoutingRules.compiled/1`, §7.2), its budgets, rate limits and virtual key settings
+  (`Ket.AI.Budgets.compile/1`, §10) and the env facts the request row and the spend windows need
   (`org_id`, `project_id`, `retention_days`, the project timezone `tz`). A request reads it with one ETS lookup; no app-DB call while the entry is fresh.
 
   The request process that misses loads the entry (one effective-set read plus the 60 s secrets cache). An entry
@@ -24,6 +25,7 @@ defmodule Ket.AI.Snapshot do
   alias Ket.AI.{
     AbortPolicy,
     Aliases,
+    Budgets,
     Catalog,
     DirectModel,
     Guardrails,
@@ -58,6 +60,7 @@ defmodule Ket.AI.Snapshot do
             body_retention_days: pos_integer(),
             redact: [{String.t(), term()}]
           },
+          limits: map(),
           guardrails: [Guardrails.compiled()],
           prompts: %{{String.t(), String.t()} => Ket.AI.PromptVersion.t()},
           rules: [map()],
@@ -181,6 +184,7 @@ defmodule Ket.AI.Snapshot do
         body_retention_days: ai["body_retention_days"],
         redact: Settings.compile(ai["redact_patterns"])
       },
+      limits: Budgets.compile(env_id),
       drain_max_ms: drain_max_ms(env),
       guardrails: Guardrails.load(env_id),
       prompts: Prompts.load(env_id),
@@ -233,8 +237,8 @@ defmodule Ket.AI.Snapshot do
   case-sensitive) yields its env mapping's targets, priority tier first (lower `priority`), then by weight (higher
   first), then listed order, skipping providers that cannot serve the environment (`no_healthy_target` when none
   can). An unmapped `ket.decider` uses the catalog's default decider. Otherwise `<provider_slug>/<upstream_model>`
-  is direct access, allowed only when the model's toggle is on in this environment. `vk` callers need
-  `allow_raw_models` for direct names (§10.4), which arrives with #82.
+  is direct access, allowed only when the model's toggle is on in this environment. What a `vk` caller may name
+  (`allowed_aliases`, `allow_raw_models`, §10.4) is checked by the proxy first (`Ket.AI.Budgets.model_allowed?/2`).
 
   This is the configured order; `Ket.AI.Router` filters it and picks within each tier (04 §7.6). `ket.auto` is the
   router's (smartDecide), not an alias.
@@ -335,10 +339,6 @@ defmodule Ket.AI.Snapshot do
       response_cache: m.response_cache || %{},
       on_client_abort_when: m.on_client_abort_when
     }
-
-  # shortcut: vk keys get no direct access until #82 adds `allow_raw_models` to their settings
-  defp direct(_snap, model, :vk),
-    do: {:error, Error.new(:model_not_allowed, "this key may not use #{model} directly")}
 
   defp direct(snap, model, _key_kind) do
     with [slug, upstream] when upstream != "" <- String.split(model, "/", parts: 2),

@@ -59,6 +59,24 @@ TARGET=direct MOCK_URL=http://mock.bench:19400/v1 STREAMS=10000 k6 run ai_stream
 Knobs: `RATE`, `DURATION`, `VUS` / `MAX_VUS`, `BODY_BYTES` (AI2 uses `BODY_BYTES=1048576 RATE=250`), `MODEL`,
 `STREAMS`, `CHUNKS`, `CHUNK_MS`. Raise the node's `ulimit -n` above the stream count.
 
+### With budgets on (roadmap #82: "P9/P10 hold with budgets on")
+
+Run both scenarios again after giving the bench environment the full check path (04 §10.2, §10.3), so every
+request reads the counters, reserves and takes rate-limit tokens. Limits are set high enough that nothing is
+rejected (any 402/429 fails the run):
+
+```sh
+API=https://ket.bench.example/api/v1/environments/$ENV_ID/ai; AUTH="authorization: Bearer $KET_PAT"
+curl -sH "$AUTH" -H 'content-type: application/json' -d '{"name":"env","scope":"env","period":"month","limit_cost_micros":1000000000000}' $API/budgets
+curl -sH "$AUTH" -H 'content-type: application/json' -d '{"name":"key","scope":"key","period":"hour","limit_tokens":1000000000000,"mode":"strict"}' $API/budgets
+curl -sH "$AUTH" -H 'content-type: application/json' -d '{"name":"key","scope":"key","rpm":100000000,"tpm":1000000000000,"concurrency":100000}' $API/rate-limits
+KET_URL=https://ket.bench.example KET_KEY=ket_sk_... k6 run ai_proxy_mock.js
+KET_URL=https://ket.bench.example KET_KEY=ket_sk_... STREAMS=10000 k6 run ai_stream_mock.js
+```
+
+The check alone (AI10, 2.5M checks/s/node, p50 2 µs, p99 10 µs) is `server/bench/ai_budget.exs`
+(`cd server && mix run --no-start bench/ai_budget.exs`).
+
 AI12 (response cache hit from L1, 04 §19: 10k req/s, p50 0.4 ms, p99 3 ms; with `KET_VALKEY_URL` and a cold L1 the
 same run measures the L2 row, 1 / 5 ms) is `ai_cache_hit.js` (filled by #83): every request sends `ket-cache: on`
 and one fixed body, so only the first reaches the mock.

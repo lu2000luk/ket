@@ -99,6 +99,18 @@ defmodule Ket.AI.Spend do
     end
   end
 
+  @doc """
+  `{window_start, value}` of one scope's current `unit` window (the budget check, #82; never waits). `tz`: the
+  project timezone when the caller has it (else read from the snapshot).
+  """
+  @spec window(String.t(), scope(), String.t(), Window.unit(), String.t() | nil) ::
+          {integer(), value()}
+  def window(env_id, scope, id, unit, tz \\ nil) do
+    try_load(env_id)
+    {_, start} = List.keyfind(starts(env_id, System.os_time(:second), tz), unit, 0)
+    {start, value({env_id, scope, if(scope == :env, do: "", else: id), unit, start})}
+  end
+
   @doc "The counter of one window (`start` from `Ket.AI.Window.start/3`)."
   @spec value({String.t(), scope(), String.t(), Window.unit(), integer()}) :: value()
   def value(k) do
@@ -122,9 +134,9 @@ defmodule Ket.AI.Spend do
   def tz(env_id), do: Snapshot.get(env_id).env.tz
 
   # window starts are constant within a minute (every timezone offset is whole minutes)
-  defp starts(env_id, s) do
+  defp starts(env_id, s, tz \\ nil) do
     minute = s - Integer.mod(s, 60)
-    tz = tz(env_id)
+    tz = tz || tz(env_id)
 
     case meta({:win, env_id}) do
       [{_, ^minute, ^tz, starts}] ->
