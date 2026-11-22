@@ -6,10 +6,13 @@ defmodule Ket.Git.Apply do
   Per ref: name (`git check-ref-format`, branch ≤ 100 bytes), namespace (`refs/heads/*`, `refs/tags/*`; `refs/ket/*`
   is Ket's), the expected old value, the new object (present; a commit for a branch), fast-forward (forced updates
   only with `force: true` and never on a protected branch), deletes (not the default branch, not a protected one),
-  `max_branches`. Then the compare-and-set write and a `git_ref_log` row. `atomic: true`: all refs or none.
+  `max_branches`. Env branches (`refs/heads/env/<env>`) are created and deleted with their environment and move
+  fast-forward only. Then the compare-and-set write and a `git_ref_log` row. `atomic: true`: all refs or none.
 
-  shortcut: `refs/heads/env/*` are refused until env branches and deploy requests land (#159, 03 §21.4 steps 2–6:
-  builds, gates, deploy effects, `ket.canary`); that step plugs in here, per ref, after the checks.
+  Deploy effects (03 §21.4 steps 2–6: build gate, deploys, deploy requests, `ket.canary`) belong to scripts, which
+  depends on git: the caller passes `effects:` (a `Ket.Git.Effects` module, `Ket.Scripts.GitDeploy` from the Ops),
+  whose `check/3` runs per ref after the checks above and whose `commit/4` runs in the same savepoint right after
+  the ref moved. Without `effects` env branches are refused.
   """
   alias Ket.Error
   alias Ket.Git
@@ -24,12 +27,15 @@ defmodule Ket.Git.Apply do
           old: String.t() | nil,
           new: String.t() | nil,
           status: String.t(),
-          reason: String.t() | nil
+          reason: String.t() | nil,
+          messages: [String.t()],
+          deploy_request_id: String.t() | nil
         }
 
   @doc """
   Applies `updates` for `actor` on `project`'s repository. `old: nil` means the ref must not exist, `:any` skips the
-  check. Opts: `atomic`, `force`, `via` (`:push | :api | :dashboard | :remote | :system`, default `:api`).
+  check. Opts: `atomic`, `force`, `via` (`:push | :api | :dashboard | :remote | :system`, default `:api`),
+  `effects` (module), `options` (push options `%{message, canary}`, given to the effects).
 
   `{:ok, results}` (a per-ref status, `ng` with a reason), or `{:error, %Ket.Error{code: :conflict}}` with
   `details.refs` when an atomic update failed (the caller's transaction then rolls back).
@@ -46,11 +52,16 @@ defmodule Ket.Git.Apply do
       current: Map.new(Store.refs(repo), &{&1.name, &1}),
       force: Keyword.get(opts, :force, false),
       by: actor.id,
-      via: Keyword.get(opts, :via, :api)
+      actor: actor,
+      via: Keyword.get(opts, :via, :api),
+      effects: Keyword.get(opts, :effects),
+      options: Keyword.get(opts, :options) || %{}
     }
 
     atomic = Keyword.get(opts, :atomic, false)
-    checked = updates |> Enum.map(&{&1, check(&1, ctx)}) |> branch_limit(ctx)
+
+    checked =
+      updates |> Enum.map(&{&1, check(&1, ctx)}) |> branch_limit(ctx) |> Enum.map(&plan(&1, ctx))
 
     if atomic and Enum.any?(checked, &match?({_, {:ng, _}}, &1)) do
       atomic_failure(checked)
@@ -82,7 +93,7 @@ defmodule Ket.Git.Apply do
 
   defp check(u, ctx) do
     with :ok <- name_ok(u.name),
-         :ok <- namespace(u.name),
+         :ok <- namespace(u.name, ctx),
          {:ok, before} <- expected(u, ctx),
          :ok <- target(u, before, ctx) do
       {:ok, before}
@@ -91,15 +102,14 @@ defmodule Ket.Git.Apply do
 
   defp name_ok(name), do: if(Git.valid_ref_name?(name), do: :ok, else: {:ng, "invalid ref name"})
 
-  # shortcut: env branches refused until #159 (see the moduledoc)
-  defp namespace("refs/ket/" <> _), do: {:ng, "refs/ket/* is managed by Ket"}
+  defp namespace("refs/ket/" <> _, _ctx), do: {:ng, "refs/ket/* is managed by Ket"}
 
-  defp namespace("refs/heads/env/" <> _),
-    do: {:ng, "env/* branches belong to environments and cannot be pushed yet"}
+  defp namespace("refs/heads/env/" <> _, %{effects: nil}),
+    do: {:ng, "env/* branches move only through the deploy pipeline"}
 
-  defp namespace("refs/heads/" <> _), do: :ok
-  defp namespace("refs/tags/" <> _), do: :ok
-  defp namespace(_), do: {:ng, "only refs/heads/* and refs/tags/* can be updated"}
+  defp namespace("refs/heads/" <> _, _ctx), do: :ok
+  defp namespace("refs/tags/" <> _, _ctx), do: :ok
+  defp namespace(_, _ctx), do: {:ng, "only refs/heads/* and refs/tags/* can be updated"}
 
   defp expected(%{old: :any} = u, ctx), do: {:ok, Map.get(ctx.current, u.name)}
 
@@ -110,6 +120,12 @@ defmodule Ket.Git.Apply do
       do: {:ok, before},
       else: {:ng, "ref changed, fetch and retry"}
   end
+
+  defp target(%{name: "refs/heads/env/" <> _, new: nil}, _before, _ctx),
+    do: {:ng, "env branches are deleted with their environment"}
+
+  defp target(%{name: "refs/heads/env/" <> _}, nil, _ctx),
+    do: {:ng, "env branches are created with their environment"}
 
   defp target(%{new: nil} = u, before, ctx) do
     cond do
@@ -160,6 +176,8 @@ defmodule Ket.Git.Apply do
     end
   end
 
+  defp protected?("refs/heads/env/" <> _, _ctx), do: true
+
   defp protected?("refs/heads/" <> branch, ctx),
     do: Git.matches?(Map.get(ctx.repo.settings, "protected", []), branch)
 
@@ -167,7 +185,7 @@ defmodule Ket.Git.Apply do
 
   defp branch_limit(checked, ctx) do
     max = Map.get(ctx.repo.settings, "max_branches", @default_max_branches)
-    heads = Enum.count(ctx.current, fn {n, _} -> String.starts_with?(n, "refs/heads/") end)
+    heads = Enum.count(ctx.current, fn {n, _} -> branch?(n) end)
 
     deletes =
       Enum.count(checked, fn {u, s} ->
@@ -189,18 +207,37 @@ defmodule Ket.Git.Apply do
 
   defp count_create(c, n, _max), do: {c, n}
 
+  # what `max_branches` counts: env branches follow their environments
+  defp branch?("refs/heads/env/" <> _), do: false
   defp branch?(name), do: String.starts_with?(name, "refs/heads/")
+
+  # the effects' check of a ref that passed ours (build gate, env authz): {:ok, before, plan} | {:ng, reason}
+  defp plan({u, {:ok, before}}, %{effects: nil}), do: {u, {:ok, before, nil}}
+
+  defp plan({u, {:ok, before}}, ctx) do
+    case ctx.effects.check(ctx, u, before) do
+      {:ok, plan} -> {u, {:ok, before, plan}}
+      {:ng, reason} -> {u, {:ng, reason}}
+    end
+  end
+
+  defp plan(ng, _ctx), do: ng
 
   # -- writes -------------------------------------------------------------------------------------------------------
 
   defp write({u, {:ng, reason}}, _ctx, _atomic), do: result(u, "ng", reason)
 
-  defp write({u, {:ok, before}}, ctx, atomic) do
+  defp write({u, {:ok, before, plan}}, ctx, atomic) do
     run = fn ->
       with :ok <- cas(ctx, u, before),
+           {:ok, fx} <- effects_commit(ctx, u, before, plan),
            {:ok, _} <-
-             Store.log_ref(ctx.repo, u.name, before && before.sha, u.new, ctx.by, ctx.via) do
-        {:ok, result(u, "ok", nil)}
+             Store.log_ref(ctx.repo, u.name, before && before.sha, u.new, ctx.by, ctx.via, fx) do
+        {:ok,
+         Map.merge(result(u, "ok", nil), %{
+           messages: Map.get(fx, :messages, []),
+           deploy_request_id: Map.get(fx, :deploy_request_id)
+         })}
       end
     end
 
@@ -210,6 +247,9 @@ defmodule Ket.Git.Apply do
       {:error, _} -> result(u, "ng", "ref update failed")
     end
   end
+
+  defp effects_commit(%{effects: nil}, _u, _before, _plan), do: {:ok, %{}}
+  defp effects_commit(ctx, u, before, plan), do: ctx.effects.commit(ctx, u, before, plan)
 
   defp cas(ctx, u, before) do
     case Store.cas(ctx.repo, u.name, before, u.new, ctx.by) do
@@ -224,7 +264,9 @@ defmodule Ket.Git.Apply do
       old: hex(Map.get(u, :old)),
       new: hex(u.new),
       status: status,
-      reason: reason
+      reason: reason,
+      messages: [],
+      deploy_request_id: nil
     }
   end
 

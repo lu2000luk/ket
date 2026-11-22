@@ -7,7 +7,8 @@ defmodule Ket.Git do
   - `Ket.Git.Store`: repos, objects, refs (compare-and-set) and the ref log; `Ket.Git.Walk`: reachability.
   - `Ket.Git.UploadPack` (protocol v2 `ls-refs`, `fetch`), `Ket.Git.ReceivePack` (v0 with `report-status`,
     `side-band-64k`, `atomic`, `push-options`, `delete-refs`, `ofs-delta`, thin packs).
-  - `Ket.Git.Apply.ref_update/4`: the one ref-update pipeline (03 §21.4) behind pushes and the `git.*` Ops.
+  - `Ket.Git.Apply.ref_update/4`: the one ref-update pipeline (03 §21.4) behind pushes and the `git.*` Ops; the
+    deploy effects plug in through `Ket.Git.Effects` (implemented by `Ket.Scripts.GitDeploy`, #159).
   - `Ket.Git.Auth`: HTTP Basic with the login password or a `ket_pat_`/`ket_sat_` key whose surfaces contain `git`.
   - `Ket.Git.Jobs.GC`: weekly removal of unreachable objects (03 §21.8).
 
@@ -29,6 +30,7 @@ defmodule Ket.Git do
     exports: [
       Apply,
       Auth,
+      Effects,
       Object,
       Pack,
       PktLine,

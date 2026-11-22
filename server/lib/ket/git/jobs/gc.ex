@@ -3,7 +3,7 @@ defmodule Ket.Git.Jobs.GC do
   Weekly object GC (03 §21.8): per repository, objects not reachable from any ref, from the `git_ref_log` of the
   last 90 days or from a script version's tree (`script_versions.tree_sha`) are deleted, with their `Ket.Storage`
   files. Objects younger than a day are kept, so a push that stored its objects but has not moved its ref yet
-  never loses them. shortcut: open deploy requests join the roots with #159.
+  never loses them. Pending deploy requests' commits are roots too.
   """
   use Oban.Worker, queue: :default, max_attempts: 3, unique: [period: 3_600]
 
@@ -75,6 +75,17 @@ defmodule Ket.Git.Jobs.GC do
         )
       )
 
-    (refs ++ List.flatten(log) ++ trees) |> Enum.reject(&is_nil/1) |> Enum.uniq()
+    {:ok, repo_raw} = Ket.ID.decode(repo.id, "repo")
+    {:ok, repo_uuid} = Ecto.UUID.load(repo_raw)
+
+    requests =
+      Repo.all(
+        from(d in "deploy_requests",
+          where: d.repo_id == type(^repo_uuid, Ecto.UUID) and d.status == "pending",
+          select: d.commit_sha
+        )
+      )
+
+    (refs ++ List.flatten(log) ++ trees ++ requests) |> Enum.reject(&is_nil/1) |> Enum.uniq()
   end
 end

@@ -219,6 +219,12 @@ defmodule Ket.Git.ReceivePack do
     if "side-band-64k" in caps and "quiet" not in caps, do: PktLine.side_band(2, text), else: []
   end
 
+  @doc "A `remote:` message that is not progress (a deploy, a deploy request): shown even with `quiet`."
+  @spec message([String.t()], String.t()) :: iodata()
+  def message(caps, text) do
+    if "side-band-64k" in caps, do: PktLine.side_band(2, text), else: []
+  end
+
   @doc """
   The report: `unpack ok` (or `unpack <reason>`, every ref then `ng <ref> unpacker error`), one `ok`/`ng` line per
   result (`%{name, status, reason}`), wrapped in side-band 1 when negotiated. Without `report-status`, nothing.

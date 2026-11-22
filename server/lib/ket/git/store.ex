@@ -61,11 +61,15 @@ defmodule Ket.Git.Store do
   @spec ref(Repository.t(), String.t()) :: Ref.t() | nil
   def ref(%Repository{id: id}, name), do: Repo.get_by(Ref, repo_id: id, name: name)
 
-  @doc "Count of `refs/heads/*` refs."
+  @doc "Count of `refs/heads/*` refs, env branches (which follow the environments) aside."
   def branch_count(%Repository{id: id}),
     do:
       Repo.aggregate(
-        from(r in Ref, where: r.repo_id == ^id and like(r.name, "refs/heads/%")),
+        from(r in Ref,
+          where:
+            r.repo_id == ^id and like(r.name, "refs/heads/%") and
+              not like(r.name, "refs/heads/env/%")
+        ),
         :count
       )
 
@@ -119,17 +123,20 @@ defmodule Ket.Git.Store do
           Object.sha() | nil,
           Object.sha() | nil,
           String.t(),
-          atom()
+          atom(),
+          map()
         ) ::
           {:ok, RefLog.t()} | {:error, Ecto.Changeset.t()}
-  def log_ref(repo, name, old, new, actor, via) do
+  def log_ref(repo, name, old, new, actor, via, extra \\ %{}) do
     Repo.insert(%RefLog{
       repo_id: repo.id,
       name: name,
       old_sha: old,
       new_sha: new,
       actor: actor,
-      via: via
+      via: via,
+      deployment_ids: Map.get(extra, :deployment_ids) || [],
+      deploy_request_id: Map.get(extra, :deploy_request_id)
     })
   end
 
