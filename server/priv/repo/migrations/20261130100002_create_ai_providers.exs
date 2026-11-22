@@ -29,12 +29,12 @@ defmodule Ket.Repo.Migrations.CreateAiProviders do
 
     # default index names: ecto_libsql reports a unique violation by its columns
     create_if_not_exists unique_index(:ai_providers, [:org_id, :slug],
-                           where: "project_id IS NULL AND deleted_at IS NULL"
-                         )
+             where: "project_id IS NULL AND deleted_at IS NULL"
+           )
 
     create_if_not_exists unique_index(:ai_providers, [:project_id, :slug],
-                           where: "project_id IS NOT NULL AND deleted_at IS NULL"
-                         )
+             where: "project_id IS NOT NULL AND deleted_at IS NULL"
+           )
 
     create_if_not_exists index(:ai_providers, [:env_id])
 
@@ -47,12 +47,12 @@ defmodule Ket.Repo.Migrations.CreateAiProviders do
 
     # UNIQUE NULLS NOT DISTINCT (project_id, provider_id, env_id), written as two partial indexes for SQLite
     create_if_not_exists unique_index(:ai_provider_disables, [:project_id, :provider_id],
-                           where: "env_id IS NULL"
-                         )
+             where: "env_id IS NULL"
+           )
 
     create_if_not_exists unique_index(:ai_provider_disables, [:project_id, :provider_id, :env_id],
-                           where: "env_id IS NOT NULL"
-                         )
+             where: "env_id IS NOT NULL"
+           )
 
     create_if_not_exists table(:ai_direct_models, primary_key: false) do
       add :env_id, references(:environments), null: false, primary_key: true
@@ -63,11 +63,9 @@ defmodule Ket.Repo.Migrations.CreateAiProviders do
     end
 
     create_if_not_exists unique_index(:secrets, [:org_id, :name],
-                           where: "project_id IS NULL AND deleted_at IS NULL"
-                         )
+             where: "project_id IS NULL AND deleted_at IS NULL"
+           )
 
-    create_if_not_exists unique_index(:secret_values, [:secret_id, :version],
-                           where: "env_id IS NULL"
-                         )
+    create_if_not_exists unique_index(:secret_values, [:secret_id, :version], where: "env_id IS NULL")
   end
 end
