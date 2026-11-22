@@ -408,6 +408,8 @@ export interface Schemas {
   /** an environment's AI logging settings (04 §12) */
   AiSettings: {
     body_retention_days?: number;
+    /** longest a drain runs after the client left (ms); null = the node default (300 s) */
+    drain_max_ms?: number | null;
     env_id?: string;
     log_level?: "none" | "metadata" | "full";
     redact_patterns?: Array<{
@@ -3871,6 +3873,8 @@ export interface Ops {
   "ai_settings.update": {
     input: {
       body_retention_days?: number;
+      /** 1..3600000 ms; 0 restores the node default */
+      drain_max_ms?: number;
       /** Environment id (`env_...`) */
       env_id: string;
       log_level?: "none" | "metadata" | "full";

@@ -14162,6 +14162,13 @@
             "x-struct": null,
             "x-validate": null
           },
+          "drain_max_ms": {
+            "description": "longest a drain runs after the client left (ms); null = the node default (300 s)",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
           "env_id": {
             "type": "string",
             "x-struct": null,
@@ -56345,7 +56352,7 @@
     "/api/v1/environments/{env_id}/ai/settings": {
       "get": {
         "callbacks": {},
-        "description": "Reads the environment's AI proxy logging settings: log_level (none keeps only spend counters, metadata stores\none row per request, full also stores the redacted request and response bodies; default metadata),\nbody_retention_days (default 30) and the custom redaction patterns applied to stored bodies on top of the\nbuilt-in detectors (email, phone, card, IBAN, SSN, IP, secrets).\n",
+        "description": "Reads the environment's AI proxy logging settings: log_level (none keeps only spend counters, metadata stores\none row per request, full also stores the redacted request and response bodies; default metadata),\nbody_retention_days (default 30) and the custom redaction patterns applied to stored bodies on top of the\nbuilt-in detectors (email, phone, card, IBAN, SSN, IP, secrets); and drain_max_ms, the longest a `drain`\nclient-abort policy keeps reading after the client left (null = the node default, 300 s).\n",
         "operationId": "ai_settings.get",
         "parameters": [
           {
@@ -56394,7 +56401,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes the environment's AI proxy logging settings; omitted fields are kept. log_level is the default for\nevery request: none (counters only), metadata (request rows) or full (rows plus redacted bodies). Callers may\nstill override it per request (ket-log header, scripts) and an end user's opt-out always caps it at metadata.\nbody_retention_days is 1..3650. redact_patterns (at most 20, each {name, pattern}, no backreferences or\nlookaround) replace the custom detectors. Proxy nodes apply the change within seconds.\n",
+        "description": "Changes the environment's AI proxy logging settings; omitted fields are kept. log_level is the default for\nevery request: none (counters only), metadata (request rows) or full (rows plus redacted bodies). Callers may\nstill override it per request (ket-log header, scripts) and an end user's opt-out always caps it at metadata.\nbody_retention_days is 1..3650. redact_patterns (at most 20, each {name, pattern}, no backreferences or\nlookaround) replace the custom detectors. drain_max_ms (1..3600000 ms, 0 restores the node default of 300 s) is\nhow long a `drain` client-abort policy keeps reading the upstream after the client left before it is cut\n(abort_action drain_cut). Proxy nodes apply the change within seconds.\n",
         "operationId": "ai_settings.update",
         "parameters": [
           {
@@ -56419,6 +56426,14 @@
                   "body_retention_days": {
                     "maximum": 3650,
                     "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "drain_max_ms": {
+                    "description": "1..3600000 ms; 0 restores the node default",
+                    "maximum": 3600000,
+                    "minimum": 0,
                     "type": "integer",
                     "x-struct": null,
                     "x-validate": null
