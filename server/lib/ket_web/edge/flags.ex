@@ -36,8 +36,8 @@ defmodule KetWeb.Edge.Flags do
   """
   import Plug.Conn
 
-  alias Ket.{Error, Ingest, Keys}
   alias Ket.Compliance.{Banner, Consent}
+  alias Ket.{Error, Ingest, Keys}
   alias Ket.Flags.Eval.Result
   alias Ket.Flags.Snapshot
   alias Ket.Ingest.{Dedup, Inflight, RateLimit}

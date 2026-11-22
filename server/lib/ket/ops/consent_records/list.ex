@@ -22,7 +22,11 @@ defmodule Ket.Ops.ConsentRecords.List do
           description: "an app user id or anonymous id (needs pii:read to be useful)"
         },
         source: %Schema{type: :string, maxLength: 64, description: "banner, api, settings, tcf"},
-        region: %Schema{type: :string, maxLength: 16, description: "the region the edge applied (DE, US-CA)"},
+        region: %Schema{
+          type: :string,
+          maxLength: 16,
+          description: "the region the edge applied (DE, US-CA)"
+        },
         limit: %Schema{type: :integer, minimum: 1, maximum: 200, description: "default 50"},
         after: %Schema{type: :string, maxLength: 200, description: "`next` of the previous page"}
       },
@@ -72,13 +76,15 @@ defmodule Ket.Ops.ConsentRecords.List do
   defmodule Output do
     @moduledoc false
     require OpenApiSpex
+    alias Ket.Ops.ConsentRecords.List.Record
+    alias Ket.Ops.Page
 
     OpenApiSpex.schema(%{
       title: "ConsentRecordsListOutput",
       type: :object,
       properties: %{
-        records: %Schema{type: :array, items: Ket.Ops.ConsentRecords.List.Record},
-        next: Ket.Ops.Page.next()
+        records: %Schema{type: :array, items: Record},
+        next: Page.next()
       }
     })
   end

@@ -20,7 +20,13 @@ defmodule Ket.Compliance.Records do
   tcf, region, mode
   """
 
-  @purposes [analytics: 0x01, marketing: 0x02, personalization: 0x04, replay: 0x08, ai_logging: 0x10]
+  @purposes [
+    analytics: 0x01,
+    marketing: 0x02,
+    personalization: 0x04,
+    replay: 0x08,
+    ai_logging: 0x10
+  ]
 
   @doc """
   Records of `env_id`, newest `ts` first. `filters`: `from` / `to` (DateTime, `[from, to)` of `ts`), `user`
@@ -44,7 +50,9 @@ defmodule Ket.Compliance.Records do
 
       with {:ok, rows} <- query(opts, sql, Map.put(params, "limit", limit + 1)) do
         page = rows |> Enum.take(limit) |> Enum.map(&row(&1, opts[:mask_pii]))
-        {:ok, %{records: page, next: if(length(rows) > limit, do: encode_cursor(List.last(page)))}}
+
+        {:ok,
+         %{records: page, next: if(length(rows) > limit, do: encode_cursor(List.last(page)))}}
       end
     end
   end
@@ -87,7 +95,7 @@ defmodule Ket.Compliance.Records do
   defp row(r, mask?) do
     [id, ts, received, user, distinct, anon, app, session, consent | rest] = r
     [purposes, policy, banner, source, gpc, tcf, region, mode] = rest
-    pii = fn v -> if mask? or v == "", do: nil, else: v end
+    pii = fn v -> if mask? == true or v == "", do: nil, else: v end
 
     %{
       id: id,

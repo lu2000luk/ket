@@ -21,6 +21,7 @@ defmodule Ket.Compliance.Banner do
   texts or purposes is a new version without a manual bump.
   """
 
+  alias Ket.Compliance.Consent
   alias Ket.Error
 
   @purposes ~w(analytics marketing personalization replay ai_logging)
@@ -163,8 +164,9 @@ defmodule Ket.Compliance.Banner do
   defp field("reprompt_days", v) when is_integer(v) and v in 1..3650,
     do: {:ok, "reprompt_days", v}
 
-  defp field(k, _) when k in ~w(links show_only_opt_in policy_version reprompt_days default_locale),
-    do: {:error, k, "invalid value"}
+  defp field(k, _)
+       when k in ~w(links show_only_opt_in policy_version reprompt_days default_locale),
+       do: {:error, k, "invalid value"}
 
   defp field(k, _), do: {:error, k, "unknown field"}
 
@@ -189,7 +191,7 @@ defmodule Ket.Compliance.Banner do
   """
   @spec bootstrap(map(), map()) :: map()
   def bootstrap(config, meta) do
-    mode = Ket.Compliance.Consent.mode(config, %{key_kind: :pk, region: meta[:region]})
+    mode = Consent.mode(config, %{key_kind: :pk, region: meta[:region]})
     banner = Map.get(config, :banner) || default()
 
     %{

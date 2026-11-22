@@ -297,7 +297,11 @@ defmodule Ket.Ingest.Rows do
       banner_version: short(p["banner_version"]),
       source: short(p["source"]),
       gpc: if(p["gpc"] == true, do: 1, else: 0),
-      tcf: if(is_binary(p["tcf"]), do: binary_part(p["tcf"], 0, min(byte_size(p["tcf"]), 8192)), else: ""),
+      tcf:
+        if(is_binary(p["tcf"]),
+          do: binary_part(p["tcf"], 0, min(byte_size(p["tcf"]), 8192)),
+          else: ""
+        ),
       region: short(p["region"]),
       mode: short(p["mode"]),
       received_at: at,

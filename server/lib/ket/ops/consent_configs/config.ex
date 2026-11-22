@@ -2,6 +2,7 @@ defmodule Ket.Ops.ConsentConfigs.Config do
   @moduledoc "Output of the `consent_configs.*` Ops: an env's consent config (06 §5.3.1, §5.3.3, §5.3.5)."
   require OpenApiSpex
   alias Ket.Compliance.Consent
+  alias Ket.Ops.ConsentConfigs.Banner
   alias OpenApiSpex.Schema
 
   @modes ["opt_in", "opt_out", "cookieless"]
@@ -24,7 +25,7 @@ defmodule Ket.Ops.ConsentConfigs.Config do
         description:
           "the effective map of `auto`: the defaults with the overrides applied; `*` is every other region"
       },
-      banner: Ket.Ops.ConsentConfigs.Banner.schema()
+      banner: Banner.schema()
     }
   })
 

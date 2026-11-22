@@ -9,7 +9,7 @@ defmodule Ket.Compliance.ConsentRecordsTest do
   import Plug.Test
 
   alias Ket.{Actor, Keys, Ops, Tenancy}
-  alias Ket.Compliance.{Banner, Consent}
+  alias Ket.Compliance.{Banner, Consent, Records}
   alias Ket.Ingest.{RateLimit, Rows}
   alias Ket.QueryFixture, as: F
   alias Ket.Tenancy.{Member, ProjectGrant}
@@ -30,7 +30,12 @@ defmodule Ket.Compliance.ConsentRecordsTest do
   setup_all do
     fx = F.setup_db()
     boot = Application.get_env(:ket, :boot, [])
-    Application.put_env(:ket, :boot, Keyword.put(boot, :ch_url, "http://ket:ket@#{@host}:18123/#{fx.db}"))
+
+    Application.put_env(
+      :ket,
+      :boot,
+      Keyword.put(boot, :ch_url, "http://ket:ket@#{@host}:18123/#{fx.db}")
+    )
 
     on_exit(fn ->
       Application.put_env(:ket, :boot, boot)
@@ -45,7 +50,12 @@ defmodule Ket.Compliance.ConsentRecordsTest do
     {:ok, prj} = Tenancy.create_project(%{org_id: org.id, slug: "app", name: "App"})
 
     {:ok, env} =
-      Tenancy.create_environment(%{project_id: prj.id, slug: "prod", name: "P", kind: :production})
+      Tenancy.create_environment(%{
+        project_id: prj.id,
+        slug: "prod",
+        name: "P",
+        kind: :production
+      })
 
     {:ok, pk, _} = Keys.issue(%{kind: :pk, org_id: org.id, env_id: env.id, name: "pk"})
     {:ok, sk, _} = Keys.issue(%{kind: :sk, org_id: org.id, env_id: env.id, name: "sk"})
@@ -81,7 +91,7 @@ defmodule Ket.Compliance.ConsentRecordsTest do
     Jason.decode!(conn.resp_body)
   end
 
-  defp update(admin, env, params),
+  defp configure(admin, env, params),
     do: Ops.run("consent_configs.update", admin, Map.put(params, "env_id", env.id))
 
   defp ev(name, consent, props \\ %{}, anon \\ "anon-1", ts \\ 1_763_632_800_000) do
@@ -102,6 +112,7 @@ defmodule Ket.Compliance.ConsentRecordsTest do
   describe "banner config" do
     test "defaults, validation and a derived version" do
       b = Banner.default()
+
       assert {b.layout, b.purposes, b.reprompt_days, b.show_only_opt_in} ==
                {"bar", ~w(analytics marketing personalization), 365, false}
 
@@ -109,7 +120,10 @@ defmodule Ket.Compliance.ConsentRecordsTest do
                Banner.validate(%{
                  "layout" => "modal",
                  "purposes" => ["marketing", "analytics"],
-                 "texts" => %{"de" => %{"title" => "Datenschutz"}, "pt-BR" => %{"save" => "Salvar"}},
+                 "texts" => %{
+                   "de" => %{"title" => "Datenschutz"},
+                   "pt-BR" => %{"save" => "Salvar"}
+                 },
                  "links" => %{"privacy_policy" => "https://a.io/privacy"},
                  "policy_version" => "3",
                  "reprompt_days" => 180
@@ -136,7 +150,7 @@ defmodule Ket.Compliance.ConsentRecordsTest do
     test "consent_configs.update stores the banner, get returns it, invalid input is rejected",
          %{env: env, admin: admin, member: member} do
       assert {:ok, %{banner: %{layout: "box", policy_version: "7", version: v}}} =
-               update(admin, env, %{"banner" => %{"layout" => "box", "policy_version" => "7"}})
+               configure(admin, env, %{"banner" => %{"layout" => "box", "policy_version" => "7"}})
 
       assert {:ok, %{banner: %{layout: "box", version: ^v}}} =
                Ops.run("consent_configs.get", member, %{"env_id" => env.id})
@@ -144,16 +158,18 @@ defmodule Ket.Compliance.ConsentRecordsTest do
       assert Consent.config(env.id).banner.layout == "box"
 
       assert {:error, %{code: :invalid_input}} =
-               update(admin, env, %{"banner" => %{"links" => %{"privacy_policy" => "ftp://x"}}})
+               configure(admin, env, %{"banner" => %{"links" => %{"privacy_policy" => "ftp://x"}}})
 
       # other fields keep the banner
       assert {:ok, %{mode: "opt_in", banner: %{layout: "box"}}} =
-               update(admin, env, %{"mode" => "opt_in"})
+               configure(admin, env, %{"mode" => "opt_in"})
     end
   end
 
   describe "GET /f/v1/bootstrap per region" do
-    test "auto: EEA, CH, GB and BR opt_in; US states and the rest opt_out; unknown opt_in", %{pk: pk} do
+    test "auto: EEA, CH, GB and BR opt_in; US states and the rest opt_out; unknown opt_in", %{
+      pk: pk
+    } do
       for {region, mode} <- [
             {"DE", "opt_in"},
             {"FR", "opt_in"},
@@ -174,22 +190,27 @@ defmodule Ket.Compliance.ConsentRecordsTest do
 
     test "overrides, show_only_opt_in, cookieless and GPC", %{env: env, pk: pk, admin: admin} do
       {:ok, _} =
-        update(admin, env, %{
+        configure(admin, env, %{
           "region_overrides" => %{"GB" => "opt_out", "NL" => "cookieless"},
           "banner" => %{"show_only_opt_in" => true}
         })
 
       assert %{"consent_mode" => "opt_out", "banner" => %{"show" => false}} = bootstrap(pk, "GB")
-      assert %{"consent_mode" => "cookieless", "banner" => %{"show" => false}} = bootstrap(pk, "NL")
+
+      assert %{"consent_mode" => "cookieless", "banner" => %{"show" => false}} =
+               bootstrap(pk, "NL")
+
       assert %{"consent_mode" => "opt_in", "banner" => %{"show" => true}} = bootstrap(pk, "DE")
       assert %{"gpc" => true} = bootstrap(pk, "US-CA", gpc: true)
       assert %{"gpc" => false} = bootstrap(pk, "US-CA")
 
-      {:ok, _} = update(admin, env, %{"mode" => "opt_out"})
+      {:ok, _} = configure(admin, env, %{"mode" => "opt_out"})
       assert %{"consent_mode" => "opt_out"} = bootstrap(pk, "DE")
     end
 
-    test "a server key names the end user's region (SSR); its own IP is never looked up", %{sk: sk} do
+    test "a server key names the end user's region (SSR); its own IP is never looked up", %{
+      sk: sk
+    } do
       assert %{"consent_region" => "DE", "consent_mode" => "opt_in"} =
                bootstrap(sk, "US", query: "?region=de")
 
@@ -199,9 +220,16 @@ defmodule Ket.Compliance.ConsentRecordsTest do
     test "every install serves the banner's shadcn registry item" do
       conn = :get |> conn("/r/consent-banner.json") |> PathDispatch.call(PathDispatch.init([]))
       assert conn.status == 200
-      assert %{"name" => "consent-banner", "files" => [%{"content" => src}]} = Jason.decode!(conn.resp_body)
+
+      assert %{"name" => "consent-banner", "files" => [%{"content" => src}]} =
+               Jason.decode!(conn.resp_body)
+
       assert src =~ "export function ConsentBanner"
-      assert :get |> conn("/r/other.json") |> PathDispatch.call(PathDispatch.init([])) |> Map.get(:status) == 404
+
+      assert :get
+             |> conn("/r/other.json")
+             |> PathDispatch.call(PathDispatch.init([]))
+             |> Map.get(:status) == 404
     end
 
     test "a key is required" do
@@ -216,7 +244,10 @@ defmodule Ket.Compliance.ConsentRecordsTest do
       assert {[], %{consent_dropped: 1}} = enforce([ev("a", 0)], env, "DE")
 
       grant = @present ||| @analytics
-      assert {[c, a], %{}} = enforce([ev("$consent", grant), ev("a", grant, %{"utm_source" => "x"})], env, "DE")
+
+      assert {[c, a], %{}} =
+               enforce([ev("$consent", grant), ev("a", grant, %{"utm_source" => "x"})], env, "DE")
+
       assert Jason.decode!(elem(c, 8)) == %{"region" => "DE", "mode" => "opt_in"}
       # marketing was not granted: campaign fields are stripped
       assert {elem(a, 6), Jason.decode!(elem(a, 8))} == {grant, %{}}
@@ -225,12 +256,21 @@ defmodule Ket.Compliance.ConsentRecordsTest do
                enforce([ev("$consent", @present), ev("b", @present)], env, "DE")
     end
 
-    test "opt_out region: everything until denied; a marketing-only revoke keeps analytics", %{env: env} do
+    test "opt_out region: everything until denied; a marketing-only revoke keeps analytics", %{
+      env: env
+    } do
       assert {[a], %{}} = enforce([ev("a", 0, %{"utm_source" => "x"})], env, "US-CA")
       assert {elem(a, 6), Jason.decode!(elem(a, 8))} == {@all, %{"utm_source" => "x"}}
 
-      partial = @present ||| (@all &&& ~~~@marketing)
-      assert {[c, b], %{}} = enforce([ev("$consent", partial), ev("b", partial, %{"gclid" => "g"})], env, "US-CA")
+      partial = @present ||| band(@all, bnot(@marketing))
+
+      assert {[c, b], %{}} =
+               enforce(
+                 [ev("$consent", partial), ev("b", partial, %{"gclid" => "g"})],
+                 env,
+                 "US-CA"
+               )
+
       assert Jason.decode!(elem(c, 8))["mode"] == "opt_out"
       assert Jason.decode!(elem(b, 8)) == %{}
 
@@ -239,7 +279,7 @@ defmodule Ket.Compliance.ConsentRecordsTest do
     end
 
     test "cookieless region: analytics with a daily id, nothing else", %{env: env, admin: admin} do
-      {:ok, _} = update(admin, env, %{"region_overrides" => %{"NL" => "cookieless"}})
+      {:ok, _} = configure(admin, env, %{"region_overrides" => %{"NL" => "cookieless"}})
       assert {[a], %{}} = enforce([ev("a", @present ||| @all)], env, "NL")
       assert "ck_" <> _ = elem(a, 2)
       assert band(elem(a, 6), @all) == @analytics
@@ -277,7 +317,16 @@ defmodule Ket.Compliance.ConsentRecordsTest do
       }
 
       record!(fx, env, @present ||| @analytics, props, "anon-1", "DE")
-      record!(fx, env, @present ||| @all, %{"source" => "api"}, "anon-2", "US-CA", 1_763_632_900_000)
+
+      record!(
+        fx,
+        env,
+        @present ||| @all,
+        %{"source" => "api"},
+        "anon-2",
+        "US-CA",
+        1_763_632_900_000
+      )
 
       assert {:ok, %{records: [r2, r1], next: nil}} = list(fx, admin, env, %{})
 
@@ -300,8 +349,16 @@ defmodule Ket.Compliance.ConsentRecordsTest do
       # GPC was not on the request: the edge kept the sent marketing grant
       assert {r2.region, r2.mode, r2.source, length(r2.granted)} == {"US-CA", "opt_out", "api", 5}
 
-      assert {:ok, %{records: [%{distinct_id: nil, anonymous_id: nil, user_id: uid}]}} =
+      # project_admin reads the compliance center with pii:read; without it the ids are masked
+      assert {:ok, %{records: [%{distinct_id: "anon-1"}]}} =
                list(fx, member, env, %{"user" => "anon-1"})
+
+      assert {:ok, %{records: [%{distinct_id: nil, anonymous_id: nil, user_id: uid}]}} =
+               Records.list(env.id, %{user: "anon-1"},
+                 conn: fx.r,
+                 database: fx.db,
+                 mask_pii: true
+               )
 
       assert uid == r1.user_id
 
@@ -317,7 +374,10 @@ defmodule Ket.Compliance.ConsentRecordsTest do
       record!(fx, env, @present, %{}, "anon-9", "FR")
 
       %{rows: [[days]]} =
-        Ch.query!(fx.w, "SELECT retention_days FROM #{fx.db}.consent_records WHERE distinct_id = 'anon-9'")
+        Ch.query!(
+          fx.w,
+          "SELECT retention_days FROM #{fx.db}.consent_records WHERE distinct_id = 'anon-9'"
+        )
 
       assert days == 1825
     end

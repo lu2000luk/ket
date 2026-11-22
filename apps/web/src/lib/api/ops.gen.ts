@@ -195,6 +195,7 @@ export const OPS = {
   "connectors.update": ["PATCH", "/projects/{project_id}/connectors/{id}", "Rename an app-DB connector"],
   "consent_configs.get": ["GET", "/environments/{env_id}/consent-config", "Read an environment's consent config"],
   "consent_configs.update": ["PATCH", "/environments/{env_id}/consent-config", "Change an environment's consent config"],
+  "consent_records.list": ["GET", "/environments/{env_id}/consent-records", "List consent decisions (proof of consent)"],
   "crash_settings.get": ["GET", "/environments/{env_id}/crash-settings", "Read an environment's crash attachment limits"],
   "crash_settings.update": ["PATCH", "/environments/{env_id}/crash-settings", "Change an environment's crash attachment limits"],
   "crashes.get": ["GET", "/environments/{env_id}/crashes/{id}", "Read one crash occurrence"],

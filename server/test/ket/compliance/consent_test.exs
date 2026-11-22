@@ -170,6 +170,7 @@ defmodule Ket.Compliance.ConsentTest do
                "region" => "DE",
                "mode" => "opt_in"
              }
+
       assert :json.decode(elem(e, 9)) == %{"$marketing_opt_out" => true}
       assert {elem(e, 10), elem(e, 11), elem(e, 12)} == {nil, [], []}
     end

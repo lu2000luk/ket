@@ -11,6 +11,7 @@ defmodule Ket.Ops.ConsentConfigs.Update do
   defmodule Input do
     @moduledoc false
     require OpenApiSpex
+    alias Ket.Ops.ConsentConfigs.Banner, as: BannerSchema
 
     OpenApiSpex.schema(%{
       title: "ConsentConfigsUpdateInput",
@@ -25,7 +26,7 @@ defmodule Ket.Ops.ConsentConfigs.Update do
           description:
             "replaces the env's overrides; keys are ISO 3166-1 alpha-2 (`GB`), ISO 3166-2 (`US-CA`) or `*`"
         },
-        banner: Ket.Ops.ConsentConfigs.Banner.schema(true)
+        banner: BannerSchema.schema(true)
       },
       required: [:env_id],
       additionalProperties: false
@@ -77,7 +78,12 @@ defmodule Ket.Ops.ConsentConfigs.Update do
 
     new =
       Enum.reduce(
-        [mode: "mode", enforcement: "enforcement", region_overrides: "region_map", banner: "banner"],
+        [
+          mode: "mode",
+          enforcement: "enforcement",
+          region_overrides: "region_map",
+          banner: "banner"
+        ],
         old,
         fn
           {k, key}, acc -> if Map.has_key?(o, k), do: Map.put(acc, key, o[k]), else: acc
