@@ -12,9 +12,16 @@ sentence =
   "Hi, I am Ana (ana.rossi@example.com, +39 06 1234 5678); my card 4111 1111 1111 1111 was charged twice " <>
     "from 192.168.10.200. Can you check order 7741 and explain the refund policy in detail? "
 
-turn = fn i -> %{"role" => if(rem(i, 2) == 0, do: "user", else: "assistant"), "content" => sentence} end
+turn = fn i ->
+  %{"role" => if(rem(i, 2) == 0, do: "user", else: "assistant"), "content" => sentence}
+end
+
 messages = Enum.map(1..160, turn)
-body = :json.encode(%{"model" => "anthropic/claude-sonnet-5-5", "messages" => messages}) |> IO.iodata_to_binary()
+
+body =
+  :json.encode(%{"model" => "anthropic/claude-sonnet-5-5", "messages" => messages})
+  |> IO.iodata_to_binary()
+
 IO.puts("body: #{byte_size(body)} bytes")
 
 redact = fn ->

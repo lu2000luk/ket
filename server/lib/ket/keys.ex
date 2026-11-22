@@ -343,6 +343,15 @@ defmodule Ket.Keys do
   @doc false
   def hash(token), do: :crypto.hash(:sha256, token)
 
+  @doc "Whether the key whose token has `digest` (`hash/1`) is still live: cached (not revoked) and not expired."
+  @spec live?(binary()) :: boolean()
+  def live?(digest) do
+    case Cache.fetch(digest) do
+      {:ok, _actor, _key_id, expires_at, _surfaces} -> not expired?(expires_at)
+      :error -> false
+    end
+  end
+
   @doc false
   # after the outermost transaction commits (none: now), so no node applies, or a reload undoes, uncommitted state;
   # applied locally first so the caller reads its own write

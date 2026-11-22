@@ -5,12 +5,14 @@ defmodule Ket.AI.Realtime do
   data frame. A JSON frame is decoded once, to
 
     * sum the provider's token usage into `Ket.AI.Usage` fields: OpenAI `response.done` → `response.usage` and the
-      input transcription's `usage`, Gemini `usageMetadata` (counted per message **[verify]**: the live smoke checks
-      that Gemini does not repeat totals);
+      input transcription's `usage`, Gemini `usageMetadata` (the last one of each turn counts, committed at
+      `serverContent.turnComplete` or at the end, so running totals within a turn are not summed **[verify]**: the
+      live smoke checks that Gemini does not send per-message deltas);
     * measure audio seconds from the base64 audio payloads, without decoding them: OpenAI `input_audio_buffer.append`
       / `input_audio` parts in and `response.(output_)audio.delta` out, at the session's audio format (`pcm16` /
       `audio/pcm` 16-bit at its `rate`, default 24 kHz; G.711 `g711_ulaw`/`g711_alaw`/`audio/pcmu`/`audio/pcma`
-      8 kHz), taken from `session.update`, `session.created` and `session.updated`; Gemini inline blobs
+      8 kHz), taken from the provider's `session.created` and `session.updated` only (a client `session.update` the
+      provider rejects must not change the meter); PCM rates outside 8–48 kHz are ignored; Gemini inline blobs
       (`realtimeInput.audio`, `mediaChunks`, `clientContent` parts in, `serverContent` parts out) at the
       `audio/pcm;rate=N` of their `mimeType` (default 16 kHz in, 24 kHz out);
     * give the frame for the `full` log with every audio or media payload replaced by
@@ -25,6 +27,7 @@ defmodule Ket.AI.Realtime do
             cache_read: 0,
             reasoning: 0,
             reported: false,
+            turn: nil,
             audio_in: 0.0,
             audio_out: 0.0,
             in_bps: 48_000,
@@ -35,6 +38,8 @@ defmodule Ket.AI.Realtime do
   @type t :: %__MODULE__{}
   @type format :: :oa_realtime | :gm_live
 
+  # 16-bit PCM sample rates the meter accepts; anything else keeps the default (no divide by a client's 10^400)
+  @rates 8_000..48_000
   @gm_in_rate 16_000
   @gm_out_rate 24_000
 
@@ -73,9 +78,6 @@ defmodule Ket.AI.Realtime do
 
   defp client_term(%{format: :oa_realtime} = st, %{"type" => type} = f) do
     case type do
-      "session.update" ->
-        session(st, f["session"])
-
       "input_audio_buffer.append" ->
         add_in(st, b64_bytes(f["audio"]), st.in_bps)
 
@@ -136,7 +138,8 @@ defmodule Ket.AI.Realtime do
         end
       end)
 
-    gm_usage(st, f["usageMetadata"])
+    st = if is_map(f["usageMetadata"]), do: %{st | turn: f["usageMetadata"]}, else: st
+    if get_in_map(f, ["serverContent", "turnComplete"]) == true, do: commit(st), else: st
   end
 
   defp server_term(st, _f), do: st
@@ -157,7 +160,7 @@ defmodule Ket.AI.Realtime do
 
   defp bps(%{"type" => "audio/pcm"} = f, _cur) do
     case f["rate"] do
-      r when is_integer(r) and r > 0 -> r * 2
+      r when is_integer(r) and r in @rates -> r * 2
       _ -> 48_000
     end
   end
@@ -196,6 +199,10 @@ defmodule Ket.AI.Realtime do
 
   defp gm_usage(st, _), do: st
 
+  # the turn's last `usageMetadata` (Gemini may repeat running totals within a turn)
+  defp commit(%{turn: nil} = st), do: st
+  defp commit(st), do: gm_usage(%{st | turn: nil}, st.turn)
+
   # every `{mimeType, base64 bytes}` blob under `t` (maps with a string `data` and a `mimeType` / `mime_type`)
   defp blobs(%{"data" => d} = m, acc) when is_binary(d) do
     case m["mimeType"] || m["mime_type"] do
@@ -211,7 +218,7 @@ defmodule Ket.AI.Realtime do
   # 16-bit PCM bytes per second / 2 = the sample rate of `audio/pcm[;rate=N]`; other audio and non-audio blobs: nil
   defp pcm_rate("audio/pcm" <> params, default) do
     case Regex.run(~r/rate=(\d{3,6})/, params) do
-      [_, r] -> String.to_integer(r)
+      [_, r] -> if String.to_integer(r) in @rates, do: String.to_integer(r), else: default
       nil -> default
     end
   end
@@ -242,6 +249,8 @@ defmodule Ket.AI.Realtime do
   """
   @spec usage(t()) :: {map(), boolean()}
   def usage(st) do
+    st = commit(st)
+
     {%{
        input: st.input,
        output: st.output,

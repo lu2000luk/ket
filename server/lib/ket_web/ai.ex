@@ -128,7 +128,15 @@ defmodule KetWeb.AI do
 
     case Keys.authenticate(token) do
       {:ok, %{key_kind: kind, env_ids: [env_id]} = a} when kind in [:sk, :vk] ->
-        {:ok, %{kind: kind, env_id: env_id, org_id: a.org_id, key_id: a.key_id}}
+        {:ok,
+         %{
+           kind: kind,
+           env_id: env_id,
+           org_id: a.org_id,
+           key_id: a.key_id,
+           # realtime sessions re-check the key with it (`Keys.live?/1`)
+           digest: Keys.hash(token)
+         }}
 
       {:ok, %{key_kind: :pk}} ->
         {:error,
